@@ -11,6 +11,8 @@ export type ViewStatus =
   // rather than zero — the owner's ruling of 18 November, which also removed the separate «في
   // العمل» reading this list used to carry for today.
   | 'incomplete'
+  // A check-out with no check-in before it: «انصراف فقط». The time is the departure, never an arrival.
+  | 'checkedOutOnly'
   | 'notYetIn'
   | 'absent'
   | 'onLeave'

@@ -45,9 +45,14 @@ describe('closed vocabularies', () => {
     // the caller drop the line, which is what made a sheet for any past date list four or five
     // names out of a hundred. It is not an absence: an absence is a conclusion, and this is the
     // absence of one, so it is payroll-neutral and never stored.
+    //
+    // `checkedOut` is the fifteenth: a Check-out with no Check-in that day, «انصراف فقط». It used to
+    // derive as `checkedIn`, which put the leaving time in the «حضور» column. A presence like
+    // `checkedIn`, priced the same, so no payroll figure moves.
     expect([...ATTENDANCE_DAY_STATUSES]).toEqual([
       'present',
       'checkedIn',
+      'checkedOut',
       'late',
       'earlyLeave',
       'lateAndEarly',

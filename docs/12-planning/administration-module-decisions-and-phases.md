@@ -4111,6 +4111,69 @@ Repository-wide findings outside this module are listed for the owner in
     `FRIENDLY` `errors.ts:8-353` (`:8-352`) and `errorMessage` `:398`; `ENTITY_ROUTES` gains its row at
     `notification-target.ts:45`; the navigation pins `seed-navigation.spec.ts:86` and `auth-seed-login.spec.ts:42`,
     whose groups stay 10 since Compliance and Risks joined (the re-detail's §12.3 says 9).
+- **P2.W2 built** (2026-11-29). The purchase requests' last web slice, and P2's last pull request, ships as the P2
+  re-detail's §3 row says ([administration-module-phase-2.md](administration-module-phase-2.md) §9), from the P2 UI
+  checklist's P2.W2 parts: `AwaitingDecisionPage` on `GET /awaiting-decision` at
+  `/administration/purchase-requests/awaiting-decision` under `.approve`, with the register's «بانتظار القرار» action
+  that P2.W1 left for it; the attachments card on the record over P2.6's three routes; the home's tile and its two
+  counts; the register's grouped counts from P2.7's `GET /summary`; and the item form's kind. No API, key, page,
+  navigation row or topic changes: the page registry stays at 123 pages and 448 keys, the seeded rows at 147. Where
+  the code had to choose what the re-detail and the checklist leave open:
+  - *The awaiting list is a work list of its register's shape.* The board frame and the register's cells; its page and
+    page size in the address bar and nothing remembered, so the persistence census classes it not filter-capable, "a
+    `page`-only list"; its register crumb a link only for a `.view` holder, as the record's is. `ROWLESS` names the
+    register as the page that links to it, and the routes spec's untiled list trades the register, which now has its
+    tile, for this route (the checklist's Difference 1).
+  - *Who reaches the home.* The no-access panel shows only when the reader has neither a tile nor a count, so an
+    approver who holds `.approve` alone finds «طلبات بانتظار قرار ضمن نطاقك» there, the way the re-detail's §2 setup
+    sends them; the tiles' grid is not drawn when there is no tile. The two counts read the re-detail's params and
+    links (§9.2), each only under its key.
+  - *The register's band and figures.* The shared `StatStrip` stands in the board frame between the header and the
+    filters, where System Administration's active users put theirs: the total, a plain readout, then one cell per
+    status the set holds, each a view that narrows the register to that status and lets it go when pressed again, and
+    pressed while it is the only status chosen. A figure being read holds its place, one that could not be read is a
+    dash, never 0. The figures behind «الأرقام» open from the header, closed on the way in and never remembered; the
+    copies of a company department are one line, named as the filter names it, a copy no option carries keeps the
+    summary's name (or «إدارة لم تعد مدرجة» when it has none), most first; the months stay in the summary's order,
+    oldest first, each said in the reader's words; each list scrolls on its own from `lg`, so the rows keep their
+    floor. The band waits while the rows wait for a remembered department, so the two never disagree. It is a
+    component of its own, `components/PurchaseRequestSummary.tsx`, so the register's edit stays small beside the
+    second P2.W1 review round on the same page.
+  - *The request's files, after the supplier's documents* (the checklist's question c, its default): the card imports
+    the scan rules of `lib/supplier-view.ts` and offers attach and remove exactly when the record lists `edit` or
+    `submit` enabled (P2.6 built), never on the status and the requester alone. The record re-reads itself with the
+    supplier papers' backoff while a file is pending (`usePurchaseRequest`). A file write refused because the draft
+    was sent meanwhile (422 `ADMINISTRATION_INVALID_TRANSITION`) re-reads the record, as the acts do. The card stands
+    under the request card, the chain's column spanning both rows, and takes the whole row with the request on a draft
+    never submitted. Its removal dialog copies the supplier's red alert box (question b's default).
+  - *The item's kind* is a box before «نشط», on the create and the edit; a create sends `stockTracked` either way, an
+    edit only when it moved, and a stale save carries it through `carryEdits`. No kind column or record fact is added.
+  - *Files beyond the re-detail's §13 web rows for P2.W2*, each now named there:
+    `components/PurchaseRequestSummary.tsx`; `PurchaseRequestsPage.tsx` (the action and the band) and
+    `PurchaseRequestDetailPage.tsx` (the card's place); `lib/purchase-request-view.ts` and its spec (the figures'
+    folding, a month's words, the band's columns); `api/administration-keys.ts` and its spec (`awaitingDecisionKey`,
+    `purchaseRequestSummaryKey`, both under the request topic's prefix); `purchase-request-fixtures.ts` (a file);
+    `pages/items-screen.spec.tsx` (the kind's box).
+  - *The UI check.* No separate checker agent could be started from the workflow step that built these parts, as for
+    P2.W1, so each P2.W2 task of the checklist is built and parked "not yet checked by a separate agent"; the step's
+    specs and gates pass. The checklist's questions a to d, gaps G1 and G2 and proposals P-1 and P-2 stay open, each
+    built as its default.
+  - *Pins that moved,* none changing a rule, read on `2ffcc7e3`: the routes spec's tile case is
+    `administration-routes.spec.ts:246-253` and its untiled case `:255-270` (the re-detail's §9.2 and §12.3 cite
+    `:207-213` and `:207-223`); the home's `COUNT_LINKS` comment starts at `AdministrationHomePage.tsx:74` and its
+    object at `:79-83`, as the checklist re-pinned; `ADMINISTRATION_SHORTCUTS` `:40-69`, `COUNT_PARAMS` `:72` and
+    `Counts` `:101-142` hold, as do `invalidation-registry.ts:657, 675` and `SupplierDetailPage.tsx:237`.
+  - *P2's exit criteria* (the re-detail's §16), as the code now stands: 1 to 7 and 10 to 12 are met by the integration
+    suite and the specs of P2.2 to P2.7 and P2.W1, and 6's web half by this slice, whose register, counts, awaiting
+    list and record all sit under the request topic's prefix. 13 is met in the code (every code worded in en and ar,
+    the formal-Arabic and i18n specs green, the panel's and chain screen's specs), and its words are read by the owner
+    in 15's run. 9 is met locally (the page registry's 123 pages and 448 keys, the manifest spec); its CI minutes are
+    each pull request's to report, P2.W1's and P2.W2's when they are opened. 14 is met but for its last item: P2's
+    closing entry here, written by the closing docs pull request after P2.W2 merges. Two need someone other than the
+    code: 8, the contention run on staging (`scripts/measure-purchase-request-contention.mjs`, with ten focal points'
+    tokens), by an operator, its figures recorded here and a miss put to the owner with OD-58 B; and 15, the owner's
+    acceptance on staging, after §2's setup (`.approve` granted at each rung's scope, the chains written at
+    `/system/approvals`). Phase 1's criterion 9 is still owed too.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

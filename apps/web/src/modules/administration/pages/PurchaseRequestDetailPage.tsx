@@ -1,7 +1,8 @@
 // One purchase request's record (P2 plan §9.5): what was asked for, by whom, for when and why; the
 // lines with what approvers lowered; the approval chain as it stands; the rounds a return archived;
-// and how it ended. Written after the module's supplier record, with the platform's approval panel
-// standing where HR leave's record puts it: in the grid's third column, beside what it decides.
+// and how it ended; and its files (P2.W2). Written after the module's supplier record, with the
+// platform's approval panel standing where HR leave's record puts it: in the grid's third column,
+// beside what it decides.
 //
 // EVERY BUTTON IS AN ACT THE SERVER LISTED (`availableActions`, P2 plan §4.4): enabled, or disabled
 // and titled with its reason's words — never derived here from the status or the reader's keys. A
@@ -42,6 +43,7 @@ import {
   ReturnPurchaseRequestDialog,
   SubmitPurchaseRequestDialog,
 } from '../components/PurchaseRequestActionDialogs';
+import { PurchaseRequestAttachments } from '../components/PurchaseRequestAttachments';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
 import {
   ROUND_OUTCOME_TONE,
@@ -433,10 +435,11 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
         </Card>
 
         {/* The panel and the rounds share the grid's third column: the rounds sit under the chain
-            they came before. A draft never submitted has neither, so the request card takes the
-            row rather than leaving a blank third of it. */}
+            they came before, and the column spans the files' row too, so the files sit right under
+            the request they explain. A draft never submitted has neither, so the request card and
+            its files take the row rather than leaving a blank third of it. */}
         {side && (
-          <div className="space-y-4">
+          <div className="space-y-4 lg:row-span-2">
             <ApprovalChainPanel
               trail={request.approvalTrail}
               {...(acts.panel.length === 0
@@ -450,6 +453,12 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
             <EarlierRounds request={request} />
           </div>
         )}
+
+        <PurchaseRequestAttachments
+          className={side ? 'lg:col-span-2' : 'lg:col-span-3'}
+          request={request}
+          onScanPending={() => void refetch()}
+        />
 
         <Card className="lg:col-span-3">
           <CardHeader title={t(`${P}.sections.lines`)} />

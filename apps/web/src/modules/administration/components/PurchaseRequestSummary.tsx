@@ -1,0 +1,138 @@
+// The register's grouped counts (P2 plan §9.5; design §14.5's grouping): what the register lists
+// under its filters, counted — the total and each status as one band above the rows, and, behind
+// the header's «الأرقام», how many each company department raised and how many each month saw.
+// Read from `GET /purchase-requests/summary` under the register's own filters and reach (P2.7), so
+// the band's total is the register's own; a figure the read has not answered is a dash, never 0.
+//
+// Each status's cell is also a view of the list below: pressing it narrows the register to that
+// status, and pressing it again lets the narrowing go, as the module's other bands do (System
+// Administration's active users). The total narrows nothing, so it is a plain readout. A company
+// department's copies are folded into one row as the department filter folds them (P2 plan §9.4).
+import {
+  type AdministrationPurchaseRequestStatus,
+  type Locale,
+  type OrgUnitOptionDto,
+} from '@ecms/contracts';
+import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
+import { Card, CardBody } from '../../../shared/ui/Card';
+import { StatStrip, type StatStripItem } from '../../../shared/ui/StatStrip';
+import { formatNumber, localized } from '../../../shared/lib/format';
+import { type AdministrationListParams } from '../api/catalog-api';
+import { usePurchaseRequestSummary } from '../api/purchase-requests-queries';
+import { departmentCounts, formatYearMonth, summaryColumns } from '../lib/purchase-request-view';
+
+const P = 'administration.purchaseRequests';
+
+/** One ranked list of the figures: a name and its count, the figures at the line's end. */
+const FigureList = ({
+  kind,
+  title,
+  rows,
+}: {
+  kind: 'byDepartment' | 'byMonth';
+  title: string;
+  rows: { key: string; label: string; count: string }[];
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <section data-request-figures={kind}>
+      <h3 className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.summary.none`)}</p>
+      ) : (
+        // Its own scroll on a computer, so a long list never takes the rows' height from the board.
+        <dl className="divide-y divide-slate-100 lg:max-h-48 lg:overflow-y-auto dark:divide-slate-800">
+          {rows.map((row) => (
+            <div key={row.key} className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+              <dt className="min-w-0 truncate text-slate-700 dark:text-slate-200">{row.label}</dt>
+              <dd className="shrink-0 font-medium tabular-nums text-slate-900 dark:text-white">
+                {row.count}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+};
+
+export const PurchaseRequestSummary = ({
+  filters,
+  enabled,
+  statuses,
+  onStatus,
+  figuresOpen,
+  departments,
+}: {
+  /** The register's own filters, no page and no order: the figures and the rows agree. */
+  filters: AdministrationListParams;
+  /** False while the register itself waits (a remembered department not yet resolved). */
+  enabled: boolean;
+  /** The statuses the register narrows to now. */
+  statuses: readonly AdministrationPurchaseRequestStatus[];
+  /** Narrow the register to one status, or let the narrowing go (`null`). */
+  onStatus: (status: AdministrationPurchaseRequestStatus | null) => void;
+  figuresOpen: boolean;
+  /** Every department copy, retired ones too — the population the filter folds. */
+  departments: readonly OrgUnitOptionDto[];
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const summary = usePurchaseRequestSummary(filters, enabled);
+  const data = summary.data;
+  // Held, not dashed, while the register itself waits: the figure is coming, not unknown.
+  const loading = summary.isPending;
+
+  const items: StatStripItem[] = [
+    {
+      key: 'total',
+      label: t(`${P}.summary.total`),
+      loading,
+      ...(data === undefined ? {} : { value: formatNumber(data.total, locale) }),
+    },
+    ...(data?.byStatus ?? []).map(({ status, count }): StatStripItem => {
+      const active = statuses.length === 1 && statuses[0] === status;
+      return {
+        key: status,
+        label: t(`${P}.status.${status}`),
+        value: formatNumber(count, locale),
+        active,
+        onClick: () => onStatus(active ? null : status),
+      };
+    }),
+  ];
+
+  return (
+    <div className="space-y-4" data-request-summary="">
+      <StatStrip items={items} columns={summaryColumns(items.length)} />
+      {figuresOpen && data !== undefined && (
+        <Card>
+          <CardBody className="grid gap-6 sm:grid-cols-2">
+            <FigureList
+              kind="byDepartment"
+              title={t(`${P}.summary.byDepartment`)}
+              rows={departmentCounts(data.byDepartment, departments).map((row) => ({
+                key: row.key,
+                label:
+                  row.name === null
+                    ? t(`${P}.filters.unknownDepartment`)
+                    : localized(row.name, locale),
+                count: formatNumber(row.count, locale),
+              }))}
+            />
+            <FigureList
+              kind="byMonth"
+              title={t(`${P}.summary.byMonth`)}
+              rows={data.byMonth.map((row) => ({
+                key: row.month,
+                label: formatYearMonth(row.month, locale),
+                count: formatNumber(row.count, locale),
+              }))}
+            />
+          </CardBody>
+        </Card>
+      )}
+    </div>
+  );
+};

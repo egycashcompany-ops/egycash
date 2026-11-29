@@ -75,6 +75,15 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     name: 'paper size unit',
     keys: ['kb', 'mb'].map((unit) => `administration.suppliers.papers.size.${unit}`),
   },
+  // A request file's scan chip and its size's unit (P2.W2), picked as the supplier papers' are.
+  {
+    name: 'request file scan chip',
+    keys: PAPER_CHIPS.map((chip) => `administration.purchaseRequests.attachments.scan.${chip}`),
+  },
+  {
+    name: 'request file size unit',
+    keys: ['kb', 'mb'].map((unit) => `administration.purchaseRequests.attachments.size.${unit}`),
+  },
   // The sidebar rows' labels are the page titles (the routes spec holds them word for word).
   {
     name: 'nav row',

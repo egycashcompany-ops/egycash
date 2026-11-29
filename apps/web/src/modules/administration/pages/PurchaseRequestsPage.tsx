@@ -11,7 +11,11 @@
 // requester; no person is picked (P2 plan §14). While the department names are on their way a
 // remembered department is not guessed at: the list waits, and a department no copy carries any
 // more answers nobody, never everybody.
-import { useMemo } from 'react';
+//
+// Above the rows, the set those filters leave is counted (P2.W2): the total and each status, the
+// status cells also views of the list, and behind «الأرقام» each company department's and each
+// month's count. A holder of the approve key is offered what awaits a decision in their reach.
+import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_PURCHASE_REQUEST_SORTS,
@@ -32,12 +36,13 @@ import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Button } from '../../../shared/ui/Button';
 import { Input, Select } from '../../../shared/ui/form';
-import { PlusIcon } from '../../../shared/ui/icons';
+import { ChartIcon, InboxIcon, PlusIcon } from '../../../shared/ui/icons';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { usePurchaseRequests } from '../api/purchase-requests-queries';
 import { useDepartmentNames } from '../api/warehouses-queries';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
+import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
 import {
   departmentChoices,
   departmentIdsFor,
@@ -116,11 +121,9 @@ export const PurchaseRequestsPage = (): JSX.Element => {
     from !== '' ||
     to !== '';
 
-  const params = useMemo(
+  // The filters alone, which the grouped counts read too, so the figures and the rows agree.
+  const filters = useMemo(
     () => ({
-      page,
-      pageSize,
-      ...(sort === null ? {} : { sortBy: sort.by, sortDir: sort.dir }),
       search: search.trim() || undefined,
       status: statuses,
       departmentIds,
@@ -130,6 +133,17 @@ export const PurchaseRequestsPage = (): JSX.Element => {
     }),
     [paramsKey],
   );
+  const params = useMemo(
+    () => ({
+      page,
+      pageSize,
+      ...(sort === null ? {} : { sortBy: sort.by, sortDir: sort.dir }),
+      ...filters,
+    }),
+    [paramsKey, filters],
+  );
+  // The figures open from the header, closed on the way in.
+  const [figuresOpen, setFiguresOpen] = useState(false);
   const { data, isLoading, isError, error, refetch } = usePurchaseRequests(
     params,
     !waitingForDepartments,
@@ -231,16 +245,47 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             { label: t('administration.nav.purchaseRequests') },
           ]}
           actions={
-            <Can permission="administrationPurchaseRequest.create">
+            <>
               <Button
                 size="sm"
-                leftIcon={<PlusIcon className="h-4 w-4" />}
-                onClick={() => navigate('/administration/purchase-requests/new')}
+                variant="secondary"
+                leftIcon={<ChartIcon className="h-4 w-4" />}
+                aria-expanded={figuresOpen}
+                data-request-figures-toggle=""
+                onClick={() => setFiguresOpen((open) => !open)}
               >
-                {t('administration.purchaseRequests.create')}
+                {t('administration.purchaseRequests.summary.open')}
               </Button>
-            </Can>
+              <Can permission="administrationPurchaseRequest.approve">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<InboxIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/purchase-requests/awaiting-decision')}
+                >
+                  {t('administration.purchaseRequests.awaiting.title')}
+                </Button>
+              </Can>
+              <Can permission="administrationPurchaseRequest.create">
+                <Button
+                  size="sm"
+                  leftIcon={<PlusIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/purchase-requests/new')}
+                >
+                  {t('administration.purchaseRequests.create')}
+                </Button>
+              </Can>
+            </>
           }
+        />
+
+        <PurchaseRequestSummary
+          filters={filters}
+          enabled={!waitingForDepartments}
+          statuses={statuses}
+          onStatus={(status) => patch({ status })}
+          figuresOpen={figuresOpen}
+          departments={departments.data ?? []}
         />
 
         <FilterBar

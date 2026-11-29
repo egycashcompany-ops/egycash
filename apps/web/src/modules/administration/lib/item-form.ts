@@ -7,6 +7,11 @@
 // from 0 (OD-08), bounded as the contract bounds them, and keep min ≤ reorder point ≤ max where set
 // (OD-09): the same comparisons the server judges (`ADMINISTRATION_STOCK_LEVELS_ORDER`), so a press
 // of Save marks them before a round trip — the server still decides.
+//
+// THE KIND (OD-14 C; P2.W2): an item is kept in stock unless the desk says it is not — a service, or
+// a good no warehouse keeps. A new item is a stock item, as the contract's default is, and an item
+// written before the kind existed reads as one (`stockTracked ?? true` on the server); a create
+// says it either way, and an edit only when it changed.
 import {
   ADMINISTRATION_STOCK_LEVEL_FIELDS,
   ADMINISTRATION_STOCK_LEVEL_MAX,
@@ -32,6 +37,8 @@ export interface ItemForm {
   maxQty: string;
   description: string;
   notes: string;
+  /** Kept in stock (OD-14 C); unticked, a service or a good no warehouse keeps. */
+  stockTracked: boolean;
   isActive: boolean;
 }
 
@@ -49,6 +56,7 @@ export const itemFormFrom = (item: AdministrationItemDto | null): ItemForm => ({
   maxQty: levelText(item?.maxQty),
   description: item?.description ?? '',
   notes: item?.notes ?? '',
+  stockTracked: item?.stockTracked ?? true,
   isActive: item?.isActive ?? true,
 });
 
@@ -118,6 +126,7 @@ export const itemCreateBody = (form: ItemForm): CreateAdministrationItemInput =>
     name: { ar: form.nameAr.trim(), en: form.nameEn.trim() },
     categoryId: form.categoryId,
     unitId: form.unitId,
+    stockTracked: form.stockTracked,
   };
   const barcode = orNull(form.barcode);
   if (barcode !== null) body.barcode = barcode;
@@ -152,6 +161,7 @@ export const itemChanges = (
   if (description !== item.description) changes.description = description;
   const notes = orNull(form.notes);
   if (notes !== item.notes) changes.notes = notes;
+  if (form.stockTracked !== item.stockTracked) changes.stockTracked = form.stockTracked;
   if (form.isActive !== item.isActive) changes.isActive = form.isActive;
   return changes;
 };

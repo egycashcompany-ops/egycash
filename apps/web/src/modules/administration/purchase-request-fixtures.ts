@@ -3,6 +3,7 @@
 // Imported by specs only. The names and numbers are invented: the repository is public.
 import {
   type AdministrationAvailableActionDto,
+  type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
   type AdministrationPurchaseRequestLineDto,
@@ -45,6 +46,22 @@ export const requestLine = (
   orderedQty: 0,
   cancelledQty: 0,
   notes: null,
+  ...over,
+});
+
+/** One file on the request's list, its scan passed (P2.W2). */
+export const requestFile = (
+  over: Partial<AdministrationPurchaseRequestAttachmentDto> = {},
+): AdministrationPurchaseRequestAttachmentDto => ({
+  attachmentId: '6500000000000000000000f1',
+  categoryKey: 'administration-request-attachments',
+  label: 'مواصفات الطابعة',
+  fileName: 'printer-spec.pdf',
+  mime: 'application/pdf',
+  size: 245_760,
+  addedByUserId: 'u-req',
+  addedAt: STAMP,
+  scanStatus: 'clean',
   ...over,
 });
 

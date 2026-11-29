@@ -1702,12 +1702,12 @@ listed, then modified.
 | `apps/web/src/modules/system-admin/system-admin-i18n.spec.ts` | M | P2.0 | the verb's pin (§12.3) |
 | `apps/web/src/platform/localization/i18n.ts` | M | P2.0; P2.W1, P2.W2 | the verb's labels; `administration.purchaseRequests.*`, `administration.nav.purchaseRequests`, `ItemPicker`'s texts (a caller's keys; `ReferencePicker` names none, P2.W0, design §22 "P2.W0 built") |
 | `routes.tsx` | M | P2.W1, P2.W2 | §9.2, and its header table |
-| `api/administration-keys.ts` | M | P2.W1 | `purchaseRequests` and its keys |
+| `api/administration-keys.ts` | M | P2.W1, P2.W2 | `purchaseRequests` and its keys; the awaiting list's and the summary's keys under it (P2.W2) |
 | `api/catalog-api.ts` | M | P2.1; P2.W1 | `createItem` takes `CreateAdministrationItemInput`; the item picker's page size (`ITEM_PICKER_ROWS`) |
 | `api/catalog-queries.ts` | M | P2.1, P2.W1 | the create call's input type (P2.1); `useItemSearch` (§9.4); `useAdministrationWrite`'s refusals that also re-read (`rereadOn`), which the request's acts pass (design §22, P2.W1 built) |
-| `api/administration-keys.spec.ts` | M | P2.W1 | the request keys under their topic, the picker's search under items, and the acts' re-read on a status refusal (§12.3) |
+| `api/administration-keys.spec.ts` | M | P2.W1, P2.W2 | the request keys under their topic, the picker's search under items, and the acts' re-read on a status refusal (§12.3); the awaiting list's and the summary's keys under the topic (P2.W2) |
 | `api/purchase-requests-{api,queries}.ts` | C, M | P2.W1; P2.W2 | calls and hooks |
-| `pages/{PurchaseRequestsPage,PurchaseRequestDetailPage,PurchaseRequestEditorPage}.tsx`; `pages/{purchase-requests,purchase-request-detail,purchase-request-editor}-screen.spec.tsx` | C | P2.W1 | §9.2, §9.5 |
+| `pages/{PurchaseRequestsPage,PurchaseRequestDetailPage,PurchaseRequestEditorPage}.tsx`; `pages/{purchase-requests,purchase-request-detail,purchase-request-editor}-screen.spec.tsx` | C, M | P2.W1; P2.W2 | §9.2, §9.5; the register's awaiting-decision action and grouped counts, and the record's attachments card (P2.W2) |
 | `pages/AwaitingDecisionPage.tsx`; `pages/awaiting-decision-screen.spec.tsx` | C | P2.W2 | §9.2, §9.5 |
 | `pages/AdministrationHomePage.tsx`; `pages/home-screen.spec.tsx` | M | P2.W2 | the tile and the two counts |
 | `components/ReferencePicker.tsx`; `components/reference-picker.spec.tsx` | C, M | P2.W0; P2.W1 | §9.4; the picker rendered in each state and the keeper box on it (design §22 "P2.W0 built"); a pick hands the row too, and a search label reaches its box (P2.W1) |
@@ -1715,10 +1715,11 @@ listed, then modified.
 | `components/ItemPicker.tsx` | C | P2.W1 | §9.4 |
 | `components/PurchaseRequestActionDialogs.tsx`; `components/purchase-request-decide-dialog.spec.tsx` | C | P2.W1 | submit, decide (with cuts), return, cancel (§9.5); the decision's confirm held by cuts that leave nothing (design §22, P2.W1 built) |
 | `apps/web/src/shared/ui/SearchInput.tsx` | M | P2.W1 | an optional accessible name, which `ReferencePicker` passes for a picker repeated per line (design §22, P2.W1 built) |
-| `components/PurchaseRequestStatusBadge.tsx`; `lib/purchase-request-view.ts` + spec; `purchase-request-fixtures.ts`; `components/item-picker.spec.tsx` | C | P2.W1 | the status pill; the record's and the register's pure readers (the acts' places, the department filter); the specs' records; the item box in each state (design §22, P2.W1 built) |
+| `components/PurchaseRequestStatusBadge.tsx`; `lib/purchase-request-view.ts` + spec; `purchase-request-fixtures.ts`; `components/item-picker.spec.tsx` | C, M | P2.W1; P2.W2 | the status pill; the record's and the register's pure readers (the acts' places, the department filter); the specs' records; the item box in each state (design §22, P2.W1 built); the figures' readers and a file fixture (P2.W2) |
 | `components/AdministrationDialogFrame.tsx` | M | P2.W1 | an act's own confirm word, its colour, a confirm held by a state no value fills, and the dismiss's word |
 | `components/PurchaseRequestAttachments.tsx` | C | P2.W2 | after `SupplierDocuments.tsx` |
-| `components/ItemFormDialog.tsx`, `lib/item-form.ts` + spec | M | P2.1 (`lib/item-form.ts`), P2.W2 | the create body's type (P2.1); the item's kind |
+| `components/PurchaseRequestSummary.tsx` | C | P2.W2 | the register's grouped counts: the band and the figures behind «الأرقام» (design §22, P2.W2 built) |
+| `components/ItemFormDialog.tsx`, `lib/item-form.ts` + spec; `pages/items-screen.spec.tsx` | M | P2.1 (`lib/item-form.ts`), P2.W2 | the create body's type (P2.1); the item's kind, and its box in the form's render (P2.W2) |
 | `lib/purchase-request-form.ts` + spec | C | P2.W1 | form state mirroring the contracts; each act's body and a stale save's rebase |
 | `lib/refusals.ts` + spec | M | P2.W1 | the new refusal fields and details (§4.4) |
 | `apps/web/src/shared/lib/errors.ts` + `errors.spec.ts` | M | P2.2, P2.3, P2.4; P2.W1 | `FRIENDLY`, en and ar: each new code's words as it ships (P2.2, P2.3, P2.4, since `errors.spec.ts` requires them); the module's error words (P2.W1) |

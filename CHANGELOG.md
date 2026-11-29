@@ -659,6 +659,31 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية») on screen: purchase requests, the rest.** This is
+  P2.W2 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3, §9), the last slice of
+  P2: the awaiting-decision list, the request's files, the home's tile and counts, the register's
+  figures and the item's kind, over the API of P2.4, P2.6 and P2.7. No API, key or navigation row
+  changes.
+  - **For approvers:** «بانتظار القرار» / Awaiting decision, a page under
+    `administrationPurchaseRequest.approve`, lists every request waiting on a chain the reader's
+    approve key reaches, oldest submission first; a row opens the record, where the approval panel
+    says whether the reader may decide. It is opened from the register's «بانتظار القرار» action
+    and from the home's count «طلبات بانتظار قرار ضمن نطاقك»; an approver who holds the approve key
+    alone now finds that count on the home rather than the no-access panel.
+  - **For a department's focal point:** «مرفقات الطلب» / Request attachments on the record — a PDF
+    or a photo, up to 10 MB each and 20 per request, attached and removed by the requester while the
+    request is a draft, then read by its approvers; a file being scanned waits, a blocked one never
+    opens.
+  - **For everyone who reads the register:** its tile on the home, with the count of requests
+    awaiting approval; above the rows, the total and each status under the same filters, each
+    status a view of the list; and behind «الأرقام» / Figures, the count by company department and
+    by month.
+  - **For the master-data desk:** the item form's «صنف مخزني» / Kept in stock box, ticked by
+    default, marks a service or a good no warehouse keeps as non-stock (OD-14 C).
+  - Rollback (RK-30): reverting removes the page, its route, the card, the tile, the counts, the
+    figures and the box; no request, item, key, navigation row or API answer changes, and an item
+    saved as non-stock keeps its kind.
+
 - **Administrative Affairs («الشئون الإدارية») on screen: purchase requests.** This is P2.W1 of
   Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3, §9): the register, the record and
   the editor over the API of P2.2 to P2.5, with every act a dialog on the record.

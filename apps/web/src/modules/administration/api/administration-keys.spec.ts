@@ -10,6 +10,7 @@ import { ApiError } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
 import {
   administrationKeys,
+  awaitingDecisionKey,
   catalogListKey,
   departmentNamesKey,
   departmentOptionsKey,
@@ -17,6 +18,7 @@ import {
   itemListKey,
   purchaseRequestKey,
   purchaseRequestListKey,
+  purchaseRequestSummaryKey,
   warehouseBranchOptionsKey,
   warehouseKey,
   warehouseListKey,
@@ -65,9 +67,15 @@ describe('the module’s query keys', () => {
     expect(reachedBy('administration.item', itemListKey({ picker: 'ورق', isActive: true }))).toBe(
       true,
     );
-    // A request's branch signal reaches its register and its record (P2.W1), and nothing else
-    // moves them: no item, unit or category write changes a request's own snapshots.
-    for (const key of [purchaseRequestListKey({ page: 1 }), purchaseRequestKey('pr-1')]) {
+    // A request's branch signal reaches its register and its record (P2.W1), the register's
+    // counts and what awaits a decision (P2.W2), and nothing else moves them: no item, unit or
+    // category write changes a request's own snapshots.
+    for (const key of [
+      purchaseRequestListKey({ page: 1 }),
+      purchaseRequestKey('pr-1'),
+      purchaseRequestSummaryKey({ status: [] }),
+      awaitingDecisionKey({ page: 1, pageSize: 25 }),
+    ]) {
       expect(reachedBy('administration.purchaseRequest', key), JSON.stringify(key)).toBe(true);
       for (const topic of [
         'administration.item',

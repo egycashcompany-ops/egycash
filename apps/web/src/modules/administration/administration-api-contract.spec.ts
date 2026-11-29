@@ -178,12 +178,14 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(SUPPLIER_CLIENT.match(/\bdel</gu)).toHaveLength(1);
   });
 
-  it('purchase requests: the register, the record, a draft’s create and edit, and each act — no request deleted (P2.W1)', () => {
+  it('purchase requests: the register and its counts, the record, a draft’s create and edit, each act, what awaits a decision and the files — no request deleted (P2.W1, P2.W2)', () => {
     const routes = read('procurement/purchase-requests/purchase-request.routes.ts');
     const served = declared(routes);
-    // What P2.W1 calls; the awaiting-decision list and the files are P2.W2's screens.
+    // What P2.W1 calls, and P2.W2's: the summary, the awaiting-decision list and the files.
     for (const route of [
       'get /',
+      'get /summary',
+      'get /awaiting-decision',
       'get /:id',
       'post /',
       'patch /:id',
@@ -191,6 +193,9 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'post /:id/decide',
       'post /:id/return',
       'post /:id/cancel',
+      'post /:id/attachments',
+      'get /:id/attachments/:attachmentId',
+      'delete /:id/attachments/:attachmentId',
     ]) {
       expect(served.has(route), route).toBe(true);
     }
@@ -224,11 +229,35 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(
       REQUEST_CLIENT.match(/AdministrationPurchaseRequestDetailDto \| undefined/gu),
     ).toHaveLength(4);
-    expect(REQUEST_CLIENT).not.toMatch(/\bdel</u);
+    // P2.W2: the grouped counts and what awaits a decision, each with its query.
+    expect(REQUEST_CLIENT).toContain(
+      '`/administration/purchase-requests/summary${buildQuery(params)}`',
+    );
+    expect(REQUEST_CLIENT).toContain(
+      '`/administration/purchase-requests/awaiting-decision${buildQuery(params)}`',
+    );
+    // A file: multipart, the file part named `file`, with the text fields the contract reads.
+    expect(REQUEST_CLIENT).toContain('`/administration/purchase-requests/${id}/attachments`');
+    for (const part of [
+      "form.append('file', file)",
+      "form.append('label', label)",
+      "form.append('version', String(version))",
+    ]) {
+      expect(REQUEST_CLIENT, part).toContain(part);
+    }
+    expect(REQUEST_CLIENT).toContain(
+      'fetchBlob(`/administration/purchase-requests/${id}/attachments/${attachmentId}`)',
+    );
+    // The one DELETE removes a file's link, its version in the query; no request is deleted.
+    expect(REQUEST_CLIENT).toContain(
+      '`/administration/purchase-requests/${id}/attachments/${attachmentId}${buildQuery({ version })}`',
+    );
+    expect(REQUEST_CLIENT.match(/\bdel</gu)).toHaveLength(1);
   });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, REQUEST_CLIENT]) {
+    // The supplier's and the request's one DELETE each remove a file's link (pinned above).
+    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });

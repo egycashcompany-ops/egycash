@@ -21,8 +21,10 @@ import {
   act,
   pendingTrail,
   purchaseRequestDetail,
+  requestFile,
   requestLine,
 } from '../purchase-request-fixtures';
+import { mayChangeFiles, requestFileAllowed } from '../components/PurchaseRequestAttachments';
 import {
   CancelPurchaseRequestDialog,
   DecidePurchaseRequestDialog,
@@ -42,6 +44,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestDetailPage.tsx'), 'utf8');
 const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDialogs.tsx'), 'utf8');
 const FRAME = readFileSync(join(HERE, '../components/AdministrationDialogFrame.tsx'), 'utf8');
+const FILES = readFileSync(join(HERE, '../components/PurchaseRequestAttachments.tsx'), 'utf8');
+const QUERIES = readFileSync(join(HERE, '../api/purchase-requests-queries.ts'), 'utf8');
 
 const VIEW = 'administrationPurchaseRequest.view';
 const CREATE = 'administrationPurchaseRequest.create';
@@ -129,7 +133,8 @@ describe('the request’s record', () => {
     const draft = render(DRAFT, [VIEW, CREATE, EDIT]);
     expect(draft).toContain('lg:col-span-3');
     expect(draft).not.toContain('lg:col-span-2');
-    expect(draft.match(/lg:col-span-3/gu)).toHaveLength(2);
+    // The request, its files (P2.W2) and its lines each take the row.
+    expect(draft.match(/lg:col-span-3/gu)).toHaveLength(3);
     // Awaiting its approvers: the chain stands in the third column beside it.
     const pending = render();
     expect(pending).toContain('lg:col-span-2');
@@ -548,5 +553,116 @@ describe('the act dialogs', () => {
       "if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });",
     );
     expect(FRAME).toMatch(/<p\s+ref=\{alertRef\}\s+role="alert"/u);
+  });
+});
+
+// P2.W2: the request's files (P2 plan §4.3; design §11.4–§11.5), after the supplier's documents.
+describe('the request’s files', () => {
+  const F = `${P}.attachments`;
+  /** The files card's markup — from its title to the lines' card that follows it. */
+  const cardOf = (html: string): string => {
+    const at = html.indexOf(`>${ar(`${F}.title`)}</h3>`);
+    expect(at, 'the files card').toBeGreaterThan(-1);
+    return html.slice(at, html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`, at));
+  };
+  const OTHER = 'مخطط الموقع';
+
+  it('stands under the request on every record, its caption the formats and the bound', () => {
+    const card = cardOf(render());
+    expect(text(card)).toContain(ar(`${F}.caption`, { size: '١٠' }));
+    expect(text(card)).toContain(ar(`${F}.empty`));
+    // The chain's column spans the files' row, so the files sit right under the request.
+    expect(SOURCE).toContain('<div className="space-y-4 lg:row-span-2">');
+    expect(SOURCE).toContain("className={side ? 'lg:col-span-2' : 'lg:col-span-3'}");
+  });
+
+  it('offers to attach and remove exactly when the record lists the edit or the submit enabled', () => {
+    const withFile = { attachments: [requestFile()] };
+    // The draft's requester: both acts enabled.
+    const mine = cardOf(render({ ...DRAFT, ...withFile }, [VIEW, CREATE, EDIT]));
+    expect(mine).toContain(`>${ar(`${F}.add`)}</button>`);
+    expect(mine).toContain(`aria-label="${ar(`${F}.remove`)} — ${requestFile().label}"`);
+    // A colleague's draft: both listed, neither enabled — the files shown, never changed.
+    const colleague = cardOf(
+      render(
+        {
+          ...DRAFT,
+          ...withFile,
+          availableActions: [
+            act('edit', EDIT, 'notRequester'),
+            act('submit', CREATE, 'notRequester'),
+          ],
+        },
+        [VIEW, CREATE, EDIT],
+      ),
+    );
+    expect(colleague).toContain(requestFile().label);
+    expect(colleague).not.toContain(ar(`${F}.add`));
+    expect(colleague).not.toContain(`aria-label="${ar(`${F}.remove`)}`);
+    // Sent for approval: whatever the reader holds, nobody changes what the approvers read.
+    const pending = cardOf(render(purchaseRequestDetail(withFile), [VIEW, CREATE, EDIT, APPROVE]));
+    expect(pending).not.toContain(ar(`${F}.add`));
+    expect(pending).not.toContain(`aria-label="${ar(`${F}.remove`)}`);
+    expect(pending).toContain(`aria-label="${ar(`${F}.open`)} — ${requestFile().label}"`);
+    // The rule is the record's, never the status and the requester alone.
+    expect(mayChangeFiles({ availableActions: [act('edit', EDIT)] })).toBe(true);
+    expect(mayChangeFiles({ availableActions: [act('submit', CREATE)] })).toBe(true);
+    expect(mayChangeFiles({ availableActions: [act('withdraw', VIEW)] })).toBe(false);
+    expect(
+      mayChangeFiles({
+        availableActions: [act('edit', EDIT, 'outOfReach'), act('submit', CREATE, 'outOfReach')],
+      }),
+    ).toBe(false);
+    expect(FILES).not.toMatch(/status === 'draft'|requesterUserId/u);
+  });
+
+  it('says the list is full at twenty, in place of the attach', () => {
+    const twenty = Array.from({ length: 20 }, (_, i) =>
+      requestFile({ attachmentId: `6500000000000000000000${String(i).padStart(2, '0')}` }),
+    );
+    const card = cardOf(render({ ...DRAFT, attachments: twenty }, [VIEW, CREATE, EDIT]));
+    expect(card).toContain(ar(`${F}.full`));
+    expect(card).not.toContain(`>${ar(`${F}.add`)}</button>`);
+    expect(cardOf(render({ ...DRAFT, attachments: twenty.slice(1) }))).not.toContain(
+      ar(`${F}.full`),
+    );
+  });
+
+  it('shows each file with its scan state: a clean one opens, the others wear their chip', () => {
+    const card = cardOf(
+      render(
+        purchaseRequestDetail({
+          attachments: [
+            requestFile(),
+            requestFile({ attachmentId: 'f-2', label: OTHER, scanStatus: 'pending' }),
+            requestFile({ attachmentId: 'f-3', label: 'صورة', scanStatus: 'blocked' }),
+            requestFile({ attachmentId: 'f-4', label: 'مذكرة', scanStatus: null }),
+          ],
+        }),
+      ),
+    );
+    expect(card).toContain(`aria-label="${ar(`${F}.open`)} — ${requestFile().label}"`);
+    expect(card).not.toContain(`aria-label="${ar(`${F}.open`)} — ${OTHER}"`);
+    for (const chip of ['pending', 'blocked', 'unavailable']) {
+      expect(text(card), chip).toContain(ar(`${F}.scan.${chip}`));
+    }
+    // The name of the file reads left to right; what it is, in its own direction.
+    expect(card).toContain('<span dir="ltr">printer-spec.pdf</span>');
+    expect(card).toMatch(/dir="auto">مواصفات الطابعة</u);
+  });
+
+  it('re-reads the record with backoff while a file is being scanned, and carries its version', () => {
+    expect(QUERIES).toContain(
+      'const wait = nextScanWait(query.state.data?.attachments, now, scanWaits.get(query));',
+    );
+    expect(QUERIES).toContain(
+      'return scanRecheckDelay(query.state.data?.attachments, now - wait.since);',
+    );
+    expect(FILES.match(/version: request\.version,/gu)).toHaveLength(2);
+    // A file of another type is refused before it is sent: the picker checks only its size.
+    expect(requestFileAllowed({ type: 'application/pdf' })).toBe(true);
+    expect(requestFileAllowed({ type: 'image/webp' })).toBe(true);
+    expect(requestFileAllowed({ type: 'application/vnd.ms-excel' })).toBe(false);
+    expect(FILES).toContain('if (picked !== null && !requestFileAllowed(picked)) {');
   });
 });

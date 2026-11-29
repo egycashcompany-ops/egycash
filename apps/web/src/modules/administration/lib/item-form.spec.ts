@@ -2,6 +2,8 @@
 // sends — never a code, never a stock figure — what an edit sends — only what moved, `null` to clear
 // — and how the levels are judged before a round trip: whole numbers within the contract's bound,
 // in the server's own order (`ADMINISTRATION_STOCK_LEVELS_ORDER`, both ends of each comparison).
+// From P2.W2 the item's kind (OD-14 C): a stock item unless the desk says otherwise, said on a
+// create either way and on an edit only when it moved.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_STOCK_LEVEL_MAX,
@@ -50,9 +52,18 @@ describe('a new item', () => {
       unitId: '650000000000000000000002',
       barcode: '6221234567890',
       minQty: 2,
+      stockTracked: true,
     });
     expect(CreateAdministrationItemSchema.safeParse(body).success).toBe(true);
     expect(body).not.toHaveProperty('code');
+  });
+
+  it('is a stock item unless the box is unticked, and says its kind either way (P2.W2)', () => {
+    expect(EMPTY.stockTracked).toBe(true);
+    expect(itemCreateBody(filled()).stockTracked).toBe(true);
+    const service = itemCreateBody(filled({ stockTracked: false }));
+    expect(service.stockTracked).toBe(false);
+    expect(CreateAdministrationItemSchema.parse(service).stockTracked).toBe(false);
   });
 });
 
@@ -127,6 +138,22 @@ describe('an edit', () => {
     const changes = itemChanges(form, TONER);
     expect(changes).toEqual({ barcode: null, minQty: null, notes: 'على الرف ٣', isActive: false });
     expect(UpdateAdministrationItemSchema.safeParse({ ...changes, version: 3 }).success).toBe(true);
+  });
+
+  it('reads the item’s kind, and sends it only when it moved (P2.W2)', () => {
+    expect(itemFormFrom(TONER).stockTracked).toBe(true);
+    expect(itemFormFrom({ ...TONER, stockTracked: false }).stockTracked).toBe(false);
+    expect(itemChanges({ ...itemFormFrom(TONER), stockTracked: false }, TONER)).toEqual({
+      stockTracked: false,
+    });
+    const service = { ...TONER, stockTracked: false };
+    expect(itemChanges(itemFormFrom(service), service)).toEqual({});
+    expect(itemChanges({ ...itemFormFrom(service), stockTracked: true }, service)).toEqual({
+      stockTracked: true,
+    });
+    expect(
+      UpdateAdministrationItemSchema.safeParse({ stockTracked: false, version: 3 }).success,
+    ).toBe(true);
   });
 
   it('sends a name whole when either language moved', () => {

@@ -9,6 +9,21 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Fixed
+
+- **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on
+  the recruitment screens (folder tiles, the ID card panel and its history, the hover preview, the
+  interview photo, attachments, hiring papers, a batch's list.pdf) was read through the generic
+  `GET /platform/files/:id/download`, which needs the platform grant `file.download`. HR-only
+  accounts lose every grant outside HR on each server start, so after a deploy they saw
+  «تعذّر تحميل المعاينة» everywhere while an administrator saw everything.
+  - New `GET /hr/recruitment-files/:fileId/content`: the file is read under the HR permission for
+    what it belongs to (applicant → `applicant.view` or `applicantDocument.view` within the
+    caller's scope; hiring papers → `hiringDocuments.view`; a batch → its view rule). Anything
+    else is «not found», and the Files service's own checks still run.
+  - HR-only accounts now keep `file.download` through a managed role, «الموارد البشرية فقط — تنزيل
+    الملفات», re-asserted on every start. `file.view` (which lists files) is not granted.
+
 ### Added
 
 - **HR — security check: ID-card tools, «الوظيفة», «اسم الأم» on the queue, and a PDF that carries

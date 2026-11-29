@@ -36,9 +36,9 @@ import {
  * The purchase request's notices (P2 plan §11.1), in-app and email, each in both languages, its one
  * variable the request's number — nothing personal goes with it. The approvers' notice ships with
  * the submission (P2.3); the requester's three and the stuck notice with the decision and the
- * return (P2.4); the cancel's with its act (P2.5); the rest join with the acts that send them. A
- * decision is an approver's notice (`approval`); what the requester hears of its outcome, and an
- * approver of a request that ended, is the request's own course (`workflow`).
+ * return (P2.4); the cancel's with its act (P2.5); the reminder with the sweep (P2.7); the rest
+ * with their acts. A decision is an approver's notice (`approval`); what the requester hears of its
+ * outcome, and an approver of a request that ended, is the request's own course (`workflow`).
  */
 const ensurePurchaseRequestTemplates = async (): Promise<void> => {
   await notificationTemplateService.ensure({
@@ -49,6 +49,23 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
     body: {
       ar: 'طلب الشراء {{number}} بانتظار قرارك.',
       en: 'Purchase request {{number}} is awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  // P2.7: the daily sweep's word to the same approvers, once the wait has crossed a Cairo day.
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestReminder,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'طلب شراء ما زال بانتظار قرارك',
+      en: 'Purchase request still awaiting your decision',
+    },
+    body: {
+      ar: 'طلب الشراء {{number}} ما زال بانتظار قرارك.',
+      en: 'Purchase request {{number}} is still awaiting your decision.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],

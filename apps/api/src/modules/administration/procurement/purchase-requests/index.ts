@@ -12,3 +12,5 @@ export {
   ensureRequestAttachmentsCategory,
   purchaseRequestFileAuthorizer,
 } from './purchase-request-files';
+// The daily sweep the manifest schedules (P2 plan §11.2, P2.7).
+export { purchaseRequestSweeps } from './purchase-request-sweeps';

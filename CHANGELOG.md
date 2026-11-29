@@ -659,6 +659,34 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: the daily sweep and the
+  register's summary.** This is P2.7 of Phase 2 (`docs/12-planning/administration-module-phase-2.md`
+  §3): the contracts and the API; no screen reads either yet (P2.W2).
+  - **For approvers:** every morning at 06:00 UTC (08:00 or 09:00 in Cairo, the hour of leave's
+    reminder), a new scheduled task, `administration.purchaseRequestApprovals`, reminds each approver
+    who can decide a purchase request that has waited on their rung since an earlier Cairo day,
+    in-app and by email, «طلب شراء ما زال بانتظار قرارك» / "Purchase request still awaiting your
+    decision", with the number only — never the requester, nor whoever decided another rung of the
+    round.
+  - **For override holders:** a request nobody can decide is reported to them each day, with P2.4's
+    stuck notice and audience; a stop already reported that day, by a decision or an earlier run,
+    is not reported again.
+  - Each notice is sent once per request, rung and Cairo day, so a rerun or the retry of a failed
+    run tells nobody twice; a run that could not read or notify a request fails once the rest are
+    swept, so the scheduler retries it, and its log line counts what it did. The sweep writes no
+    request and no audit row; it is listed with the other scheduled tasks, where an administrator
+    can pause it or run it now.
+  - **For the register's readers:** `GET /api/v1/administration/purchase-requests/summary`, under
+    `.view`, takes the register's filters and answers the filtered set's total and its counts by
+    status, by department copy (with its name) and by Cairo month, within the register's own reach,
+    so its total is the register's.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.purchaseRequestApprovals/pause`), which
+    removes its repeatable job; then the revert removes the task, the route and the reminder's
+    sender at the next deploy, and the scheduler drops the task's row at boot. A revert without the
+    pause leaves the job armed in Redis, and the worker logs "no handler registered for job" each
+    morning. No request is changed, and the notices already sent and the template stay.
+
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: cancel and withdrawal.** This is
   P2.5 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API.
   A purchase request can now be ended before anything on it is ordered; no screen shows it yet

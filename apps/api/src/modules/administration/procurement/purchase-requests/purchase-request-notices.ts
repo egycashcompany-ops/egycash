@@ -1,13 +1,33 @@
 // Who a purchase request's acts tell (P2 plan §11.1; OD-61 A): each notice after the act's commit,
 // best-effort — a notice must never undo an act that was rightly recorded, so a failed send, a
-// missing template among them, is swallowed; the module's seed spec is what keeps every template
-// it sends seeded (RK-22). Each carries the request's `entityRef` and its number, and nothing
-// personal. The approvers' notice ships with the submission (P2.3); the requester's, procurement's
-// and the stuck notice with the acts that send them (P2.4, P2.5, P2.7).
+// missing template among them, is swallowed, and so is a failed read of who to tell; the module's
+// seed spec is what keeps every template it sends seeded (RK-22), and it reads each send's
+// `template:` where it is written. Each carries the request's `entityRef` and its number, and
+// nothing personal. The approvers' notice ships with the submission (P2.3); the requester's three,
+// procurement's and the stuck notice with the decision and the return (P2.4); the cancel's and the
+// daily reminder with their acts (P2.5, P2.7).
 import { AdministrationTemplates } from '@ecms/contracts';
 import { notificationsService } from '../../../../platform/notifications';
+import { rbacService } from '../../../../platform/rbac';
 import { purchaseRequestEntityRef } from './purchase-request-audit';
+import type { StuckAudience } from './purchase-request-rules';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
+
+const VIEW = 'administrationPurchaseRequest.view';
+const APPROVE = 'administrationPurchaseRequest.approve';
+const CANCEL = 'administrationPurchaseRequest.cancel';
+const OVERRIDE = 'approval.override';
+
+/** What every notice says of its request: the number, and the request it opens. */
+const about = (doc: AdministrationPurchaseRequestDoc & { number: string }) => ({
+  data: { number: doc.number },
+  entityRef: purchaseRequestEntityRef(String(doc._id)),
+});
+
+/** A request numbered, as every notice names one: a draft that never left draft tells nobody. */
+const numbered = (
+  doc: AdministrationPurchaseRequestDoc,
+): doc is AdministrationPurchaseRequestDoc & { number: string } => doc.number !== null;
 
 /**
  * The live rung's eligible approvers are told the request awaits their decision — by name, as the
@@ -26,4 +46,92 @@ export const notifyAwaitingDecision = async (
       entityRef: purchaseRequestEntityRef(String(doc._id)),
     })
     .catch(() => undefined);
+};
+
+/**
+ * The chain approved the request (design §5.4 row 3): the requester, and procurement — the holders
+ * of `.cancel` at organization scope, the procurement manager's key (PRQ-2 (a), the owner's answer
+ * of 2026-11-25), so whoever is later given that key there hears too; P3 replaces that audience
+ * with the RFQ creators'. Until P2.5 declares `.cancel` nobody holds it, and only the requester is
+ * told. One list of users, so a requester who also holds the key is told once.
+ */
+export const notifyApproved = async (doc: AdministrationPurchaseRequestDoc): Promise<void> => {
+  if (!numbered(doc)) return;
+  await (async () => {
+    const procurement = await rbacService.listUserIdsWithPermission(CANCEL, 'organization');
+    await notificationsService.notify({
+      template: AdministrationTemplates.PurchaseRequestApproved,
+      to: { userIds: [String(doc.requesterUserId), ...procurement] },
+      ...about(doc),
+    });
+  })().catch(() => undefined);
+};
+
+/** The chain rejected the request (design §5.4 row 4): its requester alone. */
+export const notifyRejected = async (doc: AdministrationPurchaseRequestDoc): Promise<void> => {
+  if (!numbered(doc)) return;
+  await notificationsService
+    .notify({
+      template: AdministrationTemplates.PurchaseRequestRejected,
+      to: { userIds: [String(doc.requesterUserId)] },
+      ...about(doc),
+    })
+    .catch(() => undefined);
+};
+
+/** The request came back for amendment (design §5.4 row 5): its requester, whose draft it is. */
+export const notifyReturned = async (doc: AdministrationPurchaseRequestDoc): Promise<void> => {
+  if (!numbered(doc)) return;
+  await notificationsService
+    .notify({
+      template: AdministrationTemplates.PurchaseRequestReturned,
+      to: { userIds: [String(doc.requesterUserId)] },
+      ...about(doc),
+    })
+    .catch(() => undefined);
+};
+
+/**
+ * Nobody can decide the request where it stands (PRQ-2 (b); P2 plan §8.6): the `approval.override`
+ * holders of the audience its rungs left choose (`stuckAudienceOf`), kept only if they also hold
+ * `.view` or `.approve` there — the two keys a record's read tries, so each one told can open it —
+ * and sent as a list of users. Its key carries the first unsettled rung and the Cairo date, the
+ * daily sweep's own (P2 plan §11.2), so a rerun that day, or the sweep after this decision, tells
+ * nobody twice of one stop, while a request that moves on and stops again is reported again.
+ */
+export const notifyStuck = async (
+  doc: AdministrationPurchaseRequestDoc,
+  audience: StuckAudience,
+  stop: { firstUnsettled: number; cairoDay: string },
+): Promise<void> => {
+  if (!numbered(doc)) return;
+  const holders = (key: string): Promise<string[]> =>
+    audience.scope === 'organization'
+      ? rbacService.listUserIdsWithPermission(key, 'organization')
+      : rbacService.listUserIdsWithPermission(key, 'branch', audience.branchId);
+  await (async () => {
+    const [overrides, viewers, approvers] = await Promise.all([
+      holders(OVERRIDE),
+      holders(VIEW),
+      holders(APPROVE),
+    ]);
+    const readers = new Set([...viewers, ...approvers]);
+    const told = overrides.filter((id) => readers.has(id));
+    if (told.length === 0) return;
+    await notificationsService.notify(
+      {
+        template: AdministrationTemplates.PurchaseRequestStuck,
+        to: { userIds: told },
+        ...about(doc),
+      },
+      {
+        idempotencyKey: [
+          AdministrationTemplates.PurchaseRequestStuck,
+          String(doc._id),
+          String(stop.firstUnsettled),
+          stop.cairoDay,
+        ].join(':'),
+      },
+    );
+  })().catch(() => undefined);
 };

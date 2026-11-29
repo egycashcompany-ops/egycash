@@ -1,6 +1,6 @@
 // What a purchase request's writes leave behind, after the write (design §9.1, §10.1–§10.2): one
-// audit row per act under its §10.2 verb, and — after EVERY act, whatever its verb — one `update`
-// signal WITH the request's branch.
+// audit row per act under its §10.2 verb — a decision's under `approvalDecision` (OD-82 A, P2.4) —
+// and, after EVERY act, whatever its verb, one `update` signal WITH the request's branch.
 //
 // Why a signal after every act: the audit row announces itself to the organization-wide room only
 // (it names no branch), and a requester holds `.view` at department scope, which joins only their
@@ -8,9 +8,11 @@
 // cancelled in their branch would refresh nobody's screen there. Later verbs — `statusChange`,
 // `approvalDecision`, `cancel` — are not all broadcast, so the signal is what carries them (P2 plan
 // §10.1). IT's `signalConsumable` precedent, as the warehouse's.
+import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
+import type { FoldedLine } from './purchase-request-rules';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
 
 /** The audited request — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -106,6 +108,70 @@ export const auditPurchaseRequestSubmitted = async (
       { status: before.status, number: before.number },
       { status: after.status, number: after.number },
     ),
+  });
+  signalPurchaseRequest(id, String(after.branchId));
+};
+
+/**
+ * A decision on a rung, any rung (OD-82 A; design §10.2): one `approvalDecision` row on the request,
+ * after its commit — the type registers `{ audit: 'host' }`, so the engine wrote none and a refused
+ * write left none (ADR-041 decision 7). Its changes: the status's move when the decision settled
+ * the chain; the engine's own changes as it returned them — `decision`, `step`, `level`,
+ * `permissionKey`, `overriddenWith` on an override only, `covers` on an early decision only (P2
+ * plan §1.2 item 23); then the request type, the comment, and the cuts as each line's item code
+ * and the amount removed. Every rung the decision settled, skipped ones included, is in the
+ * request's `approvalSteps`. Then the branch signal: `approvalDecision` is not a broadcast verb, so
+ * the signal is what refreshes the record (design §9.1).
+ */
+export const auditPurchaseRequestDecided = async (
+  before: AdministrationPurchaseRequestDoc,
+  after: AdministrationPurchaseRequestDoc,
+  decision: {
+    auditChanges: readonly AuditChange[];
+    requestType: string;
+    comment: string | null;
+    cuts: readonly { itemCode: string; qty: number }[];
+  },
+): Promise<void> => {
+  const id = String(after._id);
+  await auditService.record({
+    entityRef: purchaseRequestEntityRef(id),
+    action: 'approvalDecision',
+    changes: [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      ...decision.auditChanges,
+      { field: 'requestType', old: null, new: decision.requestType },
+      { field: 'comment', old: null, new: decision.comment },
+      ...(decision.cuts.length === 0
+        ? []
+        : [{ field: 'cuts', old: null, new: decision.cuts.map((cut) => ({ ...cut })) }]),
+    ],
+  });
+  signalPurchaseRequest(id, String(after.branchId));
+};
+
+/**
+ * A return for amendment (OD-72 B; design §10.2): one `statusChange` row — back to draft, the
+ * reason, the round it archived and, where approvers had cut a line, each folded line as its item
+ * code and its quantity before and after, 0 for a line removed (PRQ-1) — then the branch signal.
+ */
+export const auditPurchaseRequestReturned = async (
+  before: AdministrationPurchaseRequestDoc,
+  after: AdministrationPurchaseRequestDoc,
+  returned: { reason: string; round: number; folded: readonly FoldedLine[] },
+): Promise<void> => {
+  const id = String(after._id);
+  await auditService.record({
+    entityRef: purchaseRequestEntityRef(id),
+    action: 'statusChange',
+    changes: [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      { field: 'reason', old: null, new: returned.reason },
+      { field: 'round', old: null, new: returned.round },
+      ...(returned.folded.length === 0
+        ? []
+        : [{ field: 'folded', old: null, new: returned.folded.map((line) => ({ ...line })) }]),
+    ],
   });
   signalPurchaseRequest(id, String(after.branchId));
 };

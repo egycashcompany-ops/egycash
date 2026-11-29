@@ -254,7 +254,7 @@ introducing a second casing — mixed conventions in one catalogue is a permanen
 | `Role.Changed` | `platform.role.changed` | **exists** |
 | `Password.Reset` | `platform.auth.passwordReset` | to add |
 | `Asset.Created` | `admin.asset.created` | module not built |
-| `Purchase.Request.Approved` | `purchasing.request.approved` | module not built |
+| `Purchase.Request.Approved` | `administration.purchaseRequest.approved` | **exists** |
 
 **Corrected at A-2 / A-2.1.** The Draft recorded the HR rows as "to add"; building the catalogue
 against the real code showed that HR declares 77 events and publishes 75 of them, including every
@@ -268,6 +268,11 @@ do not exist yet**: Fleet, Treasury, Accounting, Purchasing, Administrative asse
 accordingly, to that single event. Automation still cannot subscribe to events nobody emits, so
 the unbuilt eight arrive with their modules — the engine is built once and each module gets
 automation for free when it lands.
+
+**Corrected at Administrative Affairs' P2.4.** Purchasing is that module's procurement: a purchase
+request's approval is published as `administration.purchaseRequest.approved`, the module's reserved
+prefix, not `purchasing.request.approved`, and it is emitted from P2.4 on
+(`docs/12-planning/administration-module-design-integration.md` §8.7).
 
 Two of the requested names map onto an existing event plus a filter rather than onto a new event:
 "employee updated" is `hr.employee.statusChanged` / `hr.employee.actionApplied`, and "leave

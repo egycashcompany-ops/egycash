@@ -3792,6 +3792,78 @@ Repository-wide findings outside this module are listed for the owner in
     `packages/contracts/src/errors/index.ts:734-740` (`:732-737`); the supplier's link schemas
     `administration-procurement.ts:106-127` (§5 `:100-117`). The authorizer's `supplier-files.ts:83-98`,
     `shared/file-upload.ts:19-28` and ADR-023's `:63-73, 160-169` hold.
+- **P2.4 built** (2026-11-29). Decisions and returns ship as the P2 re-detail's §3 row says
+  ([administration-module-phase-2.md](administration-module-phase-2.md)), under the owner's answers of 2026-11-25
+  (§16.12) as the re-detail records them: PRQ-1 option 1 (a return folds the cuts and drops a line cut to nothing),
+  PRQ-2 (a) 1 and (b) 1 (procurement is the `.cancel` holders at organization scope; the stuck audience is chosen by
+  the rungs left), PRQ-4 option 1 (pair B1 binds an override's second empty rung). `POST /:id/decide` with OD-17's
+  cuts, pairs A1 and B1, the conditional append and the after-commit `approvalDecision` row; `POST /:id/return`;
+  `GET /awaiting-decision`; the trail on the record; the notices of the re-detail's §11.1; the race hook; the events
+  `.approved` and `.rejected`; the automation design's row. No cancel, withdrawal, sweep, summary or screen. Where the
+  code had to choose what the re-detail leaves open:
+  - *The engine is still reached through the adapter alone.* `shared/approvals.ts` gains the decision asked once and
+    remapped (`decideOnChain`), the trail (`trailOnChain`, and `settledTrail` for a request off `pendingApproval`),
+    the live rung's eligible approvers after a decision (`eligibleApproversOf`) and the round's first unsettled rung
+    (`firstUnsettledRung`); the service imports no engine file, and a guard spec holds it so.
+  - *The key that found the request scopes its write.* A decision and a return load under `.approve`'s scope, then
+    `approval.override`'s, and the scope that found the request is the conditional write's own filter, as P2.6's link
+    write is. A miss is answered from a re-read under that scope: 404, then 422 `ADMINISTRATION_APPROVAL_NOT_PENDING`
+    once the status left the pending set, else 409.
+  - *The chain's writes are the repository's* (coding standards §2): `appendDecision` and `archiveRound` over one
+    `chainWrite` whose filter holds the version, the pending set and no entry at the index the next one takes. The
+    service hands it the status and the stamp, so the repository names no status; guard spec 9 now admits the
+    repository's two writes, the chain's and the file links'.
+  - *A race's answer follows from that order.* A return and a decision that interleave on rung 0 answer 409 only when
+    the decision lands first, since the request is still waiting; when the return lands first the decision's miss
+    finds a draft and answers 422 `ADMINISTRATION_APPROVAL_NOT_PENDING` (the re-detail's §8.3 step 6). The suite tests
+    both orders. The hook's points run after the engine's answer (a decision) and after the trail's check (a return),
+    just before each write.
+  - *A blank comment is no reason.* A rejection whose comment is empty after trimming is refused 422
+    `ADMINISTRATION_REASON_REQUIRED`; the comment is stored as sent. An approval's comment stays optional.
+  - *The cuts' refusals.* Each cut on a line the request does not have, or above the line's open quantity, gets its
+    own detail; `nothingLeft` is asked only once every cut names a line it may lower. Line ids compare without regard
+    to case, as the edit's do. Cuts on a rejection, two on one line and a 101st are the contract's refusals (400).
+  - *The settling stamp and the decider's name.* `approvedAt` or `rejectedAt` is the decided entry's own
+    `decidedAt`, the engine's instant. `deciderName` is the caller's display name, Arabic first and the English when
+    the Arabic is empty (the engine's own order), on the decided entry only; a rung the decision passed names nobody.
+  - *A record whose copy left its branch still opens.* Its trail is null, since no Unit of its branch can be read; a
+    decision or a return on it is refused `copyMoved`.
+  - *The audit rows' fields.* The decision's row carries the status's move only when the decision settled the chain,
+    then the engine's changes as it returned them, `requestType`, `comment` (null when none) and `cuts` only with a
+    cut. The return's row carries the status, `reason`, `round` as a number and `folded` only when a line had a cut.
+  - *Who is told, and how.* After a decision that keeps the request waiting, the live rung's eligible approvers are
+    read again from the engine after the commit, so they reflect the entries just written; a failed read tells nobody
+    and the decision stands. Procurement's approved notice and the requester's are one list of users, the `.cancel`
+    holders read through the platform's permission service, so a requester who holds the key is told once; until P2.5
+    declares `.cancel` only the requester is told, which the suite pins. The stuck notice's readers are the
+    `approval.override` holders of the audience who also hold `.view` or `.approve` there, read the same way, and it
+    carries the sweep's idempotency key, `<template>:<id>:<first unsettled rung>:<Cairo date>` (the re-detail's
+    §11.2), from this slice on. The requester's three notices are `workflow`, the stuck notice `approval`.
+  - *The awaiting-decision list* takes `page` and `pageSize` only and lists the oldest submission first, the order
+    its requests have waited in; any other parameter is refused (400).
+  - *Each decision event names its own outcome.* `.approved` and `.rejected` carry the submission's facts and a
+    `status` that is a literal of their own outcome.
+  - *The suite's staging.* An empty `organization` rung cannot be staged, since the suite's super-admin holds every
+    key company-wide, so the re-detail's §12.2 case of an empty company rung is staged on a `department` rung, which
+    chooses the same organization audience; that row now says so. Branch-scope grants in the suite are written with
+    `rbacService.assignRole`, because a grant written with `ensureAssignment` stores a null branch, which the
+    notification service's branch audience cannot match. Each case files on a company department and copy of its own,
+    with a chain of its own; the P2.3 cases' chain helpers moved to the file's top so both share them.
+  - *Three files outside the re-detail's P2.4 rows (its §13), which now names P2.4 on each*:
+    `administration.mappers.ts` (the record's trail), `shared/approvals.ts` (modified, as above) and the web's
+    `errors.ts`, whose `FRIENDLY` table words the two new codes now, `ADMINISTRATION_REASON_REQUIRED` and
+    `ADMINISTRATION_SEPARATION_OF_DUTIES`, as P2.2 and P2.3 worded theirs, because `errors.spec.ts` requires every
+    `ADMINISTRATION_` code worded as it ships.
+  - *Pins.* The engine, HR leave and notification lines P2.4 relies on hold as the re-detail cites them
+    (`approval.service.ts:181, 231-265, 283-294, 310-317`; `approval-trail.ts:26-36, 55-56, 89-96, 113-145`;
+    `approval-chain.ts:154-164`; `leave-request.service.ts:626-648, 719-729`; `notification.service.ts:226-231`;
+    `rbac.service.ts:1438-1458`; `automation-module-design.md:257`). This slice moved `FRIENDLY`
+    (`errors.ts:8-345` → `:8-352`), the event catalogue's `EVENT_MODULE_NAMES` (`catalog.ts:662-670` → `:664-672`),
+    its `buildEventCatalog(` call (`:1508-1515` → `:1513-1520`) and the `approvalDecided` words (`:881` → `:883`),
+    `catalog.spec.ts:152, :197` → `:153, :205`, and the seed's code counters (`administration.seed.ts:66-75` →
+    `:120-129`); the re-detail's §1.2 D, §5, §6.3 and §12.3 carry the same re-pins. No page, key, navigation row,
+    topic or census row changes: the page registry stays at 123 pages and 447 keys, and the event catalogue reaches
+    226 events, every administration one reachable.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

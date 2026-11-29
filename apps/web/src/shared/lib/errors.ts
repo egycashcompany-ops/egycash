@@ -187,6 +187,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'This document is no longer awaiting a decision — reload it to see where it stands now.',
     ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:
       'You stand on no approval step this document waits on, and no override of yours reaches it.',
+    // The decision's refusals (P2.4): a rejection's reason, and the separation of duties.
+    ADMINISTRATION_REASON_REQUIRED: 'This needs a reason — write why, then try again.',
+    ADMINISTRATION_SEPARATION_OF_DUTIES:
+      'You cannot take part in this decision: you raised or submitted this document, or have already decided another of its approval steps in this round.',
     // Compliance and Risks — the files page's refusals (compliance-files-design.md §8).
     COMPLIANCE_FOLDER_NAME_TAKEN: 'Another folder already has this name — choose a different one.',
     COMPLIANCE_VIEWER_INVALID:
@@ -323,6 +327,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لم يعد هذا المستند بانتظار قرار — أعد تحميله لترى حالته الآن.',
     ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:
       'لست على مستوى اعتماد ينتظره هذا المستند، ولا تمتد إليه صلاحية التجاوز لديك.',
+    ADMINISTRATION_REASON_REQUIRED: 'يتطلب هذا الإجراء ذكر سببه — اكتب السبب ثم أعد المحاولة.',
+    ADMINISTRATION_SEPARATION_OF_DUTIES:
+      'لا يجوز لك المشاركة في هذا القرار: فأنت من قدّم هذا المستند أو أرسله للاعتماد، أو سبق أن بتَّ في مستوى آخر من مستويات اعتماده في هذه الجولة.',
     COMPLIANCE_FOLDER_NAME_TAKEN: 'يوجد مجلد آخر بهذا الاسم — اختر اسمًا غيره.',
     COMPLIANCE_VIEWER_INVALID:
       'لا يُشارَك المجلد إلا مع موظفين لهم حساب نشط، وبين من اخترتهم من ليس له حساب نشط.',

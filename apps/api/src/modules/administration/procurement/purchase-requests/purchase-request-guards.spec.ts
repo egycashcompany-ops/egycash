@@ -1,10 +1,11 @@
-// The purchase request's source-scan guards (design §5.16 specs 9, 10, 12 and 13; P2 plan §12.1).
-// Each holds a rule no type can: a status written from a second place, a write that skips its
-// version, the engine asked a question the host must not ask, or a content write that could reach
-// a request already ended. P2.2 wrote the draft's; P2.3 adds the submission's conditional write,
-// the repository's like every other, and its transaction — the number first, nothing announced
-// inside it; P2.4 adds the decision's own writes to the same scans, and spec 11's pairs; P2.6 adds
-// the file links, the one write outside the service, which writes the list alone.
+// The purchase request's source-scan guards (design §5.16 specs 9 to 13; P2 plan §12.1). Each
+// holds a rule no type can: a status written from a second place, a write that skips its version,
+// a decision that skips its pairs, the engine asked a question the host must not ask, or a content
+// write that could reach a request already ended. P2.2 wrote the draft's; P2.3 adds the
+// submission's conditional write, the repository's like every other, and its transaction — the
+// number first, nothing announced inside it; P2.6 adds the file links, which write the list alone;
+// P2.4 adds the chain's write — the decision's append and the return's — held to the version, the
+// pending set and the round as read, its status the service's, and spec 11's pairs.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,9 +78,29 @@ describe('spec 9: one writer of a request’s status', () => {
     expect(writers).toEqual([REPOSITORY, SERVICE]);
   });
 
-  it('the repository’s one write is the file links’, which write the list and never the status (P2.6)', () => {
+  it('the repository’s two writes are the chain’s and the file links’ (P2.4, P2.6)', () => {
     const repository = read(REPOSITORY);
-    expect(repository.match(/\.findOneAndUpdate\(/g), 'one write, the link write').toHaveLength(1);
+    expect(
+      repository.match(/\.findOneAndUpdate\(/g),
+      'the chain write, the link write',
+    ).toHaveLength(2);
+    // The chain's writes, from the decision's append to the file links' section.
+    const chain = repository.slice(
+      repository.indexOf('async appendDecision('),
+      repository.indexOf('private async linkWrite('),
+    );
+    expect(chain.slice(chain.indexOf('private async chainWrite('))).toMatch(/\.findOneAndUpdate\(/);
+    // Whatever status the chain's write sets is the service's: the repository names none.
+    expect(chain).toMatch(/\$set: \{ \.\.\.change\.set, /);
+    expect(chain).not.toMatch(/status: '/);
+    const callers = sources()
+      .filter((file) => file.startsWith(FEATURE))
+      .filter((file) => /\brepository\.(appendDecision|archiveRound)\(/.test(read(file)));
+    expect(callers).toEqual([SERVICE]);
+  });
+
+  it('the file links write the list and never the status (P2.6)', () => {
+    const repository = read(REPOSITORY);
     const link = repository.slice(repository.indexOf('private async linkWrite('));
     expect(link).toMatch(/\.findOneAndUpdate\(/);
     // Its two callers change the list alone, and the write itself sets only who wrote and moves
@@ -146,6 +167,76 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
     expect(refusal.indexOf('isRequester(')).toBeLessThan(refusal.indexOf('CONTENT_EDITABLE['));
   });
 
+  it('the chain’s write holds the version, the pending set and the round as read in its filter (P2.4)', () => {
+    const repository = read(REPOSITORY);
+    const filter =
+      /private async chainWrite\([\s\S]*?this\.baseFilter\(scope, \{([\s\S]*?)\}\)/.exec(
+        repository,
+      )?.[1];
+    expect(filter, 'the scan read the filter').toBeDefined();
+    expect(filter).toMatch(/__v: read\.version/);
+    // The pending set (spec 13's rule, for a write that is not a content write).
+    expect(filter).toMatch(/status: \{ \$in: statusesWhere\(APPROVAL_PENDING\) \}/);
+    // No entry at the index the next one takes: a decision or a return landed since makes it miss.
+    expect(filter).toMatch(
+      /\[`approvalSteps\.\$\{String\(read\.entries\)\}`\]: \{ \$exists: false \}/,
+    );
+    const calls = [
+      ...callsOf(service, 'repository.appendDecision'),
+      ...callsOf(service, 'repository.archiveRound'),
+    ];
+    expect(calls.length, 'the decision and the return').toBe(2);
+    for (const call of calls) {
+      expect(call).toMatch(/\{ version: input\.version, entries: before\.approvalSteps\.length \}/);
+    }
+  });
+
+  /** The text of one method of the service, from its signature to its closing brace. */
+  const method = (signature: string): string => {
+    const start = service.indexOf(`  async ${signature}(`);
+    return service.slice(start, service.indexOf('\n  }\n', start));
+  };
+  const inOrder = (body: string, steps: string[]): void => {
+    const order = steps.map((step) => [step, body.indexOf(step)] as const);
+    for (const [step, at] of order) expect(at, step).toBeGreaterThan(0);
+    expect(order.map(([step]) => step)).toEqual(
+      [...order].sort((a, b) => a[1] - b[1]).map(([step]) => step),
+    );
+  };
+
+  it('a decision answers reach, the status, the version, the pairs, its rules, then the engine and its write (P2 plan §8.3)', () => {
+    inOrder(method('decide'), [
+      'this.loadOnChain(',
+      'APPROVAL_PENDING[before.status]',
+      'assertCurrentVersion(before, input.version)',
+      'separationOfDutiesRefusal(',
+      'rejectionReasonRefusal(',
+      'cutsRefusal(',
+      'approvalUnitOf(before)',
+      'decideOnChain(',
+      "runAdministrationHook('purchaseRequest.decide.beforeWrite')",
+      'repository.appendDecision(',
+      'auditPurchaseRequestDecided(',
+      'this.tellAfterDecision(',
+    ]);
+  });
+
+  it('a return answers reach, the status, the version, pair A1, the reader’s place on the chain, then its write (P2 plan §8.5)', () => {
+    inOrder(method('returnForAmendment'), [
+      'this.loadOnChain(',
+      'APPROVAL_PENDING[before.status]',
+      'assertCurrentVersion(before, input.version)',
+      'separationOfDutiesRefusal(',
+      'approvalUnitOf(before)',
+      'trailOnChain(',
+      'approvalNotYourStep()',
+      "runAdministrationHook('purchaseRequest.return.beforeWrite')",
+      'repository.archiveRound(',
+      'auditPurchaseRequestReturned(',
+      'notifyReturned(',
+    ]);
+  });
+
   it('the version is answered before the act’s rules, and after the status (P2 plan §4.2)', () => {
     const update = service.slice(service.indexOf('  async update('));
     const status = update.indexOf('CONTENT_EDITABLE[before.status]');
@@ -178,6 +269,31 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
   });
 });
 
+describe('spec 11: the separation-of-duties pairs on every decide and return path (OD-21 B)', () => {
+  const service = read(SERVICE);
+  const rules = read(`${FEATURE}purchase-request-rules.ts`);
+
+  it('a decision asks pairs A1 and B1, a return pair A1 alone — each once, of the caller’s login', () => {
+    const decide = service.slice(service.indexOf('  async decide('));
+    const returned = service.slice(service.indexOf('  async returnForAmendment('));
+    expect(callsOf(decide, 'separationOfDutiesRefusal')[0]).toBe(
+      'separationOfDutiesRefusal(before, ctx.userId, { pairB1: true })',
+    );
+    expect(callsOf(returned, 'separationOfDutiesRefusal')[0]).toBe(
+      'separationOfDutiesRefusal(before, ctx.userId, { pairB1: false })',
+    );
+    expect(callsOf(service, 'separationOfDutiesRefusal')).toHaveLength(2);
+  });
+
+  it('A1 binds every act that asks, B1 only the act that decides a rung, and A1 names all three roles', () => {
+    const refusal = rules.slice(rules.indexOf('export const separationOfDutiesRefusal'));
+    expect(refusal).toMatch(
+      /inPairA1\(request, userId\)\s*\?\s*'A1'\s*:\s*act\.pairB1 && inPairB1\(request, userId\)/,
+    );
+    expect(rules).toMatch(/\[request\.requesterUserId, request\.createdBy, request\.submittedBy\]/);
+  });
+});
+
 describe('spec 12: the engine is asked only what the host may ask', () => {
   it('no file of the module asks `approvalService.statusFor(` (P2 plan §1.2 item 17)', () => {
     expect(sources().filter((file) => read(file).includes('statusFor('))).toEqual([]);
@@ -192,6 +308,17 @@ describe('spec 12: the engine is asked only what the host may ask', () => {
       const end = source.indexOf(`\n${call[1] ?? ''}})`, call.index);
       return source.slice(call.index, end === -1 ? undefined : end);
     });
+
+  it('the service reaches the engine through the adapter alone, and decides once per decision', () => {
+    const service = read(SERVICE);
+    expect(service).not.toMatch(/\bapprovalService\b|platform\/approvals/);
+    expect(callsOf(service, 'decideOnChain')).toHaveLength(1);
+    const adapter = read('shared/approvals.ts');
+    const decide = adapter.slice(adapter.indexOf('export const decideOnChain'));
+    expect(
+      callsOf(decide.slice(0, decide.indexOf('\n};\n')), 'approvalService.decide'),
+    ).toHaveLength(1);
+  });
 
   it('no `decide(` of the engine runs inside a `unitOfWork(` callback', () => {
     // The module's code series open transactions, and the request's submission opens its first.

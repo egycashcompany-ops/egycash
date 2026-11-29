@@ -5,7 +5,11 @@
 // department requester's room hears and the audit row alone (no branch) never reaches. P2.3: the
 // submission's `statusChange`, with the number only when it took one. P2.6: a file linked or its
 // link removed is one `update` row naming the file by its category and label, and the same branch
-// signal. The `consumable-history.spec.ts` posture: the platform's audit and realtime mocked.
+// signal. P2.4: a decision's `approvalDecision` row — the engine's own changes as it returned them,
+// `overriddenWith` and `covers` only where it wrote them, then the type, the comment and the cuts —
+// and a return's `statusChange` with its reason, its round and the lines it folded; each followed
+// by the branch signal. The `consumable-history.spec.ts` posture: the platform's audit and
+// realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +26,9 @@ const {
   auditPurchaseRequestAttachmentAdded,
   auditPurchaseRequestAttachmentRemoved,
   auditPurchaseRequestCreated,
+  auditPurchaseRequestDecided,
   auditPurchaseRequestEdited,
+  auditPurchaseRequestReturned,
   auditPurchaseRequestSubmitted,
   purchaseRequestEntityRef,
   signalPurchaseRequest,
@@ -238,6 +244,148 @@ describe('a submission (design §10.2)', () => {
       { field: 'status', old: 'draft', new: 'pendingApproval' },
     ]);
     expect(signals()).toHaveLength(1);
+  });
+});
+
+describe('a decision (OD-82 A; design §10.2; P2.4)', () => {
+  const TYPE = 'administration.purchaseRequest';
+  /** The engine's changes for a rung decided as its own (ADR-041 decision 7). */
+  const engine = (over: { field: string; old: null; new: string }[] = []) => [
+    { field: 'decision', old: null, new: 'approved' },
+    { field: 'step', old: null, new: '0' },
+    { field: 'level', old: null, new: 'unit' },
+    { field: 'permissionKey', old: null, new: 'administrationPurchaseRequest.approve' },
+    ...over,
+  ];
+  const pending = request({ status: 'pendingApproval', number: 'PR-2026-000001', __v: 1 });
+
+  it('an intermediate rung: one `approvalDecision` row of the engine’s changes, the type, the comment, the cuts — no status, it did not move', async () => {
+    await auditPurchaseRequestDecided(
+      pending,
+      { ...pending, __v: 2 },
+      {
+        auditChanges: engine(),
+        requestType: TYPE,
+        comment: 'خفّضت الكمية',
+        cuts: [{ itemCode: 'ITM-00001', qty: 2 }],
+      },
+    );
+    expect(recorded()).toEqual([
+      {
+        entityRef: purchaseRequestEntityRef('64a0000000000000000000f1'),
+        action: 'approvalDecision',
+        changes: [
+          ...engine(),
+          { field: 'requestType', old: null, new: TYPE },
+          { field: 'comment', old: null, new: 'خفّضت الكمية' },
+          { field: 'cuts', old: null, new: [{ itemCode: 'ITM-00001', qty: 2 }] },
+        ],
+      },
+    ]);
+    // `approvalDecision` is no broadcast verb: the branch signal is what refreshes the record.
+    expect(signals()).toEqual([
+      expect.objectContaining({ action: 'update', branchId: String(BRANCH) }),
+    ]);
+  });
+
+  it('the settling rung: the status’s move first; an override’s `overriddenWith` and an early decision’s `covers` as the engine wrote them', async () => {
+    const changes = engine([
+      { field: 'overriddenWith', old: null, new: 'approval.override' },
+      { field: 'covers', old: null, new: '0,1' },
+    ]);
+    await auditPurchaseRequestDecided(
+      pending,
+      { ...pending, status: 'approved', __v: 2 },
+      {
+        auditChanges: changes,
+        requestType: TYPE,
+        comment: null,
+        cuts: [],
+      },
+    );
+    expect(recorded()[0]?.changes).toEqual([
+      { field: 'status', old: 'pendingApproval', new: 'approved' },
+      ...changes,
+      { field: 'requestType', old: null, new: TYPE },
+      { field: 'comment', old: null, new: null },
+    ]);
+    // No cut, no `cuts`; and nothing the engine did not hand back is invented.
+    expect(recorded()[0]?.changes.map((c) => c.field)).not.toContain('cuts');
+  });
+
+  it('a decision with neither: no `overriddenWith`, no `covers` — the module adds none of the engine’s', async () => {
+    await auditPurchaseRequestDecided(
+      pending,
+      { ...pending, status: 'rejected', __v: 2 },
+      {
+        auditChanges: engine(),
+        requestType: TYPE,
+        comment: 'خارج الخطة',
+        cuts: [],
+      },
+    );
+    const fields = recorded()[0]?.changes.map((c) => c.field);
+    expect(fields).toEqual([
+      'status',
+      'decision',
+      'step',
+      'level',
+      'permissionKey',
+      'requestType',
+      'comment',
+    ]);
+  });
+});
+
+describe('a return for amendment (OD-72 B; design §10.2; P2.4)', () => {
+  const pending = request({ status: 'pendingApproval', number: 'PR-2026-000003', __v: 3 });
+
+  it('one `statusChange` row: back to draft, the reason, the round it archived, the lines it folded — then the signal', async () => {
+    await auditPurchaseRequestReturned(
+      pending,
+      { ...pending, status: 'draft', __v: 4 },
+      {
+        reason: 'أضف المواصفات',
+        round: 1,
+        folded: [
+          { itemCode: 'ITM-00001', from: 5, to: 3 },
+          { itemCode: 'ITM-00002', from: 2, to: 0 },
+        ],
+      },
+    );
+    expect(recorded()).toEqual([
+      {
+        entityRef: purchaseRequestEntityRef('64a0000000000000000000f1'),
+        action: 'statusChange',
+        changes: [
+          { field: 'status', old: 'pendingApproval', new: 'draft' },
+          { field: 'reason', old: null, new: 'أضف المواصفات' },
+          { field: 'round', old: null, new: 1 },
+          {
+            field: 'folded',
+            old: null,
+            new: [
+              { itemCode: 'ITM-00001', from: 5, to: 3 },
+              { itemCode: 'ITM-00002', from: 2, to: 0 },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(signals()).toEqual([expect.objectContaining({ branchId: String(BRANCH) })]);
+  });
+
+  it('a round with no cut folds nothing, and names no `folded`', async () => {
+    await auditPurchaseRequestReturned(
+      pending,
+      { ...pending, status: 'draft', __v: 4 },
+      {
+        reason: 'راجع الكميات',
+        round: 2,
+        folded: [],
+      },
+    );
+    expect(recorded()[0]?.changes.map((c) => c.field)).toEqual(['status', 'reason', 'round']);
   });
 });
 

@@ -1,12 +1,15 @@
 // What a purchase request emits (P2 plan §10.3, §12.1; design §8.4): each helper's payload parses
 // against its `…PayloadV1` and carries exactly the catalog's keys — the backstop of the one key per
 // line rule, which the platform's publisher scan reads only where each key starts a line. P2.3:
-// the submission. The bus is mocked; the catalog is the contracts' own.
+// the submission; P2.4: the approval and the rejection, each with the status it reached. The bus
+// is mocked; the catalog is the contracts' own.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AdministrationEvents,
+  AdministrationPurchaseRequestApprovedPayloadV1,
+  AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
   eventCatalogEntry,
 } from '@ecms/contracts';
@@ -17,7 +20,11 @@ import type { AdministrationPurchaseRequestDoc } from './purchase-request.model'
 const mocks = vi.hoisted(() => ({ emit: vi.fn() }));
 vi.mock('../../../../platform/kernel/event-bus', () => ({ emit: mocks.emit }));
 
-const { announcePurchaseRequestSubmitted } = await import('./purchase-request-events');
+const {
+  announcePurchaseRequestApproved,
+  announcePurchaseRequestRejected,
+  announcePurchaseRequestSubmitted,
+} = await import('./purchase-request-events');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ID = new Types.ObjectId('64a0000000000000000000f1');
@@ -96,3 +103,59 @@ describe('administration.purchaseRequest.submitted (design §8.2)', () => {
     expect(keys.sort()).toEqual(catalogKeys(AdministrationEvents.PurchaseRequestSubmitted));
   });
 });
+
+describe.each([
+  [
+    'approved',
+    'PurchaseRequestApproved',
+    announcePurchaseRequestApproved,
+    AdministrationPurchaseRequestApprovedPayloadV1,
+  ],
+  [
+    'rejected',
+    'PurchaseRequestRejected',
+    announcePurchaseRequestRejected,
+    AdministrationPurchaseRequestRejectedPayloadV1,
+  ],
+] as const)(
+  'administration.purchaseRequest.%s (design §8.2; P2.4)',
+  (status, member, announce, schema) => {
+    const settled = { ...submitted, status } as unknown as AdministrationPurchaseRequestDoc;
+
+    it('names the outcome, and its payload — the submission’s facts and the status — parses against its schema', async () => {
+      await announce(settled);
+      const { name, payload } = emitted();
+      expect(name).toBe(AdministrationEvents[member]);
+      expect(schema.parse(payload)).toEqual({
+        purchaseRequestId: String(ID),
+        number: 'PR-2026-000001',
+        branchId: String(BRANCH),
+        lineCount: 2,
+        departmentId: String(DEPARTMENT),
+        requesterUserId: String(USER),
+        requesterEmployeeId: String(EMPLOYEE),
+        status,
+      });
+    });
+
+    it('carries exactly the catalog’s keys — no name, no reason, no free text', async () => {
+      await announce(settled);
+      const { payload } = emitted();
+      expect(Object.keys(payload).sort()).toEqual(catalogKeys(AdministrationEvents[member]));
+      expect(JSON.stringify(payload)).not.toContain('منسق الإدارة');
+      expect(JSON.stringify(payload)).not.toContain('مستلزمات');
+    });
+
+    it('is emitted as a literal, one key per line, so the publisher scan reads every key', () => {
+      const source = readFileSync(join(HERE, 'purchase-request-events.ts'), 'utf8');
+      const literal = new RegExp(
+        `emit\\(AdministrationEvents\\.${member}, \\{\\n([\\s\\S]*?)\\n {2}\\}\\);`,
+      ).exec(source);
+      expect(literal, 'the emit is a literal').not.toBeNull();
+      const keys = (literal?.[1] ?? '')
+        .split('\n')
+        .map((line) => /^\s+([A-Za-z]+):/.exec(line)?.[1]);
+      expect(keys.sort()).toEqual(catalogKeys(AdministrationEvents[member]));
+    });
+  },
+);

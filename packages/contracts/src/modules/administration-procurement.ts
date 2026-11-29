@@ -20,7 +20,11 @@ import {
   objectId,
 } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
-import { type ApprovalOutcome } from '../platform/approvals.js';
+import {
+  DecideApprovalSchema,
+  type ApprovalOutcome,
+  type ApprovalTrailDto,
+} from '../platform/approvals.js';
 import { type ScanStatus } from '../platform/files.js';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
@@ -410,6 +414,21 @@ export const ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS = [
 export type AdministrationPurchaseRequestSubmitProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS)[number];
 
+/**
+ * Why an approver's cuts are refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a
+ * decision, OD-17 (ii); phase-2 §7.3): 'cuts.<i>.qty' with 'cutTooLarge' (more than the line's
+ * open quantity), 'cuts.<i>.lineId' with 'unknownLine' (a line the request does not have), or
+ * 'cuts' with 'nothingLeft' (every line would be left at nothing — such a request could never be
+ * sourced, so the approver rejects it instead).
+ */
+export const ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS = [
+  'cutTooLarge',
+  'unknownLine',
+  'nothingLeft',
+] as const;
+export type AdministrationPurchaseRequestDecisionProblem =
+  (typeof ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS)[number];
+
 /** A line's quantity, in the item's base unit (design §2.1, Quantities). */
 const requestQty = z.number().int().min(1).max(1_000_000);
 /** The catalog's `notes` bound (`administration-catalog.ts`), for the request's two texts. */
@@ -499,6 +518,82 @@ export const SubmitAdministrationPurchaseRequestSchema = z
   .strict();
 export type SubmitAdministrationPurchaseRequest = z.infer<
   typeof SubmitAdministrationPurchaseRequestSchema
+>;
+
+/** A decision's or a return's reason (phase-2 §5): 1 to 1,000 characters, trimmed. */
+const reason = z.string().trim().min(1).max(1000);
+
+/**
+ * One cut (OD-17 (ii); phase-2 §7.3): the amount an approver removes from a line's open quantity,
+ * which the line keeps as its `cancelledQty`. The service bounds it by the line's open quantity.
+ */
+export const AdministrationPurchaseRequestCutSchema = z
+  .object({ lineId: objectId(), qty: requestQty })
+  .strict();
+export type AdministrationPurchaseRequestCut = z.infer<
+  typeof AdministrationPurchaseRequestCutSchema
+>;
+
+/**
+ * A decision on the rung the caller decides (design §5.4 rows 3 and 4, and an intermediate rung's
+ * in-state decision): the platform's `DecideApprovalSchema` — `approved` or `rejected`, a comment
+ * the service requires on a rejection — plus the version the approver read and, on an approval
+ * only, the cuts. A line is cut at most once per decision; a rejection lowers nothing.
+ */
+export const DecideAdministrationPurchaseRequestSchema = DecideApprovalSchema.extend({
+  version: z.number().int().min(0),
+  cuts: z
+    .array(AdministrationPurchaseRequestCutSchema)
+    .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+    .superRefine((cuts, ctx) => {
+      const seen = new Set<string>();
+      cuts.forEach((cut, index) => {
+        const id = cut.lineId.toLowerCase();
+        if (seen.has(id)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, 'lineId'],
+            message: 'a line is cut once per decision',
+          });
+        }
+        seen.add(id);
+      });
+    })
+    .optional(),
+})
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.decision === 'rejected' && body.cuts !== undefined && body.cuts.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['cuts'],
+        message: 'a rejection lowers no line',
+      });
+    }
+  });
+export type DecideAdministrationPurchaseRequest = z.infer<
+  typeof DecideAdministrationPurchaseRequestSchema
+>;
+
+/**
+ * A return for amendment (OD-72 B; design §5.4 row 5): back to its requester as a draft, its number
+ * kept and its round archived, with the reason the requester reads.
+ */
+export const ReturnAdministrationPurchaseRequestSchema = z
+  .object({ version: z.number().int().min(0), reason })
+  .strict();
+export type ReturnAdministrationPurchaseRequest = z.infer<
+  typeof ReturnAdministrationPurchaseRequestSchema
+>;
+
+/**
+ * The awaiting-decision list's query (phase-2 §4.1): paging only. It lists every request awaiting
+ * a decision within the reader's `.approve` reach, oldest submission first.
+ */
+export const ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema =
+  PaginationQuerySchema.pick({ page: true, pageSize: true }).strict();
+export type ListAdministrationPurchaseRequestsAwaitingDecisionQuery = z.infer<
+  typeof ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema
 >;
 
 /** The columns the register sorts on (phase-2 §4.1). */
@@ -604,9 +699,8 @@ export interface AdministrationPurchaseRequestRoundDto {
 
 /**
  * The record (phase-2 §6.5): the row, the request's texts and snapshots, its lines, its files with
- * their scan states (P2.6), the rounds a return archived, the stamps and reasons of each act, and
- * what this reader may do now. The current round's trail joins with the decisions that read it
- * (P2.4).
+ * their scan states (P2.6), the current round's trail (P2.4), the rounds a return archived, the
+ * stamps and reasons of each act, and what this reader may do now.
  */
 export interface AdministrationPurchaseRequestDetailDto extends AdministrationPurchaseRequestDto {
   justification: string | null;
@@ -623,6 +717,14 @@ export interface AdministrationPurchaseRequestDetailDto extends AdministrationPu
    * `availableActions` holds `edit` or `submit` enabled; never on status and requester alone.
    */
   attachments: AdministrationPurchaseRequestAttachmentDto[];
+  /**
+   * The current round on the chain the request was submitted on (phase-2 §8.6), as the engine
+   * reads it for this reader: each rung's outcome, the rung it waits on and whether the reader may
+   * decide it or step in. Null while the request holds no pin — every draft, a returned one
+   * included, and a draft cancelled. Off `pendingApproval` it marks no rung and offers nobody a
+   * decision.
+   */
+  approvalTrail: ApprovalTrailDto | null;
   approvalRounds: AdministrationPurchaseRequestRoundDto[];
   submittedBy: string | null;
   approvedAt: string | null;

@@ -8,22 +8,28 @@
 // with an integer quantity from 1 to 1,000,000, at most 100 lines, `neededBy` a real date, an
 // edit's line ids each sent once; the register's comma lists and their bounds; and each guard set
 // pinned, one reason per status (design §5.16 spec 8). The submission (P2.3): a version and
-// nothing else, and the reasons a draft is refused it.
+// nothing else, and the reasons a draft is refused it. The decision and the return (P2.4): the
+// platform's decision with a version and an approval's cuts — none on a rejection, one per line, at
+// most 100 — a return's reason of 1 to 1,000 characters, and the awaiting list's paging alone.
 import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
+  ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS,
   APPROVAL_PENDING,
   CONTENT_EDITABLE,
   CreateAdministrationPurchaseRequestSchema,
+  DecideAdministrationPurchaseRequestSchema,
+  ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema,
   ListAdministrationPurchaseRequestsQuerySchema,
   PR_CANCELLABLE,
   PR_SOURCEABLE,
+  ReturnAdministrationPurchaseRequestSchema,
   SubmitAdministrationPurchaseRequestSchema,
   UpdateAdministrationPurchaseRequestSchema,
   type AdministrationPurchaseRequestGuardSet,
@@ -445,6 +451,121 @@ describe('a purchase request’s submission (P2.3)', () => {
       'itemInactive',
       'copyMoved',
     ]);
+  });
+});
+
+describe('a purchase request’s decision (P2.4)', () => {
+  const ok = (body: Record<string, unknown>): boolean =>
+    DecideAdministrationPurchaseRequestSchema.safeParse(body).success;
+  const cut = (n: number, qty = 1) => ({ lineId: oid(n), qty });
+
+  it('is the platform’s decision with the version it was read at; the comment defaults to none', () => {
+    expect(
+      DecideAdministrationPurchaseRequestSchema.parse({ decision: 'approved', version: 2 }),
+    ).toEqual({ decision: 'approved', comment: null, version: 2 });
+    expect(
+      DecideAdministrationPurchaseRequestSchema.parse({
+        decision: 'rejected',
+        comment: 'خارج الميزانية',
+        version: 0,
+      }),
+    ).toEqual({ decision: 'rejected', comment: 'خارج الميزانية', version: 0 });
+    for (const body of [
+      { decision: 'approved' },
+      { decision: 'returned', version: 0 },
+      { decision: 'approved', version: -1 },
+      { decision: 'approved', version: 0, comment: 'x'.repeat(1001) },
+      { decision: 'approved', version: 0, status: 'approved' },
+      { decision: 'approved', version: 0, overriddenWith: 'approval.override' },
+    ]) {
+      expect(ok(body), JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  it('takes an approval’s cuts, each a whole amount from 1 to 1,000,000 off a line', () => {
+    expect(
+      DecideAdministrationPurchaseRequestSchema.parse({
+        decision: 'approved',
+        version: 1,
+        cuts: [cut(1, 2), cut(2, 1_000_000)],
+      }).cuts,
+    ).toEqual([cut(1, 2), cut(2, 1_000_000)]);
+    for (const qty of [0, -1, 1.5, 1_000_001]) {
+      expect(ok({ decision: 'approved', version: 1, cuts: [cut(1, qty)] }), String(qty)).toBe(
+        false,
+      );
+    }
+    expect(ok({ decision: 'approved', version: 1, cuts: [{ lineId: 'x', qty: 1 }] })).toBe(false);
+    expect(ok({ decision: 'approved', version: 1, cuts: [{ ...cut(1), itemId: oid(9) }] })).toBe(
+      false,
+    );
+  });
+
+  it('refuses cuts on a rejection, two cuts on one line in any case, and the 101st cut', () => {
+    expect(ok({ decision: 'rejected', comment: 'لا', version: 1, cuts: [cut(1)] })).toBe(false);
+    // An empty list lowers nothing, so a rejection may carry it.
+    expect(ok({ decision: 'rejected', comment: 'لا', version: 1, cuts: [] })).toBe(true);
+    const upper = { lineId: oid(10).toUpperCase(), qty: 1 };
+    expect(ok({ decision: 'approved', version: 1, cuts: [upper] })).toBe(true);
+    expect(ok({ decision: 'approved', version: 1, cuts: [cut(10), upper] })).toBe(false);
+    const hundred = Array.from({ length: 100 }, (_, i) => cut(i + 1));
+    expect(ok({ decision: 'approved', version: 1, cuts: hundred })).toBe(true);
+    expect(ok({ decision: 'approved', version: 1, cuts: [...hundred, cut(101)] })).toBe(false);
+  });
+
+  it('names the reasons an approver’s cuts are refused', () => {
+    // ADMINISTRATION_TRANSITION_BLOCKED's detail codes on a decision (phase-2 §7.3).
+    expect([...ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS]).toEqual([
+      'cutTooLarge',
+      'unknownLine',
+      'nothingLeft',
+    ]);
+  });
+});
+
+describe('a purchase request’s return (P2.4)', () => {
+  it('carries the version and a reason of 1 to 1,000 characters, trimmed, and nothing else', () => {
+    expect(
+      ReturnAdministrationPurchaseRequestSchema.parse({ version: 2, reason: '  أضف المواصفات  ' }),
+    ).toEqual({ version: 2, reason: 'أضف المواصفات' });
+    expect(
+      ReturnAdministrationPurchaseRequestSchema.safeParse({ version: 2, reason: 'x'.repeat(1000) })
+        .success,
+    ).toBe(true);
+    for (const body of [
+      { version: 2 },
+      { version: 2, reason: '' },
+      { version: 2, reason: '   ' },
+      { version: 2, reason: 'x'.repeat(1001) },
+      { reason: 'سبب' },
+      { version: 2, reason: 'سبب', lines: [] },
+    ]) {
+      expect(
+        ReturnAdministrationPurchaseRequestSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+});
+
+describe('the awaiting-decision list’s query (P2.4)', () => {
+  it('pages, and takes nothing else — no filter and no sort', () => {
+    expect(ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema.parse({})).toEqual({
+      page: 1,
+      pageSize: 25,
+    });
+    expect(
+      ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema.parse({
+        page: '2',
+        pageSize: '1',
+      }),
+    ).toEqual({ page: 2, pageSize: 1 });
+    for (const query of [{ status: 'draft' }, { sortBy: 'number' }, { pageSize: '101' }]) {
+      expect(
+        ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema.safeParse(query).success,
+        JSON.stringify(query),
+      ).toBe(false);
+    }
   });
 });
 

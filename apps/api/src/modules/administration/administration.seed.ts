@@ -35,7 +35,9 @@ import {
 /**
  * The purchase request's notices (P2 plan §11.1), in-app and email, each in both languages, its one
  * variable the request's number — nothing personal goes with it. The approvers' notice ships with
- * the submission (P2.3); the rest join with the acts that send them.
+ * the submission (P2.3); the requester's three and the stuck notice with the decision and the
+ * return (P2.4); the rest join with the acts that send them. A decision is an approver's notice
+ * (`approval`); what the requester hears of its outcome is the request's own course (`workflow`).
  */
 const ensurePurchaseRequestTemplates = async (): Promise<void> => {
   await notificationTemplateService.ensure({
@@ -46,6 +48,58 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
     body: {
       ar: 'طلب الشراء {{number}} بانتظار قرارك.',
       en: 'Purchase request {{number}} is awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestApproved,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم اعتماد طلب شراء', en: 'Purchase request approved' },
+    body: {
+      ar: 'تم اعتماد طلب الشراء {{number}}.',
+      en: 'Purchase request {{number}} was approved.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestRejected,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم رفض طلب شراء', en: 'Purchase request rejected' },
+    body: {
+      ar: 'تم رفض طلب الشراء {{number}}.',
+      en: 'Purchase request {{number}} was rejected.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestReturned,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أُعيد طلب شراء للتعديل', en: 'Purchase request returned for amendment' },
+    body: {
+      ar: 'أُعيد إليك طلب الشراء {{number}} لتعديله.',
+      en: 'Purchase request {{number}} was returned to you for amendment.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestStuck,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'طلب شراء لا يوجد من يبت فيه', en: 'Purchase request with nobody to decide it' },
+    body: {
+      ar: 'طلب الشراء {{number}} متوقف، ولا يوجد الآن في سلسلة اعتماده من يستطيع البت فيه.',
+      en: 'Purchase request {{number}} is waiting, and nobody on its approval chain can decide it now.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],

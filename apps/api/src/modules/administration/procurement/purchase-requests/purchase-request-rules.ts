@@ -1,14 +1,20 @@
-// A purchase request's pure rules (P2 plan §4.2, §4.4, §8.4): who may raise one, what a draft's
-// edit may say of its lines, whose draft it is, and what its record offers each reader. No
-// database and no clock: the service reads the facts — the caller's employee as the directory
-// answers, the department copy, the items, the caller's grants — and these decide.
+// A purchase request's pure rules (P2 plan §4.2, §4.4, §7.3, §8.4): who may raise one, what a
+// draft's edit may say of its lines, whose draft it is, what its record offers each reader, and —
+// from P2.4 — the pairs' refusals, an approver's cuts, a return's fold and who hears of a request
+// nobody can decide. No database and no clock: the service reads the facts — the caller's
+// employee as the directory answers, the department copy, the items, the caller's grants, the
+// engine's trail — and these decide.
 import {
   APPROVAL_PENDING,
   ErrorCodes,
   type AdministrationAvailableActionDto,
   type AdministrationPersonStatus,
   type AdministrationPurchaseRequestActionReason,
+  type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestStatus,
+  type AdministrationSeparationOfDutiesPair,
+  type ApprovalDecision,
+  type ApprovalLevel,
 } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
 import { availableActions, type ActJudgement } from '../../shared/lifecycle';
@@ -16,6 +22,8 @@ import {
   APPROVAL_OVERRIDE,
   PURCHASE_REQUEST_ACTS,
   PURCHASE_REQUEST_ACT_KEYS,
+  openQty,
+  type LineCounters,
 } from './purchase-request-lifecycle';
 
 /**
@@ -150,6 +158,161 @@ export const inPairB1 = (request: PairFacts, userId: string): boolean =>
     (entry) => entry.deciderUserId !== null && String(entry.deciderUserId) === userId,
   );
 
+/**
+ * 403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `actor` · the pair, or null (design §6.6, OD-21 B):
+ * A1 on every decision and every return, B1 on a decision only — a return decides no rung. Asked
+ * of the caller's login id, whatever key, override or delegation they act under, so the pairs bind
+ * override holders and delegates too. B1 reads the current round alone: a return archives the
+ * round, and the next one starts with nobody barred by it.
+ */
+export const separationOfDutiesRefusal = (
+  request: PairFacts,
+  userId: string,
+  act: { pairB1: boolean },
+): AppError | null => {
+  const pair: AdministrationSeparationOfDutiesPair | null = inPairA1(request, userId)
+    ? 'A1'
+    : act.pairB1 && inPairB1(request, userId)
+      ? 'B1'
+      : null;
+  if (pair === null) return null;
+  const message =
+    pair === 'A1'
+      ? 'the requester, creator or submitter of a request never decides or returns it'
+      : 'one person decides one rung of a round';
+  return new AppError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 403, message, {
+    details: [{ field: 'actor', code: pair, message }],
+  });
+};
+
+// ── A decision's own rules (P2 plan §7.2, §7.3) ─────────────────────────────
+
+/**
+ * 422 `ADMINISTRATION_REASON_REQUIRED`, `comment` · `required`, or null: a rejection is final
+ * (OD-72 B), and its comment is its reason (design §5.1.2 item 5), so a blank one is none. An
+ * approval's comment stays optional.
+ */
+export const rejectionReasonRefusal = (input: {
+  decision: ApprovalDecision;
+  comment: string | null;
+}): AppError | null => {
+  if (input.decision !== 'rejected' || (input.comment ?? '').trim() !== '') return null;
+  const message = 'a rejection gives its reason';
+  return new AppError(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, 422, message, {
+    details: [{ field: 'comment', code: 'required', message }],
+  });
+};
+
+/** A line as a cut reads it: its id and its counters. */
+export interface CutLine extends LineCounters {
+  _id: unknown;
+}
+
+/** One cut as the body sends it: a line's id, and the amount it removes (OD-17 (ii)). */
+export interface Cut {
+  lineId: string;
+  qty: number;
+}
+
+/** The lines as the cuts leave them: each cut added to its line's `cancelledQty`. */
+export const linesAfterCuts = <L extends CutLine>(
+  lines: readonly L[],
+  cuts: readonly Cut[],
+): L[] => {
+  const cutOf = new Map(cuts.map((cut) => [cut.lineId.toLowerCase(), cut.qty]));
+  return lines.map((line) => {
+    const cut = cutOf.get(String(line._id)) ?? 0;
+    return cut === 0 ? line : { ...line, cancelledQty: line.cancelledQty + cut };
+  });
+};
+
+/**
+ * Why an approver's cuts are refused (P2 plan §7.3), or null: 422
+ * `ADMINISTRATION_TRANSITION_BLOCKED`, one detail per failed cut — `cuts.<i>.lineId` ·
+ * `unknownLine`, a line the request does not have; `cuts.<i>.qty` · `cutTooLarge`, more than the
+ * line's open quantity, so a cut only lowers a line — and, once every cut names a line it may
+ * lower, `cuts` · `nothingLeft` when no line would keep any open quantity: such a request could
+ * never be sourced, and would wait approved for ever, so the approver rejects it instead. The
+ * contract has already bounded each amount, the list, and one cut per line.
+ */
+export const cutsRefusal = (lines: readonly CutLine[], cuts: readonly Cut[]): AppError | null => {
+  if (cuts.length === 0) return null;
+  const byId = new Map(lines.map((line) => [String(line._id), line]));
+  const details: { field: string; code: AdministrationPurchaseRequestDecisionProblem }[] = [];
+  cuts.forEach((cut, i) => {
+    const line = byId.get(cut.lineId.toLowerCase());
+    if (line === undefined) {
+      details.push({ field: `cuts.${String(i)}.lineId`, code: 'unknownLine' });
+    } else if (cut.qty > openQty(line)) {
+      details.push({ field: `cuts.${String(i)}.qty`, code: 'cutTooLarge' });
+    }
+  });
+  if (details.length === 0 && linesAfterCuts(lines, cuts).every((line) => openQty(line) === 0)) {
+    details.push({ field: 'cuts', code: 'nothingLeft' });
+  }
+  if (details.length === 0) return null;
+  const message = 'an approver lowers a line by no more than it still asks for';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: details.map((detail) => ({ ...detail, message })),
+  });
+};
+
+/** A line a return folded (design §10.2): its item's code, its quantity before and after. */
+export interface FoldedLine {
+  itemCode: string;
+  from: number;
+  to: number;
+}
+
+/**
+ * A returned draft's lines (PRQ-1, option 1; P2 plan §7.3): each line's quantity becomes what the
+ * approvers left of it and its cut 0, and a line cut to nothing is removed — a draft line asks for
+ * 1 or more (design §2.1, Quantities), and `nothingLeft` has kept at least one. The requester
+ * starts from what the approvers accepted, and asks for more only by raising a quantity on
+ * purpose, which the whole chain then decides again. `folded` names each line that had a cut, `to`
+ * 0 for one removed, for the return's audit row.
+ */
+export const foldCuts = <L extends LineCounters & { itemCode: string }>(
+  lines: readonly L[],
+): { lines: L[]; folded: FoldedLine[] } => ({
+  lines: lines.flatMap((line) =>
+    line.cancelledQty === 0
+      ? [line]
+      : openQty(line) === 0
+        ? []
+        : [{ ...line, qty: openQty(line), cancelledQty: 0 }],
+  ),
+  folded: lines
+    .filter((line) => line.cancelledQty > 0)
+    .map((line) => ({ itemCode: line.itemCode, from: line.qty, to: openQty(line) })),
+});
+
+// ── Nobody to decide it (PRQ-2 (b); P2 plan §8.6, §11.1) ────────────────────
+
+/** Where the stuck notice's readers are looked for: the request's branch, or the organization. */
+export type StuckAudience = { scope: 'branch'; branchId: string } | { scope: 'organization' };
+
+/**
+ * Who hears of a request nobody can decide (PRQ-2 (b), the owner's answer of 2026-11-25): the
+ * `approval.override` holders who reach every rung left, from the round's first unsettled rung to
+ * the last pinned one. An override reaches a rung by its level (ADR-041 decision 6): held over a
+ * branch it reaches that branch's `unit` and `branch` rungs, and a `department` or `organization`
+ * rung needs the organization — a company department spans branches, which no branch audience
+ * addresses. So the branch audience, which counts the organization's holders too, when every rung
+ * left is a `unit` or `branch` rung, else the organization's. The daily sweep counts the same way
+ * (P2.7), since it acts for nobody and cannot ask the trail where a request stopped.
+ */
+export const stuckAudienceOf = (request: {
+  branchId: unknown;
+  chain: readonly { level: ApprovalLevel }[];
+  firstUnsettled: number;
+}): StuckAudience =>
+  request.chain
+    .slice(request.firstUnsettled)
+    .every((rung) => rung.level === 'unit' || rung.level === 'branch')
+    ? { scope: 'branch', branchId: String(request.branchId) }
+    : { scope: 'organization' };
+
 // ── What the record offers (P2 plan §4.4) ───────────────────────────────────
 
 /** Everything the record's acts are judged on, for one reader. */
@@ -166,8 +329,8 @@ export interface ActionFacts extends PairFacts {
    */
   loads: (key: string) => boolean;
   /**
-   * The reader's place on the current chain, from the engine's trail — null when the host reads
-   * none (a request with no pin, and every request before P2.4), so nobody may decide it.
+   * The reader's place on the current chain, from the engine's trail — null when the request holds
+   * no pin (every draft), so nobody may decide it; off `pendingApproval` both flags are false.
    */
   trail: { viewerMayDecide: boolean; viewerMayOverride: boolean } | null;
 }

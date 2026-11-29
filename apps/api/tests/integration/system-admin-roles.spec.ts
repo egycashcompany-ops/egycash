@@ -20,14 +20,18 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import {
   ErrorCodes,
+  PERMISSION_NAME_AR,
+  PERMISSION_NAME_EN,
   SettingKeys,
   platformPermissions,
   type PermissionCatalogDto,
+  type PermissionDef,
   type RoleAssignmentDto,
   type RoleDto,
   type UserDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { getRegisteredModules } from '../../src/platform/kernel/module-registry';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
 import { hrPermissions } from '../../src/modules/hr/hr.module';
@@ -1030,6 +1034,117 @@ describe('a role holding a key the registry has since retired', () => {
     expect(errorOf(res).code).toBe(ErrorCodes.PERMISSION_UNKNOWN);
     expect(errorOf(res).message).toContain('never.existed');
     expect(errorOf(res).message).not.toContain('retired.view');
+  });
+});
+
+// «...issions you do not hold: applicant.returnToStage» — the owner, signed in as the Super Admin,
+// could not grant «الموارد البشرية Test» to anybody, at any scope.
+//
+// `applicant.returnToStage` was retired in favour of `applicantReturn.execute`
+// (`platform/rbac/retired-permissions.ts`). The catalog sync holds `super-admin` equal to the
+// registry, so it lost the key at once and correctly; an ordinary role document is never
+// reconciled, so the one that held it when it was retired kept it. `assignRole` checks EVERY key in
+// the role, so the grant was refused for a key nobody could hold — to protect against handing over
+// a capability that no longer exists.
+//
+// What must hold now: a retired key is passed over, and NOTHING else is. T8 and T9 above are the
+// other half of this — a live key the granter lacks, and a scope wider than their own, both still
+// refuse — and the third test here proves the two rules together on one role.
+describe('granting a role that still carries a retired key', () => {
+  const RETIRED = 'applicant.returnToStage';
+  const fullCatalog = (): PermissionDef[] => [
+    ...platformPermissions,
+    ...getRegisteredModules().flatMap((m) => m.permissions),
+  ];
+
+  /** A role as the database holds it after the retirement: live keys, plus the dead one. */
+  const carryingRetiredKey = async (en: string, live: string[] = ['user.view']): Promise<string> => {
+    const id = await seedRole(en, live);
+    await RoleModel.updateOne({ _id: id }, { $push: { permissionKeys: RETIRED } }).exec();
+    return id;
+  };
+
+  it('is held by nobody — not even the Super Admin, which is what made the refusal inescapable', async () => {
+    const superAdmin = await roleRepository.getById(superAdminRoleId);
+    expect(superAdmin.permissionKeys).not.toContain(RETIRED);
+    expect(superAdmin.permissionKeys).toContain('applicantReturn.execute');
+  });
+
+  it('the Super Admin can grant it', async () => {
+    const roleId = await carryingRetiredKey('HR carrying a retired key');
+    const target = await seedUser('retired-grant@ecms.local');
+
+    const res = await postAssignment({ userId: target, roleId, scope: 'own' });
+    expect(res.status).toBe(201);
+    expect(data<RoleAssignmentDto>(res).roleId).toBe(roleId);
+  });
+
+  it('an ordinary administrator can grant it too, when every LIVE key is theirs', async () => {
+    const roleId = await carryingRetiredKey('Grantable but for the dead key');
+    const target = await seedUser('retired-grant-narrow@ecms.local');
+
+    const res = await postAssignment({ userId: target, roleId, scope: 'own' }, granterToken);
+    expect(res.status).toBe(201);
+  });
+
+  it('still refuses a LIVE key the granter does not hold, and names only that one', async () => {
+    const roleId = await carryingRetiredKey('Retired key beside user.delete', [
+      'user.view',
+      'user.delete',
+    ]);
+    const target = await seedUser('retired-plus-live@ecms.local');
+
+    const res = await postAssignment({ userId: target, roleId, scope: 'own' }, granterToken);
+    expect(res.status).toBe(422);
+    expect(errorOf(res).code).toBe(ErrorCodes.PERMISSION_NOT_HELD);
+    expect(errorOf(res).message).toContain('user.delete');
+    expect(errorOf(res).message).not.toContain(RETIRED);
+  });
+
+  it('still refuses a scope wider than the granter holds, dead key or not', async () => {
+    const roleId = await carryingRetiredKey('Retired key, branch granter');
+    const target = await seedUser('retired-wide@ecms.local', { branchId: BRANCH_B });
+
+    // The only thing wrong is the reach: the same grant at branch scope goes through.
+    expect(
+      (await postAssignment({ userId: target, roleId, scope: 'branch' }, branchGranterToken)).status,
+    ).toBe(201);
+
+    const wide = await postAssignment(
+      { userId: target, roleId, scope: 'organization' },
+      branchGranterToken,
+    );
+    expect(wide.status).toBe(422);
+    expect(errorOf(wide).message).toContain('more narrowly');
+  });
+
+  it('names the refused permissions, so the screen can word it in Arabic', async () => {
+    const roleId = await seedRole('Holds user.delete alone', ['user.delete']);
+    const target = await seedUser('named-refusal@ecms.local');
+
+    const res = await postAssignment({ userId: target, roleId, scope: 'own' }, granterToken);
+    expect(res.status).toBe(422);
+    const details =
+      (res.body as { error: { details?: { field?: string; code: string; message: string }[] } })
+        .error.details ?? [];
+    expect(details.map((d) => d.field)).toEqual(['user.delete', 'user.delete']);
+    // The permission's own NAME in each language, not the key again — the point of carrying it.
+    const declared = platformPermissions.find((def) => def.key === 'user.delete')?.name;
+    expect(details.find((d) => d.code === PERMISSION_NAME_AR)?.message).toBe(declared?.ar);
+    expect(details.find((d) => d.code === PERMISSION_NAME_EN)?.message).toBe(declared?.en);
+    expect(declared?.ar).not.toBe('user.delete');
+  });
+
+  it('the registry sync strips it out of the role documents that still carry it', async () => {
+    const roleId = await carryingRetiredKey('Carries it until the next boot');
+    expect((await roleRepository.getById(roleId)).permissionKeys).toContain(RETIRED);
+
+    await rbacService.syncPermissionRegistry(fullCatalog());
+
+    const after = await roleRepository.getById(roleId);
+    expect(after.permissionKeys).not.toContain(RETIRED);
+    // Only the dead key goes; the role keeps what it actually grants.
+    expect(after.permissionKeys).toEqual(['user.view']);
   });
 });
 

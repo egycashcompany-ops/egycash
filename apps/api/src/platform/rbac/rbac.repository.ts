@@ -39,6 +39,31 @@ class RoleRepository extends BaseRepository<RoleDoc> {
   }
 
   /**
+   * Take `keys` out of every role that still carries one, and say which roles those were.
+   *
+   * For retired keys only (`retired-permissions.ts`). `$pull` rather than a read-modify-write per
+   * role: the roles are matched and rewritten in one statement, so a boot racing another cannot
+   * drop a key one of them had just added — and since an unregistered key can never be ADDED back
+   * (`assertKnownPermissionKeys`), running this twice is a no-op rather than a fight with an
+   * administrator. Soft-deleted roles are included on purpose: one may yet be restored.
+   */
+  async pullPermissionKeys(keys: readonly string[]): Promise<string[]> {
+    if (keys.length === 0) return [];
+    const affected = await this.model
+      .find({ permissionKeys: { $in: [...keys] } }, { _id: 1 })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    if (affected.length === 0) return [];
+    await this.model
+      .updateMany(
+        { permissionKeys: { $in: [...keys] } },
+        { $pull: { permissionKeys: { $in: [...keys] } } },
+      )
+      .exec();
+    return affected.map((doc) => String(doc._id));
+  }
+
+  /**
    * Roles matching a typed term. Names are bilingual and the permission key is what an
    * administrator actually remembers — "which role grants `user.edit`?" is the question the roles
    * screen is opened to answer, so the key set is searched too.

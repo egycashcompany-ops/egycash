@@ -6,6 +6,8 @@ import { Types, type ClientSession } from 'mongoose';
 import {
   DATA_SCOPE_RANK,
   ErrorCodes,
+  PERMISSION_NAME_AR,
+  PERMISSION_NAME_EN,
   PlatformEvents,
   breakGlassPermissionKeys,
   widerScope,
@@ -35,6 +37,7 @@ import {
 import { BusinessRuleError, NotFoundError } from '../../shared/errors';
 import { scopeSelector, touchedBranches, type AuthContext, type ScopeSelector, type UnitReach } from '../../shared/types';
 import { HR_ONLY_ROLE_KEY_PREFIX, isDerivedHrRoleKey } from '../../hr-only-policy';
+import { RETIRED_PERMISSION_KEYS, isRetiredPermissionKey } from './retired-permissions';
 import { getCache } from '../../infrastructure/redis/cache';
 import { logger } from '../../infrastructure/logging/logger';
 import { diffChanges } from '../../shared/utils/diff';
@@ -403,6 +406,13 @@ class RbacService {
   private registryKeys = new Set<string>();
   /** The break-glass subset of the registry — platform AND module keys — for the gate to consult. */
   private breakGlassKeys = new Set<string>();
+  /**
+   * `key -> name`, from the same catalog pass that fills `registryKeys`. Kept so a refusal can name
+   * the permissions it is about in the reader's own language: the alternative is a database read
+   * from inside a synchronous guard, or an English sentence with a raw key in it, which is what the
+   * grant dialog used to show.
+   */
+  private permissionNames = new Map<string, { ar: string; en: string }>();
 
   /**
    * The administration surfaces this deployment declares (P7-A).
@@ -462,10 +472,36 @@ class RbacService {
    * it — to themselves.
    */
   private assertKeysHeld(actor: AuthContext, keys: string[], what: string): void {
-    const missing = keys.filter((key) => actor.permissions[key] === undefined);
+    // A RETIRED key is passed over, and ONLY a retired one — a named list, never
+    // `!isRegisteredPermission`, because a key can be unregistered and still real (a module behind
+    // a flag declares nothing while it is off). The distinction, and why ignoring a retired key
+    // gives nobody anything, is written out in `retired-permissions.ts`.
+    //
+    // Without this the guard refused something it has no business refusing. `syncPermissionRegistry`
+    // holds `super-admin` equal to the catalog, so a retired key leaves it on the next boot; an
+    // ordinary role document is never reconciled and keeps it. `assignRole` checks every key in the
+    // role, so a role still carrying one could be granted to nobody, by nobody — the Super Admin
+    // included, for the precise reason that it holds exactly the registry. All to protect against
+    // handing over a key that grants nothing.
+    const missing = keys.filter(
+      (key) => actor.permissions[key] === undefined && !isRetiredPermissionKey(key),
+    );
     if (missing.length > 0) {
       throw new BusinessRuleError(
         `You cannot ${what} permissions you do not hold: ${missing.sort().join(', ')}`,
+        ErrorCodes.PERMISSION_NOT_HELD,
+        // The keys ride along NAMED, in both languages: `field` is the key, for whoever has to look
+        // it up, and each `message` is the permission's own name, so the screen words the refusal
+        // in the reader's language instead of showing them a key. Both are sent because the server
+        // does not know who is asking — a client picks by its locale and falls back to the key for
+        // anything the registry could not name.
+        missing.sort().flatMap((key) => {
+          const name = this.permissionNames.get(key);
+          return [
+            { field: key, code: PERMISSION_NAME_AR, message: name?.ar ?? key },
+            { field: key, code: PERMISSION_NAME_EN, message: name?.en ?? key },
+          ];
+        }),
       );
     }
   }
@@ -591,6 +627,8 @@ class RbacService {
     await PermissionModel.deleteMany({ key: { $nin: [...seen] } }).exec();
     this.registryKeys = seen;
     this.breakGlassKeys = breakGlass;
+    this.permissionNames = new Map(defs.map((def) => [def.key, def.name]));
+    await this.dropRetiredKeysFromRoles();
 
     // Protected system roles track the catalog: super-admin holds everything. When the
     // catalog changed (a new module registered permissions), the holders' cached permission
@@ -611,6 +649,33 @@ class RbacService {
       { count: seen.size, invalidatedRoles: changedRoleKeys },
       'permission registry synced',
     );
+  }
+
+  /**
+   * Take the retired keys out of the role documents that still carry them.
+   *
+   * TOLERATING a dead key is not the same as leaving it there. `assertKeysHeld` passes over it so a
+   * role carrying one can be granted again, but while it sits in the document it is still a key the
+   * roles screen cannot show and an administrator cannot remove, it still turns up in the
+   * permission-key search, and it still makes the role's own audit history read as though the role
+   * grants something it does not. So the registry sync — the one moment the catalog is known to be
+   * authoritative — strips it.
+   *
+   * SAFE TO RUN ON EVERY BOOT, and that is why it needs no run row of its own: this only ever
+   * REMOVES, and an unregistered key can never be added back (`assertKnownPermissionKeys` refuses
+   * it on create, edit and delegation alike), so there is no administrator's decision for a second
+   * pass to undo. After the first boot it matches nothing and costs one indexed query.
+   *
+   * NOTHING ANYBODY HOLDS CHANGES, so this cannot break access: no route authorizes on a retired
+   * key. The cached permission snapshots are dropped anyway, because the roles screen reads the
+   * role document and a stale snapshot would keep listing a key the role no longer has.
+   */
+  private async dropRetiredKeysFromRoles(): Promise<void> {
+    const retired = [...RETIRED_PERMISSION_KEYS.keys()];
+    const roleIds = await roleRepository.pullPermissionKeys(retired);
+    if (roleIds.length === 0) return;
+    for (const roleId of roleIds) await this.invalidateUsersOfRole(roleId);
+    logger.info({ retired, roles: roleIds.length }, 'retired permission keys dropped from roles');
   }
 
   isRegisteredPermission(key: string): boolean {

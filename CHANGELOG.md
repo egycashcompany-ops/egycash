@@ -650,8 +650,10 @@ its entry here in the same PR.
     submitter never decides or returns their own request, and one person decides one rung per round,
     override holders and delegates included (403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `A1` or `B1`).
     `POST …/:id/return` with a reason sends it back to draft: its number kept, the round archived, the
-    approvers' cuts folded into the quantities and a line cut to nothing removed. Two acts that race
-    are refused, never both written (409, or 422 when the request already left the chain).
+    approvers' cuts folded into the quantities and a line cut to nothing removed. Of two acts that
+    race, the first is written and the other is refused: 409, or 422 when the first took the request
+    off its chain. Both answer the record, except to a caller who acted on `approval.override` alone
+    and may not open the request, who is answered 204 with no body.
   - **`GET …/awaiting-decision`:** every request awaiting a decision within the reader's `.approve`
     reach, oldest first. The record now carries the chain's trail for its reader (`approvalTrail`),
     and its acts say who may decide or return.

@@ -346,7 +346,8 @@ const disabled = (
  * The acts this reader's record offers (P2 plan §4.4), from the whole table: each act whose row
  * starts at the request's status and whose key the reader holds, enabled or with the reason it is
  * not. The reasons are asked in the order the act's own route refuses them, so a button's words
- * say what pressing it would answer: reach before ownership, the pairs before the rung.
+ * say what pressing it would answer: reach before ownership or the pairs, the pairs before the
+ * rung.
  */
 export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvailableActionDto[] => {
   const requester = isRequester(facts, facts.userId);
@@ -366,6 +367,14 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
       mayDecide || !facts.holds(APPROVAL_OVERRIDE)
         ? PURCHASE_REQUEST_ACT_KEYS.decide
         : APPROVAL_OVERRIDE;
+    // The route loads the request under `.approve`'s scope, then the override's, before anything
+    // else is said of it (P2 plan §8.3 step 1). The top bar narrows both (ADR-028) and the engine's
+    // flags never look at it, so a request neither key's scope still reads is out of reach — the
+    // route's 404 — whatever the trail says.
+    const reachable = [PURCHASE_REQUEST_ACT_KEYS.decide, APPROVAL_OVERRIDE].some(
+      (key) => facts.holds(key) && facts.loads(key),
+    );
+    if (!reachable) return disabled(permission, 'outOfReach');
     const barred = inPairA1(facts, facts.userId) || (withPairB1 && inPairB1(facts, facts.userId));
     if (barred) return disabled(permission, 'separationOfDuties');
     if (!mayDecide && !mayOverride) return disabled(permission, 'notYourStep');

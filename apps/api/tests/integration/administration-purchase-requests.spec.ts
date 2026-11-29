@@ -921,6 +921,11 @@ describe('scope (design §7.1, §7.3; RK-15)', () => {
       await outsider.get(`/purchase-requests/${inA1.id}`),
       await outsider.post('/purchase-requests', { lines: [] }),
       await outsider.patch(`/purchase-requests/${inA1.id}`, { notes: 'x', version: 0 }),
+      await outsider.post(`/purchase-requests/${inA1.id}/decide`, {
+        decision: 'approved',
+        version: 0,
+      }),
+      await outsider.post(`/purchase-requests/${inA1.id}/return`, { version: 0, reason: 'x' }),
     ]) {
       refused(res, 403, 'FORBIDDEN');
     }
@@ -2146,7 +2151,7 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
 
     it('rung 0 approves with a cut; rung 1 approves; the request is approved, its cut kept, two host rows and no engine row', async () => {
       const sent = await pending(focalTwo);
-      const [paperLine, pensLine] = sent.lines;
+      const [paperLine] = sent.lines;
 
       // On the live rung: its holder may decide, an override holder off the chain may step in.
       const forRung = await detailOf(rungZero.token, sent.id);
@@ -2217,7 +2222,11 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         orderStatus: 'notOrdered',
       });
       expect(last.approvedAt).not.toBeNull();
-      expect(pensLine?.cancelledQty).toBe(0);
+      // Rung 1 approved what rung 0 left: the first line's cut is kept, the second line uncut.
+      expect(last.lines.map((l) => [l.qty, l.cancelledQty])).toEqual([
+        [5, 2],
+        [3, 0],
+      ]);
 
       // Two host rows, each with the engine's changes, and none of the engine's own.
       const rows = await decisionRows(sent.id);
@@ -2272,6 +2281,50 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         422,
         'ADMINISTRATION_APPROVAL_NOT_PENDING',
         ['status:approved'],
+      );
+    });
+
+    it('rung 0 rejects: the request is rejected, rung 1 unreached and never told, one host row, `.rejected` announced', async () => {
+      const sent = await pending(focalTwo);
+      const out = await decided(rungZero.token, sent, {
+        decision: 'rejected',
+        comment: 'خارج خطة المشتريات',
+      });
+      expect(out).toMatchObject({ status: 'rejected', rejectedByUserId: rungZero.id });
+      expect(out.rejectedAt).not.toBeNull();
+      expect(out.approvalTrail).toMatchObject({
+        currentStep: null,
+        viewerMayDecide: false,
+        viewerMayOverride: false,
+      });
+      expect(out.approvalTrail?.steps.map((s) => s.outcome)).toEqual(['rejected', 'unreached']);
+      // The submission told rung 0; the rejection settled the chain, so rung 1 hears nothing.
+      expect(await told(AdministrationTemplates.PurchaseRequestAwaitingDecision, sent.id)).toEqual([
+        rungZero.id,
+      ]);
+      expect(await told(AdministrationTemplates.PurchaseRequestRejected, sent.id)).toEqual([
+        focalTwo.id,
+      ]);
+      const rows = await decisionRows(sent.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.changes[0]).toEqual({
+        field: 'status',
+        old: 'pendingApproval',
+        new: 'rejected',
+      });
+      expect(await engineRows()).toBe(0);
+      expect(
+        heard.filter(
+          (e) =>
+            e.name === 'administration.purchaseRequest.rejected' &&
+            (e.payload as { purchaseRequestId?: string }).purchaseRequestId === sent.id,
+        ),
+      ).toHaveLength(1);
+      refused(
+        await decide(companyApprover.token, out),
+        422,
+        'ADMINISTRATION_APPROVAL_NOT_PENDING',
+        ['status:rejected'],
       );
     });
 
@@ -2403,7 +2456,59 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       refused(await decide(world.adminToken, sent), 422, 'ADMINISTRATION_TRANSITION_BLOCKED', [
         'departmentId:copyMoved',
       ]);
+      refused(await returnOf(world.adminToken, sent), 422, 'ADMINISTRATION_TRANSITION_BLOCKED', [
+        'departmentId:copyMoved',
+      ]);
       expect((await detailOf(world.adminToken, sent.id)).approvalTrail).toBeNull();
+    });
+
+    it('off the pending set the trail offers nobody anything, though the engine still reads the chain as waiting (P2 plan §8.6)', async () => {
+      const sent = await pending(focalOne);
+      // Where P2.5's cancel leaves a submitted request: its pin and its round kept, its status moved.
+      await plant(sent.id, { status: 'cancelled' });
+      for (const token of [rung.token, overrider.token]) {
+        const read = await detailOf(token, sent.id);
+        expect(read.approvalTrail).toMatchObject({
+          currentStep: null,
+          viewerMayDecide: false,
+          viewerStep: null,
+          viewerCovers: [],
+          viewerMayOverride: false,
+        });
+        expect(read.availableActions.map((act) => act.key)).not.toContain('decide');
+      }
+    });
+
+    it('an organization override the top bar narrows to another branch: both acts outOfReach on the record, and the decision 404 there (ADR-028)', async () => {
+      const sent = await pending(focalOne);
+      // `.view` over the home branch reads the record whatever the top bar says; the override,
+      // organization-wide, reads the chosen branch only.
+      const narrowed = await world.person('pr4-one-narrowed', [VIEW], 'branch', {
+        branchId: world.branchAId,
+      });
+      narrowed.token = await grant(narrowed, [OVERRIDE], 'organization');
+      const there = await as(narrowed.token, world.branchBId).get(`/purchase-requests/${sent.id}`);
+      expect(there.status, JSON.stringify(there.body)).toBe(200);
+      const read = data<AdministrationPurchaseRequestDetailDto>(there);
+      expect(read.approvalTrail?.viewerMayOverride).toBe(true);
+      expect(actsOf(read)).toEqual([
+        `decide:${OVERRIDE}:outOfReach`,
+        `return:${OVERRIDE}:outOfReach`,
+      ]);
+      refused(
+        await as(narrowed.token, world.branchBId).post(`/purchase-requests/${sent.id}/decide`, {
+          decision: 'approved',
+          version: sent.version,
+        }),
+        404,
+        'NOT_FOUND',
+      );
+      // The whole company in the top bar: the same override decides it.
+      expect(actsOf(await detailOf(narrowed.token, sent.id))).toEqual([
+        `decide:${OVERRIDE}:on`,
+        `return:${OVERRIDE}:on`,
+      ]);
+      expect((await decided(narrowed.token, sent)).status).toBe('approved');
     });
   });
 
@@ -2594,6 +2699,26 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
   });
 
   describe('a return for amendment (OD-72 B; PRQ-1; P2 plan §8.5)', () => {
+    it('a return without a reason is the contract’s 400, and leaves the round as it was', async () => {
+      const at = await place(world.branchAId);
+      await writeChain(at.catalogId, world.branchAId, [unitRung]);
+      const focalV = await requester('return-blank-focal', 'department', {
+        branchId: world.branchAId,
+        departmentId: at.copyId,
+      });
+      const rung = await onUnit('pr4-return-blank-unit', world.branchAId, at);
+      const sent = await pending(focalV);
+      for (const body of [{ version: sent.version }, { version: sent.version, reason: '   ' }]) {
+        const res = await as(rung.token).post(`/purchase-requests/${sent.id}/return`, body);
+        expect(res.status, JSON.stringify(res.body)).toBe(400);
+      }
+      expect(await stored(sent.id)).toMatchObject({
+        status: 'pendingApproval',
+        approvalRounds: [],
+        approvalChainShape: [expect.objectContaining({ level: 'unit' })],
+      });
+    });
+
     it('archives the round, clears the pin, folds the cuts, drops a line cut to nothing, keeps the number; resubmission pins again', async () => {
       const at = await place(world.branchAId);
       await writeChain(at.catalogId, world.branchAId, [unitRung, companyRung]);
@@ -2752,6 +2877,46 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       );
     });
 
+    it('an override within reach returns a stuck request; one who cannot open it acts, and is answered with no record', async () => {
+      const at = await place(world.branchAId);
+      await writeChain(at.catalogId, world.branchAId, [unitRung, departmentRung]);
+      const focalO = await requester('stuck-return-focal', 'department', {
+        branchId: world.branchAId,
+        departmentId: at.copyId,
+      });
+      const rung = await onUnit('pr4-stuck-return-unit', world.branchAId, at);
+
+      const first = await decided(rung.token, await pending(focalO));
+      const res = await returnOf(overrider.token, first);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(data<AdministrationPurchaseRequestDetailDto>(res)).toMatchObject({
+        status: 'draft',
+        returnedByUserId: overrider.id,
+        approvalTrail: null,
+      });
+      expect((await stored(first.id))?.approvalRounds).toEqual([
+        expect.objectContaining({ round: 1, endedBy: 'returned' }),
+      ]);
+
+      // `approval.override` alone (design §13.4 note ³): each act is written, and its answer is
+      // 204 with no body, since the reader may not open what they acted on.
+      const blind = await world.person('pr4-stuck-return-blind', [OVERRIDE], 'organization');
+      const second = await decided(rung.token, await pending(focalO));
+      const sentBack = await returnOf(blind.token, second);
+      expect(sentBack.status, JSON.stringify(sentBack.body)).toBe(204);
+      expect(sentBack.body).toEqual({});
+      expect(await stored(second.id)).toMatchObject({
+        status: 'draft',
+        returnedByUserId: new Types.ObjectId(blind.id),
+      });
+      const third = await decided(rung.token, await pending(focalO));
+      const settled = await decide(blind.token, third);
+      expect(settled.status, JSON.stringify(settled.body)).toBe(204);
+      expect(settled.body).toEqual({});
+      expect((await stored(third.id))?.status).toBe('approved');
+      refused(await as(blind.token).get(`/purchase-requests/${third.id}`), 403, 'FORBIDDEN');
+    });
+
     it('the last two rungs empty: one override settles the first and is 403 · B1 on the second, which another settles', async () => {
       const at = await place(world.branchAId);
       await writeChain(at.catalogId, world.branchAId, [unitRung, departmentRung, branchRung]);
@@ -2769,9 +2934,11 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       const once = await decided(overrider.token, after);
       expect(once).toMatchObject({ status: 'pendingApproval', approvalTrail: { currentStep: 2 } });
       // Only a branch rung is left now: the branch's audience hears, its override holder included.
-      expect(await told(AdministrationTemplates.PurchaseRequestStuck, after.id)).toEqual(
-        expect.arrayContaining([branchOverride.id]),
-      );
+      const stops = await told(AdministrationTemplates.PurchaseRequestStuck, after.id);
+      expect(stops).toEqual(expect.arrayContaining([branchOverride.id]));
+      // One notice per stop: the key carries the rung it stopped at, so a second stop the same day
+      // is told again to whoever reads both audiences.
+      expect(stops.filter((id) => id === overrider2.id)).toHaveLength(2);
       refused(await decide(overrider.token, once), 403, 'ADMINISTRATION_SEPARATION_OF_DUTIES', [
         'actor:B1',
       ]);
@@ -2796,12 +2963,24 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       const rungB = await onUnit('pr4-cross-unit-b', world.branchBId, there);
       const stuck = await decided(rungB.token, await pending(focalOther));
 
+      // An override held over branch A alone, `.view` beside it: branch B's request is not theirs
+      // to find, by the override's own scope.
+      const branchOnly = await world.person('pr4-cross-branch-ov', [], 'own', {
+        branchId: world.branchAId,
+      });
+      branchOnly.token = await grant(branchOnly, [OVERRIDE, VIEW], 'branch');
+      refused(await decide(branchOnly.token, stuck), 404, 'NOT_FOUND');
+      refused(await returnOf(branchOnly.token, stuck), 404, 'NOT_FOUND');
+
       const here = await place(world.branchAId);
       const caller = await onUnit('pr4-cross-caller', world.branchAId, here);
       caller.token = await grant(caller, [OVERRIDE], 'organization');
-      const done = await decided(caller.token, stuck);
-      expect(done.status).toBe('approved');
+      // Neither read key's scope reaches branch B, so the decision answers no record (§8.6).
+      const done = await decide(caller.token, stuck);
+      expect(done.status, JSON.stringify(done.body)).toBe(204);
+      expect(await stored(stuck.id)).toMatchObject({ status: 'approved' });
       expect((await stored(stuck.id))?.approvalSteps[1]?.overriddenWith).toBe(OVERRIDE);
+      refused(await as(caller.token).get(`/purchase-requests/${stuck.id}`), 404, 'NOT_FOUND');
     });
   });
 
@@ -2814,11 +2993,25 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         departmentId: at.copyId,
       });
       const rung = await onUnit('pr4-queue-unit', world.branchAId, at);
+      const submit = async (pr: { id: string; version: number }) => {
+        const res = await as(focalQ.token).post(`/purchase-requests/${pr.id}/submit`, {
+          version: pr.version,
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      };
+      // The order is the latest submission's: not the making's (made first, sent after `middle`),
+      // not the number's (`older`, returned and sent again, keeps the lowest), and no decision
+      // since moves a request in it.
+      const madeFirst = await draft(focalQ);
       const older = await pending(focalQ);
-      const newer = await pending(focalQ);
+      const middle = await pending(focalQ);
+      await submit(madeFirst);
+      const back = await returnOf(rung.token, older);
+      expect(back.status, JSON.stringify(back.body)).toBe(200);
+      await submit(data<AdministrationPurchaseRequestDetailDto>(back));
       await draft(focalQ);
-      // Rung 0 of the older one is the reader's, and settled: it still waits, on rung 1.
-      await decided(rung.token, older);
+      // Rung 0 of the middle one is the reader's, and settled: it still waits, on rung 1.
+      await decided(rung.token, middle);
       const elsewhere = await place(world.branchAId);
       await writeChain(elsewhere.catalogId, world.branchAId, [unitRung]);
       await onUnit('pr4-queue-other-unit', world.branchAId, elsewhere);
@@ -2832,12 +3025,13 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       const res = await as(rung.token).get('/purchase-requests/awaiting-decision?pageSize=100');
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(data<AdministrationPurchaseRequestDto[]>(res).map((r) => r.id)).toEqual([
+        middle.id,
+        madeFirst.id,
         older.id,
-        newer.id,
       ]);
       const page = await as(rung.token).get('/purchase-requests/awaiting-decision?pageSize=1');
-      expect(data<AdministrationPurchaseRequestDto[]>(page).map((r) => r.id)).toEqual([older.id]);
-      expect((page.body as { meta: { totalItems: number } }).meta.totalItems).toBe(2);
+      expect(data<AdministrationPurchaseRequestDto[]>(page).map((r) => r.id)).toEqual([middle.id]);
+      expect((page.body as { meta: { totalItems: number } }).meta.totalItems).toBe(3);
       // Paging only; and a reader with no approve key is refused at the gate.
       expect(
         (await as(rung.token).get('/purchase-requests/awaiting-decision?status=draft')).status,

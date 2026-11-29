@@ -671,8 +671,8 @@ page at most 100 rows (design §19.3). The bodies are §5's schemas, all `.stric
 | `POST /purchase-requests` | `.create` | `CreateAdministrationPurchaseRequestSchema` | P2.2 |
 | `PATCH /purchase-requests/:id` | `.edit` | `UpdateAdministrationPurchaseRequestSchema` | P2.2 |
 | `POST /purchase-requests/:id/submit` | `.create` | `SubmitAdministrationPurchaseRequestSchema { version }` | P2.3 |
-| `POST /purchase-requests/:id/decide` | `authorizeAny(.approve, approval.override)` | `DecideAdministrationPurchaseRequestSchema` | P2.4 |
-| `POST /purchase-requests/:id/return` | `authorizeAny(.approve, approval.override)` | `ReturnAdministrationPurchaseRequestSchema { version, reason }` | P2.4 |
+| `POST /purchase-requests/:id/decide` | `authorizeAny(.approve, approval.override)` | `DecideAdministrationPurchaseRequestSchema`; answers the detail DTO, or 204 to a caller who may not read the PR (§8.6) | P2.4 |
+| `POST /purchase-requests/:id/return` | `authorizeAny(.approve, approval.override)` | `ReturnAdministrationPurchaseRequestSchema { version, reason }`; answers as the decision does | P2.4 |
 | `POST /purchase-requests/:id/cancel` | `.view`; the service admits a `.cancel` holder or the requester's own withdrawal (§7.4) | `CancelAdministrationPurchaseRequestSchema { version, reason? }` | P2.5 |
 | `POST /purchase-requests/:id/attachments` | `authorizeAny(.create, .edit)` | multipart: `file`, and `label` and `version` in `AddAdministrationPurchaseRequestAttachmentSchema` (Phase 1's supplier shape) | P2.6 |
 | `DELETE /purchase-requests/:id/attachments/:attachmentId` | `authorizeAny(.create, .edit)` | `?version=`, `AdministrationPurchaseRequestAttachmentVersionQuerySchema` | P2.6 |
@@ -1223,7 +1223,9 @@ requester's notice. No event: a return emits nothing (design §8.2).
   since an entry stores no level and the chain screen writes no caption (§1.2 item 27); each entry's outcome,
   `deciderName`, `decidedAt` and comment (§9.5). The trail covers the current round only.
 - An `approval.override` holder decides through the API on override alone, but opens the record only with `.view` or
-  `.approve`, the two keys a read tries (design §13.4 note ³). §2's setup gives whoever holds the override for PRs
+  `.approve`, the two keys a read tries (design §13.4 note ³). So a decision or a return by a caller whom neither key's
+  scope lets read the PR answers 204 with no body, not the record (design §22, P2.4 built); P2.W1's dialogs, whose
+  callers opened the record, always get the record back. §2's setup gives whoever holds the override for PRs
   `.view` or `.approve` at the same scope, and the stuck notice goes only to override holders who also hold one of
   them (PRQ-2 (b)).
 
@@ -1542,7 +1544,7 @@ slice (RK-01). Its setup:
 | A two-rung chain written at `/system/approvals`: rung 0 approves with a cut, and rung 1's eligible approvers, none of the A1 set, get one awaiting-decision notice each; rung 1 approves; the PR is `approved`, its cut in `cancelledQty`, two `approvalDecision` rows and no `platform/approval` row; a cut above a line's open quantity is 422 | P2.4 |
 | A rejection without a comment is 422; with one, `rejected`, the requester told | P2.4 |
 | Pair A1: the requester holding `.approve`, holding an override and holding a delegated `.approve` are each 403. Pair B1: rung 0's decider holding rung 1 is 403, as rung 0's decider holding an override, and a delegate who decided rung 0, are. After a return, the same person decides the next round. A delegated `.approve` stands on a unit rung | P2.4 |
-| On rung 0 of a two-rung chain, two decisions through the hook: one appends, the other 409 `STALE_DOCUMENT`; exactly one entry and one audit row. A return and a decision on rung 0, interleaved by the hook: the second to write is 409. Two decisions on the settling rung: the loser is 422 `ADMINISTRATION_APPROVAL_NOT_PENDING` | P2.4 |
+| On rung 0 of a two-rung chain, two decisions through the hook: one appends, the other 409 `STALE_DOCUMENT`; exactly one entry and one audit row. A return and a decision on rung 0, interleaved by the hook, in both orders: a decision landing first makes the return 409 `STALE_DOCUMENT`; a return landing first makes the decision 422 `ADMINISTRATION_APPROVAL_NOT_PENDING`, detail `status` · `draft` (§8.3 step 6; design §22, P2.4 built). Two decisions on the settling rung: the loser is 422 `ADMINISTRATION_APPROVAL_NOT_PENDING` | P2.4 |
 | A return archives the round, clears the pin, folds the cut, removes a line cut to nothing and keeps the number; the returned draft's detail answers `approvalTrail: null` and the round in `approvalRounds`; resubmission pins again | P2.4 |
 | A later rung held only by the requester passes submission; after rung 0's approval the PR stays `pendingApproval`, and the stuck notice goes out (design §5.16 spec 15) | P2.4 |
 | A chain left with nobody on its next rung, an `organization` rung, after rung 0's approval: the PR stays `pendingApproval`; the stuck notice goes to the organization-scope override holders who hold `.view`, and not to a branch-scope override holder or to an override holder with no read key; an organization override decides it. The suite stages the empty rung at `department` level, which chooses the same organization audience: its super-admin holds every key company-wide, so no `organization` rung is empty there (design §22, P2.4 built) | P2.4 |

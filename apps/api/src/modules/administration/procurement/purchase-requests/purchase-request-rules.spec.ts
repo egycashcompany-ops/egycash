@@ -256,7 +256,7 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
   });
 
   describe('pendingApproval', () => {
-    const pending = (over: Partial<ActionFacts> & { keys?: string[] } = {}) =>
+    const pending = (over: Partial<ActionFacts> & { keys?: string[]; unloaded?: string[] } = {}) =>
       facts({ status: 'pendingApproval', submittedBy: REQUESTER, ...over });
 
     it('the requester withdraws before the round’s first entry, and not after: decided', () => {
@@ -297,6 +297,36 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
           }),
         ),
       ).toEqual([`decide:${OVERRIDE}:on`, `return:${OVERRIDE}:on`]);
+    });
+
+    it('a request neither deciding key’s narrowed scope still reads: outOfReach on both, before the pairs — the route would 404', () => {
+      const onChain = { viewerMayDecide: true, viewerMayOverride: true };
+      expect(
+        acts(
+          pending({
+            userId: APPROVER,
+            keys: [VIEW, APPROVE, OVERRIDE],
+            unloaded: [APPROVE, OVERRIDE],
+            trail: onChain,
+          }),
+        ),
+      ).toEqual([`decide:${APPROVE}:outOfReach`, `return:${APPROVE}:outOfReach`]);
+      // Either key whose scope still reads it is enough: the route tries both.
+      expect(
+        acts(
+          pending({
+            userId: APPROVER,
+            keys: [APPROVE, OVERRIDE],
+            unloaded: [APPROVE],
+            trail: onChain,
+          }),
+        ),
+      ).toEqual([`decide:${APPROVE}:on`, `return:${APPROVE}:on`]);
+      // The route's load comes before the pairs, so the requester out of reach reads outOfReach.
+      expect(acts(pending({ keys: [APPROVE], unloaded: [APPROVE], trail: onChain }))).toEqual([
+        `decide:${APPROVE}:outOfReach`,
+        `return:${APPROVE}:outOfReach`,
+      ]);
     });
 
     it('pair A1 keeps the requester off both, even on a rung: separationOfDuties', () => {

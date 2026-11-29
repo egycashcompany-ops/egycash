@@ -273,12 +273,23 @@ class AdministrationPurchaseRequestService {
    * it (design §11.3): an approver who holds `.approve` alone opens what they decide. Else a 404.
    */
   async get(id: string, ctx: AuthContext): Promise<AdministrationPurchaseRequestDoc> {
+    const doc = await this.readable(id, ctx);
+    if (doc === null) throw new NotFoundError('purchase request not found');
+    return doc;
+  }
+
+  /**
+   * The request as `get` would find it for this reader, or null where it would 404. A decision's
+   * and a return's answer ask it: an `approval.override` holder acts on a request they may not
+   * open (design §13.4 note ³), and the write's answer must not be the read that gate refuses.
+   */
+  async readable(id: string, ctx: AuthContext): Promise<AdministrationPurchaseRequestDoc | null> {
     for (const key of [VIEW, APPROVE]) {
       if (!hasPermission(ctx, key)) continue;
       const doc = await repository.findById(id, scopeSelector(ctx, key));
       if (doc !== null) return doc;
     }
-    throw new NotFoundError('purchase request not found');
+    return null;
   }
 
   /**
@@ -609,6 +620,7 @@ class AdministrationPurchaseRequestService {
           : { status: row.to, rejectedAt: at, rejectedByUserId: by };
     const lineOf = new Map(before.lines.map((line) => [String(line._id), line]));
 
+    await repository.ensureCollection();
     await runAdministrationHook('purchaseRequest.decide.beforeWrite');
     const after = await repository.appendDecision(
       id,
@@ -665,6 +677,7 @@ class AdministrationPurchaseRequestService {
     const at = new Date();
     const round = before.approvalRounds.length + 1;
 
+    await repository.ensureCollection();
     await runAdministrationHook('purchaseRequest.return.beforeWrite');
     const after = await repository.archiveRound(
       id,

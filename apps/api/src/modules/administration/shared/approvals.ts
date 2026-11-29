@@ -1,8 +1,11 @@
 // The module's one door to the platform's approval engine (design §5.2, §5.16; P2 plan §8): the
 // request types it registers, the Unit each document is decided at, the subject the engine is
-// handed, OD-19 A's refusals at submission and the engine's refusals in the module's words. A
-// document's service owns everything else — its status, its trail's append, the pairs and every
-// effect — and reaches the engine only through here, so every document reads it one way.
+// handed, OD-19 A's refusals at submission; a decision asked once, with the engine's refusals in
+// the module's words; the trail a reader sees, offering nothing once the document leaves the
+// pending set; and, after a decision, the live rung's eligible approvers and the round's first
+// unsettled rung (P2.4). A document's service owns everything else — its status, its trail's
+// append, the pairs and every effect — and reaches the engine only through here, so every
+// document reads it one way.
 //
 // THE AUDIT IS THE HOST'S (ADR-041 decision 7). The type registers with `{ audit: 'host' }`: the
 // engine's `decide` then writes no row of its own and hands its changes back, and the document

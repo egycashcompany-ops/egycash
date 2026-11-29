@@ -3812,7 +3812,8 @@ Repository-wide findings outside this module are listed for the owner in
   - *The chain's writes are the repository's* (coding standards §2): `appendDecision` and `archiveRound` over one
     `chainWrite` whose filter holds the version, the pending set and no entry at the index the next one takes. The
     service hands it the status and the stamp, so the repository names no status; guard spec 9 now admits the
-    repository's two writes, the chain's and the file links'.
+    repository's two writes, the chain's and the file links'. Each awaits the collection before it writes, as every
+    other write does (RK-03), and the module's RK-03 scan now reads both.
   - *A race's answer follows from that order.* A return and a decision that interleave on rung 0 answer 409 only when
     the decision lands first, since the request is still waiting; when the return lands first the decision's miss
     finds a draft and answers 422 `ADMINISTRATION_APPROVAL_NOT_PENDING` (the re-detail's §8.3 step 6). The suite tests
@@ -3828,6 +3829,16 @@ Repository-wide findings outside this module are listed for the owner in
     the Arabic is empty (the engine's own order), on the decided entry only; a rung the decision passed names nobody.
   - *A record whose copy left its branch still opens.* Its trail is null, since no Unit of its branch can be read; a
     decision or a return on it is refused `copyMoved`.
+  - *The record's decide and return ask reach first.* The engine's two flags ignore the top bar, while the routes
+    load under `.approve`'s scope and then the override's, which the top bar narrows (ADR-028). So the record offers
+    both acts `outOfReach` when neither key the reader holds still reads the request, before the pairs, as P2.2 did
+    for the edit and the submission.
+  - *An override holder who may not open the request gets no record back.* A decision or a return by a caller whom
+    neither `.view`'s nor `.approve`'s scope lets read the request answers 204 with no body: `approval.override`
+    decides through the API but reads nothing (design §13.4 note ³), so its act's answer must not be the read that
+    gate refuses. That is an override holder with no read key, and the re-detail §8.3 step 1 caller whose `.approve`
+    lies in another branch, whose read of the request is a 404. A caller who can read it gets the record, as every
+    other write answers; the re-detail's §4.1 and §8.6 say so for P2.W1's dialogs.
   - *The audit rows' fields.* The decision's row carries the status's move only when the decision settled the chain,
     then the engine's changes as it returned them, `requestType`, `comment` (null when none) and `cuts` only with a
     cut. The return's row carries the status, `reason`, `round` as a number and `folded` only when a line had a cut.
@@ -3839,6 +3850,12 @@ Repository-wide findings outside this module are listed for the owner in
     `approval.override` holders of the audience who also hold `.view` or `.approve` there, read the same way, and it
     carries the sweep's idempotency key, `<template>:<id>:<first unsettled rung>:<Cairo date>` (the re-detail's
     §11.2), from this slice on. The requester's three notices are `workflow`, the stuck notice `approval`.
+  - *Open, a question for the owner:* is the stuck notice kept off the people the pairs bar from deciding the request,
+    its requester (pair A1) and the round's deciders (pair B1)? PRQ-2 (b) option 1, as answered, names the override
+    holders who reach every rung left and can open the request, and not the pairs, though the recommendation's words
+    ("the people who can … decide it wherever it stopped") read that way. Until the owner answers, the audience is the
+    option as worded, so an override holder who settled one empty rung is told of the next and then refused 403, pair
+    B1, on it; a yes is one more filter in `notifyStuck` and the same in P2.7's sweep.
   - *The awaiting-decision list* takes `page` and `pageSize` only and lists the oldest submission first, the order
     its requests have waited in; any other parameter is refused (400).
   - *Each decision event names its own outcome.* `.approved` and `.rejected` carry the submission's facts and a

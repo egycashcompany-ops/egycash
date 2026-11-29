@@ -45,6 +45,7 @@ import { FileModel } from '../../src/platform/files/file.model';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { DepartmentModel } from '../../src/platform/organization';
+import { BranchModel } from '../../src/platform/organization/branches/branch.model';
 import { administrationPurchaseRequestRepository } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.repository';
 import { rbacService } from '../../src/platform/rbac';
 import { RoleModel } from '../../src/platform/rbac/role.model';
@@ -642,6 +643,17 @@ describe('a focal point’s draft (OD-16 A; P2 plan §4.2)', () => {
   });
 
   describe('its lines', () => {
+    it('two lines may name one item, told apart by their notes: 201, each line with an id of its own (the owner’s answer of 2026-11-29)', async () => {
+      const created = await draft(focal, {
+        lines: [line(paper, 2, 'لقاعة الاجتماعات'), line(paper, 1, 'لمكتب الاستقبال')],
+      });
+      expect(created.lines.map((l) => [l.itemId, l.qty, l.notes])).toEqual([
+        [paper.id, 2, 'لقاعة الاجتماعات'],
+        [paper.id, 1, 'لمكتب الاستقبال'],
+      ]);
+      expect(new Set(created.lines.map((l) => l.lineId)).size).toBe(2);
+    });
+
     it('a retired item is refused on a new line, and kept on a kept line (OD-70 A)', async () => {
       refused(
         await as(focal.token).post('/purchase-requests', { lines: [line(paper), line(retired)] }),
@@ -703,6 +715,11 @@ describe('a focal point’s draft (OD-16 A; P2 plan §4.2)', () => {
     it('a kept line whose item no longer resolves keeps its copy, and still takes the edit', async () => {
       const gone = await freshItem('ورق مقوى', 'Cardboard');
       const created = await draft(focal, { lines: [line(gone, 1, 'قبل')] });
+      // A line saved before lines copied their item's kind (G1), so it has none to keep.
+      await AdministrationPurchaseRequestModel.collection.updateOne(
+        { _id: new Types.ObjectId(created.id) },
+        { $unset: { 'lines.0.stockTracked': '' } },
+      );
       // No route removes an item; an operator's hand fix is what leaves a line naming nothing.
       await AdministrationItemModel.collection.deleteOne({ _id: new Types.ObjectId(gone.id) });
       const res = await as(focal.token).patch(`/purchase-requests/${created.id}`, {
@@ -717,6 +734,8 @@ describe('a focal point’s draft (OD-16 A; P2 plan §4.2)', () => {
           itemName: { ar: 'ورق مقوى', en: 'Cardboard' },
           qty: 9,
           notes: 'بعد',
+          // Still unknown: the save stamps no kind it never copied (the owner's answer of 2026-11-29).
+          stockTracked: null,
         }),
       ]);
       // A new line naming it is a 404.
@@ -2774,6 +2793,130 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     });
   });
 
+  describe('a closed copy or branch (the owner’s answer of 2026-11-29; P2 plan §4.2)', () => {
+    let closingBranch: string;
+
+    beforeAll(async () => {
+      const res = await request(world.app)
+        .post('/api/v1/platform/branches')
+        .set('Authorization', `Bearer ${world.adminToken}`)
+        .send({ code: '88', name: { ar: 'فرع يُغلق', en: 'Closing branch' } });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      closingBranch = data<{ id: string }>(res).id;
+    });
+
+    it.each(['copy', 'branch'] as const)(
+      'a closed %s takes no new request, 422 · requester · unplaced; a draft made before still edits, submits and is decided',
+      async (closed) => {
+        // A copy and a branch of the case's own, so no other case meets a closed unit.
+        const branchId = closed === 'copy' ? world.branchAId : closingBranch;
+        const at = await place(branchId);
+        await writeChain(at.catalogId, branchId, [unitRung]);
+        const focalX = await requester(`closing-${closed}-focal`, 'department', {
+          branchId,
+          departmentId: at.copyId,
+        });
+        const rung = await onUnit(`pr-closing-${closed}-unit`, branchId, at);
+        const kept = await draft(focalX, { lines: [line(paper, 2)] });
+
+        // Closed as an administrator closes it, by its status; a closed branch keeps its copies active.
+        if (closed === 'copy') {
+          await DepartmentModel.updateOne(
+            { _id: new Types.ObjectId(at.copyId) },
+            { $set: { status: 'inactive' } },
+          ).exec();
+        } else {
+          await BranchModel.updateOne(
+            { _id: new Types.ObjectId(branchId) },
+            { $set: { status: 'inactive' } },
+          ).exec();
+        }
+        refused(
+          await as(focalX.token).post('/purchase-requests', { lines: [line(paper)] }),
+          422,
+          'ADMINISTRATION_TRANSITION_BLOCKED',
+          ['requester:unplaced'],
+        );
+
+        const edited = await as(focalX.token).patch(`/purchase-requests/${kept.id}`, {
+          notes: 'قبل الإغلاق',
+          version: kept.version,
+        });
+        expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+        const submitted = await as(focalX.token).post(`/purchase-requests/${kept.id}/submit`, {
+          version: data<AdministrationPurchaseRequestDetailDto>(edited).version,
+        });
+        expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
+        const approved = await decided(
+          rung.token,
+          data<AdministrationPurchaseRequestDetailDto>(submitted),
+        );
+        expect(approved).toMatchObject({
+          status: 'approved',
+          branchId,
+          departmentId: at.copyId,
+          notes: 'قبل الإغلاق',
+        });
+      },
+    );
+  });
+
+  describe('a line’s kind (G1; the owner’s answer of 2026-11-29; P2 plan §6.1)', () => {
+    it('each line copies its item’s kind: a draft save copies it again, a submission freezes it, and a line saved before the copy reads null', async () => {
+      const at = await place(world.branchAId);
+      await writeChain(at.catalogId, world.branchAId, [unitRung]);
+      const focalK = await requester('kind-focal', 'department', {
+        branchId: world.branchAId,
+        departmentId: at.copyId,
+      });
+      await onUnit('pr-kind-unit', world.branchAId, at);
+      const service = await freshItem('صيانة المكيفات', 'Air-conditioner servicing');
+      const kind = async (stockTracked: boolean): Promise<void> => {
+        const row = data<AdministrationItemDto>(
+          await as(world.adminToken).get(`/items/${service.id}`),
+        );
+        const res = await as(world.adminToken).patch(`/items/${service.id}`, {
+          stockTracked,
+          version: row.version,
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      };
+      const kinds = (dto: AdministrationPurchaseRequestDetailDto) =>
+        dto.lines.map((l) => l.stockTracked);
+
+      await kind(false);
+      const created = await draft(focalK, { lines: [line(service, 1), line(paper, 2)] });
+      expect(kinds(created)).toEqual([false, true]);
+
+      // A draft's save copies every line's item again, its kind too.
+      await kind(true);
+      const saved = await as(focalK.token).patch(`/purchase-requests/${created.id}`, {
+        notes: 'قبل الإرسال',
+        version: created.version,
+      });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      const edited = data<AdministrationPurchaseRequestDetailDto>(saved);
+      expect(kinds(edited)).toEqual([true, true]);
+
+      // The submission copies it once more, then the record keeps what its approvers saw.
+      await kind(false);
+      const sent = await as(focalK.token).post(`/purchase-requests/${created.id}/submit`, {
+        version: edited.version,
+      });
+      expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+      expect(kinds(data<AdministrationPurchaseRequestDetailDto>(sent))).toEqual([false, true]);
+      await kind(true);
+      expect(kinds(await detailOf(focalK.token, created.id))).toEqual([false, true]);
+
+      // A line saved before the copy was kept is unknown, never a stock line.
+      await AdministrationPurchaseRequestModel.collection.updateOne(
+        { _id: new Types.ObjectId(created.id) },
+        { $unset: { 'lines.0.stockTracked': '' } },
+      );
+      expect(kinds(await detailOf(focalK.token, created.id))).toEqual([null, true]);
+    });
+  });
+
   describe('pair A1: the requester never decides or returns it (OD-21 B; criterion 3)', () => {
     let at: { catalogId: string; copyId: string };
 
@@ -3572,6 +3715,9 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         departmentCatalogId: at.catalogId,
         allBranches: true,
       });
+      // And the override with `.view` organization-wide, so only pair A1 keeps them off the stuck
+      // notice (the owner's answer of 2026-11-29): they may neither decide nor return it.
+      focalS.token = await grant(focalS, [OVERRIDE, VIEW], 'organization');
       const rung = await onUnit('pr4-stuck-a1-unit', world.branchAId, at);
       const sent = await pending(focalS);
       const after = await decided(rung.token, sent);
@@ -3581,7 +3727,8 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       expect(await told(AdministrationTemplates.PurchaseRequestAwaitingDecision, sent.id)).toEqual([
         rung.id,
       ]);
-      // A department rung is left, so the organization's override holders who can open it hear.
+      // A department rung is left, so the organization's override holders who can open it hear,
+      // less the requester, who holds both keys there.
       const stuck = await told(AdministrationTemplates.PurchaseRequestStuck, sent.id);
       expect(stuck).toEqual(expect.arrayContaining([overrider.id, overrider2.id, world.adminId]));
       expect(stuck).not.toContain(focalS.id);
@@ -3686,6 +3833,9 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       // One notice per stop: the key carries the rung it stopped at, so a second stop the same day
       // is told again to whoever reads both audiences.
       expect(stops.filter((id) => id === overrider2.id)).toHaveLength(2);
+      // Pair B1 is not left out (the owner's answer of 2026-11-29): the override holder who settled
+      // the first empty rung is told of the second, where they may still return the request.
+      expect(stops.filter((id) => id === overrider.id)).toHaveLength(2);
       refused(await decide(overrider.token, once), 403, 'ADMINISTRATION_SEPARATION_OF_DUTIES', [
         'actor:B1',
       ]);

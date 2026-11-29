@@ -328,6 +328,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
     orderedQty: line.orderedQty,
     cancelledQty: line.cancelledQty,
     notes: line.notes,
+    stockTracked: line.stockTracked ?? null,
   })),
   attachments: doc.attachments.map((entry) => toPurchaseRequestAttachmentDto(entry, scanStates)),
   approvalTrail: trail,

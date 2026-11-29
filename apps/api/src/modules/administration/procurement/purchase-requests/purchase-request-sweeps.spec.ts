@@ -363,6 +363,31 @@ describe('a run (P2 plan §11.2)', () => {
     expect(mocks.statusFor).not.toHaveBeenCalled();
   });
 
+  it('leaves pair A1 out of the stuck notice and keeps pair B1 (the owner’s answer of 2026-11-29): a requester holding the override and `.view` is not told, the round’s decider who holds them is', async () => {
+    const stuck = waiting({
+      approvalChainShape: [UNIT_RUNG, DEPARTMENT_RUNG],
+      // The override holder settled rung 0: pair B1 bars their decision, never their return.
+      approvalSteps: [entry(0, OVERRIDER, '2026-11-26T09:00:00.000Z')],
+    } as Partial<AdministrationPurchaseRequestDoc>);
+    pagesOf([stuck]);
+    mocks.currentApprovers.mockResolvedValue([]);
+    mocks.holders.mockImplementation((key: string) => {
+      const table: Record<string, string[]> = {
+        'approval.override': [REQUESTER, OVERRIDER],
+        'administrationPurchaseRequest.view': [REQUESTER, OVERRIDER],
+        'administrationPurchaseRequest.approve': [],
+      };
+      return Promise.resolve(table[key] ?? []);
+    });
+
+    await purchaseRequestSweeps.run(NOW);
+
+    // One sender: a decision's stuck notice is this send swallowed, so it leaves them out alike.
+    expect(sent()).toEqual([
+      { template: STUCK, to: [OVERRIDER], key: `${STUCK}:${String(stuck._id)}:1:${TODAY}` },
+    ]);
+  });
+
   it('pages by `_id`: a request a decision moves out mid-run skips none after it, and none is swept twice', async () => {
     const store = Array.from({ length: 205 }, () => waiting());
     pagesOf(store);

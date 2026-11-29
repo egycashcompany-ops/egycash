@@ -65,7 +65,9 @@ describe('who may raise a request (OD-16 A; P2 plan §4.2)', () => {
   });
 
   it('an employee placed in their department copy’s branch raises one', () => {
-    expect(requesterRefusal({ employee: employee(), department: { branchId: BRANCH } })).toBeNull();
+    expect(
+      requesterRefusal({ employee: employee(), department: { branchId: BRANCH, open: true } }),
+    ).toBeNull();
   });
 
   it('a login that names no employee: 422, requester · noEmployee', () => {
@@ -78,10 +80,24 @@ describe('who may raise a request (OD-16 A; P2 plan §4.2)', () => {
 
   it('an employee with no branch, or no department: 422, requester · unplaced', () => {
     for (const facts of [
-      { employee: employee({ branchId: null }), department: { branchId: BRANCH } },
+      { employee: employee({ branchId: null }), department: { branchId: BRANCH, open: true } },
       { employee: employee(), department: null },
     ]) {
       expect(answer(requesterRefusal(facts))?.details).toEqual(['requester:unplaced']);
+    }
+  });
+
+  it('a closed copy, or a copy in a closed branch, is no department to file on: 422, requester · unplaced, before exited and placementMismatch (the owner’s answer of 2026-11-29)', () => {
+    for (const facts of [
+      { employee: employee(), department: { branchId: BRANCH, open: false } },
+      { employee: employee({ status: 'exited' }), department: { branchId: BRANCH, open: false } },
+      { employee: employee(), department: { branchId: OTHER_BRANCH, open: false } },
+    ]) {
+      expect(answer(requesterRefusal(facts))).toEqual({
+        code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+        status: 422,
+        details: ['requester:unplaced'],
+      });
     }
   });
 
@@ -90,7 +106,7 @@ describe('who may raise a request (OD-16 A; P2 plan §4.2)', () => {
       answer(
         requesterRefusal({
           employee: employee({ status: 'exited' }),
-          department: { branchId: BRANCH },
+          department: { branchId: BRANCH, open: true },
         }),
       ),
     ).toEqual({
@@ -102,8 +118,12 @@ describe('who may raise a request (OD-16 A; P2 plan §4.2)', () => {
 
   it('an employee whose branch is not their copy’s: 422, requester · placementMismatch', () => {
     expect(
-      answer(requesterRefusal({ employee: employee(), department: { branchId: OTHER_BRANCH } }))
-        ?.details,
+      answer(
+        requesterRefusal({
+          employee: employee(),
+          department: { branchId: OTHER_BRANCH, open: true },
+        }),
+      )?.details,
     ).toEqual(['requester:placementMismatch']);
   });
 });

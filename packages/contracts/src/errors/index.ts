@@ -791,7 +791,8 @@ export const ErrorCodes = {
    * 422 — the act is defined from this status, but a rule refuses it; nothing was written. One
    * detail per failed rule, `field` and `code` naming it. On a purchase request's create:
    * 'requester' with 'noEmployee' (the login names no employee), 'unplaced' (no branch or no
-   * department) or 'placementMismatch' (the employee's branch is not their department copy's). On
+   * department, or only a closed one) or 'placementMismatch' (the employee's branch is not their
+   * department copy's). On
    * a draft's edit: 'lines.<i>.lineId' with 'unknownLine'. On a submission, one of
    * `ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS`: 'lines' with 'noLines'; 'lines.<i>.qty' with
    * 'notPositive'; 'lines.<i>.itemId' with 'itemMissing' or 'itemInactive'; 'departmentId' with

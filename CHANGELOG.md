@@ -390,6 +390,31 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Administrative Affairs: P2's open questions answered** (the owner's «شوف الأصح واعمله», 2026-11-29;
+  `docs/12-planning/administration-module-decisions-and-phases.md` §16.12 and §22 "P2's open questions
+  answered"; `docs/12-planning/administration-module-phase-2.md` §4.2, §6.1, §9.5, §11.1).
+  - A purchase request can no longer be raised on a closed («غير نشط») department copy, or a copy in a
+    closed branch: the create answers 422 `requester` · `unplaced`, whose sentence now names both causes
+    and points to HR. A request filed before the closure is still edited, submitted and decided.
+  - The stuck notice no longer goes to the request's own requester, who may neither decide nor return
+    it; the round's deciders still hear, since they may return it. Every other notice keeps its
+    audience, the actor included.
+  - The record marks a non-stock item's line «غير مخزني», as the editor does, from the kind each line
+    now copies from its item (a line saved before reads unknown and is unmarked), and a reopened draft
+    keeps its marks.
+  - The record names who returned a request, «أعاده», and who cancelled it, «ألغاه», from the
+    platform's directory.
+  - A request's attachment writes take the first write key that finds the request and covers its
+    department, so a custom role whose `.create` and `.edit` reach differently no longer meets a 403
+    where the record offers the write.
+  - A supplier's archived paper is no longer sent by its bytes route (404), as its record already calls
+    it unavailable.
+  - Kept as built and recorded: two lines may name one item; a request stays on its filing copy when
+    HR moves its requester; the daily sweep's failed task, «بلا رقم», the lost-race toast and the home
+    count's name.
+  - Rollback (RK-30): revert the change. Nothing is migrated and nothing needs cleaning; lines saved
+    meanwhile carry a `stockTracked` the earlier code ignores.
+
 - **CI runs as parallel jobs** (PX-3; `docs/12-planning/administration-module-decisions-and-phases.md`
   D-18, RK-01, §22 "PX-3 built"). The one job had reached 43m52s of its 45-minute limit, the API's
   tests about thirty minutes of it. It is now five jobs, each with its own limit:

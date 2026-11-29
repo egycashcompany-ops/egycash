@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   getById: vi.fn(),
   upload: vi.fn(),
   softDelete: vi.fn(),
+  readBuffer: vi.fn(),
   ensure: vi.fn(),
   audit: vi.fn(),
 }));
@@ -40,6 +41,7 @@ vi.mock('../../../../platform/files', () => ({
     getById: mocks.getById,
     upload: mocks.upload,
     softDelete: mocks.softDelete,
+    readEntityOwnedBuffer: mocks.readBuffer,
   },
   fileCategoryService: { ensure: mocks.ensure },
 }));
@@ -164,6 +166,49 @@ describe('linking a paper (§11.4)', () => {
     expect(await link()).toMatchObject({ __v: 4 });
     expect(mocks.softDelete).not.toHaveBeenCalled();
     expect(mocks.audit).toHaveBeenCalledWith(SUPPLIER, 'سجل');
+  });
+});
+
+describe('reading a paper’s bytes (§11.4)', () => {
+  const PAPER = '64a0000000000000000000e1';
+  const FILE = '64a0000000000000000000e2';
+  const viewer = ctx({ 'administrationSupplier.view': 'organization' });
+
+  beforeEach(() => {
+    mocks.supplierById.mockResolvedValue({
+      _id: new Types.ObjectId(SUPPLIER),
+      attachments: [
+        {
+          attachmentId: new Types.ObjectId(PAPER),
+          fileId: new Types.ObjectId(FILE),
+          fileName: 'سجل.pdf',
+        },
+      ],
+    });
+  });
+
+  it('sends an active paper’s bytes, read through Files as the caller', async () => {
+    const buffer = Buffer.from('%PDF');
+    mocks.readBuffer.mockResolvedValue({
+      doc: { status: 'active', mime: 'application/pdf' },
+      buffer,
+    });
+    expect(await administrationSupplierPapers.read(viewer, SUPPLIER, PAPER)).toEqual({
+      buffer,
+      mime: 'application/pdf',
+      fileName: 'سجل.pdf',
+    });
+    expect(mocks.readBuffer).toHaveBeenCalledWith(viewer, FILE);
+  });
+
+  it('an archived paper is a 404, as the record names it unavailable (the owner’s answer of 2026-11-29)', async () => {
+    mocks.readBuffer.mockResolvedValue({
+      doc: { status: 'archived', mime: 'application/pdf' },
+      buffer: Buffer.from('%PDF'),
+    });
+    await expect(administrationSupplierPapers.read(viewer, SUPPLIER, PAPER)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 });
 

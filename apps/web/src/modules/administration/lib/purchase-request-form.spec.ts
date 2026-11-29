@@ -70,8 +70,18 @@ describe('the form a request opens with', () => {
       [PAPER.lineId, PAPER.lineId, '10', 'A4'],
       [PENS.lineId, PENS.lineId, '5', ''],
     ]);
-    // The snapshot names the item; its kind is known only for an item picked here.
-    expect(form.lines[0]).toMatchObject({ itemCode: 'ITM-00001', stockTracked: null });
+    // The snapshot names the item and its kind as the line copied it, so a kept line keeps its
+    // mark (G1; the owner's answer of 2026-11-29); a line saved before that copy stays unknown.
+    expect(form.lines[0]).toMatchObject({ itemCode: 'ITM-00001', stockTracked: true });
+    const kinds = requestFormFrom(
+      purchaseRequestDetail({
+        lines: [
+          requestLine({ stockTracked: false }),
+          requestLine({ lineId: '6500000000000000000000a3', stockTracked: null }),
+        ],
+      }),
+    ).lines.map((line) => line.stockTracked);
+    expect(kinds).toEqual([false, null]);
   });
 
   it('opens the same form twice from one request, so an untouched form is no change', () => {

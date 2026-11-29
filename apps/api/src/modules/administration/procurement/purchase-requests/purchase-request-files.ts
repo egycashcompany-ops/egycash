@@ -123,26 +123,30 @@ interface WriteTarget {
 }
 
 /**
- * The request under the act's key: the first write key the caller holds whose own scope finds it,
- * which must then cover its Unit (`keyCoversUnit`, P2 plan §4.2, §4.3). `outOfReach` when that key
- * covers no Unit — an `own` grant reads what its holder raised and covers none — even where the
- * other key would: the first finder wins, as on the record's read. `notFound` when no key's scope
- * finds it. At most two lookups, design §11.3's budget.
+ * The request under the act's key: the first write key the caller holds whose own scope finds it
+ * and covers its Unit (`keyCoversUnit`, P2 plan §4.2, §4.3), its scope the link write's filter. A
+ * finder that covers no Unit — an `own` grant reads what its holder raised and covers none — passes
+ * to the next key (the owner's answer of 2026-11-29), so a grant added never takes away a write the
+ * other key allows, and the route accepts exactly where the record offers the write. `outOfReach`
+ * when some key found it but none covers its Unit; `notFound` when no key's scope finds it. Each
+ * key with its own scope, never the widest of the two: at most two lookups, design §11.3's budget.
  */
 const writeTarget = async (
   ctx: AuthContext,
   id: string,
 ): Promise<WriteTarget | 'outOfReach' | 'notFound'> => {
+  let found = false;
   for (const key of WRITE_KEYS) {
     if (!hasPermission(ctx, key)) continue;
     const scope = scopeSelector(ctx, key);
     const doc = await repository.findById(id, scope);
     if (doc === null) continue;
-    return keyCoversUnit(ctx, key, String(doc.branchId), String(doc.departmentId))
-      ? { doc, scope }
-      : 'outOfReach';
+    if (keyCoversUnit(ctx, key, String(doc.branchId), String(doc.departmentId))) {
+      return { doc, scope };
+    }
+    found = true;
   }
-  return 'notFound';
+  return found ? 'outOfReach' : 'notFound';
 };
 
 /**

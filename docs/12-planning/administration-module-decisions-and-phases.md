@@ -1941,6 +1941,17 @@ words in «». An answer that changes this design is applied as a revision (§22
 | PXQ-1 (PX-1 re-detail §2), a leave request nobody can approve | (1): it goes to HR, down leave's manager and HR path at submission and to HR for the remaining steps after earlier approvals; applied in an HR slice of its own after PX-1.6, option 3 holding until then | 2026-11-25 | «موافق على كل التوصيات، كمّل» |
 | PRQ-1 to PRQ-4 (P2 re-detail §2) | each its recommendation: PRQ-1 (1), a returned PR keeps the lowered quantities and a line cut to nothing is removed; PRQ-2 (a) 1 and (b) 1, the procurement manager hears of approvals and the override holders who reach every rung left and can open the PR hear of a stuck one; PRQ-3 (1), no PR roles in production before P4; PRQ-4 (1), a different person settles each empty level | 2026-11-25 | «موافق على كل التوصيات، كمّل» |
 | Delivery (Status, §18), after Phase 1 | PX-1 and P2 carried through to their merge with Phase 1's criterion 9 (the owner's acceptance on staging) still owed; the work stops after P2 merges | 2026-11-25 | «كمل وخلص P2 وأدمجها وأقف عندها» |
+| P2's open questions at its close, N1 (§22, "P2's open questions answered"): the stuck notice and the pairs | pair A1, the requester, left out and pair B1 kept, since a decider of the round may still return the request: one predicate in `sendStuck`, which a decision and the daily sweep share | 2026-11-29 | «شوف الأصح واعمله» |
+| N2: the cancel's notice and its actor | kept as built, under one rule for every purchase-request notice: each goes to the audience its act names, read after the commit; nobody is left out for being the actor; the pairs remove people only where the notice asks its audience to act on the chain (the awaiting-decision notice and the reminder, A1 and B1; the stuck notice, A1) | 2026-11-29 | «شوف الأصح واعمله» |
+| C1: a purchase request on a closed department copy | the create is refused when the requester's copy, or the branch it lies in, is not active, 422 `requester` · `unplaced` (§4.4's order kept); a request filed before the closure is still edited, submitted and decided | 2026-11-29 | «شوف الأصح واعمله» |
+| L1: one item on two lines of a request | allowed, as built; the notes tell the lines apart | 2026-11-29 | «شوف الأصح واعمله» |
+| L2: a request after HR moves its requester | kept on the copy it was filed on, as built; that a moved department-scope requester loses sight of their submitted and approved requests is recorded as an input to OD-44 (movers) at P6 | 2026-11-29 | «شوف الأصح واعمله» |
+| F1: an archived supplier paper | its bytes route answers 404, as the purchase request's files do | 2026-11-29 | «شوف الأصح واعمله» |
+| F2: a request's attachment write keys of different reach | each held key with its own scope; the first that finds the request and covers its Unit is the act's key; 403 only when one found it and none covers it, 404 when none found it | 2026-11-29 | «شوف الأصح واعمله» |
+| G1 (P2.W1, P2.W2): the non-stock mark on the record's lines | each line copies its item's kind (no default for a line saved before), and the record and the editor mark a non-stock line; P5's posting reads the item's live kind | 2026-11-29 | «شوف الأصح واعمله» |
+| G2 (P2.W1, P2.W2): who returned or cancelled a request | named on the record, «أعاده» and «ألغاه», from the stamps' ids through the platform's directory, the Arabic name first | 2026-11-29 | «شوف الأصح واعمله» |
+| D3, for P5's re-detail: the item's kind once stock moves | editable until the first stock movement names the item; then a change is refused 422, a sibling of the unit lock's code, through the same checker registry; P5's posting reads the live kind | 2026-11-29 | «شوف الأصح واعمله» |
+| D4: P2's other defaults | kept as built: the sweep's task marked failed each morning while a send keeps failing; «بلا رقم» / "No number"; the lost-race toast «لم يعد هذا الإجراء متاحًا»; the home count «طلبات بانتظار قرار ضمن نطاقك» (its English at 640 and 360 px looked at in the owner's staging run); the P2 UI checklist's questions a to d and proposals P-1 and P-2 as their defaults | 2026-11-29 | «شوف الأصح واعمله» |
 
 ---
 
@@ -3530,9 +3541,12 @@ Repository-wide findings outside this module are listed for the owner in
     optional and never null.
   - *A change of kind is an ordinary edit.* It has no rule of its own and no key of its own; a PATCH that sets it is
     held to the category's level like any edit but a status change (P1a.2's `isStatusChangeOnly`).
-  - *Open for P5's re-detail, a question for the owner:* may an item's kind change once a movement names it or it
-    holds a balance? Until P5 nothing reads the kind, so P2 lets the desk change it on any edit, as the base unit
-    could be changed before its lock (§2.3.4).
+  - *For P5's re-detail, answered by the owner on 2026-11-29 (§16.12):* may an item's kind change once a movement
+    names it or it holds a balance? Until P5 nothing reads the kind, so P2 lets the desk change it on any edit, as the
+    base unit could be changed before its lock (§2.3.4). From P5 the kind stays editable until the first stock
+    movement names the item; after that a change is refused 422, a sibling of the unit lock's code, asked through the
+    same checker registry; and P5's posting reads the item's live kind, never a line's copy ("P2's open questions
+    answered" below).
   - *The floor's pattern ends at the string's true end.* Re-detail §6.3 wrote the pattern with a closing `$`. MongoDB
     reads `$regex` with PCRE, whose `$` also matches before a final newline, so a hand-typed «PR-2026-000042\n»
     would pass it, outgrow every real number by one character and floor a missing counter at 0. The pattern ends in
@@ -3575,9 +3589,12 @@ Repository-wide findings outside this module are listed for the owner in
     alone: the re-detail's §7.4 loads it under `.view`.
   - *Who raises one.* The refusals run in §4.4's order: no employee, no branch or department, left, placement
     mismatch. A department id the organization no longer holds counts as no department, and so does HR's directory
-    spelling of a missing id, the text `'null'`.
-  - *A line id sent twice is refused by the contract* (400), so two lines never share an id that P4's claims cite. A
-    rule the re-detail does not state for lines, two lines naming one item, is not added.
+    spelling of a missing id, the text `'null'`. *Answered by the owner on 2026-11-29 (§16.12):* so does a closed
+    copy, or a copy in a closed branch (`requester` · `unplaced`); a request filed on it before it closed carries on.
+  - *A line id sent twice is refused by the contract* (400), so two lines never share an id that P4's claims cite.
+    *Answered by the owner on 2026-11-29 (§16.12):* two lines may name one item, told apart by their notes, since every
+    later phase reads a line by its id and OD-14 C leaves the notes the only description a line has; the suite pins
+    it.
   - *Every draft save rewrites every snapshot*, a kept line's too, its unit read again from the item (OD-07); a kept
     line whose item no longer resolves keeps its copy and still takes the edit's quantity and notes. The requester's
     snapshot is read again from the directory by the stored employee id, and kept as stored when the directory cannot
@@ -3742,13 +3759,14 @@ Repository-wide findings outside this module are listed for the owner in
   the category `administration-request-attachments`, the `purchaseRequest` authorizer, the three routes and the scan
   states on the record. Built beside P2.3, on P2.2; a submitted request is planted in its integration cases. Where the
   code had to choose what the re-detail leaves open:
-  - *The act's key, of two,* is the re-detail's own rule (§4.2, §4.3), applied as written. The write routes take
-    `.create` or `.edit`; each held key is tried with its own scope, and the first whose scope finds the request is
-    the act's key, its scope also the link write's filter. That key must cover the request's Unit (`keyCoversUnit`),
-    else 403, even where the other key would (an `own` `.create` finds what its holder raised and covers no Unit);
-    found under none is 404. Then the requester (403), the draft (422), the version (409) and the act's rule: the
-    bound of 20 on a link (422), a file the request does not list on a removal (404). Review fix: the first build
-    passed over a finder that covered no Unit to the next key, a rule the re-detail does not state.
+  - *The act's key, of two.* The write routes take `.create` or `.edit`; each held key is tried with its own scope,
+    and the first whose scope finds the request AND covers its Unit (`keyCoversUnit`) is the act's key, its scope also
+    the link write's filter. *Answered by the owner on 2026-11-29 (§16.12), amending the re-detail's §4.2 and §4.3:* a
+    finder that covers no Unit (an `own` `.create` finds what its holder raised and covers none) passes to the next
+    key, as the first build did before P2.6's review took it out as a rule the re-detail did not state; 403 when some
+    key found the request but none covers it, 404 when none found it. Then the requester (403), the draft (422), the
+    version (409) and the act's rule: the bound of 20 on a link (422), a file the request does not list on a removal
+    (404).
   - *The authorizer's write branch is the route's whole rule*: the act's key covering the request's Unit, the
     requester, a draft, as P1b.1 held the supplier's write branch to the paper routes' own rule. So `/platform/files`
     (upload, replace, update, archive, restore and delete) is no wider than the module's routes: a colleague of the
@@ -3761,8 +3779,9 @@ Repository-wide findings outside this module are listed for the owner in
     no longer holds over the old copy (§4.2). The rule P2.W2's attachments card reads is therefore the DTO's: where
     the write keys a reader holds share one scope and reach, as the department requester's bundle grants them, the
     writes are offered exactly when `availableActions` holds `edit` or `submit` enabled, never on the status and
-    `requesterUserId` alone. A custom role that gives the two keys different reach can still meet the route's 403
-    where `edit` is enabled; no field is added for it, since the re-detail asks for none.
+    `requesterUserId` alone. Since the owner's answer of 2026-11-29 the route agrees with that for every role: a
+    custom role that gives the two keys different reach no longer meets the route's 403 where `edit` is enabled, and
+    a grant added never takes a write away. No field is added.
   - *The category* is titled «مرفقات الطلبات» / "Request attachments" (design §11.2 names its key and purpose only).
     Its formats and limit are constants of its own in the contracts, equal to the supplier papers' today, because one
     key per purpose keeps a later answer to OD-76 or OD-77 for one list from moving the other. The purchase-request
@@ -3773,8 +3792,8 @@ Repository-wide findings outside this module are listed for the owner in
     so a request's scope is honoured where a supplier has none.
   - *An archived file is unavailable on both sides* (review fix): the record names its state null (design §11.4,
     «الملف غير متاح») and its bytes route answers 404, although Files still reads an archived file by id
-    (`readEntityOwnedBuffer` skips deleted rows only). The supplier papers' bytes route sends an archived paper all
-    the same; that is P1b.1's code, not changed here, and is left to the owner as its own fix.
+    (`readEntityOwnedBuffer` skips deleted rows only). The supplier papers' bytes route sent an archived paper all
+    the same, P1b.1's code; *answered by the owner on 2026-11-29 (§16.12)*, it now answers 404 too, by the same check.
   - *A removal unlinks only*: the file stays in Files as history, as a supplier paper's does (design §11.4, list B,
     "entries are added and removed"). No replace route ships: §11.4's replace of a `blocked` entry serves a
     required-file gate, and OD-76 A requires no file of a request.
@@ -3849,15 +3868,17 @@ Repository-wide findings outside this module are listed for the owner in
     and the decision stands. Procurement's approved notice and the requester's are one list of users, the `.cancel`
     holders read through the platform's permission service, so a requester who holds the key is told once; until P2.5
     declares `.cancel` only the requester is told, which the suite pins. The stuck notice's readers are the
-    `approval.override` holders of the audience who also hold `.view` or `.approve` there, read the same way, and it
-    carries the sweep's idempotency key, `<template>:<id>:<first unsettled rung>:<Cairo date>` (the re-detail's
-    §11.2), from this slice on. The requester's three notices are `workflow`, the stuck notice `approval`.
-  - *Open, a question for the owner:* is the stuck notice kept off the people the pairs bar from deciding the request,
-    its requester (pair A1) and the round's deciders (pair B1)? PRQ-2 (b) option 1, as answered, names the override
-    holders who reach every rung left and can open the request, and not the pairs, though the recommendation's words
-    ("the people who can … decide it wherever it stopped") read that way. Until the owner answers, the audience is the
-    option as worded, so an override holder who settled one empty rung is told of the next and then refused 403, pair
-    B1, on it; a yes is one more filter in `notifyStuck` and the same in P2.7's sweep.
+    `approval.override` holders of the audience who also hold `.view` or `.approve` there, read the same way, less
+    pair A1 since the owner's answer below, and it carries the sweep's idempotency key,
+    `<template>:<id>:<first unsettled rung>:<Cairo date>` (the re-detail's §11.2), from this slice on. The
+    requester's three notices are `workflow`, the stuck notice `approval`.
+  - *Answered by the owner on 2026-11-29 (§16.12):* is the stuck notice kept off the people the pairs bar from deciding
+    the request, its requester (pair A1) and the round's deciders (pair B1)? Pair A1 is left out and pair B1 kept: A1
+    bars its person from both chain acts, every decision and every return, so the notice asks nothing of them, while
+    B1 binds a decision only, so an override holder who settled one empty rung is still told of the next, where they
+    may return the request (and are refused 403, pair B1, only on a decision). Leaving B1 out too would tell nobody
+    where the one override holder who reaches the rungs settled the previous empty one. It is one predicate,
+    `!inPairA1(doc, id)`, in `sendStuck`, which the decision and P2.7's sweep share.
   - *The awaiting-decision list* takes `page` and `pageSize` only and lists the oldest submission first, the order
     its requests have waited in; any other parameter is refused (400).
   - *Each decision event names its own outcome.* `.approved` and `.rejected` carry the submission's facts and a
@@ -3922,10 +3943,13 @@ Repository-wide findings outside this module are listed for the owner in
     `eligibleApproversOf`; a copy no longer in its branch, or a failed read, tells nobody and the
     cancel stands. The canceller is not taken off that list. The notice is `workflow`: what an
     approver hears of a request that ended is its course, not a decision to make.
-  - *Open, a question for the owner:* is a person who cancels a request they were themselves
-    awaiting to decide told of their own cancel? The re-detail's §7.4 says "the current eligible
-    approvers", and no rule leaves the actor out, so until the owner answers they are told; a yes is
-    one filter in the cancel's notice.
+  - *Answered by the owner on 2026-11-29 (§16.12):* is a person who cancels a request they were
+    themselves awaiting to decide told of their own cancel? Yes, kept as built, under one rule for
+    every purchase-request notice: each goes to the audience its act names, read after the commit;
+    nobody is left out for being the actor, the repository's convention (no sender in it removes the
+    actor); the pairs remove people only where the notice asks its audience to act on the chain (the
+    awaiting-decision notice and the reminder, A1 and B1; the stuck notice, A1). The re-detail's
+    §11.1 states it.
   - *What the record offers agrees with the route.* The cancel and the withdrawal also ask whether
     `.view`'s scope, as the top bar narrows it (ADR-028), finds the request: the route's gate and
     its load. It is a read, `viewReads`, the route's own `findById` under `.view`'s selector, made
@@ -3988,15 +4012,16 @@ Repository-wide findings outside this module are listed for the owner in
     requests swept, reminded, reported stuck, not due yet, passed over for a moved copy, and failed, as
     attendance's and IT's sweeps end theirs, since the scheduler keeps only `ok` or `failed`. *Rejected:*
     failing at the first such request, which would leave every request after it in `_id` order unswept every
-    day.
+    day. *Kept as built, the owner's answer of 2026-11-29 (§16.12):* while a send keeps failing, the task is
+    marked failed each morning, and the keys keep every retry from telling anyone twice.
   - *A request whose copy left its branch* is passed over with a log line, ids only, and nobody is told:
     there is no Unit to read its approvers at, and every act on it is refused `copyMoved` until an
     operator's fix (design §7.6).
   - *The page.* `PENDING_APPROVAL_PAGE` is 100 and a shorter page ends the run. The read goes through the
     base filter with no scope, so a soft-deleted row (none in P2) is left out.
-  - *The pair question stays the owner's* (the P2.4 entry above): the sweep sends the stuck notice as it is, so
-    the stuck notice still names the override holders the pairs may bar; a yes is now one filter in
-    `sendStuck`, which the decision and the sweep share, and is not built here.
+  - *The pair question, answered by the owner on 2026-11-29* (the P2.4 entry above, §16.12): the sweep sends the
+    stuck notice through `sendStuck`, which the decision shares, so its one filter, pair A1 left out and pair B1
+    kept, holds for both.
   - *The summary.* Its query, `AdministrationPurchaseRequestSummaryQuerySchema`, is the register's with its
     page and order left out, strict, so a page or a sort is a 400. The register and the summary read one
     filter builder (`registerFilter`) under the register's `.view` selector, as the top bar narrows it, so
@@ -4072,7 +4097,8 @@ Repository-wide findings outside this module are listed for the owner in
     confirm is the decision's `nothingLeft` (the checklist's frame rule) and a confirm that can only be refused again
     is no act. The sentence is the module's, not `FRIENDLY`'s «أعد تحميله», since the record behind is already
     re-read; a refusal after which the act is still listed keeps the dialog open as before. `actGoneAfterRefusal` in
-    `lib/purchase-request-view.ts` decides it from the record's list alone.
+    `lib/purchase-request-view.ts` decides it from the record's list alone. *Kept as built, the owner's answer of
+    2026-11-29 (§16.12):* the toast «لم يعد هذا الإجراء متاحًا» with `refusals.moved` as its description.
   - *Where a refusal's detail is said.* `lib/refusals.ts` words each detail with its place: beside a line's item in the
     editor, beside a cut's box in the decide dialog (by the index the press sent), and in the alert for the rest — a
     line's with its line's number where the form shows no line. A status, a pair or a blank reason keeps the code's
@@ -4082,10 +4108,13 @@ Repository-wide findings outside this module are listed for the owner in
     the unit lock (`ADMINISTRATION_ITEM_UNIT_LOCKED`, `unitId` · `purchaseRequestLine`) beside the unit. The
     vocabularies are typed against the contracts' own (`satisfies`), so a renamed code fails to compile. A disabled
     act's `outOfReach` says every cause the API gives it — the key's department or branch, or the top bar's branch.
-  - *The checklist's two gaps, built as its defaults, for the owner:* no non-stock mark on the record's lines, since
-    the line carries no kind (the picker's rows and a line picked in the session carry it); and "by" on the stamps is
-    the requester's name for the submission (only the requester submits) and the trail's decider for an approval or a
-    rejection, while a return and a cancel show their date and reason only, since the record holds no name for them.
+  - *The checklist's two gaps, built as its defaults, answered by the owner on 2026-11-29 (§16.12):* G1, no non-stock
+    mark on the record's lines, since the line carried no kind (the picker's rows and a line picked in the session
+    carried it): each line now copies its item's kind and the record marks a non-stock line as the editor does, a kept
+    line keeping its mark in the editor too; and G2, "by" on the stamps was the requester's name for the submission
+    (only the requester submits) and the trail's decider for an approval or a rejection, while a return and a cancel
+    showed their date and reason only: the record now names who returned and who cancelled it, «أعاده» and «ألغاه»,
+    from the stamps' ids through the platform's directory ("P2's open questions answered" below).
   - *Small choices of the screens.* The editor's lines are cards in IT's line-entry shape, not a table, so the item
     search fits a phone. Enter in the item search sends nothing, since the box sits inside the editor's form. An edit's
     crumbs end in the record's number (or «مسودة»), unlinked, as the project's editor pages end theirs (7 of 7); its
@@ -4109,9 +4138,9 @@ Repository-wide findings outside this module are listed for the owner in
     boxes, and each cut box, carry an accessible name with their line or item; `SearchInput` gains an optional one,
     which `ReferencePicker` passes. The lines' table sits in its card `embedded`, as IT's in-card tables do, and a
     draft never submitted gives the request card the whole row, since the third column would hold nothing.
-  - *A question for the plan's owner:* a request that ended without taking a number (a withdrawn or cancelled fresh
-    draft) is titled «بلا رقم» / "No number" on its record and in the register, since «مسودة» would stand beside
-    «ملغى»; the re-detail's §9.5 names only the draft's word.
+  - *A question for the plan's owner, answered on 2026-11-29 (§16.12), kept as built:* a request that ended without
+    taking a number (a withdrawn or cancelled fresh draft) is titled «بلا رقم» / "No number" on its record and in the
+    register, since «مسودة» would stand beside «ملغى»; the re-detail's §9.5 names it.
   - *Files beyond the re-detail's §13 web list:* `components/PurchaseRequestStatusBadge.tsx`,
     `lib/purchase-request-view.ts` and its spec, `purchase-request-fixtures.ts`, `components/item-picker.spec.tsx`,
     `components/AdministrationDialogFrame.tsx` and `components/ReferencePicker.tsx`, whose pick also hands the row;
@@ -4165,7 +4194,11 @@ Repository-wide findings outside this module are listed for the owner in
     requester, the approve-only reader), and three a row still cut both English names at 1024 px. Measured live in both
     languages: two a row fit every name at 1024 px, three a row at 1280, 1440 and 1920 px. IT's home also widens its
     figures by breakpoint (`ItHomePage.tsx:361`, `sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5`), but its names are
-    shorter; the UI checklist's "the grid" line, four a row, holds for no reader. A shorter name is the owner's to word.
+    shorter; the UI checklist's "the grid" line, four a row, holds for no reader. *Kept as built, the owner's answer of
+    2026-11-29 (§16.12):* «طلبات بانتظار قرار ضمن نطاقك», since a shorter name such as «بانتظار قرارك» would be false
+    (the list holds every pending request within the reader's `.approve` reach). The English name at 640 to about
+    760 px and on a 360 px phone is not measured; the owner's staging run looks at both, and a cut name there is a
+    title for the shared `StatCard`, a platform item, not a rename.
   - *The register's band and figures.* The shared `StatStrip` stands in the board frame between the header and the
     filters, where System Administration's active users put theirs: the total, a plain readout, then one cell per status
     the set holds, each a view that narrows the register to that status and lets it go when pressed again, and pressed
@@ -4271,8 +4304,9 @@ Repository-wide findings outside this module are listed for the owner in
     which are recorded in place above. A recheck of the final review round's head, live and against the code, found
     four defects, each fixed in the recheck and recorded in place above: the band's 30 px in English at 1280 by 720,
     the removal's focus on a full list, the dialogs' label direction and an add to a list filled meanwhile; and the
-    files these entries name, now in the re-detail's §13. The checklist's questions a to d, gaps G1 and G2 and proposals
-    P-1 and P-2 stay open, each built as its default.
+    files these entries name, now in the re-detail's §13. The checklist's questions a to d and proposals P-1 and P-2,
+    each built as its default, stay as built, and gaps G1 and G2 are built, the owner's answers of 2026-11-29
+    (§16.12; "P2's open questions answered" below).
   - *Pins that moved,* none changing a rule, read at this slice's head (both its review rounds and the merge of P2.W1's
     final head included): the routes spec's tile case is `administration-routes.spec.ts:251-258` and its untiled case
     `:260-275` (the re-detail's §9.2 cites `:207-213` and its §12.3 `:207-223`); on the home, `ADMINISTRATION_SHORTCUTS`
@@ -4325,8 +4359,83 @@ Repository-wide findings outside this module are listed for the owner in
   test, script, package or application file changes. The pull request's first run (46311075746) took 8m43s, against
   29m05s to 43m52s for the one job over Phase 2: static gates and build 8m38s, contracts and web 5m00s, api unit
   6m28s, the four shards 7m30s, 7m07s, 5m59s and 7m41s (49, 49, 49 and 47 files; shard 1 ran 1040 tests), `ci` 3s.
-  §18.3's own check, the longest job of a green run on `main` under 30 minutes, is read on the first run on `main`
-  after this merges and recorded by the next pull request.
+  §18.3's own check, the longest job of a green run on `main` under 30 minutes, is met: the first run on `main` after
+  the split, 46312994834 on `02f6e8fc`, was green in 8m51s, its longest job the API integration's second shard at
+  8m42s; the last run of the one job on `main`, 46307848126 on `9f09419f` (P2.W2's merge), was cancelled at its
+  45-minute limit.
+- **P2's open questions answered** (2026-11-29). At P2's close the owner was asked the questions its slices left open,
+  each with a recommendation, and answered «شوف الأصح واعمله» (§16.12). Each question was read again against the code,
+  and each answer is that reading's recommendation, built in one change on `02f6e8fc`. The re-detail
+  ([administration-module-phase-2.md](administration-module-phase-2.md)) says the same in its §1.2 item 24, §4.2, §4.3,
+  §4.4, §6.1, §8.6, §9.5, §11.1, §12.2 and P2-R17, and its §12.3 and §13 rows marked "answers" name the files and pins;
+  design §2.1's `ItemSnap` gains the kind, and design-flows §7.5's purchase-request row the closed unit. No page, key, navigation row, topic, template, event, census row or migration changes;
+  the web gains two strings.
+  - *N1, the stuck notice.* Pair A1, the requester, is left out and pair B1 kept (the P2.4 and P2.7 entries above):
+    `sendStuck` now tells `overrides.filter((id) => readers.has(id) && !inPairA1(doc, id))`, the module's own pair
+    check, so a decision's notice and the sweep's agree. Pins: the seed spec's source pin of that filter, which also
+    holds that no `inPairB1` joins it; a sweep case where the requester holds the override and `.view` and is not told
+    while the round's override decider is; spec 15's requester now holds the override and `.view` organization-wide,
+    so its `not.toContain` tests the filter; and the two-empty-rungs case pins the override holder who settled the
+    first empty rung told of the second stop.
+  - *N2, the cancel's notice.* Kept as built, under the one rule the P2.5 entry states and the re-detail's §11.1 now
+    holds; no code changes.
+  - *C1, a closed copy or branch.* The create reads the copy's branch too (`branchRepository.findById`) and hands
+    `requesterRefusal` an `open` fact: a copy whose status is not `active`, or whose branch is not, is `requester` ·
+    `unplaced`, ranked where §4.4 puts it, before `exited` and `placementMismatch`. Edit, submission, decision, return
+    and cancel read no unit's status, so a request filed before the closure carries on. The API's message and the
+    web's sentence for `unplaced` name both causes and point to HR; the contracts' comments say so. Pins: the rules
+    spec's four facts gain `open: true` and a closed-unit case; an integration case on a copy and a branch of its own
+    (code `88`) refuses the create and carries an earlier draft through an edit, a submission and an approval. HR's
+    placement writes check only that a copy exists and lies in its branch, although their comments say "active"; that
+    is listed for HR's owners in the cross-module findings, not changed here.
+  - *L1, one item on two lines.* Kept; the P2.2 entry above records it as the decision, and an integration case pins
+    that two lines of one item with different notes answer 201 with two line ids.
+  - *L2, a request after an HR move.* Kept on its filing copy; the re-detail's §4.2 and P2-R17 now also say that a
+    moved department-scope requester loses sight of their submitted and approved requests, and that a decision's
+    notice then opens a 404 for them, an input to OD-44 at P6. Docs only.
+  - *F1, an archived supplier paper.* `AdministrationSupplierPapers.read` answers 404 `NOT_FOUND` once the file is
+    not `active`, after `readEntityOwnedBuffer`, the check the request's files make (the P2.6 entry above). Pins: the
+    supplier files spec's first `read()` cases (the Files mock gains `readEntityOwnedBuffer`), and the integration
+    case of an archived paper now reads its bytes 200, then 404 once archived, then 200 once restored.
+  - *F2, write keys of different reach.* `writeTarget` passes over a key whose scope finds the request but does not
+    cover its Unit, and answers `outOfReach` only when some key found it and none covers it (the P2.6 entry above);
+    each key keeps its own scope selector and the link write the winner's scope, so nothing widens, and the two
+    lookups of design §11.3 hold. Pins: the two unit pins flip (an `own` `.create` beside a `department` `.edit` now
+    writes, both scopes asked) and a case pins 403, not 404, when the `.edit` misses what the `own` `.create` found.
+    The attachments card's comment and the detail DTO's say the rule; the card's logic is unchanged.
+  - *G1 (D1), the non-stock mark.* `itemSnapsOf` copies `stockTracked` (`?? true`, the item's own reading) into
+    every line's snapshot, so a draft save and a submission copy it as they copy the name; the line schema declares
+    it with no default, so a line saved before reads `null`, never a stock line; the line DTO carries `boolean | null`.
+    The record's item cell draws the editor's `Badge`, `administration.items.picker.nonStock`, on a `false` line, as
+    the module's and IT's table cells write a name and its mark (`flex flex-wrap items-center gap-1.5`, 2 of 2), and
+    the editor's `lineFormOf` keeps the line's copy, so a reopened draft keeps its marks. The model's comment says that
+    P5's posting reads the item's live kind, never the line's copy. Pins: the form spec's kept-line pin (`null` → the
+    line's own); a detail-screen case (a `false` line marked, `true` and `null` not); an integration case (a save
+    copies the kind again, a submission freezes it, a line saved before reads `null`); and the kept line whose item no
+    longer resolves keeps `null`, which a schema default would have stamped `true`.
+  - *G2 (D2), who returned and who cancelled.* The record reads `returnedByUserId` and `cancelledByUserId` through
+    the platform's `useDirectoryProfile`, as an id-only stream names its actor, and shows «أعاده» / "Returned by" and
+    «ألغاه» / "Cancelled by" between each date and its reason, the order of the record's other outcomes, the Arabic
+    name first, then the English, else a dash. Web only: no API, contract or model change. Pins: a detail-screen case
+    for a return named in Arabic, a cancel named only in English and an account gone.
+  - *D3, for P5's re-detail.* Recorded in the P2.1 entry above; no code now.
+  - *D4, kept as built.* The sweep's failed task (the P2.7 entry), «بلا رقم» and the lost-race toast (P2.W1), the
+    home count's name and the unmeasured English widths (P2.W2), and the UI checklist's questions a to d and
+    proposals P-1 and P-2 (P2.W2).
+  - *The screens* followed the UI process for a small change to one page, one region's checklist from the record's
+    own `Fact` rows and the editor's `Badge`, no new component. No separate checker agent could be started from the
+    workflow step that built it, as for P2.W1 and P2.W2, so the record's change awaits that check.
+  - *Teeth.* Each new or changed case was run with its fix reverted on its own and seen to fail, then the fix
+    restored.
+  - *Pins that moved.* This change's eleven rows in §16.12 move this file's later lines by eleven, so the re-detail's
+    pins into it are re-pinned: `:1948` → `:1960` (it named a blank line before, the line after it meant), `:2003-2006`
+    → `:2014-2017`, `:2006-2010` → `:2017-2021`, `:2164` → `:2175`, `:2169` → `:2180`, `:2189-2190` → `:2200-2201`,
+    `:2230` → `:2241`, `:2286-2288` → `:2297-2299`, `:3130-3131` → `:3141-3142`, `:3397-3402` → `:3408-3413` and
+    `:3400` → `:3411`; the earlier entries' records of the pins they read are left as they read them. Design §2.1's
+    `ItemSnap` stays one line, so no pin into the design moves. The page registry stays at 123 pages and 448 keys.
+  - *Rollback* (RK-30): revert the change. Nothing is migrated and nothing needs cleaning: lines saved meanwhile
+    carry a `stockTracked` the earlier code ignores, and after the revert a closed copy or branch takes new requests
+    again.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

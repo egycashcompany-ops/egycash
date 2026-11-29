@@ -16650,8 +16650,10 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.fields.rejectionReason': 'Reason for rejection',
   'administration.purchaseRequests.fields.decidedBy': 'Decided by',
   'administration.purchaseRequests.fields.returnedAt': 'Returned on',
+  'administration.purchaseRequests.fields.returnedBy': 'Returned by',
   'administration.purchaseRequests.fields.returnReason': 'Reason for return',
   'administration.purchaseRequests.fields.cancelledAt': 'Cancelled on',
+  'administration.purchaseRequests.fields.cancelledBy': 'Cancelled by',
   'administration.purchaseRequests.fields.cancelReason': 'Reason for cancellation',
   'administration.purchaseRequests.lines.itemCode': 'Item code',
   'administration.purchaseRequests.lines.item': 'Item',
@@ -16725,7 +16727,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'Your login is linked to no employee, so it cannot raise a request — ask HR.',
   'administration.purchaseRequests.refusals.requester.unplaced':
-    'Your employee record names no branch or department — ask HR to set them.',
+    'Your employee record names no branch or department, or an inactive one — ask HR to set an active branch and department for you.',
   'administration.purchaseRequests.refusals.requester.placementMismatch':
     'Your branch in your employee record differs from your department’s — ask HR to correct it.',
   'administration.purchaseRequests.refusals.requester.exited':
@@ -33148,8 +33150,10 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.fields.rejectionReason': 'سبب الرفض',
   'administration.purchaseRequests.fields.decidedBy': 'صاحب القرار',
   'administration.purchaseRequests.fields.returnedAt': 'تاريخ الإعادة',
+  'administration.purchaseRequests.fields.returnedBy': 'أعاده',
   'administration.purchaseRequests.fields.returnReason': 'سبب الإعادة',
   'administration.purchaseRequests.fields.cancelledAt': 'تاريخ الإلغاء',
+  'administration.purchaseRequests.fields.cancelledBy': 'ألغاه',
   'administration.purchaseRequests.fields.cancelReason': 'سبب الإلغاء',
   'administration.purchaseRequests.lines.itemCode': 'كود الصنف',
   'administration.purchaseRequests.lines.item': 'الصنف',
@@ -33221,7 +33225,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'حسابك غير مرتبط بموظف، فلا يمكنه تقديم طلب — راجع الموارد البشرية.',
   'administration.purchaseRequests.refusals.requester.unplaced':
-    'لا يحدد ملفك الوظيفي فرعًا أو إدارة — اطلب من الموارد البشرية تحديدهما.',
+    'لا يحدد ملفك الوظيفي فرعًا أو إدارة، أو يحدد فرعًا أو إدارة غير نشطة — اطلب من الموارد البشرية تحديد فرع وإدارة نشطين لك.',
   'administration.purchaseRequests.refusals.requester.placementMismatch':
     'فرعك في ملفك الوظيفي يختلف عن فرع إدارتك — اطلب من الموارد البشرية تصحيحه.',
   'administration.purchaseRequests.refusals.requester.exited':

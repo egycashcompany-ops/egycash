@@ -69,14 +69,16 @@ export interface ItemLabels {
 }
 
 /**
- * What a document line copies of its item (design §2.1, `ItemSnap`): the code, the name and the
- * base unit's name. The unit's name reads null only for a unit no longer on file, as the item's
+ * What a document line copies of its item (design §2.1, `ItemSnap`): the code, the name, the base
+ * unit's name and the kind (`stockTracked`, OD-14 C), so a record marks a non-stock line as its
+ * approvers saw it. The unit's name reads null only for a unit no longer on file, as the item's
  * own DTO does.
  */
 export interface AdministrationItemSnap {
   itemCode: string;
   itemName: LocalizedString;
   unitName: LocalizedString | null;
+  stockTracked: boolean;
 }
 
 /** The name and barcode a write would leave the row with — what the duplicate checks compare. */
@@ -351,6 +353,7 @@ export const itemSnapsOf = async (
           itemCode: item.code,
           itemName: { ar: item.name.ar, en: item.name.en },
           unitName: units.get(String(item.unitId)) ?? null,
+          stockTracked: item.stockTracked ?? true,
         },
       },
     ]),

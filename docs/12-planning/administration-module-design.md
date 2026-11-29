@@ -722,7 +722,7 @@ and status-axis name**; the other sections conform to it. Arabic names are the c
 
 ```ts
 // Snapshot shapes (illustrative)
-type ItemSnap      = { itemCode: string; itemName: LocalizedString; unitName: LocalizedString };
+type ItemSnap      = { itemCode: string; itemName: LocalizedString; unitName: LocalizedString; stockTracked: boolean };
 type PartySnap     = { code: string; name: LocalizedString };      // warehouse, delivery warehouse
 type BranchSnap    = { code: string; name: LocalizedString };      // the filing branch (both sides on a transfer)
 type SupplierSnap  = PartySnap & {                                  // OD-11 fields only, never bank data

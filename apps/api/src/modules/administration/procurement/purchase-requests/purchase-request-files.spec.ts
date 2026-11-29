@@ -187,12 +187,13 @@ describe('the authorizer: a write (P2 plan §4.3)', () => {
     expect(mocks.findById).not.toHaveBeenCalled();
   });
 
-  it('the first key whose scope finds the request is the act’s: one that covers no Unit (`own`) writes nothing, beside a key that would too', async () => {
+  it('the act’s key is the first whose own scope finds the request and covers its Unit: a finder that covers none (`own`) passes to the next key (the owner’s answer of 2026-11-29)', async () => {
     expect(await ask(ctx({ [CREATE]: 'own' }), 'write')).toBe(false);
     mocks.findById.mockClear();
-    expect(await ask(ctx({ [CREATE]: 'own', [EDIT]: 'department' }), 'write')).toBe(false);
-    expect(scopesAsked(), 'the first finder wins (P2 plan §4.2): `.edit` is not asked').toEqual([
+    expect(await ask(ctx({ [CREATE]: 'own', [EDIT]: 'department' }), 'write')).toBe(true);
+    expect(scopesAsked(), 'each key under its own scope, at most two').toEqual([
       'own',
+      'department',
     ]);
   });
 
@@ -267,13 +268,33 @@ describe('linking a file (P2 plan §4.2, §4.3)', () => {
     nothingStored();
   });
 
-  it('a key that finds it but covers no Unit is 403, the other key not asked', async () => {
+  it('a key that finds it but covers no Unit is 403 when no other key covers it', async () => {
     await expect(link(ctx({ [CREATE]: 'own' }))).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(link(ctx({ [CREATE]: 'own', [EDIT]: 'department' }))).rejects.toBeInstanceOf(
-      ForbiddenError,
-    );
-    expect(scopesAsked()).toEqual(['own', 'own']);
+    expect(scopesAsked()).toEqual(['own']);
     nothingStored();
+  });
+
+  it('a key that found it decides 403 over 404: an `own` `.create` finds it, an `.edit` over another copy misses it', async () => {
+    mocks.findById.mockResolvedValueOnce(request()).mockResolvedValueOnce(null);
+    const elsewhere = ctx({ [CREATE]: 'own', [EDIT]: 'department' }, REQUESTER, OTHER_COPY);
+    await expect(link(elsewhere)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(scopesAsked()).toEqual(['own', 'department']);
+    nothingStored();
+  });
+
+  it('beside an `own` `.create`, an `.edit` that covers the Unit is the act’s key, its scope the link write’s filter (the owner’s answer of 2026-11-29)', async () => {
+    const linked = request({ __v: 4 });
+    mocks.push.mockResolvedValue(linked);
+    expect(await link(ctx({ [CREATE]: 'own', [EDIT]: 'department' }))).toBe(linked);
+    expect(scopesAsked()).toEqual(['own', 'department']);
+    const [, , , , scope] = mocks.push.mock.calls[0] as [
+      string,
+      number,
+      Record<string, unknown>,
+      string,
+      { scope: DataScope },
+    ];
+    expect(scope.scope).toBe('department');
   });
 
   it('a colleague’s link on another’s draft is 403', async () => {

@@ -21,25 +21,6 @@ export const HR_ONLY_ROLE_KEY_PREFIX = 'hr-only:';
 export const derivedHrRoleKey = (sourceRoleId: string): string =>
   `${HR_ONLY_ROLE_KEY_PREFIX}${sourceRoleId}`;
 
-/**
- * THE ONE GRANT OUTSIDE HR A CONFINED ACCOUNT KEEPS: `file.download`.
- *
- * Every picture and PDF on the HR screens — applicant ID cards, the interview photo, a batch's
- * list.pdf — is read by file id, and the generic read demands this platform key for a private file.
- * Stripping it with everything else outside HR left these accounts looking at «تعذّر تحميل المعاينة»
- * on every image (and it was stripped again on every deploy, because the confinement re-runs at
- * boot). It is a read by id only, still policed by each module's own file rule (ADR-023); it
- * lists nothing — `file.view`, which does, is deliberately not here.
- */
-export const HR_ONLY_FILE_PERMISSION_KEYS: readonly string[] = ['file.download'];
-
-/** The managed role carrying it; under the derivative prefix, so re-runs leave it in place. */
-export const HR_ONLY_FILES_ROLE_KEY = `${HR_ONLY_ROLE_KEY_PREFIX}files`;
-export const HR_ONLY_FILES_ROLE_NAME = {
-  en: 'HR Only — file download',
-  ar: 'الموارد البشرية فقط — تنزيل الملفات',
-};
-
 /** Whether a role key is one of the derivatives above (such roles are left alone on re-runs). */
 export const isDerivedHrRoleKey = (key: string | null): boolean =>
   key !== null && key.startsWith(HR_ONLY_ROLE_KEY_PREFIX);

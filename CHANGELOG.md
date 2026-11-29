@@ -21,8 +21,7 @@ its entry here in the same PR.
     what it belongs to (applicant → `applicant.view` or `applicantDocument.view` within the
     caller's scope; hiring papers → `hiringDocuments.view`; a batch → its view rule). Anything
     else is «not found», and the Files service's own checks still run.
-  - HR-only accounts now keep `file.download` through a managed role, «الموارد البشرية فقط — تنزيل
-    الملفات», re-asserted on every start. `file.view` (which lists files) is not granted.
+  - No platform grant is added: HR-only accounts still hold nothing outside HR.
 
 ### Added
 

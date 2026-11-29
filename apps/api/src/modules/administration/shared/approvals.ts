@@ -1,8 +1,11 @@
 // The module's one door to the platform's approval engine (design §5.2, §5.16; P2 plan §8): the
 // request types it registers, the Unit each document is decided at, the subject the engine is
-// handed, OD-19 A's refusals at submission and the engine's refusals in the module's words. A
-// document's service owns everything else — its status, its trail's append, the pairs and every
-// effect — and reaches the engine only through here, so every document reads it one way.
+// handed, OD-19 A's refusals at submission; a decision asked once, with the engine's refusals in
+// the module's words; the trail a reader sees, offering nothing once the document leaves the
+// pending set; and, after a decision, the live rung's eligible approvers and the round's first
+// unsettled rung (P2.4). A document's service owns everything else — its status, its trail's
+// append, the pairs and every effect — and reaches the engine only through here, so every
+// document reads it one way.
 //
 // THE AUDIT IS THE HOST'S (ADR-041 decision 7). The type registers with `{ audit: 'host' }`: the
 // engine's `decide` then writes no row of its own and hands its changes back, and the document
@@ -22,6 +25,9 @@ import {
   ErrorCodes,
   type AdministrationApprovalChainProblem,
   type AdministrationPurchaseRequestSubmitProblem,
+  type ApprovalDecision,
+  type ApprovalTrailDto,
+  type AuditChange,
 } from '@ecms/contracts';
 import { type Types } from 'mongoose';
 import {
@@ -37,6 +43,7 @@ import {
 } from '../../../platform/approvals';
 import { departmentRepository } from '../../../platform/organization';
 import { AppError, BusinessRuleError } from '../../../shared/errors';
+import { type AuthContext } from '../../../shared/types';
 
 /** The purchase request's type on the engine (design §6.4): one key, a desk per level. */
 export const PURCHASE_REQUEST_APPROVAL_TYPE = 'administration.purchaseRequest';
@@ -82,14 +89,19 @@ const copyMoved = (): AppError => {
   });
 };
 
+/** The Unit a document is decided at (ADR-041 Context), as the engine reads it. */
+export type ApprovalUnit = Unit;
+
 /**
  * The approval Unit of a filed document (design §7.6): its own branch and copy, and the company
  * department the copy is linked to now, or null while it is uncataloged — so only the chains and
- * grants that name no company department, or name the copy itself, apply to it.
+ * grants that name no company department, or name the copy itself, apply to it. Null when the
+ * copy no longer lies in the document's branch, or is no longer on file: a read that must still
+ * answer, the record's, shows no chain then.
  */
-export const approvalUnitOf = async (filed: FiledOn): Promise<Unit> => {
+export const approvalUnitIfFiled = async (filed: FiledOn): Promise<Unit | null> => {
   const copy = await departmentRepository.findById(String(filed.departmentId));
-  if (copy === null || String(copy.branchId) !== String(filed.branchId)) throw copyMoved();
+  if (copy === null || String(copy.branchId) !== String(filed.branchId)) return null;
   return {
     branchId: String(filed.branchId),
     departmentId: String(filed.departmentId),
@@ -97,6 +109,13 @@ export const approvalUnitOf = async (filed: FiledOn): Promise<Unit> => {
     // no default): unlinked all the same.
     departmentCatalogId: copy.catalogId == null ? null : String(copy.catalogId),
   };
+};
+
+/** The approval Unit an act on a filed document needs, or 422 `copyMoved` when it has none. */
+export const approvalUnitOf = async (filed: FiledOn): Promise<Unit> => {
+  const unit = await approvalUnitIfFiled(filed);
+  if (unit === null) throw copyMoved();
+  return unit;
 };
 
 // ── The subject ─────────────────────────────────────────────────────────────
@@ -222,6 +241,29 @@ export const chainForSubmission = async (
 // ── The engine's refusals, in the module's words (design §5.15) ─────────────
 
 /**
+ * 422 `ADMINISTRATION_APPROVAL_NOT_PENDING`, `status` · the document's status: it awaits no
+ * decision — its status has left the pending set, or the engine finds its chain decided or empty.
+ * A retry with a fresh version cannot help, so it ranks above a stale version.
+ */
+export const approvalNotPending = (status: string): AppError => {
+  const message = `a document in ${status} is not awaiting a decision`;
+  return new AppError(ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING, 422, message, {
+    details: [{ field: 'status', code: status, message }],
+  });
+};
+
+/**
+ * 422 `ADMINISTRATION_APPROVAL_NOT_YOUR_STEP`: the caller stands on no rung the document waits on,
+ * and no override of theirs reaches the rung to decide.
+ */
+export const approvalNotYourStep = (): AppError =>
+  new AppError(
+    ErrorCodes.ADMINISTRATION_APPROVAL_NOT_YOUR_STEP,
+    422,
+    'the caller stands on no rung this document waits on, and no override of theirs reaches it',
+  );
+
+/**
  * An error the engine threw at a decision, as the module answers it: `approvals.alreadyDecided`
  * and `approvals.nothingToDecide` are 422 `ADMINISTRATION_APPROVAL_NOT_PENDING` with the
  * document's status, and `approvals.notYourStep` is 422 `ADMINISTRATION_APPROVAL_NOT_YOUR_STEP`
@@ -232,19 +274,83 @@ export const remapEngineRefusal = (error: unknown, status: string): unknown => {
   if (!(error instanceof BusinessRuleError)) return error;
   switch (error.message) {
     case 'approvals.alreadyDecided':
-    case 'approvals.nothingToDecide': {
-      const message = `a document in ${status} is not awaiting a decision`;
-      return new AppError(ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING, 422, message, {
-        details: [{ field: 'status', code: status, message }],
-      });
-    }
+    case 'approvals.nothingToDecide':
+      return approvalNotPending(status);
     case 'approvals.notYourStep':
-      return new AppError(
-        ErrorCodes.ADMINISTRATION_APPROVAL_NOT_YOUR_STEP,
-        422,
-        'the caller stands on no rung this document waits on, and no override of theirs reaches it',
-      );
+      return approvalNotYourStep();
     default:
       return error;
   }
 };
+
+// ── A decision, and the chain as a reader sees it (P2 plan §8.3, §8.6) ──────
+
+/** What the engine answers a decision with: the entries to append, the chain's word, the audit. */
+export interface ChainDecision {
+  entries: DecidedEntry[];
+  status: ChainStatus;
+  stepIndex: number;
+  auditChanges: AuditChange[];
+}
+
+/**
+ * One decision on the rung the engine gives the actor (ADR-041 decisions 2, 3 and 6): their own
+ * rung, one of theirs above it — which covers the rungs between — or, with an override within
+ * reach, the rung to decide. Asked ONCE and outside any transaction (design §5.16 spec 12); the
+ * engine writes nothing for a `{ audit: 'host' }` type, so a write the document then refuses
+ * leaves no row behind (ADR-041 decision 7). Its refusals come back in the module's words, read
+ * against the status the document was loaded in.
+ */
+export const decideOnChain = async (
+  subject: ApprovalSubject,
+  actor: AuthContext,
+  input: { decision: ApprovalDecision; comment: string | null },
+  status: string,
+): Promise<ChainDecision> => {
+  try {
+    return await approvalService.decide(subject, actor, input);
+  } catch (error) {
+    throw remapEngineRefusal(error, status);
+  }
+};
+
+/** The current round as this reader sees it: each rung's fate, the rung to decide, their place. */
+export const trailOnChain = (
+  subject: ApprovalSubject,
+  viewer: AuthContext,
+): Promise<ApprovalTrailDto> => approvalService.trailFor(subject, viewer);
+
+/**
+ * The trail of a document that no longer waits on its chain — approved, rejected or cancelled: the
+ * rungs as decided, and nothing offered (HR leave's `trailFor`). The engine reads the chain alone,
+ * so a cancelled document's chain still reads pending or unstaffed to it, and the panel would mark
+ * a rung "waiting here" and offer its holders a decision (P2 plan §1.2 item 25).
+ */
+export const settledTrail = (trail: ApprovalTrailDto): ApprovalTrailDto => ({
+  ...trail,
+  currentStep: null,
+  viewerMayDecide: false,
+  viewerStep: null,
+  viewerCovers: [],
+  viewerMayOverride: false,
+});
+
+/**
+ * The live rung's eligible approvers now (P2 plan, Terms; §8.3 step 7): its holders as the engine
+ * reads them on the pinned chain, less pair A1 and the round's deciders. Empty on an `unstaffed`
+ * chain, which has no live rung, and on a live rung held only by those the pairs bar — either way,
+ * nobody the document can wait on.
+ */
+export const eligibleApproversOf = async (
+  subject: ApprovalSubject,
+  pairA1: readonly string[],
+): Promise<string[]> =>
+  eligibleAmong(await approvalService.currentApprovers(subject), subject.decisions, pairA1);
+
+/**
+ * The first rung the current round has not settled (P2 plan, Terms): one past the highest rung its
+ * entries name, as the engine counts progress — a decision appends its own rung and every rung it
+ * passed below it, so the entries are contiguous from rung 0.
+ */
+export const firstUnsettledRung = (entries: readonly { stepIndex: number }[]): number =>
+  entries.reduce((max, entry) => Math.max(max, entry.stepIndex + 1), 0);

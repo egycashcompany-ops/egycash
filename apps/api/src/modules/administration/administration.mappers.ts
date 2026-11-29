@@ -15,6 +15,7 @@ import {
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
   type AdministrationWarehouseKeeperDto,
+  type ApprovalTrailDto,
   type ScanStatus,
 } from '@ecms/contracts';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../platform/directory';
@@ -295,14 +296,16 @@ const toPurchaseRequestAttachmentDto = (
 
 /**
  * The record (P2 plan §6.5): the row, the request's texts, the requester's snapshot, the lines
- * with their snapshots and counters, its files with their scan states (P2.6), the rounds a return
- * archived as stored, every act's stamp and reason, and `actions`, the server's answer for this
- * reader of what they may do now.
+ * with their snapshots and counters, its files with their scan states (P2.6), the current round's
+ * trail as the engine read it for this reader (P2.4), the rounds a return archived as stored, every
+ * act's stamp and reason, and `actions`, the server's answer for this reader of what they may do
+ * now.
  */
 export const toAdministrationPurchaseRequestDetailDto = (
   doc: AdministrationPurchaseRequestDoc,
   actions: AdministrationAvailableActionDto[],
   scanStates: ReadonlyMap<string, ScanStatus | null>,
+  trail: ApprovalTrailDto | null,
 ): AdministrationPurchaseRequestDetailDto => ({
   ...toAdministrationPurchaseRequestDto(doc),
   justification: doc.justification,
@@ -327,6 +330,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
     notes: line.notes,
   })),
   attachments: doc.attachments.map((entry) => toPurchaseRequestAttachmentDto(entry, scanStates)),
+  approvalTrail: trail,
   approvalRounds: doc.approvalRounds.map((round) => ({
     round: round.round,
     endedBy: round.endedBy,

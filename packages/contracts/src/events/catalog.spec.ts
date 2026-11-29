@@ -112,7 +112,8 @@ const OPERATIONS_EVENT_CONSTANTS = Object.values(OperationsEvents);
 // IT-1 declares the two registry events with their emit sites — both stable from day one.
 const IT_EVENT_CONSTANTS = Object.values(ItEvents);
 // Administrative Affairs declares each name with its emitter, stable on arrival (design §8.1): the
-// purchase request's submission first (P2.3), and each later act's with that act.
+// purchase request's submission first (P2.3), its approval and rejection with the decision (P2.4),
+// and each later act's with that act.
 const ADMINISTRATION_EVENT_CONSTANTS = Object.values(AdministrationEvents);
 // Promoted to stable by the slices that added their emit sites (FL-2..FL-6). All 22 are
 // stable — FLEET_PLANNED below derives to empty, which is the point: nothing fleet remains
@@ -187,10 +188,17 @@ describe('coverage', () => {
   });
 
   it('catalogues every Administrative Affairs event, under its own module', () => {
-    expect(ADMINISTRATION_EVENT_CONSTANTS).toContain('administration.purchaseRequest.submitted');
+    expect(ADMINISTRATION_EVENT_CONSTANTS).toEqual([
+      'administration.purchaseRequest.submitted',
+      // P2.4: the decision that settles the chain.
+      'administration.purchaseRequest.approved',
+      'administration.purchaseRequest.rejected',
+    ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {
       expect(isCatalogedEventName(name), `${name} is not catalogued`).toBe(true);
       expect(eventCatalogEntry(name)?.moduleId, name).toBe('administration');
+      // Stable on arrival: each name ships with the act that emits it (design §8.1).
+      expect(eventCatalogEntry(name)?.status, name).toBe('stable');
     }
   });
 

@@ -1,0 +1,29 @@
+// Interleaving points for the race tests (P2 plan §12.2; design §5.16 spec 15), written after
+// ATM's (`modules/atm/settlements/shared/test-hooks.ts`): a test registers a callback at one named
+// point, the service runs it ONCE when it gets there — after its checks and the engine's answer,
+// before the conditional write that depends on them — and the callback lands another act in
+// between, so each interleaving the suite asserts is deterministic. In production nothing is
+// registered and every point does nothing.
+//
+// Each point sits outside any transaction (a decision and a return are one conditional write
+// each), so the act the callback lands never waits on a lock the paused one holds.
+export type AdministrationHookPoint =
+  'purchaseRequest.decide.beforeWrite' | 'purchaseRequest.return.beforeWrite';
+
+const hooks = new Map<AdministrationHookPoint, () => Promise<void>>();
+
+export const setAdministrationHookForTests = (
+  point: AdministrationHookPoint,
+  hook: (() => Promise<void>) | null,
+): void => {
+  if (hook === null) hooks.delete(point);
+  else hooks.set(point, hook);
+};
+
+/** Runs the point's callback once, if any, and forgets it (a nested call never re-enters it). */
+export const runAdministrationHook = async (point: AdministrationHookPoint): Promise<void> => {
+  const hook = hooks.get(point);
+  if (hook === undefined) return;
+  hooks.delete(point);
+  await hook();
+};

@@ -143,3 +143,33 @@ describe('working hours per department', () => {
     expect(off?.flags).not.toContain('repeatedPunches');
   });
 });
+
+describe('a check-out is never an arrival', () => {
+  it('a day with only a Check-out reads «انصراف فقط», with the time as the departure', () => {
+    const day = deriveDay(input([p(at(17, 5), 'out')]));
+    expect(day?.status).toBe('checkedOut');
+    expect(day?.firstInAt).toBeNull();
+    expect(day?.lastOutAt).toEqual(at(17, 5));
+    expect(day?.workedMinutes).toBe(0);
+  });
+
+  it('two Check-outs and no Check-in: the first one is the departure, the second a repeat', () => {
+    const scans = [p(at(16), 'out'), p(at(17), 'out')];
+    const pair = countedPunches(scans);
+    expect(pair.arrival).toBeNull();
+    expect(pair.departure?.at).toEqual(at(16));
+  });
+
+  it('the same holds on a day with no shift', () => {
+    const day = deriveDay(input([p(at(18), 'out')], { shift: null }));
+    expect(day?.status).toBe('checkedOut');
+    expect(day?.firstInAt).toBeNull();
+    expect(day?.lastOutAt).toEqual(at(18));
+  });
+
+  it('scans with no direction at all keep the positional rule', () => {
+    const day = deriveDay(input([p(at(9)), p(at(17))]));
+    expect(day?.firstInAt).toEqual(at(9));
+    expect(day?.lastOutAt).toEqual(at(17));
+  });
+});

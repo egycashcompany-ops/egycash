@@ -23,6 +23,13 @@ its entry here in the same PR.
     else is «not found», and the Files service's own checks still run.
   - No platform grant is added: HR-only accounts still hold nothing outside HR.
 
+- **HR — Attendance: a Check-out with no Check-in that day was shown as the arrival.** When the
+  device sent only a Check-out for a day, the daily sheet put that time under «حضور» and the day
+  read «حضر فقط». A check-out is now never an arrival: the time goes under «انصراف» and the day
+  reads the new status **«انصراف فقط»** (`checkedOut`, display `checkedOutOnly`), with blank
+  figures like «حضر فقط». It counts as an attended day exactly as before, so no payroll figure
+  moves. Days already computed keep their old reading until they are recomputed.
+
 ### Added
 
 - **HR — security check: ID-card tools, «الوظيفة», «اسم الأم» on the queue, and a PDF that carries
@@ -651,6 +658,38 @@ its entry here in the same PR.
     on its date, check-in, check-out and hours columns.
 
 ### Added
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: decisions and returns.** This is
+  P2.4 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API.
+  Approvers decide a submitted purchase request on its approval chain, rung by rung, or send it back
+  to its requester; nobody cancels or withdraws one yet (P2.5), and no screen shows them (P2.W1).
+  - **For approvers:** `POST /api/v1/administration/purchase-requests/:id/decide` with the version,
+    `approved` or `rejected` and a comment, under `.approve` or `approval.override` within its reach.
+    An approval may lower lines, never raise them (`cuts`, kept as each line's cancelled quantity);
+    a cut above a line's open quantity, or cuts that leave nothing, are refused. A rejection needs
+    its reason (422 `ADMINISTRATION_REASON_REQUIRED`) and is final. The requester, creator or
+    submitter never decides or returns their own request, and one person decides one rung per round,
+    override holders and delegates included (403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `A1` or `B1`).
+    `POST …/:id/return` with a reason sends it back to draft: its number kept, the round archived, the
+    approvers' cuts folded into the quantities and a line cut to nothing removed. Of two acts that
+    race, the first is written and the other is refused: 409, or 422 when the first took the request
+    off its chain. Both answer the record, except to a caller who acted on `approval.override` alone
+    and may not open the request, who is answered 204 with no body.
+  - **`GET …/awaiting-decision`:** every request awaiting a decision within the reader's `.approve`
+    reach, oldest first. The record now carries the chain's trail for its reader (`approvalTrail`),
+    and its acts say who may decide or return.
+  - **Who is told:** the next rung's approvers when a decision keeps the request waiting; the
+    requester when it is approved, rejected or returned; procurement, the holders of `.cancel` at
+    organization scope, when it is approved (nobody holds `.cancel` before P2.5); and, when nobody is
+    left who can decide it, the override holders who can, «طلب شراء لا يوجد من يبت فيه».
+  - **For automations:** `administration.purchaseRequest.approved` and `….rejected`, with the
+    request's ids, number, scope, line count and status. Each decision is audited as
+    `approvalDecision` on the request, and the engine writes no row of its own; a return as
+    `statusChange` with its reason and the lines it folded.
+  - Rollback (RK-30): reverting removes the three routes, the two events and the four notices'
+    senders at the next deploy; requests already decided keep their status and trail, a request still
+    waiting stays readable in `pendingApproval` with nobody able to decide it until redeployed, and
+    the templates stay. Nothing is rewritten.
 
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: the submission to the
   approval chain.** This is P2.3 of Phase 2 (`docs/12-planning/administration-module-phase-2.md`

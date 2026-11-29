@@ -2,14 +2,23 @@
 // each refusal's detail, a draft being its requester's alone, an edit's unknown and retired lines,
 // the two separation-of-duties pairs as the record reads them, and the acts the record offers each
 // reader at each status — every `enabled` and every `reason`. P2.3: pair A1's set, which the
-// submission takes off the live rung's holders.
+// submission takes off the live rung's holders. P2.4: the pairs' refusal over every round shape,
+// B1 refusing an override's second empty rung; a rejection's reason; a cut's bounds, a cut to 0
+// and never every line at 0; the return's fold, a line cut to nothing removed; and the rungs left
+// and the stuck audience they choose.
 import { ErrorCodes, type AdministrationPurchaseRequestStatus } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
 import {
+  cutsRefusal,
+  foldCuts,
   inPairA1,
   inPairB1,
+  linesAfterCuts,
   pairA1Of,
+  rejectionReasonRefusal,
+  separationOfDutiesRefusal,
+  stuckAudienceOf,
   inactiveItemsRefusal,
   invalidTransition,
   isRequester,
@@ -247,7 +256,7 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
   });
 
   describe('pendingApproval', () => {
-    const pending = (over: Partial<ActionFacts> & { keys?: string[] } = {}) =>
+    const pending = (over: Partial<ActionFacts> & { keys?: string[]; unloaded?: string[] } = {}) =>
       facts({ status: 'pendingApproval', submittedBy: REQUESTER, ...over });
 
     it('the requester withdraws before the round’s first entry, and not after: decided', () => {
@@ -288,6 +297,36 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
           }),
         ),
       ).toEqual([`decide:${OVERRIDE}:on`, `return:${OVERRIDE}:on`]);
+    });
+
+    it('a request neither deciding key’s narrowed scope still reads: outOfReach on both, before the pairs — the route would 404', () => {
+      const onChain = { viewerMayDecide: true, viewerMayOverride: true };
+      expect(
+        acts(
+          pending({
+            userId: APPROVER,
+            keys: [VIEW, APPROVE, OVERRIDE],
+            unloaded: [APPROVE, OVERRIDE],
+            trail: onChain,
+          }),
+        ),
+      ).toEqual([`decide:${APPROVE}:outOfReach`, `return:${APPROVE}:outOfReach`]);
+      // Either key whose scope still reads it is enough: the route tries both.
+      expect(
+        acts(
+          pending({
+            userId: APPROVER,
+            keys: [APPROVE, OVERRIDE],
+            unloaded: [APPROVE],
+            trail: onChain,
+          }),
+        ),
+      ).toEqual([`decide:${APPROVE}:on`, `return:${APPROVE}:on`]);
+      // The route's load comes before the pairs, so the requester out of reach reads outOfReach.
+      expect(acts(pending({ keys: [APPROVE], unloaded: [APPROVE], trail: onChain }))).toEqual([
+        `decide:${APPROVE}:outOfReach`,
+        `return:${APPROVE}:outOfReach`,
+      ]);
     });
 
     it('pair A1 keeps the requester off both, even on a rung: separationOfDuties', () => {
@@ -335,4 +374,220 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
       ).toEqual([]);
     },
   );
+});
+
+describe('the pairs’ refusal (OD-21 B; design §6.6; P2.4)', () => {
+  const SECOND = '64a0000000000000000000a4';
+  const entry = (deciderUserId: string | null) => ({ deciderUserId });
+  const request = (approvalSteps: { deciderUserId: string | null }[] = []) => ({
+    requesterUserId: REQUESTER,
+    createdBy: REQUESTER,
+    submittedBy: REQUESTER,
+    approvalSteps,
+  });
+  const decide = { pairB1: true };
+  const returning = { pairB1: false };
+
+  it('A1 refuses the requester a decision and a return, on any round, holding any key: 403 actor · A1', () => {
+    for (const steps of [[], [entry(APPROVER)], [entry(null), entry(SECOND)]]) {
+      for (const act of [decide, returning]) {
+        expect(answer(separationOfDutiesRefusal(request(steps), REQUESTER, act))).toEqual({
+          code: ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+          status: 403,
+          details: ['actor:A1'],
+        });
+      }
+    }
+  });
+
+  it('A1 names the creator and the submitter too, should they ever differ from the requester', () => {
+    const odd = { ...request(), createdBy: COLLEAGUE, submittedBy: SECOND };
+    expect(answer(separationOfDutiesRefusal(odd, COLLEAGUE, decide))?.details).toEqual([
+      'actor:A1',
+    ]);
+    expect(answer(separationOfDutiesRefusal(odd, SECOND, returning))?.details).toEqual([
+      'actor:A1',
+    ]);
+  });
+
+  it('B1 refuses a decision to whoever decided another rung of this round: 403 actor · B1', () => {
+    // Rung 0's decider on rung 1, as a rung holder, an override holder or a delegate alike: the
+    // pairs read the login, never the key it acts under.
+    expect(answer(separationOfDutiesRefusal(request([entry(APPROVER)]), APPROVER, decide))).toEqual(
+      { code: ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, status: 403, details: ['actor:B1'] },
+    );
+    // A rung passed below a decision (skipped, covered) names nobody.
+    expect(separationOfDutiesRefusal(request([entry(null)]), APPROVER, decide)).toBeNull();
+    expect(separationOfDutiesRefusal(request([entry(APPROVER)]), SECOND, decide)).toBeNull();
+  });
+
+  it('B1 binds an override’s decisions on an unstaffed chain: who settled one empty rung settles no second (PRQ-4)', () => {
+    // The override's first empty rung is its entry; the next empty rung is refused to the same
+    // login, so k empty rungs need k different override holders.
+    const settled = request([entry(APPROVER), entry(SECOND)]);
+    expect(answer(separationOfDutiesRefusal(settled, SECOND, decide))?.details).toEqual([
+      'actor:B1',
+    ]);
+    expect(separationOfDutiesRefusal(settled, COLLEAGUE, decide)).toBeNull();
+  });
+
+  it('B1 does not bind a return, which decides no rung', () => {
+    expect(separationOfDutiesRefusal(request([entry(APPROVER)]), APPROVER, returning)).toBeNull();
+  });
+
+  it('B1 reads the current round alone: after a return, a decider of the archived round decides again', () => {
+    // A return empties `approvalSteps` into `approvalRounds`, which the pairs do not read.
+    const next = { ...request([]), approvalRounds: [{ steps: [entry(APPROVER)] }] };
+    expect(separationOfDutiesRefusal(next, APPROVER, decide)).toBeNull();
+  });
+});
+
+describe('a rejection’s reason (P2 plan §7.2)', () => {
+  it('a rejection without a comment, or with a blank one: 422 REASON_REQUIRED, comment · required', () => {
+    for (const comment of [null, '', '   ']) {
+      expect(answer(rejectionReasonRefusal({ decision: 'rejected', comment }))).toEqual({
+        code: ErrorCodes.ADMINISTRATION_REASON_REQUIRED,
+        status: 422,
+        details: ['comment:required'],
+      });
+    }
+  });
+
+  it('a rejection with its reason, and an approval with or without a comment, pass', () => {
+    expect(rejectionReasonRefusal({ decision: 'rejected', comment: 'خارج الخطة' })).toBeNull();
+    expect(rejectionReasonRefusal({ decision: 'approved', comment: null })).toBeNull();
+    expect(rejectionReasonRefusal({ decision: 'approved', comment: '' })).toBeNull();
+  });
+});
+
+describe('an approver’s cuts (OD-17 (ii); P2 plan §7.3)', () => {
+  const L1 = '64a000000000000000000011';
+  const L2 = '64a000000000000000000012';
+  const lines = [
+    { _id: L1, qty: 5, orderedQty: 0, cancelledQty: 1 },
+    { _id: L2, qty: 2, orderedQty: 0, cancelledQty: 0 },
+  ];
+
+  it('a cut from 1 to the line’s open quantity passes, one that takes a line to 0 included', () => {
+    expect(cutsRefusal(lines, [])).toBeNull();
+    expect(cutsRefusal(lines, [{ lineId: L1, qty: 1 }])).toBeNull();
+    // Open is qty − cancelled: 4 of the first line's 5.
+    expect(cutsRefusal(lines, [{ lineId: L1, qty: 4 }])).toBeNull();
+    expect(cutsRefusal(lines, [{ lineId: L2.toUpperCase(), qty: 2 }])).toBeNull();
+  });
+
+  it('above the open quantity: 422 TRANSITION_BLOCKED, cuts.<i>.qty · cutTooLarge', () => {
+    expect(
+      answer(
+        cutsRefusal(lines, [
+          { lineId: L2, qty: 1 },
+          { lineId: L1, qty: 5 },
+        ]),
+      ),
+    ).toEqual({
+      code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      status: 422,
+      details: ['cuts.1.qty:cutTooLarge'],
+    });
+  });
+
+  it('a line the request does not have: cuts.<i>.lineId · unknownLine, each failed cut named', () => {
+    expect(
+      answer(
+        cutsRefusal(lines, [
+          { lineId: '64a0000000000000000000ff', qty: 1 },
+          { lineId: L2, qty: 3 },
+        ]),
+      )?.details,
+    ).toEqual(['cuts.0.lineId:unknownLine', 'cuts.1.qty:cutTooLarge']);
+  });
+
+  it('never every line at 0: cuts · nothingLeft — the approver rejects such a request instead', () => {
+    expect(
+      answer(
+        cutsRefusal(lines, [
+          { lineId: L1, qty: 4 },
+          { lineId: L2, qty: 2 },
+        ]),
+      ),
+    ).toEqual({
+      code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      status: 422,
+      details: ['cuts:nothingLeft'],
+    });
+    // One line already cut to nothing by an earlier rung, the other cut to nothing now.
+    const earlier = [{ ...lines[0], cancelledQty: 5 }, lines[1]] as typeof lines;
+    expect(answer(cutsRefusal(earlier, [{ lineId: L2, qty: 2 }]))?.details).toEqual([
+      'cuts:nothingLeft',
+    ]);
+  });
+
+  it('adds each cut to its line’s cancelled quantity, and leaves the other lines as they are', () => {
+    expect(linesAfterCuts(lines, [{ lineId: L2, qty: 2 }])).toEqual([
+      lines[0],
+      { ...lines[1], cancelledQty: 2 },
+    ]);
+  });
+});
+
+describe('a return folds the cuts into the quantities (PRQ-1, option 1; P2 plan §7.3)', () => {
+  const line = (itemCode: string, qty: number, cancelledQty: number) => ({
+    _id: itemCode,
+    itemCode,
+    qty,
+    orderedQty: 0,
+    cancelledQty,
+  });
+
+  it('each cut line comes back at what the approvers left, its cut 0; a line cut to nothing goes', () => {
+    const { lines, folded } = foldCuts([
+      line('ITM-00001', 5, 2),
+      line('ITM-00002', 3, 0),
+      line('ITM-00003', 4, 4),
+    ]);
+    expect(lines).toEqual([line('ITM-00001', 3, 0), line('ITM-00002', 3, 0)]);
+    // Every line of a returned draft asks for 1 or more (design §2.1, Quantities).
+    expect(lines.every((l) => l.qty >= 1)).toBe(true);
+    expect(folded).toEqual([
+      { itemCode: 'ITM-00001', from: 5, to: 3 },
+      { itemCode: 'ITM-00003', from: 4, to: 0 },
+    ]);
+  });
+
+  it('a round with no cut folds nothing, and keeps every line as it was', () => {
+    const uncut = [line('ITM-00001', 5, 0)];
+    expect(foldCuts(uncut)).toEqual({ lines: uncut, folded: [] });
+  });
+});
+
+describe('who hears of a request nobody can decide (PRQ-2 (b); P2 plan §8.6)', () => {
+  const rungs = (...levels: ('unit' | 'department' | 'branch' | 'organization')[]) =>
+    levels.map((level) => ({ level }));
+
+  it('the branch’s audience when every rung left is a unit or a branch rung', () => {
+    for (const [chain, firstUnsettled] of [
+      [rungs('unit', 'branch'), 1],
+      [rungs('unit', 'branch'), 0],
+      // A department rung already settled is no rung left.
+      [rungs('department', 'unit'), 1],
+    ] as const) {
+      expect(stuckAudienceOf({ branchId: BRANCH, chain, firstUnsettled })).toEqual({
+        scope: 'branch',
+        branchId: BRANCH,
+      });
+    }
+  });
+
+  it('the organization’s when a department or an organization rung is left — counted from the first unsettled rung', () => {
+    for (const [chain, firstUnsettled] of [
+      [rungs('unit', 'organization'), 1],
+      [rungs('unit', 'department', 'branch'), 1],
+      // The empty rungs below a live rung count too, though the live rung is the one decided next.
+      [rungs('unit', 'department', 'unit'), 1],
+    ] as const) {
+      expect(stuckAudienceOf({ branchId: OTHER_BRANCH, chain, firstUnsettled })).toEqual({
+        scope: 'organization',
+      });
+    }
+  });
 });

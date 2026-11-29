@@ -77,6 +77,8 @@ const STATUS_TONE: Record<ViewStatus, Tone> = {
   // honest tone: it is not a complete day, nothing about it can be judged, and somebody has to
   // decide what it was before payroll can price it.
   incomplete: 'warn',
+  // «انصراف فقط» — the other half-day: same tone, same reason.
+  checkedOutOnly: 'warn',
   notYetIn: 'muted',
   absent: 'bad',
   onLeave: 'info',

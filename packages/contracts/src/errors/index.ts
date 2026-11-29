@@ -773,8 +773,11 @@ export const ErrorCodes = {
    * a draft's edit: 'lines.<i>.lineId' with 'unknownLine'. On a submission, one of
    * `ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS`: 'lines' with 'noLines'; 'lines.<i>.qty' with
    * 'notPositive'; 'lines.<i>.itemId' with 'itemMissing' or 'itemInactive'; 'departmentId' with
-   * 'copyMoved' (the department copy no longer lies in the request's branch). Later acts add theirs
-   * as they ship.
+   * 'copyMoved' (the department copy no longer lies in the request's branch), which a decision and
+   * a return also meet. On a decision's cuts, one of
+   * `ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS`: 'cuts.<i>.qty' with 'cutTooLarge',
+   * 'cuts.<i>.lineId' with 'unknownLine', or 'cuts' with 'nothingLeft'. Later acts add theirs as
+   * they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -802,6 +805,20 @@ export const ErrorCodes = {
    * adapter); nothing was written. No details.
    */
   ADMINISTRATION_APPROVAL_NOT_YOUR_STEP: 'ADMINISTRATION_APPROVAL_NOT_YOUR_STEP',
+  /**
+   * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
+   * comment, which is its reason (OD-72 B: a rejection is final). Nothing was written. One detail,
+   * `field` 'comment' on a decision, `code` 'required'. The cancel adds its own field (P2.5).
+   */
+  ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',
+  /**
+   * 403 — a separation-of-duties pair keeps the caller off this act (design §6.6, OD-21 B), whatever
+   * key, override or delegation they hold; nothing was written. One detail, `field` 'actor', `code`
+   * one of `ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS`: 'A1' (the caller raised, created or
+   * submitted the document, so decides and returns none of it) or 'B1' (the caller already decided
+   * another rung of the current round). Another person within reach decides it.
+   */
+  ADMINISTRATION_SEPARATION_OF_DUTIES: 'ADMINISTRATION_SEPARATION_OF_DUTIES',
   /**
    * 422 — an item's edit changes its base unit while a document line names the item in it (design
    * §2.3.4); nothing was written. A hint read before the write; from P5 a posting is the binding

@@ -48,7 +48,7 @@ export interface EmployeeAttendanceViewProps {
 const LEGEND_GROUPS: { tone: Tone; statuses: ViewStatus[]; key: 'present' | 'late' | 'incomplete' | 'absent' | 'onLeave' }[] = [
   { tone: 'ok', statuses: ['present'], key: 'present' },
   { tone: 'warn', statuses: ['late', 'earlyLeave', 'lateAndEarly'], key: 'late' },
-  { tone: 'warn', statuses: ['incomplete'], key: 'incomplete' },
+  { tone: 'warn', statuses: ['incomplete', 'checkedOutOnly'], key: 'incomplete' },
   { tone: 'bad', statuses: ['absent'], key: 'absent' },
   { tone: 'info', statuses: ['onLeave'], key: 'onLeave' },
 ];

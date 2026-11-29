@@ -19,6 +19,7 @@ import { type AttendanceDayFigures, type AttendanceDayStatus } from '@ecms/contr
 export const ATTENDED_STATUSES: readonly AttendanceDayStatus[] = [
   'present',
   'checkedIn',
+  'checkedOut',
   'late',
   'earlyLeave',
   'lateAndEarly',

@@ -4,9 +4,9 @@
 // The resolution order is the specification, first match wins:
 //   not employed → no row · leave → onLeave · holiday → holiday · weekend → weekend ·
 //   manager decision → absent ·
-//   no shift → what the device saw (noSchedule · checkedIn · present) ·
+//   no shift → what the device saw (noSchedule · checkedIn · checkedOut · present) ·
 //   no punches → pending while the day is still being lived, else absent ·
-//   one punch → checkedIn · else compute.
+//   one punch → checkedIn (checkedOut when it was a Check-out) · else compute.
 //
 // TWO THINGS THIS FILE USED TO GET WRONG ABOUT THIS COMPANY, both fixed here:
 //
@@ -346,7 +346,10 @@ const collapseRetaps = (punches: readonly EnginePunch[], minutes: number): Engin
  * the extra presses are repeats and never move the times.
  *
  *   · No punch carries a direction (presence-only readers) → positional: first scan, last scan.
- *   · Arrival = the first `in`; with no `in` at all, the first scan.
+ *   · Arrival = the first `in`; with no `in` at all, the first scan that is NOT an `out`.
+ *   · A CHECK-OUT IS NEVER AN ARRIVAL. A day whose scans are all `out` (somebody pressed
+ *     Check-out only) has no arrival: the first `out` is the departure and the day reads
+ *     «انصراف فقط». Taking that scan as the arrival is what put a leaving time in the «حضور» column.
  *   · Departure = the first `out` AFTER the arrival. A lunch break-out reaches ECMS as `unknown`
  *     (the branch maps ZK codes 2/3 to it), so it is never mistaken for leaving.
  *   · No `out` after the arrival → the rule as it was: the last scan if it is later than the
@@ -360,12 +363,18 @@ export const countedPunches = (
 ): { arrival: EnginePunch | null; departure: EnginePunch | null } => {
   if (sorted.length === 0) return { arrival: null, departure: null };
   const directional = sorted.some((p) => p.direction !== 'unknown');
+  if (!directional) {
+    const first = sorted[0] as EnginePunch;
+    const last = sorted[sorted.length - 1] as EnginePunch;
+    return { arrival: first, departure: last !== first && last.at > first.at ? last : null };
+  }
   const arrival =
-    (directional ? sorted.find((p) => p.direction === 'in') : undefined) ??
-    (sorted[0] as EnginePunch);
-  let departure: EnginePunch | null = directional
-    ? (sorted.find((p) => p.direction === 'out' && p.at.getTime() > arrival.at.getTime()) ?? null)
-    : null;
+    sorted.find((p) => p.direction === 'in') ?? sorted.find((p) => p.direction !== 'out') ?? null;
+  if (arrival === null) {
+    return { arrival: null, departure: sorted.find((p) => p.direction === 'out') ?? null };
+  }
+  let departure: EnginePunch | null =
+    sorted.find((p) => p.direction === 'out' && p.at.getTime() > arrival.at.getTime()) ?? null;
   if (departure === null) {
     const last = sorted[sorted.length - 1] as EnginePunch;
     departure = last !== arrival && last.at.getTime() > arrival.at.getTime() ? last : null;
@@ -497,6 +506,10 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
     // `noSchedule` says that, which is a gap HR can close; «يوم راحة» said the opposite and hid it.
     if (punches.length === 0) return { ...empty, status: 'noSchedule', flags };
     const pair = countedPunches(punches);
+    if (pair.arrival === null) {
+      // Check-out only: the scan is the departure, never an arrival.
+      return { ...empty, status: 'checkedOut', lastOutAt: pair.departure?.at ?? null, flags };
+    }
     if (pair.departure === null) {
       return { ...empty, status: 'checkedIn', firstInAt: (pair.arrival as EnginePunch).at, flags };
     }
@@ -551,6 +564,18 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // declaring the arrival late would be a verdict reached by ignoring the test the rule asks for.
   // The day keeps its arrival time, which is the fact, and makes no claim about it.
   const pair = countedPunches(punches);
+  // 7b — checked OUT, never checked in: «انصراف فقط». The device said Check-out, so the time is the
+  // departure. Blank figures for the same reason as 7: with one end missing nothing was measured.
+  if (pair.arrival === null) {
+    const { start, end } = shiftWindow(input.workDate, input.shift);
+    return {
+      ...empty,
+      status: 'checkedOut',
+      lastOutAt: pair.departure?.at ?? null,
+      requiredMinutes: requiredMinutesOf(start, end, input.shift.breakMinutes),
+      flags,
+    };
+  }
   if (pair.departure === null) {
     const { start, end } = shiftWindow(input.workDate, input.shift);
     return {

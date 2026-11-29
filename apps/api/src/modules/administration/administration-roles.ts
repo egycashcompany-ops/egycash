@@ -9,9 +9,10 @@
 // Administrative Affairs manager and the auditor with the item keys (P1a.2), each with the keys
 // §6.5 gives it so far — the warehouse keys joined them in P1a.3, the supplier keys in P1b.1; the
 // department requester with the purchase-request keys (P2.2), which also joined four of the others
-// (P2 plan §9.3). The titles are the design's candidates: OD-67's fallback, A (B, the owner's
-// words, not yet given). `ensureManagedRole` writes a title only when it creates the role, so a
-// title changed later is renamed by hand.
+// (P2 plan §9.3), and the request's cancel the procurement manager's (P2.5). The titles are the
+// design's candidates: OD-67's fallback, A (B, the owner's words, not yet given).
+// `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
+// renamed by hand.
 //
 // Listed in §6.5's order, so a later bundle takes its place in it: the count team member and the
 // department requester after the storekeeper, the finance reader after the auditor.
@@ -67,8 +68,10 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
   {
     key: 'administration-procurement-manager',
     name: { en: 'Procurement manager', ar: 'مدير المشتريات' },
-    // The officer's keys; the manager's own (cancel, award, close) ship with P2–P4.
-    permissionKeys: [...PROCUREMENT_OFFICER_KEYS],
+    // The officer's keys, and the manager's own as each ships: a request's cancel (P2.5), held at
+    // organization scope, which is also who hears of each approval (PRQ-2 (a)); the award and the
+    // close with P3–P4.
+    permissionKeys: [...PROCUREMENT_OFFICER_KEYS, 'administrationPurchaseRequest.cancel'],
   },
   {
     key: 'administration-affairs-manager',

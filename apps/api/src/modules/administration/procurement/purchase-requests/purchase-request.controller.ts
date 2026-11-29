@@ -1,13 +1,15 @@
 // Thin HTTP mapping only (ADR-003). Every single-record answer is the record (P2 plan §6.5), with
 // this reader's acts, so the screen that wrote it holds the request's new version and what it may
 // do next. The one exception is a decision or a return by a caller who may not open the request:
-// it is answered 204, with no body.
+// it is answered 204, with no body. A cancel never is: it loads the request under `.view`, the
+// record's own first read, so whoever cancels it may open it.
 import { type Request, type Response } from 'express';
 import {
   type AddAdministrationPurchaseRequestAttachment,
   type AdministrationPurchaseRequestAttachmentVersionQuery,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestSummaryQuery,
+  type CancelAdministrationPurchaseRequest,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
@@ -34,18 +36,21 @@ type AttachmentParam = { id: string; attachmentId: string };
 
 /**
  * The record this reader is answered with: the current round's trail as the engine reads it for
- * them (P2.4), the acts it offers them — read from that trail's flags — and each file's scan state
- * read now (P2.6). So it is awaited, and every handler that answers the record answers
- * `await detailOf(…)`.
+ * them (P2.4), the acts it offers them — read from that trail's flags and from whether `.view`'s
+ * scope finds the request, the cancel's load (P2.5) — and each file's scan state read now (P2.6).
+ * So it is awaited, and every handler that answers the record answers `await detailOf(…)`.
  */
 const detailOf = async (
   ctx: AuthContext,
   doc: AdministrationPurchaseRequestDoc,
 ): Promise<AdministrationPurchaseRequestDetailDto> => {
-  const trail = await service.trailFor(doc, ctx);
+  const [trail, viewReads] = await Promise.all([
+    service.trailFor(doc, ctx),
+    service.viewReads(doc, ctx),
+  ]);
   return toAdministrationPurchaseRequestDetailDto(
     doc,
-    service.actionsFor(doc, ctx, trail),
+    service.actionsFor(doc, ctx, trail, viewReads),
     await attachments.scanStates(ctx, doc),
     trail,
   );
@@ -150,6 +155,17 @@ export const returnAdministrationPurchaseRequest = async (
   const { body, params } = validated<ReturnAdministrationPurchaseRequest, never, IdParam>(req);
   const ctx = authContext(req);
   await answerChainAct(res, ctx, await service.returnForAmendment(params.id, body, ctx));
+};
+
+// ── The cancel and the withdrawal (P2.5) ────────────────────────────────────
+
+export const cancelAdministrationPurchaseRequest = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<CancelAdministrationPurchaseRequest, never, IdParam>(req);
+  const ctx = authContext(req);
+  ok(res, await detailOf(ctx, await service.cancel(params.id, body, ctx)));
 };
 
 // ── A request's files (P2.6) ────────────────────────────────────────────────

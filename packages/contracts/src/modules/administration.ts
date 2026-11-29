@@ -286,6 +286,7 @@ export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
   PurchaseRequestApproved: 'administration.purchaseRequest.approved',
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
+  PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -330,14 +331,34 @@ export type AdministrationPurchaseRequestRejectedPayload = z.infer<
   typeof AdministrationPurchaseRequestRejectedPayloadV1
 >;
 
+/**
+ * A purchase request cancelled once it had left draft (design §5.4 rows 7 and 8; phase-2 §7.4): by
+ * a holder of the cancel key, or withdrawn by its requester before its round's first decision. The
+ * submission's facts, the status it reached and its order status. A draft's cancel is no event,
+ * numbered or not: nothing that happens to a draft is one (design §8.1). Its reason stays on the
+ * record, never here.
+ *
+ * The order status is spelled out rather than imported: the procurement contracts import this
+ * file, and a cycle between the two would leave one's constants unset while the other loads. The
+ * contracts' spec holds the two lists equal.
+ */
+export const AdministrationPurchaseRequestCancelledPayloadV1 =
+  AdministrationPurchaseRequestSubmittedPayloadV1.extend({
+    status: z.literal('cancelled'),
+    orderStatus: z.enum(['notOrdered', 'partiallyOrdered', 'fullyOrdered']),
+  });
+export type AdministrationPurchaseRequestCancelledPayload = z.infer<
+  typeof AdministrationPurchaseRequestCancelledPayloadV1
+>;
+
 // ── Notices (phase-2 §11.1) ─────────────────────────────────────────────────
 
 /**
  * The module's notification templates, HR leave's shape: one key per notice, each ensured by the
  * module's seed, which a spec holds to every key a send names — a send whose template was never
  * seeded says nothing to anybody (RK-22). The approvers' notice ships with the submission (P2.3);
- * the requester's three and the stuck notice with the decision and the return (P2.4); the rest join
- * with their acts.
+ * the requester's three and the stuck notice with the decision and the return (P2.4); the cancel's
+ * with its act (P2.5); the reminder with the daily sweep (P2.7); the rest join with their acts.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -347,6 +368,8 @@ export const AdministrationTemplates = {
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
   PurchaseRequestReturned: 'administration.purchaseRequest.returned',
   PurchaseRequestStuck: 'administration.purchaseRequest.stuck',
+  // P2.5: a cancel or a withdrawal of a request awaiting its approvers.
+  PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

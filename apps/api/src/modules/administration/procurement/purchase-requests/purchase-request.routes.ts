@@ -4,9 +4,10 @@
 // submits it, and `.edit` edits one — the requester's own, checked in the service, since the gate
 // here knows the key and not the request. `.approve` decides a rung and returns a request, and the
 // platform's `approval.override` stands in for it within its own reach (P2.4; P2 plan §1.2 item
-// 19), the engine judging which rung; `.approve` also lists what awaits a decision. There is no
-// delete of a request: it ends in a terminal status; the one DELETE removes a file's link (P2.6).
-// The cancel joins with its slice (P2.5).
+// 19), the engine judging which rung; `.approve` also lists what awaits a decision. `.view` gates
+// the cancel (P2.5): the service admits a holder of `.cancel` over the request's Unit, or its
+// requester's own withdrawal (P2 plan §7.4). There is no delete of a request: it ends in a terminal
+// status; the one DELETE removes a file's link (P2.6).
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -14,6 +15,7 @@ import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
   AdministrationPurchaseRequestSummaryQuerySchema,
+  CancelAdministrationPurchaseRequestSchema,
   CreateAdministrationPurchaseRequestSchema,
   DecideAdministrationPurchaseRequestSchema,
   ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema,
@@ -29,6 +31,7 @@ import { asyncHandler, validate } from '../../../../platform/web';
 import { multipartUpload } from '../../shared/file-upload';
 import {
   addAdministrationPurchaseRequestAttachment,
+  cancelAdministrationPurchaseRequest,
   createAdministrationPurchaseRequest,
   decideAdministrationPurchaseRequest,
   getAdministrationPurchaseRequestAttachment,
@@ -115,6 +118,15 @@ export const buildAdministrationPurchaseRequestsRouter = (): Router => {
     authorizeAny('administrationPurchaseRequest.approve', 'approval.override'),
     validate({ body: ReturnAdministrationPurchaseRequestSchema, params: IdParamSchema }),
     asyncHandler(returnAdministrationPurchaseRequest),
+  );
+  // Rows 6 to 8 (design §5.4): a cancel, or the requester's own withdrawal, under the read key —
+  // the service picks the row from the status and the right from the caller (P2 plan §7.4).
+  router.post(
+    '/:id/cancel',
+    authenticate,
+    authorize('administrationPurchaseRequest.view'),
+    validate({ body: CancelAdministrationPurchaseRequestSchema, params: IdParamSchema }),
+    asyncHandler(cancelAdministrationPurchaseRequest),
   );
   // A request's files (P2 plan §4.3; P2.6). A write takes either key of the acts that make the
   // draft, and is the requester's own on a draft — checked in the service, which knows the

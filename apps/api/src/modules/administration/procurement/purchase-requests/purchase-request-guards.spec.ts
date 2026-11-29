@@ -5,7 +5,9 @@
 // submission's conditional write, the repository's like every other, and its transaction — the
 // number first, nothing announced inside it; P2.6 adds the file links, which write the list alone;
 // P2.4 adds the chain's write — the decision's append and the return's — held to the version, the
-// pending set and the round as read, its status the service's, and spec 11's pairs.
+// pending set and the round as read, its status the service's, and spec 11's pairs; P2.5 adds the
+// cancel — a draft's through the draft's versioned update, one past draft through its own write,
+// held to the version, the cancellable set and nothing ordered — and its order of checks.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,12 +80,12 @@ describe('spec 9: one writer of a request’s status', () => {
     expect(writers).toEqual([REPOSITORY, SERVICE]);
   });
 
-  it('the repository’s two writes are the chain’s and the file links’ (P2.4, P2.6)', () => {
+  it('the repository’s three writes are the cancel’s, the chain’s and the file links’ (P2.4–P2.6)', () => {
     const repository = read(REPOSITORY);
     expect(
       repository.match(/\.findOneAndUpdate\(/g),
-      'the chain write, the link write',
-    ).toHaveLength(2);
+      'the cancel write, the chain write, the link write',
+    ).toHaveLength(3);
     // The chain's writes, from the decision's append to the file links' section.
     const chain = repository.slice(
       repository.indexOf('async appendDecision('),
@@ -96,6 +98,22 @@ describe('spec 9: one writer of a request’s status', () => {
     const callers = sources()
       .filter((file) => file.startsWith(FEATURE))
       .filter((file) => /\brepository\.(appendDecision|archiveRound)\(/.test(read(file)));
+    expect(callers).toEqual([SERVICE]);
+  });
+
+  it('the cancel’s write sets what the service hands it, for the service alone (P2.5)', () => {
+    const repository = read(REPOSITORY);
+    const cancel = repository.slice(
+      repository.indexOf('async cancelWrite('),
+      repository.indexOf('async appendDecision('),
+    );
+    expect(cancel).toMatch(/\.findOneAndUpdate\(/);
+    // Whatever status it sets is the service's: the repository names none.
+    expect(cancel).toMatch(/\$set: \{ \.\.\.set, updatedBy: new Types\.ObjectId\(by\) \}/);
+    expect(cancel).not.toMatch(/status: '/);
+    const callers = sources()
+      .filter((file) => file.startsWith(FEATURE))
+      .filter((file) => /\brepository\.cancelWrite\(/.test(read(file)));
     expect(callers).toEqual([SERVICE]);
   });
 
@@ -120,10 +138,26 @@ describe('spec 9: one writer of a request’s status', () => {
 describe('spec 10: every write is version-checked or status-filtered', () => {
   const service = read(SERVICE);
 
-  it('every `updateById` carries the body’s version — the edit’s and the submission’s', () => {
+  it('every `updateById` carries the body’s version — the edit’s, the submission’s and a draft’s cancel', () => {
     const calls = callsOf(service, 'repository.updateById');
-    expect(calls.length, 'the scan found the edit and the submission').toBe(2);
+    expect(calls.length, 'the scan found the edit, the submission and the draft’s cancel').toBe(3);
     for (const call of calls) expect(call).toMatch(/version: input\.version/);
+  });
+
+  it('the cancel’s write holds the version, the cancellable set and nothing ordered in its filter (P2.5)', () => {
+    const repository = read(REPOSITORY);
+    const filter = /async cancelWrite\([\s\S]*?this\.baseFilter\(scope, \{([\s\S]*?)\}\),\n/.exec(
+      repository,
+    )?.[1];
+    expect(filter, 'the scan read the filter').toBeDefined();
+    expect(filter).toMatch(/__v: version/);
+    expect(filter).toMatch(/status: \{ \$in: statusesWhere\(PR_CANCELLABLE\) \}/);
+    // OD-28 A: a cancel while nothing is ordered — an order that lands first makes it miss.
+    expect(filter).toMatch(
+      /lines: \{ \$not: \{ \$elemMatch: \{ orderedQty: \{ \$gt: 0 \} \} \} \}/,
+    );
+    const [call] = callsOf(service, 'repository.cancelWrite');
+    expect(call).toMatch(/repository\.cancelWrite\(id, input\.version, /);
   });
 
   it('the service builds no query: every write is the repository’s conditional one', () => {
@@ -237,6 +271,36 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       'auditPurchaseRequestReturned(',
       'notifyReturned(',
     ]);
+  });
+
+  it('a cancel answers its load, the caller’s right and the status, the version, its rules, then its write (P2 plan §4.2, §7.4)', () => {
+    // The right is the cancel key's cover — never `.view`'s, which only loads the request.
+    expect(callsOf(method('cancel'), 'keyCoversUnit')).toEqual([
+      expect.stringMatching(/^keyCoversUnit\(\s*ctx,\s*CANCEL,/),
+    ]);
+    inOrder(method('cancel'), [
+      'scopeSelector(ctx, VIEW)',
+      'keyCoversUnit(',
+      'isRequester(before, ctx.userId)',
+      'cancelAuthorityRefusal(',
+      'assertCurrentVersion(before, input.version)',
+      'cancelRuleRefusal(',
+      'cancelProblem(before.lines)',
+      'repository.ensureCollection()',
+      'this.cancelDraft(',
+      'repository.cancelWrite(',
+      'auditPurchaseRequestCancelled(',
+      'notifyCancelled(',
+      'announcePurchaseRequestCancelled(',
+    ]);
+    // A draft's write is its versioned update, and its miss is the cancel's to answer, never the
+    // edit's 422: a submission that lands first leaves the request cancellable (P2 plan §4.4).
+    const draft = service.slice(
+      service.indexOf('  private async cancelDraft('),
+      service.indexOf('  private async cancelMiss('),
+    );
+    expect(callsOf(draft, 'repository.updateById')).toHaveLength(1);
+    expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope\)/);
   });
 
   it('the version is answered before the act’s rules, and after the status (P2 plan §4.2)', () => {

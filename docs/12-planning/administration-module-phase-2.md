@@ -325,6 +325,16 @@ and P2.3's moves after them:
   (`:662-670`), the `buildEventCatalog(` call `:1513-1520` (`:1508-1515`) and the `approvalDecided` words `:883`
   (`:881`); `catalog.spec.ts`'s `ALL_SCHEMAS` `:153` (`:152`) and its "invents nothing" case `:205` (`:197`); the
   seed's code counters, `administration.seed.ts:120-129` (`:66-75`); and `FRIENDLY`, above.
+- moved by P2.5, read after it, with the pin before it beside each: `EVENT_MODULE_NAMES`, `catalog.ts:665-673`
+  (`:664-672`), the `buildEventCatalog(` call `:1515-1522` (`:1513-1520`) and the `approvalDecided` words `:884`
+  (`:883`); `catalog.spec.ts`'s "invents nothing" case `:207` (`:205`), its `ALL_SCHEMAS` still `:153`; and the
+  seed's code counters, `administration.seed.ts:134-143` (`:120-129`). §5 and §6.3 are re-pinned to them; `FRIENDLY`
+  does not move.
+- moved by P2.7, built beside P2.5 on P2.4's head and merged after it, read after both, with the pin before the merge
+  beside each: the seed's code counters, `administration.seed.ts:151-160` (`:134-143` after P2.5, `:137-146` after
+  P2.7 alone), its reminder's template ensured before P2.5's; and leave's reminder, which HR's own changes moved,
+  `apps/api/src/modules/hr/hr.module.ts:2283-2285` (`:2276-2278` on `de38fd71`), re-pinned in §11.2. §6.3 is
+  re-pinned to them; P2.7 adds no event, so the event catalogue's pins and `FRIENDLY` stay as P2.5 left them.
 
 **E. The second drift check, on the engine PX-1 built** (2026-11-25, §3). It read `a4434d00`, PX-1.6's head, against
 §1.2 A items 1–5 and 17, Terms, §4.4, §8, §10.2 and §12's engine-facing cases, and against how HR leave now hosts the
@@ -816,7 +826,7 @@ is its requester.
 | `packages/contracts/src/modules/administration-procurement.ts` | `ADMINISTRATION_PURCHASE_REQUEST_STATUSES` (six) and `…_ORDER_STATUSES` (three); the guard sets `PR_SOURCEABLE`, `APPROVAL_PENDING`, `CONTENT_EDITABLE` and `PR_CANCELLABLE`, each a `Readonly<Record<status, boolean>>` (design §5.14); `CreateAdministrationPurchaseRequestSchema { neededBy?, justification?, notes?, lines }`, each line `{ itemId, qty, notes? }`, 0 to 100 lines, `qty` an integer from 1 to 1,000,000 (design §2.1, Quantities), `neededBy` a `YYYY-MM-DD` date (`isYmd`, `packages/contracts/src/common/cairo-date.ts:89`), past dates allowed, since a returned draft may carry one; `UpdateAdministrationPurchaseRequestSchema` with `version`, `null` clearing a field and `lines` replacing the list, each line `{ lineId?, itemId, qty, notes? }` (§4.2); `SubmitAdministrationPurchaseRequestSchema { version }`; `ListAdministrationPurchaseRequestsQuerySchema`, `PaginationQuerySchema` extended with §4.1's filters, `status` as `listQuery(status)` and `departmentIds` as `listQuery(objectId(), 200)`; `ADMINISTRATION_PURCHASE_REQUEST_ACTIONS` and `…_ACTION_REASONS`, §4.4's keys and reasons; `DecideAdministrationPurchaseRequestSchema`, the platform's `DecideApprovalSchema` (`packages/contracts/src/platform/approvals.ts:212-217`) plus `version` and `cuts?: { lineId, qty }[]`, at most 100 with distinct `lineId`s, each `qty` an integer from 1 to 1,000,000 that the service bounds by the line's open quantity (§7.3), refusing cuts on a rejection; `ReturnAdministrationPurchaseRequestSchema { version, reason }` and `CancelAdministrationPurchaseRequestSchema { version, reason? }`, a reason being 1 to 1,000 characters; `AddAdministrationPurchaseRequestAttachmentSchema` and `AdministrationPurchaseRequestAttachmentVersionQuerySchema`, as the supplier's (`administration-procurement.ts:100-117`); the list, detail, summary and attachment DTOs (§6.5) |
 | `packages/contracts/src/modules/administration-catalog.ts` | `stockTracked` on the item create (default `true`), update and DTO (`:223, 254, 270`); `CreateAdministrationItemInput` (`z.input`), the client's create type, in which `stockTracked` may be left out (P2.1); the item list's `stockTracked` filter is not added |
 | `packages/contracts/src/errors/index.ts` | eight codes, the seven of design §5.15 and one more: `ADMINISTRATION_INVALID_TRANSITION`, `…_TRANSITION_BLOCKED`, `…_REASON_REQUIRED`, `…_APPROVAL_CHAIN_MISSING`, `…_APPROVAL_NOT_PENDING`, `…_APPROVAL_NOT_YOUR_STEP` (422) and `…_SEPARATION_OF_DUTIES` (403); and `ADMINISTRATION_ITEM_UNIT_LOCKED` (422, §1.2 item 21). Each ships in the slice that first raises it, with its doc comment naming its details (§4.4). An exited requester reuses Phase 1's `ADMINISTRATION_EMPLOYEE_EXITED`, whose comment gains the PR's case |
-| `packages/contracts/src/events/catalog.ts` | `ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS`, `ADMINISTRATION_EVENT_SOURCE` appended to `buildEventCatalog` (`:1513-1520`), `EVENT_MODULE_NAMES.administration` (`:664-672`) and the entity word `purchaseRequest` (design §8.3). Every action word exists |
+| `packages/contracts/src/events/catalog.ts` | `ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS`, `ADMINISTRATION_EVENT_SOURCE` appended to `buildEventCatalog` (`:1515-1522`), `EVENT_MODULE_NAMES.administration` (`:665-673`) and the entity word `purchaseRequest` (design §8.3). Every action word exists |
 | `packages/contracts/src/platform/notification-target.ts` (P2.W1) | `'administration/purchaseRequest': (id) => '/administration/purchase-requests/' + id` in `ENTITY_ROUTES` (`:36-42`), in the slice that mounts the route, since every entry must be a route the client declares (`:33-34`); until then a PR notice opens the inbox (`:56-57`) |
 | `packages/contracts/src/platform/audit.ts` (P2.0) | `approvalDecision`, appended after `applicantFolderDeleted` (`:214`) with its rationale comment |
 
@@ -924,7 +934,7 @@ RK-03; design §2.1 note 10). No index carries `departmentId` with uniqueness (d
   the highest number used, never at 0. Only the server writes PR numbers; the formatter-spelling rule is the master
   codes' (`shared/document-number.ts:8-16`), kept so the module has one floor read and a number written outside the
   server, by an operator's hand fix, cannot floor the series wrongly. The seed also ensures the current year's
-  counter, as it does the code counters (`administration.seed.ts:120-129`).
+  counter, as it does the code counters (`administration.seed.ts:151-160`).
 - A refused submission rolls its increment back, so the series has no gap (`apps/api/src/shared/base/counter.ts:7-12`).
   A returned PR keeps its number, and its next submission takes none.
 - Width: six digits; a number past them grows wider with no leading zero, as the master codes do
@@ -1508,7 +1518,7 @@ Feature specs sit beside their files in the PR feature, `procurement/purchase-re
 | `purchase-request-files.spec.ts` | C | P2.6 | the authorizer: each key with its own scope; write only by the requester and only on a draft, so a write on a submitted PR is denied; the delete asked as a write |
 | `purchase-request-sweeps.spec.ts` | C | P2.7 | the declaration's key, cron and owner; reminders only after an earlier Cairo date; the stuck notice and its audience; idempotency keys with the rung; the `_id` cursor across pages; no write |
 | `catalog/items/item-unit-lock.spec.ts` | C | P2.2 | no registrant passes; a registrant's answer refuses the unit change and only that |
-| `purchase-request-guards.spec.ts`, the source-scan guards | C, M | P2.2; P2.3, P2.4, P2.6 | design §5.16 specs 9–13: one writer of `status`; every status write filtered on `__v` or `status`; pair A1 in decide and return, B1 in decide; no `approvalService.statusFor(` and no `decide(` inside `unitOfWork(`; no content write matches a terminal status; the file link, the repository's one write, writes the list alone and holds the version and the draft set in its filter (P2.6) |
+| `purchase-request-guards.spec.ts`, the source-scan guards | C, M | P2.2; P2.3, P2.4, P2.6, P2.5 | design §5.16 specs 9–13: one writer of `status`; every status write filtered on `__v` or `status`; pair A1 in decide and return, B1 in decide; no `approvalService.statusFor(` and no `decide(` inside `unitOfWork(`; no content write matches a terminal status; the repository's three writes: the file links, which write the list alone and hold the version and the draft set in their filter (P2.6), the chain's (P2.4), and the cancel's, which holds the version, the cancellable set and nothing ordered (P2.5); the cancel's order of checks, a draft's cancel answering its miss as the cancel's own (P2.5) |
 | `administration.module.spec.ts`, `administration-scope-guards.spec.ts`, `administration-indexes.spec.ts` | M | P2.2–P2.7 | the surface pinned; the PR repository's scope fields and its section-as-own reading (design §7.3); the model list |
 | `administration.seed.spec.ts` | C, M | P2.3; P2.4, P2.5, P2.7 | every sent template seeded |
 
@@ -1553,10 +1563,10 @@ slice (RK-01). Its setup:
 | A caller holding `.approve` on a unit rung of branch A and `approval.override` at organization scope finds and decides a stuck PR of branch B | P2.4 |
 | On an approved PR, the detail's trail offers no decision: both flags false for a rung holder and for an override holder | P2.4 |
 | The awaiting-decision read lists every PR in `pendingApproval` that the caller's `.approve` grant reaches, a settled lower rung's holder included, and none outside it | P2.4 |
-| Cancel: each row of §7.4's table and each refusal; the approvers' notice on row 7; no event on a draft; a PR cancelled from `pendingApproval` keeps its trail with both flags false and `currentStep` null, so no rung is marked waiting (§8.6); once a PR naming an item is a cancelled unnumbered draft, the item's unit change passes | P2.5 |
+| Cancel: each row of §7.4's table and each refusal, a top bar on another branch among them (404); the approvers' notice on row 7, to the eligible ones only, pairs A1 and B1 left out; the requester's withdrawal again after a return; no event on a draft; a PR cancelled from `pendingApproval` keeps its trail with both flags false and `currentStep` null, so no rung is marked waiting (§8.6); a reader who opens the PR through `.approve` while `.view` (another copy's, or `own`) does not find it is offered the cancel `outOfReach`, and the route is 404; a lost race answers 409 while the PR is still cancellable, on either write class; once a PR naming an item is a cancelled unnumbered draft, the item's unit change passes | P2.5 |
 | Attachments: a file links in draft and is refused after submission; the 21st is 422; a link's `DELETE` unlinks it, and with a stale version is 409; a colleague's write on another's draft is 403; a platform file write (`replace`, `softDelete`) on a submitted PR's file is 403; a reader under `.approve` alone reads it; a file whose scan has not passed is refused by the platform's scan gate | P2.6 |
-| The sweep: one reminder per eligible approver on a later day, none the same day, one stuck notice, nothing twice on a rerun | P2.7 |
-| The summary: counts by status, by department copy and by Cairo month for a filtered set, equal to the list's totals under the same filters | P2.7 |
+| The sweep: one reminder per eligible approver on a later day, none the same day, one stuck notice, nothing twice on a rerun; a cancelled PR is never read (with P2.5) | P2.7 |
+| The summary: counts by status, by department copy and by Cairo month for a filtered set, equal to the list's totals under the same filters; a withdrawn PR still counted, under `cancelled` (with P2.5) | P2.7 |
 | From P2.W1, a role holding only the department requester bundle sees exactly the PR row from `GET /platform/me/applications` | P2.W1 |
 
 Suites that stay unchanged and green: `hr-leave.spec.ts` and PX-1's `approvals.spec.ts`.
@@ -1574,9 +1584,14 @@ This table gives every count P2's pull requests pin, from its value on `de38fd71
 | `apps/web/src/modules/system-admin/system-admin-i18n.spec.ts` | + a case pinning `approvalDecision` in `AUDIT_ACTIONS` and its en and ar labels to the catalog's `approvalDecided` words (`EVENT_ACTION_NAMES`), since its census only checks that each verb has a label | P2.0 |
 | `targets.spec.ts:76-91`; `workforce-reset.spec.ts:223-246, :362-363` (after P2.2 `:223-247, :364-365`) | +1 `keep`; the untouched list 14 → 15 entries; the recruitment count 13 → 14, and its comment's "The other thirteen" (`:362`) "The other fourteen" | P2.2 |
 | `employee-name-copies.spec.ts:36, :43-60` (after P2.2 `:36, :43-61`) | 16 → 17 copies, and the comment's "Sixteen copies across eight collections" "Seventeen copies across nine collections" | P2.2 |
-| `packages/contracts/src/events/catalog.spec.ts:153, :205` (`:152, :197` before P2.4, `:147, :181` before P2.3) | each event in `ALL_SCHEMAS` and the "invents nothing" set | P2.3–P2.5 |
+| `packages/contracts/src/events/catalog.spec.ts:153, :207` (`:153, :205` before P2.5, `:152, :197` before P2.4, `:147, :181` before P2.3) | each event in `ALL_SCHEMAS` and the "invents nothing" set; P2.5's `.cancelled` joins the module's list, which `ALL_SCHEMAS` spreads | P2.3–P2.5 |
+| `apps/api/tests/integration/administration-purchase-requests.spec.ts`, P2.4's two-rung case | the approved notice's recipients: the requester alone (nobody held `.cancel` before P2.5) → the requester and every holder of `.cancel` at organization scope, a holder over one branch left out (PRQ-2 (a)) | P2.5 |
+| `apps/api/tests/integration/administration-catalog.spec.ts`, the seeded roles | the procurement manager's bundle gains `administrationPurchaseRequest.cancel` (§9.3) | P2.5 |
+| `purchase-request-lifecycle.spec.ts`, spec 5 | its list of keys not yet declared, `['administrationPurchaseRequest.cancel']`, emptied and removed: every row's key is declared (§7) | P2.5 |
+| `administration.module.spec.ts`; `purchase-request-guards.spec.ts`; `administration-indexes.spec.ts`; `administration.seed.spec.ts` | the surface gains `.cancel`, its label, its route and the manager's bundle; the repository's writes 2 → 3 and the service's `updateById` calls 2 → 3, each held to its version; the RK-03 scan reads `cancelWrite`; the sent templates gain the cancel's | P2.5 |
+| `purchase-request-rules.spec.ts`, the record's acts | the cancel, which P2.2 judged by its key's cover alone, and the withdrawal also ask whether `.view`'s scope finds the request (`viewReads`, the service's scoped read), their route's gate and load: `outOfReach` otherwise | P2.5 |
 | `packages/contracts/src/platform/notification-target.spec.ts` | the PR route's case: a PR notice's target is its record | P2.W1 |
-| `apps/api/src/modules/administration/administration.module.spec.ts:94` (after P2.7 `:97-100`); its PR routes list; contracts `administration.spec.ts`'s templates; `administration.seed.spec.ts`'s sent list | `scheduledTasks` `[]` → the one sweep, `administration.purchaseRequestApprovals`; + `GET /summary`; + `PurchaseRequestReminder`, sent and seeded (design §22, P2.7 built) | P2.7 |
+| `apps/api/src/modules/administration/administration.module.spec.ts:94` (after P2.7 and P2.5 `:101-104`); its PR routes list; contracts `administration.spec.ts`'s templates; `administration.seed.spec.ts`'s sent list | `scheduledTasks` `[]` → the one sweep, `administration.purchaseRequestApprovals`; + `GET /summary`; + `PurchaseRequestReminder`, sent and seeded (design §22, P2.7 built) | P2.7 |
 | `administration-catalog.spec.ts` (integration) | `stockTracked`; the widened read gate | P2.1, P2.2 |
 | contracts `administration-catalog.spec.ts`; `administration-indexes.spec.ts`; `apps/web/src/modules/administration/screen-fixtures.tsx` | the create-parse case expects `stockTracked: true`, the contract's default; the item service's input and the web's item fixture carry `stockTracked: true`, type-only. No page-registry, navigation or census count changes in P2.1 | P2.1 |
 | `apps/web/src/modules/administration/administration-employee-picker.spec.ts:78-83` | the no-access case reads `ReferencePicker.tsx` for `if (!allowed)`, and holds `EmployeePicker.tsx` to passing `allowed`, `usePeopleSearch` and `administration.people.noAccess`; the keeper-only case (`:113-116`) stays | P2.W0 |
@@ -1620,7 +1635,7 @@ listed, then modified.
 | `administration.module.ts` + `.spec.ts` | M | P2.2–P2.7 | keys, page, routes, collection, the file authorizer (P2.6), `scheduledTasks` (P2.7) |
 | `administration.seed.ts` | M | P2.2–P2.7 | the year's counter (P2.2); each template in its slice (P2.3–P2.5, P2.7); the request-attachments category (P2.6) |
 | `administration.seed.spec.ts` | C, M | P2.3; P2.4, P2.5, P2.7 | every sent template seeded |
-| `administration-indexes.ts` + `administration-indexes.spec.ts` | M | P2.1 (the spec), P2.2, P2.3 and P2.6 (the spec) | the item input's parsed `stockTracked` (P2.1); the PR model; the seed's templates step (P2.3) and request-attachments step (P2.6) in its order |
+| `administration-indexes.ts` + `administration-indexes.spec.ts` | M | P2.1 (the spec), P2.2, P2.3, P2.6 and P2.5 (the spec) | the item input's parsed `stockTracked` (P2.1); the PR model; the seed's templates step (P2.3) and request-attachments step (P2.6) in its order; the RK-03 scan reads the cancel's write (P2.5) |
 | `administration-roles.ts` | M | P2.2, P2.5 | §9.3 |
 | `administration.mappers.ts` | M | P2.1; P2.2; P2.4; P2.6 | `stockTracked ?? true` on the item DTO; the PR DTOs; the detail's trail (P2.4); the detail's files with their scan states (P2.6) |
 | `administration-scope-guards.spec.ts` | M | P2.2 | the PR repository's fields |
@@ -1633,7 +1648,7 @@ listed, then modified.
 | `catalog/items/item.routes.ts` | M | P2.2 | the widened reads |
 | `catalog/items/item-unit-lock.ts` + spec | C | P2.2 | the registry |
 | `people/people.service.ts`, `people/index.ts` | M | P2.2 | `self(userId)` over `getSelfDirectoryEmployee` and `resolvePerson` (§6.1), so every person the module names comes through one door (`people/people.service.ts:1-19`); the `ADMINISTRATION_PEOPLE_GRANTS` comment (`:41-44`) rewritten (§14) |
-| `procurement/purchase-requests/purchase-request.{model,repository,service,controller,routes}.ts`, `index.ts` | C, M | P2.2; P2.3–P2.7 | the feature; the repository's `pendingApprovalAfter` (P2.7) |
+| `procurement/purchase-requests/purchase-request.{model,repository,service,controller,routes}.ts`, `index.ts` | C, M | P2.2; P2.3–P2.7 | the feature; the repository's `cancelWrite` (P2.5), and its `pendingApprovalAfter` and `summarize` (P2.7) |
 | `procurement/purchase-requests/purchase-request-snapshots.ts` | C | P2.2 | `branchSnap` |
 | `procurement/purchase-requests/purchase-request-item-lock.ts` | C | P2.2 | the unit-lock checker, registered at load (§6.2) |
 | `procurement/purchase-requests/purchase-request-lifecycle.ts` + spec, `purchase-request-rules.ts` + spec | C, M | P2.2; P2.3–P2.5 | §7, §8.4, §4.4 |
@@ -1642,7 +1657,7 @@ listed, then modified.
 | `procurement/purchase-requests/purchase-request-notices.ts` | C, M | P2.3; P2.4, P2.5, P2.7 | the sends of §11.1 |
 | `procurement/purchase-requests/purchase-request-files.ts` + spec | C | P2.6 | category, authorizer, the three routes' service |
 | `procurement/purchase-requests/purchase-request-sweeps.ts` + spec | C | P2.7 | §11.2 |
-| `procurement/purchase-requests/purchase-request-guards.spec.ts` | C, M | P2.2; P2.3, P2.4, P2.6 | §12.1's source-scan guards |
+| `procurement/purchase-requests/purchase-request-guards.spec.ts` | C, M | P2.2; P2.3, P2.4, P2.6, P2.5 | §12.1's source-scan guards; the cancel's write and its order of checks (P2.5) |
 
 **Platform registries, census, seeds and scripts**
 
@@ -1665,7 +1680,7 @@ listed, then modified.
 |---|---|---|---|
 | `apps/api/tests/integration/administration-purchase-requests.spec.ts` | C, M | P2.2; P2.3–P2.7, P2.W1 | §12.2 |
 | `apps/api/tests/integration/helpers/administration-fixtures.ts` | M | P2.2 | linked logins and their placement, chains |
-| `apps/api/tests/integration/administration-catalog.spec.ts` | M | P2.1, P2.2 | items |
+| `apps/api/tests/integration/administration-catalog.spec.ts` | M | P2.1, P2.2, P2.5 | items; the procurement manager's seeded bundle (P2.5) |
 
 **Web**
 

@@ -49,12 +49,6 @@ const declaredKeys = (): string[] => {
   );
 };
 
-/**
- * Keys the table names before the slice that declares them (P2 plan §7): `.cancel` arrives with
- * its act in P2.5, which empties this list and removes it.
- */
-const NOT_YET_DECLARED = ['administrationPurchaseRequest.cancel'];
-
 describe('the table (design §5.4)', () => {
   it('holds design §5.4’s nine rows, in its order', () => {
     expect(TABLE.map((row) => `${row.from ?? '—'} → ${row.to} · ${row.action}`)).toEqual([
@@ -134,12 +128,10 @@ describe('the table (design §5.4)', () => {
         continue;
       }
       expect(row.permission, row.action).toMatch(/^administrationPurchaseRequest\.[a-z]+$/);
-      const key = row.permission ?? '';
-      expect(declared.has(key) || NOT_YET_DECLARED.includes(key), key).toBe(true);
+      expect(declared.has(row.permission ?? ''), row.permission ?? row.action).toBe(true);
     }
-    // The list holds only keys still undeclared: once P2.5 declares `.cancel`, this fails until the
-    // list is emptied.
-    for (const key of NOT_YET_DECLARED) expect(declared.has(key), key).toBe(false);
+    // P2.5 declares the last of them, the cancel's special key: no row waits on a later slice.
+    expect(declared.has('administrationPurchaseRequest.cancel')).toBe(true);
   });
 
   it('spec 5: the decision and the return name the approve key, with the override as its substitute (§1.2 item 19)', () => {

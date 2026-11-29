@@ -429,6 +429,17 @@ export const ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS = [
 export type AdministrationPurchaseRequestDecisionProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS)[number];
 
+/**
+ * Why a cancel is refused although its caller may cancel (`ADMINISTRATION_TRANSITION_BLOCKED`'s
+ * detail `code` on a cancel, phase-2 §7.4): 'approvalSteps' with 'decided' (the requester's own
+ * withdrawal once the current round has its first entry — a holder of the cancel key may still end
+ * it), or 'lines.<i>.orderedQty' with 'ordered' (something on the line is ordered, so only its
+ * remainder may go — from P4, when a line can first be ordered).
+ */
+export const ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS = ['decided', 'ordered'] as const;
+export type AdministrationPurchaseRequestCancelProblem =
+  (typeof ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS)[number];
+
 /** A line's quantity, in the item's base unit (design §2.1, Quantities). */
 const requestQty = z.number().int().min(1).max(1_000_000);
 /** The catalog's `notes` bound (`administration-catalog.ts`), for the request's two texts. */
@@ -520,7 +531,7 @@ export type SubmitAdministrationPurchaseRequest = z.infer<
   typeof SubmitAdministrationPurchaseRequestSchema
 >;
 
-/** A decision's or a return's reason (phase-2 §5): 1 to 1,000 characters, trimmed. */
+/** A decision's, a return's or a cancel's reason (phase-2 §5): 1 to 1,000 characters, trimmed. */
 const reason = z.string().trim().min(1).max(1000);
 
 /**
@@ -584,6 +595,20 @@ export const ReturnAdministrationPurchaseRequestSchema = z
   .strict();
 export type ReturnAdministrationPurchaseRequest = z.infer<
   typeof ReturnAdministrationPurchaseRequestSchema
+>;
+
+/**
+ * A cancel, or the requester's own withdrawal (OD-28 A, OD-28.4 (i); design §5.4 rows 6–8): the
+ * version it was read at and, where the act needs one, its reason — on a request awaiting its
+ * approvers or approved, and on a draft that carries a number (a returned request). The service
+ * says which act the caller's is and whether the reason is required; a draft that never took a
+ * number ends without one.
+ */
+export const CancelAdministrationPurchaseRequestSchema = z
+  .object({ version: z.number().int().min(0), reason: reason.optional() })
+  .strict();
+export type CancelAdministrationPurchaseRequest = z.infer<
+  typeof CancelAdministrationPurchaseRequestSchema
 >;
 
 /**

@@ -3881,12 +3881,89 @@ Repository-wide findings outside this module are listed for the owner in
     `:120-129`); the re-detail's §1.2 D, §5, §6.3 and §12.3 carry the same re-pins. No page, key, navigation row,
     topic or census row changes: the page registry stays at 123 pages and 447 keys, and the event catalogue reaches
     226 events, every administration one reachable.
+- **P2.5 built** (2026-11-29). The cancel and the withdrawal ship as the P2 re-detail's §3 row says
+  ([administration-module-phase-2.md](administration-module-phase-2.md)): the key
+  `administrationPurchaseRequest.cancel`, «إلغاء طلبات الشراء» / "Cancel purchase requests", in the
+  procurement manager's bundle; `POST /:id/cancel` for rows 6 to 8 of its §7.4; the notice to the
+  approvers a cancelled request was waiting on, and its template; the event `.cancelled` on rows 7
+  and 8. With the key declared, P2.4's approved notice now reaches its holders at organization scope
+  (PRQ-2 (a)). No sweep, summary or screen, and no OD-28.3 check (P3). Where the code had to choose
+  what the re-detail leaves open:
+  - *The key's holder before the requester.* The right to end a request is asked of the caller: a
+    holder of `.cancel` whose key covers the Unit cancels, else the requester withdraws, else 403. A
+    requester who also holds the key cancels as its holder, so the narrower right never refuses what
+    the wider one allows (a requester holding it may cancel after the first decision, or once
+    approved).
+  - *The order of the checks.* The load under `.view`'s scope (404); the right (403), before the
+    status, as the re-detail's §4.2 puts reach first; a status with no cancel row — rejected,
+    cancelled, closed — 422 `ADMINISTRATION_INVALID_TRANSITION`; the requester on an approved
+    request 403, after the status, since the row is what decides it; the version (409); then the
+    rules: `approvalSteps` · `decided` before the reason, since a reason would not help, then the
+    reason, then `cancelProblem`'s `ordered` (P4).
+  - *Each row's write class, and what a lost race answers.* A draft's cancel is the draft's own
+    versioned update (V, `updateById` under the draft condition); a cancel past draft (C) is a new
+    repository write, `cancelWrite`, whose filter holds the version, the cancellable set and nothing
+    ordered on any line (OD-28 A). Both answer a lost race alike, read again from the request as it
+    stands: 404, then 422 `ADMINISTRATION_INVALID_TRANSITION` once the status defines no cancel,
+    then 422 `ordered` once a line is ordered, else 409 `STALE_DOCUMENT`. So a submission that lands
+    before a draft's cancel is 409, as the frozen design's V legend and the re-detail's §4.4 say: the
+    request is still cancellable. `updateById`'s own answer to that miss, the draft edit's 422
+    `status` · `pendingApproval`, is caught and not passed on, since it would tell the caller the
+    request can no longer be ended (review of P2.5, which shipped the 422 first). The re-detail's
+    race hooks name the decision and the return only, so no cancel hook point is added; the suite
+    reaches both filters with a load since overtaken, as P2.6's link cases do.
+  - *A reason sent where none is needed is kept.* On a draft that never took a number the reason is
+    optional; one the caller sends anyway is stored and audited, never dropped. The web asks none
+    there (the re-detail's §9.5).
+  - *Who is told, and when.* Row 7's notice goes to the live rung's eligible approvers read after the
+    commit, from the pin and the round the cancelled request keeps, through the decision's own
+    `eligibleApproversOf`; a copy no longer in its branch, or a failed read, tells nobody and the
+    cancel stands. The canceller is not taken off that list. The notice is `workflow`: what an
+    approver hears of a request that ended is its course, not a decision to make.
+  - *Open, a question for the owner:* is a person who cancels a request they were themselves
+    awaiting to decide told of their own cancel? The re-detail's §7.4 says "the current eligible
+    approvers", and no rule leaves the actor out, so until the owner answers they are told; a yes is
+    one filter in the cancel's notice.
+  - *What the record offers agrees with the route.* The cancel and the withdrawal also ask whether
+    `.view`'s scope, as the top bar narrows it (ADR-028), finds the request: the route's gate and
+    its load. It is a read, `viewReads`, the route's own `findById` under `.view`'s selector, made
+    beside the trail for each record answered while a cancel or a withdrawal could be offered; the
+    branches a selector names (`loads`, which the other acts ask beside a key's cover) are not
+    enough, since a department copy, `own` and a `section` grant filter finer, and the record also
+    opens through `.approve`. A reader who opened it through `.approve` alone, or whose `.view` does
+    not find it, is offered both `outOfReach`. This replaces P2.2's "the cancel keeps the cover
+    alone", which a reader without `.view` would have found enabled and then refused 403, and the
+    branch-only check P2.5 shipped first, which offered the cancel to a `.view` over another copy of
+    the branch, or over its holder's own requests, and then answered 404 (review of P2.5).
+  - *The cancel always answers the record.* It loads the request under `.view`, the record's own first
+    read, so P2.4's 204 for a caller who may act but may not read never applies to it.
+  - *The event's order status is spelled out* in `AdministrationPurchaseRequestCancelledPayloadV1`
+    rather than imported: the procurement contracts import the module's, and a cycle would leave one
+    side's constants unset while the other loads. The contracts' spec holds the two lists equal.
+  - *Vocabularies in the contracts* (house style): `ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS`,
+    `decided` and `ordered`, which `cancelProblem` (P2.2) is now typed by too;
+    `CancelAdministrationPurchaseRequestSchema` takes the version and an optional reason of 1 to
+    1,000 characters, the return's bounds.
+  - *Three files outside the re-detail's P2.5 rows (its §13), which now names P2.5 on each*:
+    `purchase-request-guards.spec.ts` (the cancel's write and its order of checks),
+    `administration-indexes.spec.ts` (the RK-03 scan reads `cancelWrite`) and the integration
+    `administration-catalog.spec.ts` (the manager's seeded bundle). Spec 5's list of keys not yet
+    declared is emptied and removed, as the re-detail's §7 asks.
+  - *Pins.* The engine and notification lines P2.5 relies on hold as P2.4 read them. This slice moved
+    the event catalogue's `EVENT_MODULE_NAMES` (`catalog.ts:664-672` → `:665-673`), its
+    `buildEventCatalog(` call (`:1513-1520` → `:1515-1522`) and the `approvalDecided` words (`:883`
+    → `:884`), `catalog.spec.ts`'s "invents nothing" case (`:205` → `:207`), and the seed's code
+    counters (`administration.seed.ts:120-129` → `:134-143`); the re-detail's §1.2 D carries them,
+    and its §5 and §6.3 are re-pinned to them. The page registry reaches 123 pages and 448 keys,
+    and the event catalogue 227 events, every administration one reachable. No page, navigation
+    row, topic or census row changes.
 - **P2.7 built** (2026-11-29). The daily sweep and the register's summary ship as the P2 re-detail's §3 row
   says ([administration-module-phase-2.md](administration-module-phase-2.md)), under PRQ-2 (b) as the owner
   answered it on 2026-11-25 (§16.12): the manifest's first scheduled task, `administration.purchaseRequestApprovals`,
   declared as the re-detail's §11.2 writes it and run by `purchaseRequestSweeps.run()` in
-  `purchase-request-sweeps.ts`, with the reminder's template; and `GET /purchase-requests/summary`. No cancel
-  (P2.5) and no screen. Where the code had to choose what the re-detail leaves open:
+  `purchase-request-sweeps.ts`, with the reminder's template; and `GET /purchase-requests/summary`. No screen;
+  the cancel is P2.5's, built beside this slice on P2.4's head and merged before it. Where the code had to choose
+  what the re-detail leaves open:
   - *The sweep reads as a decision does.* Each request's live-rung eligible approvers are P2.4's
     `eligibleApproversOf` with `pairA1Of`, its stop P2.4's `firstUnsettledRung`, its stuck notice P2.4's own,
     audience and key unchanged, sent through `sendStuck`, the send that P2.4's `notifyStuck` now wraps in its
@@ -3944,10 +4021,19 @@ Repository-wide findings outside this module are listed for the owner in
     `scheduler.service.ts:15-30, 23-29`; `notification.service.ts:226-231`; `approval.service.ts:310-317`;
     `custody.routes.ts:14-16`; `cairo-date.ts:141-152`), but for leave's reminder, now
     `hr.module.ts:2283-2285` (`:2276-2278`), moved by HR's own changes and re-pinned in the re-detail's §11.2.
-    This slice moves the seed's code counters, `administration.seed.ts:120-129` → `:137-146`; P2.5's template
-    moves them too, so the re-detail's §1.2 D and §6.3 re-pin them once both have merged. No page, key,
-    navigation row, topic, census row or event changes: the page registry stays at 123 pages and 447 keys,
-    and the event catalogue at 226 events.
+    This slice moves the seed's code counters, `administration.seed.ts:120-129` → `:137-146` on its own; P2.5's
+    template moves them too, and merged after P2.5 they read `:151-160` (`:134-143` after P2.5), which the
+    re-detail's §1.2 D and §6.3 now carry. No page, key, navigation row, topic, census row or event changes: the
+    page registry stays at P2.5's 123 pages and 448 keys, and the event catalogue at its 227 events.
+  - *Merged with P2.5.* The summary counts P2.5's cancelled requests as the register lists them, under
+    `cancelled` in the statuses' order, which the summary's status list already held; the sweep reads
+    `APPROVAL_PENDING` alone, so a cancelled request is neither reminded nor reported stuck. A request
+    cancelled after its page was read can still be reminded in that run, as one a decision moved on after the
+    read can: the sweep reads nothing again before it sends. Both slices add one route each, so the router
+    serves thirteen, and one template each, so the module seeds seven; the key, the event and the repository
+    write of the two are P2.5's alone. The suite pins both: the summary's first case withdraws one of its
+    drafts through P2.5's route and counts it under `cancelled`, the register's total unchanged, and the
+    cursor case plants a cancelled request the read never returns.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

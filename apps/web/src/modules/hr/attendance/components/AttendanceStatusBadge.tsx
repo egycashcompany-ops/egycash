@@ -34,6 +34,8 @@ const DAY_TONE: Record<AttendanceDayStatus, Tone> = {
   // `incomplete` did to it) put a warning beside almost every name every morning, and a warning
   // that appears beside almost every name stops being read at all.
   checkedIn: 'success',
+  // «انصراف فقط» — a presence the device vouched for, from the other end of the day.
+  checkedOut: 'success',
   late: 'warning',
   earlyLeave: 'warning',
   lateAndEarly: 'warning',
@@ -76,6 +78,7 @@ const DAY_TONE: Record<AttendanceDayStatus, Tone> = {
 const DAY_ICON: Record<AttendanceDayStatus, ComponentType<SVGProps<SVGSVGElement>>> = {
   present: CheckIcon,
   checkedIn: FingerprintIcon,
+  checkedOut: FingerprintIcon,
   late: AlertIcon,
   earlyLeave: AlertIcon,
   lateAndEarly: AlertIcon,

@@ -7,7 +7,8 @@
 // guessing, while the department names load; the three empty sentences; a failed read; a row
 // opening its record, never an act. From P2.W2: the awaiting-decision action for an approve-key
 // holder, and the grouped counts — the total and each status above the rows under the same
-// filters, each status a view of the list, and the figures by company department and by month.
+// filters, each status a view of the list, and the figures by company department and by month —
+// none of them asked while the rows are not.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -257,6 +258,53 @@ describe('the register’s filters — each narrows the server’s answer', () =
     );
   });
 
+  it('says the department names could not be loaded — never «no longer listed», never an empty list', () => {
+    // Were the unread names taken for an empty list, the held key would answer nobody and the
+    // table would say no request matches; both answers are seeded, so a guess would show.
+    const failed = render(
+      [VIEW],
+      '/administration/purchase-requests?dept=catalog%3Acat-adm',
+      [
+        [purchaseRequestListKey(FIRST_PAGE), pageOf([WAITING, DRAFT])],
+        [
+          purchaseRequestListKey({ ...FIRST_PAGE, departmentIds: ['000000000000000000000000'] }),
+          pageOf([]),
+        ],
+      ],
+      [departmentNamesKey()],
+      null,
+    );
+    expect(failed).not.toContain(ar('administration.purchaseRequests.filters.unknownDepartment'));
+    expect(failed).not.toContain(ar('administration.purchaseRequests.empty.filtered'));
+    expect(failed).not.toContain('PR-2026-000014');
+    // The held key's option says so, in a red box, «All departments» still a choice beneath it…
+    expect(failed).toContain(
+      `<option value="catalog:cat-adm" selected="">${ar('common.error.title')}</option>`,
+    );
+    expect(failed).toMatch(
+      new RegExp(
+        `<select class="[^"]*border-red-400[^"]*" aria-label="${ar('administration.purchaseRequests.columns.department')}"`,
+        'u',
+      ),
+    );
+    expect(failed).toContain(
+      `<option value="">${ar('administration.purchaseRequests.filters.allDepartments')}</option>`,
+    );
+    // …and the table is the shared error panel, whose retry reads the names again.
+    expect(failed).toContain(ar('common.retry'));
+    expect(SOURCE).toContain(
+      'onRetry={() => void (departmentUnread ? departments.refetch() : refetch())}',
+    );
+
+    // With no department held, the list is asked as it stands; the box's face says the names
+    // could not be loaded, as the module's catalog selects say theirs.
+    const unfiltered = render([VIEW], undefined, undefined, [departmentNamesKey()], null);
+    expect(unfiltered).toContain('PR-2026-000014');
+    expect(unfiltered).toContain(
+      `<option value="" selected="">${ar('common.error.title')}</option>`,
+    );
+  });
+
   it('sends the reader’s own login for «Mine», and no person picker', () => {
     const html = render([VIEW], '/administration/purchase-requests?mine=1', [
       [purchaseRequestListKey({ ...FIRST_PAGE, requesterUserId: 'u-1' }), pageOf([DRAFT])],
@@ -328,7 +376,7 @@ describe('the register’s empty and failed lists', () => {
   it('shows a failed read as the shared error panel with its retry', () => {
     const html = render([VIEW], undefined, [], [purchaseRequestListKey(FIRST_PAGE)]);
     expect(html).not.toContain('PR-2026-000014');
-    expect(SOURCE).toContain('onRetry={() => void refetch()}');
+    expect(SOURCE).toContain(': refetch())}');
     expect(html).toContain(ar('common.error.title'));
     expect(html).toContain(ar('common.retry'));
   });
@@ -492,6 +540,51 @@ describe('the register’s grouped counts', () => {
     const read = figures([[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]]);
     expect(text(read)).not.toContain(ar('common.loading'));
     expect(text(read)).not.toContain(ar('common.retry'));
+  });
+
+  it('is not asked while the rows are not: unread department names dash the band, the figures say why', () => {
+    // A held department whose names could not be read leaves the table on the error panel (P2.W1).
+    // Were the counts asked for it anyway, they would count the no-copy answer — nobody — above
+    // that panel; that answer and the unfiltered one are both seeded, so either guess would show.
+    const failed = render(
+      [VIEW],
+      '/administration/purchase-requests?dept=catalog%3Acat-adm',
+      [
+        [
+          purchaseRequestSummaryKey({ ...NO_FILTER, departmentIds: ['000000000000000000000000'] }),
+          { total: 0, byStatus: [], byDepartment: [], byMonth: [] },
+        ],
+        [purchaseRequestSummaryKey(NO_FILTER), SUMMARY],
+      ],
+      [departmentNamesKey()],
+      null,
+    );
+    expect(band(failed)).toEqual([`—${ar('administration.purchaseRequests.summary.total')}`]);
+    expect(SOURCE).toContain(
+      '? { error: departments.error, onRetry: () => void departments.refetch() }',
+    );
+    // Opened, the figures show that failure with the table's retry, never a loading line forever.
+    const opened = renderScreen({
+      element: (
+        <PurchaseRequestSummary
+          filters={NO_FILTER}
+          enabled
+          unread={{ error: new Error('names'), onRetry: () => undefined }}
+          statuses={[]}
+          onStatus={() => undefined}
+          figuresOpen
+          departments={[]}
+        />
+      ),
+      route: '/administration/purchase-requests',
+      path: '/administration/purchase-requests',
+      keys: [VIEW],
+      seed: [[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]],
+    });
+    expect(text(opened)).toContain(ar('common.error.title'));
+    expect(text(opened)).toContain(ar('common.retry'));
+    expect(text(opened)).not.toContain(ar('common.loading'));
+    expect(opened).not.toContain('data-request-figures=');
   });
 
   it('folds a company department’s copies into one line, most first, and says each month in words', () => {

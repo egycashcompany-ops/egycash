@@ -182,7 +182,10 @@ const FileViewer = ({
   );
 };
 
-/** Attach a file: what it is, and its file — both required; Save stays pressable. */
+/**
+ * Attach a file: what it is, and its file — both required; Save stays pressable. The module's frame
+ * moves the focus to the label's box as it opens, and back to «إرفاق ملف» as it closes.
+ */
 const AddFileDialog = ({
   open,
   onClose,

@@ -14,7 +14,12 @@
 // A request's file still being scanned is not signalled when the scanner answers (no audit row, so
 // no realtime signal, design §11.5), so the record reads itself again with the supplier papers'
 // backoff while one is pending, and stops once none is (P2.W2).
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  isCancelledError,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   ErrorCodes,
   type AdministrationPurchaseRequestDetailDto,
@@ -87,17 +92,31 @@ export const usePurchaseRequest = (id: string) =>
     },
   });
 
-/** The request as it now is — what the editor rebases on after a stale save. */
+/**
+ * The request as it now is — what the editor rebases on after a stale save. The save's refusal has
+ * already re-read the subtree, so this joins that fetch; a re-read of the subtree that lands
+ * meanwhile (the branch signal, `cancelRefetch`) cancels it for its own, and this then waits for
+ * that one rather than call the request unread. Only a read that failed rejects.
+ */
+export const rereadPurchaseRequest = (
+  qc: QueryClient,
+  id: string,
+): Promise<AdministrationPurchaseRequestDetailDto> =>
+  qc
+    .fetchQuery({
+      queryKey: purchaseRequestKey(id),
+      queryFn: () => api.getPurchaseRequest(id),
+      staleTime: 0,
+    })
+    .catch((error: unknown) =>
+      isCancelledError(error) ? rereadPurchaseRequest(qc, id) : Promise.reject(error),
+    );
+
 export const useRereadPurchaseRequest = (): ((
   id: string,
 ) => Promise<AdministrationPurchaseRequestDetailDto>) => {
   const qc = useQueryClient();
-  return (id) =>
-    qc.fetchQuery({
-      queryKey: purchaseRequestKey(id),
-      queryFn: () => api.getPurchaseRequest(id),
-      staleTime: 0,
-    });
+  return (id) => rereadPurchaseRequest(qc, id);
 };
 
 /** A request is shown on the request screens only: no other screen names one in P2. */

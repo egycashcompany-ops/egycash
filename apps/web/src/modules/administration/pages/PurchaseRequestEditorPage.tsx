@@ -3,7 +3,8 @@
 // shape of the project's editor pages (Organization's form pages, Fleet's custody memo editor),
 // with the module's own form rules: Save stays enabled and names what is missing, a refusal is said
 // above the form in the reader's words and beside the line it names, and a stale save rebases the
-// form on the request as it now is.
+// form on the request as it now is. A stale save whose re-read fails rebases nothing and says so,
+// with the shared retry beside it, which reads the request again and rebases then.
 //
 // WHAT IT SENDS: a create sends what is set and every line in the order entered; an edit sends what
 // changed, `lines` whole once any line differs, each kept line with its `lineId` — also when its
@@ -78,10 +79,13 @@ const EditorForm = ({
   const [base, setBase] = useState(opened);
   const [form, setForm] = useState<RequestForm>(() => requestFormFrom(opened));
   const [failure, setFailure] = useState<unknown>(null);
+  /** A stale save's re-read failed: the form still stands on the request it was opened on. */
+  const [rereadFailed, setRereadFailed] = useState(false);
+  const [rereading, setRereading] = useState(false);
   /** The lines the refused save sent, by key: a line's refusal names its index there. */
   const [sentKeys, setSentKeys] = useState<string[]>([]);
   const added = useRef(0);
-  const alertRef = useRef<HTMLParagraphElement | null>(null);
+  const alertRef = useRef<HTMLDivElement | null>(null);
   const create = useCreatePurchaseRequest();
   const update = useUpdatePurchaseRequest();
   const reread = useRereadPurchaseRequest();
@@ -130,15 +134,34 @@ const EditorForm = ({
     const word = index === -1 ? undefined : requestRefusalAt(words, { line: index });
     return word === undefined ? undefined : t(word);
   };
+  // A stale save says the form was rebased only once it was; a re-read that failed says that.
   const alert =
     failure === null
       ? null
       : isStaleRefusal(failure)
-        ? t(`${P}.editor.stale`)
+        ? t(rereadFailed ? `${P}.editor.staleUnread` : `${P}.editor.stale`)
         : requestRefusalAlert(failure, locale, t, linesShownOnForm(sentKeys, form.lines));
+
+  // Someone saved the request since it was opened: lay the reader's own changes over it as it now
+  // is, so the next Save carries its version and never undoes the other save. A re-read that fails
+  // leaves the form as it stands, and the alert offers it again.
+  const rebase = async (
+    judged: AdministrationPurchaseRequestDetailDto,
+    typed: RequestForm,
+  ): Promise<void> => {
+    setRereading(true);
+    const fresh = await reread(judged.id).catch(() => null);
+    setRereading(false);
+    setRereadFailed(fresh === null);
+    if (fresh === null) return;
+    const rebased = rebaseAfterStale(judged, typed, fresh);
+    setBase(rebased.base);
+    setForm(rebased.form);
+  };
 
   const save = async (): Promise<void> => {
     setFailure(null);
+    setRereadFailed(false);
     setSentKeys(form.lines.map((line) => line.key));
     try {
       if (base === null) {
@@ -154,17 +177,9 @@ const EditorForm = ({
         navigate(`${REGISTER}/${base.id}`);
       }
     } catch (error) {
+      // The stale sentence is said once the re-read has answered, rebased or not.
+      if (base !== null && isStaleRefusal(error)) await rebase(base, form);
       setFailure(error);
-      // Someone saved the request since it was opened: lay the reader's own changes over it as it
-      // now is, so the next Save carries its version and never undoes the other save.
-      if (base !== null && isStaleRefusal(error)) {
-        const fresh = await reread(base.id).catch(() => null);
-        if (fresh !== null) {
-          const rebased = rebaseAfterStale(base, form, fresh);
-          setBase(rebased.base);
-          setForm(rebased.form);
-        }
-      }
     }
   };
 
@@ -186,14 +201,26 @@ const EditorForm = ({
       <Form onSubmit={required.guard(save)}>
         <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
         {alert !== null && (
-          <p
+          <div
             ref={alertRef}
             role="alert"
             data-administration-refusal=""
-            className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
+            className="flex flex-col items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:flex-row sm:items-center sm:gap-x-3 dark:bg-red-950/40 dark:text-red-300"
           >
-            {alert}
-          </p>
+            <p className="min-w-0 sm:flex-1">{alert}</p>
+            {/* The shared error panel's retry: the request read again, and the form rebased. Under
+                the sentence on a phone, as the panel stacks its own; beside it from `sm`. */}
+            {rereadFailed && base !== null && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={rereading}
+                onClick={() => void rebase(base, form)}
+              >
+                {t('common.retry')}
+              </Button>
+            )}
+          </div>
         )}
 
         <Card>
@@ -365,7 +392,7 @@ const EditorForm = ({
           <Button variant="ghost" onClick={() => navigate(recordPath ?? REGISTER)}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" loading={create.isPending || update.isPending}>
+          <Button type="submit" loading={create.isPending || update.isPending || rereading}>
             {t('common.save')}
           </Button>
         </FormActions>

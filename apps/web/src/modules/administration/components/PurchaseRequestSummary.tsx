@@ -11,7 +11,9 @@
 //
 // The figures, once opened, always answer: a loading line while they are read, the shared error
 // panel with its retry when the read failed (the register's own rule, P2 plan §9.5), never an open
-// toggle over nothing.
+// toggle over nothing. When the register cannot ask for its rows at all — a held department whose
+// names could not be read — the figures are not asked either: the band dashes and the figures show
+// that failure with the table's retry, so the band never counts a set the table does not list.
 import {
   type AdministrationPurchaseRequestStatus,
   type Locale,
@@ -69,11 +71,17 @@ export const PurchaseRequestSummary = ({
   onStatus,
   figuresOpen,
   departments,
+  unread,
 }: {
   /** The register's own filters, no page and no order: the figures and the rows agree. */
   filters: AdministrationListParams;
   /** False while the register itself waits (a remembered department not yet resolved). */
   enabled: boolean;
+  /**
+   * What keeps the register from asking at all — the department names behind a held department,
+   * unread — with the table's retry; the figures then say it rather than wait for it.
+   */
+  unread?: { error: unknown; onRetry: () => void } | undefined;
   /** The statuses the register narrows to now. */
   statuses: readonly AdministrationPurchaseRequestStatus[];
   /** Narrow the register to one status, or let the narrowing go (`null`). */
@@ -84,10 +92,11 @@ export const PurchaseRequestSummary = ({
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const summary = usePurchaseRequestSummary(filters, enabled);
-  const data = summary.data;
+  const summary = usePurchaseRequestSummary(filters, enabled && unread === undefined);
+  // An earlier answer kept as the placeholder counts other filters: unknown, so dashed.
+  const data = unread === undefined ? summary.data : undefined;
   // Held, not dashed, while the register itself waits: the figure is coming, not unknown.
-  const loading = summary.isPending;
+  const loading = unread === undefined && summary.isPending;
 
   const items: StatStripItem[] = [
     {
@@ -114,7 +123,9 @@ export const PurchaseRequestSummary = ({
       {figuresOpen && data === undefined && (
         <Card>
           <CardBody>
-            {summary.isError ? (
+            {unread !== undefined ? (
+              <ErrorState error={unread.error} onRetry={unread.onRetry} />
+            ) : summary.isError ? (
               <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
             ) : (
               <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>

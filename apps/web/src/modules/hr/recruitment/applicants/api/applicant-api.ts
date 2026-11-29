@@ -141,6 +141,24 @@ export const fileDownloadTicket = async (fileId: string): Promise<DownloadTicket
   return { url: URL.createObjectURL(blob), expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
 };
 
+/**
+ * SAVE a recruitment file, one press, no new tab — for the files a person wants on their disk
+ * rather than on their screen (a batch's official list, its export archive).
+ *
+ * NOT `fileDownloadTicket` + `window.open`, which is what the batch screen did and why neither
+ * button appeared to do anything. Two independent reasons, both already paid for elsewhere in this
+ * codebase: a window opened AFTER the bytes arrive no longer follows the press that asked for it,
+ * so a pop-up blocker refuses it (`compliance/components/file-bits.tsx`); and `window.open` with
+ * `noopener` returns `null` whether or not it was refused, so the refusal cannot even be detected
+ * (`it/components/useAssetLabels.ts`). Nothing throws in either case, so the screen's own «تعذّر
+ * فتح الملف» never showed and the press was silent.
+ *
+ * A download anchor needs no window and no surviving gesture, so neither failure is reachable from
+ * here: whatever the browser's pop-up setting, the file is saved.
+ */
+export const downloadRecruitmentFile = (fileId: string, filename: string): Promise<void> =>
+  downloadBlob(`/hr/recruitment-files/${fileId}/content`, filename);
+
 // Reference data.
 export const listApplicantSources = (): Promise<Paginated<ApplicantSourceDto>> =>
   getPage<ApplicantSourceDto>(`/hr/applicant-sources${buildQuery({ active: true, pageSize: 100 })}`);

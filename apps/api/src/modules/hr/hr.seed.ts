@@ -33,6 +33,7 @@ import {
   registerExternalSurface,
   registerExternalWriteSurface,
   registerPortalIdentityResolver,
+  registerSelfActivationResolver,
 } from '../../platform/auth';
 import {
   APPLICANT_PORTAL_PREFIX,
@@ -45,6 +46,7 @@ import {
   hiringDocumentTypeService,
   type HiringDocumentTypeSeed,
 } from './recruitment/hiring-documents';
+import { resolveEmployeeSelfActivation } from './employee-management/employees/self-activation-resolver';
 import { CIT_SPECIALISTS, CREW_LEADERS, type JobNames } from './shared/job-match';
 import {
   applicantDocumentTypeService,
@@ -525,6 +527,11 @@ export const seedHrRecruitment = async (): Promise<void> => {
   registerExternalSurface('hr', APPLICANT_PORTAL_SUBJECT, APPLICANT_PORTAL_PREFIX);
   registerExternalWriteSurface('hr', APPLICANT_PORTAL_SUBJECT, APPLICANT_PORTAL_PREFIX);
   registerPortalIdentityResolver(APPLICANT_PORTAL_SUBJECT, applicantPortalIdentityResolver);
+
+  // «تفعيل الحساب» on the sign-in screen. Registered here rather than imported by the platform,
+  // which holds no concept of an employee; without this line the route refuses everybody, which
+  // is the fail-closed answer.
+  registerSelfActivationResolver(resolveEmployeeSelfActivation);
 
   for (const source of SOURCES) {
     await applicantSourceService.ensure(source);

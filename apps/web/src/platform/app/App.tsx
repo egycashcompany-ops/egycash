@@ -8,6 +8,7 @@ import { signedIn, signedOut } from '../../store/authSlice';
 import { bootstrapSession } from '../auth/api';
 import { LoginPage } from '../auth/LoginPage';
 import { ActivationPage } from '../auth/ActivationPage';
+import { SelfActivationPage } from '../auth/SelfActivationPage';
 import { LandingPage } from './pages/LandingPage';
 import { RequireAuth } from '../router/RequireAuth';
 import { RealtimeProvider } from '../realtime/RealtimeProvider';
@@ -107,6 +108,7 @@ export const App = (): JSX.Element => {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/activate" element={<ActivationPage />} />
+        <Route path="/activate/self" element={<SelfActivationPage />} />
         {/* The per-source application link's target. No session: the token is the credential. */}
         <Route
           path="/apply/:token"

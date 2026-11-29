@@ -16,6 +16,7 @@
 // a decision (OD-28.4 (i)): the route reads under `.view` and the service judges the ownership.
 import {
   ErrorCodes,
+  type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestOrderStatus,
   type AdministrationPurchaseRequestStatus,
   type AdministrationPurchaseRequestSubmitProblem,
@@ -219,8 +220,10 @@ export interface LineCounters {
  * `orderedQty` 0; this names the lines for the answer. Null in P2, where nothing is ordered.
  */
 export const cancelProblem = (lines: readonly LineCounters[]): AppError | null => {
+  // Typed by the contract's vocabulary, as the submission's are.
+  const code: AdministrationPurchaseRequestCancelProblem = 'ordered';
   const ordered = lines.flatMap((line, i) =>
-    line.orderedQty > 0 ? [{ field: `lines.${String(i)}.orderedQty`, code: 'ordered' }] : [],
+    line.orderedQty > 0 ? [{ field: `lines.${String(i)}.orderedQty`, code }] : [],
   );
   if (ordered.length === 0) return null;
   const message = 'a purchase request with something ordered is closed by its remainder only';

@@ -1,29 +1,38 @@
-// A purchase request's pure rules (P2 plan §4.2, §4.4, §7.3, §8.4): who may raise one, what a
-// draft's edit may say of its lines, whose draft it is, what its record offers each reader, and —
+// A purchase request's pure rules (P2 plan §4.2, §4.4, §7.3, §7.4, §8.4): who may raise one, what
+// a draft's edit may say of its lines, whose draft it is, what its record offers each reader, and —
 // from P2.4 — the pairs' refusals, an approver's cuts, a return's fold and who hears of a request
-// nobody can decide. No database and no clock: the service reads the facts — the caller's
-// employee as the directory answers, the department copy, the items, the caller's grants, the
-// engine's trail — and these decide.
+// nobody can decide; from P2.5, who may cancel it and on what terms. No database and no clock: the
+// service reads the facts — the caller's employee as the directory answers, the department copy,
+// the items, the caller's grants, the engine's trail — and these decide.
 import {
   APPROVAL_PENDING,
   ErrorCodes,
   type AdministrationAvailableActionDto,
   type AdministrationPersonStatus,
   type AdministrationPurchaseRequestActionReason,
+  type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestStatus,
   type AdministrationSeparationOfDutiesPair,
   type ApprovalDecision,
   type ApprovalLevel,
 } from '@ecms/contracts';
-import { AppError } from '../../../../shared/errors';
-import { availableActions, type ActJudgement } from '../../shared/lifecycle';
+import { AppError, ForbiddenError } from '../../../../shared/errors';
+import {
+  availableActions,
+  findTransition,
+  type ActJudgement,
+  type TransitionDef,
+} from '../../shared/lifecycle';
 import {
   APPROVAL_OVERRIDE,
   PURCHASE_REQUEST_ACTS,
   PURCHASE_REQUEST_ACT_KEYS,
+  PURCHASE_REQUEST_TRANSITIONS,
   openQty,
+  reasonRequired,
   type LineCounters,
+  type PurchaseRequestAction,
 } from './purchase-request-lifecycle';
 
 /**
@@ -313,6 +322,96 @@ export const stuckAudienceOf = (request: {
     ? { scope: 'branch', branchId: String(request.branchId) }
     : { scope: 'organization' };
 
+// ── A cancel and the requester's withdrawal (OD-28 A, OD-28.4 (i); P2 plan §7.4) ──
+
+/**
+ * By what right the caller ends the request: `cancel`, a holder of the cancel key whose key covers
+ * the request's Unit (`keyCoversUnit`), on rows 6 to 8; or `withdrawal`, its requester, on rows 6
+ * and 7 alone. A caller who is both cancels as the key's holder, the wider right, so a requester who
+ * holds the key is never refused what any other holder may do.
+ */
+export type CancelAuthority = 'cancel' | 'withdrawal';
+
+export const cancelAuthorityOf = (facts: {
+  coversCancel: boolean;
+  requester: boolean;
+}): CancelAuthority | null =>
+  facts.coversCancel ? 'cancel' : facts.requester ? 'withdrawal' : null;
+
+type CancelRow = TransitionDef<AdministrationPurchaseRequestStatus, PurchaseRequestAction>;
+
+/** The table's cancel from this status — rows 6 to 8 — or null where none is defined. */
+export const cancelRowOf = (status: AdministrationPurchaseRequestStatus): CancelRow | null => {
+  const row = findTransition(PURCHASE_REQUEST_TRANSITIONS, status, 'cancelled');
+  return row?.action === 'cancel' ? row : null;
+};
+
+/**
+ * Whether the caller may cancel at all, before the version or any rule is asked (P2 plan §4.2,
+ * §7.4), or null. In order: 403 to a caller who is neither a holder of the cancel key over the Unit
+ * nor the requester; 422 `ADMINISTRATION_INVALID_TRANSITION` where the status defines no cancel —
+ * rejected, cancelled, closed; and 403 to the requester on an approved request, which only the
+ * key's holder ends (row 8 is no withdrawal).
+ */
+export const cancelAuthorityRefusal = (
+  status: AdministrationPurchaseRequestStatus,
+  authority: CancelAuthority | null,
+): AppError | null => {
+  if (authority === null) {
+    return new ForbiddenError('a holder of the cancel key cancels a request, or its requester');
+  }
+  const row = cancelRowOf(status);
+  if (row === null) return invalidTransition(status);
+  if (authority === 'withdrawal' && row.ownWithdrawal !== true) {
+    return new ForbiddenError('an approved request is cancelled by a holder of the cancel key');
+  }
+  return null;
+};
+
+/**
+ * "Before a decision" (P2 plan §7.4): before the current round's first entry. Row 7 is already
+ * before the decision that settles the chain, so the words would add nothing if they meant that
+ * one; a return starts a new round empty, so its requester may withdraw it again.
+ */
+export const beforeDecision = (request: { approvalSteps: readonly unknown[] }): boolean =>
+  request.approvalSteps.length === 0;
+
+/**
+ * Why a cancel the caller may make is refused as sent (P2 plan §7.4), or null, once its version
+ * is current: 422 `ADMINISTRATION_TRANSITION_BLOCKED`, `approvalSteps` · `decided`, to a requester
+ * withdrawing a request whose round has had its first entry — a holder of the cancel key may still
+ * end it; then 422 `ADMINISTRATION_REASON_REQUIRED`, `reason` · `required`, where the row needs a
+ * reason — every cancel past draft, and a draft that carries a number — and none was given.
+ */
+export const cancelRuleRefusal = (facts: {
+  status: AdministrationPurchaseRequestStatus;
+  authority: CancelAuthority;
+  number: string | null;
+  approvalSteps: readonly unknown[];
+  reason: string | undefined;
+}): AppError | null => {
+  const row = cancelRowOf(facts.status);
+  if (row === null) return invalidTransition(facts.status);
+  if (
+    facts.authority === 'withdrawal' &&
+    APPROVAL_PENDING[facts.status] &&
+    !beforeDecision(facts)
+  ) {
+    const message = 'a requester withdraws a request only before its round’s first decision';
+    const code: AdministrationPurchaseRequestCancelProblem = 'decided';
+    return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+      details: [{ field: 'approvalSteps', code, message }],
+    });
+  }
+  if (reasonRequired(row, facts) && (facts.reason ?? '').trim() === '') {
+    const message = 'a request that carries a number is cancelled with its reason';
+    return new AppError(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, 422, message, {
+      details: [{ field: 'reason', code: 'required', message }],
+    });
+  }
+  return null;
+};
+
 // ── What the record offers (P2 plan §4.4) ───────────────────────────────────
 
 /** Everything the record's acts are judged on, for one reader. */
@@ -354,10 +453,16 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
   const ownDraft = (key: string): ActJudgement => {
     if (!facts.holds(key)) return null;
     // A Unit the key covers but its narrowed scope no longer reads is a 404 to the route: out of
-    // reach all the same. The cancel loads under `.view` (P2 plan §7.4), so `covers` alone is its.
+    // reach all the same.
     if (!facts.covers(key) || !facts.loads(key)) return disabled(key, 'outOfReach');
     return requester ? enabled(key) : disabled(key, 'notRequester');
   };
+  // The cancel's route is gated by `.view` and loads the request under `.view`'s scope, which the
+  // top bar narrows (P2 plan §7.4): a reader who opened the record through `.approve` alone, or
+  // whose `.view` no longer reads it, meets a 403 or a 404 there, whatever else they hold.
+  const viewLoads =
+    facts.holds(PURCHASE_REQUEST_ACT_KEYS.withdraw) &&
+    facts.loads(PURCHASE_REQUEST_ACT_KEYS.withdraw);
   const onChain = (withPairB1: boolean): ActJudgement => {
     const holdsApprove = facts.holds(PURCHASE_REQUEST_ACT_KEYS.decide);
     if (!holdsApprove && !facts.holds(APPROVAL_OVERRIDE)) return null;
@@ -391,15 +496,17 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
         // A return decides no rung, so pair B1 does not bind it (design §6.6).
         return onChain(false);
       case 'cancel': {
+        // The key's cover is its authority; its own scope is never what loads the request.
         const cancel = PURCHASE_REQUEST_ACT_KEYS.cancel;
         if (!facts.holds(cancel)) return null;
-        return facts.covers(cancel) ? enabled(cancel) : disabled(cancel, 'outOfReach');
+        return viewLoads && facts.covers(cancel) ? enabled(cancel) : disabled(cancel, 'outOfReach');
       }
       case 'withdraw': {
         const view = PURCHASE_REQUEST_ACT_KEYS.withdraw;
         if (!requester || !facts.holds(view)) return null;
+        if (!viewLoads) return disabled(view, 'outOfReach');
         // Before a decision: before the current round's first entry (P2 plan §7.4).
-        if (APPROVAL_PENDING[facts.status] && facts.approvalSteps.length > 0) {
+        if (APPROVAL_PENDING[facts.status] && !beforeDecision(facts)) {
           return disabled(view, 'decided');
         }
         return enabled(view);

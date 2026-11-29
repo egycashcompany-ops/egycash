@@ -776,8 +776,10 @@ export const ErrorCodes = {
    * 'copyMoved' (the department copy no longer lies in the request's branch), which a decision and
    * a return also meet. On a decision's cuts, one of
    * `ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS`: 'cuts.<i>.qty' with 'cutTooLarge',
-   * 'cuts.<i>.lineId' with 'unknownLine', or 'cuts' with 'nothingLeft'. Later acts add theirs as
-   * they ship.
+   * 'cuts.<i>.lineId' with 'unknownLine', or 'cuts' with 'nothingLeft'. On a cancel, one of
+   * `ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided' (the
+   * requester's withdrawal after the round's first entry), or 'lines.<i>.orderedQty' with
+   * 'ordered' (from P4). Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -807,8 +809,9 @@ export const ErrorCodes = {
   ADMINISTRATION_APPROVAL_NOT_YOUR_STEP: 'ADMINISTRATION_APPROVAL_NOT_YOUR_STEP',
   /**
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
-   * comment, which is its reason (OD-72 B: a rejection is final). Nothing was written. One detail,
-   * `field` 'comment' on a decision, `code` 'required'. The cancel adds its own field (P2.5).
+   * comment, which is its reason (OD-72 B: a rejection is final); a cancel of a request that
+   * carries a number without one (design §5.4 rows 6–8). Nothing was written. One detail, `field`
+   * 'comment' on a decision or 'reason' on a cancel, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',
   /**

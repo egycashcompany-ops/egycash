@@ -5,11 +5,23 @@
 // submission takes off the live rung's holders. P2.4: the pairs' refusal over every round shape,
 // B1 refusing an override's second empty rung; a rejection's reason; a cut's bounds, a cut to 0
 // and never every line at 0; the return's fold, a line cut to nothing removed; and the rungs left
-// and the stuck audience they choose.
-import { ErrorCodes, type AdministrationPurchaseRequestStatus } from '@ecms/contracts';
+// and the stuck audience they choose. P2.5: the cancel table of §7.4 — who may end a request at
+// each status, "before a decision" for the requester's withdrawal, the reason where a row needs
+// one, and the order those refusals come in — and the record's cancel and withdrawal agreeing
+// with what the route allows.
+import {
+  ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
+  ErrorCodes,
+  type AdministrationPurchaseRequestStatus,
+} from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
 import {
+  beforeDecision,
+  cancelAuthorityOf,
+  cancelAuthorityRefusal,
+  cancelRowOf,
+  cancelRuleRefusal,
   cutsRefusal,
   foldCuts,
   inPairA1,
@@ -235,9 +247,23 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
       `submit:${CREATE}:outOfReach`,
       `withdraw:${VIEW}:on`,
     ]);
-    // The cancel is loaded under `.view` and judged by its key's cover alone (P2 plan §7.4).
+    // The cancel is loaded under `.view`, never under its own key's scope: the key's cover is its
+    // authority (P2 plan §7.4).
     expect(acts(facts({ keys: [VIEW, CANCEL], unloaded: [CANCEL], userId: COLLEAGUE }))).toEqual([
       `cancel:${CANCEL}:on`,
+    ]);
+  });
+
+  it('a draft: a `.view` the top bar narrows away from the request puts the cancel and the withdrawal out of reach — their route loads under it (P2.5)', () => {
+    expect(acts(facts({ keys: [VIEW, CANCEL], unloaded: [VIEW] }))).toEqual([
+      `cancel:${CANCEL}:outOfReach`,
+      `withdraw:${VIEW}:outOfReach`,
+    ]);
+  });
+
+  it('a draft: a cancel holder without `.view` meets the route’s gate, whatever their key covers (P2.5)', () => {
+    expect(acts(facts({ keys: [APPROVE, CANCEL], userId: COLLEAGUE }))).toEqual([
+      `cancel:${CANCEL}:outOfReach`,
     ]);
   });
 
@@ -374,6 +400,135 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
       ).toEqual([]);
     },
   );
+});
+
+describe('the cancel and the withdrawal (OD-28 A, OD-28.4 (i); P2 plan §7.4; P2.5)', () => {
+  const NUMBER = 'PR-2026-000007';
+  const decidedRound = [{ deciderUserId: APPROVER }];
+
+  /**
+   * What the service answers one cancel, the authority's refusals first, then — the version being
+   * current — the act's rules: `ok`, or the refusal's code, status and details.
+   */
+  const verdict = (cancel: {
+    status: AdministrationPurchaseRequestStatus;
+    coversCancel?: boolean;
+    requester?: boolean;
+    number?: string | null;
+    approvalSteps?: { deciderUserId: string }[];
+    reason?: string;
+  }) => {
+    const authority = cancelAuthorityOf({
+      coversCancel: cancel.coversCancel ?? false,
+      requester: cancel.requester ?? false,
+    });
+    const first = cancelAuthorityRefusal(cancel.status, authority);
+    if (first !== null || authority === null) return answer(first);
+    return (
+      answer(
+        cancelRuleRefusal({
+          status: cancel.status,
+          authority,
+          number: cancel.number ?? null,
+          approvalSteps: cancel.approvalSteps ?? [],
+          reason: cancel.reason,
+        }),
+      ) ?? 'ok'
+    );
+  };
+  const forbidden = { code: ErrorCodes.FORBIDDEN, status: 403, details: undefined };
+  const reasonRequired = {
+    code: ErrorCodes.ADMINISTRATION_REASON_REQUIRED,
+    status: 422,
+    details: ['reason:required'],
+  };
+  const decided = {
+    code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+    status: 422,
+    details: ['approvalSteps:decided'],
+  };
+  const holder = { coversCancel: true };
+  const own = { requester: true };
+
+  it('rows 6 to 8 are the cancel’s, and no other status has one', () => {
+    expect(
+      ADMINISTRATION_PURCHASE_REQUEST_STATUSES.filter((status) => cancelRowOf(status) !== null),
+    ).toEqual(['draft', 'pendingApproval', 'approved']);
+  });
+
+  it('the right: a covering holder of the key, else the requester, else nobody — the key’s holder winning when one caller is both', () => {
+    expect(cancelAuthorityOf({ coversCancel: true, requester: false })).toBe('cancel');
+    expect(cancelAuthorityOf({ coversCancel: true, requester: true })).toBe('cancel');
+    expect(cancelAuthorityOf({ coversCancel: false, requester: true })).toBe('withdrawal');
+    expect(cancelAuthorityOf({ coversCancel: false, requester: false })).toBeNull();
+  });
+
+  it('row 6, a draft that never took a number: the holder and the requester end it without a reason', () => {
+    expect(verdict({ status: 'draft', ...holder })).toBe('ok');
+    expect(verdict({ status: 'draft', ...own })).toBe('ok');
+  });
+
+  it('row 6, a draft that carries a number — a returned request: a reason, from either', () => {
+    for (const who of [holder, own]) {
+      expect(verdict({ status: 'draft', number: NUMBER, ...who })).toEqual(reasonRequired);
+      expect(verdict({ status: 'draft', number: NUMBER, reason: '   ', ...who })).toEqual(
+        reasonRequired,
+      );
+      expect(verdict({ status: 'draft', number: NUMBER, reason: 'لم يعد مطلوبًا', ...who })).toBe(
+        'ok',
+      );
+    }
+  });
+
+  it('row 7: the holder, with a reason, before or after the round’s first entry', () => {
+    const at = { status: 'pendingApproval' as const, number: NUMBER, ...holder };
+    expect(verdict(at)).toEqual(reasonRequired);
+    expect(verdict({ ...at, reason: 'اشتُري خارجيًا' })).toBe('ok');
+    expect(verdict({ ...at, reason: 'اشتُري خارجيًا', approvalSteps: decidedRound })).toBe('ok');
+  });
+
+  it('row 7: the requester withdraws, with a reason, only before the round’s first entry — after it, 422 approvalSteps · decided', () => {
+    const at = { status: 'pendingApproval' as const, number: NUMBER, ...own };
+    expect(verdict({ ...at, reason: 'لم يعد مطلوبًا' })).toBe('ok');
+    expect(verdict(at)).toEqual(reasonRequired);
+    expect(verdict({ ...at, reason: 'لم يعد مطلوبًا', approvalSteps: decidedRound })).toEqual(
+      decided,
+    );
+    // The withdrawal's own rule comes before its reason: a reason would not help.
+    expect(verdict({ ...at, approvalSteps: decidedRound })).toEqual(decided);
+  });
+
+  it('row 8, approved: the holder with a reason; the requester is 403 — an approved request is no withdrawal', () => {
+    const at = { status: 'approved' as const, number: NUMBER };
+    expect(verdict({ ...at, ...holder })).toEqual(reasonRequired);
+    expect(verdict({ ...at, ...holder, reason: 'اشتُري خارجيًا' })).toBe('ok');
+    expect(verdict({ ...at, ...own, reason: 'اشتُري خارجيًا' })).toEqual(forbidden);
+  });
+
+  it('a caller who is neither is 403 at every status, before the status is said', () => {
+    for (const status of ADMINISTRATION_PURCHASE_REQUEST_STATUSES) {
+      expect(verdict({ status, number: NUMBER, reason: 'سبب' }), status).toEqual(forbidden);
+    }
+  });
+
+  it.each(['rejected', 'cancelled', 'closed'] as const)(
+    '%s defines no cancel: 422 INVALID_TRANSITION · its status, to the holder and the requester alike',
+    (status) => {
+      for (const who of [holder, own]) {
+        expect(verdict({ status, number: NUMBER, reason: 'سبب', ...who })).toEqual({
+          code: ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+          status: 422,
+          details: [`status:${status}`],
+        });
+      }
+    },
+  );
+
+  it('“before a decision” is before the current round’s first entry — a return starts the next one empty', () => {
+    expect(beforeDecision({ approvalSteps: [] })).toBe(true);
+    expect(beforeDecision({ approvalSteps: [{ deciderUserId: null }] })).toBe(false);
+    expect(beforeDecision({ approvalSteps: decidedRound })).toBe(false);
+  });
 });
 
 describe('the pairs’ refusal (OD-21 B; design §6.6; P2.4)', () => {

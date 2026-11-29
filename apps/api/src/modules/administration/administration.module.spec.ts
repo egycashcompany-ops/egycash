@@ -11,7 +11,8 @@
 // (P2 plan §9), and the item reads opened to the request's create key; P2.3: the submission's
 // route, and the request type the manifest registers with the approval engine as it loads; P2.6:
 // the requests' files — their authorizer and their three routes; P2.4: the decision, the return
-// and the awaiting-decision list, three routes on the same router.
+// and the awaiting-decision list, three routes on the same router; P2.5: the cancel's key and its
+// route, and the key in the procurement manager's bundle.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +53,7 @@ describe('administration module manifest (Administrative Affairs, P2.2)', () => 
       'administrationItem.edit',
       'administrationItem.view',
       'administrationPurchaseRequest.approve',
+      'administrationPurchaseRequest.cancel',
       'administrationPurchaseRequest.create',
       'administrationPurchaseRequest.edit',
       'administrationPurchaseRequest.view',
@@ -161,6 +163,11 @@ describe('administration module manifest (Administrative Affairs, P2.2)', () => 
         en: 'Approve Purchase requests',
         ar: 'اعتماد طلبات الشراء',
       },
+      // P2.5: a special key, labelled as the re-detail's §9.1 words it.
+      'administrationPurchaseRequest.cancel': {
+        en: 'Cancel purchase requests',
+        ar: 'إلغاء طلبات الشراء',
+      },
     });
   });
 
@@ -259,6 +266,21 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationPurchaseRequest.create',
       'administrationPurchaseRequest.edit',
     ]);
+  });
+
+  it('gives the procurement manager the officer’s keys and the request’s cancel, and no other bundle the cancel (P2.5, §9.3)', () => {
+    expect(bundle('administration-procurement-manager')?.permissionKeys).toEqual([
+      'administrationItem.view',
+      'administrationWarehouse.view',
+      'administrationSupplier.view',
+      'administrationPurchaseRequest.view',
+      'administrationPurchaseRequest.cancel',
+    ]);
+    expect(
+      ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
+        b.permissionKeys.includes('administrationPurchaseRequest.cancel'),
+      ).map((b) => b.key),
+    ).toEqual(['administration-procurement-manager']);
   });
 
   it('raises a request in no other bundle, and approves one in the Administrative Affairs manager’s alone (§9.3)', () => {
@@ -453,7 +475,7 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
   const gate = (route: { body: string }): string =>
     (/authorize(?:Any)?\(([^)]*)\)/.exec(route.body)?.[1] ?? '').replace(/\s+/g, ' ').trim();
 
-  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, and P2.4’s three', () => {
+  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, P2.4’s three and P2.5’s cancel', () => {
     expect(
       routes
         .filter((r) => !r.path.includes('/attachments'))
@@ -470,11 +492,15 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
       // item 19), and the engine judges the rung.
       "POST /:id/decide 'administrationPurchaseRequest.approve', 'approval.override'",
       "POST /:id/return 'administrationPurchaseRequest.approve', 'approval.override'",
+      // Under the read key: the service admits a holder of `.cancel` over the Unit, or the
+      // requester's own withdrawal (P2 plan §7.4).
+      "POST /:id/cancel 'administrationPurchaseRequest.view'",
     ]);
     const body = (path: string): string => routes.find((r) => r.path === path)?.body ?? '';
     expect(body('/:id/submit')).toContain('body: SubmitAdministrationPurchaseRequestSchema');
     expect(body('/:id/decide')).toContain('body: DecideAdministrationPurchaseRequestSchema');
     expect(body('/:id/return')).toContain('body: ReturnAdministrationPurchaseRequestSchema');
+    expect(body('/:id/cancel')).toContain('body: CancelAdministrationPurchaseRequestSchema');
     expect(body('/awaiting-decision')).toContain(
       'query: ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema',
     );

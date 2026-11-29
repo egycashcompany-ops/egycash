@@ -8,8 +8,8 @@
 // signal. P2.4: a decision's `approvalDecision` row — the engine's own changes as it returned them,
 // `overriddenWith` and `covers` only where it wrote them, then the type, the comment and the cuts —
 // and a return's `statusChange` with its reason, its round and the lines it folded; each followed
-// by the branch signal. The `consumable-history.spec.ts` posture: the platform's audit and
-// realtime mocked.
+// by the branch signal. P2.5: a cancel's `cancel` row, its reason where it gave one, and the same
+// signal. The `consumable-history.spec.ts` posture: the platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,7 @@ vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.pu
 const {
   auditPurchaseRequestAttachmentAdded,
   auditPurchaseRequestAttachmentRemoved,
+  auditPurchaseRequestCancelled,
   auditPurchaseRequestCreated,
   auditPurchaseRequestDecided,
   auditPurchaseRequestEdited,
@@ -386,6 +387,49 @@ describe('a return for amendment (OD-72 B; design §10.2; P2.4)', () => {
       },
     );
     expect(recorded()[0]?.changes.map((c) => c.field)).toEqual(['status', 'reason', 'round']);
+  });
+});
+
+describe('a cancel or a withdrawal (OD-28 A; design §10.2; P2.5)', () => {
+  const cancelled = { status: 'cancelled' as const, cancelledAt: AT, cancelledByUserId: USER };
+
+  it('one `cancel` row: the status’s move and the reason — then the branch signal', async () => {
+    const pending = request({ status: 'pendingApproval', number: 'PR-2026-000004', __v: 2 });
+    await auditPurchaseRequestCancelled(pending, {
+      ...pending,
+      ...cancelled,
+      cancelReason: 'اشتُري خارجيًا',
+      __v: 3,
+    });
+    expect(recorded()).toEqual([
+      {
+        entityRef: purchaseRequestEntityRef('64a0000000000000000000f1'),
+        action: 'cancel',
+        changes: [
+          { field: 'status', old: 'pendingApproval', new: 'cancelled' },
+          { field: 'reason', old: null, new: 'اشتُري خارجيًا' },
+        ],
+      },
+    ]);
+    // `cancel` is not a broadcast verb: the signal is what reaches the requester's branch room.
+    expect(signals()).toEqual([
+      expect.objectContaining({
+        entityRef: purchaseRequestEntityRef('64a0000000000000000000f1'),
+        action: 'update',
+        branchId: String(BRANCH),
+      }),
+    ]);
+  });
+
+  it('a draft that never took a number ends with no reason, and its row names none', async () => {
+    await auditPurchaseRequestCancelled(request(), {
+      ...request(),
+      ...cancelled,
+      cancelReason: null,
+      __v: 1,
+    });
+    expect(recorded()[0]?.changes).toEqual([{ field: 'status', old: 'draft', new: 'cancelled' }]);
+    expect(signals()).toHaveLength(1);
   });
 });
 

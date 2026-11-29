@@ -1,8 +1,8 @@
 // Purchase requests (P2 plan §4; design §5.4, §7.3, §7.5): the register, the record, the create
-// and a draft's edit — P2.2 — the submission to the approval chain — P2.3 — and the decisions,
-// the return and the awaiting-decision list — P2.4. A request's files are
-// `purchase-request-files.ts`'s (P2.6); the cancel joins with its slice (P2.5). Nothing is
-// deleted: a request ends in a terminal status.
+// and a draft's edit — P2.2 — the submission to the approval chain — P2.3 — the decisions, the
+// return and the awaiting-decision list — P2.4 — and the cancel and the requester's withdrawal —
+// P2.5. A request's files are `purchase-request-files.ts`'s (P2.6). Nothing is deleted: a request
+// ends in a terminal status.
 //
 // THE REQUESTER IS THE CALLER (OD-16 A, design §7.3). The create reads the caller's own employee
 // through the directory, never a body field, and files the request on that employee's department
@@ -37,9 +37,11 @@ import {
   ADMINISTRATION_PURCHASE_REQUEST_SORTS,
   APPROVAL_PENDING,
   CONTENT_EDITABLE,
+  PR_CANCELLABLE,
   formatAdministrationNumber,
   ymdToUtcDate,
   type ApprovalTrailDto,
+  type CancelAdministrationPurchaseRequest,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
@@ -94,6 +96,7 @@ import { findTransition, statusesWhere } from '../../shared/lifecycle';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import { runAdministrationHook } from '../../shared/test-hooks';
 import {
+  auditPurchaseRequestCancelled,
   auditPurchaseRequestCreated,
   auditPurchaseRequestDecided,
   auditPurchaseRequestEdited,
@@ -102,23 +105,29 @@ import {
 } from './purchase-request-audit';
 import {
   announcePurchaseRequestApproved,
+  announcePurchaseRequestCancelled,
   announcePurchaseRequestRejected,
   announcePurchaseRequestSubmitted,
 } from './purchase-request-events';
 import {
   APPROVAL_OVERRIDE,
   PURCHASE_REQUEST_TRANSITIONS,
+  cancelProblem,
   decisionTransition,
   submitProblem,
 } from './purchase-request-lifecycle';
 import {
   notifyApproved,
   notifyAwaitingDecision,
+  notifyCancelled,
   notifyRejected,
   notifyReturned,
   notifyStuck,
 } from './purchase-request-notices';
 import {
+  cancelAuthorityOf,
+  cancelAuthorityRefusal,
+  cancelRuleRefusal,
   cutsRefusal,
   foldCuts,
   inactiveItemsRefusal,
@@ -140,6 +149,7 @@ import {
 } from './purchase-request.model';
 import {
   administrationPurchaseRequestRepository as repository,
+  type CancelSet,
   type DecisionSet,
 } from './purchase-request.repository';
 
@@ -147,6 +157,7 @@ const VIEW = 'administrationPurchaseRequest.view';
 const CREATE = 'administrationPurchaseRequest.create';
 const EDIT = 'administrationPurchaseRequest.edit';
 const APPROVE = 'administrationPurchaseRequest.approve';
+const CANCEL = 'administrationPurchaseRequest.cancel';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
@@ -704,6 +715,108 @@ class AdministrationPurchaseRequestService {
     await auditPurchaseRequestReturned(before, after, { reason: input.reason, round, folded });
     await notifyReturned(after);
     return after;
+  }
+
+  /**
+   * A cancel, or its requester's own withdrawal (OD-28 A, OD-28.4 (i); P2 plan §7.4; design §5.4
+   * rows 6 to 8). The route reads under `.view`, and the request is loaded under `.view`'s scope,
+   * which the top bar narrows (404). Then the caller's right to end it: as a holder of `.cancel`
+   * whose key covers its Unit — `keyCoversUnit`, which the top bar does not narrow — else as its
+   * requester, else none (403); its status must define a cancel (422), and an approved request is
+   * the key holder's alone (403); then its version (409); then the act's rules (422): a withdrawal
+   * before the round's first entry, a reason where the row needs one, nothing ordered.
+   *
+   * A draft's cancel is the draft's own versioned update (V), under its draft condition; one past
+   * draft is one conditional write on the version, the cancellable set and nothing ordered (C), so
+   * a decision or a return that lands first makes it miss. After the commit: the `cancel` row and
+   * the signal; on row 7, the live rung's eligible approvers told, so nobody keeps waiting to decide
+   * it; on rows 7 and 8, the event. A draft's cancel tells nobody and announces nothing.
+   */
+  async cancel(
+    id: string,
+    input: CancelAdministrationPurchaseRequest,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseRequestDoc> {
+    const scope = scopeSelector(ctx, VIEW);
+    const before = await repository.findById(id, scope);
+    if (before === null) throw new NotFoundError('purchase request not found');
+    const authority = cancelAuthorityOf({
+      coversCancel: keyCoversUnit(
+        ctx,
+        CANCEL,
+        String(before.branchId),
+        String(before.departmentId),
+      ),
+      requester: isRequester(before, ctx.userId),
+    });
+    const refusal = cancelAuthorityRefusal(before.status, authority);
+    // `cancelAuthorityRefusal` answers a null authority; the second half only tells the type system.
+    if (refusal !== null || authority === null) {
+      throw refusal ?? new ForbiddenError('purchase request not cancellable by this caller');
+    }
+    assertCurrentVersion(before, input.version);
+    refuseIf(
+      cancelRuleRefusal({
+        status: before.status,
+        authority,
+        number: before.number,
+        approvalSteps: before.approvalSteps,
+        reason: input.reason,
+      }),
+    );
+    refuseIf(cancelProblem(before.lines));
+
+    const set: CancelSet = {
+      status: 'cancelled',
+      cancelledAt: new Date(),
+      cancelledByUserId: new Types.ObjectId(ctx.userId),
+      cancelReason: input.reason ?? null,
+    };
+    await repository.ensureCollection();
+    const after = CONTENT_EDITABLE[before.status]
+      ? await repository.updateById(id, set, { by: ctx.userId, version: input.version, scope })
+      : await repository.cancelWrite(id, input.version, set, ctx.userId, scope);
+    if (after === null) throw await this.cancelMiss(id, scope);
+
+    await auditPurchaseRequestCancelled(before, after);
+    // Nothing that happens to a draft is an event (design §8.1), and nobody waits on one.
+    if (CONTENT_EDITABLE[before.status]) return after;
+    if (APPROVAL_PENDING[before.status]) {
+      await notifyCancelled(after, await this.waitingApproversOf(after));
+    }
+    await announcePurchaseRequestCancelled(after);
+    return after;
+  }
+
+  /**
+   * Why a cancel's conditional write matched nothing, read from the request as it stands, in P2
+   * plan §4.2's order: 404 once `.view`'s scope no longer finds it; 422 once its status defines no
+   * cancel — a rejecting decision landed first — or a line is ordered; else 409, a decision or a
+   * return that left it cancellable landed first.
+   */
+  private async cancelMiss(id: string, scope: ScopeSelector): Promise<AppError> {
+    const current = await repository.findById(id, scope);
+    if (current === null) return new NotFoundError('purchase request not found');
+    if (!PR_CANCELLABLE[current.status]) return invalidTransition(current.status);
+    return cancelProblem(current.lines) ?? new StaleDocumentError();
+  }
+
+  /**
+   * The live rung's eligible approvers of a request that waited on its chain, as the engine reads
+   * the pin it kept — or nobody, when its copy no longer gives a Unit or the read fails: a notice
+   * never undoes the act it follows.
+   */
+  private async waitingApproversOf(doc: AdministrationPurchaseRequestDoc): Promise<string[]> {
+    try {
+      const unit = await approvalUnitIfFiled(doc);
+      if (unit === null) return [];
+      return await eligibleApproversOf(
+        approvalSubjectOf(requestTypeOf(doc), unit, doc),
+        pairA1Of(doc),
+      );
+    } catch {
+      return [];
+    }
   }
 
   /**

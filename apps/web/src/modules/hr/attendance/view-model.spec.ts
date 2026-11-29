@@ -353,8 +353,8 @@ describe('the sheet’s counters are also its filter', () => {
   it('groups the statuses the way the screen reads them', () => {
     // `late` is a presence, but a supervisor scanning the band wants it called out, so it is its
     // own counter. `checkedIn` sits with `present`: on this payroll an arrival alone IS the
-    // ordinary present day.
-    expect(FILTER_STATUSES.present).toEqual(['present', 'checkedIn']);
+    // ordinary present day, and a check-out alone («انصراف فقط») with it.
+    expect(FILTER_STATUSES.present).toEqual(['present', 'checkedIn', 'checkedOut']);
     expect(FILTER_STATUSES.late).toEqual(['late', 'lateAndEarly', 'earlyLeave']);
     expect(FILTER_STATUSES.notYetIn).toEqual(['pending']);
     expect(FILTER_STATUSES.absent).toEqual(['absent']);

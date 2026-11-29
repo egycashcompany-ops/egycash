@@ -1942,7 +1942,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | PRQ-1 to PRQ-4 (P2 re-detail §2) | each its recommendation: PRQ-1 (1), a returned PR keeps the lowered quantities and a line cut to nothing is removed; PRQ-2 (a) 1 and (b) 1, the procurement manager hears of approvals and the override holders who reach every rung left and can open the PR hear of a stuck one; PRQ-3 (1), no PR roles in production before P4; PRQ-4 (1), a different person settles each empty level | 2026-11-25 | «موافق على كل التوصيات، كمّل» |
 | Delivery (Status, §18), after Phase 1 | PX-1 and P2 carried through to their merge with Phase 1's criterion 9 (the owner's acceptance on staging) still owed; the work stops after P2 merges | 2026-11-25 | «كمل وخلص P2 وأدمجها وأقف عندها» |
 | P2's open questions at its close, N1 (§22, "P2's open questions answered"): the stuck notice and the pairs | pair A1, the requester, left out and pair B1 kept, since a decider of the round may still return the request: one predicate in `sendStuck`, which a decision and the daily sweep share | 2026-11-29 | «شوف الأصح واعمله» |
-| N2: the cancel's notice and its actor | kept as built, under one rule for every purchase-request notice: each goes to the audience its act names, read after the commit; nobody is left out for being the actor; the pairs remove people only where the notice asks its audience to act on the chain (the awaiting-decision notice and the reminder, A1 and B1; the stuck notice, A1) | 2026-11-29 | «شوف الأصح واعمله» |
+| N2: the cancel's notice and its actor | kept as built, under one rule for every purchase-request notice: each goes to the audience its act names, read after the commit; nobody is left out for being the actor; the pairs remove people only where the notice asks its audience to act on the chain (the awaiting-decision notice and the reminder, A1 and B1; the stuck notice, A1); the cancel's notice tells the approvers the request was awaiting, that audience on the round the request keeps, so A1 and B1 are out of it too | 2026-11-29 | «شوف الأصح واعمله» |
 | C1: a purchase request on a closed department copy | the create is refused when the requester's copy, or the branch it lies in, is not active, 422 `requester` · `unplaced` (§4.4's order kept); a request filed before the closure is still edited, submitted and decided | 2026-11-29 | «شوف الأصح واعمله» |
 | L1: one item on two lines of a request | allowed, as built; the notes tell the lines apart | 2026-11-29 | «شوف الأصح واعمله» |
 | L2: a request after HR moves its requester | kept on the copy it was filed on, as built; that a moved department-scope requester loses sight of their submitted and approved requests is recorded as an input to OD-44 (movers) at P6 | 2026-11-29 | «شوف الأصح واعمله» |
@@ -3948,8 +3948,10 @@ Repository-wide findings outside this module are listed for the owner in
     every purchase-request notice: each goes to the audience its act names, read after the commit;
     nobody is left out for being the actor, the repository's convention (no sender in it removes the
     actor); the pairs remove people only where the notice asks its audience to act on the chain (the
-    awaiting-decision notice and the reminder, A1 and B1; the stuck notice, A1). The re-detail's
-    §11.1 states it.
+    awaiting-decision notice and the reminder, A1 and B1; the stuck notice, A1). The cancel's notice
+    tells the approvers the request was awaiting, the awaiting-decision audience on the round the
+    request keeps, so A1 and B1 are already out of it and nobody more is removed for the cancel. The
+    re-detail's §11.1 states it.
   - *What the record offers agrees with the route.* The cancel and the withdrawal also ask whether
     `.view`'s scope, as the top bar narrows it (ADR-028), finds the request: the route's gate and
     its load. It is a read, `viewReads`, the route's own `findById` under `.view`'s selector, made
@@ -4365,11 +4367,12 @@ Repository-wide findings outside this module are listed for the owner in
   45-minute limit.
 - **P2's open questions answered** (2026-11-29). At P2's close the owner was asked the questions its slices left open,
   each with a recommendation, and answered «شوف الأصح واعمله» (§16.12). Each question was read again against the code,
-  and each answer is that reading's recommendation, built in one change on `02f6e8fc`. The re-detail
-  ([administration-module-phase-2.md](administration-module-phase-2.md)) says the same in its §1.2 item 24, §4.2, §4.3,
-  §4.4, §6.1, §8.6, §9.5, §11.1, §12.2 and P2-R17, and its §12.3 and §13 rows marked "answers" name the files and pins;
-  design §2.1's `ItemSnap` gains the kind, and design-flows §7.5's purchase-request row the closed unit. No page, key, navigation row, topic, template, event, census row or migration changes;
-  the web gains two strings.
+  and each answer is that reading's recommendation, built in one change on `02f6e8fc`, then its review's fixes. The
+  re-detail ([administration-module-phase-2.md](administration-module-phase-2.md)) says the same in its §1.2 item 24,
+  §4.2, §4.3, §4.4, §6.1, §8.6, §9.5, §11.1, §12.2 and P2-R17, and its §12.3 and §13 rows marked "answers" name the
+  files and pins; design §2.1's `ItemSnap` gains the kind, design-flows §7.5's purchase-request row the closed unit, and
+  design-integration §11.3's scope rule the purchase request's write. No page, key, navigation row, topic, template,
+  event, census row or migration changes; the web gains two strings.
   - *N1, the stuck notice.* Pair A1, the requester, is left out and pair B1 kept (the P2.4 and P2.7 entries above):
     `sendStuck` now tells `overrides.filter((id) => readers.has(id) && !inPairA1(doc, id))`, the module's own pair
     check, so a decision's notice and the sweep's agree. Pins: the seed spec's source pin of that filter, which also
@@ -4413,26 +4416,44 @@ Repository-wide findings outside this module are listed for the owner in
     line's own); a detail-screen case (a `false` line marked, `true` and `null` not); an integration case (a save
     copies the kind again, a submission freezes it, a line saved before reads `null`); and the kept line whose item no
     longer resolves keeps `null`, which a schema default would have stamped `true`.
-  - *G2 (D2), who returned and who cancelled.* The record reads `returnedByUserId` and `cancelledByUserId` through
-    the platform's `useDirectoryProfile`, as an id-only stream names its actor, and shows «أعاده» / "Returned by" and
-    «ألغاه» / "Cancelled by" between each date and its reason, the order of the record's other outcomes, the Arabic
-    name first, then the English, else a dash. Web only: no API, contract or model change. Pins: a detail-screen case
-    for a return named in Arabic, a cancel named only in English and an account gone.
+  - *G2 (D2), who returned and who cancelled.* The record reads `returnedByUserId` and `cancelledByUserId` through the
+    platform's `useDirectoryProfile`, as an id-only stream names its actor, and shows «أعاده» / "Returned by" and
+    «ألغاه» / "Cancelled by" between each date and its reason, the order of the record's other outcomes, the Arabic name
+    first, then the English, else a dash; each reason spans both columns of the facts' grid, as the rejection's does, so
+    each outcome's date and who share a row and a request returned and later cancelled never mixes the two on one. Web
+    only: no API, contract or model change. Pins: a detail-screen case for a return named in Arabic, a cancel named only
+    in English, an account gone, and a request returned and later cancelled whose two reasons span both columns while
+    the dates and names do not.
   - *D3, for P5's re-detail.* Recorded in the P2.1 entry above; no code now.
   - *D4, kept as built.* The sweep's failed task (the P2.7 entry), «بلا رقم» and the lost-race toast (P2.W1), the
     home count's name and the unmeasured English widths (P2.W2), and the UI checklist's questions a to d and
     proposals P-1 and P-2 (P2.W2).
-  - *The screens* followed the UI process for a small change to one page, one region's checklist from the record's
-    own `Fact` rows and the editor's `Badge`, no new component. No separate checker agent could be started from the
-    workflow step that built it, as for P2.W1 and P2.W2, so the record's change awaits that check.
-  - *Teeth.* Each new or changed case was run with its fix reverted on its own and seen to fail, then the fix
-    restored.
+  - *The screens* followed the UI process for a small change to one page, one region's checklist from the record's own
+    `Fact` rows and the editor's `Badge`, no new component. No separate checker agent could be started from the workflow
+    step that built it, as for P2.W1 and P2.W2; the review below checked it, its UI lens against the page, and found the
+    return's and the cancel's reasons half-width, which the review's fixes set as the rejection's (the G2 bullet above).
+  - *Teeth.* Each new or changed case that pins a change was run with that change reverted on its own and seen to fail,
+    then the change restored. The pins of behaviour kept as built have no change to revert: pair B1 told of the stuck
+    notice (the sweep case and the two-empty-rungs case) was seen to fail against a `!inPairB1` filter, and two lines of
+    one item (L1) pins today's acceptance. The review's width pin failed with the reasons' `wide` removed.
+  - *The review.* Five fresh verifiers checked `95b09d18`; each finding was read against the code and fixed in one
+    follow-up change. The notice rule now says how the cancel's audience fits it (the approvers the request was
+    awaiting, so pairs A1 and B1 are already out of it), in the re-detail's §11.1, §16.12's N2 row and the P2.5 entry;
+    design-integration §11.3 states the purchase request's write rule; the return's and the cancel's reasons span both
+    columns (the G2 bullet above); the re-detail's pins are corrected (below); its §12.2 row says which case runs on
+    which copy and branch, and its §12.3 row pins the form spec's `:73-84`; the model's comment and re-detail §6.1 say
+    the line's kind serves the mark on the record and in the editor; the item edit's comment records D3's answer; this
+    entry's Teeth bullet says what each pin was run against; and three code comments and two paragraphs are re-wrapped.
+    Nothing else that a user sees or the API answers changes.
   - *Pins that moved.* This change's eleven rows in §16.12 move this file's later lines by eleven, so the re-detail's
-    pins into it are re-pinned: `:1948` → `:1960` (it named a blank line before, the line after it meant), `:2003-2006`
-    → `:2014-2017`, `:2006-2010` → `:2017-2021`, `:2164` → `:2175`, `:2169` → `:2180`, `:2189-2190` → `:2200-2201`,
-    `:2230` → `:2241`, `:2286-2288` → `:2297-2299`, `:3130-3131` → `:3141-3142`, `:3397-3402` → `:3408-3413` and
-    `:3400` → `:3411`; the earlier entries' records of the pins they read are left as they read them. Design §2.1's
-    `ItemSnap` stays one line, so no pin into the design moves. The page registry stays at 123 pages and 448 keys.
+    pins into it are re-pinned, each to the line it quotes. Most of them named a line or more before the one they meant
+    already on `02f6e8fc`, as `:1948` did (a blank line), and the review corrected them; the whole mapping is `:1948` →
+    `:1960`, `:2003-2006` → `:2015-2018`, `:2006-2010` → `:2018-2022`, `:2164` → `:2176`, `:2169` → `:2181`,
+    `:2189-2190` → `:2202`, `:2230` → `:2242`, `:2286-2288` → `:2297-2299`, `:3130-3131` → `:3144-3145`, `:3397-3402` →
+    `:3411-3416` and `:3400` → `:3414`. The sentence design-integration §11.3 gains moves that file's later lines by
+    three, so the re-detail's `:2502` → `:2505` and `:2213-2214` → `:2216-2217`. The earlier entries' records of the
+    pins they read are left as they read them. Design §2.1's `ItemSnap` stays one line, so no pin into the design moves.
+    The page registry stays at 123 pages and 448 keys.
   - *Rollback* (RK-30): revert the change. Nothing is migrated and nothing needs cleaning: lines saved meanwhile
     carry a `stockTracked` the earlier code ignores, and after the revert a closed copy or branch takes new requests
     again.

@@ -56,9 +56,10 @@ export interface AdministrationPurchaseRequestLineSub {
   notes: string | null;
   /**
    * The item's kind as the line copied it (OD-14 C; the owner's answer of 2026-11-29), for the
-   * record's non-stock mark alone. Absent on a line saved before the copy was kept, which reads
-   * as unknown — no default, so such a line is never stamped a stock one. Nothing decides on it:
-   * P5's posting reads the item's live kind in its own transaction, never the line's copy.
+   * non-stock mark on the record and in the editor alone. Absent on a line saved before the copy
+   * was kept, which reads as unknown — no default, so such a line is never stamped a stock one.
+   * Nothing decides on it: P5's posting reads the item's live kind in its own transaction, never
+   * the line's copy.
    */
   stockTracked?: boolean;
 }

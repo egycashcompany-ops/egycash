@@ -4,7 +4,7 @@
 built, in §1.2 E. This is the P2 re-detail that design §18 and §21 require before a phase's first pull request: the
 plan of record "re-checked against the code (a drift check) and re-detailed as a §19-shaped section" in a sibling file,
 whose design review "is the gate before that phase's first pull request"
-(`administration-module-decisions-and-phases.md:2017-2021`); design §22 records it. The platform slice P2
+(`administration-module-decisions-and-phases.md:2018-2022`); design §22 records it. The platform slice P2
 builds on is re-detailed in [administration-module-phase-px1.md](administration-module-phase-px1.md), and its decision
 is ADR-041, Accepted (`docs/03-decisions/ADR-041-money-approvals-on-the-platform-engine.md`).
 
@@ -17,7 +17,7 @@ D-1…D-22, the design §2.4.4 posting invariant and the design §2.4.5–§2.4.
 graph, the states and edges of design §5, the scope rules of design §7, the realtime rules of design §9 and every name
 design §2 fixes. P2 touches no stock rule (design §2.4.4–§2.4.6 start in P5) and relies on the design §3.6 graph twice
 (§1; §1.2 item 14). Routes, bodies, DTOs, fields beyond their names and exit criteria are the plan of record, which this
-document re-details (`administration-module-decisions-and-phases.md:2014-2017`).
+document re-details (`administration-module-decisions-and-phases.md:2015-2018`).
 
 **Paths.** Code paths are from the repository root, with three shorthands. Module paths are under
 `apps/api/src/modules/administration/` unless they say otherwise, and "the PR feature" is
@@ -113,14 +113,14 @@ P2 also makes two changes to items, both named by the design for this phase:
 - items gain `stockTracked`, the non-stock kind of OD-14 C (design §2.3.4, §19.2);
 - once a PR line names an item, the item edit refuses to change its base unit. The check runs before the write,
   through the checker registry design §3.6 places in `catalog/items`, which design §22's P1a.2 entry leaves to ship
-  "with its first registrant" (`administration-module-decisions-and-phases.md:3141-3142`); P5's posting is the binding
+  "with its first registrant" (`administration-module-decisions-and-phases.md:3144-3145`); P5's posting is the binding
   guard (§6.2).
 
 **When it starts.** This re-detail is written before the phase. P2's code starts once PX-1 has closed: PX-1.6 merged,
 its exit criteria met and the owner told (`administration-module-phase-px1.md:200`). PX-1's own code starts only once
 Phase 1 is closed, "its exit criteria met and the owner told" (`administration-module-phase-px1.md:66-68`). Design §22
 records Phase 1's pull requests merged and criteria 1 to 8 checked, with criterion 9, the owner's acceptance on staging,
-"the one left" (`administration-module-decisions-and-phases.md:3408-3413`). The order was the owner's rule:
+"the one left" (`administration-module-decisions-and-phases.md:3411-3416`). The order was the owner's rule:
 «وامشى Phase واحده وبعد ما نقفل كل واحده ندخل على اللى بعدها» (design §16.12). On 2026-11-25 the owner told the work
 to carry on and finish P2, merge it, and stop there, «كمل وخلص P2 وأدمجها وأقف عندها» (design §16.12): PX-1 and P2 run to their merge with
 criterion 9 still owed, and nothing after P2 starts. Criterion 9 stays open, and is recorded in design §22 when the
@@ -235,7 +235,7 @@ new rule names the alternative it rejects.
     cancel (`:898`), the open-claim checker is registered by `purchase-orders` (design §3.6), and OD-28.3's check
     needs RFQs. So the remainder cancel, the `.closed` event and the checker ship in P4, and OD-28.3's RFQ check in
     P3. Design §5.4's table still holds all nine rows from P2 (§7). This changes design §18.2's and §18.3's P2 rows,
-    which list `.closed` and `/cancel-remainder` (`administration-module-decisions-and-phases.md:2175, 2230`), in line
+    which list `.closed` and `/cancel-remainder` (`administration-module-decisions-and-phases.md:2176, 2242`), in line
     with the rule that an event ships with its emitter (design §8.1, D-13). *Rejected:* shipping them in P2 as those
     rows list them, a route that can only refuse and an event no act emits.
 15. **The PR line names an item.** Under OD-14 C a service or an uncataloged good is a non-stock item, so `itemId` is
@@ -243,7 +243,7 @@ new rule names the alternative it rejects.
     free text (`administration-module-design.md:1329`). If the owner later answers OD-14 B, the two fields return,
     absence-safe. *Rejected:* keeping both nullable fields now, for a free-text line no answer asks for.
 16. **The module's first scheduled task is P2's sweep**, not P6's leaver sweep
-    (`administration-module-decisions-and-phases.md:2180`). OD-61's daily reminder and the stuck-approval sweep of
+    (`administration-module-decisions-and-phases.md:2181`). OD-61's daily reminder and the stuck-approval sweep of
     ADR-041 decision 3 are both P2's (§11).
 17. **The sweep asks `currentApprovers`, not `statusFor`: a departure from ADR-041 decision 3's wording, not from its
     decision.** Decision 3 says "A host's sweep or report asks `statusFor` per document. For Administrative Affairs that
@@ -260,7 +260,7 @@ new rule names the alternative it rejects.
     The second drift check (§3) confirmed both answers in the engine PX-1 built: no holders on an `unstaffed` chain, and
     on a `pending` one the live rung's holders, the A1 set included.
 18. **No export, paper, section or setting.** Design §14.5 gives the PR register's export as "client, on request"
-    (`administration-module-design-integration.md:2502`), and no request had come by 2026-11-25 (design §16.12's log
+    (`administration-module-design-integration.md:2505`), and no request had come by 2026-11-25 (design §16.12's log
     holds none); OD-59 A prints no PR; OD-62 A ships sections later. So PC-11 (the shared export code) and the
     settings inventory spec (`settings-inventory.spec.ts`, §14) are not P2's.
 19. **The return is gated as the decision is**, `authorizeAny(.approve, approval.override)`. OD-72 B as adopted reads "a
@@ -274,7 +274,7 @@ new rule names the alternative it rejects.
     a cancel.
 20. **The requester's screens refresh live in P2, without PC-7.** Design §18.3's P2 row has the requester's screen
     refresh on a decision "once PC-7 has landed", and on navigation and `staleTime` until then
-    (`administration-module-decisions-and-phases.md:2241`), and PC-7, "requester liveness", rests on own scope joining
+    (`administration-module-decisions-and-phases.md:2242`), and PC-7, "requester liveness", rests on own scope joining
     no room (`:92`). Under OD-16 A the requester holds `.view` at department scope, which joins the branch rooms
     (`apps/api/src/platform/realtime/realtime-rooms.ts:18-20, 29-34`), so the branch signal refreshes their register
     and record now. Criterion 6 states this, and PC-7 is left to approvers who hold `.approve` without `.view` (§10.1).
@@ -363,9 +363,10 @@ differs from this re-detail:
     reach every rung left; a delegate confined to one department copy, or a holder barred by pair B1 (§8.4), may
     still be told of a rung they cannot decide, since the audience filters by key, scope, the PR's read and pair A1
     only; pair B1's holder may still return the PR (§8.5), so is told. Pair A1, the requester, is left out, since A1
-    bars both a decision and a return (the owner's answer of 2026-11-29; design §16.12). The audience can also leave
-    out someone who can decide: when the empty rungs below a live rung held only by the A1 set include a `department` or `organization` rung, the audience is the organization
-    one, although an override then decides the live rung alone, by its level, and those rungs are appended as `skipped`.
+    bars both a decision and a return (the owner's answer of 2026-11-29; design §16.12). The audience can also leave out
+    someone who can decide: when the empty rungs below a live rung held only by the A1 set include a `department` or
+    `organization` rung, the audience is the organization one, although an override then decides the live rung alone, by
+    its level, and those rungs are appended as `skipped`.
     *Rejected:* counting from `currentStep` in P2.4, an extra engine read per decision that the sweep cannot make, which
     would send one stop's notices to two audiences under one idempotency key (§11.2).
 25. **Off `pendingApproval` the trail marks no rung** (§8.6; §12.2). Leave's `trailFor` returns the engine's trail with
@@ -461,7 +462,7 @@ names it.
 
 | Piece | Default | Otherwise |
 |---|---|---|
-| Exports | none in P2: design §14.5 gives the PR register's export as "client, on request" (`administration-module-design-integration.md:2502`), and no request had come by 2026-11-25 | the owner asks: PC-11 first moves Fleet's and IT's export code (the whole-catalog walk, the sheet writer, the report form and the export buttons) to `apps/web/src/shared/` (design §18.1), then a client Excel of the register under `.view`, in its own pull request after P2.W2 |
+| Exports | none in P2: design §14.5 gives the PR register's export as "client, on request" (`administration-module-design-integration.md:2505`), and no request had come by 2026-11-25 | the owner asks: PC-11 first moves Fleet's and IT's export code (the whole-catalog walk, the sheet writer, the report form and the export buttons) to `apps/web/src/shared/` (design §18.1), then a client Excel of the register under `.view`, in its own pull request after P2.W2 |
 | Navigation sections | OD-62 A, sections later: one flat row | the owner wants the Procurement section now: P2.W1 adds it with the row (design §13.2) |
 
 **Setup before the owner's acceptance** (steps, not decisions). Without them every submission is refused (§8.2).
@@ -624,7 +625,7 @@ P2.3, P2.4, P2.W1 and P2.W2 exceed it, because a feature's coupled files travel 
 why in its description.
 
 **Dependencies outside the module.** P2's code waits for PX-1 to close (design §18.2's graph, PX-1 → P2,
-`administration-module-decisions-and-phases.md:2200-2201`): PX-1.4 brings the pin fields P2.2's model spreads, PX-1.5
+`administration-module-decisions-and-phases.md:2202`): PX-1.4 brings the pin fields P2.2's model spreads, PX-1.5
 the audit option P2.3 registers with, and PX-1.6 the chain save P2's integration file writes through. PX-1 itself
 waited for Phase 1 to close; the owner's instruction of 2026-11-25, «كمل وخلص P2 وأدمجها وأقف عندها», lets PX-1 and P2 run to their merge
 with Phase 1's criterion 9 still owed (§1). PC-7, requester liveness from notices, is soft:
@@ -689,7 +690,7 @@ page at most 100 rows (design §19.3). The bodies are §5's schemas, all `.stric
 | `POST /purchase-requests/:id/attachments` | `authorizeAny(.create, .edit)` | multipart: `file`, and `label` and `version` in `AddAdministrationPurchaseRequestAttachmentSchema` (Phase 1's supplier shape) | P2.6 |
 | `DELETE /purchase-requests/:id/attachments/:attachmentId` | `authorizeAny(.create, .edit)` | `?version=`, `AdministrationPurchaseRequestAttachmentVersionQuerySchema` | P2.6 |
 | `GET /purchase-requests/:id/attachments/:attachmentId` | `authorizeAny(.view, .approve)` | — ; the bytes, `private, no-store` (design §11.5) | P2.6 |
-| `GET /items`, `GET /items/:id` | widened from `authorize('administrationItem.view')` (`catalog/items/item.routes.ts:29, 38`) to `authorizeAny('administrationItem.view', 'administrationPurchaseRequest.create')`, design §13.6 D's keys (`administration-module-design-integration.md:2213-2214`) | unchanged | P2.2 |
+| `GET /items`, `GET /items/:id` | widened from `authorize('administrationItem.view')` (`catalog/items/item.routes.ts:29, 38`) to `authorizeAny('administrationItem.view', 'administrationPurchaseRequest.create')`, design §13.6 D's keys (`administration-module-design-integration.md:2216-2217`) | unchanged | P2.2 |
 
 There are 13 purchase-request endpoints. None deletes a PR; the one `DELETE` removes a file's link (design §11.4).
 
@@ -866,7 +867,7 @@ The common fields of design §2.1: `baseFields`, `timestamps` and `__v`.
 | `neededBy` | Date \| null | create, draft edit | a Cairo date at UTC midnight |
 | `justification`, `notes` | string \| null | create, draft edit | at most 2,000, the catalog's `notes` bound (`administration-catalog.ts:221`) |
 | `businessDate` | Date \| null | the first submission | its Cairo date (`cairoCalendarDate`, `packages/contracts/src/common/cairo-date.ts:106`); the number's year |
-| `lines` | array, 0 to 100 | create, draft edit; counters by decisions | `{ _id, itemId, itemCode, itemName, unitName, unitId, qty, orderedQty, cancelledQty, notes, stockTracked }`; `unitId` is the item's, never the client's (OD-07); `orderedQty` stays 0 in P2; line `notes` at most 500; `stockTracked` the item's kind as the line copied it (G1, the owner's answer of 2026-11-29), declared with no default, so a line saved before the copy reads unknown, for the record's non-stock mark alone: P5's posting reads the item's live kind, never the line's copy |
+| `lines` | array, 0 to 100 | create, draft edit; counters by decisions | `{ _id, itemId, itemCode, itemName, unitName, unitId, qty, orderedQty, cancelledQty, notes, stockTracked }`; `unitId` is the item's, never the client's (OD-07); `orderedQty` stays 0 in P2; line `notes` at most 500; `stockTracked` the item's kind as the line copied it (G1, the owner's answer of 2026-11-29), declared with no default, so a line saved before the copy reads unknown, for the non-stock mark on the record and in the editor alone: P5's posting reads the item's live kind, never the line's copy |
 | `attachments` | list B (design §11.4) | P2.6 | `{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }` |
 | `approvalRequestType` | string \| null | each submission | `administration.purchaseRequest` |
 | `approvalWorkflowId`, `approvalChainShape` | the spread of `approvalPinFields` | each submission; cleared by a return | ADR-041 decision 4 |
@@ -1375,8 +1376,9 @@ every refusal is worded from its code and detail (§4.4).
   else "Step n" / «خطوة n» (§8.6), outcome, `deciderName`, date and comment; the outcome stamps and reasons of §6.1,
   each with who acted: the trail's decider for an approval or a rejection, and, for a return and a cancel, "Returned
   by" / «أعاده» and "Cancelled by" / «ألغاه» from `returnedByUserId` and `cancelledByUserId` through the platform's
-  directory, the Arabic name first, then the English, else a dash (gap G2, the owner's answer of 2026-11-29).
-  P2.W2 adds the attachments card.
+  directory, the Arabic name first, then the English, else a dash (gap G2, the owner's answer of 2026-11-29); each
+  outcome as a rejection's: its date and who side by side, its reason across both columns. P2.W2 adds the attachments
+  card.
 - **The editor** (`PurchaseRequestEditorPage`, P2.W1). Needed by, justification and notes; the lines as a list of
   cards, IT's line-entry shape, so the item search fits a phone (design §22, P2.W1 built), with, per line, the
   `ItemPicker`, its non-stock mark, from the row picked or the kept line's copy (G1), an integer quantity from 1 and
@@ -1475,11 +1477,13 @@ the PR's `entityRef`; from P2.W1, `ENTITY_ROUTES` opens it on the record, and be
 | `administration.purchaseRequest.cancelled` | `workflow` | the current eligible approvers | row 7 | P2.5 |
 | `administration.purchaseRequest.reminder` | `approval` | the live rung's eligible approvers | daily (§11.2) | P2.7 |
 
-**Who each notice leaves out** (the owner's answer of 2026-11-29): each notice goes to the audience its act names,
-read after the commit; nobody is left out for being the actor, the repository's convention (no sender removes the
-actor); the pairs remove people only where the notice asks its audience to act on the chain, the awaiting-decision
-notice and the reminder (A1 and B1) and the stuck notice (A1). So the cancel's notice may tell a canceller who was
-themselves awaited, and the approved notice a final decider who holds `.cancel`.
+**Who each notice leaves out** (the owner's answer of 2026-11-29): each notice goes to the audience its act names, read
+after the commit; nobody is left out for being the actor, the repository's convention (no sender removes the actor); the
+pairs remove people only where the notice asks its audience to act on the chain, the awaiting-decision notice and the
+reminder (A1 and B1) and the stuck notice (A1). The cancel's notice names the approvers the request was awaiting, the
+awaiting-decision audience on the round the request keeps, so A1 and B1 are already out of it and nobody more is removed
+for the cancel. So the cancel's notice may tell a canceller who was themselves awaited, and the approved notice a final
+decider who holds `.cancel`.
 
 The one variable is `number`, and nothing personal goes with it. No PC-8 category (OD-61 A), and no automation. The
 wording, in the shape of leave's (`hr.seed.ts:410-478`):
@@ -1585,7 +1589,7 @@ slice (RK-01). Its setup:
 | Scope: a department reader sees its copy only; a branch reader its branch; another branch 404; `own` its own rows; a `section` grant nothing (RK-15); a holder of `.approve` alone reads a PR's detail | P2.2 |
 | The list's filters and sorts: two statuses at once; `departmentIds`, a copy outside reach adding no row; `requesterUserId`; `from` and `to` on Cairo days, a PR created at 23:30 Cairo time counted on its own day; `search` on a number's start; each of the four sorts, both ways | P2.2 |
 | The item picker opens to a requester without `administrationItem.view`; an item's unit change is refused once a PR line names it | P2.2 |
-| On a copy and a branch of the case's own: once the copy, or its branch, is closed, the requester's create is refused 422 `requester` · `unplaced`, while a draft made before still edits, submits and is approved (C1); two lines naming one item, told apart by their notes, answer 201 with two line ids (L1); each line copies its item's kind, a draft save copying it again and a submission freezing it, a line saved before reading null (G1) | answers |
+| C1, on a copy of the case's own and, for a closed branch, a branch of its own (code `88`): once the copy, or its branch, is closed, the requester's create is refused 422 `requester` · `unplaced`, while a draft made before still edits, submits and is approved; L1, on the focal point's draft: two lines naming one item, told apart by their notes, answer 201 with two line ids; G1, on a copy of its own in branch A: each line copies its item's kind, a draft save copying it again and a submission freezing it, a line saved before reading null | answers |
 | Submission: no chain, a chain whose rungs nobody holds, and a live rung held only by the requester are each 422 `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, with their details; a chain written for another department does not apply; a colleague's submission of another's draft is 403 | P2.3 |
 | A live rung held only by the focal point, with a staffed rung above it, is refused with detail `noEligibleApprover`; once a second person holds that rung, the submission passes | P2.3 |
 | Submission takes `PR-<year>-000001`; ten drafts submitted at once take ten consecutive numbers; a refused submission among them takes none; a returned PR keeps its number | P2.3 |
@@ -1617,7 +1621,7 @@ of 2026-11-29 to P2's open questions (design §22, "P2's open questions answered
 
 | Pin | Change | Slice |
 |---|---|---|
-| `scripts/check-page-registry.mjs` totals | 122 → 123 pages and 443 → 447 keys (P2.2), then 447 → 448 keys (P2.5), read on `cad4c409` (the `de38fd71` figures were 121 and 441; `administration-module-decisions-and-phases.md:3411`) | P2.2, P2.5 |
+| `scripts/check-page-registry.mjs` totals | 122 → 123 pages and 443 → 447 keys (P2.2), then 447 → 448 keys (P2.5), read on `cad4c409` (the `de38fd71` figures were 121 and 441; `administration-module-decisions-and-phases.md:3414`) | P2.2, P2.5 |
 | `apps/web/src/platform/approvals/ApprovalChainPanel.spec.tsx` | the caption in each locale; the level's name without one; no `permissionKey · level` line; the override line as it is (`:172-182`) | P2.0 |
 | `apps/web/src/modules/system-admin/approvals/pages/ApprovalWorkflowsPage.spec.tsx` (C) | request types, departments and branches named in each locale, in the list and in the editor's three selects | P2.0 |
 | `apps/web/src/modules/system-admin/system-admin-i18n.spec.ts` | + a case pinning `approvalDecision` in `AUDIT_ACTIONS` and its en and ar labels to the catalog's `approvalDecided` words (`EVENT_ACTION_NAMES`), since its census only checks that each verb has a label | P2.0 |
@@ -1648,7 +1652,7 @@ of 2026-11-29 to P2's open questions (design §22, "P2's open questions answered
 | `suppliers/supplier-files.spec.ts`; integration `administration-suppliers.spec.ts`, the archived paper | the Files mock gains `readEntityOwnedBuffer`; + an active paper's bytes and an archived one's `NotFoundError`; the archived case also reads the bytes 200, then 404 once archived and 200 once restored (F1) | answers |
 | `purchase-request-files.spec.ts` | the write pins flip: an `own` `.create` beside a `department` `.edit` writes (the authorizer `false` → `true`; the link 403 → linked under `.edit`'s scope), its scopes `['own']` → `['own', 'department']`; + a key that found the request but covers no Unit is 403, not 404, when the other key misses it (F2) | answers |
 | integration `administration-purchase-requests.spec.ts`, "a line's kind" | + each line copies its item's kind: a draft save copies it again, a submission freezes it, a line saved before the copy reads null (D1) | answers |
-| `apps/web/src/modules/administration/lib/purchase-request-form.spec.ts:73-74`; `pages/purchase-request-detail-screen.spec.tsx`; `purchase-request-fixtures.ts` | a kept line's `stockTracked` `null` → the line's own copy (`false` and `null` kept as they are); + the record's non-stock mark on a `false` line only; + "Returned by" and "Cancelled by" from the directory, Arabic first, then English, else a dash; the line fixture carries `stockTracked: true` (D1, D2) | answers |
+| `apps/web/src/modules/administration/lib/purchase-request-form.spec.ts:73-84`; `pages/purchase-request-detail-screen.spec.tsx`; `purchase-request-fixtures.ts` | a kept line's `stockTracked` `null` → the line's own copy (`false` and `null` kept as they are); + the record's non-stock mark on a `false` line only; + "Returned by" and "Cancelled by" from the directory, Arabic first, then English, else a dash, and each outcome's reason across both columns, as the rejection's, on a request returned and later cancelled; the line fixture carries `stockTracked: true` (D1, D2) | answers |
 
 These stay: the audit filter's two label cases, one per locale, in
 `apps/web/src/modules/system-admin/audit/audit-screens.spec.tsx:362-368`, which read `AUDIT_ACTIONS` and pass once
@@ -1827,7 +1831,7 @@ listed, then modified. "answers" is the change that applied the owner's answers 
 
 ## 16. Exit criteria
 
-Design §18.3's P2 row (`administration-module-decisions-and-phases.md:2241`), made checkable, with thresholds, and
+Design §18.3's P2 row (`administration-module-decisions-and-phases.md:2242`), made checkable, with thresholds, and
 with one premise corrected: criterion 6 has the requester refresh live now, where the row waits for PC-7 (§1.2 item
 20). Each names what shows it.
 

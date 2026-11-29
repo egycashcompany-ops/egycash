@@ -149,10 +149,11 @@ export const notifyReturned = async (doc: AdministrationPurchaseRequestDoc): Pro
  * `.view` or `.approve` there — the two keys a record's read tries, so each one told can open it —
  * and sent as a list of users. Pair A1 is left out (the owner's answer of 2026-11-29): the
  * requester may neither decide nor return the request, so the notice asks nothing of them; pair B1
- * is kept, since a decider of the round may still return it. Its key carries the first unsettled rung and the Cairo date, the
- * daily sweep's own (P2 plan §11.2), so a rerun that day, or the sweep after this decision, tells
- * nobody twice of one stop, while a request that moves on and stops again is reported again. It
- * throws, as the sweep needs; a decision sends it through `notifyStuck`.
+ * is kept, since a decider of the round may still return it. Its key carries the first unsettled
+ * rung and the Cairo date, the daily sweep's own (P2 plan §11.2), so a rerun that day, or the sweep
+ * after this decision, tells nobody twice of one stop, while a request that moves on and stops
+ * again is reported again. It throws, as the sweep needs; a decision sends it through
+ * `notifyStuck`.
  */
 export const sendStuck = async (
   doc: AdministrationPurchaseRequestDoc,

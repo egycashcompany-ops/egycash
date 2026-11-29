@@ -392,7 +392,8 @@ its entry here in the same PR.
 
 - **Administrative Affairs: P2's open questions answered** (the owner's «شوف الأصح واعمله», 2026-11-29;
   `docs/12-planning/administration-module-decisions-and-phases.md` §16.12 and §22 "P2's open questions
-  answered"; `docs/12-planning/administration-module-phase-2.md` §4.2, §6.1, §9.5, §11.1).
+  answered"; `docs/12-planning/administration-module-phase-2.md` §4.2, §6.1, §9.5, §11.1;
+  `docs/12-planning/administration-module-design-integration.md` §11.3).
   - A purchase request can no longer be raised on a closed («غير نشط») department copy, or a copy in a
     closed branch: the create answers 422 `requester` · `unplaced`, whose sentence now names both causes
     and points to HR. A request filed before the closure is still edited, submitted and decided.
@@ -403,7 +404,8 @@ its entry here in the same PR.
     now copies from its item (a line saved before reads unknown and is unmarked), and a reopened draft
     keeps its marks.
   - The record names who returned a request, «أعاده», and who cancelled it, «ألغاه», from the
-    platform's directory.
+    platform's directory, each beside its date and with its reason across the card below, as a
+    rejection's.
   - A request's attachment writes take the first write key that finds the request and covers its
     department, so a custom role whose `.create` and `.edit` reach differently no longer meets a 403
     where the record offers the write.

@@ -257,8 +257,8 @@ class AdministrationItemService {
     if (input.maxQty !== undefined) set.maxQty = input.maxQty;
     if (input.description !== undefined) set.description = input.description;
     if (input.notes !== undefined) set.notes = input.notes;
-    // No rule reads the kind before P5 (OD-14 C); whether it may change once stock exists is P5's
-    // question (design §22, P2.1 built).
+    // No rule reads the kind before P5 (OD-14 C); from P5 a change is refused once a stock movement
+    // names the item, the owner's answer of 2026-11-29 for P5 to build (design §22, P2.1 built).
     if (input.stockTracked !== undefined) set.stockTracked = input.stockTracked;
     // A deactivation is this field (§5.3); an item has no rule against it (OD-70 A).
     if (input.isActive !== undefined) set.isActive = input.isActive;

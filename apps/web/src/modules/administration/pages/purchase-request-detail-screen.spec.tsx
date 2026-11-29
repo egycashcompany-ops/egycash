@@ -105,6 +105,14 @@ const fact = (html: string, label: string): string => {
   return /<dd\b[^>]*>([\s\S]*?)<\/dd>/u.exec(html.slice(at))?.[0] ?? '';
 };
 
+/** The opening tag of the fact whose `<dt>` says `label`: its width in the facts' grid. */
+const factBox = (html: string, label: string): string => {
+  const at = html.indexOf(`>${label}</dt>`);
+  expect(at, label).toBeGreaterThan(-1);
+  const open = html.lastIndexOf('<div', at);
+  return html.slice(open, html.indexOf('>', open) + 1);
+};
+
 /** The act buttons drawn, in order, as `key:enabled`. */
 const actsDrawn = (html: string): string[] =>
   [...html.matchAll(/<button[^>]*data-request-act="([a-z]+)"[^>]*>/gu)].map(
@@ -336,6 +344,31 @@ describe('what the record says of where the request stands', () => {
     expect(text(fact(gone, ar(`${P}.fields.cancelledBy`)))).toBe('—');
     expect(html).not.toContain(`>${ar(`${P}.fields.cancelledBy`)}</dt>`);
     expect(english).not.toContain(`>${ar(`${P}.fields.returnedBy`)}</dt>`);
+
+    // A request returned once and cancelled later shows both outcomes, each as the rejection's:
+    // its date and who beside each other, its reason across both columns, so no row mixes the two.
+    const both = render(
+      purchaseRequestDetail({
+        status: 'cancelled',
+        returnedAt: '2026-11-27T10:00:00.000Z',
+        returnedByUserId: 'u-mgr',
+        returnReason: 'خفّضوا الكمية',
+        cancelledAt: '2026-11-28T10:00:00.000Z',
+        cancelledByUserId: 'u-buyer',
+        cancelReason: 'اشتُري من خارج النظام',
+        approvalTrail: pendingTrail({
+          currentStep: null,
+          viewerMayDecide: false,
+          viewerStep: null,
+        }),
+      }),
+    );
+    for (const field of ['returnedAt', 'returnedBy', 'cancelledAt', 'cancelledBy']) {
+      expect(factBox(both, ar(`${P}.fields.${field}`)), field).not.toContain('sm:col-span-2');
+    }
+    for (const field of ['returnReason', 'cancelReason']) {
+      expect(factBox(both, ar(`${P}.fields.${field}`)), field).toContain('sm:col-span-2');
+    }
   });
 
   it('names who approved from the trail — the decider the record stamps — and the rejection’s reason from its comment', () => {

@@ -8,10 +8,11 @@
 // WHO ADDS AND REMOVES is the record's to say (design §22, P2.6 built): files change only while the
 // request is a draft, by its requester, under the first write key whose scope finds it and covers
 // its Unit (the owner's answer of 2026-11-29) — so the card offers both exactly when the record
-// lists `edit` or `submit` ENABLED for this reader, never from the status or the requester alone. After submission nobody changes the files the approvers read.
-// Each write is an edit of the draft, so it carries the version the record was read at, and a
-// moved version re-reads it. No file is required (OD-76 A), and the list takes at most 20. Once the
-// files can no longer change for this reader, the card says only what was attached, never "yet".
+// lists `edit` or `submit` ENABLED for this reader, never from the status or the requester alone.
+// After submission nobody changes the files the approvers read. Each write is an edit of the draft,
+// so it carries the version the record was read at, and a moved version re-reads it. No file is
+// required (OD-76 A), and the list takes at most 20. Once the files can no longer change for this
+// reader, the card says only what was attached, never "yet".
 //
 // A REFUSED WRITE is said in the record's own words, as its acts' are: a moved version, that the
 // page now shows the request as it is; a request that moved on, that it no longer allows this. Once

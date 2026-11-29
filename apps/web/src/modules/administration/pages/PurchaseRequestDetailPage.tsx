@@ -443,7 +443,12 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                     value={formatDate(request.returnedAt, locale)}
                   />
                   <Fact label={t(`${P}.fields.returnedBy`)} value={returnedBy} auto />
-                  <Fact label={t(`${P}.fields.returnReason`)} value={request.returnReason} auto />
+                  <Fact
+                    label={t(`${P}.fields.returnReason`)}
+                    value={request.returnReason}
+                    auto
+                    wide
+                  />
                 </>
               )}
               {request.cancelledAt !== null && (
@@ -453,7 +458,12 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                     value={formatDate(request.cancelledAt, locale)}
                   />
                   <Fact label={t(`${P}.fields.cancelledBy`)} value={cancelledBy} auto />
-                  <Fact label={t(`${P}.fields.cancelReason`)} value={request.cancelReason} auto />
+                  <Fact
+                    label={t(`${P}.fields.cancelReason`)}
+                    value={request.cancelReason}
+                    auto
+                    wide
+                  />
                 </>
               )}
             </dl>

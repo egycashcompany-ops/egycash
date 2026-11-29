@@ -1,7 +1,8 @@
 // Purchase requests (P2 plan §4; design §5.4, §7.3, §7.5): the register, the record, the create
-// and a draft's edit — P2.2 — and the submission to the approval chain — P2.3. A request's files
-// are `purchase-request-files.ts`'s (P2.6); decisions, returns and cancels join with their slices
-// (P2.4, P2.5). Nothing is deleted: a request ends in a terminal status.
+// and a draft's edit — P2.2 — the submission to the approval chain — P2.3 — and the decisions,
+// the return and the awaiting-decision list — P2.4. A request's files are
+// `purchase-request-files.ts`'s (P2.6); the cancel joins with its slice (P2.5). Nothing is
+// deleted: a request ends in a terminal status.
 //
 // THE REQUESTER IS THE CALLER (OD-16 A, design §7.3). The create reads the caller's own employee
 // through the directory, never a body field, and files the request on that employee's department
@@ -25,14 +26,26 @@
 // before it begins (OD-19 A); the number is its first write, and one conditional write on the
 // draft's status and version moves the request, so a submission that loses its race aborts and
 // gives its number back — the series has no gap (OD-58 A).
+//
+// A DECISION AND A RETURN ARE ONE CONDITIONAL WRITE EACH (design §5.1.3, A; P2 plan §8.3, §8.5).
+// The engine is asked once, outside any transaction, and writes nothing for this type (ADR-041
+// decision 7); the write holds the version the act was judged at and the round as it was read, so
+// an act that lands first makes this one miss, and the miss is answered from the request as it
+// stands — 422 once it left `pendingApproval`, else 409. The pairs (OD-21 B) are the host's,
+// asked of the caller's login before the engine is: the engine has no requester rule.
 import {
   ADMINISTRATION_PURCHASE_REQUEST_SORTS,
+  APPROVAL_PENDING,
   CONTENT_EDITABLE,
   formatAdministrationNumber,
   ymdToUtcDate,
+  type ApprovalTrailDto,
   type CreateAdministrationPurchaseRequest,
+  type DecideAdministrationPurchaseRequest,
+  type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
   type ListAdministrationPurchaseRequestsQuery,
   type Paginated,
+  type ReturnAdministrationPurchaseRequest,
   type SubmitAdministrationPurchaseRequest,
   type UpdateAdministrationPurchaseRequest,
   type AdministrationAvailableActionDto,
@@ -42,49 +55,93 @@ import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { departmentRepository } from '../../../../platform/organization';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
-import { ForbiddenError, NotFoundError, type AppError } from '../../../../shared/errors';
+import {
+  ForbiddenError,
+  NotFoundError,
+  StaleDocumentError,
+  type AppError,
+} from '../../../../shared/errors';
 import {
   hasPermission,
   keyCoversUnit,
   scopeSelector,
   selectorBranches,
   type AuthContext,
+  type ScopeSelector,
 } from '../../../../shared/types';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { administrationPeopleService } from '../../people/index';
 import {
   PURCHASE_REQUEST_APPROVAL_TYPE,
+  approvalNotPending,
+  approvalNotYourStep,
+  approvalSubjectOf,
+  approvalUnitIfFiled,
   approvalUnitOf,
   chainForSubmission,
+  decideOnChain,
+  eligibleApproversOf,
+  firstUnsettledRung,
+  settledTrail,
+  trailOnChain,
+  type ApprovalUnit,
+  type ChainDecision,
 } from '../../shared/approvals';
-import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
+import { addDaysYmd, cairoDayStart, cairoYmd } from '../../shared/cairo-day';
 import { ensureCounter, nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, type DocumentNumberSeries } from '../../shared/document-number';
-import { findTransition } from '../../shared/lifecycle';
+import { findTransition, statusesWhere } from '../../shared/lifecycle';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
+import { runAdministrationHook } from '../../shared/test-hooks';
 import {
   auditPurchaseRequestCreated,
+  auditPurchaseRequestDecided,
   auditPurchaseRequestEdited,
+  auditPurchaseRequestReturned,
   auditPurchaseRequestSubmitted,
 } from './purchase-request-audit';
-import { announcePurchaseRequestSubmitted } from './purchase-request-events';
-import { PURCHASE_REQUEST_TRANSITIONS, submitProblem } from './purchase-request-lifecycle';
-import { notifyAwaitingDecision } from './purchase-request-notices';
 import {
+  announcePurchaseRequestApproved,
+  announcePurchaseRequestRejected,
+  announcePurchaseRequestSubmitted,
+} from './purchase-request-events';
+import {
+  APPROVAL_OVERRIDE,
+  PURCHASE_REQUEST_TRANSITIONS,
+  decisionTransition,
+  submitProblem,
+} from './purchase-request-lifecycle';
+import {
+  notifyApproved,
+  notifyAwaitingDecision,
+  notifyRejected,
+  notifyReturned,
+  notifyStuck,
+} from './purchase-request-notices';
+import {
+  cutsRefusal,
+  foldCuts,
   inactiveItemsRefusal,
   invalidTransition,
   isRequester,
   pairA1Of,
   purchaseRequestActions,
+  rejectionReasonRefusal,
   requesterRefusal,
+  separationOfDutiesRefusal,
+  stuckAudienceOf,
   unknownLinesRefusal,
 } from './purchase-request-rules';
 import { branchSnap } from './purchase-request-snapshots';
 import {
+  type AdministrationApprovalEntrySub,
   type AdministrationPurchaseRequestDoc,
   type AdministrationPurchaseRequestLineSub,
 } from './purchase-request.model';
-import { administrationPurchaseRequestRepository as repository } from './purchase-request.repository';
+import {
+  administrationPurchaseRequestRepository as repository,
+  type DecisionSet,
+} from './purchase-request.repository';
 
 const VIEW = 'administrationPurchaseRequest.view';
 const CREATE = 'administrationPurchaseRequest.create';
@@ -124,6 +181,44 @@ const ensureSeriesCounter = async (series: DocumentNumberSeries): Promise<void> 
 export const ensurePurchaseRequestNumberCounter = async (at = new Date()): Promise<void> => {
   await ensureSeriesCounter(documentNumberAt('purchaseRequest', at).series);
 };
+
+/** The type a request is decided under: the one its submission stamped. */
+const requestTypeOf = (doc: AdministrationPurchaseRequestDoc): string =>
+  doc.approvalRequestType ?? PURCHASE_REQUEST_APPROVAL_TYPE;
+
+/**
+ * The decider's name as the record keeps it beside their entry (design §2.1, `ApprovalEntry`): the
+ * caller's display name at the decision, Arabic first (D-22), as the engine names a decider.
+ */
+const deciderNameOf = (ctx: AuthContext): string | null => {
+  const name = ctx.identity?.displayName;
+  if (name === undefined) return null;
+  return name.ar.trim() || name.en.trim() || null;
+};
+
+/**
+ * The engine's entries as the request stores them (P2 plan §8.3 step 6): the decider's id back as
+ * an ObjectId, and the two snapshots the engine does not keep — the rung's caption from the pin,
+ * and the decider's name, null on a rung nobody stood on.
+ */
+const storedEntriesOf = (
+  doc: AdministrationPurchaseRequestDoc,
+  decision: ChainDecision,
+  deciderName: string | null,
+): AdministrationApprovalEntrySub[] =>
+  decision.entries.map((entry) => {
+    const label = doc.approvalChainShape[entry.stepIndex]?.label;
+    return {
+      stepIndex: entry.stepIndex,
+      outcome: entry.outcome,
+      deciderUserId: entry.deciderUserId === null ? null : new Types.ObjectId(entry.deciderUserId),
+      decidedAt: entry.decidedAt,
+      comment: entry.comment,
+      overriddenWith: entry.overriddenWith,
+      stepLabel: label === null || label === undefined ? null : { ar: label.ar, en: label.en },
+      deciderName: entry.deciderUserId === null ? null : deciderName,
+    };
+  });
 
 /** Whether the request's status allows its submission — the table's row 2, from `draft`. */
 const assertSubmittable = (doc: AdministrationPurchaseRequestDoc): void => {
@@ -178,24 +273,52 @@ class AdministrationPurchaseRequestService {
    * it (design §11.3): an approver who holds `.approve` alone opens what they decide. Else a 404.
    */
   async get(id: string, ctx: AuthContext): Promise<AdministrationPurchaseRequestDoc> {
+    const doc = await this.readable(id, ctx);
+    if (doc === null) throw new NotFoundError('purchase request not found');
+    return doc;
+  }
+
+  /**
+   * The request as `get` would find it for this reader, or null where it would 404. A decision's
+   * and a return's answer ask it: an `approval.override` holder acts on a request they may not
+   * open (design §13.4 note ³), and the write's answer must not be the read that gate refuses.
+   */
+  async readable(id: string, ctx: AuthContext): Promise<AdministrationPurchaseRequestDoc | null> {
     for (const key of [VIEW, APPROVE]) {
       if (!hasPermission(ctx, key)) continue;
       const doc = await repository.findById(id, scopeSelector(ctx, key));
       if (doc !== null) return doc;
     }
-    throw new NotFoundError('purchase request not found');
+    return null;
   }
 
   /**
-   * What this reader may do with the request now (P2 plan §4.4), from the whole lifecycle table.
-   * From P2.3 a submitted request holds its pin, but the engine's trail that says who stands on its
-   * chain joins with the decisions (P2.4): until then `trail` is null for every request, so every
-   * reader's decide and return read `notYourStep` (design §22, P2.2 built). No route decides before
-   * P2.4, and no screen reads `availableActions` before P2.W1 (P2 plan §7).
+   * The current round as this reader sees it (P2 plan §8.6), or null while the request holds no
+   * pin: every draft, a returned one included — with no pin the engine would read the chain live
+   * and offer a returned draft's approvers a decision (ADR-041 decision 4). Off `pendingApproval`
+   * the trail marks no rung and offers nobody anything. A copy no longer in the request's branch
+   * gives no Unit to read the chain at (design §7.6): the record still opens, with no trail, and a
+   * decision or a return on it is refused `copyMoved`.
+   */
+  async trailFor(
+    doc: AdministrationPurchaseRequestDoc,
+    ctx: AuthContext,
+  ): Promise<ApprovalTrailDto | null> {
+    if (doc.approvalWorkflowId === null || doc.approvalWorkflowId === undefined) return null;
+    const unit = await approvalUnitIfFiled(doc);
+    if (unit === null) return null;
+    const trail = await trailOnChain(approvalSubjectOf(requestTypeOf(doc), unit, doc), ctx);
+    return APPROVAL_PENDING[doc.status] ? trail : settledTrail(trail);
+  }
+
+  /**
+   * What this reader may do with the request now (P2 plan §4.4), from the whole lifecycle table,
+   * the pairs and the trail's two flags — `trail` as `trailFor` answered it for this reader.
    */
   actionsFor(
     doc: AdministrationPurchaseRequestDoc,
     ctx: AuthContext,
+    trail: ApprovalTrailDto | null,
   ): AdministrationAvailableActionDto[] {
     const branchId = String(doc.branchId);
     const departmentId = String(doc.departmentId);
@@ -214,7 +337,31 @@ class AdministrationPurchaseRequestService {
         const reach = selectorBranches(scopeSelector(ctx, key));
         return reach === 'all' || reach.includes(branchId);
       },
-      trail: null,
+      trail:
+        trail === null
+          ? null
+          : { viewerMayDecide: trail.viewerMayDecide, viewerMayOverride: trail.viewerMayOverride },
+    });
+  }
+
+  /**
+   * The requests awaiting a decision within the reader's `.approve` reach (P2 plan §4.1): every one
+   * in the pending set that key's scope selector reads, oldest submission first. Not "mine to
+   * decide now": a holder whose rung is settled still sees the request, as does a holder of a
+   * higher rung, who may decide early (ADR-041 decision 3); the record's trail says who may.
+   */
+  async awaitingDecision(
+    query: ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
+    ctx: AuthContext,
+  ): Promise<Paginated<AdministrationPurchaseRequestDoc>> {
+    return repository.list({
+      filter: { status: { $in: statusesWhere(APPROVAL_PENDING) } },
+      page: query.page,
+      pageSize: query.pageSize,
+      sortBy: 'submittedAt',
+      sortDir: 'asc',
+      sortableFields: ['submittedAt'],
+      scope: scopeSelector(ctx, APPROVE),
     });
   }
 
@@ -424,6 +571,214 @@ class AdministrationPurchaseRequestService {
     await notifyAwaitingDecision(after, approvers);
     await announcePurchaseRequestSubmitted(after);
     return after;
+  }
+
+  /**
+   * A decision on the request's chain (P2 plan §8.3; design §5.4 rows 3 and 4, and an intermediate
+   * rung's in-state decision). Loaded under `.approve`'s scope, then `approval.override`'s (404);
+   * the pending set (422) and the version (409); pairs A1 and B1 (403); a rejection's reason and an
+   * approval's cuts (422); the Unit; then the engine, once, whose refusals come back in the
+   * module's words. One conditional append writes the entries it returned, the cuts and, on the
+   * settling rung, the status and its stamp. After the commit: the `approvalDecision` row and the
+   * signal, then by where the chain stands — still waiting, its next eligible approvers told, or
+   * with none the stuck notice; approved, the requester and procurement told and `.approved`
+   * announced; rejected, the requester told and `.rejected` announced.
+   */
+  async decide(
+    id: string,
+    input: DecideAdministrationPurchaseRequest,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseRequestDoc> {
+    const { doc: before, scope } = await this.loadOnChain(id, ctx);
+    if (!APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
+    assertCurrentVersion(before, input.version);
+    refuseIf(separationOfDutiesRefusal(before, ctx.userId, { pairB1: true }));
+    const cuts = input.cuts ?? [];
+    refuseIf(rejectionReasonRefusal(input));
+    refuseIf(cutsRefusal(before.lines, cuts));
+    const unit = await approvalUnitOf(before);
+    const requestType = requestTypeOf(before);
+    const decision = await decideOnChain(
+      approvalSubjectOf(requestType, unit, before),
+      ctx,
+      { decision: input.decision, comment: input.comment },
+      before.status,
+    );
+
+    // The settling rung takes row 3 or 4 and its stamp; any other decision keeps the status.
+    const row =
+      decision.status === 'approved' || decision.status === 'rejected'
+        ? decisionTransition(decision.status)
+        : null;
+    const at = decision.entries.at(-1)?.decidedAt ?? new Date();
+    const by = new Types.ObjectId(ctx.userId);
+    const set: DecisionSet =
+      row === null
+        ? {}
+        : row.to === 'approved'
+          ? { status: row.to, approvedAt: at, approvedByUserId: by }
+          : { status: row.to, rejectedAt: at, rejectedByUserId: by };
+    const lineOf = new Map(before.lines.map((line) => [String(line._id), line]));
+
+    await repository.ensureCollection();
+    await runAdministrationHook('purchaseRequest.decide.beforeWrite');
+    const after = await repository.appendDecision(
+      id,
+      { version: input.version, entries: before.approvalSteps.length },
+      {
+        set,
+        entries: storedEntriesOf(before, decision, deciderNameOf(ctx)),
+        cuts: cuts.map((cut) => ({ lineId: new Types.ObjectId(cut.lineId), qty: cut.qty })),
+      },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.chainMiss(id, scope);
+
+    await auditPurchaseRequestDecided(before, after, {
+      auditChanges: decision.auditChanges,
+      requestType,
+      comment: input.comment,
+      cuts: cuts.map((cut) => ({
+        itemCode: lineOf.get(cut.lineId.toLowerCase())?.itemCode ?? '',
+        qty: cut.qty,
+      })),
+    });
+    await this.tellAfterDecision(after, unit);
+    return after;
+  }
+
+  /**
+   * A return for amendment (OD-72 B; P2 plan §8.5; design §5.4 row 5), gated as the decision is.
+   * Loaded as the decision is; the pending set (422) and the version (409); pair A1 — not B1, since
+   * a return decides no rung (403); the Unit; then the reader must stand on the chain or step into
+   * it — the trail's `viewerMayDecide` or `viewerMayOverride` (design §5.2) — else 422. One
+   * conditional write, the decision's filter, so whichever of the two lands first makes the other
+   * miss: back to draft with its number, the round archived, the pin cleared, the cuts folded into
+   * the quantities (PRQ-1) and the return stamped. After the commit: the `statusChange` row and the
+   * signal, and the requester told. No event: a return emits nothing (design §8.2).
+   */
+  async returnForAmendment(
+    id: string,
+    input: ReturnAdministrationPurchaseRequest,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseRequestDoc> {
+    const { doc: before, scope } = await this.loadOnChain(id, ctx);
+    if (!APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
+    assertCurrentVersion(before, input.version);
+    refuseIf(separationOfDutiesRefusal(before, ctx.userId, { pairB1: false }));
+    const unit = await approvalUnitOf(before);
+    const trail = await trailOnChain(approvalSubjectOf(requestTypeOf(before), unit, before), ctx);
+    if (!trail.viewerMayDecide && !trail.viewerMayOverride) throw approvalNotYourStep();
+
+    const row = findTransition(PURCHASE_REQUEST_TRANSITIONS, before.status, 'draft');
+    if (row?.action !== 'return') throw approvalNotPending(before.status);
+    const { lines, folded } = foldCuts(before.lines);
+    const at = new Date();
+    const round = before.approvalRounds.length + 1;
+
+    await repository.ensureCollection();
+    await runAdministrationHook('purchaseRequest.return.beforeWrite');
+    const after = await repository.archiveRound(
+      id,
+      { version: input.version, entries: before.approvalSteps.length },
+      {
+        set: {
+          status: row.to,
+          lines,
+          // The pin goes with the round, for the next submission to stamp again (ADR-041
+          // decision 4); the number and the business date stay.
+          approvalWorkflowId: null,
+          approvalChainShape: [],
+          returnedAt: at,
+          returnedByUserId: new Types.ObjectId(ctx.userId),
+          returnReason: input.reason,
+        },
+        round: { round, endedBy: 'returned', at, steps: before.approvalSteps },
+      },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.chainMiss(id, scope);
+
+    await auditPurchaseRequestReturned(before, after, { reason: input.reason, round, folded });
+    await notifyReturned(after);
+    return after;
+  }
+
+  /**
+   * A request a decision or a return acts on: under `.approve`'s scope, then, when that finds
+   * nothing, `approval.override`'s — each only if the caller holds it; a miss under both is 404
+   * (P2 plan §8.3 step 1). The key that found it decides nothing else: the engine judges the
+   * caller's rungs and override reach from the Unit, and the pairs the caller's login. Its scope
+   * is the write's own filter.
+   */
+  private async loadOnChain(
+    id: string,
+    ctx: AuthContext,
+  ): Promise<{ doc: AdministrationPurchaseRequestDoc; scope: ScopeSelector }> {
+    for (const key of [APPROVE, APPROVAL_OVERRIDE]) {
+      if (!hasPermission(ctx, key)) continue;
+      const scope = scopeSelector(ctx, key);
+      const doc = await repository.findById(id, scope);
+      if (doc !== null) return { doc, scope };
+    }
+    throw new NotFoundError('purchase request not found');
+  }
+
+  /**
+   * Why a decision's or a return's conditional write matched nothing, read from the request as it
+   * stands, in P2 plan §4.2's order: 404 once the scope no longer finds it; 422 once it left
+   * `pendingApproval`, whatever its version — a settling decision or a return landed first; else
+   * 409, a decision that kept it waiting landed first.
+   */
+  private async chainMiss(id: string, scope: ScopeSelector): Promise<AppError> {
+    const current = await repository.findById(id, scope);
+    if (current === null) return new NotFoundError('purchase request not found');
+    if (!APPROVAL_PENDING[current.status]) return approvalNotPending(current.status);
+    return new StaleDocumentError();
+  }
+
+  /**
+   * Who hears of a decision, after its commit (P2 plan §8.3 step 7): the settled chain's requester
+   * and procurement, or the requester alone, each with the event; on a chain still waiting, the
+   * live rung's eligible approvers — or, with none left, the readers of the stuck notice, chosen by
+   * the rungs left from the round's first unsettled one (PRQ-2 (b)). A failed read of who to tell
+   * tells nobody: the decision stands.
+   */
+  private async tellAfterDecision(
+    doc: AdministrationPurchaseRequestDoc,
+    unit: ApprovalUnit,
+  ): Promise<void> {
+    if (doc.status === 'approved') {
+      await notifyApproved(doc);
+      await announcePurchaseRequestApproved(doc);
+      return;
+    }
+    if (doc.status === 'rejected') {
+      await notifyRejected(doc);
+      await announcePurchaseRequestRejected(doc);
+      return;
+    }
+    let approvers: string[];
+    try {
+      approvers = await eligibleApproversOf(
+        approvalSubjectOf(requestTypeOf(doc), unit, doc),
+        pairA1Of(doc),
+      );
+    } catch {
+      return;
+    }
+    if (approvers.length > 0) {
+      await notifyAwaitingDecision(doc, approvers);
+      return;
+    }
+    const firstUnsettled = firstUnsettledRung(doc.approvalSteps);
+    await notifyStuck(
+      doc,
+      stuckAudienceOf({ branchId: doc.branchId, chain: doc.approvalChainShape, firstUnsettled }),
+      { firstUnsettled, cairoDay: cairoYmd(new Date()) },
+    );
   }
 
   /**

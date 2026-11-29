@@ -10,7 +10,8 @@
 // collection, their topic, the department requester's bundle and the request keys four others gain
 // (P2 plan §9), and the item reads opened to the request's create key; P2.3: the submission's
 // route, and the request type the manifest registers with the approval engine as it loads; P2.6:
-// the requests' files — their authorizer and their three routes.
+// the requests' files — their authorizer and their three routes; P2.4: the decision, the return
+// and the awaiting-decision list, three routes on the same router.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -452,20 +453,31 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
   const gate = (route: { body: string }): string =>
     (/authorize(?:Any)?\(([^)]*)\)/.exec(route.body)?.[1] ?? '').replace(/\s+/g, ' ').trim();
 
-  it('serves P2.2’s four routes and P2.3’s submission, under the key that raised the draft', () => {
+  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, and P2.4’s three', () => {
     expect(
       routes
         .filter((r) => !r.path.includes('/attachments'))
         .map((r) => `${r.method.toUpperCase()} ${r.path} ${gate(r)}`),
     ).toEqual([
       "GET / 'administrationPurchaseRequest.view'",
+      // A literal segment before `/:id`, which would read it as an id and refuse it (P2 plan §4.1).
+      "GET /awaiting-decision 'administrationPurchaseRequest.approve'",
       "GET /:id 'administrationPurchaseRequest.view', 'administrationPurchaseRequest.approve'",
       "POST / 'administrationPurchaseRequest.create'",
       "PATCH /:id 'administrationPurchaseRequest.edit'",
       "POST /:id/submit 'administrationPurchaseRequest.create'",
+      // The platform's override stands in for the approve key within its own reach (P2 plan §1.2
+      // item 19), and the engine judges the rung.
+      "POST /:id/decide 'administrationPurchaseRequest.approve', 'approval.override'",
+      "POST /:id/return 'administrationPurchaseRequest.approve', 'approval.override'",
     ]);
-    const submit = routes.find((r) => r.path === '/:id/submit')?.body ?? '';
-    expect(submit).toContain('body: SubmitAdministrationPurchaseRequestSchema');
+    const body = (path: string): string => routes.find((r) => r.path === path)?.body ?? '';
+    expect(body('/:id/submit')).toContain('body: SubmitAdministrationPurchaseRequestSchema');
+    expect(body('/:id/decide')).toContain('body: DecideAdministrationPurchaseRequestSchema');
+    expect(body('/:id/return')).toContain('body: ReturnAdministrationPurchaseRequestSchema');
+    expect(body('/awaiting-decision')).toContain(
+      'query: ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema',
+    );
   });
 
   it('serves P2.6’s three file routes: written under either draft key, read as the record is', () => {

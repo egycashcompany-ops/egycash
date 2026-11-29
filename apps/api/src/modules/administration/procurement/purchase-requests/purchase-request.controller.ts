@@ -1,17 +1,21 @@
 // Thin HTTP mapping only (ADR-003). Every single-record answer is the record (P2 plan §6.5), with
 // this reader's acts, so the screen that wrote it holds the request's new version and what it may
-// do next.
+// do next. The one exception is a decision or a return by a caller who may not open the request:
+// it is answered 204, with no body.
 import { type Request, type Response } from 'express';
 import {
   type AddAdministrationPurchaseRequestAttachment,
   type AdministrationPurchaseRequestAttachmentVersionQuery,
   type AdministrationPurchaseRequestDetailDto,
   type CreateAdministrationPurchaseRequest,
+  type DecideAdministrationPurchaseRequest,
+  type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
   type ListAdministrationPurchaseRequestsQuery,
+  type ReturnAdministrationPurchaseRequest,
   type SubmitAdministrationPurchaseRequest,
   type UpdateAdministrationPurchaseRequest,
 } from '@ecms/contracts';
-import { created, ok, okPage, validated } from '../../../../platform/web';
+import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
 import { ValidationError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
@@ -28,18 +32,23 @@ type IdParam = { id: string };
 type AttachmentParam = { id: string; attachmentId: string };
 
 /**
- * The record this reader is answered with: its acts, and each file's scan state read now (P2.6) —
- * so it is awaited, and every handler that answers the record answers `await detailOf(…)`.
+ * The record this reader is answered with: the current round's trail as the engine reads it for
+ * them (P2.4), the acts it offers them — read from that trail's flags — and each file's scan state
+ * read now (P2.6). So it is awaited, and every handler that answers the record answers
+ * `await detailOf(…)`.
  */
 const detailOf = async (
   ctx: AuthContext,
   doc: AdministrationPurchaseRequestDoc,
-): Promise<AdministrationPurchaseRequestDetailDto> =>
-  toAdministrationPurchaseRequestDetailDto(
+): Promise<AdministrationPurchaseRequestDetailDto> => {
+  const trail = await service.trailFor(doc, ctx);
+  return toAdministrationPurchaseRequestDetailDto(
     doc,
-    service.actionsFor(doc, ctx),
+    service.actionsFor(doc, ctx, trail),
     await attachments.scanStates(ctx, doc),
+    trail,
   );
+};
 
 export const listAdministrationPurchaseRequests = async (
   req: Request,
@@ -47,6 +56,16 @@ export const listAdministrationPurchaseRequests = async (
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationPurchaseRequestsQuery>(req);
   const page = await service.list(query, authContext(req));
+  okPage(res, page, toAdministrationPurchaseRequestDto);
+};
+
+/** The requests awaiting a decision within the reader's `.approve` reach (P2.4), as register rows. */
+export const listAdministrationPurchaseRequestsAwaitingDecision = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, ListAdministrationPurchaseRequestsAwaitingDecisionQuery>(req);
+  const page = await service.awaitingDecision(query, authContext(req));
   okPage(res, page, toAdministrationPurchaseRequestDto);
 };
 
@@ -84,6 +103,43 @@ export const submitAdministrationPurchaseRequest = async (
   const { body, params } = validated<SubmitAdministrationPurchaseRequest, never, IdParam>(req);
   const ctx = authContext(req);
   ok(res, await detailOf(ctx, await service.submit(params.id, body, ctx)));
+};
+
+// ── Decisions and returns (P2.4) ────────────────────────────────────────────
+
+/**
+ * A decision's or a return's answer: the record to a caller who may open it, and no body to one
+ * who acted on `approval.override` alone. That key decides through the API but reads nothing
+ * (design §13.4 note ³), so the act's answer must not hand them the record the read refuses.
+ */
+const answerChainAct = async (
+  res: Response,
+  ctx: AuthContext,
+  doc: AdministrationPurchaseRequestDoc,
+): Promise<void> => {
+  if ((await service.readable(String(doc._id), ctx)) === null) {
+    noContent(res);
+    return;
+  }
+  ok(res, await detailOf(ctx, doc));
+};
+
+export const decideAdministrationPurchaseRequest = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<DecideAdministrationPurchaseRequest, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerChainAct(res, ctx, await service.decide(params.id, body, ctx));
+};
+
+export const returnAdministrationPurchaseRequest = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<ReturnAdministrationPurchaseRequest, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerChainAct(res, ctx, await service.returnForAmendment(params.id, body, ctx));
 };
 
 // ── A request's files (P2.6) ────────────────────────────────────────────────

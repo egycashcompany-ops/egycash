@@ -48,11 +48,42 @@ const seededReferences = (): string[] =>
     .map((match) => `${match[1] ?? ''}.${match[2] ?? ''}`)
     .sort();
 
+/** One template's ensure call in the seed: the variables its texts interpolate, and its category. */
+const ensured = (member: string) => {
+  const block = SEED.slice(SEED.indexOf(`key: AdministrationTemplates.${member},`));
+  const ensure = block.slice(0, block.indexOf('});'));
+  return {
+    variables: [...ensure.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]),
+    declared: ensure.includes("variables: ['number']"),
+    category: /category: '(\w+)'/.exec(ensure)?.[1],
+    channels: ensure.includes("channels: ['inApp', 'email']"),
+  };
+};
+
+/** One send function of the notices file, code only, from its name to the next export. */
+const NOTICES = code(
+  readFileSync(resolve(HERE, 'procurement/purchase-requests/purchase-request-notices.ts'), 'utf8'),
+);
+const notice = (name: string): string => {
+  const start = NOTICES.indexOf(`export const ${name} =`);
+  const end = NOTICES.indexOf('export const', start + 1);
+  return NOTICES.slice(start, end === -1 ? undefined : end);
+};
+
 describe('the notification templates this module sends', () => {
   const sent = sentReferences();
 
   it('finds send sites at all — a scanner that matches nothing proves nothing', () => {
-    expect(sent).toContain('AdministrationTemplates.PurchaseRequestAwaitingDecision');
+    expect(sent).toEqual(
+      expect.arrayContaining([
+        'AdministrationTemplates.PurchaseRequestAwaitingDecision',
+        // P2.4: the decision's and the return's.
+        'AdministrationTemplates.PurchaseRequestApproved',
+        'AdministrationTemplates.PurchaseRequestRejected',
+        'AdministrationTemplates.PurchaseRequestReturned',
+        'AdministrationTemplates.PurchaseRequestStuck',
+      ]),
+    );
   });
 
   /**
@@ -92,15 +123,55 @@ describe('the approvers’ notice (P2 plan §11.1)', () => {
 
   /** A notice points at the request; it is not a second copy of it, and names nobody. */
   it('interpolates the number and nothing else, in both languages', () => {
-    const block = SEED.slice(
-      SEED.indexOf('AdministrationTemplates.PurchaseRequestAwaitingDecision'),
+    expect(ensured('PurchaseRequestAwaitingDecision')).toMatchObject({
+      variables: ['number', 'number'],
+      category: 'approval',
+    });
+  });
+});
+
+describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', () => {
+  it.each([
+    ['PurchaseRequestApproved', 'workflow'],
+    ['PurchaseRequestRejected', 'workflow'],
+    ['PurchaseRequestReturned', 'workflow'],
+    ['PurchaseRequestStuck', 'approval'],
+  ])(
+    '%s is seeded in-app and by email, in its category, interpolating the number alone',
+    (member, category) => {
+      expect(ensured(member)).toEqual({
+        variables: ['number', 'number'],
+        declared: true,
+        category,
+        channels: true,
+      });
+    },
+  );
+
+  it('the rejection and the return go to the requester’s login alone, never to a key', () => {
+    for (const name of ['notifyRejected', 'notifyReturned']) {
+      expect(notice(name), name).toContain('to: { userIds: [String(doc.requesterUserId)] }');
+      expect(notice(name), name).not.toMatch(/listUserIdsWithPermission|permission:/);
+    }
+  });
+
+  it('the approval goes to the requester and to the holders of `.cancel` at organization scope, once each (PRQ-2 (a))', () => {
+    const approved = notice('notifyApproved');
+    expect(approved).toContain("listUserIdsWithPermission(CANCEL, 'organization')");
+    expect(NOTICES).toContain("const CANCEL = 'administrationPurchaseRequest.cancel';");
+    // One list of users: the service de-duplicates it, so a requester who holds the key hears once.
+    expect(approved).toContain('to: { userIds: [String(doc.requesterUserId), ...procurement] }');
+  });
+
+  it('the stuck notice goes to the override holders of the audience who can also open the request, keyed by its stop (PRQ-2 (b))', () => {
+    const stuck = notice('notifyStuck');
+    expect(stuck).toMatch(/holders\(OVERRIDE\),\s*holders\(VIEW\),\s*holders\(APPROVE\)/);
+    expect(stuck).toContain('overrides.filter((id) => readers.has(id))');
+    expect(stuck).toContain("listUserIdsWithPermission(key, 'branch', audience.branchId)");
+    expect(stuck).toContain("listUserIdsWithPermission(key, 'organization')");
+    // The sweep's key (P2 plan §11.2): the template, the request, the first unsettled rung, the day.
+    expect(stuck).toMatch(
+      /AdministrationTemplates\.PurchaseRequestStuck,\s*String\(doc\._id\),\s*String\(stop\.firstUnsettled\),\s*stop\.cairoDay,\s*\]\.join\(':'\)/,
     );
-    const ensure = block.slice(0, block.indexOf('});'));
-    expect([...ensure.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1])).toEqual([
-      'number',
-      'number',
-    ]);
-    expect(ensure).toContain("variables: ['number']");
-    expect(ensure).toContain("category: 'approval'");
   });
 });

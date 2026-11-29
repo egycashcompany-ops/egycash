@@ -1,7 +1,9 @@
 // The module's approval adapter (P2 plan §8.1–§8.2, §12.1; design §5.2, §5.16): the purchase
 // request's type registered with the host audit, the Unit read from the document and its copy, the
 // subject's entries mapped to the engine's, OD-19 A's three refusals at submission with pair A1 off
-// the live rung, and the engine's refusals in the module's words.
+// the live rung, and the engine's refusals in the module's words. P2.4: the decision asked once and
+// remapped, the trail of a request that waits no more, the live rung's eligible approvers after a
+// decision, and the round's first unsettled rung.
 //
 // The platform barrels are mocked, as the module's isolation spec admits only barrel paths: the
 // registry gives no host its audit mode back, so the option is read as the registration's second
@@ -16,12 +18,17 @@ const mocks = vi.hoisted(() => ({
   register: vi.fn(),
   chainFor: vi.fn(),
   currentApprovers: vi.fn(),
+  decide: vi.fn(),
   findDepartment: vi.fn(),
 }));
 
 vi.mock('../../../platform/approvals', () => ({
   registerApprovalRequestType: mocks.register,
-  approvalService: { chainFor: mocks.chainFor, currentApprovers: mocks.currentApprovers },
+  approvalService: {
+    chainFor: mocks.chainFor,
+    currentApprovers: mocks.currentApprovers,
+    decide: mocks.decide,
+  },
   // The engine's two pure readers, as the barrel gives them: a pin is the row and its rungs.
   pinOf: (chain: { workflowId: string | null; steps: unknown[] }) =>
     chain.workflowId === null || chain.steps.length === 0
@@ -49,8 +56,12 @@ const APPROVER = '64a0000000000000000000a2';
 const SECOND = '64a0000000000000000000a3';
 const UNIT = { branchId: String(BRANCH), departmentId: String(COPY), departmentCatalogId: null };
 const RUNGS = [
-  { permissionKey: 'administrationPurchaseRequest.approve', level: 'unit', label: null },
-  { permissionKey: 'administrationPurchaseRequest.approve', level: 'organization', label: null },
+  { permissionKey: 'administrationPurchaseRequest.approve', level: 'unit' as const, label: null },
+  {
+    permissionKey: 'administrationPurchaseRequest.approve',
+    level: 'organization' as const,
+    label: null,
+  },
 ];
 
 /** A refusal's code, status and details, as the error handler would send them. */
@@ -289,5 +300,135 @@ describe('the engine’s refusals, in the module’s words (design §5.15)', () 
     expect(adapter.remapEngineRefusal(other, 'pendingApproval')).toBe(other);
     const crash = new Error('approvals.notYourStep');
     expect(adapter.remapEngineRefusal(crash, 'pendingApproval')).toBe(crash);
+  });
+});
+
+describe('the Unit a record reads its chain at (P2 plan §8.6)', () => {
+  it('is the same Unit, or null — never a refusal — when the copy has left the branch or is gone', async () => {
+    mocks.findDepartment.mockResolvedValueOnce({ _id: COPY, branchId: BRANCH, catalogId: null });
+    expect(await adapter.approvalUnitIfFiled({ branchId: BRANCH, departmentId: COPY })).toEqual(
+      UNIT,
+    );
+    mocks.findDepartment.mockResolvedValueOnce({
+      _id: COPY,
+      branchId: OTHER_BRANCH,
+      catalogId: null,
+    });
+    expect(await adapter.approvalUnitIfFiled({ branchId: BRANCH, departmentId: COPY })).toBeNull();
+    mocks.findDepartment.mockResolvedValueOnce(null);
+    expect(await adapter.approvalUnitIfFiled({ branchId: BRANCH, departmentId: COPY })).toBeNull();
+  });
+});
+
+describe('a decision (P2 plan §8.3; ADR-041 decisions 2, 3, 7)', () => {
+  const subject = {
+    requestType: 'administration.purchaseRequest',
+    unit: UNIT,
+    decisions: [],
+    pin: null,
+  };
+  const actor = { userId: APPROVER } as Parameters<typeof adapter.decideOnChain>[1];
+
+  it('asks the engine once, and hands back what it answered: the entries, the status, the audit', async () => {
+    const answered = {
+      entries: [],
+      status: 'pending',
+      stepIndex: 0,
+      auditChanges: [{ field: 'decision', old: null, new: 'approved' }],
+    };
+    mocks.decide.mockResolvedValueOnce(answered);
+    expect(
+      await adapter.decideOnChain(
+        subject,
+        actor,
+        { decision: 'approved', comment: null },
+        'pendingApproval',
+      ),
+    ).toBe(answered);
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
+    expect(mocks.decide).toHaveBeenCalledWith(subject, actor, {
+      decision: 'approved',
+      comment: null,
+    });
+  });
+
+  it.each([
+    [
+      'approvals.alreadyDecided',
+      ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+      ['status:pendingApproval'],
+    ],
+    [
+      'approvals.nothingToDecide',
+      ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+      ['status:pendingApproval'],
+    ],
+    ['approvals.notYourStep', ErrorCodes.ADMINISTRATION_APPROVAL_NOT_YOUR_STEP, undefined],
+  ])('answers the engine’s %s in the module’s words', async (key, code, details) => {
+    mocks.decide.mockRejectedValueOnce(new BusinessRuleError(key));
+    expect(
+      await refusalOf(
+        adapter.decideOnChain(
+          subject,
+          actor,
+          { decision: 'approved', comment: null },
+          'pendingApproval',
+        ),
+      ),
+    ).toEqual({ code, status: 422, details });
+  });
+});
+
+describe('a request that waits on its chain no more (P2 plan §8.6; §1.2 item 25)', () => {
+  it('keeps the rungs as decided, marks none waiting and offers nobody a decision or an override', () => {
+    const trail = {
+      requestType: 'administration.purchaseRequest',
+      workflowId: 'w1',
+      steps: [],
+      currentStep: 1,
+      viewerMayDecide: true,
+      viewerStep: 1,
+      viewerCovers: [0],
+      viewerMayOverride: true,
+    };
+    expect(adapter.settledTrail(trail)).toEqual({
+      requestType: 'administration.purchaseRequest',
+      workflowId: 'w1',
+      steps: [],
+      currentStep: null,
+      viewerMayDecide: false,
+      viewerStep: null,
+      viewerCovers: [],
+      viewerMayOverride: false,
+    });
+  });
+});
+
+describe('after a decision (P2 plan §8.3 step 7; Terms)', () => {
+  const entry = (stepIndex: number, deciderUserId: string | null) => ({
+    stepIndex,
+    outcome: deciderUserId === null ? ('skipped' as const) : ('approved' as const),
+    deciderUserId,
+    decidedAt: new Date('2026-11-25T09:00:00.000Z'),
+    comment: null,
+    overriddenWith: null,
+  });
+
+  it('the live rung’s eligible approvers are its holders less pair A1 and the round’s deciders', async () => {
+    mocks.currentApprovers.mockResolvedValueOnce([APPROVER, REQUESTER, SECOND]);
+    const subject = {
+      requestType: 'administration.purchaseRequest',
+      unit: UNIT,
+      decisions: [entry(0, APPROVER)],
+      pin: { workflowId: 'w1', steps: RUNGS },
+    };
+    expect(await adapter.eligibleApproversOf(subject, [REQUESTER])).toEqual([SECOND]);
+    expect(mocks.currentApprovers).toHaveBeenCalledWith(subject);
+  });
+
+  it('the first unsettled rung is one past the highest the round names — 0 for a new round', () => {
+    expect(adapter.firstUnsettledRung([])).toBe(0);
+    expect(adapter.firstUnsettledRung([entry(0, null), entry(1, APPROVER)])).toBe(2);
+    expect(adapter.firstUnsettledRung([entry(2, APPROVER)])).toBe(3);
   });
 });

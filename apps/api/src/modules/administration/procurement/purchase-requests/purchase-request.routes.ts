@@ -2,9 +2,11 @@
 // `.view` or `.approve` reads one request, each with its own scope, so an approver who holds the
 // approve key alone opens what they decide (design §5.1.4); `.create` raises a draft and submits
 // it, and `.edit` edits one — the requester's own, checked in the service, since the gate here
-// knows the key and not the request. There is no delete of a request: it ends in a terminal
-// status; the one DELETE removes a file's link (P2.6). Decisions, returns and cancels join with
-// their slices (P2.4 and P2.5).
+// knows the key and not the request. `.approve` decides a rung and returns a request, and the
+// platform's `approval.override` stands in for it within its own reach (P2.4; P2 plan §1.2 item
+// 19), the engine judging which rung; `.approve` also lists what awaits a decision. There is no
+// delete of a request: it ends in a terminal status; the one DELETE removes a file's link (P2.6).
+// The cancel joins with its slice (P2.5).
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -12,7 +14,10 @@ import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
   CreateAdministrationPurchaseRequestSchema,
+  DecideAdministrationPurchaseRequestSchema,
+  ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema,
   ListAdministrationPurchaseRequestsQuerySchema,
+  ReturnAdministrationPurchaseRequestSchema,
   SubmitAdministrationPurchaseRequestSchema,
   UpdateAdministrationPurchaseRequestSchema,
   objectId,
@@ -24,10 +29,13 @@ import { multipartUpload } from '../../shared/file-upload';
 import {
   addAdministrationPurchaseRequestAttachment,
   createAdministrationPurchaseRequest,
+  decideAdministrationPurchaseRequest,
   getAdministrationPurchaseRequestAttachment,
   getAdministrationPurchaseRequest,
   listAdministrationPurchaseRequests,
+  listAdministrationPurchaseRequestsAwaitingDecision,
   removeAdministrationPurchaseRequestAttachment,
+  returnAdministrationPurchaseRequest,
   submitAdministrationPurchaseRequest,
   updateAdministrationPurchaseRequest,
 } from './purchase-request.controller';
@@ -43,6 +51,14 @@ export const buildAdministrationPurchaseRequestsRouter = (): Router => {
     authorize('administrationPurchaseRequest.view'),
     validate({ query: ListAdministrationPurchaseRequestsQuerySchema }),
     asyncHandler(listAdministrationPurchaseRequests),
+  );
+  // A literal segment, before `/:id` (P2 plan §4.1): what awaits a decision in the reader's reach.
+  router.get(
+    '/awaiting-decision',
+    authenticate,
+    authorize('administrationPurchaseRequest.approve'),
+    validate({ query: ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema }),
+    asyncHandler(listAdministrationPurchaseRequestsAwaitingDecision),
   );
   router.get(
     '/:id',
@@ -72,6 +88,22 @@ export const buildAdministrationPurchaseRequestsRouter = (): Router => {
     authorize('administrationPurchaseRequest.create'),
     validate({ body: SubmitAdministrationPurchaseRequestSchema, params: IdParamSchema }),
     asyncHandler(submitAdministrationPurchaseRequest),
+  );
+  // Rows 3 to 5 (design §5.4): a decision on a rung, and a return for amendment, under the approve
+  // key or the override that stands in for it (P2 plan §8.3, §8.5).
+  router.post(
+    '/:id/decide',
+    authenticate,
+    authorizeAny('administrationPurchaseRequest.approve', 'approval.override'),
+    validate({ body: DecideAdministrationPurchaseRequestSchema, params: IdParamSchema }),
+    asyncHandler(decideAdministrationPurchaseRequest),
+  );
+  router.post(
+    '/:id/return',
+    authenticate,
+    authorizeAny('administrationPurchaseRequest.approve', 'approval.override'),
+    validate({ body: ReturnAdministrationPurchaseRequestSchema, params: IdParamSchema }),
+    asyncHandler(returnAdministrationPurchaseRequest),
   );
   // A request's files (P2 plan §4.3; P2.6). A write takes either key of the acts that make the
   // draft, and is the requester's own on a draft — checked in the service, which knows the

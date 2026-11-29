@@ -6,7 +6,8 @@
 // (§7.8): a search with no status, since only the employed are offered, and an id parameter. And
 // what every document shares (P2.2): its lines' cap and the locks its lines put on an item. And
 // from P2.3 why a document may not go to its chain, its events and its notices; from P2.6 the
-// request files' category.
+// request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
+// the rejection's events and the requester's and the stuck notices.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
@@ -23,8 +24,11 @@ import {
   ADMINISTRATION_REQUEST_ATTACHMENTS_FILE_CATEGORY,
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
+  ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS,
   AdministrationEvents,
   AdministrationPersonIdParamSchema,
+  AdministrationPurchaseRequestApprovedPayloadV1,
+  AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
   AdministrationTemplates,
   ListAdministrationPeopleQuerySchema,
@@ -288,9 +292,11 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares the submission’s event alone — each later name lands with its act (design §8.1)', () => {
+  it('declares the submission’s event, and the decision’s two — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
+      PurchaseRequestApproved: 'administration.purchaseRequest.approved',
+      PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
     });
   });
 
@@ -322,9 +328,49 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     }
   });
 
-  it('keys the approvers’ notice under the module, one key per notice (phase-2 §11.1)', () => {
+  it('keys every notice under the module, one key per notice (phase-2 §11.1)', () => {
     expect(AdministrationTemplates).toEqual({
       PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
+      // P2.4: the requester's three, and the stuck notice.
+      PurchaseRequestApproved: 'administration.purchaseRequest.approved',
+      PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
+      PurchaseRequestReturned: 'administration.purchaseRequest.returned',
+      PurchaseRequestStuck: 'administration.purchaseRequest.stuck',
     });
   });
+});
+
+describe('the decision (P2.4)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const submitted = {
+    purchaseRequestId: oid(1),
+    number: 'PR-2026-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    departmentId: oid(3),
+    requesterUserId: oid(4),
+    requesterEmployeeId: oid(5),
+  };
+
+  it('names the two pairs that keep a person off a decision, A1 then B1 (OD-21 B)', () => {
+    // ADMINISTRATION_SEPARATION_OF_DUTIES's detail codes, on the field 'actor'.
+    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1']);
+  });
+
+  it.each([
+    ['approved', AdministrationPurchaseRequestApprovedPayloadV1],
+    ['rejected', AdministrationPurchaseRequestRejectedPayloadV1],
+  ] as const)(
+    'the %s event carries the submission’s facts and the status it reached — that status alone',
+    (status, schema) => {
+      expect(schema.parse({ ...submitted, status })).toEqual({ ...submitted, status });
+      expect(Object.keys(schema.shape).sort()).toEqual(
+        [...Object.keys(submitted), 'status'].sort(),
+      );
+      // Each event names its own outcome: the other one, or none, does not parse.
+      const other = status === 'approved' ? 'rejected' : 'approved';
+      expect(schema.safeParse({ ...submitted, status: other }).success).toBe(false);
+      expect(schema.safeParse(submitted).success).toBe(false);
+    },
+  );
 });

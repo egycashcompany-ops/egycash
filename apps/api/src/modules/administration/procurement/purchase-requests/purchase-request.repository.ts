@@ -1,5 +1,9 @@
 import { Types, type FilterQuery, type UpdateQuery } from 'mongoose';
-import { ADMINISTRATION_MAX_LIST_ATTACHMENTS, CONTENT_EDITABLE } from '@ecms/contracts';
+import {
+  ADMINISTRATION_MAX_LIST_ATTACHMENTS,
+  APPROVAL_PENDING,
+  CONTENT_EDITABLE,
+} from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
 import { collectionReady } from '../../shared/collection-ready';
@@ -11,6 +15,8 @@ import {
 import { statusesWhere } from '../../shared/lifecycle';
 import {
   AdministrationPurchaseRequestModel,
+  type AdministrationApprovalEntrySub,
+  type AdministrationApprovalRoundSub,
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './purchase-request.model';
@@ -18,6 +24,32 @@ import { invalidTransition } from './purchase-request-rules';
 
 /** The list's last slot: while it is empty, the list holds fewer than the bound (design §11.4). */
 const LAST_SLOT = `attachments.${String(ADMINISTRATION_MAX_LIST_ATTACHMENTS - 1)}`;
+
+/** What a decision or a return was judged on: the version read, and the round's entries then. */
+export interface ChainRead {
+  version: number;
+  entries: number;
+}
+
+/** What a decision sets beside its entries: the settling rung's status and stamp, or nothing. */
+export type DecisionSet = Partial<
+  Pick<
+    AdministrationPurchaseRequestDoc,
+    'status' | 'approvedAt' | 'approvedByUserId' | 'rejectedAt' | 'rejectedByUserId'
+  >
+>;
+
+/** What a return sets beside the round it archives (P2 plan §8.5). */
+export type ReturnSet = Pick<
+  AdministrationPurchaseRequestDoc,
+  | 'status'
+  | 'lines'
+  | 'approvalWorkflowId'
+  | 'approvalChainShape'
+  | 'returnedAt'
+  | 'returnedByUserId'
+  | 'returnReason'
+>;
 
 class AdministrationPurchaseRequestRepository extends BaseRepository<AdministrationPurchaseRequestDoc> {
   /** Awaited before every write: `ux_number` is what two submissions taking one number meet. */
@@ -82,6 +114,96 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
       'lines.itemId': new Types.ObjectId(itemId),
       $nor: [{ status: 'cancelled', number: null }],
     });
+  }
+
+  // ── The chain's writes (P2.4; P2 plan §8.3, §8.5) ──────────────────────────
+
+  /**
+   * A decision's append (design §5.1.3, A): the entries the engine returned, the cuts it carries,
+   * and the settling rung's status and stamp. Null when it matched nothing; the caller re-reads to
+   * say why. No other document moves in P2, so it needs no transaction.
+   */
+  async appendDecision(
+    id: string,
+    read: ChainRead,
+    change: {
+      set: DecisionSet;
+      entries: readonly AdministrationApprovalEntrySub[];
+      cuts: readonly { lineId: Types.ObjectId; qty: number }[];
+    },
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseRequestDoc | null> {
+    // One array filter per cut line: a line is cut at most once per decision (the contract), and
+    // the line ids are the request's own (the service's `cutsRefusal`).
+    const cut = Object.fromEntries(
+      change.cuts.map((entry, i) => [`lines.$[cut${String(i)}].cancelledQty`, entry.qty]),
+    );
+    return this.chainWrite(
+      id,
+      read,
+      {
+        $set: { ...change.set, updatedBy: new Types.ObjectId(by) },
+        $push: { approvalSteps: { $each: [...change.entries] } },
+        $inc: { ...cut, __v: 1 },
+      },
+      scope,
+      change.cuts.map((entry, i) => ({ [`cut${String(i)}._id`]: entry.lineId })),
+    );
+  }
+
+  /**
+   * A return's write (OD-72 B; P2 plan §8.5): the round moved to `approvalRounds` and emptied, and
+   * what the service sets — the draft status, the pin cleared, the cuts folded, the stamp. Null
+   * when it matched nothing; the caller re-reads to say why.
+   */
+  async archiveRound(
+    id: string,
+    read: ChainRead,
+    change: { set: ReturnSet; round: AdministrationApprovalRoundSub },
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseRequestDoc | null> {
+    return this.chainWrite(
+      id,
+      read,
+      {
+        $set: { ...change.set, approvalSteps: [], updatedBy: new Types.ObjectId(by) },
+        $push: { approvalRounds: change.round },
+        $inc: { __v: 1 },
+      },
+      scope,
+      [],
+    );
+  }
+
+  /**
+   * A write on a request waiting on its chain (design §5.1.3, A): its filter holds the version the
+   * act was judged at, the pending set, and the round as it was read — no entry at the index the
+   * next one would take — so a decision or a return that lands first makes this one miss, and two
+   * appends never both land. The scope is the act's key's that found the request, so the filter
+   * reaches no row its load could not.
+   */
+  private async chainWrite(
+    id: string,
+    read: ChainRead,
+    change: UpdateQuery<AdministrationPurchaseRequestDoc>,
+    scope: ScopeSelector,
+    arrayFilters: Record<string, unknown>[],
+  ): Promise<AdministrationPurchaseRequestDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: read.version,
+          status: { $in: statusesWhere(APPROVAL_PENDING) },
+          [`approvalSteps.${String(read.entries)}`]: { $exists: false },
+        }),
+        change,
+        { new: true, ...(arrayFilters.length === 0 ? {} : { arrayFilters }) },
+      )
+      .lean<AdministrationPurchaseRequestDoc>()
+      .exec();
   }
 
   // ── A request's files (P2.6; P2 plan §4.3) ─────────────────────────────────

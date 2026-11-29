@@ -264,15 +264,28 @@ export const ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS = [
 export type AdministrationApprovalChainProblem =
   (typeof ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS)[number];
 
+/**
+ * Which separation-of-duties pair keeps the caller off a decision or a return
+ * (`ADMINISTRATION_SEPARATION_OF_DUTIES`' detail `code`, field 'actor'; design §6.6, OD-21 B): A1,
+ * the document's requester, creator or submitter, on every decision and every return; B1, the
+ * decider of another rung of the current round, on every decision. Both bind override holders and
+ * delegates too. A document's later pairs (A2, A3, B2–B4) join with the phases that check them.
+ */
+export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1'] as const;
+export type AdministrationSeparationOfDutiesPair =
+  (typeof ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS)[number];
+
 // ── Events (design §8; phase-2 §10.3) ───────────────────────────────────────
 //
 // One flat constant, the form `scripts/check-event-reachability.mjs` reads, and each name declared
 // in the slice that emits it, `stable` on arrival (design §8.1): nothing waits here `planned` for a
-// publisher, because an automation built on a name nobody emits never fires. A request's approval,
-// rejection and cancel join with their acts (P2.4, P2.5).
+// publisher, because an automation built on a name nobody emits never fires. A request's approval
+// and rejection join with the decision (P2.4), its cancel with that act (P2.5).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
+  PurchaseRequestApproved: 'administration.purchaseRequest.approved',
+  PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -296,16 +309,42 @@ export type AdministrationPurchaseRequestSubmittedPayload = z.infer<
   typeof AdministrationPurchaseRequestSubmittedPayloadV1
 >;
 
+/**
+ * A purchase request's chain settled it approved (design §5.4 row 3; §8.2): the submission's facts
+ * and the status it reached. Only the settling rung emits; an intermediate rung's decision is no
+ * event (design §8.2). An approved need is what procurement sources from (P3, P4).
+ */
+export const AdministrationPurchaseRequestApprovedPayloadV1 =
+  AdministrationPurchaseRequestSubmittedPayloadV1.extend({ status: z.literal('approved') });
+export type AdministrationPurchaseRequestApprovedPayload = z.infer<
+  typeof AdministrationPurchaseRequestApprovedPayloadV1
+>;
+
+/**
+ * A purchase request's chain rejected it (design §5.4 row 4): the submission's facts and the
+ * status it reached. A rejection is final (OD-72 B); its reason stays on the record, never here.
+ */
+export const AdministrationPurchaseRequestRejectedPayloadV1 =
+  AdministrationPurchaseRequestSubmittedPayloadV1.extend({ status: z.literal('rejected') });
+export type AdministrationPurchaseRequestRejectedPayload = z.infer<
+  typeof AdministrationPurchaseRequestRejectedPayloadV1
+>;
+
 // ── Notices (phase-2 §11.1) ─────────────────────────────────────────────────
 
 /**
  * The module's notification templates, HR leave's shape: one key per notice, each ensured by the
  * module's seed, which a spec holds to every key a send names — a send whose template was never
  * seeded says nothing to anybody (RK-22). The approvers' notice ships with the submission (P2.3);
- * the rest join with their acts.
+ * the requester's three and the stuck notice with the decision and the return (P2.4); the rest join
+ * with their acts.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
+  PurchaseRequestApproved: 'administration.purchaseRequest.approved',
+  PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
+  PurchaseRequestReturned: 'administration.purchaseRequest.returned',
+  PurchaseRequestStuck: 'administration.purchaseRequest.stuck',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

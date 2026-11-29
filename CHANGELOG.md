@@ -651,15 +651,20 @@ its entry here in the same PR.
     stuck notice and audience; a stop already reported that day, by a decision or an earlier run,
     is not reported again.
   - Each notice is sent once per request, rung and Cairo day, so a rerun or the retry of a failed
-    run tells nobody twice. The sweep writes no request and no audit row; it is listed with the
-    other scheduled tasks, where an administrator can pause it or run it now.
+    run tells nobody twice; a run that could not read or notify a request fails once the rest are
+    swept, so the scheduler retries it, and its log line counts what it did. The sweep writes no
+    request and no audit row; it is listed with the other scheduled tasks, where an administrator
+    can pause it or run it now.
   - **For the register's readers:** `GET /api/v1/administration/purchase-requests/summary`, under
     `.view`, takes the register's filters and answers the filtered set's total and its counts by
     status, by department copy (with its name) and by Cairo month, within the register's own reach,
     so its total is the register's.
-  - Rollback (RK-30): reverting removes the task, the route and the reminder's sender at the next
-    deploy, and the scheduler drops the task's row at boot; no request is changed, and the notices
-    already sent and the template stay.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.purchaseRequestApprovals/pause`), which
+    removes its repeatable job; then the revert removes the task, the route and the reminder's
+    sender at the next deploy, and the scheduler drops the task's row at boot. A revert without the
+    pause leaves the job armed in Redis, and the worker logs "no handler registered for job" each
+    morning. No request is changed, and the notices already sent and the template stay.
 
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: decisions and returns.** This is
   P2.4 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API.

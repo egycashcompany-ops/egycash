@@ -39,6 +39,7 @@ import { FileCategoryModel } from '../../src/platform/files/file-category.model'
 import { FileModel } from '../../src/platform/files/file.model';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
+import { DepartmentModel } from '../../src/platform/organization';
 import { administrationPurchaseRequestRepository } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.repository';
 import { rbacService } from '../../src/platform/rbac';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
@@ -1102,6 +1103,11 @@ describe('the register’s summary (P2.7; P2 plan §4.1, §6.5)', () => {
     const reader = (
       await world.person('pr-summary-branch', [VIEW], 'branch', { branchId: world.branchAId })
     ).token;
+    // A copy is named as the organization names it now, not as its requests' snapshots did.
+    await DepartmentModel.updateOne(
+      { _id: new Types.ObjectId(storesCopy) },
+      { $set: { name: { ar: 'المخازن الرئيسية', en: 'Main stores' } } },
+    ).exec();
     // Branch B's copy is asked for and adds nothing: it is outside the reader's reach.
     expect(await summary(reader, copies)).toEqual({
       total: 5,
@@ -1112,7 +1118,11 @@ describe('the register’s summary (P2.7; P2 plan §4.1, §6.5)', () => {
         { status: 'rejected', count: 1 },
       ],
       byDepartment: [
-        { departmentId: storesCopy, name: { ar: 'المخازن', en: 'Stores' }, count: 3 },
+        {
+          departmentId: storesCopy,
+          name: { ar: 'المخازن الرئيسية', en: 'Main stores' },
+          count: 3,
+        },
         { departmentId: accountsCopy, name: { ar: 'الحسابات', en: 'Accounts' }, count: 2 },
       ],
       // 23:30 on 31 January in Cairo is January's; 00:30 on 1 February is February's.
@@ -1167,6 +1177,64 @@ describe('the register’s summary (P2.7; P2 plan §4.1, §6.5)', () => {
         400,
       );
     }
+  });
+
+  // Last, as it raises a request on the stores copy. An aggregate is where a scope could widen
+  // unseen: over this collection, which has no section field, a `section` selector spelled as the
+  // base repository's aggregations spell it would count the whole organization (RK-15).
+  it('is scoped as the register is for a `section` grant, read as `own`; an `own` grant; and a delegated `.view` over one copy', async () => {
+    const section = await world.person('pr-summary-section', [VIEW], 'section', {
+      branchId: world.branchAId,
+      departmentId: storesCopy,
+    });
+    expect(await summary(section.token, copies)).toEqual({
+      total: 0,
+      byStatus: [],
+      byDepartment: [],
+      byMonth: [],
+    });
+    expect(await registerTotal(section.token, copies)).toBe(0);
+    expect(
+      (await summary(storesFocal.token, `${copies}&requesterUserId=${storesFocal.id}`)).total,
+    ).toBe(3);
+
+    // A delegated `.view` over the stores copy (ADR-032) counts that copy, and no other.
+    const deputy = await world.person('pr-summary-deputy', [], 'own', {
+      branchId: world.branchAId,
+    });
+    const delegation = await request(world.app)
+      .put(`/api/v1/platform/delegations/users/${deputy.id}/grants`)
+      .set('Authorization', `Bearer ${world.adminToken}`)
+      .send({ branchId: world.branchAId, departmentId: storesCopy, permissionKeys: [VIEW] });
+    expect(delegation.status, JSON.stringify(delegation.body)).toBe(200);
+    const delegated = await world.login(deputy.email);
+    const byDeputy = await summary(delegated, copies);
+    expect(byDeputy.total).toBe(3);
+    expect(byDeputy.byDepartment.map((row) => row.departmentId)).toEqual([storesCopy]);
+    expect(byDeputy.total).toBe(await registerTotal(delegated, copies));
+
+    // `own`: the requests its holder raised — one draft here, on the stores copy.
+    const own = await requester(
+      'summary-own',
+      'own',
+      { branchId: world.branchAId, departmentId: storesCopy },
+      undefined,
+      [VIEW],
+    );
+    const role = await rbacService.createRole(
+      {
+        name: { en: 'PR summary own creator', ar: 'منشئ طلبات الشراء لملخص السجل' },
+        permissionKeys: [CREATE],
+      },
+      world.adminId,
+    );
+    await rbacService.ensureAssignment(own.id, String(role._id), 'department');
+    const token = await world.login(own.email);
+    await draft({ ...own, token });
+    const mine = await summary(token, copies);
+    expect(mine).toMatchObject({ total: 1, byStatus: [{ status: 'draft', count: 1 }] });
+    expect(mine.byDepartment.map((row) => row.departmentId)).toEqual([storesCopy]);
+    expect(mine.total).toBe(await registerTotal(token, copies));
   });
 });
 
@@ -3161,15 +3229,46 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     });
 
     it('reads the waiting requests by `_id`, unscoped, a page after the cursor', async () => {
-      const first = await administrationPurchaseRequestRepository.pendingApprovalAfter(null);
-      expect(first.length).toBeGreaterThan(1);
-      expect(first.every((doc) => doc.status === 'pendingApproval')).toBe(true);
-      const ids = first.map((doc) => String(doc._id));
-      expect(ids).toEqual([...ids].sort());
-      const next = await administrationPurchaseRequestRepository.pendingApprovalAfter(
-        first[0]?._id ?? null,
-      );
-      expect(next.map((doc) => String(doc._id))).toEqual(ids.slice(1, 1 + next.length));
+      // Three waiting requests of its own, so the case reads some whatever ran before it.
+      const planted: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const doc = await draft(focal);
+        await plant(doc.id, {
+          status: 'pendingApproval',
+          number: formatAdministrationNumber('purchaseRequest', 2023, 901 + i),
+        });
+        planted.push(doc.id);
+      }
+      /** A page after `lastId` as the collection holds it, read straight. */
+      const expected = async (lastId: Types.ObjectId | null): Promise<string[]> =>
+        (
+          await AdministrationPurchaseRequestModel.find({
+            status: 'pendingApproval',
+            isDeleted: false,
+            ...(lastId === null ? {} : { _id: { $gt: lastId } }),
+          })
+            .sort({ _id: 1 })
+            .limit(100)
+            .lean()
+            .exec()
+        ).map((doc) => String(doc._id));
+      // Every page to the end, each from the last one's cursor; and one after the first request.
+      const read: string[] = [];
+      let lastId: Types.ObjectId | null = null;
+      for (;;) {
+        const page = await administrationPurchaseRequestRepository.pendingApprovalAfter(lastId);
+        const ids = page.map((doc) => String(doc._id));
+        expect(ids).toEqual(await expected(lastId));
+        read.push(...ids);
+        if (page.length < 100) break;
+        lastId = page.at(-1)?._id ?? null;
+      }
+      expect(read).toEqual([...read].sort());
+      expect(new Set(read).size).toBe(read.length);
+      expect(read.filter((id) => planted.includes(id))).toEqual(planted);
+      const first = new Types.ObjectId(read[0]);
+      const next = await administrationPurchaseRequestRepository.pendingApprovalAfter(first);
+      expect(next.map((doc) => String(doc._id))).toEqual(await expected(first));
     });
 
     it('reminds each eligible approver once on a later Cairo day — none the same day, nothing twice on a rerun — and the next rung’s once its wait crosses a day', async () => {
@@ -3209,7 +3308,9 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       expect(await reminded()).toHaveLength(1);
 
       // Once that decision is two days old, rung 1's eligible approvers are reminded, each once,
-      // under its own rung — never the requester (A1) nor rung 0's decider (B1).
+      // under its own rung — never the requester (A1) nor rung 0's decider (B1), who now holds
+      // rung 1's key too, so only the pair keeps them off it.
+      await grant(rung, [APPROVE], 'organization');
       await AdministrationPurchaseRequestModel.collection.updateOne(
         { _id: new Types.ObjectId(sent.id) },
         { $set: { 'approvalSteps.0.decidedAt': new Date(Date.now() - 2 * DAY) } },

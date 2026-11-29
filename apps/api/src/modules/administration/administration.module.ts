@@ -11,6 +11,8 @@
 // their files' authorizer (P2 plan §4.3), and P2.4 their decisions and returns on that engine,
 // within the router P2.2 mounted. A key ships with its operation and a page with its keys: a key
 // whose page is missing fails boot, and so does a page with no key.
+// P2.7 adds their daily sweep, the module's first scheduled task (P2 plan §11.2), and the
+// register's summary on the same router.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';

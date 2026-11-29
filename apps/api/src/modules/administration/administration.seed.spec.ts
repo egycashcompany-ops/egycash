@@ -143,7 +143,9 @@ describe('the daily sweep’s reminder (P2 plan §11.1, §11.2; P2.7)', () => {
   });
 
   it('goes to the approvers the sweep found, never to a key, keyed by its stop as the stuck notice is', () => {
-    const reminder = notice('notifyReminder');
+    const reminder = notice('sendReminder');
+    // The sweep's own send: a failure fails the run, for the scheduler to retry (P2 plan §11.2).
+    expect(reminder).not.toContain('.catch(');
     expect(reminder).toContain('to: { userIds: [...approvers] }');
     expect(reminder).not.toMatch(/listUserIdsWithPermission|permission:/);
     expect(reminder).toMatch(
@@ -186,7 +188,7 @@ describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', (
   });
 
   it('the stuck notice goes to the override holders of the audience who can also open the request, keyed by its stop (PRQ-2 (b))', () => {
-    const stuck = notice('notifyStuck');
+    const stuck = notice('sendStuck');
     expect(stuck).toMatch(/holders\(OVERRIDE\),\s*holders\(VIEW\),\s*holders\(APPROVE\)/);
     expect(stuck).toContain('overrides.filter((id) => readers.has(id))');
     expect(stuck).toContain("listUserIdsWithPermission(key, 'branch', audience.branchId)");
@@ -195,5 +197,8 @@ describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', (
     expect(stuck).toMatch(
       /AdministrationTemplates\.PurchaseRequestStuck,\s*String\(doc\._id\),\s*String\(stop\.firstUnsettled\),\s*stop\.cairoDay,\s*\]\.join\(':'\)/,
     );
+    // The sweep sends it as it is, so a failure fails its run; a decision, through the swallow.
+    expect(stuck).not.toContain('.catch(');
+    expect(notice('notifyStuck')).toContain('sendStuck(...args).catch(() => undefined)');
   });
 });

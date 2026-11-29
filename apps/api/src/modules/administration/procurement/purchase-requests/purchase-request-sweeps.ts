@@ -17,10 +17,13 @@
 // A1 set among the holders of a live rung `statusFor` would read as `pending`.
 //
 // IT ACTS FOR NOBODY. The read is unscoped and pages by `_id`, so a decision that moves a request
-// out of the set mid-run neither skips nor repeats another. One request the engine cannot be read
-// for is logged and passed over, so it never silences the requests after it; the run then fails
-// once it has swept the rest, so the scheduler records it and retries (`retry` keeps its
-// default), and the keys skip what the failed run already sent.
+// out of the set mid-run neither skips nor repeats another. One request the sweep cannot read the
+// approvers of, or notify, is logged and passed over, so it never silences the requests after it;
+// the run then fails once it has swept the rest, so the scheduler records it and retries (`retry`
+// keeps its default), and the keys skip what the failed run already sent. So it sends through the
+// notices that throw, never the swallowing ones an act's notice goes through: a send that failed
+// fails the run too. A run ends with one line of what it did, as the scheduler keeps only whether
+// it failed.
 import { type Types } from 'mongoose';
 import { logger } from '../../../../infrastructure/logging/logger';
 import {
@@ -31,7 +34,7 @@ import {
   firstUnsettledRung,
 } from '../../shared/approvals';
 import { cairoYmd } from '../../shared/cairo-day';
-import { notifyReminder, notifyStuck } from './purchase-request-notices';
+import { sendReminder, sendStuck } from './purchase-request-notices';
 import { pairA1Of, stuckAudienceOf } from './purchase-request-rules';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
 import {
@@ -62,6 +65,9 @@ export const remindsOn = (doc: WaitFacts, today: string): boolean => {
   return began !== null && cairoYmd(began) < today;
 };
 
+/** What one request's sweep did: whom it told, or why nobody. */
+type Swept = 'reminded' | 'stuck' | 'notDue' | 'copyMoved';
+
 class PurchaseRequestSweeps {
   /**
    * One run over every request waiting on its chain, at `now` — one instant, so every notice of a
@@ -69,32 +75,43 @@ class PurchaseRequestSweeps {
    */
   async run(now: Date = new Date()): Promise<void> {
     const today = cairoYmd(now);
-    let unread = 0;
+    const done: Record<Swept | 'failed', number> = {
+      reminded: 0,
+      stuck: 0,
+      notDue: 0,
+      copyMoved: 0,
+      failed: 0,
+    };
+    let swept = 0;
     let lastId: Types.ObjectId | null = null;
     let more = true;
     while (more) {
       const page = await repository.pendingApprovalAfter(lastId);
       for (const doc of page) {
+        swept += 1;
         try {
-          await this.sweep(doc, today);
+          done[await this.sweep(doc, today)] += 1;
         } catch (err) {
-          unread += 1;
+          done.failed += 1;
           logger.warn(
             { module: 'administration', purchaseRequestId: String(doc._id), err },
-            'the purchase-request sweep could not read the approvers of a request',
+            'the purchase-request sweep could not read the approvers of a request, or notify them',
           );
         }
       }
       more = page.length === PENDING_APPROVAL_PAGE;
       lastId = page.at(-1)?._id ?? lastId;
     }
-    if (unread > 0) {
-      throw new Error(`the purchase-request sweep could not read ${String(unread)} request(s)`);
+    logger.info({ module: 'administration', swept, ...done }, 'the purchase-request sweep is done');
+    if (done.failed > 0) {
+      throw new Error(
+        `the purchase-request sweep could not sweep ${String(done.failed)} request(s)`,
+      );
     }
   }
 
   /** One request: its approvers reminded, or, with none, the stuck notice — or nothing. */
-  private async sweep(doc: AdministrationPurchaseRequestDoc, today: string): Promise<void> {
+  private async sweep(doc: AdministrationPurchaseRequestDoc, today: string): Promise<Swept> {
     // A copy that left the request's branch gives no Unit to read the chain at, and every act on
     // the request is refused `copyMoved` until an operator's fix (design §7.6): nobody to tell.
     const unit = await approvalUnitIfFiled(doc);
@@ -103,7 +120,7 @@ class PurchaseRequestSweeps {
         { module: 'administration', purchaseRequestId: String(doc._id) },
         'the department copy of a waiting purchase request no longer lies in its branch',
       );
-      return;
+      return 'copyMoved';
     }
     const approvers = await eligibleApproversOf(
       approvalSubjectOf(doc.approvalRequestType ?? PURCHASE_REQUEST_APPROVAL_TYPE, unit, doc),
@@ -112,16 +129,18 @@ class PurchaseRequestSweeps {
     const firstUnsettled = firstUnsettledRung(doc.approvalSteps);
     const stop = { firstUnsettled, cairoDay: today };
     if (approvers.length > 0) {
-      if (remindsOn(doc, today)) await notifyReminder(doc, approvers, stop);
-      return;
+      if (!remindsOn(doc, today)) return 'notDue';
+      await sendReminder(doc, approvers, stop);
+      return 'reminded';
     }
-    // The decision's stuck notice, unchanged (P2.4): its audience chosen by the rungs left, and its
-    // key the same, so a stop the decision reported today is not reported again.
-    await notifyStuck(
+    // The decision's stuck notice (P2.4), as it sends before its swallow: its audience chosen by the
+    // rungs left, and its key the same, so a stop the decision reported today is not reported again.
+    await sendStuck(
       doc,
       stuckAudienceOf({ branchId: doc.branchId, chain: doc.approvalChainShape, firstUnsettled }),
       stop,
     );
+    return 'stuck';
   }
 }
 

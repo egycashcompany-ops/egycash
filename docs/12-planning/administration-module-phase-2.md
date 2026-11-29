@@ -1459,9 +1459,10 @@ The manifest's first `scheduledTasks` entry (`apps/api/src/platform/kernel/modul
 - `key: 'administration.purchaseRequestApprovals'`; `description: 'Remind approvers of purchase requests awaiting a
   decision, and report the stuck ones'`; `ownerService: 'administration'`; `handler`, `purchaseRequestSweeps.run()`
   in `purchase-request-sweeps.ts`.
-- `cron: '0 6 * * *'`, the hour of leave's approval reminder (`apps/api/src/modules/hr/hr.module.ts:2276-2278`), so an
-  approver's reminders arrive together: 06:00 UTC, which is 08:00 or 09:00 in Cairo as its offset is two hours or three
-  (`packages/contracts/src/common/cairo-date.ts:141-146`). Cron has no time zone (RK-13).
+- `cron: '0 6 * * *'`, the hour of leave's approval reminder (`apps/api/src/modules/hr/hr.module.ts:2283-2285`;
+  `:2276-2278` on `de38fd71`), so an approver's reminders arrive together: 06:00 UTC, which is 08:00 or 09:00 in Cairo
+  as its offset is two hours or three (`packages/contracts/src/common/cairo-date.ts:141-146`). Cron has no time zone
+  (RK-13).
 - `retry` keeps its default, true (`scheduler.service.ts:23-29`): a retry starts after the failed run has ended, and
   the idempotency keys skip what that run sent. The key's check is a read, then a create
   (`notification.service.ts:226-231`), so only two runs at once could both send, which a retry does not cause.

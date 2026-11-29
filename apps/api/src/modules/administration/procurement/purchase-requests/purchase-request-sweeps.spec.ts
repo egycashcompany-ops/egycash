@@ -2,9 +2,11 @@
 // reminder to each eligible approver only once the wait began on an earlier Cairo date — the
 // submission's, or the round's latest decision's — and never to pair A1 or the round's deciders;
 // with nobody eligible, P2.4's stuck notice to the audience the rungs left choose; every notice
-// keyed by its request, its first unsettled rung and the Cairo day; the `_id` cursor across pages,
-// which a decision moving a request out mid-run neither skips past nor repeats; and nothing
-// written — no request, no audit row, no signal.
+// keyed by its request, its first unsettled rung and the Cairo day; what it hands the engine — the
+// request's own Unit, its round and the chain pinned at submission; the `_id` cursor across pages,
+// which a decision moving a request out mid-run neither skips past nor repeats; a send that fails
+// failing the run once the rest are swept; one line of what a run did; and nothing written — no
+// request, no audit row, no signal.
 //
 // The platform barrels are mocked, as the isolation spec admits only barrel paths, and the
 // module's own adapter, rules and notices run for real on them: the engine answers the live
@@ -35,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   record: vi.fn(),
   publish: vi.fn(),
   warn: vi.fn(),
+  info: vi.fn(),
 }));
 
 vi.mock('./purchase-request.repository', () => ({
@@ -62,7 +65,7 @@ vi.mock('../../../../platform/rbac', () => ({
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
 vi.mock('../../../../infrastructure/logging/logger', () => ({
-  logger: { warn: mocks.warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+  logger: { warn: mocks.warn, info: mocks.info, error: vi.fn(), debug: vi.fn() },
 }));
 
 const { purchaseRequestSweeps, remindsOn, waitBeganAt } = await import('./purchase-request-sweeps');
@@ -87,6 +90,8 @@ const DEPARTMENT_RUNG = { permissionKey: KEY, level: 'department' as const, labe
 const NOW = new Date('2026-11-29T06:00:00.000Z');
 const TODAY = '2026-11-29';
 const REMINDER = 'administration.purchaseRequest.reminder';
+const TYPE = 'administration.purchaseRequest';
+const WORKFLOW = '64a0000000000000000000f9';
 const STUCK = 'administration.purchaseRequest.stuck';
 
 let serial = 0;
@@ -108,7 +113,7 @@ const waiting = (
     submittedBy: new Types.ObjectId(REQUESTER),
     submittedAt: new Date('2026-11-25T08:00:00.000Z'),
     approvalRequestType: 'administration.purchaseRequest',
-    approvalWorkflowId: new Types.ObjectId('64a0000000000000000000f9'),
+    approvalWorkflowId: new Types.ObjectId(WORKFLOW),
     approvalChainShape: [UNIT_RUNG, BRANCH_RUNG],
     approvalSteps: [],
     ...over,
@@ -256,6 +261,49 @@ describe('a run (P2 plan §11.2)', () => {
       entityType: 'purchaseRequest',
       entityId: String(yesterday._id),
     });
+
+    // What the engine is handed (P2 plan §1.2 item 17): the request's own Unit, its round as the
+    // engine reads entries, and the chain pinned at submission — never the live one.
+    const unit = {
+      branchId: String(BRANCH),
+      departmentId: String(COPY),
+      departmentCatalogId: null,
+    };
+    const pin = { workflowId: WORKFLOW, steps: [UNIT_RUNG, BRANCH_RUNG] };
+    expect(mocks.currentApprovers).toHaveBeenNthCalledWith(1, {
+      requestType: TYPE,
+      unit,
+      decisions: [],
+      pin,
+    });
+    expect(mocks.currentApprovers).toHaveBeenNthCalledWith(4, {
+      requestType: TYPE,
+      unit,
+      decisions: [
+        {
+          stepIndex: 0,
+          outcome: 'approved',
+          deciderUserId: SECOND,
+          decidedAt: new Date('2026-11-28T10:00:00.000Z'),
+          comment: null,
+          overriddenWith: null,
+        },
+      ],
+      pin,
+    });
+    expect(mocks.findDepartment).toHaveBeenCalledWith(String(COPY));
+    expect(mocks.info).toHaveBeenCalledWith(
+      {
+        module: 'administration',
+        swept: 4,
+        reminded: 2,
+        stuck: 0,
+        notDue: 2,
+        copyMoved: 0,
+        failed: 0,
+      },
+      'the purchase-request sweep is done',
+    );
   });
 
   it('a rerun the same day sends with the same keys — the notification service’s no-op — and a run the next day with that day’s', async () => {
@@ -383,13 +431,47 @@ describe('a run (P2 plan §11.2)', () => {
     mocks.currentApprovers
       .mockRejectedValueOnce(new Error('engine unavailable'))
       .mockResolvedValue([APPROVER]);
-    await expect(purchaseRequestSweeps.run(NOW)).rejects.toThrow(/could not read 1 request/);
+    await expect(purchaseRequestSweeps.run(NOW)).rejects.toThrow(/could not sweep 1 request/);
     expect(sent().map((notice) => notice.key)).toEqual([
       `${REMINDER}:${String(after._id)}:0:${TODAY}`,
     ]);
     expect(mocks.warn).toHaveBeenCalledWith(
       expect.objectContaining({ purchaseRequestId: String(broken._id) }),
       expect.any(String),
+    );
+  });
+
+  it('a send that fails — the notice, or the read of who to tell — is logged and passed over; the rest are told, and then the run fails, for the scheduler to retry', async () => {
+    const unsent = waiting();
+    const unread = waiting();
+    const told = waiting();
+    const stuck = waiting();
+    pagesOf([unsent, unread, told, stuck]);
+    mocks.currentApprovers
+      .mockResolvedValueOnce([APPROVER])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([APPROVER])
+      .mockResolvedValueOnce([]);
+    // The first reminder's send fails, and so does the first stuck notice's read of its audience.
+    mocks.notify.mockRejectedValueOnce(new Error('notifications unavailable'));
+    mocks.holders.mockRejectedValueOnce(new Error('permissions unavailable'));
+
+    await expect(purchaseRequestSweeps.run(NOW)).rejects.toThrow(/could not sweep 2 request/);
+
+    expect(sent().map((notice) => notice.key)).toEqual([
+      `${REMINDER}:${String(unsent._id)}:0:${TODAY}`,
+      `${REMINDER}:${String(told._id)}:0:${TODAY}`,
+      `${STUCK}:${String(stuck._id)}:0:${TODAY}`,
+    ]);
+    for (const doc of [unsent, unread]) {
+      expect(mocks.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ purchaseRequestId: String(doc._id) }),
+        expect.any(String),
+      );
+    }
+    expect(mocks.info).toHaveBeenCalledWith(
+      expect.objectContaining({ swept: 4, reminded: 1, stuck: 1, failed: 2 }),
+      'the purchase-request sweep is done',
     );
   });
 

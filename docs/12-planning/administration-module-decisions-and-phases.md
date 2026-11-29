@@ -3888,29 +3888,36 @@ Repository-wide findings outside this module are listed for the owner in
   `purchase-request-sweeps.ts`, with the reminder's template; and `GET /purchase-requests/summary`. No cancel
   (P2.5) and no screen. Where the code had to choose what the re-detail leaves open:
   - *The sweep reads as a decision does.* Each request's live-rung eligible approvers are P2.4's
-    `eligibleApproversOf` with `pairA1Of`, its stop P2.4's `firstUnsettledRung`, its stuck notice P2.4's
-    `notifyStuck` itself, audience and key unchanged; the reminder is a new `notifyReminder` beside the
-    awaiting-decision notice, to the same users and under the stuck notice's key shape, which the re-detail's
-    §11.2 gives every notice of the sweep. The stuck notice has no earlier-day condition: the re-detail sends
-    it daily while the request is stuck, and its key keeps it to once a day per rung.
+    `eligibleApproversOf` with `pairA1Of`, its stop P2.4's `firstUnsettledRung`, its stuck notice P2.4's own,
+    audience and key unchanged, sent through `sendStuck`, the send that P2.4's `notifyStuck` now wraps in its
+    swallow; the reminder is a new `sendReminder` beside the awaiting-decision notice, to the same users and
+    under the stuck notice's key shape, which the re-detail's §11.2 gives every notice of the sweep. The stuck
+    notice has no earlier-day condition: the re-detail sends it daily while the request is stuck, and its key
+    keeps it to once a day per rung.
   - *One instant per run.* The Cairo date is read once, as the run starts, so every notice of a run carries
     the same day whenever its last page is read.
   - *When a wait began* is the latest `decidedAt` of the current round's entries, else `submittedAt`; a
     reminder goes only when that instant's Cairo date is strictly earlier than the run's, so a request
     submitted, or moved on, today is not reminded until tomorrow. A request with neither stamp, which no act
     leaves, is never reminded.
-  - *A request the engine cannot be read for* is logged by id and passed over, and the run goes on; once the
-    last page is done the run fails, so the scheduler records it and retries (the re-detail keeps `retry` at
-    its default), and the keys skip what the failed run sent. *Rejected:* failing at the first such request,
-    which would leave every request after it in `_id` order unswept every day.
+  - *A request the sweep cannot read or notify* — its copy or its approvers unread, its stuck audience
+    unread, or a send refused — is logged by id and passed over, and the run goes on; once the last page is
+    done the run fails, so the scheduler records it and retries (the re-detail keeps `retry` at its default),
+    and the keys skip what the failed run sent. So the sweep sends through `sendReminder` and `sendStuck`,
+    which throw, never an act's best-effort notices, which swallow: a send the run swallowed would leave it
+    `ok` and its retry would never come (review fix). A run ends with one `info` line counting the
+    requests swept, reminded, reported stuck, not due yet, passed over for a moved copy, and failed, as
+    attendance's and IT's sweeps end theirs, since the scheduler keeps only `ok` or `failed`. *Rejected:*
+    failing at the first such request, which would leave every request after it in `_id` order unswept every
+    day.
   - *A request whose copy left its branch* is passed over with a log line, ids only, and nobody is told:
     there is no Unit to read its approvers at, and every act on it is refused `copyMoved` until an
     operator's fix (design §7.6).
   - *The page.* `PENDING_APPROVAL_PAGE` is 100 and a shorter page ends the run. The read goes through the
     base filter with no scope, so a soft-deleted row (none in P2) is left out.
-  - *The pair question stays the owner's* (the P2.4 entry above): the sweep sends `notifyStuck` as it is, so
+  - *The pair question stays the owner's* (the P2.4 entry above): the sweep sends the stuck notice as it is, so
     the stuck notice still names the override holders the pairs may bar; a yes is now one filter in
-    `notifyStuck`, which the decision and the sweep share, and is not built here.
+    `sendStuck`, which the decision and the sweep share, and is not built here.
   - *The summary.* Its query, `AdministrationPurchaseRequestSummaryQuerySchema`, is the register's with its
     page and order left out, strict, so a page or a sort is a 400. The register and the summary read one
     filter builder (`registerFilter`) under the register's `.view` selector, as the top bar narrows it, so
@@ -3924,7 +3931,11 @@ Repository-wide findings outside this module are listed for the owner in
     P2.4's block for its chain helpers. The sweep is run through the platform's run-now route, so the task
     the scheduler holds is the one exercised. The `_id` cursor under a decision mid-run is the unit spec's,
     over a fake page read; the re-detail names no hook point for the sweep, so none is added. The
-    declaration is pinned twice: by source in the sweep's spec, and at run time in the module spec.
+    declaration is pinned twice: by source in the sweep's spec, and at run time in the module spec. The
+    subject the sweep hands the engine — the request's Unit, its round and its pinned chain — is the unit
+    spec's; pair B1 is pinned in the suite too, by a rung-0 decider who also holds the next rung; and the
+    summary's cases rename a copy, so its name is the copy's own, and read it under a `section` grant, an
+    `own` grant and a delegated `.view`, each the register's total (review fix).
   - *Two files outside the re-detail's P2.7 rows (its §13), which now names P2.7 on each*:
     `packages/contracts/src/modules/administration-procurement.ts` and its spec (the summary's query and
     DTO, which the re-detail's §5 places there), and `shared/cairo-day.ts`; the re-detail's §12.1 row for
@@ -3932,11 +3943,11 @@ Repository-wide findings outside this module are listed for the owner in
   - *Pins.* What the sweep relies on holds as the re-detail cites it (`module-registry.ts:66, 150`;
     `scheduler.service.ts:15-30, 23-29`; `notification.service.ts:226-231`; `approval.service.ts:310-317`;
     `custody.routes.ts:14-16`; `cairo-date.ts:141-152`), but for leave's reminder, now
-    `hr.module.ts:2283-2285` (`:2276-2278`), moved by HR's own changes. This slice moves the seed's code
-    counters, `administration.seed.ts:120-129` → `:137-146`; P2.5's template moves them too, so the
-    re-detail's §1.2 D and §6.3 re-pin them once both have merged. No page, key, navigation row, topic,
-    census row or event changes: the page registry stays at 123 pages and 447 keys, and the event
-    catalogue at 226 events.
+    `hr.module.ts:2283-2285` (`:2276-2278`), moved by HR's own changes and re-pinned in the re-detail's §11.2.
+    This slice moves the seed's code counters, `administration.seed.ts:120-129` → `:137-146`; P2.5's template
+    moves them too, so the re-detail's §1.2 D and §6.3 re-pin them once both have merged. No page, key,
+    navigation row, topic, census row or event changes: the page registry stays at 123 pages and 447 keys,
+    and the event catalogue at 226 events.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

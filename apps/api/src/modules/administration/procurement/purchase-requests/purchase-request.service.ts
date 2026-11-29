@@ -11,9 +11,10 @@
 // in every round (P2 plan §1.2 item 22).
 //
 // SCOPED READS, ONE KEY AT A TIME. Every read loads through the selector of the key its route
-// authorized: the register under `.view`; the record under `.view`, then `.approve`, each with its
-// own scope, the first that finds the request winning — never the widest of the two (design
-// §11.3). A miss under every key is a 404.
+// authorized: the register and its summary (P2.7) under `.view`, through one filter builder, so
+// the two count one set; the record under `.view`, then `.approve`, each with its own scope, the
+// first that finds the request winning — never the widest of the two (design §11.3). A miss under
+// every key is a 404.
 //
 // THE ORDER OF A WRITE'S CHECKS (P2 plan §4.2). A request is not master data: it is loaded (404),
 // the act's key must cover its Unit (403), the act must be the requester's own (403), its status

@@ -11,7 +11,9 @@
 // (P2 plan §9), and the item reads opened to the request's create key; P2.3: the submission's
 // route, and the request type the manifest registers with the approval engine as it loads; P2.6:
 // the requests' files — their authorizer and their three routes; P2.4: the decision, the return
-// and the awaiting-decision list, three routes on the same router.
+// and the awaiting-decision list, three routes on the same router;
+// P2.7: the module's first scheduled task, the purchase requests' daily sweep
+// `administration.purchaseRequestApprovals`, and the register's summary route.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

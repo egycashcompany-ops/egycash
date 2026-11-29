@@ -13,6 +13,9 @@
 //   • A DIALOG REFUSED WHILE OPEN closes once the re-read record no longer lists its act enabled
 //     (`actGoneAfterRefusal`): the same list, read again, decides it.
 //   • A DAY ('YYYY-MM-DD') is read at local midnight, IT's `formatYmd` way, rebuilt here.
+//   • THE REGISTER'S FIGURES (P2.W2) fold the summary's department copies into company departments
+//     the way the filter does, so a figure and the filter's choice name the same department; a
+//     month ('YYYY-MM') is said in the reader's words.
 import {
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   orgUnitGroupKeys,
@@ -22,8 +25,10 @@ import {
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
   type AdministrationPurchaseRequestStatus,
+  type AdministrationPurchaseRequestSummaryDto,
   type ApprovalOutcome,
   type Locale,
+  type LocalizedString,
   type OrgUnitOptionDto,
 } from '@ecms/contracts';
 import { formatDate } from '../../../shared/lib/format';
@@ -199,4 +204,75 @@ export const departmentIdsFor = (
   if (key === '') return [];
   const ids = departmentChoices(departments).find((choice) => choice.key === key)?.ids ?? [];
   return ids.length === 0 ? [NO_DEPARTMENT_MATCH] : ids;
+};
+
+// ── The register's figures (P2.W2) ──────────────────────────────────────────
+
+/** One company department's count in the figures: every copy of it, folded as the filter folds. */
+export interface DepartmentCount {
+  key: string;
+  /** The department's name as the filter names it; null for a copy no longer on file. */
+  name: LocalizedString | null;
+  count: number;
+}
+
+/**
+ * The summary's copies folded into company departments (P2 plan §6.5, §9.4): the copies one
+ * choice of the filter stands for are one row, named as that choice is; a copy the options do not
+ * carry stands alone under the name the summary gave it. Most first, then by the Arabic name.
+ */
+export const departmentCounts = (
+  rows: AdministrationPurchaseRequestSummaryDto['byDepartment'],
+  departments: readonly OrgUnitOptionDto[],
+): DepartmentCount[] => {
+  const keys = orgUnitGroupKeys(departments);
+  const names = new Map(departmentChoices(departments).map((choice) => [choice.key, choice.name]));
+  const groups = new Map<string, DepartmentCount>();
+  for (const row of rows) {
+    const key = keys.get(row.departmentId) ?? `unit:${row.departmentId}`;
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, { key, name: names.get(key) ?? row.name, count: row.count });
+    } else {
+      group.count += row.count;
+    }
+  }
+  // A copy no longer on file, which has no name to sort by, comes after the named ones it ties.
+  return [...groups.values()].sort(
+    (a, b) =>
+      b.count - a.count ||
+      Number(a.name === null) - Number(b.name === null) ||
+      (a.name?.ar ?? '').localeCompare(b.name?.ar ?? '', 'ar'),
+  );
+};
+
+/**
+ * A Cairo month, 'YYYY-MM', in the reader's words — «نوفمبر ٢٠٢٦» / "November 2026". Read as the
+ * first of the month at UTC midnight and said in UTC, so no reader's own zone moves it a month.
+ */
+export const formatYearMonth = (month: string, locale: Locale): string => {
+  const [year, monthOfYear] = month.split('-').map(Number);
+  if (year === undefined || monthOfYear === undefined || Number.isNaN(year + monthOfYear)) {
+    return month;
+  }
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, monthOfYear - 1, 1)));
+};
+
+/**
+ * How many of the band's cells share a row on a wide screen: as many as there are, from three to
+ * six, so the band is one row on a computer and the board frame gives its height back to the rows
+ * (six — the total and the five statuses P2 can reach — sit three a row on a tablet, two full rows,
+ * and all six from `lg`); seven, four to a row. One or two cells still leave the rest of a
+ * three-cell row empty: the shared band has no narrower row.
+ */
+export const summaryColumns = (cells: number): 3 | 4 | 5 | 6 => {
+  if (cells <= 3) return 3;
+  if (cells === 4) return 4;
+  if (cells === 5) return 5;
+  if (cells === 6) return 6;
+  return 4;
 };

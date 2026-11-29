@@ -10,8 +10,10 @@ import { describe, expect, it } from 'vitest';
 import { keysForTopic } from '../../platform/realtime/invalidation-registry';
 import {
   administrationKeys,
+  awaitingDecisionKey,
   purchaseRequestKey,
   purchaseRequestListKey,
+  purchaseRequestSummaryKey,
   supplierKey,
   supplierListKey,
 } from './api/administration-keys';
@@ -75,9 +77,15 @@ describe('the purchase-request screens’ realtime row', () => {
     }
   });
 
-  it('reaches the register and every record — both keys sit under the purchaseRequests prefix', () => {
+  it('reaches the register, its counts, what awaits a decision and every record — all under the purchaseRequests prefix', () => {
     expect(purchaseRequestListKey({ page: 1 }).slice(0, 2)).toEqual(requests);
     expect(purchaseRequestKey('pr-1').slice(0, 2)).toEqual(requests);
+    // P2.W2: a decision anywhere moves a count and the awaiting list, so the signal reaches them.
+    expect(purchaseRequestSummaryKey({ status: [] }).slice(0, 2)).toEqual(requests);
+    expect(awaitingDecisionKey({ page: 1 }).slice(0, 2)).toEqual(requests);
+    // Neither is the register's own page of rows under the same params.
+    expect(awaitingDecisionKey({ page: 1 })).not.toEqual(purchaseRequestListKey({ page: 1 }));
+    expect(purchaseRequestSummaryKey({ page: 1 })).not.toEqual(purchaseRequestListKey({ page: 1 }));
   });
 
   it('says what the signal says: every request write re-reads the request subtree', () => {
@@ -91,14 +99,16 @@ describe('the purchase-request screens’ realtime row', () => {
       'useDecidePurchaseRequest',
       'useReturnPurchaseRequest',
       'useCancelPurchaseRequest',
+      'useAddPurchaseRequestAttachment',
+      'useRemovePurchaseRequestAttachment',
     ]);
     for (const hook of hooks) {
       const at = REQUEST_QUERIES.indexOf(`export const ${hook} = () =>`);
       const body = REQUEST_QUERIES.slice(at, REQUEST_QUERIES.indexOf(');\n', at));
       expect(body, hook).toContain('PURCHASE_REQUEST_SUBTREES');
-      // An act on the record re-reads it on a status refusal too; a draft's save re-reads on a
-      // stale one alone, which the editor rebases on.
-      if (/Submit|Decide|Return|Cancel/u.test(hook)) {
+      // An act on the record re-reads it on a status refusal too, as a file's link does (a draft
+      // sent meanwhile); a draft's save re-reads on a stale one alone, which the editor rebases on.
+      if (/Submit|Decide|Return|Cancel|Attachment/u.test(hook)) {
         expect(body, hook).toContain('PURCHASE_REQUEST_ACT_REREADS');
       } else {
         expect(body, hook).not.toContain('PURCHASE_REQUEST_ACT_REREADS');

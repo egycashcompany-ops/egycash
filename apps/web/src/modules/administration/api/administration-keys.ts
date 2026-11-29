@@ -19,7 +19,10 @@ export const administrationKeys = {
   warehouses: featureKey(ADMINISTRATION_MODULE, 'warehouses'),
   /** The supplier register and each supplier's record, its papers included (P1b.W). */
   suppliers: featureKey(ADMINISTRATION_MODULE, 'suppliers'),
-  /** The purchase-request register and each request's record (P2.W1). */
+  /**
+   * The purchase-request register and each request's record (P2.W1); the awaiting-decision list
+   * and the register's grouped counts (P2.W2).
+   */
   purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
 } as const;
 
@@ -63,6 +66,17 @@ export const purchaseRequestListKey = (params: object): readonly unknown[] =>
 /** One request's record — under `purchaseRequests`, so the branch signal and its acts re-read it. */
 export const purchaseRequestKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'purchaseRequests', id);
+
+/**
+ * One page of the requests awaiting a decision within the reader's `.approve` reach (P2.W2) —
+ * under `purchaseRequests`, so the branch signal and every act on a request re-read it.
+ */
+export const awaitingDecisionKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { awaiting: params });
+
+/** The register's grouped counts under its filters (P2.W2) — under `purchaseRequests` too. */
+export const purchaseRequestSummaryKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { summary: params });
 
 /** The platform's department options, which name a warehouse's department (§19.8). */
 export const departmentOptionsKey = (): readonly unknown[] =>

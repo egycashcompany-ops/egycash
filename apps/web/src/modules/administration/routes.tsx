@@ -3,8 +3,8 @@
 //
 // OWNER RULE: no placeholder surface is ever reachable. A screen is routed here in the SAME slice
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
-// through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, and P2.W1 the purchase
-// requests', each route behind the key its endpoint takes:
+// through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, and P2.W1 and P2.W2 the
+// purchase requests', each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -13,6 +13,8 @@
 //   /administration/suppliers       administrationSupplier.view                           P1b.W
 //   /administration/suppliers/:id   administrationSupplier.view (from the register)       P1b.W
 //   /administration/purchase-requests            administrationPurchaseRequest.view    P2.W1
+//   /administration/purchase-requests/awaiting-decision  administrationPurchaseRequest.approve
+//                                                (from the register, the home's count) P2.W2
 //   /administration/purchase-requests/new        administrationPurchaseRequest.view,   P2.W1
 //                                                nesting .create (from the register)
 //   /administration/purchase-requests/:id        administrationPurchaseRequest.view    P2.W1
@@ -29,6 +31,7 @@ import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { AppShell } from '../../platform/layout/AppShell';
 import { AdministrationHomePage } from './pages/AdministrationHomePage';
+import { AwaitingDecisionPage } from './pages/AwaitingDecisionPage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
@@ -100,7 +103,16 @@ export default function AdministrationRoutes(): JSX.Element {
             </RequirePermission>
           }
         />
-        {/* The literal `new` before `:id`, which would swallow it. */}
+        {/* The literals `awaiting-decision` and `new` before `:id`, which would swallow them. An
+            approver who holds the approve key alone opens the list from the home's count. */}
+        <Route
+          path="purchase-requests/awaiting-decision"
+          element={
+            <RequirePermission permission="administrationPurchaseRequest.approve">
+              <AwaitingDecisionPage />
+            </RequirePermission>
+          }
+        />
         <Route
           path="purchase-requests/new"
           element={

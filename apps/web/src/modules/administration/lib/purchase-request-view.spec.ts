@@ -4,7 +4,8 @@
 // department filter offers each company department once and sends every copy behind it, and a
 // key that resolves to nothing narrows to nobody; an archived rung is named by its caption, else by
 // its position; a day prints as itself; and ending a request asks a reason but on a draft that never
-// took a number.
+// took a number. From P2.W2, the register's figures: a company department's copies counted as one,
+// named as the filter names it, and a month in the reader's words.
 import { describe, expect, it } from 'vitest';
 import { ADMINISTRATION_PURCHASE_REQUEST_STATUSES, type OrgUnitOptionDto } from '@ecms/contracts';
 import { act, pendingTrail, purchaseRequestDetail } from '../purchase-request-fixtures';
@@ -14,11 +15,14 @@ import {
   actGoneAfterRefusal,
   cancelNeedsReason,
   departmentChoices,
+  departmentCounts,
   departmentIdsFor,
+  formatYearMonth,
   formatYmd,
   remainingQty,
   requestActs,
   roundStepCaption,
+  summaryColumns,
   unnumberedKey,
 } from './purchase-request-view';
 
@@ -220,5 +224,67 @@ describe('what the record prints', () => {
     expect(cancelNeedsReason({ status: 'draft', number: 'PR-2026-000003' })).toBe(true);
     expect(cancelNeedsReason({ status: 'pendingApproval', number: 'PR-2026-000003' })).toBe(true);
     expect(cancelNeedsReason({ status: 'approved', number: 'PR-2026-000003' })).toBe(true);
+  });
+});
+
+describe('the register’s figures (P2.W2)', () => {
+  const unit = (id: string, ar: string, catalogId: string | null): OrgUnitOptionDto =>
+    ({ id, code: id, name: { ar, en: ar }, parentId: 'b', catalogId }) as OrgUnitOptionDto;
+  const UNITS = [
+    unit('d1', 'الشئون الإدارية', 'cat-adm'),
+    unit('d2', 'الإدارية — فرع الإسكندرية', 'cat-adm'),
+    unit('d3', 'نظم المعلومات', null),
+  ];
+
+  it('counts a company department’s copies as one line, named as the filter names it, most first', () => {
+    const rows = departmentCounts(
+      [
+        { departmentId: 'd3', name: { ar: 'نظم المعلومات', en: 'IT' }, count: 6 },
+        { departmentId: 'd1', name: { ar: 'اسم قديم', en: 'Old' }, count: 2 },
+        { departmentId: 'd2', name: null, count: 5 },
+      ],
+      UNITS,
+    );
+    expect(rows.map((row) => [row.key, row.name?.ar ?? null, row.count])).toEqual([
+      ['catalog:cat-adm', departmentChoices(UNITS)[0]?.name.ar, 7],
+      [departmentChoices(UNITS)[1]?.key, 'نظم المعلومات', 6],
+    ]);
+  });
+
+  it('keeps a copy the options do not carry on a line of its own, under the summary’s name', () => {
+    const rows = departmentCounts(
+      [
+        { departmentId: 'dx', name: { ar: 'إدارة مغلقة', en: 'Closed' }, count: 1 },
+        { departmentId: 'dy', name: null, count: 1 },
+      ],
+      UNITS,
+    );
+    expect(rows.map((row) => [row.key, row.name?.ar ?? null])).toEqual([
+      ['unit:dx', 'إدارة مغلقة'],
+      ['unit:dy', null],
+    ]);
+  });
+
+  it('says a month in the reader’s words, whatever the reader’s own zone', () => {
+    // The suite runs in UTC, where a month read in the reader's zone would say the same: so the
+    // case is also run west of Greenwich, where the first of a month at UTC midnight is still the
+    // previous month locally. Node reads a changed TZ afresh for Intl.
+    const zone = process.env.TZ;
+    try {
+      for (const westOfGreenwich of [undefined, 'America/New_York']) {
+        if (westOfGreenwich !== undefined) process.env.TZ = westOfGreenwich;
+        expect(formatYearMonth('2026-11', 'ar'), westOfGreenwich).toBe('نوفمبر ٢٠٢٦');
+        expect(formatYearMonth('2026-01', 'en'), westOfGreenwich).toBe('January 2026');
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+    expect(formatYearMonth('bogus', 'en')).toBe('bogus');
+  });
+
+  it('lays the band out three to six a row, so a fifth cell never stands alone', () => {
+    // Six — the total and P2's five statuses — are one row on a computer, never four and two.
+    expect([1, 2, 3, 4, 5, 6, 7].map(summaryColumns)).toEqual([3, 3, 3, 4, 5, 6, 4]);
   });
 });

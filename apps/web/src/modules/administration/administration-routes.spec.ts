@@ -81,6 +81,7 @@ describe('the Administrative Affairs routes', () => {
         'suppliers/:id',
         'warehouses',
         'purchase-requests',
+        'purchase-requests/awaiting-decision',
         'purchase-requests/new',
         'purchase-requests/:id',
         'purchase-requests/:id/edit',
@@ -123,6 +124,10 @@ describe('the Administrative Affairs routes', () => {
     expect(guardOf('suppliers')).toEqual(['administrationSupplier.view']);
     expect(guardOf('suppliers/:id')).toEqual(['administrationSupplier.view']);
     expect(guardOf('purchase-requests')).toEqual(['administrationPurchaseRequest.view']);
+    // What awaits a decision is read under the approve key, the list's own (P2.W2).
+    expect(guardOf('purchase-requests/awaiting-decision')).toEqual([
+      'administrationPurchaseRequest.approve',
+    ]);
     expect(guardOf('purchase-requests/new')).toEqual([
       'administrationPurchaseRequest.view',
       'administrationPurchaseRequest.create',
@@ -252,17 +257,17 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     },
   );
 
-  it('offers every routed screen a tile but the records and the request’s editor, which their registers open', () => {
+  it('offers every routed screen a tile but the records, the request’s editor and what awaits a decision, which their registers open', () => {
     const tiled = new Set(ADMINISTRATION_SHORTCUTS.map((card) => card.to));
     const untiled = declaredPaths()
       .map((p) => `/administration/${p}`)
       .filter((route) => !tiled.has(route));
-    // The purchase-request register is routed before its tile, which P2.W2 adds with the home's
-    // counts; until then its sidebar row is the way in.
+    // The purchase-request register has its tile from P2.W2. What awaits a decision has none
+    // (OD-62 A ships one row): the register's action and the home's count open it.
     expect(untiled).toEqual([
       '/administration/items/:id',
       '/administration/suppliers/:id',
-      '/administration/purchase-requests',
+      '/administration/purchase-requests/awaiting-decision',
       '/administration/purchase-requests/new',
       '/administration/purchase-requests/:id',
       '/administration/purchase-requests/:id/edit',

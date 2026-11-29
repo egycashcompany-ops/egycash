@@ -218,6 +218,22 @@ describe('the item form', () => {
     expect(html.match(/<span class="text-red-500"> \*<\/span>/gu)).toHaveLength(4);
   });
 
+  it('asks the item’s kind on a create and an edit, ticked unless the item is a non-stock one (P2.W2)', () => {
+    const kind = ar('administration.items.fields.stockTracked');
+    const create = dialog(['administrationItem.create'], null);
+    expect(create).toContain(kind);
+    expect(create).toMatch(/<input type="checkbox"[^>]*data-item-stock-tracked="" checked=""/u);
+    const service = dialog(['administrationItem.edit'], { ...TONER, stockTracked: false });
+    expect(service).toContain(kind);
+    expect(service).toContain('data-item-stock-tracked=""');
+    expect(service).not.toContain('data-item-stock-tracked="" checked=""');
+    // Before the Active box, whose label carries its explanation as this one's does.
+    const edit = dialog(['administrationItem.edit'], TONER);
+    expect(edit.indexOf(kind)).toBeLessThan(
+      edit.indexOf(ar('administration.items.fields.isActive')),
+    );
+  });
+
   it('offers Active on an edit only, and names the record it edits', () => {
     expect(dialog(['administrationItem.create'], null)).not.toContain(
       ar('administration.items.fields.isActive'),

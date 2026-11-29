@@ -56,6 +56,12 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/SuppliersPage.tsx',
     link: /navigate\(`\/administration\/suppliers\/\$\{supplier\.id\}`\)/u,
   },
+  // What awaits a decision within the reader's reach, opened from the register's action and the
+  // home's count (P2.W2); OD-62 A ships one row, the register's.
+  '/administration/purchase-requests/awaiting-decision': {
+    page: 'pages/PurchaseRequestsPage.tsx',
+    link: /navigate\('\/administration\/purchase-requests\/awaiting-decision'\)/u,
+  },
   // A purchase request's editor for a new one, opened from the register's action (P2.W1).
   '/administration/purchase-requests/new': {
     page: 'pages/PurchaseRequestsPage.tsx',

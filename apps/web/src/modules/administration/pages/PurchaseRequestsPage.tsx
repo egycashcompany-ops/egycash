@@ -1,7 +1,8 @@
 // The purchase-request register «طلبات الشراء» (P2 plan §9.5): what the departments' focal points
 // have raised, and where each request stands. Written after the module's supplier register, in the
 // board frame (OD-83 B): on a computer the title, its action and the filters keep their place, the
-// pager keeps its place below, and only the rows scroll. A row opens its record; every act on a
+// pager keeps its place below, and only the rows scroll — down to the lower floor, so a laptop's
+// short screen shrinks the rows before the frame moves. A row opens its record; every act on a
 // request is a dialog on that record, never here.
 //
 // Every filter narrows the SERVER's answer, URL-synced and remembered across visits: the number's
@@ -14,7 +15,14 @@
 // module's catalog selects do (`CatalogSelect`): the select reads «تعذّر التحميل» in red, and a
 // department held there is not asked for, since it cannot be turned into its copies — the table
 // shows the shared error panel, whose retry reads the names again.
-import { useMemo } from 'react';
+//
+// Above the rows, the set those filters leave is counted (P2.W2): the total and each status, the
+// status cells also views of the list, and behind «الأرقام» each company department's and each
+// month's count. The counts wait while the rows wait, and are not asked while the rows are not:
+// unread names leave the band dashed and the figures a line saying so, with the table's retry. The
+// departments' figures fold copies by those names, so they wait for them too. A holder of the
+// approve key is offered what awaits a decision in their reach.
+import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_PURCHASE_REQUEST_SORTS,
@@ -28,19 +36,20 @@ import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { BOARD_FRAME, BOARD_TABLE_FILL } from '../../../shared/ui/board-scroll';
+import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Button } from '../../../shared/ui/Button';
 import { Input, Select } from '../../../shared/ui/form';
-import { PlusIcon } from '../../../shared/ui/icons';
+import { ChartIcon, InboxIcon, PlusIcon } from '../../../shared/ui/icons';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { usePurchaseRequests } from '../api/purchase-requests-queries';
 import { useDepartmentNames } from '../api/warehouses-queries';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
+import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
 import {
   departmentChoices,
   departmentIdsFor,
@@ -123,11 +132,9 @@ export const PurchaseRequestsPage = (): JSX.Element => {
     from !== '' ||
     to !== '';
 
-  const params = useMemo(
+  // The filters alone, which the grouped counts read too, so the figures and the rows agree.
+  const filters = useMemo(
     () => ({
-      page,
-      pageSize,
-      ...(sort === null ? {} : { sortBy: sort.by, sortDir: sort.dir }),
       search: search.trim() || undefined,
       status: statuses,
       departmentIds,
@@ -137,6 +144,17 @@ export const PurchaseRequestsPage = (): JSX.Element => {
     }),
     [paramsKey],
   );
+  const params = useMemo(
+    () => ({
+      page,
+      pageSize,
+      ...(sort === null ? {} : { sortBy: sort.by, sortDir: sort.dir }),
+      ...filters,
+    }),
+    [paramsKey, filters],
+  );
+  // The figures open from the header, closed on the way in.
+  const [figuresOpen, setFiguresOpen] = useState(false);
   const { data, isLoading, isError, error, refetch } = usePurchaseRequests(
     params,
     !waitingForDepartments && !departmentUnread,
@@ -238,15 +256,52 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             { label: t('administration.nav.purchaseRequests') },
           ]}
           actions={
-            <Can permission="administrationPurchaseRequest.create">
+            <>
               <Button
                 size="sm"
-                leftIcon={<PlusIcon className="h-4 w-4" />}
-                onClick={() => navigate('/administration/purchase-requests/new')}
+                variant="secondary"
+                leftIcon={<ChartIcon className="h-4 w-4" />}
+                aria-expanded={figuresOpen}
+                data-request-figures-toggle=""
+                onClick={() => setFiguresOpen((open) => !open)}
               >
-                {t('administration.purchaseRequests.create')}
+                {t('administration.purchaseRequests.summary.open')}
               </Button>
-            </Can>
+              <Can permission="administrationPurchaseRequest.approve">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<InboxIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/purchase-requests/awaiting-decision')}
+                >
+                  {t('administration.purchaseRequests.awaiting.title')}
+                </Button>
+              </Can>
+              <Can permission="administrationPurchaseRequest.create">
+                <Button
+                  size="sm"
+                  leftIcon={<PlusIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/purchase-requests/new')}
+                >
+                  {t('administration.purchaseRequests.create')}
+                </Button>
+              </Can>
+            </>
+          }
+        />
+
+        <PurchaseRequestSummary
+          filters={filters}
+          enabled={!waitingForDepartments}
+          unread={departmentUnread ? { onRetry: () => void departments.refetch() } : undefined}
+          statuses={statuses}
+          onStatus={(status) => patch({ status })}
+          figuresOpen={figuresOpen}
+          departments={departments.data}
+          departmentsFailed={
+            departmentsFailed
+              ? { error: departments.error, onRetry: () => void departments.refetch() }
+              : undefined
           }
         />
 
@@ -342,7 +397,11 @@ export const PurchaseRequestsPage = (): JSX.Element => {
           </label>
         </FilterBar>
 
-        <div className={BOARD_TABLE_FILL}>
+        {/* The lower floor, unlike the module's other registers: under the band and a filter bar
+            that takes two lines in English at 1280 by 720, the 14rem floor made the whole frame
+            scroll, the title and the filters with the rows. The shared piece's answer to a tall
+            bar on a short screen, as IT's boards and System Administration's audit log take it. */}
+        <div className={BOARD_TABLE_FILL_LOW}>
           <DataTable
             columns={columns}
             rows={data?.items ?? []}

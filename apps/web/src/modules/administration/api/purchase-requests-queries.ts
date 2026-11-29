@@ -8,7 +8,12 @@
 // act (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads it as well: its words say to reload,
 // and a reader outside the branch room (`.approve` without `.view`, P2 plan §10.1) gets no signal
 // that would. The branch signal of `administration.purchaseRequest` refetches the same subtree for
-// every reader in the branch room.
+// every reader in the branch room: the register, its grouped counts, the awaiting-decision list and
+// every record (P2.W2).
+//
+// A request's file still being scanned is not signalled when the scanner answers (no audit row, so
+// no realtime signal, design §11.5), so the record reads itself again with the supplier papers'
+// backoff while one is pending, and stops once none is (P2.W2).
 import {
   isCancelledError,
   useQuery,
@@ -27,9 +32,12 @@ import {
 } from '@ecms/contracts';
 import {
   administrationKeys,
+  awaitingDecisionKey,
   purchaseRequestKey,
   purchaseRequestListKey,
+  purchaseRequestSummaryKey,
 } from './administration-keys';
+import { nextScanWait, scanRecheckDelay, type ScanWait } from '../lib/supplier-view';
 import { useAdministrationWrite } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import * as api from './purchase-requests-api';
@@ -42,12 +50,46 @@ export const usePurchaseRequests = (params: AdministrationListParams, enabled = 
     enabled,
   });
 
+/** The register's grouped counts, under the same filters as its rows (P2.W2). */
+export const usePurchaseRequestSummary = (params: AdministrationListParams, enabled = true) =>
+  useQuery({
+    queryKey: purchaseRequestSummaryKey(params),
+    queryFn: () => api.getPurchaseRequestSummary(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/** What awaits a decision within the reader's `.approve` reach — paging only (P2.W2). */
+export const usePurchaseRequestsAwaitingDecision = (
+  params: AdministrationListParams,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: awaitingDecisionKey(params),
+    queryFn: () => api.listPurchaseRequestsAwaitingDecision(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/** Each cached record's scan wait, kept with its cache entry and dropped once none is pending. */
+const scanWaits = new WeakMap<object, ScanWait>();
+
 export const usePurchaseRequest = (id: string) =>
   useQuery({
     queryKey: purchaseRequestKey(id),
     queryFn: () => api.getPurchaseRequest(id),
     enabled: id !== '',
     retry: false,
+    refetchInterval: (query) => {
+      const now = Date.now();
+      const wait = nextScanWait(query.state.data?.attachments, now, scanWaits.get(query));
+      if (wait === undefined) {
+        scanWaits.delete(query);
+        return false;
+      }
+      scanWaits.set(query, wait);
+      return scanRecheckDelay(query.state.data?.attachments, now - wait.since);
+    },
   });
 
 /**
@@ -128,6 +170,26 @@ export const useCancelPurchaseRequest = () =>
   useAdministrationWrite(
     ({ id, body }: { id: string; body: CancelAdministrationPurchaseRequest }) =>
       api.cancelPurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
+  );
+
+/**
+ * A file linked to the draft, or its link removed (P2.6). A refusal because the draft was sent
+ * meanwhile (422 `ADMINISTRATION_INVALID_TRANSITION`) re-reads the record, as an act's does, so
+ * the card stops offering what the request no longer takes.
+ */
+export const useAddPurchaseRequestAttachment = () =>
+  useAdministrationWrite(
+    (input: api.AddPurchaseRequestAttachmentInput) => api.addPurchaseRequestAttachment(input),
+    PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
+  );
+
+export const useRemovePurchaseRequestAttachment = () =>
+  useAdministrationWrite(
+    (input: { id: string; attachmentId: string; version: number }) =>
+      api.removePurchaseRequestAttachment(input),
     PURCHASE_REQUEST_SUBTREES,
     PURCHASE_REQUEST_ACT_REREADS,
   );

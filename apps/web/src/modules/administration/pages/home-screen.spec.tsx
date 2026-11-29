@@ -2,20 +2,35 @@
 // screen the reader's grants open, and nothing else; the registers' real counts, each asked only
 // under the key its read takes, a failed one saying so and never reading 0; the no-access panel for
 // a reader who holds none; and no placeholder anywhere — not the shared `ModuleHome`, whose activity
-// card is one.
+// card is one. From P2.W2 the purchase requests' tile and their two counts — awaiting approval
+// under `.view`, awaiting a decision within reach under `.approve` — and an approver who holds the
+// approve key alone finds that count rather than the no-access panel (P2 plan §9.2).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { itemListKey, supplierListKey, warehouseListKey } from '../api/administration-keys';
+import {
+  awaitingDecisionKey,
+  itemListKey,
+  purchaseRequestListKey,
+  supplierListKey,
+  warehouseListKey,
+} from '../api/administration-keys';
 import { useAdministrationItems } from '../api/catalog-queries';
+import {
+  usePurchaseRequests,
+  usePurchaseRequestsAwaitingDecision,
+} from '../api/purchase-requests-queries';
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
 import { ar, item, pageOf, renderScreen, text, warehouse } from '../screen-fixtures';
 import { supplier } from '../supplier-fixtures';
+import { requestRow } from '../purchase-request-fixtures';
 import {
   ADMINISTRATION_SHORTCUTS,
+  AWAITING_DECISION_PARAMS,
   AdministrationHomePage,
   COUNT_LINKS,
+  PENDING_REQUESTS_PARAMS,
 } from './AdministrationHomePage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -41,8 +56,20 @@ vi.mock('../api/warehouses-queries', async () => {
     ),
   };
 });
+vi.mock('../api/purchase-requests-queries', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../api/purchase-requests-queries');
+  return {
+    ...actual,
+    usePurchaseRequests: vi.fn(actual.usePurchaseRequests as (...args: unknown[]) => unknown),
+    usePurchaseRequestsAwaitingDecision: vi.fn(
+      actual.usePurchaseRequestsAwaitingDecision as (...args: unknown[]) => unknown,
+    ),
+  };
+});
 const itemRead = vi.mocked(useAdministrationItems);
 const warehouseRead = vi.mocked(useAdministrationWarehouses);
+const pendingRead = vi.mocked(usePurchaseRequests);
+const awaitingRead = vi.mocked(usePurchaseRequestsAwaitingDecision);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'AdministrationHomePage.tsx'), 'utf8');
@@ -55,6 +82,8 @@ const render = (
     [warehouseListKey(COUNT), pageOf([warehouse()], 7)],
     [itemListKey(COUNT), pageOf([item()], 1250)],
     [supplierListKey(COUNT), pageOf([supplier()], 42)],
+    [purchaseRequestListKey(PENDING_REQUESTS_PARAMS), pageOf([requestRow()], 9)],
+    [awaitingDecisionKey(AWAITING_DECISION_PARAMS), pageOf([requestRow()], 4)],
   ],
   failing: readonly (readonly unknown[])[] = [],
 ): string =>
@@ -67,11 +96,16 @@ const render = (
     failing,
   });
 
+const PR_VIEW = 'administrationPurchaseRequest.view';
+const PR_APPROVE = 'administrationPurchaseRequest.approve';
+
 const ALL = [
   'administrationWarehouse.view',
   'administrationItem.view',
   'administrationCatalog.manage',
   'administrationSupplier.view',
+  PR_VIEW,
+  PR_APPROVE,
 ];
 
 describe('the Administrative Affairs home', () => {
@@ -138,10 +172,81 @@ describe('the Administrative Affairs home', () => {
       warehouses: '/administration/warehouses?active=true',
       items: '/administration/items?active=true',
       suppliers: '/administration/suppliers?active=true',
+      purchaseRequests: '/administration/purchase-requests?status=pendingApproval',
+      awaitingDecision: '/administration/purchase-requests/awaiting-decision',
     });
     expect(html).toContain('href="/administration/warehouses?active=true"');
     expect(html).toContain('href="/administration/items?active=true"');
     expect(html).toContain('href="/administration/suppliers?active=true"');
+    expect(html).toContain('href="/administration/purchase-requests?status=pendingApproval"');
+    expect(html).toContain('href="/administration/purchase-requests/awaiting-decision"');
+  });
+
+  it('gives the purchase requests their tile and the count awaiting approval, under the read key (P2.W2)', () => {
+    const html = render([PR_VIEW]);
+    expect(html).toContain('href="/administration/purchase-requests"');
+    expect(html).toContain(ar('administration.home.cards.purchaseRequests'));
+    expect(text(html)).toContain(ar('administration.home.pendingPurchaseRequests'));
+    expect(text(html)).toContain('٩');
+    // The approve key's count is not the read key's.
+    expect(html).not.toContain(ar('administration.home.awaitingDecision'));
+    expect(html).not.toContain('href="/administration/purchase-requests/awaiting-decision"');
+  });
+
+  it('counts what awaits a decision within the reader’s reach, under the approve key alone', () => {
+    const html = render([PR_APPROVE]);
+    expect(text(html)).toContain(ar('administration.home.awaitingDecision'));
+    expect(text(html)).toContain('٤');
+    expect(html).toContain('href="/administration/purchase-requests/awaiting-decision"');
+    // No tile: the register opens under `.view` — and no no-access panel either, since the home
+    // has a count for this reader (P2 plan §9.2).
+    expect(html).not.toContain('href="/administration/purchase-requests"');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    expect(html).not.toContain(ar('administration.home.pendingPurchaseRequests'));
+  });
+
+  it('asks the requests’ counts with their own params, each only under the key its read takes', () => {
+    // Not `COUNT_PARAMS`: the request list refuses `isActive`; the awaiting list takes a page only.
+    expect(PENDING_REQUESTS_PARAMS).toEqual({ page: 1, pageSize: 1, status: 'pendingApproval' });
+    expect(AWAITING_DECISION_PARAMS).toEqual({ page: 1, pageSize: 1 });
+    pendingRead.mockClear();
+    awaitingRead.mockClear();
+    render([PR_VIEW]);
+    expect(pendingRead).toHaveBeenCalledWith(PENDING_REQUESTS_PARAMS, true);
+    expect(awaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    pendingRead.mockClear();
+    awaitingRead.mockClear();
+    render([PR_APPROVE]);
+    expect(awaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    expect(pendingRead).not.toHaveBeenCalledWith(PENDING_REQUESTS_PARAMS, true);
+  });
+
+  it('lays the counts two a row and three from xl wherever a request count is drawn, three from lg otherwise, so no name is cut', () => {
+    const grid = (html: string): string =>
+      /<div class="([^"]*)" data-administration-counts="">/u.exec(html)?.[1] ?? '';
+    const REQUEST_GRID = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3';
+    // However many counts stand beside it: five; four (the auditor, procurement); one or two (the
+    // requester, the approve-only reader).
+    expect(grid(render(ALL))).toBe(REQUEST_GRID);
+    expect(grid(render(ALL.filter((key) => key !== PR_APPROVE)))).toBe(REQUEST_GRID);
+    expect(grid(render(ALL.filter((key) => key !== PR_VIEW)))).toBe(REQUEST_GRID);
+    expect(grid(render([PR_VIEW, 'administrationItem.view']))).toBe(REQUEST_GRID);
+    expect(grid(render([PR_VIEW]))).toBe(REQUEST_GRID);
+    expect(grid(render([PR_APPROVE]))).toBe(REQUEST_GRID);
+    // The registers' counts alone, three at most, sit three a row: a fourth column would stand
+    // empty and cut the English «Active warehouses» at 1024 px (measured live).
+    const REGISTERS_GRID = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3';
+    expect(
+      grid(
+        render([
+          'administrationWarehouse.view',
+          'administrationItem.view',
+          'administrationSupplier.view',
+        ]),
+      ),
+    ).toBe(REGISTERS_GRID);
+    expect(grid(render(['administrationWarehouse.view']))).toBe(REGISTERS_GRID);
+    expect(SOURCE).not.toContain('lg:grid-cols-4');
   });
 
   it('says a count could not be read rather than showing 0', () => {

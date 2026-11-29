@@ -290,6 +290,10 @@ const MIGRATION_PENDING: readonly string[] = [];
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/AdministrationHomePage.tsx'],
+  [
+    'modules/administration/pages/AwaitingDecisionPage.tsx',
+    'a `page`-only list: what awaits a decision in the reader\u2019s reach takes a page and a page size, and offers no filter, sort or search',
+  ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],

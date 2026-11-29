@@ -16764,6 +16764,52 @@ const en: Record<string, string> = {
     'Adding a line needs the right to raise purchase requests or to view items.',
   'administration.items.picker.clearPick': 'Clear the item',
   'administration.items.picker.nonStock': 'Non-stock',
+  // The purchase requests' second web slice (P2.W2): the awaiting-decision list, the register's
+  // grouped counts, the request's files, the home's tile and counts, and the item's kind.
+  'administration.purchaseRequests.awaiting.title': 'Awaiting decision',
+  'administration.purchaseRequests.awaiting.empty':
+    'No purchase request within your reach awaits a decision.',
+  'administration.purchaseRequests.summary.total': 'Total',
+  'administration.purchaseRequests.summary.byDepartment': 'By department',
+  'administration.purchaseRequests.summary.byMonth': 'By month',
+  'administration.purchaseRequests.summary.open': 'Figures',
+  'administration.purchaseRequests.summary.none': 'No requests to count.',
+  'administration.purchaseRequests.attachments.title': 'Request attachments',
+  'administration.purchaseRequests.attachments.caption':
+    'PDF or a photo, up to {{size}} MB each, and at most 20 attachments.',
+  'administration.purchaseRequests.attachments.add': 'Attach a file',
+  'administration.purchaseRequests.attachments.added': 'File attached',
+  'administration.purchaseRequests.attachments.empty': 'No attachments yet.',
+  'administration.purchaseRequests.attachments.none': 'No files were attached to this request.',
+  'administration.purchaseRequests.attachments.full':
+    'The request holds 20 attachments, as many as it takes — remove one to attach another.',
+  'administration.purchaseRequests.attachments.label': 'Attachment',
+  'administration.purchaseRequests.attachments.labelHint':
+    'What the file is — such as the printer’s specification or a photo of the fault.',
+  'administration.purchaseRequests.attachments.file': 'File',
+  'administration.purchaseRequests.attachments.fileHint': 'A PDF or a photo (JPEG, PNG or WebP).',
+  'administration.purchaseRequests.attachments.wrongType':
+    'Only a PDF or a photo (JPEG, PNG or WebP) can be attached.',
+  'administration.purchaseRequests.attachments.open': 'Open attachment',
+  'administration.purchaseRequests.attachments.openNewTab': 'Open in a new tab',
+  'administration.purchaseRequests.attachments.remove': 'Remove attachment',
+  'administration.purchaseRequests.attachments.removeBody':
+    'The file leaves this request’s attachments. It stays in the system’s records.',
+  'administration.purchaseRequests.attachments.removed': 'Attachment removed',
+  'administration.purchaseRequests.attachments.stillScanning':
+    'This file is still being scanned for viruses — it opens once the scan is done.',
+  'administration.purchaseRequests.attachments.loadFailed': 'The file could not be opened.',
+  'administration.purchaseRequests.attachments.scan.pending': 'Being scanned',
+  'administration.purchaseRequests.attachments.scan.blocked': 'Blocked',
+  'administration.purchaseRequests.attachments.scan.unavailable': 'File unavailable',
+  'administration.purchaseRequests.attachments.size.kb': '{{size}} KB',
+  'administration.purchaseRequests.attachments.size.mb': '{{size}} MB',
+  'administration.home.cards.purchaseRequests':
+    'Purchase requests the departments raise, their approval and their outcome.',
+  'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
+  'administration.home.awaitingDecision': 'Awaiting a decision within your reach',
+  'administration.items.fields.stockTracked':
+    'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
 
   // ── Compliance and Risks — «الملفات» (docs/12-planning/compliance-files-design.md) ──────────
   'compliance.module.title': 'Compliance and Risks',
@@ -33213,6 +33259,50 @@ const ar: Record<string, string> = {
     'تتطلب إضافة بند صلاحية إنشاء طلبات الشراء أو عرض الأصناف.',
   'administration.items.picker.clearPick': 'إزالة الصنف المختار',
   'administration.items.picker.nonStock': 'غير مخزني',
+  // طلبات الشراء (P2.W2): ما ينتظر القرار، وأرقام السجل، ومرفقات الطلب، وبطاقة الرئيسية وأعدادها، ونوع الصنف.
+  'administration.purchaseRequests.awaiting.title': 'بانتظار القرار',
+  'administration.purchaseRequests.awaiting.empty': 'لا يوجد طلب شراء ضمن نطاقك بانتظار قرار.',
+  'administration.purchaseRequests.summary.total': 'الإجمالي',
+  'administration.purchaseRequests.summary.byDepartment': 'حسب الإدارة',
+  'administration.purchaseRequests.summary.byMonth': 'حسب الشهر',
+  'administration.purchaseRequests.summary.open': 'الأرقام',
+  'administration.purchaseRequests.summary.none': 'لا توجد طلبات تُحصى.',
+  'administration.purchaseRequests.attachments.title': 'مرفقات الطلب',
+  'administration.purchaseRequests.attachments.caption':
+    'ملف PDF أو صورة، حتى {{size}} ميجابايت لكل مرفق، وعشرون مرفقًا على الأكثر.',
+  'administration.purchaseRequests.attachments.add': 'إرفاق ملف',
+  'administration.purchaseRequests.attachments.added': 'تم إرفاق الملف',
+  'administration.purchaseRequests.attachments.empty': 'لا توجد مرفقات بعد.',
+  'administration.purchaseRequests.attachments.none': 'لم تُرفق بهذا الطلب أي ملفات.',
+  'administration.purchaseRequests.attachments.full':
+    'يضم الطلب عشرين مرفقًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.purchaseRequests.attachments.label': 'المرفق',
+  'administration.purchaseRequests.attachments.labelHint':
+    'ما هذا الملف — مثل مواصفات الطابعة أو صورة العطل.',
+  'administration.purchaseRequests.attachments.file': 'الملف',
+  'administration.purchaseRequests.attachments.fileHint': 'ملف PDF أو صورة (JPEG أو PNG أو WebP).',
+  'administration.purchaseRequests.attachments.wrongType':
+    'لا يُرفق إلا ملف PDF أو صورة (JPEG أو PNG أو WebP).',
+  'administration.purchaseRequests.attachments.open': 'فتح المرفق',
+  'administration.purchaseRequests.attachments.openNewTab': 'فتح في نافذة جديدة',
+  'administration.purchaseRequests.attachments.remove': 'إزالة المرفق',
+  'administration.purchaseRequests.attachments.removeBody':
+    'يُزال الملف من مرفقات هذا الطلب، ويبقى محفوظًا في سجلات النظام.',
+  'administration.purchaseRequests.attachments.removed': 'تمت إزالة المرفق',
+  'administration.purchaseRequests.attachments.stillScanning':
+    'ما زال هذا الملف قيد فحص الفيروسات — يمكن فتحه بعد انتهاء الفحص.',
+  'administration.purchaseRequests.attachments.loadFailed': 'تعذّر فتح الملف.',
+  'administration.purchaseRequests.attachments.scan.pending': 'قيد الفحص',
+  'administration.purchaseRequests.attachments.scan.blocked': 'محظور',
+  'administration.purchaseRequests.attachments.scan.unavailable': 'الملف غير متاح',
+  'administration.purchaseRequests.attachments.size.kb': '{{size}} كيلوبايت',
+  'administration.purchaseRequests.attachments.size.mb': '{{size}} ميجابايت',
+  'administration.home.cards.purchaseRequests':
+    'طلبات الشراء التي تقدمها الإدارات، واعتمادها، ونتيجتها.',
+  'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
+  'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
+  'administration.items.fields.stockTracked':
+    'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
 
   // ── الالتزام والمخاطر — «الملفات» ────────────────────────────────────────────────────────
   'compliance.module.title': 'الالتزام والمخاطر',

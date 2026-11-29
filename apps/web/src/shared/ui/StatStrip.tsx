@@ -35,13 +35,16 @@ export interface StatStripItem {
 /**
  * How many cells share a row on a wide screen. Four is the shape most strips are, and stays the
  * default; a five-metric strip needs its own, or the fifth drops to a row of its own and reads as
- * an afterthought rather than one of the five. Spelled out rather than interpolated because
- * Tailwind scans source text for class names and never sees a built string.
+ * an afterthought rather than one of the five. Six sit three a row on a tablet and all six in one
+ * row on a computer, so a board that gives the band's height back to its rows keeps one row of
+ * band there. Spelled out rather than interpolated because Tailwind scans source text for class
+ * names and never sees a built string.
  */
-const wideColumns: Record<3 | 4 | 5, string> = {
+const wideColumns: Record<3 | 4 | 5 | 6, string> = {
   3: 'sm:grid-cols-3',
   4: 'sm:grid-cols-4',
   5: 'sm:grid-cols-5',
+  6: 'sm:grid-cols-3 lg:grid-cols-6',
 };
 
 export const StatStrip = ({
@@ -50,7 +53,7 @@ export const StatStrip = ({
   labelFirst = false,
 }: {
   items: StatStripItem[];
-  columns?: 3 | 4 | 5;
+  columns?: 3 | 4 | 5 | 6;
   /**
    * Put the LABEL above the figure and give both a size you can read across a desk.
    *

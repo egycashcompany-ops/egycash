@@ -34,6 +34,7 @@ const STATUS_ORDER: readonly AttendanceDayStatus[] = [
   'earlyLeave',
   'lateAndEarly',
   'checkedIn',
+  'checkedOut',
   'incomplete',
   'pending',
   'absent',

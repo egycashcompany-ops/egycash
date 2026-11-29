@@ -9,6 +9,15 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Fixed
+
+- **HR — Attendance: a Check-out with no Check-in that day was shown as the arrival.** When the
+  device sent only a Check-out for a day, the daily sheet put that time under «حضور» and the day
+  read «حضر فقط». A check-out is now never an arrival: the time goes under «انصراف» and the day
+  reads the new status **«انصراف فقط»** (`checkedOut`, display `checkedOutOnly`), with blank
+  figures like «حضر فقط». It counts as an attended day exactly as before, so no payroll figure
+  moves. Days already computed keep their old reading until they are recomputed.
+
 ### Added
 
 - **HR — security check: ID-card tools, «الوظيفة», «اسم الأم» on the queue, and a PDF that carries

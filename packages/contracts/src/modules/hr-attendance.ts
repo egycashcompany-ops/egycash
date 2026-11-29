@@ -78,6 +78,13 @@ import { type JobValueSource } from './hr-employee.js';
 export const ATTENDANCE_DAY_STATUSES = [
   'present',
   'checkedIn',
+  /**
+   * A check-out with no check-in before it that day — «انصراف فقط». The device said the person
+   * pressed Check-out, so the scan is the DEPARTURE; reading it as an arrival (which this did when
+   * no `in` existed) put a leaving time in the «حضور» column. Like `checkedIn`, a presence with
+   * unknown hours: every figure blank.
+   */
+  'checkedOut',
   'late',
   'earlyLeave',
   'lateAndEarly',
@@ -653,6 +660,7 @@ export const ATTENDANCE_DISPLAY_STATUSES = [
   'earlyLeave',
   'lateAndEarly',
   'incomplete',
+  'checkedOutOnly',
   'notYetIn',
   'absent',
   'onLeave',
@@ -671,6 +679,8 @@ export const displayStatusOf = (status: AttendanceDayStatus): AttendanceDisplayS
       return 'notYetIn';
     case 'checkedIn':
       return 'incomplete';
+    case 'checkedOut':
+      return 'checkedOutOnly';
     case 'weekend':
       return 'dayOff';
     default:
@@ -695,6 +705,7 @@ export const ATTENDANCE_DISPLAY_LABELS: Record<AttendanceDisplayStatus, Localize
   earlyLeave: { ar: 'انصراف مبكر', en: 'Left early' },
   lateAndEarly: { ar: 'تأخير وانصراف مبكر', en: 'Late and left early' },
   incomplete: { ar: 'حضر فقط', en: 'Checked in only' },
+  checkedOutOnly: { ar: 'انصراف فقط', en: 'Checked out only' },
   notYetIn: { ar: 'لم يحضر بعد', en: 'Not yet in' },
   absent: { ar: 'غائب', en: 'Absent' },
   onLeave: { ar: 'في إجازة', en: 'On leave' },

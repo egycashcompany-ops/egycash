@@ -50,7 +50,16 @@ import { type DateSpan } from './compensation-rules';
  * the time any row reaches this file the nightly pass has long since turned `pending` into the
  * real answer. A `pending` row can never be priced, because it can never be frozen.
  */
-const ATTENDED_STATUSES = ['present', 'checkedIn', 'late', 'earlyLeave', 'lateAndEarly'] as const;
+const ATTENDED_STATUSES = [
+  'present',
+  'checkedIn',
+  // A check-out alone is a presence too, exactly as a check-in alone is (it was priced as
+  // `checkedIn` before it had its own name, so no payroll figure moves).
+  'checkedOut',
+  'late',
+  'earlyLeave',
+  'lateAndEarly',
+] as const;
 
 /** How each source reads ONE row: a day contributes 1, a minute field contributes its value. */
 const CONTRIBUTION: Record<PayItemQuantitySource, (row: AttendanceFeedRow) => number> = {

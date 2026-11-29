@@ -287,11 +287,20 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       'cancelRuleRefusal(',
       'cancelProblem(before.lines)',
       'repository.ensureCollection()',
+      'this.cancelDraft(',
       'repository.cancelWrite(',
       'auditPurchaseRequestCancelled(',
       'notifyCancelled(',
       'announcePurchaseRequestCancelled(',
     ]);
+    // A draft's write is its versioned update, and its miss is the cancel's to answer, never the
+    // edit's 422: a submission that lands first leaves the request cancellable (P2 plan §4.4).
+    const draft = service.slice(
+      service.indexOf('  private async cancelDraft('),
+      service.indexOf('  private async cancelMiss('),
+    );
+    expect(callsOf(draft, 'repository.updateById')).toHaveLength(1);
+    expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope\)/);
   });
 
   it('the version is answered before the act’s rules, and after the status (P2 plan §4.2)', () => {

@@ -58,10 +58,10 @@ import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { departmentRepository } from '../../../../platform/organization';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
+  AppError,
   ForbiddenError,
   NotFoundError,
   StaleDocumentError,
-  type AppError,
 } from '../../../../shared/errors';
 import {
   hasPermission,
@@ -323,13 +323,27 @@ class AdministrationPurchaseRequestService {
   }
 
   /**
+   * Whether `.view`'s own scope, as the top bar narrows it (ADR-028), finds the request: the
+   * cancel's route gate and its first read (P2 plan §7.4). Read, not reckoned: a department copy,
+   * `own` and a `section` grant filter finer than the branches a selector names, and the record
+   * also opens through `.approve`, so the read that found it says nothing of `.view`'s. Asked only
+   * where a cancel or a withdrawal could be offered.
+   */
+  async viewReads(doc: AdministrationPurchaseRequestDoc, ctx: AuthContext): Promise<boolean> {
+    if (!PR_CANCELLABLE[doc.status] || !hasPermission(ctx, VIEW)) return false;
+    return (await repository.findById(String(doc._id), scopeSelector(ctx, VIEW))) !== null;
+  }
+
+  /**
    * What this reader may do with the request now (P2 plan §4.4), from the whole lifecycle table,
-   * the pairs and the trail's two flags — `trail` as `trailFor` answered it for this reader.
+   * the pairs and the trail's two flags — `trail` as `trailFor` answered it for this reader, and
+   * `viewReads` as the method of that name read it.
    */
   actionsFor(
     doc: AdministrationPurchaseRequestDoc,
     ctx: AuthContext,
     trail: ApprovalTrailDto | null,
+    viewReads: boolean,
   ): AdministrationAvailableActionDto[] {
     const branchId = String(doc.branchId);
     const departmentId = String(doc.departmentId);
@@ -348,6 +362,7 @@ class AdministrationPurchaseRequestService {
         const reach = selectorBranches(scopeSelector(ctx, key));
         return reach === 'all' || reach.includes(branchId);
       },
+      viewReads,
       trail:
         trail === null
           ? null
@@ -728,7 +743,8 @@ class AdministrationPurchaseRequestService {
    *
    * A draft's cancel is the draft's own versioned update (V), under its draft condition; one past
    * draft is one conditional write on the version, the cancellable set and nothing ordered (C), so
-   * a decision or a return that lands first makes it miss. After the commit: the `cancel` row and
+   * a submission, a decision or a return that lands first makes it miss, and either miss is
+   * answered from the request as it stands (`cancelMiss`). After the commit: the `cancel` row and
    * the signal; on row 7, the live rung's eligible approvers told, so nobody keeps waiting to decide
    * it; on rows 7 and 8, the event. A draft's cancel tells nobody and announces nothing.
    */
@@ -774,7 +790,7 @@ class AdministrationPurchaseRequestService {
     };
     await repository.ensureCollection();
     const after = CONTENT_EDITABLE[before.status]
-      ? await repository.updateById(id, set, { by: ctx.userId, version: input.version, scope })
+      ? await this.cancelDraft(id, set, input, ctx, scope)
       : await repository.cancelWrite(id, input.version, set, ctx.userId, scope);
     if (after === null) throw await this.cancelMiss(id, scope);
 
@@ -789,10 +805,36 @@ class AdministrationPurchaseRequestService {
   }
 
   /**
-   * Why a cancel's conditional write matched nothing, read from the request as it stands, in P2
-   * plan §4.2's order: 404 once `.view`'s scope no longer finds it; 422 once its status defines no
-   * cancel — a rejecting decision landed first — or a line is ordered; else 409, a decision or a
-   * return that left it cancellable landed first.
+   * A draft's cancel (V): the draft's own versioned update, under its draft condition. That
+   * condition is the edit's, not the cancel's: a draft a submission moved on is still cancellable
+   * (row 7), so the update's own answer to its miss — the edit's 422 — is not this act's. The miss
+   * is read again as a past-draft cancel's is, and a status that still defines a cancel is 409
+   * (design §5.1.3, V; P2 plan §4.4).
+   */
+  private async cancelDraft(
+    id: string,
+    set: CancelSet,
+    input: CancelAdministrationPurchaseRequest,
+    ctx: AuthContext,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseRequestDoc> {
+    try {
+      return await repository.updateById(id, set, {
+        by: ctx.userId,
+        version: input.version,
+        scope,
+      });
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      throw await this.cancelMiss(id, scope);
+    }
+  }
+
+  /**
+   * Why a cancel's write matched nothing, read from the request as it stands, in P2 plan §4.2's
+   * order: 404 once `.view`'s scope no longer finds it; 422 once its status defines no cancel — a
+   * rejecting decision or another cancel landed first — or a line is ordered; else 409, an edit, a
+   * submission, a decision or a return that left it cancellable landed first.
    */
   private async cancelMiss(id: string, scope: ScopeSelector): Promise<AppError> {
     const current = await repository.findById(id, scope);

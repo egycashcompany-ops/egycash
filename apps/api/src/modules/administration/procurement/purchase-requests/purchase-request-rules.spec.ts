@@ -210,6 +210,8 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
       holds: (key: string) => keys.includes(key),
       covers: (key: string) => keys.includes(key) && !uncovered.includes(key),
       loads: (key: string) => !unloaded.includes(key),
+      // `.view`'s scope finds the request wherever the reader holds it, unless the case says not.
+      viewReads: keys.includes(VIEW),
       trail: null,
       ...rest,
     } satisfies ActionFacts;
@@ -254,8 +256,10 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
     ]);
   });
 
-  it('a draft: a `.view` the top bar narrows away from the request puts the cancel and the withdrawal out of reach — their route loads under it (P2.5)', () => {
-    expect(acts(facts({ keys: [VIEW, CANCEL], unloaded: [VIEW] }))).toEqual([
+  it('a draft: a `.view` whose scope does not find the request puts the cancel and the withdrawal out of reach — their route loads under it (P2.5)', () => {
+    // The top bar narrows it away, or it reads another copy or its holder's own requests only —
+    // though its selector still names the request's branch, which is all `loads` asks.
+    expect(acts(facts({ keys: [VIEW, CANCEL], viewReads: false }))).toEqual([
       `cancel:${CANCEL}:outOfReach`,
       `withdraw:${VIEW}:outOfReach`,
     ]);
@@ -289,6 +293,20 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
       expect(acts(pending())).toEqual([`withdraw:${VIEW}:on`]);
       expect(acts(pending({ approvalSteps: [{ deciderUserId: APPROVER }] }))).toEqual([
         `withdraw:${VIEW}:decided`,
+      ]);
+    });
+
+    it('a reader who opened it through `.approve`, whose `.view` does not find it: the cancel is out of reach though `.cancel` covers the Unit, and so is the requester’s withdrawal (P2.5)', () => {
+      expect(
+        acts(pending({ keys: [VIEW, APPROVE, CANCEL], viewReads: false, userId: COLLEAGUE })),
+      ).toEqual([
+        `decide:${APPROVE}:notYourStep`,
+        `return:${APPROVE}:notYourStep`,
+        `cancel:${CANCEL}:outOfReach`,
+      ]);
+      // A requester HR moved to another copy, who reads their request through `.approve`.
+      expect(acts(pending({ keys: [VIEW], viewReads: false }))).toEqual([
+        `withdraw:${VIEW}:outOfReach`,
       ]);
     });
 

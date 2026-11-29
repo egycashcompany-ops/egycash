@@ -3901,14 +3901,17 @@ Repository-wide findings outside this module are listed for the owner in
     rules: `approvalSteps` · `decided` before the reason, since a reason would not help, then the
     reason, then `cancelProblem`'s `ordered` (P4).
   - *Each row's write class, and what a lost race answers.* A draft's cancel is the draft's own
-    versioned update (V, `updateById` under the draft condition), so a submission that lands first
-    answers it as a draft's edit is answered, 422 `status` · `pendingApproval`, not 409. A cancel
-    past draft (C) is a new repository write, `cancelWrite`, whose filter holds the version, the
-    cancellable set and nothing ordered on any line (OD-28 A); its miss is read again: 404, then 422
-    `ADMINISTRATION_INVALID_TRANSITION` once the status defines no cancel, then 422 `ordered` once a
-    line is ordered, else 409. The re-detail's race hooks name the decision and the return only, so
-    no cancel hook point is added; the suite reaches both filters with a load since overtaken, as
-    P2.6's link cases do.
+    versioned update (V, `updateById` under the draft condition); a cancel past draft (C) is a new
+    repository write, `cancelWrite`, whose filter holds the version, the cancellable set and nothing
+    ordered on any line (OD-28 A). Both answer a lost race alike, read again from the request as it
+    stands: 404, then 422 `ADMINISTRATION_INVALID_TRANSITION` once the status defines no cancel,
+    then 422 `ordered` once a line is ordered, else 409 `STALE_DOCUMENT`. So a submission that lands
+    before a draft's cancel is 409, as the frozen design's V legend and the re-detail's §4.4 say: the
+    request is still cancellable. `updateById`'s own answer to that miss, the draft edit's 422
+    `status` · `pendingApproval`, is caught and not passed on, since it would tell the caller the
+    request can no longer be ended (review of P2.5, which shipped the 422 first). The re-detail's
+    race hooks name the decision and the return only, so no cancel hook point is added; the suite
+    reaches both filters with a load since overtaken, as P2.6's link cases do.
   - *A reason sent where none is needed is kept.* On a draft that never took a number the reason is
     optional; one the caller sends anyway is stored and audited, never dropped. The web asks none
     there (the re-detail's §9.5).
@@ -3921,11 +3924,17 @@ Repository-wide findings outside this module are listed for the owner in
     awaiting to decide told of their own cancel? The re-detail's §7.4 says "the current eligible
     approvers", and no rule leaves the actor out, so until the owner answers they are told; a yes is
     one filter in the cancel's notice.
-  - *What the record offers agrees with the route.* The cancel and the withdrawal ask `.view`'s
-    load as well, the route's gate and its scoped load: a reader who opened the record through
-    `.approve` alone, or whose `.view` the top bar narrows away (ADR-028), is offered both
-    `outOfReach`. This replaces P2.2's "the cancel keeps the cover alone", which a reader without
-    `.view` would have found enabled and then refused 403.
+  - *What the record offers agrees with the route.* The cancel and the withdrawal also ask whether
+    `.view`'s scope, as the top bar narrows it (ADR-028), finds the request: the route's gate and
+    its load. It is a read, `viewReads`, the route's own `findById` under `.view`'s selector, made
+    beside the trail for each record answered while a cancel or a withdrawal could be offered; the
+    branches a selector names (`loads`, which the other acts ask beside a key's cover) are not
+    enough, since a department copy, `own` and a `section` grant filter finer, and the record also
+    opens through `.approve`. A reader who opened it through `.approve` alone, or whose `.view` does
+    not find it, is offered both `outOfReach`. This replaces P2.2's "the cancel keeps the cover
+    alone", which a reader without `.view` would have found enabled and then refused 403, and the
+    branch-only check P2.5 shipped first, which offered the cancel to a `.view` over another copy of
+    the branch, or over its holder's own requests, and then answered 404 (review of P2.5).
   - *The cancel always answers the record.* It loads the request under `.view`, the record's own first
     read, so P2.4's 204 for a caller who may act but may not read never applies to it.
   - *The event's order status is spelled out* in `AdministrationPurchaseRequestCancelledPayloadV1`
@@ -3945,9 +3954,9 @@ Repository-wide findings outside this module are listed for the owner in
     `buildEventCatalog(` call (`:1513-1520` → `:1515-1522`) and the `approvalDecided` words (`:883`
     → `:884`), `catalog.spec.ts`'s "invents nothing" case (`:205` → `:207`), and the seed's code
     counters (`administration.seed.ts:120-129` → `:134-143`); the re-detail's §1.2 D carries them,
-    and its §5 and §6.3 keep the earlier pins for the next slice that moves those files. The page
-    registry reaches 123 pages and 448 keys, and the event catalogue 227 events, every
-    administration one reachable. No page, navigation row, topic or census row changes.
+    and its §5 and §6.3 are re-pinned to them. The page registry reaches 123 pages and 448 keys,
+    and the event catalogue 227 events, every administration one reachable. No page, navigation
+    row, topic or census row changes.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

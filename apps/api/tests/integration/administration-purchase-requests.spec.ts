@@ -3064,6 +3064,53 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       expect(announced(sent.id)).toHaveLength(1);
     });
 
+    it('row 7 after a return: the new round starts empty, so the requester withdraws it again, and rung 0’s approvers are told (§7.4)', async () => {
+      const first = await decided(rung.token, await pending(focalC));
+      // Rung 1's holder sends it back; the round with rung 0's entry is archived.
+      const back = await returnOf(companyApprover.token, first);
+      expect(back.status, JSON.stringify(back.body)).toBe(200);
+      const returned = data<AdministrationPurchaseRequestDetailDto>(back);
+      const resent = await as(focalC.token).post(`/purchase-requests/${first.id}/submit`, {
+        version: returned.version,
+      });
+      expect(resent.status, JSON.stringify(resent.body)).toBe(200);
+      const again = data<AdministrationPurchaseRequestDetailDto>(resent);
+      const row = await stored(first.id);
+      expect(row?.approvalRounds).toHaveLength(1);
+      expect(row?.approvalSteps).toEqual([]);
+      expect(actsOf(again)).toEqual([`withdraw:${VIEW}:on`]);
+
+      const out = await cancelled(focalC.token, again, 'لم يعد مطلوبًا');
+      expect(out).toMatchObject({ status: 'cancelled', cancelledByUserId: focalC.id });
+      // The new round waits on rung 0 again, and its decider of the last round is no bar to it.
+      expect(await told(CANCELLED, first.id)).toEqual([rung.id]);
+      expect(announced(first.id)).toHaveLength(1);
+    });
+
+    it('row 7: the notice goes to the eligible approvers only — not the requester who holds the waiting rung (A1), nor rung 0’s decider who holds it too (B1)', async () => {
+      const there = await place(world.branchAId);
+      await writeChain(there.catalogId, world.branchAId, [unitRung, companyRung]);
+      const self = await requester('cancel-self', 'department', {
+        branchId: world.branchAId,
+        departmentId: there.copyId,
+      });
+      self.token = await grant(self, [APPROVE], 'organization');
+      const both = await onUnit('pr5-both', world.branchAId, there);
+      both.token = await grant(both, [APPROVE], 'organization');
+      const first = await decided(both.token, await pending(self));
+      expect(first.approvalTrail?.currentStep).toBe(1);
+      // Both hold rung 1's key where it is held: the filter, not the key, keeps them off the list.
+      const holders = await rbacService.listUserIdsWithPermission(APPROVE, 'organization');
+      expect(holders).toEqual(expect.arrayContaining([self.id, both.id, companyApprover.id]));
+
+      await cancelled(manager.token, first, 'اشتُري خارجيًا');
+      const notified = await told(CANCELLED, first.id);
+      expect(notified).toEqual(holders.filter((id) => id !== self.id && id !== both.id).sort());
+      expect(notified).toContain(companyApprover.id);
+      expect(notified).not.toContain(self.id);
+      expect(notified).not.toContain(both.id);
+    });
+
     it('row 8, approved: the requester is 403; the procurement manager, told of the approval, cancels it with a reason — nobody waits on it, and the event is announced', async () => {
       const approved = await decided(
         companyApprover.token,
@@ -3097,7 +3144,7 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       ]);
     });
 
-    it('refusals: a reader who is neither is 403; a key that does not cover the Unit is listed out of reach and 403; another copy’s reader is 404; a rejected request defines no cancel', async () => {
+    it('refusals: a reader who is neither is 403; a key that does not cover the Unit is listed out of reach and 403; another copy’s reader, and a top bar on another branch, are 404; a rejected request defines no cancel', async () => {
       const mine = await draft(focalC);
       // A colleague of the same copy reads it, and may neither cancel nor withdraw it.
       expect(actsOf(await detailOf(colleagueC.token, mine.id))).toEqual([
@@ -3114,6 +3161,15 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       // approve key alone meets the route's gate.
       refused(await cancel(focalB.token, mine), 404, 'NOT_FOUND');
       refused(await cancel(rung.token, mine), 403, 'FORBIDDEN');
+      // The top bar narrows `.view`'s load and not `.cancel`'s cover (§7.4): the manager, whose
+      // keys reach the whole organization, finds nothing of branch A while it shows branch B.
+      const onB = as(manager.token, world.branchBId);
+      refused(await onB.get(`/purchase-requests/${mine.id}`), 404, 'NOT_FOUND');
+      refused(
+        await onB.post(`/purchase-requests/${mine.id}/cancel`, { version: mine.version }),
+        404,
+        'NOT_FOUND',
+      );
       expect((await stored(mine.id))?.status).toBe('draft');
       expect(await cancelRows(mine.id)).toEqual([]);
 
@@ -3130,20 +3186,64 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       refused(await cancel(colleagueC.token, rejected, 'سبب'), 403, 'FORBIDDEN');
     });
 
-    it('a draft’s cancel is its versioned update (V): a submission landing first makes it 422 status · pendingApproval', async () => {
+    it('a reader who opens the record through `.approve` while `.view` does not find it: the cancel is listed out of reach, and the route is 404, though `.cancel` covers the Unit', async () => {
+      const there = await place(world.branchAId);
+      const filer = await requester('cancel-twin', 'department', {
+        branchId: world.branchAId,
+        departmentId: there.copyId,
+      });
+      const mine = await draft(filer);
+      // `.approve` and `.cancel` over the request's copy, through its company department in A.
+      const reach = { departmentCatalogId: there.catalogId, branchIds: [] };
+      // `.view` over another copy of the same branch, and `.view` over its holder's own requests:
+      // each still names branch A, and neither finds the request.
+      const otherCopy = await world.person('pr5-copy-view', [VIEW], 'department', {
+        branchId: world.branchAId,
+        departmentId: deptA2,
+      });
+      otherCopy.token = await grant(otherCopy, [APPROVE, CANCEL], 'department', reach);
+      const ownOnly = await world.person('pr5-own-view', [VIEW], 'own', {
+        branchId: world.branchAId,
+        departmentId: deptA2,
+      });
+      ownOnly.token = await grant(ownOnly, [APPROVE, CANCEL], 'department', reach);
+      for (const reader of [otherCopy, ownOnly]) {
+        expect(actsOf(await detailOf(reader.token, mine.id))).toEqual([
+          `cancel:${CANCEL}:outOfReach`,
+        ]);
+        refused(await cancel(reader.token, mine), 404, 'NOT_FOUND');
+      }
+      expect((await stored(mine.id))?.status).toBe('draft');
+      expect(await cancelRows(mine.id)).toEqual([]);
+    });
+
+    it('a draft’s cancel is its versioned update (V): a submission landing first makes it 409 — the request is still cancellable — and another cancel 422', async () => {
       const mine = await draft(focalC);
       const asDraft = await administrationPurchaseRequestRepository.getById(mine.id);
       const submitted = await as(focalC.token).post(`/purchase-requests/${mine.id}/submit`, {
         version: mine.version,
       });
       expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
-      // The load reads the draft as it was; the write's draft condition does not.
+      // The load reads the draft as it was; the write's draft condition does not. The edit's 422
+      // would tell the requester it can no longer be ended, which a reload proves untrue.
       vi.spyOn(administrationPurchaseRequestRepository, 'findById').mockResolvedValueOnce(asDraft);
-      refused(await cancel(focalC.token, mine), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
-        'status:pendingApproval',
-      ]);
+      refused(await cancel(focalC.token, mine), 409, 'STALE_DOCUMENT');
       expect((await stored(mine.id))?.status).toBe('pendingApproval');
       expect(await cancelRows(mine.id)).toEqual([]);
+      const reloaded = data<AdministrationPurchaseRequestDetailDto>(submitted);
+      expect(actsOf(reloaded)).toEqual([`withdraw:${VIEW}:on`]);
+
+      // Another cancel landing first ends it: then no status defines one, and the miss says so.
+      const theirs = await draft(focalC);
+      const stillDraft = await administrationPurchaseRequestRepository.getById(theirs.id);
+      await cancelled(manager.token, theirs);
+      vi.spyOn(administrationPurchaseRequestRepository, 'findById').mockResolvedValueOnce(
+        stillDraft,
+      );
+      refused(await cancel(focalC.token, theirs), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+        'status:cancelled',
+      ]);
+      expect(await cancelRows(theirs.id)).toHaveLength(1);
     });
 
     it('a cancel past draft is one conditional write (C): a decision landing first makes it 409, a rejection 422, an order 422 · ordered', async () => {

@@ -35,18 +35,21 @@ type AttachmentParam = { id: string; attachmentId: string };
 
 /**
  * The record this reader is answered with: the current round's trail as the engine reads it for
- * them (P2.4), the acts it offers them — read from that trail's flags — and each file's scan state
- * read now (P2.6). So it is awaited, and every handler that answers the record answers
- * `await detailOf(…)`.
+ * them (P2.4), the acts it offers them — read from that trail's flags and from whether `.view`'s
+ * scope finds the request, the cancel's load (P2.5) — and each file's scan state read now (P2.6).
+ * So it is awaited, and every handler that answers the record answers `await detailOf(…)`.
  */
 const detailOf = async (
   ctx: AuthContext,
   doc: AdministrationPurchaseRequestDoc,
 ): Promise<AdministrationPurchaseRequestDetailDto> => {
-  const trail = await service.trailFor(doc, ctx);
+  const [trail, viewReads] = await Promise.all([
+    service.trailFor(doc, ctx),
+    service.viewReads(doc, ctx),
+  ]);
   return toAdministrationPurchaseRequestDetailDto(
     doc,
-    service.actionsFor(doc, ctx, trail),
+    service.actionsFor(doc, ctx, trail, viewReads),
     await attachments.scanStates(ctx, doc),
     trail,
   );

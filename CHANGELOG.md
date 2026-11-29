@@ -646,8 +646,10 @@ its entry here in the same PR.
     "Cancel purchase requests", in the procurement manager's ready-made role, held at organization
     scope. `POST /api/v1/administration/purchase-requests/:id/cancel` with the version ends a draft,
     a request awaiting its approvers or an approved one, within the department and branch the key
-    covers; a reason is required, except on a draft that never took a number. The procurement
-    manager is now also told of every approval, as the owner answered (PRQ-2 (a)).
+    covers; a reason is required, except on a draft that never took a number. A cancel sent from a
+    screen that another act has since overtaken is answered 409 `STALE_DOCUMENT` while the request
+    can still be ended, to be reloaded and sent again. The procurement manager is now also told of
+    every approval, as the owner answered (PRQ-2 (a)).
   - **For the requester:** the same route withdraws their own draft, or their request while its
     current round has no decision yet, under the read key alone (with a reason once it carries a
     number). After the first decision it is refused (422 `ADMINISTRATION_TRANSITION_BLOCKED`,
@@ -658,7 +660,7 @@ its entry here in the same PR.
     scope, line count, status and order status, when a submitted or approved request is cancelled;
     a draft's cancel is no event. Audited as `cancel` with its reason, and signalled to the request's
     branch; the record's `availableActions` offers the cancel and the withdrawal exactly where the
-    route allows them.
+    route allows them, asking whether the read key's own scope finds the request.
   - Rollback (RK-30): reverting removes the route, the key (and with it from the procurement
     manager's role at the next boot), the event and the notice's sender; cancelled requests stay
     cancelled and readable, the template stays, and nothing is rewritten.

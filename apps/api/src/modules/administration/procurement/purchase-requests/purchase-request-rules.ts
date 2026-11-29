@@ -423,10 +423,19 @@ export interface ActionFacts extends PairFacts {
   /** Whether the reader's key covers the request's Unit (`keyCoversUnit`). */
   covers: (key: string) => boolean;
   /**
-   * Whether the key's own scope, as the top bar narrows it today (ADR-028), still reads the
-   * request — what the act's route loads it through before anything else is said of it.
+   * Whether the key's own scope, as the top bar narrows it today (ADR-028), still reaches the
+   * request's branch — what the act's route loads it through before anything else is said of it.
+   * A branch is all it asks: enough beside the key's cover or the engine's flags, which ask the
+   * Unit itself, and not enough for `.view`, whose cover no act asks (`viewReads`).
    */
   loads: (key: string) => boolean;
+  /**
+   * Whether `.view`'s own scope, as the top bar narrows it, finds the request: the cancel's route
+   * gate and its first read (P2 plan §7.4). False when the reader does not hold `.view`. Read, not
+   * reckoned from branches: a department copy, `own` and a `section` grant filter finer than a
+   * branch, and a reader who opened the record through `.approve` may hold a `.view` that misses it.
+   */
+  viewReads: boolean;
   /**
    * The reader's place on the current chain, from the engine's trail — null when the request holds
    * no pin (every draft), so nobody may decide it; off `pendingApproval` both flags are false.
@@ -459,10 +468,8 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
   };
   // The cancel's route is gated by `.view` and loads the request under `.view`'s scope, which the
   // top bar narrows (P2 plan §7.4): a reader who opened the record through `.approve` alone, or
-  // whose `.view` no longer reads it, meets a 403 or a 404 there, whatever else they hold.
-  const viewLoads =
-    facts.holds(PURCHASE_REQUEST_ACT_KEYS.withdraw) &&
-    facts.loads(PURCHASE_REQUEST_ACT_KEYS.withdraw);
+  // whose `.view` does not find it, meets a 403 or a 404 there, whatever else they hold.
+  const viewLoads = facts.viewReads;
   const onChain = (withPairB1: boolean): ActJudgement => {
     const holdsApprove = facts.holds(PURCHASE_REQUEST_ACT_KEYS.decide);
     if (!holdsApprove && !facts.holds(APPROVAL_OVERRIDE)) return null;

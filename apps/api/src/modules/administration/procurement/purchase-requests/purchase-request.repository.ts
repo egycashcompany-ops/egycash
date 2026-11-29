@@ -6,6 +6,7 @@ import {
 } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
+import { CAIRO_TIME_ZONE } from '../../shared/cairo-day';
 import { collectionReady } from '../../shared/collection-ready';
 import {
   highestNumberPipeline,
@@ -21,6 +22,18 @@ import {
   type AdministrationPurchaseRequestDoc,
 } from './purchase-request.model';
 import { invalidTransition } from './purchase-request-rules';
+
+/** The daily sweep's page (P2 plan §11.2): a page shorter than this one is its last. */
+export const PENDING_APPROVAL_PAGE = 100;
+
+/** The register's set counted (P2 plan §6.5), as the database groups it. */
+export interface PurchaseRequestCounts {
+  total: number;
+  byStatus: { _id: AdministrationPurchaseRequestDoc['status']; count: number }[];
+  byDepartment: { _id: Types.ObjectId; count: number }[];
+  /** `_id` is the Cairo month, 'YYYY-MM'. */
+  byMonth: { _id: string; count: number }[];
+}
 
 /** The list's last slot: while it is empty, the list holds fewer than the bound (design §11.4). */
 const LAST_SLOT = `attachments.${String(ADMINISTRATION_MAX_LIST_ATTACHMENTS - 1)}`;
@@ -100,6 +113,62 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
       .aggregate<{ top?: unknown }>(highestNumberPipeline(series))
       .exec();
     return numberFloorFrom(series, rows);
+  }
+
+  // ── The sweep's read and the register's summary (P2.7; P2 plan §11.2, §6.5) ──
+
+  /**
+   * One page of the requests waiting on their chains, after `lastId` in `_id` order, unscoped —
+   * the daily sweep acts for nobody (P2 plan §11.2). An `_id` cursor neither skips nor repeats a
+   * request when a decision moves another out of the set between two pages; an offset would skip.
+   */
+  async pendingApprovalAfter(
+    lastId: Types.ObjectId | null,
+  ): Promise<AdministrationPurchaseRequestDoc[]> {
+    return this.model
+      .find(
+        this.baseFilter(undefined, {
+          status: { $in: statusesWhere(APPROVAL_PENDING) },
+          ...(lastId === null ? {} : { _id: { $gt: lastId } }),
+        }),
+      )
+      .sort({ _id: 1 })
+      .limit(PENDING_APPROVAL_PAGE)
+      .lean<AdministrationPurchaseRequestDoc[]>()
+      .exec();
+  }
+
+  /**
+   * The register's set counted, in one read (P2 plan §6.5): under the scope and the filter the
+   * register's `list` reads, so `total` is its `totalItems`; by status, by department copy, and by
+   * the Cairo month of `createdAt` — the calendar the register's `from` and `to` bound it by.
+   */
+  async summarize(
+    filter: FilterQuery<AdministrationPurchaseRequestDoc>,
+    scope: ScopeSelector,
+  ): Promise<PurchaseRequestCounts> {
+    const group = (key: unknown) => [{ $group: { _id: key, count: { $sum: 1 } } }];
+    const [counts] = await this.model
+      .aggregate<Omit<PurchaseRequestCounts, 'total'> & { total: { count: number }[] }>([
+        { $match: this.baseFilter(scope, filter) },
+        {
+          $facet: {
+            total: [{ $count: 'count' }],
+            byStatus: group('$status'),
+            byDepartment: group('$departmentId'),
+            byMonth: group({
+              $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: CAIRO_TIME_ZONE },
+            }),
+          },
+        },
+      ])
+      .exec();
+    return {
+      total: counts?.total[0]?.count ?? 0,
+      byStatus: counts?.byStatus ?? [],
+      byDepartment: counts?.byDepartment ?? [],
+      byMonth: counts?.byMonth ?? [],
+    };
   }
 
   /**

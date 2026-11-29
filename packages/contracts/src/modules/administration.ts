@@ -341,6 +341,8 @@ export type AdministrationPurchaseRequestRejectedPayload = z.infer<
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
+  // P2.7: the daily sweep's, to the same approvers once their wait has crossed a Cairo day.
+  PurchaseRequestReminder: 'administration.purchaseRequest.reminder',
   PurchaseRequestApproved: 'administration.purchaseRequest.approved',
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
   PurchaseRequestReturned: 'administration.purchaseRequest.returned',

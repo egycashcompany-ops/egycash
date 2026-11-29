@@ -1495,7 +1495,7 @@ Feature specs sit beside their files in the PR feature, `procurement/purchase-re
 | Spec | C/M | Slice | Checks |
 |---|---|---|---|
 | contracts `administration.spec.ts` | M | P2.1; P2.2–P2.7 | `PR-2026-000001` formats and parses; widths past six; 0, negatives, fractions, unknown kinds and other spellings refused (P2.1); the unit-lock vocabulary (P2.2); the events and templates constants, as each slice adds its own |
-| contracts `administration-procurement.spec.ts` | M | P2.2–P2.6 | strict schemas; 101 lines refused; `qty` 0 and 1,000,001 refused; a `neededBy` that is not `YYYY-MM-DD` refused; `status` and `departmentIds` read as comma lists, 201 departments refused; cuts on a rejection, two cuts on one line and 101 cuts refused; a reason over 1,000 refused; each guard set's members, one reason per status (spec 8); the attachment schemas (P2.6) |
+| contracts `administration-procurement.spec.ts` | M | P2.2–P2.7 | strict schemas; 101 lines refused; `qty` 0 and 1,000,001 refused; a `neededBy` that is not `YYYY-MM-DD` refused; `status` and `departmentIds` read as comma lists, 201 departments refused; cuts on a rejection, two cuts on one line and 101 cuts refused; a reason over 1,000 refused; each guard set's members, one reason per status (spec 8); the attachment schemas (P2.6); the summary's query, the register's filters with no page or order (P2.7) |
 | contracts `administration-catalog.spec.ts` | M | P2.1 | `stockTracked` defaults to `true` on create and is optional on update |
 | `shared/document-number.spec.ts` | M | P2.1 | the yearly key and its year from one instant: 2026-12-31T21:59:59.999Z keys 2026 and 2026-12-31T22:00:00.000Z keys 2027 (RK-13); `highestNumberPipeline`'s `$match`, with `$type: 'string'` and the yearly pattern, and its grouping by length; a hand-typed `PR-2026-0000042` never outgrows `PR-2026-000500`, and a trailing newline is refused also when `$` is read as loosely as PCRE reads it; `numberFloorFrom` counts another year's or kind's number as none |
 | `shared/lifecycle.spec.ts` | C | P2.2 | `findTransition`, `availableActions`, `statusesWhere`, `reachableFrom` |
@@ -1575,6 +1575,7 @@ This table gives every count P2's pull requests pin, from its value on `de38fd71
 | `employee-name-copies.spec.ts:36, :43-60` (after P2.2 `:36, :43-61`) | 16 → 17 copies, and the comment's "Sixteen copies across eight collections" "Seventeen copies across nine collections" | P2.2 |
 | `packages/contracts/src/events/catalog.spec.ts:153, :205` (`:152, :197` before P2.4, `:147, :181` before P2.3) | each event in `ALL_SCHEMAS` and the "invents nothing" set | P2.3–P2.5 |
 | `packages/contracts/src/platform/notification-target.spec.ts` | the PR route's case: a PR notice's target is its record | P2.W1 |
+| `apps/api/src/modules/administration/administration.module.spec.ts:94` (after P2.7 `:97-100`); its PR routes list; contracts `administration.spec.ts`'s templates; `administration.seed.spec.ts`'s sent list | `scheduledTasks` `[]` → the one sweep, `administration.purchaseRequestApprovals`; + `GET /summary`; + `PurchaseRequestReminder`, sent and seeded (design §22, P2.7 built) | P2.7 |
 | `administration-catalog.spec.ts` (integration) | `stockTracked`; the widened read gate | P2.1, P2.2 |
 | contracts `administration-catalog.spec.ts`; `administration-indexes.spec.ts`; `apps/web/src/modules/administration/screen-fixtures.tsx` | the create-parse case expects `stockTracked: true`, the contract's default; the item service's input and the web's item fixture carry `stockTracked: true`, type-only. No page-registry, navigation or census count changes in P2.1 | P2.1 |
 | `apps/web/src/modules/administration/administration-employee-picker.spec.ts:78-83` | the no-access case reads `ReferencePicker.tsx` for `if (!allowed)`, and holds `EmployeePicker.tsx` to passing `allowed`, `usePeopleSearch` and `administration.people.noAccess`; the keeper-only case (`:113-116`) stays | P2.W0 |
@@ -1603,7 +1604,7 @@ listed, then modified.
 | File | C/M | Slice | Purpose |
 |---|---|---|---|
 | `packages/contracts/src/modules/administration.ts` + spec | M | P2.1; P2.2–P2.7 | numbering; lines cap; available actions; the unit-lock vocabulary; events; templates; the request-attachments category |
-| `packages/contracts/src/modules/administration-procurement.ts` + spec | M | P2.2–P2.6 | PR statuses, guard sets, schemas, DTOs, action keys and reasons |
+| `packages/contracts/src/modules/administration-procurement.ts` + spec | M | P2.2–P2.7 | PR statuses, guard sets, schemas, DTOs, action keys and reasons; the summary's query and DTO (P2.7) |
 | `packages/contracts/src/modules/administration-catalog.ts` + spec | M | P2.1 | `stockTracked`; `CreateAdministrationItemInput` |
 | `packages/contracts/src/errors/index.ts` | M | P2.2–P2.6 | §5's eight codes; `ADMINISTRATION_EMPLOYEE_EXITED`'s comment; `ADMINISTRATION_ATTACHMENT_LIMIT`'s comment names the request's files (P2.6) |
 | `packages/contracts/src/events/catalog.ts` + `catalog.spec.ts` | M | P2.3–P2.5 | the module's source, name and word |
@@ -1623,7 +1624,7 @@ listed, then modified.
 | `administration.mappers.ts` | M | P2.1; P2.2; P2.4; P2.6 | `stockTracked ?? true` on the item DTO; the PR DTOs; the detail's trail (P2.4); the detail's files with their scan states (P2.6) |
 | `administration-scope-guards.spec.ts` | M | P2.2 | the PR repository's fields |
 | `shared/document-number.ts` + spec | M | P2.1 | the yearly series and its Cairo-year key; `highestNumberPipeline`, `numberFloorFrom` |
-| `shared/cairo-day.ts` | C | P2.1 | re-exports of the contracts' Cairo calendar (`cairoCalendarDate`, `cairoYmd`, the day bounds), nothing copied (design §3.5), as HR's `apps/api/src/modules/hr/shared/business-date.ts:4-10` does; no spec of its own, because the contracts spec covers the calendar (`packages/contracts/src/common/cairo-date.spec.ts:37-40`) |
+| `shared/cairo-day.ts` | C, M | P2.1; P2.7 | re-exports of the contracts' Cairo calendar (`cairoCalendarDate`, `cairoYmd`, the day bounds), nothing copied (design §3.5), as HR's `apps/api/src/modules/hr/shared/business-date.ts:4-10` does; no spec of its own, because the contracts spec covers the calendar (`packages/contracts/src/common/cairo-date.spec.ts:37-40`); `CAIRO_TIME_ZONE` for the summary's months (P2.7) |
 | `shared/lifecycle.ts` + spec | C | P2.2 | design §5.16's helpers |
 | `shared/approvals.ts` + spec | C, M | P2.3; P2.4 | the adapter; the decision asked once and remapped, the trail, and the live rung's eligible approvers after a decision (P2.4) |
 | `shared/test-hooks.ts` | C | P2.4 | the race tests' named points, `purchaseRequest.decide.beforeWrite` and `purchaseRequest.return.beforeWrite`, which do nothing in production (§12.2) |

@@ -7,5 +7,12 @@
 //  · `cairoCalendarDate(instant)` — the act's business date, stored as UTC midnight;
 //  · `cairoYmd(instant)` — the Cairo date of an instant as 'YYYY-MM-DD';
 //  · `cairoDayStart(ymd)` and `addDaysYmd(ymd, 1)` — a filter's bounds: from the start of `from`
-//    to before the start of the day after `to`.
-export { addDaysYmd, cairoCalendarDate, cairoDayStart, cairoYmd } from '@ecms/contracts';
+//    to before the start of the day after `to`;
+//  · `CAIRO_TIME_ZONE` — the same calendar for a database read that groups by Cairo date (P2.7).
+export {
+  CAIRO_TIME_ZONE,
+  addDaysYmd,
+  cairoCalendarDate,
+  cairoDayStart,
+  cairoYmd,
+} from '@ecms/contracts';

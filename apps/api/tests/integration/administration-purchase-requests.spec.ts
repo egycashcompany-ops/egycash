@@ -20,12 +20,14 @@ import { Types } from 'mongoose';
 import {
   AdministrationEvents,
   AdministrationTemplates,
+  cairoYmd,
   formatAdministrationNumber,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
+  type AdministrationPurchaseRequestSummaryDto,
   type ApprovalWorkflowDto,
   type CreateRoleAssignment,
   type DataScope,
@@ -1024,6 +1026,147 @@ describe('the register’s filters and sorts (P2 plan §4.1)', () => {
 
   it('by default, newest created first', async () => {
     expect(await listed(reader, mine())).toEqual([second, first, third]);
+  });
+});
+
+// P2.7 — the register's summary (P2 plan §4.1, §6.5): the register's own set, counted. Its requests
+// are filed on three copies of its own — two in branch A, one in B — so no other case's requests
+// are in its counts, and each is planted at the status and the Cairo month a case reads.
+describe('the register’s summary (P2.7; P2 plan §4.1, §6.5)', () => {
+  let storesCopy: string;
+  let accountsCopy: string;
+  let elsewhereCopy: string;
+  let storesFocal: Requester;
+  let copies: string;
+
+  const summary = async (
+    token: string,
+    query = '',
+    activeBranchId?: string,
+  ): Promise<AdministrationPurchaseRequestSummaryDto> => {
+    const res = await as(token, activeBranchId).get(`/purchase-requests/summary?${query}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return data<AdministrationPurchaseRequestSummaryDto>(res);
+  };
+  /** The register's `totalItems` for the same reader and filters. */
+  const registerTotal = async (token: string, query = '', activeBranchId?: string) => {
+    const res = await as(token, activeBranchId).get(`/purchase-requests?pageSize=1&${query}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return (res.body as { meta: { totalItems: number } }).meta.totalItems;
+  };
+
+  beforeAll(async () => {
+    const copy = async (code: string, branchId: string, ar: string, en: string) => {
+      const res = await request(world.app)
+        .post('/api/v1/platform/departments')
+        .set('Authorization', `Bearer ${world.adminToken}`)
+        .send({ code, branchId, name: { ar, en } });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return data<{ id: string }>(res).id;
+    };
+    storesCopy = await copy('PRS-A1', world.branchAId, 'المخازن', 'Stores');
+    accountsCopy = await copy('PRS-A2', world.branchAId, 'الحسابات', 'Accounts');
+    elsewhereCopy = await copy('PRS-B', world.branchBId, 'الأمن', 'Security');
+    copies = `departmentIds=${storesCopy},${accountsCopy},${elsewhereCopy}`;
+    const focalOn = (who: string, branchId: string, departmentId: string) =>
+      requester(who, 'department', { branchId, departmentId });
+    storesFocal = await focalOn('summary-stores', world.branchAId, storesCopy);
+    const accountsFocal = await focalOn('summary-accounts', world.branchAId, accountsCopy);
+    const elsewhereFocal = await focalOn('summary-elsewhere', world.branchBId, elsewhereCopy);
+    const planted = async (who: Requester, set: Record<string, unknown>) => {
+      await plant((await draft(who)).id, set);
+    };
+    // Cairo is UTC+2 in winter: 21:30 UTC on 31 January is 23:30 that day in Cairo, and 22:30 UTC
+    // is 00:30 on 1 February.
+    await planted(storesFocal, { createdAt: new Date('2026-01-31T21:30:00.000Z') });
+    await planted(storesFocal, {
+      status: 'pendingApproval',
+      number: 'PR-2025-000301',
+      createdAt: new Date('2026-01-31T22:30:00.000Z'),
+    });
+    await planted(storesFocal, {
+      status: 'approved',
+      number: 'PR-2025-000302',
+      createdAt: new Date('2026-02-15T08:00:00.000Z'),
+    });
+    await planted(accountsFocal, {
+      status: 'rejected',
+      number: 'PR-2025-000303',
+      createdAt: new Date('2026-02-20T08:00:00.000Z'),
+    });
+    await planted(accountsFocal, { createdAt: new Date('2026-03-02T08:00:00.000Z') });
+    await planted(elsewhereFocal, { createdAt: new Date('2026-02-10T08:00:00.000Z') });
+  });
+
+  it('counts the filtered set by status, by copy and by Cairo month — the register’s total under the same filters', async () => {
+    const reader = (
+      await world.person('pr-summary-branch', [VIEW], 'branch', { branchId: world.branchAId })
+    ).token;
+    // Branch B's copy is asked for and adds nothing: it is outside the reader's reach.
+    expect(await summary(reader, copies)).toEqual({
+      total: 5,
+      byStatus: [
+        { status: 'draft', count: 2 },
+        { status: 'pendingApproval', count: 1 },
+        { status: 'approved', count: 1 },
+        { status: 'rejected', count: 1 },
+      ],
+      byDepartment: [
+        { departmentId: storesCopy, name: { ar: 'المخازن', en: 'Stores' }, count: 3 },
+        { departmentId: accountsCopy, name: { ar: 'الحسابات', en: 'Accounts' }, count: 2 },
+      ],
+      // 23:30 on 31 January in Cairo is January's; 00:30 on 1 February is February's.
+      byMonth: [
+        { month: '2026-01', count: 1 },
+        { month: '2026-02', count: 3 },
+        { month: '2026-03', count: 1 },
+      ],
+    });
+    expect(await registerTotal(reader, copies)).toBe(5);
+    for (const query of [
+      `${copies}&status=draft`,
+      `${copies}&status=pendingApproval,approved`,
+      `${copies}&from=2026-02-01&to=2026-02-28`,
+      `${copies}&requesterUserId=${storesFocal.id}`,
+      `${copies}&search=pr-2025-0003`,
+    ]) {
+      const counted = await summary(reader, query);
+      expect(counted.total, query).toBe(await registerTotal(reader, query));
+      expect(
+        counted.byStatus.reduce((sum, row) => sum + row.count, 0),
+        query,
+      ).toBe(counted.total);
+    }
+    expect((await summary(reader, `${copies}&from=2026-02-01&to=2026-02-28`)).byMonth).toEqual([
+      { month: '2026-02', count: 3 },
+    ]);
+  });
+
+  it('is scoped as the register is: a department reader counts its copy, the top bar narrows an organization reader, and `.approve` alone is refused', async () => {
+    const stores = await summary(storesFocal.token, copies);
+    expect(stores.total).toBe(3);
+    expect(stores.byDepartment.map((row) => row.departmentId)).toEqual([storesCopy]);
+    expect(stores.total).toBe(await registerTotal(storesFocal.token, copies));
+
+    const company = (await world.person('pr-summary-org', [VIEW], 'organization')).token;
+    expect((await summary(company, copies)).total).toBe(6);
+    const narrowed = await summary(company, copies, world.branchBId);
+    expect(narrowed.byDepartment.map((row) => row.departmentId)).toEqual([elsewhereCopy]);
+    expect(narrowed.total).toBe(await registerTotal(company, copies, world.branchBId));
+
+    const approver = await world.person('pr-summary-approver', [APPROVE], 'branch', {
+      branchId: world.branchAId,
+    });
+    refused(await as(approver.token).get('/purchase-requests/summary'), 403, 'FORBIDDEN');
+    refused(await as(world.outsiderToken).get('/purchase-requests/summary'), 403, 'FORBIDDEN');
+  });
+
+  it('takes the register’s filters and nothing that pages or orders it: 400', async () => {
+    for (const query of ['page=2', 'sortBy=number', 'status=shipped']) {
+      expect((await as(storesFocal.token).get(`/purchase-requests/summary?${query}`)).status).toBe(
+        400,
+      );
+    }
   });
 });
 
@@ -2981,6 +3124,148 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       expect(await stored(stuck.id)).toMatchObject({ status: 'approved' });
       expect((await stored(stuck.id))?.approvalSteps[1]?.overriddenWith).toBe(OVERRIDE);
       refused(await as(caller.token).get(`/purchase-requests/${stuck.id}`), 404, 'NOT_FOUND');
+    });
+  });
+
+  // P2.7 — the daily sweep (P2 plan §11.2), here for the chains and people above. It is run as the
+  // scheduler runs it, through the platform's run-now route, so the task the manifest declares is
+  // the one exercised; it reads every waiting request of the suite, which only its own cases'
+  // notices are asserted of.
+  describe('the daily sweep (P2.7; P2 plan §11.2)', () => {
+    const TASK = 'administration.purchaseRequestApprovals';
+    const DAY = 24 * 60 * 60 * 1000;
+    const sweep = async (): Promise<void> => {
+      const res = await request(world.app)
+        .post(`/api/v1/platform/scheduled-tasks/${TASK}/run`)
+        .set('Authorization', `Bearer ${world.adminToken}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(204);
+    };
+    /** Each notice of one template about one request: who, and under which key. */
+    const keyed = async (template: string, requestId: string) =>
+      (
+        await NotificationModel.find({ templateKey: template, 'entityRef.entityId': requestId })
+          .lean()
+          .exec()
+      ).map((notice) => ({ to: String(notice.recipientUserId), key: notice.idempotencyKey }));
+
+    it('is declared to the scheduler as the manifest writes it', async () => {
+      const res = await request(world.app)
+        .get('/api/v1/platform/scheduled-tasks')
+        .set('Authorization', `Bearer ${world.adminToken}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(data<{ key: string }[]>(res).find((task) => task.key === TASK)).toMatchObject({
+        cron: '0 6 * * *',
+        ownerService: 'administration',
+        status: 'active',
+      });
+    });
+
+    it('reads the waiting requests by `_id`, unscoped, a page after the cursor', async () => {
+      const first = await administrationPurchaseRequestRepository.pendingApprovalAfter(null);
+      expect(first.length).toBeGreaterThan(1);
+      expect(first.every((doc) => doc.status === 'pendingApproval')).toBe(true);
+      const ids = first.map((doc) => String(doc._id));
+      expect(ids).toEqual([...ids].sort());
+      const next = await administrationPurchaseRequestRepository.pendingApprovalAfter(
+        first[0]?._id ?? null,
+      );
+      expect(next.map((doc) => String(doc._id))).toEqual(ids.slice(1, 1 + next.length));
+    });
+
+    it('reminds each eligible approver once on a later Cairo day — none the same day, nothing twice on a rerun — and the next rung’s once its wait crosses a day', async () => {
+      const at = await place(world.branchAId);
+      await writeChain(at.catalogId, world.branchAId, [unitRung, companyRung]);
+      const focalR = await requester('sweep-focal', 'department', {
+        branchId: world.branchAId,
+        departmentId: at.copyId,
+      });
+      // The requester holds the company rung's key too: pair A1 keeps them off its reminders.
+      focalR.token = await grant(focalR, [APPROVE], 'organization');
+      const rung = await onUnit('pr7-sweep-unit', world.branchAId, at);
+      const sent = await pending(focalR);
+      const today = cairoYmd(new Date());
+      const reminded = () => keyed(AdministrationTemplates.PurchaseRequestReminder, sent.id);
+
+      // Submitted today: the awaiting-decision notice is today's word, so no reminder.
+      await sweep();
+      expect(await reminded()).toEqual([]);
+
+      // The wait began two days ago: rung 0's eligible approver is reminded, once, and a rerun
+      // that day sends nothing more.
+      await plant(sent.id, { submittedAt: new Date(Date.now() - 2 * DAY) });
+      await sweep();
+      await sweep();
+      expect(await reminded()).toEqual([
+        {
+          to: rung.id,
+          key: `${AdministrationTemplates.PurchaseRequestReminder}:${sent.id}:0:${today}`,
+        },
+      ]);
+
+      // Rung 0 decides today: rung 1 began waiting today, and is not reminded yet.
+      const moved = await decided(rung.token, { ...sent, version: sent.version });
+      expect(moved.status).toBe('pendingApproval');
+      await sweep();
+      expect(await reminded()).toHaveLength(1);
+
+      // Once that decision is two days old, rung 1's eligible approvers are reminded, each once,
+      // under its own rung — never the requester (A1) nor rung 0's decider (B1).
+      await AdministrationPurchaseRequestModel.collection.updateOne(
+        { _id: new Types.ObjectId(sent.id) },
+        { $set: { 'approvalSteps.0.decidedAt': new Date(Date.now() - 2 * DAY) } },
+      );
+      await sweep();
+      await sweep();
+      const second = (await reminded()).filter((notice) => notice.key?.includes(':1:'));
+      const recipients = second.map((notice) => notice.to);
+      expect(recipients).toEqual(expect.arrayContaining([companyApprover.id, world.adminId]));
+      expect(recipients).not.toContain(focalR.id);
+      expect(recipients).not.toContain(rung.id);
+      expect(new Set(recipients).size).toBe(recipients.length);
+      expect(new Set(second.map((notice) => notice.key))).toEqual(
+        new Set([`${AdministrationTemplates.PurchaseRequestReminder}:${sent.id}:1:${today}`]),
+      );
+      // Nothing written by the sweep: the request is as the decision left it.
+      expect((await stored(sent.id))?.__v).toBe(moved.version);
+    });
+
+    it('reports a stuck request once a day, to the stuck notice’s audience — not again after the decision’s that day, nor on a rerun', async () => {
+      const at = await place(world.branchAId);
+      await writeChain(at.catalogId, world.branchAId, [unitRung, departmentRung]);
+      const focalK = await requester('sweep-stuck-focal', 'department', {
+        branchId: world.branchAId,
+        departmentId: at.copyId,
+      });
+      const rung = await onUnit('pr7-sweep-stuck-unit', world.branchAId, at);
+      const stuck = await decided(rung.token, await pending(focalK));
+      expect(stuck.status).toBe('pendingApproval');
+      const key = `${AdministrationTemplates.PurchaseRequestStuck}:${stuck.id}:1:${cairoYmd(new Date())}`;
+      const reported = () => keyed(AdministrationTemplates.PurchaseRequestStuck, stuck.id);
+      const byDecision = await reported();
+      expect(byDecision.map((notice) => notice.to)).toEqual(
+        expect.arrayContaining([overrider.id, overrider2.id, world.adminId]),
+      );
+      expect(byDecision.every((notice) => notice.key === key)).toBe(true);
+
+      // The decision told them today, under the sweep's own key: the sweep adds nothing.
+      await sweep();
+      expect(await reported()).toHaveLength(byDecision.length);
+
+      // As if that notice were an earlier day's: today's run reports the stop again, to the same
+      // audience, once each, and a rerun adds nothing.
+      await NotificationModel.deleteMany({
+        templateKey: AdministrationTemplates.PurchaseRequestStuck,
+        'entityRef.entityId': stuck.id,
+      });
+      await sweep();
+      await sweep();
+      const bySweep = await reported();
+      expect(bySweep.map((notice) => notice.to).sort()).toEqual(
+        byDecision.map((notice) => notice.to).sort(),
+      );
+      expect(bySweep.every((notice) => notice.key === key)).toBe(true);
+      expect(await told(AdministrationTemplates.PurchaseRequestReminder, stuck.id)).toEqual([]);
+      expect((await stored(stuck.id))?.__v).toBe(stuck.version);
     });
   });
 

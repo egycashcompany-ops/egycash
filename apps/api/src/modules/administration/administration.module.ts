@@ -21,6 +21,7 @@ import { buildAdministrationPeopleRouter } from './people/index';
 import {
   buildAdministrationPurchaseRequestsRouter,
   purchaseRequestFileAuthorizer,
+  purchaseRequestSweeps,
 } from './procurement/purchase-requests/index';
 import {
   buildAdministrationSuppliersRouter,
@@ -182,6 +183,23 @@ export const administrationModule: ModuleManifest = {
     'administration_counters',
   ],
   eventSubscriptions: [],
+  // The module's first scheduled task (P2 plan §11.2; P2.7): each morning the approvers of a
+  // request still waiting since an earlier Cairo day are reminded, and a request nobody can decide
+  // is reported stuck. At leave's reminder hour, 06:00 UTC — 08:00 or 09:00 in Cairo, cron having
+  // no time zone (RK-13) — so an approver's reminders arrive together. A failed run is retried:
+  // the notices' idempotency keys skip what it already sent.
+  scheduledTasks: [
+    {
+      key: 'administration.purchaseRequestApprovals',
+      description:
+        'Remind approvers of purchase requests awaiting a decision, and report the stuck ones',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+      handler: async () => {
+        await purchaseRequestSweeps.run();
+      },
+    },
+  ],
   // A supplier's papers are filed under `administration/supplier` (§11.3), and a purchase
   // request's files under `administration/purchaseRequest` (P2 plan §4.3, P2.6).
   fileEntityAuthorizers: [supplierFileAuthorizer, purchaseRequestFileAuthorizer],

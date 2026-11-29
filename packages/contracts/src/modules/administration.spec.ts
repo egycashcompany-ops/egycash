@@ -331,6 +331,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
   it('keys every notice under the module, one key per notice (phase-2 §11.1)', () => {
     expect(AdministrationTemplates).toEqual({
       PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
+      // P2.7: the daily sweep's reminder.
+      PurchaseRequestReminder: 'administration.purchaseRequest.reminder',
       // P2.4: the requester's three, and the stuck notice.
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
       PurchaseRequestRejected: 'administration.purchaseRequest.rejected',

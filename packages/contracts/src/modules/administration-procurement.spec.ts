@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
+  AdministrationPurchaseRequestSummaryQuerySchema,
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS,
@@ -563,6 +564,48 @@ describe('the awaiting-decision list’s query (P2.4)', () => {
     for (const query of [{ status: 'draft' }, { sortBy: 'number' }, { pageSize: '101' }]) {
       expect(
         ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema.safeParse(query).success,
+        JSON.stringify(query),
+      ).toBe(false);
+    }
+  });
+});
+
+// P2.7: the summary reads the register's set, so it takes the register's filters and nothing that
+// pages or orders it.
+describe('the register summary’s query (P2.7; phase-2 §4.1)', () => {
+  it('takes every filter of the register, read as the register reads it', () => {
+    expect(
+      AdministrationPurchaseRequestSummaryQuerySchema.parse({
+        search: ' PR-2026-00 ',
+        status: 'draft,pendingApproval',
+        departmentIds: `${oid(1)},${oid(2)}`,
+        requesterUserId: oid(3),
+        from: '2026-03-01',
+        to: '2026-03-31',
+      }),
+    ).toEqual({
+      search: 'PR-2026-00',
+      status: ['draft', 'pendingApproval'],
+      departmentIds: [oid(1), oid(2)],
+      requesterUserId: oid(3),
+      from: '2026-03-01',
+      to: '2026-03-31',
+    });
+    expect(AdministrationPurchaseRequestSummaryQuerySchema.parse({})).toEqual({});
+  });
+
+  it('refuses a page, an order and anything the register would refuse', () => {
+    for (const query of [
+      { page: '2' },
+      { pageSize: '10' },
+      { sortBy: 'number' },
+      { sortDir: 'asc' },
+      { status: 'shipped' },
+      { from: '2026-13-01' },
+      { orderStatus: 'notOrdered' },
+    ]) {
+      expect(
+        AdministrationPurchaseRequestSummaryQuerySchema.safeParse(query).success,
         JSON.stringify(query),
       ).toBe(false);
     }

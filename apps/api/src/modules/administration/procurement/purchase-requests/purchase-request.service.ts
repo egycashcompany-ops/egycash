@@ -35,6 +35,7 @@
 // asked of the caller's login before the engine is: the engine has no requester rule.
 import {
   ADMINISTRATION_PURCHASE_REQUEST_SORTS,
+  ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   APPROVAL_PENDING,
   CONTENT_EDITABLE,
   formatAdministrationNumber,
@@ -50,6 +51,8 @@ import {
   type UpdateAdministrationPurchaseRequest,
   type AdministrationAvailableActionDto,
   type AdministrationPurchaseRequestLineEdit,
+  type AdministrationPurchaseRequestSummaryDto,
+  type AdministrationPurchaseRequestSummaryQuery,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
@@ -220,6 +223,37 @@ const storedEntriesOf = (
     };
   });
 
+/**
+ * The register's filters as one query (P2 plan §4.1), read by the register and its summary alike,
+ * so the two count one set; each only narrows the reader's reach.
+ */
+const registerFilter = (
+  query: AdministrationPurchaseRequestSummaryQuery,
+): Record<string, unknown> => {
+  const filter: Record<string, unknown> = {};
+  if (query.status !== undefined) filter.status = { $in: query.status };
+  // A copy outside the reach adds no row: the scope is its own `$and` clause in the repository's
+  // filter, so this only narrows it.
+  if (query.departmentIds !== undefined) {
+    filter.departmentId = { $in: query.departmentIds.map((id) => new Types.ObjectId(id)) };
+  }
+  if (query.requesterUserId !== undefined) {
+    filter.requesterUserId = new Types.ObjectId(query.requesterUserId);
+  }
+  // Cairo days, both inclusive: from the start of `from` to before the start of the day after
+  // `to`, so a request made at 23:30 in Cairo counts on its own day.
+  const created: Record<string, Date> = {};
+  if (query.from !== undefined) created.$gte = cairoDayStart(query.from);
+  if (query.to !== undefined) created.$lt = cairoDayStart(addDaysYmd(query.to, 1));
+  if (Object.keys(created).length > 0) filter.createdAt = created;
+  // The start of a number as typed, without regard to case: «pr-2026-00» finds every number that
+  // begins so. A draft has no number, so a search never finds one.
+  if (query.search !== undefined && query.search !== '') {
+    filter.number = new RegExp(`^${escapeRegExp(query.search)}`, 'i');
+  }
+  return filter;
+};
+
 /** Whether the request's status allows its submission — the table's row 2, from `draft`. */
 const assertSubmittable = (doc: AdministrationPurchaseRequestDoc): void => {
   if (
@@ -236,29 +270,8 @@ class AdministrationPurchaseRequestService {
     ctx: AuthContext,
   ): Promise<Paginated<AdministrationPurchaseRequestDoc>> {
     const scope = scopeSelector(ctx, VIEW);
-    const filter: Record<string, unknown> = {};
-    if (query.status !== undefined) filter.status = { $in: query.status };
-    // A copy outside the reach adds no row: the scope is its own `$and` clause in the
-    // repository's filter, so this only narrows it.
-    if (query.departmentIds !== undefined) {
-      filter.departmentId = { $in: query.departmentIds.map((id) => new Types.ObjectId(id)) };
-    }
-    if (query.requesterUserId !== undefined) {
-      filter.requesterUserId = new Types.ObjectId(query.requesterUserId);
-    }
-    // Cairo days, both inclusive: from the start of `from` to before the start of the day after
-    // `to`, so a request made at 23:30 in Cairo counts on its own day.
-    const created: Record<string, Date> = {};
-    if (query.from !== undefined) created.$gte = cairoDayStart(query.from);
-    if (query.to !== undefined) created.$lt = cairoDayStart(addDaysYmd(query.to, 1));
-    if (Object.keys(created).length > 0) filter.createdAt = created;
-    // The start of a number as typed, without regard to case: «pr-2026-00» finds every number
-    // that begins so. A draft has no number, so a search never finds one.
-    if (query.search !== undefined && query.search !== '') {
-      filter.number = new RegExp(`^${escapeRegExp(query.search)}`, 'i');
-    }
     return repository.list({
-      filter,
+      filter: registerFilter(query),
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
@@ -266,6 +279,43 @@ class AdministrationPurchaseRequestService {
       sortableFields: ADMINISTRATION_PURCHASE_REQUEST_SORTS,
       scope,
     });
+  }
+
+  /**
+   * The register's summary (P2 plan §6.5; P2.7): the register's own set — its filters, and the
+   * reader's `.view` reach as the top bar narrows it — counted by status in the statuses' order,
+   * by department copy, most first, and by Cairo month, oldest first, so `total` is what the
+   * register's `totalItems` reads. Each copy is named as the organization names it now.
+   */
+  async summary(
+    query: AdministrationPurchaseRequestSummaryQuery,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseRequestSummaryDto> {
+    const scope = scopeSelector(ctx, VIEW);
+    const counts = await repository.summarize(registerFilter(query), scope);
+    const copies = await departmentRepository.findByIdsSystem(
+      counts.byDepartment.map((row) => String(row._id)),
+    );
+    const names = new Map(
+      copies.map((copy) => [String(copy._id), { ar: copy.name.ar, en: copy.name.en }]),
+    );
+    const order = ADMINISTRATION_PURCHASE_REQUEST_STATUSES;
+    return {
+      total: counts.total,
+      byStatus: [...counts.byStatus]
+        .sort((a, b) => order.indexOf(a._id) - order.indexOf(b._id))
+        .map((row) => ({ status: row._id, count: row.count })),
+      byDepartment: counts.byDepartment
+        .map((row) => ({
+          departmentId: String(row._id),
+          name: names.get(String(row._id)) ?? null,
+          count: row.count,
+        }))
+        .sort((a, b) => b.count - a.count || a.departmentId.localeCompare(b.departmentId)),
+      byMonth: [...counts.byMonth]
+        .sort((a, b) => a._id.localeCompare(b._id))
+        .map((row) => ({ month: row._id, count: row.count })),
+    };
   }
 
   /**

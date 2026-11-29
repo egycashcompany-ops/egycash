@@ -13,6 +13,7 @@ import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
+  AdministrationPurchaseRequestSummaryQuerySchema,
   CreateAdministrationPurchaseRequestSchema,
   DecideAdministrationPurchaseRequestSchema,
   ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema,
@@ -37,6 +38,7 @@ import {
   removeAdministrationPurchaseRequestAttachment,
   returnAdministrationPurchaseRequest,
   submitAdministrationPurchaseRequest,
+  summarizeAdministrationPurchaseRequests,
   updateAdministrationPurchaseRequest,
 } from './purchase-request.controller';
 
@@ -51,6 +53,15 @@ export const buildAdministrationPurchaseRequestsRouter = (): Router => {
     authorize('administrationPurchaseRequest.view'),
     validate({ query: ListAdministrationPurchaseRequestsQuerySchema }),
     asyncHandler(listAdministrationPurchaseRequests),
+  );
+  // The register's summary (P2 plan §4.1, §6.5; P2.7): its filters and its key, and a literal
+  // segment before `/:id`, as the next one is.
+  router.get(
+    '/summary',
+    authenticate,
+    authorize('administrationPurchaseRequest.view'),
+    validate({ query: AdministrationPurchaseRequestSummaryQuerySchema }),
+    asyncHandler(summarizeAdministrationPurchaseRequests),
   );
   // A literal segment, before `/:id` (P2 plan §4.1): what awaits a decision in the reader's reach.
   router.get(

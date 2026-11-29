@@ -49,6 +49,37 @@ export const notifyAwaitingDecision = async (
 };
 
 /**
+ * The daily sweep's reminder (P2 plan §11.2; OD-61 A): the live rung's eligible approvers, by name
+ * as the engine read them, once the request's wait has crossed a Cairo day. Its key is the stuck
+ * notice's shape — the template, the request, the first unsettled rung and the Cairo date — so a
+ * rerun that day reminds nobody twice, while a request that moved on is reminded of its new rung.
+ */
+export const notifyReminder = async (
+  doc: AdministrationPurchaseRequestDoc,
+  approvers: readonly string[],
+  stop: { firstUnsettled: number; cairoDay: string },
+): Promise<void> => {
+  if (approvers.length === 0 || !numbered(doc)) return;
+  await notificationsService
+    .notify(
+      {
+        template: AdministrationTemplates.PurchaseRequestReminder,
+        to: { userIds: [...approvers] },
+        ...about(doc),
+      },
+      {
+        idempotencyKey: [
+          AdministrationTemplates.PurchaseRequestReminder,
+          String(doc._id),
+          String(stop.firstUnsettled),
+          stop.cairoDay,
+        ].join(':'),
+      },
+    )
+    .catch(() => undefined);
+};
+
+/**
  * The chain approved the request (design §5.4 row 3): the requester, and procurement — the holders
  * of `.cancel` at organization scope, the procurement manager's key (PRQ-2 (a), the owner's answer
  * of 2026-11-25), so whoever is later given that key there hears too; P3 replaces that audience

@@ -7,6 +7,7 @@ import {
   type AddAdministrationPurchaseRequestAttachment,
   type AdministrationPurchaseRequestAttachmentVersionQuery,
   type AdministrationPurchaseRequestDetailDto,
+  type AdministrationPurchaseRequestSummaryQuery,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
@@ -57,6 +58,15 @@ export const listAdministrationPurchaseRequests = async (
   const { query } = validated<never, ListAdministrationPurchaseRequestsQuery>(req);
   const page = await service.list(query, authContext(req));
   okPage(res, page, toAdministrationPurchaseRequestDto);
+};
+
+/** The register's summary (P2.7): its set under the same filters and reach, counted. */
+export const summarizeAdministrationPurchaseRequests = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, AdministrationPurchaseRequestSummaryQuery>(req);
+  ok(res, await service.summary(query, authContext(req)));
 };
 
 /** The requests awaiting a decision within the reader's `.approve` reach (P2.4), as register rows. */

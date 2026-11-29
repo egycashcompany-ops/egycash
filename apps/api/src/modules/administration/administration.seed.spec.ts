@@ -77,6 +77,8 @@ describe('the notification templates this module sends', () => {
     expect(sent).toEqual(
       expect.arrayContaining([
         'AdministrationTemplates.PurchaseRequestAwaitingDecision',
+        // P2.7: the daily sweep's.
+        'AdministrationTemplates.PurchaseRequestReminder',
         // P2.4: the decision's and the return's.
         'AdministrationTemplates.PurchaseRequestApproved',
         'AdministrationTemplates.PurchaseRequestRejected',
@@ -127,6 +129,26 @@ describe('the approvers’ notice (P2 plan §11.1)', () => {
       variables: ['number', 'number'],
       category: 'approval',
     });
+  });
+});
+
+describe('the daily sweep’s reminder (P2 plan §11.1, §11.2; P2.7)', () => {
+  it('is seeded in-app and by email, an approver’s notice, interpolating the number alone', () => {
+    expect(ensured('PurchaseRequestReminder')).toEqual({
+      variables: ['number', 'number'],
+      declared: true,
+      category: 'approval',
+      channels: true,
+    });
+  });
+
+  it('goes to the approvers the sweep found, never to a key, keyed by its stop as the stuck notice is', () => {
+    const reminder = notice('notifyReminder');
+    expect(reminder).toContain('to: { userIds: [...approvers] }');
+    expect(reminder).not.toMatch(/listUserIdsWithPermission|permission:/);
+    expect(reminder).toMatch(
+      /AdministrationTemplates\.PurchaseRequestReminder,\s*String\(doc\._id\),\s*String\(stop\.firstUnsettled\),\s*stop\.cairoDay,\s*\]\.join\(':'\)/,
+    );
   });
 });
 

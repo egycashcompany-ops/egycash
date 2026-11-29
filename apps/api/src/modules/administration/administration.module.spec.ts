@@ -15,10 +15,13 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { platformSatisfies, validateManifest } from '../../platform/kernel/module-registry';
 import { REALTIME_TOPICS } from '../../platform/realtime';
-import { purchaseRequestFileAuthorizer } from './procurement/purchase-requests/index';
+import {
+  purchaseRequestFileAuthorizer,
+  purchaseRequestSweeps,
+} from './procurement/purchase-requests/index';
 import { supplierFileAuthorizer } from './procurement/suppliers';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
@@ -91,7 +94,10 @@ describe('administration module manifest (Administrative Affairs, P2.2)', () => 
       'administration_warehouses',
     ]);
     expect(administrationModule.eventSubscriptions).toEqual([]);
-    expect(administrationModule.scheduledTasks ?? []).toEqual([]);
+    // P2.7: the module's first scheduled task, the purchase requests' daily sweep (P2 plan §11.2).
+    expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
+      'administration.purchaseRequestApprovals',
+    ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
@@ -106,6 +112,23 @@ describe('administration module manifest (Administrative Affairs, P2.2)', () => 
     // Neither opts into the separate delete intent: a removal is asked as a write (§11.3).
     expect(supplierFileAuthorizer.understandsDelete).toBeUndefined();
     expect(purchaseRequestFileAuthorizer.understandsDelete).toBeUndefined();
+  });
+
+  it('schedules the purchase requests’ daily sweep: its key, owner and hour, retried by default, run by the sweep (P2.7; P2 plan §11.2)', async () => {
+    const [task] = administrationModule.scheduledTasks ?? [];
+    expect(task).toMatchObject({
+      key: 'administration.purchaseRequestApprovals',
+      description:
+        'Remind approvers of purchase requests awaiting a decision, and report the stuck ones',
+      // Leave's reminder hour, 06:00 UTC, so an approver's reminders arrive together.
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const run = vi.spyOn(purchaseRequestSweeps, 'run').mockResolvedValue();
+    await task?.handler();
+    expect(run).toHaveBeenCalledOnce();
+    run.mockRestore();
   });
 
   it('labels the supplier keys in formal Arabic, the resource genitive after its verbal noun', () => {
@@ -460,6 +483,8 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
         .map((r) => `${r.method.toUpperCase()} ${r.path} ${gate(r)}`),
     ).toEqual([
       "GET / 'administrationPurchaseRequest.view'",
+      // P2.7: the register's summary, under the register's key and its filters.
+      "GET /summary 'administrationPurchaseRequest.view'",
       // A literal segment before `/:id`, which would read it as an id and refuse it (P2 plan §4.1).
       "GET /awaiting-decision 'administrationPurchaseRequest.approve'",
       "GET /:id 'administrationPurchaseRequest.view', 'administrationPurchaseRequest.approve'",
@@ -478,6 +503,7 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
     expect(body('/awaiting-decision')).toContain(
       'query: ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema',
     );
+    expect(body('/summary')).toContain('query: AdministrationPurchaseRequestSummaryQuerySchema');
   });
 
   it('serves P2.6’s three file routes: written under either draft key, read as the record is', () => {

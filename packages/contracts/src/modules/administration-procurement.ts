@@ -624,6 +624,38 @@ export type ListAdministrationPurchaseRequestsQuery = z.infer<
   typeof ListAdministrationPurchaseRequestsQuerySchema
 >;
 
+/**
+ * The register's summary query (phase-2 §4.1; P2.7): the register's own filters and nothing else —
+ * no page and no order — so its counts are those of the set the register lists under them.
+ */
+export const AdministrationPurchaseRequestSummaryQuerySchema =
+  ListAdministrationPurchaseRequestsQuerySchema.omit({
+    page: true,
+    pageSize: true,
+    sortBy: true,
+    sortDir: true,
+  });
+export type AdministrationPurchaseRequestSummaryQuery = z.infer<
+  typeof AdministrationPurchaseRequestSummaryQuerySchema
+>;
+
+/**
+ * The register's summary (phase-2 §6.5; design §14.5's grouping), over the filtered set within the
+ * reader's `.view` reach: how many, by status in the statuses' order, by department copy — most
+ * first — and by the Cairo month of `createdAt`, the date the filter's `from` and `to` bound,
+ * oldest first. Only the groups the set holds are listed. The rows count copies: the web folds a
+ * company department's copies together, as its filter does (phase-2 §9.4).
+ */
+export interface AdministrationPurchaseRequestSummaryDto {
+  /** The register's `totalItems` under the same filters. */
+  total: number;
+  byStatus: { status: AdministrationPurchaseRequestStatus; count: number }[];
+  /** The copy's own name as the organization holds it now; null once it is no longer on file. */
+  byDepartment: { departmentId: string; name: LocalizedString | null; count: number }[];
+  /** `month` is 'YYYY-MM'. */
+  byMonth: { month: string; count: number }[];
+}
+
 /** A register row (phase-2 §6.5): the request's own snapshots, so a page reads no other row. */
 export interface AdministrationPurchaseRequestDto {
   id: string;

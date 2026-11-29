@@ -53,6 +53,23 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
     variables: ['number'],
     defaultExpiryHours: null,
   });
+  // P2.7: the daily sweep's word to the same approvers, once the wait has crossed a Cairo day.
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestReminder,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'طلب شراء ما زال بانتظار قرارك',
+      en: 'Purchase request still awaiting your decision',
+    },
+    body: {
+      ar: 'طلب الشراء {{number}} ما زال بانتظار قرارك.',
+      en: 'Purchase request {{number}} is still awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
   await notificationTemplateService.ensure({
     key: AdministrationTemplates.PurchaseRequestApproved,
     category: 'workflow',

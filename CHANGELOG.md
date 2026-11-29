@@ -400,7 +400,8 @@ its entry here in the same PR.
   - `ci`, which passes only when all of them passed, so the check the repository requires keeps its
     name and still covers every step.
 
-  The in-memory MongoDB binary is cached between runs. No test or application file changes.
+  The in-memory MongoDB binary is kept between runs, outside `node_modules`. The first run took 8m43s,
+  against 29m05s to 43m52s for the one job. No test or application file changes.
   - Rollback (RK-30): revert the merge, and the one job with its 45-minute limit returns.
 
 - **Administrative Affairs: the module's reference picker, with the warehouse keeper box moved onto

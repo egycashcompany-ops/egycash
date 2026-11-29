@@ -101,7 +101,7 @@ jobs:
         run: npm run test -w apps/web
 
   # The API's specs under `src/` (`apps/api/package.json` `test:unit`). A few of them start an
-  # in-memory MongoDB, so its binary is cached as the integration shards cache it.
+  # in-memory MongoDB, so its binary is kept between runs as the integration shards keep it.
   test-api-unit:
     name: test — api unit
     runs-on: ubuntu-latest
@@ -113,6 +113,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+
+      # mongodb-memory-server's postinstall downloads the binary into node_modules/.cache, which
+      # `npm ci` empties, so it is pointed at a folder the cache keeps before the install runs.
+      - name: Keep the in-memory MongoDB binary outside node_modules
+        run: echo "MONGOMS_DOWNLOAD_DIR=$HOME/.cache/mongodb-binaries" >> "$GITHUB_ENV"
 
       - name: Cache the in-memory MongoDB binary
         uses: actions/cache@v4
@@ -148,6 +153,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+
+      # mongodb-memory-server's postinstall downloads the binary into node_modules/.cache, which
+      # `npm ci` empties, so it is pointed at a folder the cache keeps before the install runs.
+      - name: Keep the in-memory MongoDB binary outside node_modules
+        run: echo "MONGOMS_DOWNLOAD_DIR=$HOME/.cache/mongodb-binaries" >> "$GITHUB_ENV"
 
       - name: Cache the in-memory MongoDB binary
         uses: actions/cache@v4

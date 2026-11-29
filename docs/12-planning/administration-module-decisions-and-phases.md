@@ -4318,10 +4318,15 @@ Repository-wide findings outside this module are listed for the owner in
     cancelled job fails it rather than leaving it skipped). It keeps the name of the one check the repository has
     always had, so a branch rule that requires `ci` still covers every step.
 
-  The jobs that start an in-memory MongoDB cache its binary (`~/.cache/mongodb-binaries`, keyed on the lockfile), so
-  five installs do not mean five downloads. No test, script, package or application file changes. §18.3's own check,
-  the longest job of a green run on `main` under 30 minutes, is read on the first run on `main` after this merges and
-  recorded by the next pull request.
+  The jobs that start an in-memory MongoDB keep its binary between runs (`~/.cache/mongodb-binaries`, keyed on the
+  lockfile), so five installs do not mean five downloads: mongodb-memory-server's postinstall downloads it into
+  `node_modules/.cache`, which `npm ci` empties, so `MONGOMS_DOWNLOAD_DIR` points it at the cached folder before the
+  install runs (the first run's cache step found nothing to keep at that folder, which is how this was found). No
+  test, script, package or application file changes. The pull request's first run (46311075746) took 8m43s, against
+  29m05s to 43m52s for the one job over Phase 2: static gates and build 8m38s, contracts and web 5m00s, api unit
+  6m28s, the four shards 7m30s, 7m07s, 5m59s and 7m41s (49, 49, 49 and 47 files; shard 1 ran 1040 tests), `ci` 3s.
+  §18.3's own check, the longest job of a green run on `main` under 30 minutes, is read on the first run on `main`
+  after this merges and recorded by the next pull request.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

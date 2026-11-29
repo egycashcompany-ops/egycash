@@ -97,6 +97,12 @@ export const ErrorCodes = {
   // rbac
   ROLE_PROTECTED: 'ROLE_PROTECTED',
   PERMISSION_UNKNOWN: 'PERMISSION_UNKNOWN',
+  /**
+   * Nobody hands out an authority they do not hold. `details` names each refused key — `field` the
+   * key itself, `message` its Arabic name — so the refusal can be read as a sentence about
+   * permissions rather than a raw key in an English one.
+   */
+  PERMISSION_NOT_HELD: 'PERMISSION_NOT_HELD',
 
   // contracts (hr module — frozen design §8/§9)
   /** A4/§15 — signed/archived contracts refuse every direct modification. */
@@ -870,3 +876,13 @@ export const ErrorCodes = {
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];
+
+/**
+ * Detail codes carried by a `PERMISSION_NOT_HELD` refusal: the refused permission's own name, one
+ * detail per language, each with the key in `field`.
+ *
+ * Shared here rather than spelled out at both ends, because a client that mistypes one shows the
+ * reader a raw permission key — which is the thing this detail exists to stop.
+ */
+export const PERMISSION_NAME_AR = 'PERMISSION_NAME_AR';
+export const PERMISSION_NAME_EN = 'PERMISSION_NAME_EN';

@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ErrorCodes } from '@ecms/contracts';
+import { ErrorCodes, PERMISSION_NAME_AR, PERMISSION_NAME_EN } from '@ecms/contracts';
 import { ApiError } from './api-client';
 import { errorDiagnostic, errorMessage, hasError, validationDetails } from './errors';
 
@@ -340,6 +340,68 @@ describe('a validation refusal is localised, and stays localised', () => {
       { field: 'body.rows.0.driver1EmployeeId', code: 'UNKNOWN', message: 'employee not found' },
     ]);
     expect(validationDetails(validation(undefined))).toEqual([]);
+  });
+
+  // «...issions you do not hold: applicant.returnToStage» — what the grant dialog used to show: an
+  // English sentence, clipped in the toast, ending in a raw key no screen in the product lists.
+  describe('the escalation refusal names the permissions', () => {
+    const notHeld = (details?: { field?: string; code: string; message: string }[]): ApiError =>
+      new ApiError(
+        ErrorCodes.PERMISSION_NOT_HELD,
+        'You cannot grant permissions you do not hold: user.delete',
+        422,
+        details,
+      );
+
+    /** How the server sends one refused key: its name in each language, keyed by the key. */
+    const named = (key: string, ar: string, en: string) => [
+      { field: key, code: PERMISSION_NAME_AR, message: ar },
+      { field: key, code: PERMISSION_NAME_EN, message: en },
+    ];
+
+    it('says it in Arabic, with the permission’s Arabic name', () => {
+      const message = errorMessage(
+        notHeld(named('user.delete', 'حذف مستخدم', 'Delete a user')),
+        'ar',
+      );
+      expect(message).toBe('لا يمكنك إسناد صلاحيات لا تملكها: حذف مستخدم');
+      // The whole sentence, no raw key in it, and not the English name either.
+      expect(message).not.toContain('user.delete');
+      expect(message).not.toContain('issions');
+      expect(message).not.toContain('Delete a user');
+    });
+
+    it('says it in English to an English reader, from the same refusal', () => {
+      expect(
+        errorMessage(notHeld(named('user.delete', 'حذف مستخدم', 'Delete a user')), 'en'),
+      ).toBe('You cannot hand out permissions you do not hold: Delete a user');
+    });
+
+    it('lists several, separated the way the locale separates them', () => {
+      const details = [
+        ...named('user.delete', 'حذف مستخدم', 'Delete a user'),
+        ...named('role.delete', 'حذف دور', 'Delete a role'),
+      ];
+      expect(errorMessage(notHeld(details), 'ar')).toBe(
+        'لا يمكنك إسناد صلاحيات لا تملكها: حذف مستخدم، حذف دور',
+      );
+      expect(errorMessage(notHeld(details), 'en')).toBe(
+        'You cannot hand out permissions you do not hold: Delete a user, Delete a role',
+      );
+    });
+
+    it('falls back to the key when the server could not name it, rather than saying nothing', () => {
+      // A key absent from the registry has no name to give — a module behind a flag, say.
+      expect(
+        errorMessage(notHeld(named('workflow.run', 'workflow.run', 'workflow.run')), 'ar'),
+      ).toBe('لا يمكنك إسناد صلاحيات لا تملكها: workflow.run');
+    });
+
+    it('keeps the server sentence when the refusal carried no details at all', () => {
+      expect(errorMessage(notHeld(), 'ar')).toBe(
+        'You cannot grant permissions you do not hold: user.delete',
+      );
+    });
   });
 
   it('leaves every other error code exactly as it was', () => {

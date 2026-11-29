@@ -39,7 +39,7 @@ import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../../shared/ui/states/ErrorState';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { formatDate, formatDateTime, localized } from '../../../../../shared/lib/format';
-import { fileDownloadTicket } from '../../applicants/api/applicant-api';
+import { downloadRecruitmentFile, fileDownloadTicket } from '../../applicants/api/applicant-api';
 import { IdCardHoverIcon } from '../../applicants/components/IdCardHoverIcon';
 import { BatchItemBadge, BatchPackageBadge, BatchStatusBadge } from '../components/BatchStatusBadge';
 import {
@@ -73,6 +73,8 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [reasonFor, setReasonFor] = useState<{ action: ReasonAction; applicantId?: string } | null>(null);
+  /** Which package file is being fetched — the archive can be large, so the press has to show. */
+  const [saving, setSaving] = useState<'list' | 'archive' | null>(null);
   // A GRADE ARRIVES WITH A DECISION, never on its own: the examiner's mark and the approval are
   // one act. Only the driving test has a scale, so only that phase is asked for one.
   const isDrivingTest = batch?.phaseKey === 'drivingTest';
@@ -114,11 +116,37 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const isIssued = batch.status === 'issued';
   const terminal = batch.status === 'closed' || batch.status === 'cancelled';
 
+  // SAVING the package: «الكشف الرسمي» and «حزمة التصدير» are files to keep, not pages to look at,
+  // so they are saved straight to disk — no new tab to be refused, and the press is never silent
+  // (`downloadRecruitmentFile` carries the reasoning). The archive holds every attachment in the
+  // batch, so the button says it is working while the bytes come down rather than appearing dead.
+  const savePackageFile = async (which: 'list' | 'archive', fileId: string, filename: string): Promise<void> => {
+    setSaving(which);
+    try {
+      await downloadRecruitmentFile(fileId, filename);
+    } catch {
+      // A SAVE that did not happen, said as that — the file was never going to be «فتح» on screen.
+      toast.error(t('batches.package.saveFailed'));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  // VIEWING a returned result: a scan or a PDF the reader wants on screen, so it keeps its tab —
+  // but the tab is opened inside the press and filled once the bytes arrive, because one opened
+  // afterwards is a pop-up the browser refuses.
   const openFile = async (fileId: string): Promise<void> => {
+    const tab = window.open('', '_blank');
+    if (tab === null) {
+      toast.error(t('batches.package.downloadFailed'));
+      return;
+    }
+    tab.opener = null;
     try {
       const ticket = await fileDownloadTicket(fileId);
-      window.open(ticket.url, '_blank', 'noopener');
+      tab.location.href = ticket.url;
     } catch {
+      tab.close();
       toast.error(t('batches.package.downloadFailed'));
     }
   };
@@ -447,12 +475,26 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
               <div className="flex flex-wrap items-center gap-3">
                 <BatchPackageBadge status={batch.package.status} />
                 {batch.package.listPdfFileId !== null && (
-                  <Button size="sm" variant="secondary" onClick={() => void openFile(batch.package.listPdfFileId as string)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={saving === 'list'}
+                    onClick={() =>
+                      void savePackageFile('list', batch.package.listPdfFileId as string, `${batch.code}-list.pdf`)
+                    }
+                  >
                     {t('batches.package.list')}
                   </Button>
                 )}
                 {batch.package.archiveFileId !== null && (
-                  <Button size="sm" variant="secondary" onClick={() => void openFile(batch.package.archiveFileId as string)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={saving === 'archive'}
+                    onClick={() =>
+                      void savePackageFile('archive', batch.package.archiveFileId as string, `${batch.code}.zip`)
+                    }
+                  >
                     {t('batches.package.archive')}
                   </Button>
                 )}

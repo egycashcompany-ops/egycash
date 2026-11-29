@@ -135,6 +135,8 @@ export const useCreateAttendanceArea = () => {
   return useMutation({
     mutationFn: (body: CreateAttendanceArea) => createAttendanceArea(body),
     onSuccess: () => void client.invalidateQueries({ queryKey: [MODULE, AREAS] }),
+    // The page says what went wrong, in place; the global toast would say it a second time.
+    onError: () => undefined,
   });
 };
 
@@ -144,6 +146,8 @@ export const useUpdateAttendanceArea = () => {
     mutationFn: ({ id, body }: { id: string; body: UpdateAttendanceArea }) =>
       updateAttendanceArea(id, body),
     onSuccess: () => void client.invalidateQueries({ queryKey: [MODULE, AREAS] }),
+    // The page says what went wrong, in place; the global toast would say it a second time.
+    onError: () => undefined,
   });
 };
 
@@ -152,6 +156,8 @@ export const useDeleteAttendanceArea = () => {
   return useMutation({
     mutationFn: (id: string) => deleteAttendanceArea(id),
     onSuccess: () => void client.invalidateQueries({ queryKey: [MODULE, AREAS] }),
+    // The page says what went wrong, in place; the global toast would say it a second time.
+    onError: () => undefined,
   });
 };
 

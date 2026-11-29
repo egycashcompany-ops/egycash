@@ -1,0 +1,347 @@
+// The phone's two ceremonies, and the pure rules around them.
+//
+// The browser library, the phone's key store and the api are replaced by recorders: what is
+// asserted is what this file decides — the text the key signs, the order of the steps (the
+// fingerprint prompt FIRST, or iOS refuses it), what goes over the wire, and how a failure reads.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  startAuthentication,
+  startRegistration,
+  type AuthenticationResponseJSON,
+  type RegistrationResponseJSON,
+} from '@simplewebauthn/browser';
+import {
+  MOBILE_PUNCH_DEFAULT_MAX_ACCURACY_M,
+  MOBILE_PUNCH_REFUSED,
+  type MobilePunchOptionsDto,
+  type MyMobileAttendanceDto,
+  type PasskeyCreationOptionsDto,
+} from '@ecms/contracts';
+import { ApiError } from '../../../../../shared/lib/api-client';
+import { mobileDeviceOptions, mobilePunch, registerMobileDevice } from '../mobile-attendance-api';
+import {
+  createDeviceKey,
+  DeviceKeyMissingError,
+  loadDeviceKey,
+  signWithDeviceKey,
+} from './device-key';
+import { FIX_MAX_AGE_MS, fixIsFresh, fixIsPrecise, type Fix } from './geolocation';
+import {
+  optionsExpired,
+  punchSigningPayload,
+  refusalOf,
+  registerThisPhone,
+  runPunch,
+} from './punch-flow';
+import { describeThisDevice } from './this-device';
+
+vi.mock('@simplewebauthn/browser', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  startAuthentication: vi.fn(),
+  startRegistration: vi.fn(),
+}));
+vi.mock('../mobile-attendance-api', () => ({
+  mobileDeviceOptions: vi.fn(),
+  mobilePunch: vi.fn(),
+  registerMobileDevice: vi.fn(),
+}));
+vi.mock('./device-key', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createDeviceKey: vi.fn(),
+  loadDeviceKey: vi.fn(),
+  signWithDeviceKey: vi.fn(),
+}));
+vi.mock('./this-device', () => ({ describeThisDevice: vi.fn() }));
+
+const FIX: Fix = {
+  lat: 30.04441961,
+  lng: 31.235712349,
+  accuracyMeters: 12.345,
+  fixedAt: new Date('2026-11-29T07:58:03.120Z'),
+};
+
+const PUNCH_OPTIONS: MobilePunchOptionsDto = {
+  challenge: 'Y2hhbGxlbmdl',
+  rpId: 'egycash.com.eg',
+  timeout: 60_000,
+  userVerification: 'required',
+  allowCredentials: [
+    { id: 'Y3JlZA', type: 'public-key', transports: ['internal', 'carrier-pigeon'] },
+  ],
+  origin: 'https://egycash.com.eg',
+  expiresAt: '2026-11-29T08:03:00.000Z',
+};
+
+const PUBLIC_KEY = { kty: 'EC', crv: 'P-256', x: 'eA', y: 'eQ' } as const;
+const KEY = { keyId: 'AAAAAAAAAAAAAAAAAAAAAA', publicKey: PUBLIC_KEY };
+
+const ASSERTION: AuthenticationResponseJSON = {
+  id: 'Y3JlZA',
+  rawId: 'Y3JlZA',
+  type: 'public-key',
+  response: { clientDataJSON: 'Y2Rq', authenticatorData: 'YWQ', signature: 'c2ln' },
+  clientExtensionResults: {},
+};
+
+const CREDENTIAL: RegistrationResponseJSON = {
+  id: 'Y3JlZA',
+  rawId: 'Y3JlZA',
+  type: 'public-key',
+  response: { clientDataJSON: 'Y2Rq', attestationObject: 'YXR0', transports: ['internal'] },
+  clientExtensionResults: {},
+};
+
+const DAY: MyMobileAttendanceDto = {
+  workDate: '2026-11-29',
+  shift: null,
+  checkIn: null,
+  checkOut: null,
+  device: { status: 'none' },
+  serverTime: '2026-11-29T08:00:00.000Z',
+};
+
+const CREATION_OPTIONS: PasskeyCreationOptionsDto = {
+  challenge: 'cmVn',
+  rp: { id: 'egycash.com.eg', name: 'ECMS' },
+  user: { id: 'dQ', name: 'E-1001', displayName: 'Employee' },
+  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  timeout: 60_000,
+  excludeCredentials: [{ id: 'b2xk', type: 'public-key', transports: ['hybrid', 'unknown'] }],
+  authenticatorSelection: {
+    residentKey: 'required',
+    requireResidentKey: true,
+    userVerification: 'required',
+  },
+  attestation: 'none',
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+describe('punchSigningPayload: the text the phone key signs', () => {
+  it('is challenge|kind|lat|lng|accuracy|fixedAt, rounded as the position is sent', () => {
+    expect(punchSigningPayload('abc', 'in', FIX)).toBe(
+      'abc|in|30.04442|31.235712|12.3|2026-11-29T07:58:03.120Z',
+    );
+  });
+
+  it('writes numbers in their shortest form, so both ends build the same text', () => {
+    const fix: Fix = { lat: 30, lng: -0.0000001, accuracyMeters: 5, fixedAt: FIX.fixedAt };
+    expect(punchSigningPayload('abc', 'out', fix)).toBe('abc|out|30|0|5|2026-11-29T07:58:03.120Z');
+  });
+});
+
+describe('runPunch', () => {
+  it('asks for the fingerprint first, then signs, then sends what it signed', async () => {
+    const steps: string[] = [];
+    vi.mocked(startAuthentication).mockImplementation(() => {
+      steps.push('fingerprint');
+      return Promise.resolve(ASSERTION);
+    });
+    vi.mocked(loadDeviceKey).mockImplementation(() => {
+      steps.push('load key');
+      return Promise.resolve(KEY);
+    });
+    vi.mocked(signWithDeviceKey).mockImplementation(() => {
+      steps.push('sign');
+      return Promise.resolve('c2lnbmF0dXJl');
+    });
+    vi.mocked(mobilePunch).mockImplementation(() => {
+      steps.push('send');
+      return Promise.resolve(DAY);
+    });
+
+    const day = await runPunch({ userId: 'u1', kind: 'in', fix: FIX, options: PUNCH_OPTIONS });
+
+    expect(day).toBe(DAY);
+    expect(steps).toEqual(['fingerprint', 'load key', 'sign', 'send']);
+    // Only the WebAuthn members reach the browser, and only the transports it knows.
+    expect(vi.mocked(startAuthentication).mock.calls[0]?.[0]).toEqual({
+      optionsJSON: {
+        challenge: PUNCH_OPTIONS.challenge,
+        rpId: PUNCH_OPTIONS.rpId,
+        timeout: PUNCH_OPTIONS.timeout,
+        userVerification: 'required',
+        allowCredentials: [{ id: 'Y3JlZA', type: 'public-key', transports: ['internal'] }],
+      },
+    });
+    expect(signWithDeviceKey).toHaveBeenCalledWith(
+      'u1',
+      punchSigningPayload(PUNCH_OPTIONS.challenge, 'in', FIX),
+    );
+    expect(mobilePunch).toHaveBeenCalledWith({
+      kind: 'in',
+      position: { lat: 30.04442, lng: 31.235712, accuracyMeters: 12.3, fixedAt: FIX.fixedAt },
+      keyId: KEY.keyId,
+      deviceSignature: 'c2lnbmF0dXJl',
+      assertion: ASSERTION,
+    });
+  });
+
+  it('a cancelled fingerprint signs and sends nothing', async () => {
+    vi.mocked(startAuthentication).mockRejectedValue(new DOMException('no', 'NotAllowedError'));
+    const error = await runPunch({
+      userId: 'u1',
+      kind: 'out',
+      fix: FIX,
+      options: PUNCH_OPTIONS,
+    }).catch((e: unknown) => e);
+    expect(refusalOf(error)).toBe('fingerprintFailed');
+    expect(loadDeviceKey).not.toHaveBeenCalled();
+    expect(signWithDeviceKey).not.toHaveBeenCalled();
+    expect(mobilePunch).not.toHaveBeenCalled();
+  });
+
+  it('a phone that lost its key says so, and sends nothing', async () => {
+    vi.mocked(startAuthentication).mockResolvedValue(ASSERTION);
+    vi.mocked(loadDeviceKey).mockResolvedValue(null);
+    const error = await runPunch({
+      userId: 'u1',
+      kind: 'in',
+      fix: FIX,
+      options: PUNCH_OPTIONS,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DeviceKeyMissingError);
+    expect(refusalOf(error)).toBe('deviceMismatch');
+    expect(mobilePunch).not.toHaveBeenCalled();
+  });
+});
+
+describe('registerThisPhone', () => {
+  it('options → key → fingerprint credential → description → request', async () => {
+    const steps: string[] = [];
+    vi.mocked(mobileDeviceOptions).mockImplementation(() => {
+      steps.push('options');
+      return Promise.resolve(CREATION_OPTIONS);
+    });
+    vi.mocked(createDeviceKey).mockImplementation(() => {
+      steps.push('key');
+      return Promise.resolve(KEY);
+    });
+    vi.mocked(startRegistration).mockImplementation(() => {
+      steps.push('fingerprint');
+      return Promise.resolve(CREDENTIAL);
+    });
+    vi.mocked(describeThisDevice).mockImplementation(() => {
+      steps.push('describe');
+      return Promise.resolve({ label: 'Samsung SM-A546E · Chrome 131', platform: 'android' });
+    });
+    vi.mocked(registerMobileDevice).mockImplementation(() => {
+      steps.push('register');
+      return Promise.resolve(DAY);
+    });
+
+    await registerThisPhone('u1');
+
+    expect(steps).toEqual(['options', 'key', 'fingerprint', 'describe', 'register']);
+    expect(createDeviceKey).toHaveBeenCalledWith('u1');
+    const optionsJSON = vi.mocked(startRegistration).mock.calls[0]?.[0].optionsJSON;
+    expect(optionsJSON?.challenge).toBe(CREATION_OPTIONS.challenge);
+    expect(optionsJSON?.excludeCredentials).toEqual([
+      { id: 'b2xk', type: 'public-key', transports: ['hybrid'] },
+    ]);
+    expect(registerMobileDevice).toHaveBeenCalledWith({
+      keyId: KEY.keyId,
+      publicKey: PUBLIC_KEY,
+      credential: CREDENTIAL,
+      label: 'Samsung SM-A546E · Chrome 131',
+      platform: 'android',
+    });
+  });
+});
+
+describe('refusalOf: why a punch was turned down', () => {
+  const refused = (code: string | null): ApiError =>
+    new ApiError(
+      MOBILE_PUNCH_REFUSED,
+      'Refused',
+      422,
+      code === null ? undefined : [{ code, message: code }],
+    );
+
+  it.each([
+    'outsideAreas',
+    'lowAccuracy',
+    'locationUnavailable',
+    'locationDenied',
+    'deviceNotRegistered',
+    'deviceNotApproved',
+    'deviceMismatch',
+    'fingerprintFailed',
+    'notAPhone',
+  ] as const)('the server said %s', (reason) => {
+    expect(refusalOf(refused(reason))).toBe(reason);
+  });
+
+  it('a refusal without a reason the contract knows is not one', () => {
+    expect(refusalOf(refused('somethingNew'))).toBeNull();
+    expect(refusalOf(refused(null))).toBeNull();
+  });
+
+  it('another api failure is not a refusal', () => {
+    expect(
+      refusalOf(
+        new ApiError('VALIDATION_FAILED', 'Bad', 400, [{ code: 'outsideAreas', message: '' }]),
+      ),
+    ).toBeNull();
+    expect(refusalOf(new ApiError('INTERNAL', 'Oops', 500))).toBeNull();
+  });
+
+  it('the fingerprint prompt closed, failed or withdrawn', () => {
+    expect(refusalOf(new DOMException('no', 'NotAllowedError'))).toBe('fingerprintFailed');
+    expect(refusalOf(new DOMException('gone', 'AbortError'))).toBe('fingerprintFailed');
+    // The browser library re-throws with the same name and a `code`.
+    expect(
+      refusalOf({ name: 'NotAllowedError', code: 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY' }),
+    ).toBe('fingerprintFailed');
+  });
+
+  it('anything else is shown as the error it is', () => {
+    expect(refusalOf(new DOMException('bad', 'SecurityError'))).toBeNull();
+    expect(refusalOf(new TypeError('Failed to fetch'))).toBeNull();
+    expect(refusalOf(null)).toBeNull();
+    expect(refusalOf('outsideAreas')).toBeNull();
+  });
+});
+
+describe('optionsExpired: the card asks for a new challenge in time', () => {
+  const at = (iso: string): MobilePunchOptionsDto => ({ ...PUNCH_OPTIONS, expiresAt: iso });
+  const now = new Date('2026-11-29T08:00:00.000Z');
+
+  it('is fresh while more than 20 seconds remain', () => {
+    expect(optionsExpired(at('2026-11-29T08:00:21.000Z'), now)).toBe(false);
+    expect(optionsExpired(at('2026-11-29T08:05:00.000Z'), now)).toBe(false);
+  });
+
+  it('is expired within 20 seconds of the end, after it, or when the time cannot be read', () => {
+    expect(optionsExpired(at('2026-11-29T08:00:20.000Z'), now)).toBe(true);
+    expect(optionsExpired(at('2026-11-29T08:00:05.000Z'), now)).toBe(true);
+    expect(optionsExpired(at('2026-11-29T07:59:00.000Z'), now)).toBe(true);
+    expect(optionsExpired(at('not a date'), now)).toBe(true);
+  });
+});
+
+describe('the fix a punch carries', () => {
+  const now = new Date('2026-11-29T08:00:00.000Z');
+  const fixAt = (ageMs: number, accuracyMeters = 10): Fix => ({
+    ...FIX,
+    accuracyMeters,
+    fixedAt: new Date(now.getTime() - ageMs),
+  });
+
+  it('is fresh for a minute, allowing the two clocks a little disagreement', () => {
+    expect(fixIsFresh(fixAt(0), now)).toBe(true);
+    expect(fixIsFresh(fixAt(FIX_MAX_AGE_MS), now)).toBe(true);
+    expect(fixIsFresh(fixAt(FIX_MAX_AGE_MS + 1), now)).toBe(false);
+    expect(fixIsFresh(fixAt(-3_000), now)).toBe(true);
+    expect(fixIsFresh(fixAt(-60_000), now)).toBe(false);
+  });
+
+  it('is precise within the default limit, or a tighter one', () => {
+    expect(fixIsPrecise(fixAt(0, MOBILE_PUNCH_DEFAULT_MAX_ACCURACY_M))).toBe(true);
+    expect(fixIsPrecise(fixAt(0, MOBILE_PUNCH_DEFAULT_MAX_ACCURACY_M + 0.1))).toBe(false);
+    expect(fixIsPrecise(fixAt(0, 40), 30)).toBe(false);
+    expect(fixIsPrecise(fixAt(0, Number.NaN))).toBe(false);
+  });
+});

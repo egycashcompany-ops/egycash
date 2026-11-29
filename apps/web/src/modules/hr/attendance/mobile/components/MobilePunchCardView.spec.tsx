@@ -1,0 +1,393 @@
+// What the attendance card SAYS in each of its main states.
+//
+// Rendered statically, the way the welcome page's own spec renders it: the decision is pinned in
+// `punch-card-view.spec.ts`; this file pins the words, the times and the one button that may be
+// pressed — the punch lives only when the location is good.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  type Locale,
+  type MeDto,
+  MOBILE_PUNCH_REFUSALS,
+  type MyEmployeeSummaryDto,
+  type MyPunchDto,
+} from '@ecms/contracts';
+import { localeSlice } from '../../../../../store/localeSlice';
+import { authSlice } from '../../../../../store/authSlice';
+import { uiSlice } from '../../../../../store/uiSlice';
+import { translate } from '../../../../../platform/localization/i18n';
+import { NavPrefsProvider } from '../../../../../platform/navigation/NavPrefs';
+import { WelcomePage } from '../../../../../platform/home/WelcomePage';
+import { MY_SUMMARY_KEY } from '../../../../../platform/home/home-api';
+import { MobilePunchCardView } from './MobilePunchCardView';
+import { type PunchCardView, type PunchDay } from './punch-card-view';
+
+const DAY: PunchDay = {
+  workDate: '2026-11-29',
+  shift: { name: 'وردية الصباح', startTime: '09:00', endTime: '17:00', crossesMidnight: false },
+  checkIn: null,
+  checkOut: null,
+};
+
+const FROM_PHONE: MyPunchDto = {
+  at: '2026-11-29T06:42:00Z',
+  origin: 'mobile',
+  areaName: 'المقر الرئيسي',
+};
+const FROM_DEVICE: MyPunchDto = { at: '2026-11-29T15:05:00Z', origin: 'device', areaName: null };
+
+const noop = (): void => undefined;
+
+const render = (view: PunchCardView, locale: Locale = 'ar'): string => {
+  const store = configureStore({
+    reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+    preloadedState: {
+      locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
+      auth: { me: null, status: 'signedIn' as const },
+      ui: { theme: 'light' as const, sidebarOpen: false },
+    },
+  });
+  return renderToStaticMarkup(
+    <Provider store={store}>
+      <MobilePunchCardView
+        view={view}
+        onRegister={noop}
+        onWithdraw={noop}
+        onPunch={noop}
+        onAllowLocation={noop}
+        onRetryLocation={noop}
+        onRetryLoad={noop}
+      />
+    </Provider>,
+  );
+};
+
+const ar = (key: string, params?: Record<string, string | number>): string =>
+  translate('ar', key, params);
+
+/** The big button's opening tag — to read whether it may be pressed. */
+const primaryButton = (html: string): string => {
+  const tag = /<button[^>]*data-primary-action="true"[^>]*>/.exec(html)?.[0];
+  if (tag === undefined) throw new Error('no primary action on the card');
+  return tag;
+};
+
+const readyView = (
+  over: Partial<Extract<PunchCardView, { state: 'ready' }>> = {},
+): PunchCardView => ({
+  state: 'ready',
+  ...DAY,
+  kind: 'in',
+  location: { state: 'ok', meters: 12 },
+  canPunch: true,
+  canRetryLocation: false,
+  busy: null,
+  problem: null,
+  ...over,
+});
+
+describe('every state: the title, the server’s date and the shift', () => {
+  it('names the card, the work date and the shift with its times left to right', () => {
+    const html = render(readyView());
+    expect(html).toContain(ar('attendance.mobile.title'));
+    expect(html).toContain('الأحد، 29 نوفمبر 2026');
+    expect(html).toContain('<bdi class="font-medium">وردية الصباح</bdi>');
+    expect(html).toMatch(/<span dir="ltr"[^>]*>09:00–17:00<\/span>/);
+  });
+
+  it('says when a night shift ends the next day', () => {
+    const html = render(
+      readyView({
+        shift: { name: 'وردية الليل', startTime: '22:00', endTime: '06:00', crossesMidnight: true },
+      }),
+    );
+    expect(html).toContain(ar('attendance.mobile.shiftNextDay'));
+  });
+
+  it('leaves the shift line out when the person has no shift', () => {
+    expect(render(readyView({ shift: null }))).not.toContain('09:00–17:00');
+  });
+});
+
+describe('ready — the punch', () => {
+  it('offers the check-in, live, once the location is good', () => {
+    const html = render(readyView());
+    expect(html).toContain('data-punch-card="ready"');
+    expect(html).toContain(ar('attendance.mobile.punch.in'));
+    expect(html).toContain(ar('attendance.mobile.location.ok', { meters: '12' }));
+    expect(primaryButton(html)).not.toContain('disabled=""');
+  });
+
+  it('holds the button while the position is being found', () => {
+    const html = render(
+      readyView({ location: { state: 'locating' }, canPunch: false }),
+    );
+    expect(html).toContain(ar('attendance.mobile.location.locating'));
+    expect(primaryButton(html)).toContain('disabled=""');
+  });
+
+  it('asks for the location with its own button', () => {
+    const html = render(readyView({ location: { state: 'needsPermission' }, canPunch: false }));
+    expect(html).toContain(ar('attendance.mobile.location.allow'));
+    expect(primaryButton(html)).toContain('disabled=""');
+  });
+
+  it('says how to allow a blocked location, and offers to try again', () => {
+    const html = render(
+      readyView({ location: { state: 'denied' }, canPunch: false, canRetryLocation: true }),
+    );
+    expect(html).toContain('data-location="denied"');
+    expect(html).toContain(ar('attendance.mobile.location.denied'));
+    expect(html).toContain(ar('attendance.mobile.location.retry'));
+    expect(primaryButton(html)).toContain('disabled=""');
+  });
+
+  it('says to turn the GPS on, and to turn precise location on', () => {
+    expect(
+      render(readyView({ location: { state: 'unavailable' }, canPunch: false, canRetryLocation: true })),
+    ).toContain(ar('attendance.mobile.location.unavailable'));
+    expect(
+      render(readyView({ location: { state: 'imprecise', meters: 1500 }, canPunch: false })),
+    ).toContain(ar('attendance.mobile.location.imprecise', { meters: '1,500' }));
+  });
+
+  it('offers the check-out with the check-in already counted under it, and where it came from', () => {
+    const html = render(
+      readyView({ kind: 'out', checkIn: { ...FROM_DEVICE, at: '2026-11-29T06:42:00Z' } }),
+    );
+    expect(html).toContain(ar('attendance.mobile.punch.out'));
+    expect(html).toContain('data-counted-in="true"');
+    expect(html).toContain(ar('attendance.mobile.checkedInAt', { time: '08:42' }));
+    expect(html).toContain(ar('attendance.mobile.origin.device'));
+  });
+
+  it('says what is happening while the fingerprint is checked', () => {
+    const html = render(readyView({ busy: 'verifying', canPunch: false }));
+    expect(html).toContain(ar('attendance.mobile.busy.verifying'));
+    expect(html).toContain(ar('attendance.mobile.busy.verifyingHint'));
+    expect(primaryButton(html)).toContain('aria-busy="true"');
+  });
+
+  it('shows a refusal in plain words, above the button — never a distance', () => {
+    const html = render(readyView({ problem: { kind: 'refusal', reason: 'outsideAreas' } }));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('data-refusal="outsideAreas"');
+    expect(html).toContain(ar('attendance.mobile.refusal.outsideAreas'));
+    expect(html.indexOf('role="alert"')).toBeLessThan(html.indexOf('data-primary-action'));
+  });
+
+  it('has words for every refusal', () => {
+    for (const reason of MOBILE_PUNCH_REFUSALS) {
+      const html = render(readyView({ problem: { kind: 'refusal', reason } }));
+      expect(html).toContain(ar(`attendance.mobile.refusal.${reason}`));
+    }
+  });
+
+  it('speaks English with Western digits', () => {
+    const html = render(readyView({ kind: 'out', checkIn: FROM_PHONE }), 'en');
+    expect(html).toContain(translate('en', 'attendance.mobile.punch.out'));
+    expect(html).toContain('Sunday, 29 November 2026');
+    expect(html).toContain(translate('en', 'attendance.mobile.checkedInAt', { time: '08:42' }));
+  });
+});
+
+describe('the phone binding', () => {
+  it('explains the one-time registration, with its button', () => {
+    const html = render({ state: 'unregistered', ...DAY, busy: null, problem: null });
+    expect(html).toContain(ar('attendance.mobile.register.title'));
+    expect(html).toContain(ar('attendance.mobile.register.body'));
+    expect(html).toContain(ar('attendance.mobile.register.action'));
+    expect(primaryButton(html)).not.toContain('disabled=""');
+  });
+
+  it('shows the six digits large, left to right, with what to do with them', () => {
+    const html = render({
+      state: 'pendingHere',
+      ...DAY,
+      matchCode: '482913',
+      busy: null,
+      problem: null,
+    });
+    expect(html).toMatch(/<div dir="ltr"[^>]*data-match-code="482913"/);
+    for (const digit of '482913') expect(html).toContain(`>${digit}</span>`);
+    expect(html).toContain(ar('attendance.mobile.pending.show'));
+    expect(html).toContain(ar('attendance.mobile.pending.withdraw'));
+  });
+
+  it('says another phone is waiting, and offers this one instead', () => {
+    const html = render({ state: 'pendingElsewhere', ...DAY, busy: null, problem: null });
+    expect(html).toContain(ar('attendance.mobile.pendingElsewhere.title'));
+    expect(html).toContain(ar('attendance.mobile.register.instead'));
+  });
+
+  it('says this phone is not the registered one, and names the one that is', () => {
+    const html = render({
+      state: 'otherPhone',
+      ...DAY,
+      registeredLabel: 'Samsung SM-A546E · Chrome 131',
+      busy: null,
+      problem: null,
+    });
+    expect(html).toContain(ar('attendance.mobile.otherPhone.title'));
+    expect(html).toMatch(/<bdi dir="ltr"[^>]*>Samsung SM-A546E · Chrome 131<\/bdi>/);
+    expect(html).toContain(ar('attendance.mobile.register.instead'));
+  });
+
+  it('says the phone is being registered while it is', () => {
+    const html = render({ state: 'unregistered', ...DAY, busy: 'registering', problem: null });
+    expect(html).toContain(ar('attendance.mobile.busy.registering'));
+    expect(primaryButton(html)).toContain('disabled=""');
+  });
+});
+
+describe('the day, read-only', () => {
+  it('on a computer: today’s counted punches, and that a punch is made from the phone', () => {
+    const html = render({
+      state: 'desktop',
+      ...DAY,
+      checkIn: FROM_PHONE,
+      device: 'active',
+      registeredLabel: 'Samsung SM-A546E · Chrome 131',
+    });
+    expect(html).toContain(ar('attendance.mobile.desktop.only'));
+    expect(html).toContain('08:42');
+    // The area is the company's own name: isolated, so it keeps its order in either language.
+    expect(html).toContain(`${ar('attendance.mobile.origin.mobile')} · <bdi>المقر الرئيسي</bdi>`);
+    expect(html).toContain(ar('attendance.mobile.notYet'));
+    expect(html).not.toContain('data-primary-action');
+  });
+
+  it('done: both times, each with where it came from', () => {
+    const html = render({ state: 'done', ...DAY, checkIn: FROM_PHONE, checkOut: FROM_DEVICE });
+    expect(html).toContain(ar('attendance.mobile.done'));
+    expect(html).toContain('08:42');
+    expect(html).toContain('17:05');
+    expect(html).toContain(ar('attendance.mobile.origin.device'));
+    expect(html).not.toContain('data-primary-action');
+  });
+});
+
+describe('the keys the card builds from a value', () => {
+  // A key built from a value — `attendance.mobile.refusal.<reason>` — is invisible to the module's
+  // literal-key scan (attendance-i18n.spec), and `translate` falls back to the key: a missing label
+  // would ship as `attendance.mobile.refusal.outsideAreas`. So they are listed from the values.
+  const built = [
+    ...MOBILE_PUNCH_REFUSALS.map((reason) => `attendance.mobile.refusal.${reason}`),
+    ...['mobile', 'device', 'correction', 'manual'].map((o) => `attendance.mobile.origin.${o}`),
+    ...['registering', 'withdrawing', 'preparing', 'verifying'].map(
+      (busy) => `attendance.mobile.busy.${busy}`,
+    ),
+    ...['needsPermission', 'locating', 'denied', 'unavailable'].map(
+      (state) => `attendance.mobile.location.${state}`,
+    ),
+    ...['in', 'out'].map((kind) => `attendance.mobile.toast.${kind}`),
+  ];
+
+  for (const locale of ['ar', 'en'] as const) {
+    it(`resolves every one of them — ${locale}`, () => {
+      expect(built.filter((key) => translate(locale, key) === key)).toEqual([]);
+    });
+  }
+
+  it('says each one in Arabic, not in English', () => {
+    expect(built.filter((key) => translate('ar', key) === translate('en', key))).toEqual([]);
+  });
+});
+
+describe('waiting and failing', () => {
+  it('holds its place while the day loads', () => {
+    expect(render({ state: 'loading' })).toContain(ar('common.loading'));
+  });
+
+  it('says the day could not be read, with a retry', () => {
+    expect(render({ state: 'error', error: new Error('down') })).toContain(ar('common.retry'));
+  });
+});
+
+describe('on the welcome page — «فوق عيد ميلادك»', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const me = (employeeId: string | null): MeDto => ({
+    id: 'u00000000000000000000001',
+    email: 'ahmed@example.test',
+    username: null,
+    mustChangePassword: false,
+    name: { firstName: { ar: 'أحمد', en: 'Ahmed' }, lastName: { ar: 'محمود', en: 'Mahmoud' } },
+    locale: 'ar',
+    navLayout: 'rail',
+    theme: 'light',
+    branchId: null,
+    branchIds: [],
+    employeeId,
+    permissions: {},
+    isPrivileged: false,
+    flags: {},
+    totpEnabled: false,
+    external: null,
+  });
+
+  const summary: MyEmployeeSummaryDto = {
+    employeeId: 'e1',
+    code: '0100201',
+    fullNameAr: 'أحمد محمود عبد الرحمن',
+    fullNameEn: 'Ahmed Mahmoud Abdelrahman',
+    birthDate: '1990-03-12',
+    hasPhoto: false,
+    photoFileId: null,
+    jobTitle: null,
+    department: null,
+    branch: null,
+  };
+
+  const page = (employeeId: string | null): string => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    const store = configureStore({
+      reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+      preloadedState: {
+        locale: { locale: 'ar' as const, dir: 'rtl' as const },
+        auth: { me: me(employeeId), status: 'signedIn' as const },
+        ui: { theme: 'light' as const, sidebarOpen: false },
+      },
+    });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } },
+    });
+    qc.setQueryData(['me', 'applications'], []);
+    if (employeeId !== null) qc.setQueryData(MY_SUMMARY_KEY, summary);
+    return renderToStaticMarkup(
+      <Provider store={store}>
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <NavPrefsProvider>
+              <WelcomePage />
+            </NavPrefsProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </Provider>,
+    );
+  };
+
+  it('sits between the greeting and the birthday, in the first column', () => {
+    const html = page('e1');
+    const greeting = html.indexOf(ar('home.greeting', { name: 'أحمد' }));
+    const card = html.indexOf('data-punch-card=');
+    const birthday = html.indexOf('data-birthday=');
+    expect(greeting).toBeGreaterThan(-1);
+    expect(card).toBeGreaterThan(greeting);
+    expect(birthday).toBeGreaterThan(card);
+  });
+
+  it('is not there for an account with no employee behind it', () => {
+    expect(page(null)).not.toContain('data-punch-card=');
+  });
+});

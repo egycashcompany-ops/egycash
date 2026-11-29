@@ -28,6 +28,11 @@ const SOURCES = [
   'components/RegularizationsTable.tsx',
   'components/OvertimeApprovalDialog.tsx',
   'components/EmployeeAttendanceTab.tsx',
+  'mobile/pages/AttendanceAreasPage.tsx',
+  'mobile/pages/MobileDevicesPage.tsx',
+  'mobile/pages/RefusedAttemptsPage.tsx',
+  'mobile/components/MobilePunchCardView.tsx',
+  'mobile/components/AttemptDetailDialog.tsx',
 ].map((file) => [file, readFileSync(resolve(HERE, file), 'utf8')] as const);
 
 const declaredPaths = (): string[] =>
@@ -36,9 +41,19 @@ const declaredPaths = (): string[] =>
 describe('Attendance routes', () => {
   const paths = declaredPaths();
 
-  it('declares the AT-1 + AT-6 surface and nothing unshipped', () => {
+  it('declares the AT-1 + AT-6 surface, the phone check-in screens, and nothing unshipped', () => {
     expect(paths.sort()).toEqual(
-      ['assignments', 'daily', 'employees/:id', 'me', 'regularizations', 'shifts'].sort(),
+      [
+        'areas',
+        'assignments',
+        'daily',
+        'employees/:id',
+        'me',
+        'mobile-devices',
+        'punch-attempts',
+        'regularizations',
+        'shifts',
+      ].sort(),
     );
   });
 
@@ -46,13 +61,16 @@ describe('Attendance routes', () => {
     const guarded = [...ROUTES.matchAll(/<RequirePermission permission="([^"]+)">/g)].map(
       (m) => m[1],
     );
-    // daily + employees/:id share one guard (an Outlet), so four guards cover five admin routes.
+    // daily + employees/:id share one guard (an Outlet), so seven guards cover eight admin routes.
     expect(guarded.sort()).toEqual(
       [
         'attendance.assign',
         'attendance.decideRegularization',
         'attendance.manageShifts',
         'attendance.view',
+        'attendanceArea.view',
+        'attendanceAttempt.view',
+        'attendanceMobileDevice.view',
       ].sort(),
     );
     // `me` and the index render My Attendance with no permission — deliberately.
@@ -72,7 +90,7 @@ describe('Attendance routes', () => {
       for (const match of source.matchAll(/permission="([^"]+)"/g)) {
         const key = match[1] ?? '';
         expect(
-          key.startsWith('attendance.') || key.startsWith('branch.') || key.startsWith('section.'),
+          /^attendance[A-Za-z]*\./.test(key) || key.startsWith('branch.') || key.startsWith('section.'),
           `${key} is not an attendance (or org-lookup) key`,
         ).toBe(true);
       }

@@ -12,6 +12,9 @@ import { DailySheetPage } from './pages/DailySheetPage';
 import { EmployeeMonthPage } from './pages/EmployeeMonthPage';
 import { MyAttendancePage } from './pages/MyAttendancePage';
 import { RegularizationQueuePage } from './pages/RegularizationQueuePage';
+import { AttendanceAreasPage } from './mobile/pages/AttendanceAreasPage';
+import { MobileDevicesPage } from './mobile/pages/MobileDevicesPage';
+import { RefusedAttemptsPage } from './mobile/pages/RefusedAttemptsPage';
 
 export default function AttendanceRoutes(): JSX.Element {
   return (
@@ -50,6 +53,30 @@ export default function AttendanceRoutes(): JSX.Element {
           element={
             <RequirePermission permission="attendance.assign">
               <AssignmentsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="areas"
+          element={
+            <RequirePermission permission="attendanceArea.view">
+              <AttendanceAreasPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="mobile-devices"
+          element={
+            <RequirePermission permission="attendanceMobileDevice.view">
+              <MobileDevicesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="punch-attempts"
+          element={
+            <RequirePermission permission="attendanceAttempt.view">
+              <RefusedAttemptsPage />
             </RequirePermission>
           }
         />

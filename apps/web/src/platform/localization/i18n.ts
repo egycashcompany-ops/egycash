@@ -16754,6 +16754,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.onLine': 'Line {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'This request changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.purchaseRequests.refusals.movedTitle': 'This action is no longer available',
   'administration.purchaseRequests.refusals.moved':
     'This request changed after it was opened and no longer allows this — the page now shows where it stands.',
   'administration.items.picker.placeholder': 'Search items by code, name or barcode',
@@ -33201,6 +33202,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.onLine': 'البند {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'تغيّر هذا الطلب بعد فتحه — تعرض الصفحة الآن الطلب كما هو. راجعه ثم أعد المحاولة.',
+  'administration.purchaseRequests.refusals.movedTitle': 'لم يعد هذا الإجراء متاحًا',
   'administration.purchaseRequests.refusals.moved':
     'تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
   'administration.items.picker.placeholder': 'ابحث عن صنف بالكود أو الاسم أو الباركود',

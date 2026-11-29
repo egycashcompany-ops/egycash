@@ -685,7 +685,8 @@ its entry here in the same PR.
     the request has left, re-reads the request and keeps what was typed — and once the request no
     longer takes the act, its dialog closes and says why. A save whose re-read fails says so, with a
     retry. Department names that cannot be loaded are said so in the register, never as an empty
-    list. Each dialog takes the focus when it opens and hands it back when it closes.
+    list. Each of the module's dialogs (the warehouse, item, unit, category and supplier dialogs
+    too) takes the focus when it opens and hands it back when it closes.
     `ADMINISTRATION_EMPLOYEE_EXITED` and `ADMINISTRATION_REFERENCE_INACTIVE` are now worded for
     whoever and whatever the record names, and the item form says beside the unit when a purchase
     request line already names the item in it. The awaiting-decision page, the attachments, the

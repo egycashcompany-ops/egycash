@@ -205,10 +205,11 @@ const EditorForm = ({
             ref={alertRef}
             role="alert"
             data-administration-refusal=""
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
+            className="flex flex-col items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:flex-row sm:items-center sm:gap-x-3 dark:bg-red-950/40 dark:text-red-300"
           >
-            <p className="min-w-0 flex-1">{alert}</p>
-            {/* The shared error panel's retry: the request read again, and the form rebased. */}
+            <p className="min-w-0 sm:flex-1">{alert}</p>
+            {/* The shared error panel's retry: the request read again, and the form rebased. Under
+                the sentence on a phone, as the panel stacks its own; beside it from `sm`. */}
             {rereadFailed && base !== null && (
               <Button
                 size="sm"

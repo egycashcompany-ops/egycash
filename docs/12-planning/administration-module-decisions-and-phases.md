@@ -4053,15 +4053,19 @@ Repository-wide findings outside this module are listed for the owner in
     moved on re-reads the record too: 422 `ADMINISTRATION_APPROVAL_NOT_PENDING` (a race lost to the settling decision)
     and 422 `ADMINISTRATION_INVALID_TRANSITION` on the submit, decide, return and cancel hooks, through an optional
     list of codes `useAdministrationWrite` now takes, since their words say to reload and a reader outside the branch
-    room (`.approve` without `.view`) gets no signal that would. A refusal, in the editor or a dialog, is scrolled into
-    view when it lands, as the missing-fields banner is; a background re-read that fails keeps the editor's form. A
-    stale save whose own re-read fails rebases nothing and says so, «وتعذّرت قراءته من جديد», with the shared error
-    panel's retry (`common.retry`) beside it, which reads the request again and rebases then, and the page's reload
-    named as the other way out; the stale sentence is said only once the re-read has answered (second review).
+    room (`.approve` without `.view`) gets no signal that would. A refusal, in the editor or a dialog, is scrolled
+    into view when it lands, as the missing-fields banner is; a background re-read that fails keeps the editor's form.
+    A stale save whose own re-read fails rebases nothing and says so, «وتعذّرت قراءته من جديد», with the shared error
+    panel's retry (`common.retry`) beside it, under it on a phone as the panel stacks its own, which reads the request
+    again and rebases then, and the page's reload named as the other way out; the stale sentence is said only once the
+    re-read has answered (second review). A re-read of the subtree that lands meanwhile (the branch signal, when
+    another request in the branch changes) cancels the fetch the editor's re-read had joined; the re-read then waits
+    for that one rather than call the request unread (`rereadPurchaseRequest`, final review).
   - *A dialog whose act is gone closes (second review).* When a refused press's re-read shows the act no longer listed
-    enabled — a race lost to a cancel or to the settling decision — the dialog closes and says, as a `toast.error`,
-    «تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.», over the record that now shows
-    where the request stands: as a 204 closes its dialog with the outcome said, and as Operations' assign dialog
+    enabled — a race lost to a cancel or to the settling decision — the dialog closes and says, as a `toast.error`
+    titled «لم يعد هذا الإجراء متاحًا», «تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.»
+    as its description, which wraps where the toast cuts a title to one line (final review), over the record that now
+    shows where the request stands: as a 204 closes its dialog with the outcome said, and as Operations' assign dialog
     closes on a stale row. *Rejected:* the dialog kept open with its confirm disabled, since the frame's one disabled
     confirm is the decision's `nothingLeft` (the checklist's frame rule) and a confirm that can only be refused again
     is no act. The sentence is the module's, not `FRIENDLY`'s «أعد تحميله», since the record behind is already
@@ -4116,12 +4120,13 @@ Repository-wide findings outside this module are listed for the owner in
     has its row in the re-detail's §13, and the last two specs in its §12.3.
   - *The focus, in the module's frame; Tab's trap left to the platform (second review).* The shared `Dialog` does not
     move focus into a dialog that opens, nor keep Tab inside it (its own note calls its focus management basic). The
-    module's frame now does the first half for every dialog it draws, as ATM's settlement dialogs and Operations' trap
-    do for theirs, the platform `Dialog` unchanged: on open the focus goes to the body's first control the reader can
-    see, or, where the body holds none (a submission, a draft's withdrawal), to the dialog's heading, never to the
-    footer, whose confirm may be the danger «إلغاء الطلب»; on close it goes back to whatever held it when the dialog
-    opened, if that is still on the page. The suite has no DOM, so the effect is pinned in source and its choice,
-    `openingFocus`, run on stand-ins. Keeping Tab inside, for every dialog in the product, stays the platform's
+    module's frame now does the first half for every dialog it draws, as Operations' trap does for its modals, ATM's
+    settlement dialogs handing it back on close only, the platform `Dialog` unchanged: on open the focus goes to the
+    body's first control the reader can see, or, where the body holds none (a submission, a draft's withdrawal), to
+    the dialog's heading, never to the footer, whose confirm may be the danger «إلغاء الطلب»; on close it goes back to
+    whatever held it when the dialog opened, if that is still on the page. The suite has no DOM, so the effect is
+    pinned in source and its choice, `openingFocus`, run on stand-ins. Keeping Tab inside, for every dialog in the
+    product, stays the platform's
     ([cross-module findings](../10-reviews/2026-11-administration-design-cross-module-findings.md), row 13), not a
     third trap in one module.
   - *Specs that read source more widely.* The module's i18n scan also reads a file's `${P}.…` keys; the routes spec and

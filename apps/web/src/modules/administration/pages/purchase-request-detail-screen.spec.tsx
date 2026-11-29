@@ -536,7 +536,14 @@ describe('the act dialogs', () => {
       DIALOGS.indexOf('}, [open, failure, request, key]);'),
     );
     expect(hook).toContain('if (!actGoneAfterRefusal(open, failure, request, key)) return;');
-    expect(hook).toMatch(/toast\.error\(t\(`\$\{P\}\.refusals\.moved`\)\);\n\s+onClose\(\);/u);
+    // The toast cuts its title to one line and wraps its description: the sentence is the
+    // description, under a title short enough to be read whole on a phone.
+    expect(hook).toMatch(
+      /toast\.error\(t\(`\$\{P\}\.refusals\.movedTitle`\), t\(`\$\{P\}\.refusals\.moved`\)\);\n\s+onClose\(\);/u,
+    );
+    for (const locale of ['en', 'ar'] as const) {
+      expect(translate(locale, `${P}.refusals.movedTitle`).length, locale).toBeLessThanOrEqual(40);
+    }
     // Watched by each of the four, for the act its button named.
     expect(
       DIALOGS.match(

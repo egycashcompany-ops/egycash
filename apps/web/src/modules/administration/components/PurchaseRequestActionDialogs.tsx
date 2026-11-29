@@ -83,7 +83,9 @@ const alertOf = (
 
 /**
  * A refused press re-read the record, which no longer lists this act enabled: the dialog closes,
- * saying why as its outcome. Watched on the record handed in, which the re-read replaces.
+ * saying why as its outcome. Watched on the record handed in, which the re-read replaces. The toast
+ * cuts its title to one line, so the title is short and the sentence is its description, which
+ * wraps.
  */
 const useClosedWhenActGone = (
   open: boolean,
@@ -95,7 +97,7 @@ const useClosedWhenActGone = (
   const t = useT();
   useEffect(() => {
     if (!actGoneAfterRefusal(open, failure, request, key)) return;
-    toast.error(t(`${P}.refusals.moved`));
+    toast.error(t(`${P}.refusals.movedTitle`), t(`${P}.refusals.moved`));
     onClose();
   }, [open, failure, request, key]);
 };

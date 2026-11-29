@@ -9,7 +9,12 @@
 // and a reader outside the branch room (`.approve` without `.view`, P2 plan §10.1) gets no signal
 // that would. The branch signal of `administration.purchaseRequest` refetches the same subtree for
 // every reader in the branch room.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  isCancelledError,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   ErrorCodes,
   type AdministrationPurchaseRequestDetailDto,
@@ -45,17 +50,31 @@ export const usePurchaseRequest = (id: string) =>
     retry: false,
   });
 
-/** The request as it now is — what the editor rebases on after a stale save. */
+/**
+ * The request as it now is — what the editor rebases on after a stale save. The save's refusal has
+ * already re-read the subtree, so this joins that fetch; a re-read of the subtree that lands
+ * meanwhile (the branch signal, `cancelRefetch`) cancels it for its own, and this then waits for
+ * that one rather than call the request unread. Only a read that failed rejects.
+ */
+export const rereadPurchaseRequest = (
+  qc: QueryClient,
+  id: string,
+): Promise<AdministrationPurchaseRequestDetailDto> =>
+  qc
+    .fetchQuery({
+      queryKey: purchaseRequestKey(id),
+      queryFn: () => api.getPurchaseRequest(id),
+      staleTime: 0,
+    })
+    .catch((error: unknown) =>
+      isCancelledError(error) ? rereadPurchaseRequest(qc, id) : Promise.reject(error),
+    );
+
 export const useRereadPurchaseRequest = (): ((
   id: string,
 ) => Promise<AdministrationPurchaseRequestDetailDto>) => {
   const qc = useQueryClient();
-  return (id) =>
-    qc.fetchQuery({
-      queryKey: purchaseRequestKey(id),
-      queryFn: () => api.getPurchaseRequest(id),
-      staleTime: 0,
-    });
+  return (id) => rereadPurchaseRequest(qc, id);
 };
 
 /** A request is shown on the request screens only: no other screen names one in P2. */

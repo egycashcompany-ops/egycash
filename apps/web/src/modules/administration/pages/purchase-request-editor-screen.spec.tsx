@@ -221,6 +221,17 @@ describe('a draft’s edit', () => {
     expect(unread).toContain(ar(`${P}.editor.staleUnread`));
     expect(unread).not.toContain(ar(`${P}.editor.stale`));
     expect(unread).toMatch(new RegExp(`role="alert"[\\s\\S]*>${ar('common.retry')}</button>`, 'u'));
+    // On a phone the retry stands under the sentence, as the shared panel's does, never beside a
+    // sentence squeezed into a narrow column; from `sm` it stands beside it.
+    const box =
+      /<div role="alert" data-administration-refusal="" class="([^"]*)"><p class="([^"]*)">/u.exec(
+        unread,
+      );
+    expect(box?.[1]?.split(' ')).toEqual(
+      expect.arrayContaining(['flex', 'flex-col', 'items-start', 'sm:flex-row', 'sm:items-center']),
+    );
+    expect(box?.[1]).not.toContain('flex-wrap');
+    expect(box?.[2]?.split(' ')).toEqual(['min-w-0', 'sm:flex-1']);
     expect(SOURCE).toContain('onClick={() => void rebase(base, form)}');
     expect(SOURCE).toContain('setRereadFailed(fresh === null);');
   });

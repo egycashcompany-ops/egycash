@@ -21,12 +21,13 @@
 //
 // THE FOCUS MOVES IN, AND COMES BACK. The shared `Dialog` moves no focus when it opens and keeps no
 // Tab inside it (cross-module finding 13, the platform's to fix for every dialog). Until it does,
-// the frame does the first half for the module's dialogs, as ATM's settlement dialogs and
-// Operations' trap do for theirs: on open the focus goes to the body's first control the reader can
-// see — or, where the body holds none (a submission, a draft's withdrawal), to the dialog's
-// heading, never to the footer, whose confirm may be the danger «إلغاء الطلب» that one Enter would
-// send. On close it goes back to whatever held it when the dialog opened, if that is still on the
-// page. Tab is not kept inside: that is the platform's fix, not a third trap.
+// the frame does the first half for the module's dialogs, as Operations' trap does for its modals
+// (ATM's settlement dialogs only hand the focus back on close): on open the focus goes to the
+// body's first control the reader can see — or, where the body holds none (a submission, a draft's
+// withdrawal), to the dialog's heading, never to the footer, whose confirm may be the danger
+// «إلغاء الطلب» that one Enter would send. On close it goes back to whatever held it when the
+// dialog opened, if that is still on the page. Tab is not kept inside: that is the platform's fix,
+// not a third trap.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { Button } from '../../../shared/ui/Button';

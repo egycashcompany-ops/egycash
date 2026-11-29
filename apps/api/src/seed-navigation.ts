@@ -1350,6 +1350,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'company',
         permission: 'administrationSupplier.view',
       },
+      // The purchase-request register (P2.W1) — what the departments' focal points raise, read in
+      // their own department; each request's record and its editor are opened from it, and an
+      // approver who holds the approve key alone reaches a record from its notice.
+      {
+        en: 'Purchase requests',
+        ar: 'طلبات الشراء',
+        route: '/administration/purchase-requests',
+        icon: 'clipboard',
+        permission: 'administrationPurchaseRequest.view',
+      },
     ],
   },
   {

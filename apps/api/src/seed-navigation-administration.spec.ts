@@ -30,10 +30,19 @@ const ROUTES = read(`${WEB}/routes.tsx`);
 const category = NAVIGATION_CATALOG.find((c) => c.en === 'Administrative Affairs');
 const rows = category?.apps ?? [];
 
-/** Every guarded route the web subtree declares, as `/administration/<path>` → its one key. */
+/**
+ * Every guarded route the web subtree declares, as `/administration/<path>` → the key its outer
+ * guard asks: its one key, the first of an `anyOf` (a purchase request's record, opened under
+ * `.view` or `.approve`), and the read key an editor nests its write key inside (P2.W1).
+ */
 const FRONTEND_ROUTES = [
-  ...ROUTES.matchAll(/path="([^"*]+)"\s*element=\{\s*<RequirePermission permission="([^"]+)">/gu),
-].map((m) => ({ route: `/administration/${m[1] as string}`, permission: m[2] as string }));
+  ...ROUTES.matchAll(
+    /path="([^"*]+)"\s*element=\{\s*<RequirePermission\s+(?:permission="([^"]+)"|anyOf=\{\[\s*'([^']+)')/gu,
+  ),
+].map((m) => ({
+  route: `/administration/${m[1] as string}`,
+  permission: (m[2] ?? m[3]) as string,
+}));
 
 /** The routed screens that have no row, each with the page that links to it. */
 const ROWLESS: Record<string, { page: string; link: RegExp }> = {
@@ -46,6 +55,21 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
   '/administration/suppliers/:id': {
     page: 'pages/SuppliersPage.tsx',
     link: /navigate\(`\/administration\/suppliers\/\$\{supplier\.id\}`\)/u,
+  },
+  // A purchase request's editor for a new one, opened from the register's action (P2.W1).
+  '/administration/purchase-requests/new': {
+    page: 'pages/PurchaseRequestsPage.tsx',
+    link: /navigate\('\/administration\/purchase-requests\/new'\)/u,
+  },
+  // A request's record, opened from its register's row — and from its notices (P2.W1).
+  '/administration/purchase-requests/:id': {
+    page: 'pages/PurchaseRequestsPage.tsx',
+    link: /navigate\(`\/administration\/purchase-requests\/\$\{request\.id\}`\)/u,
+  },
+  // A draft's editor, opened from its record's edit act (P2.W1).
+  '/administration/purchase-requests/:id/edit': {
+    page: 'pages/PurchaseRequestDetailPage.tsx',
+    link: /navigate\(`\/administration\/purchase-requests\/\$\{request\.id\}\/edit`\)/u,
   },
 };
 
@@ -85,13 +109,14 @@ describe('the Administrative Affairs category', () => {
 });
 
 describe('the rows', () => {
-  it('are the five Phase 1 screens, in order — the supplier register last (P1b.W)', () => {
+  it('are the five Phase 1 screens and the purchase-request register, in order (P2.W1)', () => {
     expect(rows.map((row) => [row.en, row.ar, row.route])).toEqual([
       ['Administrative Affairs Home', 'الرئيسية', '/administration'],
       ['Warehouses', 'المخازن', '/administration/warehouses'],
       ['Items', 'الأصناف', '/administration/items'],
       ['Units and categories', 'وحدات القياس والتصنيفات', '/administration/catalogs'],
       ['Suppliers', 'الموردون', '/administration/suppliers'],
+      ['Purchase requests', 'طلبات الشراء', '/administration/purchase-requests'],
     ]);
   });
 
@@ -124,7 +149,14 @@ describe('the rows', () => {
     for (const row of rows)
       expect(known.has(row.icon), `${row.route} icon '${row.icon}'`).toBe(true);
     expect(known.has(category?.icon ?? ''), `category icon '${category?.icon ?? ''}'`).toBe(true);
-    expect(rows.map((row) => row.icon)).toEqual(['home', 'warehouse', 'box', 'tag', 'company']);
+    expect(rows.map((row) => row.icon)).toEqual([
+      'home',
+      'warehouse',
+      'box',
+      'tag',
+      'company',
+      'clipboard',
+    ]);
     expect(new Set(rows.map((row) => row.icon)).size).toBe(rows.length);
   });
 });

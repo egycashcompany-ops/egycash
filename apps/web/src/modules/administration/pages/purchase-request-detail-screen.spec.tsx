@@ -1,0 +1,465 @@
+// One purchase request's record and its act dialogs, proven against what they render (P2 plan §4.4,
+// §8.6, §9.5): the number — or «مسودة» — as the title, under the module and the register, the
+// register's crumb a link only for a reader who may open it; the status beside the crumbs; one
+// button per act the server listed, enabled, or disabled with its reason's words, and nothing the
+// server did not list; the decision and the return in the approval panel while it offers them,
+// else in the header; a withdrawal hidden beside an enabled cancel; a returned draft's notice; the
+// facts and the outcome stamps, who decided read from the trail; the lines with their cuts; the
+// earlier rounds, a rung named by its caption or its position; the shared loading and error
+// panels; and each dialog — its title, its sentence, its required reason where the act needs one,
+// its own confirm word, a refusal in the reader's words, and a 204 said, never read.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
+import { type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
+import { translate } from '../../../platform/localization/i18n';
+import { purchaseRequestKey } from '../api/administration-keys';
+import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
+import {
+  act,
+  pendingTrail,
+  purchaseRequestDetail,
+  requestLine,
+} from '../purchase-request-fixtures';
+import {
+  CancelPurchaseRequestDialog,
+  DecidePurchaseRequestDialog,
+  ReturnPurchaseRequestDialog,
+  SubmitPurchaseRequestDialog,
+  actOutcome,
+} from '../components/PurchaseRequestActionDialogs';
+import { PurchaseRequestDetailPage } from './PurchaseRequestDetailPage';
+
+(globalThis as Record<string, unknown>).document ??= { body: {} };
+vi.mock('react-dom', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom');
+  return { ...actual, createPortal: (node: unknown) => node };
+});
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SOURCE = readFileSync(join(HERE, 'PurchaseRequestDetailPage.tsx'), 'utf8');
+const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDialogs.tsx'), 'utf8');
+
+const VIEW = 'administrationPurchaseRequest.view';
+const CREATE = 'administrationPurchaseRequest.create';
+const EDIT = 'administrationPurchaseRequest.edit';
+const APPROVE = 'administrationPurchaseRequest.approve';
+const CANCEL = 'administrationPurchaseRequest.cancel';
+const P = 'administration.purchaseRequests';
+
+const render = (
+  request: AdministrationPurchaseRequestDetailDto | null = purchaseRequestDetail(),
+  keys: string[] = [VIEW],
+  failing = false,
+): string =>
+  renderScreen({
+    element: <PurchaseRequestDetailPage />,
+    route: '/administration/purchase-requests/:id',
+    path: '/administration/purchase-requests/pr-1',
+    keys,
+    seed: request === null ? [] : [[purchaseRequestKey('pr-1'), request]],
+    failing: failing ? [purchaseRequestKey('pr-1')] : [],
+  });
+
+/** The `<dd>` under the `<dt>` that says `label`. */
+const fact = (html: string, label: string): string => {
+  const at = html.indexOf(`>${label}</dt>`);
+  expect(at, label).toBeGreaterThan(-1);
+  return /<dd\b[^>]*>([\s\S]*?)<\/dd>/u.exec(html.slice(at))?.[0] ?? '';
+};
+
+/** The act buttons drawn, in order, as `key:enabled`. */
+const actsDrawn = (html: string): string[] =>
+  [...html.matchAll(/<button[^>]*data-request-act="([a-z]+)"[^>]*>/gu)].map(
+    (m) => `${m[1] as string}:${m[0].includes('disabled=""') ? 'off' : 'on'}`,
+  );
+
+/** The approval panel's markup — from its title to the lines' card that follows its column. */
+const panelOf = (html: string): string => {
+  const at = html.indexOf(`>${ar('approvals.title')}</h3>`);
+  expect(at).toBeGreaterThan(-1);
+  return html.slice(at, html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`, at));
+};
+
+const DRAFT = purchaseRequestDetail({
+  number: null,
+  status: 'draft',
+  submittedAt: null,
+  businessDate: null,
+  submittedBy: null,
+  approvalTrail: null,
+  availableActions: [act('edit', EDIT), act('submit', CREATE), act('withdraw', VIEW)],
+});
+
+describe('the request’s record', () => {
+  it('is a plain page that grows down, mounted afresh for each request, and fits a phone', () => {
+    expect(SOURCE).toContain('<PageContainer>');
+    expect(SOURCE).not.toContain('fullHeight');
+    expect(SOURCE).toContain('return <PurchaseRequestRecord key={id} id={id} />;');
+    expect(SOURCE).toContain('<div className="grid grid-cols-1 gap-4 lg:grid-cols-3">');
+  });
+
+  it('is titled with its number, under the module and the register, its status beside the crumbs', () => {
+    const html = render();
+    expect(html).toMatch(/<h1[^>]*>PR-2026-000014<\/h1>/u);
+    expect(html).toContain('href="/administration"');
+    expect(html).toContain('href="/administration/purchase-requests"');
+    expect(html).toContain(ar(`${P}.status.pendingApproval`));
+  });
+
+  it('calls an unnumbered draft «مسودة»', () => {
+    expect(render(DRAFT, [VIEW, CREATE, EDIT])).toMatch(
+      new RegExp(`<h1[^>]*>${ar(`${P}.unnumbered`)}</h1>`, 'u'),
+    );
+  });
+
+  it('links the register only for a reader who may open it — an approver with the approve key alone does not', () => {
+    const html = render(purchaseRequestDetail(), [APPROVE]);
+    expect(html).toContain('href="/administration"');
+    expect(html).not.toContain('href="/administration/purchase-requests"');
+    expect(html).toContain(ar('administration.nav.purchaseRequests'));
+  });
+
+  it('shows the facts: the requester in their own direction, the code left to right, a day as itself', () => {
+    const html = render();
+    expect(fact(html, ar(`${P}.fields.requester`))).toContain('<span dir="auto">سمير عادل</span>');
+    expect(fact(html, ar(`${P}.fields.employeeCode`))).toContain('dir="ltr"');
+    expect(text(fact(html, ar(`${P}.fields.jobTitle`)))).toBe('أخصائي شئون إدارية');
+    expect(text(fact(html, ar(`${P}.fields.branch`)))).toBe('فرع القاهرة');
+    expect(text(fact(html, ar(`${P}.fields.neededBy`)))).toContain('١٠');
+    // Only the requester submits: the submitter is named by the requester's name.
+    expect(fact(html, ar(`${P}.fields.submittedBy`))).toContain('سمير عادل');
+    expect(text(fact(html, ar(`${P}.fields.notes`)))).toBe('—');
+  });
+});
+
+describe('the record’s acts — what the server listed, and nothing else', () => {
+  it('draws a draft’s edit, submission and withdrawal, the edit a route to the editor', () => {
+    const html = render(DRAFT, [VIEW, CREATE, EDIT]);
+    expect(actsDrawn(html)).toEqual(['edit:on', 'submit:on', 'withdraw:on']);
+    expect(SOURCE).toContain(
+      'onClick={() => navigate(`/administration/purchase-requests/${request.id}/edit`)}',
+    );
+    // A draft has no trail: the panel draws nothing.
+    expect(html).not.toContain(ar('approvals.title'));
+  });
+
+  it('draws a listed act that is not enabled disabled, titled with its reason’s words', () => {
+    const html = render(
+      purchaseRequestDetail({
+        ...DRAFT,
+        availableActions: [
+          act('edit', EDIT, 'notRequester'),
+          act('submit', CREATE, 'notRequester'),
+        ],
+      }),
+      [VIEW, CREATE, EDIT],
+    );
+    expect(actsDrawn(html)).toEqual(['edit:off', 'submit:off']);
+    expect(html).toContain(`title="${ar(`${P}.reasons.notRequester`)}"`);
+  });
+
+  it('draws nothing the server did not list, whatever keys the reader holds', () => {
+    const html = render(
+      purchaseRequestDetail({ status: 'approved', approvalTrail: null, availableActions: [] }),
+      [VIEW, CREATE, EDIT, APPROVE, CANCEL],
+    );
+    expect(actsDrawn(html)).toEqual([]);
+  });
+
+  it('puts the decision and the return in the approval panel while it offers them', () => {
+    const html = render(
+      purchaseRequestDetail({
+        availableActions: [act('decide', APPROVE), act('return', APPROVE), act('cancel', CANCEL)],
+      }),
+      [VIEW, APPROVE, CANCEL],
+    );
+    const panel = panelOf(html);
+    expect(panel).toContain('data-request-act="decide"');
+    expect(panel).toContain('data-request-act="return"');
+    expect(actsDrawn(html)).toEqual(['cancel:on', 'decide:on', 'return:on']);
+    // The panel marks the rung it waits on.
+    expect(panel).toContain(ar('approvals.waitingHere'));
+  });
+
+  it('brings a listed decision up to the header, disabled, when the panel offers none', () => {
+    const html = render(
+      purchaseRequestDetail({
+        approvalTrail: pendingTrail({ viewerMayDecide: false, viewerStep: null }),
+        availableActions: [
+          act('decide', APPROVE, 'notYourStep'),
+          act('return', APPROVE, 'notYourStep'),
+        ],
+      }),
+      [VIEW, APPROVE],
+    );
+    expect(actsDrawn(html)).toEqual(['decide:off', 'return:off']);
+    expect(panelOf(html)).not.toContain('data-request-act');
+    expect(html).toContain(`title="${ar(`${P}.reasons.notYourStep`)}"`);
+  });
+
+  it('hides the requester’s withdrawal beside an enabled cancel — one press, one act', () => {
+    const both = (reason: string | null): string[] =>
+      actsDrawn(
+        render(
+          purchaseRequestDetail({
+            approvalTrail: pendingTrail({ viewerMayDecide: false, viewerStep: null }),
+            availableActions: [act('cancel', CANCEL, reason), act('withdraw', VIEW)],
+          }),
+          [VIEW, CANCEL],
+        ),
+      );
+    expect(both(null)).toEqual(['cancel:on']);
+    expect(both('outOfReach')).toEqual(['cancel:off', 'withdraw:on']);
+  });
+});
+
+describe('what the record says of where the request stands', () => {
+  it('tells a returned draft why it came back', () => {
+    const html = render(
+      purchaseRequestDetail({
+        ...DRAFT,
+        number: 'PR-2026-000014',
+        returnedAt: '2026-11-27T10:00:00.000Z',
+        returnReason: 'خفّضوا الكمية',
+      }),
+      [VIEW, CREATE, EDIT],
+    );
+    const notice = html.slice(html.indexOf('data-request-returned'));
+    expect(notice).toContain(ar(`${P}.returnedNotice`));
+    expect(notice).toContain('خفّضوا الكمية');
+    expect(text(fact(html, ar(`${P}.fields.returnReason`)))).toBe('خفّضوا الكمية');
+  });
+
+  it('names who approved from the trail, and the rejection’s reason from its comment', () => {
+    const decided = (outcome: 'approved' | 'rejected'): AdministrationPurchaseRequestDetailDto =>
+      purchaseRequestDetail({
+        status: outcome,
+        ...(outcome === 'approved'
+          ? { approvedAt: '2026-11-28T10:00:00.000Z' }
+          : { rejectedAt: '2026-11-28T10:00:00.000Z' }),
+        approvalTrail: pendingTrail({
+          currentStep: null,
+          viewerMayDecide: false,
+          viewerStep: null,
+          steps: [
+            {
+              ...pendingTrail().steps[0]!,
+              outcome,
+              decidedBy: { id: 'u-mgr', name: 'هالة منصور' },
+              decidedAt: '2026-11-28T10:00:00.000Z',
+              comment: outcome === 'rejected' ? 'لا توجد ميزانية' : null,
+            },
+            { ...pendingTrail().steps[1]!, outcome: 'unreached' },
+          ],
+        }),
+      });
+    const approved = render(decided('approved'));
+    expect(fact(approved, ar(`${P}.fields.decidedBy`))).toContain('هالة منصور');
+    expect(approved).toContain(`>${ar(`${P}.fields.approvedAt`)}</dt>`);
+    const rejected = render(decided('rejected'));
+    expect(fact(rejected, ar(`${P}.fields.decidedBy`))).toContain('هالة منصور');
+    expect(text(fact(rejected, ar(`${P}.fields.rejectionReason`)))).toBe('لا توجد ميزانية');
+    // A settled chain marks no rung as waiting.
+    expect(panelOf(rejected)).not.toContain(ar('approvals.waitingHere'));
+  });
+
+  it('says a cancel’s date and reason, and nothing of an act that did not happen', () => {
+    const html = render(
+      purchaseRequestDetail({
+        status: 'cancelled',
+        cancelledAt: '2026-11-28T10:00:00.000Z',
+        cancelReason: 'اشتُري من خارج النظام',
+        approvalTrail: pendingTrail({
+          currentStep: null,
+          viewerMayDecide: false,
+          viewerStep: null,
+        }),
+      }),
+    );
+    expect(text(fact(html, ar(`${P}.fields.cancelReason`)))).toBe('اشتُري من خارج النظام');
+    expect(html).not.toContain(`>${ar(`${P}.fields.approvedAt`)}</dt>`);
+    expect(html).not.toContain(`>${ar(`${P}.fields.returnedAt`)}</dt>`);
+    expect(panelOf(html)).not.toContain(ar('approvals.waitingHere'));
+  });
+
+  it('lists the lines, a cut only when there is one, and what is left', () => {
+    const html = render(
+      purchaseRequestDetail({
+        lines: [
+          requestLine({ qty: 10, cancelledQty: 4 }),
+          requestLine({ lineId: 'l-2', itemCode: 'ITM-00002', qty: 5 }),
+        ],
+      }),
+    );
+    expect(headings(html)).toEqual(
+      ['itemCode', 'item', 'unit', 'qty', 'cut', 'remaining', 'notes'].map((column) =>
+        ar(`${P}.lines.${column}`),
+      ),
+    );
+    const cut = rowOf(html, 'ITM-00001');
+    expect(cut[0]).toContain('dir="ltr"');
+    expect([cut[3], cut[4], cut[5]].map((cell) => text(cell ?? ''))).toEqual(['١٠', '٤', '٦']);
+    const whole = rowOf(html, 'ITM-00002');
+    expect(text(whole[4] ?? '')).toBe('—');
+  });
+
+  it('shows each earlier round, a rung by its caption or by its position', () => {
+    const html = render(
+      purchaseRequestDetail({
+        approvalRounds: [
+          {
+            round: 1,
+            endedBy: 'returned',
+            at: '2026-11-27T10:00:00.000Z',
+            steps: [
+              {
+                stepIndex: 0,
+                outcome: 'approved',
+                deciderUserId: 'u-mgr',
+                deciderName: 'هالة منصور',
+                decidedAt: '2026-11-27T09:00:00.000Z',
+                comment: 'موافق مع التخفيض',
+                overriddenWith: null,
+                stepLabel: null,
+              },
+              {
+                stepIndex: 1,
+                outcome: 'skipped',
+                deciderUserId: null,
+                deciderName: null,
+                decidedAt: '2026-11-27T09:00:00.000Z',
+                comment: null,
+                overriddenWith: null,
+                stepLabel: { ar: 'مدير الفرع', en: 'Branch manager' },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const rounds = html.slice(html.indexOf(`>${ar(`${P}.sections.rounds`)}</h3>`));
+    expect(rounds).toContain('data-request-round="1"');
+    expect(rounds).toContain(translate('ar', 'approvals.step', { n: '١' }));
+    expect(rounds).toContain('مدير الفرع');
+    expect(rounds).toContain(ar('approvals.outcome.approved'));
+    expect(rounds).toContain(ar('approvals.outcome.skipped'));
+    expect(rounds).toContain('هالة منصور');
+    expect(rounds).toContain('موافق مع التخفيض');
+    // No rounds, no card.
+    expect(render()).not.toContain(ar(`${P}.sections.rounds`));
+  });
+
+  it('loads through the shared panel, and shows a request out of reach as the shared error', () => {
+    expect(SOURCE).toContain('<LoadingState />');
+    const failed = render(null, [VIEW], true);
+    expect(failed).toContain(ar('common.error.title'));
+    expect(failed).toContain(ar('common.retry'));
+  });
+});
+
+// ── The dialogs ─────────────────────────────────────────────────────────────
+
+const dialog = (node: JSX.Element, keys: string[] = [VIEW]): string =>
+  renderScreen({ element: node, route: '/', path: '/', keys });
+
+const LIVE = purchaseRequestDetail();
+const close = (): undefined => undefined;
+
+describe('the act dialogs', () => {
+  it('submit: names the line count, says what happens next, and confirms with its own word', () => {
+    const html = dialog(<SubmitPurchaseRequestDialog open onClose={close} request={DRAFT} />);
+    expect(html).toContain(ar(`${P}.dialogs.submit.title`));
+    expect(html).toContain(translate('ar', `${P}.dialogs.submit.body`, { count: '٢' }));
+    expect(html).toContain(`>${ar(`${P}.dialogs.submit.confirm`)}</button>`);
+    expect(DIALOGS).toContain('body: { version: request.version }');
+  });
+
+  it('decide: approve or reject, nothing chosen at open, a comment box, the decision’s own confirm', () => {
+    const html = dialog(<DecidePurchaseRequestDialog open onClose={close} request={LIVE} />, [
+      APPROVE,
+    ]);
+    expect(html).toContain(ar(`${P}.dialogs.decide.title`));
+    expect(html).toMatch(/role="radiogroup"/u);
+    expect(html.match(/role="radio" aria-checked="false"/gu)).toHaveLength(2);
+    expect(html).toContain(`>${ar('common.approve')}</button>`);
+    expect(html).toContain(`>${ar('common.reject')}</button>`);
+    expect(html).toContain(ar(`${P}.dialogs.decide.comment`));
+    expect(html).toContain(`>${ar(`${P}.dialogs.decide.confirm`)}</button>`);
+    // The cuts are offered on an approval only, and none is ever sent on a rejection.
+    expect(html).not.toContain(ar(`${P}.dialogs.decide.reduceBy`));
+    expect(DIALOGS).toContain('{approving && request.lines.length > 0 && (');
+    expect(DIALOGS).toContain('const sent = approving ? decisionCuts(request.lines, cuts) : [];');
+    // A rejection asks its reason; cuts that would leave nothing hold the confirm and say why.
+    expect(DIALOGS).toContain(
+      "...(rejecting\n        ? [{ key: 'comment', label: t(`${P}.fields.rejectionReason`), ok: comment.trim() !== '' }]",
+    );
+    expect(DIALOGS).toContain('saveDisabled={nothingLeft}');
+    expect(DIALOGS).toContain("saveVariant={rejecting ? 'danger' : 'primary'}");
+  });
+
+  it('return: says what a return does, asks a reason, confirms with its own word', () => {
+    const html = dialog(<ReturnPurchaseRequestDialog open onClose={close} request={LIVE} />, [
+      APPROVE,
+    ]);
+    expect(html).toContain(ar(`${P}.dialogs.return.title`));
+    expect(html).toContain(ar(`${P}.dialogs.return.body`));
+    expect(html).toContain(ar(`${P}.fields.returnReason`));
+    expect(html).toContain('maxLength="1000"');
+    expect(html).toContain(`>${ar(`${P}.dialogs.return.confirm`)}</button>`);
+    expect(DIALOGS).toContain(
+      "[{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }]",
+    );
+  });
+
+  it('cancel and withdraw: one dialog, titled for its act, a reason where the act needs one', () => {
+    const cancel = dialog(
+      <CancelPurchaseRequestDialog open onClose={close} request={LIVE} act="cancel" />,
+      [VIEW, CANCEL],
+    );
+    expect(cancel).toContain(ar(`${P}.dialogs.cancel.title`));
+    expect(cancel).toContain(ar(`${P}.fields.cancelReason`));
+    expect(cancel).toContain(`>${ar(`${P}.acts.cancel`)}</button>`);
+    // The dismiss says «إغلاق», so «إلغاء» never stands beside «إلغاء الطلب».
+    expect(cancel).toContain(`>${ar('common.close')}</button>`);
+    expect(cancel).not.toContain(`>${ar('common.cancel')}</button>`);
+    expect(cancel).toMatch(/bg-red-600[^"]*"[^>]*data-administration-save=""/u);
+
+    const withdraw = dialog(
+      <CancelPurchaseRequestDialog open onClose={close} request={DRAFT} act="withdraw" />,
+    );
+    expect(withdraw).toContain(ar(`${P}.dialogs.withdraw.title`));
+    expect(withdraw).toContain(`>${ar(`${P}.acts.withdraw`)}</button>`);
+    // A draft that never took a number ends with no reason (P2 plan §7.4).
+    expect(withdraw).not.toContain(ar(`${P}.fields.cancelReason`));
+
+    const returned = dialog(
+      <CancelPurchaseRequestDialog
+        open
+        onClose={close}
+        request={{ ...DRAFT, number: 'PR-2026-000014' }}
+        act="withdraw"
+      />,
+    );
+    expect(returned).toContain(ar(`${P}.fields.cancelReason`));
+  });
+
+  it('says a 204 as the outcome and that the request is out of reach, reading nothing from it', () => {
+    const t = (key: string): string => translate('ar', key);
+    expect(actOutcome(t, `${P}.outcomes.decided`, undefined)).toBe(
+      `${ar(`${P}.outcomes.decided`)} ${ar(`${P}.outcomes.gone`)}`,
+    );
+    expect(actOutcome(t, `${P}.outcomes.decided`, LIVE)).toBe(ar(`${P}.outcomes.decided`));
+    expect(
+      DIALOGS.match(/actOutcome\(t, `\$\{P\}\.outcomes\.(decided|returned)`, answered\)/gu),
+    ).toHaveLength(2);
+  });
+
+  it('keeps a refusal in the dialog in the reader’s words, and a stale press its typing', () => {
+    expect(DIALOGS).toContain('if (isStaleRefusal(failure)) return t(`${P}.refusals.stale`);');
+    expect(DIALOGS).toContain('return requestRefusalAlert(failure, locale, t, shown);');
+    // The typing is cleared on opening only, never by a re-read underneath.
+    expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(!?open\)/gu)?.length).toBe(4);
+  });
+});

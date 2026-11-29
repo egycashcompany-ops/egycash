@@ -3,7 +3,8 @@
 // so a write invalidates exactly its own subtree. The realtime rows repeat the prefixes as literals
 // (`platform/realtime/invalidation-registry.ts` imports nothing): `catalogs` and `items` for the two
 // catalog topics, `items` for the item topic, `warehouses` for the warehouse topic, `suppliers` for
-// the supplier topic and the item-category topic (a supplier row names its categories).
+// the supplier topic and the item-category topic (a supplier row names its categories), and
+// `purchaseRequests` for the purchase-request topic (P2.W1).
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -18,6 +19,8 @@ export const administrationKeys = {
   warehouses: featureKey(ADMINISTRATION_MODULE, 'warehouses'),
   /** The supplier register and each supplier's record, its papers included (P1b.W). */
   suppliers: featureKey(ADMINISTRATION_MODULE, 'suppliers'),
+  /** The purchase-request register and each request's record (P2.W1). */
+  purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */
@@ -53,6 +56,13 @@ export const supplierListKey = (params: object): readonly unknown[] =>
 
 export const supplierKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'suppliers', id);
+
+export const purchaseRequestListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseRequests', params);
+
+/** One request's record — under `purchaseRequests`, so the branch signal and its acts re-read it. */
+export const purchaseRequestKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'purchaseRequests', id);
 
 /** The platform's department options, which name a warehouse's department (§19.8). */
 export const departmentOptionsKey = (): readonly unknown[] =>

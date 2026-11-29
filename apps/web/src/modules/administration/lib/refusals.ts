@@ -6,13 +6,17 @@
 // that is said here, on the field's own `Field error`, so the reader sees which box to change. Pure:
 // the details in, the catalog key per field out, so a spec reaches it without a browser.
 import {
+  ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_CATEGORY_PARENT_PROBLEMS,
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   ADMINISTRATION_STOCK_LEVEL_FIELDS,
   ErrorCodes,
   type ApiErrorDetail,
+  type Locale,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
+import { formatNumber } from '../../../shared/lib/format';
 
 /** The form fields a refusal can name, keyed as the module's forms key their boxes. */
 export type RefusalField =
@@ -147,3 +151,147 @@ export const fieldRefusal = (
   const key = keys[field];
   return key === undefined ? undefined : t(key);
 };
+
+// ── A purchase request's refusals (P2 plan §4.4; P2.W1) ─────────────────────
+//
+// A request's refusals name its lines and a decision's cuts by their index in the body sent
+// (`lines.<i>.itemId`, `cuts.<i>.qty`), and several name no box at all: who may raise one, the
+// approval chain, the copy's branch, a withdrawal after the first decision. So each detail is
+// worded with the place it belongs: beside a line's item, beside a cut's box, or — named nowhere on
+// the form — in the alert box, in place of the code's general sentence (`FRIENDLY`). A detail no
+// rule here words (a status, a pair, a reason left blank) leaves the code's own sentence, which
+// already says it.
+
+const REQUEST = 'administration.purchaseRequests.refusals';
+
+/** Where one detail of a request's refusal is said. */
+export type RequestRefusalPlace = { line: number } | { cut: number } | null;
+
+export interface RequestRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  place: RequestRefusalPlace;
+}
+
+const REQUESTER_PROBLEMS = ['noEmployee', 'unplaced', 'placementMismatch'] as const;
+/** A line's own problems (`lines.<i>.…`): a create's, an edit's or a submission's. */
+const LINE_PROBLEMS = ['notPositive', 'itemMissing', 'itemInactive', 'unknownLine'] as const;
+/** A cut's own problems (`cuts.<i>.…`). */
+const CUT_PROBLEMS = ['cutTooLarge', 'unknownLine'] as const;
+
+const LINE_DETAIL = /^lines\.(\d+)\.(itemId|lineId|qty)$/u;
+const CUT_DETAIL = /^cuts\.(\d+)\.(qty|lineId)$/u;
+
+const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWord | null => {
+  const field = detail.field ?? '';
+  const line = LINE_DETAIL.exec(field);
+  const cut = CUT_DETAIL.exec(field);
+  switch (code) {
+    case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED:
+      if (field === 'requester' && isOneOf(REQUESTER_PROBLEMS, detail.code)) {
+        return { key: `${REQUEST}.requester.${detail.code}`, place: null };
+      }
+      if (field === 'lines' && detail.code === 'noLines') {
+        return { key: `${REQUEST}.noLines`, place: null };
+      }
+      if (field === 'departmentId' && detail.code === 'copyMoved') {
+        return { key: `${REQUEST}.copyMoved`, place: null };
+      }
+      if (field === 'cuts' && detail.code === 'nothingLeft') {
+        return { key: `${REQUEST}.nothingLeft`, place: null };
+      }
+      // The requester's withdrawal once an approver has decided: the record's own reason.
+      if (field === 'approvalSteps' && detail.code === 'decided') {
+        return { key: 'administration.purchaseRequests.reasons.decided', place: null };
+      }
+      if (line !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
+        return { key: `${REQUEST}.${detail.code}`, place: { line: Number(line[1]) } };
+      }
+      if (cut !== null && isOneOf(CUT_PROBLEMS, detail.code)) {
+        return { key: `${REQUEST}.${detail.code}`, place: { cut: Number(cut[1]) } };
+      }
+      return null;
+    // A new line naming a retired item — said as the submission's `itemInactive` is.
+    case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
+      return line !== null && line[2] === 'itemId'
+        ? { key: `${REQUEST}.itemInactive`, place: { line: Number(line[1]) } }
+        : null;
+    case ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED:
+      return field === 'requester' ? { key: `${REQUEST}.requester.exited`, place: null } : null;
+    case ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING:
+      return field === 'approval' && isOneOf(ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS, detail.code)
+        ? { key: `${REQUEST}.chain.${detail.code}`, place: null }
+        : null;
+    // The create files a request on its requester's copy, under the top bar's choice (ADR-028).
+    case ErrorCodes.VALIDATION_FAILED:
+      return field === 'branchId' && detail.code === 'OUT_OF_REACH'
+        ? { key: `${REQUEST}.branchOutOfReach`, place: null }
+        : null;
+    default:
+      return null;
+  }
+};
+
+/** Every detail of a request's refusal this module words, each with its place, in the order sent. */
+export const requestRefusalWords = (error: unknown): RequestRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => {
+    const worded = requestWording(error.code, detail);
+    return worded === null ? [] : [worded];
+  });
+};
+
+/** The words beside one line's item, or beside one cut's box — the first detail placed there. */
+export const requestRefusalAt = (
+  words: readonly RequestRefusalWord[],
+  place: { line: number } | { cut: number },
+): string | undefined =>
+  words.find((word) =>
+    word.place === null
+      ? false
+      : 'line' in place
+        ? 'line' in word.place && word.place.line === place.line
+        : 'cut' in word.place && word.place.cut === place.cut,
+  )?.key;
+
+/**
+ * The alert box's sentence: the details this form shows beside no box, in the reader's words — a
+ * line's, on a form with no line boxes, prefixed by its line's number — else the code's own
+ * sentence. `shown` says which places the form draws beside a box.
+ */
+export const requestRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: (key: string, params?: Record<string, string | number>) => string,
+  shown: (place: { line: number } | { cut: number }) => boolean = () => false,
+): string => {
+  const alone = requestRefusalWords(error).filter(
+    (word) => word.place === null || !shown(word.place),
+  );
+  if (alone.length === 0) return errorMessage(error, locale);
+  return alone
+    .map((word) =>
+      word.place !== null && 'line' in word.place
+        ? t(`${REQUEST}.onLine`, {
+            n: formatNumber(word.place.line + 1, locale),
+            words: t(word.key),
+          })
+        : t(word.key),
+    )
+    .join(' ');
+};
+
+/** Every catalog key `requestRefusalWords` can answer — what the module's i18n spec checks. */
+export const REQUEST_REFUSAL_KEYS: readonly string[] = [
+  ...REQUESTER_PROBLEMS.map((code) => `${REQUEST}.requester.${code}`),
+  `${REQUEST}.requester.exited`,
+  `${REQUEST}.noLines`,
+  `${REQUEST}.copyMoved`,
+  `${REQUEST}.nothingLeft`,
+  'administration.purchaseRequests.reasons.decided',
+  ...LINE_PROBLEMS.map((code) => `${REQUEST}.${code}`),
+  ...CUT_PROBLEMS.map((code) => `${REQUEST}.${code}`),
+  ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${REQUEST}.chain.${code}`),
+  `${REQUEST}.branchOutOfReach`,
+  `${REQUEST}.onLine`,
+];

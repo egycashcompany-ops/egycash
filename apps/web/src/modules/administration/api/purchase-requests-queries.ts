@@ -1,0 +1,97 @@
+// TanStack Query hooks for the purchase requests (ADR-013). Every write — a draft saved, a
+// submission, a decision, a return, a cancel — re-reads the `purchaseRequests` subtree, the register
+// and the record alike; a refusal for a moved `version` (409 `STALE_DOCUMENT`) re-reads it too, so
+// the record behind a dialog shows the request as it now is and the dialog's next press carries
+// the version it now has (`useAdministrationWrite`). The branch signal of
+// `administration.purchaseRequest` refetches the same subtree for every reader in the branch room.
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type AdministrationPurchaseRequestDetailDto,
+  type CancelAdministrationPurchaseRequest,
+  type CreateAdministrationPurchaseRequest,
+  type DecideAdministrationPurchaseRequest,
+  type ReturnAdministrationPurchaseRequest,
+  type SubmitAdministrationPurchaseRequest,
+  type UpdateAdministrationPurchaseRequest,
+} from '@ecms/contracts';
+import {
+  administrationKeys,
+  purchaseRequestKey,
+  purchaseRequestListKey,
+} from './administration-keys';
+import { useAdministrationWrite } from './catalog-queries';
+import { type AdministrationListParams } from './catalog-api';
+import * as api from './purchase-requests-api';
+
+export const usePurchaseRequests = (params: AdministrationListParams, enabled = true) =>
+  useQuery({
+    queryKey: purchaseRequestListKey(params),
+    queryFn: () => api.listPurchaseRequests(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+export const usePurchaseRequest = (id: string) =>
+  useQuery({
+    queryKey: purchaseRequestKey(id),
+    queryFn: () => api.getPurchaseRequest(id),
+    enabled: id !== '',
+    retry: false,
+  });
+
+/** The request as it now is — what the editor rebases on after a stale save. */
+export const useRereadPurchaseRequest = (): ((
+  id: string,
+) => Promise<AdministrationPurchaseRequestDetailDto>) => {
+  const qc = useQueryClient();
+  return (id) =>
+    qc.fetchQuery({
+      queryKey: purchaseRequestKey(id),
+      queryFn: () => api.getPurchaseRequest(id),
+      staleTime: 0,
+    });
+};
+
+/** A request is shown on the request screens only: no other screen names one in P2. */
+export const PURCHASE_REQUEST_SUBTREES = [administrationKeys.purchaseRequests] as const;
+
+export const useCreatePurchaseRequest = () =>
+  useAdministrationWrite(
+    (body: CreateAdministrationPurchaseRequest) => api.createPurchaseRequest(body),
+    PURCHASE_REQUEST_SUBTREES,
+  );
+
+export const useUpdatePurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: UpdateAdministrationPurchaseRequest }) =>
+      api.updatePurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+  );
+
+export const useSubmitPurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: SubmitAdministrationPurchaseRequest }) =>
+      api.submitPurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+  );
+
+export const useDecidePurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: DecideAdministrationPurchaseRequest }) =>
+      api.decidePurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+  );
+
+export const useReturnPurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: ReturnAdministrationPurchaseRequest }) =>
+      api.returnPurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+  );
+
+export const useCancelPurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: CancelAdministrationPurchaseRequest }) =>
+      api.cancelPurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+  );

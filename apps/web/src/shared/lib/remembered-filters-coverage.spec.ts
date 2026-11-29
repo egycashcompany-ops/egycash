@@ -47,6 +47,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // `kind`: the catalogs' tab — a link to the categories opens the categories (as IT's catalogs).
   ['modules/administration/pages/CatalogsPage.tsx', ['kind']],
   ['modules/administration/pages/ItemsPage.tsx', []],
+  ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
@@ -290,6 +291,8 @@ const MIGRATION_PENDING: readonly string[] = [];
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/AdministrationHomePage.tsx'],
   ['modules/administration/pages/ItemDetailPage.tsx'],
+  ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
+  ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/atm/pages/AtmOverviewPage.tsx'],
   // AT-D4 has no filters to remember, and the detector does not flag it — so no note either, which

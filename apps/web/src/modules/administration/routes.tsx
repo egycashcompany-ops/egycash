@@ -3,8 +3,8 @@
 //
 // OWNER RULE: no placeholder surface is ever reachable. A screen is routed here in the SAME slice
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
-// through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, each route behind the key
-// its endpoint takes:
+// through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, and P2.W1 the purchase
+// requests', each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -12,9 +12,18 @@
 //   /administration/catalogs        administrationCatalog.manage                          P1a.W
 //   /administration/suppliers       administrationSupplier.view                           P1b.W
 //   /administration/suppliers/:id   administrationSupplier.view (from the register)       P1b.W
+//   /administration/purchase-requests            administrationPurchaseRequest.view    P2.W1
+//   /administration/purchase-requests/new        administrationPurchaseRequest.view,   P2.W1
+//                                                nesting .create (from the register)
+//   /administration/purchase-requests/:id        administrationPurchaseRequest.view    P2.W1
+//                                                or .approve (from the register, a notice)
+//   /administration/purchase-requests/:id/edit   administrationPurchaseRequest.view,   P2.W1
+//                                                nesting .edit (from the record)
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
-// removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). Every key
-// is this module's own: no route gates on another module's key.
+// removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
+// request is the one document whose editor is a page, since it holds up to a hundred lines, each
+// with an item search (P2 plan §9.2); its acts — submit, decide, return, cancel — are dialogs on
+// its record. Every key is this module's own: no route gates on another module's key.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -23,6 +32,9 @@ import { AdministrationHomePage } from './pages/AdministrationHomePage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
+import { PurchaseRequestDetailPage } from './pages/PurchaseRequestDetailPage';
+import { PurchaseRequestEditorPage } from './pages/PurchaseRequestEditorPage';
+import { PurchaseRequestsPage } from './pages/PurchaseRequestsPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { WarehousesPage } from './pages/WarehousesPage';
@@ -77,6 +89,49 @@ export default function AdministrationRoutes(): JSX.Element {
           element={
             <RequirePermission permission="administrationSupplier.view">
               <SupplierDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="purchase-requests"
+          element={
+            <RequirePermission permission="administrationPurchaseRequest.view">
+              <PurchaseRequestsPage />
+            </RequirePermission>
+          }
+        />
+        {/* The literal `new` before `:id`, which would swallow it. */}
+        <Route
+          path="purchase-requests/new"
+          element={
+            <RequirePermission permission="administrationPurchaseRequest.view">
+              <RequirePermission permission="administrationPurchaseRequest.create">
+                <PurchaseRequestEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        {/* An approver who holds the approve key alone opens what they decide (design §13.4 note ³). */}
+        <Route
+          path="purchase-requests/:id"
+          element={
+            <RequirePermission
+              anyOf={[
+                'administrationPurchaseRequest.view',
+                'administrationPurchaseRequest.approve',
+              ]}
+            >
+              <PurchaseRequestDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="purchase-requests/:id/edit"
+          element={
+            <RequirePermission permission="administrationPurchaseRequest.view">
+              <RequirePermission permission="administrationPurchaseRequest.edit">
+                <PurchaseRequestEditorPage />
+              </RequirePermission>
             </RequirePermission>
           }
         />

@@ -15,6 +15,8 @@ import {
   departmentOptionsKey,
   itemKey,
   itemListKey,
+  purchaseRequestKey,
+  purchaseRequestListKey,
   warehouseBranchOptionsKey,
   warehouseKey,
   warehouseListKey,
@@ -26,6 +28,7 @@ import {
   ITEM_SUBTREES,
   writeCallbacks,
 } from './catalog-queries';
+import { PURCHASE_REQUEST_SUBTREES } from './purchase-requests-queries';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 const under = (key: readonly unknown[], prefix: readonly unknown[]): boolean =>
@@ -55,6 +58,22 @@ describe('the module’s query keys', () => {
     for (const key of [warehouseListKey({ page: 1 }), warehouseKey('w-1')]) {
       expect(reachedBy('administration.warehouse', key), JSON.stringify(key)).toBe(true);
     }
+    // The item picker's search sits under `items`, so an item's signal refreshes what it offers.
+    expect(reachedBy('administration.item', itemListKey({ picker: 'ورق', isActive: true }))).toBe(
+      true,
+    );
+    // A request's branch signal reaches its register and its record (P2.W1), and nothing else
+    // moves them: no item, unit or category write changes a request's own snapshots.
+    for (const key of [purchaseRequestListKey({ page: 1 }), purchaseRequestKey('pr-1')]) {
+      expect(reachedBy('administration.purchaseRequest', key), JSON.stringify(key)).toBe(true);
+      for (const topic of [
+        'administration.item',
+        'administration.catalogItem',
+        'administration.itemCategory',
+      ]) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
+      }
+    }
   });
 
   it('keep the reads no write changes out of the written subtrees', () => {
@@ -76,11 +95,13 @@ describe('the module’s query keys', () => {
     ]);
     expect(ITEM_SUBTREES).toEqual([administrationKeys.items]);
     expect(WAREHOUSE_SUBTREES).toEqual([administrationKeys.warehouses]);
+    expect(PURCHASE_REQUEST_SUBTREES).toEqual([administrationKeys.purchaseRequests]);
     expect(administrationKeys).toEqual({
       catalogs: ['administration', 'catalogs'],
       items: ['administration', 'items'],
       warehouses: ['administration', 'warehouses'],
       suppliers: ['administration', 'suppliers'],
+      purchaseRequests: ['administration', 'purchaseRequests'],
     });
   });
 });

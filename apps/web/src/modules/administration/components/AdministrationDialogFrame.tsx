@@ -8,6 +8,12 @@
 // nothing is sent. A refusal from the server is said in the alert box above the fields in the
 // reader's language (`errorMessage`, the shared `FRIENDLY` table); the field it names, if any, is
 // worded beside that field by the dialog.
+//
+// AN ACT'S DIALOG says its own word on the confirm button (P2.W1: «إرسال», «اعتماد», «رفض»), in the
+// danger colour for an act that ends something, after IT's `Shell`. Its one disabled confirm is a
+// decision whose cuts would leave nothing (P2 plan §9.5) — a state no value fills in, which the
+// dialog explains beside it; a missing value still leaves the button enabled and names itself.
+// Where the act's word is «إلغاء الطلب», the dismiss says «إغلاق», so «إلغاء» never stands twice.
 import { type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { Button } from '../../../shared/ui/Button';
@@ -25,6 +31,10 @@ export const AdministrationDialogFrame = ({
   error,
   size,
   tall = false,
+  saveLabel,
+  saveVariant = 'primary',
+  saveDisabled = false,
+  dismissLabel,
   children,
 }: {
   open: boolean;
@@ -42,6 +52,13 @@ export const AdministrationDialogFrame = ({
   size?: 'md' | 'lg';
   /** For a form whose drop-down lists open inside it. */
   tall?: boolean;
+  /** The act's own word on the confirm button, in the reader's language; «حفظ» when none. */
+  saveLabel?: string;
+  saveVariant?: 'primary' | 'danger';
+  /** A state no value fills in keeps the act from being sent; the dialog says why beside it. */
+  saveDisabled?: boolean;
+  /** The dismiss's word, in the reader's language; «إلغاء» when none. */
+  dismissLabel?: string;
   children: ReactNode;
 }): JSX.Element => {
   const t = useT();
@@ -57,10 +74,16 @@ export const AdministrationDialogFrame = ({
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            {t('common.cancel')}
+            {dismissLabel ?? t('common.cancel')}
           </Button>
-          <Button loading={busy} onClick={required.guard(onSave)} data-administration-save="">
-            {t('common.save')}
+          <Button
+            variant={saveVariant}
+            loading={busy}
+            disabled={saveDisabled}
+            onClick={required.guard(onSave)}
+            data-administration-save=""
+          >
+            {saveLabel ?? t('common.save')}
           </Button>
         </>
       }

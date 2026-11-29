@@ -16,7 +16,9 @@
 //
 // THE PICK keeps its label in the caller (`valueLabel`), so the chip survives a refetch and a
 // stored record is named from what the caller already holds — a warehouse's keeper summary, a
-// line's stored item — with no read by id.
+// line's stored item — with no read by id. A pick also hands the caller the row it picked, for a
+// caller that shows more of it than the label (a request line's unit and kind, P2.W1); a clear
+// hands none.
 //
 // WITHOUT ACCESS the box says so in a sentence, rather than searching into a 403 the reader could
 // not interpret.
@@ -48,7 +50,8 @@ export const ReferencePicker = <Row,>({
   value: string;
   /** Label for the current pick, kept by the caller so the chip survives a refetch. */
   valueLabel: string;
-  onChange: (id: string, label: string) => void;
+  /** A pick hands the row picked too; a clear hands `('', '')` and no row. */
+  onChange: (id: string, label: string, row?: Row) => void;
   /** The field around it carries a refusal: the chip says so in its colour too. */
   error?: boolean;
   /** The reader holds a key the search's endpoint admits; else the box says so and never asks. */
@@ -120,7 +123,7 @@ export const ReferencePicker = <Row,>({
                       type="button"
                       aria-pressed={id === value}
                       onClick={() => {
-                        onChange(id, rowLabel(row));
+                        onChange(id, rowLabel(row), row);
                         setSearch('');
                       }}
                       className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:hover:bg-slate-800/60 ${

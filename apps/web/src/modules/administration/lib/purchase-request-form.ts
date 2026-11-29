@@ -1,0 +1,197 @@
+// A purchase request's editor state and the bodies it sends (P2 plan §4.2, §5, §9.5), mirroring
+// the contracts: pure, so a spec proves each rule without a browser. The server decides; these
+// only shape what is sent and say what is missing before a round trip.
+//
+//   • A LINE KEEPS ITS ID while it is kept, also when its item is changed (P2 plan §4.2), so the
+//     server keeps the line it already has; a line added here has none and is new. Lines keep the
+//     order entered.
+//   • AN EDIT SENDS WHAT CHANGED (design §13.6 E): a field the reader did not touch is not sent,
+//     and `lines` goes whole once any line differs, since it replaces the list.
+//   • A QUANTITY IS A WHOLE NUMBER from 1 to 1,000,000, in the item's base unit (design §2.1).
+//   • A DECISION'S CUTS (OD-17 (ii); P2 plan §7.3) lower a line by 0 to what is left of it; only
+//     those above 0 are sent, and none on a rejection. Cuts that would leave nothing on any line
+//     are not sent at all: the approver rejects instead.
+import {
+  ADMINISTRATION_MAX_DOCUMENT_LINES,
+  type AdministrationPurchaseRequestCut,
+  type AdministrationPurchaseRequestDetailDto,
+  type AdministrationPurchaseRequestLineDto,
+  type CreateAdministrationPurchaseRequest,
+  type LocalizedString,
+  type UpdateAdministrationPurchaseRequest,
+} from '@ecms/contracts';
+import { remainingQty } from './purchase-request-view';
+
+/** The contracts' bounds, as the boxes write them. */
+export const REQUEST_TEXT_MAX = 2000;
+export const LINE_NOTES_MAX = 500;
+export const QTY_MAX = 1_000_000;
+export const MAX_LINES = ADMINISTRATION_MAX_DOCUMENT_LINES;
+/** A return's, a rejection's or a cancel's reason (`reason` in the contracts). */
+export const REASON_MAX = 1000;
+
+/** One line as the editor holds it. */
+export interface RequestLineForm {
+  /** React's key: the line's id when it is kept, a local one when it is new. */
+  key: string;
+  /** The id of a line the request already has; null for a new one. */
+  lineId: string | null;
+  itemId: string;
+  /** The item as its chip names it: the line's snapshot, or the row just picked. */
+  itemCode: string;
+  itemName: LocalizedString | null;
+  unitName: LocalizedString | null;
+  /** Known only for an item picked here (the line's snapshot carries no kind). */
+  stockTracked: boolean | null;
+  qty: string;
+  notes: string;
+}
+
+export interface RequestForm {
+  /** 'YYYY-MM-DD', or ''. */
+  neededBy: string;
+  justification: string;
+  notes: string;
+  lines: RequestLineForm[];
+}
+
+const lineFormOf = (line: AdministrationPurchaseRequestLineDto): RequestLineForm => ({
+  key: line.lineId,
+  lineId: line.lineId,
+  itemId: line.itemId,
+  itemCode: line.itemCode,
+  itemName: line.itemName,
+  unitName: line.unitName,
+  stockTracked: null,
+  qty: String(line.qty),
+  notes: line.notes ?? '',
+});
+
+/** The form for a request, or an empty one for a new request. */
+export const requestFormFrom = (
+  request: AdministrationPurchaseRequestDetailDto | null,
+): RequestForm => ({
+  neededBy: request?.neededBy ?? '',
+  justification: request?.justification ?? '',
+  notes: request?.notes ?? '',
+  lines: request === null ? [] : request.lines.map(lineFormOf),
+});
+
+/** An empty line, keyed `new-<n>` so two added lines never share a key. */
+export const newLine = (n: number): RequestLineForm => ({
+  key: `new-${String(n)}`,
+  lineId: null,
+  itemId: '',
+  itemCode: '',
+  itemName: null,
+  unitName: null,
+  stockTracked: null,
+  qty: '',
+  notes: '',
+});
+
+/** A whole number from 1 to 1,000,000, as typed. */
+export const qtyOk = (qty: string): boolean => {
+  if (!/^\d+$/u.test(qty.trim())) return false;
+  const n = Number(qty.trim());
+  return n >= 1 && n <= QTY_MAX;
+};
+
+/** Each line's two required values: its item and a quantity the contract takes. */
+export const lineRequired = (line: RequestLineForm): { item: boolean; qty: boolean } => ({
+  item: line.itemId !== '',
+  qty: qtyOk(line.qty),
+});
+
+const sentLine = (line: RequestLineForm): { itemId: string; qty: number; notes?: string } => {
+  const notes = line.notes.trim();
+  return { itemId: line.itemId, qty: Number(line.qty.trim()), ...(notes === '' ? {} : { notes }) };
+};
+
+/** What a create sends: the texts that are set, and every line in the order entered. */
+export const requestCreateBody = (form: RequestForm): CreateAdministrationPurchaseRequest => {
+  const justification = form.justification.trim();
+  const notes = form.notes.trim();
+  return {
+    ...(form.neededBy === '' ? {} : { neededBy: form.neededBy }),
+    ...(justification === '' ? {} : { justification }),
+    ...(notes === '' ? {} : { notes }),
+    lines: form.lines.map(sentLine),
+  };
+};
+
+/** The lines as an edit sends them: each kept line with its `lineId`, a new one without. */
+const editLines = (form: RequestForm): NonNullable<UpdateAdministrationPurchaseRequest['lines']> =>
+  form.lines.map((line) => ({
+    ...(line.lineId === null ? {} : { lineId: line.lineId }),
+    ...sentLine(line),
+  }));
+
+/**
+ * What an edit sends besides the version: each field that changed since `base` (an emptied one as
+ * `null`, which clears it), and the lines whole when any of them changed.
+ */
+export const requestChanges = (
+  form: RequestForm,
+  base: AdministrationPurchaseRequestDetailDto,
+): Omit<UpdateAdministrationPurchaseRequest, 'version'> => {
+  const opened = requestFormFrom(base);
+  const text = (typed: string, was: string): string | null | undefined => {
+    const now = typed.trim();
+    if (now === was.trim()) return undefined;
+    return now === '' ? null : now;
+  };
+  const changes: Omit<UpdateAdministrationPurchaseRequest, 'version'> = {};
+  if (form.neededBy !== opened.neededBy) {
+    changes.neededBy = form.neededBy === '' ? null : form.neededBy;
+  }
+  const justification = text(form.justification, opened.justification);
+  if (justification !== undefined) changes.justification = justification;
+  const notes = text(form.notes, opened.notes);
+  if (notes !== undefined) changes.notes = notes;
+  const lines = editLines(form);
+  if (JSON.stringify(lines) !== JSON.stringify(editLines(opened))) changes.lines = lines;
+  return changes;
+};
+
+// ── A decision's cuts ───────────────────────────────────────────────────────
+
+/** The amount typed to lower one line by, read as 0 when empty. */
+const cutOf = (typed: string | undefined): number => {
+  const value = (typed ?? '').trim();
+  return value === '' ? 0 : Number(value);
+};
+
+/** A cut typed that is not a whole number from 0 to what is left of its line. */
+export const cutProblem = (
+  line: Pick<AdministrationPurchaseRequestLineDto, 'qty' | 'cancelledQty'>,
+  typed: string | undefined,
+): 'wholeNumber' | 'tooLarge' | null => {
+  const value = (typed ?? '').trim();
+  if (value === '') return null;
+  if (!/^\d+$/u.test(value)) return 'wholeNumber';
+  return Number(value) > remainingQty(line) ? 'tooLarge' : null;
+};
+
+/** What a line would leave after the cut typed for it. */
+export const leftAfterCut = (
+  line: Pick<AdministrationPurchaseRequestLineDto, 'qty' | 'cancelledQty'>,
+  typed: string | undefined,
+): number => Math.max(0, remainingQty(line) - cutOf(typed));
+
+/** Whether the cuts typed would leave nothing on any line (P2 plan §7.3, `nothingLeft`). */
+export const cutsLeaveNothing = (
+  lines: readonly AdministrationPurchaseRequestLineDto[],
+  typed: Readonly<Record<string, string>>,
+): boolean =>
+  lines.length > 0 && lines.every((line) => leftAfterCut(line, typed[line.lineId]) === 0);
+
+/** The cuts an approval sends: each line lowered by more than 0, in the lines' order. */
+export const decisionCuts = (
+  lines: readonly AdministrationPurchaseRequestLineDto[],
+  typed: Readonly<Record<string, string>>,
+): AdministrationPurchaseRequestCut[] =>
+  lines.flatMap((line) => {
+    const qty = cutOf(typed[line.lineId]);
+    return qty > 0 ? [{ lineId: line.lineId, qty }] : [];
+  });

@@ -188,6 +188,20 @@ export const useAdministrationItems = (params: AdministrationListParams, enabled
     enabled,
   });
 
+/**
+ * The item picker's search (ADR-019 rule 5; P2 plan §9.4): the active items for what was typed, a
+ * page of eight, asked only once something is typed and the reader may open the box. Keyed under
+ * `items`, so the item topic's realtime row and every item write refresh it.
+ */
+export const useItemSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: itemListKey({ picker: search, isActive: true }),
+    queryFn: () =>
+      api.listItems({ search, isActive: true, page: 1, pageSize: api.ITEM_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
 export const useAdministrationItem = (id: string) =>
   useQuery({
     queryKey: itemKey(id),

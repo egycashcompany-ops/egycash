@@ -1336,7 +1336,8 @@ every refusal is worded from its code and detail (§4.4).
   status, requester, department, branch, needed by, lines, submitted, created. Filters, each in the address bar and
   remembered: search (the number), status (several), department (§9.4), "Mine" (sends the caller's own
   `requesterUserId`; no person picker, §14), and created from and to. Sorted by created, newest first. Actions: "New
-  purchase request" under `.create`, to `/new`; "Awaiting decision" under `.approve`, to the awaiting-decision list. A
+  purchase request" under `.create`, to `/new`; "Awaiting decision" under `.approve`, to the awaiting-decision list,
+  from P2.W2, which serves that page (design §22, P2.W1 built). A
   row opens its record. Empty states: none yet (with the create action for `.create` holders), and none matching the
   filters; a failed read shows the shared error state with a retry. P2.W2 adds the grouped counts above the table from
   `/summary`, under the same filters: the total, by status, by company department and by month.
@@ -1347,8 +1348,9 @@ every refusal is worded from its code and detail (§4.4).
   open quantity, notes); the approval panel on the current trail, with the decide and return buttons as its actions
   (§8.6); the earlier rounds, one block per `approvalRounds` entry, each rung's `stepLabel`, else "Step n" (§8.6),
   outcome, `deciderName`, date and comment; the outcome stamps and reasons of §6.1. P2.W2 adds the attachments card.
-- **The editor** (`PurchaseRequestEditorPage`, P2.W1). Needed by, justification and notes; a lines table with, per
-  line, the `ItemPicker`, an integer quantity from 1 and notes. Add line, until the 100th, after which the button is
+- **The editor** (`PurchaseRequestEditorPage`, P2.W1). Needed by, justification and notes; the lines as a list of
+  cards, IT's line-entry shape, so the item search fits a phone (design §22, P2.W1 built), with, per line, the
+  `ItemPicker`, an integer quantity from 1 and notes. Add line, until the 100th, after which the button is
   disabled and a sentence gives the cap; remove line. Lines keep the order entered, and no reorder is offered. A kept
   line sends its `lineId`, also when its item is changed (§4.2). Save creates, then opens the record, or patches with
   the version; a 409 shows the shared stale-version message with a reload. Submission is on the record.
@@ -1588,10 +1590,10 @@ This table gives every count P2's pull requests pin, from its value on `de38fd71
 | `administration-catalog.spec.ts` (integration) | `stockTracked`; the widened read gate | P2.1, P2.2 |
 | contracts `administration-catalog.spec.ts`; `administration-indexes.spec.ts`; `apps/web/src/modules/administration/screen-fixtures.tsx` | the create-parse case expects `stockTracked: true`, the contract's default; the item service's input and the web's item fixture carry `stockTracked: true`, type-only. No page-registry, navigation or census count changes in P2.1 | P2.1 |
 | `apps/web/src/modules/administration/administration-employee-picker.spec.ts:78-83` | the no-access case reads `ReferencePicker.tsx` for `if (!allowed)`, and holds `EmployeePicker.tsx` to passing `allowed`, `usePeopleSearch` and `administration.people.noAccess`; the keeper-only case (`:113-116`) stays | P2.W0 |
-| `seed-navigation.spec.ts:84`; `auth-seed-login.spec.ts:40, :299-308, :325`; `apps/api/src/seed-navigation-administration.spec.ts:39, :127` | 145 → 146 rows; the breakdown's Administrative Affairs 5 → 6; the groups stay 9; the row ⇄ route ⇄ key ⇄ icon; the icon list gains `clipboard`; `ROWLESS` gains `purchase-requests/new` and `purchase-requests/:id/edit` (P2.W1) and `purchase-requests/awaiting-decision` (P2.W2), each with the page that links to it | P2.W1, P2.W2 |
-| `apps/web/src/modules/administration/administration-routes.spec.ts:207-223` | the PR tile on `.view`, under its row; the untiled routes gain `/new`, `/:id` and `/:id/edit` (P2.W1) and `/awaiting-decision` (P2.W2) | P2.W1, P2.W2 |
+| `seed-navigation.spec.ts:84`; `auth-seed-login.spec.ts:40, :299-308, :325`; `apps/api/src/seed-navigation-administration.spec.ts:39, :127` | 145 → 146 rows (146 → 147 at P2.W1, Compliance and Risks having joined first, `seed-navigation.spec.ts:86`, `auth-seed-login.spec.ts:42`); the breakdown's Administrative Affairs 5 → 6; the groups stay 9 (10 at P2.W1, for the same reason); the row ⇄ route ⇄ key ⇄ icon; the icon list gains `clipboard`; `ROWLESS` gains `purchase-requests/new`, `purchase-requests/:id` and `purchase-requests/:id/edit` (P2.W1; the record's `anyOf` guard is read too) and `purchase-requests/awaiting-decision` (P2.W2), each with the page that links to it | P2.W1, P2.W2 |
+| `apps/web/src/modules/administration/administration-routes.spec.ts:207-223` | the PR tile on `.view`, under its row; the untiled routes gain `/new`, `/:id` and `/:id/edit` (P2.W1) and `/awaiting-decision` (P2.W2), and the register itself from P2.W1 until P2.W2's tile; the "no create, edit or act as a route" case admits the two editor routes (P2.W1) | P2.W1, P2.W2 |
 | `apps/web/src/modules/administration/pages/home-screen.spec.tsx` | the PR tile, and the two counts with their params and links | P2.W2 |
-| `apps/web/src/shared/lib/errors.spec.ts`; `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`; `apps/web/src/modules/administration/administration-{i18n,api-contract,realtime}.spec.ts` | the new codes in `FRIENDLY`, en and ar; the new pages' classes (§9.4); the new keys, calls and topic | P2.W1, P2.W2 |
+| `apps/web/src/shared/lib/errors.spec.ts`; `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`; `apps/web/src/modules/administration/administration-{i18n,api-contract,realtime}.spec.ts` | the new codes in `FRIENDLY`, en and ar, and, at P2.W1, `ADMINISTRATION_REFERENCE_INACTIVE` naming an item and `ADMINISTRATION_EMPLOYEE_EXITED` no keeper; the new pages' classes (§9.4); the new keys, calls and topic | P2.W1, P2.W2 |
 
 These stay: the audit filter's two label cases, one per locale, in
 `apps/web/src/modules/system-admin/audit/audit-screens.spec.tsx:362-368`, which read `AUDIT_ACTIONS` and pass once
@@ -1691,10 +1693,12 @@ listed, then modified.
 | `pages/{PurchaseRequestsPage,PurchaseRequestDetailPage,PurchaseRequestEditorPage}.tsx`; `pages/{purchase-requests,purchase-request-detail,purchase-request-editor}-screen.spec.tsx` | C | P2.W1 | §9.2, §9.5 |
 | `pages/AwaitingDecisionPage.tsx`; `pages/awaiting-decision-screen.spec.tsx` | C | P2.W2 | §9.2, §9.5 |
 | `pages/AdministrationHomePage.tsx`; `pages/home-screen.spec.tsx` | M | P2.W2 | the tile and the two counts |
-| `components/ReferencePicker.tsx`; `components/reference-picker.spec.tsx` | C | P2.W0 | §9.4; the picker rendered in each state and the keeper box on it (design §22 "P2.W0 built") |
+| `components/ReferencePicker.tsx`; `components/reference-picker.spec.tsx` | C, M | P2.W0; P2.W1 | §9.4; the picker rendered in each state and the keeper box on it (design §22 "P2.W0 built"); a pick hands the row too (P2.W1) |
 | `components/EmployeePicker.tsx`; `administration-employee-picker.spec.ts` | M | P2.W0 | moved onto `ReferencePicker`, behavior unchanged; its guard spec (§12.3) |
 | `components/ItemPicker.tsx` | C | P2.W1 | §9.4 |
 | `components/PurchaseRequestActionDialogs.tsx` | C | P2.W1 | submit, decide (with cuts), return, cancel (§9.5) |
+| `components/PurchaseRequestStatusBadge.tsx`; `lib/purchase-request-view.ts` + spec; `purchase-request-fixtures.ts`; `components/item-picker.spec.tsx` | C | P2.W1 | the status pill; the record's and the register's pure readers (the acts' places, the department filter); the specs' records; the item box in each state (design §22, P2.W1 built) |
+| `components/AdministrationDialogFrame.tsx` | M | P2.W1 | an act's own confirm word, its colour, a confirm held by a state no value fills, and the dismiss's word |
 | `components/PurchaseRequestAttachments.tsx` | C | P2.W2 | after `SupplierDocuments.tsx` |
 | `components/ItemFormDialog.tsx`, `lib/item-form.ts` + spec | M | P2.1 (`lib/item-form.ts`), P2.W2 | the create body's type (P2.1); the item's kind |
 | `lib/purchase-request-form.ts` + spec | C | P2.W1 | form state mirroring the contracts |

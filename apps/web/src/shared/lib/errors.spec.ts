@@ -214,13 +214,15 @@ describe('errorMessage', () => {
   // P1b.W — the supplier screens meet two of them: a full papers list, and a retired category. The
   // retired reference is no longer an item's alone (a supplier names categories too, P1b.1), so its
   // sentence names what was chosen and never one kind of record; the full list says what to do.
+  // P2.W1 — a purchase request's line names an item, so the sentence names the three things a
+  // record can be given (a unit, a category, an item), still of no one kind of record.
   it('words a full papers list and a retired reference for every record that meets them', () => {
     const inactive = (locale: 'ar' | 'en'): string =>
       errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 'x', 422), locale);
-    expect(inactive('en')).not.toMatch(/\bitem/iu);
-    expect(inactive('en')).toMatch(/\bcategory\b/u);
+    expect(inactive('en')).toMatch(/\bunit, category or item chosen\b/u);
+    expect(inactive('en')).toMatch(/\bno record\b/u);
     expect(inactive('ar')).not.toContain('الصنف');
-    expect(inactive('ar')).toContain('تصنيف');
+    expect(inactive('ar')).toContain('وحدة أو تصنيف أو صنف');
     const full = (locale: 'ar' | 'en'): string =>
       errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT, 'x', 422), locale);
     expect(full('en')).toContain('20');
@@ -230,6 +232,17 @@ describe('errorMessage', () => {
     // The card that raises it calls them documents in both languages, and so does its refusal.
     expect(full('en')).toMatch(/\bdocuments\b/u);
     expect(full('ar')).toContain('مستند');
+  });
+
+  // P2.W1 — a purchase request's requester HR records as having left meets the refusal a warehouse's
+  // keeper meets: one sentence, said of whoever the record names, never of a keeper alone.
+  it('words a person who left for every record that names one', () => {
+    const exited = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 'x', 422), locale);
+    expect(exited('en')).not.toMatch(/\bkeeper\b/iu);
+    expect(exited('en')).toMatch(/\bhas left\b/u);
+    expect(exited('ar')).not.toContain('أمين المخزن');
+    expect(exited('ar')).toContain('ترك الموظف');
   });
 
   // P1b.W — a supplier document of another type meets the file service's refusal, whose sentence

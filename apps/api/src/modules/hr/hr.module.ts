@@ -5,6 +5,7 @@
 // Screening), Stage 3 (Interviews), Stage 4 (Job Offer), Stage 5 (Employee Creation),
 // Stage 6 (Hiring Documents), and Stage 7 (Electronic Employee File) — the final stage of the
 // approved seven-stage workflow and the handoff artifact to the Employee module (BD-008).
+import { buildRecruitmentFilesRouter } from './recruitment/recruitment-files';
 import {
   PlatformEvents,
   declarePermissions,
@@ -1773,6 +1774,9 @@ export const hrModule: ModuleManifest = {
     // account can reach; HR's review surface is an ordinary permissioned HR route.
     { prefix: APPLICANT_PORTAL_PREFIX, router: buildApplicantPortalDocumentsRouter() },
     { prefix: '/hr/applicant-documents', router: buildApplicantDocumentsRouter() },
+    // Applicant images and recruitment PDFs, read under the HR permission for their owner rather
+    // than the platform-wide `file.download` (see the file).
+    { prefix: '/hr/recruitment-files', router: buildRecruitmentFilesRouter() },
     { prefix: '/hr/hiring-documents', router: buildHiringDocumentsRouter() },
     { prefix: '/hr/hiring-document-types', router: buildHiringDocumentTypesRouter() },
     { prefix: '/hr/employee-files', router: buildEmployeeFilesRouter() },

@@ -32,6 +32,9 @@ import { type Types } from 'mongoose';
 import { logger } from './infrastructure/logging/logger';
 import {
   HR_MODULE_ID,
+  HR_ONLY_FILE_PERMISSION_KEYS,
+  HR_ONLY_FILES_ROLE_KEY,
+  HR_ONLY_FILES_ROLE_NAME,
   HR_ONLY_ROLE_NAME,
   classifyIdentifier,
   classifyPermissionKeys,
@@ -166,6 +169,26 @@ const reconcileRoles = async (
 
     await rbacService.revokeAssignment(String(assignment._id), deps.actorId);
     revoked += 1;
+  }
+
+  // The one platform grant a confined account keeps (see HR_ONLY_FILE_PERMISSION_KEYS): without
+  // it every image and PDF on the HR screens fails to load. Best-effort — a failure here must not
+  // leave the account unconfined, so it is logged and the confinement stands.
+  try {
+    const filesRole = await rbacService.ensureManagedRole(
+      HR_ONLY_FILES_ROLE_KEY,
+      HR_ONLY_FILES_ROLE_NAME,
+      [...HR_ONLY_FILE_PERMISSION_KEYS],
+    );
+    const current = await roleAssignmentRepository.findActiveForUser(userId);
+    if (!current.some((a) => String(a.roleId) === String(filesRole._id))) {
+      await rbacService.assignRole(
+        { userId, roleId: String(filesRole._id), scope: 'organization' },
+        deps.actorId,
+      );
+    }
+  } catch (error) {
+    logger.error({ err: error, userId }, 'hr-only: could not grant file download');
   }
 
   const effective = await rbacService.getEffectivePermissions(

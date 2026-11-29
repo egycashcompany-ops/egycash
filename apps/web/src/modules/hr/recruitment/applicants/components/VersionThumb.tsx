@@ -21,7 +21,7 @@ export const VersionThumb = ({
     let live = true;
     let made: string | null = null;
     setUrl(null);
-    void fetchBlob(`/platform/files/${fileId}/download`)
+    void fetchBlob(`/hr/recruitment-files/${fileId}/content`)
       .then((blob) => {
         if (!live) return;
         made = URL.createObjectURL(blob);

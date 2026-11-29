@@ -39,7 +39,7 @@ export const downloadName = (code: string, item: ApplicantFolderFileDto): string
  * applicant's papers are protected files, and a link loaded by `<img>` or a bare `fetch` carries no
  * token, so the server refuses it.
  */
-const bytesOf = (fileId: string): Promise<Blob> => fetchBlob(`/platform/files/${fileId}/download`);
+const bytesOf = (fileId: string): Promise<Blob> => fetchBlob(`/hr/recruitment-files/${fileId}/content`);
 
 /** Saves one file under `name`. */
 export const save = async (fileId: string, name: string): Promise<boolean> => {

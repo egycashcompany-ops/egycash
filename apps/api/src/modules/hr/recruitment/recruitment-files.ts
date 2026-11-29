@@ -1,0 +1,102 @@
+// The bytes of a recruitment file, served by HR — `GET /hr/recruitment-files/:fileId/content`.
+//
+// WHY THIS EXISTS. Every applicant image on the recruitment screens (the folder tiles, the ID card
+// panel and its history, the hover preview, the interview photo, attachments, hiring papers, a
+// batch's list.pdf) was read through the GENERIC `GET /platform/files/:id/download`, which demands
+// the platform grant `file.download` for a private file. HR roles do not hold it, and an HR-only
+// account cannot (`hr-only-access.ts` strips everything outside the HR module), so those users saw
+// «تعذّر تحميل المعاينة» on every picture while an administrator saw them all.
+//
+// The read is decided here by the HR permission that already lets the caller see the thing the
+// file belongs to, and the file is matched to that owner before a byte is read:
+//   · `applicant` / `applicantDocuments` → `applicant.view` or `applicantDocument.view`, and the
+//     applicant must be inside the caller's data scope;
+//   · `hiringDocuments`                  → `hiringDocuments.view`;
+//   · `evaluationBatch`                  → the batch's own view rule (phase grant + scope).
+// Anything else is «not found». The Files service's own checks (virus scan, the ADR-023 entity
+// authorizers) still run with the caller's real permissions; only the generic `file.download` is
+// supplied, the same way a module's own endpoint does through `readEntityOwnedBuffer`.
+import { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
+import { authenticate, authContext } from '../../../platform/auth';
+import { fileService } from '../../../platform/files';
+import { asyncHandler, validate, validated } from '../../../platform/web';
+import { NotFoundError } from '../../../shared/errors';
+import { hasPermission, scopeSelector, type AuthContext } from '../../../shared/types';
+import { applicantService } from './applicants';
+import { evaluationBatchService } from './evaluation-batches';
+import { batchViewScope } from './evaluation-batches/evaluation-batch.access';
+
+const APPLICANT_TYPES = new Set(['applicant', 'applicantDocuments']);
+
+/** The caller, plus the one generic grant the HR rules below stand in for. */
+const withDownload = (ctx: AuthContext): AuthContext => ({
+  ...ctx,
+  permissions: { ...ctx.permissions, 'file.download': 'organization' },
+});
+
+/** May this caller see the record `entityRef` names? Throws «not found» when not. */
+const assertOwnerVisible = async (
+  ctx: AuthContext,
+  ref: { moduleId: string; entityType: string; entityId: string },
+): Promise<void> => {
+  if (ref.moduleId !== 'hr') throw new NotFoundError();
+  if (APPLICANT_TYPES.has(ref.entityType)) {
+    const key = hasPermission(ctx, 'applicant.view')
+      ? 'applicant.view'
+      : hasPermission(ctx, 'applicantDocument.view')
+        ? 'applicantDocument.view'
+        : null;
+    if (key === null) throw new NotFoundError();
+    await applicantService.getById(ref.entityId, scopeSelector(ctx, key));
+    return;
+  }
+  if (ref.entityType === 'hiringDocuments') {
+    if (!hasPermission(ctx, 'hiringDocuments.view')) throw new NotFoundError();
+    return;
+  }
+  if (ref.entityType === 'evaluationBatch') {
+    await evaluationBatchService.getById(ref.entityId, await batchViewScope(ctx, ref.entityId));
+    return;
+  }
+  throw new NotFoundError();
+};
+
+export const readRecruitmentFile = async (
+  ctx: AuthContext,
+  fileId: string,
+): Promise<{ buffer: Buffer; mime: string; name: string }> => {
+  const elevated = withDownload(ctx);
+  const meta = await fileService.getById(fileId, undefined, elevated);
+  await assertOwnerVisible(ctx, {
+    moduleId: meta.entityRef.moduleId,
+    entityType: meta.entityRef.entityType,
+    entityId: String(meta.entityRef.entityId),
+  });
+  const { doc, buffer } = await fileService.readBuffer(elevated, fileId);
+  return { buffer, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
+};
+
+const FileIdParam = z.object({ fileId: z.string().regex(/^[a-f0-9]{24}$/i) }).strict();
+
+export const buildRecruitmentFilesRouter = (): Router => {
+  const router = Router();
+  router.get(
+    '/:fileId/content',
+    authenticate,
+    validate({ params: FileIdParam }),
+    asyncHandler(async (req: Request, res: Response) => {
+      const { params } = validated<never, never, { fileId: string }>(req);
+      const file = await readRecruitmentFile(authContext(req), params.fileId);
+      res.setHeader('Content-Type', file.mime);
+      res.setHeader('Content-Length', String(file.buffer.length));
+      res.setHeader(
+        'Content-Disposition',
+        `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      );
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.end(file.buffer);
+    }),
+  );
+  return router;
+};

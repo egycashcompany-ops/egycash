@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on
+  the recruitment screens (folder tiles, the ID card panel and its history, the hover preview, the
+  interview photo, attachments, hiring papers, a batch's list.pdf) was read through the generic
+  `GET /platform/files/:id/download`, which needs the platform grant `file.download`. HR-only
+  accounts lose every grant outside HR on each server start, so after a deploy they saw
+  «تعذّر تحميل المعاينة» everywhere while an administrator saw everything.
+  - New `GET /hr/recruitment-files/:fileId/content`: the file is read under the HR permission for
+    what it belongs to (applicant → `applicant.view` or `applicantDocument.view` within the
+    caller's scope; hiring papers → `hiringDocuments.view`; a batch → its view rule). Anything
+    else is «not found», and the Files service's own checks still run.
+  - No platform grant is added: HR-only accounts still hold nothing outside HR.
+
 - **HR — Attendance: a Check-out with no Check-in that day was shown as the arrival.** When the
   device sent only a Check-out for a day, the daily sheet put that time under «حضور» and the day
   read «حضر فقط». A check-out is now never an arrival: the time goes under «انصراف» and the day

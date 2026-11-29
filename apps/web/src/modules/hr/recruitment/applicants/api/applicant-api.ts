@@ -35,6 +35,7 @@ import {
   buildQuery,
   del,
   downloadBlob,
+  fetchBlob,
   get,
   getPage,
   patch,
@@ -131,9 +132,14 @@ export const addApplicantAttachment = (id: string, form: FormData): Promise<File
 export const removeApplicantAttachment = (id: string, fileId: string): Promise<void> =>
   del<void>(`/hr/applicants/${id}/attachments/${fileId}`);
 
-/** Short-lived signed download URL for an attachment (the URL itself is public). */
-export const fileDownloadTicket = (fileId: string): Promise<DownloadTicketDto> =>
-  get<DownloadTicketDto>(`/platform/files/${fileId}/download?mode=ticket`);
+/** A URL for an attachment's bytes, usable by <img>, a new tab or a download link. */
+export const fileDownloadTicket = async (fileId: string): Promise<DownloadTicketDto> => {
+  // Read through HR (`/hr/recruitment-files`), not the platform-wide `file.download` that HR
+  // roles do not hold. The bytes become a same-origin object URL, which an <img>, a new tab and a
+  // download link all accept exactly as they accepted the signed link.
+  const blob = await fetchBlob(`/hr/recruitment-files/${fileId}/content`);
+  return { url: URL.createObjectURL(blob), expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+};
 
 // Reference data.
 export const listApplicantSources = (): Promise<Paginated<ApplicantSourceDto>> =>

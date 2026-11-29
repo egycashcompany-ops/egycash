@@ -5,15 +5,22 @@ on:
   push:
     branches: [main, develop]
 
+# The run is split into parallel jobs (PX-3; design D-18, RK-01). Until 2026-11-29 it was one job:
+# a green run took about twenty minutes when its limit was thirty, 29m41s by 2026-11-07 (run
+# 41822187993; the next was cancelled at 30m13s mid-suite with every test passing, run
+# 42410786443), and up to 43m52s against the forty-five that followed (Phase 2's pull requests,
+# design §22), the API's tests alone about thirty minutes of it. Split, every job keeps a limit
+# of its own, well above its green time, so a step that hangs (a test runner that finishes its
+# suites but never exits) still fails the run instead of sitting until the six-hour default.
+#
+# `ci`, the last job, is the one check a branch rule needs to name: it passes only when every
+# job above it passed, so the check the repository has always required keeps its name and
+# still covers every step.
 jobs:
-  ci:
+  static:
+    name: static gates and build
     runs-on: ubuntu-latest
-    # A step that hangs (a test runner that finishes its suites but never exits) used to sit
-    # here until the six-hour default killed it, so the job has a limit. It must stay well above a
-    # green run: that took about twenty minutes when the limit was thirty, and by 2026-11-07 it took
-    # 29m41s (run 41822187993) while the next was cancelled at 30m13s mid-suite with every test
-    # passing (run 42410786443). Forty-five leaves room for the suites to keep growing.
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -54,20 +61,6 @@ jobs:
       - name: The Arabic the product speaks is formal Arabic
         run: node scripts/check-formal-arabic.mjs
 
-      # One step per workspace rather than `--workspaces`. That form runs every workspace and
-      # reports the aggregate at the end, so a failure in an early workspace ends up buried under
-      # thousands of lines from the ones that ran after it — the log tail shows a passing suite and
-      # the step name says only "Test". Split, the step name is the diagnosis and the failing
-      # output is the last thing in the log.
-      - name: Test — contracts
-        run: npm run test -w packages/contracts
-
-      - name: Test — api
-        run: npm run test -w apps/api
-
-      - name: Test — web
-        run: npm run test -w apps/web
-
       - name: Build
         run: npm run build
 
@@ -77,3 +70,117 @@ jobs:
       # scripts/dependency-audit.waivers.json. Lower severities are reported, never fatal.
       - name: Dependency audit (high/critical block; outage is not a pass)
         run: node scripts/dependency-audit.mjs
+
+  # One step per workspace rather than `--workspaces`. That form runs every workspace and reports
+  # the aggregate at the end, so a failure in an early workspace ends up buried under thousands of
+  # lines from the ones that ran after it — the log tail shows a passing suite and the step name
+  # says only "Test". Split, the step name (and here the job's) is the diagnosis and the failing
+  # output is the last thing in the log.
+  test-contracts-web:
+    name: test — contracts and web
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build contracts
+        run: npm run build -w packages/contracts
+
+      - name: Test — contracts
+        run: npm run test -w packages/contracts
+
+      - name: Test — web
+        run: npm run test -w apps/web
+
+  # The API's specs under `src/` (`apps/api/package.json` `test:unit`). A few of them start an
+  # in-memory MongoDB, so its binary is cached as the integration shards cache it.
+  test-api-unit:
+    name: test — api unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Cache the in-memory MongoDB binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install
+        run: npm ci
+
+      - name: Build contracts
+        run: npm run build -w packages/contracts
+
+      - name: Test — api unit
+        run: npm run test:unit -w apps/api
+
+  # The API's specs under `tests/` (`test:integration`), in four shards. Vitest's `--shard` splits
+  # the files between them, each file in exactly one shard; with `src/` above, that is every file
+  # `apps/api/vitest.config.ts` includes, as `npm run test -w apps/api` ran them. A failing shard
+  # leaves the others running, so one run names every failing file.
+  test-api-integration:
+    name: test — api integration (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Cache the in-memory MongoDB binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install
+        run: npm ci
+
+      - name: Build contracts
+        run: npm run build -w packages/contracts
+
+      - name: Test — api integration (shard ${{ matrix.shard }} of 4)
+        run: npm run test:integration -w apps/api -- --shard=${{ matrix.shard }}/4
+
+  ci:
+    name: ci
+    needs: [static, test-contracts-web, test-api-unit, test-api-integration]
+    # Runs whatever the jobs above did, so a failed or cancelled one fails this check rather
+    # than leaving it skipped.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "jobs: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A job ended $result; see the jobs above."
+              exit 1
+            fi
+          done

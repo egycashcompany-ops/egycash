@@ -1954,7 +1954,7 @@ slices; **Platform** — a platform slice; **Owner** — a §16 decision; **Repo
 
 | # | Risk (evidence) | L | I | Mitigation | Owner |
 |---|---|---|---|---|---|
-| RK-01 | **CI time budget.** One job, 45-minute ceiling (`.github/workflows/ci.yml:16`), raised from 30 after a green run took 29m41s on 2026-11-07 and the next was cancelled at 30m13s with every test passing (the workflow's own note, `:11-15`); earlier green runs took about twenty minutes (16–24; API tests about 17). 154 of the 167 integration files start a replica set and 148 of them boot every manifest (118 and 112 of 118 at `b03522f`), so from P1 the module's seed, its index step included, runs in each. A timeout fails every pull request in the repository, as RK-09 does. | H by P5 | H | Rules as pure functions with unit specs; few integration files, each covering many cases; concurrency tests only where they test an invariant; a light, create-if-missing seed; each phase's pull request reports its CI minutes; PX-3 before P5 (PC-9; D-18, split the job). | Module, Repo |
+| RK-01 | **CI time budget.** One job, 45-minute ceiling (`.github/workflows/ci.yml:16`), raised from 30 after a green run took 29m41s on 2026-11-07 and the next was cancelled at 30m13s with every test passing (the workflow's own note, `:11-15`); earlier green runs took about twenty minutes (16–24; API tests about 17). 154 of the 167 integration files start a replica set and 148 of them boot every manifest (118 and 112 of 118 at `b03522f`), so from P1 the module's seed, its index step included, runs in each. A timeout fails every pull request in the repository, as RK-09 does. | H by P5 | H | Rules as pure functions with unit specs; few integration files, each covering many cases; concurrency tests only where they test an invariant; a light, create-if-missing seed; each phase's pull request reports its CI minutes; PX-3 before P5 (PC-9; D-18, split the job), built on 2026-11-29 once Phase 2's runs reached 43m52s of the 45 (§22, "PX-3 built"). | Module, Repo |
 | RK-02 | **Lint does not enforce module isolation.** `modules → modules` is allowed (`eslint.config.js:73`), and the element-types rule does not stop the imports it disallows: 120 files under `apps/api/src/modules` import `infrastructure/` (116 without specs; 107 and 105 at `b03522f`), although the rule lists no such edge. | M | H | A module-local spec refusing `../hr/`, `../it/`, `../fleet/` imports (Fleet `drivers-are-derived.spec.ts:108-116` precedent; §19.7); boundary files only by ADR; the pull-request checklist. | Module |
 | RK-03 | **Indexes absent in production** (§15.3.2): `autoIndex` is off and the deploy step only reports until `INDEX_SYNC_MODE=apply`, so document numbers can repeat and a warehouse × item can get two balance rows. | H if unbuilt | H | The seed's index step first (D-16), through the shared `syncDeclaredIndexes`, its report logged; every module repository whose collection carries a `ux_*` index awaits `collectionReady` before its first write and before any transaction that writes it, so a failed build refuses that write and the next write retries (§15.3.2); module specs that the model list is complete and that a repository's first write awaits its collection; the deploy step switched to apply. | Module, Ops |
 | RK-04 | **Index options wrong for late-numbered documents.** A non-partial unique number breaks the second draft, and Mongoose never repairs it — the job-offers production incident (`code-index-migration.ts:1-12`). | M | H | Partial `{$type}` filters for numbers given after draft (OD-58); options reviewed once before P2. | Module |
@@ -2029,7 +2029,7 @@ ending "(note A1)" and so on is explained in the numbered notes at the end of §
 | A6 | Forced | Item card, running balance | reports (P8) | **P5** | They are the ledger's read view, computed at read time (§2.4.7, §14.6); §14.5 lists the item and warehouse cards among the P5 reports. |
 | A7 | Gated by a decision | Suppliers | P1 with the rest | **P1b, gated separately** | OD-01 decides the registry's shape, and its ADR is written with it (§20). IT §16 P4 names this design as its trigger (`docs/12-planning/it-module-design.md:1510`). |
 | A8 | Forced | Navigation rows | the API slice (IT-1, the IT module's first slice, `docs/12-planning/it-module-design.md:1481`, seeded an empty category) | **each phase's web slice** | A screen is routed and joins navigation in the same slice (`apps/web/src/modules/it/routes.tsx:4-6`; `apps/api/src/seed-navigation.ts:900-903`). `syncNavigationCatalog` creates a category only with its first row (`seed-navigation.ts:1705-1729`), and an empty category is not returned (`apps/api/tests/integration/auth-seed-login.spec.ts:135`). |
-| A9 | Recommended | CI time | — | **PX-3, before P5** (D-18) | One job, 45-minute limit (`.github/workflows/ci.yml:16`), raised from 30 after a green run took 29m41s on 2026-11-07 and the next was cancelled at 30m13s (`:11-15`). API tests take about 17 minutes of a run, and 167 of the 186 integration files boot every manifest (RK-01). P5–P7 will bring the heaviest suites (an estimate: the ledger, two-branch and count races). |
+| A9 | Recommended | CI time | — | **PX-3, before P5** (D-18) | One job, 45-minute limit (`.github/workflows/ci.yml:16`), raised from 30 after a green run took 29m41s on 2026-11-07 and the next was cancelled at 30m13s (`:11-15`). API tests take about 17 minutes of a run, and 167 of the 186 integration files boot every manifest (RK-01). P5–P7 will bring the heaviest suites (an estimate: the ledger, two-branch and count races). Built ahead of P3 on 2026-11-29 (§22, "PX-3 built"). |
 | A10 | Conditional | Date-keyed announcements | — | **PX-2, before the first phase that needs one** | ADR-025 asks for the sweep-mark seam with the next module that needs marks, and only an announcement made once per date needs them (note A10). |
 | A11 | Recommended | Corrections of postings | after the postings: counts and adjustments (P7) | **a correcting document from the first posting phase**: recommended, stock adjustments (OD-52) ship in P5 | The ledger has no update path, so a posted document is corrected only by an opposing one (D-2; §4.1, Correct) (note A11). |
 
@@ -2358,8 +2358,10 @@ re-sets them if OD-85's volumes differ.
 
 ### 18.5 Gates every slice passes
 
-All steps run in one CI job, and the first failure skips the rest (`.github/workflows/ci.yml`), until PX-3 splits it
-(§18.3).
+All steps ran in one CI job, where the first failure skipped the rest, until PX-3 split it (§18.3; §22, "PX-3 built"):
+the static gates and the build, the contracts' and the web's tests, the API's unit specs and its integration specs in
+four shards now run as parallel jobs, and the `ci` check passes only when every one of them passed
+(`.github/workflows/ci.yml`). Within a job the first failure still skips the rest of that job.
 
 | Gate | Command | First phase it checks | What a slice does |
 |---|---|---|---|
@@ -4296,6 +4298,30 @@ Repository-wide findings outside this module are listed for the owner in
     operator, its figures recorded here and a miss put to the owner with OD-58 B; and 15, the owner's acceptance on
     staging, after §2's setup (`.approve` granted at each rung's scope, the chains written at `/system/approvals`).
     Phase 1's criterion 9 is still owed too.
+- **PX-3 built** (2026-11-29), ahead of P3 rather than just before P5 (§18.2). Phase 2's runs of the one CI job
+  reached 43m52s of its 45 (P2.4, #814; P2.7, #819, 43m49s; the table above), the API's tests alone about thirty
+  minutes of a run (#821's log: 29m40s), so the next phase's first integration file could time out every pull request
+  in the repository (RK-01). Asked at P2's close whether to raise the limit or split the job, the owner answered
+  «شوف الأصح واعمله» (2026-11-29). D-18 had already chosen the split and turned down a higher limit, so PX-3 ships as
+  §18.3's row says. `.github/workflows/ci.yml` now runs five jobs in parallel, every step of the one job kept, each job
+  with a limit of its own well above its green time, so a hung runner still fails the run:
+  - *static gates and build* (25 min): the secret scan before the install, then the contracts' build, lint,
+    typecheck, the permission matrix, the flags' expiry, the page registry, the automation templates, the formal
+    Arabic check, the build and the dependency audit;
+  - *test — contracts and web* (25 min);
+  - *test — api unit* (30 min), `test:unit`, the specs under `apps/api/src`;
+  - *test — api integration*, four shards of `test:integration` (30 min each), `fail-fast` off so one run names every
+    failing file. Vitest's `--shard` splits the files between them: at this entry's base, 49, 49, 49 and 47 of the 194
+    files under `apps/api/tests`, each in exactly one shard (read through Vitest's own sequencer). With `src/`, that is
+    every file `apps/api/vitest.config.ts` includes, as `npm run test -w apps/api` ran them;
+  - *ci* (5 min), which needs the four and passes only when every one of them passed (`if: always()`, so a failed or
+    cancelled job fails it rather than leaving it skipped). It keeps the name of the one check the repository has
+    always had, so a branch rule that requires `ci` still covers every step.
+
+  The jobs that start an in-memory MongoDB cache its binary (`~/.cache/mongodb-binaries`, keyed on the lockfile), so
+  five installs do not mean five downloads. No test, script, package or application file changes. §18.3's own check,
+  the longest job of a green run on `main` under 30 minutes, is read on the first run on `main` after this merges and
+  recorded by the next pull request.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

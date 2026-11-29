@@ -16,7 +16,8 @@
 // routes and on the platform's own file paths alike, and behind the platform's scan gate. P2.5:
 // the cancel and the requester's withdrawal over each row of P2 plan §7.4, under the seeded
 // procurement manager's bundle, each refusal in §4.2's order, the approvers left waiting told, the
-// event on rows 7 and 8 only, and each row's write held by its own filter.
+// event on rows 7 and 8 only, and each row's write held by its own filter. P2.W1: the register's
+// sidebar row, the whole sidebar of a role holding only the seeded department requester bundle.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { Types } from 'mongoose';
@@ -35,6 +36,7 @@ import {
   type CreateRoleAssignment,
   type DataScope,
   type EventEnvelope,
+  type MyApplicationCategoryDto,
 } from '@ecms/contracts';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { hasFileEntityAuthorizer } from '../../src/platform/files';
@@ -52,6 +54,7 @@ import { AdministrationPurchaseRequestModel } from '../../src/modules/administra
 import { AdministrationCounterModel } from '../../src/modules/administration/shared/counter.model';
 import { documentNumberAt } from '../../src/modules/administration/shared/document-number';
 import { setAdministrationHookForTests } from '../../src/modules/administration/shared/test-hooks';
+import { syncNavigationCatalog } from '../../src/seed-navigation';
 import {
   administrationApi,
   bootAdministration,
@@ -3964,5 +3967,39 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       ).toBe(400);
       refused(await as(focalQ.token).get('/purchase-requests/awaiting-decision'), 403, 'FORBIDDEN');
     });
+  });
+});
+
+// From P2.W1 (P2 plan §12.2, criterion 11): the purchase-request register's row is the whole
+// sidebar of a role holding only the seeded department requester bundle — the suppliers suite's
+// case, over the seeded catalog and the seeded bundle.
+describe('the sidebar (P2.W1)', () => {
+  beforeAll(async () => {
+    await syncNavigationCatalog();
+  });
+
+  it('a role holding only the department requester bundle gets exactly the Purchase requests row', async () => {
+    const focalW1 = await world.person('pr-w1-sidebar', [], 'own', {
+      branchId: world.branchAId,
+      departmentId: deptA1,
+    });
+    const bundle = await RoleModel.findOne({ key: 'administration-department-requester' })
+      .lean()
+      .exec();
+    expect(bundle?.permissionKeys).toEqual(REQUESTER_KEYS);
+    await rbacService.ensureAssignment(focalW1.id, String(bundle?._id), 'department');
+    const token = await world.login(focalW1.email);
+    const res = await request(world.app)
+      .get('/api/v1/platform/me/applications')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const sidebar = data<MyApplicationCategoryDto[]>(res).map((group) => [
+      group.name.en,
+      [
+        ...group.applications.map((a) => a.route),
+        ...group.sections.flatMap((section) => section.applications.map((a) => a.route)),
+      ],
+    ]);
+    expect(sidebar).toEqual([['Administrative Affairs', ['/administration/purchase-requests']]]);
   });
 });

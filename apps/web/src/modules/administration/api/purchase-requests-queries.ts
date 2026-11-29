@@ -1,0 +1,133 @@
+// TanStack Query hooks for the purchase requests (ADR-013). Every write — a draft saved, a
+// submission, a decision, a return, a cancel — re-reads the `purchaseRequests` subtree, the register
+// and the record alike; a refusal for a moved `version` (409 `STALE_DOCUMENT`) re-reads it too, so
+// the record behind a dialog shows the request as it now is and the dialog's next press carries
+// the version it now has (`useAdministrationWrite`). An act's refusal for a status the request
+// has left — a race lost to the decision that settled the chain (422
+// `ADMINISTRATION_APPROVAL_NOT_PENDING`, P2 plan §8.3), or a submission or cancel after another
+// act (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads it as well: its words say to reload,
+// and a reader outside the branch room (`.approve` without `.view`, P2 plan §10.1) gets no signal
+// that would. The branch signal of `administration.purchaseRequest` refetches the same subtree for
+// every reader in the branch room.
+import {
+  isCancelledError,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import {
+  ErrorCodes,
+  type AdministrationPurchaseRequestDetailDto,
+  type CancelAdministrationPurchaseRequest,
+  type CreateAdministrationPurchaseRequest,
+  type DecideAdministrationPurchaseRequest,
+  type ReturnAdministrationPurchaseRequest,
+  type SubmitAdministrationPurchaseRequest,
+  type UpdateAdministrationPurchaseRequest,
+} from '@ecms/contracts';
+import {
+  administrationKeys,
+  purchaseRequestKey,
+  purchaseRequestListKey,
+} from './administration-keys';
+import { useAdministrationWrite } from './catalog-queries';
+import { type AdministrationListParams } from './catalog-api';
+import * as api from './purchase-requests-api';
+
+export const usePurchaseRequests = (params: AdministrationListParams, enabled = true) =>
+  useQuery({
+    queryKey: purchaseRequestListKey(params),
+    queryFn: () => api.listPurchaseRequests(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+export const usePurchaseRequest = (id: string) =>
+  useQuery({
+    queryKey: purchaseRequestKey(id),
+    queryFn: () => api.getPurchaseRequest(id),
+    enabled: id !== '',
+    retry: false,
+  });
+
+/**
+ * The request as it now is — what the editor rebases on after a stale save. The save's refusal has
+ * already re-read the subtree, so this joins that fetch; a re-read of the subtree that lands
+ * meanwhile (the branch signal, `cancelRefetch`) cancels it for its own, and this then waits for
+ * that one rather than call the request unread. Only a read that failed rejects.
+ */
+export const rereadPurchaseRequest = (
+  qc: QueryClient,
+  id: string,
+): Promise<AdministrationPurchaseRequestDetailDto> =>
+  qc
+    .fetchQuery({
+      queryKey: purchaseRequestKey(id),
+      queryFn: () => api.getPurchaseRequest(id),
+      staleTime: 0,
+    })
+    .catch((error: unknown) =>
+      isCancelledError(error) ? rereadPurchaseRequest(qc, id) : Promise.reject(error),
+    );
+
+export const useRereadPurchaseRequest = (): ((
+  id: string,
+) => Promise<AdministrationPurchaseRequestDetailDto>) => {
+  const qc = useQueryClient();
+  return (id) => rereadPurchaseRequest(qc, id);
+};
+
+/** A request is shown on the request screens only: no other screen names one in P2. */
+export const PURCHASE_REQUEST_SUBTREES = [administrationKeys.purchaseRequests] as const;
+
+/** The refusals of an act on the record that mean the request moved on, so it is re-read. */
+export const PURCHASE_REQUEST_ACT_REREADS = [
+  ErrorCodes.STALE_DOCUMENT,
+  ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+  ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+] as const;
+
+export const useCreatePurchaseRequest = () =>
+  useAdministrationWrite(
+    (body: CreateAdministrationPurchaseRequest) => api.createPurchaseRequest(body),
+    PURCHASE_REQUEST_SUBTREES,
+  );
+
+export const useUpdatePurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: UpdateAdministrationPurchaseRequest }) =>
+      api.updatePurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+  );
+
+export const useSubmitPurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: SubmitAdministrationPurchaseRequest }) =>
+      api.submitPurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
+  );
+
+export const useDecidePurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: DecideAdministrationPurchaseRequest }) =>
+      api.decidePurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
+  );
+
+export const useReturnPurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: ReturnAdministrationPurchaseRequest }) =>
+      api.returnPurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
+  );
+
+export const useCancelPurchaseRequest = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: CancelAdministrationPurchaseRequest }) =>
+      api.cancelPurchaseRequest(id, body),
+    PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
+  );

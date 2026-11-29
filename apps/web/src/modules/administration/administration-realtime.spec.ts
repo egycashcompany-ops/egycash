@@ -8,10 +8,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { keysForTopic } from '../../platform/realtime/invalidation-registry';
-import { administrationKeys, supplierKey, supplierListKey } from './api/administration-keys';
+import {
+  administrationKeys,
+  purchaseRequestKey,
+  purchaseRequestListKey,
+  supplierKey,
+  supplierListKey,
+} from './api/administration-keys';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
+const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -45,6 +52,60 @@ describe('the supplier screens’ realtime rows', () => {
     expect(subtreesOf('useUpdateUnit')).toBe('CATALOG_SUBTREES');
     expect(CATALOG_QUERIES).toMatch(
       /const CATALOG_SUBTREES = \[administrationKeys\.catalogs, administrationKeys\.items\] as const;/u,
+    );
+  });
+});
+
+// P2.W1: a request's register and record refresh on its branch signal (P2 plan §10.1), the topic the
+// API signals after every audited act; the requester holds department-scope `.view`, so joins the
+// branch room. Every act's own write re-reads the same subtree, so a reader with realtime down
+// still sees what they did.
+describe('the purchase-request screens’ realtime row', () => {
+  const requests = [...administrationKeys.purchaseRequests];
+
+  it('refetches the request screens on the request’s signal, and on no catalog signal', () => {
+    expect(keysForTopic('administration.purchaseRequest')).toEqual([requests]);
+    for (const topic of [
+      'administration.item',
+      'administration.catalogItem',
+      'administration.itemCategory',
+      'administration.supplier',
+    ]) {
+      expect(keysForTopic(topic), topic).not.toContainEqual(requests);
+    }
+  });
+
+  it('reaches the register and every record — both keys sit under the purchaseRequests prefix', () => {
+    expect(purchaseRequestListKey({ page: 1 }).slice(0, 2)).toEqual(requests);
+    expect(purchaseRequestKey('pr-1').slice(0, 2)).toEqual(requests);
+  });
+
+  it('says what the signal says: every request write re-reads the request subtree', () => {
+    const hooks = [...REQUEST_QUERIES.matchAll(/export const (use[A-Za-z]+) = \(\) =>/gu)].map(
+      (m) => m[1] as string,
+    );
+    expect(hooks).toEqual([
+      'useCreatePurchaseRequest',
+      'useUpdatePurchaseRequest',
+      'useSubmitPurchaseRequest',
+      'useDecidePurchaseRequest',
+      'useReturnPurchaseRequest',
+      'useCancelPurchaseRequest',
+    ]);
+    for (const hook of hooks) {
+      const at = REQUEST_QUERIES.indexOf(`export const ${hook} = () =>`);
+      const body = REQUEST_QUERIES.slice(at, REQUEST_QUERIES.indexOf(');\n', at));
+      expect(body, hook).toContain('PURCHASE_REQUEST_SUBTREES');
+      // An act on the record re-reads it on a status refusal too; a draft's save re-reads on a
+      // stale one alone, which the editor rebases on.
+      if (/Submit|Decide|Return|Cancel/u.test(hook)) {
+        expect(body, hook).toContain('PURCHASE_REQUEST_ACT_REREADS');
+      } else {
+        expect(body, hook).not.toContain('PURCHASE_REQUEST_ACT_REREADS');
+      }
+    }
+    expect(REQUEST_QUERIES).toMatch(
+      /const PURCHASE_REQUEST_SUBTREES = \[administrationKeys\.purchaseRequests\] as const;/u,
     );
   });
 });

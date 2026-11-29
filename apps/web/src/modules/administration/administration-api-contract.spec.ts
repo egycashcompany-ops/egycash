@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { ADMINISTRATION_PURCHASE_REQUEST_SORTS } from '@ecms/contracts';
+import { ITEM_PICKER_GRANTS } from './components/ItemPicker';
 import { CATEGORY_READ_KEYS } from './pages/SuppliersPage';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -22,6 +24,7 @@ const CATALOG_CLIENT = client('catalog-api.ts');
 const WAREHOUSE_CLIENT = client('warehouses-api.ts');
 const PEOPLE_CLIENT = client('people-api.ts');
 const SUPPLIER_CLIENT = client('suppliers-api.ts');
+const REQUEST_CLIENT = client('purchase-requests-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -39,7 +42,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the six routers the client targets', () => {
+  it('mounts the seven routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -50,6 +53,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     ]) {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
+    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1).
+    expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
   });
 
   it('units: list, create, update — no delete — and the client calls exactly those', () => {
@@ -173,8 +178,58 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(SUPPLIER_CLIENT.match(/\bdel</gu)).toHaveLength(1);
   });
 
+  it('purchase requests: the register, the record, a draft’s create and edit, and each act — no request deleted (P2.W1)', () => {
+    const routes = read('procurement/purchase-requests/purchase-request.routes.ts');
+    const served = declared(routes);
+    // What P2.W1 calls; the awaiting-decision list, the files and the summary (served since P2.7)
+    // are P2.W2's screens.
+    for (const route of [
+      'get /',
+      'get /:id',
+      'post /',
+      'patch /:id',
+      'post /:id/submit',
+      'post /:id/decide',
+      'post /:id/return',
+      'post /:id/cancel',
+    ]) {
+      expect(served.has(route), route).toBe(true);
+    }
+    expect([...served].filter((route) => route.startsWith('delete ')).sort()).toEqual([
+      'delete /:id/attachments/:attachmentId',
+    ]);
+    expect(REQUEST_CLIENT).toContain('`/administration/purchase-requests${buildQuery(params)}`');
+    expect(REQUEST_CLIENT).toContain(
+      'get<AdministrationPurchaseRequestDetailDto>(`/administration/purchase-requests/${id}`)',
+    );
+    expect(REQUEST_CLIENT).toContain(
+      "post<AdministrationPurchaseRequestDetailDto>('/administration/purchase-requests', body)",
+    );
+    expect(REQUEST_CLIENT).toContain(
+      'patch<AdministrationPurchaseRequestDetailDto>(`/administration/purchase-requests/${id}`, body)',
+    );
+    // Each act's verb with its path, as the create and the edit are pinned whole: a wrong verb
+    // is the API's 404.
+    for (const act of ['submit', 'decide', 'return', 'cancel']) {
+      expect(REQUEST_CLIENT, act).toMatch(
+        new RegExp(
+          `post<[^>]+>\\(\\s*\`/administration/purchase-requests/\\$\\{id\\}/${act}\``,
+          'u',
+        ),
+      );
+    }
+    // A decision or a return by a caller who may act but not read answers 204, no body (P2.4).
+    expect(read('procurement/purchase-requests/purchase-request.controller.ts')).toContain(
+      'noContent(res)',
+    );
+    expect(
+      REQUEST_CLIENT.match(/AdministrationPurchaseRequestDetailDto \| undefined/gu),
+    ).toHaveLength(4);
+    expect(REQUEST_CLIENT).not.toMatch(/\bdel</u);
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT]) {
+    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, REQUEST_CLIENT]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });
@@ -188,6 +243,17 @@ describe('every gate a screen copies from the API is the one the API holds', () 
     const keys = [...any.matchAll(/'([^']+)'/gu)].map((m) => m[1] as string);
     expect(keys.length).toBeGreaterThan(0);
     expect(new Set(CATEGORY_READ_KEYS)).toEqual(new Set(keys));
+  });
+
+  it('the item picker: exactly the keys the item reads admit, list and one (P2 plan §4.1)', () => {
+    const route = read('catalog/items/item.routes.ts');
+    const keys = [
+      ...(/const ITEM_READ_KEYS = \[([^\]]*)\]/u.exec(route)?.[1]?.matchAll(/'([^']+)'/gu) ?? []),
+    ].map((m) => m[1] as string);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(new Set(ITEM_PICKER_GRANTS)).toEqual(new Set(keys));
+    // Both reads take that gate: the search and the resolve-by-id.
+    expect(route.match(/authorizeAny\(\.\.\.ITEM_READ_KEYS\)/gu)).toHaveLength(2);
   });
 });
 
@@ -212,6 +278,17 @@ describe('every sort a screen offers is one the API sorts on', () => {
       expect.arrayContaining(['code', 'name.ar']),
     );
     expect(page('SuppliersPage.tsx')).toContain("sortKey: 'name.ar'");
+  });
+
+  it('purchase requests: the register sorts only on the contract’s four columns, the service’s own', () => {
+    expect(read('procurement/purchase-requests/purchase-request.service.ts')).toContain(
+      'sortableFields: ADMINISTRATION_PURCHASE_REQUEST_SORTS,',
+    );
+    const register = page('PurchaseRequestsPage.tsx');
+    const sortable = [
+      ...register.matchAll(/key: '([a-zA-Z]+)',\s*header: [^\n]+\n\s*sortable: true/gu),
+    ].map((m) => m[1] as string);
+    expect(sortable.sort()).toEqual([...ADMINISTRATION_PURCHASE_REQUEST_SORTS].sort());
   });
 
   it('units and categories: the sort order and the Arabic name — and the selects’ whole read too', () => {

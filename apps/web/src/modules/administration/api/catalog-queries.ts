@@ -32,11 +32,14 @@ import { type AdministrationListParams } from './catalog-api';
  * What a write does once the server answers: a success re-reads every subtree its row is shown
  * in; a refusal for a moved `version` (409 `STALE_DOCUMENT`) re-reads them too, so the screen
  * behind the dialog shows the row as it now is; any other refusal changed nothing, so nothing is
- * re-read. Pure over the client, so a spec proves each answer without a browser.
+ * re-read. A write whose refusals can also mean the record moved on — a document whose status
+ * another act changed — names those codes in `rereadOn`. Pure over the client, so a spec proves
+ * each answer without a browser.
  */
 export const writeCallbacks = (
   qc: QueryClient,
   subtrees: readonly (readonly unknown[])[],
+  rereadOn: readonly string[] = [ErrorCodes.STALE_DOCUMENT],
 ): { onSuccess: () => void; onError: (error: unknown) => void } => {
   const reread = (): void => {
     for (const queryKey of subtrees) void qc.invalidateQueries({ queryKey });
@@ -44,18 +47,19 @@ export const writeCallbacks = (
   return {
     onSuccess: reread,
     onError: (error) => {
-      if (error instanceof ApiError && error.code === ErrorCodes.STALE_DOCUMENT) reread();
+      if (error instanceof ApiError && rereadOn.includes(error.code)) reread();
     },
   };
 };
 
-/** A write, and the subtrees its success — or its stale refusal — re-reads. */
+/** A write, and the subtrees its success — or a refusal meaning the record moved — re-reads. */
 export const useAdministrationWrite = <TInput, TResult>(
   mutationFn: (input: TInput) => Promise<TResult>,
   subtrees: readonly (readonly unknown[])[],
+  rereadOn?: readonly string[],
 ) => {
   const qc = useQueryClient();
-  return useMutation({ mutationFn, ...writeCallbacks(qc, subtrees) });
+  return useMutation({ mutationFn, ...writeCallbacks(qc, subtrees, rereadOn) });
 };
 
 // ── The catalogs screen's lists ─────────────────────────────────────────────
@@ -186,6 +190,20 @@ export const useAdministrationItems = (params: AdministrationListParams, enabled
     queryFn: () => api.listItems(params),
     placeholderData: (prev) => prev,
     enabled,
+  });
+
+/**
+ * The item picker's search (ADR-019 rule 5; P2 plan §9.4): the active items for what was typed, a
+ * page of eight, asked only once something is typed and the reader may open the box. Keyed under
+ * `items`, so the item topic's realtime row and every item write refresh it.
+ */
+export const useItemSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: itemListKey({ picker: search, isActive: true }),
+    queryFn: () =>
+      api.listItems({ search, isActive: true, page: 1, pageSize: api.ITEM_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
   });
 
 export const useAdministrationItem = (id: string) =>

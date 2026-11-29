@@ -3,11 +3,15 @@
 // reaches it; each write re-reads exactly the subtrees its row is shown in; and a save refused for
 // a moved `version` re-reads them too, while any other refusal re-reads nothing. The realtime rows
 // repeat the prefixes as literals (the registry imports no module), so this is what ties the two.
+// The editor's re-read after a stale save is held over a real QueryClient to the signal that
+// cancels the fetch it joined.
 import { describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
-import { ErrorCodes } from '@ecms/contracts';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
+import { createRealtimeInvalidator } from '../../../platform/realtime/invalidator';
+import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import {
   administrationKeys,
   catalogListKey,
@@ -15,6 +19,8 @@ import {
   departmentOptionsKey,
   itemKey,
   itemListKey,
+  purchaseRequestKey,
+  purchaseRequestListKey,
   warehouseBranchOptionsKey,
   warehouseKey,
   warehouseListKey,
@@ -26,7 +32,18 @@ import {
   ITEM_SUBTREES,
   writeCallbacks,
 } from './catalog-queries';
+import {
+  PURCHASE_REQUEST_ACT_REREADS,
+  PURCHASE_REQUEST_SUBTREES,
+  rereadPurchaseRequest,
+} from './purchase-requests-queries';
+import * as requestsApi from './purchase-requests-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
+
+vi.mock('./purchase-requests-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof requestsApi>()),
+  getPurchaseRequest: vi.fn(),
+}));
 
 const under = (key: readonly unknown[], prefix: readonly unknown[]): boolean =>
   prefix.every((part, index) => key[index] === part);
@@ -55,6 +72,22 @@ describe('the module’s query keys', () => {
     for (const key of [warehouseListKey({ page: 1 }), warehouseKey('w-1')]) {
       expect(reachedBy('administration.warehouse', key), JSON.stringify(key)).toBe(true);
     }
+    // The item picker's search sits under `items`, so an item's signal refreshes what it offers.
+    expect(reachedBy('administration.item', itemListKey({ picker: 'ورق', isActive: true }))).toBe(
+      true,
+    );
+    // A request's branch signal reaches its register and its record (P2.W1), and nothing else
+    // moves them: no item, unit or category write changes a request's own snapshots.
+    for (const key of [purchaseRequestListKey({ page: 1 }), purchaseRequestKey('pr-1')]) {
+      expect(reachedBy('administration.purchaseRequest', key), JSON.stringify(key)).toBe(true);
+      for (const topic of [
+        'administration.item',
+        'administration.catalogItem',
+        'administration.itemCategory',
+      ]) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
+      }
+    }
   });
 
   it('keep the reads no write changes out of the written subtrees', () => {
@@ -76,11 +109,13 @@ describe('the module’s query keys', () => {
     ]);
     expect(ITEM_SUBTREES).toEqual([administrationKeys.items]);
     expect(WAREHOUSE_SUBTREES).toEqual([administrationKeys.warehouses]);
+    expect(PURCHASE_REQUEST_SUBTREES).toEqual([administrationKeys.purchaseRequests]);
     expect(administrationKeys).toEqual({
       catalogs: ['administration', 'catalogs'],
       items: ['administration', 'items'],
       warehouses: ['administration', 'warehouses'],
       suppliers: ['administration', 'suppliers'],
+      purchaseRequests: ['administration', 'purchaseRequests'],
     });
   });
 });
@@ -112,5 +147,91 @@ describe('a write’s answer', () => {
     callbacks.onError(new ApiError(ErrorCodes.ADMINISTRATION_DUPLICATE, 'taken', 409));
     callbacks.onError(new Error('offline'));
     expect(reread()).toEqual([]);
+  });
+
+  it('re-reads a request whose act was refused because its status moved on — a lost race too', () => {
+    // Decide, return, submit and cancel name these: the words say to reload, and a reader outside
+    // the branch room gets no signal that would.
+    for (const code of [
+      ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+      ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+      ErrorCodes.STALE_DOCUMENT,
+    ]) {
+      const { qc, reread } = spied();
+      writeCallbacks(qc, PURCHASE_REQUEST_SUBTREES, PURCHASE_REQUEST_ACT_REREADS).onError(
+        new ApiError(code, 'moved on', 422),
+      );
+      expect(reread(), code).toEqual([administrationKeys.purchaseRequests]);
+    }
+    // A refusal that changes nothing about where the request stands re-reads nothing.
+    const { qc, reread } = spied();
+    const callbacks = writeCallbacks(qc, PURCHASE_REQUEST_SUBTREES, PURCHASE_REQUEST_ACT_REREADS);
+    callbacks.onError(new ApiError(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, 'reason', 422));
+    callbacks.onError(new ApiError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 'pair', 403));
+    expect(reread()).toEqual([]);
+    // A write that names none keeps re-reading on the stale refusal alone.
+    const plain = spied();
+    writeCallbacks(plain.qc, PURCHASE_REQUEST_SUBTREES).onError(
+      new ApiError(ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING, 'moved on', 422),
+    );
+    expect(plain.reread()).toEqual([]);
+  });
+});
+
+describe('the editor’s re-read after a stale save', () => {
+  /** Each read of the record, answered when the case says. */
+  const reads = (): ((dto: AdministrationPurchaseRequestDetailDto) => void)[] => {
+    const answers: ((dto: AdministrationPurchaseRequestDetailDto) => void)[] = [];
+    vi.mocked(requestsApi.getPurchaseRequest)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    return answers;
+  };
+
+  it('waits for the branch signal’s read that cancels the one it joined, rather than call the request unread', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const key = purchaseRequestKey('pr-1');
+    qc.setQueryData(key, purchaseRequestDetail({ version: 1 }));
+    // The editor holds the record open, as `usePurchaseRequest` does.
+    const open = new QueryObserver(qc, {
+      queryKey: key,
+      queryFn: () => requestsApi.getPurchaseRequest('pr-1'),
+      staleTime: Infinity,
+    });
+    const unsubscribe = open.subscribe(() => undefined);
+    const answers = reads();
+    // The save's 409 re-reads the subtree (the write hook), and the editor's re-read joins it.
+    writeCallbacks(qc, PURCHASE_REQUEST_SUBTREES).onError(
+      new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409),
+    );
+    const reading = rereadPurchaseRequest(qc, 'pr-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    // Another request in the branch changes meanwhile: its signal's sweep cancels that read for
+    // its own (`cancelRefetch`).
+    createRealtimeInvalidator(qc, {
+      isHidden: () => false,
+      throttled: [],
+      isStaleOnly: () => false,
+    }).invalidate(keysForTopic('administration.purchaseRequest'));
+    expect(answers).toHaveLength(2);
+    // The cancelled read is let go before either answers: the re-read joins the signal's, and
+    // asks the server nothing more.
+    await new Promise((settled) => setTimeout(settled, 0));
+    expect(answers).toHaveLength(2);
+    answers[0]?.(purchaseRequestDetail({ version: 2 }));
+    answers[1]?.(purchaseRequestDetail({ version: 3 }));
+    // Answered by the read that is still running, never a cancellation: the editor rebases on it.
+    await expect(reading).resolves.toBe(3);
+    unsubscribe();
+  });
+
+  it('still rejects a read that failed, so the editor says it could not read it again', async () => {
+    vi.mocked(requestsApi.getPurchaseRequest)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.NOT_FOUND, 'gone', 404));
+    await expect(rereadPurchaseRequest(new QueryClient(), 'pr-1')).rejects.toBeInstanceOf(ApiError);
   });
 });

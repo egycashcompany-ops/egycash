@@ -221,7 +221,8 @@ describe('the reference picker', () => {
   });
 
   it('hands the caller the row’s id and label on a pick, then empties the search; the chip’s button hands back none', () => {
-    expect(PICKER).toMatch(/onChange\(id, rowLabel\(row\)\);\s*setSearch\(''\);/u);
+    // A pick hands the row picked too, for a caller that shows more of it (the item box, P2.W1).
+    expect(PICKER).toMatch(/onChange\(id, rowLabel\(row\), row\);\s*setSearch\(''\);/u);
     expect(PICKER).toContain("onClick={() => onChange('', '')}");
   });
 

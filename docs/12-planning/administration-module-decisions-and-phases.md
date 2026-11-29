@@ -4034,6 +4034,109 @@ Repository-wide findings outside this module are listed for the owner in
     write of the two are P2.5's alone. The suite pins both: the summary's first case withdraws one of its
     drafts through P2.5's route and counts it under `cancelled`, the register's total unchanged, and the
     cursor case plants a cancelled request the read never returns.
+- **P2.W1 built** (2026-11-29). The purchase requests' first web slice ships as the P2 re-detail's §3 row says
+  ([administration-module-phase-2.md](administration-module-phase-2.md) §9), from the P2 UI checklist's P2.W1 parts:
+  the register, the record with the platform's approval panel and the earlier rounds, the editor with `ItemPicker`
+  on `ReferencePicker`, the submit, decide, return and cancel dialogs, the sixth navigation row «طلبات الشراء» on
+  `administrationPurchaseRequest.view` with the `clipboard` glyph (146 → 147), the request's route in `ENTITY_ROUTES`,
+  and the error words. No API, key, page or topic changes. Where the code had to choose what the re-detail and the
+  checklist leave open:
+  - *Every act from the record.* Each button is an act `availableActions` lists, in the contracts' order, enabled or
+    disabled and titled with its reason's words. The decision and the return stand in the approval panel while a
+    trail flag holds, else in the header, so each listed act is drawn once; a withdrawal is not drawn beside an
+    enabled cancel, since the one route then cancels as the key's holder (P2.5 built).
+  - *A 204 is said, never read.* A decision or a return answered with no body closes its dialog with the outcome and
+    «ولم يعد بإمكانك فتح هذا الطلب.»; the subtree is re-read, and the record then shows the shared error panel.
+  - *A stale press keeps the typing.* The editor rebases on the request as it now is (`carryEdits`) and says so in its
+    own sentence, as the supplier form does, rather than `STALE_DOCUMENT`'s "refresh"; a dialog keeps what was typed,
+    its next press against the version the re-read record now carries. An act refused because the request's status
+    moved on re-reads the record too: 422 `ADMINISTRATION_APPROVAL_NOT_PENDING` (a race lost to the settling decision)
+    and 422 `ADMINISTRATION_INVALID_TRANSITION` on the submit, decide, return and cancel hooks, through an optional
+    list of codes `useAdministrationWrite` now takes, since their words say to reload and a reader outside the branch
+    room (`.approve` without `.view`) gets no signal that would. A refusal, in the editor or a dialog, is scrolled
+    into view when it lands, as the missing-fields banner is; a background re-read that fails keeps the editor's form.
+    A stale save whose own re-read fails rebases nothing and says so, «وتعذّرت قراءته من جديد», with the shared error
+    panel's retry (`common.retry`) beside it, under it on a phone as the panel stacks its own, which reads the request
+    again and rebases then, and the page's reload named as the other way out; the stale sentence is said only once the
+    re-read has answered (second review). A re-read of the subtree that lands meanwhile (the branch signal, when
+    another request in the branch changes) cancels the fetch the editor's re-read had joined; the re-read then waits
+    for that one rather than call the request unread (`rereadPurchaseRequest`, final review).
+  - *A dialog whose act is gone closes (second review).* When a refused press's re-read shows the act no longer listed
+    enabled — a race lost to a cancel or to the settling decision — the dialog closes and says, as a `toast.error`
+    titled «لم يعد هذا الإجراء متاحًا», «تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.»
+    as its description, which wraps where the toast cuts a title to one line (final review), over the record that now
+    shows where the request stands: as a 204 closes its dialog with the outcome said, and as Operations' assign dialog
+    closes on a stale row. *Rejected:* the dialog kept open with its confirm disabled, since the frame's one disabled
+    confirm is the decision's `nothingLeft` (the checklist's frame rule) and a confirm that can only be refused again
+    is no act. The sentence is the module's, not `FRIENDLY`'s «أعد تحميله», since the record behind is already
+    re-read; a refusal after which the act is still listed keeps the dialog open as before. `actGoneAfterRefusal` in
+    `lib/purchase-request-view.ts` decides it from the record's list alone.
+  - *Where a refusal's detail is said.* `lib/refusals.ts` words each detail with its place: beside a line's item in the
+    editor, beside a cut's box in the decide dialog (by the index the press sent), and in the alert for the rest — a
+    line's with its line's number where the form shows no line. A status, a pair or a blank reason keeps the code's
+    own sentence. `copyMoved` says "this request's department", since an approver meets it too; an exited requester
+    gets a sentence of its own. `FRIENDLY`'s `ADMINISTRATION_EMPLOYEE_EXITED` now names whoever the record names, and
+    `ADMINISTRATION_REFERENCE_INACTIVE` "a unit, category or item", as a request's line meets it. The item form words
+    the unit lock (`ADMINISTRATION_ITEM_UNIT_LOCKED`, `unitId` · `purchaseRequestLine`) beside the unit. The
+    vocabularies are typed against the contracts' own (`satisfies`), so a renamed code fails to compile. A disabled
+    act's `outOfReach` says every cause the API gives it — the key's department or branch, or the top bar's branch.
+  - *The checklist's two gaps, built as its defaults, for the owner:* no non-stock mark on the record's lines, since
+    the line carries no kind (the picker's rows and a line picked in the session carry it); and "by" on the stamps is
+    the requester's name for the submission (only the requester submits) and the trail's decider for an approval or a
+    rejection, while a return and a cancel show their date and reason only, since the record holds no name for them.
+  - *Small choices of the screens.* The editor's lines are cards in IT's line-entry shape, not a table, so the item
+    search fits a phone. Enter in the item search sends nothing, since the box sits inside the editor's form. An edit's
+    crumbs end in the record's number (or «مسودة»), unlinked, as the project's editor pages end theirs (7 of 7); its
+    Cancel goes back to the record. The decide dialog's confirm reads «تسجيل القرار» until approve or reject is chosen,
+    and cuts that leave nothing hold it only once every cut is within its line, as the server asks `nothingLeft`. The
+    register's "Awaiting decision" action waits for its page in P2.W2, since no surface may link to a route not yet
+    served. The dialog frame gains four optional props (`saveLabel`, `saveVariant`, `saveDisabled`, `dismissLabel`),
+    the last so the cancel dialog's dismiss reads «إغلاق». The earlier rounds name a decider as the panel does,
+    «بواسطة {{name}}», isolated (`dir="auto"`) from the date after it, so an English screen never pulls the day's
+    digits across an Arabic name, and every entry shows its date. An archived rung with no caption reads the
+    platform's `approvals.step`, «خطوة {{n}}» (the re-detail's «الخطوة n», the existing string first). The register's
+    empty state is a sentence in the table, naming the header's «طلب شراء جديد» for a `.create` holder, as the module's
+    registers pass it (P1a.W built), not a create action. The register's day boxes sit in labels that name them on
+    screen from `sm`, as HR's registers write theirs, and the editor's caps its width (`sm:max-w-xs`): `cn` joins
+    without merging, so a `w-auto` lost to the box's own `w-full`. A remembered department no choice carries is held
+    in its select as «إدارة لم تعد مدرجة», never «كل الإدارات». Department names that could not be read at all are
+    said as the module's catalog selects say theirs (`CatalogSelect`): the select red, its face «تعذّر التحميل», and a
+    held department not asked for, since it cannot be turned into its copies — the table shows the shared error
+    panel, whose retry reads the names again — rather than called unlisted above an empty table (second review).
+    "Mine" is named by its column, «مقدم الطلب». Each line's
+    boxes, and each cut box, carry an accessible name with their line or item; `SearchInput` gains an optional one,
+    which `ReferencePicker` passes. The lines' table sits in its card `embedded`, as IT's in-card tables do, and a
+    draft never submitted gives the request card the whole row, since the third column would hold nothing.
+  - *A question for the plan's owner:* a request that ended without taking a number (a withdrawn or cancelled fresh
+    draft) is titled «بلا رقم» / "No number" on its record and in the register, since «مسودة» would stand beside
+    «ملغى»; the re-detail's §9.5 names only the draft's word.
+  - *Files beyond the re-detail's §13 web list:* `components/PurchaseRequestStatusBadge.tsx`,
+    `lib/purchase-request-view.ts` and its spec, `purchase-request-fixtures.ts`, `components/item-picker.spec.tsx`,
+    `components/AdministrationDialogFrame.tsx` and `components/ReferencePicker.tsx`, whose pick also hands the row;
+    `api/catalog-api.ts` (the item picker's page size, `ITEM_PICKER_ROWS`), `api/administration-keys.spec.ts` (the
+    request keys, the picker's search key and the acts' re-reads), `components/purchase-request-decide-dialog.spec.tsx`
+    (the decision's held confirm), `shared/ui/SearchInput.tsx` (an optional accessible name), and the API's
+    integration `administration-warehouses.spec.ts:837` (the super-admin's module rows five → six, criterion 11). Each
+    has its row in the re-detail's §13, and the last two specs in its §12.3.
+  - *The focus, in the module's frame; Tab's trap left to the platform (second review).* The shared `Dialog` does not
+    move focus into a dialog that opens, nor keep Tab inside it (its own note calls its focus management basic). The
+    module's frame now does the first half for every dialog it draws, as Operations' trap does for its modals, ATM's
+    settlement dialogs handing it back on close only, the platform `Dialog` unchanged: on open the focus goes to the
+    body's first control the reader can see, or, where the body holds none (a submission, a draft's withdrawal), to
+    the dialog's heading, never to the footer, whose confirm may be the danger «إلغاء الطلب»; on close it goes back to
+    whatever held it when the dialog opened, if that is still on the page. The suite has no DOM, so the effect is
+    pinned in source and its choice, `openingFocus`, run on stand-ins. Keeping Tab inside, for every dialog in the
+    product, stays the platform's
+    ([cross-module findings](../10-reviews/2026-11-administration-design-cross-module-findings.md), row 13), not a
+    third trap in one module.
+  - *Specs that read source more widely.* The module's i18n scan also reads a file's `${P}.…` keys; the routes spec and
+    `seed-navigation-administration.spec.ts` read a guard whose props wrap, and an `anyOf`, so the record's route joins
+    `ROWLESS` beside `/new` and `/:id/edit`; the routes spec's untiled list holds the register until P2.W2's tile.
+  - *Pins that moved,* none changing a rule, read on `94b68357`: the panel's actions `ApprovalChainPanel.tsx:133` (the
+    re-detail's §8.6 `:130-132`), its "waiting here" `:63, 90` (`:61, 84-88`) and its override line `:109` (`:106-110`);
+    `FRIENDLY` `errors.ts:8-353` (`:8-352`) and `errorMessage` `:398`; `ENTITY_ROUTES` gains its row at
+    `notification-target.ts:45`; the navigation pins `seed-navigation.spec.ts:86` and `auth-seed-login.spec.ts:42`,
+    whose groups stay 10 since Compliance and Risks joined (the re-detail's §12.3 says 9).
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -39,6 +39,10 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   'platform/user': (id) => `/system/users/${id}`,
   // The day record has no page of its own; the daily board is where somebody would go to act on it.
   'hr/attendanceDay': () => '/attendance/daily',
+  // A purchase request's record (P2.W1): its approvers, its requester and procurement are told of
+  // it, and the record opens under `.view` or `.approve`, so an approver who holds the approve key
+  // alone lands on what they decide.
+  'administration/purchaseRequest': (id) => `/administration/purchase-requests/${id}`,
 };
 
 /**

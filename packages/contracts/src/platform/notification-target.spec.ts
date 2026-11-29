@@ -27,6 +27,17 @@ describe('a notification about a record with a screen', () => {
     );
   });
 
+  it('opens a purchase request on its record, the route the administration screens declare', () => {
+    // P2.W1: the notices of a request — awaiting a decision, approved, returned, cancelled — open
+    // the record, never the inbox.
+    expect(
+      notificationTargetPath(
+        { moduleId: 'administration', entityType: 'purchaseRequest', entityId: ID },
+        'n1',
+      ),
+    ).toBe(`/administration/purchase-requests/${ID}`);
+  });
+
   it('opens the board for a record that has no page of its own', () => {
     expect(
       notificationTargetPath({ moduleId: 'hr', entityType: 'attendanceDay', entityId: ID }, 'n1'),

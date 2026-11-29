@@ -38,7 +38,8 @@ let app: Express;
 // units and categories.
 // 144 → 145: its supplier register, «الموردون» (P1b.W).
 // 145 → 146: Compliance and Risks' one page, «الملفات».
-const SEEDED_APPLICATIONS = 146;
+// 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
+const SEEDED_APPLICATIONS = 147;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -296,16 +297,18 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/atm/map');
     // P-HR-REQ — the request to hire, beside the offer it may end in.
     expect(routes).toContain('/job-requisitions');
-    // Administrative Affairs' Phase 1 screens (P1a.W, P1b.W).
+    // Administrative Affairs' Phase 1 screens (P1a.W, P1b.W) and its purchase requests (P2.W1).
     expect(routes).toContain('/administration');
     expect(routes).toContain('/administration/warehouses');
     expect(routes).toContain('/administration/suppliers');
+    expect(routes).toContain('/administration/purchase-requests');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');
     // 31 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
-    //   + 18 (ATM) + 5 (Administrative Affairs) + 11 (Administration) + 1 (Compliance and Risks)
-    //   = 146 — Administrative
-    //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W); Operations 19 since
+    //   + 18 (ATM) + 6 (Administrative Affairs) + 11 (Administration) + 1 (Compliance and Risks)
+    //   = 147 — Administrative
+    //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
+    //   register (P2.W1); Operations 19 since
     //   «الشحنات المسلَّمة» (Round 33 B). Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had
     //   drifted by fourteen rows and nothing added it up, which is the exact failure the note

@@ -33,7 +33,8 @@ const guardOf = (path: string): string[] => {
   expect(at, path).toBeGreaterThan(-1);
   const block = ROUTES.slice(at, ROUTES.indexOf('</RequirePermission>', at));
   return [
-    ...block.matchAll(/<RequirePermission (?:permission="([^"]+)"|anyOf=\{\[([^\]]+)\]\})>/g),
+    // A guard's props may wrap onto lines of their own, as Prettier writes a long `anyOf`.
+    ...block.matchAll(/<RequirePermission\s+(?:permission="([^"]+)"|anyOf=\{\[([^\]]+)\]\})\s*>/g),
   ].flatMap((m) =>
     m[1] !== undefined
       ? [m[1]]
@@ -70,21 +71,43 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface — and no create, edit or act as a route', () => {
+  it('declare the Phase 1 surface and the purchase requests’ — no act as a route, and an editor route only for the request', () => {
     expect([...paths].sort()).toEqual(
-      ['catalogs', 'items', 'items/:id', 'suppliers', 'suppliers/:id', 'warehouses'].sort(),
+      [
+        'catalogs',
+        'items',
+        'items/:id',
+        'suppliers',
+        'suppliers/:id',
+        'warehouses',
+        'purchase-requests',
+        'purchase-requests/new',
+        'purchase-requests/:id',
+        'purchase-requests/:id/edit',
+      ].sort(),
     );
-    for (const act of ['new', 'edit', 'create']) {
+    // A request of up to a hundred lines is edited on a page (design §13.4 rule 2, P2 plan
+    // §9.2); every other create and edit is a dialog, and no act — submit, decide, return,
+    // cancel — is ever a route.
+    for (const act of ['new', 'edit', 'create', 'submit', 'decide', 'return', 'cancel']) {
       expect(
         paths.filter((p) => p.split('/').includes(act)),
         act,
-      ).toEqual([]);
+      ).toEqual(
+        act === 'new'
+          ? ['purchase-requests/new']
+          : act === 'edit'
+            ? ['purchase-requests/:id/edit']
+            : [],
+      );
     }
   });
 
   it('gate every one of them, the index and the 404 excepted', () => {
-    const guarded = [...ROUTES.matchAll(/<RequirePermission (?:permission|anyOf)=/g)].length;
-    expect(guarded).toBe(paths.length);
+    // The request's editor nests its write key inside the register's read key (design §13.4 rule
+    // 3): two guards on each of its two routes.
+    const guarded = [...ROUTES.matchAll(/<RequirePermission\s+(?:permission|anyOf)=/g)].length;
+    expect(guarded).toBe(paths.length + 2);
     expect(ROUTES).toContain('<Route index element={<AdministrationHomePage />} />');
     expect(ROUTES).toContain('<Route path="*" element={<NotFoundPage />} />');
     expect(ROUTES.indexOf('<Route element={<AppShell />}>')).toBeLessThan(
@@ -99,6 +122,20 @@ describe('the Administrative Affairs routes', () => {
     expect(guardOf('catalogs')).toEqual(['administrationCatalog.manage']);
     expect(guardOf('suppliers')).toEqual(['administrationSupplier.view']);
     expect(guardOf('suppliers/:id')).toEqual(['administrationSupplier.view']);
+    expect(guardOf('purchase-requests')).toEqual(['administrationPurchaseRequest.view']);
+    expect(guardOf('purchase-requests/new')).toEqual([
+      'administrationPurchaseRequest.view',
+      'administrationPurchaseRequest.create',
+    ]);
+    // An approver who holds the approve key alone opens what they decide, from its notice.
+    expect(guardOf('purchase-requests/:id')).toEqual([
+      'administrationPurchaseRequest.view',
+      'administrationPurchaseRequest.approve',
+    ]);
+    expect(guardOf('purchase-requests/:id/edit')).toEqual([
+      'administrationPurchaseRequest.view',
+      'administrationPurchaseRequest.edit',
+    ]);
     for (const path of paths) {
       for (const key of guardOf(path)) expect(key, path).toMatch(/^administration[A-Z]/u);
     }
@@ -141,13 +178,14 @@ describe('the mount', () => {
 });
 
 describe('the sidebar rows match the routes that exist', () => {
-  it('finds the module’s five rows — the supplier register last (P1b.W)', () => {
+  it('finds the module’s six rows — the purchase-request register last (P2.W1)', () => {
     expect(NAV_ROWS.map((row) => row.route)).toEqual([
       '/administration',
       '/administration/warehouses',
       '/administration/items',
       '/administration/catalogs',
       '/administration/suppliers',
+      '/administration/purchase-requests',
     ]);
   });
 
@@ -178,6 +216,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/items': 'administration.nav.items',
       '/administration/catalogs': 'administration.nav.catalogs',
       '/administration/suppliers': 'administration.nav.suppliers',
+      '/administration/purchase-requests': 'administration.nav.purchaseRequests',
     };
     for (const row of NAV_ROWS) {
       const key = KEYS[row.route] as string;
@@ -213,11 +252,20 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     },
   );
 
-  it('offers every routed screen a tile but the records, which their registers open', () => {
+  it('offers every routed screen a tile but the records and the request’s editor, which their registers open', () => {
     const tiled = new Set(ADMINISTRATION_SHORTCUTS.map((card) => card.to));
     const untiled = declaredPaths()
       .map((p) => `/administration/${p}`)
       .filter((route) => !tiled.has(route));
-    expect(untiled).toEqual(['/administration/items/:id', '/administration/suppliers/:id']);
+    // The purchase-request register is routed before its tile, which P2.W2 adds with the home's
+    // counts; until then its sidebar row is the way in.
+    expect(untiled).toEqual([
+      '/administration/items/:id',
+      '/administration/suppliers/:id',
+      '/administration/purchase-requests',
+      '/administration/purchase-requests/new',
+      '/administration/purchase-requests/:id',
+      '/administration/purchase-requests/:id/edit',
+    ]);
   });
 });

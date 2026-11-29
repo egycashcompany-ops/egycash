@@ -70,6 +70,9 @@ export const listItems = (
 ): Promise<Paginated<AdministrationItemDto>> =>
   getPage<AdministrationItemDto>(`/administration/items${buildQuery(params)}`);
 
+/** The item picker's few rows for what was typed — the keeper picker's eight (P2.W0). */
+export const ITEM_PICKER_ROWS = 8;
+
 /** One item, retired or not — the record page and the resolve-by-id half of ADR-019 rule 5. */
 export const getItem = (id: string): Promise<AdministrationItemDto> =>
   get<AdministrationItemDto>(`/administration/items/${id}`);

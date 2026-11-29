@@ -659,6 +659,42 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية») on screen: purchase requests.** This is P2.W1 of
+  Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3, §9): the register, the record and
+  the editor over the API of P2.2 to P2.5, with every act a dialog on the record.
+  - **A sixth row,** «طلبات الشراء» / Purchase requests, on `administrationPurchaseRequest.view`,
+    wearing the clipboard glyph; a role holding only the department requester bundle sees exactly
+    that row. 146 → 147 seeded rows. Notices about a request now open its record, not the inbox.
+  - **For a department's focal point:** the register (`/administration/purchase-requests`) in the
+    board frame, searched by the number's start and filtered by several statuses, a company
+    department (every branch copy of it), «طلباتي» / My requests and the created days; «طلب شراء
+    جديد» / New purchase request opens the editor (`/new`), a page of up to 100 lines, each picking
+    an active item by code, name or barcode, a non-stock one marked, with a whole quantity in the
+    item's unit. A draft is edited on `/:id/edit` by its requester alone, and sent from its record
+    («إرسال للاعتماد»); a refusal names its remedy — the chain's three problems among them.
+  - **For approvers:** the record opens under `.view` or `.approve`, from a notice too, with the
+    platform's approval panel, where «البت في الطلب» approves, or rejects with a reason, and on an
+    approval may lower a line's quantity but never raise it, nor lower every line to nothing (the
+    approver rejects instead), and «إعادة للتعديل» sends it back with a reason. A decision by
+    someone who may act but not open the request closes its dialog and says so. Earlier rounds a
+    return archived are listed under the panel.
+  - **For procurement:** «إلغاء الطلب» / Cancel request, with a reason unless the request is a draft
+    that never took a number; the requester withdraws through the same dialog («سحب الطلب»).
+  - Every button is one the record's `availableActions` lists, disabled with its reason's words when
+    it is not enabled; a save or an act refused for a newer version, or an act refused for a status
+    the request has left, re-reads the request and keeps what was typed — and once the request no
+    longer takes the act, its dialog closes and says why. A save whose re-read fails says so, with a
+    retry. Department names that cannot be loaded are said so in the register, never as an empty
+    list. Each of the module's dialogs (the warehouse, item, unit, category and supplier dialogs
+    too) takes the focus when it opens and hands it back when it closes.
+    `ADMINISTRATION_EMPLOYEE_EXITED` and `ADMINISTRATION_REFERENCE_INACTIVE` are now worded for
+    whoever and whatever the record names, and the item form says beside the unit when a purchase
+    request line already names the item in it. The awaiting-decision page, the attachments, the
+    home's tile and counts, and the register's figures are P2.W2's.
+  - Rollback (RK-30): reverting removes the screens, the routes and the deep link; the navigation
+    row stays seeded but its route falls to the module's 404 until it is retired, and no request,
+    key or API answer changes.
+
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: the daily sweep and the
   register's summary.** This is P2.7 of Phase 2 (`docs/12-planning/administration-module-phase-2.md`
   §3): the contracts and the API; no screen reads either yet (P2.W2).

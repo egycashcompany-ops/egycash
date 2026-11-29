@@ -36,9 +36,9 @@ import {
  * The purchase request's notices (P2 plan §11.1), in-app and email, each in both languages, its one
  * variable the request's number — nothing personal goes with it. The approvers' notice ships with
  * the submission (P2.3); the requester's three and the stuck notice with the decision and the
- * return (P2.4); the cancel's with its act (P2.5); the rest join with the acts that send them. A
- * decision is an approver's notice (`approval`); what the requester hears of its outcome, and an
- * approver of a request that ended, is the request's own course (`workflow`).
+ * return (P2.4); the cancel's with its act (P2.5); the reminder with the sweep (P2.7); the rest
+ * with their acts. A decision is an approver's notice (`approval`); what the requester hears of its
+ * outcome, and an approver of a request that ended, is the request's own course (`workflow`).
  */
 const ensurePurchaseRequestTemplates = async (): Promise<void> => {
   await notificationTemplateService.ensure({

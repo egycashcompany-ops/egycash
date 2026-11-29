@@ -17,6 +17,7 @@ import {
   type TotpChallenge,
   type TotpVerify,
   type UpdateMyPreferences,
+  type SelfActivation,
 } from '@ecms/contracts';
 import { env } from '../../infrastructure/config/env';
 import { created, ok, noContent } from '../../infrastructure/http/respond';
@@ -27,6 +28,7 @@ import { authService, type IssuedTokens } from './auth.service';
 import { authContext } from './auth.middleware';
 import { withFailedSignInLimit } from './failed-sign-ins';
 import { passkeyService } from './passkey.service';
+import { selfActivate } from './self-activation.service';
 
 // The refresh cookie is scoped to the auth endpoints only (ADR-006):
 // httpOnly + Secure + SameSite=Strict, never readable by the SPA.
@@ -184,6 +186,16 @@ export const activate = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<ActivateAccount>(req);
   await userService.activateWithToken(body.token, body.password);
   noContent(res);
+};
+
+/**
+ * «تفعيل الحساب» — unauthenticated by design: it is how an employee who has never signed in gets
+ * a login at all. The service decides everything; this hands it the three fields and returns the
+ * one-time token, which is all the browser needs to reach `/activate?token=…`.
+ */
+export const selfActivation = async (req: Request, res: Response): Promise<void> => {
+  const { body } = validated<SelfActivation>(req);
+  ok(res, await selfActivate(body));
 };
 
 export const changePassword = async (req: Request, res: Response): Promise<void> => {

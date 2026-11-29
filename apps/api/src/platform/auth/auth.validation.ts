@@ -4,6 +4,7 @@ export {
   TotpVerifySchema,
   ChangePasswordSchema,
   ActivateAccountSchema,
+  SelfActivationSchema,
   UpdateMyPreferencesSchema,
   StartPortalChallengeSchema,
   CompletePortalChallengeSchema,

@@ -12,8 +12,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
+import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
+import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate } from '../../../shared/lib/format';
 import { purchaseRequestKey } from '../api/administration-keys';
 import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
@@ -24,7 +26,12 @@ import {
   requestFile,
   requestLine,
 } from '../purchase-request-fixtures';
-import { mayChangeFiles, requestFileAllowed } from '../components/PurchaseRequestAttachments';
+import {
+  fileRefusal,
+  fileWriteGoneAfterRefusal,
+  mayChangeFiles,
+  requestFileAllowed,
+} from '../components/PurchaseRequestAttachments';
 import {
   CancelPurchaseRequestDialog,
   DecidePurchaseRequestDialog,
@@ -32,7 +39,7 @@ import {
   SubmitPurchaseRequestDialog,
   actOutcome,
 } from '../components/PurchaseRequestActionDialogs';
-import { openingFocus } from '../components/AdministrationDialogFrame';
+import { closingFocus, openingFocus } from '../components/AdministrationDialogFrame';
 import { PurchaseRequestDetailPage } from './PurchaseRequestDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -579,7 +586,7 @@ describe('the act dialogs', () => {
     // The typing is cleared on opening only, never by a re-read underneath.
     expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(!?open\)/gu)?.length).toBe(4);
     // A refusal is brought into view above a body that may have scrolled — a hundred cut rows.
-    const reveal = FRAME.slice(FRAME.indexOf('useEffect(() => {'), FRAME.indexOf('}, [error]);'));
+    const reveal = FRAME.slice(FRAME.indexOf('const alertRef'), FRAME.indexOf('}, [error]);'));
     expect(reveal).toContain(
       "if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });",
     );
@@ -588,18 +595,42 @@ describe('the act dialogs', () => {
 
   it('moves the focus into a dialog that opens, and back to its opener when it closes', () => {
     // The shared `Dialog` does neither (cross-module finding 13); the frame does, for the module's
-    // dialogs. With no DOM in the suite the effect is read in source, and the choice it makes is
-    // the pure `openingFocus`, run on stand-ins for the body.
-    const effect = FRAME.slice(FRAME.indexOf('const bodyRef'), FRAME.indexOf('}, [open]);'));
-    expect(effect).toContain('if (!open) return undefined;');
-    expect(effect).toContain(
-      'const opener = active instanceof HTMLElement && active !== document.body ? active : null;',
+    // dialogs. With no DOM in the suite the effects are read in source, and the choices they make
+    // are the pure `openingFocus` and `closingFocus`, run on stand-ins.
+    const effect = FRAME.slice(
+      FRAME.indexOf('const bodyRef'),
+      FRAME.indexOf('}, [open]);', FRAME.indexOf('const bodyRef')),
     );
+    expect(effect).toContain('useOpenerFocus(open);');
+    expect(effect).toContain('if (!open) return undefined;');
     expect(effect).toContain(
       'const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());',
     );
-    expect(effect).toContain('if (opener !== null && opener.isConnected) opener.focus();');
     expect(FRAME).toContain('<div ref={bodyRef} className="space-y-4">');
+    // The opener is read as the opening render runs, before a footer's `autoFocus` takes the focus
+    // as it mounts — an effect would run after it and keep that button instead.
+    const hook = FRAME.slice(
+      FRAME.indexOf('export const useOpenerFocus'),
+      FRAME.indexOf('export const AdministrationDialogFrame'),
+    );
+    expect(hook).toContain(
+      'const opener = useMemo(() => (open ? focusedElement() : null), [open]);',
+    );
+    expect(hook).toContain(
+      'return () => closingFocus(opener, leaves.current, fallback?.() ?? null)?.focus();',
+    );
+    expect(FRAME).toContain(
+      'return active instanceof HTMLElement && active !== document.body ? active : null;',
+    );
+    const on = { isConnected: true };
+    const off = { isConnected: false };
+    const fallback = { isConnected: true };
+    // Back to the opener while it is on the page and stays; else to the fallback, if any.
+    expect(closingFocus(on, false, fallback)).toBe(on);
+    expect(closingFocus(off, false, fallback)).toBe(fallback);
+    expect(closingFocus(on, true, fallback)).toBe(fallback);
+    expect(closingFocus(null, false, fallback)).toBe(fallback);
+    expect(closingFocus(off, false, null)).toBeNull();
 
     const control = (shown: boolean): HTMLElement =>
       ({ offsetParent: shown ? {} : null }) as unknown as HTMLElement;
@@ -645,10 +676,17 @@ describe('the request’s files', () => {
   };
   const OTHER = 'مخطط الموقع';
 
-  it('stands under the request on every record, its caption the formats and the bound', () => {
-    const card = cardOf(render());
-    expect(text(card)).toContain(ar(`${F}.caption`, { size: '١٠' }));
-    expect(text(card)).toContain(ar(`${F}.empty`));
+  it('stands under the request on every record, saying the formats and the bound to whoever may add', () => {
+    // The draft's requester: what a file may be, and that none is attached yet.
+    const draft = cardOf(render(DRAFT, [VIEW, CREATE, EDIT]));
+    expect(text(draft)).toContain(ar(`${F}.caption`, { size: '١٠' }));
+    expect(text(draft)).toContain(ar(`${F}.empty`));
+    // Sent for approval, the files can no longer change: no bound, and no "yet" for approvers and
+    // auditors to wait on — only that none was attached.
+    const card = cardOf(render(purchaseRequestDetail(), [VIEW, CREATE, EDIT, APPROVE]));
+    expect(text(card)).not.toContain(ar(`${F}.caption`, { size: '١٠' }));
+    expect(text(card)).not.toContain(ar(`${F}.empty`));
+    expect(text(card)).toContain(ar(`${F}.none`));
     // The chain's column spans the files' row, so the files sit right under the request.
     expect(SOURCE).toContain('<div className="space-y-4 lg:row-span-2">');
     expect(SOURCE).toContain("className={side ? 'lg:col-span-2' : 'lg:col-span-3'}");
@@ -694,27 +732,103 @@ describe('the request’s files', () => {
     expect(FILES).not.toMatch(/status === 'draft'|requesterUserId/u);
   });
 
-  it('keeps an open file dialog and its refusal when a re-read ends the draft', () => {
-    // A refused write (422 INVALID_TRANSITION) or the branch signal re-reads the record, which then
-    // lists no edit and no submit: the dialog stays until the reader closes it, as the acts' do.
+  it('closes a refused file dialog once the re-read record no longer offers its write, saying why', () => {
+    // The dialogs stay mounted whatever the record says: a re-read alone (the branch signal of a
+    // submission elsewhere) does not take an open dialog away.
     expect(FILES).not.toMatch(/\{mayChange && \(\s*<(AddFileDialog|RemoveFileDialog)/u);
     expect(FILES).toContain(
       '<AddFileDialog open={adding} onClose={() => setAdding(false)} request={request} />',
     );
-    expect(FILES).toContain(
-      '<RemoveFileDialog request={request} file={removing} onClose={() => setRemoving(null)} />',
+    expect(FILES).toMatch(
+      /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(\) => setRemoving\(null\)\}/u,
     );
+    // A refused press re-read the record (422 INVALID_TRANSITION, 409 STALE_DOCUMENT); once that
+    // record lists no edit and no submit enabled — or, for a removal, no longer lists the file —
+    // there is nothing left to press, and the dialog closes with the acts' moved toast (P2 plan
+    // §9.5), as `useClosedWhenActGone` closes an act's.
+    const file = requestFile();
+    const draft = {
+      availableActions: [act('edit', EDIT), act('submit', CREATE)],
+      attachments: [file],
+    };
+    const sent = { availableActions: [act('withdraw', VIEW)], attachments: [file] };
+    const refused = new Error('refused');
+    expect(fileWriteGoneAfterRefusal(true, refused, sent)).toBe(true);
+    expect(fileWriteGoneAfterRefusal(true, refused, sent, file.attachmentId)).toBe(true);
+    expect(
+      fileWriteGoneAfterRefusal(true, refused, { ...draft, attachments: [] }, file.attachmentId),
+    ).toBe(true);
+    // Still a draft that lists the file: a stale press stays, its next press against the new version.
+    expect(fileWriteGoneAfterRefusal(true, refused, draft)).toBe(false);
+    expect(fileWriteGoneAfterRefusal(true, refused, draft, file.attachmentId)).toBe(false);
+    // No refusal, or no dialog open: nothing to close.
+    expect(fileWriteGoneAfterRefusal(true, null, sent)).toBe(false);
+    expect(fileWriteGoneAfterRefusal(false, refused, sent)).toBe(false);
+    expect(FILES).toContain(
+      'useClosedWhenWriteGone(fileWriteGoneAfterRefusal(open, failure, request), onClose);',
+    );
+    expect(FILES).toMatch(
+      /useClosedWhenWriteGone\(\s*fileWriteGoneAfterRefusal\(file !== null, failure, request, file\?\.attachmentId\),\s*onClose,\s*\);/u,
+    );
+    expect(FILES).toContain('toast.error(t(`${REFUSALS}.movedTitle`), t(`${REFUSALS}.moved`));');
     // Only what opens them is the record's to offer.
     expect(FILES).toContain('{...(mayChange && !full');
     expect(FILES).toMatch(
       /\{mayChange && \(\s*<Button[\s\S]*?onClick=\{\(\) => setRemoving\(file\)\}/u,
     );
-    // Focus moves into the removal and the viewer as they open, on their harmless button; the add
-    // dialog is drawn by the module's frame, which moves it in and back itself (P2.W1).
+    // Focus moves into the removal and the viewer as they open, on their harmless button, and back
+    // to the button that opened them as they close; a removed file's row takes its button with
+    // it, so the removal then hands the focus to «إرفاق ملف». The add dialog is drawn by the
+    // module's frame, which moves it in and back itself (P2.W1).
     expect(
       FILES.match(/<Button variant="secondary" autoFocus onClick=\{onClose\}>/gu),
     ).toHaveLength(2);
+    expect(FILES).toContain('useOpenerFocus(file !== null);');
+    expect(FILES).toContain('const focus = useOpenerFocus(file !== null, addButton);');
+    expect(FILES).toMatch(
+      /toast\.success\(t\(`\$\{P\}\.removed`\)\);\s*focus\.openerLeaves\(\);\s*onClose\(\);/u,
+    );
+    expect(FILES).toContain(
+      "addButton={() => document.querySelector<HTMLElement>('[data-request-files-add]')}",
+    );
+    const mine = cardOf(render({ ...DRAFT, attachments: [file] }, [VIEW, CREATE, EDIT]));
+    expect(mine).toMatch(/<button [^>]*data-request-files-add=""[^>]*>/u);
     expect(FILES).toMatch(/const AddFileDialog = [\s\S]*?<AdministrationDialogFrame\n/u);
+  });
+
+  it('words a refused file write as the record’s acts do, never as a page to reload', () => {
+    const t = (key: string): string => `«${key}»`;
+    // A moved version: the record has already re-read, so the next press carries the new one.
+    expect(fileRefusal(new ApiError(ErrorCodes.STALE_DOCUMENT, 'stale', 409), 'ar', t)).toBe(
+      `«${P}.refusals.stale»`,
+    );
+    // A request that moved on: it no longer allows this, and the page shows where it stands.
+    expect(
+      fileRefusal(new ApiError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 'sent', 422), 'en', t),
+    ).toBe(`«${P}.refusals.moved»`);
+    // Anything else through the shared table, in the reader's language.
+    const full = new ApiError(ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT, 'full', 422);
+    expect(fileRefusal(full, 'ar', t)).toBe(errorMessage(full, 'ar'));
+    expect(FILES).toContain('error={failure === null ? null : fileRefusal(failure, locale, t)}');
+    expect(FILES).toContain('{fileRefusal(failure, locale, t)}');
+    expect(FILES.match(/errorMessage\(/gu)).toHaveLength(1);
+  });
+
+  it('titles the viewer by its act, the label wrapping beneath it and the file’s name above the file', () => {
+    // The shared dialog's heading is one cut line with no direction of its own: a long label in the
+    // other script would lose its beginning there.
+    const viewer = FILES.slice(
+      FILES.indexOf('const FileViewer'),
+      FILES.indexOf('const AddFileDialog'),
+    );
+    expect(viewer).toContain('title={t(`${P}.open`)}');
+    expect(viewer).toContain('{...(file === null ? {} : { description: file.label })}');
+    expect(viewer).not.toContain('title={file?.label');
+    expect(viewer).toMatch(
+      /<p className="mb-3 break-all text-xs [^"]*">\s*<span dir="ltr">\{file\.fileName\}<\/span>/u,
+    );
+    expect(viewer).toContain('title={file.label}');
+    expect(viewer).toContain('alt={file.label}');
   });
 
   it('says the list is full at twenty, in place of the attach', () => {
@@ -750,7 +864,16 @@ describe('the request’s files', () => {
     // The name of the file reads left to right; what it is, in its own direction — on a flex
     // child that cuts itself, so the line keeps the page's side (never `<p dir="auto">`) and a
     // long label in the other script keeps its beginning (never a span inside a cut line).
-    expect(card).toContain('<span dir="ltr">printer-spec.pdf</span>');
+    // The file's name cuts itself at its own end, so its beginning, its size and its date show.
+    const second =
+      /<p class="([^"]*)"><span dir="ltr" class="([^"]*)">printer-spec\.pdf<\/span><span class="([^"]*)">/u.exec(
+        card,
+      );
+    expect(second, 'the file’s line: its name, then its size and date').not.toBeNull();
+    expect((second?.[1] ?? '').split(' ')).toContain('flex');
+    expect((second?.[1] ?? '').split(' ')).not.toContain('truncate');
+    expect((second?.[2] ?? '').split(' ')).toEqual(['min-w-0', 'truncate']);
+    expect(second?.[3]).toBe('shrink-0');
     const label =
       /<p class="([^"]*)"><span dir="auto" class="([^"]*)">مواصفات الطابعة<\/span><\/p>/u.exec(
         card,

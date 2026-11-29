@@ -264,15 +264,15 @@ export const formatYearMonth = (month: string, locale: Locale): string => {
 
 /**
  * How many of the band's cells share a row on a wide screen: as many as there are, from three to
- * five, so a five-cell band never drops its fifth to a row of its own; six — the total and the five
- * statuses P2 can reach — sit three to a row, two full rows with no empty cell; seven, four to a
- * row. One or two cells still leave the rest of a three-cell row empty: the shared band has no
- * narrower row.
+ * six, so the band is one row on a computer and the board frame gives its height back to the rows
+ * (six — the total and the five statuses P2 can reach — sit three a row on a tablet, two full rows,
+ * and all six from `lg`); seven, four to a row. One or two cells still leave the rest of a
+ * three-cell row empty: the shared band has no narrower row.
  */
-export const summaryColumns = (cells: number): 3 | 4 | 5 => {
+export const summaryColumns = (cells: number): 3 | 4 | 5 | 6 => {
   if (cells <= 3) return 3;
   if (cells === 4) return 4;
   if (cells === 5) return 5;
-  if (cells === 6) return 3;
+  if (cells === 6) return 6;
   return 4;
 };

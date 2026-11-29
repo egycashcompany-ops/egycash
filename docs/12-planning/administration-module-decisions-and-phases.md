@@ -4137,7 +4137,7 @@ Repository-wide findings outside this module are listed for the owner in
     `FRIENDLY` `errors.ts:8-353` (`:8-352`) and `errorMessage` `:398`; `ENTITY_ROUTES` gains its row at
     `notification-target.ts:45`; the navigation pins `seed-navigation.spec.ts:86` and `auth-seed-login.spec.ts:42`,
     whose groups stay 10 since Compliance and Risks joined (the re-detail's §12.3 says 9).
-- **P2.W2 built** (2026-11-29). The purchase requests' last web slice, and P2's last pull request, ships as the P2
+- **P2.W2 built** (2026-11-29). The purchase requests' last web slice, and P2's last code pull request, ships as the P2
   re-detail's §3 row says ([administration-module-phase-2.md](administration-module-phase-2.md) §9), from the P2 UI
   checklist's P2.W2 parts: `AwaitingDecisionPage` on `GET /awaiting-decision` at
   `/administration/purchase-requests/awaiting-decision` under `.approve`, with the register's «بانتظار القرار» action
@@ -4152,94 +4152,128 @@ Repository-wide findings outside this module are listed for the owner in
     tile, for this route (the checklist's Difference 1).
   - *Who reaches the home.* The no-access panel shows only when the reader has neither a tile nor a count, so an
     approver who holds `.approve` alone finds «طلبات بانتظار قرار ضمن نطاقك» there, the way the re-detail's §2 setup
-    sends them; the tiles' grid is not drawn when there is no tile. The two counts read the re-detail's params and
-    links (§9.2), each only under its key. Wherever a request count is drawn, however few counts stand beside it, the
-    counts sit two a row and three from `xl` (`sm:grid-cols-2 xl:grid-cols-3`); the registers' counts alone keep
-    `lg:grid-cols-4`. The grid follows whether a request count is drawn, not how many counts are: the shared
-    `StatCard` draws a name on one line, with no title, and a request count's name is the longest, so four a row cut
-    both request counts' English names and the Arabic «طلبات بانتظار قرار ضمن نطاقك» at 1280 px for every reader who
-    sees one (the auditor, procurement, the requester, the approve-only reader), and three a row still cut both
-    English names at 1024 px. Measured live in both languages: two a row fit every name at 1024 px, three a row at
-    1280, 1440 and 1920 px. IT's home also widens its figures by breakpoint (`ItHomePage.tsx:361`,
-    `sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5`), but its names are shorter; the UI checklist's "the grid" line,
-    four a row, holds only for the registers' counts. A shorter name is the owner's to word.
+    sends them; the tiles' grid is not drawn when there is no tile. The two counts read the re-detail's params and links
+    (§9.2), each only under its key. Wherever a request count is drawn, however few counts stand beside it, the counts
+    sit two a row and three from `xl` (`sm:grid-cols-2 xl:grid-cols-3`); the registers' counts alone, three at most, sit
+    three a row from `lg` (`sm:grid-cols-2 lg:grid-cols-3`), since four a row left a column always empty and cut the
+    English «Active warehouses» at 1024 px for the master-data reader (the final review round, measured live). The grid
+    follows whether a request count is drawn, not how many counts are: the shared `StatCard` draws a name on one line,
+    with no title, and a request count's name is the longest, so four a row cut both request counts' English names and
+    the Arabic «طلبات بانتظار قرار ضمن نطاقك» at 1280 px for every reader who sees one (the auditor, procurement, the
+    requester, the approve-only reader), and three a row still cut both English names at 1024 px. Measured live in both
+    languages: two a row fit every name at 1024 px, three a row at 1280, 1440 and 1920 px. IT's home also widens its
+    figures by breakpoint (`ItHomePage.tsx:361`, `sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5`), but its names are
+    shorter; the UI checklist's "the grid" line, four a row, holds for no reader. A shorter name is the owner's to word.
   - *The register's band and figures.* The shared `StatStrip` stands in the board frame between the header and the
-    filters, where System Administration's active users put theirs: the total, a plain readout, then one cell per
-    status the set holds, each a view that narrows the register to that status and lets it go when pressed again, and
-    pressed while it is the only status chosen. A figure being read holds its place, one that could not be read is a
-    dash, never 0. Six cells, the total and the five statuses P2 reaches, sit three a row, two full rows; one or two
-    (a status pressed, a failed read) still leave the rest of a three-cell row empty, since the shared `StatStrip`
-    has no narrower row (`wideColumns` holds 3 to 5), which is listed for the platform rather than changed in one
-    module. The figures behind «الأرقام» open from the header, closed on the way in and never remembered; once open
+    filters, where System Administration's active users put theirs: the total, a plain readout, then one cell per status
+    the set holds, each a view that narrows the register to that status and lets it go when pressed again, and pressed
+    while it is the only status chosen. A figure being read holds its place, one that could not be read is a dash, never
+    0. Six cells, the total and the five statuses P2 reaches, sit in one row from `lg` and three a row on a tablet: the
+    shared `StatStrip` gains a sixth width for it, `sm:grid-cols-3 lg:grid-cols-6`, an option no other caller takes (the
+    final review round). Two rows of three, 119 px, made the whole board frame scroll at 1280 by 720 and 1024 by 768
+    with the figures closed, the title and the filters scrolling with the rows (measured live, as the six cells forced
+    onto one row were); in one row the band is 59 px with no label cut, and the frame holds still at 1024 by 768 in both
+    languages and at 1280 by 720 in Arabic. English at 1280 by 720 still scrolls about 30 px, from P2.W1's filter bar,
+    which takes two lines there. One or two cells (a status pressed, a failed read) still leave the rest of a three-cell
+    row empty, since the shared `StatStrip` has no narrower row, which is listed for the platform rather than changed in
+    one module. The figures behind «الأرقام» open from the header, closed on the way in and never remembered; once open
     they always answer, with a loading line while they are read and, when the read failed, a line about as tall,
-    «تعذّر التحميل» (`common.error.title`, `role="alert"`), beside a small secondary «إعادة المحاولة» that reads them
-    again, never an open toggle over nothing. Not the shared `ErrorState`, which the table keeps (the re-detail's
-    §9.5): page-sized, about three times the figures' own height, it pushed the filters and every row below the fold
-    at 1280 by 720, and the band's height is what the board frame gives back to the rows (the checklist); the module
-    and the shared pieces hold no compact in-card failure, so the line is written in the card, after IT's mobile
-    lines summary (`MobileLinesPage.tsx:662-676`) and its asset picker (`AssetPicker.tsx:212-224`); the
-    copies of a company department are one line, named as the filter names it, a copy no option carries keeps the
-    summary's name (or «إدارة لم تعد مدرجة» when it has none), most first; the months stay in the summary's order,
-    oldest first, each said in the reader's words; each list scrolls on its own from `lg`, so the rows keep their
-    floor. The band waits while the rows wait for a remembered department, so the two never disagree, and is not asked
-    while the rows are not: when a held department's names could not be read (P2.W1's second review round), the
-    band is a dash and the opened figures say so on that line with the table's retry, the table's own panel below
-    giving the why, never the count of nobody. It is a component of its own, `components/PurchaseRequestSummary.tsx`,
-    so the register's edit stays small beside the second P2.W1 review round on the same page.
+    «تعذّر التحميل» (`common.error.title`, `role="alert"`) and why, in the error panel's own words (`panelMessage`, now
+    exported from `ErrorState.tsx`, so an Arabic reader never meets an English sentence), beside a small secondary
+    «إعادة المحاولة» that reads them again, never an open toggle over nothing. Not the shared `ErrorState`, which the
+    table keeps (the re-detail's §9.5): page-sized, about three times the figures' own height, it pushed the filters and
+    every row below the fold at 1280 by 720, and the band's height is what the board frame gives back to the rows (the
+    checklist); the module and the shared pieces hold no compact in-card failure, so the line is written in the card,
+    after IT's mobile lines summary (`MobileLinesPage.tsx:662-676`) and its asset picker (`AssetPicker.tsx:212-224`);
+    the copies of a company department are one line, named as the filter names it, a copy no option carries keeps the
+    summary's name (or «إدارة لم تعد مدرجة» when it has none), most first; the departments' list waits for the
+    department names it folds by, with a loading line while they are read and the failure line, its why and the names'
+    own retry when they could not be, so it never lists two copies of one department as two lines; the months stay in
+    the summary's order, oldest first, each said in the reader's words; each list scrolls on its own from `lg`, so the
+    rows keep their floor. The band waits while the rows wait for a remembered department, so the two never disagree,
+    and is not asked while the rows are not: when a held department's names could not be read (P2.W1's second review
+    round), the band is a dash and the opened figures say so on that line with the table's retry, the table's own panel
+    below giving the why, never the count of nobody. It is a component of its own,
+    `components/PurchaseRequestSummary.tsx`, so the register's edit stays small beside the second P2.W1 review round on
+    the same page.
   - *The request's files, after the supplier's documents* (the checklist's question c, its default): the card imports
     the scan rules of `lib/supplier-view.ts` and offers attach and remove exactly when the record lists `edit` or
     `submit` enabled (P2.6 built), never on the status and the requester alone. The record re-reads itself with the
-    supplier papers' backoff while a file is pending (`usePurchaseRequest`). A file write refused because the draft
-    was sent meanwhile (422 `ADMINISTRATION_INVALID_TRANSITION`) re-reads the record, as the acts do. The add and
-    remove dialogs stay mounted whatever the record now says, as the record's act dialogs are, and only the buttons
-    that open them are gated: unlike the supplier card, whose `can('…Supplier.edit')` never moves mid-visit, a
-    re-read that ends the draft (that refusal, or the branch signal of a submission elsewhere) must not take an open
-    dialog and its refusal away, nor reopen it when the request comes back as a draft. A file's label takes its own
-    direction on a `<span dir="auto" className="min-w-0 truncate">` that is the flex child of its line, the project's
-    way (`CvUploadRow.tsx:93`, `MultiSelect.tsx:1063`, `CrewSwapDialog.tsx:326`): the line keeps the page's side above
-    the file's name, and a long label in the other script is cut at its own end, keeping its beginning. A span inside a
-    cut line lost the label's beginning (measured live at 390 px with 84-character labels: the line clips in the
-    page's direction, the span lays out in its own), and `dir="auto"` on the line itself sends it to the label's side
-    (the checklist's RTL rule; `SupplierDocuments.tsx:411-416` puts it on the block, which is pre-existing and left as
-    it is). The removal and the viewer, on the shared `Dialog`, move focus to their harmless button as they open
-    (`autoFocus` on Cancel and Close, as `shared/national-id/CardCamera.tsx:214` does), and, as the shared `Dialog`
-    does not, neither hands it back on close. The add dialog, on `AdministrationDialogFrame`, takes the frame's focus
-    (P2.W1's second review round, merged here): as it opens, its body's first control the reader can see, the
-    «المرفق» box (the picker's own file input is hidden); as it closes, «إرفاق ملف» again, while that button is still
-    on the card, which the twentieth file takes away. The card stands under the request card, the chain's column
-    spanning both rows, and takes the whole row with the request on a draft never submitted. Its removal dialog copies
-    the supplier's red alert box (question b's default).
+    supplier papers' backoff while a file is pending (`usePurchaseRequest`). A file write refused because the draft was
+    sent meanwhile (422 `ADMINISTRATION_INVALID_TRANSITION`) re-reads the record, as the acts do. The add and remove
+    dialogs stay mounted whatever the record now says, as the record's act dialogs are, and only the buttons that open
+    them are gated: unlike the supplier card, whose `can('…Supplier.edit')` never moves mid-visit, a re-read alone (the
+    branch signal of a submission elsewhere) does not take an open dialog away, nor reopen it when the request comes
+    back as a draft. A refused press is worded as the record's acts word it, a moved version with `refusals.stale` (the
+    record has already re-read, so the next press succeeds) and a request that moved on with `refusals.moved`, never the
+    shared sentence that sends the requester to reload the page; and once the re-read record no longer offers the write,
+    no `edit` or `submit` enabled or, for a removal, the file no longer listed, the dialog closes with the acts' moved
+    toast (`fileWriteGoneAfterRefusal`, after `actGoneAfterRefusal`, the re-detail's §9.5), so nothing is sent again
+    (the final review round). Once the files can no longer change for the reader, the card drops the formats and the
+    bound and says «لم تُرفق بهذا الطلب أي ملفات.» rather than «لا توجد مرفقات بعد.», which told approvers and auditors
+    to wait for files that cannot come. A file's label takes its own direction on a
+    `<span dir="auto" className="min-w-0 truncate">` that is the flex child of its line, the project's way
+    (`CvUploadRow.tsx:93`, `MultiSelect.tsx:1063`, `CrewSwapDialog.tsx:326`): the line keeps the page's side above the
+    file's name, and a long label in the other script is cut at its own end, keeping its beginning. A span inside a cut
+    line lost the label's beginning (measured live at 390 px with 84-character labels: the line clips in the page's
+    direction, the span lays out in its own), and `dir="auto"` on the line itself sends it to the label's side (the
+    checklist's RTL rule; `SupplierDocuments.tsx:411-416` puts it on the block, which is pre-existing and left as it
+    is). The file's name, on the line below, is its own `dir="ltr"` flex child that cuts itself, with the size and the
+    date after it, `shrink-0`, so a long name keeps its beginning and the size and date always show
+    (`SupplierDocuments.tsx:417-423` keeps the older cut line, pre-existing). The viewer is titled by its act,
+    «فتح المرفق», as the removal is, with the label as the description, which wraps, and the file's name above the file:
+    the shared `Dialog`'s heading is one cut line with no direction of its own, and a long label in the other script
+    lost its beginning there. The removal and the viewer, on the shared `Dialog`, move focus to their harmless button as
+    they open (`autoFocus` on Cancel and Close, as `shared/national-id/CardCamera.tsx:214` does) and, as the shared
+    `Dialog` does not, hand it back as they close, through the frame's own mechanism, now exported as `useOpenerFocus`:
+    back to the button that opened them, or, once a confirmed removal has taken its row away, to «إرفاق ملف». The opener
+    is read in the render that opens the dialog, since a footer's `autoFocus` takes the focus before any effect runs.
+    The add dialog, on `AdministrationDialogFrame`, takes the frame's focus (P2.W1's second review round): as it opens,
+    its body's first control the reader can see, the «المرفق» box (the picker's own file input is hidden); as it closes,
+    «إرفاق ملف» again, while that button is still on the card, which the twentieth file takes away. The card stands
+    under the request card, the chain's column spanning both rows, and takes the whole row with the request on a draft
+    never submitted. Its removal dialog copies the supplier's red alert box (question b's default).
   - *The item's kind* is a box before «نشط», on the create and the edit; a create sends `stockTracked` either way, an
     edit only when it moved, and a stale save carries it through `carryEdits`. No kind column or record fact is added.
   - *Files beyond the re-detail's §13 web rows for P2.W2*, each now named there:
-    `components/PurchaseRequestSummary.tsx`; `PurchaseRequestsPage.tsx` (the action and the band) and
-    `PurchaseRequestDetailPage.tsx` (the card's place); `lib/purchase-request-view.ts` and its spec (the figures'
-    folding, a month's words, the band's columns); `api/administration-keys.ts` and its spec (`awaitingDecisionKey`,
-    `purchaseRequestSummaryKey`, both under the request topic's prefix); `purchase-request-fixtures.ts` (a file);
-    `pages/items-screen.spec.tsx` (the kind's box).
+    `components/PurchaseRequestSummary.tsx`; `shared/ui/StatStrip.tsx` (the sixth width) and
+    `shared/ui/states/ErrorState.tsx` (`panelMessage` exported), both additive; `PurchaseRequestsPage.tsx` (the action
+    and the band) and `PurchaseRequestDetailPage.tsx` (the card's place); `lib/purchase-request-view.ts` and its spec
+    (the figures' folding, a month's words, the band's columns); `api/administration-keys.ts` and its spec
+    (`awaitingDecisionKey`, `purchaseRequestSummaryKey`, both under the request topic's prefix);
+    `purchase-request-fixtures.ts` (a file); `pages/items-screen.spec.tsx` (the kind's box).
   - *The UI check.* No separate checker agent could be started from the workflow step that built these parts, as for
-    P2.W1, so each P2.W2 task of the checklist is built and parked "not yet checked by a separate agent"; the step's
-    specs and gates pass. The checklist's questions a to d, gaps G1 and G2 and proposals P-1 and P-2 stay open, each
-    built as its default.
-  - *Pins that moved,* none changing a rule, read at this slice's head (both its review rounds and the merge of
-    P2.W1's final head included): the routes
-    spec's tile case is `administration-routes.spec.ts:251-258` and its untiled case `:260-275` (the re-detail's
-    §9.2 cites `:207-213` and its §12.3 `:207-223`); on the home, `ADMINISTRATION_SHORTCUTS` is
-    `AdministrationHomePage.tsx:57-93`, `COUNT_PARAMS` `:96`, the `COUNT_LINKS` comment `:111` and its object
-    `:116-122`, and `Counts` `:140-219` (§9.2 cites `:40-69`, `:72`, `:74-83` and `:101-142`); the persistence
-    census's "`page`-only lists" kind is `remembered-filters-coverage.spec.ts:289` (§9.4 cites `:287`, the
-    checklist `:288`). `invalidation-registry.ts:657, 675` and `SupplierDetailPage.tsx:237` hold.
+    P2.W1. After the second review round, five fresh verifiers checked the slice's head, one of them against the
+    checklist and one live in both languages: the checklist's verifier passed the awaiting-decision page, the files
+    card, the home and the item's kind, and found two lines of the register's figures unmet (a failure without its why,
+    departments unfolded until their names load), fixed in the final review round with the live verifier's findings,
+    which are recorded in place above. The checklist's questions a to d, gaps G1 and G2 and proposals P-1 and P-2 stay
+    open, each built as its default.
+  - *Pins that moved,* none changing a rule, read at this slice's head (both its review rounds and the merge of P2.W1's
+    final head included): the routes spec's tile case is `administration-routes.spec.ts:251-258` and its untiled case
+    `:260-275` (the re-detail's §9.2 cites `:207-213` and its §12.3 `:207-223`); on the home, `ADMINISTRATION_SHORTCUTS`
+    is `AdministrationHomePage.tsx:57-93`, `COUNT_PARAMS` `:96`, the `COUNT_LINKS` comment `:111` and its object
+    `:116-122`, and `Counts` `:140-220` (§9.2 cites `:40-69`, `:72`, `:74-83` and `:101-142`); the persistence census's
+    "`page`-only lists" kind is `remembered-filters-coverage.spec.ts:289` (§9.4 cites `:287`, the checklist `:288`);
+    `itemListKey` is `api/administration-keys.ts:37-38` (§9.4 cites `:31-32`), and Phase 1's records in the census's
+    NOT_FILTER_CAPABLE list are `remembered-filters-coverage.spec.ts:297` and `:300` (§9.4 cites `:290-292`).
+    `invalidation-registry.ts:657, 675` and `SupplierDetailPage.tsx:237` hold.
   - *P2's exit criteria* (the re-detail's §16), as the code now stands: 1 to 7 and 10 to 12 are met by the integration
-    suite and the specs of P2.2 to P2.7 and P2.W1, and 6's web half by this slice, whose register, counts, awaiting
-    list and record all sit under the request topic's prefix. 13 is met in the code (every code worded in en and ar,
-    the formal-Arabic and i18n specs green, the panel's and chain screen's specs), and its words are read by the owner
-    in 15's run. 9 is met locally (the page registry's 123 pages and 448 keys, the manifest spec); its CI minutes are
-    each pull request's to report, P2.W1's and P2.W2's when they are opened. 14 is met but for its last item: P2's
-    closing entry here, written by the closing docs pull request after P2.W2 merges. Two need someone other than the
-    code: 8, the contention run on staging (`scripts/measure-purchase-request-contention.mjs`, with ten focal points'
-    tokens), by an operator, its figures recorded here and a miss put to the owner with OD-58 B; and 15, the owner's
-    acceptance on staging, after §2's setup (`.approve` granted at each rung's scope, the chains written at
-    `/system/approvals`). Phase 1's criterion 9 is still owed too.
+    suite and the specs of P2.1 to P2.7 and P2.W1 (7's year-boundary cases are P2.1's `shared/document-number.spec.ts`).
+    6's web half is met by P2.W1's register and record and by this slice's counts and awaiting list, all under the
+    request topic's prefix (`administration-realtime.spec.ts`, `api/administration-keys.spec.ts`). 13 is met in the code
+    (every code worded in en and ar, the formal-Arabic and i18n specs green, the panel's and chain screen's specs), and
+    its words are read by the owner in 15's run. 9 is met locally (the page registry's 123 pages and 448 keys, the
+    manifest spec), and every merged P2 pull request ended green within the 45-minute job. None stated its minutes as §3
+    asks, so they are recorded here from the `ci` check run on each merged head: P2.0 (#804) 39m06s, P2.1 (#805) 40m25s,
+    P2.2 (#807) 42m34s, P2.W0 (#809) 43m07s, P2.6 (#810) 33m09s, P2.3 (#811) 42m34s, P2.4 (#814) 43m52s, P2.5 (#817)
+    39m03s, P2.7 (#819) 43m49s, P2.W1 (#821, merged on main as `11c1e157`) 42m59s. Three are within about two minutes of
+    the ceiling (RK-01, PX-3). P2.W2's pull request states its own. 14 is met but for its last item: P2's closing entry
+    here, written by the closing docs pull request after P2.W2 merges. Two need someone other than the code: 8, the
+    contention run on staging (`scripts/measure-purchase-request-contention.mjs`, with ten focal points' tokens), by an
+    operator, its figures recorded here and a miss put to the owner with OD-58 B; and 15, the owner's acceptance on
+    staging, after §2's setup (`.approve` granted at each rung's scope, the chains written at `/system/approvals`).
+    Phase 1's criterion 9 is still owed too.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

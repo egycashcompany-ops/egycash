@@ -16780,6 +16780,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.attachments.add': 'Attach a file',
   'administration.purchaseRequests.attachments.added': 'File attached',
   'administration.purchaseRequests.attachments.empty': 'No attachments yet.',
+  'administration.purchaseRequests.attachments.none': 'No files were attached to this request.',
   'administration.purchaseRequests.attachments.full':
     'The request holds 20 attachments, as many as it takes — remove one to attach another.',
   'administration.purchaseRequests.attachments.label': 'Attachment',
@@ -33272,6 +33273,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.attachments.add': 'إرفاق ملف',
   'administration.purchaseRequests.attachments.added': 'تم إرفاق الملف',
   'administration.purchaseRequests.attachments.empty': 'لا توجد مرفقات بعد.',
+  'administration.purchaseRequests.attachments.none': 'لم تُرفق بهذا الطلب أي ملفات.',
   'administration.purchaseRequests.attachments.full':
     'يضم الطلب عشرين مرفقًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',
   'administration.purchaseRequests.attachments.label': 'المرفق',

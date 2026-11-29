@@ -22,6 +22,7 @@ import {
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
 } from '../api/administration-keys';
+import { errorMessage } from '../../../shared/lib/errors';
 import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
@@ -29,6 +30,7 @@ import { PurchaseRequestsPage } from './PurchaseRequestsPage';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestsPage.tsx'), 'utf8');
+const SUMMARY_SOURCE = readFileSync(join(HERE, '../components/PurchaseRequestSummary.tsx'), 'utf8');
 
 const VIEW = 'administrationPurchaseRequest.view';
 const CREATE = 'administrationPurchaseRequest.create';
@@ -437,6 +439,40 @@ describe('the register’s grouped counts', () => {
     expect(html.indexOf('data-request-summary=""')).toBeLessThan(html.indexOf('type="search"'));
   });
 
+  it('draws the total and the five statuses P2 reaches as one row on a computer', () => {
+    // Two rows of three made the whole board scroll at 1280 by 720 and 1024 by 768 (measured live),
+    // taking the height the frame gives back to the rows; three a row stays for a tablet.
+    const strip = (html: string): string[] =>
+      (
+        /<div class="(grid grid-cols-2 gap-px [^"]*)"><(?:button|div) [^>]*class="flex gap-2\.5/u.exec(
+          html.slice(html.indexOf('data-request-summary=""')),
+        )?.[1] ?? ''
+      ).split(' ');
+    const all = render([VIEW], undefined, [
+      [purchaseRequestListKey(FIRST_PAGE), pageOf([WAITING, DRAFT])],
+      [
+        purchaseRequestSummaryKey(NO_FILTER),
+        {
+          ...SUMMARY,
+          byStatus: (
+            ['draft', 'pendingApproval', 'approved', 'rejected', 'cancelled'] as const
+          ).map((status) => ({ status, count: 1 })),
+        },
+      ],
+    ]);
+    expect(band(all)).toHaveLength(6);
+    expect(strip(all)).toEqual(expect.arrayContaining(['sm:grid-cols-3', 'lg:grid-cols-6']));
+    // Four cells keep the strip's own four a row.
+    const four = strip(
+      render([VIEW], undefined, [
+        [purchaseRequestListKey(FIRST_PAGE), pageOf([WAITING, DRAFT])],
+        [purchaseRequestSummaryKey(NO_FILTER), SUMMARY],
+      ]),
+    );
+    expect(four).toContain('sm:grid-cols-4');
+    expect(four).not.toContain('lg:grid-cols-6');
+  });
+
   it('asks the counts under the very filters the rows are asked under, and waits as the rows wait', () => {
     const html = render([VIEW], '/administration/purchase-requests?mine=1&status=approved', [
       [
@@ -478,10 +514,6 @@ describe('the register’s grouped counts', () => {
   });
 
   it('makes each status a view: pressing it narrows the list to it, pressing it again lets go', () => {
-    const SUMMARY_SOURCE = readFileSync(
-      join(HERE, '../components/PurchaseRequestSummary.tsx'),
-      'utf8',
-    );
     expect(SUMMARY_SOURCE).toContain(
       'const active = statuses.length === 1 && statuses[0] === status;',
     );
@@ -503,10 +535,14 @@ describe('the register’s grouped counts', () => {
     expect(SOURCE).toContain('const [figuresOpen, setFiguresOpen] = useState(false);');
   });
 
-  /** The band and its figures alone, opened, over a summary read as `seed` and `failing` say. */
+  /**
+   * The band and its figures alone, opened, over a summary read as `seed` and `failing` say, and the
+   * department names as `departments` says: read, still being read, or failed.
+   */
   const figures = (
     seed: readonly (readonly [readonly unknown[], unknown])[],
     failing: readonly (readonly unknown[])[] = [],
+    departments: readonly OrgUnitOptionDto[] | 'reading' | 'failed' = DEPARTMENTS,
   ): string =>
     renderScreen({
       element: (
@@ -516,7 +552,12 @@ describe('the register’s grouped counts', () => {
           statuses={[]}
           onStatus={() => undefined}
           figuresOpen
-          departments={DEPARTMENTS}
+          departments={typeof departments === 'string' ? undefined : departments}
+          departmentsFailed={
+            departments === 'failed'
+              ? { error: new Error('boom'), onRetry: () => undefined }
+              : undefined
+          }
         />
       ),
       route: '/administration/purchase-requests',
@@ -540,14 +581,20 @@ describe('the register’s grouped counts', () => {
     const reading = figures([]);
     expect(text(reading)).toContain(ar('common.loading'));
     expect(reading).not.toContain('data-request-figures=');
-    // Not readable: a line saying so and a small retry, never an open toggle over nothing — and
-    // never the page-sized error panel, which would push the filters and the rows below the fold.
+    // Not readable: a line saying so, and why, and a small retry, never an open toggle over nothing
+    // — and never the page-sized error panel, which would push the filters and the rows below the
+    // fold. Why is the error panel's own words: an English sentence (here the read's `boom`) is
+    // never shown to an Arabic reader, the general Arabic line is.
     const failed = figures([], [purchaseRequestSummaryKey(NO_FILTER)]);
-    expect(failedFigures(failed)).toEqual([ar('common.error.title'), ar('common.retry')]);
+    expect(failedFigures(failed)).toEqual([
+      `${ar('common.error.title')} — ${errorMessage(undefined, 'ar')}`,
+      ar('common.retry'),
+    ]);
+    expect(text(failed)).not.toContain('boom');
     expect(failed).not.toContain('py-16');
     expect(failed).not.toContain('data-request-figures=');
-    expect(readFileSync(join(HERE, '../components/PurchaseRequestSummary.tsx'), 'utf8')).toContain(
-      '<FiguresFailed onRetry={() => void summary.refetch()} />',
+    expect(SUMMARY_SOURCE).toMatch(
+      /<FiguresFailed\s+onRetry=\{\(\) => void summary\.refetch\(\)\}\s+message=\{panelMessage\(summary\.error, locale\)\}/u,
     );
     // Read: the lists, and neither of those.
     const read = figures([[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]]);
@@ -613,5 +660,37 @@ describe('the register’s grouped counts', () => {
     // The two copies of «الشئون الإدارية» are one company department, named as the filter names it.
     expect(list('byDepartment')).toEqual(['الشئون الإدارية:٨', 'نظم المعلومات:٤']);
     expect(list('byMonth')).toEqual(['أكتوبر ٢٠٢٦:٤', 'نوفمبر ٢٠٢٦:٨']);
+  });
+
+  it('waits for the department names before it folds, and says so when they could not be read', () => {
+    /** The departments' section: its loading line, its failure line, and the lines it lists. */
+    const section = (html: string): { body: string; rows: number } => {
+      const at = html.indexOf('data-request-figures="byDepartment"');
+      expect(at, 'the departments’ section').toBeGreaterThan(-1);
+      const body = html.slice(at, html.indexOf('</section>', at));
+      return { body, rows: [...body.matchAll(/<dt[^>]*>/gu)].length };
+    };
+    const seeded = [[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]] as const;
+    // Still being read: the copies are never listed unfolded, each under its own copy's name.
+    const reading = figures(seeded, [], 'reading');
+    expect(text(section(reading).body)).toContain(ar('common.loading'));
+    expect(section(reading).rows).toBe(0);
+    expect(text(reading)).not.toContain('الإدارية ٢');
+    // Could not be read: the failure line, why, and the names' own retry; still nothing unfolded.
+    const failed = figures(seeded, [], 'failed');
+    expect(failedFigures(section(failed).body)).toEqual([
+      `${ar('common.error.title')} — ${errorMessage(undefined, 'ar')}`,
+      ar('common.retry'),
+    ]);
+    expect(section(failed).rows).toBe(0);
+    // The months need no names, so they are listed either way.
+    for (const html of [reading, failed]) {
+      expect(html).toContain('data-request-figures="byMonth"');
+      expect(text(html)).toContain('نوفمبر ٢٠٢٦');
+    }
+    expect(SOURCE).toContain('departments={departments.data}');
+    expect(SOURCE).toContain(
+      '? { error: departments.error, onRetry: () => void departments.refetch() }',
+    );
   });
 });

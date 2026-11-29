@@ -26,9 +26,10 @@
 // body's first control the reader can see — or, where the body holds none (a submission, a draft's
 // withdrawal), to the dialog's heading, never to the footer, whose confirm may be the danger
 // «إلغاء الطلب» that one Enter would send. On close it goes back to whatever held it when the
-// dialog opened, if that is still on the page. Tab is not kept inside: that is the platform's fix,
-// not a third trap.
-import { useEffect, useRef, type ReactNode } from 'react';
+// dialog opened, if that is still on the page (`useOpenerFocus`, which the module's dialogs drawn on
+// the shared `Dialog` itself — a file's viewer and its removal — call too). Tab is not kept inside:
+// that is the platform's fix, not a third trap.
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
@@ -51,6 +52,49 @@ export const openingFocus = (body: HTMLElement | null): HTMLElement | null => {
   const heading = body.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2') ?? null;
   heading?.setAttribute('tabindex', '-1');
   return heading;
+};
+
+/**
+ * Where the focus goes as a dialog closes: back to whatever held it as the dialog opened, while that
+ * is still on the page and stays there; else to `fallback`, if there is one. Pure over stand-ins, so
+ * a spec reaches it without a browser.
+ */
+export const closingFocus = <E extends { isConnected: boolean }>(
+  opener: E | null,
+  openerLeaves: boolean,
+  fallback: E | null,
+): E | null => (opener !== null && opener.isConnected && !openerLeaves ? opener : fallback);
+
+/** What holds the focus now, if anything on the page does — never the page's body; no DOM, nothing. */
+const focusedElement = (): HTMLElement | null => {
+  if (typeof document === 'undefined' || typeof HTMLElement === 'undefined') return null;
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
+};
+
+/**
+ * The focus's way back as a dialog closes (`closingFocus`). The opener is read in the render that
+ * opens the dialog, before anything in it mounts: a footer button's `autoFocus` takes the focus as
+ * it mounts, before any effect runs, so an effect would keep that button and lose the opener.
+ * `openerLeaves` says, before a close, that the opener is going with it — a removed file's row
+ * takes its own button — so the focus goes to `fallback`.
+ */
+export const useOpenerFocus = (
+  open: boolean,
+  fallback?: () => HTMLElement | null,
+): { openerLeaves: () => void } => {
+  const opener = useMemo(() => (open ? focusedElement() : null), [open]);
+  const leaves = useRef(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    leaves.current = false;
+    return () => closingFocus(opener, leaves.current, fallback?.() ?? null)?.focus();
+  }, [open]);
+  return {
+    openerLeaves: () => {
+      leaves.current = true;
+    },
+  };
 };
 
 export const AdministrationDialogFrame = ({
@@ -100,16 +144,12 @@ export const AdministrationDialogFrame = ({
     if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [error]);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  useOpenerFocus(open);
   useEffect(() => {
     if (!open) return undefined;
-    const active = document.activeElement;
-    const opener = active instanceof HTMLElement && active !== document.body ? active : null;
     // After the panel has drawn, as Operations' trap waits for it.
     const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());
-    return () => {
-      cancelAnimationFrame(frame);
-      if (opener !== null && opener.isConnected) opener.focus();
-    };
+    return () => cancelAnimationFrame(frame);
   }, [open]);
   return (
     <Dialog

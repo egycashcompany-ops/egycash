@@ -13,7 +13,8 @@
 //   line the reference finds holds it.
 // - In Arabic, a message with no Arabic letter in it — the server's own English sentence for a
 //   code the friendly table does not word yet, or a client-side `Error` — is not shown; the
-//   general Arabic line is (`UNKNOWN`). Only this panel: the toasts read `errorMessage` as before.
+//   general Arabic line is (`UNKNOWN`). Only this panel, and a line that stands in for it where the
+//   panel would be too tall (`panelMessage`): the toasts read `errorMessage` as before.
 // - The request's reference, when the server gave one, stays — for support — but in Arabic only
 //   its name is drawn, «الرقم المرجعي», with the shared copy button (`CopyIdButton`, «نسخ الرقم
 //   المرجعي»): the id is on the clipboard on a click, in the button's tooltip on hover, and on the
@@ -32,7 +33,7 @@ const ARABIC_LETTER = /\p{Script=Arabic}/u;
  * The message this panel shows for a thrown value: the friendly one, except that an Arabic reader
  * never gets a sentence with no Arabic in it — the general Arabic line takes its place.
  */
-const panelMessage = (error: unknown, locale: Locale): string => {
+export const panelMessage = (error: unknown, locale: Locale): string => {
   const message = errorMessage(error, locale);
   return locale === 'ar' && !ARABIC_LETTER.test(message) ? errorMessage(undefined, 'ar') : message;
 };

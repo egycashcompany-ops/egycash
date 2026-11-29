@@ -662,8 +662,8 @@ its entry here in the same PR.
 - **Administrative Affairs («الشئون الإدارية») on screen: purchase requests, the rest.** This is
   P2.W2 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3, §9), the last slice of
   P2: the awaiting-decision list, the request's files, the home's tile and counts, the register's
-  figures and the item's kind, over the API of P2.4, P2.6 and P2.7. No API, key or navigation row
-  changes.
+  figures and the item's kind, over the API of P2.1, P2.4, P2.6 and P2.7. No API, key or
+  navigation row changes.
   - **For approvers:** «بانتظار القرار» / Awaiting decision, a page under
     `administrationPurchaseRequest.approve`, lists every request waiting on a chain the reader's
     approve key reaches, oldest submission first; a row opens the record, where the approval panel
@@ -680,9 +680,12 @@ its entry here in the same PR.
     by month.
   - **For the master-data desk:** the item form's «صنف مخزني» / Kept in stock box, ticked by
     default, marks a service or a good no warehouse keeps as non-stock (OD-14 C).
-  - Rollback (RK-30): reverting removes the page, its route, the card, the tile, the counts, the
-    figures and the box; no request, item, key, navigation row or API answer changes, and an item
-    saved as non-stock keeps its kind.
+  - Rollback (RK-30): reverting removes the page, its route, the register's «بانتظار القرار»
+    action, the card, the tile, the counts, the band, the figures and the box, and an approver who
+    holds the approve key alone meets the no-access panel on the home again. No request, item, key,
+    navigation row or API answer changes. Files attached meanwhile stay linked to their requests,
+    and P2.6's routes still serve them, with no card to show or remove them until a roll forward. An
+    item saved as non-stock keeps its kind.
 
 - **Administrative Affairs («الشئون الإدارية») on screen: purchase requests.** This is P2.W1 of
   Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3, §9): the register, the record and

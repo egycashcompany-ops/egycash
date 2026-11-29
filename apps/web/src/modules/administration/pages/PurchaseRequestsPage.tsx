@@ -18,8 +18,9 @@
 // Above the rows, the set those filters leave is counted (P2.W2): the total and each status, the
 // status cells also views of the list, and behind «الأرقام» each company department's and each
 // month's count. The counts wait while the rows wait, and are not asked while the rows are not:
-// unread names leave the band dashed and the figures a line saying so, with the table's retry. A
-// holder of the approve key is offered what awaits a decision in their reach.
+// unread names leave the band dashed and the figures a line saying so, with the table's retry. The
+// departments' figures fold copies by those names, so they wait for them too. A holder of the
+// approve key is offered what awaits a decision in their reach.
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -295,7 +296,12 @@ export const PurchaseRequestsPage = (): JSX.Element => {
           statuses={statuses}
           onStatus={(status) => patch({ status })}
           figuresOpen={figuresOpen}
-          departments={departments.data ?? []}
+          departments={departments.data}
+          departmentsFailed={
+            departmentsFailed
+              ? { error: departments.error, onRetry: () => void departments.refetch() }
+              : undefined
+          }
         />
 
         <FilterBar

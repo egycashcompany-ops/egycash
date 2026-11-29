@@ -283,8 +283,8 @@ describe('the register’s figures (P2.W2)', () => {
     expect(formatYearMonth('bogus', 'en')).toBe('bogus');
   });
 
-  it('lays the band out three to five a row, so a fifth cell never stands alone', () => {
-    // Six — the total and P2's five statuses — are two full rows of three, never four and two.
-    expect([1, 2, 3, 4, 5, 6, 7].map(summaryColumns)).toEqual([3, 3, 3, 4, 5, 3, 4]);
+  it('lays the band out three to six a row, so a fifth cell never stands alone', () => {
+    // Six — the total and P2's five statuses — are one row on a computer, never four and two.
+    expect([1, 2, 3, 4, 5, 6, 7].map(summaryColumns)).toEqual([3, 3, 3, 4, 5, 6, 4]);
   });
 });

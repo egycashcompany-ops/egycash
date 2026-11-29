@@ -221,7 +221,7 @@ describe('the Administrative Affairs home', () => {
     expect(pendingRead).not.toHaveBeenCalledWith(PENDING_REQUESTS_PARAMS, true);
   });
 
-  it('lays the counts two a row and three from xl wherever a request count is drawn, so no name is cut', () => {
+  it('lays the counts two a row and three from xl wherever a request count is drawn, three from lg otherwise, so no name is cut', () => {
     const grid = (html: string): string =>
       /<div class="([^"]*)" data-administration-counts="">/u.exec(html)?.[1] ?? '';
     const REQUEST_GRID = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3';
@@ -233,7 +233,9 @@ describe('the Administrative Affairs home', () => {
     expect(grid(render([PR_VIEW, 'administrationItem.view']))).toBe(REQUEST_GRID);
     expect(grid(render([PR_VIEW]))).toBe(REQUEST_GRID);
     expect(grid(render([PR_APPROVE]))).toBe(REQUEST_GRID);
-    // The registers' counts alone, whose names are short, keep four a row.
+    // The registers' counts alone, three at most, sit three a row: a fourth column would stand
+    // empty and cut the English «Active warehouses» at 1024 px (measured live).
+    const REGISTERS_GRID = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3';
     expect(
       grid(
         render([
@@ -242,7 +244,9 @@ describe('the Administrative Affairs home', () => {
           'administrationSupplier.view',
         ]),
       ),
-    ).toBe('grid gap-4 sm:grid-cols-2 lg:grid-cols-4');
+    ).toBe(REGISTERS_GRID);
+    expect(grid(render(['administrationWarehouse.view']))).toBe(REGISTERS_GRID);
+    expect(SOURCE).not.toContain('lg:grid-cols-4');
   });
 
   it('says a count could not be read rather than showing 0', () => {

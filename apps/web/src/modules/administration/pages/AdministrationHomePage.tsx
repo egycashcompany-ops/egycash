@@ -162,15 +162,16 @@ const Counts = ({
   // wherever one is drawn, however few counts stand beside it, they sit two a row and three from
   // `xl` (measured: two fit every name at 1024 px, three at 1280, 1440 and 1920, in both
   // languages). IT's home widens its five figures by breakpoint too (`ItHomePage.tsx:361`), but
-  // three a row from `lg` and five from `xl`: its names are shorter. The registers' counts alone
-  // keep four a row from `lg`. Two whole literals, so Tailwind finds both.
+  // three a row from `lg` and five from `xl`: its names are shorter. The registers' counts alone,
+  // three at most, sit three a row from `lg`: a fourth column would stand empty and cut «Active
+  // warehouses» at 1024 px. Two whole literals, so Tailwind finds both.
   const requestCount = pendingRequests || awaitingDecision;
   return (
     <div
       className={
         requestCount
           ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'
-          : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'
+          : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
       }
       data-administration-counts=""
     >

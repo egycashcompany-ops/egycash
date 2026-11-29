@@ -10,7 +10,13 @@
 // both exactly when the record lists `edit` or `submit` ENABLED for this reader, never from the
 // status or the requester alone. After submission nobody changes the files the approvers read.
 // Each write is an edit of the draft, so it carries the version the record was read at, and a
-// moved version re-reads it. No file is required (OD-76 A), and the list takes at most 20.
+// moved version re-reads it. No file is required (OD-76 A), and the list takes at most 20. Once the
+// files can no longer change for this reader, the card says only what was attached, never "yet".
+//
+// A REFUSED WRITE is said in the record's own words, as its acts' are: a moved version, that the
+// page now shows the request as it is; a request that moved on, that it no longer allows this. Once
+// the re-read record no longer offers the write — the draft sent meanwhile, the file removed in
+// another tab — the dialog closes and says so, as an act's dialog does (P2 plan §9.5).
 //
 // A file still being scanned waits («قيد الفحص»), the record reading itself again with backoff; a
 // blocked file never opens («محظور»); a file gone or archived says «الملف غير متاح». The shared
@@ -20,6 +26,7 @@ import { useEffect, useState } from 'react';
 import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
+  ErrorCodes,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationPurchaseRequestDetailDto,
   type Locale,
@@ -44,10 +51,12 @@ import {
   useRemovePurchaseRequestAttachment,
 } from '../api/purchase-requests-queries';
 import { actOf } from '../lib/purchase-request-view';
+import { isStaleRefusal } from '../lib/refusals';
 import { paperSize, paperState, papersFull, type PaperChip } from '../lib/supplier-view';
-import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
 
 const P = 'administration.purchaseRequests.attachments';
+const REFUSALS = 'administration.purchaseRequests.refusals';
 
 /** What a file may be: a phone photo, or a scanned or saved PDF (OD-76 formats (i)). */
 export const REQUEST_ATTACHMENT_ACCEPT = ADMINISTRATION_REQUEST_ATTACHMENT_MIMES.join(',');
@@ -65,6 +74,50 @@ export const mayChangeFiles = (
   request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions'>,
 ): boolean =>
   actOf(request, 'edit')?.enabled === true || actOf(request, 'submit')?.enabled === true;
+
+/**
+ * Whether a file dialog, refused while open, has nothing left to send: the record as its re-read now
+ * shows it no longer offers the write — no `edit` or `submit` enabled (the draft was sent or
+ * cancelled meanwhile), or, for a removal, no longer lists the file (removed in another tab). Its
+ * Save or Remove would only be refused again, as an act's confirm would (`actGoneAfterRefusal`).
+ */
+export const fileWriteGoneAfterRefusal = (
+  open: boolean,
+  failure: unknown,
+  request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions' | 'attachments'>,
+  attachmentId?: string,
+): boolean =>
+  open &&
+  failure !== null &&
+  (!mayChangeFiles(request) ||
+    (attachmentId !== undefined &&
+      !request.attachments.some((f) => f.attachmentId === attachmentId)));
+
+/**
+ * A refused file write in the record's own words, as its act dialogs word them: a moved version
+ * (the record already re-read, so a retry carries the new one), or a request that moved on; any
+ * other refusal through the shared table.
+ */
+export const fileRefusal = (
+  failure: unknown,
+  locale: Locale,
+  t: (key: string) => string,
+): string =>
+  isStaleRefusal(failure)
+    ? t(`${REFUSALS}.stale`)
+    : failure instanceof ApiError && failure.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION
+      ? t(`${REFUSALS}.moved`)
+      : errorMessage(failure, locale);
+
+/** The dialog closes once the re-read record no longer offers its write, saying why. */
+const useClosedWhenWriteGone = (gone: boolean, onClose: () => void): void => {
+  const t = useT();
+  useEffect(() => {
+    if (!gone) return;
+    toast.error(t(`${REFUSALS}.movedTitle`), t(`${REFUSALS}.moved`));
+    onClose();
+  }, [gone]);
+};
 
 /** A file's label, bounded as a file's display name is (the contract's 200). */
 const LABEL_MAX = 200;
@@ -118,7 +171,12 @@ const useFileUrl = (
   return state;
 };
 
-/** One file, large — a photo inline, a PDF in a frame — with «فتح في نافذة جديدة». */
+/**
+ * One file, large — a photo inline, a PDF in a frame — with «فتح في نافذة جديدة». Titled by the act,
+ * as the removal is: the shared dialog's heading is one cut line with no direction of its own, so a
+ * long label in the other script would lose its beginning there; the label is the description,
+ * which wraps, and the file's name stands above the file.
+ */
 const FileViewer = ({
   requestId,
   file,
@@ -132,13 +190,15 @@ const FileViewer = ({
 }): JSX.Element => {
   const t = useT();
   const { url, loading, failed } = useFileUrl(requestId, file, onScanPending);
+  // Back to the file's «فتح المرفق» as it closes: the shared dialog hands nothing back itself.
+  useOpenerFocus(file !== null);
   return (
     <Dialog
       open={file !== null}
       onClose={onClose}
       size="xl"
-      title={file?.label ?? ''}
-      {...(file === null ? {} : { description: file.fileName })}
+      title={t(`${P}.open`)}
+      {...(file === null ? {} : { description: file.label })}
       footer={
         <>
           {/* Focus moves into the dialog as it opens, on its one harmless button: the shared
@@ -159,6 +219,11 @@ const FileViewer = ({
         </>
       }
     >
+      {file !== null && (
+        <p className="mb-3 break-all text-xs text-slate-500 dark:text-slate-400">
+          <span dir="ltr">{file.fileName}</span>
+        </p>
+      )}
       {loading && (
         <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>
       )}
@@ -213,6 +278,7 @@ const AddFileDialog = ({
     setFailure(null);
     setOpening((n) => n + 1);
   }, [open]);
+  useClosedWhenWriteGone(fileWriteGoneAfterRefusal(open, failure, request), onClose);
   const pick = (files: File[]): void => {
     const picked = files[0] ?? null;
     if (picked !== null && !requestFileAllowed(picked)) {
@@ -257,7 +323,7 @@ const AddFileDialog = ({
       required={required}
       onSave={save}
       busy={add.isPending}
-      error={failure === null ? null : errorMessage(failure, locale)}
+      error={failure === null ? null : fileRefusal(failure, locale, t)}
     >
       <Field
         label={t(`${P}.label`)}
@@ -286,15 +352,21 @@ const AddFileDialog = ({
   );
 };
 
-/** Remove a file's link — said first, since the request no longer lists it afterwards. */
+/**
+ * Remove a file's link — said first, since the request no longer lists it afterwards. The focus
+ * goes back to the row's «إزالة المرفق» as it closes, or, once the row has gone with its file, to
+ * «إرفاق ملف» (`addButton`).
+ */
 const RemoveFileDialog = ({
   request,
   file,
   onClose,
+  addButton,
 }: {
   request: AdministrationPurchaseRequestDetailDto;
   file: AdministrationPurchaseRequestAttachmentDto | null;
   onClose: () => void;
+  addButton: () => HTMLElement | null;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -303,6 +375,11 @@ const RemoveFileDialog = ({
   useEffect(() => {
     if (file !== null) setFailure(null);
   }, [file]);
+  const focus = useOpenerFocus(file !== null, addButton);
+  useClosedWhenWriteGone(
+    fileWriteGoneAfterRefusal(file !== null, failure, request, file?.attachmentId),
+    onClose,
+  );
   const confirm = async (): Promise<void> => {
     if (file === null) return;
     setFailure(null);
@@ -313,6 +390,7 @@ const RemoveFileDialog = ({
         version: request.version,
       });
       toast.success(t(`${P}.removed`));
+      focus.openerLeaves();
       onClose();
     } catch (error) {
       setFailure(error);
@@ -342,7 +420,7 @@ const RemoveFileDialog = ({
             role="alert"
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
           >
-            {errorMessage(failure, locale)}
+            {fileRefusal(failure, locale, t)}
           </p>
         )}
         <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.removeBody`)}</p>
@@ -377,11 +455,17 @@ export const PurchaseRequestAttachments = ({
 
   return (
     <Card {...(className === undefined ? {} : { className })}>
+      {/* What a file may be is said to whoever may add one; once the files can no longer change,
+          the card says only what was attached. */}
       <CardHeader
         title={t(`${P}.title`)}
-        description={t(`${P}.caption`, {
-          size: formatNumber(ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB, locale),
-        })}
+        {...(mayChange
+          ? {
+              description: t(`${P}.caption`, {
+                size: formatNumber(ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB, locale),
+              }),
+            }
+          : {})}
         {...(mayChange && !full
           ? {
               actions: (
@@ -389,6 +473,7 @@ export const PurchaseRequestAttachments = ({
                   size="sm"
                   variant="secondary"
                   leftIcon={<UploadIcon className="h-4 w-4" />}
+                  data-request-files-add=""
                   onClick={() => setAdding(true)}
                 >
                   {t(`${P}.add`)}
@@ -404,7 +489,9 @@ export const PurchaseRequestAttachments = ({
           </p>
         )}
         {files.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.empty`)}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {t(mayChange ? `${P}.empty` : `${P}.none`)}
+          </p>
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {files.map((file) => {
@@ -426,12 +513,18 @@ export const PurchaseRequestAttachments = ({
                         {file.label}
                       </span>
                     </p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                      <span dir="ltr">{file.fileName}</span>
-                      {' · '}
-                      {size(file.size)}
-                      {' · '}
-                      {formatDate(file.addedAt, locale)}
+                    {/* The file's name cuts itself at its own end, so its beginning, its size and
+                        its date always show. */}
+                    <p className="flex gap-1 text-xs text-slate-500 dark:text-slate-400">
+                      <span dir="ltr" className="min-w-0 truncate">
+                        {file.fileName}
+                      </span>
+                      <span className="shrink-0">
+                        {'· '}
+                        {size(file.size)}
+                        {' · '}
+                        {formatDate(file.addedAt, locale)}
+                      </span>
                     </p>
                   </div>
                   {state.chip !== null && (
@@ -471,10 +564,16 @@ export const PurchaseRequestAttachments = ({
       </CardBody>
 
       {/* Mounted whatever the record now says, unlike the supplier card's, whose key check never
-          moves mid-visit: a re-read that ends the draft (a lost race, the branch signal) must not
-          take an open dialog and its refusal away. Only the buttons that open them are gated. */}
+          moves mid-visit: a re-read that ends the draft (a lost race, the branch signal) does not
+          take an open dialog away on its own; a refused press then closes it, saying why. Only the
+          buttons that open them are gated. */}
       <AddFileDialog open={adding} onClose={() => setAdding(false)} request={request} />
-      <RemoveFileDialog request={request} file={removing} onClose={() => setRemoving(null)} />
+      <RemoveFileDialog
+        request={request}
+        file={removing}
+        onClose={() => setRemoving(null)}
+        addButton={() => document.querySelector<HTMLElement>('[data-request-files-add]')}
+      />
       <FileViewer
         requestId={request.id}
         file={viewing}

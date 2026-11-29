@@ -23,6 +23,7 @@ import {
   purchaseRequestSummaryKey,
 } from '../api/administration-keys';
 import { errorMessage } from '../../../shared/lib/errors';
+import { BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
@@ -86,11 +87,15 @@ const render = (
   });
 
 describe('the purchase-request register', () => {
-  it('wears the board frame, its table filling the rest — the module’s registers’ floor', () => {
+  it('wears the board frame, its table filling the rest down to the lower floor', () => {
     expect(SOURCE).toContain('<PageContainer fullHeight>');
     expect(SOURCE).toContain('<div className={BOARD_FRAME}>');
-    expect(SOURCE).toContain('<div className={BOARD_TABLE_FILL}>');
-    expect(SOURCE).not.toContain('BOARD_TABLE_FILL_LOW');
+    // Not the module's 14rem: under the band and a filter bar that takes two lines in English at
+    // 1280 by 720, that floor made the whole frame scroll, the title and the filters with the rows
+    // (measured live, P2.W2's recheck). The rows shrink first, to 8rem, as IT's boards do.
+    expect(SOURCE).toContain('<div className={BOARD_TABLE_FILL_LOW}>');
+    expect(SOURCE).not.toContain('<div className={BOARD_TABLE_FILL}>');
+    expect(BOARD_TABLE_FILL_LOW).toContain('lg:min-h-[8rem]');
     expect(SOURCE).toContain('stickyHead');
   });
 

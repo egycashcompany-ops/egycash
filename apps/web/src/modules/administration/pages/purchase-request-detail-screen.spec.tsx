@@ -29,7 +29,9 @@ import {
 import {
   fileRefusal,
   fileWriteGoneAfterRefusal,
+  isolatedLabel,
   mayChangeFiles,
+  removalFocus,
   requestFileAllowed,
 } from '../components/PurchaseRequestAttachments';
 import {
@@ -761,6 +763,20 @@ describe('the request’s files', () => {
     // Still a draft that lists the file: a stale press stays, its next press against the new version.
     expect(fileWriteGoneAfterRefusal(true, refused, draft)).toBe(false);
     expect(fileWriteGoneAfterRefusal(true, refused, draft, file.attachmentId)).toBe(false);
+    // The twentieth file attached in another tab: the card no longer offers the add, and every
+    // further Save would be refused as full, so the add closes; a removal from that full list still
+    // has its file to remove, and stays.
+    const twenty = Array.from({ length: 20 }, (_, i) =>
+      requestFile({ attachmentId: `6500000000000000000000${String(i).padStart(2, '0')}` }),
+    );
+    const full = { ...draft, attachments: twenty };
+    expect(fileWriteGoneAfterRefusal(true, refused, full)).toBe(true);
+    expect(
+      fileWriteGoneAfterRefusal(true, refused, { ...full, attachments: twenty.slice(1) }),
+    ).toBe(false);
+    expect(
+      fileWriteGoneAfterRefusal(true, refused, full, twenty[0]?.attachmentId ?? 'missing'),
+    ).toBe(false);
     // No refusal, or no dialog open: nothing to close.
     expect(fileWriteGoneAfterRefusal(true, null, sent)).toBe(false);
     expect(fileWriteGoneAfterRefusal(false, refused, sent)).toBe(false);
@@ -772,7 +788,8 @@ describe('the request’s files', () => {
     );
     expect(FILES).toContain('toast.error(t(`${REFUSALS}.movedTitle`), t(`${REFUSALS}.moved`));');
     // Only what opens them is the record's to offer.
-    expect(FILES).toContain('{...(mayChange && !full');
+    expect(FILES).toContain('const offersAdd = mayChange && !full;');
+    expect(FILES).toContain('{...(offersAdd');
     expect(FILES).toMatch(
       /\{mayChange && \(\s*<Button[\s\S]*?onClick=\{\(\) => setRemoving\(file\)\}/u,
     );
@@ -788,11 +805,40 @@ describe('the request’s files', () => {
     expect(FILES).toMatch(
       /toast\.success\(t\(`\$\{P\}\.removed`\)\);\s*focus\.openerLeaves\(\);\s*onClose\(\);/u,
     );
-    expect(FILES).toContain(
-      "addButton={() => document.querySelector<HTMLElement>('[data-request-files-add]')}",
-    );
+    expect(FILES).toContain('addButton={() => removalFocus(cardRef.current)}');
+    expect(FILES).toContain('<div ref={cardRef}>');
     const mine = cardOf(render({ ...DRAFT, attachments: [file] }, [VIEW, CREATE, EDIT]));
     expect(mine).toMatch(/<button [^>]*data-request-files-add=""[^>]*>/u);
+    // A confirmed removal closes before the record is re-read: on a full list «إرفاق ملف» is not
+    // drawn yet, so the focus waits on the card's title, made focusable as a dialog's heading is,
+    // never on the page's body — and goes on to «إرفاق ملف» once the re-read draws it, unless the
+    // reader has moved it meanwhile.
+    const add = { id: 'add' } as unknown as HTMLElement;
+    const attributes: Record<string, string> = {};
+    const title = {
+      setAttribute: (name: string, value: string) => {
+        attributes[name] = value;
+      },
+    } as unknown as HTMLElement;
+    const card = (drawn: HTMLElement | null) => ({
+      querySelector: (selector: string) =>
+        selector === '[data-request-files-add]' ? drawn : selector === 'h3' ? title : null,
+    });
+    expect(removalFocus(card(add))).toBe(add);
+    expect(attributes.tabindex).toBeUndefined();
+    expect(removalFocus(card(null))).toBe(title);
+    expect(attributes.tabindex).toBe('-1');
+    expect(removalFocus(null)).toBeNull();
+    const handOn = FILES.slice(
+      FILES.indexOf('const cardRef = useRef'),
+      FILES.indexOf('}, [offersAdd]);'),
+    );
+    expect(handOn).toContain('if (!offersAdd || card === null) return;');
+    expect(handOn).toContain("const heading = card.querySelector('h3');");
+    expect(handOn).toContain('if (heading !== null && document.activeElement === heading) {');
+    expect(handOn).toContain(
+      "card.querySelector<HTMLElement>('[data-request-files-add]')?.focus();",
+    );
     expect(FILES).toMatch(/const AddFileDialog = [\s\S]*?<AdministrationDialogFrame\n/u);
   });
 
@@ -822,7 +868,20 @@ describe('the request’s files', () => {
       FILES.indexOf('const AddFileDialog'),
     );
     expect(viewer).toContain('title={t(`${P}.open`)}');
-    expect(viewer).toContain('{...(file === null ? {} : { description: file.label })}');
+    // The description is a string on a `<p>` with no direction of its own: the label goes in
+    // isolated, so «Quote (v2).» keeps its full stop at its end on an Arabic page, and an Arabic
+    // label its own order on an English one — in the viewer and in the removal alike.
+    expect(isolatedLabel('Quote (v2).')).toBe('\u2068Quote (v2).\u2069');
+    expect(isolatedLabel('عرض سعر (نهائي).')).toBe('\u2068عرض سعر (نهائي).\u2069');
+    expect(viewer).toContain(
+      '{...(file === null ? {} : { description: isolatedLabel(file.label) })}',
+    );
+    expect(
+      FILES.match(
+        /\{\.\.\.\(file === null \? \{\} : \{ description: isolatedLabel\(file\.label\) \}\)\}/gu,
+      ),
+    ).toHaveLength(2);
+    expect(FILES).not.toContain('description: file.label');
     expect(viewer).not.toContain('title={file?.label');
     expect(viewer).toMatch(
       /<p className="mb-3 break-all text-xs [^"]*">\s*<span dir="ltr">\{file\.fileName\}<\/span>/u,

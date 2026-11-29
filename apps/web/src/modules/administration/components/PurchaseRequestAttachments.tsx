@@ -22,7 +22,7 @@
 // blocked file never opens («محظور»); a file gone or archived says «الملف غير متاح». The shared
 // picker checks a file's size and nothing else on a drop, so the add refuses a file of another type
 // itself, before it is sent.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
@@ -78,8 +78,10 @@ export const mayChangeFiles = (
 /**
  * Whether a file dialog, refused while open, has nothing left to send: the record as its re-read now
  * shows it no longer offers the write — no `edit` or `submit` enabled (the draft was sent or
- * cancelled meanwhile), or, for a removal, no longer lists the file (removed in another tab). Its
- * Save or Remove would only be refused again, as an act's confirm would (`actGoneAfterRefusal`).
+ * cancelled meanwhile); for an add, a list that is now full (the twentieth file attached in another
+ * tab), which the card no longer offers to add to; for a removal, the file no longer listed
+ * (removed in another tab). Its Save or Remove would only be refused again, as an act's confirm
+ * would (`actGoneAfterRefusal`).
  */
 export const fileWriteGoneAfterRefusal = (
   open: boolean,
@@ -90,8 +92,9 @@ export const fileWriteGoneAfterRefusal = (
   open &&
   failure !== null &&
   (!mayChangeFiles(request) ||
-    (attachmentId !== undefined &&
-      !request.attachments.some((f) => f.attachmentId === attachmentId)));
+    (attachmentId === undefined
+      ? papersFull(request.attachments)
+      : !request.attachments.some((f) => f.attachmentId === attachmentId)));
 
 /**
  * A refused file write in the record's own words, as its act dialogs word them: a moved version
@@ -121,6 +124,31 @@ const useClosedWhenWriteGone = (gone: boolean, onClose: () => void): void => {
 
 /** A file's label, bounded as a file's display name is (the contract's 200). */
 const LABEL_MAX = 200;
+
+/**
+ * A file's label as a shared dialog's description takes it: between First Strong Isolate and Pop
+ * Directional Isolate, so it is laid out in its own direction — «Quote (v2).» keeps its full stop at
+ * its end on an Arabic page — while the line keeps the page's side. The description is a string on
+ * a `<p>` with no direction of its own, so the card's `<span dir="auto">` is not open to it.
+ */
+export const isolatedLabel = (label: string): string => `\u2068${label}\u2069`;
+
+/**
+ * Where a confirmed removal hands the focus as it closes: «إرفاق ملف» — or, on a full list, which
+ * draws that button only once the re-read lands, the card's title, made focusable for it as a
+ * dialog's heading is (`openingFocus`), never the page's body. The card hands it on to «إرفاق ملف»
+ * when the re-read draws it.
+ */
+export const removalFocus = (
+  card: Pick<ParentNode, 'querySelector'> | null,
+): HTMLElement | null => {
+  if (card === null) return null;
+  const add = card.querySelector<HTMLElement>('[data-request-files-add]');
+  if (add !== null) return add;
+  const heading = card.querySelector<HTMLElement>('h3');
+  heading?.setAttribute('tabindex', '-1');
+  return heading;
+};
 
 const CHIP: Record<PaperChip, { tone: 'warning' | 'danger' | 'neutral'; key: string }> = {
   pending: { tone: 'warning', key: `${P}.scan.pending` },
@@ -198,7 +226,7 @@ const FileViewer = ({
       onClose={onClose}
       size="xl"
       title={t(`${P}.open`)}
-      {...(file === null ? {} : { description: file.label })}
+      {...(file === null ? {} : { description: isolatedLabel(file.label) })}
       footer={
         <>
           {/* Focus moves into the dialog as it opens, on its one harmless button: the shared
@@ -355,7 +383,8 @@ const AddFileDialog = ({
 /**
  * Remove a file's link — said first, since the request no longer lists it afterwards. The focus
  * goes back to the row's «إزالة المرفق» as it closes, or, once the row has gone with its file, to
- * «إرفاق ملف» (`addButton`).
+ * «إرفاق ملف» — on a full list, the card's title until the re-read draws it (`addButton`,
+ * `removalFocus`).
  */
 const RemoveFileDialog = ({
   request,
@@ -401,7 +430,7 @@ const RemoveFileDialog = ({
       open={file !== null}
       onClose={onClose}
       title={t(`${P}.remove`)}
-      {...(file === null ? {} : { description: file.label })}
+      {...(file === null ? {} : { description: isolatedLabel(file.label) })}
       footer={
         <>
           {/* Focus lands on the way out, never on the removal itself. */}
@@ -447,6 +476,18 @@ export const PurchaseRequestAttachments = ({
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<AdministrationPurchaseRequestAttachmentDto | null>(null);
   const [removing, setRemoving] = useState<AdministrationPurchaseRequestAttachmentDto | null>(null);
+  // A removal from a full list left the focus on the card's title: once the re-read draws
+  // «إرفاق ملف», it goes on there, unless the reader has moved it meanwhile.
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const offersAdd = mayChange && !full;
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!offersAdd || card === null) return;
+    const heading = card.querySelector('h3');
+    if (heading !== null && document.activeElement === heading) {
+      card.querySelector<HTMLElement>('[data-request-files-add]')?.focus();
+    }
+  }, [offersAdd]);
 
   const size = (bytes: number): string => {
     const { unit, size: figure } = paperSize(bytes, locale);
@@ -455,113 +496,120 @@ export const PurchaseRequestAttachments = ({
 
   return (
     <Card {...(className === undefined ? {} : { className })}>
-      {/* What a file may be is said to whoever may add one; once the files can no longer change,
-          the card says only what was attached. */}
-      <CardHeader
-        title={t(`${P}.title`)}
-        {...(mayChange
-          ? {
-              description: t(`${P}.caption`, {
-                size: formatNumber(ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB, locale),
-              }),
-            }
-          : {})}
-        {...(mayChange && !full
-          ? {
-              actions: (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  leftIcon={<UploadIcon className="h-4 w-4" />}
-                  data-request-files-add=""
-                  onClick={() => setAdding(true)}
-                >
-                  {t(`${P}.add`)}
-                </Button>
-              ),
-            }
-          : {})}
-      />
-      <CardBody>
-        {mayChange && full && (
-          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400" data-request-files-full="">
-            {t(`${P}.full`)}
-          </p>
-        )}
-        {files.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {t(mayChange ? `${P}.empty` : `${P}.none`)}
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {files.map((file) => {
-              const state = paperState(file.scanStatus);
-              return (
-                <li
-                  key={file.attachmentId}
-                  className="flex items-center gap-3 py-2"
-                  data-request-file={file.attachmentId}
-                >
-                  <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
-                  <div className="min-w-0 flex-1">
-                    {/* The label in its own direction on a flex child that cuts itself: the line
-                        keeps the page's side, above the file's name, and a long label in the
-                        other script loses its end, not its beginning — the project's way
-                        (`CvUploadRow.tsx:93`, `CrewSwapDialog.tsx:326`). */}
-                    <p className="flex text-sm font-medium text-slate-800 dark:text-slate-100">
-                      <span dir="auto" className="min-w-0 truncate">
-                        {file.label}
-                      </span>
-                    </p>
-                    {/* The file's name cuts itself at its own end, so its beginning, its size and
-                        its date always show. */}
-                    <p className="flex gap-1 text-xs text-slate-500 dark:text-slate-400">
-                      <span dir="ltr" className="min-w-0 truncate">
-                        {file.fileName}
-                      </span>
-                      <span className="shrink-0">
-                        {'· '}
-                        {size(file.size)}
-                        {' · '}
-                        {formatDate(file.addedAt, locale)}
-                      </span>
-                    </p>
-                  </div>
-                  {state.chip !== null && (
-                    <Badge size="sm" tone={CHIP[state.chip].tone}>
-                      {t(CHIP[state.chip].key)}
-                    </Badge>
-                  )}
-                  <div className="flex shrink-0 items-center gap-1">
-                    {state.opens && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`${t(`${P}.open`)} — ${file.label}`}
-                        title={t(`${P}.open`)}
-                        onClick={() => setViewing(file)}
-                      >
-                        <EyeIcon className="h-4 w-4" />
-                      </Button>
+      {/* The card's own box, which the shared `Card` takes no ref for: where a removal looks for
+          «إرفاق ملف» and the title. */}
+      <div ref={cardRef}>
+        {/* What a file may be is said to whoever may add one; once the files can no longer
+            change, the card says only what was attached. */}
+        <CardHeader
+          title={t(`${P}.title`)}
+          {...(mayChange
+            ? {
+                description: t(`${P}.caption`, {
+                  size: formatNumber(ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB, locale),
+                }),
+              }
+            : {})}
+          {...(offersAdd
+            ? {
+                actions: (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<UploadIcon className="h-4 w-4" />}
+                    data-request-files-add=""
+                    onClick={() => setAdding(true)}
+                  >
+                    {t(`${P}.add`)}
+                  </Button>
+                ),
+              }
+            : {})}
+        />
+        <CardBody>
+          {mayChange && full && (
+            <p
+              className="mb-3 text-xs text-slate-500 dark:text-slate-400"
+              data-request-files-full=""
+            >
+              {t(`${P}.full`)}
+            </p>
+          )}
+          {files.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {t(mayChange ? `${P}.empty` : `${P}.none`)}
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {files.map((file) => {
+                const state = paperState(file.scanStatus);
+                return (
+                  <li
+                    key={file.attachmentId}
+                    className="flex items-center gap-3 py-2"
+                    data-request-file={file.attachmentId}
+                  >
+                    <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
+                    <div className="min-w-0 flex-1">
+                      {/* The label in its own direction on a flex child that cuts itself: the
+                          line keeps the page's side, above the file's name, and a long label in
+                          the other script loses its end, not its beginning — the project's way
+                          (`CvUploadRow.tsx:93`, `CrewSwapDialog.tsx:326`). */}
+                      <p className="flex text-sm font-medium text-slate-800 dark:text-slate-100">
+                        <span dir="auto" className="min-w-0 truncate">
+                          {file.label}
+                        </span>
+                      </p>
+                      {/* The file's name cuts itself at its own end, so its beginning, its size
+                          and its date always show. */}
+                      <p className="flex gap-1 text-xs text-slate-500 dark:text-slate-400">
+                        <span dir="ltr" className="min-w-0 truncate">
+                          {file.fileName}
+                        </span>
+                        <span className="shrink-0">
+                          {'· '}
+                          {size(file.size)}
+                          {' · '}
+                          {formatDate(file.addedAt, locale)}
+                        </span>
+                      </p>
+                    </div>
+                    {state.chip !== null && (
+                      <Badge size="sm" tone={CHIP[state.chip].tone}>
+                        {t(CHIP[state.chip].key)}
+                      </Badge>
                     )}
-                    {mayChange && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`${t(`${P}.remove`)} — ${file.label}`}
-                        title={t(`${P}.remove`)}
-                        onClick={() => setRemoving(file)}
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </CardBody>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {state.opens && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`${t(`${P}.open`)} — ${file.label}`}
+                          title={t(`${P}.open`)}
+                          onClick={() => setViewing(file)}
+                        >
+                          <EyeIcon className="h-4 w-4" />
+                        </Button>
+                      )}
+                      {mayChange && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`${t(`${P}.remove`)} — ${file.label}`}
+                          title={t(`${P}.remove`)}
+                          onClick={() => setRemoving(file)}
+                        >
+                          <TrashIcon className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardBody>
+      </div>
 
       {/* Mounted whatever the record now says, unlike the supplier card's, whose key check never
           moves mid-visit: a re-read that ends the draft (a lost race, the branch signal) does not
@@ -572,7 +620,7 @@ export const PurchaseRequestAttachments = ({
         request={request}
         file={removing}
         onClose={() => setRemoving(null)}
-        addButton={() => document.querySelector<HTMLElement>('[data-request-files-add]')}
+        addButton={() => removalFocus(cardRef.current)}
       />
       <FileViewer
         requestId={request.id}

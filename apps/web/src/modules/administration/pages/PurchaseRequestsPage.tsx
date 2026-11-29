@@ -1,7 +1,8 @@
 // The purchase-request register «طلبات الشراء» (P2 plan §9.5): what the departments' focal points
 // have raised, and where each request stands. Written after the module's supplier register, in the
 // board frame (OD-83 B): on a computer the title, its action and the filters keep their place, the
-// pager keeps its place below, and only the rows scroll. A row opens its record; every act on a
+// pager keeps its place below, and only the rows scroll — down to the lower floor, so a laptop's
+// short screen shrinks the rows before the frame moves. A row opens its record; every act on a
 // request is a dialog on that record, never here.
 //
 // Every filter narrows the SERVER's answer, URL-synced and remembered across visits: the number's
@@ -35,7 +36,7 @@ import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { BOARD_FRAME, BOARD_TABLE_FILL } from '../../../shared/ui/board-scroll';
+import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
@@ -396,7 +397,11 @@ export const PurchaseRequestsPage = (): JSX.Element => {
           </label>
         </FilterBar>
 
-        <div className={BOARD_TABLE_FILL}>
+        {/* The lower floor, unlike the module's other registers: under the band and a filter bar
+            that takes two lines in English at 1280 by 720, the 14rem floor made the whole frame
+            scroll, the title and the filters with the rows. The shared piece's answer to a tall
+            bar on a short screen, as IT's boards and System Administration's audit log take it. */}
+        <div className={BOARD_TABLE_FILL_LOW}>
           <DataTable
             columns={columns}
             rows={data?.items ?? []}

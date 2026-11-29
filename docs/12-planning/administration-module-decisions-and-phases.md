@@ -4173,27 +4173,36 @@ Repository-wide findings outside this module are listed for the owner in
     final review round). Two rows of three, 119 px, made the whole board frame scroll at 1280 by 720 and 1024 by 768
     with the figures closed, the title and the filters scrolling with the rows (measured live, as the six cells forced
     onto one row were); in one row the band is 59 px with no label cut, and the frame holds still at 1024 by 768 in both
-    languages and at 1280 by 720 in Arabic. English at 1280 by 720 still scrolls about 30 px, from P2.W1's filter bar,
-    which takes two lines there. One or two cells (a status pressed, a failed read) still leave the rest of a three-cell
-    row empty, since the shared `StatStrip` has no narrower row, which is listed for the platform rather than changed in
-    one module. The figures behind «الأرقام» open from the header, closed on the way in and never remembered; once open
-    they always answer, with a loading line while they are read and, when the read failed, a line about as tall,
-    «تعذّر التحميل» (`common.error.title`, `role="alert"`) and why, in the error panel's own words (`panelMessage`, now
-    exported from `ErrorState.tsx`, so an Arabic reader never meets an English sentence), beside a small secondary
-    «إعادة المحاولة» that reads them again, never an open toggle over nothing. Not the shared `ErrorState`, which the
-    table keeps (the re-detail's §9.5): page-sized, about three times the figures' own height, it pushed the filters and
-    every row below the fold at 1280 by 720, and the band's height is what the board frame gives back to the rows (the
-    checklist); the module and the shared pieces hold no compact in-card failure, so the line is written in the card,
-    after IT's mobile lines summary (`MobileLinesPage.tsx:662-676`) and its asset picker (`AssetPicker.tsx:212-224`);
-    the copies of a company department are one line, named as the filter names it, a copy no option carries keeps the
-    summary's name (or «إدارة لم تعد مدرجة» when it has none), most first; the departments' list waits for the
-    department names it folds by, with a loading line while they are read and the failure line, its why and the names'
-    own retry when they could not be, so it never lists two copies of one department as two lines; the months stay in
-    the summary's order, oldest first, each said in the reader's words; each list scrolls on its own from `lg`, so the
-    rows keep their floor. The band waits while the rows wait for a remembered department, so the two never disagree,
-    and is not asked while the rows are not: when a held department's names could not be read (P2.W1's second review
-    round), the band is a dash and the opened figures say so on that line with the table's retry, the table's own panel
-    below giving the why, never the count of nobody. It is a component of its own,
+    languages and at 1280 by 720 in Arabic. In English at 1280 by 720 it still scrolled 30 px, and those were the
+    band's, not P2.W1's: the band stands over a filter bar that takes two lines there («Created to» wraps), and P2.W1's
+    register alone holds still at that size (measured live, the recheck of the final review round). So the register's
+    table takes the shared `BOARD_TABLE_FILL_LOW`, the 8rem floor, where the module's other registers keep
+    `BOARD_TABLE_FILL`'s 14rem: on a laptop's short screen under a tall bar the rows shrink before the frame moves, the
+    shared piece's own answer to that case (`board-scroll.ts:46-53`), as IT's boards and System Administration's audit
+    log take it. The owner's rule, that only the table scrolls, outranks the module's floor. Measured live with the
+    figures closed for the company reader, the requester, procurement, the auditor and the officer, in both languages,
+    at 1280 by 720, 1024 by 768, 1366 by 768 and 1440 by 900: the frame never scrolls and the pager is always in view;
+    in English at 1280 by 720 the rows keep 194 px. Hiding the two date labels below `xl` would not have helped there,
+    since `xl` begins at 1280 px. One or two cells (a status pressed, a failed read) still leave the rest of a
+    three-cell row empty, since the shared `StatStrip` has no narrower row, which is listed for the platform rather than
+    changed in one module. The figures behind «الأرقام» open from the header, closed on the way in and never remembered;
+    once open they always answer, with a loading line while they are read and, when the read failed, a line about as
+    tall, «تعذّر التحميل» (`common.error.title`, `role="alert"`) and why, in the error panel's own words
+    (`panelMessage`, now exported from `ErrorState.tsx`, so an Arabic reader never meets an English sentence), beside a
+    small secondary «إعادة المحاولة» that reads them again, never an open toggle over nothing. Not the shared
+    `ErrorState`, which the table keeps (the re-detail's §9.5): page-sized, about three times the figures' own height,
+    it pushed the filters and every row below the fold at 1280 by 720, and the band's height is what the board frame
+    gives back to the rows (the checklist); the module and the shared pieces hold no compact in-card failure, so the
+    line is written in the card, after IT's mobile lines summary (`MobileLinesPage.tsx:662-676`) and its asset picker
+    (`AssetPicker.tsx:212-224`); the copies of a company department are one line, named as the filter names it, a copy
+    no option carries keeps the summary's name (or «إدارة لم تعد مدرجة» when it has none), most first; the departments'
+    list waits for the department names it folds by, with a loading line while they are read and the failure line, its
+    why and the names' own retry when they could not be, so it never lists two copies of one department as two lines;
+    the months stay in the summary's order, oldest first, each said in the reader's words; each list scrolls on its own
+    from `lg`, so the rows keep their floor. The band waits while the rows wait for a remembered department, so the two
+    never disagree, and is not asked while the rows are not: when a held department's names could not be read (P2.W1's
+    second review round), the band is a dash and the opened figures say so on that line with the table's retry, the
+    table's own panel below giving the why, never the count of nobody. It is a component of its own,
     `components/PurchaseRequestSummary.tsx`, so the register's edit stays small beside the second P2.W1 review round on
     the same page.
   - *The request's files, after the supplier's documents* (the checklist's question c, its default): the card imports
@@ -4207,11 +4216,12 @@ Repository-wide findings outside this module are listed for the owner in
     back as a draft. A refused press is worded as the record's acts word it, a moved version with `refusals.stale` (the
     record has already re-read, so the next press succeeds) and a request that moved on with `refusals.moved`, never the
     shared sentence that sends the requester to reload the page; and once the re-read record no longer offers the write,
-    no `edit` or `submit` enabled or, for a removal, the file no longer listed, the dialog closes with the acts' moved
-    toast (`fileWriteGoneAfterRefusal`, after `actGoneAfterRefusal`, the re-detail's §9.5), so nothing is sent again
-    (the final review round). Once the files can no longer change for the reader, the card drops the formats and the
-    bound and says «لم تُرفق بهذا الطلب أي ملفات.» rather than «لا توجد مرفقات بعد.», which told approvers and auditors
-    to wait for files that cannot come. A file's label takes its own direction on a
+    no `edit` or `submit` enabled, or, for an add, a list now full (the twentieth file attached in another tab: every
+    further Save would be refused as full, the recheck), or, for a removal, the file no longer listed, the dialog closes
+    with the acts' moved toast (`fileWriteGoneAfterRefusal`, after `actGoneAfterRefusal`, the re-detail's §9.5), so
+    nothing is sent again (the final review round). Once the files can no longer change for the reader, the card drops
+    the formats and the bound and says «لم تُرفق بهذا الطلب أي ملفات.» rather than «لا توجد مرفقات بعد.», which told
+    approvers and auditors to wait for files that cannot come. A file's label takes its own direction on a
     `<span dir="auto" className="min-w-0 truncate">` that is the flex child of its line, the project's way
     (`CvUploadRow.tsx:93`, `MultiSelect.tsx:1063`, `CrewSwapDialog.tsx:326`): the line keeps the page's side above the
     file's name, and a long label in the other script is cut at its own end, keeping its beginning. A span inside a cut
@@ -4221,34 +4231,46 @@ Repository-wide findings outside this module are listed for the owner in
     is). The file's name, on the line below, is its own `dir="ltr"` flex child that cuts itself, with the size and the
     date after it, `shrink-0`, so a long name keeps its beginning and the size and date always show
     (`SupplierDocuments.tsx:417-423` keeps the older cut line, pre-existing). The viewer is titled by its act,
-    «فتح المرفق», as the removal is, with the label as the description, which wraps, and the file's name above the file:
-    the shared `Dialog`'s heading is one cut line with no direction of its own, and a long label in the other script
-    lost its beginning there. The removal and the viewer, on the shared `Dialog`, move focus to their harmless button as
-    they open (`autoFocus` on Cancel and Close, as `shared/national-id/CardCamera.tsx:214` does) and, as the shared
-    `Dialog` does not, hand it back as they close, through the frame's own mechanism, now exported as `useOpenerFocus`:
-    back to the button that opened them, or, once a confirmed removal has taken its row away, to «إرفاق ملف». The opener
-    is read in the render that opens the dialog, since a footer's `autoFocus` takes the focus before any effect runs.
-    The add dialog, on `AdministrationDialogFrame`, takes the frame's focus (P2.W1's second review round): as it opens,
-    its body's first control the reader can see, the «المرفق» box (the picker's own file input is hidden); as it closes,
+    «فتح المرفق», as the removal is, with the label as the description, which wraps, and the file's name above the file.
+    In both, the description takes the label between First Strong Isolate and Pop Directional Isolate (`isolatedLabel`,
+    the recheck), after Fleet's `VehicleContractLinesEditor.tsx:498`: the shared `Dialog`'s description is a string on a
+    line with no direction of its own, so «Quote (v2).» read «.Quote (v2)» on an Arabic page, and an Arabic label ending
+    in a full stop was misordered on an English one; now each keeps its own order on the page's side (measured live in
+    both languages). The title stays the act: the shared `Dialog`'s heading is one cut line with no direction of its
+    own, and a long label in the other script lost its beginning there. The removal and the viewer, on the shared
+    `Dialog`, move focus to their harmless button as they open (`autoFocus` on Cancel and Close, as
+    `shared/national-id/CardCamera.tsx:214` does) and, as the shared `Dialog` does not, hand it back as they close,
+    through the frame's own mechanism, now exported as `useOpenerFocus`: back to the button that opened them, or, once a
+    confirmed removal has taken its row away, to «إرفاق ملف». A removal closes before the record is re-read, so on a
+    full list «إرفاق ملف» is not drawn yet: the focus then waits on the card's title, made focusable for it as a
+    dialog's heading is (`removalFocus`), and goes on to «إرفاق ملف» once the re-read draws it, unless the reader has
+    moved it meanwhile, never on the page's body (the recheck; measured live with the re-read held back). The opener is
+    read in the render that opens the dialog, since a footer's `autoFocus` takes the focus before any effect runs. The
+    add dialog, on `AdministrationDialogFrame`, takes the frame's focus (P2.W1's second review round): as it opens, its
+    body's first control the reader can see, the «المرفق» box (the picker's own file input is hidden); as it closes,
     «إرفاق ملف» again, while that button is still on the card, which the twentieth file takes away. The card stands
     under the request card, the chain's column spanning both rows, and takes the whole row with the request on a draft
     never submitted. Its removal dialog copies the supplier's red alert box (question b's default).
   - *The item's kind* is a box before «نشط», on the create and the edit; a create sends `stockTracked` either way, an
     edit only when it moved, and a stale save carries it through `carryEdits`. No kind column or record fact is added.
   - *Files beyond the re-detail's §13 web rows for P2.W2*, each now named there:
-    `components/PurchaseRequestSummary.tsx`; `shared/ui/StatStrip.tsx` (the sixth width) and
-    `shared/ui/states/ErrorState.tsx` (`panelMessage` exported), both additive; `PurchaseRequestsPage.tsx` (the action
-    and the band) and `PurchaseRequestDetailPage.tsx` (the card's place); `lib/purchase-request-view.ts` and its spec
-    (the figures' folding, a month's words, the band's columns); `api/administration-keys.ts` and its spec
-    (`awaitingDecisionKey`, `purchaseRequestSummaryKey`, both under the request topic's prefix);
-    `purchase-request-fixtures.ts` (a file); `pages/items-screen.spec.tsx` (the kind's box).
+    `components/PurchaseRequestSummary.tsx`; `components/AdministrationDialogFrame.tsx` (`useOpenerFocus` and
+    `closingFocus` exported, which the files card's viewer and removal call); `shared/ui/StatStrip.tsx` (the sixth
+    width) and `shared/ui/states/ErrorState.tsx` (`panelMessage` exported), both additive; `PurchaseRequestsPage.tsx`
+    (the action, the band and the lower table floor) and `PurchaseRequestDetailPage.tsx` (the card's place);
+    `lib/purchase-request-view.ts` and its spec (the figures' folding, a month's words, the band's columns);
+    `api/administration-keys.ts` and its spec (`awaitingDecisionKey`, `purchaseRequestSummaryKey`, both under the
+    request topic's prefix); `purchase-request-fixtures.ts` (a file); `pages/items-screen.spec.tsx` (the kind's box).
   - *The UI check.* No separate checker agent could be started from the workflow step that built these parts, as for
     P2.W1. After the second review round, five fresh verifiers checked the slice's head, one of them against the
     checklist and one live in both languages: the checklist's verifier passed the awaiting-decision page, the files
     card, the home and the item's kind, and found two lines of the register's figures unmet (a failure without its why,
     departments unfolded until their names load), fixed in the final review round with the live verifier's findings,
-    which are recorded in place above. The checklist's questions a to d, gaps G1 and G2 and proposals P-1 and P-2 stay
-    open, each built as its default.
+    which are recorded in place above. A recheck of the final review round's head, live and against the code, found
+    four defects, each fixed in the recheck and recorded in place above: the band's 30 px in English at 1280 by 720,
+    the removal's focus on a full list, the dialogs' label direction and an add to a list filled meanwhile; and the
+    files these entries name, now in the re-detail's §13. The checklist's questions a to d, gaps G1 and G2 and proposals
+    P-1 and P-2 stay open, each built as its default.
   - *Pins that moved,* none changing a rule, read at this slice's head (both its review rounds and the merge of P2.W1's
     final head included): the routes spec's tile case is `administration-routes.spec.ts:251-258` and its untiled case
     `:260-275` (the re-detail's §9.2 cites `:207-213` and its §12.3 `:207-223`); on the home, `ADMINISTRATION_SHORTCUTS`

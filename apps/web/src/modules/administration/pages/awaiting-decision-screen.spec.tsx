@@ -91,11 +91,26 @@ describe('what awaits a decision', () => {
   });
 
   it('keeps the server’s order — the oldest submission first — and offers no filter, sort or search', () => {
-    const html = render();
-    expect(html.indexOf('PR-2026-000009')).toBeLessThan(html.indexOf('PR-2026-000014'));
+    // An order no column gives, up or down — not the numbers, the names, the lines or the places.
+    const page = [
+      requestRow({ submittedAt: '2026-11-20T08:00:00.000Z' }),
+      { ...OLDER, submittedAt: '2026-11-21T08:00:00.000Z' },
+      requestRow({
+        id: 'pr-3',
+        number: 'PR-2026-000020',
+        requesterName: 'أحمد علي',
+        lineCount: 5,
+        submittedAt: '2026-11-22T08:00:00.000Z',
+      }),
+    ];
+    const html = render([APPROVE], undefined, [[awaitingDecisionKey(FIRST_PAGE), pageOf(page)]]);
+    const at = ['PR-2026-000014', 'PR-2026-000009', 'PR-2026-000020'].map((n) => html.indexOf(n));
+    expect(at[0]).toBeGreaterThan(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
     for (const control of ['FilterBar', 'SearchInput', 'MultiSelect', 'sortable', 'onSortChange']) {
       expect(SOURCE, control).not.toContain(control);
     }
+    expect(SOURCE).not.toMatch(/\.(sort|toSorted)\(/u);
     // The list takes `page` and `pageSize` only (P2.4 built): nothing else is sent.
     expect(SOURCE).toContain(
       'const params = useMemo(() => ({ page, pageSize }), [page, pageSize]);',

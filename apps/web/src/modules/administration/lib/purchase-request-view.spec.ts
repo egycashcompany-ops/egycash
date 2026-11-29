@@ -242,12 +242,25 @@ describe('the register’s figures (P2.W2)', () => {
   });
 
   it('says a month in the reader’s words, whatever the reader’s own zone', () => {
-    expect(formatYearMonth('2026-11', 'ar')).toBe('نوفمبر ٢٠٢٦');
-    expect(formatYearMonth('2026-01', 'en')).toBe('January 2026');
+    // The suite runs in UTC, where a month read in the reader's zone would say the same: so the
+    // case is also run west of Greenwich, where the first of a month at UTC midnight is still the
+    // previous month locally. Node reads a changed TZ afresh for Intl.
+    const zone = process.env.TZ;
+    try {
+      for (const westOfGreenwich of [undefined, 'America/New_York']) {
+        if (westOfGreenwich !== undefined) process.env.TZ = westOfGreenwich;
+        expect(formatYearMonth('2026-11', 'ar'), westOfGreenwich).toBe('نوفمبر ٢٠٢٦');
+        expect(formatYearMonth('2026-01', 'en'), westOfGreenwich).toBe('January 2026');
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
     expect(formatYearMonth('bogus', 'en')).toBe('bogus');
   });
 
   it('lays the band out three to five a row, so a fifth cell never stands alone', () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map(summaryColumns)).toEqual([3, 3, 3, 4, 5, 4, 4]);
+    // Six — the total and P2's five statuses — are two full rows of three, never four and two.
+    expect([1, 2, 3, 4, 5, 6, 7].map(summaryColumns)).toEqual([3, 3, 3, 4, 5, 3, 4]);
   });
 });

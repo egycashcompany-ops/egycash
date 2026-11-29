@@ -221,6 +221,16 @@ describe('the Administrative Affairs home', () => {
     expect(pendingRead).not.toHaveBeenCalledWith(PENDING_REQUESTS_PARAMS, true);
   });
 
+  it('lays five counts out three and two, so no count’s name is cut; four or fewer, four a row', () => {
+    const grid = (html: string): string =>
+      /<div class="([^"]*)" data-administration-counts="">/u.exec(html)?.[1] ?? '';
+    expect(grid(render(ALL))).toBe('grid gap-4 sm:grid-cols-2 lg:grid-cols-3');
+    expect(grid(render(ALL.filter((key) => key !== PR_APPROVE)))).toBe(
+      'grid gap-4 sm:grid-cols-2 lg:grid-cols-4',
+    );
+    expect(grid(render([PR_APPROVE]))).toBe('grid gap-4 sm:grid-cols-2 lg:grid-cols-4');
+  });
+
   it('says a count could not be read rather than showing 0', () => {
     const html = render(
       ALL,

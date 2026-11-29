@@ -4127,12 +4127,22 @@ Repository-wide findings outside this module are listed for the owner in
   - *Who reaches the home.* The no-access panel shows only when the reader has neither a tile nor a count, so an
     approver who holds `.approve` alone finds «طلبات بانتظار قرار ضمن نطاقك» there, the way the re-detail's §2 setup
     sends them; the tiles' grid is not drawn when there is no tile. The two counts read the re-detail's params and
-    links (§9.2), each only under its key.
+    links (§9.2), each only under its key. Five counts sit three and two (`lg:grid-cols-3`), as IT's home lays out its
+    five figures (`ItHomePage.tsx:361`); four or fewer keep `lg:grid-cols-4`. The UI checklist's "the grid" line kept
+    four a row for five, but the review measured both request counts' English names, and the Arabic
+    «طلبات بانتظار قرار ضمن نطاقك» at 1280 px, cut there: the shared `StatCard` draws a name on one line, with no
+    title. Three a row fit every name in both languages at 1280 and 1440 px; narrower computer widths were not
+    measured, and a shorter name is the owner's to word.
   - *The register's band and figures.* The shared `StatStrip` stands in the board frame between the header and the
     filters, where System Administration's active users put theirs: the total, a plain readout, then one cell per
     status the set holds, each a view that narrows the register to that status and lets it go when pressed again, and
     pressed while it is the only status chosen. A figure being read holds its place, one that could not be read is a
-    dash, never 0. The figures behind «الأرقام» open from the header, closed on the way in and never remembered; the
+    dash, never 0. Six cells, the total and the five statuses P2 reaches, sit three a row, two full rows; one or two
+    (a status pressed, a failed read) still leave the rest of a three-cell row empty, since the shared `StatStrip`
+    has no narrower row (`wideColumns` holds 3 to 5), which is listed for the platform rather than changed in one
+    module. The figures behind «الأرقام» open from the header, closed on the way in and never remembered; once open
+    they always answer, with a loading line while they are read and the shared `ErrorState` with its retry when the
+    read failed (the register's own rule, the re-detail's §9.5), never an open toggle over nothing; the
     copies of a company department are one line, named as the filter names it, a copy no option carries keeps the
     summary's name (or «إدارة لم تعد مدرجة» when it has none), most first; the months stay in the summary's order,
     oldest first, each said in the reader's words; each list scrolls on its own from `lg`, so the rows keep their
@@ -4143,9 +4153,18 @@ Repository-wide findings outside this module are listed for the owner in
     the scan rules of `lib/supplier-view.ts` and offers attach and remove exactly when the record lists `edit` or
     `submit` enabled (P2.6 built), never on the status and the requester alone. The record re-reads itself with the
     supplier papers' backoff while a file is pending (`usePurchaseRequest`). A file write refused because the draft
-    was sent meanwhile (422 `ADMINISTRATION_INVALID_TRANSITION`) re-reads the record, as the acts do. The card stands
-    under the request card, the chain's column spanning both rows, and takes the whole row with the request on a draft
-    never submitted. Its removal dialog copies the supplier's red alert box (question b's default).
+    was sent meanwhile (422 `ADMINISTRATION_INVALID_TRANSITION`) re-reads the record, as the acts do. The add and
+    remove dialogs stay mounted whatever the record now says, as the record's act dialogs are, and only the buttons
+    that open them are gated: unlike the supplier card, whose `can('…Supplier.edit')` never moves mid-visit, a
+    re-read that ends the draft (that refusal, or the branch signal of a submission elsewhere) must not take an open
+    dialog and its refusal away, nor reopen it when the request comes back as a draft. A file's label takes its own
+    direction on an inline `<span dir="auto">`, so the line keeps the page's side above the file's name (the
+    checklist's RTL rule; `SupplierDocuments.tsx:411-416` puts it on the block, which is pre-existing and left as it
+    is). The removal and the viewer, on the shared `Dialog`, move focus to their harmless button as they open
+    (`autoFocus` on Cancel and Close, as `shared/national-id/CardCamera.tsx:214` does); the add dialog, on
+    `AdministrationDialogFrame`, is left to the second P2.W1 review round, which works on that frame's focus. The card stands under the request card, the chain's column spanning both rows, and
+    takes the whole row with the request on a draft never submitted. Its removal dialog copies the supplier's red
+    alert box (question b's default).
   - *The item's kind* is a box before «نشط», on the create and the edit; a create sends `stockTracked` either way, an
     edit only when it moved, and a stale save carries it through `carryEdits`. No kind column or record fact is added.
   - *Files beyond the re-detail's §13 web rows for P2.W2*, each now named there:
@@ -4158,11 +4177,13 @@ Repository-wide findings outside this module are listed for the owner in
     P2.W1, so each P2.W2 task of the checklist is built and parked "not yet checked by a separate agent"; the step's
     specs and gates pass. The checklist's questions a to d, gaps G1 and G2 and proposals P-1 and P-2 stay open, each
     built as its default.
-  - *Pins that moved,* none changing a rule, read on `2ffcc7e3`: the routes spec's tile case is
-    `administration-routes.spec.ts:246-253` and its untiled case `:255-270` (the re-detail's §9.2 and §12.3 cite
-    `:207-213` and `:207-223`); the home's `COUNT_LINKS` comment starts at `AdministrationHomePage.tsx:74` and its
-    object at `:79-83`, as the checklist re-pinned; `ADMINISTRATION_SHORTCUTS` `:40-69`, `COUNT_PARAMS` `:72` and
-    `Counts` `:101-142` hold, as do `invalidation-registry.ts:657, 675` and `SupplierDetailPage.tsx:237`.
+  - *Pins that moved,* none changing a rule, read at this slice's head (its review fixes included): the routes
+    spec's tile case is `administration-routes.spec.ts:251-258` and its untiled case `:260-275` (the re-detail's
+    §9.2 cites `:207-213` and its §12.3 `:207-223`); on the home, `ADMINISTRATION_SHORTCUTS` is
+    `AdministrationHomePage.tsx:58-94`, `COUNT_PARAMS` `:97`, the `COUNT_LINKS` comment `:112` and its object
+    `:117-123`, and `Counts` `:141-215` (§9.2 cites `:40-69`, `:72`, `:74-83` and `:101-142`); the persistence
+    census's "`page`-only lists" kind is `remembered-filters-coverage.spec.ts:289` (§9.4 cites `:287`, the
+    checklist `:288`). `invalidation-registry.ts:657, 675` and `SupplierDetailPage.tsx:237` hold.
   - *P2's exit criteria* (the re-detail's §16), as the code now stands: 1 to 7 and 10 to 12 are met by the integration
     suite and the specs of P2.2 to P2.7 and P2.W1, and 6's web half by this slice, whose register, counts, awaiting
     list and record all sit under the request topic's prefix. 13 is met in the code (every code worded in en and ar,

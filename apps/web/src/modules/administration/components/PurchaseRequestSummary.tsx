@@ -5,9 +5,13 @@
 // the band's total is the register's own; a figure the read has not answered is a dash, never 0.
 //
 // Each status's cell is also a view of the list below: pressing it narrows the register to that
-// status, and pressing it again lets the narrowing go, as the module's other bands do (System
-// Administration's active users). The total narrows nothing, so it is a plain readout. A company
-// department's copies are folded into one row as the department filter folds them (P2 plan §9.4).
+// status, and pressing it again lets the narrowing go, as System Administration's active-users
+// band does. The total narrows nothing, so it is a plain readout. A company department's copies
+// are folded into one row as the department filter folds them (P2 plan §9.4).
+//
+// The figures, once opened, always answer: a loading line while they are read, the shared error
+// panel with its retry when the read failed (the register's own rule, P2 plan §9.5), never an open
+// toggle over nothing.
 import {
   type AdministrationPurchaseRequestStatus,
   type Locale,
@@ -16,6 +20,7 @@ import {
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { Card, CardBody } from '../../../shared/ui/Card';
+import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { StatStrip, type StatStripItem } from '../../../shared/ui/StatStrip';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { type AdministrationListParams } from '../api/catalog-api';
@@ -106,6 +111,17 @@ export const PurchaseRequestSummary = ({
   return (
     <div className="space-y-4" data-request-summary="">
       <StatStrip items={items} columns={summaryColumns(items.length)} />
+      {figuresOpen && data === undefined && (
+        <Card>
+          <CardBody>
+            {summary.isError ? (
+              <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
+            ) : (
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>
+            )}
+          </CardBody>
+        </Card>
+      )}
       {figuresOpen && data !== undefined && (
         <Card>
           <CardBody className="grid gap-6 sm:grid-cols-2">

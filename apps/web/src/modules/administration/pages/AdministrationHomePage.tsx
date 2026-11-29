@@ -34,6 +34,7 @@ import {
   TagIcon,
   WarehouseIcon,
 } from '../../../shared/ui/icons';
+import { cn } from '../../../shared/lib/cn';
 import { formatNumber } from '../../../shared/lib/format';
 import { useAdministrationItems } from '../api/catalog-queries';
 import {
@@ -158,8 +159,17 @@ const Counts = ({
   const awaitingCount = useCountTile(
     usePurchaseRequestsAwaitingDecision(AWAITING_DECISION_PARAMS, awaitingDecision),
   );
+  // Five counts sit three and two, as IT's home lays its five figures out: four to a row left the
+  // two request counts' longer names cut, and the shared tile shows a name on one line only.
+  const shown = [warehouses, items, suppliers, pendingRequests, awaitingDecision].filter(Boolean);
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-administration-counts="">
+    <div
+      className={cn(
+        'grid gap-4 sm:grid-cols-2',
+        shown.length > 4 ? 'lg:grid-cols-3' : 'lg:grid-cols-4',
+      )}
+      data-administration-counts=""
+    >
       {warehouses && (
         <StatCard
           label={t('administration.home.activeWarehouses')}

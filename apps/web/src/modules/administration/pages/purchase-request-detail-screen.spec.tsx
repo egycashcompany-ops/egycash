@@ -616,6 +616,27 @@ describe('the request’s files', () => {
     expect(FILES).not.toMatch(/status === 'draft'|requesterUserId/u);
   });
 
+  it('keeps an open file dialog and its refusal when a re-read ends the draft', () => {
+    // A refused write (422 INVALID_TRANSITION) or the branch signal re-reads the record, which then
+    // lists no edit and no submit: the dialog stays until the reader closes it, as the acts' do.
+    expect(FILES).not.toMatch(/\{mayChange && \(\s*<(AddFileDialog|RemoveFileDialog)/u);
+    expect(FILES).toContain(
+      '<AddFileDialog open={adding} onClose={() => setAdding(false)} request={request} />',
+    );
+    expect(FILES).toContain(
+      '<RemoveFileDialog request={request} file={removing} onClose={() => setRemoving(null)} />',
+    );
+    // Only what opens them is the record's to offer.
+    expect(FILES).toContain('{...(mayChange && !full');
+    expect(FILES).toMatch(
+      /\{mayChange && \(\s*<Button[\s\S]*?onClick=\{\(\) => setRemoving\(file\)\}/u,
+    );
+    // Focus moves into the removal and the viewer as they open, on their harmless button.
+    expect(
+      FILES.match(/<Button variant="secondary" autoFocus onClick=\{onClose\}>/gu),
+    ).toHaveLength(2);
+  });
+
   it('says the list is full at twenty, in place of the attach', () => {
     const twenty = Array.from({ length: 20 }, (_, i) =>
       requestFile({ attachmentId: `6500000000000000000000${String(i).padStart(2, '0')}` }),
@@ -646,9 +667,11 @@ describe('the request’s files', () => {
     for (const chip of ['pending', 'blocked', 'unavailable']) {
       expect(text(card), chip).toContain(ar(`${F}.scan.${chip}`));
     }
-    // The name of the file reads left to right; what it is, in its own direction.
+    // The name of the file reads left to right; what it is, in its own direction — on an inline
+    // span, so the line keeps the page's side whatever the label's script.
     expect(card).toContain('<span dir="ltr">printer-spec.pdf</span>');
-    expect(card).toMatch(/dir="auto">مواصفات الطابعة</u);
+    expect(card).toContain('<span dir="auto">مواصفات الطابعة</span>');
+    expect(card).not.toMatch(/<p [^>]*dir="auto"/u);
   });
 
   it('re-reads the record with backoff while a file is being scanned, and carries its version', () => {

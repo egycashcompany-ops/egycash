@@ -107,7 +107,7 @@ describe('the purchase-request register', () => {
     expect(SOURCE).toContain("navigate('/administration/purchase-requests/new')");
   });
 
-  it('opens what awaits a decision for a holder of the approve key alone (P2.W2)', () => {
+  it('offers what awaits a decision to a reader who also holds the approve key (P2.W2)', () => {
     const awaiting = ar('administration.purchaseRequests.awaiting.title');
     expect(render()).not.toContain(awaiting);
     expect(render([VIEW, APPROVE])).toContain(awaiting);
@@ -416,9 +416,14 @@ describe('the register’s grouped counts', () => {
     const failed = render([VIEW], undefined, undefined, [purchaseRequestSummaryKey(NO_FILTER)]);
     expect(band(failed)).toEqual([`—${ar('administration.purchaseRequests.summary.total')}`]);
     expect(text(failed)).not.toContain(`٠${ar('administration.purchaseRequests.summary.total')}`);
-    // Not yet answered: the total's place is held, and no status is guessed at.
+    // Not yet answered: the total's place is held, never dashed, and no status is guessed at.
     const reading = render();
-    expect(reading).toContain('data-request-summary=""');
+    const strip = reading.slice(
+      reading.indexOf('data-request-summary=""'),
+      reading.indexOf('type="search"'),
+    );
+    expect(strip).toContain('animate-pulse');
+    expect(text(strip)).not.toContain('—');
     expect(reading).not.toContain(
       `>${ar('administration.purchaseRequests.status.pendingApproval')}</span></span></button>`,
     );
@@ -450,8 +455,12 @@ describe('the register’s grouped counts', () => {
     expect(SOURCE).toContain('const [figuresOpen, setFiguresOpen] = useState(false);');
   });
 
-  it('folds a company department’s copies into one line, most first, and says each month in words', () => {
-    const html = renderScreen({
+  /** The band and its figures alone, opened, over a summary read as `seed` and `failing` say. */
+  const figures = (
+    seed: readonly (readonly [readonly unknown[], unknown])[],
+    failing: readonly (readonly unknown[])[] = [],
+  ): string =>
+    renderScreen({
       element: (
         <PurchaseRequestSummary
           filters={NO_FILTER}
@@ -465,8 +474,28 @@ describe('the register’s grouped counts', () => {
       route: '/administration/purchase-requests',
       path: '/administration/purchase-requests',
       keys: [VIEW],
-      seed: [[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]],
+      seed,
+      failing,
     });
+
+  it('answers an opened toggle while the figures are read, and when they could not be', () => {
+    // Being read: a loading line, no lists yet.
+    const reading = figures([]);
+    expect(text(reading)).toContain(ar('common.loading'));
+    expect(reading).not.toContain('data-request-figures=');
+    // Not readable: the shared error panel with its retry, never an open toggle over nothing.
+    const failed = figures([], [purchaseRequestSummaryKey(NO_FILTER)]);
+    expect(text(failed)).toContain(ar('common.error.title'));
+    expect(text(failed)).toContain(ar('common.retry'));
+    expect(failed).not.toContain('data-request-figures=');
+    // Read: the lists, and neither of those.
+    const read = figures([[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]]);
+    expect(text(read)).not.toContain(ar('common.loading'));
+    expect(text(read)).not.toContain(ar('common.retry'));
+  });
+
+  it('folds a company department’s copies into one line, most first, and says each month in words', () => {
+    const html = figures([[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]]);
     const list = (kind: string): string[] => {
       const at = html.indexOf(`data-request-figures="${kind}"`);
       expect(at, kind).toBeGreaterThan(-1);

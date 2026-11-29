@@ -141,7 +141,9 @@ const FileViewer = ({
       {...(file === null ? {} : { description: file.fileName })}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          {/* Focus moves into the dialog as it opens, on its one harmless button: the shared
+              dialog does not move it itself. */}
+          <Button variant="secondary" autoFocus onClick={onClose}>
             {t('common.close')}
           </Button>
           {url !== null && (
@@ -321,7 +323,8 @@ const RemoveFileDialog = ({
       {...(file === null ? {} : { description: file.label })}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          {/* Focus lands on the way out, never on the removal itself. */}
+          <Button variant="secondary" autoFocus onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button variant="danger" loading={remove.isPending} onClick={() => void confirm()}>
@@ -411,11 +414,10 @@ export const PurchaseRequestAttachments = ({
                 >
                   <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
                   <div className="min-w-0 flex-1">
-                    <p
-                      className="truncate text-sm font-medium text-slate-800 dark:text-slate-100"
-                      dir="auto"
-                    >
-                      {file.label}
+                    {/* The label's own direction on an inline span, so the line keeps the
+                        page's side, under it the file's name, whatever script the label is in. */}
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <span dir="auto">{file.label}</span>
                     </p>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       <span dir="ltr">{file.fileName}</span>
@@ -461,12 +463,11 @@ export const PurchaseRequestAttachments = ({
         )}
       </CardBody>
 
-      {mayChange && (
-        <AddFileDialog open={adding} onClose={() => setAdding(false)} request={request} />
-      )}
-      {mayChange && (
-        <RemoveFileDialog request={request} file={removing} onClose={() => setRemoving(null)} />
-      )}
+      {/* Mounted whatever the record now says, unlike the supplier card's, whose key check never
+          moves mid-visit: a re-read that ends the draft (a lost race, the branch signal) must not
+          take an open dialog and its refusal away. Only the buttons that open them are gated. */}
+      <AddFileDialog open={adding} onClose={() => setAdding(false)} request={request} />
+      <RemoveFileDialog request={request} file={removing} onClose={() => setRemoving(null)} />
       <FileViewer
         requestId={request.id}
         file={viewing}

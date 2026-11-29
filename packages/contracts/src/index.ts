@@ -46,6 +46,7 @@ export * from './modules/hr-applicant-documents.js';
 export * from './modules/hr-employee-file.js';
 export * from './modules/hr-leave.js';
 export * from './modules/hr-attendance.js';
+export * from './modules/hr-attendance-mobile.js';
 export * from './modules/hr-payroll-money.js';
 export * from './modules/hr-payroll.js';
 export * from './modules/hr-payroll-reports.js';

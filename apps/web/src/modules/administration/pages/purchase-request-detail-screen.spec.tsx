@@ -747,10 +747,19 @@ describe('the request’s files', () => {
     for (const chip of ['pending', 'blocked', 'unavailable']) {
       expect(text(card), chip).toContain(ar(`${F}.scan.${chip}`));
     }
-    // The name of the file reads left to right; what it is, in its own direction — on an inline
-    // span, so the line keeps the page's side whatever the label's script.
+    // The name of the file reads left to right; what it is, in its own direction — on a flex
+    // child that cuts itself, so the line keeps the page's side (never `<p dir="auto">`) and a
+    // long label in the other script keeps its beginning (never a span inside a cut line).
     expect(card).toContain('<span dir="ltr">printer-spec.pdf</span>');
-    expect(card).toContain('<span dir="auto">مواصفات الطابعة</span>');
+    const label =
+      /<p class="([^"]*)"><span dir="auto" class="([^"]*)">مواصفات الطابعة<\/span><\/p>/u.exec(
+        card,
+      );
+    expect(label, 'the label: its own span, classed, alone in its line').not.toBeNull();
+    const line = (label?.[1] ?? '').split(' ');
+    expect(line).toContain('flex');
+    expect(line).not.toContain('truncate');
+    expect((label?.[2] ?? '').split(' ')).toEqual(['min-w-0', 'truncate']);
     expect(card).not.toMatch(/<p [^>]*dir="auto"/u);
   });
 

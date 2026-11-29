@@ -526,16 +526,29 @@ describe('the register’s grouped counts', () => {
       failing,
     });
 
+  /** The opened figures' failure: its alert line's words and its retry's, else nothing. */
+  const failedFigures = (html: string): string[] => {
+    const shown =
+      /<div class="flex flex-wrap items-center gap-3" data-request-figures-failed=""><p role="alert" class="[^"]*">([^<]*)<\/p><button [^>]*>([^<]*)<\/button><\/div>/u.exec(
+        html,
+      );
+    return shown === null ? [] : [shown[1] as string, shown[2] as string];
+  };
+
   it('answers an opened toggle while the figures are read, and when they could not be', () => {
     // Being read: a loading line, no lists yet.
     const reading = figures([]);
     expect(text(reading)).toContain(ar('common.loading'));
     expect(reading).not.toContain('data-request-figures=');
-    // Not readable: the shared error panel with its retry, never an open toggle over nothing.
+    // Not readable: a line saying so and a small retry, never an open toggle over nothing — and
+    // never the page-sized error panel, which would push the filters and the rows below the fold.
     const failed = figures([], [purchaseRequestSummaryKey(NO_FILTER)]);
-    expect(text(failed)).toContain(ar('common.error.title'));
-    expect(text(failed)).toContain(ar('common.retry'));
+    expect(failedFigures(failed)).toEqual([ar('common.error.title'), ar('common.retry')]);
+    expect(failed).not.toContain('py-16');
     expect(failed).not.toContain('data-request-figures=');
+    expect(readFileSync(join(HERE, '../components/PurchaseRequestSummary.tsx'), 'utf8')).toContain(
+      '<FiguresFailed onRetry={() => void summary.refetch()} />',
+    );
     // Read: the lists, and neither of those.
     const read = figures([[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]]);
     expect(text(read)).not.toContain(ar('common.loading'));
@@ -561,7 +574,7 @@ describe('the register’s grouped counts', () => {
     );
     expect(band(failed)).toEqual([`—${ar('administration.purchaseRequests.summary.total')}`]);
     expect(SOURCE).toContain(
-      '? { error: departments.error, onRetry: () => void departments.refetch() }',
+      'unread={departmentUnread ? { onRetry: () => void departments.refetch() } : undefined}',
     );
     // Opened, the figures show that failure with the table's retry, never a loading line forever.
     const opened = renderScreen({
@@ -569,7 +582,7 @@ describe('the register’s grouped counts', () => {
         <PurchaseRequestSummary
           filters={NO_FILTER}
           enabled
-          unread={{ error: new Error('names'), onRetry: () => undefined }}
+          unread={{ onRetry: () => undefined }}
           statuses={[]}
           onStatus={() => undefined}
           figuresOpen
@@ -581,8 +594,8 @@ describe('the register’s grouped counts', () => {
       keys: [VIEW],
       seed: [[purchaseRequestSummaryKey(NO_FILTER), SUMMARY]],
     });
-    expect(text(opened)).toContain(ar('common.error.title'));
-    expect(text(opened)).toContain(ar('common.retry'));
+    expect(failedFigures(opened)).toEqual([ar('common.error.title'), ar('common.retry')]);
+    expect(opened).not.toContain('py-16');
     expect(text(opened)).not.toContain(ar('common.loading'));
     expect(opened).not.toContain('data-request-figures=');
   });

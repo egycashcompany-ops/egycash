@@ -34,7 +34,6 @@ import {
   TagIcon,
   WarehouseIcon,
 } from '../../../shared/ui/icons';
-import { cn } from '../../../shared/lib/cn';
 import { formatNumber } from '../../../shared/lib/format';
 import { useAdministrationItems } from '../api/catalog-queries';
 import {
@@ -159,15 +158,20 @@ const Counts = ({
   const awaitingCount = useCountTile(
     usePurchaseRequestsAwaitingDecision(AWAITING_DECISION_PARAMS, awaitingDecision),
   );
-  // Five counts sit three and two, as IT's home lays its five figures out: four to a row left the
-  // two request counts' longer names cut, and the shared tile shows a name on one line only.
-  const shown = [warehouses, items, suppliers, pendingRequests, awaitingDecision].filter(Boolean);
+  // The shared tile draws a name on one line only, and a request count's name is the longest — so
+  // wherever one is drawn, however few counts stand beside it, they sit two a row and three from
+  // `xl` (measured: two fit every name at 1024 px, three at 1280, 1440 and 1920, in both
+  // languages). IT's home widens its five figures by breakpoint too (`ItHomePage.tsx:361`), but
+  // three a row from `lg` and five from `xl`: its names are shorter. The registers' counts alone
+  // keep four a row from `lg`. Two whole literals, so Tailwind finds both.
+  const requestCount = pendingRequests || awaitingDecision;
   return (
     <div
-      className={cn(
-        'grid gap-4 sm:grid-cols-2',
-        shown.length > 4 ? 'lg:grid-cols-3' : 'lg:grid-cols-4',
-      )}
+      className={
+        requestCount
+          ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'
+          : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'
+      }
       data-administration-counts=""
     >
       {warehouses && (

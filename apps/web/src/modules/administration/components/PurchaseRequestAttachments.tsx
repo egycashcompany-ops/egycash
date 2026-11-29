@@ -417,10 +417,14 @@ export const PurchaseRequestAttachments = ({
                 >
                   <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
                   <div className="min-w-0 flex-1">
-                    {/* The label's own direction on an inline span, so the line keeps the
-                        page's side, under it the file's name, whatever script the label is in. */}
-                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
-                      <span dir="auto">{file.label}</span>
+                    {/* The label in its own direction on a flex child that cuts itself: the line
+                        keeps the page's side, above the file's name, and a long label in the
+                        other script loses its end, not its beginning — the project's way
+                        (`CvUploadRow.tsx:93`, `CrewSwapDialog.tsx:326`). */}
+                    <p className="flex text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <span dir="auto" className="min-w-0 truncate">
+                        {file.label}
+                      </span>
                     </p>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       <span dir="ltr">{file.fileName}</span>

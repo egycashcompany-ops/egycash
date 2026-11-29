@@ -9,11 +9,13 @@
 // band does. The total narrows nothing, so it is a plain readout. A company department's copies
 // are folded into one row as the department filter folds them (P2 plan §9.4).
 //
-// The figures, once opened, always answer: a loading line while they are read, the shared error
-// panel with its retry when the read failed (the register's own rule, P2 plan §9.5), never an open
-// toggle over nothing. When the register cannot ask for its rows at all — a held department whose
-// names could not be read — the figures are not asked either: the band dashes and the figures show
-// that failure with the table's retry, so the band never counts a set the table does not list.
+// The figures, once opened, always answer: a loading line while they are read, a line saying they
+// could not be read with its retry when the read failed, never an open toggle over nothing. Both are
+// a line, not the shared error panel: the band's height is what the board frame gives back to the
+// rows, and the panel, page-sized, would push the filters and every row below the fold. When the
+// register cannot ask for its rows at all — a held department whose names could not be read — the
+// figures are not asked either: the band dashes and the figures say so with the table's retry, the
+// table's own panel below giving the why, so the band never counts a set the table does not list.
 import {
   type AdministrationPurchaseRequestStatus,
   type Locale,
@@ -21,8 +23,8 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
+import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody } from '../../../shared/ui/Card';
-import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { StatStrip, type StatStripItem } from '../../../shared/ui/StatStrip';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { type AdministrationListParams } from '../api/catalog-api';
@@ -30,6 +32,21 @@ import { usePurchaseRequestSummary } from '../api/purchase-requests-queries';
 import { departmentCounts, formatYearMonth, summaryColumns } from '../lib/purchase-request-view';
 
 const P = 'administration.purchaseRequests';
+
+/** The figures could not be read: one line and a small retry, about as tall as the loading line. */
+const FiguresFailed = ({ onRetry }: { onRetry: () => void }): JSX.Element => {
+  const t = useT();
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-request-figures-failed="">
+      <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        {t('common.error.title')}
+      </p>
+      <Button size="sm" variant="secondary" onClick={onRetry}>
+        {t('common.retry')}
+      </Button>
+    </div>
+  );
+};
 
 /** One ranked list of the figures: a name and its count, the figures at the line's end. */
 const FigureList = ({
@@ -79,9 +96,10 @@ export const PurchaseRequestSummary = ({
   enabled: boolean;
   /**
    * What keeps the register from asking at all — the department names behind a held department,
-   * unread — with the table's retry; the figures then say it rather than wait for it.
+   * unread — as the table's retry; the figures then say it rather than wait for it, and the
+   * table's own panel says why.
    */
-  unread?: { error: unknown; onRetry: () => void } | undefined;
+  unread?: { onRetry: () => void } | undefined;
   /** The statuses the register narrows to now. */
   statuses: readonly AdministrationPurchaseRequestStatus[];
   /** Narrow the register to one status, or let the narrowing go (`null`). */
@@ -124,9 +142,9 @@ export const PurchaseRequestSummary = ({
         <Card>
           <CardBody>
             {unread !== undefined ? (
-              <ErrorState error={unread.error} onRetry={unread.onRetry} />
+              <FiguresFailed onRetry={unread.onRetry} />
             ) : summary.isError ? (
-              <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
+              <FiguresFailed onRetry={() => void summary.refetch()} />
             ) : (
               <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>
             )}

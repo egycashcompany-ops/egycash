@@ -2,7 +2,12 @@
 // human-readable; we override the common codes with friendlier bilingual copy and fall back
 // to the server message, then to a generic string. Kept React-free so the global Query/Mutation
 // error handler (outside the component tree) can use it via the store's current locale.
-import { type Locale } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  PERMISSION_NAME_AR,
+  PERMISSION_NAME_EN,
+  type Locale,
+} from '@ecms/contracts';
 import { ApiError } from './api-client';
 
 const FRIENDLY: Record<Locale, Record<string, string>> = {
@@ -385,6 +390,37 @@ const AREA_HELD: Record<Locale, { active: string; archived: string }> = {
   },
 };
 
+/**
+ * «لا يمكنك إسناد صلاحيات لا تملكها» — the escalation guard, said as a sentence about permissions.
+ *
+ * The server's own wording is an English sentence ending in raw keys
+ * («…permissions you do not hold: applicant.returnToStage»), which in a narrow toast arrived
+ * clipped and naming something no screen in the product shows. The refusal carries the keys named
+ * instead (`PERMISSION_NOT_HELD`, `field` the key and `message` its Arabic name), so this says
+ * which authorities they were.
+ */
+const PERMISSION_NOT_HELD: Record<Locale, string> = {
+  en: 'You cannot hand out permissions you do not hold: {names}',
+  ar: 'لا يمكنك إسناد صلاحيات لا تملكها: {names}',
+};
+
+const permissionNotHeldMessage = (error: ApiError, locale: Locale): string | null => {
+  if (error.code !== ErrorCodes.PERMISSION_NOT_HELD) return null;
+  const details = error.details ?? [];
+  // The refusal carries each permission's name in both languages; take this reader's, and fall
+  // back to the other rather than dropping a permission out of the list it belongs in.
+  const wanted = locale === 'ar' ? PERMISSION_NAME_AR : PERMISSION_NAME_EN;
+  const mine = details.filter((detail) => detail.code === wanted);
+  const named = (mine.length > 0 ? mine : details)
+    .map((detail) => (detail.message !== '' ? detail.message : (detail.field ?? '')))
+    .filter((name) => name !== '');
+  if (named.length === 0) return null;
+  return PERMISSION_NOT_HELD[locale].replace(
+    '{names}',
+    [...new Set(named)].join(locale === 'ar' ? '، ' : ', '),
+  );
+};
+
 const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
   if (error.code !== 'DUPLICATE') return null;
   const held = error.details?.find(
@@ -398,6 +434,8 @@ const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
 export const errorMessage = (error: unknown, locale: Locale): string => {
   const table = FRIENDLY[locale];
   if (error instanceof ApiError) {
+    const notHeld = permissionNotHeldMessage(error, locale);
+    if (notHeld !== null) return notHeld;
     const held = areaHeldMessage(error, locale);
     if (held !== null) return held;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));

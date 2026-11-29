@@ -22,6 +22,22 @@ export const ErrorCodes = {
   AUTH_TOTP_ALREADY_ENABLED: 'AUTH_TOTP_ALREADY_ENABLED',
   AUTH_PASSWORD_POLICY: 'AUTH_PASSWORD_POLICY',
   AUTH_ACTIVATION_TOKEN_INVALID: 'AUTH_ACTIVATION_TOKEN_INVALID',
+  /**
+   * «تفعيل الحساب» refused. ONE code for every reason but the phone: no such employee code, a
+   * national ID that does not match, somebody who has left, and an account that is already
+   * activated all answer this — so none of them can be told apart by trying.
+   */
+  AUTH_SELF_ACTIVATION_REFUSED: 'AUTH_SELF_ACTIVATION_REFUSED',
+  /**
+   * The code and the national ID matched, and the mobile did not — the owner's ruling of 29
+   * November: tell the employee their registered number is different rather than refuse blankly.
+   *
+   * It is its own code BECAUSE it says more than the one above, which is the whole point and also
+   * the cost: it confirms that this code and national ID belong to a real employee. That is why
+   * the attempt budget per employee code is spent before it is shown, and why it stops being
+   * shown once that budget is gone (`AUTH_SELF_ACTIVATION_REFUSED` takes over).
+   */
+  AUTH_SELF_ACTIVATION_PHONE_MISMATCH: 'AUTH_SELF_ACTIVATION_PHONE_MISMATCH',
   /** ADR-035 — passkey sign-in is switched off (`auth.passkeys.enabled`). */
   AUTH_PASSKEYS_DISABLED: 'AUTH_PASSKEYS_DISABLED',
   /**

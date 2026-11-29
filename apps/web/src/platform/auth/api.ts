@@ -8,6 +8,7 @@ import {
   type PasskeyListMetaDto,
   type SessionDto,
   type UpdateMyPreferences,
+  type SelfActivationResultDto,
 } from '@ecms/contracts';
 import {
   api,
@@ -168,6 +169,17 @@ export const bootstrapSession = async (): Promise<MeDto | null> => {
 };
 
 // ── Security page + first-login gate (auth design 4.2/4.4/4.5) ──────────────
+
+/**
+ * «تفعيل الحساب» — an employee with no login proves who they are with their employee code, the
+ * mobile the company holds for them and their national ID, and is handed the one-time setup token
+ * so the browser can go straight to `/activate?token=…`.
+ */
+export const selfActivationRequest = (input: {
+  employeeCode: string;
+  phone: string;
+  nationalId: string;
+}): Promise<SelfActivationResultDto> => post<SelfActivationResultDto>('/auth/activate/self', input);
 
 /** Complete the one-time setup link: the user chooses their own password (§14). */
 export const activateRequest = (token: string, password: string): Promise<void> =>

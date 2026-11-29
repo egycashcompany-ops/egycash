@@ -358,10 +358,12 @@ export type AdministrationPurchaseRequestCancelledPayload = z.infer<
  * module's seed, which a spec holds to every key a send names — a send whose template was never
  * seeded says nothing to anybody (RK-22). The approvers' notice ships with the submission (P2.3);
  * the requester's three and the stuck notice with the decision and the return (P2.4); the cancel's
- * with its act (P2.5); the rest join with their acts.
+ * with its act (P2.5); the reminder with the daily sweep (P2.7); the rest join with their acts.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
+  // P2.7: the daily sweep's, to the same approvers once their wait has crossed a Cairo day.
+  PurchaseRequestReminder: 'administration.purchaseRequest.reminder',
   PurchaseRequestApproved: 'administration.purchaseRequest.approved',
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
   PurchaseRequestReturned: 'administration.purchaseRequest.returned',

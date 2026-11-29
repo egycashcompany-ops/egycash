@@ -110,7 +110,7 @@ export const IdCardEditorDialog = ({
     setQuarter(0);
     setBox(null);
     setDraft(null);
-    void fetchBlob(`/platform/files/${file.id}/download`)
+    void fetchBlob(`/hr/recruitment-files/${file.id}/content`)
       .then((blob) => {
         if (!live) return;
         made = URL.createObjectURL(blob);

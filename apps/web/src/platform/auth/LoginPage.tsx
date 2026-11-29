@@ -2,7 +2,7 @@
 // wordmark, promise) beside a focused sign-in card built from the shared form primitives — so the
 // login speaks the same design language as the rest of the shell, in light or dark, LTR or RTL.
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { type LoginResponse, type MeDto } from '@ecms/contracts';
 import { useAppDispatch } from '../../store';
@@ -246,6 +246,16 @@ export const LoginPage = (): JSX.Element => {
                   {t('platform.auth.login.submit')}
                 </Button>
                 <PasskeySignInButton state={passkey} />
+                {/* «تفعيل الحساب» — under the fingerprint/face option, for the employee who has
+                    no login yet. Not a sign-in: it is how one comes to exist. */}
+                <p className="pt-1 text-center text-sm">
+                  <Link
+                    to="/activate/self"
+                    className="font-medium text-brand-700 hover:underline dark:text-brand-300"
+                  >
+                    {t('platform.auth.selfActivation.title')}
+                  </Link>
+                </p>
               </Form>
             ) : step.kind === 'passkeyOffer' ? (
               <PasskeyOffer me={step.me} proof={step.proof} onDone={() => finish(step.me)} />

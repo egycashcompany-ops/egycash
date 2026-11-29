@@ -453,6 +453,9 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['platform/auth/ActivationPage.tsx'],
   ['platform/auth/ForcePasswordChangePage.tsx'],
   ['platform/auth/LoginPage.tsx'],
+  // «تفعيل الحساب»: three fields a person fills in once to get a login. A form, and one nobody
+  // should return to — remembering what was typed here would be remembering a national ID.
+  ['platform/auth/SelfActivationPage.tsx'],
   ['platform/notifications/pages/NotificationsInboxPage.tsx'],
 ];
 

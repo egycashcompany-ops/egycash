@@ -1,8 +1,8 @@
-// Purchase requests (P2 plan §4.1): `administrationPurchaseRequest.view` reads the register;
-// `.view` or `.approve` reads one request, each with its own scope, so an approver who holds the
-// approve key alone opens what they decide (design §5.1.4); `.create` raises a draft and submits
-// it, and `.edit` edits one — the requester's own, checked in the service, since the gate here
-// knows the key and not the request. `.approve` decides a rung and returns a request, and the
+// Purchase requests (P2 plan §4.1): `administrationPurchaseRequest.view` reads the register and its
+// summary (P2.7); `.view` or `.approve` reads one request, each with its own scope, so a holder of
+// the approve key alone opens what they decide (design §5.1.4); `.create` raises a draft and
+// submits it, and `.edit` edits one — the requester's own, checked in the service, since the gate
+// here knows the key and not the request. `.approve` decides a rung and returns a request, and the
 // platform's `approval.override` stands in for it within its own reach (P2.4; P2 plan §1.2 item
 // 19), the engine judging which rung; `.approve` also lists what awaits a decision. `.view` gates
 // the cancel (P2.5): the service admits a holder of `.cancel` over the request's Unit, or its
@@ -14,6 +14,7 @@ import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
+  AdministrationPurchaseRequestSummaryQuerySchema,
   CancelAdministrationPurchaseRequestSchema,
   CreateAdministrationPurchaseRequestSchema,
   DecideAdministrationPurchaseRequestSchema,
@@ -40,6 +41,7 @@ import {
   removeAdministrationPurchaseRequestAttachment,
   returnAdministrationPurchaseRequest,
   submitAdministrationPurchaseRequest,
+  summarizeAdministrationPurchaseRequests,
   updateAdministrationPurchaseRequest,
 } from './purchase-request.controller';
 
@@ -54,6 +56,15 @@ export const buildAdministrationPurchaseRequestsRouter = (): Router => {
     authorize('administrationPurchaseRequest.view'),
     validate({ query: ListAdministrationPurchaseRequestsQuerySchema }),
     asyncHandler(listAdministrationPurchaseRequests),
+  );
+  // The register's summary (P2 plan §4.1, §6.5; P2.7): its filters and its key, and a literal
+  // segment before `/:id`, as the next one is.
+  router.get(
+    '/summary',
+    authenticate,
+    authorize('administrationPurchaseRequest.view'),
+    validate({ query: AdministrationPurchaseRequestSummaryQuerySchema }),
+    asyncHandler(summarizeAdministrationPurchaseRequests),
   );
   // A literal segment, before `/:id` (P2 plan §4.1): what awaits a decision in the reader's reach.
   router.get(

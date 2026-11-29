@@ -3957,6 +3957,83 @@ Repository-wide findings outside this module are listed for the owner in
     and its §5 and §6.3 are re-pinned to them. The page registry reaches 123 pages and 448 keys,
     and the event catalogue 227 events, every administration one reachable. No page, navigation
     row, topic or census row changes.
+- **P2.7 built** (2026-11-29). The daily sweep and the register's summary ship as the P2 re-detail's §3 row
+  says ([administration-module-phase-2.md](administration-module-phase-2.md)), under PRQ-2 (b) as the owner
+  answered it on 2026-11-25 (§16.12): the manifest's first scheduled task, `administration.purchaseRequestApprovals`,
+  declared as the re-detail's §11.2 writes it and run by `purchaseRequestSweeps.run()` in
+  `purchase-request-sweeps.ts`, with the reminder's template; and `GET /purchase-requests/summary`. No screen;
+  the cancel is P2.5's, built beside this slice on P2.4's head and merged before it. Where the code had to choose
+  what the re-detail leaves open:
+  - *The sweep reads as a decision does.* Each request's live-rung eligible approvers are P2.4's
+    `eligibleApproversOf` with `pairA1Of`, its stop P2.4's `firstUnsettledRung`, its stuck notice P2.4's own,
+    audience and key unchanged, sent through `sendStuck`, the send that P2.4's `notifyStuck` now wraps in its
+    swallow; the reminder is a new `sendReminder` beside the awaiting-decision notice, to the same users and
+    under the stuck notice's key shape, which the re-detail's §11.2 gives every notice of the sweep. The stuck
+    notice has no earlier-day condition: the re-detail sends it daily while the request is stuck, and its key
+    keeps it to once a day per rung.
+  - *One instant per run.* The Cairo date is read once, as the run starts, so every notice of a run carries
+    the same day whenever its last page is read.
+  - *When a wait began* is the latest `decidedAt` of the current round's entries, else `submittedAt`; a
+    reminder goes only when that instant's Cairo date is strictly earlier than the run's, so a request
+    submitted, or moved on, today is not reminded until tomorrow. A request with neither stamp, which no act
+    leaves, is never reminded.
+  - *A request the sweep cannot read or notify* — its copy or its approvers unread, its stuck audience
+    unread, or a send refused — is logged by id and passed over, and the run goes on; once the last page is
+    done the run fails, so the scheduler records it and retries (the re-detail keeps `retry` at its default),
+    and the keys skip what the failed run sent. So the sweep sends through `sendReminder` and `sendStuck`,
+    which throw, never an act's best-effort notices, which swallow: a send the run swallowed would leave it
+    `ok` and its retry would never come (review fix). A run ends with one `info` line counting the
+    requests swept, reminded, reported stuck, not due yet, passed over for a moved copy, and failed, as
+    attendance's and IT's sweeps end theirs, since the scheduler keeps only `ok` or `failed`. *Rejected:*
+    failing at the first such request, which would leave every request after it in `_id` order unswept every
+    day.
+  - *A request whose copy left its branch* is passed over with a log line, ids only, and nobody is told:
+    there is no Unit to read its approvers at, and every act on it is refused `copyMoved` until an
+    operator's fix (design §7.6).
+  - *The page.* `PENDING_APPROVAL_PAGE` is 100 and a shorter page ends the run. The read goes through the
+    base filter with no scope, so a soft-deleted row (none in P2) is left out.
+  - *The pair question stays the owner's* (the P2.4 entry above): the sweep sends the stuck notice as it is, so
+    the stuck notice still names the override holders the pairs may bar; a yes is now one filter in
+    `sendStuck`, which the decision and the sweep share, and is not built here.
+  - *The summary.* Its query, `AdministrationPurchaseRequestSummaryQuerySchema`, is the register's with its
+    page and order left out, strict, so a page or a sort is a 400. The register and the summary read one
+    filter builder (`registerFilter`) under the register's `.view` selector, as the top bar narrows it, so
+    the summary's `total` is the register's `totalItems`; one aggregate counts the set, its months grouped
+    by the contracts' `CAIRO_TIME_ZONE`, which `shared/cairo-day.ts` now re-exports. Only the groups the set
+    holds are listed: statuses in the statuses' order, copies most first (then by id), months oldest first.
+    A copy is named by its own row, read by id with `departmentRepository.findByIdsSystem`, soft-deleted
+    ones included; `name` is null for a copy no longer on file.
+  - *Where the tests are.* The integration cases are in the phase's one file, as the re-detail's §12.2 and
+    RK-01 ask, not a file of their own: the summary's beside the register's filters, the sweep's inside
+    P2.4's block for its chain helpers. The sweep is run through the platform's run-now route, so the task
+    the scheduler holds is the one exercised. The `_id` cursor under a decision mid-run is the unit spec's,
+    over a fake page read; the re-detail names no hook point for the sweep, so none is added. The
+    declaration is pinned twice: by source in the sweep's spec, and at run time in the module spec. The
+    subject the sweep hands the engine — the request's Unit, its round and its pinned chain — is the unit
+    spec's; pair B1 is pinned in the suite too, by a rung-0 decider who also holds the next rung; and the
+    summary's cases rename a copy, so its name is the copy's own, and read it under a `section` grant, an
+    `own` grant and a delegated `.view`, each the register's total (review fix).
+  - *Two files outside the re-detail's P2.7 rows (its §13), which now names P2.7 on each*:
+    `packages/contracts/src/modules/administration-procurement.ts` and its spec (the summary's query and
+    DTO, which the re-detail's §5 places there), and `shared/cairo-day.ts`; the re-detail's §12.1 row for
+    that spec names P2.7 too, and its §12.3 gains one P2.7 row for the pins this slice moves.
+  - *Pins.* What the sweep relies on holds as the re-detail cites it (`module-registry.ts:66, 150`;
+    `scheduler.service.ts:15-30, 23-29`; `notification.service.ts:226-231`; `approval.service.ts:310-317`;
+    `custody.routes.ts:14-16`; `cairo-date.ts:141-152`), but for leave's reminder, now
+    `hr.module.ts:2283-2285` (`:2276-2278`), moved by HR's own changes and re-pinned in the re-detail's §11.2.
+    This slice moves the seed's code counters, `administration.seed.ts:120-129` → `:137-146` on its own; P2.5's
+    template moves them too, and merged after P2.5 they read `:151-160` (`:134-143` after P2.5), which the
+    re-detail's §1.2 D and §6.3 now carry. No page, key, navigation row, topic, census row or event changes: the
+    page registry stays at P2.5's 123 pages and 448 keys, and the event catalogue at its 227 events.
+  - *Merged with P2.5.* The summary counts P2.5's cancelled requests as the register lists them, under
+    `cancelled` in the statuses' order, which the summary's status list already held; the sweep reads
+    `APPROVAL_PENDING` alone, so a cancelled request is neither reminded nor reported stuck. A request
+    cancelled after its page was read can still be reminded in that run, as one a decision moved on after the
+    read can: the sweep reads nothing again before it sends. Both slices add one route each, so the router
+    serves thirteen, and one template each, so the module seeds seven; the key, the event and the repository
+    write of the two are P2.5's alone. The suite pins both: the summary's first case withdraws one of its
+    drafts through P2.5's route and counts it under `cancelled`, the register's total unchanged, and the
+    cursor case plants a cancelled request the read never returns.
 - **P2.W1 built** (2026-11-29). The purchase requests' first web slice ships as the P2 re-detail's §3 row says
   ([administration-module-phase-2.md](administration-module-phase-2.md) §9), from the P2 UI checklist's P2.W1 parts:
   the register, the record with the platform's approval panel and the earlier rounds, the editor with `ItemPicker`

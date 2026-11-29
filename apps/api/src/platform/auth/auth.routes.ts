@@ -7,6 +7,7 @@ import { env } from '../../infrastructure/config/env';
 import { hashedKey, rateLimit } from '../../infrastructure/redis/rate-limiter';
 import {
   ActivateAccountSchema,
+  SelfActivationSchema,
   ChangePasswordSchema,
   CompletePortalChallengeSchema,
   EnrollChallengeBodySchema,
@@ -25,6 +26,7 @@ import {
 } from './auth.validation';
 import {
   activate,
+  selfActivation,
   changePassword,
   completePortalChallenge,
   startPortalChallenge,
@@ -80,6 +82,15 @@ const bodyString = (req: Request, field: string): string | null => {
 const accountKey = (req: Request): string | null => {
   const named = bodyString(req, 'identifier') ?? bodyString(req, 'email');
   return named === null ? null : hashedKey(named.trim().toLowerCase());
+};
+
+/**
+ * The EMPLOYEE CODE a «تفعيل الحساب» attempt names — so many machines working on one person share
+ * one bucket, which the per-address ceiling alone would not catch.
+ */
+const selfActivationCodeKey = (req: Request): string | null => {
+  const code = bodyString(req, 'employeeCode');
+  return code === null ? null : hashedKey(code.trim());
 };
 
 /** A one-time token in the body (setup link) — each token is its own bucket. */
@@ -196,6 +207,22 @@ export const buildAuthRouter = (): Router => {
     perSubject('auth-activate', 10, tokenKey('token')),
     validate({ body: ActivateAccountSchema }),
     asyncHandler(activate),
+  );
+
+  // «تفعيل الحساب» — unauthenticated, and the only route in the product that can bring an account
+  // into existence from outside. Three limits sit on it, each for a different attacker:
+  //   · the per-address ceiling, for one machine working through many employee codes;
+  //   · a bucket per employee code, for many machines working on one person;
+  //   · and inside the service, a budget of FAILED attempts per code, which is also what decides
+  //     whether the «your registered mobile is different» message is still shown.
+  // The service refuses any account that already has a password, so this can create a login but
+  // never replace one — see `self-activation.service.ts` for the whole argument.
+  router.post(
+    '/activate/self',
+    perIpCeiling('auth-activate-self', authIpMax),
+    perSubject('auth-activate-self', 10, selfActivationCodeKey),
+    validate({ body: SelfActivationSchema }),
+    asyncHandler(selfActivation),
   );
 
   // Passkey sign-in (ADR-035). The options are fetched on every visit to the sign-in page — before

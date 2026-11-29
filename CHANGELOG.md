@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on
+  the recruitment screens (folder tiles, the ID card panel and its history, the hover preview, the
+  interview photo, attachments, hiring papers, a batch's list.pdf) was read through the generic
+  `GET /platform/files/:id/download`, which needs the platform grant `file.download`. HR-only
+  accounts lose every grant outside HR on each server start, so after a deploy they saw
+  «تعذّر تحميل المعاينة» everywhere while an administrator saw everything.
+  - New `GET /hr/recruitment-files/:fileId/content`: the file is read under the HR permission for
+    what it belongs to (applicant → `applicant.view` or `applicantDocument.view` within the
+    caller's scope; hiring papers → `hiringDocuments.view`; a batch → its view rule). Anything
+    else is «not found», and the Files service's own checks still run.
+  - No platform grant is added: HR-only accounts still hold nothing outside HR.
+
 - **HR — Attendance: a Check-out with no Check-in that day was shown as the arrival.** When the
   device sent only a Check-out for a day, the daily sheet put that time under «حضور» and the day
   read «حضر فقط». A check-out is now never an arrival: the time goes under «انصراف» and the day
@@ -678,6 +690,34 @@ its entry here in the same PR.
   - Rollback (RK-30): reverting removes the screens, the routes and the deep link; the navigation
     row stays seeded but its route falls to the module's 404 until it is retired, and no request,
     key or API answer changes.
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: the daily sweep and the
+  register's summary.** This is P2.7 of Phase 2 (`docs/12-planning/administration-module-phase-2.md`
+  §3): the contracts and the API; no screen reads either yet (P2.W2).
+  - **For approvers:** every morning at 06:00 UTC (08:00 or 09:00 in Cairo, the hour of leave's
+    reminder), a new scheduled task, `administration.purchaseRequestApprovals`, reminds each approver
+    who can decide a purchase request that has waited on their rung since an earlier Cairo day,
+    in-app and by email, «طلب شراء ما زال بانتظار قرارك» / "Purchase request still awaiting your
+    decision", with the number only — never the requester, nor whoever decided another rung of the
+    round.
+  - **For override holders:** a request nobody can decide is reported to them each day, with P2.4's
+    stuck notice and audience; a stop already reported that day, by a decision or an earlier run,
+    is not reported again.
+  - Each notice is sent once per request, rung and Cairo day, so a rerun or the retry of a failed
+    run tells nobody twice; a run that could not read or notify a request fails once the rest are
+    swept, so the scheduler retries it, and its log line counts what it did. The sweep writes no
+    request and no audit row; it is listed with the other scheduled tasks, where an administrator
+    can pause it or run it now.
+  - **For the register's readers:** `GET /api/v1/administration/purchase-requests/summary`, under
+    `.view`, takes the register's filters and answers the filtered set's total and its counts by
+    status, by department copy (with its name) and by Cairo month, within the register's own reach,
+    so its total is the register's.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.purchaseRequestApprovals/pause`), which
+    removes its repeatable job; then the revert removes the task, the route and the reminder's
+    sender at the next deploy, and the scheduler drops the task's row at boot. A revert without the
+    pause leaves the job armed in Redis, and the worker logs "no handler registered for job" each
+    morning. No request is changed, and the notices already sent and the template stay.
 
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: cancel and withdrawal.** This is
   P2.5 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API.

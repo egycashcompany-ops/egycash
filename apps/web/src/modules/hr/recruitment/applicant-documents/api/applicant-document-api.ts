@@ -17,7 +17,7 @@ import {
   type Paginated,
   type ReviewApplicantDocument,
 } from '@ecms/contracts';
-import { buildQuery, del, get, getPage, post, upload } from '../../../../../shared/lib/api-client';
+import { buildQuery, del, fetchBlob, get, getPage, post, upload } from '../../../../../shared/lib/api-client';
 
 const BASE = '/hr/applicant-documents';
 
@@ -73,9 +73,14 @@ export const bulkDeleteApplicantFolders = (
   body: BulkDeleteApplicantFolders,
 ): Promise<DeleteApplicantFoldersResultDto> => post(`${BASE}/folders/bulk-delete`, body);
 
-/** A short-lived signed URL for one file's bytes (the URL itself needs no session). */
-export const fileTicket = (fileId: string): Promise<DownloadTicketDto> =>
-  get<DownloadTicketDto>(`/platform/files/${fileId}/download?mode=ticket`);
+/** A URL for one file's bytes, usable by <img>, a new tab or a download link. */
+export const fileTicket = async (fileId: string): Promise<DownloadTicketDto> => {
+  // Read through HR (`/hr/recruitment-files`), not the platform-wide `file.download` that HR
+  // roles do not hold. The bytes become a same-origin object URL, which an <img>, a new tab and a
+  // download link all accept exactly as they accepted the signed link.
+  const blob = await fetchBlob(`/hr/recruitment-files/${fileId}/content`);
+  return { url: URL.createObjectURL(blob), expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+};
 
 // ── HR fixing a folder ──────────────────────────────────────────────────────
 

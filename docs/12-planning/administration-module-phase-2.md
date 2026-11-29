@@ -384,9 +384,10 @@ differs from this re-detail:
     writes one. So every rung written at `/system/approvals` has none: every PR's `stepLabel` is null, the panel shows
     the level's name, and an archived round, whose entries store no level, has no rung name to show. P2 keeps the entry
     as design §2.1 fixes it, and P2.W1's earlier-rounds block names a rung by its `stepLabel` in the reader's language,
-    else by its position, "Step n" / «الخطوة n», n being `stepIndex` plus one. *Rejected:* a level stored on each entry,
-    a third snapshot in design §2.1's `ApprovalEntry` for a fallback; and a caption field in P2.0's chain editor, a
-    platform screen change nothing asks for, after which a rung may still have no caption. P4's re-detail, whose PO
+    else by its position, "Step n" / «خطوة n» (the platform's `approvals.step`, design §22, P2.W1 built), n being
+    `stepIndex` plus one. *Rejected:* a level stored on each entry, a third snapshot in design §2.1's `ApprovalEntry`
+    for a fallback; and a caption field in P2.0's chain editor, a platform screen change nothing asks for, after which
+    a rung may still have no caption. P4's re-detail, whose PO
     paper reprints the rounds (design §2.1 note 6), may add the level, absence-safe. This is settled here as an
     engineering choice with its alternatives recorded; P2.W1's pull request shows it.
 28. **The pin is written by an update** (§8.2 step 7). `approvalPinFields`' validator, which refuses an id with no
@@ -1224,9 +1225,9 @@ requester's notice. No event: a return emits nothing (design §8.2).
   `currentStep` alone (`:61, 84-88`), and a cancelled PR's chain still reads `pending` or `unstaffed` to the engine; on
   an approved or rejected PR the engine already answers `currentStep` null (§1.2 item 25).
 - **Earlier rounds.** A returned draft, and any later status, shows each archived round from `approvalRounds`: its
-  rungs by their stored `stepLabel`, else by position, "Step n" / «الخطوة n» with n the entry's `stepIndex` plus one,
-  since an entry stores no level and the chain screen writes no caption (§1.2 item 27); each entry's outcome,
-  `deciderName`, `decidedAt` and comment (§9.5). The trail covers the current round only.
+  rungs by their stored `stepLabel`, else by position, "Step n" / «خطوة n» (the platform's `approvals.step`) with n the
+  entry's `stepIndex` plus one, since an entry stores no level and the chain screen writes no caption (§1.2 item 27);
+  each entry's outcome, `deciderName`, `decidedAt` and comment (§9.5). The trail covers the current round only.
 - An `approval.override` holder decides through the API on override alone, but opens the record only with `.view` or
   `.approve`, the two keys a read tries (design §13.4 note ³). So a decision or a return by a caller whom neither key's
   scope lets read the PR answers 204 with no body, not the record (design §22, P2.4 built); P2.W1's dialogs, whose
@@ -1332,28 +1333,33 @@ In `administration-roles.ts`, each key joining in the slice that declares it (de
 In the shape of design §13.6 A–E. Every text is an i18n key under `administration.purchaseRequests.*` (§13), and
 every refusal is worded from its code and detail (§4.4).
 
-- **The register** (`PurchaseRequestsPage`, P2.W1). Columns: number (an unnumbered draft shows "Draft" / «مسودة»),
-  status, requester, department, branch, needed by, lines, submitted, created. Filters, each in the address bar and
-  remembered: search (the number), status (several), department (§9.4), "Mine" (sends the caller's own
-  `requesterUserId`; no person picker, §14), and created from and to. Sorted by created, newest first. Actions: "New
-  purchase request" under `.create`, to `/new`; "Awaiting decision" under `.approve`, to the awaiting-decision list,
-  from P2.W2, which serves that page (design §22, P2.W1 built). A
-  row opens its record. Empty states: none yet (with the create action for `.create` holders), and none matching the
-  filters; a failed read shows the shared error state with a retry. P2.W2 adds the grouped counts above the table from
-  `/summary`, under the same filters: the total, by status, by company department and by month.
-- **The record** (`PurchaseRequestDetailPage`, P2.W1). The header: number or "Draft", the status, and one button per
-  enabled act of `availableActions`; a listed act that is not enabled is shown disabled, titled with its reason's
-  words. Sections: the request (the requester's snapshot, the branch, needed by, justification, notes, submitted at and
-  by, the business date); the lines (item code and name, a non-stock mark, unit, quantity, the cut when above 0, the
-  open quantity, notes); the approval panel on the current trail, with the decide and return buttons as its actions
-  (§8.6); the earlier rounds, one block per `approvalRounds` entry, each rung's `stepLabel`, else "Step n" (§8.6),
-  outcome, `deciderName`, date and comment; the outcome stamps and reasons of §6.1. P2.W2 adds the attachments card.
+- **The register** (`PurchaseRequestsPage`, P2.W1). Columns: number (an unnumbered draft shows "Draft" / «مسودة», and
+  a request that ended without taking a number "No number" / «بلا رقم», design §22, P2.W1 built), status, requester,
+  department, branch, needed by, lines, submitted, created. Filters, each in the address bar and remembered: search
+  (the number), status (several), department (§9.4), "Mine" (sends the caller's own `requesterUserId`; no person
+  picker, §14), and created from and to. Sorted by created, newest first. Actions: "New purchase request" under
+  `.create`, to `/new`; "Awaiting decision" under `.approve`, to the awaiting-decision list, from P2.W2, which serves
+  that page (design §22, P2.W1 built). A row opens its record. Empty states: none yet (for `.create` holders, a
+  sentence naming the header's «طلب شراء جديد», the module's plain-sentence empty state, design §22, P1a.W built and
+  P2.W1 built), and none matching the filters; a failed read shows the shared error state with a retry. P2.W2 adds
+  the grouped counts above the table from `/summary`, under the same filters: the total, by status, by company
+  department and by month.
+- **The record** (`PurchaseRequestDetailPage`, P2.W1). The header: number or "Draft" (or "No number", as in the
+  register), the status, and one button per enabled act of `availableActions`; a listed act that is not enabled is
+  shown disabled, titled with its reason's words. Sections: the request (the requester's snapshot, the branch, needed
+  by, justification, notes, submitted at and by, the business date); the lines (item code and name, unit, quantity,
+  the cut when above 0, the open quantity, notes; no non-stock mark until the owner answers gap G1, since the line
+  carries no kind, design §22, P2.W1 built); the approval panel on the current trail, with the decide and return
+  buttons as its actions (§8.6); the earlier rounds, one block per `approvalRounds` entry, each rung's `stepLabel`,
+  else "Step n" / «خطوة n» (§8.6), outcome, `deciderName`, date and comment; the outcome stamps and reasons of §6.1.
+  P2.W2 adds the attachments card.
 - **The editor** (`PurchaseRequestEditorPage`, P2.W1). Needed by, justification and notes; the lines as a list of
   cards, IT's line-entry shape, so the item search fits a phone (design §22, P2.W1 built), with, per line, the
   `ItemPicker`, an integer quantity from 1 and notes. Add line, until the 100th, after which the button is
   disabled and a sentence gives the cap; remove line. Lines keep the order entered, and no reorder is offered. A kept
   line sends its `lineId`, also when its item is changed (§4.2). Save creates, then opens the record, or patches with
-  the version; a 409 shows the shared stale-version message with a reload. Submission is on the record.
+  the version; a 409 says the editor's own stale sentence and rebases the form on the re-read request, keeping what
+  was typed (design §22, P2.W1 built). Submission is on the record.
 - **The submit dialog**: a confirmation naming the line count; a refusal is shown in the dialog, `noEligibleApprover`
   with its three remedies.
 - **The decide dialog**: approve or reject; a comment, required to reject; on approve, one row per line with "reduce
@@ -1593,6 +1599,8 @@ This table gives every count P2's pull requests pin, from its value on `de38fd71
 | `seed-navigation.spec.ts:84`; `auth-seed-login.spec.ts:40, :299-308, :325`; `apps/api/src/seed-navigation-administration.spec.ts:39, :127` | 145 → 146 rows (146 → 147 at P2.W1, Compliance and Risks having joined first, `seed-navigation.spec.ts:86`, `auth-seed-login.spec.ts:42`); the breakdown's Administrative Affairs 5 → 6; the groups stay 9 (10 at P2.W1, for the same reason); the row ⇄ route ⇄ key ⇄ icon; the icon list gains `clipboard`; `ROWLESS` gains `purchase-requests/new`, `purchase-requests/:id` and `purchase-requests/:id/edit` (P2.W1; the record's `anyOf` guard is read too) and `purchase-requests/awaiting-decision` (P2.W2), each with the page that links to it | P2.W1, P2.W2 |
 | `apps/web/src/modules/administration/administration-routes.spec.ts:207-223` | the PR tile on `.view`, under its row; the untiled routes gain `/new`, `/:id` and `/:id/edit` (P2.W1) and `/awaiting-decision` (P2.W2), and the register itself from P2.W1 until P2.W2's tile; the "no create, edit or act as a route" case admits the two editor routes (P2.W1) | P2.W1, P2.W2 |
 | `apps/web/src/modules/administration/pages/home-screen.spec.tsx` | the PR tile, and the two counts with their params and links | P2.W2 |
+| `apps/web/src/modules/administration/api/administration-keys.spec.ts` | `administrationKeys` gains `purchaseRequests`; the request keys under its topic; the picker's search under items; + a request act's refusal for a status it left re-reads the request | P2.W1 |
+| `apps/api/tests/integration/administration-warehouses.spec.ts:837` | the super-admin's module rows five → six (criterion 11) | P2.W1 |
 | `apps/web/src/shared/lib/errors.spec.ts`; `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`; `apps/web/src/modules/administration/administration-{i18n,api-contract,realtime}.spec.ts` | the new codes in `FRIENDLY`, en and ar, and, at P2.W1, `ADMINISTRATION_REFERENCE_INACTIVE` naming an item and `ADMINISTRATION_EMPLOYEE_EXITED` no keeper; the new pages' classes (§9.4); the new keys, calls and topic | P2.W1, P2.W2 |
 
 These stay: the audit filter's two label cases, one per locale, in
@@ -1666,6 +1674,7 @@ listed, then modified.
 | `apps/api/src/seed-navigation.ts`, `apps/api/src/seed-navigation.spec.ts` | M | P2.W1 | the row and its count |
 | `apps/api/src/seed-navigation-administration.spec.ts` | M | P2.W1, P2.W2 | the row, the icon and `ROWLESS` (§12.3) |
 | `apps/api/tests/integration/auth-seed-login.spec.ts` | M | P2.W1 | the navigation count and the breakdown (§12.3) |
+| `apps/api/tests/integration/administration-warehouses.spec.ts` | M | P2.W1 | the super-admin's module rows (§12.3) |
 | `scripts/check-page-registry.mjs` | M | P2.2, P2.5 | its totals (§12.3) |
 | `scripts/measure-purchase-request-contention.mjs` | C | P2.3 | criterion 8's staging run: the staging URL and ten focal points' tokens read from the environment, ten 100-line drafts created and then submitted at once, each submission's status and time printed; nothing secret in the file |
 
@@ -1687,21 +1696,23 @@ listed, then modified.
 | `apps/web/src/platform/localization/i18n.ts` | M | P2.0; P2.W1, P2.W2 | the verb's labels; `administration.purchaseRequests.*`, `administration.nav.purchaseRequests`, `ItemPicker`'s texts (a caller's keys; `ReferencePicker` names none, P2.W0, design §22 "P2.W0 built") |
 | `routes.tsx` | M | P2.W1, P2.W2 | §9.2, and its header table |
 | `api/administration-keys.ts` | M | P2.W1 | `purchaseRequests` and its keys |
-| `api/catalog-api.ts` | M | P2.1 | `createItem` takes `CreateAdministrationItemInput` |
-| `api/catalog-queries.ts` | M | P2.1, P2.W1 | the create call's input type (P2.1); `useItemSearch` (§9.4) |
+| `api/catalog-api.ts` | M | P2.1; P2.W1 | `createItem` takes `CreateAdministrationItemInput`; the item picker's page size (`ITEM_PICKER_ROWS`) |
+| `api/catalog-queries.ts` | M | P2.1, P2.W1 | the create call's input type (P2.1); `useItemSearch` (§9.4); `useAdministrationWrite`'s refusals that also re-read (`rereadOn`), which the request's acts pass (design §22, P2.W1 built) |
+| `api/administration-keys.spec.ts` | M | P2.W1 | the request keys under their topic, the picker's search under items, and the acts' re-read on a status refusal (§12.3) |
 | `api/purchase-requests-{api,queries}.ts` | C, M | P2.W1; P2.W2 | calls and hooks |
 | `pages/{PurchaseRequestsPage,PurchaseRequestDetailPage,PurchaseRequestEditorPage}.tsx`; `pages/{purchase-requests,purchase-request-detail,purchase-request-editor}-screen.spec.tsx` | C | P2.W1 | §9.2, §9.5 |
 | `pages/AwaitingDecisionPage.tsx`; `pages/awaiting-decision-screen.spec.tsx` | C | P2.W2 | §9.2, §9.5 |
 | `pages/AdministrationHomePage.tsx`; `pages/home-screen.spec.tsx` | M | P2.W2 | the tile and the two counts |
-| `components/ReferencePicker.tsx`; `components/reference-picker.spec.tsx` | C, M | P2.W0; P2.W1 | §9.4; the picker rendered in each state and the keeper box on it (design §22 "P2.W0 built"); a pick hands the row too (P2.W1) |
+| `components/ReferencePicker.tsx`; `components/reference-picker.spec.tsx` | C, M | P2.W0; P2.W1 | §9.4; the picker rendered in each state and the keeper box on it (design §22 "P2.W0 built"); a pick hands the row too, and a search label reaches its box (P2.W1) |
 | `components/EmployeePicker.tsx`; `administration-employee-picker.spec.ts` | M | P2.W0 | moved onto `ReferencePicker`, behavior unchanged; its guard spec (§12.3) |
 | `components/ItemPicker.tsx` | C | P2.W1 | §9.4 |
-| `components/PurchaseRequestActionDialogs.tsx` | C | P2.W1 | submit, decide (with cuts), return, cancel (§9.5) |
+| `components/PurchaseRequestActionDialogs.tsx`; `components/purchase-request-decide-dialog.spec.tsx` | C | P2.W1 | submit, decide (with cuts), return, cancel (§9.5); the decision's confirm held by cuts that leave nothing (design §22, P2.W1 built) |
+| `apps/web/src/shared/ui/SearchInput.tsx` | M | P2.W1 | an optional accessible name, which `ReferencePicker` passes for a picker repeated per line (design §22, P2.W1 built) |
 | `components/PurchaseRequestStatusBadge.tsx`; `lib/purchase-request-view.ts` + spec; `purchase-request-fixtures.ts`; `components/item-picker.spec.tsx` | C | P2.W1 | the status pill; the record's and the register's pure readers (the acts' places, the department filter); the specs' records; the item box in each state (design §22, P2.W1 built) |
 | `components/AdministrationDialogFrame.tsx` | M | P2.W1 | an act's own confirm word, its colour, a confirm held by a state no value fills, and the dismiss's word |
 | `components/PurchaseRequestAttachments.tsx` | C | P2.W2 | after `SupplierDocuments.tsx` |
 | `components/ItemFormDialog.tsx`, `lib/item-form.ts` + spec | M | P2.1 (`lib/item-form.ts`), P2.W2 | the create body's type (P2.1); the item's kind |
-| `lib/purchase-request-form.ts` + spec | C | P2.W1 | form state mirroring the contracts |
+| `lib/purchase-request-form.ts` + spec | C | P2.W1 | form state mirroring the contracts; each act's body and a stale save's rebase |
 | `lib/refusals.ts` + spec | M | P2.W1 | the new refusal fields and details (§4.4) |
 | `apps/web/src/shared/lib/errors.ts` + `errors.spec.ts` | M | P2.2, P2.3, P2.4; P2.W1 | `FRIENDLY`, en and ar: each new code's words as it ships (P2.2, P2.3, P2.4, since `errors.spec.ts` requires them); the module's error words (P2.W1) |
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` | M | P2.W1, P2.W2 | the new pages |
@@ -1813,7 +1824,7 @@ with one premise corrected: criterion 6 has the requester refresh live now, wher
     specs are green. The approval panel shows each rung's caption in the reader's language, else its level's name,
     which is what a chain written at `/system/approvals` shows, since that screen writes no caption (§1.2 item 27),
     and no rung key; its override line keeps the key it records (§3, note 1). The record's earlier rounds name a rung
-    by its `stepLabel`, else "Step n" (§8.6). The chain screen names request types, departments and branches in the
+    by its `stepLabel`, else "Step n" / «خطوة n» (§8.6). The chain screen names request types, departments and branches in the
     reader's language, in its list and its editor, and keeps the rung keys an administrator configures. Person names
     are shown as recorded, Arabic first (D-22; `approval.service.ts:585-600`). The panel's and the chain screen's specs
     show it (§12.3).

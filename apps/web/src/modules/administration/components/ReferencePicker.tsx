@@ -45,6 +45,7 @@ export const ReferencePicker = <Row,>({
   rowLabel,
   renderRow,
   texts,
+  searchLabel,
 }: {
   /** The picked record's id, '' when none. */
   value: string;
@@ -65,6 +66,11 @@ export const ReferencePicker = <Row,>({
   renderRow: (row: Row) => ReactNode;
   /** The box's sentences, as i18n keys. */
   texts: { placeholder: string; noResults: string; noAccess: string; clearPick: string };
+  /**
+   * The search box's accessible name, already worded, for a caller that repeats the picker — one
+   * per line — where the field's shared label cannot tell the boxes apart.
+   */
+  searchLabel?: string;
 }): JSX.Element => {
   const t = useT();
   const [search, setSearch] = useState('');
@@ -104,7 +110,12 @@ export const ReferencePicker = <Row,>({
           </button>
         </div>
       )}
-      <SearchInput value={search} onChange={setSearch} placeholder={t(texts.placeholder)} />
+      <SearchInput
+        value={search}
+        onChange={setSearch}
+        placeholder={t(texts.placeholder)}
+        {...(searchLabel === undefined ? {} : { ariaLabel: searchLabel })}
+      />
       {typed && (
         <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
           {results.isPending ? (

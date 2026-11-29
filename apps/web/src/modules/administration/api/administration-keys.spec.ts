@@ -28,7 +28,10 @@ import {
   ITEM_SUBTREES,
   writeCallbacks,
 } from './catalog-queries';
-import { PURCHASE_REQUEST_SUBTREES } from './purchase-requests-queries';
+import {
+  PURCHASE_REQUEST_ACT_REREADS,
+  PURCHASE_REQUEST_SUBTREES,
+} from './purchase-requests-queries';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 const under = (key: readonly unknown[], prefix: readonly unknown[]): boolean =>
@@ -133,5 +136,33 @@ describe('a write’s answer', () => {
     callbacks.onError(new ApiError(ErrorCodes.ADMINISTRATION_DUPLICATE, 'taken', 409));
     callbacks.onError(new Error('offline'));
     expect(reread()).toEqual([]);
+  });
+
+  it('re-reads a request whose act was refused because its status moved on — a lost race too', () => {
+    // Decide, return, submit and cancel name these: the words say to reload, and a reader outside
+    // the branch room gets no signal that would.
+    for (const code of [
+      ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+      ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+      ErrorCodes.STALE_DOCUMENT,
+    ]) {
+      const { qc, reread } = spied();
+      writeCallbacks(qc, PURCHASE_REQUEST_SUBTREES, PURCHASE_REQUEST_ACT_REREADS).onError(
+        new ApiError(code, 'moved on', 422),
+      );
+      expect(reread(), code).toEqual([administrationKeys.purchaseRequests]);
+    }
+    // A refusal that changes nothing about where the request stands re-reads nothing.
+    const { qc, reread } = spied();
+    const callbacks = writeCallbacks(qc, PURCHASE_REQUEST_SUBTREES, PURCHASE_REQUEST_ACT_REREADS);
+    callbacks.onError(new ApiError(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, 'reason', 422));
+    callbacks.onError(new ApiError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 'pair', 403));
+    expect(reread()).toEqual([]);
+    // A write that names none keeps re-reading on the stale refusal alone.
+    const plain = spied();
+    writeCallbacks(plain.qc, PURCHASE_REQUEST_SUBTREES).onError(
+      new ApiError(ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING, 'moved on', 422),
+    );
+    expect(plain.reread()).toEqual([]);
   });
 });

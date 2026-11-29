@@ -207,8 +207,15 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(REQUEST_CLIENT).toContain(
       'patch<AdministrationPurchaseRequestDetailDto>(`/administration/purchase-requests/${id}`, body)',
     );
+    // Each act's verb with its path, as the create and the edit are pinned whole: a wrong verb
+    // is the API's 404.
     for (const act of ['submit', 'decide', 'return', 'cancel']) {
-      expect(REQUEST_CLIENT, act).toContain(`\`/administration/purchase-requests/\${id}/${act}\``);
+      expect(REQUEST_CLIENT, act).toMatch(
+        new RegExp(
+          `post<[^>]+>\\(\\s*\`/administration/purchase-requests/\\$\\{id\\}/${act}\``,
+          'u',
+        ),
+      );
     }
     // A decision or a return by a caller who may act but not read answers 204, no body (P2.4).
     expect(read('procurement/purchase-requests/purchase-request.controller.ts')).toContain(

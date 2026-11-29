@@ -18,6 +18,7 @@ import {
   remainingQty,
   requestActs,
   roundStepCaption,
+  unnumberedKey,
 } from './purchase-request-view';
 
 const V = 'administrationPurchaseRequest.view';
@@ -111,6 +112,16 @@ describe('the record’s acts, from the server’s list alone', () => {
     const acts = requestActs(purchaseRequestDetail({ status: 'approved', availableActions: [] }));
     expect([...acts.header, ...acts.panel]).toEqual([]);
   });
+
+  it('draws no button for a key the contracts do not name — no dialog would answer it', () => {
+    const acts = requestActs(
+      purchaseRequestDetail({
+        approvalTrail: pendingTrail({ viewerMayDecide: false, viewerStep: null }),
+        availableActions: [act('order', X), act('cancel', X)],
+      }),
+    );
+    expect(keysOf([...acts.header, ...acts.panel])).toEqual(['cancel']);
+  });
 });
 
 describe('the department filter', () => {
@@ -156,10 +167,24 @@ describe('what the record prints', () => {
     expect(roundStepCaption({ stepLabel: null }, 'ar')).toBeNull();
   });
 
-  it('prints a day as itself, never the day before', () => {
-    expect(formatYmd('2026-12-10', 'en')).toContain('10');
-    expect(formatYmd('2026-12-01', 'en')).toContain('1');
-    expect(formatYmd('2026-12-01', 'en')).not.toContain('30');
+  it('prints a day as itself, never the day before — west of Greenwich too', () => {
+    // The suite's own zone is UTC, where reading the day as a UTC instant prints it right as well;
+    // New York is where that reading would print the day before.
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      expect(new Date('2026-12-01').getDate(), 'the zone took').toBe(30);
+      expect(formatYmd('2026-12-01', 'en')).toBe('1 Dec 2026');
+      expect(formatYmd('2026-12-10', 'en')).toBe('10 Dec 2026');
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
+  it('calls a request without a number «مسودة» while it is a draft, «بلا رقم» once it ended', () => {
+    expect(unnumberedKey('draft')).toBe('administration.purchaseRequests.unnumbered');
+    expect(unnumberedKey('cancelled')).toBe('administration.purchaseRequests.noNumber');
   });
 
   it('reads what is left of a line after its cuts', () => {

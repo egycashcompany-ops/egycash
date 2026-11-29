@@ -38,7 +38,12 @@ import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { usePurchaseRequests } from '../api/purchase-requests-queries';
 import { useDepartmentNames } from '../api/warehouses-queries';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
-import { departmentChoices, departmentIdsFor, formatYmd } from '../lib/purchase-request-view';
+import {
+  departmentChoices,
+  departmentIdsFor,
+  formatYmd,
+  unnumberedKey,
+} from '../lib/purchase-request-view';
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = ['q', 'status', 'dept', 'mine', 'from', 'to', 'size', 'sort'] as const;
@@ -83,6 +88,10 @@ export const PurchaseRequestsPage = (): JSX.Element => {
   const choices = useMemo(() => departmentChoices(departments.data ?? []), [departments.data]);
   const departmentIds =
     departmentKey === '' ? [] : departmentIdsFor(departments.data ?? [], departmentKey);
+  // A remembered or linked key no choice carries still narrows the list, to nobody: the select
+  // says it is held, rather than showing «All departments» above an empty table.
+  const departmentUnlisted =
+    departmentKey !== '' && !choices.some((choice) => choice.key === departmentKey);
   const waitingForDepartments = departmentKey !== '' && departments.isPending;
   const paramsKey = `${sp.toString()}|${departmentIds.join(',')}|${mine ? (me?.id ?? '') : ''}`;
 
@@ -134,7 +143,7 @@ export const PurchaseRequestsPage = (): JSX.Element => {
       render: (request) =>
         request.number === null ? (
           <span className="whitespace-nowrap text-slate-500 dark:text-slate-400">
-            {t('administration.purchaseRequests.unnumbered')}
+            {t(unnumberedKey(request.status))}
           </span>
         ) : (
           <span className="whitespace-nowrap font-mono text-xs" dir="ltr">
@@ -262,14 +271,22 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             className="w-auto"
           >
             <option value="">{t('administration.purchaseRequests.filters.allDepartments')}</option>
+            {departmentUnlisted && (
+              <option value={departmentKey}>
+                {departments.isPending
+                  ? t('common.loading')
+                  : t('administration.purchaseRequests.filters.unknownDepartment')}
+              </option>
+            )}
             {choices.map((choice) => (
               <option key={choice.key} value={choice.key}>
                 {localized(choice.name, locale)}
               </option>
             ))}
           </Select>
+          {/* Named by the column it narrows: an option's own word would contradict the other. */}
           <Select
-            aria-label={t('administration.purchaseRequests.filters.mine')}
+            aria-label={t('administration.purchaseRequests.columns.requester')}
             value={mine ? '1' : ''}
             onChange={(e) => patch({ mine: e.target.value || null })}
             className="w-auto"
@@ -277,26 +294,36 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             <option value="">{t('administration.purchaseRequests.filters.everyone')}</option>
             <option value="1">{t('administration.purchaseRequests.filters.mine')}</option>
           </Select>
-          <Input
-            type="date"
-            dir="ltr"
-            aria-label={t('administration.purchaseRequests.filters.from')}
-            title={t('administration.purchaseRequests.filters.from')}
-            value={from}
-            {...(to === '' ? {} : { max: to })}
-            onChange={(e) => patch({ from: e.target.value || null })}
-            className="w-auto"
-          />
-          <Input
-            type="date"
-            dir="ltr"
-            aria-label={t('administration.purchaseRequests.filters.to')}
-            title={t('administration.purchaseRequests.filters.to')}
-            value={to}
-            {...(from === '' ? {} : { min: from })}
-            onChange={(e) => patch({ to: e.target.value || null })}
-            className="w-auto"
-          />
+          {/* Each day box in a label, as HR's registers write theirs: the label sizes to the box
+              rather than the box taking the bar's width, and names it on screen from `sm`. */}
+          <label className="flex items-center gap-1.5 text-sm text-slate-500">
+            <span className="hidden whitespace-nowrap sm:inline">
+              {t('administration.purchaseRequests.filters.from')}
+            </span>
+            <Input
+              type="date"
+              dir="ltr"
+              aria-label={t('administration.purchaseRequests.filters.from')}
+              value={from}
+              {...(to === '' ? {} : { max: to })}
+              onChange={(e) => patch({ from: e.target.value || null })}
+              className="w-auto"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-sm text-slate-500">
+            <span className="hidden whitespace-nowrap sm:inline">
+              {t('administration.purchaseRequests.filters.to')}
+            </span>
+            <Input
+              type="date"
+              dir="ltr"
+              aria-label={t('administration.purchaseRequests.filters.to')}
+              value={to}
+              {...(from === '' ? {} : { min: from })}
+              onChange={(e) => patch({ to: e.target.value || null })}
+              className="w-auto"
+            />
+          </label>
         </FilterBar>
 
         <div className={BOARD_TABLE_FILL}>

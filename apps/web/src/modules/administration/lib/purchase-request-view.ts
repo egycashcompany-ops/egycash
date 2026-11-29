@@ -16,6 +16,7 @@ import {
   orgUnitGroupKeys,
   type AdministrationApprovalEntryDto,
   type AdministrationAvailableActionDto,
+  type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
   type AdministrationPurchaseRequestStatus,
@@ -59,6 +60,16 @@ export const ROUND_OUTCOME_TONE: Readonly<Record<Exclude<ApprovalOutcome, 'pendi
 export const formatYmd = (day: string, locale: Locale): string =>
   formatDate(`${day}T00:00:00`, locale);
 
+/**
+ * The word a request without a number goes by: «مسودة» / "Draft" while it is one (P2 plan §9.5),
+ * and «بلا رقم» / "No number" once it ended unsubmitted — a withdrawn or cancelled fresh draft,
+ * whose pill already says «ملغى» and would otherwise sit beside «مسودة».
+ */
+export const unnumberedKey = (status: AdministrationPurchaseRequestStatus): string =>
+  status === 'draft'
+    ? 'administration.purchaseRequests.unnumbered'
+    : 'administration.purchaseRequests.noNumber';
+
 /** How far a line still reaches: what approvers left of its quantity (OD-17 (ii)). */
 export const remainingQty = (
   line: Pick<AdministrationPurchaseRequestLineDto, 'qty' | 'cancelledQty'>,
@@ -86,18 +97,27 @@ export const roundStepCaption = (
 
 // ── The acts ────────────────────────────────────────────────────────────────
 
+/** A listed act whose key is one of the record's own acts. */
+export type RequestAct = AdministrationAvailableActionDto & {
+  key: AdministrationPurchaseRequestAction;
+};
+
 /** Where the record draws each listed act. */
 export interface RequestActs {
   /** The header's buttons, in the contracts' order (`ADMINISTRATION_PURCHASE_REQUEST_ACTIONS`). */
-  header: AdministrationAvailableActionDto[];
+  header: RequestAct[];
   /** The approval panel's buttons: the decision and the return while the panel offers them. */
-  panel: AdministrationAvailableActionDto[];
+  panel: RequestAct[];
 }
+
+const isRequestAct = (act: AdministrationAvailableActionDto): act is RequestAct =>
+  (ADMINISTRATION_PURCHASE_REQUEST_ACTIONS as readonly string[]).includes(act.key);
 
 /**
  * The record's buttons, from what the server listed and nothing else. The panel draws its
  * `actions` only while `viewerMayDecide || viewerMayOverride`; otherwise a listed decision or
- * return comes up to the header, so every listed act is drawn exactly once.
+ * return comes up to the header, so every listed act is drawn exactly once. A key the contracts
+ * do not name is no act this screen has a dialog for, so it draws no button.
  */
 export const requestActs = (
   request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions' | 'approvalTrail'>,
@@ -105,12 +125,14 @@ export const requestActs = (
   const trail = request.approvalTrail;
   const panelOffers = trail !== null && (trail.viewerMayDecide || trail.viewerMayOverride);
   const cancelEnabled = request.availableActions.some((act) => act.key === 'cancel' && act.enabled);
-  const header: AdministrationAvailableActionDto[] = [];
-  const panel: AdministrationAvailableActionDto[] = [];
+  const header: RequestAct[] = [];
+  const panel: RequestAct[] = [];
   // In the contracts' order, whatever order the list came in: a screen shows the acts so.
-  const order = (key: string): number =>
-    (ADMINISTRATION_PURCHASE_REQUEST_ACTIONS as readonly string[]).indexOf(key);
-  const listed = [...request.availableActions].sort((a, b) => order(a.key) - order(b.key));
+  const order = (key: AdministrationPurchaseRequestAction): number =>
+    ADMINISTRATION_PURCHASE_REQUEST_ACTIONS.indexOf(key);
+  const listed = request.availableActions
+    .filter(isRequestAct)
+    .sort((a, b) => order(a.key) - order(b.key));
   for (const act of listed) {
     if (act.key === 'withdraw' && cancelEnabled) continue;
     if ((act.key === 'decide' || act.key === 'return') && panelOffers) panel.push(act);

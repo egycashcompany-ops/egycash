@@ -16496,6 +16496,8 @@ const en: Record<string, string> = {
     'A document not yet ended names this warehouse, so it cannot be retired.',
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
+  'administration.refusals.unitLocked':
+    'A purchase request line already names this item in this unit — keep the unit.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -16585,6 +16587,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.create': 'New purchase request',
   'administration.purchaseRequests.searchPlaceholder': 'Search by request number',
   'administration.purchaseRequests.unnumbered': 'Draft',
+  'administration.purchaseRequests.noNumber': 'No number',
   'administration.purchaseRequests.created': 'Draft saved',
   'administration.purchaseRequests.updated': 'Request saved',
   'administration.purchaseRequests.noLines': 'This request has no lines yet.',
@@ -16608,6 +16611,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.filters.mine': 'My requests',
   'administration.purchaseRequests.filters.from': 'Created from',
   'administration.purchaseRequests.filters.to': 'Created to',
+  'administration.purchaseRequests.filters.unknownDepartment': 'A department no longer listed',
   'administration.purchaseRequests.empty.filtered': 'No purchase requests match these filters.',
   'administration.purchaseRequests.empty.none': 'No purchase requests yet.',
   'administration.purchaseRequests.empty.noneCreate':
@@ -16658,14 +16662,14 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.reasons.decided':
     'An approver has already decided in this round, so the request can no longer be withdrawn.',
   'administration.purchaseRequests.reasons.outOfReach':
-    'This request is outside your reach with the branch chosen in the top bar.',
+    'Your permission for this act does not reach this request — its department or branch, or the branch chosen in the top bar.',
   'administration.purchaseRequests.editor.newTitle': 'New purchase request',
   'administration.purchaseRequests.editor.editTitle': 'Edit purchase request',
   'administration.purchaseRequests.editor.newCrumb': 'New',
-  'administration.purchaseRequests.editor.editCrumb': 'Edit',
   'administration.purchaseRequests.editor.line': 'Line {{n}}',
   'administration.purchaseRequests.editor.lineItem': 'Line {{n}} — item',
   'administration.purchaseRequests.editor.lineQty': 'Line {{n}} — quantity',
+  'administration.purchaseRequests.editor.lineNotes': 'Line {{n}} — notes',
   'administration.purchaseRequests.editor.addLine': 'Add line',
   'administration.purchaseRequests.editor.removeLine': 'Remove line {{n}}',
   'administration.purchaseRequests.editor.linesFull': 'A request holds at most 100 lines.',
@@ -32929,6 +32933,8 @@ const ar: Record<string, string> = {
     'يشير إلى هذا المخزن مستند لم يُغلق بعد، فلا يمكن إيقافه.',
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
+  'administration.refusals.unitLocked':
+    'يذكر بند في طلب شراء هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',
@@ -33015,6 +33021,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.create': 'طلب شراء جديد',
   'administration.purchaseRequests.searchPlaceholder': 'ابحث برقم الطلب',
   'administration.purchaseRequests.unnumbered': 'مسودة',
+  'administration.purchaseRequests.noNumber': 'بلا رقم',
   'administration.purchaseRequests.created': 'حُفظت المسودة',
   'administration.purchaseRequests.updated': 'حُفظ الطلب',
   'administration.purchaseRequests.noLines': 'لا توجد بنود في هذا الطلب بعد.',
@@ -33038,6 +33045,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.filters.mine': 'طلباتي',
   'administration.purchaseRequests.filters.from': 'من تاريخ',
   'administration.purchaseRequests.filters.to': 'إلى تاريخ',
+  'administration.purchaseRequests.filters.unknownDepartment': 'إدارة لم تعد مدرجة',
   'administration.purchaseRequests.empty.filtered': 'لا توجد طلبات شراء مطابقة لعوامل التصفية.',
   'administration.purchaseRequests.empty.none': 'لا توجد طلبات شراء بعد.',
   'administration.purchaseRequests.empty.noneCreate':
@@ -33086,14 +33094,14 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.reasons.decided':
     'بتَّ أحد المعتمِدين في هذه الجولة، فلم يعد سحب الطلب ممكنًا.',
   'administration.purchaseRequests.reasons.outOfReach':
-    'هذا الطلب خارج نطاق صلاحيتك في الفرع المختار في الشريط العلوي.',
+    'لا تمتد صلاحيتك لهذا الإجراء إلى هذا الطلب — إلى إدارته أو فرعه، أو إلى الفرع المختار في الشريط العلوي.',
   'administration.purchaseRequests.editor.newTitle': 'طلب شراء جديد',
   'administration.purchaseRequests.editor.editTitle': 'تعديل طلب الشراء',
   'administration.purchaseRequests.editor.newCrumb': 'جديد',
-  'administration.purchaseRequests.editor.editCrumb': 'تعديل',
   'administration.purchaseRequests.editor.line': 'البند {{n}}',
   'administration.purchaseRequests.editor.lineItem': 'البند {{n}} — الصنف',
   'administration.purchaseRequests.editor.lineQty': 'البند {{n}} — الكمية',
+  'administration.purchaseRequests.editor.lineNotes': 'البند {{n}} — ملاحظات',
   'administration.purchaseRequests.editor.addLine': 'إضافة بند',
   'administration.purchaseRequests.editor.removeLine': 'حذف البند {{n}}',
   'administration.purchaseRequests.editor.linesFull': 'يتسع الطلب لمئة بند على الأكثر.',

@@ -12,6 +12,7 @@ import {
   REQUEST_REFUSAL_KEYS,
   carryEdits,
   fieldRefusal,
+  linesShownOnForm,
   refusalFieldKeys,
   requestRefusalAlert,
   requestRefusalAt,
@@ -121,6 +122,24 @@ describe('a refusal lands on the box it names', () => {
         ),
       ),
     ).toEqual({ branchId: 'administration.refusals.branchOutOfReach' });
+  });
+
+  it('an item’s unit that a purchase request line already names in it', () => {
+    expect(
+      refusalFieldKeys(
+        refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [
+          { field: 'unitId', code: 'purchaseRequestLine' },
+        ]),
+      ),
+    ).toEqual({ unitId: 'administration.refusals.unitLocked' });
+    // A lock the contracts do not name is left to the alert's sentence.
+    expect(
+      refusalFieldKeys(
+        refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [
+          { field: 'unitId', code: 'receiptLine' },
+        ]),
+      ),
+    ).toEqual({});
   });
 
   it('names no field for a refusal that names none — the alert box says those', () => {
@@ -349,6 +368,25 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     expect(requestRefusalAlert(lines, 'ar', t, (place) => 'line' in place)).toBe(
       errorMessage(lines, 'ar'),
     );
+  });
+
+  it('keeps a line’s refusal beside its line in the editor, and out of the alert', () => {
+    const retired = refused(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, [
+      { field: 'lines.0.itemId', code: 'inactive' },
+    ]);
+    // The line the save sent at 0 is still on the form: the alert says the code's own sentence,
+    // never the line's words, which stand beside the line.
+    const onForm = linesShownOnForm(['new-1', 'a2'], [{ key: 'new-1' }, { key: 'a2' }]);
+    const alert = requestRefusalAlert(retired, 'ar', t, onForm);
+    expect(alert).toBe(errorMessage(retired, 'ar'));
+    expect(alert).not.toContain(t(`${R}.itemInactive`));
+    // Removed since the save: no box left beside it, so the alert says it with its number.
+    const removed = linesShownOnForm(['new-1', 'a2'], [{ key: 'a2' }]);
+    expect(requestRefusalAlert(retired, 'ar', t, removed)).toBe(
+      t(`${R}.onLine`, { n: '١', words: t(`${R}.itemInactive`) }),
+    );
+    // A cut is never a line of the editor's.
+    expect(onForm({ cut: 0 })).toBe(false);
   });
 });
 

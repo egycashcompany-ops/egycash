@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
+import { formatDate } from '../../../shared/lib/format';
 import { purchaseRequestKey } from '../api/administration-keys';
 import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
 import {
@@ -40,6 +41,7 @@ vi.mock('react-dom', async () => {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestDetailPage.tsx'), 'utf8');
 const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDialogs.tsx'), 'utf8');
+const FRAME = readFileSync(join(HERE, '../components/AdministrationDialogFrame.tsx'), 'utf8');
 
 const VIEW = 'administrationPurchaseRequest.view';
 const CREATE = 'administrationPurchaseRequest.create';
@@ -108,10 +110,30 @@ describe('the request’s record', () => {
     expect(html).toContain(ar(`${P}.status.pendingApproval`));
   });
 
-  it('calls an unnumbered draft «مسودة»', () => {
+  it('calls an unnumbered draft «مسودة», and one that ended unsubmitted «بلا رقم»', () => {
     expect(render(DRAFT, [VIEW, CREATE, EDIT])).toMatch(
       new RegExp(`<h1[^>]*>${ar(`${P}.unnumbered`)}</h1>`, 'u'),
     );
+    const withdrawn = render({
+      ...DRAFT,
+      status: 'cancelled',
+      cancelledAt: '2026-11-27T10:00:00.000Z',
+      availableActions: [],
+    });
+    expect(withdrawn).toMatch(new RegExp(`<h1[^>]*>${ar(`${P}.noNumber`)}</h1>`, 'u'));
+    expect(withdrawn).not.toContain(`>${ar(`${P}.unnumbered`)}<`);
+  });
+
+  it('gives the request card the whole row while there is no chain and no earlier round', () => {
+    // A draft never submitted: nothing for the third column, so no blank third of the row.
+    const draft = render(DRAFT, [VIEW, CREATE, EDIT]);
+    expect(draft).toContain('lg:col-span-3');
+    expect(draft).not.toContain('lg:col-span-2');
+    expect(draft.match(/lg:col-span-3/gu)).toHaveLength(2);
+    // Awaiting its approvers: the chain stands in the third column beside it.
+    const pending = render();
+    expect(pending).toContain('lg:col-span-2');
+    expect(pending).toContain(ar('approvals.title'));
   });
 
   it('links the register only for a reader who may open it — an approver with the approve key alone does not', () => {
@@ -232,13 +254,13 @@ describe('what the record says of where the request stands', () => {
     expect(text(fact(html, ar(`${P}.fields.returnReason`)))).toBe('خفّضوا الكمية');
   });
 
-  it('names who approved from the trail, and the rejection’s reason from its comment', () => {
-    const decided = (outcome: 'approved' | 'rejected'): AdministrationPurchaseRequestDetailDto =>
+  it('names who approved from the trail — the decider the record stamps — and the rejection’s reason from its comment', () => {
+    // Two rungs approved by two people: the request's approval is the settling rung's, rung 1.
+    const approved = render(
       purchaseRequestDetail({
-        status: outcome,
-        ...(outcome === 'approved'
-          ? { approvedAt: '2026-11-28T10:00:00.000Z' }
-          : { rejectedAt: '2026-11-28T10:00:00.000Z' }),
+        status: 'approved',
+        approvedAt: '2026-11-28T10:00:00.000Z',
+        approvedByUserId: 'u-head',
         approvalTrail: pendingTrail({
           currentStep: null,
           viewerMayDecide: false,
@@ -246,19 +268,45 @@ describe('what the record says of where the request stands', () => {
           steps: [
             {
               ...pendingTrail().steps[0]!,
-              outcome,
+              outcome: 'approved',
+              decidedBy: { id: 'u-mgr', name: 'هالة منصور' },
+              decidedAt: '2026-11-27T10:00:00.000Z',
+            },
+            {
+              ...pendingTrail().steps[1]!,
+              outcome: 'approved',
+              decidedBy: { id: 'u-head', name: 'كريم فوزي' },
+              decidedAt: '2026-11-28T10:00:00.000Z',
+            },
+          ],
+        }),
+      }),
+    );
+    expect(fact(approved, ar(`${P}.fields.decidedBy`))).toContain('كريم فوزي');
+    expect(fact(approved, ar(`${P}.fields.decidedBy`))).not.toContain('هالة منصور');
+    expect(approved).toContain(`>${ar(`${P}.fields.approvedAt`)}</dt>`);
+    const rejected = render(
+      purchaseRequestDetail({
+        status: 'rejected',
+        rejectedAt: '2026-11-28T10:00:00.000Z',
+        rejectedByUserId: 'u-mgr',
+        approvalTrail: pendingTrail({
+          currentStep: null,
+          viewerMayDecide: false,
+          viewerStep: null,
+          steps: [
+            {
+              ...pendingTrail().steps[0]!,
+              outcome: 'rejected',
               decidedBy: { id: 'u-mgr', name: 'هالة منصور' },
               decidedAt: '2026-11-28T10:00:00.000Z',
-              comment: outcome === 'rejected' ? 'لا توجد ميزانية' : null,
+              comment: 'لا توجد ميزانية',
             },
             { ...pendingTrail().steps[1]!, outcome: 'unreached' },
           ],
         }),
-      });
-    const approved = render(decided('approved'));
-    expect(fact(approved, ar(`${P}.fields.decidedBy`))).toContain('هالة منصور');
-    expect(approved).toContain(`>${ar(`${P}.fields.approvedAt`)}</dt>`);
-    const rejected = render(decided('rejected'));
+      }),
+    );
     expect(fact(rejected, ar(`${P}.fields.decidedBy`))).toContain('هالة منصور');
     expect(text(fact(rejected, ar(`${P}.fields.rejectionReason`)))).toBe('لا توجد ميزانية');
     // A settled chain marks no rung as waiting.
@@ -282,6 +330,13 @@ describe('what the record says of where the request stands', () => {
     expect(html).not.toContain(`>${ar(`${P}.fields.approvedAt`)}</dt>`);
     expect(html).not.toContain(`>${ar(`${P}.fields.returnedAt`)}</dt>`);
     expect(panelOf(html)).not.toContain(ar('approvals.waitingHere'));
+  });
+
+  it('draws the lines’ table inside its card with no frame of its own, as IT’s cards do', () => {
+    const html = render();
+    const lines = html.slice(html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`));
+    expect(lines).toContain('<table');
+    expect(lines).not.toContain('rounded-lg border border-slate-200 bg-white');
   });
 
   it('lists the lines, a cut only when there is one, and what is left', () => {
@@ -326,10 +381,10 @@ describe('what the record says of where the request stands', () => {
               },
               {
                 stepIndex: 1,
-                outcome: 'skipped',
+                outcome: 'covered',
                 deciderUserId: null,
                 deciderName: null,
-                decidedAt: '2026-11-27T09:00:00.000Z',
+                decidedAt: '2026-11-26T08:00:00.000Z',
                 comment: null,
                 overriddenWith: null,
                 stepLabel: { ar: 'مدير الفرع', en: 'Branch manager' },
@@ -339,13 +394,24 @@ describe('what the record says of where the request stands', () => {
         ],
       }),
     );
+    const day = (at: string): string => formatDate(at, 'ar');
     const rounds = html.slice(html.indexOf(`>${ar(`${P}.sections.rounds`)}</h3>`));
     expect(rounds).toContain('data-request-round="1"');
     expect(rounds).toContain(translate('ar', 'approvals.step', { n: '١' }));
     expect(rounds).toContain('مدير الفرع');
     expect(rounds).toContain(ar('approvals.outcome.approved'));
-    expect(rounds).toContain(ar('approvals.outcome.skipped'));
-    expect(rounds).toContain('هالة منصور');
+    expect(rounds).toContain(ar('approvals.outcome.covered'));
+    // The decider isolated from the date after it, so an English screen never pulls the day's
+    // digits across an Arabic name; an entry nobody decided still has its date.
+    expect(rounds).toContain(
+      `<span dir="auto">${translate('ar', 'approvals.decidedBy', { name: 'هالة منصور' })}</span> · <span class="whitespace-nowrap">${day('2026-11-27T09:00:00.000Z')}</span>`,
+    );
+    expect(rounds).toMatch(
+      new RegExp(
+        `<p class="[^"]*"><span class="whitespace-nowrap">${day('2026-11-26T08:00:00.000Z')}</span></p>`,
+        'u',
+      ),
+    );
     expect(rounds).toContain('موافق مع التخفيض');
     // No rounds, no card.
     expect(render()).not.toContain(ar(`${P}.sections.rounds`));
@@ -373,7 +439,7 @@ describe('the act dialogs', () => {
     expect(html).toContain(ar(`${P}.dialogs.submit.title`));
     expect(html).toContain(translate('ar', `${P}.dialogs.submit.body`, { count: '٢' }));
     expect(html).toContain(`>${ar(`${P}.dialogs.submit.confirm`)}</button>`);
-    expect(DIALOGS).toContain('body: { version: request.version }');
+    expect(DIALOGS).toContain('body: submitBody(request)');
   });
 
   it('decide: approve or reject, nothing chosen at open, a comment box, the decision’s own confirm', () => {
@@ -390,7 +456,10 @@ describe('the act dialogs', () => {
     // The cuts are offered on an approval only, and none is ever sent on a rejection.
     expect(html).not.toContain(ar(`${P}.dialogs.decide.reduceBy`));
     expect(DIALOGS).toContain('{approving && request.lines.length > 0 && (');
-    expect(DIALOGS).toContain('const sent = approving ? decisionCuts(request.lines, cuts) : [];');
+    // What is sent is the library's, held to the contracts there (lib/purchase-request-form.spec).
+    expect(DIALOGS).toContain('const body = decisionBody(decision, comment, request, cuts);');
+    expect(DIALOGS).toContain('if (body === null) return;');
+    expect(DIALOGS).toContain('await decide.mutateAsync({ id: request.id, body });');
     // A rejection asks its reason; cuts that would leave nothing hold the confirm and say why.
     expect(DIALOGS).toContain(
       "...(rejecting\n        ? [{ key: 'comment', label: t(`${P}.fields.rejectionReason`), ok: comment.trim() !== '' }]",
@@ -411,6 +480,7 @@ describe('the act dialogs', () => {
     expect(DIALOGS).toContain(
       "[{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }]",
     );
+    expect(DIALOGS).toContain('body: returnBody(request, reason),');
   });
 
   it('cancel and withdraw: one dialog, titled for its act, a reason where the act needs one', () => {
@@ -443,6 +513,17 @@ describe('the act dialogs', () => {
       />,
     );
     expect(returned).toContain(ar(`${P}.fields.cancelReason`));
+    expect(DIALOGS).toContain('body: cancelBody(request, reason)');
+  });
+
+  it('closes each dialog once its act lands, after saying the outcome — and never on a refusal', () => {
+    // Each of the four presses: the outcome said, then the dialog closed, inside its `try`.
+    expect(
+      DIALOGS.match(/toast\.success\([\s\S]{0,160}?\);\n\s+onClose\(\);\n\s+\} catch/gu),
+    ).toHaveLength(4);
+    expect(DIALOGS.match(/\} catch \(error\) \{\n\s+setFailure\(error\);\n\s+\}/gu)).toHaveLength(
+      4,
+    );
   });
 
   it('says a 204 as the outcome and that the request is out of reach, reading nothing from it', () => {
@@ -461,5 +542,11 @@ describe('the act dialogs', () => {
     expect(DIALOGS).toContain('return requestRefusalAlert(failure, locale, t, shown);');
     // The typing is cleared on opening only, never by a re-read underneath.
     expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(!?open\)/gu)?.length).toBe(4);
+    // A refusal is brought into view above a body that may have scrolled — a hundred cut rows.
+    const reveal = FRAME.slice(FRAME.indexOf('useEffect(() => {'), FRAME.indexOf('}, [error]);'));
+    expect(reveal).toContain(
+      "if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });",
+    );
+    expect(FRAME).toMatch(/<p\s+ref=\{alertRef\}\s+role="alert"/u);
   });
 });

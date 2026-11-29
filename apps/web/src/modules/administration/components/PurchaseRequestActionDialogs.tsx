@@ -7,9 +7,11 @@
 //
 // A REFUSAL stays in the dialog, in the reader's words: the code's sentence, or each detail's own
 // (`lib/refusals.ts`) — the chain's three problems with their remedies, a line's problem with its
-// line's number, a withdrawal after the first decision. A refusal for a moved version re-reads the
-// record (the write hook), and the dialog stays open with what was typed, its next press against
-// the version it now shows.
+// line's number, a withdrawal after the first decision. A refusal that says the request has moved
+// on — a newer version, or a status that no longer takes the act — re-reads the record (the write
+// hooks), and the dialog stays open with what was typed, its next press against the request as it
+// now shows. What each press sends is built in `lib/purchase-request-form.ts`, where a spec holds
+// it to the contracts.
 //
 // A DECISION OR A RETURN MAY ANSWER 204 with no body: the caller may act on the request but not
 // read it (design §22, P2.4 built). The dialog then closes and says so; nothing is read from the
@@ -34,10 +36,13 @@ import {
 } from '../api/purchase-requests-queries';
 import {
   REASON_MAX,
+  cancelBody,
   cutProblem,
   cutsLeaveNothing,
-  decisionCuts,
+  decisionBody,
   leftAfterCut,
+  returnBody,
+  submitBody,
 } from '../lib/purchase-request-form';
 import { cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
 import {
@@ -97,7 +102,7 @@ export const SubmitPurchaseRequestDialog = ({
   const save = async (): Promise<void> => {
     setFailure(null);
     try {
-      await submit.mutateAsync({ id: request.id, body: { version: request.version } });
+      await submit.mutateAsync({ id: request.id, body: submitBody(request) });
       toast.success(t(`${P}.outcomes.submitted`));
       onClose();
     } catch (error) {
@@ -170,22 +175,13 @@ export const DecidePurchaseRequestDialog = ({
 
   const save = async (): Promise<void> => {
     if (decision === null) return;
-    const sent = approving ? decisionCuts(request.lines, cuts) : [];
-    if (approving && request.lines.some((line) => cutProblem(line, cuts[line.lineId]) !== null)) {
-      return;
-    }
+    // Null while a cut is out of its line's bounds: the box beside it already says so.
+    const body = decisionBody(decision, comment, request, cuts);
+    if (body === null) return;
     setFailure(null);
-    setSentCuts(sent.map((cut) => cut.lineId));
+    setSentCuts((body.cuts ?? []).map((cut) => cut.lineId));
     try {
-      const answered = await decide.mutateAsync({
-        id: request.id,
-        body: {
-          decision,
-          comment: comment.trim() === '' ? null : comment,
-          version: request.version,
-          ...(sent.length === 0 ? {} : { cuts: sent }),
-        },
-      });
+      const answered = await decide.mutateAsync({ id: request.id, body });
       toast.success(actOutcome(t, `${P}.outcomes.decided`, answered));
       onClose();
     } catch (error) {
@@ -293,6 +289,8 @@ export const DecidePurchaseRequestDialog = ({
                     <Input
                       rule="integer"
                       dir="ltr"
+                      // Every line's box shares the label «Reduce by»: the item names which one.
+                      aria-label={`${t(`${P}.dialogs.decide.reduceBy`)} — ${localized(line.itemName, locale)}`}
                       value={typed}
                       placeholder="0"
                       onChange={(e) =>
@@ -359,7 +357,7 @@ export const ReturnPurchaseRequestDialog = ({
     try {
       const answered = await ret.mutateAsync({
         id: request.id,
-        body: { version: request.version, reason: reason.trim() },
+        body: returnBody(request, reason),
       });
       toast.success(actOutcome(t, `${P}.outcomes.returned`, answered));
       onClose();
@@ -426,10 +424,7 @@ export const CancelPurchaseRequestDialog = ({
   const save = async (): Promise<void> => {
     setFailure(null);
     try {
-      await cancel.mutateAsync({
-        id: request.id,
-        body: { version: request.version, ...(needsReason ? { reason: reason.trim() } : {}) },
-      });
+      await cancel.mutateAsync({ id: request.id, body: cancelBody(request, reason) });
       toast.success(t(act === 'cancel' ? `${P}.outcomes.cancelled` : `${P}.outcomes.withdrawn`));
       onClose();
     } catch (error) {

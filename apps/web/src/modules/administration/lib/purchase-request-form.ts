@@ -11,16 +11,24 @@
 //   • A DECISION'S CUTS (OD-17 (ii); P2 plan §7.3) lower a line by 0 to what is left of it; only
 //     those above 0 are sent, and none on a rejection. Cuts that would leave nothing on any line
 //     are not sent at all: the approver rejects instead.
+//   • AN ACT'S BODY carries the version of the record as the dialog holds it now — re-read after a
+//     refused press — so the next press is judged against the request as it stands.
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   type AdministrationPurchaseRequestCut,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
+  type ApprovalDecision,
+  type CancelAdministrationPurchaseRequest,
   type CreateAdministrationPurchaseRequest,
+  type DecideAdministrationPurchaseRequest,
   type LocalizedString,
+  type ReturnAdministrationPurchaseRequest,
+  type SubmitAdministrationPurchaseRequest,
   type UpdateAdministrationPurchaseRequest,
 } from '@ecms/contracts';
-import { remainingQty } from './purchase-request-view';
+import { carryEdits } from './refusals';
+import { cancelNeedsReason, remainingQty } from './purchase-request-view';
 
 /** The contracts' bounds, as the boxes write them. */
 export const REQUEST_TEXT_MAX = 2000;
@@ -154,6 +162,20 @@ export const requestChanges = (
   return changes;
 };
 
+/**
+ * What a stale save leaves the editor holding: the request as it now is for the next Save to be
+ * judged against, and the form with the reader's own changes since `base` laid over it — a box
+ * the reader did not touch takes the other save's value, so the next Save never undoes it.
+ */
+export const rebaseAfterStale = (
+  base: AdministrationPurchaseRequestDetailDto,
+  form: RequestForm,
+  fresh: AdministrationPurchaseRequestDetailDto,
+): { base: AdministrationPurchaseRequestDetailDto; form: RequestForm } => ({
+  base: fresh,
+  form: carryEdits(requestFormFrom(base), form, requestFormFrom(fresh)),
+});
+
 // ── A decision's cuts ───────────────────────────────────────────────────────
 
 /** The amount typed to lower one line by, read as 0 when empty. */
@@ -179,12 +201,20 @@ export const leftAfterCut = (
   typed: string | undefined,
 ): number => Math.max(0, remainingQty(line) - cutOf(typed));
 
-/** Whether the cuts typed would leave nothing on any line (P2 plan §7.3, `nothingLeft`). */
+/**
+ * Whether the cuts typed would leave nothing on any line (P2 plan §7.3, `nothingLeft`). Asked only
+ * of cuts within their lines' bounds, as the server asks it: a cut typed too large is that line's
+ * own error, never a reason to tell the approver to reject.
+ */
 export const cutsLeaveNothing = (
   lines: readonly AdministrationPurchaseRequestLineDto[],
   typed: Readonly<Record<string, string>>,
 ): boolean =>
-  lines.length > 0 && lines.every((line) => leftAfterCut(line, typed[line.lineId]) === 0);
+  lines.length > 0 &&
+  lines.every(
+    (line) =>
+      cutProblem(line, typed[line.lineId]) === null && leftAfterCut(line, typed[line.lineId]) === 0,
+  );
 
 /** The cuts an approval sends: each line lowered by more than 0, in the lines' order. */
 export const decisionCuts = (
@@ -195,3 +225,55 @@ export const decisionCuts = (
     const qty = cutOf(typed[line.lineId]);
     return qty > 0 ? [{ lineId: line.lineId, qty }] : [];
   });
+
+// ── What each act sends ─────────────────────────────────────────────────────
+
+type ActRecord = Pick<AdministrationPurchaseRequestDetailDto, 'version' | 'status' | 'number'> & {
+  lines: readonly AdministrationPurchaseRequestLineDto[];
+};
+
+/** A submission: the version the draft is held at. */
+export const submitBody = (
+  request: Pick<ActRecord, 'version'>,
+): SubmitAdministrationPurchaseRequest => ({
+  version: request.version,
+});
+
+/**
+ * A decision, or null while a cut typed is out of its line's bounds — nothing is sent until the
+ * approver corrects it. A rejection sends no cut and keeps its comment, which it requires; an empty
+ * comment on an approval is sent as none.
+ */
+export const decisionBody = (
+  decision: ApprovalDecision,
+  comment: string,
+  request: ActRecord,
+  typed: Readonly<Record<string, string>>,
+): DecideAdministrationPurchaseRequest | null => {
+  const approving = decision === 'approved';
+  if (approving && request.lines.some((line) => cutProblem(line, typed[line.lineId]) !== null)) {
+    return null;
+  }
+  const cuts = approving ? decisionCuts(request.lines, typed) : [];
+  return {
+    decision,
+    comment: comment.trim() === '' ? null : comment,
+    version: request.version,
+    ...(cuts.length === 0 ? {} : { cuts }),
+  };
+};
+
+/** A return for amendment: the version and its reason, trimmed. */
+export const returnBody = (
+  request: Pick<ActRecord, 'version'>,
+  reason: string,
+): ReturnAdministrationPurchaseRequest => ({ version: request.version, reason: reason.trim() });
+
+/** A cancel or a withdrawal: the version, and a reason wherever ending the request asks one. */
+export const cancelBody = (
+  request: Pick<ActRecord, 'version' | 'status' | 'number'>,
+  reason: string,
+): CancelAdministrationPurchaseRequest => ({
+  version: request.version,
+  ...(cancelNeedsReason(request) ? { reason: reason.trim() } : {}),
+});

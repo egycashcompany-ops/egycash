@@ -9,8 +9,13 @@ import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_CATEGORY_PARENT_PROBLEMS,
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
+  ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_STOCK_LEVEL_FIELDS,
   ErrorCodes,
+  type AdministrationPurchaseRequestCancelProblem,
+  type AdministrationPurchaseRequestDecisionProblem,
+  type AdministrationPurchaseRequestDraftProblem,
+  type AdministrationPurchaseRequestSubmitProblem,
   type ApiErrorDetail,
   type Locale,
 } from '@ecms/contracts';
@@ -76,6 +81,11 @@ const wording = (code: string, detail: ApiErrorDetail): [RefusalField, string] |
       return isOneOf(ADMINISTRATION_DEACTIVATION_PROBLEMS, detail.code)
         ? ['isActive', `administration.refusals.deactivation.${detail.code}`]
         : null;
+    // An item's unit, which a document line already names in it (design §2.3.4; P2 plan §4.4).
+    case ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED:
+      return detail.field === 'unitId' && isOneOf(ADMINISTRATION_ITEM_UNIT_LOCKS, detail.code)
+        ? ['unitId', 'administration.refusals.unitLocked']
+        : null;
     // A branch outside the top bar's choice (ADR-028): the create files a store only there.
     case ErrorCodes.VALIDATION_FAILED:
       return detail.code === 'OUT_OF_REACH' && detail.field === 'body.branchId'
@@ -116,6 +126,7 @@ export const REFUSAL_FIELD_KEYS: readonly string[] = [
   ...ADMINISTRATION_DEACTIVATION_PROBLEMS.map(
     (code) => `administration.refusals.deactivation.${code}`,
   ),
+  'administration.refusals.unitLocked',
   'administration.refusals.branchOutOfReach',
 ];
 
@@ -173,11 +184,31 @@ export interface RequestRefusalWord {
   place: RequestRefusalPlace;
 }
 
-const REQUESTER_PROBLEMS = ['noEmployee', 'unplaced', 'placementMismatch'] as const;
+// Each vocabulary is held to the contracts' own, so a code renamed there fails to compile here
+// rather than going quietly unworded.
+const REQUESTER_PROBLEMS = [
+  'noEmployee',
+  'unplaced',
+  'placementMismatch',
+] as const satisfies readonly AdministrationPurchaseRequestDraftProblem[];
 /** A line's own problems (`lines.<i>.…`): a create's, an edit's or a submission's. */
-const LINE_PROBLEMS = ['notPositive', 'itemMissing', 'itemInactive', 'unknownLine'] as const;
+const LINE_PROBLEMS = [
+  'notPositive',
+  'itemMissing',
+  'itemInactive',
+  'unknownLine',
+] as const satisfies readonly (
+  AdministrationPurchaseRequestSubmitProblem | AdministrationPurchaseRequestDraftProblem
+)[];
 /** A cut's own problems (`cuts.<i>.…`). */
-const CUT_PROBLEMS = ['cutTooLarge', 'unknownLine'] as const;
+const CUT_PROBLEMS = [
+  'cutTooLarge',
+  'unknownLine',
+] as const satisfies readonly AdministrationPurchaseRequestDecisionProblem[];
+const NO_LINES = 'noLines' satisfies AdministrationPurchaseRequestSubmitProblem;
+const COPY_MOVED = 'copyMoved' satisfies AdministrationPurchaseRequestSubmitProblem;
+const NOTHING_LEFT = 'nothingLeft' satisfies AdministrationPurchaseRequestDecisionProblem;
+const DECIDED = 'decided' satisfies AdministrationPurchaseRequestCancelProblem;
 
 const LINE_DETAIL = /^lines\.(\d+)\.(itemId|lineId|qty)$/u;
 const CUT_DETAIL = /^cuts\.(\d+)\.(qty|lineId)$/u;
@@ -191,17 +222,17 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
       if (field === 'requester' && isOneOf(REQUESTER_PROBLEMS, detail.code)) {
         return { key: `${REQUEST}.requester.${detail.code}`, place: null };
       }
-      if (field === 'lines' && detail.code === 'noLines') {
+      if (field === 'lines' && detail.code === NO_LINES) {
         return { key: `${REQUEST}.noLines`, place: null };
       }
-      if (field === 'departmentId' && detail.code === 'copyMoved') {
+      if (field === 'departmentId' && detail.code === COPY_MOVED) {
         return { key: `${REQUEST}.copyMoved`, place: null };
       }
-      if (field === 'cuts' && detail.code === 'nothingLeft') {
+      if (field === 'cuts' && detail.code === NOTHING_LEFT) {
         return { key: `${REQUEST}.nothingLeft`, place: null };
       }
       // The requester's withdrawal once an approver has decided: the record's own reason.
-      if (field === 'approvalSteps' && detail.code === 'decided') {
+      if (field === 'approvalSteps' && detail.code === DECIDED) {
         return { key: 'administration.purchaseRequests.reasons.decided', place: null };
       }
       if (line !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
@@ -280,6 +311,16 @@ export const requestRefusalAlert = (
     )
     .join(' ');
 };
+
+/**
+ * Which places the editor draws beside a box: a line's, while the line the refused save sent at
+ * that index is still on the form. A line removed since has no box left to be worded beside, so
+ * its words go to the alert with its number.
+ */
+export const linesShownOnForm =
+  (sentKeys: readonly string[], lines: readonly { key: string }[]) =>
+  (place: { line: number } | { cut: number }): boolean =>
+    'line' in place && lines.some((line) => line.key === sentKeys[place.line]);
 
 /** Every catalog key `requestRefusalWords` can answer — what the module's i18n spec checks. */
 export const REQUEST_REFUSAL_KEYS: readonly string[] = [

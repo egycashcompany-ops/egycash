@@ -2,10 +2,16 @@
 // submission, a decision, a return, a cancel — re-reads the `purchaseRequests` subtree, the register
 // and the record alike; a refusal for a moved `version` (409 `STALE_DOCUMENT`) re-reads it too, so
 // the record behind a dialog shows the request as it now is and the dialog's next press carries
-// the version it now has (`useAdministrationWrite`). The branch signal of
-// `administration.purchaseRequest` refetches the same subtree for every reader in the branch room.
+// the version it now has (`useAdministrationWrite`). An act's refusal for a status the request
+// has left — a race lost to the decision that settled the chain (422
+// `ADMINISTRATION_APPROVAL_NOT_PENDING`, P2 plan §8.3), or a submission or cancel after another
+// act (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads it as well: its words say to reload,
+// and a reader outside the branch room (`.approve` without `.view`, P2 plan §10.1) gets no signal
+// that would. The branch signal of `administration.purchaseRequest` refetches the same subtree for
+// every reader in the branch room.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ErrorCodes,
   type AdministrationPurchaseRequestDetailDto,
   type CancelAdministrationPurchaseRequest,
   type CreateAdministrationPurchaseRequest,
@@ -55,6 +61,13 @@ export const useRereadPurchaseRequest = (): ((
 /** A request is shown on the request screens only: no other screen names one in P2. */
 export const PURCHASE_REQUEST_SUBTREES = [administrationKeys.purchaseRequests] as const;
 
+/** The refusals of an act on the record that mean the request moved on, so it is re-read. */
+export const PURCHASE_REQUEST_ACT_REREADS = [
+  ErrorCodes.STALE_DOCUMENT,
+  ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+  ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+] as const;
+
 export const useCreatePurchaseRequest = () =>
   useAdministrationWrite(
     (body: CreateAdministrationPurchaseRequest) => api.createPurchaseRequest(body),
@@ -73,6 +86,7 @@ export const useSubmitPurchaseRequest = () =>
     ({ id, body }: { id: string; body: SubmitAdministrationPurchaseRequest }) =>
       api.submitPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
   );
 
 export const useDecidePurchaseRequest = () =>
@@ -80,6 +94,7 @@ export const useDecidePurchaseRequest = () =>
     ({ id, body }: { id: string; body: DecideAdministrationPurchaseRequest }) =>
       api.decidePurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
   );
 
 export const useReturnPurchaseRequest = () =>
@@ -87,6 +102,7 @@ export const useReturnPurchaseRequest = () =>
     ({ id, body }: { id: string; body: ReturnAdministrationPurchaseRequest }) =>
       api.returnPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
   );
 
 export const useCancelPurchaseRequest = () =>
@@ -94,4 +110,5 @@ export const useCancelPurchaseRequest = () =>
     ({ id, body }: { id: string; body: CancelAdministrationPurchaseRequest }) =>
       api.cancelPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
+    PURCHASE_REQUEST_ACT_REREADS,
   );

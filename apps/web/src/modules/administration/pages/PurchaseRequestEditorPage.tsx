@@ -14,7 +14,7 @@
 // WHO MAY EDIT: the record's `availableActions` says, as for every act. The edit route on a request
 // whose `edit` is not enabled — no longer a draft, or not the reader's own — draws no form, and says
 // why with the reason the server gave.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { type AdministrationPurchaseRequestDetailDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -45,16 +45,17 @@ import {
   lineRequired,
   newLine,
   qtyOk,
+  rebaseAfterStale,
   requestChanges,
   requestCreateBody,
   requestFormFrom,
   type RequestForm,
   type RequestLineForm,
 } from '../lib/purchase-request-form';
-import { actOf } from '../lib/purchase-request-view';
+import { actOf, unnumberedKey } from '../lib/purchase-request-view';
 import {
-  carryEdits,
   isStaleRefusal,
+  linesShownOnForm,
   requestRefusalAlert,
   requestRefusalAt,
   requestRefusalWords,
@@ -80,12 +81,20 @@ const EditorForm = ({
   /** The lines the refused save sent, by key: a line's refusal names its index there. */
   const [sentKeys, setSentKeys] = useState<string[]>([]);
   const added = useRef(0);
+  const alertRef = useRef<HTMLParagraphElement | null>(null);
   const create = useCreatePurchaseRequest();
   const update = useUpdatePurchaseRequest();
   const reread = useRereadPurchaseRequest();
 
   const recordPath = base === null ? null : `${REGISTER}/${base.id}`;
-  const title = base?.number ?? t(`${P}.unnumbered`);
+  const title = base === null ? null : (base.number ?? t(unnumberedKey(base.status)));
+
+  // Save is pressed at the form's foot, up to a hundred line cards below the refusal: each new one
+  // is brought into view, or the press would look like nothing happened — and a stale one has also
+  // rebased the fields — as the missing-fields banner does for its own.
+  useEffect(() => {
+    if (failure !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failure]);
 
   const set = <K extends keyof RequestForm>(key: K, value: RequestForm[K]): void =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -126,13 +135,7 @@ const EditorForm = ({
       ? null
       : isStaleRefusal(failure)
         ? t(`${P}.editor.stale`)
-        : requestRefusalAlert(
-            failure,
-            locale,
-            t,
-            (place) =>
-              'line' in place && form.lines.some((line) => line.key === sentKeys[place.line]),
-          );
+        : requestRefusalAlert(failure, locale, t, linesShownOnForm(sentKeys, form.lines));
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -157,8 +160,9 @@ const EditorForm = ({
       if (base !== null && isStaleRefusal(error)) {
         const fresh = await reread(base.id).catch(() => null);
         if (fresh !== null) {
-          setBase(fresh);
-          setForm(carryEdits(requestFormFrom(base), form, requestFormFrom(fresh)));
+          const rebased = rebaseAfterStale(base, form, fresh);
+          setBase(rebased.base);
+          setForm(rebased.form);
         }
       }
     }
@@ -173,10 +177,9 @@ const EditorForm = ({
         breadcrumbs={[
           { label: t('administration.module.title'), to: '/administration' },
           { label: t('administration.nav.purchaseRequests'), to: REGISTER },
-          // The last crumb is never a link, so an edit names its record before «Edit».
-          ...(recordPath === null
-            ? [{ label: t(`${P}.editor.newCrumb`) }]
-            : [{ label: title, to: recordPath }, { label: t(`${P}.editor.editCrumb`) }]),
+          // An edit ends in the record it edits, as the project's editor pages end theirs; its
+          // Cancel goes back to the record.
+          { label: title ?? t(`${P}.editor.newCrumb`) },
         ]}
       />
 
@@ -184,6 +187,7 @@ const EditorForm = ({
         <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
         {alert !== null && (
           <p
+            ref={alertRef}
             role="alert"
             data-administration-refusal=""
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
@@ -200,7 +204,9 @@ const EditorForm = ({
                 id="request-needed-by"
                 type="date"
                 dir="ltr"
-                className="w-auto"
+                // A width cap, never `w-auto`: `cn` joins without merging, so the box's own `w-full`
+                // would win and stretch a date across the card.
+                className="sm:max-w-xs"
                 value={form.neededBy}
                 onChange={(e) => set('neededBy', e.target.value)}
               />
@@ -269,6 +275,7 @@ const EditorForm = ({
                           error={refusal}
                         >
                           <ItemPicker
+                            searchLabel={t(`${P}.editor.lineItem`, { n })}
                             value={line.itemId}
                             valueLabel={
                               line.itemName === null
@@ -312,6 +319,9 @@ const EditorForm = ({
                             <Input
                               rule="integer"
                               dir="ltr"
+                              // Every card's box is labelled «Quantity»: its line's number tells
+                              // them apart to a screen reader.
+                              aria-label={t(`${P}.editor.lineQty`, { n })}
                               value={line.qty}
                               onChange={(e) => setLine(line.key, { qty: e.target.value })}
                             />
@@ -319,6 +329,7 @@ const EditorForm = ({
                           <Field label={t(`${P}.lines.notes`)}>
                             <Input
                               dir="auto"
+                              aria-label={t(`${P}.editor.lineNotes`, { n })}
                               maxLength={LINE_NOTES_MAX}
                               value={line.notes}
                               onChange={(e) => setLine(line.key, { notes: e.target.value })}
@@ -366,7 +377,7 @@ const EditorForm = ({
 /** The edit route: the request read, and the form only while its `edit` is enabled. */
 const EditRoute = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
-  const { data: request, isPending, isError, error, refetch } = usePurchaseRequest(id);
+  const { data: request, isPending, error, refetch } = usePurchaseRequest(id);
 
   if (isPending) {
     return (
@@ -375,15 +386,18 @@ const EditRoute = ({ id }: { id: string }): JSX.Element => {
       </PageContainer>
     );
   }
-  if (isError || request === undefined) {
+  // The error panel only while no request is held: a background re-read that fails — a realtime
+  // signal's, or the subtree's after a refusal — keeps the form and what was typed on it.
+  if (request === undefined) {
     return (
       <PageContainer>
         <ErrorState error={error} onRetry={() => void refetch()} />
       </PageContainer>
     );
   }
-  // The form keeps the request it opened on (its own state): a re-read underneath reaches it only
-  // through a stale save, and one that ends the draft's edit takes the form away.
+  // The form keeps the request it opened on (its own state): a re-read that lands takes the typing
+  // over only through a stale save's rebase, and one that ends the draft's edit takes the form
+  // away.
   const edit = actOf(request, 'edit');
   if (edit?.enabled === true) return <EditorForm opened={request} />;
   // Fails closed: no form for a request the server does not offer this reader to edit.
@@ -399,7 +413,7 @@ const EditRoute = ({ id }: { id: string }): JSX.Element => {
             to={`${REGISTER}/${request.id}`}
             className="text-sm font-medium text-brand-700 underline dark:text-brand-300"
           >
-            {request.number ?? t(`${P}.unnumbered`)}
+            {request.number ?? t(unnumberedKey(request.status))}
           </Link>
         }
       />

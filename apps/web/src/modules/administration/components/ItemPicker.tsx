@@ -42,6 +42,7 @@ export const ItemPicker = ({
   valueLabel,
   onChange,
   error = false,
+  searchLabel,
 }: {
   /** The picked item id, '' when none. */
   value: string;
@@ -51,6 +52,8 @@ export const ItemPicker = ({
   onChange: (itemId: string, label: string, item: AdministrationItemDto | null) => void;
   /** The line carries a refusal on its item: the chip says so in its colour too. */
   error?: boolean;
+  /** The search box's accessible name — which line's item it picks, where many boxes repeat. */
+  searchLabel?: string;
 }): JSX.Element => {
   const t = useT();
   const can = useCan();
@@ -68,6 +71,7 @@ export const ItemPicker = ({
         valueLabel={valueLabel}
         onChange={(id, label, item) => onChange(id, label, item ?? null)}
         error={error}
+        {...(searchLabel === undefined ? {} : { searchLabel })}
         allowed={allowed}
         useSearch={useItemSearch}
         rowId={(item) => item.id}

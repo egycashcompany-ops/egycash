@@ -661,17 +661,20 @@ its entry here in the same PR.
     item's unit. A draft is edited on `/:id/edit` by its requester alone, and sent from its record
     («إرسال للاعتماد»); a refusal names its remedy — the chain's three problems among them.
   - **For approvers:** the record opens under `.view` or `.approve`, from a notice too, with the
-    platform's approval panel, where «البت في الطلب» approves or rejects (a reason required) and may
-    lower a line, never raise it, or to nothing on every line, and «إعادة للتعديل» sends it back with
-    a reason. A decision by someone who may act but not open the request closes its dialog and says
-    so. Earlier rounds a return archived are listed under the panel.
+    platform's approval panel, where «البت في الطلب» approves, or rejects with a reason, and on an
+    approval may lower a line's quantity but never raise it, nor lower every line to nothing (the
+    approver rejects instead), and «إعادة للتعديل» sends it back with a reason. A decision by
+    someone who may act but not open the request closes its dialog and says so. Earlier rounds a
+    return archived are listed under the panel.
   - **For procurement:** «إلغاء الطلب» / Cancel request, with a reason unless the request is a draft
     that never took a number; the requester withdraws through the same dialog («سحب الطلب»).
   - Every button is one the record's `availableActions` lists, disabled with its reason's words when
-    it is not enabled; a save or an act refused for a newer version re-reads the request and keeps
-    what was typed. `ADMINISTRATION_EMPLOYEE_EXITED` and `ADMINISTRATION_REFERENCE_INACTIVE` are now
-    worded for whoever and whatever the record names. The awaiting-decision page, the attachments,
-    the home's tile and counts, and the register's figures are P2.W2's.
+    it is not enabled; a save or an act refused for a newer version, or an act refused for a status
+    the request has left, re-reads the request and keeps what was typed.
+    `ADMINISTRATION_EMPLOYEE_EXITED` and `ADMINISTRATION_REFERENCE_INACTIVE` are now worded for
+    whoever and whatever the record names, and the item form says beside the unit when a purchase
+    request line already names the item in it. The awaiting-decision page, the attachments, the
+    home's tile and counts, and the register's figures are P2.W2's.
   - Rollback (RK-30): reverting removes the screens, the routes and the deep link; the navigation
     row stays seeded but its route falls to the module's 404 until it is retired, and no request,
     key or API answer changes.

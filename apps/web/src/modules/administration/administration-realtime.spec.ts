@@ -96,6 +96,13 @@ describe('the purchase-request screens’ realtime row', () => {
       const at = REQUEST_QUERIES.indexOf(`export const ${hook} = () =>`);
       const body = REQUEST_QUERIES.slice(at, REQUEST_QUERIES.indexOf(');\n', at));
       expect(body, hook).toContain('PURCHASE_REQUEST_SUBTREES');
+      // An act on the record re-reads it on a status refusal too; a draft's save re-reads on a
+      // stale one alone, which the editor rebases on.
+      if (/Submit|Decide|Return|Cancel/u.test(hook)) {
+        expect(body, hook).toContain('PURCHASE_REQUEST_ACT_REREADS');
+      } else {
+        expect(body, hook).not.toContain('PURCHASE_REQUEST_ACT_REREADS');
+      }
     }
     expect(REQUEST_QUERIES).toMatch(
       /const PURCHASE_REQUEST_SUBTREES = \[administrationKeys\.purchaseRequests\] as const;/u,

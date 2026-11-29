@@ -1,12 +1,17 @@
 // A purchase request's editor state and what it sends (P2 plan §4.2, §5, §9.5), against the
 // contracts' own schemas: a create sends what is set and every line in the order entered; an edit
 // sends only what changed, `lines` whole once any line differs, each kept line with its `lineId` —
-// also when its item is changed; a quantity is a whole number from 1 to 1,000,000; and a decision's
-// cuts lower a line by 0 to what is left of it, are sent only above 0, and never leave nothing.
+// also when its item is changed; a quantity is a whole number from 1 to 1,000,000; a decision's
+// cuts lower a line by 0 to what is left of it, are sent only above 0, and never leave nothing; a
+// stale save rebases on the request as it now is; and each act on the record sends what its
+// contract takes, at the version the dialog holds.
 import { describe, expect, it } from 'vitest';
 import {
+  CancelAdministrationPurchaseRequestSchema,
   CreateAdministrationPurchaseRequestSchema,
   DecideAdministrationPurchaseRequestSchema,
+  ReturnAdministrationPurchaseRequestSchema,
+  SubmitAdministrationPurchaseRequestSchema,
   UpdateAdministrationPurchaseRequestSchema,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
@@ -14,16 +19,21 @@ import {
 import { purchaseRequestDetail, requestLine } from '../purchase-request-fixtures';
 import {
   MAX_LINES,
+  cancelBody,
   cutProblem,
   cutsLeaveNothing,
+  decisionBody,
   decisionCuts,
   leftAfterCut,
   lineRequired,
   newLine,
   qtyOk,
+  rebaseAfterStale,
   requestChanges,
   requestCreateBody,
   requestFormFrom,
+  returnBody,
+  submitBody,
 } from './purchase-request-form';
 
 const PAPER = requestLine({ lineId: '6500000000000000000000a1', qty: 10, notes: 'A4' });
@@ -197,5 +207,98 @@ describe('a decision’s cuts (OD-17 (ii))', () => {
     );
     expect(cutsLeaveNothing([PAPER, PENS], {})).toBe(false);
     expect(cutsLeaveNothing([], {})).toBe(false);
+  });
+
+  it('ask nothing-left of cuts within bounds only: a cut too large is its line’s own error', () => {
+    // Above what is left on each line — the box beside each says so, not «reject instead».
+    expect(cutsLeaveNothing([PAPER, PENS], { [PAPER.lineId]: '12', [PENS.lineId]: '9' })).toBe(
+      false,
+    );
+    // One exact, one too large: still not «nothing left» until the second is corrected.
+    expect(cutsLeaveNothing([PAPER, PENS], { [PAPER.lineId]: '10', [PENS.lineId]: '9' })).toBe(
+      false,
+    );
+  });
+});
+
+describe('a stale save’s rebase', () => {
+  it('judges the next Save against the request as it now is, keeping the reader’s changes over the other save’s', () => {
+    // The reader changed the justification; meanwhile another save changed the notes and the date.
+    const typed = { ...requestFormFrom(DRAFT), justification: 'نفاد المخزون قبل الجرد' };
+    const fresh = purchaseRequestDetail({
+      ...DRAFT,
+      version: DRAFT.version + 1,
+      neededBy: '2026-12-20',
+      notes: 'يُسلَّم للمخزن الرئيسي',
+    });
+    const rebased = rebaseAfterStale(DRAFT, typed, fresh);
+    expect(rebased.base).toBe(fresh);
+    expect(rebased.form).toMatchObject({
+      justification: 'نفاد المخزون قبل الجرد',
+      notes: 'يُسلَّم للمخزن الرئيسي',
+      neededBy: '2026-12-20',
+    });
+    // The next Save: the fresh version, and only the reader's own change — never undoing the other.
+    const next = { ...requestChanges(rebased.form, rebased.base), version: rebased.base.version };
+    expect(next).toEqual({ justification: 'نفاد المخزون قبل الجرد', version: DRAFT.version + 1 });
+    expect(UpdateAdministrationPurchaseRequestSchema.safeParse(next).success).toBe(true);
+  });
+});
+
+describe('what each act on the record sends', () => {
+  const LIVE = purchaseRequestDetail({
+    status: 'pendingApproval',
+    version: 7,
+    lines: [PAPER, PENS],
+  });
+
+  it('submits at the draft’s version', () => {
+    const body = submitBody({ ...DRAFT, version: 3 });
+    expect(body).toEqual({ version: 3 });
+    expect(SubmitAdministrationPurchaseRequestSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('decides at the live version; a rejection keeps its comment and sends no cut', () => {
+    const rejected = decisionBody('rejected', 'لا توجد ميزانية', LIVE, { [PAPER.lineId]: '2' });
+    expect(rejected).toEqual({ decision: 'rejected', comment: 'لا توجد ميزانية', version: 7 });
+    expect(DecideAdministrationPurchaseRequestSchema.safeParse(rejected).success).toBe(true);
+    const approved = decisionBody('approved', '  ', LIVE, { [PENS.lineId]: '2' });
+    expect(approved).toEqual({
+      decision: 'approved',
+      comment: null,
+      version: 7,
+      cuts: [{ lineId: PENS.lineId, qty: 2 }],
+    });
+    expect(DecideAdministrationPurchaseRequestSchema.safeParse(approved).success).toBe(true);
+    // No cut typed: none is sent.
+    expect(decisionBody('approved', '', LIVE, {})).not.toHaveProperty('cuts');
+  });
+
+  it('sends no decision while a cut is out of its line’s bounds', () => {
+    expect(decisionBody('approved', '', LIVE, { [PAPER.lineId]: '11' })).toBeNull();
+    expect(decisionBody('approved', '', LIVE, { [PAPER.lineId]: '1.5' })).toBeNull();
+    // A rejection sends no cut, so a stray one typed before switching does not hold it.
+    expect(decisionBody('rejected', 'لا', LIVE, { [PAPER.lineId]: '11' })).not.toBeNull();
+  });
+
+  it('returns at the live version with its reason, trimmed', () => {
+    const body = returnBody(LIVE, '  خفّضوا الكمية ');
+    expect(body).toEqual({ version: 7, reason: 'خفّضوا الكمية' });
+    expect(ReturnAdministrationPurchaseRequestSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('cancels with a reason wherever one is asked, and with none on a draft that never took a number', () => {
+    for (const request of [
+      LIVE,
+      { ...DRAFT, status: 'draft' as const, number: 'PR-2026-000014' },
+      { ...LIVE, status: 'approved' as const },
+    ]) {
+      const body = cancelBody(request, ' اشتُري من خارج النظام ');
+      expect(body).toEqual({ version: request.version, reason: 'اشتُري من خارج النظام' });
+      expect(CancelAdministrationPurchaseRequestSchema.safeParse(body).success).toBe(true);
+    }
+    const fresh = cancelBody({ ...DRAFT, status: 'draft', number: null }, 'لا يُرسل');
+    expect(fresh).toEqual({ version: DRAFT.version });
+    expect(CancelAdministrationPurchaseRequestSchema.safeParse(fresh).success).toBe(true);
   });
 });

@@ -92,17 +92,34 @@ describe('a new request', () => {
 });
 
 describe('a draft’s edit', () => {
-  it('is titled for an edit, its crumbs leading back to the record it edits', () => {
+  it('is titled for an edit, its crumbs ending in the record it edits, as the project’s editors end theirs', () => {
     const html = editing();
     expect(html).toMatch(new RegExp(`<h1[^>]*>${ar(`${P}.editor.editTitle`)}</h1>`, 'u'));
+    expect(html).toContain('href="/administration/purchase-requests"');
+    // The last crumb names the record, unlinked; no «Edit» crumb after it.
+    expect(html).not.toContain('href="/administration/purchase-requests/pr-1"');
     expect(html).toMatch(
-      new RegExp(
-        `href="/administration/purchase-requests/pr-1"[^>]*>${ar(`${P}.unnumbered`)}</a>`,
-        'u',
-      ),
+      new RegExp(`<span[^>]*>${ar(`${P}.unnumbered`)}</span>\\s*</li>\\s*</ol>`, 'u'),
     );
-    expect(html).toContain(ar(`${P}.editor.editCrumb`));
+    expect(SOURCE).toContain('{ label: title ?? t(`${P}.editor.newCrumb`) },');
+    expect(SOURCE).not.toContain('editCrumb');
     expect(html).toContain('value="2026-12-10"');
+  });
+
+  it('caps the day box’s width rather than writing `w-auto`, which the box’s own `w-full` beats', () => {
+    expect(editing()).toMatch(
+      /<input class="[^"]*sm:max-w-xs" id="request-needed-by" type="date"/u,
+    );
+    expect(SOURCE).not.toContain('className="w-auto"');
+  });
+
+  it('names each line’s boxes by their line, for a screen reader among a hundred alike', () => {
+    const html = editing();
+    for (const n of ['١', '٢']) {
+      expect(html).toContain(`aria-label="${translate('ar', `${P}.editor.lineQty`, { n })}"`);
+      expect(html).toContain(`aria-label="${translate('ar', `${P}.editor.lineNotes`, { n })}"`);
+      expect(html).toContain(`aria-label="${translate('ar', `${P}.editor.lineItem`, { n })}"`);
+    }
   });
 
   it('shows each line as a card in its order: the item named from its own snapshot, the quantity in its unit', () => {
@@ -151,15 +168,39 @@ describe('a draft’s edit', () => {
   it('sends what changed with the version it opened at, and rebases a stale save on the request as it now is', () => {
     expect(SOURCE).toContain('body: { ...requestChanges(form, base), version: base.version },');
     expect(SOURCE).toContain('if (base !== null && isStaleRefusal(error)) {');
-    expect(SOURCE).toContain(
-      'setForm(carryEdits(requestFormFrom(base), form, requestFormFrom(fresh)));',
-    );
+    // The rebase itself is the library's, held there to the next Save's version and the typing.
+    expect(SOURCE).toContain('const rebased = rebaseAfterStale(base, form, fresh);');
+    expect(SOURCE).toContain('setBase(rebased.base);');
+    expect(SOURCE).toContain('setForm(rebased.form);');
     expect(SOURCE).toContain('t(`${P}.editor.stale`)');
+  });
+
+  it('brings each refusal into view: Save is pressed at the foot of up to a hundred lines', () => {
+    const effect = SOURCE.slice(
+      SOURCE.indexOf('useEffect(() => {'),
+      SOURCE.indexOf('}, [failure]);'),
+    );
+    expect(effect).toContain(
+      "if (failure !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });",
+    );
+    expect(SOURCE).toMatch(/<p\s+ref=\{alertRef\}\s+role="alert"/u);
+  });
+
+  it('keeps the form, and what was typed, when a re-read underneath fails', () => {
+    // The error panel only while no request is held: TanStack keeps `data` on a failed refetch,
+    // and `isError` alone would unmount the form.
+    const route = SOURCE.slice(SOURCE.indexOf('const EditRoute'));
+    expect(route).toContain('if (request === undefined) {');
+    expect(route).not.toContain('isError');
   });
 
   it('words a line’s refusal beside that line, by the index the save sent it at', () => {
     expect(SOURCE).toContain('setSentKeys(form.lines.map((line) => line.key));');
     expect(SOURCE).toContain('requestRefusalAt(words, { line: index })');
+    // …and keeps it out of the alert while its line is on the form (lib/refusals.spec).
+    expect(SOURCE).toContain(
+      'requestRefusalAlert(failure, locale, t, linesShownOnForm(sentKeys, form.lines));',
+    );
     expect(SOURCE).toContain('error={refusal !== undefined}');
   });
 });

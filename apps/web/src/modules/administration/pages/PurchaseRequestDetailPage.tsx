@@ -17,7 +17,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  type AdministrationAvailableActionDto,
+  type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
   type Locale,
@@ -49,6 +49,8 @@ import {
   remainingQty,
   requestActs,
   roundStepCaption,
+  unnumberedKey,
+  type RequestAct,
 } from '../lib/purchase-request-view';
 
 const P = 'administration.purchaseRequests';
@@ -87,8 +89,8 @@ const Fact = ({
   );
 };
 
-/** The open dialog, if any: which act, opened by which button. */
-type OpenAct = 'submit' | 'decide' | 'return' | 'cancel' | 'withdraw' | null;
+/** The open dialog, if any: which act, opened by which button — every act but the edit's route. */
+type OpenAct = Exclude<AdministrationPurchaseRequestAction, 'edit'> | null;
 
 /** The rounds a return archived (P2 plan §8.6): the trail reads the current round only. */
 const EarlierRounds = ({
@@ -123,12 +125,20 @@ const EarlierRounds = ({
                       {t(`approvals.outcome.${entry.outcome}`)}
                     </Badge>
                   </div>
-                  {entry.deciderName !== null && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {t('approvals.decidedBy', { name: entry.deciderName })} ·{' '}
-                      {formatDate(entry.decidedAt, locale)}
-                    </p>
-                  )}
+                  {/* Every entry has its date; one somebody decided has its decider too, isolated so
+                      a name stored in Arabic never pulls the date's digits across it on an English
+                      screen. */}
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {entry.deciderName !== null && (
+                      <>
+                        <span dir="auto">
+                          {t('approvals.decidedBy', { name: entry.deciderName })}
+                        </span>
+                        {' · '}
+                      </>
+                    )}
+                    <span className="whitespace-nowrap">{formatDate(entry.decidedAt, locale)}</span>
+                  </p>
                   {entry.comment !== null && entry.comment !== '' && (
                     <p className="text-xs text-slate-500 dark:text-slate-400" dir="auto">
                       {entry.comment}
@@ -168,11 +178,11 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
     );
   }
 
-  const title = request.number ?? t(`${P}.unnumbered`);
+  const title = request.number ?? t(unnumberedKey(request.status));
   const acts = requestActs(request);
-  const reasonOf = (act: AdministrationAvailableActionDto): string | undefined =>
+  const reasonOf = (act: RequestAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
-  const actButton = (act: AdministrationAvailableActionDto): JSX.Element => {
+  const actButton = (act: RequestAct): JSX.Element => {
     const why = reasonOf(act);
     const common = {
       size: 'sm' as const,
@@ -193,29 +203,31 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
         </Button>
       );
     }
-    const primary = act.key === 'submit' || act.key === 'decide';
+    const dialogKey = act.key;
+    const primary = dialogKey === 'submit' || dialogKey === 'decide';
     return (
       <Button
         key={act.key}
         {...common}
         variant={primary ? 'primary' : 'secondary'}
-        onClick={() => setOpen(act.key as OpenAct)}
+        onClick={() => setOpen(dialogKey)}
       >
         {t(`${P}.acts.${act.key}`)}
       </Button>
     );
   };
 
-  // Who approved or rejected it (P2 plan §6.1): the settling rung's decider on the trail, which a
-  // decided request keeps — cancelled after its approval too. The record holds no other name.
+  // Who approved or rejected it (P2 plan §6.1): the rung on the trail whose decider is the one the
+  // record stamps, which a decided request keeps — cancelled after its approval too. The record
+  // holds the stamp's id only, never a name; nobody else's is put in its place.
   const trail = request.approvalTrail;
-  const deciderOf = (outcome: 'approved' | 'rejected'): string | null =>
-    trail === null
+  const deciderOf = (outcome: 'approved' | 'rejected', userId: string | null): string | null =>
+    trail === null || userId === null
       ? null
-      : ([...trail.steps]
-          .reverse()
-          .find((step) => step.outcome === outcome && step.decidedBy !== null)?.decidedBy?.name ??
-        null);
+      : (trail.steps.find((step) => step.outcome === outcome && step.decidedBy?.id === userId)
+          ?.decidedBy?.name ?? null);
+  // The third column holds the chain and the rounds before it: drawn only when there is either.
+  const side = trail !== null || request.approvalRounds.length > 0;
   const rejection =
     trail === null || request.rejectedAt === null
       ? undefined
@@ -314,7 +326,7 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
 
       {/* One column of zero minimum below `lg`, so no card widens past a phone's screen. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className={side ? 'lg:col-span-2' : 'lg:col-span-3'}>
           <CardHeader title={t(`${P}.sections.request`)} />
           <CardBody>
             <dl className="grid gap-x-6 sm:grid-cols-2">
@@ -372,7 +384,11 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                     label={t(`${P}.fields.approvedAt`)}
                     value={formatDate(request.approvedAt, locale)}
                   />
-                  <Fact label={t(`${P}.fields.decidedBy`)} value={deciderOf('approved')} auto />
+                  <Fact
+                    label={t(`${P}.fields.decidedBy`)}
+                    value={deciderOf('approved', request.approvedByUserId)}
+                    auto
+                  />
                 </>
               )}
               {request.rejectedAt !== null && (
@@ -381,7 +397,11 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                     label={t(`${P}.fields.rejectedAt`)}
                     value={formatDate(request.rejectedAt, locale)}
                   />
-                  <Fact label={t(`${P}.fields.decidedBy`)} value={deciderOf('rejected')} auto />
+                  <Fact
+                    label={t(`${P}.fields.decidedBy`)}
+                    value={deciderOf('rejected', request.rejectedByUserId)}
+                    auto
+                  />
                   <Fact
                     label={t(`${P}.fields.rejectionReason`)}
                     value={rejection?.comment ?? null}
@@ -413,23 +433,29 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
         </Card>
 
         {/* The panel and the rounds share the grid's third column: the rounds sit under the chain
-            they came before. */}
-        <div className="space-y-4">
-          <ApprovalChainPanel
-            trail={request.approvalTrail}
-            {...(acts.panel.length === 0
-              ? {}
-              : {
-                  actions: <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>,
-                })}
-          />
-          <EarlierRounds request={request} />
-        </div>
+            they came before. A draft never submitted has neither, so the request card takes the
+            row rather than leaving a blank third of it. */}
+        {side && (
+          <div className="space-y-4">
+            <ApprovalChainPanel
+              trail={request.approvalTrail}
+              {...(acts.panel.length === 0
+                ? {}
+                : {
+                    actions: (
+                      <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                    ),
+                  })}
+            />
+            <EarlierRounds request={request} />
+          </div>
+        )}
 
         <Card className="lg:col-span-3">
           <CardHeader title={t(`${P}.sections.lines`)} />
           <CardBody>
             <DataTable
+              embedded
               columns={lineColumns}
               rows={request.lines}
               rowKey={(line) => line.lineId}

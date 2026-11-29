@@ -135,6 +135,16 @@ describe('the purchase-request register', () => {
     expect(text(draft[7] ?? '')).toBe('—');
   });
 
+  it('calls a request that ended without a number «بلا رقم», never «مسودة» beside «ملغى»', () => {
+    const withdrawn = requestRow({ id: 'pr-3', number: null, status: 'cancelled' });
+    const html = render([VIEW], undefined, [
+      [purchaseRequestListKey(FIRST_PAGE), pageOf([withdrawn])],
+    ]);
+    const row = rowOf(html, ar('administration.purchaseRequests.noNumber'));
+    expect(text(row[1] ?? '')).toBe(ar('administration.purchaseRequests.status.cancelled'));
+    expect(html).not.toContain(`>${ar('administration.purchaseRequests.unnumbered')}<`);
+  });
+
   it('opens a row’s record, and draws no act on a row', () => {
     expect(SOURCE).toContain(
       'onRowClick={(request) => navigate(`/administration/purchase-requests/${request.id}`)}',
@@ -197,6 +207,13 @@ describe('the register’s filters — each narrows the server’s answer', () =
     ]);
     expect(html).not.toContain('PR-2026-000014');
     expect(html).toContain(ar('administration.purchaseRequests.empty.filtered'));
+    // The select holds the key it narrows by, said as no longer listed — never «All departments».
+    expect(html).toContain(
+      `<option value="catalog:gone" selected="">${ar('administration.purchaseRequests.filters.unknownDepartment')}</option>`,
+    );
+    expect(html).not.toContain(
+      `<option value="" selected="">${ar('administration.purchaseRequests.filters.allDepartments')}</option>`,
+    );
   });
 
   it('waits for the department names before asking, rather than guessing a remembered one', () => {
@@ -217,6 +234,10 @@ describe('the register’s filters — each narrows the server’s answer', () =
     expect(html).not.toContain('PR-2026-000014');
     expect(html).not.toContain(ar('administration.purchaseRequests.empty.filtered'));
     expect(SOURCE).toContain('loading={isLoading || waitingForDepartments}');
+    // Nor does the select guess: it holds the key, said as loading.
+    expect(html).toContain(
+      `<option value="catalog:cat-adm" selected="">${ar('common.loading')}</option>`,
+    );
   });
 
   it('sends the reader’s own login for «Mine», and no person picker', () => {
@@ -227,6 +248,13 @@ describe('the register’s filters — each narrows the server’s answer', () =
     expect(html).not.toContain('PR-2026-000014');
     expect(html).toContain(
       `<option value="1" selected="">${ar('administration.purchaseRequests.filters.mine')}</option>`,
+    );
+    // Named by the column it narrows, never by one of its own options.
+    expect(html).toMatch(
+      new RegExp(
+        `<select [^>]*aria-label="${ar('administration.purchaseRequests.columns.requester')}"><option value="">${ar('administration.purchaseRequests.filters.everyone')}`,
+        'u',
+      ),
     );
     expect(SOURCE).toContain('requesterUserId: mine ? me?.id : undefined');
   });
@@ -240,9 +268,19 @@ describe('the register’s filters — each narrows the server’s answer', () =
     ]);
     expect(html).toContain('PR-2026-000014');
     expect(html).toContain(
-      `type="date" dir="ltr" aria-label="${ar('administration.purchaseRequests.filters.from')}" title="${ar('administration.purchaseRequests.filters.from')}" max="2026-11-30" value="2026-11-01"`,
+      `type="date" dir="ltr" aria-label="${ar('administration.purchaseRequests.filters.from')}" max="2026-11-30" value="2026-11-01"`,
     );
     expect(html).toContain('min="2026-11-01" value="2026-11-30"');
+    // Each box in a label that names it on screen from `sm`, as HR's registers write theirs, so
+    // it sizes to the box instead of the box taking the bar's width.
+    for (const bound of ['from', 'to']) {
+      expect(html).toMatch(
+        new RegExp(
+          `<label class="flex items-center gap-1.5 text-sm text-slate-500"><span class="hidden whitespace-nowrap sm:inline">${ar(`administration.purchaseRequests.filters.${bound}`)}</span><input [^>]*type="date"`,
+          'u',
+        ),
+      );
+    }
   });
 
   it('remembers every filter it reads across visits — `page` derived, never kept', () => {

@@ -14,7 +14,11 @@
 // decision whose cuts would leave nothing (P2 plan §9.5) — a state no value fills in, which the
 // dialog explains beside it; a missing value still leaves the button enabled and names itself.
 // Where the act's word is «إلغاء الطلب», the dismiss says «إغلاق», so «إلغاء» never stands twice.
-import { type ReactNode } from 'react';
+//
+// A REFUSAL IS BROUGHT INTO VIEW when it lands: the confirm sits below a body that can scroll — a
+// decision's cut rows run to a hundred — so a refusal drawn at the top would otherwise be said out
+// of sight, as the missing-fields banner already guards against for its own.
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
@@ -62,6 +66,10 @@ export const AdministrationDialogFrame = ({
   children: ReactNode;
 }): JSX.Element => {
   const t = useT();
+  const alertRef = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
   return (
     <Dialog
       open={open}
@@ -92,6 +100,7 @@ export const AdministrationDialogFrame = ({
         <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
         {error !== null && (
           <p
+            ref={alertRef}
             role="alert"
             data-administration-refusal=""
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"

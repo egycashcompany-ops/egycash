@@ -179,8 +179,10 @@ describe('the seed', () => {
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
+      // P2.5: the request's cancel, the procurement manager's own (design §6.5).
       'administration-procurement-manager': [
         'administrationItem.view',
+        'administrationPurchaseRequest.cancel',
         'administrationPurchaseRequest.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',

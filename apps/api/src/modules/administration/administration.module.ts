@@ -8,9 +8,10 @@
 // added the suppliers, their three keys, their page and their papers' authorizer (§19.1); P2.2
 // adds the purchase requests, their four keys and their page (P2 plan §9.1), P2.3 their
 // submission to the platform's approval engine, under a request type of the module's own, P2.6
-// their files' authorizer (P2 plan §4.3), and P2.4 their decisions and returns on that engine,
-// within the router P2.2 mounted. A key ships with its operation and a page with its keys: a key
-// whose page is missing fails boot, and so does a page with no key.
+// their files' authorizer (P2 plan §4.3), P2.4 their decisions and returns on that engine, and P2.5
+// their cancel, its key and its route, within the router P2.2 mounted. A key ships with its
+// operation and a page with its keys: a key whose page is missing fails boot, and so does a page
+// with no key.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -91,13 +92,15 @@ const supplierPermissions = declarePermissions(
 // scope; `create` raises a draft and submits it (P2.3), on the holder's own department copy (OD-16
 // A); `edit` edits a draft, the requester's own; `approve` decides a rung, and opens the record of
 // what it decides, at each rung's own scope (OD-69 (i)) — declared now so the chains of P2.3 can
-// name it (ADR-041 decision 9). `cancel` ships with its act (P2.5).
+// name it (ADR-041 decision 9); `cancel` (P2.5) ends a request while nothing on it is ordered,
+// within the Unit it covers (OD-28 A) — the procurement manager's key. A requester's own withdrawal
+// needs no key of its own: it rides `.view` (OD-28.4 (i); P2 plan §7.4).
 const purchaseRequestPermissions = declarePermissions(
   'administration',
   'administrationPurchaseRequest',
   { en: 'Purchase requests', ar: 'طلبات الشراء' },
   ['view', 'create', 'edit', 'approve'],
-  [],
+  [{ action: 'cancel', name: { en: 'Cancel purchase requests', ar: 'إلغاء طلبات الشراء' } }],
   'administration.purchase-requests',
 );
 

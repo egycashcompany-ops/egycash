@@ -82,6 +82,8 @@ describe('the notification templates this module sends', () => {
         'AdministrationTemplates.PurchaseRequestRejected',
         'AdministrationTemplates.PurchaseRequestReturned',
         'AdministrationTemplates.PurchaseRequestStuck',
+        // P2.5: the cancel's.
+        'AdministrationTemplates.PurchaseRequestCancelled',
       ]),
     );
   });
@@ -173,5 +175,22 @@ describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', (
     expect(stuck).toMatch(
       /AdministrationTemplates\.PurchaseRequestStuck,\s*String\(doc\._id\),\s*String\(stop\.firstUnsettled\),\s*stop\.cairoDay,\s*\]\.join\(':'\)/,
     );
+  });
+});
+
+describe('the cancel’s notice (P2 plan §11.1; P2.5)', () => {
+  it('is seeded in-app and by email, as the request’s own course, interpolating the number alone', () => {
+    expect(ensured('PurchaseRequestCancelled')).toEqual({
+      variables: ['number', 'number'],
+      declared: true,
+      category: 'workflow',
+      channels: true,
+    });
+  });
+
+  it('goes to the approvers the cancel found waiting, by login, never to a key', () => {
+    const cancelled = notice('notifyCancelled');
+    expect(cancelled).toContain('to: { userIds: [...approvers] }');
+    expect(cancelled).not.toMatch(/listUserIdsWithPermission|permission:/);
   });
 });

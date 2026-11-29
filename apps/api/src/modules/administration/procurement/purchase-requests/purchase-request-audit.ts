@@ -176,6 +176,29 @@ export const auditPurchaseRequestReturned = async (
   signalPurchaseRequest(id, String(after.branchId));
 };
 
+/**
+ * A cancel or a withdrawal (OD-28 A; design §10.2; P2.5): one `cancel` row — the status's move and
+ * the reason, where the cancel gave one; a draft that never took a number is ended without — then
+ * the branch signal: `cancel` is not a broadcast verb, so the signal is what refreshes the screens.
+ */
+export const auditPurchaseRequestCancelled = async (
+  before: AdministrationPurchaseRequestDoc,
+  after: AdministrationPurchaseRequestDoc,
+): Promise<void> => {
+  const id = String(after._id);
+  await auditService.record({
+    entityRef: purchaseRequestEntityRef(id),
+    action: 'cancel',
+    changes: [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      ...(after.cancelReason === null
+        ? []
+        : [{ field: 'reason', old: null, new: after.cancelReason }]),
+    ],
+  });
+  signalPurchaseRequest(id, String(after.branchId));
+};
+
 // ── A request's files (P2.6; design §11.4, §10.2) ───────────────────────────
 
 /** The `attachment` pseudo-field's value: the category the file was filed under, and its label. */

@@ -4,8 +4,8 @@
 // seed spec is what keeps every template it sends seeded (RK-22), and it reads each send's
 // `template:` where it is written. Each carries the request's `entityRef` and its number, and
 // nothing personal. The approvers' notice ships with the submission (P2.3); the requester's three,
-// procurement's and the stuck notice with the decision and the return (P2.4); the cancel's and the
-// daily reminder with their acts (P2.5, P2.7).
+// procurement's and the stuck notice with the decision and the return (P2.4); the cancel's with
+// its act (P2.5); the daily reminder with the sweep (P2.7).
 import { AdministrationTemplates } from '@ecms/contracts';
 import { notificationsService } from '../../../../platform/notifications';
 import { rbacService } from '../../../../platform/rbac';
@@ -52,8 +52,7 @@ export const notifyAwaitingDecision = async (
  * The chain approved the request (design §5.4 row 3): the requester, and procurement — the holders
  * of `.cancel` at organization scope, the procurement manager's key (PRQ-2 (a), the owner's answer
  * of 2026-11-25), so whoever is later given that key there hears too; P3 replaces that audience
- * with the RFQ creators'. Until P2.5 declares `.cancel` nobody holds it, and only the requester is
- * told. One list of users, so a requester who also holds the key is told once.
+ * with the RFQ creators'. One list of users, so a requester who also holds the key is told once.
  */
 export const notifyApproved = async (doc: AdministrationPurchaseRequestDoc): Promise<void> => {
   if (!numbered(doc)) return;
@@ -65,6 +64,25 @@ export const notifyApproved = async (doc: AdministrationPurchaseRequestDoc): Pro
       ...about(doc),
     });
   })().catch(() => undefined);
+};
+
+/**
+ * A request awaiting its approvers was cancelled, or withdrawn by its requester (design §5.4 row
+ * 7): the live rung's eligible approvers at the cancel, by name as the engine read them, so nobody
+ * keeps waiting to decide what has ended. A draft's cancel and an approved request's tell nobody.
+ */
+export const notifyCancelled = async (
+  doc: AdministrationPurchaseRequestDoc,
+  approvers: readonly string[],
+): Promise<void> => {
+  if (approvers.length === 0 || !numbered(doc)) return;
+  await notificationsService
+    .notify({
+      template: AdministrationTemplates.PurchaseRequestCancelled,
+      to: { userIds: [...approvers] },
+      ...about(doc),
+    })
+    .catch(() => undefined);
 };
 
 /** The chain rejected the request (design §5.4 row 4): its requester alone. */

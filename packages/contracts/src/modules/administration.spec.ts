@@ -7,8 +7,10 @@
 // what every document shares (P2.2): its lines' cap and the locks its lines put on an item. And
 // from P2.3 why a document may not go to its chain, its events and its notices; from P2.6 the
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
-// the rejection's events and the requester's and the stuck notices.
+// the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
+// and notice.
 import { describe, expect, it } from 'vitest';
+import { ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES } from './administration-procurement.js';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_DOCUMENT_DIGITS,
@@ -28,6 +30,7 @@ import {
   AdministrationEvents,
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseRequestApprovedPayloadV1,
+  AdministrationPurchaseRequestCancelledPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
   AdministrationTemplates,
@@ -292,11 +295,13 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares the submission’s event, and the decision’s two — each name lands with its act (design §8.1)', () => {
+  it('declares the submission’s event, the decision’s two and the cancel’s — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
       PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
+      // P2.5.
+      PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
     });
   });
 
@@ -336,6 +341,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
       PurchaseRequestReturned: 'administration.purchaseRequest.returned',
       PurchaseRequestStuck: 'administration.purchaseRequest.stuck',
+      // P2.5: the cancel's.
+      PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
     });
   });
 });
@@ -373,4 +380,42 @@ describe('the decision (P2.4)', () => {
       expect(schema.safeParse(submitted).success).toBe(false);
     },
   );
+});
+
+describe('the cancel (P2.5)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const submitted = {
+    purchaseRequestId: oid(1),
+    number: 'PR-2026-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    departmentId: oid(3),
+    requesterUserId: oid(4),
+    requesterEmployeeId: oid(5),
+  };
+
+  it('the cancelled event carries the submission’s facts, the status it reached and its order status', () => {
+    const payload = { ...submitted, status: 'cancelled', orderStatus: 'notOrdered' };
+    expect(AdministrationPurchaseRequestCancelledPayloadV1.parse(payload)).toEqual(payload);
+    expect(Object.keys(AdministrationPurchaseRequestCancelledPayloadV1.shape).sort()).toEqual(
+      Object.keys(payload).sort(),
+    );
+    // Its own outcome alone, and an order status of the request's own three.
+    for (const wrong of [
+      { ...payload, status: 'approved' },
+      { ...payload, orderStatus: 'ordered' },
+      { ...submitted, status: 'cancelled' },
+    ]) {
+      expect(
+        AdministrationPurchaseRequestCancelledPayloadV1.safeParse(wrong).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
+    }
+  });
+
+  it('spells the order status as the procurement contracts list it — the two cannot import each other', () => {
+    expect(AdministrationPurchaseRequestCancelledPayloadV1.shape.orderStatus.options).toEqual([
+      ...ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
+    ]);
+  });
 });

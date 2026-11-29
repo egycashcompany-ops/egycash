@@ -3,6 +3,7 @@ import {
   ADMINISTRATION_MAX_LIST_ATTACHMENTS,
   APPROVAL_PENDING,
   CONTENT_EDITABLE,
+  PR_CANCELLABLE,
 } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -37,6 +38,12 @@ export type DecisionSet = Partial<
     AdministrationPurchaseRequestDoc,
     'status' | 'approvedAt' | 'approvedByUserId' | 'rejectedAt' | 'rejectedByUserId'
   >
+>;
+
+/** What a cancel sets: the status and its stamp, and the reason where it has one (P2 plan §7.4). */
+export type CancelSet = Pick<
+  AdministrationPurchaseRequestDoc,
+  'status' | 'cancelledAt' | 'cancelledByUserId' | 'cancelReason'
 >;
 
 /** What a return sets beside the round it archives (P2 plan §8.5). */
@@ -114,6 +121,39 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
       'lines.itemId': new Types.ObjectId(itemId),
       $nor: [{ status: 'cancelled', number: null }],
     });
+  }
+
+  // ── The cancel (P2.5; P2 plan §7.4) ─────────────────────────────────────────
+
+  /**
+   * A cancel of a request past draft (design §5.1.3, C; rows 7 and 8): ONE write whose filter holds
+   * the version the cancel was judged at, the cancellable set and nothing ordered on any line
+   * (OD-28 A) — so a decision, a return or an order that lands first makes it miss, and the status
+   * it judged cannot have moved under it. The status it sets is the service's. The scope is
+   * `.view`'s, which found the request, so the filter reaches no row its load could not. Null when
+   * it matched nothing; the caller re-reads to say why. A draft's cancel is the draft's own
+   * versioned update (V), not this.
+   */
+  async cancelWrite(
+    id: string,
+    version: number,
+    set: CancelSet,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseRequestDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: version,
+          status: { $in: statusesWhere(PR_CANCELLABLE) },
+          lines: { $not: { $elemMatch: { orderedQty: { $gt: 0 } } } },
+        }),
+        { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
+        { new: true },
+      )
+      .lean<AdministrationPurchaseRequestDoc>()
+      .exec();
   }
 
   // ── The chain's writes (P2.4; P2 plan §8.3, §8.5) ──────────────────────────

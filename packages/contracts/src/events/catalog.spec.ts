@@ -193,6 +193,8 @@ describe('coverage', () => {
       // P2.4: the decision that settles the chain.
       'administration.purchaseRequest.approved',
       'administration.purchaseRequest.rejected',
+      // P2.5: the cancel of a request that left draft.
+      'administration.purchaseRequest.cancelled',
     ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {
       expect(isCatalogedEventName(name), `${name} is not catalogued`).toBe(true);

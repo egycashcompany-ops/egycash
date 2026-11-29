@@ -11,18 +11,21 @@
 // nothing else, and the reasons a draft is refused it. The decision and the return (P2.4): the
 // platform's decision with a version and an approval's cuts — none on a rejection, one per line, at
 // most 100 — a return's reason of 1 to 1,000 characters, and the awaiting list's paging alone.
+// The cancel (P2.5): a version and a reason that may be left out, and the reasons it is refused.
 import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
+  ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS,
   ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS,
   APPROVAL_PENDING,
   CONTENT_EDITABLE,
+  CancelAdministrationPurchaseRequestSchema,
   CreateAdministrationPurchaseRequestSchema,
   DecideAdministrationPurchaseRequestSchema,
   ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema,
@@ -545,6 +548,40 @@ describe('a purchase request’s return (P2.4)', () => {
         JSON.stringify(body),
       ).toBe(false);
     }
+  });
+});
+
+describe('a purchase request’s cancel and withdrawal (P2.5)', () => {
+  it('carries the version and, where the act needs one, a reason of 1 to 1,000 characters, trimmed', () => {
+    // A draft that never took a number ends without a reason; the service says where one is needed.
+    expect(CancelAdministrationPurchaseRequestSchema.parse({ version: 0 })).toEqual({ version: 0 });
+    expect(
+      CancelAdministrationPurchaseRequestSchema.parse({ version: 4, reason: '  اشتُري خارجيًا  ' }),
+    ).toEqual({ version: 4, reason: 'اشتُري خارجيًا' });
+    expect(
+      CancelAdministrationPurchaseRequestSchema.safeParse({ version: 4, reason: 'x'.repeat(1000) })
+        .success,
+    ).toBe(true);
+    for (const body of [
+      {},
+      { reason: 'سبب' },
+      { version: 4, reason: '' },
+      { version: 4, reason: '   ' },
+      { version: 4, reason: 'x'.repeat(1001) },
+      { version: 4, reason: null },
+      { version: -1 },
+      { version: 4, status: 'cancelled' },
+    ]) {
+      expect(
+        CancelAdministrationPurchaseRequestSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+
+  it('names the reasons a cancel is refused to a caller who may cancel', () => {
+    // ADMINISTRATION_TRANSITION_BLOCKED's detail codes on a cancel, which the web words one by one.
+    expect([...ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS]).toEqual(['decided', 'ordered']);
   });
 });
 

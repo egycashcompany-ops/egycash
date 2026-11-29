@@ -263,6 +263,7 @@ import {
   AdministrationEvents,
   type AdministrationEventName,
   AdministrationPurchaseRequestApprovedPayloadV1,
+  AdministrationPurchaseRequestCancelledPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
 } from '../modules/administration.js';
@@ -1494,13 +1495,14 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
 
 // Administrative Affairs (P2.3): each name lands with its emitter, stable on arrival (design §8.1) —
 // a purchase request's submission first (P2.3), its approval and rejection with the decision that
-// settles its chain (P2.4), its cancel with that act.
+// settles its chain (P2.4), its cancel with that act (P2.5).
 export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   Record<AdministrationEventName, z.ZodTypeAny | null>
 > = {
   [AdministrationEvents.PurchaseRequestSubmitted]: AdministrationPurchaseRequestSubmittedPayloadV1,
   [AdministrationEvents.PurchaseRequestApproved]: AdministrationPurchaseRequestApprovedPayloadV1,
   [AdministrationEvents.PurchaseRequestRejected]: AdministrationPurchaseRequestRejectedPayloadV1,
+  [AdministrationEvents.PurchaseRequestCancelled]: AdministrationPurchaseRequestCancelledPayloadV1,
 };
 
 export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {

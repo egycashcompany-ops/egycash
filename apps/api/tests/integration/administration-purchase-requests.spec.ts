@@ -13,7 +13,10 @@
 // Cairo days included; the item picker opened to a requester with no item key; and an item edit
 // refused once a request's line names the item. P2.6: a request's files, filed through the
 // platform's real Files under the request, held to its requester and its draft on the module's
-// routes and on the platform's own file paths alike, and behind the platform's scan gate.
+// routes and on the platform's own file paths alike, and behind the platform's scan gate. P2.5:
+// the cancel and the requester's withdrawal over each row of P2 plan §7.4, under the seeded
+// procurement manager's bundle, each refusal in §4.2's order, the approvers left waiting told, the
+// event on rows 7 and 8 only, and each row's write held by its own filter.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { Types } from 'mongoose';
@@ -39,6 +42,7 @@ import { subscribe } from '../../src/platform/kernel/event-bus';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { administrationPurchaseRequestRepository } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.repository';
 import { rbacService } from '../../src/platform/rbac';
+import { RoleModel } from '../../src/platform/rbac/role.model';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { AdministrationItemModel } from '../../src/modules/administration/catalog/items/item.model';
 import { AdministrationPurchaseRequestModel } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
@@ -60,6 +64,7 @@ const VIEW = 'administrationPurchaseRequest.view';
 const CREATE = 'administrationPurchaseRequest.create';
 const EDIT = 'administrationPurchaseRequest.edit';
 const APPROVE = 'administrationPurchaseRequest.approve';
+const CANCEL = 'administrationPurchaseRequest.cancel';
 /** The department requester bundle's keys (P2 plan §9.3). */
 const REQUESTER_KEYS = [VIEW, CREATE, EDIT];
 
@@ -2136,10 +2141,19 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     let at: { catalogId: string; copyId: string };
     let focalTwo: Requester;
     let rungZero: { id: string; email: string; token: string };
+    /** Procurement, as PRQ-2 (a) names it: a holder of `.cancel` at organization scope (P2.5). */
+    let procurement: { id: string; email: string; token: string };
+    /** A holder of `.cancel` over branch A alone: not the audience PRQ-2 (a) names. */
+    let branchCanceller: { id: string; email: string; token: string };
 
     beforeAll(async () => {
       at = await place(world.branchAId);
       await writeChain(at.catalogId, world.branchAId, [unitRung, companyRung]);
+      procurement = await world.person('pr4-procurement', [VIEW, CANCEL], 'organization');
+      branchCanceller = await world.person('pr4-branch-cancel', [], 'own', {
+        branchId: world.branchAId,
+      });
+      branchCanceller.token = await grant(branchCanceller, [VIEW, CANCEL], 'branch');
       focalTwo = await requester('two-focal', 'department', {
         branchId: world.branchAId,
         departmentId: at.copyId,
@@ -2247,10 +2261,17 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       ]);
       expect(await engineRows()).toBe(0);
 
-      // The requester is told; procurement's key, `.cancel`, is declared in P2.5, so nobody else.
-      expect(await told(AdministrationTemplates.PurchaseRequestApproved, sent.id)).toEqual([
-        focalTwo.id,
-      ]);
+      // The requester is told, and procurement: every holder of `.cancel` at organization scope
+      // (PRQ-2 (a)) — the key P2.5 declared, which the super-admin holds too — each once.
+      const cancelHolders = await rbacService.listUserIdsWithPermission(CANCEL, 'organization');
+      expect(cancelHolders).toEqual(expect.arrayContaining([procurement.id, world.adminId]));
+      expect(await told(AdministrationTemplates.PurchaseRequestApproved, sent.id)).toEqual(
+        [...new Set([focalTwo.id, ...cancelHolders])].sort(),
+      );
+      // A holder of the approve key, or of `.cancel` over a branch alone, is no part of it.
+      const toldApproved = await told(AdministrationTemplates.PurchaseRequestApproved, sent.id);
+      expect(toldApproved).not.toContain(companyApprover.id);
+      expect(toldApproved).not.toContain(branchCanceller.id);
       const event = heard.find(
         (e) => (e.payload as { purchaseRequestId?: string }).purchaseRequestId === sent.id,
       );
@@ -2809,6 +2830,491 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         approvalTrail: { currentStep: 0 },
       });
       expect((await stored(sent.id))?.approvalChainShape).toHaveLength(2);
+    });
+  });
+
+  describe('the cancel and the withdrawal (P2.5; P2 plan §7.4, §8.6)', () => {
+    const CANCELLED = AdministrationTemplates.PurchaseRequestCancelled;
+    let at: { catalogId: string; copyId: string };
+    let focalC: Requester;
+    let colleagueC: Requester;
+    let rung: { id: string; email: string; token: string };
+    /** The procurement manager: the seeded bundle, assigned at organization scope (design §6.5). */
+    let manager: { id: string; email: string; token: string };
+    /** `.cancel` over another copy of branch A only, and `.view` organization-wide. */
+    let narrow: { id: string; email: string; token: string };
+
+    const cancel = (token: string, pr: { id: string; version: number }, reason?: string) =>
+      as(token).post(`/purchase-requests/${pr.id}/cancel`, {
+        version: pr.version,
+        ...(reason === undefined ? {} : { reason }),
+      });
+
+    const cancelled = async (
+      token: string,
+      pr: { id: string; version: number },
+      reason?: string,
+    ): Promise<AdministrationPurchaseRequestDetailDto> => {
+      const res = await cancel(token, pr, reason);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return data<AdministrationPurchaseRequestDetailDto>(res);
+    };
+
+    /** The `.cancelled` events heard for one request. */
+    const announced = (id: string) =>
+      heard.filter(
+        (e) =>
+          e.name === AdministrationEvents.PurchaseRequestCancelled &&
+          (e.payload as { purchaseRequestId?: string }).purchaseRequestId === id,
+      );
+
+    const cancelRows = async (id: string) =>
+      (await trail(id)).filter((row) => row.action === 'cancel').map((row) => row.changes);
+
+    beforeAll(async () => {
+      subscribe(AdministrationEvents.PurchaseRequestCancelled, 'p2.5-integration', (envelope) => {
+        heard.push(envelope);
+      });
+      at = await place(world.branchAId);
+      await writeChain(at.catalogId, world.branchAId, [unitRung, companyRung]);
+      const home = { branchId: world.branchAId, departmentId: at.copyId };
+      focalC = await requester('cancel-focal', 'department', home);
+      colleagueC = await requester('cancel-colleague', 'department', home);
+      rung = await onUnit('pr5-unit', world.branchAId, at);
+      manager = await world.person('pr5-procurement', [], 'own');
+      const bundle = await RoleModel.findOne({ key: 'administration-procurement-manager' })
+        .lean()
+        .exec();
+      expect(bundle?.permissionKeys).toContain(CANCEL);
+      await rbacService.ensureAssignment(manager.id, String(bundle?._id), 'organization');
+      manager.token = await world.login(manager.email);
+      narrow = await world.person('pr5-narrow-cancel', [CANCEL], 'department', {
+        branchId: world.branchAId,
+        departmentId: deptA2,
+      });
+      narrow.token = await grant(narrow, [VIEW], 'organization');
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('row 6, a draft that never took a number: its requester withdraws it and the procurement manager cancels another, neither with a reason — no event, nobody told', async () => {
+      const mine = await draft(focalC);
+      expect(actsOf(mine)).toEqual([
+        `edit:${EDIT}:on`,
+        `submit:${CREATE}:on`,
+        `withdraw:${VIEW}:on`,
+      ]);
+      expect(actsOf(await detailOf(manager.token, mine.id))).toEqual([`cancel:${CANCEL}:on`]);
+      const out = await cancelled(focalC.token, mine);
+      expect(out).toMatchObject({
+        status: 'cancelled',
+        number: null,
+        cancelledByUserId: focalC.id,
+        cancelReason: null,
+        version: mine.version + 1,
+        approvalTrail: null,
+        availableActions: [],
+      });
+      expect(out.cancelledAt).not.toBeNull();
+
+      const theirs = await draft(focalC);
+      expect(await cancelled(manager.token, theirs)).toMatchObject({
+        status: 'cancelled',
+        cancelledByUserId: manager.id,
+        cancelReason: null,
+      });
+      for (const id of [mine.id, theirs.id]) {
+        expect(await cancelRows(id)).toEqual([
+          [{ field: 'status', old: 'draft', new: 'cancelled' }],
+        ]);
+        // Nothing that happens to a draft is an event (design §8.1), and nobody waited on it.
+        expect(announced(id)).toEqual([]);
+        expect(await told(CANCELLED, id)).toEqual([]);
+      }
+      // Ended for good: a second cancel defines no row, also when stale (status before version).
+      refused(await cancel(manager.token, out), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+        'status:cancelled',
+      ]);
+      refused(await cancel(focalC.token, mine), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+        'status:cancelled',
+      ]);
+    });
+
+    it('row 6, a draft that carries a number — a returned request: a reason from either, the version asked before it', async () => {
+      const sent = await pending(focalC);
+      const back = await returnOf(rung.token, sent);
+      expect(back.status, JSON.stringify(back.body)).toBe(200);
+      const returned = data<AdministrationPurchaseRequestDetailDto>(back);
+      expect(returned).toMatchObject({ status: 'draft', number: sent.number });
+      for (const token of [focalC.token, manager.token]) {
+        refused(await cancel(token, returned), 422, 'ADMINISTRATION_REASON_REQUIRED', [
+          'reason:required',
+        ]);
+      }
+      refused(
+        await cancel(focalC.token, { id: returned.id, version: returned.version - 1 }),
+        409,
+        'STALE_DOCUMENT',
+      );
+      const out = await cancelled(focalC.token, returned, 'لم يعد مطلوبًا');
+      expect(out).toMatchObject({
+        status: 'cancelled',
+        number: sent.number,
+        cancelReason: 'لم يعد مطلوبًا',
+      });
+      expect(await cancelRows(sent.id)).toEqual([
+        [
+          { field: 'status', old: 'draft', new: 'cancelled' },
+          { field: 'reason', old: null, new: 'لم يعد مطلوبًا' },
+        ],
+      ]);
+      // Numbered or not, a draft's cancel is no event, and nobody waits on a draft.
+      expect(announced(sent.id)).toEqual([]);
+      expect(await told(CANCELLED, sent.id)).toEqual([]);
+    });
+
+    it('row 7 before the round’s first entry: the requester withdraws it with a reason; the live rung’s approvers are told, the event announced, and no rung is marked waiting (§8.6)', async () => {
+      const sent = await pending(focalC);
+      expect(actsOf(sent)).toEqual([`withdraw:${VIEW}:on`]);
+      refused(await cancel(focalC.token, sent), 422, 'ADMINISTRATION_REASON_REQUIRED', [
+        'reason:required',
+      ]);
+      const out = await cancelled(focalC.token, sent, 'لم يعد مطلوبًا');
+      expect(out).toMatchObject({
+        status: 'cancelled',
+        cancelledByUserId: focalC.id,
+        cancelReason: 'لم يعد مطلوبًا',
+        availableActions: [],
+      });
+      // The pin and the round are kept, and the trail offers nobody anything, to the rung's holder
+      // as to the requester, though the engine still reads the chain as waiting.
+      const row = await stored(sent.id);
+      expect(row?.approvalWorkflowId).not.toBeNull();
+      expect(row?.approvalChainShape).toHaveLength(2);
+      for (const read of [out, await detailOf(rung.token, sent.id)]) {
+        expect(read.approvalTrail).toMatchObject({
+          currentStep: null,
+          viewerMayDecide: false,
+          viewerStep: null,
+          viewerCovers: [],
+          viewerMayOverride: false,
+        });
+        expect(read.approvalTrail?.steps).toHaveLength(2);
+        expect(read.availableActions).toEqual([]);
+      }
+      refused(await decide(rung.token, out), 422, 'ADMINISTRATION_APPROVAL_NOT_PENDING', [
+        'status:cancelled',
+      ]);
+
+      // Rung 0's one eligible approver hears it ended; the requester, who ended it, does not.
+      expect(await told(CANCELLED, sent.id)).toEqual([rung.id]);
+      expect(announced(sent.id).map((e) => e.payload)).toEqual([
+        {
+          purchaseRequestId: sent.id,
+          number: sent.number,
+          branchId: world.branchAId,
+          lineCount: 2,
+          departmentId: at.copyId,
+          requesterUserId: focalC.id,
+          requesterEmployeeId: focalC.employeeId,
+          status: 'cancelled',
+          orderStatus: 'notOrdered',
+        },
+      ]);
+      expect(await cancelRows(sent.id)).toEqual([
+        [
+          { field: 'status', old: 'pendingApproval', new: 'cancelled' },
+          { field: 'reason', old: null, new: 'لم يعد مطلوبًا' },
+        ],
+      ]);
+    });
+
+    it('row 7 after the round’s first entry: the requester is 422 approvalSteps · decided; the procurement manager cancels it, and the next rung’s approvers are told', async () => {
+      const sent = await pending(focalC);
+      const first = await decided(rung.token, sent);
+      // The record says so before the route does.
+      expect(actsOf(await detailOf(focalC.token, sent.id))).toEqual([`withdraw:${VIEW}:decided`]);
+      for (const reason of ['لم يعد مطلوبًا', undefined]) {
+        // The withdrawal's own rule is asked before its reason: a reason would not help.
+        refused(
+          await cancel(focalC.token, first, reason),
+          422,
+          'ADMINISTRATION_TRANSITION_BLOCKED',
+          ['approvalSteps:decided'],
+        );
+      }
+      refused(await cancel(manager.token, first), 422, 'ADMINISTRATION_REASON_REQUIRED', [
+        'reason:required',
+      ]);
+      const out = await cancelled(manager.token, first, 'اشتُري خارجيًا');
+      expect(out).toMatchObject({ status: 'cancelled', cancelledByUserId: manager.id });
+      // The decided rung stays on the trail; no rung is marked waiting.
+      expect(out.approvalTrail?.currentStep).toBeNull();
+      expect(out.approvalTrail?.steps[0]?.outcome).toBe('approved');
+
+      // Rung 1's eligible approvers: the organization's approve holders, less the requester and
+      // rung 0's decider — not rung 0, which is settled.
+      const waiting = (await rbacService.listUserIdsWithPermission(APPROVE, 'organization'))
+        .filter((id) => id !== focalC.id && id !== rung.id)
+        .sort();
+      expect(waiting).toEqual(expect.arrayContaining([companyApprover.id, world.adminId]));
+      expect(await told(CANCELLED, sent.id)).toEqual(waiting);
+      expect(announced(sent.id)).toHaveLength(1);
+    });
+
+    it('row 7 after a return: the new round starts empty, so the requester withdraws it again, and rung 0’s approvers are told (§7.4)', async () => {
+      const first = await decided(rung.token, await pending(focalC));
+      // Rung 1's holder sends it back; the round with rung 0's entry is archived.
+      const back = await returnOf(companyApprover.token, first);
+      expect(back.status, JSON.stringify(back.body)).toBe(200);
+      const returned = data<AdministrationPurchaseRequestDetailDto>(back);
+      const resent = await as(focalC.token).post(`/purchase-requests/${first.id}/submit`, {
+        version: returned.version,
+      });
+      expect(resent.status, JSON.stringify(resent.body)).toBe(200);
+      const again = data<AdministrationPurchaseRequestDetailDto>(resent);
+      const row = await stored(first.id);
+      expect(row?.approvalRounds).toHaveLength(1);
+      expect(row?.approvalSteps).toEqual([]);
+      expect(actsOf(again)).toEqual([`withdraw:${VIEW}:on`]);
+
+      const out = await cancelled(focalC.token, again, 'لم يعد مطلوبًا');
+      expect(out).toMatchObject({ status: 'cancelled', cancelledByUserId: focalC.id });
+      // The new round waits on rung 0 again, and its decider of the last round is no bar to it.
+      expect(await told(CANCELLED, first.id)).toEqual([rung.id]);
+      expect(announced(first.id)).toHaveLength(1);
+    });
+
+    it('row 7: the notice goes to the eligible approvers only — not the requester who holds the waiting rung (A1), nor rung 0’s decider who holds it too (B1)', async () => {
+      const there = await place(world.branchAId);
+      await writeChain(there.catalogId, world.branchAId, [unitRung, companyRung]);
+      const self = await requester('cancel-self', 'department', {
+        branchId: world.branchAId,
+        departmentId: there.copyId,
+      });
+      self.token = await grant(self, [APPROVE], 'organization');
+      const both = await onUnit('pr5-both', world.branchAId, there);
+      both.token = await grant(both, [APPROVE], 'organization');
+      const first = await decided(both.token, await pending(self));
+      expect(first.approvalTrail?.currentStep).toBe(1);
+      // Both hold rung 1's key where it is held: the filter, not the key, keeps them off the list.
+      const holders = await rbacService.listUserIdsWithPermission(APPROVE, 'organization');
+      expect(holders).toEqual(expect.arrayContaining([self.id, both.id, companyApprover.id]));
+
+      await cancelled(manager.token, first, 'اشتُري خارجيًا');
+      const notified = await told(CANCELLED, first.id);
+      expect(notified).toEqual(holders.filter((id) => id !== self.id && id !== both.id).sort());
+      expect(notified).toContain(companyApprover.id);
+      expect(notified).not.toContain(self.id);
+      expect(notified).not.toContain(both.id);
+    });
+
+    it('row 8, approved: the requester is 403; the procurement manager, told of the approval, cancels it with a reason — nobody waits on it, and the event is announced', async () => {
+      const approved = await decided(
+        companyApprover.token,
+        await decided(rung.token, await pending(focalC)),
+      );
+      expect(approved.status).toBe('approved');
+      expect(await told(AdministrationTemplates.PurchaseRequestApproved, approved.id)).toContain(
+        manager.id,
+      );
+      // Row 8 is no withdrawal: the record offers the requester nothing, and the route agrees.
+      expect(actsOf(await detailOf(focalC.token, approved.id))).toEqual([]);
+      refused(await cancel(focalC.token, approved, 'لم يعد مطلوبًا'), 403, 'FORBIDDEN');
+      expect(actsOf(await detailOf(manager.token, approved.id))).toEqual([`cancel:${CANCEL}:on`]);
+      refused(await cancel(manager.token, approved), 422, 'ADMINISTRATION_REASON_REQUIRED', [
+        'reason:required',
+      ]);
+      const out = await cancelled(manager.token, approved, 'اشتُري خارجيًا');
+      expect(out).toMatchObject({
+        status: 'cancelled',
+        orderStatus: 'notOrdered',
+        cancelledByUserId: manager.id,
+        cancelReason: 'اشتُري خارجيًا',
+      });
+      expect(out.approvalTrail?.steps.map((step) => step.outcome)).toEqual([
+        'approved',
+        'approved',
+      ]);
+      expect(await told(CANCELLED, approved.id)).toEqual([]);
+      expect(announced(approved.id).map((e) => e.payload)).toEqual([
+        expect.objectContaining({ status: 'cancelled', orderStatus: 'notOrdered' }),
+      ]);
+    });
+
+    it('refusals: a reader who is neither is 403; a key that does not cover the Unit is listed out of reach and 403; another copy’s reader, and a top bar on another branch, are 404; a rejected request defines no cancel', async () => {
+      const mine = await draft(focalC);
+      // A colleague of the same copy reads it, and may neither cancel nor withdraw it.
+      expect(actsOf(await detailOf(colleagueC.token, mine.id))).toEqual([
+        `edit:${EDIT}:notRequester`,
+        `submit:${CREATE}:notRequester`,
+      ]);
+      refused(await cancel(colleagueC.token, mine), 403, 'FORBIDDEN');
+      // `.cancel` over another copy: the record says out of reach, and the route agrees.
+      expect(actsOf(await detailOf(narrow.token, mine.id))).toEqual([
+        `cancel:${CANCEL}:outOfReach`,
+      ]);
+      refused(await cancel(narrow.token, mine), 403, 'FORBIDDEN');
+      // Beyond `.view`'s reach it is not found, before anything else is said of it; and the
+      // approve key alone meets the route's gate.
+      refused(await cancel(focalB.token, mine), 404, 'NOT_FOUND');
+      refused(await cancel(rung.token, mine), 403, 'FORBIDDEN');
+      // The top bar narrows `.view`'s load and not `.cancel`'s cover (§7.4): the manager, whose
+      // keys reach the whole organization, finds nothing of branch A while it shows branch B.
+      const onB = as(manager.token, world.branchBId);
+      refused(await onB.get(`/purchase-requests/${mine.id}`), 404, 'NOT_FOUND');
+      refused(
+        await onB.post(`/purchase-requests/${mine.id}/cancel`, { version: mine.version }),
+        404,
+        'NOT_FOUND',
+      );
+      expect((await stored(mine.id))?.status).toBe('draft');
+      expect(await cancelRows(mine.id)).toEqual([]);
+
+      const rejected = await decided(rung.token, await pending(focalC), {
+        decision: 'rejected',
+        comment: 'خارج خطة المشتريات',
+      });
+      for (const token of [manager.token, focalC.token]) {
+        refused(await cancel(token, rejected, 'سبب'), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+          'status:rejected',
+        ]);
+      }
+      // The right is asked before the status: one who has none is 403 whatever the request's.
+      refused(await cancel(colleagueC.token, rejected, 'سبب'), 403, 'FORBIDDEN');
+    });
+
+    it('a reader who opens the record through `.approve` while `.view` does not find it: the cancel is listed out of reach, and the route is 404, though `.cancel` covers the Unit', async () => {
+      const there = await place(world.branchAId);
+      const filer = await requester('cancel-twin', 'department', {
+        branchId: world.branchAId,
+        departmentId: there.copyId,
+      });
+      const mine = await draft(filer);
+      // `.approve` and `.cancel` over the request's copy, through its company department in A.
+      const reach = { departmentCatalogId: there.catalogId, branchIds: [] };
+      // `.view` over another copy of the same branch, and `.view` over its holder's own requests:
+      // each still names branch A, and neither finds the request.
+      const otherCopy = await world.person('pr5-copy-view', [VIEW], 'department', {
+        branchId: world.branchAId,
+        departmentId: deptA2,
+      });
+      otherCopy.token = await grant(otherCopy, [APPROVE, CANCEL], 'department', reach);
+      const ownOnly = await world.person('pr5-own-view', [VIEW], 'own', {
+        branchId: world.branchAId,
+        departmentId: deptA2,
+      });
+      ownOnly.token = await grant(ownOnly, [APPROVE, CANCEL], 'department', reach);
+      for (const reader of [otherCopy, ownOnly]) {
+        expect(actsOf(await detailOf(reader.token, mine.id))).toEqual([
+          `cancel:${CANCEL}:outOfReach`,
+        ]);
+        refused(await cancel(reader.token, mine), 404, 'NOT_FOUND');
+      }
+      expect((await stored(mine.id))?.status).toBe('draft');
+      expect(await cancelRows(mine.id)).toEqual([]);
+    });
+
+    it('a draft’s cancel is its versioned update (V): a submission landing first makes it 409 — the request is still cancellable — and another cancel 422', async () => {
+      const mine = await draft(focalC);
+      const asDraft = await administrationPurchaseRequestRepository.getById(mine.id);
+      const submitted = await as(focalC.token).post(`/purchase-requests/${mine.id}/submit`, {
+        version: mine.version,
+      });
+      expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
+      // The load reads the draft as it was; the write's draft condition does not. The edit's 422
+      // would tell the requester it can no longer be ended, which a reload proves untrue.
+      vi.spyOn(administrationPurchaseRequestRepository, 'findById').mockResolvedValueOnce(asDraft);
+      refused(await cancel(focalC.token, mine), 409, 'STALE_DOCUMENT');
+      expect((await stored(mine.id))?.status).toBe('pendingApproval');
+      expect(await cancelRows(mine.id)).toEqual([]);
+      const reloaded = data<AdministrationPurchaseRequestDetailDto>(submitted);
+      expect(actsOf(reloaded)).toEqual([`withdraw:${VIEW}:on`]);
+
+      // Another cancel landing first ends it: then no status defines one, and the miss says so.
+      const theirs = await draft(focalC);
+      const stillDraft = await administrationPurchaseRequestRepository.getById(theirs.id);
+      await cancelled(manager.token, theirs);
+      vi.spyOn(administrationPurchaseRequestRepository, 'findById').mockResolvedValueOnce(
+        stillDraft,
+      );
+      refused(await cancel(focalC.token, theirs), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+        'status:cancelled',
+      ]);
+      expect(await cancelRows(theirs.id)).toHaveLength(1);
+    });
+
+    it('a cancel past draft is one conditional write (C): a decision landing first makes it 409, a rejection 422, an order 422 · ordered', async () => {
+      // A decision on rung 0 lands after the requester's load: the withdrawal judged "before a
+      // decision" misses on the version, and read again it is refused as decided.
+      const sent = await pending(focalC);
+      const waiting = await administrationPurchaseRequestRepository.getById(sent.id);
+      const first = await decided(rung.token, sent);
+      vi.spyOn(administrationPurchaseRequestRepository, 'findById').mockResolvedValueOnce(waiting);
+      refused(await cancel(focalC.token, sent, 'لم يعد مطلوبًا'), 409, 'STALE_DOCUMENT');
+      refused(
+        await cancel(focalC.token, first, 'لم يعد مطلوبًا'),
+        422,
+        'ADMINISTRATION_TRANSITION_BLOCKED',
+        ['approvalSteps:decided'],
+      );
+      expect((await stored(sent.id))?.status).toBe('pendingApproval');
+
+      // A rejection lands after the manager's load: the request defines no cancel any more.
+      const other = await pending(focalC);
+      const beforeIt = await administrationPurchaseRequestRepository.getById(other.id);
+      await decided(rung.token, other, { decision: 'rejected', comment: 'خارج خطة المشتريات' });
+      vi.spyOn(administrationPurchaseRequestRepository, 'findById').mockResolvedValueOnce(beforeIt);
+      refused(
+        await cancel(manager.token, other, 'اشتُري خارجيًا'),
+        422,
+        'ADMINISTRATION_INVALID_TRANSITION',
+        ['status:rejected'],
+      );
+
+      // Something ordered on a line — where P4's order would leave it, at the same version — is
+      // refused before the write, and by the write itself when the load did not see it (OD-28 A).
+      const approved = await decided(
+        companyApprover.token,
+        await decided(rung.token, await pending(focalC)),
+      );
+      const unordered = await administrationPurchaseRequestRepository.getById(approved.id);
+      await plant(approved.id, { 'lines.0.orderedQty': 1 });
+      refused(
+        await cancel(manager.token, approved, 'اشتُري خارجيًا'),
+        422,
+        'ADMINISTRATION_TRANSITION_BLOCKED',
+        ['lines.0.orderedQty:ordered'],
+      );
+      vi.spyOn(administrationPurchaseRequestRepository, 'findById').mockResolvedValueOnce(
+        unordered,
+      );
+      refused(
+        await cancel(manager.token, approved, 'اشتُري خارجيًا'),
+        422,
+        'ADMINISTRATION_TRANSITION_BLOCKED',
+        ['lines.0.orderedQty:ordered'],
+      );
+      expect((await stored(approved.id))?.status).toBe('approved');
+      for (const id of [sent.id, other.id, approved.id]) {
+        expect(await cancelRows(id)).toEqual([]);
+        expect(announced(id)).toEqual([]);
+      }
+    });
+
+    it('once a request naming an item is a cancelled draft that never took a number, the item’s unit changes (§6.2)', async () => {
+      const ink = await freshItem('حبر طابعة', 'Printer ink');
+      const mine = await draft(focalC, { lines: [line(ink)] });
+      const unitChange = () =>
+        as(world.adminToken).patch(`/items/${ink.id}`, { unitId: unitB.id, version: ink.version });
+      refused(await unitChange(), 422, 'ADMINISTRATION_ITEM_UNIT_LOCKED', [
+        'unitId:purchaseRequestLine',
+      ]);
+      await cancelled(focalC.token, mine);
+      const changed = await unitChange();
+      expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     });
   });
 

@@ -10,6 +10,8 @@
 //   • THE DEPARTMENT FILTER offers each company department once (P2 plan §9.4), every branch copy
 //     behind it, folded by the contracts' `orgUnitGroupKeys` over every copy, retired ones too —
 //     System Administration's `user-list-filters.ts` way, rebuilt here (no module imports another).
+//   • A DIALOG REFUSED WHILE OPEN closes once the re-read record no longer lists its act enabled
+//     (`actGoneAfterRefusal`): the same list, read again, decides it.
 //   • A DAY ('YYYY-MM-DD') is read at local midnight, IT's `formatYmd` way, rebuilt here.
 import {
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
@@ -147,6 +149,18 @@ export const actOf = (
   key: string,
 ): AdministrationAvailableActionDto | undefined =>
   request.availableActions.find((act) => act.key === key);
+
+/**
+ * Whether an act's dialog, refused while open, has nothing left to send: the record as its re-read
+ * now shows it no longer lists the act enabled, so its confirm would only be refused again. The
+ * server's list decides, as for every button (P2 plan §4.4).
+ */
+export const actGoneAfterRefusal = (
+  open: boolean,
+  failure: unknown,
+  request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions'>,
+  key: AdministrationPurchaseRequestAction,
+): boolean => open && failure !== null && actOf(request, key)?.enabled !== true;
 
 // ── The department filter ───────────────────────────────────────────────────
 

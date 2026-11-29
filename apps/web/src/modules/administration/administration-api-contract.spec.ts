@@ -181,7 +181,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
   it('purchase requests: the register, the record, a draft’s create and edit, and each act — no request deleted (P2.W1)', () => {
     const routes = read('procurement/purchase-requests/purchase-request.routes.ts');
     const served = declared(routes);
-    // What P2.W1 calls; the awaiting-decision list and the files are P2.W2's screens.
+    // What P2.W1 calls; the awaiting-decision list, the files and the summary (served since P2.7)
+    // are P2.W2's screens.
     for (const route of [
       'get /',
       'get /:id',

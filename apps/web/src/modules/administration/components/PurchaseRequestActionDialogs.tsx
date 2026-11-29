@@ -10,14 +10,19 @@
 // line's number, a withdrawal after the first decision. A refusal that says the request has moved
 // on — a newer version, or a status that no longer takes the act — re-reads the record (the write
 // hooks), and the dialog stays open with what was typed, its next press against the request as it
-// now shows. What each press sends is built in `lib/purchase-request-form.ts`, where a spec holds
-// it to the contracts.
+// now shows. Once that re-read shows the act no longer listed enabled — a race lost to a cancel or
+// to the settling decision — there is nothing left to press: the dialog closes and says so, as a
+// 204 closes its dialog with the outcome said, over the record that now shows where the request
+// stands, rather than holding a confirm the frame disables for one state only (`nothingLeft`).
+// What each press sends is built in `lib/purchase-request-form.ts`, where a spec holds it to the
+// contracts.
 //
 // A DECISION OR A RETURN MAY ANSWER 204 with no body: the caller may act on the request but not
 // read it (design §22, P2.4 built). The dialog then closes and says so; nothing is read from the
 // answer, and the record's own re-read shows the request is out of reach.
 import { useEffect, useState } from 'react';
 import {
+  type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type ApprovalDecision,
   type Locale,
@@ -44,7 +49,7 @@ import {
   returnBody,
   submitBody,
 } from '../lib/purchase-request-form';
-import { cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
+import { actGoneAfterRefusal, cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
 import {
   isStaleRefusal,
   requestRefusalAlert,
@@ -77,6 +82,25 @@ const alertOf = (
 };
 
 /**
+ * A refused press re-read the record, which no longer lists this act enabled: the dialog closes,
+ * saying why as its outcome. Watched on the record handed in, which the re-read replaces.
+ */
+const useClosedWhenActGone = (
+  open: boolean,
+  failure: unknown,
+  request: AdministrationPurchaseRequestDetailDto,
+  key: AdministrationPurchaseRequestAction,
+  onClose: () => void,
+): void => {
+  const t = useT();
+  useEffect(() => {
+    if (!actGoneAfterRefusal(open, failure, request, key)) return;
+    toast.error(t(`${P}.refusals.moved`));
+    onClose();
+  }, [open, failure, request, key]);
+};
+
+/**
  * What a decision or a return says once it lands — and, on a 204 (`answered` undefined), that the
  * request is out of the reader's reach now; nothing is read from the answer.
  */
@@ -98,6 +122,7 @@ export const SubmitPurchaseRequestDialog = ({
     if (open) setFailure(null);
   }, [open]);
   const required = useRequiredFields([], open);
+  useClosedWhenActGone(open, failure, request, 'submit', onClose);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -165,6 +190,7 @@ export const DecidePurchaseRequestDialog = ({
     ],
     open,
   );
+  useClosedWhenActGone(open, failure, request, 'decide', onClose);
   const nothingLeft = approving && cutsLeaveNothing(request.lines, cuts);
   const words = requestRefusalWords(failure);
   const serverCutWord = (lineId: string): string | undefined => {
@@ -351,6 +377,7 @@ export const ReturnPurchaseRequestDialog = ({
     [{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }],
     open,
   );
+  useClosedWhenActGone(open, failure, request, 'return', onClose);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -420,6 +447,7 @@ export const CancelPurchaseRequestDialog = ({
       : [],
     open,
   );
+  useClosedWhenActGone(open, failure, request, act, onClose);
 
   const save = async (): Promise<void> => {
     setFailure(null);

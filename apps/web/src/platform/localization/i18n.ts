@@ -16690,6 +16690,8 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.editor.notEditable': 'This request cannot be edited now',
   'administration.purchaseRequests.editor.stale':
     'This request was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'administration.purchaseRequests.editor.staleUnread':
+    'This request was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.purchaseRequests.errors.wholeQty': 'A whole number from 1 to 1,000,000.',
   'administration.purchaseRequests.dialogs.submit.title': 'Submit for approval',
   'administration.purchaseRequests.dialogs.submit.body':
@@ -16752,6 +16754,8 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.onLine': 'Line {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'This request changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.purchaseRequests.refusals.moved':
+    'This request changed after it was opened and no longer allows this — the page now shows where it stands.',
   'administration.items.picker.placeholder': 'Search items by code, name or barcode',
   'administration.items.picker.noResults': 'No active item matches.',
   'administration.items.picker.noAccess':
@@ -33134,6 +33138,8 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.editor.notEditable': 'لا يمكن تعديل هذا الطلب الآن',
   'administration.purchaseRequests.editor.stale':
     'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا — يعرض النموذج الآن الطلب كما هو مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'administration.purchaseRequests.editor.staleUnread':
+    'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   'administration.purchaseRequests.errors.wholeQty': 'عدد صحيح من 1 إلى 1,000,000.',
   'administration.purchaseRequests.dialogs.submit.title': 'إرسال الطلب للاعتماد',
   'administration.purchaseRequests.dialogs.submit.body':
@@ -33195,6 +33201,8 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.onLine': 'البند {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'تغيّر هذا الطلب بعد فتحه — تعرض الصفحة الآن الطلب كما هو. راجعه ثم أعد المحاولة.',
+  'administration.purchaseRequests.refusals.moved':
+    'تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
   'administration.items.picker.placeholder': 'ابحث عن صنف بالكود أو الاسم أو الباركود',
   'administration.items.picker.noResults': 'لا يوجد صنف نشط مطابق.',
   'administration.items.picker.noAccess':

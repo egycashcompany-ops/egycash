@@ -1346,9 +1346,10 @@ every refusal is worded from its code and detail (§4.4).
   `.create`, to `/new`; "Awaiting decision" under `.approve`, to the awaiting-decision list, from P2.W2, which serves
   that page (design §22, P2.W1 built). A row opens its record. Empty states: none yet (for `.create` holders, a
   sentence naming the header's «طلب شراء جديد», the module's plain-sentence empty state, design §22, P1a.W built and
-  P2.W1 built), and none matching the filters; a failed read shows the shared error state with a retry. P2.W2 adds
-  the grouped counts above the table from `/summary`, under the same filters: the total, by status, by company
-  department and by month.
+  P2.W1 built), and none matching the filters; a failed read shows the shared error state with a retry, and so do
+  department names that could not be read while a department is held, whose select then says «تعذّر التحميل» (design
+  §22, P2.W1 built). P2.W2 adds the grouped counts above the table from `/summary` (served since P2.7), under the
+  same filters: the total, by status, by company department and by month.
 - **The record** (`PurchaseRequestDetailPage`, P2.W1). The header: number or "Draft" (or "No number", as in the
   register), the status, and one button per enabled act of `availableActions`; a listed act that is not enabled is
   shown disabled, titled with its reason's words. Sections: the request (the requester's snapshot, the branch, needed
@@ -1364,13 +1365,16 @@ every refusal is worded from its code and detail (§4.4).
   disabled and a sentence gives the cap; remove line. Lines keep the order entered, and no reorder is offered. A kept
   line sends its `lineId`, also when its item is changed (§4.2). Save creates, then opens the record, or patches with
   the version; a 409 says the editor's own stale sentence and rebases the form on the re-read request, keeping what
-  was typed (design §22, P2.W1 built). Submission is on the record.
+  was typed, or, when that re-read fails, says so with a retry and rebases nothing (design §22, P2.W1 built).
+  Submission is on the record.
 - **The submit dialog**: a confirmation naming the line count; a refusal is shown in the dialog, `noEligibleApprover`
   with its three remedies.
 - **The decide dialog**: approve or reject; a comment, required to reject; on approve, one row per line with "reduce
   by", an integer from 0 to the open quantity, and the quantity it leaves; when the cuts would leave nothing, a
   sentence says to reject instead, and the confirm button is disabled.
 - **The return dialog**: a reason, required, 1 to 1,000 characters.
+- **Each act's dialog**, refused by a request that moved on: once the re-read record no longer lists the act enabled,
+  the dialog closes and says why (design §22, P2.W1 built).
 - **The cancel dialog**, one dialog for both acts, titled "Cancel" for a `.cancel` holder and "Withdraw" for the
   requester: the reason field shows where §7.4 requires one, and is required there; an unnumbered draft shows none.
 - **The awaiting-decision page** (`AwaitingDecisionPage`, P2.W2). Columns: number, requester, department, branch,
@@ -1715,8 +1719,8 @@ listed, then modified.
 | `components/ItemPicker.tsx` | C | P2.W1 | §9.4 |
 | `components/PurchaseRequestActionDialogs.tsx`; `components/purchase-request-decide-dialog.spec.tsx` | C | P2.W1 | submit, decide (with cuts), return, cancel (§9.5); the decision's confirm held by cuts that leave nothing (design §22, P2.W1 built) |
 | `apps/web/src/shared/ui/SearchInput.tsx` | M | P2.W1 | an optional accessible name, which `ReferencePicker` passes for a picker repeated per line (design §22, P2.W1 built) |
-| `components/PurchaseRequestStatusBadge.tsx`; `lib/purchase-request-view.ts` + spec; `purchase-request-fixtures.ts`; `components/item-picker.spec.tsx` | C | P2.W1 | the status pill; the record's and the register's pure readers (the acts' places, the department filter); the specs' records; the item box in each state (design §22, P2.W1 built) |
-| `components/AdministrationDialogFrame.tsx` | M | P2.W1 | an act's own confirm word, its colour, a confirm held by a state no value fills, and the dismiss's word |
+| `components/PurchaseRequestStatusBadge.tsx`; `lib/purchase-request-view.ts` + spec; `purchase-request-fixtures.ts`; `components/item-picker.spec.tsx` | C | P2.W1 | the status pill; the record's and the register's pure readers (the acts' places, a dialog's act gone after a refusal, the department filter); the specs' records; the item box in each state (design §22, P2.W1 built) |
+| `components/AdministrationDialogFrame.tsx` | M | P2.W1 | an act's own confirm word, its colour, a confirm held by a state no value fills, and the dismiss's word; the focus moved into a dialog that opens and back to its opener (design §22, P2.W1 built) |
 | `components/PurchaseRequestAttachments.tsx` | C | P2.W2 | after `SupplierDocuments.tsx` |
 | `components/ItemFormDialog.tsx`, `lib/item-form.ts` + spec | M | P2.1 (`lib/item-form.ts`), P2.W2 | the create body's type (P2.1); the item's kind |
 | `lib/purchase-request-form.ts` + spec | C | P2.W1 | form state mirroring the contracts; each act's body and a stale save's rebase |

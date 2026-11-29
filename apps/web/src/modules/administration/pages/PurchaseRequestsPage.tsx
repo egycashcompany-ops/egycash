@@ -10,7 +10,10 @@
 // Cairo days the request was created between. «Mine» sends the reader's own login as the
 // requester; no person is picked (P2 plan §14). While the department names are on their way a
 // remembered department is not guessed at: the list waits, and a department no copy carries any
-// more answers nobody, never everybody.
+// more answers nobody, never everybody. Names that could not be read at all say so, as the
+// module's catalog selects do (`CatalogSelect`): the select reads «تعذّر التحميل» in red, and a
+// department held there is not asked for, since it cannot be turned into its copies — the table
+// shows the shared error panel, whose retry reads the names again.
 import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -93,6 +96,10 @@ export const PurchaseRequestsPage = (): JSX.Element => {
   const departmentUnlisted =
     departmentKey !== '' && !choices.some((choice) => choice.key === departmentKey);
   const waitingForDepartments = departmentKey !== '' && departments.isPending;
+  // Names never read (a refetch that fails keeps the ones it had): a held key is neither unlisted
+  // nor answered by nobody — it is unknown, so the list is not asked.
+  const departmentsFailed = departments.data === undefined && departments.isError;
+  const departmentUnread = departmentKey !== '' && departmentsFailed;
   const paramsKey = `${sp.toString()}|${departmentIds.join(',')}|${mine ? (me?.id ?? '') : ''}`;
 
   const patch = (updates: Record<string, string | null>, resetPage = true): void => {
@@ -132,7 +139,7 @@ export const PurchaseRequestsPage = (): JSX.Element => {
   );
   const { data, isLoading, isError, error, refetch } = usePurchaseRequests(
     params,
-    !waitingForDepartments,
+    !waitingForDepartments && !departmentUnread,
   );
 
   const columns: Column<AdministrationPurchaseRequestDto>[] = [
@@ -268,14 +275,23 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             aria-label={t('administration.purchaseRequests.columns.department')}
             value={departmentKey}
             onChange={(e) => patch({ dept: e.target.value || null })}
+            error={departmentsFailed}
             className="w-auto"
           >
-            <option value="">{t('administration.purchaseRequests.filters.allDepartments')}</option>
+            {/* The box's face says the names could not be loaded, whichever option it shows; «All
+                departments» stays a choice beneath a held key. */}
+            <option value="">
+              {departmentsFailed && departmentKey === ''
+                ? t('common.error.title')
+                : t('administration.purchaseRequests.filters.allDepartments')}
+            </option>
             {departmentUnlisted && (
               <option value={departmentKey}>
                 {departments.isPending
                   ? t('common.loading')
-                  : t('administration.purchaseRequests.filters.unknownDepartment')}
+                  : departmentsFailed
+                    ? t('common.error.title')
+                    : t('administration.purchaseRequests.filters.unknownDepartment')}
               </option>
             )}
             {choices.map((choice) => (
@@ -332,8 +348,8 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             rows={data?.items ?? []}
             rowKey={(request) => request.id}
             loading={isLoading || waitingForDepartments}
-            error={isError ? error : undefined}
-            onRetry={() => void refetch()}
+            error={departmentUnread ? departments.error : isError ? error : undefined}
+            onRetry={() => void (departmentUnread ? departments.refetch() : refetch())}
             {...(sort === null ? {} : { sort })}
             onSortChange={changeSort}
             onRowClick={(request) => navigate(`/administration/purchase-requests/${request.id}`)}
@@ -341,7 +357,7 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             stickyHead
           />
         </div>
-        {data !== undefined && data.meta.totalItems > 0 && (
+        {data !== undefined && !departmentUnread && data.meta.totalItems > 0 && (
           <Pagination
             meta={data.meta}
             onPageChange={(p) => patch({ page: String(p) }, false)}

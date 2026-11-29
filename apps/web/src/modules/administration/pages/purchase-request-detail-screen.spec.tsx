@@ -30,6 +30,7 @@ import {
   SubmitPurchaseRequestDialog,
   actOutcome,
 } from '../components/PurchaseRequestActionDialogs';
+import { openingFocus } from '../components/AdministrationDialogFrame';
 import { PurchaseRequestDetailPage } from './PurchaseRequestDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -516,7 +517,7 @@ describe('the act dialogs', () => {
     expect(DIALOGS).toContain('body: cancelBody(request, reason)');
   });
 
-  it('closes each dialog once its act lands, after saying the outcome — and never on a refusal', () => {
+  it('closes each dialog once its act lands, after saying the outcome — never on a refusal alone', () => {
     // Each of the four presses: the outcome said, then the dialog closed, inside its `try`.
     expect(
       DIALOGS.match(/toast\.success\([\s\S]{0,160}?\);\n\s+onClose\(\);\n\s+\} catch/gu),
@@ -524,6 +525,29 @@ describe('the act dialogs', () => {
     expect(DIALOGS.match(/\} catch \(error\) \{\n\s+setFailure\(error\);\n\s+\}/gu)).toHaveLength(
       4,
     );
+  });
+
+  it('closes a refused dialog once the re-read record no longer lists its act, saying why — no dead confirm', () => {
+    // A race lost to a cancel or to the settling decision re-reads the record (the write hooks);
+    // once it shows the act gone, the dialog closes with the sentence as its outcome, as a 204
+    // closes with its own, rather than keeping a confirm that would only be refused again.
+    const hook = DIALOGS.slice(
+      DIALOGS.indexOf('const useClosedWhenActGone'),
+      DIALOGS.indexOf('}, [open, failure, request, key]);'),
+    );
+    expect(hook).toContain('if (!actGoneAfterRefusal(open, failure, request, key)) return;');
+    expect(hook).toMatch(/toast\.error\(t\(`\$\{P\}\.refusals\.moved`\)\);\n\s+onClose\(\);/u);
+    // Watched by each of the four, for the act its button named.
+    expect(
+      DIALOGS.match(
+        /useClosedWhenActGone\(open, failure, request, '(submit|decide|return)', onClose\);/gu,
+      ),
+    ).toHaveLength(3);
+    expect(DIALOGS).toContain('useClosedWhenActGone(open, failure, request, act, onClose);');
+    // The sentence says the page now shows where the request stands — no «reload» left to do.
+    expect(ar(`${P}.refusals.moved`)).not.toContain('تحميل');
+    // The frame's one disabled confirm stays the decision's «nothing left».
+    expect(DIALOGS.match(/saveDisabled=/gu)).toHaveLength(1);
   });
 
   it('says a 204 as the outcome and that the request is out of reach, reading nothing from it', () => {
@@ -548,5 +572,52 @@ describe('the act dialogs', () => {
       "if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });",
     );
     expect(FRAME).toMatch(/<p\s+ref=\{alertRef\}\s+role="alert"/u);
+  });
+
+  it('moves the focus into a dialog that opens, and back to its opener when it closes', () => {
+    // The shared `Dialog` does neither (cross-module finding 13); the frame does, for the module's
+    // dialogs. With no DOM in the suite the effect is read in source, and the choice it makes is
+    // the pure `openingFocus`, run on stand-ins for the body.
+    const effect = FRAME.slice(FRAME.indexOf('const bodyRef'), FRAME.indexOf('}, [open]);'));
+    expect(effect).toContain('if (!open) return undefined;');
+    expect(effect).toContain(
+      'const opener = active instanceof HTMLElement && active !== document.body ? active : null;',
+    );
+    expect(effect).toContain(
+      'const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());',
+    );
+    expect(effect).toContain('if (opener !== null && opener.isConnected) opener.focus();');
+    expect(FRAME).toContain('<div ref={bodyRef} className="space-y-4">');
+
+    const control = (shown: boolean): HTMLElement =>
+      ({ offsetParent: shown ? {} : null }) as unknown as HTMLElement;
+    const attributes: Record<string, string> = {};
+    const heading = {
+      setAttribute: (name: string, value: string) => {
+        attributes[name] = value;
+      },
+    } as unknown as HTMLElement;
+    const asked: string[] = [];
+    const body = (controls: HTMLElement[]): HTMLElement =>
+      ({
+        querySelectorAll: (selector: string) => {
+          asked.push(selector);
+          return controls;
+        },
+        closest: (selector: string) =>
+          selector === '[role="dialog"]'
+            ? { querySelector: (inner: string) => (inner === 'h2' ? heading : null) }
+            : null,
+      }) as unknown as HTMLElement;
+    // The first control the reader can see: a hidden file input is passed over.
+    const reason = control(true);
+    expect(openingFocus(body([control(false), reason, control(true)]))).toBe(reason);
+    expect(asked[0]).toContain('textarea:not([disabled])');
+    expect(asked[0]).toContain('button:not([disabled])');
+    // A body with no control — a submission, a draft's withdrawal — focuses the heading, made
+    // focusable for it, never the footer's confirm.
+    expect(openingFocus(body([]))).toBe(heading);
+    expect(attributes.tabindex).toBe('-1');
+    expect(openingFocus(null)).toBeNull();
   });
 });

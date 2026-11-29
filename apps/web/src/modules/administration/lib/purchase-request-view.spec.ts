@@ -11,6 +11,7 @@ import { act, pendingTrail, purchaseRequestDetail } from '../purchase-request-fi
 import {
   NO_DEPARTMENT_MATCH,
   PURCHASE_REQUEST_STATUS_TONE,
+  actGoneAfterRefusal,
   cancelNeedsReason,
   departmentChoices,
   departmentIdsFor,
@@ -121,6 +122,29 @@ describe('the record’s acts, from the server’s list alone', () => {
       }),
     );
     expect(keysOf([...acts.header, ...acts.panel])).toEqual(['cancel']);
+  });
+});
+
+describe('an act’s dialog after a refusal', () => {
+  const refused = new Error('refused');
+  const withActs = (...acts: ReturnType<typeof act>[]) =>
+    purchaseRequestDetail({ availableActions: acts });
+
+  it('has nothing left to send once the re-read record no longer lists its act, or lists it disabled', () => {
+    // A lost race: the request was cancelled meanwhile, so decide and return are gone.
+    expect(actGoneAfterRefusal(true, refused, withActs(), 'decide')).toBe(true);
+    expect(actGoneAfterRefusal(true, refused, withActs(act('cancel', X)), 'return')).toBe(true);
+    expect(
+      actGoneAfterRefusal(true, refused, withActs(act('withdraw', V, 'decided')), 'withdraw'),
+    ).toBe(true);
+  });
+
+  it('stays open while the act is still listed enabled, before any refusal, and once closed', () => {
+    // The re-read has not landed yet, or the request still takes the act (another step's turn).
+    expect(actGoneAfterRefusal(true, refused, withActs(act('decide', A)), 'decide')).toBe(false);
+    // Nothing refused: a signal underneath leaves an untouched dialog to its own press.
+    expect(actGoneAfterRefusal(true, null, withActs(), 'decide')).toBe(false);
+    expect(actGoneAfterRefusal(false, refused, withActs(), 'decide')).toBe(false);
   });
 });
 

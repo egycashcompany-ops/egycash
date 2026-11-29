@@ -1,7 +1,8 @@
 // The purchase requests' calls (ADR-013; P2 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/procurement/purchase-requests/purchase-request.routes.ts`
 // serves for the register, the record and its acts. No request is deleted: it ends in a terminal
-// status (P2 plan §4.1). The awaiting-decision list and the request's files are P2.W2's.
+// status (P2 plan §4.1). The awaiting-decision list, the request's files and the summary (served
+// since P2.7, the register's figures) are P2.W2's.
 //
 // Every single-request answer is the record, with this reader's acts, so a screen that wrote it
 // holds the request's new version and what it may do next. The one exception is a decision or a

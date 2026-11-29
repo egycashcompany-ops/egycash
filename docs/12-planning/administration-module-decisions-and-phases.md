@@ -4054,7 +4054,19 @@ Repository-wide findings outside this module are listed for the owner in
     and 422 `ADMINISTRATION_INVALID_TRANSITION` on the submit, decide, return and cancel hooks, through an optional
     list of codes `useAdministrationWrite` now takes, since their words say to reload and a reader outside the branch
     room (`.approve` without `.view`) gets no signal that would. A refusal, in the editor or a dialog, is scrolled into
-    view when it lands, as the missing-fields banner is; a background re-read that fails keeps the editor's form.
+    view when it lands, as the missing-fields banner is; a background re-read that fails keeps the editor's form. A
+    stale save whose own re-read fails rebases nothing and says so, «وتعذّرت قراءته من جديد», with the shared error
+    panel's retry (`common.retry`) beside it, which reads the request again and rebases then, and the page's reload
+    named as the other way out; the stale sentence is said only once the re-read has answered (second review).
+  - *A dialog whose act is gone closes (second review).* When a refused press's re-read shows the act no longer listed
+    enabled — a race lost to a cancel or to the settling decision — the dialog closes and says, as a `toast.error`,
+    «تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.», over the record that now shows
+    where the request stands: as a 204 closes its dialog with the outcome said, and as Operations' assign dialog
+    closes on a stale row. *Rejected:* the dialog kept open with its confirm disabled, since the frame's one disabled
+    confirm is the decision's `nothingLeft` (the checklist's frame rule) and a confirm that can only be refused again
+    is no act. The sentence is the module's, not `FRIENDLY`'s «أعد تحميله», since the record behind is already
+    re-read; a refusal after which the act is still listed keeps the dialog open as before. `actGoneAfterRefusal` in
+    `lib/purchase-request-view.ts` decides it from the record's list alone.
   - *Where a refusal's detail is said.* `lib/refusals.ts` words each detail with its place: beside a line's item in the
     editor, beside a cut's box in the decide dialog (by the index the press sent), and in the alert for the rest — a
     line's with its line's number where the form shows no line. A status, a pair or a blank reason keeps the code's
@@ -4083,7 +4095,11 @@ Repository-wide findings outside this module are listed for the owner in
     registers pass it (P1a.W built), not a create action. The register's day boxes sit in labels that name them on
     screen from `sm`, as HR's registers write theirs, and the editor's caps its width (`sm:max-w-xs`): `cn` joins
     without merging, so a `w-auto` lost to the box's own `w-full`. A remembered department no choice carries is held
-    in its select as «إدارة لم تعد مدرجة», never «كل الإدارات». "Mine" is named by its column, «مقدم الطلب». Each line's
+    in its select as «إدارة لم تعد مدرجة», never «كل الإدارات». Department names that could not be read at all are
+    said as the module's catalog selects say theirs (`CatalogSelect`): the select red, its face «تعذّر التحميل», and a
+    held department not asked for, since it cannot be turned into its copies — the table shows the shared error
+    panel, whose retry reads the names again — rather than called unlisted above an empty table (second review).
+    "Mine" is named by its column, «مقدم الطلب». Each line's
     boxes, and each cut box, carry an accessible name with their line or item; `SearchInput` gains an optional one,
     which `ReferencePicker` passes. The lines' table sits in its card `embedded`, as IT's in-card tables do, and a
     draft never submitted gives the request card the whole row, since the third column would hold nothing.
@@ -4098,11 +4114,16 @@ Repository-wide findings outside this module are listed for the owner in
     (the decision's held confirm), `shared/ui/SearchInput.tsx` (an optional accessible name), and the API's
     integration `administration-warehouses.spec.ts:837` (the super-admin's module rows five → six, criterion 11). Each
     has its row in the re-detail's §13, and the last two specs in its §12.3.
-  - *Left to the platform:* the shared `Dialog` does not move focus into a dialog that opens, nor keep Tab inside it
-    (its own note calls its focus management basic); every dialog in the product, these four included, inherits that,
-    so it is listed for the platform's owners
-    ([cross-module findings](../10-reviews/2026-11-administration-design-cross-module-findings.md), row 13) rather
-    than changed in one module's frame.
+  - *The focus, in the module's frame; Tab's trap left to the platform (second review).* The shared `Dialog` does not
+    move focus into a dialog that opens, nor keep Tab inside it (its own note calls its focus management basic). The
+    module's frame now does the first half for every dialog it draws, as ATM's settlement dialogs and Operations' trap
+    do for theirs, the platform `Dialog` unchanged: on open the focus goes to the body's first control the reader can
+    see, or, where the body holds none (a submission, a draft's withdrawal), to the dialog's heading, never to the
+    footer, whose confirm may be the danger «إلغاء الطلب»; on close it goes back to whatever held it when the dialog
+    opened, if that is still on the page. The suite has no DOM, so the effect is pinned in source and its choice,
+    `openingFocus`, run on stand-ins. Keeping Tab inside, for every dialog in the product, stays the platform's
+    ([cross-module findings](../10-reviews/2026-11-administration-design-cross-module-findings.md), row 13), not a
+    third trap in one module.
   - *Specs that read source more widely.* The module's i18n scan also reads a file's `${P}.…` keys; the routes spec and
     `seed-navigation-administration.spec.ts` read a guard whose props wrap, and an `anyOf`, so the record's route joins
     `ROWLESS` beside `/new` and `/:id/edit`; the routes spec's untiled list holds the register until P2.W2's tile.

@@ -4,16 +4,40 @@
 // as cards in the order entered, each with the item box, a whole-number quantity in the item's unit
 // and its notes, removable; «Add line» until the hundredth, then disabled with the cap said; Save
 // and Cancel at the form's end, Save enabled; the edit of a request whose `edit` is not enabled
-// drawing no form; and what a save sends, a stale one rebasing on the request as it now is.
+// drawing no form; and what a save sends, a stale one rebasing on the request as it now is — or,
+// when that re-read fails, saying so with a retry rather than claiming a rebase.
+//
+// The suite runs in node with no DOM, so nothing can be pressed: for the refused states React's
+// `useState` is replaced by one that starts the first state seeded for a given starting value at
+// that value — the refusal, and whether its re-read failed — as the decision dialog's spec does.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
+import { ErrorCodes } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
+import { ApiError } from '../../../shared/lib/api-client';
 import { purchaseRequestKey } from '../api/administration-keys';
 import { ar, renderScreen } from '../screen-fixtures';
 import { act, purchaseRequestDetail, requestLine } from '../purchase-request-fixtures';
 import { PurchaseRequestEditorPage } from './PurchaseRequestEditorPage';
+
+const seeds = vi.hoisted(() => ({
+  list: [] as { when: (initial: unknown) => boolean; value: unknown }[],
+}));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      const at = seeds.list.findIndex((seed) => seed.when(initial));
+      if (at === -1) return actual.useState(initial);
+      const [seed] = seeds.list.splice(at, 1);
+      return actual.useState(seed?.value);
+    },
+  };
+});
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestEditorPage.tsx'), 'utf8');
@@ -167,12 +191,38 @@ describe('a draft’s edit', () => {
 
   it('sends what changed with the version it opened at, and rebases a stale save on the request as it now is', () => {
     expect(SOURCE).toContain('body: { ...requestChanges(form, base), version: base.version },');
-    expect(SOURCE).toContain('if (base !== null && isStaleRefusal(error)) {');
+    expect(SOURCE).toContain(
+      'if (base !== null && isStaleRefusal(error)) await rebase(base, form);',
+    );
     // The rebase itself is the library's, held there to the next Save's version and the typing.
-    expect(SOURCE).toContain('const rebased = rebaseAfterStale(base, form, fresh);');
+    expect(SOURCE).toContain('const rebased = rebaseAfterStale(judged, typed, fresh);');
     expect(SOURCE).toContain('setBase(rebased.base);');
     expect(SOURCE).toContain('setForm(rebased.form);');
-    expect(SOURCE).toContain('t(`${P}.editor.stale`)');
+  });
+
+  it('says a stale save rebased the form only once it did — a failed re-read says so, and offers it again', () => {
+    const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409);
+    const refused = (rereadFailed: boolean): string => {
+      seeds.list = [
+        { when: (initial) => initial === null, value: stale },
+        { when: (initial) => initial === false, value: rereadFailed },
+      ];
+      const html = editing();
+      seeds.list = [];
+      return html;
+    };
+    const rebased = refused(false);
+    expect(rebased).toContain(ar(`${P}.editor.stale`));
+    expect(rebased).not.toContain(ar(`${P}.editor.staleUnread`));
+    expect(rebased).not.toContain(`>${ar('common.retry')}</button>`);
+    // The re-read failed: nothing was rebased, so nothing claims it was; the shared retry reads
+    // the request again, and the page's own reload stays the reader's.
+    const unread = refused(true);
+    expect(unread).toContain(ar(`${P}.editor.staleUnread`));
+    expect(unread).not.toContain(ar(`${P}.editor.stale`));
+    expect(unread).toMatch(new RegExp(`role="alert"[\\s\\S]*>${ar('common.retry')}</button>`, 'u'));
+    expect(SOURCE).toContain('onClick={() => void rebase(base, form)}');
+    expect(SOURCE).toContain('setRereadFailed(fresh === null);');
   });
 
   it('brings each refusal into view: Save is pressed at the foot of up to a hundred lines', () => {
@@ -183,7 +233,7 @@ describe('a draft’s edit', () => {
     expect(effect).toContain(
       "if (failure !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });",
     );
-    expect(SOURCE).toMatch(/<p\s+ref=\{alertRef\}\s+role="alert"/u);
+    expect(SOURCE).toMatch(/<div\s+ref=\{alertRef\}\s+role="alert"/u);
   });
 
   it('keeps the form, and what was typed, when a re-read underneath fails', () => {

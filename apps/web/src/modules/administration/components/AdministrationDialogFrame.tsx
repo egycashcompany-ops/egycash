@@ -18,11 +18,39 @@
 // A REFUSAL IS BROUGHT INTO VIEW when it lands: the confirm sits below a body that can scroll — a
 // decision's cut rows run to a hundred — so a refusal drawn at the top would otherwise be said out
 // of sight, as the missing-fields banner already guards against for its own.
+//
+// THE FOCUS MOVES IN, AND COMES BACK. The shared `Dialog` moves no focus when it opens and keeps no
+// Tab inside it (cross-module finding 13, the platform's to fix for every dialog). Until it does,
+// the frame does the first half for the module's dialogs, as ATM's settlement dialogs and
+// Operations' trap do for theirs: on open the focus goes to the body's first control the reader can
+// see — or, where the body holds none (a submission, a draft's withdrawal), to the dialog's
+// heading, never to the footer, whose confirm may be the danger «إلغاء الطلب» that one Enter would
+// send. On close it goes back to whatever held it when the dialog opened, if that is still on the
+// page. Tab is not kept inside: that is the platform's fix, not a third trap.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { MissingFieldsBanner, type RequiredFields } from '../../../shared/ui/required-fields';
+
+/** What may take the focus inside a dialog's body, as Operations' trap counts it. */
+const CONTROLS =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Where the focus goes when a dialog opens: its body's first control the reader can see (a hidden
+ * file input has no `offsetParent`), else its heading, made focusable for it — never the footer.
+ */
+export const openingFocus = (body: HTMLElement | null): HTMLElement | null => {
+  if (body === null) return null;
+  const control = Array.from(body.querySelectorAll<HTMLElement>(CONTROLS)).find(
+    (element) => element.offsetParent !== null,
+  );
+  if (control !== undefined) return control;
+  const heading = body.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2') ?? null;
+  heading?.setAttribute('tabindex', '-1');
+  return heading;
+};
 
 export const AdministrationDialogFrame = ({
   open,
@@ -70,6 +98,18 @@ export const AdministrationDialogFrame = ({
   useEffect(() => {
     if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [error]);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    // After the panel has drawn, as Operations' trap waits for it.
+    const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());
+    return () => {
+      cancelAnimationFrame(frame);
+      if (opener !== null && opener.isConnected) opener.focus();
+    };
+  }, [open]);
   return (
     <Dialog
       open={open}
@@ -96,7 +136,7 @@ export const AdministrationDialogFrame = ({
         </>
       }
     >
-      <div className="space-y-4">
+      <div ref={bodyRef} className="space-y-4">
         <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
         {error !== null && (
           <p

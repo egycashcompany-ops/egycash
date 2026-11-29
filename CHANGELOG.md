@@ -390,6 +390,20 @@ its entry here in the same PR.
 
 ### Changed
 
+- **CI runs as parallel jobs** (PX-3; `docs/12-planning/administration-module-decisions-and-phases.md`
+  D-18, RK-01, §22 "PX-3 built"). The one job had reached 43m52s of its 45-minute limit, the API's
+  tests about thirty minutes of it. It is now five jobs, each with its own limit:
+  - the static gates and the build;
+  - the contracts' and the web's tests;
+  - the API's unit specs;
+  - the API's integration specs, in four shards of Vitest's `--shard`;
+  - `ci`, which passes only when all of them passed, so the check the repository requires keeps its
+    name and still covers every step.
+
+  The in-memory MongoDB binary is kept between runs, outside `node_modules`. The first run took 8m43s,
+  against 29m05s to 43m52s for the one job. No test or application file changes.
+  - Rollback (RK-30): revert the merge, and the one job with its 45-minute limit returns.
+
 - **Administrative Affairs: the module's reference picker, with the warehouse keeper box moved onto
   it.** This is P2.W0, the first web pull request of the module's Phase 2, purchase requests
   (`docs/12-planning/administration-module-phase-2.md` §3, §9.4). `ReferencePicker`, in the module

@@ -100,6 +100,8 @@ const DAY: MyMobileAttendanceDto = {
   shift: null,
   checkIn: null,
   checkOut: null,
+  dayOpensAt: null,
+  minPunchGapMinutes: 10,
   device: { status: 'none' },
   serverTime: '2026-11-29T08:00:00.000Z',
 };

@@ -46,9 +46,7 @@ export const mobileDeviceOptions = (): Promise<MobileDeviceCreationOptionsDto> =
 export const registerMobileDevice = (body: RegisterMobileDevice): Promise<MyMobileAttendanceDto> =>
   post<MyMobileAttendanceDto>(`${BASE}/mobile/me/device`, body);
 /** A challenge bound to this person, this session and this kind — asked before the tap. */
-export const mobilePunchOptions = (
-  body: MobilePunchOptions,
-): Promise<MobilePunchOptionsDto> =>
+export const mobilePunchOptions = (body: MobilePunchOptions): Promise<MobilePunchOptionsDto> =>
   post<MobilePunchOptionsDto>(`${BASE}/mobile/me/punch/options`, body);
 export const mobilePunch = (body: MobilePunch): Promise<MyMobileAttendanceDto> =>
   post<MyMobileAttendanceDto>(`${BASE}/mobile/me/punch`, body);
@@ -63,8 +61,7 @@ export const updateAttendanceArea = (
   id: string,
   body: UpdateAttendanceArea,
 ): Promise<AttendanceAreaDto> => patch<AttendanceAreaDto>(`${BASE}/areas/${id}`, body);
-export const deleteAttendanceArea = (id: string): Promise<void> =>
-  del<void>(`${BASE}/areas/${id}`);
+export const deleteAttendanceArea = (id: string): Promise<void> => del<void>(`${BASE}/areas/${id}`);
 
 export const listMobileDevices = (
   params: QueryParams,

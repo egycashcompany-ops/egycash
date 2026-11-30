@@ -20,6 +20,7 @@ import { localeSlice } from '../../../../../store/localeSlice';
 import { authSlice } from '../../../../../store/authSlice';
 import { uiSlice } from '../../../../../store/uiSlice';
 import { translate } from '../../../../../platform/localization/i18n';
+import { PLURAL_FORMS } from '../../../../../shared/lib/plural';
 import { NavPrefsProvider } from '../../../../../platform/navigation/NavPrefs';
 import { WelcomePage } from '../../../../../platform/home/WelcomePage';
 import { MY_SUMMARY_KEY } from '../../../../../platform/home/home-api';
@@ -37,8 +38,14 @@ const FROM_PHONE: MyPunchDto = {
   at: '2026-11-29T06:42:00Z',
   origin: 'mobile',
   areaName: 'المقر الرئيسي',
+  direction: 'in',
 };
-const FROM_DEVICE: MyPunchDto = { at: '2026-11-29T15:05:00Z', origin: 'device', areaName: null };
+const FROM_DEVICE: MyPunchDto = {
+  at: '2026-11-29T15:05:00Z',
+  origin: 'device',
+  areaName: null,
+  direction: 'out',
+};
 
 const noop = (): void => undefined;
 
@@ -83,6 +90,8 @@ const readyView = (
   kind: 'in',
   location: { state: 'ok', meters: 12 },
   opensAt: null,
+  opensFor: null,
+  minPunchGapMinutes: 10,
   canPunch: true,
   canRetryLocation: false,
   busy: null,
@@ -110,6 +119,21 @@ describe('every state: the title, the server’s date and the shift', () => {
 
   it('leaves the shift line out when the person has no shift', () => {
     expect(render(readyView({ shift: null }))).not.toContain('09:00–17:00');
+  });
+
+  it('shows a pattern’s hours under «مواعيد العمل», naming no shift', () => {
+    // The department's working hours or the branch's default pattern: real hours, no shift
+    // document behind them, so `name` is null and the card must not print an empty name.
+    const html = render(
+      readyView({
+        shift: { name: null, startTime: '08:00', endTime: '16:00', crossesMidnight: false },
+      }),
+    );
+    expect(html).toContain(ar('attendance.mobile.workingHours'));
+    expect(html).toMatch(/<span dir="ltr"[^>]*>08:00–16:00<\/span>/);
+    expect(html).not.toContain('<bdi class="font-medium">');
+    // A named shift keeps its own name, and never the generic words.
+    expect(render(readyView())).not.toContain(ar('attendance.mobile.workingHours'));
   });
 });
 
@@ -170,17 +194,66 @@ describe('ready — the punch', () => {
       readyView({
         kind: 'out',
         checkIn: FROM_PHONE,
-        opensAt: '2026-11-29T06:58:00.000Z',
+        opensAt: '2026-11-29T06:52:00.000Z',
+        opensFor: 'checkOut',
+        minPunchGapMinutes: 10,
         canPunch: false,
       }),
     );
-    expect(html).toContain('data-opens-at="2026-11-29T06:58:00.000Z"');
+    expect(html).toContain('data-opens-at="2026-11-29T06:52:00.000Z"');
+    expect(html).toContain('data-opens-for="checkOut"');
     expect(html).toContain(
-      ar('attendance.mobile.punch.outOpensAt', { time: '08:58', minutes: 15 }),
+      ar('attendance.mobile.punch.outOpensAt.few', { time: '08:52', minutes: 10 }),
     );
-    expect(primaryButton(html)).toContain('disabled');
+    expect(primaryButton(html)).toContain('disabled=""');
     // Not said once nothing holds the punch back.
     expect(render(readyView({ kind: 'out', checkIn: FROM_PHONE }))).not.toContain('data-opens-at');
+  });
+
+  it('says from when the day’s punches open, before its window does', () => {
+    // The first night of a 22:00 shift, at noon: no day can count a punch before 16:00, and the
+    // server would write none. The words are the day's, not the re-tap gap's.
+    const html = render(
+      readyView({ opensAt: '2026-11-29T14:00:00.000Z', opensFor: 'day', canPunch: false }),
+    );
+    expect(html).toContain('data-opens-for="day"');
+    expect(html).toContain(ar('attendance.mobile.punch.dayOpensAt', { time: '16:00' }));
+    expect(html).not.toContain('من الحضور بصمةً واحدة');
+    expect(primaryButton(html)).toContain('disabled=""');
+  });
+
+  it('offers the check-out over a departure that is only the last scan', () => {
+    // The reader's 08:40 and a lunch-break code at 13:00: the day row's departure until somebody
+    // checks out, not a check-out. The phone asks for the check-out, under the counted check-in.
+    const html = render(
+      readyView({
+        kind: 'out',
+        checkIn: { ...FROM_DEVICE, at: '2026-11-29T06:40:00Z', direction: 'in' },
+        checkOut: { ...FROM_DEVICE, at: '2026-11-29T11:00:00Z', direction: 'unknown' },
+      }),
+    );
+    expect(html).toContain(ar('attendance.mobile.punch.out'));
+    expect(html).toContain(ar('attendance.mobile.checkedInAt', { time: '08:40' }));
+    expect(primaryButton(html)).not.toContain('disabled=""');
+  });
+
+  it('counts the organization’s gap in Arabic’s own forms', () => {
+    // The gap is a setting, so the sentence meets any count: «10 دقيقة» would be wrong Arabic.
+    const said = (minutes: number): string =>
+      render(
+        readyView({
+          kind: 'out',
+          checkIn: FROM_PHONE,
+          opensAt: '2026-11-29T06:52:00.000Z',
+          minPunchGapMinutes: minutes,
+          canPunch: false,
+        }),
+      );
+    expect(said(1)).toContain('خلال دقيقة من الحضور');
+    expect(said(2)).toContain('خلال دقيقتين من الحضور');
+    expect(said(10)).toContain('خلال 10 دقائق من الحضور');
+    expect(said(15)).toContain('خلال 15 دقيقة من الحضور');
+    expect(said(120)).toContain('خلال 120 دقيقة من الحضور');
   });
 
   it('says what is happening while the fingerprint is checked', () => {
@@ -279,6 +352,22 @@ describe('the day, read-only', () => {
     expect(html).not.toContain('data-primary-action');
   });
 
+  it('on a computer: a departure that is only the last scan says so under its time', () => {
+    // The day row reports 13:00 as the departure until somebody checks out; read bare, «الانصراف
+    // 13:00» would say the day was closed while the phone is still asking for the check-out.
+    const html = render({
+      state: 'desktop',
+      ...DAY,
+      checkIn: { ...FROM_DEVICE, at: '2026-11-29T06:40:00Z', direction: 'in' },
+      checkOut: { ...FROM_DEVICE, at: '2026-11-29T11:00:00Z', direction: 'unknown' },
+      device: 'active',
+      registeredLabel: 'Samsung SM-A546E · Chrome 131',
+    });
+    expect(html).toContain('13:00');
+    expect(html).toContain('data-last-scan="true"');
+    expect(html).toContain(ar('attendance.mobile.lastScanSoFar'));
+  });
+
   it('on a computer, before any phone is registered: register it from the phone', () => {
     const html = render({
       state: 'desktop',
@@ -298,6 +387,8 @@ describe('the day, read-only', () => {
     expect(html).toContain('17:05');
     expect(html).toContain(ar('attendance.mobile.origin.device'));
     expect(html).not.toContain('data-primary-action');
+    // A real check-out is not a «last scan».
+    expect(html).not.toContain('data-last-scan');
   });
 });
 
@@ -313,6 +404,8 @@ describe('the keys the card builds from a value', () => {
       (state) => `attendance.mobile.location.${state}`,
     ),
     ...['in', 'out', 'registered'].map((kind) => `attendance.mobile.toast.${kind}`),
+    // `pluralKey` builds these from the organization's gap.
+    ...PLURAL_FORMS.map((form) => `attendance.mobile.punch.outOpensAt.${form}`),
   ];
 
   for (const locale of ['ar', 'en'] as const) {

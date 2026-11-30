@@ -113,7 +113,9 @@ const AttemptPointMap = ({ point, areas, nearestAreaId }: AttemptPointMapProps):
     // The dialog is still settling when this mounts, and its width changes with the screen: a map
     // measured once at the wrong size leaves grey bands where tiles should be.
     const observer =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => instance.invalidateSize());
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => instance.invalidateSize());
     observer?.observe(element);
     return () => {
       observer?.disconnect();

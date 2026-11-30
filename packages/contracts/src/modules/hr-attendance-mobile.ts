@@ -27,6 +27,7 @@ import {
   PasskeyRegistrationResponseSchema,
 } from '../platform/auth.js';
 import { type AtmMapLatLng, round6 } from './atm-map-geometry.js';
+import { type AttendancePunchDirection } from './hr-attendance.js';
 
 export type GeoPoint = AtmMapLatLng;
 
@@ -167,15 +168,79 @@ export interface MyPunchDto {
   origin: MyPunchOrigin;
   /** The area a phone punch was accepted in. */
   areaName: string | null;
+  /**
+   * What the scan itself said — `in`, `out`, or `unknown` (a presence-only reader, or a break code
+   * the branch maps to it).
+   *
+   * IT IS WHAT TELLS A CHECK-OUT FROM A LAST SCAN. With no check-out after the arrival, the engine
+   * still reports the last later scan as the day's departure (`countedPunches`' fallback) — a
+   * lunch-break scan at 13:00 reads as «انصراف 13:00» on the day row until somebody checks out.
+   * That scan closes nothing: a check-out after it is the first check-out after the arrival and
+   * replaces it. So the card treats a `checkOut` as the day's check-out only when its direction is
+   * `out`, and keeps offering the check-out while it is anything else.
+   */
+  direction: AttendancePunchDirection;
 }
 
 export interface MyMobileAttendanceDto {
-  /** The Cairo work date the card speaks for (a night shift's check-out belongs to its start day). */
+  /**
+   * The Cairo work date the card speaks for, and the one a punch made now is written for: always a
+   * date whose punch window holds the instant, or the next date to open (`dayOpensAt`). A night
+   * shift's check-out belongs to its start day; before today's window opens a punch is
+   * yesterday's when yesterday can count it (a check-in within half a day of its start, as the
+   * engine reads one); after an early-morning shift's window closes it is tomorrow's.
+   */
   workDate: string;
-  shift: { name: string; startTime: string; endTime: string; crossesMidnight: boolean } | null;
-  /** The punch that counts as the day's check-in / check-out — the FIRST of each, any origin. */
+  /**
+   * What the person is expected to work on `workDate` — EXACTLY the expectation the day row is
+   * derived against: their shift assignment, else their department's working hours or the branch's
+   * default working pattern. Null when nobody has said when they work (the day is then the Cairo
+   * calendar day).
+   *
+   * `name` is the assigned shift's name, in the reader's language, and NULL when the hours come
+   * from the department or the branch default: a pattern is not a shift document and has no name,
+   * and inventing one would claim a shift nobody assigned. The card words that case itself.
+   */
+  shift: {
+    name: string | null;
+    startTime: string;
+    endTime: string;
+    crossesMidnight: boolean;
+  } | null;
+  /**
+   * The punches that count as the day's check-in / check-out — the engine's own pairing over the
+   * work date's punches, from every origin: the FIRST check-in (an earlier reader scan beats a
+   * phone check-in made after it) and the first check-out after it, re-taps collapsed. With no
+   * check-out yet, `checkOut` is the engine's last later scan, whose `direction` is not `out`.
+   *
+   * THE PUNCHES, NOT THE DAY'S VERDICT. Leave, a public holiday, the weekly rest day and a
+   * manager's decision are the day row's to apply (`deriveDay`), not the card's: on a Friday the
+   * card still shows the 09:00 the person checked in at while the day row reads «عطلة», and a
+   * manager's «edit times» moves the day row's arrival but not the punch the card names.
+   */
   checkIn: MyPunchDto | null;
   checkOut: MyPunchDto | null;
+  /**
+   * WHEN THE WORK DATE'S PUNCHES OPEN, while they have not yet — null once they have.
+   *
+   * The day row draws a date's punches from the engine's window (`punchWindowFor`: the expected
+   * start − 6 h onwards), and a phone punch counts on its own work date only. So a punch made
+   * before that window opens could count on no day, and written it would take the date's one phone
+   * check-in from the real one. The server writes no punch then (it answers the day as it stands),
+   * and the card holds the button until this instant and says from when. It happens only between
+   * two expectations that leave a gap — the first day of a later shift, say, at noon before a
+   * 22:00 start.
+   */
+  dayOpensAt: string | null;
+  /**
+   * HOW CLOSE TWO SCANS HAVE TO BE TO COUNT AS ONE — the organization's setting
+   * `hr.attendance.minPunchGapMinutes` (0 switches it off), the same number the day row is derived
+   * with. A phone check-out made less than this many minutes after the counted check-in is the
+   * check-in again: the server does not write it (it could never count, and it would take the work
+   * date's one phone check-out from the real one), so the card holds the button until
+   * `checkIn.at + minPunchGapMinutes` and says from when.
+   */
+  minPunchGapMinutes: number;
   /** The phone this person punches from — or none yet, and the card offers to register this one. */
   device:
     | { status: 'none' }
@@ -367,10 +432,3 @@ export const MOBILE_DEVICE_ALREADY_REGISTERED = ErrorCodes.MOBILE_DEVICE_ALREADY
 export const MOBILE_DEVICE_TAKEN = ErrorCodes.MOBILE_DEVICE_TAKEN;
 /** The punch challenge was used, expired or belongs to another session: ask for a new one. */
 export const MOBILE_PUNCH_CHALLENGE_EXPIRED = ErrorCodes.MOBILE_PUNCH_CHALLENGE_EXPIRED;
-
-/**
- * Two punches this close together are one punch, and the FIRST is the one that counts (owner,
- * 2026-11-30: «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى») — a check-out on the
- * phone and the device a few minutes apart, a double tap on the device. Both stay recorded.
- */
-export const DUPLICATE_PUNCH_WINDOW_MINUTES = 15;

@@ -27,7 +27,6 @@ export { mobileAttendanceIndexesReady, MOBILE_PUNCH_UNIQUE_INDEX } from './mobil
 export {
   areaForPunch,
   areaIdsOf,
-  attributionWindow,
   bindingRefusal,
   CLIENT_REFUSAL_DEDUPE_MS,
   devicePublicKeyObject,

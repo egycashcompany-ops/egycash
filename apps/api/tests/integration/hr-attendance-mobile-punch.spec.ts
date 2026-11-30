@@ -13,13 +13,19 @@
 // construction — nobody punches for anybody else.
 //
 // THE CALENDAR IS HELD STILL. The suite runs on whatever day CI does, so this suite's database has
-// no rest day and no public holiday, and the one shift (00:00–23:59, same day) attributes every
-// instant of the Cairo day to that day. Whatever the hour, a punch made now is today's work date
-// and today's day row is a working day the engine computes.
+// no rest day and no public holiday, and the one shift runs round the clock — 00:01 to 00:00 the
+// next day — so every instant of the Cairo day lies in that day's punch window. Whatever the hour,
+// a punch made now is today's work date and today's day row is a working day the engine computes.
+//
+// Why a NIGHT shift, and not 00:00–23:59 on one day as this suite once had: the engine caps a
+// same-day shift's window before the next day's window opens (start − 6 h), so a 00:00 start hands
+// everything after 18:00 to tomorrow, and a phone punch written for today after six in the evening
+// would have been counted by nobody. A shift that crosses midnight keeps its full window, and
+// yesterday's closes at midnight with its shift, so neither day can claim today's punches.
 import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
@@ -70,7 +76,7 @@ let hrToken = '';
 let BRANCH = '';
 let DEPARTMENT = '';
 let JOB_TITLE = '';
-let ALL_DAY: ShiftDto;
+let ROUND_THE_CLOCK: ShiftDto;
 let HQ_AREA: AttendanceAreaDto;
 let phoneCounter = 62_000_000;
 let nidCounter = 0;
@@ -220,8 +226,11 @@ interface Staff {
   token: string;
 }
 
-/** An employee on the all-day shift, with the login HR's hiring provisions, signed in. */
-const staff = async (): Promise<Staff> => {
+/**
+ * An employee on the round-the-clock shift (or on `shiftId`), with the login HR's hiring
+ * provisions, signed in.
+ */
+const staff = async (shiftId: string = ROUND_THE_CLOCK.id): Promise<Staff> => {
   const emp = created<EmployeeDto>(
     await call('post', '/hr/employees/direct', adminToken).send({
       personal: {
@@ -250,7 +259,7 @@ const staff = async (): Promise<Staff> => {
   created(
     await call('post', '/hr/attendance/assignments', adminToken).send({
       employeeId: emp.id,
-      shiftId: ALL_DAY.id,
+      shiftId,
       fromDate: '2024-01-02',
     }),
   );
@@ -284,8 +293,10 @@ const register = async (token: string, phone: Phone) =>
   registerWith(token, phone, ok<MobileDeviceCreationOptionsDto>(await deviceOptions(token)));
 
 /** An employee whose phone is registered — the card's day says which. */
-const staffWithPhone = async (): Promise<Staff & { phone: Phone; deviceId: string }> => {
-  const person = await staff();
+const staffWithPhone = async (
+  shiftId?: string,
+): Promise<Staff & { phone: Phone; deviceId: string }> => {
+  const person = await staff(shiftId);
   const phone = new Phone();
   const day = ok<MyMobileAttendanceDto>(await register(person.token, phone));
   if (day.device.status !== 'active') throw new Error('the phone was not registered');
@@ -344,19 +355,26 @@ const devicesOf = (employeeId: string) =>
     .lean()
     .exec();
 
-/** Today's day row for one employee, as HR's daily sheet reads it. */
-const todayRow = async (employeeId: string): Promise<AttendanceDayDto> => {
-  const today = dateOnlyIso(cairoToday());
+/** One work date's day row for one employee, as HR's daily sheet reads it. */
+const rowOn = async (
+  employeeId: string,
+  workDate: string,
+  token = adminToken,
+): Promise<AttendanceDayDto> => {
   const rows = ok<AttendanceDayDto[]>(
     await call(
       'get',
-      `/hr/attendance/days?from=${today}&to=${today}&employeeId=${employeeId}`,
-      adminToken,
+      `/hr/attendance/days?from=${workDate}&to=${workDate}&employeeId=${employeeId}`,
+      token,
     ),
   );
   expect(rows).toHaveLength(1);
   return rows[0] as AttendanceDayDto;
 };
+
+/** Today's day row for one employee, as HR's daily sheet reads it. */
+const todayRow = (employeeId: string): Promise<AttendanceDayDto> =>
+  rowOn(employeeId, dateOnlyIso(cairoToday()));
 
 /** HR's «موبايلات الحضور», read by the officer. */
 const hrDevices = async (query: string) =>
@@ -428,12 +446,13 @@ beforeAll(async () => {
       jobGrade: 'G5',
     }),
   ).id;
-  ALL_DAY = created<ShiftDto>(
+  ROUND_THE_CLOCK = created<ShiftDto>(
     await call('post', '/hr/attendance/shifts', adminToken).send({
-      code: 'MOBILE-ALL-DAY',
-      name: { ar: 'وردية اليوم كله', en: 'All day' },
-      startTime: '00:00',
-      endTime: '23:59',
+      code: 'MOBILE-ROUND-THE-CLOCK',
+      name: { ar: 'وردية اليوم كله', en: 'Round the clock' },
+      startTime: '00:01',
+      endTime: '00:00',
+      crossesMidnight: true,
     }),
   );
 
@@ -493,9 +512,17 @@ describe('«تسجيل هذا الموبايل» — the first phone is the pers
     const day = await myDay(person.token);
     expect(day).toMatchObject({
       workDate: dateOnlyIso(cairoToday()),
-      shift: { startTime: '00:00', endTime: '23:59', crossesMidnight: false },
+      shift: {
+        // The employee reads the card in Arabic (their login's language).
+        name: 'وردية اليوم كله',
+        startTime: '00:01',
+        endTime: '00:00',
+        crossesMidnight: true,
+      },
       checkIn: null,
       checkOut: null,
+      // The organization's re-tap gap, at its default: the card holds a check-out by it.
+      minPunchGapMinutes: 10,
       device: { status: 'none' },
     });
 
@@ -628,10 +655,11 @@ describe('a day from the phone — one check-in and one check-out, the day row c
     expect(String(written?.employeeBranchId)).toBe(BRANCH);
     expect(String(written?.recordedBy)).toBe(worker.userId);
 
-    // The day row followed at once: a check-in and no check-out yet is `incomplete` (D6).
+    // The day row followed at once: a check-in and no check-out yet is `checkedIn` — «حضر فقط»,
+    // the ordinary working day (it read `incomplete` before the owner's ruling of 17 November).
     const row = await todayRow(worker.emp.id);
-    expect(row).toMatchObject({ status: 'incomplete', firstInAt: checkInAt, lastOutAt: null });
-    expect(row.shiftId).toBe(ALL_DAY.id);
+    expect(row).toMatchObject({ status: 'checkedIn', firstInAt: checkInAt, lastOutAt: null });
+    expect(row.shiftId).toBe(ROUND_THE_CLOCK.id);
 
     // The phone's last punch, as HR's list shows it.
     const [listed] = await hrDevices(`employeeId=${worker.emp.id}`);
@@ -651,8 +679,8 @@ describe('a day from the phone — one check-in and one check-out, the day row c
 
   it('checks out; a second check-out is the same check-out', async () => {
     // The working day passes: the check-in is moved two hours back, as if made this morning. (A
-    // check-out within 15 minutes of the check-in is one punch with it — recorded, not counted —
-    // and the suite cannot wait two hours.)
+    // check-out within the organization's re-tap gap of the check-in — ten minutes by default — is
+    // the check-in again and is not written, and the suite cannot wait two hours.)
     const earlier = new Date(new Date(checkInAt).getTime() - 2 * 60 * 60 * 1000);
     await AttendancePunchModel.updateOne(
       { employeeId: new Types.ObjectId(worker.emp.id), direction: 'in' },
@@ -676,11 +704,167 @@ describe('a day from the phone — one check-in and one check-out, the day row c
     // The card and the day row agree: the same first-in and last-out, a computed day.
     const row = await todayRow(worker.emp.id);
     expect(row).toMatchObject({ firstInAt: checkInAt, lastOutAt: checkOutAt });
-    expect(row.status).not.toBe('incomplete');
+    // Both ends counted: not a day with one end missing. (Which word it is — late, early — turns
+    // on the hour the suite runs at against a round-the-clock shift, so it is not pinned here.)
+    expect(['checkedIn', 'checkedOut', 'incomplete', 'pending']).not.toContain(row.status);
     expect(row.workedMinutes).toBeGreaterThanOrEqual(120);
     expect(await myDay(worker.token)).toMatchObject({
       checkIn: { at: checkInAt },
       checkOut: { at: checkOutAt },
+    });
+  });
+});
+
+describe('the reader and the phone — the first counts, on the card and on the day row alike', () => {
+  it('a reader scan half an hour before the phone’s check-in is the check-in', async () => {
+    const worker = await staffWithPhone();
+    // A presence-only reader at the branch logs no direction (owner: «لو بصم على الموبايل وبصم على
+    // البصمة احسب الاولى»). Half an hour back is in today's window whatever the hour: the round-the-
+    // clock shift's window opens at 18:01 the evening before.
+    const scannedAt = new Date(Date.now() - 30 * 60 * 1000);
+    await AttendancePunchModel.create({
+      employeeId: new Types.ObjectId(worker.emp.id),
+      at: scannedAt,
+      direction: 'unknown',
+      source: 'device',
+      deviceId: 'K40-MOBILE-SUITE',
+      branchIdAtPunch: new Types.ObjectId(BRANCH),
+      employeeBranchId: new Types.ObjectId(BRANCH),
+      importBatchId: null,
+      supersededBy: null,
+      note: null,
+      recordedBy: null,
+    });
+
+    const day = ok<MyMobileAttendanceDto>(await punch(worker.token, worker.phone, 'in'));
+    // The phone's check-in is recorded — and neither the check-in nor a check-out.
+    expect(day.checkIn).toEqual({
+      at: scannedAt.toISOString(),
+      origin: 'device',
+      areaName: null,
+      direction: 'unknown',
+    });
+    expect(day.checkOut).toBeNull();
+    expect((await punchesOf(worker.emp.id)).map((p) => p.source)).toEqual(['device', 'mobile']);
+
+    // The day row the phone punch recomputed reads the same two scans the same way.
+    const row = await todayRow(worker.emp.id);
+    expect(row).toMatchObject({
+      status: 'checkedIn',
+      firstInAt: scannedAt.toISOString(),
+      lastOutAt: null,
+    });
+    expect(row.flags).toContain('repeatedPunches');
+    expect(await myDay(worker.token)).toMatchObject({ checkIn: { at: scannedAt.toISOString() } });
+  });
+});
+
+// ── The work date of a night ────────────────────────────────────────────────
+
+describe('a night shift — a punch is written for a date whose window holds it', () => {
+  // 22:00–06:00. The clock is set rather than waited for: a Monday in February, Cairo on UTC+2,
+  // every instant chosen so a night's windows decide it (the 14th's runs 16:00 → 18:00 the next
+  // day; the 15th's opens at 16:00). Each step signs in afresh, so the session and its token are
+  // minted on the clock they are used under.
+  let NIGHT: ShiftDto;
+
+  beforeAll(async () => {
+    NIGHT = created<ShiftDto>(
+      await call('post', '/hr/attendance/shifts', adminToken).send({
+        code: 'MOBILE-NIGHT',
+        name: { ar: 'الوردية الليلية', en: 'Night shift' },
+        startTime: '22:00',
+        endTime: '06:00',
+        crossesMidnight: true,
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a check-in forgotten last night, pressed at 06:05, leaves tonight’s check-in its own', async () => {
+    const worker = await staffWithPhone(NIGHT.id);
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    // 06:05 on Monday the 15th. The 15th's window has not opened (16:00), so a punch written for
+    // the 15th now was counted by neither day — and it held the 15th's one phone check-in.
+    vi.setSystemTime(new Date('2027-02-15T04:05:00.000Z'));
+    let token = await login(worker.emp.code);
+    expect((await myDay(token)).workDate).toBe('2027-02-14');
+    const morning = ok<MyMobileAttendanceDto>(await punch(token, worker.phone, 'in'));
+    expect(morning.workDate).toBe('2027-02-14');
+    expect(morning.checkIn).toMatchObject({ at: '2027-02-15T04:05:00.000Z', origin: 'mobile' });
+    // Counted where it was written: the 14th's day row has it, as it would a reader's 06:05.
+    const admin = await login('mobile-punch-admin@ecms.local');
+    expect(await rowOn(worker.emp.id, '2027-02-14', admin)).toMatchObject({
+      status: 'checkedIn',
+      firstInAt: '2027-02-15T04:05:00.000Z',
+    });
+
+    // 22:00 the same Monday: the 15th's own check-in — written, counted, not «already recorded».
+    vi.setSystemTime(new Date('2027-02-15T20:00:00.000Z'));
+    token = await login(worker.emp.code);
+    const before = await myDay(token);
+    expect(before).toMatchObject({ workDate: '2027-02-15', checkIn: null, dayOpensAt: null });
+    const tonight = ok<MyMobileAttendanceDto>(await punch(token, worker.phone, 'in'));
+    expect(tonight.workDate).toBe('2027-02-15');
+    expect(tonight.checkIn).toMatchObject({ at: '2027-02-15T20:00:00.000Z', origin: 'mobile' });
+    expect(
+      (await punchesOf(worker.emp.id)).map((p) => [dateOnlyIso(p.workDate as Date), p.direction]),
+    ).toEqual([
+      ['2027-02-14', 'in'],
+      ['2027-02-15', 'in'],
+    ]);
+    const evening = await login('mobile-punch-admin@ecms.local');
+    expect(await rowOn(worker.emp.id, '2027-02-15', evening)).toMatchObject({
+      status: 'checkedIn',
+      firstInAt: '2027-02-15T20:00:00.000Z',
+    });
+  });
+
+  it('a night whose only departure is a reader’s last scan takes the morning check-out', async () => {
+    const worker = await staffWithPhone(NIGHT.id);
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    // 22:00 on the 16th, checked in from the phone; a presence-only reader logs 02:00.
+    vi.setSystemTime(new Date('2027-02-16T20:00:00.000Z'));
+    let token = await login(worker.emp.code);
+    ok(await punch(token, worker.phone, 'in'));
+    await AttendancePunchModel.create({
+      employeeId: new Types.ObjectId(worker.emp.id),
+      at: new Date('2027-02-17T00:00:00.000Z'),
+      direction: 'unknown',
+      source: 'device',
+      deviceId: 'K40-MOBILE-SUITE',
+      branchIdAtPunch: new Types.ObjectId(BRANCH),
+      employeeBranchId: new Types.ObjectId(BRANCH),
+      importBatchId: null,
+      supersededBy: null,
+      note: null,
+      recordedBy: null,
+    });
+
+    // 06:30 on the 17th: the 02:00 scan is the engine's departure for now, not a check-out — the
+    // card keeps the check-out open, for the 16th.
+    vi.setSystemTime(new Date('2027-02-17T04:30:00.000Z'));
+    token = await login(worker.emp.code);
+    expect(await myDay(token)).toMatchObject({
+      workDate: '2027-02-16',
+      checkOut: { at: '2027-02-17T00:00:00.000Z', direction: 'unknown' },
+    });
+    const closed = ok<MyMobileAttendanceDto>(await punch(token, worker.phone, 'out'));
+    expect(closed.workDate).toBe('2027-02-16');
+    expect(closed.checkOut).toMatchObject({
+      at: '2027-02-17T04:30:00.000Z',
+      origin: 'mobile',
+      direction: 'out',
+    });
+    const admin = await login('mobile-punch-admin@ecms.local');
+    expect(await rowOn(worker.emp.id, '2027-02-16', admin)).toMatchObject({
+      firstInAt: '2027-02-16T20:00:00.000Z',
+      lastOutAt: '2027-02-17T04:30:00.000Z',
     });
   });
 });
@@ -736,8 +920,12 @@ describe('a refused punch is kept for HR — «محاولات الحضور ال�
     expect(await punchesOf(worker.emp.id)).toEqual([]);
     const kept = (await attemptsOf(worker.emp.id)).find((a) => a.reason === 'deviceMismatch');
     expect(kept).toMatchObject({ kind: 'in', keyId: other.keyId });
-    // Recorded against the person's registered phone — the one this was not.
-    expect(String(kept?.deviceId)).toBe(worker.deviceId);
+    // NOT recorded against the person's registered phone — the one this was not. An attempt names
+    // the registered phone only when it came from it (the service's `keep`, fixed in review): HR
+    // reads «unknown phone» here, and the key this phone sent stays on the attempt as the evidence.
+    // This suite still expected the registered phone's id, which named the wrong phone.
+    expect(kept?.deviceId ?? null).toBeNull();
+    expect(kept?.deviceLabel ?? null).toBeNull();
   });
 
   it('HR reads the phone and the refusals with its keys', async () => {

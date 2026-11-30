@@ -26,14 +26,22 @@ const inAt = (at: string, over: Partial<MyPunchDto> = {}): MyPunchDto => ({
   at,
   origin: 'mobile',
   areaName: 'المقر الرئيسي',
+  direction: 'in',
   ...over,
 });
+
+/** A counted check-out: a departure whose scan said `out`. */
+const outAt = (at: string, over: Partial<MyPunchDto> = {}): MyPunchDto =>
+  inAt(at, { direction: 'out', ...over });
 
 const day = (over: Partial<MyMobileAttendanceDto> = {}): MyMobileAttendanceDto => ({
   workDate: '2026-11-29',
   shift: { name: 'وردية الصباح', startTime: '09:00', endTime: '17:00', crossesMidnight: false },
   checkIn: null,
   checkOut: null,
+  dayOpensAt: null,
+  // The organization's `hr.attendance.minPunchGapMinutes` at its default.
+  minPunchGapMinutes: 10,
   device: {
     status: 'active',
     deviceId: 'd-1',
@@ -120,9 +128,19 @@ describe('not a phone — the day, read-only', () => {
   it('says the day is done when both are counted, on any screen', () => {
     const data = day({
       checkIn: inAt('2026-11-29T06:42:00Z'),
-      checkOut: inAt('2026-11-29T15:05:00Z'),
+      checkOut: outAt('2026-11-29T15:05:00Z'),
     });
     expect(derivePunchCard(input({ isPhone: false, data })).state).toBe('done');
+  });
+});
+
+describe('the expectation the day is read against', () => {
+  it('carries the hours of a department’s or branch’s pattern, with no shift name', () => {
+    // A pattern is not a shift document: the server sends its real hours and `name: null`, and
+    // the card passes that on as it came — the view words the missing name, nothing invents one.
+    const pattern = { name: null, startTime: '08:00', endTime: '16:00', crossesMidnight: false };
+    expect(ready(derivePunchCard(input({ data: day({ shift: pattern }) }))).shift).toEqual(pattern);
+    expect(ready(derivePunchCard(input({ data: day({ shift: null }) }))).shift).toBeNull();
   });
 });
 
@@ -167,7 +185,7 @@ describe('the phone binding', () => {
   it('keeps the phone binding in front even after the day is done', () => {
     const punched = {
       checkIn: inAt('2026-11-29T06:42:00Z', { origin: 'device', areaName: null }),
-      checkOut: inAt('2026-11-29T15:05:00Z', { origin: 'device', areaName: null }),
+      checkOut: outAt('2026-11-29T15:05:00Z', { origin: 'device', areaName: null }),
     };
     expect(
       derivePunchCard(input({ data: day({ ...punched, device: { status: 'none' } }) })).state,
@@ -197,40 +215,142 @@ describe('one check-in and one check-out a day — the first of each counts', ()
   it('is done when both are counted', () => {
     const data = day({
       checkIn: inAt('2026-11-29T06:42:00Z'),
-      checkOut: inAt('2026-11-29T15:05:00Z', { origin: 'device', areaName: null }),
+      checkOut: outAt('2026-11-29T15:05:00Z', { origin: 'device', areaName: null }),
     });
     expect(punchKindOf(data)).toBeNull();
     expect(derivePunchCard(input({ data })).state).toBe('done');
   });
+
+  it('a last scan that is not a check-out leaves the check-out open', () => {
+    // 09:00–17:00. The reader's check-in at 08:40 and a lunch-break code at 13:00, which the
+    // branch maps to `unknown`: the day row reports 13:00 as the departure — four hours of early
+    // leave — until somebody checks out, and a check-out at 17:00 replaces it (the first check-out
+    // after the arrival). Read as done, the card hid the one button that fixes the day.
+    const lunch = day({
+      checkIn: inAt('2026-11-29T06:40:00Z', { origin: 'device', areaName: null }),
+      checkOut: inAt('2026-11-29T11:00:00Z', {
+        origin: 'device',
+        areaName: null,
+        direction: 'unknown',
+      }),
+    });
+    expect(punchKindOf(lunch)).toBe('out');
+    const now = new Date('2026-11-29T15:00:00Z');
+    const view = ready(derivePunchCard(input({ data: lunch, now, fixResult: fix(12, now) })));
+    expect(view).toMatchObject({
+      kind: 'out',
+      canPunch: true,
+      checkOut: { at: '2026-11-29T11:00:00Z' },
+    });
+    // A reader's check-in pressed on the way out is no check-out either; on a computer too.
+    const pressedIn = day({
+      checkIn: inAt('2026-11-29T06:40:00Z', { origin: 'device', areaName: null }),
+      checkOut: inAt('2026-11-29T15:00:00Z', { origin: 'device', areaName: null }),
+    });
+    expect(punchKindOf(pressedIn)).toBe('out');
+    expect(derivePunchCard(input({ isPhone: false, data: pressedIn })).state).toBe('desktop');
+  });
+});
+
+describe('a work date whose punches have not opened yet — the button waits for it', () => {
+  // The first night of a 22:00–06:00 shift, opened at noon: no day's window holds a punch yet,
+  // and the server would write none (it would count nowhere, and spend the date's one check-in).
+  const notYet = day({
+    workDate: '2026-11-29',
+    shift: { name: 'الوردية الليلية', startTime: '22:00', endTime: '06:00', crossesMidnight: true },
+    dayOpensAt: '2026-11-29T14:00:00.000Z', // 16:00 in Cairo
+  });
+
+  it('holds the check-in until the window opens, and says from when', () => {
+    const now = new Date('2026-11-29T10:00:00Z');
+    const view = ready(derivePunchCard(input({ data: notYet, now, fixResult: fix(12, now) })));
+    expect(view).toMatchObject({
+      kind: 'in',
+      opensAt: '2026-11-29T14:00:00.000Z',
+      opensFor: 'day',
+      canPunch: false,
+    });
+  });
+
+  it('opens on the server’s clock at the instant it named', () => {
+    const now = new Date('2026-11-29T14:00:00Z');
+    const view = ready(derivePunchCard(input({ data: notYet, now, fixResult: fix(12, now) })));
+    expect(view).toMatchObject({ opensAt: null, opensFor: null, canPunch: true });
+    // A phone a minute slow opens with it: the server's clock decides, not the phone's.
+    const slow = ready(
+      derivePunchCard(
+        input({
+          data: notYet,
+          now: new Date('2026-11-29T13:59:00Z'),
+          fixResult: fix(12, new Date('2026-11-29T13:59:00Z')),
+          serverOffsetMs: 60_000,
+        }),
+      ),
+    );
+    expect(slow.canPunch).toBe(true);
+  });
+
+  it('holds nothing back for a server that does not send it', () => {
+    const old = { ...notYet, dayOpensAt: undefined } as unknown as MyMobileAttendanceDto;
+    const now = new Date('2026-11-29T10:00:00Z');
+    expect(
+      ready(derivePunchCard(input({ data: old, now, fixResult: fix(12, now) }))).opensFor,
+    ).toBeNull();
+  });
 });
 
 describe('a check-out right after the check-in is the same punch — the button waits', () => {
-  // Checked in at 08:30 Cairo (06:30 UTC); the window is 15 minutes, inclusive.
+  // Checked in at 08:30 Cairo (06:30 UTC). The gap is the organization's setting, sent with the
+  // day (`minPunchGapMinutes`, 10 here as by default) — no longer a number of the card's own — and
+  // the server holds back a check-out STRICTLY less than it after the check-in: exactly the gap
+  // apart is written and counts, so the button opens at 06:40:00, not a millisecond later.
   const checkedIn = day({ checkIn: inAt('2026-11-29T06:30:00Z') });
 
   /** The card at `now`, with a fresh fix taken then. */
   const at = (now: Date, over: Partial<PunchCardInput> = {}) =>
     ready(derivePunchCard(input({ data: checkedIn, now, fixResult: fix(12, now), ...over })));
 
-  it('holds the check-out until the window has passed, and says from when', () => {
-    const view = at(new Date('2026-11-29T06:40:00Z'));
+  it('holds the check-out until the gap has passed, and says from when and by how much', () => {
+    const view = at(new Date('2026-11-29T06:35:00Z'));
     expect(view.kind).toBe('out');
     expect(view.location.state).toBe('ok');
-    expect(view.opensAt).toBe('2026-11-29T06:46:00.000Z');
+    expect(view.opensAt).toBe('2026-11-29T06:40:00.000Z');
+    expect(view.opensFor).toBe('checkOut');
+    expect(view.minPunchGapMinutes).toBe(10);
     expect(view.canPunch).toBe(false);
   });
 
-  it('offers it once the window has passed', () => {
-    const view = at(new Date('2026-11-29T06:46:00Z'));
+  it('offers it at exactly the gap after the check-in — the server writes that one', () => {
+    const view = at(new Date('2026-11-29T06:40:00Z'));
     expect(view.opensAt).toBeNull();
     expect(view.canPunch).toBe(true);
   });
 
   it('measures on the server’s clock, not the phone’s', () => {
-    // The phone runs two minutes ahead of the server: on the server it is 06:45 — still closed.
-    const ahead = at(new Date('2026-11-29T06:47:00Z'), { serverOffsetMs: -120_000 });
+    // The phone runs two minutes ahead of the server: on the server it is 06:39 — still closed.
+    const ahead = at(new Date('2026-11-29T06:41:00Z'), { serverOffsetMs: -120_000 });
     expect(ahead.canPunch).toBe(false);
-    expect(ahead.opensAt).toBe('2026-11-29T06:46:00.000Z');
+    expect(ahead.opensAt).toBe('2026-11-29T06:40:00.000Z');
+  });
+
+  it('follows the organization’s gap, whatever it is set to', () => {
+    const longer = day({ checkIn: inAt('2026-11-29T06:30:00Z'), minPunchGapMinutes: 15 });
+    const now = new Date('2026-11-29T06:42:00Z');
+    const view = ready(derivePunchCard(input({ data: longer, now, fixResult: fix(12, now) })));
+    expect(view.opensAt).toBe('2026-11-29T06:45:00.000Z');
+    expect(view.minPunchGapMinutes).toBe(15);
+    expect(view.canPunch).toBe(false);
+  });
+
+  it('holds nothing back when the gap is switched off (0)', () => {
+    // 0 turns re-tap collapsing off on the server: a check-out a second after the check-in is
+    // written. Rounding to the minute would hold the button for time the server never asked for.
+    const off = day({ checkIn: inAt('2026-11-29T06:30:20Z'), minPunchGapMinutes: 0 });
+    const now = new Date('2026-11-29T06:30:21Z');
+    const view = ready(derivePunchCard(input({ data: off, now, fixResult: fix(12, now) })));
+    expect(view.opensAt).toBeNull();
+    expect(view.canPunch).toBe(true);
+    expect(checkOutOpensAt(inAt('2026-11-29T06:30:20Z'), 0)).toBeNull();
   });
 
   it('holds nothing back for a check-in', () => {
@@ -239,13 +359,27 @@ describe('a check-out right after the check-in is the same punch — the button 
     expect(view.canPunch).toBe(true);
   });
 
-  it('opens strictly after the window, on the minute the card shows', () => {
-    expect(checkOutOpensAt(inAt('2026-11-29T06:30:00.000Z')).toISOString()).toBe(
-      '2026-11-29T06:46:00.000Z',
+  it('opens at the check-in plus the gap, rounded up to the minute the card shows', () => {
+    // On the minute: exactly the gap after it (the server's rule is strictly less).
+    expect(checkOutOpensAt(inAt('2026-11-29T06:30:00.000Z'), 10)?.toISOString()).toBe(
+      '2026-11-29T06:40:00.000Z',
     );
-    expect(checkOutOpensAt(inAt('2026-11-29T06:30:20.000Z')).toISOString()).toBe(
-      '2026-11-29T06:46:00.000Z',
+    // Between minutes: up to the next one, so the button never wakes before the time it said.
+    expect(checkOutOpensAt(inAt('2026-11-29T06:30:20.000Z'), 10)?.toISOString()).toBe(
+      '2026-11-29T06:41:00.000Z',
     );
+    expect(checkOutOpensAt(inAt('2026-11-29T06:30:00.000Z'), 1)?.toISOString()).toBe(
+      '2026-11-29T06:31:00.000Z',
+    );
+  });
+
+  it('holds nothing back on a gap that is not a number (a server older than the setting)', () => {
+    expect(checkOutOpensAt(inAt('2026-11-29T06:30:00.000Z'), Number.NaN)).toBeNull();
+    const old = { ...checkedIn, minPunchGapMinutes: undefined } as unknown as MyMobileAttendanceDto;
+    const now = new Date('2026-11-29T06:31:00Z');
+    expect(
+      ready(derivePunchCard(input({ data: old, now, fixResult: fix(12, now) }))).opensAt,
+    ).toBeNull();
   });
 });
 

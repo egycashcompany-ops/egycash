@@ -10,8 +10,9 @@
 //   • `positionRefusal` — a fix that is stale, from the future or too rough is no position;
 //   • `areaForPunch` / `insideAreaWithTolerance` / `nearestArea` — inside an active area, with the
 //     edge tolerance the GPS needs, and how far outside an attempt was when it was not;
-//   • `workDateFor` / `attributionWindow` — which work date (D3) a punch belongs to, and which
-//     punches the card reads for it;
+//   • `workDateFor` / `yesterdayStillOpen` / `punchCountsOn` / `dayOpensAt` — which work date (D3)
+//     a punch belongs to, read off the engine's own punch window (`punchWindowFor`), and whether
+//     that window holds the punch yet;
 //   • `originOf` — where a counted punch came from, in the employee's words.
 //
 // ONE GEOMETRY WITH THE REST OF THE APP. Inside a polygon is the contracts' `pointInPolygon` (the
@@ -27,6 +28,7 @@ import {
   pointInPolygon,
   round6,
   type AttendanceAreaShape,
+  type AttendancePunchDirection,
   type AttendancePunchSource,
   type DevicePublicKey,
   type GeoPoint,
@@ -36,13 +38,7 @@ import {
   type MyPunchOrigin,
 } from '@ecms/contracts';
 import { addDays, cairoCalendarDate } from '../../shared/business-date';
-import {
-  cairoInstant,
-  PUNCH_WINDOW_AFTER_MS,
-  PUNCH_WINDOW_BEFORE_MS,
-  shiftWindow,
-  type EngineShift,
-} from '../day-records/derive-day';
+import { punchWindowFor, shiftWindow, type EngineShift } from '../day-records/derive-day';
 
 // ── «From the phone only» ───────────────────────────────────────────────────
 
@@ -297,92 +293,162 @@ export const areaForPunch = <T extends AreaGeometry>(
 };
 
 // ── The work date (D3) ──────────────────────────────────────────────────────
+//
+// ONE NOTION OF A DAY WITH THE DAY ROW. A phone punch is written for a work date and counts on that
+// date alone (`attributePunches`), and the day row reads a date's punches from `punchWindowFor` —
+// so a phone punch written for a date whose window does not hold it would be counted by nobody. The
+// rules below therefore ask the engine's own window, never one of their own, and they read the
+// expectation the day row is derived against (the shift assignment, else the department's hours or
+// the branch's default pattern) — a 24-hour security day included.
 
-/** What the work date reads of a shift. */
+/** What the work date reads of an expectation — a shift's or a working pattern's times. */
 export type WorkDateShift = Pick<EngineShift, 'startTime' | 'endTime' | 'crossesMidnight'>;
 
-/** Today and yesterday on Cairo's calendar (UTC-midnight date-only): the two a punch can join. */
-export const workDateCandidates = (now: Date): { today: Date; yesterday: Date } => {
+/**
+ * The engine's half day: a check-in belongs to the day whose expected start it is within half a day
+ * of (`attributePunches`). A check-in that late into yesterday's shift is the next shift's, early.
+ */
+const HALF_DAY_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Yesterday, today and tomorrow on Cairo's calendar (UTC-midnight date-only): the dates a punch can
+ * join. Tomorrow only once today's window is over (`workDateFor`).
+ */
+export const workDateCandidates = (now: Date): { yesterday: Date; today: Date; tomorrow: Date } => {
   const today = cairoCalendarDate(now);
-  return { today, yesterday: addDays(today, -1) };
+  return { yesterday: addDays(today, -1), today, tomorrow: addDays(today, 1) };
 };
 
 /**
- * Is yesterday's shift still open at `now`? Only a night shift (crossing midnight) can be, and only
- * until its attribution window closes — its end + 12 h, the engine's own margin — or until TODAY's
- * own window begins (today's shift start − 6 h), whichever comes first: from then on a punch is
- * today's. Without that cut a long night shift (19:00–07:00) would stay open until tonight's start,
- * and a forgotten check-out would take tonight's check-in. A day with no shift has the whole
- * calendar day for a window, which never cuts a night short. The service reads yesterday's punches
- * only when this says yes.
+ * Does the work date's punch window (`punchWindowFor`, inclusive at both ends as the repository
+ * reads it) hold `now`? The day row draws the date's punches from that window and nowhere else, so
+ * a phone punch written for a date whose window does not hold it is counted by nobody — and takes
+ * the date's one phone check-in or check-out from the real one. The service writes none.
+ */
+export const punchCountsOn = (now: Date, workDate: Date, shift: WorkDateShift | null): boolean => {
+  const { from, to } = punchWindowFor(workDate, shift);
+  return now.getTime() >= from.getTime() && now.getTime() <= to.getTime();
+};
+
+/**
+ * When the work date's punch window opens, while it has not yet — null once it has. What the card
+ * holds its button until (`MyMobileAttendanceDto.dayOpensAt`).
+ */
+export const dayOpensAt = (now: Date, workDate: Date, shift: WorkDateShift | null): Date | null => {
+  const { from } = punchWindowFor(workDate, shift);
+  return now.getTime() < from.getTime() ? from : null;
+};
+
+/**
+ * Can yesterday still take a punch made at `now`? While `now` lies inside yesterday's punch
+ * window (`punchWindowFor`, inclusive at both ends as the repository reads it) — a night shift's
+ * end + 12 h, a day shift's overtime tail into the small hours — and until TODAY's own window
+ * begins, from when a punch is today's: without that cut a long night shift (19:00–07:00) would
+ * stay open until tonight's start, and a forgotten check-out would take tonight's check-in.
+ *
+ * Two answers that cut does not overrule:
+ *   · today with no expectation has the whole calendar day for a window, which would cut every
+ *     night at midnight — so a day nobody has given hours to never cuts one short;
+ *   · a shift that has not ENDED is still open. Only a shift longer than eighteen hours outlives
+ *     the start of the next day's window — a 24-hour security day, 08:00 to 08:00 — and its
+ *     guard's 07:50 check-out is that shift's, not the start of the next.
+ *
+ * Yesterday with no expectation had the calendar day for a window, over at midnight: never open.
+ * The service reads yesterday's punches only when this says yes.
  */
 export const yesterdayStillOpen = (
   now: Date,
   yesterdayShift: WorkDateShift | null,
   todayShift: WorkDateShift | null,
 ): boolean => {
-  if (yesterdayShift === null || !yesterdayShift.crossesMidnight) return false;
+  if (yesterdayShift === null) return false;
   const { today, yesterday } = workDateCandidates(now);
-  const { end } = shiftWindow(yesterday, yesterdayShift);
-  if (now.getTime() >= end.getTime() + PUNCH_WINDOW_AFTER_MS) return false;
+  if (now.getTime() > punchWindowFor(yesterday, yesterdayShift).to.getTime()) return false;
   if (todayShift === null) return true;
-  return now.getTime() < shiftWindow(today, todayShift).start.getTime() - PUNCH_WINDOW_BEFORE_MS;
+  if (now.getTime() < punchWindowFor(today, todayShift).from.getTime()) return true;
+  return now.getTime() < shiftWindow(yesterday, yesterdayShift).end.getTime();
 };
 
 export interface WorkDateInput {
   now: Date;
-  /** The shift the person works on YESTERDAY's date (its assignment that day), or null. */
+  /** What the person was expected to work on YESTERDAY's date, or null. */
   yesterdayShift: WorkDateShift | null;
-  /** The shift the person works on TODAY's date, or null. */
+  /** What the person is expected to work on TODAY's date, or null. */
   todayShift: WorkDateShift | null;
   /**
-   * `countedPunches` over yesterday's attribution window — read only when `yesterdayStillOpen`;
-   * null when it was not read.
+   * `countedPair` over yesterday's punches — read only when `yesterdayStillOpen`; null when it was
+   * not read. Only the departure's direction is read: a departure that is not an `out` is the
+   * engine's last later scan, not a check-out (`MyPunchDto.direction`).
    */
-  yesterdayCounted: { checkIn: unknown; checkOut: unknown } | null;
+  yesterdayCounted: {
+    arrival: unknown;
+    departure: { direction: AttendancePunchDirection } | null;
+  } | null;
 }
 
 /**
- * The work date a punch made now belongs to, and the day the welcome card speaks for: TODAY on
- * Cairo's calendar — except while yesterday's night shift is still open (`yesterdayStillOpen`)
- * and has no counted check-out, and either
- *   • it has a counted check-in: the punch is that night's check-out; or
- *   • its shift has not ended yet: the night is under way, and a check-in after midnight (late)
- *     is that night's check-in — written for today, it would take today's one phone check-in and
- *     tonight's real one would be refused as already recorded.
- * Then the night is one working day owned by the date it started (D3).
+ * Has the day a CHECK-OUT — a counted departure that is an `out`? The engine also reports the last
+ * later scan as the departure when nobody checked out (a lunch-break scan, a presence-only reader),
+ * and that scan closes nothing: a check-out after it replaces it as the departure. So a night whose
+ * only departure is such a scan is still waiting for its check-out.
  */
-export const workDateFor = (input: WorkDateInput): Date => {
-  const { today, yesterday } = workDateCandidates(input.now);
-  const { yesterdayShift } = input;
-  if (yesterdayShift === null) return today;
-  if (!yesterdayStillOpen(input.now, yesterdayShift, input.todayShift)) return today;
-  const counted = input.yesterdayCounted;
-  if (counted === null || counted.checkOut !== null) return today;
-  if (counted.checkIn !== null) return yesterday;
-  return input.now.getTime() < shiftWindow(yesterday, yesterdayShift).end.getTime()
-    ? yesterday
-    : today;
-};
+const checkedOut = (counted: NonNullable<WorkDateInput['yesterdayCounted']>): boolean =>
+  counted.departure !== null && counted.departure.direction === 'out';
 
 /**
- * The instants a work date's punches are read from — the same window the engine attributes them
- * by: the shift's [start − 6 h, end + 12 h], or the whole Cairo calendar day when there is no
- * shift. Both ends inclusive, as `punchRepository.listForWindow` reads them.
+ * The work date a punch made now belongs to, and the day the welcome card speaks for.
+ *
+ * ALWAYS A DATE WHOSE WINDOW HOLDS THE PUNCH, when one does. The day row draws a date's punches
+ * from `punchWindowFor` and a phone punch counts on its own work date only (`attributePunches`),
+ * so a date whose window does not hold `now` would count the punch on no day — and give away the
+ * date's one phone check-in or check-out (`ux_mobile_employee_workDate_direction`), so the real
+ * one later is refused as already recorded. In order:
+ *
+ *   1. YESTERDAY, while it is still open (`yesterdayStillOpen`) and
+ *      • today's window has not opened yet: yesterday's is then the only window that holds a punch
+ *        made now. A night that has its check-out is shown as done — a second check-in or
+ *        check-out there is a recorded repeat or «already recorded», never a lost punch — and one
+ *        with a check-in takes its check-out. A night with NOTHING on it takes a check-in only as
+ *        the engine would give one to it, within half a day of its start (a check-in forgotten at
+ *        22:00 and pressed at 06:05 is last night's, as a reader's 06:05 is); later than that, a
+ *        check-in is nobody's yet — a day worker in at 01:30 after missing yesterday is not
+ *        yesterday's arrival — and the card waits for today's window (3); or
+ *      • it has a counted check-in and no check-out (`checkedOut`): the punch is that day's
+ *        check-out — a night shift's morning exit, a day shift's late one after midnight, a
+ *        24-hour guard's at 07:50; or
+ *      • nothing is counted on it and its shift is under way — not ended, and within the engine's
+ *        half day of its start: a check-in after midnight (late) is that night's check-in.
+ *   2. TOMORROW, once today's window is over — only an early-morning shift's is over before
+ *      midnight (00:00–08:00: the engine hands everything from 18:00 to the next day), and a
+ *      check-in at 23:50 is the next day's shift starting. (Held like 3 if tomorrow's own
+ *      expectation opens later still.)
+ *   3. TODAY otherwise. Its window holds `now` — or has not opened yet, when yesterday is closed
+ *      and today's expectation starts late (a gap between two different shifts, or the first day
+ *      of a shift for somebody with no hours before it), or yesterday can take no check-in (1):
+ *      no date can count the punch then, and the card holds the button until today's window opens
+ *      (`dayOpensAt`); the service writes none.
+ *
+ * A shift is one working day owned by the date it started (D3).
  */
-export const attributionWindow = (
-  workDate: Date,
-  shift: WorkDateShift | null,
-): { from: Date; to: Date } => {
-  if (shift === null) {
-    const nextMidnight = cairoInstant(addDays(workDate, 1), '00:00');
-    return { from: cairoInstant(workDate, '00:00'), to: new Date(nextMidnight.getTime() - 1) };
+export const workDateFor = (input: WorkDateInput): Date => {
+  const { yesterday, today, tomorrow } = workDateCandidates(input.now);
+  const { yesterdayShift, todayShift } = input;
+  const now = input.now.getTime();
+  if (yesterdayShift !== null && yesterdayStillOpen(input.now, yesterdayShift, todayShift)) {
+    const counted = input.yesterdayCounted;
+    const waitingForCheckIn = counted !== null && counted.arrival === null && !checkedOut(counted);
+    const { start, end } = shiftWindow(yesterday, yesterdayShift);
+    const checkInIsYesterdays = now - start.getTime() <= HALF_DAY_MS;
+    if (todayShift !== null && now < punchWindowFor(today, todayShift).from.getTime()) {
+      return !waitingForCheckIn || checkInIsYesterdays ? yesterday : today;
+    }
+    if (counted !== null && !checkedOut(counted)) {
+      if (counted.arrival !== null) return yesterday;
+      if (now < end.getTime() && checkInIsYesterdays) return yesterday;
+    }
   }
-  const { start, end } = shiftWindow(workDate, shift);
-  return {
-    from: new Date(start.getTime() - PUNCH_WINDOW_BEFORE_MS),
-    to: new Date(end.getTime() + PUNCH_WINDOW_AFTER_MS),
-  };
+  if (todayShift !== null && now > punchWindowFor(today, todayShift).to.getTime()) return tomorrow;
+  return today;
 };
 
 // ── Where a counted punch came from ─────────────────────────────────────────
@@ -448,13 +514,15 @@ export const bindingRefusal = (input: {
 /** What the card reads of a counted punch. */
 export interface CardPunch {
   at: Date;
+  direction: AttendancePunchDirection;
   source: AttendancePunchSource;
   areaId?: { toString(): string } | null;
 }
 
 /**
- * A counted punch as the employee reads it: when, from where it came, and — for a phone punch —
- * the area it was accepted in (by name, a removed area's included; null when the name is gone).
+ * A counted punch as the employee reads it: when, from where it came, what the scan said (a
+ * departure that is not an `out` is a last scan, not a check-out) and — for a phone punch — the
+ * area it was accepted in (by name, a removed area's included; null when the name is gone).
  */
 export const toMyPunch = (
   punch: CardPunch | null,
@@ -468,6 +536,7 @@ export const toMyPunch = (
     origin,
     areaName:
       origin === 'mobile' && areaId !== null ? (areaNames.get(String(areaId)) ?? null) : null,
+    direction: punch.direction,
   };
 };
 

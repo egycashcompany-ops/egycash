@@ -5,7 +5,9 @@
 // the in-memory cache the test runtime uses: the fingerprint, the device signature and single use
 // are the real checks. What is stubbed is the storage around them — employees, shifts, punches,
 // phones, attempts, areas — kept in memory with the database's unique rules, plus audit, the event
-// bus and the day recompute, so every decision the service takes is visible here.
+// bus, the settings and the day recompute, so every decision the service takes is visible here.
+// The engine's own pieces the card reads its day with — the window, the attribution, the counting —
+// are the real ones, so the card is checked against the very rules the day row is derived by.
 import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +33,13 @@ const world = vi.hoisted(() => ({
   /** The shift id worked on a date (`YYYY-MM-DD`), or the default for every other date. */
   shiftByDate: new Map<string, string | null>(),
   defaultShiftId: null as string | null,
+  /**
+   * The department's hours or the branch's default pattern (`defaultPatternFor`), for whoever has
+   * no assignment — null, as when the pattern is switched off.
+   */
+  pattern: null as Record<string, unknown> | null,
+  /** The organization's `hr.attendance.minPunchGapMinutes`. */
+  minPunchGapMinutes: 10,
   devices: [] as Record<string, unknown>[],
   punches: [] as Record<string, unknown>[],
   attempts: [] as Record<string, unknown>[],
@@ -97,12 +106,14 @@ vi.mock('../punches', async () => {
   };
 });
 vi.mock('../day-records', async () => {
-  const { attributedTo, countedPunches } = await vi.importActual<typeof DeriveDayModule>(
-    '../day-records/derive-day',
-  );
+  const { attributePunches, countedPair, punchWindowFor } = await vi.importActual<
+    typeof DeriveDayModule
+  >('../day-records/derive-day');
   return {
-    attributedTo,
-    countedPunches,
+    attributePunches,
+    countedPair,
+    punchWindowFor,
+    defaultPatternFor: async () => world.pattern,
     dayRecordService: {
       computeDay: async (employeeId: string, workDate: Date) => {
         world.computed.push({ employeeId, workDate: workDate.toISOString().slice(0, 10) });
@@ -201,6 +212,17 @@ vi.mock('./punch-attempt.repository', async () => {
     },
   };
 });
+vi.mock('../../../../platform/settings', async () => {
+  const { HrAttendanceSettingKeys: Keys } = await import('@ecms/contracts');
+  return {
+    settingsService: {
+      resolve: async (key: string) => {
+        if (key === Keys.MinPunchGapMinutes) return world.minPunchGapMinutes;
+        throw new Error(`setting not stubbed: ${key}`);
+      },
+    },
+  };
+});
 vi.mock('../../../../platform/audit', () => ({
   auditService: {
     record: async (row: { entityRef: { entityType: string }; action: string }) => {
@@ -243,6 +265,8 @@ const outside = (fixedAt: Date): MobilePosition => ({
 
 const DAY_SHIFT = new Types.ObjectId();
 const NIGHT_SHIFT = new Types.ObjectId();
+/** A shift's break and graces, which the card never reads but the engine's expectation carries. */
+const NO_GRACE = { breakMinutes: 0, graceInMinutes: 0, graceOutMinutes: 0 };
 
 const PHONE: MobileClient = {
   userAgent:
@@ -389,6 +413,7 @@ beforeEach(() => {
     startTime: '09:00',
     endTime: '17:00',
     crossesMidnight: false,
+    ...NO_GRACE,
   });
   world.shifts.set(String(NIGHT_SHIFT), {
     _id: NIGHT_SHIFT,
@@ -396,8 +421,11 @@ beforeEach(() => {
     startTime: '22:00',
     endTime: '06:00',
     crossesMidnight: true,
+    ...NO_GRACE,
   });
   world.defaultShiftId = String(DAY_SHIFT);
+  world.pattern = null;
+  world.minPunchGapMinutes = 10;
   world.devices = [];
   world.punches = [];
   world.attempts = [];
@@ -438,6 +466,8 @@ describe('the welcome card’s day', () => {
       },
       checkIn: null,
       checkOut: null,
+      dayOpensAt: null,
+      minPunchGapMinutes: 10,
       device: { status: 'none' },
       serverTime: '2026-11-30T07:00:00.000Z',
     });
@@ -450,6 +480,29 @@ describe('the welcome card’s day', () => {
     );
     world.defaultShiftId = null;
     expect((await mobilePunchService.me(ctx)).shift).toBeNull();
+  });
+
+  it('with no assignment, shows the hours the day row expects — a pattern has no name', async () => {
+    const { ctx } = person();
+    world.defaultShiftId = null;
+    world.pattern = {
+      startTime: '08:30',
+      endTime: '16:30',
+      crossesMidnight: false,
+      ...NO_GRACE,
+    };
+    expect((await mobilePunchService.me(ctx)).shift).toEqual({
+      name: null,
+      startTime: '08:30',
+      endTime: '16:30',
+      crossesMidnight: false,
+    });
+  });
+
+  it('carries the organization’s re-tap gap, the number the day row collapses re-taps by', async () => {
+    const { ctx } = person();
+    world.minPunchGapMinutes = 25;
+    expect((await mobilePunchService.me(ctx)).minPunchGapMinutes).toBe(25);
   });
 
   it('is nobody’s card when the login is not an employee', async () => {
@@ -469,14 +522,40 @@ describe('the welcome card’s day', () => {
       supersededBy: null,
     });
     const day = await punch(ctx, phone, 'in');
-    // Recorded, not counted: the device's 08:50 is the check-in.
+    // Recorded, not counted: the device's 08:50 is the check-in — and the phone's check-in is not
+    // read as a check-out either («بس هنسجلها عادى»).
     expect(world.punches).toHaveLength(2);
     expect(day.checkIn).toEqual({
       at: '2026-11-30T06:50:00.000Z',
       origin: 'device',
       areaName: null,
+      direction: 'in',
     });
     expect(day.checkOut).toBeNull();
+  });
+
+  it('a reader scan with no direction, then the phone: the reader’s scan is the check-in', async () => {
+    // A presence-only reader logs no direction; «the first check-in» alone would let the phone's
+    // check-in at 09:10 outrank the scan at 08:40 and make the person late (owner: «احسب الاولى»).
+    const { ctx, employeeId } = person();
+    const { phone } = await registerPhone(ctx);
+    world.punches.push({
+      _id: new Types.ObjectId(),
+      employeeId: new Types.ObjectId(employeeId),
+      at: new Date('2026-11-30T06:40:00.000Z'),
+      direction: 'unknown',
+      source: 'device',
+      supersededBy: null,
+    });
+    at('2026-11-30T07:10:00.000Z');
+    const day = await punch(ctx, phone, 'in');
+    expect(day.checkIn).toMatchObject({ at: '2026-11-30T06:40:00.000Z', origin: 'device' });
+    expect(day.checkOut).toBeNull();
+    // The phone's check-out at 17:00 closes the day the reader opened.
+    at('2026-11-30T15:00:00.000Z');
+    const closed = await punch(ctx, phone, 'out');
+    expect(closed.checkIn?.at).toBe('2026-11-30T06:40:00.000Z');
+    expect(closed.checkOut).toMatchObject({ at: '2026-11-30T15:00:00.000Z', origin: 'mobile' });
   });
 });
 
@@ -699,6 +778,7 @@ describe('a punch inside an area', () => {
       at: '2026-11-30T06:58:00.000Z',
       origin: 'mobile',
       areaName: 'المقر الرئيسي',
+      direction: 'in',
     });
     expect(day.checkOut).toBeNull();
     expect(world.attempts).toEqual([]);
@@ -727,6 +807,7 @@ describe('a punch inside an area', () => {
       at: '2026-11-30T15:02:00.000Z',
       origin: 'mobile',
       areaName: 'المقر الرئيسي',
+      direction: 'out',
     });
     expect(world.punches.map((p) => p['direction'])).toEqual(['in', 'out']);
   });
@@ -761,12 +842,117 @@ describe('a night shift: the check-out belongs to the night it ends', () => {
       '2026-11-29',
       '2026-11-29',
     ]);
-    // The night is complete: the card now speaks for Monday.
+    // The night is complete — and the card STAYS on it until Monday's window opens at 16:00
+    // (22:00 − 6 h). This moved to Monday at once until review found where a punch made then went:
+    // written for Monday at 06:05, it lay outside Monday's window, so neither day counted it, and it
+    // used up Monday's one phone check-in. Before 16:00 only Sunday can count a punch at all.
+    expect((await mobilePunchService.me(ctx)).workDate).toBe('2026-11-29');
+    at('2026-11-30T14:00:00.000Z');
     expect((await mobilePunchService.me(ctx)).workDate).toBe('2026-11-30');
+  });
+
+  it('a check-in forgotten last night, pressed at 06:05, leaves tonight’s check-in its own', async () => {
+    // The review's case: written for Monday, the 06:05 press lay outside Monday's window (16:00
+    // on), was counted on neither day and held Monday's one phone check-in — so tonight's real
+    // check-in at 22:00 was swallowed as «already recorded» and Monday never got one.
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    world.defaultShiftId = String(NIGHT_SHIFT);
+    at('2026-11-30T04:05:00.000Z');
+    const morning = await punch(ctx, phone, 'in');
+    // Sunday's — the date whose window holds 06:05, as it holds a reader's check-in then.
+    expect(morning.workDate).toBe('2026-11-29');
+    expect(morning.checkIn?.at).toBe('2026-11-30T04:05:00.000Z');
+    expect(world.computed.at(-1)).toEqual({
+      employeeId: expect.any(String),
+      workDate: '2026-11-29',
+    });
+    // 22:00 Monday: Monday's own check-in, written and counted.
+    at('2026-11-30T20:00:00.000Z');
+    const tonight = await punch(ctx, phone, 'in');
+    expect(tonight.workDate).toBe('2026-11-30');
+    expect(tonight.checkIn?.at).toBe('2026-11-30T20:00:00.000Z');
+    expect(world.punches.map((p) => [iso(p['workDate'] as Date), p['direction']])).toEqual([
+      ['2026-11-29', 'in'],
+      ['2026-11-30', 'in'],
+    ]);
+  });
+
+  it('a night whose only departure is a reader’s last scan still takes the morning check-out', async () => {
+    // Phone check-in at 22:00; a presence reader logs 02:00 with no direction. The engine reads that
+    // scan as the departure until a check-out comes, and it closes nothing: the card keeps the
+    // check-out open, and the 06:30 check-out is Sunday's — the first check-out after the arrival.
+    const { ctx, employeeId } = person();
+    const { phone } = await registerPhone(ctx);
+    world.defaultShiftId = String(NIGHT_SHIFT);
+    at('2026-11-29T20:00:00.000Z');
+    await punch(ctx, phone, 'in');
+    world.punches.push({
+      _id: new Types.ObjectId(),
+      employeeId: new Types.ObjectId(employeeId),
+      at: new Date('2026-11-30T00:00:00.000Z'),
+      direction: 'unknown',
+      source: 'device',
+      supersededBy: null,
+    });
+    at('2026-11-30T04:30:00.000Z');
+    const before = await mobilePunchService.me(ctx);
+    expect(before.workDate).toBe('2026-11-29');
+    expect(before.checkOut).toMatchObject({ at: '2026-11-30T00:00:00.000Z', direction: 'unknown' });
+    const day = await punch(ctx, phone, 'out');
+    expect(day.workDate).toBe('2026-11-29');
+    expect(day.checkOut).toMatchObject({
+      at: '2026-11-30T04:30:00.000Z',
+      origin: 'mobile',
+      direction: 'out',
+    });
   });
 });
 
-describe('a check-out too soon after the check-in is the same punch — and is not written', () => {
+describe('a punch no date’s window holds yet is not written — the card waits for the window', () => {
+  it('the first day of a night shift, for somebody with no hours before it', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    // No assignment and no pattern on Sunday; Monday's 22:00–06:00 assignment begins tonight.
+    world.defaultShiftId = null;
+    world.pattern = null;
+    world.shiftByDate.set('2026-11-30', String(NIGHT_SHIFT));
+    // 12:00 Monday: Sunday was the calendar day, over at midnight; Monday's window opens at 16:00.
+    at('2026-11-30T10:00:00.000Z');
+    const card = await mobilePunchService.me(ctx);
+    expect(card.workDate).toBe('2026-11-30');
+    expect(card.dayOpensAt).toBe('2026-11-30T14:00:00.000Z');
+    // Pressed anyway (the card would not offer it): nothing written, nothing kept, the day as is.
+    const held = await punch(ctx, phone, 'in');
+    expect(held.checkIn).toBeNull();
+    expect(world.punches).toEqual([]);
+    expect(world.attempts).toEqual([]);
+    expect(world.computed).toEqual([]);
+    // 22:00: the window is open, and the check-in is Monday's — its one phone check-in still free.
+    at('2026-11-30T20:00:00.000Z');
+    const tonight = await punch(ctx, phone, 'in');
+    expect(tonight.dayOpensAt).toBeNull();
+    expect(tonight.checkIn?.at).toBe('2026-11-30T20:00:00.000Z');
+    expect(world.punches.map((p) => [iso(p['workDate'] as Date), p['direction']])).toEqual([
+      ['2026-11-30', 'in'],
+    ]);
+  });
+
+  it('an early-morning shift’s check-in before midnight is the next day’s shift', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    world.defaultShiftId = null;
+    world.pattern = { startTime: '00:00', endTime: '08:00', crossesMidnight: false, ...NO_GRACE };
+    // 23:50 Sunday: Sunday's window closed at 18:00 (Monday's 00:00 − 6 h); the punch is Monday's.
+    at('2026-11-29T21:50:00.000Z');
+    const day = await punch(ctx, phone, 'in');
+    expect(day.workDate).toBe('2026-11-30');
+    expect(day.checkIn?.at).toBe('2026-11-29T21:50:00.000Z');
+    expect(world.computed.at(-1)).toMatchObject({ workDate: '2026-11-30' });
+  });
+});
+
+describe('a check-out within the re-tap gap of the check-in is the same punch — and is not written', () => {
   it('leaves the day’s one phone check-out for the real one', async () => {
     const { ctx } = person();
     const { phone } = await registerPhone(ctx);
@@ -795,10 +981,77 @@ describe('a check-out too soon after the check-in is the same punch — and is n
       source: 'device',
       supersededBy: null,
     });
-    at('2026-11-30T07:10:00.000Z');
+    at('2026-11-30T07:07:59.999Z');
     expect((await punch(ctx, phone, 'out')).checkOut).toBeNull();
-    at('2026-11-30T07:14:00.000Z');
-    expect((await punch(ctx, phone, 'out')).checkOut?.at).toBe('2026-11-30T07:14:00.000Z');
+    expect(world.punches).toHaveLength(1);
+    // Exactly the gap apart is two visits to the engine (its re-tap collapse is strictly less), so
+    // the check-out is written — and counted.
+    at('2026-11-30T07:08:00.000Z');
+    expect((await punch(ctx, phone, 'out')).checkOut?.at).toBe('2026-11-30T07:08:00.000Z');
+    expect(world.punches).toHaveLength(2);
+  });
+
+  it('the gap is the organization’s setting, not a number of the phone’s', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    world.minPunchGapMinutes = 30;
+    await punch(ctx, phone, 'in');
+    // Twenty minutes is inside a thirty-minute gap: not written.
+    at('2026-11-30T07:20:00.000Z');
+    const held = await punch(ctx, phone, 'out');
+    expect(held.checkOut).toBeNull();
+    expect(held.minPunchGapMinutes).toBe(30);
+    expect(world.punches.map((p) => p['direction'])).toEqual(['in']);
+    // Switched off (0), nothing is held back: a check-out a minute later is written and counted.
+    world.minPunchGapMinutes = 0;
+    at('2026-11-30T07:21:00.000Z');
+    expect((await punch(ctx, phone, 'out')).checkOut?.at).toBe('2026-11-30T07:21:00.000Z');
+    expect(world.punches.map((p) => p['direction'])).toEqual(['in', 'out']);
+  });
+});
+
+describe('the expectation the day row uses decides the work date — a pattern included', () => {
+  it('a 24-hour day from the department’s hours: the morning check-out closes the ending shift', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    // No assignment: the department's 24-hour security day, 08:00 to 08:00 the next morning.
+    world.defaultShiftId = null;
+    world.pattern = { startTime: '08:00', endTime: '08:00', crossesMidnight: true, ...NO_GRACE };
+    // 07:55 Cairo on Sunday the 29th, arriving for Sunday's shift.
+    at('2026-11-29T05:55:00.000Z');
+    expect((await punch(ctx, phone, 'in')).workDate).toBe('2026-11-29');
+    // 07:50 on Monday: Sunday's shift is still being worked — Monday's window opened at 02:00, but
+    // a shift that has not ended is open.
+    at('2026-11-30T05:50:00.000Z');
+    const day = await punch(ctx, phone, 'out');
+    expect(day.workDate).toBe('2026-11-29');
+    expect(day.shift).toEqual({
+      name: null,
+      startTime: '08:00',
+      endTime: '08:00',
+      crossesMidnight: true,
+    });
+    expect(day.checkOut?.at).toBe('2026-11-30T05:50:00.000Z');
+    expect(world.punches.map((p) => [iso(p['workDate'] as Date), p['direction']])).toEqual([
+      ['2026-11-29', 'in'],
+      ['2026-11-29', 'out'],
+    ]);
+  });
+
+  it('a day shift’s late exit after midnight is that day’s check-out', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    // 08:58 Cairo on Sunday, checked in; still at work at 01:30 on Monday (stock-taking).
+    at('2026-11-29T06:58:00.000Z');
+    await punch(ctx, phone, 'in');
+    at('2026-11-29T23:30:00.000Z');
+    expect((await mobilePunchService.me(ctx)).workDate).toBe('2026-11-29');
+    const day = await punch(ctx, phone, 'out');
+    // Written for Sunday, inside Sunday's window: Monday's window opens at 03:00, so written for
+    // Monday it would have counted nowhere.
+    expect(day.workDate).toBe('2026-11-29');
+    expect(day.checkOut?.at).toBe('2026-11-29T23:30:00.000Z');
+    expect(world.computed.at(-1)).toMatchObject({ workDate: '2026-11-29' });
   });
 });
 
@@ -813,6 +1066,7 @@ describe('a night shift: a late check-in, and the next night', () => {
       startTime: '23:30',
       endTime: '07:30',
       crossesMidnight: true,
+      ...NO_GRACE,
     });
     world.shifts.set(String(LONG_NIGHT), {
       _id: LONG_NIGHT,
@@ -820,6 +1074,7 @@ describe('a night shift: a late check-in, and the next night', () => {
       startTime: '19:00',
       endTime: '07:00',
       crossesMidnight: true,
+      ...NO_GRACE,
     });
   });
 

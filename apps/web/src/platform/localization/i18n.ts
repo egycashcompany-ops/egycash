@@ -2703,18 +2703,22 @@ const en: Record<string, string> = {
   'attendance.month.noRow': 'No row',
   'attendance.month.gridLabel': 'Attendance by day',
   'attendance.month.open': 'Open the full month',
-  // The phone check-in (2026-11-29): the welcome card, the areas, the phones HR approves, and the
-  // refused attempts kept for review.
+  // The phone check-in (2026-11-29): the welcome card, the areas, the registered phones HR can
+  // remove, and the refused attempts kept for review.
   'attendance.mobile.title': 'Attendance',
   'attendance.mobile.checkIn': 'Check-in',
   'attendance.mobile.checkOut': 'Check-out',
   'attendance.mobile.notYet': 'Not recorded yet',
   'attendance.mobile.shiftNextDay': 'ends the next day',
+  // The hours come from the department or the branch default, which have no shift name.
+  'attendance.mobile.workingHours': 'Working hours',
   'attendance.mobile.origin.mobile': 'From the phone',
   'attendance.mobile.origin.device': 'From the fingerprint device',
   'attendance.mobile.origin.correction': 'By an approved correction',
   'attendance.mobile.origin.manual': 'Entered by HR',
   'attendance.mobile.checkedInAt': 'Checked in at {{time}}',
+  // A departure the engine reads off the last scan, not a check-out (`MyPunchDto.direction`).
+  'attendance.mobile.lastScanSoFar': 'Last scan so far',
   'attendance.mobile.desktop.only': 'Attendance can be recorded only from your registered phone',
   'attendance.mobile.desktop.none': 'Open this page on your phone to register it. It is done once.',
   'attendance.mobile.registeredPhone': 'Registered phone',
@@ -2728,8 +2732,20 @@ const en: Record<string, string> = {
   'attendance.mobile.otherPhone.body': 'To change the registered phone, contact Human Resources.',
   'attendance.mobile.punch.in': 'Check in',
   'attendance.mobile.punch.out': 'Check out',
-  'attendance.mobile.punch.outOpensAt':
+  // The gap is the organization's `hr.attendance.minPunchGapMinutes`, so the count varies: one key
+  // per plural form (`pluralKey`), as Arabic needs five.
+  'attendance.mobile.punch.outOpensAt.one':
+    'You can check out from {{time}}: a check-out within a minute of the check-in counts as the same punch.',
+  'attendance.mobile.punch.outOpensAt.two':
     'You can check out from {{time}}: a check-out within {{minutes}} minutes of the check-in counts as the same punch.',
+  'attendance.mobile.punch.outOpensAt.few':
+    'You can check out from {{time}}: a check-out within {{minutes}} minutes of the check-in counts as the same punch.',
+  'attendance.mobile.punch.outOpensAt.many':
+    'You can check out from {{time}}: a check-out within {{minutes}} minutes of the check-in counts as the same punch.',
+  'attendance.mobile.punch.outOpensAt.other':
+    'You can check out from {{time}}: a check-out within {{minutes}} minutes of the check-in counts as the same punch.',
+  // Before the work date's punch window opens no day can count a punch (`dayOpensAt`).
+  'attendance.mobile.punch.dayOpensAt': 'You can record attendance for this day from {{time}}.',
   'attendance.mobile.busy.registering': 'Registering…',
   'attendance.mobile.busy.registeringHint': 'Confirm your fingerprint when the phone asks for it.',
   'attendance.mobile.busy.preparing': 'Preparing…',
@@ -16656,6 +16672,7 @@ const en: Record<string, string> = {
   'attendanceView.source.manual': 'Manager',
   'attendanceView.source.regularization': 'Correction',
   'attendanceView.source.web': 'Web',
+  'attendanceView.source.mobile': 'Phone',
   'attendanceView.noScans': 'No scans on this day.',
   'attendanceView.showScans': 'Show scans',
   'attendanceView.hideScans': 'Hide scans',
@@ -19965,18 +19982,20 @@ const ar: Record<string, string> = {
   'attendance.month.noRow': 'لا يوجد سجل',
   'attendance.month.gridLabel': 'الحضور حسب اليوم',
   'attendance.month.open': 'فتح الشهر كاملًا',
-  // The phone check-in (2026-11-29): the welcome card, the areas, the phones HR approves, and the
-  // refused attempts kept for review.
+  // The phone check-in (2026-11-29): the welcome card, the areas, the registered phones HR can
+  // remove, and the refused attempts kept for review.
   'attendance.mobile.title': 'الحضور والانصراف',
   'attendance.mobile.checkIn': 'الحضور',
   'attendance.mobile.checkOut': 'الانصراف',
   'attendance.mobile.notYet': 'لم يُسجَّل بعد',
   'attendance.mobile.shiftNextDay': 'تنتهي في اليوم التالي',
+  'attendance.mobile.workingHours': 'مواعيد العمل',
   'attendance.mobile.origin.mobile': 'من الموبايل',
   'attendance.mobile.origin.device': 'من جهاز البصمة',
   'attendance.mobile.origin.correction': 'بتصحيح معتمد',
   'attendance.mobile.origin.manual': 'أدخلته الموارد البشرية',
   'attendance.mobile.checkedInAt': 'سُجّل حضورك الساعة {{time}}',
+  'attendance.mobile.lastScanSoFar': 'آخر بصمة حتى الآن',
   'attendance.mobile.desktop.only': 'تسجيل الحضور متاح من الموبايل المسجّل فقط',
   'attendance.mobile.desktop.none': 'افتح هذه الصفحة من موبايلك لتسجيله، وهي خطوة تتم مرة واحدة.',
   'attendance.mobile.registeredPhone': 'الموبايل المسجّل',
@@ -19990,8 +20009,18 @@ const ar: Record<string, string> = {
   'attendance.mobile.otherPhone.body': 'لتغيير الموبايل المسجّل تواصل مع الموارد البشرية.',
   'attendance.mobile.punch.in': 'تسجيل الحضور',
   'attendance.mobile.punch.out': 'تسجيل الانصراف',
-  'attendance.mobile.punch.outOpensAt':
+  // «خلال» takes the counted noun in its five forms: دقيقة · دقيقتين · 3–10 دقائق · 11–99 دقيقة · 100 دقيقة.
+  'attendance.mobile.punch.outOpensAt.one':
+    'يمكنك تسجيل الانصراف بدءًا من الساعة {{time}}، إذ يُحتسب الانصراف خلال دقيقة من الحضور بصمةً واحدة معه.',
+  'attendance.mobile.punch.outOpensAt.two':
+    'يمكنك تسجيل الانصراف بدءًا من الساعة {{time}}، إذ يُحتسب الانصراف خلال دقيقتين من الحضور بصمةً واحدة معه.',
+  'attendance.mobile.punch.outOpensAt.few':
+    'يمكنك تسجيل الانصراف بدءًا من الساعة {{time}}، إذ يُحتسب الانصراف خلال {{minutes}} دقائق من الحضور بصمةً واحدة معه.',
+  'attendance.mobile.punch.outOpensAt.many':
     'يمكنك تسجيل الانصراف بدءًا من الساعة {{time}}، إذ يُحتسب الانصراف خلال {{minutes}} دقيقة من الحضور بصمةً واحدة معه.',
+  'attendance.mobile.punch.outOpensAt.other':
+    'يمكنك تسجيل الانصراف بدءًا من الساعة {{time}}، إذ يُحتسب الانصراف خلال {{minutes}} دقيقة من الحضور بصمةً واحدة معه.',
+  'attendance.mobile.punch.dayOpensAt': 'يمكنك تسجيل الحضور لهذا اليوم بدءًا من الساعة {{time}}.',
   'attendance.mobile.busy.registering': 'جارٍ التسجيل…',
   'attendance.mobile.busy.registeringHint': 'أكّد بصمتك عندما يطلبها الموبايل.',
   'attendance.mobile.busy.preparing': 'جارٍ التجهيز…',
@@ -33535,6 +33564,7 @@ const ar: Record<string, string> = {
   'attendanceView.source.manual': 'المسؤول',
   'attendanceView.source.regularization': 'تسوية',
   'attendanceView.source.web': 'الويب',
+  'attendanceView.source.mobile': 'الموبايل',
   'attendanceView.noScans': 'لا توجد بصمات في هذا اليوم.',
   'attendanceView.showScans': 'عرض البصمات',
   'attendanceView.hideScans': 'إخفاء البصمات',

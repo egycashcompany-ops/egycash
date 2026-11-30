@@ -47,7 +47,12 @@ const SQUARE: GeoPoint[] = [
   { lat: 30.045, lng: 31.236 },
   { lat: 30.045, lng: 31.235 },
 ];
-const POLYGON: AreaGeometry = { shape: 'polygon', points: SQUARE, center: null, radiusMeters: null };
+const POLYGON: AreaGeometry = {
+  shape: 'polygon',
+  points: SQUARE,
+  center: null,
+  radiusMeters: null,
+};
 const CENTRE: GeoPoint = { lat: 30.0444, lng: 31.2357 };
 const CIRCLE: AreaGeometry = { shape: 'circle', points: [], center: CENTRE, radiusMeters: 100 };
 
@@ -129,7 +134,10 @@ describe('distanceToAreaMeters', () => {
 
   it('measures to the one point, or the one segment, of an unfinished outline', () => {
     const one = { ...POLYGON, points: [SQUARE[0] as GeoPoint] };
-    expect(distanceToAreaMeters(CENTRE, one)).toBeCloseTo(haversineMeters(CENTRE, SQUARE[0] as GeoPoint), 6);
+    expect(distanceToAreaMeters(CENTRE, one)).toBeCloseTo(
+      haversineMeters(CENTRE, SQUARE[0] as GeoPoint),
+      6,
+    );
     const two = { ...POLYGON, points: SQUARE.slice(0, 2) };
     expect(distanceToAreaMeters({ lat: 30.0441, lng: 31.2355 }, two)).toBeLessThan(12);
   });
@@ -145,7 +153,12 @@ describe('nearestArea', () => {
 
 describe('areaBounds', () => {
   it('boxes an outline by its points', () => {
-    expect(areaBounds(POLYGON)).toEqual({ south: 30.044, north: 30.045, west: 31.235, east: 31.236 });
+    expect(areaBounds(POLYGON)).toEqual({
+      south: 30.044,
+      north: 30.045,
+      west: 31.235,
+      east: 31.236,
+    });
   });
 
   it('boxes a circle by its radius on the ground, wider in longitude', () => {
@@ -163,7 +176,11 @@ describe('areaBounds', () => {
     expect(areaBounds({ ...CIRCLE, center: null })).toBeNull();
     expect(areaBounds({ ...POLYGON, points: [] })).toBeNull();
     expect(unionBounds([null, null])).toBeNull();
-    const union = unionBounds([areaBounds(POLYGON), null, { south: 29, north: 29.5, west: 31.5, east: 32 }]);
+    const union = unionBounds([
+      areaBounds(POLYGON),
+      null,
+      { south: 29, north: 29.5, west: 31.5, east: 32 },
+    ]);
     expect(union).toEqual({ south: 29, north: 30.045, west: 31.235, east: 32 });
   });
 });
@@ -174,7 +191,12 @@ describe('circleToPolygon', () => {
     expect(ring).toHaveLength(16);
     for (const p of ring) expect(haversineMeters(CENTRE, p)).toBeCloseTo(250, -0.5);
     // The ring and the circle agree about a point well inside, and one well outside.
-    const asPolygon: AreaGeometry = { shape: 'polygon', points: ring, center: null, radiusMeters: null };
+    const asPolygon: AreaGeometry = {
+      shape: 'polygon',
+      points: ring,
+      center: null,
+      radiusMeters: null,
+    };
     expect(insideArea({ lat: CENTRE.lat + 0.001, lng: CENTRE.lng }, asPolygon)).toBe(true);
     expect(insideArea({ lat: CENTRE.lat + 0.003, lng: CENTRE.lng }, asPolygon)).toBe(false);
   });
@@ -198,7 +220,16 @@ describe('parseCoordinates', () => {
   });
 
   it('refuses anything that is not two numbers in range', () => {
-    for (const text of ['', 'Cairo', '30.0444', '30.0444, 31.2357, 5', '91, 31', '30, 181', '30.0.1, 31', 'x30, 31']) {
+    for (const text of [
+      '',
+      'Cairo',
+      '30.0444',
+      '30.0444, 31.2357, 5',
+      '91, 31',
+      '30, 181',
+      '30.0.1, 31',
+      'x30, 31',
+    ]) {
       expect(parseCoordinates(text)).toBeNull();
     }
   });
@@ -212,10 +243,12 @@ describe('drawing an outline', () => {
   it('adds points, rounded, and refuses one on the same spot as the last', () => {
     const first = addPoint([], { lat: 30.04441234, lng: 31.2357 });
     expect(first).toEqual({ ok: true, points: [{ lat: 30.044412, lng: 31.2357 }] });
-    expect(addPoint([{ lat: 30.044412, lng: 31.2357 }], { lat: 30.0444121, lng: 31.2357 })).toEqual({
-      ok: false,
-      reason: 'DUPLICATE_POINT',
-    });
+    expect(addPoint([{ lat: 30.044412, lng: 31.2357 }], { lat: 30.0444121, lng: 31.2357 })).toEqual(
+      {
+        ok: false,
+        reason: 'DUPLICATE_POINT',
+      },
+    );
   });
 
   it('refuses a side that crosses the path drawn so far', () => {
@@ -226,7 +259,10 @@ describe('drawing an outline', () => {
       { lat: 30.045, lng: 31.236 },
     ];
     expect(drawingWouldCross(open, { lat: 30.043, lng: 31.2355 })).toBe(true);
-    expect(addPoint(open, { lat: 30.043, lng: 31.2355 })).toEqual({ ok: false, reason: 'SELF_INTERSECTION' });
+    expect(addPoint(open, { lat: 30.043, lng: 31.2355 })).toEqual({
+      ok: false,
+      reason: 'SELF_INTERSECTION',
+    });
     expect(addPoint(open, { lat: 30.045, lng: 31.235 }).ok).toBe(true);
   });
 
@@ -258,8 +294,17 @@ describe('reshaping an outline', () => {
 
   it('inserts a point on a side, not on top of an existing one', () => {
     const result = insertPoint(SQUARE, 0, { lat: 30.044, lng: 31.2355 });
-    expect(result.ok && result.points).toEqual([SQUARE[0], { lat: 30.044, lng: 31.2355 }, SQUARE[1], SQUARE[2], SQUARE[3]]);
-    expect(insertPoint(SQUARE, 0, SQUARE[2] as GeoPoint)).toEqual({ ok: false, reason: 'DUPLICATE_POINT' });
+    expect(result.ok && result.points).toEqual([
+      SQUARE[0],
+      { lat: 30.044, lng: 31.2355 },
+      SQUARE[1],
+      SQUARE[2],
+      SQUARE[3],
+    ]);
+    expect(insertPoint(SQUARE, 0, SQUARE[2] as GeoPoint)).toEqual({
+      ok: false,
+      reason: 'DUPLICATE_POINT',
+    });
   });
 
   it('removes a point, but never below three', () => {
@@ -293,7 +338,11 @@ describe('what a draft may be saved as', () => {
 
   it('a new polygon starts drawing; a new circle starts without a centre at 100 m', () => {
     expect(newAreaDraft('polygon')).toMatchObject({ drawing: true, points: [], center: null });
-    expect(newAreaDraft('circle')).toMatchObject({ drawing: false, center: null, radiusMeters: 100 });
+    expect(newAreaDraft('circle')).toMatchObject({
+      drawing: false,
+      center: null,
+      radiusMeters: 100,
+    });
   });
 
   it('needs a name, within its length, and a note within its length', () => {
@@ -318,7 +367,12 @@ describe('what a draft may be saved as', () => {
   it('a circle needs a centre and a whole radius in range', () => {
     expect(geometryIssues(circle())).toEqual([]);
     expect(geometryIssues(circle({ center: null }))).toEqual(['NO_CENTER']);
-    for (const radius of [ATTENDANCE_AREA_MIN_RADIUS_M - 1, ATTENDANCE_AREA_MAX_RADIUS_M + 1, 50.5, Number.NaN]) {
+    for (const radius of [
+      ATTENDANCE_AREA_MIN_RADIUS_M - 1,
+      ATTENDANCE_AREA_MAX_RADIUS_M + 1,
+      50.5,
+      Number.NaN,
+    ]) {
       expect(geometryIssues(circle({ radiusMeters: radius }))).toEqual(['RADIUS_OUT_OF_RANGE']);
     }
     expect(geometryIssues(circle({ radiusMeters: ATTENDANCE_AREA_MIN_RADIUS_M }))).toEqual([]);
@@ -356,7 +410,9 @@ describe('what a draft may be saved as', () => {
 
     const storedCircle = area({ shape: 'circle', points: [], center: CENTRE, radiusMeters: 100 });
     const circleDraft = draftOfArea(storedCircle);
-    expect(updateAreaBody(storedCircle, { ...circleDraft, radiusMeters: 120 })).toEqual({ radiusMeters: 120 });
+    expect(updateAreaBody(storedCircle, { ...circleDraft, radiusMeters: 120 })).toEqual({
+      radiusMeters: 120,
+    });
     expect(
       updateAreaBody(storedCircle, { ...circleDraft, center: { lat: 30.05, lng: 31.24 } }),
     ).toEqual({ center: { lat: 30.05, lng: 31.24 } });

@@ -168,7 +168,10 @@ export const AreaEditorPanel = (props: AreaEditorPanelProps): JSX.Element => {
   const pointCount = draft.points.length;
   const radiusValue = Number.isFinite(draft.radiusMeters) ? String(draft.radiusMeters) : '';
   const sliderValue = Number.isFinite(draft.radiusMeters)
-    ? Math.min(ATTENDANCE_AREA_MAX_RADIUS_M, Math.max(ATTENDANCE_AREA_MIN_RADIUS_M, draft.radiusMeters))
+    ? Math.min(
+        ATTENDANCE_AREA_MAX_RADIUS_M,
+        Math.max(ATTENDANCE_AREA_MIN_RADIUS_M, draft.radiusMeters),
+      )
     : ATTENDANCE_AREA_MIN_RADIUS_M;
 
   return (
@@ -189,7 +192,11 @@ export const AreaEditorPanel = (props: AreaEditorPanelProps): JSX.Element => {
             {!isNew && (
               <StatusBadge
                 tone={area.isActive ? 'success' : 'warning'}
-                label={t(area.isActive ? 'attendance.areas.status.active' : 'attendance.areas.status.paused')}
+                label={t(
+                  area.isActive
+                    ? 'attendance.areas.status.active'
+                    : 'attendance.areas.status.paused',
+                )}
               />
             )}
             {props.dirty && !isNew && (
@@ -222,7 +229,11 @@ export const AreaEditorPanel = (props: AreaEditorPanelProps): JSX.Element => {
               disabled={props.saving}
               onClick={props.onToggleActive}
             >
-              {t(area.isActive ? 'attendance.areas.editor.pause' : 'attendance.areas.editor.activate')}
+              {t(
+                area.isActive
+                  ? 'attendance.areas.editor.pause'
+                  : 'attendance.areas.editor.activate',
+              )}
             </Button>
             <Button
               size="sm"
@@ -238,7 +249,10 @@ export const AreaEditorPanel = (props: AreaEditorPanelProps): JSX.Element => {
         {!isNew && !area.isActive && (
           <Notice tone="warning">{t('attendance.areas.editor.pausedNote')}</Notice>
         )}
-        <AreaServerError title={t('attendance.areas.editor.toggleFailed')} error={props.toggleError} />
+        <AreaServerError
+          title={t('attendance.areas.editor.toggleFailed')}
+          error={props.toggleError}
+        />
 
         {/* ── The shape ── */}
         <section

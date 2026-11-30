@@ -12,8 +12,8 @@ import {
 import {
   areaForPunch,
   areaIdsOf,
-  attributionWindow,
   bindingRefusal,
+  dayOpensAt,
   devicePublicKeyObject,
   distanceToAreaMeters,
   edgeToleranceMeters,
@@ -23,6 +23,7 @@ import {
   nearestArea,
   originOf,
   positionRefusal,
+  punchCountsOn,
   punchPurpose,
   punchSigningPayload,
   toMyPunch,
@@ -32,6 +33,7 @@ import {
   type AreaGeometry,
   type WorkDateShift,
 } from './mobile-punch.logic';
+import { punchWindowFor, shiftWindow } from '../day-records/derive-day';
 
 // ── The signed text ─────────────────────────────────────────────────────────
 
@@ -355,14 +357,26 @@ describe('the areas — inside, with the edge tolerance the GPS needs', () => {
 
 const NIGHT: WorkDateShift = { startTime: '22:00', endTime: '06:00', crossesMidnight: true };
 const DAY_SHIFT: WorkDateShift = { startTime: '09:00', endTime: '17:00', crossesMidnight: false };
+/** A 24-hour security day (a department's working hours), 08:00 to 08:00. */
+const GUARD: WorkDateShift = { startTime: '08:00', endTime: '08:00', crossesMidnight: true };
 
 // 2026-11-30 is Cairo standard time (UTC+2): Cairo hh:mm on the 30th is (hh-2):mm UTC.
 const cairo = (day: number, hour: number, minute = 0): Date =>
   new Date(Date.UTC(2026, 10, day, hour - 2, minute));
 const date = (day: number): Date => new Date(Date.UTC(2026, 10, day));
-const OPEN = { checkIn: { at: 'x' }, checkOut: null };
+const ms = (instant: Date, plus: number): Date => new Date(instant.getTime() + plus);
+/** `countedPair` over yesterday: a counted check-in, and no check-out. */
+const OPEN = { arrival: { at: 'x' }, departure: null };
+/** …a check-in and a check-out — a departure whose scan said `out`. */
+const CLOSED = { arrival: { at: 'x' }, departure: { direction: 'out' as const } };
+/**
+ * …a check-in and only a LAST SCAN after it — a presence reader's, or a lunch-break code mapped to
+ * `unknown`. The engine reports it as the departure until somebody checks out; it is not one.
+ */
+const LAST_SCAN = { arrival: { at: 'x' }, departure: { direction: 'unknown' as const } };
+const NONE = { arrival: null, departure: null };
 
-describe('workDateFor — today, unless last night is still open', () => {
+describe('workDateFor — the date whose window holds the punch: today, last night, or tomorrow', () => {
   /** No shift today: today's window is the whole calendar day, which never cuts a night short. */
   const free = { todayShift: null };
 
@@ -388,37 +402,60 @@ describe('workDateFor — today, unless last night is still open', () => {
 
   it('is today once the night has its check-out, or ended without a check-in', () => {
     const now = cairo(30, 6, 5);
-    const closed = { checkIn: { at: 'x' }, checkOut: { at: 'y' } };
-    const none = { checkIn: null, checkOut: null };
+    // A check-out with no check-in before it is counted as a departure too (the engine's
+    // «انصراف فقط»): the night has its check-out.
+    const checkedOutOnly = { arrival: null, departure: { direction: 'out' as const } };
     const input = { now, yesterdayShift: NIGHT, ...free };
-    expect(workDateFor({ ...input, yesterdayCounted: closed })).toEqual(date(30));
-    expect(workDateFor({ ...input, yesterdayCounted: none })).toEqual(date(30));
+    expect(workDateFor({ ...input, yesterdayCounted: CLOSED })).toEqual(date(30));
+    expect(workDateFor({ ...input, yesterdayCounted: checkedOutOnly })).toEqual(date(30));
+    expect(workDateFor({ ...input, yesterdayCounted: NONE })).toEqual(date(30));
     expect(workDateFor({ ...input, yesterdayCounted: null })).toEqual(date(30));
   });
 
   it('a late check-in after midnight, while the night is under way, is that night’s', () => {
     // 23:30–07:30; the person arrives at 00:05 with nothing punched yet.
     const late: WorkDateShift = { startTime: '23:30', endTime: '07:30', crossesMidnight: true };
-    const none = { checkIn: null, checkOut: null };
     const now = cairo(30, 0, 5);
     expect(
-      workDateFor({ now, yesterdayShift: late, todayShift: late, yesterdayCounted: none }),
+      workDateFor({ now, yesterdayShift: late, todayShift: late, yesterdayCounted: NONE }),
     ).toEqual(date(29));
-    // Until the shift's end: past it, a check-in is today's.
+    // Until the shift's end: past it, a check-in is today's — once today can take one.
     expect(
       workDateFor({
         now: cairo(30, 7, 29),
         yesterdayShift: late,
         todayShift: late,
-        yesterdayCounted: none,
+        yesterdayCounted: NONE,
       }),
     ).toEqual(date(29));
     expect(
       workDateFor({
         now: cairo(30, 7, 31),
         yesterdayShift: late,
+        todayShift: null,
+        yesterdayCounted: NONE,
+      }),
+    ).toEqual(date(30));
+    // With tonight's 23:30 shift as well, 07:31 is STILL the 29th's. This expected the 30th until
+    // review showed the punch was lost there: the 30th's window opens at 17:30 (23:30 − 6 h), so a
+    // check-in written for the 30th at 07:31 was loaded by neither day, and tonight's real check-in
+    // was refused as already recorded. The 29th is the date that can count it — as it counts a
+    // reader's check-in at 07:31, eight hours after its 23:30 start.
+    expect(
+      workDateFor({
+        now: cairo(30, 7, 31),
+        yesterdayShift: late,
         todayShift: late,
-        yesterdayCounted: none,
+        yesterdayCounted: NONE,
+      }),
+    ).toEqual(date(29));
+    expect(punchCountsOn(cairo(30, 7, 31), date(30), late)).toBe(false);
+    expect(
+      workDateFor({
+        now: cairo(30, 17, 30),
+        yesterdayShift: late,
+        todayShift: late,
+        yesterdayCounted: NONE,
       }),
     ).toEqual(date(30));
     // The next night's check-in, at 23:25, is the 30th's own — not a second check-in of the 29th.
@@ -436,7 +473,11 @@ describe('workDateFor — today, unless last night is still open', () => {
 
   it('is today once the night’s window closed — its end + 12 h — however it was left', () => {
     expect(yesterdayStillOpen(cairo(30, 17, 59), NIGHT, null)).toBe(true);
-    expect(yesterdayStillOpen(cairo(30, 18, 0), NIGHT, null)).toBe(false);
+    // The window is the engine's, inclusive at both ends as the repository reads it: a punch at
+    // 18:00 exactly is still in the 29th's window, so the 29th can still take it. (The card's own
+    // window, before it read the engine's, closed one millisecond earlier.)
+    expect(yesterdayStillOpen(cairo(30, 18, 0), NIGHT, null)).toBe(true);
+    expect(yesterdayStillOpen(ms(cairo(30, 18, 0), 1), NIGHT, null)).toBe(false);
     const now = cairo(30, 18, 30);
     expect(workDateFor({ now, yesterdayShift: NIGHT, ...free, yesterdayCounted: OPEN })).toEqual(
       date(30),
@@ -465,32 +506,233 @@ describe('workDateFor — today, unless last night is still open', () => {
     ).toEqual(date(29));
   });
 
-  it('a day shift never reaches back to yesterday', () => {
+  it('a day shift reaches back only inside its own window — the late exit after midnight', () => {
+    // The engine keeps a 09:00–17:00 day's tail to the small hours (until the next day's window
+    // opens at 03:00): a check-out at 01:30 after a long day is that day's. Written for the 30th, it
+    // would lie outside the 30th's window and count nowhere.
+    const late = cairo(30, 1, 30);
+    expect(yesterdayStillOpen(late, DAY_SHIFT, DAY_SHIFT)).toBe(true);
+    expect(
+      workDateFor({
+        now: late,
+        yesterdayShift: DAY_SHIFT,
+        todayShift: DAY_SHIFT,
+        yesterdayCounted: OPEN,
+      }),
+    ).toEqual(date(29));
+    // Gone home already: STILL the 29th, shown done. This expected the 30th until review showed
+    // where a punch made then went: 01:30 is before the 30th's window opens (03:00), so a punch
+    // written for the 30th was loaded by neither day — `computeDay` reads the window, and the 29th
+    // will not take a phone punch named for the 30th — while it used up the 30th's one phone
+    // check-in, and the real one at nine was refused as already recorded.
+    const closedDay = { now: late, yesterdayShift: DAY_SHIFT, todayShift: DAY_SHIFT };
+    expect(workDateFor({ ...closedDay, yesterdayCounted: CLOSED })).toEqual(date(29));
+    expect(punchCountsOn(late, date(30), DAY_SHIFT)).toBe(false);
+    expect(punchCountsOn(late, date(29), DAY_SHIFT)).toBe(true);
+    // Never came: a check-in at 01:30 is sixteen and a half hours after the 29th's start, which
+    // the engine gives to no day (a reader's would be dropped too). So it is nobody's yet — not
+    // the 29th's arrival — and the card speaks for the 30th, held until its window opens.
+    expect(workDateFor({ ...closedDay, yesterdayCounted: NONE })).toEqual(date(30));
+    expect(dayOpensAt(late, date(30), DAY_SHIFT)).toEqual(cairo(30, 3, 0));
+    // From 03:00 the punch is the 30th's, as the engine reads it, and at 06:05 the day shift is
+    // long over.
+    expect(yesterdayStillOpen(ms(cairo(30, 3, 0), -1), DAY_SHIFT, DAY_SHIFT)).toBe(true);
+    expect(yesterdayStillOpen(cairo(30, 3, 0), DAY_SHIFT, DAY_SHIFT)).toBe(false);
     const now = cairo(30, 6, 5);
     expect(yesterdayStillOpen(now, DAY_SHIFT, null)).toBe(false);
     expect(
       workDateFor({ now, yesterdayShift: DAY_SHIFT, ...free, yesterdayCounted: OPEN }),
     ).toEqual(date(30));
   });
+
+  it('a 24-hour security day: the guard’s morning check-out is the shift that is ending', () => {
+    // 08:00 on the 29th to 08:00 on the 30th. The 30th's own window opens at 02:00, six hours
+    // BEFORE the 29th's shift ends — the one case where that cut would fall inside a shift that is
+    // still being worked. A shift that has not ended is open.
+    expect(yesterdayStillOpen(cairo(30, 7, 50), GUARD, GUARD)).toBe(true);
+    expect(
+      workDateFor({
+        now: cairo(30, 7, 50),
+        yesterdayShift: GUARD,
+        todayShift: GUARD,
+        yesterdayCounted: OPEN,
+      }),
+    ).toEqual(date(29));
+    // From 08:00 the 29th's shift is over and the 30th's window is long open.
+    expect(yesterdayStillOpen(cairo(30, 8, 0), GUARD, GUARD)).toBe(false);
+  });
+
+  it('a 24-hour security day: a check-in near the end of a shift not worked opens the next', () => {
+    // The guard was off on the 29th and arrives at 07:47 on the 30th for the 30th's 08:00 start.
+    // The 29th's shift is formally still running, but a check-in 23 h 47 min after its start is
+    // not that shift's late arrival: the engine gives a check-in to the day whose start it is
+    // within half a day of, and so does the card.
+    expect(
+      workDateFor({
+        now: cairo(30, 7, 47),
+        yesterdayShift: GUARD,
+        todayShift: GUARD,
+        yesterdayCounted: NONE,
+      }),
+    ).toEqual(date(30));
+  });
+  it('before today’s window opens, a punch can only be last night’s — however it was left', () => {
+    // 22:00–06:00 on both nights. At 06:05 on the 30th the 30th's window has not opened (16:00):
+    // `computeDay` would never load a punch written for the 30th now, and the 29th takes no phone
+    // punch named for another date. Until 16:00 the 29th is the only date that can count it.
+    const now = cairo(30, 6, 5);
+    expect(punchCountsOn(now, date(30), NIGHT)).toBe(false);
+    expect(punchCountsOn(now, date(29), NIGHT)).toBe(true);
+    const night = { now, yesterdayShift: NIGHT, todayShift: NIGHT };
+    // Checked out: the night is shown done, and the 30th's check-in waits for its window. (With
+    // the 30th written here, the punch was counted by nobody.)
+    expect(workDateFor({ ...night, yesterdayCounted: CLOSED })).toEqual(date(29));
+    // Forgot to check in last night: «تسجيل حضور» now is the 29th's — a reader's check-in at 06:05
+    // is the 29th's too (within half a day of 22:00) — and does not use up tonight's check-in.
+    expect(workDateFor({ ...night, yesterdayCounted: NONE })).toEqual(date(29));
+    // At 11:00 a check-in is thirteen hours after last night's start: the engine gives it to no
+    // day, so neither does the card — it speaks for the 30th, held until its window opens.
+    const late = { ...night, now: cairo(30, 11, 0) };
+    expect(workDateFor({ ...late, yesterdayCounted: NONE })).toEqual(date(30));
+    expect(dayOpensAt(late.now, date(30), NIGHT)).toEqual(cairo(30, 16, 0));
+    // …while a night with its check-in still takes the check-out then.
+    expect(workDateFor({ ...late, yesterdayCounted: OPEN })).toEqual(date(29));
+    const tonight = cairo(30, 22, 0);
+    expect(yesterdayStillOpen(tonight, NIGHT, NIGHT)).toBe(false);
+    expect(
+      workDateFor({
+        now: tonight,
+        yesterdayShift: NIGHT,
+        todayShift: NIGHT,
+        yesterdayCounted: null,
+      }),
+    ).toEqual(date(30));
+    // With no expectation today, the 30th is the calendar day, open since midnight: the 30th's.
+    expect(workDateFor({ ...night, todayShift: null, yesterdayCounted: CLOSED })).toEqual(date(30));
+  });
+
+  it('a night whose only departure is a last scan, not a check-out, still waits for one', () => {
+    // Phone check-in at 22:00, a presence reader's scan at 02:00: the engine reports that scan as
+    // the departure until a check-out comes. It closed nothing, so the morning check-out is the
+    // night's — even with no hours today, when the 30th's calendar day is already open.
+    const now = cairo(30, 6, 30);
+    expect(
+      workDateFor({ now, yesterdayShift: NIGHT, todayShift: null, yesterdayCounted: LAST_SCAN }),
+    ).toEqual(date(29));
+    // A 24-hour guard: in at 08:00 on the 29th, a presence scan at 20:00. At 07:50 on the 30th —
+    // the 30th's window open since 02:00 — the check-out is still the 29th's. Written for the
+    // 30th, it took the 30th's check-out and left the 29th twelve hours short.
+    const guard = { now: cairo(30, 7, 50), yesterdayShift: GUARD, todayShift: GUARD };
+    expect(workDateFor({ ...guard, yesterdayCounted: LAST_SCAN })).toEqual(date(29));
+    expect(workDateFor({ ...guard, yesterdayCounted: CLOSED })).toEqual(date(30));
+  });
+
+  it('once an early-morning shift’s window is over, the punch is tomorrow’s shift starting', () => {
+    // 00:00–08:00, not crossing midnight: the engine hands everything from 18:00 to the next day
+    // (that day's start − 6 h), so a check-in at 23:50 is the next day's. Written for today, it
+    // would be counted by nobody — every night.
+    const EARLY: WorkDateShift = { startTime: '00:00', endTime: '08:00', crossesMidnight: false };
+    const now = cairo(29, 23, 50);
+    expect(punchCountsOn(now, date(29), EARLY)).toBe(false);
+    expect(punchCountsOn(now, date(30), EARLY)).toBe(true);
+    const early = { yesterdayShift: EARLY, todayShift: EARLY, yesterdayCounted: null };
+    expect(workDateFor({ now, ...early })).toEqual(date(30));
+    expect(workDateFor({ now: cairo(29, 17, 59), ...early })).toEqual(date(29));
+  });
+
+  it('between two expectations that leave a gap, no date takes a punch until today’s opens', () => {
+    // No hours anywhere yesterday, and a 22:00–06:00 assignment beginning tonight. At 10:00 no
+    // date's window holds a punch: yesterday was the calendar day, over at midnight, and tonight's
+    // opens at 16:00. The card speaks for today and holds its button until then.
+    const now = cairo(30, 10, 0);
+    const chosen = workDateFor({
+      now,
+      yesterdayShift: null,
+      todayShift: NIGHT,
+      yesterdayCounted: null,
+    });
+    expect(chosen).toEqual(date(30));
+    expect(punchCountsOn(now, chosen, NIGHT)).toBe(false);
+    expect(dayOpensAt(now, chosen, NIGHT)).toEqual(cairo(30, 16, 0));
+    expect(dayOpensAt(cairo(30, 16, 0), chosen, NIGHT)).toBeNull();
+    // A day with no expectation is the calendar day: open from its first instant.
+    expect(dayOpensAt(cairo(30, 0, 0), date(30), null)).toBeNull();
+  });
+
+  it('never names a date whose window does not hold the punch — unless no date’s does yet', () => {
+    // The property every rule above serves, swept: an instant every 25 minutes of the 30th, every
+    // pair of expectations (tomorrow expecting what today does), and every state the 29th can be
+    // in — read only while the 29th can still be open, as the service reads it.
+    const EARLY: WorkDateShift = { startTime: '00:00', endTime: '08:00', crossesMidnight: false };
+    const LONG: WorkDateShift = { startTime: '19:00', endTime: '07:00', crossesMidnight: true };
+    const shifts = [null, NIGHT, DAY_SHIFT, GUARD, EARLY, LONG];
+    const states = [OPEN, CLOSED, LAST_SCAN, NONE];
+    const misses: string[] = [];
+    for (let minute = 0; minute < 24 * 60; minute += 25) {
+      const now = cairo(30, 0, minute);
+      for (const yesterdayShift of shifts) {
+        for (const todayShift of shifts) {
+          const read = yesterdayStillOpen(now, yesterdayShift, todayShift);
+          for (const counted of states) {
+            const chosen = workDateFor({
+              now,
+              yesterdayShift,
+              todayShift,
+              yesterdayCounted: read ? counted : null,
+            });
+            const shiftOf = (d: Date): WorkDateShift | null =>
+              d.getTime() === date(29).getTime() ? yesterdayShift : todayShift;
+            const holds = punchCountsOn(now, chosen, shiftOf(chosen));
+            const waits = dayOpensAt(now, chosen, shiftOf(chosen)) !== null;
+            // Waiting is right only when no date can count what the card would offer: no window
+            // holds the punch — or only the 29th's, for a check-in the engine would not give it
+            // (nothing counted there, more than half a day after its start).
+            const yesterdayTakesIt =
+              yesterdayShift !== null &&
+              punchCountsOn(now, date(29), yesterdayShift) &&
+              !(
+                read &&
+                counted === NONE &&
+                now.getTime() - shiftWindow(date(29), yesterdayShift).start.getTime() >
+                  12 * 60 * 60 * 1000
+              );
+            const otherTakesIt = [date(30), date(31)].some(
+              (d) => d.getTime() !== chosen.getTime() && punchCountsOn(now, d, todayShift),
+            );
+            if (!holds && (!waits || yesterdayTakesIt || otherTakesIt)) {
+              misses.push(
+                `${now.toISOString()} ${JSON.stringify([yesterdayShift, todayShift, counted])} → ${chosen.toISOString()}`,
+              );
+            }
+          }
+        }
+      }
+    }
+    expect(misses).toEqual([]);
+  });
 });
 
-describe('attributionWindow — the punches a work date reads', () => {
-  it('is the shift window with the engine’s margins: start − 6 h to end + 12 h', () => {
-    const window = attributionWindow(date(30), DAY_SHIFT);
+describe('the window the card reads is the engine’s — punchWindowFor', () => {
+  it('a day shift: start − 6 h, to the last instant before the next day’s window', () => {
+    // Not «end + 12 h» (05:00 the next morning) as the card's own window once read it: from 03:00
+    // the next day has a better claim, and a punch belongs to one day.
+    const window = punchWindowFor(date(30), DAY_SHIFT);
     expect(window.from.toISOString()).toBe('2026-11-30T01:00:00.000Z'); // 03:00 Cairo
-    expect(window.to.toISOString()).toBe('2026-12-01T03:00:00.000Z'); // 05:00 Cairo next day
+    expect(window.to.toISOString()).toBe('2026-12-01T00:59:59.999Z'); // 02:59:59.999 next day
   });
 
   it('runs to the next day for a night shift', () => {
-    const window = attributionWindow(date(29), NIGHT);
+    const window = punchWindowFor(date(29), NIGHT);
     expect(window.from.toISOString()).toBe('2026-11-29T14:00:00.000Z'); // 16:00 Cairo
     expect(window.to.toISOString()).toBe('2026-11-30T16:00:00.000Z'); // 18:00 Cairo next day
   });
 
-  it('is the Cairo calendar day when there is no shift', () => {
-    const window = attributionWindow(date(30), null);
+  it('is the Cairo calendar day when there is no expectation — over at midnight', () => {
+    const window = punchWindowFor(date(30), null);
     expect(window.from.toISOString()).toBe('2026-11-29T22:00:00.000Z');
     expect(window.to.toISOString()).toBe('2026-11-30T21:59:59.999Z');
+    expect(yesterdayStillOpen(cairo(30, 0, 1), null, null)).toBe(false);
+    expect(yesterdayStillOpen(cairo(30, 0, 1), null, DAY_SHIFT)).toBe(false);
   });
 });
 
@@ -514,21 +756,40 @@ describe('toMyPunch — a counted punch on the card', () => {
   const at = new Date('2026-11-30T06:58:00.000Z');
 
   it('names the area of a phone punch', () => {
-    expect(toMyPunch({ at, source: 'mobile', areaId: AREA }, names)).toEqual({
+    expect(toMyPunch({ at, direction: 'in', source: 'mobile', areaId: AREA }, names)).toEqual({
       at: '2026-11-30T06:58:00.000Z',
       origin: 'mobile',
       areaName: 'المقر الرئيسي',
+      direction: 'in',
     });
   });
 
   it('names no area for any other origin, and none it cannot find', () => {
-    expect(toMyPunch({ at, source: 'device', areaId: AREA }, names)?.areaName).toBeNull();
-    expect(toMyPunch({ at, source: 'mobile', areaId: 'ffffffffffffffffffffffff' }, names)).toEqual({
+    expect(
+      toMyPunch({ at, direction: 'in', source: 'device', areaId: AREA }, names)?.areaName,
+    ).toBeNull();
+    expect(
+      toMyPunch(
+        { at, direction: 'out', source: 'mobile', areaId: 'ffffffffffffffffffffffff' },
+        names,
+      ),
+    ).toEqual({
       at: '2026-11-30T06:58:00.000Z',
       origin: 'mobile',
       areaName: null,
+      direction: 'out',
     });
-    expect(toMyPunch({ at, source: 'mobile', areaId: null }, names)?.areaName).toBeNull();
+    expect(
+      toMyPunch({ at, direction: 'in', source: 'mobile', areaId: null }, names)?.areaName,
+    ).toBeNull();
+  });
+
+  it('carries what the scan said, so the card can tell a check-out from a last scan', () => {
+    // A lunch-break code at 13:00 is the engine's departure until somebody checks out — and the
+    // card keeps the check-out open while it is (`MyPunchDto.direction`).
+    expect(
+      toMyPunch({ at, direction: 'unknown', source: 'device', areaId: null }, names)?.direction,
+    ).toBe('unknown');
   });
 
   it('no punch is no punch', () => {
@@ -538,9 +799,9 @@ describe('toMyPunch — a counted punch on the card', () => {
   it('asks only for the areas of counted phone punches, once each', () => {
     expect(
       areaIdsOf([
-        { at, source: 'mobile', areaId: AREA },
-        { at, source: 'mobile', areaId: AREA },
-        { at, source: 'device', areaId: 'ffffffffffffffffffffffff' },
+        { at, direction: 'in', source: 'mobile', areaId: AREA },
+        { at, direction: 'out', source: 'mobile', areaId: AREA },
+        { at, direction: 'unknown', source: 'device', areaId: 'ffffffffffffffffffffffff' },
         null,
       ]),
     ).toEqual([AREA]);

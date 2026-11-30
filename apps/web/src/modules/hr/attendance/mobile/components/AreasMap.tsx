@@ -469,7 +469,13 @@ export function AreasMap(props: AreasMapProps): JSX.Element {
   const editCenter = editing?.center ?? null;
   const editRadius = editing?.radiusMeters ?? null;
   const editTone: Tone =
-    editing === null ? 'active' : editing.invalid ? 'invalid' : editing.isActive ? 'active' : 'paused';
+    editing === null
+      ? 'active'
+      : editing.invalid
+        ? 'invalid'
+        : editing.isActive
+          ? 'active'
+          : 'paused';
 
   useEffect(() => {
     const instance = map.current;
@@ -489,7 +495,9 @@ export function AreasMap(props: AreasMapProps): JSX.Element {
       event.stopPropagation();
       const scale = event.shiftKey ? 10 : 1;
       const px = instance.latLngToContainerPoint(marker.getLatLng());
-      return instance.containerPointToLatLng(L.point(px.x + step[0] * scale, px.y + step[1] * scale));
+      return instance.containerPointToLatLng(
+        L.point(px.x + step[0] * scale, px.y + step[1] * scale),
+      );
     };
 
     if (editShape === 'circle') {
@@ -714,7 +722,10 @@ export function AreasMap(props: AreasMapProps): JSX.Element {
     if (instance === null || focus === null || focus === undefined) return;
     placed.current = true;
     if (focus.kind === 'point') {
-      instance.setView([focus.lat, focus.lng], focus.zoom ?? Math.max(POINT_ZOOM, instance.getZoom()));
+      instance.setView(
+        [focus.lat, focus.lng],
+        focus.zoom ?? Math.max(POINT_ZOOM, instance.getZoom()),
+      );
     } else if (focus.kind === 'area') {
       fitArea(focus.areaId);
     } else {

@@ -63,13 +63,21 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
   // «الرسائل التلقائية» — the channel options and their hints, and every reason the API words
   // itself for an SMS that did not go: each is shown as a sentence, never as the API's English.
   { name: 'message channel', prefix: 'systemAdmin.messaging.channels', values: MESSAGE_CHANNELS },
-  { name: 'message channel hint', prefix: 'systemAdmin.messaging.channelHints', values: MESSAGE_CHANNELS },
+  {
+    name: 'message channel hint',
+    prefix: 'systemAdmin.messaging.channelHints',
+    values: MESSAGE_CHANNELS,
+  },
   {
     name: 'sms failure reason',
     prefix: 'systemAdmin.messaging.detail',
     values: Object.keys(SMS_FAILURE_DETAILS),
   },
-  { name: 'timeline stream', prefix: 'systemAdmin.users.activity.stream', values: TIMELINE_SOURCES },
+  {
+    name: 'timeline stream',
+    prefix: 'systemAdmin.users.activity.stream',
+    values: TIMELINE_SOURCES,
+  },
   // P10 — all four rendered through TEMPLATE keys, so the source scan below cannot see them. Each
   // is driven by a contracts enum: a value added there cannot ship without a label on both sides.
   {

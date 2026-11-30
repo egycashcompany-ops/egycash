@@ -48,7 +48,11 @@ export interface PunchAttemptDoc extends BaseDocFields {
   reason: MobilePunchRefusal;
   position: PunchAttemptPosition | null;
   nearestArea: PunchAttemptNearestArea | null;
-  /** The person's registered phone, when they had one at the time. */
+  /**
+   * The person's registered phone — only when the attempt came FROM it (it named that phone's
+   * key) and was not a `deviceMismatch`. Otherwise null, and `keyId`/`ip`/`userAgent` are the
+   * evidence of which phone tried.
+   */
   deviceId: Types.ObjectId | null;
   deviceLabel: string | null;
   /** The key the phone named — another phone's key is exactly what `deviceMismatch` records. */

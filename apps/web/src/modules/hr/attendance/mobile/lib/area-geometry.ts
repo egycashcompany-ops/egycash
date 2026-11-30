@@ -103,7 +103,9 @@ export const circleToPolygon = (
   segments = 64,
 ): GeoPoint[] => {
   const n = Math.max(3, Math.floor(segments));
-  return Array.from({ length: n }, (_, i) => roundPoint(destination(center, radiusMeters, (360 * i) / n)));
+  return Array.from({ length: n }, (_, i) =>
+    roundPoint(destination(center, radiusMeters, (360 * i) / n)),
+  );
 };
 
 /**
@@ -120,7 +122,8 @@ const closestOnSegment = (p: GeoPoint, a: GeoPoint, b: GeoPoint): GeoPoint => {
   const dx = bx - ax;
   const dy = by - ay;
   const lengthSquared = dx * dx + dy * dy;
-  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
+  const t =
+    lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
   return { lat: a.lat + t * (b.lat - a.lat), lng: a.lng + t * (b.lng - a.lng) };
 };
 
@@ -265,21 +268,16 @@ export const parseCoordinates = (text: string): GeoPoint | null => {
 };
 
 /** «30.044400, 31.235700» — six decimals, Latin digits, for a monospace left-to-right cell. */
-export const coordinatesText = (p: GeoPoint): string =>
-  `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`;
+export const coordinatesText = (p: GeoPoint): string => `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`;
 
 // ── Drawing and reshaping an outline ─────────────────────────────────────────
 
 /** Why a point was not added to, or taken from, an outline. */
 export type AreaEditRefusal =
-  | 'SELF_INTERSECTION'
-  | 'DUPLICATE_POINT'
-  | 'TOO_MANY_POINTS'
-  | 'TOO_FEW_POINTS';
+  'SELF_INTERSECTION' | 'DUPLICATE_POINT' | 'TOO_MANY_POINTS' | 'TOO_FEW_POINTS';
 
 export type AreaEditResult =
-  | { ok: true; points: GeoPoint[] }
-  | { ok: false; reason: AreaEditRefusal };
+  { ok: true; points: GeoPoint[] } | { ok: false; reason: AreaEditRefusal };
 
 /**
  * Would the side from the last drawn point to `next` cross the path drawn so far? Tested against
@@ -486,10 +484,7 @@ export const updateAreaBody = (area: AttendanceAreaDto, draft: AreaDraft): Updat
   const note = noteValue(draft.note);
   if (note !== (area.note ?? null)) body.note = note;
   if (area.shape === 'circle') {
-    if (
-      draft.center !== null &&
-      (area.center === null || !sameSpot(draft.center, area.center))
-    ) {
+    if (draft.center !== null && (area.center === null || !sameSpot(draft.center, area.center))) {
       body.center = roundPoint(draft.center);
     }
     if (draft.radiusMeters !== area.radiusMeters) body.radiusMeters = draft.radiusMeters;

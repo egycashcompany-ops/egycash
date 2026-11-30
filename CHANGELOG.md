@@ -26,8 +26,26 @@ its entry here in the same PR.
     colleague signed in on somebody's registered phone cannot register it too
     (`MOBILE_DEVICE_TAKEN`) until HR removes that registration.
   - **One check-in and one check-out a day from the phone**, held by a unique index; a second tap
-    answers the day as it already is. A check-out within 15 minutes of the check-in is not taken —
-    the card says from when it can be made.
+    answers the day as it already is. A check-out within the re-tap gap setting (10 minutes by
+    default, `hr.attendance.minPunchGapMinutes`) of the check-in is not taken — the day would fold
+    it into the check-in — and the card says from when it can be made.
+  - **The card reads the punches the way the day row does**: the same expected hours (the shift,
+    else the department's hours or the branch default, shown as «مواعيد العمل» with no shift name),
+    the same window and the same counting, so the check-in it shows is the punch HR's sheet pairs
+    as the arrival. Leave, a public holiday, the rest day and a manager's decision stay the day
+    row's: the card shows the person's own punches, never the day's verdict, and punching stays
+    open on those days. In the scan log of the attendance pages a phone punch, which has no device,
+    is named «الموبايل».
+  - **A phone punch is always written for a day that can count it.** Before tonight's hours open
+    (a night shift's start − 6 h) a punch is last night's when last night can count it — a
+    check-in forgotten at 22:00 and pressed at 06:05 no longer uses up tonight's check-in; after an
+    early-morning shift's day closes (00:00–08:00 hands everything from 18:00 on to the next day) a
+    punch is the next day's; and in a gap that no day's hours cover the card says from when it can
+    be made and the server writes nothing.
+  - **A last scan is not a check-out.** With nobody checked out, the day row reports the last scan
+    as the departure — a lunch-break code at 13:00, a presence-only reader — and the card keeps
+    offering «تسجيل الانصراف» over it, marking it «آخر بصمة حتى الآن», so a check-out at 17:00
+    still closes the day.
   - **«مناطق الحضور»** (`/attendance/areas`): HR draws an outline or a circle on the map, pauses or
     removes it, and sees how many phone punches each area took in the last 30 days. Reading is
     `attendanceArea.view`; drawing, editing, pausing and removing are `attendanceArea.manage`. An
@@ -80,6 +98,20 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **Attendance: what the phone adds to the day's counting — with the reader and the phone both
+  used, the first check-in counts.** «لو بصم على الموبايل وبصم على البصمة احسب الاولى». A phone
+  punch is one more scan, read by the rules every scan follows: the first check-in, the first
+  check-out after it, re-taps within `hr.attendance.minPunchGapMinutes` (10 minutes by default)
+  folded into one. The phone adds two things:
+  - **A phone punch counts on the work date it was written for**, and never on the night before or
+    the day after, however a night or a 24-hour shift's hours overlap.
+  - **A phone check-in never outranks an earlier reader scan** (other than a check-out). A reader
+    scan at 08:40 and a phone check-in at 09:10 make an arrival at 08:40, not a late one at 09:10.
+    The later check-in is «بس هنسجلها عادى»: recorded and shown, never counted, and never read as
+    the departure — whichever came second, the phone's or the reader's.
+
+  Days recorded by the readers alone are counted exactly as before.
 
 - **IT: the mobile lines the network registers to an employee matched by name only are handed
   over to that employee.** «عايزك تعتمدهم وتسجلهم على الأشخاص». The seven lines the October import
@@ -6365,12 +6397,6 @@ its entry here in the same PR.
 
 ### Changed
 
-- **Attendance: of two punches within 15 minutes, the first counts — for the check-out too.**
-  «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى». A check-out on the phone and on the
-  device a few minutes apart, or a double tap on the device, is one punch: the later one is still
-  recorded and shown, but not counted. A phone check-out closes the day. This also applies to days
-  punched only on the device: 09:00 / 09:05 alone is now `incomplete` instead of a five-minute day,
-  and 17:00 / 17:02 ends the day at 17:00. Punches more than 15 minutes apart count as before.
 - **Fleet: «الطقم الثابت» (`/fleet/fixed-roster`) in the look of «تعيين السيارات», as the approved
   sample.** «واعمل ديزاين شاشة الطاقم الثابت زى التعيين اليومى», the owner's answers to the sample
   «1 ب / 2 ج», then «انت لسه معملتش بيدج الطاقم الثابت». The screen is now the daily roster's board

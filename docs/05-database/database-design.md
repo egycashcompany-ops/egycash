@@ -393,12 +393,15 @@ to somebody else is refused, and free again once HR removes that registration);
 ```
 Every refused phone punch, kept for HR's review — never in `hr_attendance_punches`, which the
 engine reads as evidence of presence. Nothing updates a row; the TTL is the only removal.
-Indexes: `ttl_at` `{at}` expiring after `PUNCH_ATTEMPT_RETENTION_DAYS` (365);
+`deviceId` / `deviceLabel` name the person's registered phone only when the attempt came from it —
+it named that phone's key and was not refused as another phone (`deviceMismatch`); otherwise both
+are null and the `keyId`, `ip` and `userAgent` it sent are the evidence. Indexes: `ttl_at` `{at}` expiring after `PUNCH_ATTEMPT_RETENTION_DAYS` (365);
 `ix_employeeBranch_at`; `ix_employee_at`; `ix_reason_at`.
 
 ### hr_attendance_punches — the phone's evidence
 A phone punch (`source: 'mobile'`) adds four optional fields, null on every other source:
-`workDate` (the D3 work date it was written for), `areaId`, `mobileDeviceId`, and
+`workDate` (the D3 work date it was written for; the engine counts the punch on that date and no
+other, `attributePunches`), `areaId`, `mobileDeviceId`, and
 `geo { lat, lng, accuracyMeters, fixedAt }`. Indexes: `ux_mobile_employee_workDate_direction`
 `{employeeId, workDate, direction}` unique, partial on `{source: 'mobile', supersededBy: null}`
 (one phone check-in and one check-out a work date — a repeat is answered as already recorded);

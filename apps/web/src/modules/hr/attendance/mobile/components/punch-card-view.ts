@@ -11,7 +11,6 @@
 // The container gathers them, this file decides, the view draws — so every state can be pinned by
 // a test without a phone, a fingerprint or a GPS fix.
 import {
-  DUPLICATE_PUNCH_WINDOW_MINUTES,
   type Locale,
   type MobilePunchKind,
   type MobilePunchRefusal,
@@ -84,18 +83,29 @@ export type PunchCardView =
       kind: MobilePunchKind;
       location: PunchLocation;
       /**
-       * A check-out held back until this instant (ISO, the server's clock): before it, it would be
-       * the check-in again (`DUPLICATE_PUNCH_WINDOW_MINUTES`) and could never count. Null when
-       * nothing holds the punch back.
+       * The punch held back until this instant (ISO, the server's clock), for one of two reasons
+       * (`opensFor`), each a punch the server would not write because it could never count:
+       *   `day`      — the work date's punches have not opened yet (`dayOpensAt`): before its window
+       *                no day can count a punch, and the date's one phone check-in would be spent;
+       *   `checkOut` — a check-out within the organization's re-tap gap (`minPunchGapMinutes`) of
+       *                the check-in would be the check-in again.
+       * Null when nothing holds the punch back.
        */
       opensAt: string | null;
+      opensFor: 'day' | 'checkOut' | null;
+      /**
+       * The gap `opensAt` was measured with, as the server sent it: the words under the button
+       * name it. The setting is the organization's (`hr.attendance.minPunchGapMinutes`), so the
+       * card carries the number it was handed rather than one of its own.
+       */
+      minPunchGapMinutes: number;
       /** The big button is live: the location is good, nothing holds it back or is in flight. */
       canPunch: boolean;
       /** The location failed: offer to ask again (and report a second failure). */
       canRetryLocation: boolean;
     } & PunchDay &
       Doing)
-  /** Both counted: nothing left to do today. */
+  /** A check-in and a check-out counted — a real `out`, not a last scan: nothing left to do. */
   | ({ state: 'done' } & PunchDay);
 
 export type PunchCardState = PunchCardView['state'];
@@ -129,21 +139,45 @@ export interface PunchCardInput {
 
 // ── The decision ─────────────────────────────────────────────────────────────
 
-/** The punch the day is waiting for — `null` once both are counted. */
+/**
+ * The punch the day is waiting for — `null` once it has its check-in and its CHECK-OUT.
+ *
+ * A departure is a check-out only when its scan said `out`. With nobody checked out, the engine
+ * still reports the last later scan as the departure — a lunch-break code at 13:00, a presence-only
+ * reader — and the day row reads «انصراف 13:00» until a check-out replaces it (the first check-out
+ * after the arrival is the departure, whichever recorded it). Read as done, the card would hide
+ * the one button that fixes the day: 09:00–17:00 with a reader's 08:40 and a break scan at 13:00
+ * would stay four hours of early leave.
+ */
 export const punchKindOf = (day: {
   checkIn: MyPunchDto | null;
   checkOut: MyPunchDto | null;
-}): MobilePunchKind | null => (day.checkIn === null ? 'in' : day.checkOut === null ? 'out' : null);
-
-const DUPLICATE_PUNCH_WINDOW_MS = DUPLICATE_PUNCH_WINDOW_MINUTES * 60_000;
+}): MobilePunchKind | null =>
+  day.checkIn === null
+    ? 'in'
+    : day.checkOut === null || day.checkOut.direction !== 'out'
+      ? 'out'
+      : null;
 
 /**
- * When a check-out after this check-in can first count: past `DUPLICATE_PUNCH_WINDOW_MINUTES`
- * (inclusive, as the server collapses), rounded up to the whole minute the card shows — the
- * button never wakes up before the time it said.
+ * When a check-out after this check-in can first count — or `null` when nothing holds it back.
+ *
+ * The gap is the organization's setting (`hr.attendance.minPunchGapMinutes`), the same number the
+ * day row is derived with, and the server's rule is STRICTLY less: a check-out less than the gap
+ * after the counted check-in is not written, one exactly the gap after it is written and counts
+ * (the engine keeps a scan the gap apart as a second visit). So the earliest instant is the
+ * check-in plus the gap itself, rounded up to the whole minute the card shows — the button never
+ * wakes up before the time it said.
+ *
+ * A gap of 0 switches re-tap collapsing off: the server holds nothing back, and neither does the
+ * card (rounding up would hold the button for up to a minute the server never asked for). A gap
+ * that is not a number — a server older than the setting, mid-deploy — holds nothing back either:
+ * the server still holds back a check-out it would not write, so the worst case is a punch that
+ * answers with the day as it stands, never a button that stays shut.
  */
-export const checkOutOpensAt = (checkIn: MyPunchDto): Date => {
-  const earliest = Date.parse(checkIn.at) + DUPLICATE_PUNCH_WINDOW_MS + 1;
+export const checkOutOpensAt = (checkIn: MyPunchDto, minPunchGapMinutes: number): Date | null => {
+  if (!Number.isFinite(minPunchGapMinutes) || minPunchGapMinutes <= 0) return null;
+  const earliest = Date.parse(checkIn.at) + minPunchGapMinutes * 60_000;
   return new Date(Math.ceil(earliest / 60_000) * 60_000);
 };
 
@@ -231,18 +265,39 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
     input.now,
   );
   // A check-out right after the check-in (a second tap on the same big button) is the same punch:
-  // the server would not write it, so the card does not offer it until it can count.
+  // the server would not write it, so the card does not offer it until it can count. Nor a punch
+  // before the work date's window opens (`dayOpensAt`), which no day could count. The two never
+  // meet — a date whose window has not opened has no check-in yet — but if they did, the later
+  // instant is the one the button waits for.
   const serverNow = input.now.getTime() + (input.serverOffsetMs ?? 0);
-  const outOpens = kind === 'out' && day.checkIn !== null ? checkOutOpensAt(day.checkIn) : null;
-  const opensAt = outOpens !== null && outOpens.getTime() > serverNow ? outOpens : null;
+  const { minPunchGapMinutes } = data;
+  const outOpens =
+    kind === 'out' && day.checkIn !== null
+      ? checkOutOpensAt(day.checkIn, minPunchGapMinutes)
+      : null;
+  // `== null`: a server from before the field (mid-deploy) sends none, and holds nothing back.
+  const dayOpens = data.dayOpensAt == null ? null : new Date(data.dayOpensAt);
+  const holds = [
+    { at: dayOpens, reason: 'day' as const },
+    { at: outOpens, reason: 'checkOut' as const },
+  ].filter(
+    (h): h is { at: Date; reason: 'day' | 'checkOut' } =>
+      h.at !== null && Number.isFinite(h.at.getTime()) && h.at.getTime() > serverNow,
+  );
+  const hold = holds.reduce<(typeof holds)[number] | null>(
+    (later, h) => (later === null || h.at.getTime() > later.at.getTime() ? h : later),
+    null,
+  );
   return {
     state: 'ready',
     ...day,
     ...doing,
     kind,
     location,
-    opensAt: opensAt === null ? null : opensAt.toISOString(),
-    canPunch: location.state === 'ok' && input.busy === null && opensAt === null,
+    opensAt: hold === null ? null : hold.at.toISOString(),
+    opensFor: hold === null ? null : hold.reason,
+    minPunchGapMinutes,
+    canPunch: location.state === 'ok' && input.busy === null && hold === null,
     canRetryLocation:
       (location.state === 'denied' || location.state === 'unavailable') && input.busy === null,
   };

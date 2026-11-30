@@ -119,11 +119,12 @@ export type AttendanceDayStatus = z.infer<typeof AttendanceDayStatusSchema>;
  * NOTHING OUTSIDE THE REGULARIZATION SERVICE MAY CLAIM IT. `RecordPunchSchema` still accepts only
  * `manual` and `web`, so a caller cannot dress a hand-entry up as an approved decision — the
  * source is written by the code that owns the approval, never supplied by a request.
- */
-/**
- * `mobile` is the phone check-in (2026-11-29, hr-attendance-mobile.ts): written ONLY by the phone
- * punch service, after the fingerprint, the phone's own key and the area were all verified — never
- * claimable by `RecordPunchSchema`, exactly like `regularization`.
+ *
+ * `mobile` is the phone check-in (D13, 2026-11-29, hr-attendance-mobile.ts): written ONLY by the
+ * phone punch service, after the fingerprint, the phone's own key and the area were all verified —
+ * never claimable by `RecordPunchSchema`, exactly like `regularization`. (One block, not a second
+ * one under this: TypeScript hands a declaration only its last doc comment, and the rationale for
+ * `regularization` above would drop out of every hover.)
  */
 export const ATTENDANCE_PUNCH_SOURCES = [
   'device',

@@ -23,18 +23,36 @@
 //   7. the punch is written — at the SERVER's time, for the D3 work date — and a second check-in or
 //      check-out that work date is the database's to refuse (E11000), answered as already
 //      recorded; then the phone's last punch, the audit, `PunchRecorded`, and the day row
-//      recomputed at once. A check-out within `DUPLICATE_PUNCH_WINDOW_MINUTES` of the counted
-//      check-in is not written at all: it could never count, and it would take the work date's
-//      one phone check-out from the real one;
+//      recomputed at once. Two punches are not written at all, because the engine could never
+//      count them and either would take the work date's one phone check-in or check-out from the
+//      real one: a punch no date's window holds yet (`punchCountsOn` — the card holds the button
+//      until `dayOpensAt`), and a check-out less than the organization's `minPunchGapMinutes` after
+//      the counted check-in (the engine would collapse it into the check-in as a re-tap);
 //   8. the answer is the card's day, for the work date the punch was written for.
+//
+// THE CARD'S PUNCHES ARE THE DAY ROW'S. They are read the way `computeDay` reads them, with the
+// engine's own pieces and nothing of its own: the same expectation (the shift assignment, else the
+// department's hours or the branch's default pattern, `defaultPatternFor`), the same window
+// (`punchWindowFor`), the same attribution (`attributePunches` — a phone punch on its own work date
+// only) and the same counting (`countedPair`, re-taps collapsed by the same setting). So the
+// check-in the card shows is the punch the day row pairs as the arrival, whichever device it came
+// from.
+//
+// THE DAY'S VERDICT IS NOT THE CARD'S. What `deriveDay` resolves BEFORE it counts — approved leave,
+// a public holiday, the weekly rest day, a manager's live decision — is the day row's alone: the
+// card shows the person's own punches and offers the next one, and never says late, absent or
+// present. So on a Friday the card shows the 09:00 check-in while the day row reads «عطلة» with no
+// times; under a manager's «edit times» the day row's arrival is the vouched-for 08:30 while the
+// card still names the phone's 09:10 punch. Punching stays open on all of those days — somebody
+// working a Friday records it, and the day row decides what it is worth.
 //
 // THIS FILE IS THE ONE WRITER OF THE PHONE SOURCE (`punch-source-guards.spec.ts`).
 import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import {
-  DUPLICATE_PUNCH_WINDOW_MINUTES,
   ErrorCodes,
   HrAttendanceEvents,
+  HrAttendanceSettingKeys,
   round6,
   type Locale,
   type LocalizedString,
@@ -54,12 +72,21 @@ import { type AuthContext } from '../../../../shared/types';
 import { logger } from '../../../../infrastructure/logging/logger';
 import { getCache } from '../../../../infrastructure/redis/cache';
 import { auditService } from '../../../../platform/audit';
+import { settingsService } from '../../../../platform/settings';
 import { attendanceCredentials, type AttendanceCredentialOwner } from '../../../../platform/auth';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
 import { dateOnlyIso } from '../../shared/business-date';
 import { shiftAssignmentService } from '../assignments';
-import { attributedTo, countedPunches, dayRecordService } from '../day-records';
+import {
+  attributePunches,
+  countedPair,
+  dayRecordService,
+  defaultPatternFor,
+  punchWindowFor,
+  type EnginePunch,
+  type EngineShift,
+} from '../day-records';
 import { punchRepository, type AttendancePunchDoc } from '../punches';
 import { shiftRepository, type ShiftDoc } from '../shifts';
 import { attendanceAreaRepository } from './attendance-area.repository';
@@ -69,13 +96,14 @@ import { mobileDeviceRepository } from './mobile-device.repository';
 import {
   areaForPunch,
   areaIdsOf,
-  attributionWindow,
   bindingRefusal,
   CLIENT_REFUSAL_DEDUPE_MS,
+  dayOpensAt,
   devicePublicKeyObject,
   isPhoneUserAgent,
   nearestArea,
   positionRefusal,
+  punchCountsOn,
   punchPurpose,
   punchSigningPayload,
   toMyPunch,
@@ -137,8 +165,6 @@ const phoneTaken = (): AppError =>
     'This phone is registered to another employee — HR removes that registration first',
   );
 
-const DUPLICATE_PUNCH_WINDOW_MS = DUPLICATE_PUNCH_WINDOW_MINUTES * 60_000;
-
 /** The lease that makes «one client report per person, kind and reason» atomic. */
 const clientRefusalLeaseKey = (input: {
   employeeId: string;
@@ -154,12 +180,52 @@ const ownerOf = (ctx: AuthContext): AttendanceCredentialOwner => ({
 const localized = (name: LocalizedString, locale: Locale): string =>
   locale === 'en' ? name.en : name.ar;
 
-/** The day the card speaks for: its work date, its shift, and every punch in its window. */
+/**
+ * What a work date expects of the person, exactly as `computeDay` resolves it: the engine's
+ * expectation, and the shift document behind it when it came from an assignment. A pattern has no
+ * document — the card then shows its hours and no shift name.
+ */
+interface Expectation {
+  shiftDoc: ShiftDoc | null;
+  shift: EngineShift | null;
+}
+
+/** A punch as the engine counts it, with the area a phone punch was accepted in for the card. */
+type CountedRow = EnginePunch & { areaId: Types.ObjectId | null };
+
+/** The day the card speaks for: its work date, its expectation, the punches the engine counts. */
 interface CardDay {
   workDate: Date;
-  shift: ShiftDoc | null;
-  punches: AttendancePunchDoc[];
+  expectation: Expectation;
+  /** Attributed to the work date (`attributePunches`), any order. */
+  punches: CountedRow[];
+  /** The organization's re-tap gap (`hr.attendance.minPunchGapMinutes`), as the day row uses it. */
+  minPunchGapMinutes: number;
 }
+
+/** The organization subject: the re-tap gap has no branch or person override. */
+const ORG_SUBJECT = { userId: null, branchId: null };
+
+/** The engine's reading of a punch row — the fields `computeDay` maps, and the phone's area. */
+const toCountedRow = (row: AttendancePunchDoc): CountedRow => ({
+  at: row.at,
+  direction: row.direction,
+  source: row.source,
+  branchIdAtPunch: row.branchIdAtPunch === null ? null : String(row.branchIdAtPunch),
+  // D13 — a phone punch belongs to the work date it was written for (`attributePunches`).
+  workDate: row.workDate ?? null,
+  areaId: row.areaId ?? null,
+});
+
+/** A shift document narrowed to the expectation the engine derives against. */
+const engineShiftOf = (shift: ShiftDoc): EngineShift => ({
+  startTime: shift.startTime,
+  endTime: shift.endTime,
+  crossesMidnight: shift.crossesMidnight,
+  breakMinutes: shift.breakMinutes,
+  graceInMinutes: shift.graceInMinutes,
+  graceOutMinutes: shift.graceOutMinutes,
+});
 
 /** One refused attempt, as it is kept. */
 interface RefusedAttempt {
@@ -188,76 +254,147 @@ class MobilePunchService {
     return shiftId === null ? null : shiftRepository.findById(shiftId);
   }
 
+  /** The department's working hours, else the branch's default pattern — dated nothing. */
+  private patternOf(employee: EmployeeDoc): Promise<EngineShift | null> {
+    return defaultPatternFor(
+      String(employee.employment.branchId),
+      employee.employment.departmentId == null ? null : String(employee.employment.departmentId),
+    );
+  }
+
   /**
-   * Every punch the engine attributes to the work date — the card counts them as it does: by time,
-   * and a phone punch only on the work date it was written for (`attributedTo`).
+   * What yesterday and today expect of the person — `computeDay`'s resolution, step for step: the
+   * shift the assignment names (a missing document falls through, as it does there), else the
+   * department's working hours or the branch's default pattern. The pattern does not depend on the
+   * date, so it is read once for both, and only when one of them has no assignment.
+   */
+  private async expectationsOn(
+    employee: EmployeeDoc,
+    yesterday: Date,
+    today: Date,
+  ): Promise<{ yesterday: Expectation; today: Expectation }> {
+    const employeeId = String(employee._id);
+    const [yesterdayDoc, todayDoc] = await Promise.all([
+      this.shiftOn(employeeId, yesterday),
+      this.shiftOn(employeeId, today),
+    ]);
+    const pattern =
+      yesterdayDoc === null || todayDoc === null ? await this.patternOf(employee) : null;
+    const expectationOf = (shiftDoc: ShiftDoc | null): Expectation =>
+      shiftDoc === null
+        ? { shiftDoc: null, shift: pattern }
+        : { shiftDoc, shift: engineShiftOf(shiftDoc) };
+    return { yesterday: expectationOf(yesterdayDoc), today: expectationOf(todayDoc) };
+  }
+
+  /**
+   * What TOMORROW expects of the person — read only when the card speaks for tomorrow (once
+   * today's window is over, `workDateFor`), resolved the same way.
+   */
+  private async expectationOn(employee: EmployeeDoc, date: Date): Promise<Expectation> {
+    const shiftDoc = await this.shiftOn(String(employee._id), date);
+    return shiftDoc === null
+      ? { shiftDoc: null, shift: await this.patternOf(employee) }
+      : { shiftDoc, shift: engineShiftOf(shiftDoc) };
+  }
+
+  /** The organization's re-tap gap — the number the day row collapses re-taps by. */
+  private async minPunchGapMinutes(): Promise<number> {
+    return settingsService.resolve<number>(HrAttendanceSettingKeys.MinPunchGapMinutes, ORG_SUBJECT);
+  }
+
+  /**
+   * Every punch the day row counts on the work date — read from the engine's window for the date
+   * (`punchWindowFor`) and attributed by the engine's rule (`attributePunches`: by direction, and a
+   * phone punch only on the work date it was written for).
    */
   private async punchesFor(
     employee: EmployeeDoc,
     workDate: Date,
-    shift: ShiftDoc | null,
-  ): Promise<AttendancePunchDoc[]> {
-    const { from, to } = attributionWindow(workDate, shift);
+    shift: EngineShift | null,
+  ): Promise<CountedRow[]> {
+    const { from, to } = punchWindowFor(workDate, shift);
     const rows = await punchRepository.listForWindow(employee._id, from, to);
-    return rows.filter((row) => attributedTo(workDate, row));
+    return attributePunches(workDate, shift, rows.map(toCountedRow));
   }
 
   /**
-   * The work date at `now` (D3, `workDateFor`) — today on Cairo's calendar, unless yesterday's
-   * night shift is still open — with its shift and punches. Yesterday's punches are read only
-   * while its night shift can still be open.
+   * The work date at `now` (D3, `workDateFor`) — today on Cairo's calendar, unless yesterday is
+   * still open or today's window is already over — with its expectation and punches. Yesterday's
+   * punches are read only while yesterday can still be open, tomorrow's expectation only when the
+   * card speaks for tomorrow.
    */
   private async currentDay(employee: EmployeeDoc, now: Date): Promise<CardDay> {
-    const employeeId = String(employee._id);
-    const { today, yesterday } = workDateCandidates(now);
-    const [yesterdayShift, todayShift] = await Promise.all([
-      this.shiftOn(employeeId, yesterday),
-      this.shiftOn(employeeId, today),
+    const { yesterday, today, tomorrow } = workDateCandidates(now);
+    const [expected, minPunchGapMinutes] = await Promise.all([
+      this.expectationsOn(employee, yesterday, today),
+      this.minPunchGapMinutes(),
     ]);
-    const yesterdayPunches = yesterdayStillOpen(now, yesterdayShift, todayShift)
-      ? await this.punchesFor(employee, yesterday, yesterdayShift)
+    const { yesterday: yesterdayExpected, today: todayExpected } = expected;
+    const yesterdayPunches = yesterdayStillOpen(now, yesterdayExpected.shift, todayExpected.shift)
+      ? await this.punchesFor(employee, yesterday, yesterdayExpected.shift)
       : null;
     const workDate = workDateFor({
       now,
-      yesterdayShift,
-      todayShift,
-      yesterdayCounted: yesterdayPunches === null ? null : countedPunches(yesterdayPunches),
+      yesterdayShift: yesterdayExpected.shift,
+      todayShift: todayExpected.shift,
+      yesterdayCounted:
+        yesterdayPunches === null ? null : countedPair(yesterdayPunches, minPunchGapMinutes),
     });
     if (workDate.getTime() === yesterday.getTime()) {
-      return { workDate, shift: yesterdayShift, punches: yesterdayPunches ?? [] };
+      return {
+        workDate,
+        expectation: yesterdayExpected,
+        punches: yesterdayPunches ?? [],
+        minPunchGapMinutes,
+      };
     }
+    const expectation =
+      workDate.getTime() === tomorrow.getTime()
+        ? await this.expectationOn(employee, tomorrow)
+        : todayExpected;
     return {
-      workDate: today,
-      shift: todayShift,
-      punches: await this.punchesFor(employee, today, todayShift),
+      workDate,
+      expectation,
+      punches: await this.punchesFor(employee, workDate, expectation.shift),
+      minPunchGapMinutes,
     };
   }
 
-  /** The card's answer: the counted check-in and check-out (`countedPunches`), and the phone. */
+  /**
+   * The card's answer: the day row's counted arrival and departure (`countedPair`), the
+   * expectation, when the work date's window opens if it has not (`dayOpensAt`), the re-tap gap the
+   * card holds a check-out by, and the phone.
+   */
   private async answer(
     ctx: AuthContext,
     employee: EmployeeDoc,
     day: CardDay,
     now: Date,
   ): Promise<MyMobileAttendanceDto> {
-    const counted = countedPunches(day.punches);
+    const { arrival, departure } = countedPair(day.punches, day.minPunchGapMinutes);
     const [device, areaNames] = await Promise.all([
       mobileDeviceRepository.findActiveForEmployeeSystem(String(employee._id)),
-      attendanceAreaRepository.namesByIdsSystem(areaIdsOf([counted.checkIn, counted.checkOut])),
+      attendanceAreaRepository.namesByIdsSystem(areaIdsOf([arrival, departure])),
     ]);
+    const { shift, shiftDoc } = day.expectation;
+    const opensAt = dayOpensAt(now, day.workDate, shift);
     return {
       workDate: dateOnlyIso(day.workDate),
       shift:
-        day.shift === null
+        shift === null
           ? null
           : {
-              name: localized(day.shift.name, ctx.locale),
-              startTime: day.shift.startTime,
-              endTime: day.shift.endTime,
-              crossesMidnight: day.shift.crossesMidnight,
+              // A pattern is not a shift: its hours are shown, and no name is made up for it.
+              name: shiftDoc === null ? null : localized(shiftDoc.name, ctx.locale),
+              startTime: shift.startTime,
+              endTime: shift.endTime,
+              crossesMidnight: shift.crossesMidnight,
             },
-      checkIn: toMyPunch(counted.checkIn, areaNames),
-      checkOut: toMyPunch(counted.checkOut, areaNames),
+      checkIn: toMyPunch(arrival, areaNames),
+      checkOut: toMyPunch(departure, areaNames),
+      dayOpensAt: opensAt === null ? null : opensAt.toISOString(),
+      minPunchGapMinutes: day.minPunchGapMinutes,
       device:
         device === null
           ? { status: 'none' }
@@ -562,15 +699,25 @@ class MobilePunchService {
 
     // 7. The punch, for the work date it belongs to — once a work date and direction.
     const day = await this.currentDay(employee, now);
-    const { checkIn } = countedPunches(day.punches);
+    if (!punchCountsOn(now, day.workDate, day.expectation.shift)) {
+      // No date's window holds the punch yet — the card's date opens later (`dayOpensAt`: the first
+      // day of a shift that starts late, a gap between two different shifts). The day row would
+      // never load it, so it could count on no day, and written it would take the date's one phone
+      // punch of this kind: the real check-in, when its window opens, would be «already recorded».
+      // Nothing is written: the day as it stands, and the card holds its button until then.
+      return this.answer(ctx, employee, day, now);
+    }
+    const { arrival } = countedPair(day.punches, day.minPunchGapMinutes);
     if (
       input.kind === 'out' &&
-      checkIn !== null &&
-      now.getTime() - checkIn.at.getTime() <= DUPLICATE_PUNCH_WINDOW_MS
+      arrival !== null &&
+      now.getTime() - arrival.at.getTime() < day.minPunchGapMinutes * 60_000
     ) {
-      // Within the window of the counted check-in, a check-out is the same punch (D13.5): it could
-      // never count, and written it would take the work date's one phone check-out — the real one,
-      // hours later, would then be «already recorded». Nothing is written: the day as it stands.
+      // Within the organization's re-tap gap of the counted check-in, a check-out is the check-in
+      // again (D13.5): the engine collapses it (`minPunchGapMinutes`, strictly less — exactly the
+      // gap apart is two visits), so it could never count, and written it would take the work
+      // date's one phone check-out — the real one, hours later, would then be «already recorded».
+      // Nothing is written: the day as it stands.
       return this.answer(ctx, employee, day, now);
     }
     await mobileAttendanceIndexesReady();
@@ -637,7 +784,7 @@ class MobilePunchService {
     }
 
     // 8. The day the punch was written for, as it now stands.
-    const punches = await this.punchesFor(employee, day.workDate, day.shift);
+    const punches = await this.punchesFor(employee, day.workDate, day.expectation.shift);
     return this.answer(ctx, employee, { ...day, punches }, now);
   }
 

@@ -5,9 +5,10 @@
 // icon circle in the title) in an emerald tint, and is built for one thumb: every action is a full
 // width target, the punch itself 56px tall.
 import { type ReactNode } from 'react';
-import { DUPLICATE_PUNCH_WINDOW_MINUTES, type Locale, type MyPunchDto } from '@ecms/contracts';
+import { type Locale, type MyPunchDto } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
+import { pluralKey } from '../../../../../shared/lib/plural';
 import { Card } from '../../../../../shared/ui/Card';
 import { Spinner } from '../../../../../shared/ui/Spinner';
 import { ErrorState } from '../../../../../shared/ui/states/ErrorState';
@@ -86,13 +87,24 @@ const Title = ({ workDate, locale }: { workDate: string | null; locale: Locale }
   );
 };
 
-/** «وردية الصباح · 09:00–17:00» — the times LTR, as every shift time in the app. */
+/**
+ * «وردية الصباح · 09:00–17:00» — the times LTR, as every shift time in the app.
+ *
+ * The hours are the day row's own expectation: an assigned shift, or — with none assigned — the
+ * department's working hours or the branch's default pattern. Those two are not shift documents
+ * and have no name, so the line says «مواعيد العمل» in its place rather than naming a shift
+ * nobody assigned; the hours themselves are real either way.
+ */
 const ShiftLine = ({ shift }: { shift: PunchDay['shift'] }): JSX.Element | null => {
   const t = useT();
   if (shift === null) return null;
   return (
     <p className="mt-3 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-600 dark:text-slate-300">
-      <bdi className="font-medium">{shift.name}</bdi>
+      {shift.name !== null ? (
+        <bdi className="font-medium">{shift.name}</bdi>
+      ) : (
+        <span className="font-medium">{t('attendance.mobile.workingHours')}</span>
+      )}
       <span aria-hidden="true">·</span>
       <span dir="ltr" className="tabular-nums">
         {shift.startTime}–{shift.endTime}
@@ -106,15 +118,23 @@ const ShiftLine = ({ shift }: { shift: PunchDay['shift'] }): JSX.Element | null 
   );
 };
 
-/** One of the day's two counted punches: its time, and where it came from. */
+/**
+ * One of the day's two counted punches: its time, and where it came from.
+ *
+ * A departure that is not a check-out — the last scan, which the day row reports as the departure
+ * until somebody checks out (a lunch-break code, a presence-only reader) — says so under its time:
+ * the card is still offering «تسجيل الانصراف», and the tile must not read as if the day were closed.
+ */
 const PunchTile = ({
   label,
   punch,
   locale,
+  lastScan = false,
 }: {
   label: string;
   punch: MyPunchDto | null;
   locale: Locale;
+  lastScan?: boolean;
 }): JSX.Element => {
   const t = useT();
   return (
@@ -132,6 +152,14 @@ const PunchTile = ({
           <p className="break-words text-xs leading-5 text-slate-500 dark:text-slate-400">
             <Origin punch={punch} />
           </p>
+          {lastScan && (
+            <p
+              className="text-xs leading-5 text-amber-700 dark:text-amber-300"
+              data-last-scan="true"
+            >
+              {t('attendance.mobile.lastScanSoFar')}
+            </p>
+          )}
         </>
       )}
     </div>
@@ -143,7 +171,12 @@ const DayTiles = ({ day, locale }: { day: PunchDay; locale: Locale }): JSX.Eleme
   return (
     <div className="grid grid-cols-2 gap-3" data-punch-day="true">
       <PunchTile label={t('attendance.mobile.checkIn')} punch={day.checkIn} locale={locale} />
-      <PunchTile label={t('attendance.mobile.checkOut')} punch={day.checkOut} locale={locale} />
+      <PunchTile
+        label={t('attendance.mobile.checkOut')}
+        punch={day.checkOut}
+        locale={locale}
+        lastScan={day.checkOut !== null && day.checkOut.direction !== 'out'}
+      />
     </div>
   );
 };
@@ -368,11 +401,16 @@ const ReadyBody = ({
           role="status"
           className="text-center text-sm text-slate-500 dark:text-slate-400"
           data-opens-at={view.opensAt}
+          data-opens-for={view.opensFor ?? undefined}
         >
-          {t('attendance.mobile.punch.outOpensAt', {
-            time: cairoClock(view.opensAt, locale),
-            minutes: DUPLICATE_PUNCH_WINDOW_MINUTES,
-          })}
+          {view.opensFor === 'day'
+            ? t('attendance.mobile.punch.dayOpensAt', { time: cairoClock(view.opensAt, locale) })
+            : /* The gap is the organization's setting, so its count varies — and Arabic counts in
+                 five forms («دقيقة · دقيقتين · 10 دقائق · 15 دقيقة»): one key per form. */
+              t(pluralKey('attendance.mobile.punch.outOpensAt', locale, view.minPunchGapMinutes), {
+                time: cairoClock(view.opensAt, locale),
+                minutes: view.minPunchGapMinutes,
+              })}
         </p>
       )}
       {view.kind === 'out' && view.checkIn !== null && (

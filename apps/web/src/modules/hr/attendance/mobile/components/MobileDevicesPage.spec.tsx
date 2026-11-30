@@ -27,6 +27,7 @@ import { authSlice } from '../../../../../store/authSlice';
 import { uiSlice } from '../../../../../store/uiSlice';
 import { translate } from '../../../../../platform/localization/i18n';
 import { ApiError } from '../../../../../shared/lib/api-client';
+import { errorMessage } from '../../../../../shared/lib/errors';
 import { listKey } from '../../../../../shared/lib/query-keys';
 import { relativeTimeText } from '../../../../../shared/lib/relative-time';
 import {
@@ -374,6 +375,7 @@ describe('searching, waiting and failing', () => {
   });
 
   it('says the list could not be read, with a retry', () => {
+    const failure = new ApiError('INTERNAL', 'boom', 500);
     const markup = render({
       retryOnMount: false,
       build: (qc) => {
@@ -382,13 +384,17 @@ describe('searching, waiting and failing', () => {
           .setState({
             status: 'error',
             fetchStatus: 'idle',
-            error: new ApiError('INTERNAL', 'boom', 500),
+            error: failure,
             errorUpdatedAt: Date.now(),
           });
       },
     });
     expect(markup).toContain(en('common.retry'));
-    expect(markup).toContain('INTERNAL');
+    // The shared error panel words the failure and never prints the server's code (owner,
+    // 2026-11-22, «صلحها» — ErrorState.tsx): this page printed «INTERNAL» only because the panel
+    // did when the page was written. The panel's own sentence for the code is what reaches it now.
+    expect(markup).toContain(html(errorMessage(failure, 'en')));
+    expect(markup).not.toContain('INTERNAL');
   });
 });
 

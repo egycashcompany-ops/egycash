@@ -4411,7 +4411,7 @@ Repository-wide findings outside this module are listed for the owner in
     every line's snapshot, so a draft save and a submission copy it as they copy the name; the line schema declares
     it with no default, so a line saved before reads `null`, never a stock line; the line DTO carries `boolean | null`.
     The record's item cell draws the editor's `Badge`, `administration.items.picker.nonStock`, on a `false` line, as
-    the module's and IT's table cells write a name and its mark (`flex flex-wrap items-center gap-1.5`, 2 of 2), and
+    the module's and IT's table cells write a name and its mark (`flex flex-wrap items-center gap-1.5`, 2 of 3), and
     the editor's `lineFormOf` keeps the line's copy, so a reopened draft keeps its marks. The model's comment says that
     P5's posting reads the item's live kind, never the line's copy. Pins: the form spec's kept-line pin (`null` → the
     line's own); a detail-screen case (a `false` line marked, `true` and `null` not); an integration case (a save
@@ -4430,9 +4430,12 @@ Repository-wide findings outside this module are listed for the owner in
     home count's name and the unmeasured English widths (P2.W2), and the UI checklist's questions a to d and
     proposals P-1 and P-2 (P2.W2).
   - *The screens* followed the UI process for a small change to one page, one region's checklist from the record's own
-    `Fact` rows and the editor's `Badge`, no new component. No separate checker agent could be started from the workflow
-    step that built it, as for P2.W1 and P2.W2; the review below checked it, its UI lens against the page, and found the
-    return's and the cancel's reasons half-width, which the review's fixes set as the rejection's (the G2 bullet above).
+    `Fact` rows and the editor's `Badge`, no new component. The review below checked it, its UI lens against the page,
+    and found the return's and the cancel's reasons half-width, which the review's fixes set as the rejection's (the G2
+    bullet above). A separate `ui-consistency:verifying` checker then read the region at `97ae9a0c` against its
+    checklist and the project's other pages and found no difference. It recounted the name-and-mark cells as 2 of 3
+    (system-admin's users list adds `min-w-0` and `gap-2`), and noted that a submitted request's «أرسله» / "Submitted
+    by" fact sits alone on its row from `sm`, as P2.W1 built it; this change leaves that as it was.
   - *Teeth.* Each new or changed case that pins a change was run with that change reverted on its own and seen to fail,
     then the change restored. The pins of behaviour kept as built have no change to revert: pair B1 told of the stuck
     notice (the sweep case and the two-empty-rungs case) was seen to fail against a `!inPairB1` filter, and two lines of

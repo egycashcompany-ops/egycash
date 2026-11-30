@@ -214,12 +214,6 @@ class ItAssetService {
       // rather than overwrite it.
       filter.$and = [warrantyEndingWithin(query.warrantyEndsWithinDays, new Date())];
     }
-    if (query.warrantyEndsWithinDays !== undefined) {
-      // The dashboard's warranty row opened as a list. Its own `$and` clause: the window carries a
-      // status condition of its own (not disposed), which must narrow the status filter above
-      // rather than overwrite it.
-      filter.$and = [warrantyEndingWithin(query.warrantyEndsWithinDays, new Date())];
-    }
     if (query.search !== undefined && query.search !== '') {
       const pattern = new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$or = [

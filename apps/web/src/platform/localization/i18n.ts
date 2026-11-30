@@ -3676,6 +3676,9 @@ const en: Record<string, string> = {
   'employees.officer.professionPractice': 'Profession practice licence',
   'employees.officer.retirementDate': 'Referred to pension',
   'employees.officer.weaponLicense': 'Weapon licence',
+  'employees.officer.weaponLicenseKept': 'Weapon licence (kept in Security)',
+  'employees.officer.licenseMoved':
+    'The weapon licence is kept in Security Administration → «رخص السلاح», which is where it is edited. What this card shows is the last value recorded here, read-only.',
   'employees.officer.licenseExpiry': 'Licence expiry',
   'employees.officer.licenseExpired': 'Weapon licence expired',
   'employees.officer.noLicense': 'No licence',
@@ -20595,6 +20598,9 @@ const ar: Record<string, string> = {
   'employees.officer.professionPractice': 'مزاولة المهنة',
   'employees.officer.retirementDate': 'تاريخ الإحالة للمعاش',
   'employees.officer.weaponLicense': 'رخصة السلاح',
+  'employees.officer.weaponLicenseKept': 'رخصة السلاح (محفوظة لدى الأمن)',
+  'employees.officer.licenseMoved':
+    'رخصة السلاح محفوظة في إدارة الأمن ـ «رخص السلاح»، وهناك تُعدَّل. وما تعرضه هذه البطاقة هو آخر قيمة سُجِّلت هنا، للعرض فقط.',
   'employees.officer.licenseExpiry': 'تاريخ انتهاء الرخصة',
   'employees.officer.licenseExpired': 'رخصة السلاح منتهية',
   'employees.officer.noLicense': 'لا توجد رخصة',

@@ -700,13 +700,10 @@ class EmployeeService {
               : {
                   reserveOfficer: input.officer.reserveOfficer,
                   rank: input.officer.rank ?? null,
-                  weaponLicense:
-                    input.officer.weaponLicense == null
-                      ? null
-                      : {
-                          type: input.officer.weaponLicense.type,
-                          expiry: input.officer.weaponLicense.expiry ?? null,
-                        },
+                  // Null from SEC-3b on: a newly registered employee's weapon licence is filed in
+                  // `security_weapon_licenses` from the start, and the contract no longer carries
+                  // one here to write (ADR-042). The field goes in SEC-3c.
+                  weaponLicense: null,
                   professionPractice: input.officer.professionPractice,
                   retirementDate: input.officer.retirementDate ?? null,
                 },
@@ -1319,7 +1316,12 @@ class EmployeeService {
     return { doc: updated, loginUsernameChanged };
   }
 
-  /** Replace the officer/armed-security profile whole. Same rules as `updateInsurance`. */
+  /**
+   * Replace the officer/armed-security profile whole. Same rules as `updateInsurance`.
+   *
+   * «رخصة السلاح» is NOT among the fields this writes any more — it belongs to the Security
+   * module's register (ADR-042). The stored copy is carried through untouched; see below.
+   */
   async updateOfficer(
     ctx: AuthContext,
     id: string,
@@ -1330,10 +1332,12 @@ class EmployeeService {
     const officer: EmployeeOfficerRecord = {
       reserveOfficer: input.reserveOfficer,
       rank: input.rank ?? null,
-      weaponLicense:
-        input.weaponLicense == null
-          ? null
-          : { type: input.weaponLicense.type, expiry: input.weaponLicense.expiry ?? null },
+      // CARRIED OVER, NOT TAKEN FROM THE INPUT (SEC-3b, ADR-042). This write replaces the officer
+      // block whole, and the input no longer carries a weapon licence — so reading it from there
+      // would set the stored one to null on the next unrelated edit of somebody's rank. The field
+      // is frozen until SEC-3c removes it: the migration still reads it, and a rollback to SEC-3
+      // finds it where it was.
+      weaponLicense: before.officer?.weaponLicense ?? null,
       professionPractice: input.professionPractice,
       retirementDate: input.retirementDate ?? null,
     };

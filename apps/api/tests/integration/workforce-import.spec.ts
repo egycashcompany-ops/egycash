@@ -25,6 +25,7 @@ import { moduleManifests } from '../../src/modules';
 import { userService } from '../../src/platform/users';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { employeeRepository } from '../../src/modules/hr/employee-management/employees';
+import { securityWeaponLicenseRepository } from '../../src/modules/security/weapon-licenses';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { jobTitleService } from '../../src/platform/organization';
 import { ALL_IMPORT_ACTIONS, runImport, type ImportAction } from '../../src/workforce-import/run';
@@ -214,10 +215,25 @@ describe('the workforce importer', () => {
   it('keeps the officer profile, including the rank the military status folded away', async () => {
     const employee = await employeeRepository.findByCodeSystem('0100004');
     expect(employee?.officer?.rank).toBe('عميد');
-    expect(employee?.officer?.weaponLicense?.type).toBe('company');
     expect(employee?.officer?.reserveOfficer).toBe(true);
     // `ظابط` mapped to "served"; the rank itself survives here rather than being lost to the fold.
     expect(employee?.personal.military?.status).toBe('completed');
+    // AND NOT the weapon licence: from SEC-3b the import writes it to the Security register
+    // instead of this field (ADR-042). The next test is where it actually landed.
+    expect(employee?.officer?.weaponLicense ?? null).toBeNull();
+  });
+
+  it('files «رخصة السلاح» in the SECURITY register, not on the employee', async () => {
+    const employee = await employeeRepository.findByCodeSystem('0100004');
+    const held = await securityWeaponLicenseRepository.listByEmployeesSystem([
+      String(employee?._id),
+    ]);
+    const licences = held.get(String(employee?._id)) ?? [];
+
+    // The workbook says «شركة» for this person, which is a company-held licence.
+    expect(licences).toHaveLength(1);
+    expect(licences[0]?.ownership).toBe('company');
+    expect(licences[0]?.employeeCode).toBe('0100004');
   });
 
   /**

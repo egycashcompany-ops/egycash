@@ -26,6 +26,7 @@ import {
   type SourceRow,
 } from './plan';
 import { personReasons, refusalReasons } from './reasons';
+import { fileWeaponLicences, type WeaponLicenceOutcome } from './weapon-licences';
 import { OrgResolver, deriveBranchCodes, type OrgProblem } from './org';
 import { maritalStatus } from './vocabulary';
 import {
@@ -143,6 +144,13 @@ export interface ImportReport {
   ambiguousSites: { site: string; counts: Record<string, number> }[];
   /** Repeated rows that did not agree — one was kept, and the preview names which. */
   disagreeing: DisagreeingCopies[];
+  /**
+   * «رخص السلاح» — what the file's two licence columns did in the SECURITY register (SEC-3b).
+   *
+   * Reported separately from `counts.updated` because it is a different collection, and a reader
+   * agreeing to an employee import should see what it writes outside the employee records.
+   */
+  weaponLicences: WeaponLicenceOutcome;
 }
 
 /**
@@ -271,6 +279,13 @@ export const runImport = async (opts: {
   // an imported code, and nothing was imported unless one of the two kinds of adding was agreed to.
   if (adding) await advanceSequencePast(plan.people);
 
+  // «رخص السلاح» last, after every person the file names has been written: the pass resolves them
+  // by code, so a person who was not created has no licence filed against them (SEC-3b, ADR-042).
+  const weaponLicences = await fileWeaponLicences(read.rows, {
+    write: writes,
+    actorId: opts.actorId,
+  });
+
   return {
     applied: [...opts.apply],
     mode: writes ? 'write' : 'dry-run',
@@ -301,6 +316,7 @@ export const runImport = async (opts: {
     orgProblems: resolver.problems,
     ambiguousSites: ambiguous,
     disagreeing: plan.disagreeing,
+    weaponLicences,
   };
 };
 
@@ -389,7 +405,12 @@ const importPerson = async (
   // ALREADY HERE — so this is an update, not a second copy of somebody. What the file has nothing
   // to say about is not in the diff at all, so it cannot be touched; see `sync.ts`.
   if (existing !== null) {
-    return updatePerson(existing as unknown as ExistingEmployee & { _id: unknown }, person, org, opts);
+    return updatePerson(
+      existing as unknown as ExistingEmployee & { _id: unknown },
+      person,
+      org,
+      opts,
+    );
   }
 
   // Counted either way; written only when adding THIS kind of person was agreed to.
@@ -408,7 +429,8 @@ const importPerson = async (
         employmentType: 'fullTime',
         // Never from the insurance block: those figures are statutory brackets, not pay.
         salary: null,
-        allowances: row.incentive === null ? [] : [{ name: 'حافز', amount: row.incentive, currency: 'EGP' }],
+        allowances:
+          row.incentive === null ? [] : [{ name: 'حافز', amount: row.incentive, currency: 'EGP' }],
         benefits: [],
         // Tenured staff are not on probation — they have been here for years.
         probationMonths: 0,
@@ -430,16 +452,23 @@ const importPerson = async (
       officer: {
         reserveOfficer: row.officer.reserveOfficer,
         rank: row.officer.rank,
-        weaponLicense:
-          row.officer.weaponLicenseType === null
-            ? null
-            : { type: row.officer.weaponLicenseType, expiry: row.officer.weaponLicenseExpiry },
+        // The workbook's «رخصة السلاح» columns are still read — they are filed in the Security
+        // register by `fileWeaponLicences`, after everybody is written (SEC-3b, ADR-042).
         professionPractice: row.officer.professionPractice,
         retirementDate: row.officer.retirementDate,
       },
     },
-    { scope: 'organization', userId: opts.actorId, branchId: null, departmentId: null, sectionId: null },
-    { provisionLogin: false, identity: { code: person.code, employeeNumber: person.employeeNumber } },
+    {
+      scope: 'organization',
+      userId: opts.actorId,
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+    },
+    {
+      provisionLogin: false,
+      identity: { code: person.code, employeeNumber: person.employeeNumber },
+    },
   );
 
   const closed = closedPeriodsOf(person);
@@ -462,7 +491,8 @@ const closedPeriodsOf = (person: PersonPlan): ImportedPeriod[] =>
       exitType: s.exit?.type as NonNullable<NonNullable<SourceRow['exit']>['type']>,
       // The exit note is kept where somebody will read it — `ملاحظات` is the only place the sheet
       // records why a departure went the way it did.
-      reason: [s.exit?.reason, s.exit?.note].filter((v) => v != null && v !== '').join(' — ') || null,
+      reason:
+        [s.exit?.reason, s.exit?.note].filter((v) => v != null && v !== '').join(' — ') || null,
     }));
 
 /**
@@ -629,7 +659,9 @@ const personalOf = (row: SourceRow) => ({
     : {
         military: {
           status: row.military.status,
-          ...(row.military.certificateRef === null ? {} : { certificateRef: row.military.certificateRef }),
+          ...(row.military.certificateRef === null
+            ? {}
+            : { certificateRef: row.military.certificateRef }),
           ...(row.military.completedAt === null ? {} : { completedAt: row.military.completedAt }),
         },
       }),

@@ -69,13 +69,14 @@ needs a database rollback. Applied here:
 
 | Step | Slice | What happens |
 |---|---|---|
-| **Expand** | SEC-3 (this one) | `security_weapon_licenses` is created and becomes the authoritative store. A re-runnable backfill copies every existing `officer.weaponLicense` into it. The seam is registered and the contract variable switches to it. **HR's field is untouched and HR's screens are unchanged.** |
-| **Migrate** | SEC-3b | HR's officer card stops accepting the field: it is removed from HR's update input and rendered read-only, pointing at the Security register. `workforce-import` writes the new collection instead. The backfill is run once more to pick up anything written in between. |
+| **Expand** | SEC-3 ✅ | `security_weapon_licenses` is created and becomes the authoritative store. A re-runnable backfill copies every existing `officer.weaponLicense` into it. The seam is registered and the contract variable switches to it. **HR's field is untouched and HR's screens are unchanged.** |
+| **Migrate** | SEC-3b ✅ | HR's officer card stops accepting the field: it is removed from HR's update input and rendered read-only, pointing at the Security register. `workforce-import` writes the new collection instead. The backfill is run once more to pick up anything written in between. |
 | **Contract** | SEC-3c | `officer.weaponLicense` is removed from the model, the DTO and the import vocabulary. |
 
 **The drift window is real and is named here rather than hidden.** Between SEC-3 and SEC-3b, HR's
 field can still be edited while Security's collection is authoritative, so the two can disagree.
-Three things bound it:
+**SEC-3b shipped, so the window is closed in the code**; it stays open on a deployment running
+SEC-3 alone until SEC-3b reaches it. Three things bound it:
 
 - the backfill is **idempotent and re-runnable**, and running it again is the documented remedy;
 - the authoritative value is the one every *reader* gets, because the contract variable and the
@@ -100,6 +101,23 @@ sheet, and both would otherwise have shipped as defects:
   copies nothing, and the contract step below removes the value along with the field. The branch
   stays in the backfill with its report, because this runs against a live database and a value
   nobody expected is exactly what a migration should name rather than guess at.
+
+### What SEC-3b actually had to do
+
+Two of the three were obvious from this table. The third was not, and it is the one that would have
+lost data:
+
+`updateOfficer` **replaces the officer block whole**. With `weaponLicense` gone from the input, a
+service that kept reading it from there would write `null` — so an HR officer correcting somebody's
+rank would silently erase their stored licence, and the backfill above would then have nothing left
+to migrate. The stored value is carried over from the record instead, and
+`tests/integration/security-weapon-licence-freeze.spec.ts` is what says so.
+
+The import's licence columns are still read. They are filed in the register by one pass at the end
+of the run (`workforce-import/weapon-licences.ts`), which plans through the **same**
+`planWeaponLicenceBackfill` the one-off backfill uses — so the import and the migration cannot
+disagree about what «motorcycle» is, or about whether a holder who already has a licence gets a
+second one.
 
 ## Consequences
 

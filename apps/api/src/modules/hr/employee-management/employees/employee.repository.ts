@@ -195,6 +195,23 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /** Employee by CODE (auth design 4.3 — the employee-code login identifier). */
+  /**
+   * Several people by CODE, projected to what a migration needs: the id, the code and the branch.
+   *
+   * The workforce import's weapon-licence pass (SEC-3b) reads this once per run rather than once
+   * per row. Any state, like `findByCodeSystem`: a person the file names is a person the file
+   * names, whether or not they are serving.
+   */
+  async findPlacementByCodesSystem(codes: readonly string[]): Promise<EmployeeDoc[]> {
+    const distinct = [...new Set(codes)].filter((code) => code !== '');
+    if (distinct.length === 0) return [];
+    return this.model
+      .find({ code: { $in: distinct } })
+      .select('code branchId status')
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
   async findByCodeSystem(code: string): Promise<EmployeeDoc | null> {
     return this.model.findOne({ code, isDeleted: false }).lean<EmployeeDoc>().exec();
   }

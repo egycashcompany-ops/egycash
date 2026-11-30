@@ -55,7 +55,10 @@ export interface ResolvedPlacement {
  *   - `hiredAt` / `employmentPeriods` — the employment history, which a roster export cannot
  *     rewrite without claiming somebody started on a different day than their file says.
  */
-export const desiredFrom = (row: SourceRow, placement: ResolvedPlacement): Record<string, unknown> => {
+export const desiredFrom = (
+  row: SourceRow,
+  placement: ResolvedPlacement,
+): Record<string, unknown> => {
   const out: Record<string, unknown> = {};
   const put = (path: string, value: unknown): void => {
     if (value !== null && value !== undefined) out[path] = value;
@@ -112,12 +115,10 @@ export const desiredFrom = (row: SourceRow, placement: ResolvedPlacement): Recor
   // Booleans carry no "blank": `false` in the sheet is a statement, not a gap.
   out['officer.reserveOfficer'] = row.officer.reserveOfficer;
   out['officer.professionPractice'] = row.officer.professionPractice;
-  if (row.officer.weaponLicenseType !== null) {
-    out['officer.weaponLicense'] = {
-      type: row.officer.weaponLicenseType,
-      expiry: row.officer.weaponLicenseExpiry,
-    };
-  }
+  // «رخصة السلاح» is NOT an employee field any more (SEC-3b, ADR-042). The workbook's two licence
+  // columns are still read, and they are filed in the Security register by `weapon-licences.ts`
+  // after the run — so they never appear as a change to the employee document, which is why this
+  // file no longer emits one.
 
   // Placement. Written to BOTH the employment block and the top-level mirrors the list and the
   // scope filters read — set one without the other and the profile and the list disagree.
@@ -171,7 +172,7 @@ const BLOCK_FIELDS: Record<string, readonly string[]> = {
     'employeeShare',
     'status',
   ],
-  officer: ['reserveOfficer', 'rank', 'weaponLicense', 'professionPractice', 'retirementDate'],
+  officer: ['reserveOfficer', 'rank', 'professionPractice', 'retirementDate'],
 };
 
 /** Read a dotted path off the stored document, tolerating the null insurance/officer blocks. */
@@ -197,7 +198,8 @@ export const sameValue = (stored: unknown, incoming: unknown): boolean => {
   if (incoming === null || incoming === undefined) return false;
   if (stored instanceof Date || incoming instanceof Date) {
     const a = stored instanceof Date ? stored.getTime() : new Date(stored as string).getTime();
-    const b = incoming instanceof Date ? incoming.getTime() : new Date(incoming as string).getTime();
+    const b =
+      incoming instanceof Date ? incoming.getTime() : new Date(incoming as string).getTime();
     return a === b;
   }
   if (typeof stored === 'object' || typeof incoming === 'object') {

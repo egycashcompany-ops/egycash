@@ -539,7 +539,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-2b** | The relatives form (§4.1): its own collection, its own grant, its structured entry and its rendered output | SEC-2, Q7 |
 | **SEC-3** ✅ | Weapon licences: `security_weapon_licenses`, the register's API, [ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md), the `registerWeaponLicenceLookup` seam, HR's contract variable switched to it, and the re-runnable backfill. API only — the screen is SEC-3w | SEC-1, D1's ADR |
 | **SEC-3w** | The «رخص السلاح» screen over SEC-3's endpoints, its route, its navigation row and its bilingual strings | SEC-3 |
-| **SEC-3b** | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
+| **SEC-3b** ✅ | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
 | **SEC-3c** | ADR-042 *contract*: `officer.weaponLicense` is removed from the model, the DTO and the import vocabulary | SEC-3b |
 | **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |
 | **SEC-4b** | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). `hasWeapon` alone is deliverable from SEC-3; the two licence flags need SEC-2 | SEC-3 (weapon), SEC-2 (licences) |
@@ -547,7 +547,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b and SEC-3 are delivered. **Nothing waits on a question any more** — §9 is closed, so
+SEC-1, SEC-1b, SEC-3 and SEC-3b are delivered. **Nothing waits on a question any more** — §9 is closed, so
 every remaining slice waits only on the one before it and on review.
 
 The order, the owner's decision queue and the ADR-042 release sequence are in

@@ -241,9 +241,15 @@ export default tseslint.config(
     },
   },
 
-  // Scripts and config files run under Node without the app logger.
+  // Scripts, the deck generator and config files run under Node without the app logger.
   {
-    files: ['scripts/**', '*.config.{js,ts}', '**/*.config.{js,ts}', '**/vite.config.ts'],
+    files: [
+      'scripts/**',
+      'tools/**',
+      '*.config.{js,ts}',
+      '**/*.config.{js,ts}',
+      '**/vite.config.ts',
+    ],
     languageOptions: {
       globals: {
         process: 'readonly',

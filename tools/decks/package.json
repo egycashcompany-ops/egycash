@@ -1,0 +1,13 @@
+{
+  "name": "@ecms/decks",
+  "version": "2.2.0",
+  "private": true,
+  "type": "module",
+  "description": "The four ECMS presentation decks, generated from the repository's own figures",
+  "scripts": {
+    "build": "node ../../scripts/stats.mjs --json > stats.json && node build.mjs stats.json out"
+  },
+  "dependencies": {
+    "pptxgenjs": "^4.0.1"
+  }
+}

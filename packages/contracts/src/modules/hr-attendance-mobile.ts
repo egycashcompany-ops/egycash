@@ -21,6 +21,7 @@
 // registers the new one the same way.
 import { z } from 'zod';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
+import { ErrorCodes } from '../errors/index.js';
 import {
   PasskeyAuthenticationResponseSchema,
   PasskeyRegistrationResponseSchema,
@@ -338,7 +339,11 @@ export const MobilePunchSchema = z
 export type MobilePunch = z.infer<typeof MobilePunchSchema>;
 
 /** What the phone itself found before it could ask the server: kept like any other refusal. */
-export const CLIENT_PUNCH_REFUSALS = ['locationUnavailable', 'locationDenied', 'notAPhone'] as const;
+export const CLIENT_PUNCH_REFUSALS = [
+  'locationUnavailable',
+  'locationDenied',
+  'notAPhone',
+] as const;
 export const ReportClientPunchRefusalSchema = z
   .object({
     kind: MobilePunchKindSchema,
@@ -351,12 +356,17 @@ export const ReportClientPunchRefusalSchema = z
   .strict();
 export type ReportClientPunchRefusal = z.infer<typeof ReportClientPunchRefusalSchema>;
 
+// The four codes live in the one catalog (`ErrorCodes`); these names are the same strings, kept so
+// a screen can import the code beside the schema it answers.
+
 /** The error code a refused punch answers with; `details[0].code` is the MobilePunchRefusal. */
-export const MOBILE_PUNCH_REFUSED = 'MOBILE_PUNCH_REFUSED';
+export const MOBILE_PUNCH_REFUSED = ErrorCodes.MOBILE_PUNCH_REFUSED;
 /** Registering a second phone while one is registered: HR removes the old one first. */
-export const MOBILE_DEVICE_ALREADY_REGISTERED = 'MOBILE_DEVICE_ALREADY_REGISTERED';
+export const MOBILE_DEVICE_ALREADY_REGISTERED = ErrorCodes.MOBILE_DEVICE_ALREADY_REGISTERED;
+/** Registering a phone that is another employee's registered phone: HR removes that one first. */
+export const MOBILE_DEVICE_TAKEN = ErrorCodes.MOBILE_DEVICE_TAKEN;
 /** The punch challenge was used, expired or belongs to another session: ask for a new one. */
-export const MOBILE_PUNCH_CHALLENGE_EXPIRED = 'MOBILE_PUNCH_CHALLENGE_EXPIRED';
+export const MOBILE_PUNCH_CHALLENGE_EXPIRED = ErrorCodes.MOBILE_PUNCH_CHALLENGE_EXPIRED;
 
 /**
  * Two punches this close together are one punch, and the FIRST is the one that counts (owner,

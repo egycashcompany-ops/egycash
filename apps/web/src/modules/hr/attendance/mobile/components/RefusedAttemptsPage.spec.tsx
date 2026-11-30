@@ -78,7 +78,7 @@ const denied = attempt({
   ip: null,
 });
 
-/** Inside the area, but from a phone other than the approved one. */
+/** Inside the area, but from a phone other than the registered one. */
 const mismatch = attempt({
   id: 'att-3',
   reason: 'deviceMismatch',
@@ -297,7 +297,7 @@ describe('each refused attempt reads in the reviewer’s words', () => {
     expect(html).toContain('data-attempt-reason="deviceMismatch" data-reason-tone="neutral"');
     // Red, amber, slate — the badge's own palette.
     expect(ATTEMPT_REASON_TONE.outsideAreas).toBe('danger');
-    for (const reason of ['deviceNotRegistered', 'deviceNotApproved', 'fingerprintFailed', 'notAPhone'] as const) {
+    for (const reason of ['deviceNotRegistered', 'fingerprintFailed', 'notAPhone'] as const) {
       expect(ATTEMPT_REASON_TONE[reason]).toBe('neutral');
     }
   });

@@ -56,7 +56,6 @@ const render = (view: PunchCardView, locale: Locale = 'ar'): string => {
       <MobilePunchCardView
         view={view}
         onRegister={noop}
-        onWithdraw={noop}
         onPunch={noop}
         onAllowLocation={noop}
         onRetryLocation={noop}
@@ -83,6 +82,7 @@ const readyView = (
   ...DAY,
   kind: 'in',
   location: { state: 'ok', meters: 12 },
+  opensAt: null,
   canPunch: true,
   canRetryLocation: false,
   busy: null,
@@ -123,9 +123,7 @@ describe('ready — the punch', () => {
   });
 
   it('holds the button while the position is being found', () => {
-    const html = render(
-      readyView({ location: { state: 'locating' }, canPunch: false }),
-    );
+    const html = render(readyView({ location: { state: 'locating' }, canPunch: false }));
     expect(html).toContain(ar('attendance.mobile.location.locating'));
     expect(primaryButton(html)).toContain('disabled=""');
   });
@@ -148,7 +146,9 @@ describe('ready — the punch', () => {
 
   it('says to turn the GPS on, and to turn precise location on', () => {
     expect(
-      render(readyView({ location: { state: 'unavailable' }, canPunch: false, canRetryLocation: true })),
+      render(
+        readyView({ location: { state: 'unavailable' }, canPunch: false, canRetryLocation: true }),
+      ),
     ).toContain(ar('attendance.mobile.location.unavailable'));
     expect(
       render(readyView({ location: { state: 'imprecise', meters: 1500 }, canPunch: false })),
@@ -163,6 +163,24 @@ describe('ready — the punch', () => {
     expect(html).toContain('data-counted-in="true"');
     expect(html).toContain(ar('attendance.mobile.checkedInAt', { time: '08:42' }));
     expect(html).toContain(ar('attendance.mobile.origin.device'));
+  });
+
+  it('says from when a check-out can be made, right after the check-in', () => {
+    const html = render(
+      readyView({
+        kind: 'out',
+        checkIn: FROM_PHONE,
+        opensAt: '2026-11-29T06:58:00.000Z',
+        canPunch: false,
+      }),
+    );
+    expect(html).toContain('data-opens-at="2026-11-29T06:58:00.000Z"');
+    expect(html).toContain(
+      ar('attendance.mobile.punch.outOpensAt', { time: '08:58', minutes: 15 }),
+    );
+    expect(primaryButton(html)).toContain('disabled');
+    // Not said once nothing holds the punch back.
+    expect(render(readyView({ kind: 'out', checkIn: FROM_PHONE }))).not.toContain('data-opens-at');
   });
 
   it('says what is happening while the fingerprint is checked', () => {
@@ -204,37 +222,37 @@ describe('the phone binding', () => {
     expect(primaryButton(html)).not.toContain('disabled=""');
   });
 
-  it('shows the six digits large, left to right, with what to do with them', () => {
-    const html = render({
-      state: 'pendingHere',
-      ...DAY,
-      matchCode: '482913',
-      busy: null,
-      problem: null,
-    });
-    expect(html).toMatch(/<div dir="ltr"[^>]*data-match-code="482913"/);
-    for (const digit of '482913') expect(html).toContain(`>${digit}</span>`);
-    expect(html).toContain(ar('attendance.mobile.pending.show'));
-    expect(html).toContain(ar('attendance.mobile.pending.withdraw'));
+  it('promises no code and no wait for HR: the phone is the person’s at once', () => {
+    expect(ar('attendance.mobile.register.body')).not.toMatch(/رمز|الموارد البشرية|اعتماد/);
+    expect(translate('en', 'attendance.mobile.register.body')).not.toMatch(
+      /\bcode\b|\bHR\b|Human Resources|approv/i,
+    );
   });
 
-  it('says another phone is waiting, and offers this one instead', () => {
-    const html = render({ state: 'pendingElsewhere', ...DAY, busy: null, problem: null });
-    expect(html).toContain(ar('attendance.mobile.pendingElsewhere.title'));
-    expect(html).toContain(ar('attendance.mobile.register.instead'));
-  });
-
-  it('says this phone is not the registered one, and names the one that is', () => {
+  it('says this phone is not the registered one, names the one that is, and offers nothing', () => {
     const html = render({
       state: 'otherPhone',
       ...DAY,
       registeredLabel: 'Samsung SM-A546E · Chrome 131',
-      busy: null,
-      problem: null,
     });
+    expect(html).toContain('data-punch-card="otherPhone"');
     expect(html).toContain(ar('attendance.mobile.otherPhone.title'));
     expect(html).toMatch(/<bdi dir="ltr"[^>]*>Samsung SM-A546E · Chrome 131<\/bdi>/);
-    expect(html).toContain(ar('attendance.mobile.register.instead'));
+    // Changing the registered phone is HR's: they remove it, then this card offers to register.
+    expect(html).toContain(ar('attendance.mobile.otherPhone.body'));
+    expect(html).not.toContain('data-primary-action');
+    expect(html).not.toContain('<button');
+  });
+
+  it('still shows what was punched today beside the other phone’s note', () => {
+    const html = render({
+      state: 'otherPhone',
+      ...DAY,
+      checkIn: FROM_DEVICE,
+      registeredLabel: 'Samsung SM-A546E · Chrome 131',
+    });
+    expect(html).toContain('data-punch-day="true"');
+    expect(html).toContain('17:05');
   });
 
   it('says the phone is being registered while it is', () => {
@@ -261,6 +279,18 @@ describe('the day, read-only', () => {
     expect(html).not.toContain('data-primary-action');
   });
 
+  it('on a computer, before any phone is registered: register it from the phone', () => {
+    const html = render({
+      state: 'desktop',
+      ...DAY,
+      device: 'none',
+      registeredLabel: null,
+    });
+    expect(html).toContain(ar('attendance.mobile.desktop.none'));
+    expect(html).not.toContain('data-registered-phone');
+    expect(translate('ar', 'attendance.mobile.desktop.none')).not.toMatch(/الموارد البشرية|اعتماد/);
+  });
+
   it('done: both times, each with where it came from', () => {
     const html = render({ state: 'done', ...DAY, checkIn: FROM_PHONE, checkOut: FROM_DEVICE });
     expect(html).toContain(ar('attendance.mobile.done'));
@@ -278,13 +308,11 @@ describe('the keys the card builds from a value', () => {
   const built = [
     ...MOBILE_PUNCH_REFUSALS.map((reason) => `attendance.mobile.refusal.${reason}`),
     ...['mobile', 'device', 'correction', 'manual'].map((o) => `attendance.mobile.origin.${o}`),
-    ...['registering', 'withdrawing', 'preparing', 'verifying'].map(
-      (busy) => `attendance.mobile.busy.${busy}`,
-    ),
+    ...['registering', 'preparing', 'verifying'].map((busy) => `attendance.mobile.busy.${busy}`),
     ...['needsPermission', 'locating', 'denied', 'unavailable'].map(
       (state) => `attendance.mobile.location.${state}`,
     ),
-    ...['in', 'out'].map((kind) => `attendance.mobile.toast.${kind}`),
+    ...['in', 'out', 'registered'].map((kind) => `attendance.mobile.toast.${kind}`),
   ];
 
   for (const locale of ['ar', 'en'] as const) {

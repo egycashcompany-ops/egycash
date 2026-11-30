@@ -5,9 +5,17 @@
 //   not employed → no row · leave → onLeave · holiday → holiday · weekend → weekend ·
 //   no shift → dayOff · no punches → absent · unpaired punch → incomplete · else compute.
 //
+// WHICH PUNCHES COUNT (D13, owner 2026-11-30). Every punch is evidence and stays recorded, but not
+// every punch is counted: two within `DUPLICATE_PUNCH_WINDOW_MINUTES` are one punch and the FIRST
+// counts («الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى»), and a phone check-out
+// closes the day. `countedPunches` is that rule, alone, so the welcome card and the day row read
+// the same punches and can never disagree — and `attributedTo` keeps a phone punch on the work
+// date it was written for, for both of them.
+//
 // QUANTITIES ONLY. Late minutes are raw minutes past grace (D4); overtime minutes are derived
 // and worth nothing until approved (D5); nothing in this file knows what a minute costs.
 import {
+  DUPLICATE_PUNCH_WINDOW_MINUTES,
   type AttendanceDayFlag,
   type AttendanceDayStatus,
   type AttendancePunchDirection,
@@ -101,7 +109,10 @@ export interface DerivedDay {
 }
 
 /** The shift's [start, end] instants on a work date — end lands next day when it crosses midnight. */
-export const shiftWindow = (workDate: Date, shift: EngineShift): { start: Date; end: Date } => {
+export const shiftWindow = (
+  workDate: Date,
+  shift: Pick<EngineShift, 'startTime' | 'endTime' | 'crossesMidnight'>,
+): { start: Date; end: Date } => {
   const start = cairoInstant(workDate, shift.startTime);
   const endDate = shift.crossesMidnight ? new Date(workDate.getTime() + 86_400_000) : workDate;
   return { start, end: cairoInstant(endDate, shift.endTime) };
@@ -141,32 +152,124 @@ const flagsOf = (punches: readonly EnginePunch[], employeeBranchId: string): Att
   return flags;
 };
 
-/** Sorted copy — the engine is ORDER-INDEPENDENT over its input (§4 property). */
-const byTime = (punches: readonly EnginePunch[]): EnginePunch[] =>
-  [...punches].sort((a, b) => a.at.getTime() - b.at.getTime());
+/** What the counting rule reads of a punch: the engine's punches and the card's rows alike. */
+export interface CountablePunch {
+  at: Date;
+  direction: AttendancePunchDirection;
+  source: AttendancePunchSource;
+}
+
+export interface CountedPunches<T extends CountablePunch> {
+  /** The punches that count, oldest first. The others are still evidence, only not counted. */
+  kept: T[];
+  /** The first counted punch — the engine's first-in. */
+  checkIn: T | null;
+  /** The last counted punch, when at least two count — the engine's last-out. */
+  checkOut: T | null;
+}
+
+const DUPLICATE_PUNCH_WINDOW_MS = DUPLICATE_PUNCH_WINDOW_MINUTES * 60_000;
+
+/** A check-out made on the phone: the person said, on purpose, that they are leaving. */
+const closesTheDay = (p: CountablePunch): boolean => p.source === 'mobile' && p.direction === 'out';
+
+/** A check-in made on the phone: the person said, on purpose, that they are arriving. */
+const checksIn = (p: CountablePunch): boolean => p.source === 'mobile' && p.direction === 'in';
+
+const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Oldest first. Two punches at the same instant are ordered by what they are, never by where they
+ * stood in the input, so the result does not depend on the input's order (§4): the phone's
+ * check-out first (at the same instant, the person's own «I am leaving» is the first word), then
+ * by source and direction.
+ */
+const byTime = (a: CountablePunch, b: CountablePunch): number =>
+  a.at.getTime() - b.at.getTime() ||
+  Number(closesTheDay(b)) - Number(closesTheDay(a)) ||
+  text(a.source, b.source) ||
+  text(a.direction, b.direction);
+
+/**
+ * The punches that count (D13), in time order:
+ *
+ * - COLLAPSE — a punch within `DUPLICATE_PUNCH_WINDOW_MINUTES` (inclusive) of the previous KEPT
+ *   punch is not kept. Measured from the kept punch, not chained from the dropped one, so a run
+ *   of taps a few minutes apart cannot walk the window forward: 09:00, 09:10, 09:20 keeps 09:00
+ *   and 09:20.
+ * - A PHONE CHECK-IN IS ONLY EVER THE FIRST — a phone check-in (`mobile` + `in`) after a kept
+ *   punch is a repeated check-in, recorded and never counted: on both the device and the phone the
+ *   FIRST check-in counts, however far apart they are. Pairing is positional, so without this a
+ *   device punch imported late (08:40) would turn the phone's 09:00 check-in into the check-out.
+ * - CLOSE — the first kept phone check-out (`mobile` + `out`) closes the day: nothing after it is
+ *   kept. A device punch after it is recorded, never counted.
+ *
+ * Pure and order-independent; the input is not mutated.
+ */
+export const countedPunches = <T extends CountablePunch>(
+  punches: readonly T[],
+): CountedPunches<T> => {
+  const kept: T[] = [];
+  for (const p of [...punches].sort(byTime)) {
+    const last = kept[kept.length - 1];
+    if (last !== undefined) {
+      if (closesTheDay(last)) break;
+      if (checksIn(p)) continue;
+      if (p.at.getTime() - last.at.getTime() <= DUPLICATE_PUNCH_WINDOW_MS) continue;
+    }
+    kept.push(p);
+  }
+  return {
+    kept,
+    checkIn: kept[0] ?? null,
+    checkOut: kept.length >= 2 ? (kept[kept.length - 1] ?? null) : null,
+  };
+};
+
+/** What the attribution reads of a punch: its source and, for a phone punch, its work date. */
+export interface AttributablePunch {
+  source: AttendancePunchSource;
+  /** The work date (UTC-midnight date-only) a phone punch was written for (D3); else absent. */
+  workDate?: Date | null;
+}
+
+const dateOnlyText = (date: Date): string => date.toISOString().slice(0, 10);
+
+/**
+ * Does the punch belong to `workDate`'s day? Punches are attributed by time — the shift's window
+ * with its margins — and two neighbouring work dates' windows can overlap. A phone punch, though,
+ * names its work date when it is written (D3, the same date its one-a-day slot is taken on), and it
+ * counts on that date only: it can never count on, or close, the night before or the day after.
+ * Every other punch is attributed by its time alone.
+ */
+export const attributedTo = (workDate: Date, punch: AttributablePunch): boolean =>
+  punch.source !== 'mobile' ||
+  punch.workDate === undefined ||
+  punch.workDate === null ||
+  dateOnlyText(punch.workDate) === dateOnlyText(workDate);
 
 export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // 1 — not employed on that date: no row at all.
   if (!input.employed) return null;
 
-  const punches = byTime(input.punches);
-  const flags = flagsOf(punches, input.employeeBranchId);
+  // Flags read EVERY punch — they are signals about the evidence, and a punch that was not counted
+  // is still evidence. The arithmetic below reads only the counted ones.
+  const flags = flagsOf(input.punches, input.employeeBranchId);
+  const { kept, checkIn, checkOut } = countedPunches(input.punches);
 
   // 2 — leave wins over absence. A half-day keeps the worked half: presence minutes are computed
   // when they exist, but nothing is "late" against a day the employee was excused from.
   if (input.leave !== null) {
-    const first = punches[0] ?? null;
-    const last = punches.length >= 2 ? (punches[punches.length - 1] ?? null) : null;
     const worked =
-      input.leave.halfDay && first !== null && last !== null
-        ? Math.max(0, minutesBetween(first.at, last.at) - (input.shift?.breakMinutes ?? 0))
+      input.leave.halfDay && checkIn !== null && checkOut !== null
+        ? Math.max(0, minutesBetween(checkIn.at, checkOut.at) - (input.shift?.breakMinutes ?? 0))
         : 0;
     return {
       ...empty,
       status: 'onLeave',
       leaveId: input.leave.leaveId,
-      firstInAt: input.leave.halfDay ? (first?.at ?? null) : null,
-      lastOutAt: input.leave.halfDay ? (last?.at ?? null) : null,
+      firstInAt: input.leave.halfDay ? (checkIn?.at ?? null) : null,
+      lastOutAt: input.leave.halfDay ? (checkOut?.at ?? null) : null,
       workedMinutes: worked,
       flags,
     };
@@ -180,22 +283,23 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   if (input.shift === null) return { ...empty, status: 'dayOff', flags };
 
   // 6 — expected, and no evidence of presence.
-  if (punches.length === 0) return { ...empty, status: 'absent', flags };
+  if (kept.length === 0) return { ...empty, status: 'absent', flags };
 
-  // 7 — evidence of arrival but not of leaving: never guessed into a day (D6).
-  if (punches.length === 1) {
+  // 7 — evidence of arrival but not of leaving: never guessed into a day (D6). Counted punches:
+  // two taps a few minutes apart are ONE punch, and one punch is not a day.
+  if (checkIn === null || checkOut === null) {
     return {
       ...empty,
       status: 'incomplete',
-      firstInAt: punches[0]?.at ?? null,
+      firstInAt: checkIn?.at ?? null,
       flags,
     };
   }
 
-  // 8 — compute. First-in / last-out over the attributed window; directions recorded by devices
-  // are advisory (many log presence only), so the pairing is positional.
-  const firstIn = (punches[0] as EnginePunch).at;
-  const lastOut = (punches[punches.length - 1] as EnginePunch).at;
+  // 8 — compute. First-in / last-out over the counted punches; directions recorded by devices are
+  // advisory (many log presence only), so the pairing is positional.
+  const firstIn = checkIn.at;
+  const lastOut = checkOut.at;
   const { start, end } = shiftWindow(input.workDate, input.shift);
 
   const workedMinutes = Math.max(

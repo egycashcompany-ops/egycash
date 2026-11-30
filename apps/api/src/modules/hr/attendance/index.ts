@@ -7,5 +7,6 @@ export * from './punches';
 export * from './day-records';
 export * from './regularizations';
 export * from './overtime';
+export * from './mobile';
 export { registerHrAttendanceSettings } from './attendance.settings';
 export { migrateAttendance } from './attendance.migration';

@@ -33,7 +33,7 @@ let app: Express;
  * `src/seed-navigation.spec.ts` pins the same number against the DECLARATIONS and needs no
  * database, so adding a row fails there first — on the author's machine, naming the number.
  */
-const SEEDED_APPLICATIONS = 134;
+const SEEDED_APPLICATIONS = 137;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -217,6 +217,11 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/attendance/assignments');
     expect(routes).toContain('/attendance/daily');
     expect(routes).toContain('/attendance/regularizations');
+    // D13 — the phone check-in's three HR screens: the areas, the registered phones, the refused
+    // attempts. The employee's own card has no row; it is on the welcome page.
+    expect(routes).toContain('/attendance/areas');
+    expect(routes).toContain('/attendance/mobile-devices');
+    expect(routes).toContain('/attendance/punch-attempts');
     expect(routes).toContain('/payroll/pay-items');
     expect(routes).toContain('/payroll/runs');
     // P-HR-06 adds the adjustments queue: the approval half of P-HR-04 had a permission, an
@@ -277,8 +282,8 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/atm/map');
     // P-HR-REQ — the request to hire, beside the offer it may end in.
     expect(routes).toContain('/job-requisitions');
-    // 31 (HR) + 24 (Fleet) + 15 (Operations) + 6 (Organization) + 16 (IT) + 12 (Gold Vault)
-    //   + 18 (ATM) + 12 (Administration) = 134. Re-counted from `seed-navigation.ts`, because an
+    // 34 (HR) + 24 (Fleet) + 15 (Operations) + 6 (Organization) + 16 (IT) + 12 (Gold Vault)
+    //   + 18 (ATM) + 12 (Administration) = 137. Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had
     //   drifted by fourteen rows and nothing added it up, which is the exact failure the note
     //   above it was written about. A breakdown that does not sum to the constant is worse than

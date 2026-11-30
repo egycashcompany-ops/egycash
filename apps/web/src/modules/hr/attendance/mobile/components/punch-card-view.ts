@@ -11,6 +11,7 @@
 // The container gathers them, this file decides, the view draws — so every state can be pinned by
 // a test without a phone, a fingerprint or a GPS fix.
 import {
+  DUPLICATE_PUNCH_WINDOW_MINUTES,
   type Locale,
   type MobilePunchKind,
   type MobilePunchRefusal,
@@ -30,11 +31,10 @@ import {
 /**
  * The one thing in flight, said on the card while it lasts:
  *   registering — the phone's key and fingerprint credential are being made and sent;
- *   withdrawing — the request waiting for HR is being taken back;
  *   preparing   — the punch challenge is being fetched (only when none was ready at the tap);
  *   verifying   — the fingerprint prompt is open, then the punch is on its way.
  */
-export type PunchBusy = 'registering' | 'withdrawing' | 'preparing' | 'verifying';
+export type PunchBusy = 'registering' | 'preparing' | 'verifying';
 
 /** Where the location stands, in the words the card uses. */
 export type PunchLocation =
@@ -47,8 +47,7 @@ export type PunchLocation =
 
 /** What went wrong last: a refusal the server (or the phone) named, or a plain message. */
 export type PunchProblem =
-  | { kind: 'refusal'; reason: MobilePunchRefusal }
-  | { kind: 'message'; text: string };
+  { kind: 'refusal'; reason: MobilePunchRefusal } | { kind: 'message'; text: string };
 
 /** The day the server speaks for — every state with an answer carries it. */
 export interface PunchDay {
@@ -72,20 +71,25 @@ export type PunchCardView =
       device: MyMobileAttendanceDto['device']['status'];
       registeredLabel: string | null;
     } & PunchDay)
-  /** No phone bound and none requested: the one-time registration. */
+  /** No phone registered yet: the one-time registration, this phone the person's at once. */
   | ({ state: 'unregistered' } & PunchDay & Doing)
-  /** This phone's request waits for HR: the code to show them. */
-  | ({ state: 'pendingHere'; matchCode: string } & PunchDay & Doing)
-  /** Another phone's request waits (or this phone lost its key). */
-  | ({ state: 'pendingElsewhere' } & PunchDay & Doing)
-  /** A phone is approved, but not this one. */
-  | ({ state: 'otherPhone'; registeredLabel: string } & PunchDay & Doing)
-  /** This is the approved phone, and the day still has a punch to make. */
+  /**
+   * A phone is registered, but not this one (or this one lost its key): nothing to press here —
+   * changing the registered phone goes through HR, who remove the old one first.
+   */
+  | ({ state: 'otherPhone'; registeredLabel: string } & PunchDay)
+  /** This is the registered phone, and the day still has a punch to make. */
   | ({
       state: 'ready';
       kind: MobilePunchKind;
       location: PunchLocation;
-      /** The big button is live: the location is good and nothing is in flight. */
+      /**
+       * A check-out held back until this instant (ISO, the server's clock): before it, it would be
+       * the check-in again (`DUPLICATE_PUNCH_WINDOW_MINUTES`) and could never count. Null when
+       * nothing holds the punch back.
+       */
+      opensAt: string | null;
+      /** The big button is live: the location is good, nothing holds it back or is in flight. */
       canPunch: boolean;
       /** The location failed: offer to ask again (and report a second failure). */
       canRetryLocation: boolean;
@@ -116,6 +120,11 @@ export interface PunchCardInput {
   refusal: MobilePunchRefusal | null;
   /** A failure that is not a refusal, already in the reader's words. */
   errorText: string | null;
+  /**
+   * The server's clock minus this browser's, from the last answer (`serverTime` against when it
+   * arrived) — the window after a check-in is the server's to measure. 0 when unknown.
+   */
+  serverOffsetMs?: number;
 }
 
 // ── The decision ─────────────────────────────────────────────────────────────
@@ -124,8 +133,19 @@ export interface PunchCardInput {
 export const punchKindOf = (day: {
   checkIn: MyPunchDto | null;
   checkOut: MyPunchDto | null;
-}): MobilePunchKind | null =>
-  day.checkIn === null ? 'in' : day.checkOut === null ? 'out' : null;
+}): MobilePunchKind | null => (day.checkIn === null ? 'in' : day.checkOut === null ? 'out' : null);
+
+const DUPLICATE_PUNCH_WINDOW_MS = DUPLICATE_PUNCH_WINDOW_MINUTES * 60_000;
+
+/**
+ * When a check-out after this check-in can first count: past `DUPLICATE_PUNCH_WINDOW_MINUTES`
+ * (inclusive, as the server collapses), rounded up to the whole minute the card shows — the
+ * button never wakes up before the time it said.
+ */
+export const checkOutOpensAt = (checkIn: MyPunchDto): Date => {
+  const earliest = Date.parse(checkIn.at) + DUPLICATE_PUNCH_WINDOW_MS + 1;
+  return new Date(Math.ceil(earliest / 60_000) * 60_000);
+};
 
 /**
  * The location, as the card says it. A position the watch reported wins over what the permission
@@ -168,7 +188,9 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
   // An answer already on screen stays there when a refresh fails; only a card with nothing to
   // show says it could not be read.
   if (data === undefined) {
-    return hasError(input.loadError) ? { state: 'error', error: input.loadError } : { state: 'loading' };
+    return hasError(input.loadError)
+      ? { state: 'error', error: input.loadError }
+      : { state: 'loading' };
   }
   // Until the browser has said what it is, any guess would flash the wrong card.
   if (input.isPhone === null) return { state: 'loading' };
@@ -192,29 +214,35 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
     };
   }
 
-  // On the phone, the binding comes before the day: a request waiting for HR is something to do
+  // On the phone, the binding comes before the day: a phone not registered yet is something to do
   // now, whatever was punched today on the fingerprint device.
   const doing: Doing = { busy: input.busy, problem: problemOf(input.refusal, input.errorText) };
   if (device.status === 'none') return { state: 'unregistered', ...day, ...doing };
   if (input.localKeyId === undefined) return { state: 'loading' };
-  if (device.status === 'pending') {
-    return device.keyId === input.localKeyId
-      ? { state: 'pendingHere', ...day, ...doing, matchCode: device.matchCode }
-      : { state: 'pendingElsewhere', ...day, ...doing };
-  }
   if (device.keyId !== input.localKeyId) {
-    return { state: 'otherPhone', ...day, ...doing, registeredLabel: device.label };
+    return { state: 'otherPhone', ...day, registeredLabel: device.label };
   }
   if (kind === null) return { state: 'done', ...day };
 
-  const location = locationOf(input.permission, input.locationRequested, input.fixResult, input.now);
+  const location = locationOf(
+    input.permission,
+    input.locationRequested,
+    input.fixResult,
+    input.now,
+  );
+  // A check-out right after the check-in (a second tap on the same big button) is the same punch:
+  // the server would not write it, so the card does not offer it until it can count.
+  const serverNow = input.now.getTime() + (input.serverOffsetMs ?? 0);
+  const outOpens = kind === 'out' && day.checkIn !== null ? checkOutOpensAt(day.checkIn) : null;
+  const opensAt = outOpens !== null && outOpens.getTime() > serverNow ? outOpens : null;
   return {
     state: 'ready',
     ...day,
     ...doing,
     kind,
     location,
-    canPunch: location.state === 'ok' && input.busy === null,
+    opensAt: opensAt === null ? null : opensAt.toISOString(),
+    canPunch: location.state === 'ok' && input.busy === null && opensAt === null,
     canRetryLocation:
       (location.state === 'denied' || location.state === 'unavailable') && input.busy === null,
   };

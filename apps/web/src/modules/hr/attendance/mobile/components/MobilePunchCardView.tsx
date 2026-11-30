@@ -5,7 +5,7 @@
 // icon circle in the title) in an emerald tint, and is built for one thumb: every action is a full
 // width target, the punch itself 56px tall.
 import { type ReactNode } from 'react';
-import { type Locale, type MyPunchDto } from '@ecms/contracts';
+import { DUPLICATE_PUNCH_WINDOW_MINUTES, type Locale, type MyPunchDto } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { Card } from '../../../../../shared/ui/Card';
@@ -36,7 +36,6 @@ type Translate = ReturnType<typeof useT>;
 export interface MobilePunchCardViewProps {
   view: PunchCardView;
   onRegister: () => void;
-  onWithdraw: () => void;
   onPunch: () => void;
   onAllowLocation: () => void;
   onRetryLocation: () => void;
@@ -76,7 +75,10 @@ const Title = ({ workDate, locale }: { workDate: string | null; locale: Locale }
         {t('attendance.mobile.title')}
       </h2>
       {workDate !== null && (
-        <p className="text-end text-xs text-slate-500 dark:text-slate-400" data-work-date={workDate}>
+        <p
+          className="text-end text-xs text-slate-500 dark:text-slate-400"
+          data-work-date={workDate}
+        >
           {workDayText(workDate, locale)}
         </p>
       )}
@@ -361,8 +363,23 @@ const ReadyBody = ({
           : t(view.kind === 'in' ? 'attendance.mobile.punch.in' : 'attendance.mobile.punch.out')}
       </BigButton>
       <BusyLine busy={view.busy} />
+      {view.opensAt !== null && (
+        <p
+          role="status"
+          className="text-center text-sm text-slate-500 dark:text-slate-400"
+          data-opens-at={view.opensAt}
+        >
+          {t('attendance.mobile.punch.outOpensAt', {
+            time: cairoClock(view.opensAt, locale),
+            minutes: DUPLICATE_PUNCH_WINDOW_MINUTES,
+          })}
+        </p>
+      )}
       {view.kind === 'out' && view.checkIn !== null && (
-        <p className="text-center text-sm text-slate-600 dark:text-slate-300" data-counted-in="true">
+        <p
+          className="text-center text-sm text-slate-600 dark:text-slate-300"
+          data-counted-in="true"
+        >
           {t('attendance.mobile.checkedInAt', { time: cairoClock(view.checkIn.at, locale) })}
           <span className="text-slate-500 dark:text-slate-400">
             {' · '}
@@ -370,35 +387,6 @@ const ReadyBody = ({
           </span>
         </p>
       )}
-    </div>
-  );
-};
-
-/** The six digits HR types, in two groups of three, left to right in either language. */
-const MatchCode = ({ code }: { code: string }): JSX.Element => {
-  const t = useT();
-  const digits = code.split('');
-  const spoken = digits.join(' ');
-  return (
-    <div
-      dir="ltr"
-      role="img"
-      aria-label={t('attendance.mobile.pending.codeAria', { code: spoken })}
-      className="flex justify-center gap-4"
-      data-match-code={code}
-    >
-      {[digits.slice(0, 3), digits.slice(3)].map((group, g) => (
-        <div key={g} className="flex gap-1.5" aria-hidden="true">
-          {group.map((digit, i) => (
-            <span
-              key={i}
-              className="grid h-14 w-10 place-items-center rounded-lg border border-emerald-200 bg-emerald-50 font-mono text-3xl font-bold tabular-nums text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
-            >
-              {digit}
-            </span>
-          ))}
-        </div>
-      ))}
     </div>
   );
 };
@@ -506,13 +494,7 @@ const Body = ({
             {view.device === 'active' && view.registeredLabel !== null ? (
               <RegisteredPhone label={view.registeredLabel} />
             ) : (
-              <p>
-                {t(
-                  view.device === 'pending'
-                    ? 'attendance.mobile.desktop.pending'
-                    : 'attendance.mobile.desktop.none',
-                )}
-              </p>
+              <p>{t('attendance.mobile.desktop.none')}</p>
             )}
           </Note>
         </div>
@@ -546,73 +528,21 @@ const Body = ({
         </div>
       );
 
-    case 'pendingHere':
-      return (
-        <div className="space-y-4 text-center">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {t('attendance.mobile.pending.codeLabel')}
-          </p>
-          <MatchCode code={view.matchCode} />
-          <p className="text-sm leading-6 text-slate-700 dark:text-slate-200">
-            {t('attendance.mobile.pending.show')}
-          </p>
-          <p className="flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className="relative flex h-2 w-2" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:animate-none" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-            </span>
-            {t('attendance.mobile.pending.waiting')}
-          </p>
-          <ProblemAlert problem={view.problem} />
-          <button
-            type="button"
-            onClick={props.onWithdraw}
-            disabled={view.busy !== null}
-            className="inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-700 hover:underline disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-400 dark:hover:text-slate-200"
-          >
-            {view.busy === 'withdrawing' && <Spinner className="h-4 w-4" />}
-            {view.busy === 'withdrawing'
-              ? busyLabel('withdrawing', t)
-              : t('attendance.mobile.pending.withdraw')}
-          </button>
-        </div>
-      );
-
-    case 'pendingElsewhere':
     case 'otherPhone':
+      // Nothing to press: the registered phone is changed by HR removing it, after which this
+      // card offers the registration again.
       return (
         <div className="space-y-3">
           <Note
             tone="warning"
             icon={<PhoneIcon className="h-5 w-5 text-amber-600 dark:text-amber-300" />}
-            title={t(
-              view.state === 'otherPhone'
-                ? 'attendance.mobile.otherPhone.title'
-                : 'attendance.mobile.pendingElsewhere.title',
-            )}
+            title={t('attendance.mobile.otherPhone.title')}
           >
-            {view.state === 'otherPhone' && <RegisteredPhone label={view.registeredLabel} />}
-            <p className={cn(view.state === 'otherPhone' && 'mt-2')}>
-              {t(
-                view.state === 'otherPhone'
-                  ? 'attendance.mobile.otherPhone.body'
-                  : 'attendance.mobile.pendingElsewhere.body',
-              )}
+            <RegisteredPhone label={view.registeredLabel} />
+            <p className="mt-2" data-change-phone="true">
+              {t('attendance.mobile.otherPhone.body')}
             </p>
           </Note>
-          <ProblemAlert problem={view.problem} />
-          <BigButton
-            tone="brand"
-            icon={<PhoneIcon className="h-6 w-6" />}
-            busy={view.busy === 'registering'}
-            disabled={view.busy !== null}
-            onClick={props.onRegister}
-          >
-            {view.busy === 'registering'
-              ? busyLabel('registering', t)
-              : t('attendance.mobile.register.instead')}
-          </BigButton>
-          <BusyLine busy={view.busy} />
           <CountedSoFar day={view} locale={locale} />
         </div>
       );

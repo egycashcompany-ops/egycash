@@ -19,3 +19,13 @@ export { userSnapshotKey } from './user-snapshot-cache';
 export { ACTIVE_BRANCH_HEADER } from './active-branch';
 export { allowPasskeysFor } from './passkey-audience';
 export { passkeyStore } from './passkey.store';
+export {
+  attendanceCredentials,
+  type AttendanceCredentialAssertionResult,
+  type AttendanceCredentialCreationOptions,
+  type AttendanceCredentialOwner,
+  type AttendanceCredentialRegistrationResult,
+  type AttendanceCredentialRequestOptions,
+  type StoredAttendanceCredential,
+  type VerifiedAttendanceCredential,
+} from './attendance-credential';

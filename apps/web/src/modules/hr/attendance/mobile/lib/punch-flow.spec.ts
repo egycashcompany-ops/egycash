@@ -11,22 +11,26 @@ import {
   type RegistrationResponseJSON,
 } from '@simplewebauthn/browser';
 import {
+  MOBILE_DEVICE_ALREADY_REGISTERED,
+  MOBILE_DEVICE_TAKEN,
   MOBILE_PUNCH_DEFAULT_MAX_ACCURACY_M,
   MOBILE_PUNCH_REFUSED,
+  type MobileDeviceCreationOptionsDto,
   type MobilePunchOptionsDto,
   type MyMobileAttendanceDto,
-  type PasskeyCreationOptionsDto,
 } from '@ecms/contracts';
 import { ApiError } from '../../../../../shared/lib/api-client';
 import { mobileDeviceOptions, mobilePunch, registerMobileDevice } from '../mobile-attendance-api';
 import {
-  createDeviceKey,
   DeviceKeyMissingError,
+  ensureDeviceKey,
   loadDeviceKey,
   signWithDeviceKey,
 } from './device-key';
 import { FIX_MAX_AGE_MS, fixIsFresh, fixIsPrecise, type Fix } from './geolocation';
 import {
+  isAlreadyRegistered,
+  isPhoneTaken,
   optionsExpired,
   punchSigningPayload,
   refusalOf,
@@ -47,7 +51,7 @@ vi.mock('../mobile-attendance-api', () => ({
 }));
 vi.mock('./device-key', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  createDeviceKey: vi.fn(),
+  ensureDeviceKey: vi.fn(),
   loadDeviceKey: vi.fn(),
   signWithDeviceKey: vi.fn(),
 }));
@@ -100,7 +104,7 @@ const DAY: MyMobileAttendanceDto = {
   serverTime: '2026-11-29T08:00:00.000Z',
 };
 
-const CREATION_OPTIONS: PasskeyCreationOptionsDto = {
+const CREATION_OPTIONS: MobileDeviceCreationOptionsDto = {
   challenge: 'cmVn',
   rp: { id: 'egycash.com.eg', name: 'ECMS' },
   user: { id: 'dQ', name: 'E-1001', displayName: 'Employee' },
@@ -108,12 +112,27 @@ const CREATION_OPTIONS: PasskeyCreationOptionsDto = {
   timeout: 60_000,
   excludeCredentials: [{ id: 'b2xk', type: 'public-key', transports: ['hybrid', 'unknown'] }],
   authenticatorSelection: {
-    residentKey: 'required',
-    requireResidentKey: true,
+    authenticatorAttachment: 'platform',
+    residentKey: 'discouraged',
+    requireResidentKey: false,
     userVerification: 'required',
   },
   attestation: 'none',
 };
+
+const ACTIVE_DAY: MyMobileAttendanceDto = {
+  ...DAY,
+  device: {
+    status: 'active',
+    deviceId: 'd-1',
+    keyId: KEY.keyId,
+    label: 'Samsung SM-A546E · Chrome 131',
+    registeredAt: '2026-11-29T08:00:00.000Z',
+  },
+};
+
+const alreadyRegistered = (): ApiError =>
+  new ApiError(MOBILE_DEVICE_ALREADY_REGISTERED, 'Already registered', 409);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -152,7 +171,7 @@ describe('runPunch', () => {
       return Promise.resolve(DAY);
     });
 
-    const day = await runPunch({ userId: 'u1', kind: 'in', fix: FIX, options: PUNCH_OPTIONS });
+    const day = await runPunch({ kind: 'in', fix: FIX, options: PUNCH_OPTIONS });
 
     expect(day).toBe(DAY);
     expect(steps).toEqual(['fingerprint', 'load key', 'sign', 'send']);
@@ -167,7 +186,6 @@ describe('runPunch', () => {
       },
     });
     expect(signWithDeviceKey).toHaveBeenCalledWith(
-      'u1',
       punchSigningPayload(PUNCH_OPTIONS.challenge, 'in', FIX),
     );
     expect(mobilePunch).toHaveBeenCalledWith({
@@ -182,7 +200,6 @@ describe('runPunch', () => {
   it('a cancelled fingerprint signs and sends nothing', async () => {
     vi.mocked(startAuthentication).mockRejectedValue(new DOMException('no', 'NotAllowedError'));
     const error = await runPunch({
-      userId: 'u1',
       kind: 'out',
       fix: FIX,
       options: PUNCH_OPTIONS,
@@ -197,7 +214,6 @@ describe('runPunch', () => {
     vi.mocked(startAuthentication).mockResolvedValue(ASSERTION);
     vi.mocked(loadDeviceKey).mockResolvedValue(null);
     const error = await runPunch({
-      userId: 'u1',
       kind: 'in',
       fix: FIX,
       options: PUNCH_OPTIONS,
@@ -209,13 +225,13 @@ describe('runPunch', () => {
 });
 
 describe('registerThisPhone', () => {
-  it('options → key → fingerprint credential → description → request', async () => {
+  it('options → key → fingerprint credential → description → registration, active at once', async () => {
     const steps: string[] = [];
     vi.mocked(mobileDeviceOptions).mockImplementation(() => {
       steps.push('options');
       return Promise.resolve(CREATION_OPTIONS);
     });
-    vi.mocked(createDeviceKey).mockImplementation(() => {
+    vi.mocked(ensureDeviceKey).mockImplementation(() => {
       steps.push('key');
       return Promise.resolve(KEY);
     });
@@ -229,18 +245,29 @@ describe('registerThisPhone', () => {
     });
     vi.mocked(registerMobileDevice).mockImplementation(() => {
       steps.push('register');
-      return Promise.resolve(DAY);
+      return Promise.resolve(ACTIVE_DAY);
     });
 
-    await registerThisPhone('u1');
+    await expect(registerThisPhone()).resolves.toEqual({
+      outcome: 'registered',
+      day: ACTIVE_DAY,
+    });
 
     expect(steps).toEqual(['options', 'key', 'fingerprint', 'describe', 'register']);
-    expect(createDeviceKey).toHaveBeenCalledWith('u1');
+    // The phone's one key, whoever is signed in — never a new one for the same phone.
+    expect(ensureDeviceKey).toHaveBeenCalledWith();
     const optionsJSON = vi.mocked(startRegistration).mock.calls[0]?.[0].optionsJSON;
     expect(optionsJSON?.challenge).toBe(CREATION_OPTIONS.challenge);
     expect(optionsJSON?.excludeCredentials).toEqual([
       { id: 'b2xk', type: 'public-key', transports: ['hybrid'] },
     ]);
+    // The phone's own fingerprint, never a key in another device, and never in the sign-in picker.
+    expect(optionsJSON?.authenticatorSelection).toEqual({
+      authenticatorAttachment: 'platform',
+      residentKey: 'discouraged',
+      requireResidentKey: false,
+      userVerification: 'required',
+    });
     expect(registerMobileDevice).toHaveBeenCalledWith({
       keyId: KEY.keyId,
       publicKey: PUBLIC_KEY,
@@ -248,6 +275,79 @@ describe('registerThisPhone', () => {
       label: 'Samsung SM-A546E · Chrome 131',
       platform: 'android',
     });
+  });
+
+  it('a person who already has a phone is told at the options: no key, no fingerprint', async () => {
+    vi.mocked(mobileDeviceOptions).mockRejectedValue(alreadyRegistered());
+
+    await expect(registerThisPhone()).resolves.toEqual({ outcome: 'alreadyRegistered' });
+    expect(ensureDeviceKey).not.toHaveBeenCalled();
+    expect(startRegistration).not.toHaveBeenCalled();
+    expect(registerMobileDevice).not.toHaveBeenCalled();
+  });
+
+  it('a phone registered elsewhere in the meantime is the same outcome, not a failure', async () => {
+    vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
+    vi.mocked(ensureDeviceKey).mockResolvedValue(KEY);
+    vi.mocked(startRegistration).mockResolvedValue(CREDENTIAL);
+    vi.mocked(describeThisDevice).mockResolvedValue({
+      label: 'iPhone · Safari 18',
+      platform: 'ios',
+    });
+    vi.mocked(registerMobileDevice).mockRejectedValue(alreadyRegistered());
+
+    await expect(registerThisPhone()).resolves.toEqual({ outcome: 'alreadyRegistered' });
+  });
+
+  it('a phone that is another employee’s registered phone is told so, not thrown', async () => {
+    vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
+    vi.mocked(ensureDeviceKey).mockResolvedValue(KEY);
+    vi.mocked(startRegistration).mockResolvedValue(CREDENTIAL);
+    vi.mocked(describeThisDevice).mockResolvedValue({
+      label: 'iPhone · Safari 18',
+      platform: 'ios',
+    });
+    vi.mocked(registerMobileDevice).mockRejectedValue(
+      new ApiError(MOBILE_DEVICE_TAKEN, 'Taken', 409),
+    );
+
+    await expect(registerThisPhone()).resolves.toEqual({ outcome: 'phoneTaken' });
+  });
+
+  it('any other failure is thrown as it is', async () => {
+    const closed = new DOMException('no', 'NotAllowedError');
+    vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
+    vi.mocked(ensureDeviceKey).mockResolvedValue(KEY);
+    vi.mocked(startRegistration).mockRejectedValue(closed);
+    await expect(registerThisPhone()).rejects.toBe(closed);
+    expect(registerMobileDevice).not.toHaveBeenCalled();
+
+    const down = new ApiError('INTERNAL', 'Oops', 500);
+    vi.mocked(startRegistration).mockResolvedValue(CREDENTIAL);
+    vi.mocked(describeThisDevice).mockResolvedValue({
+      label: 'iPhone · Safari 18',
+      platform: 'ios',
+    });
+    vi.mocked(registerMobileDevice).mockRejectedValue(down);
+    await expect(registerThisPhone()).rejects.toBe(down);
+  });
+});
+
+describe('isAlreadyRegistered', () => {
+  it('is the server saying the person already has a phone, and nothing else', () => {
+    expect(isAlreadyRegistered(alreadyRegistered())).toBe(true);
+    expect(isAlreadyRegistered(new ApiError('CONFLICT', 'Conflict', 409))).toBe(false);
+    expect(isAlreadyRegistered(new ApiError(MOBILE_DEVICE_TAKEN, 'Taken', 409))).toBe(false);
+    expect(isAlreadyRegistered(new Error(MOBILE_DEVICE_ALREADY_REGISTERED))).toBe(false);
+    expect(isAlreadyRegistered(null)).toBe(false);
+  });
+});
+
+describe('isPhoneTaken', () => {
+  it('is the server saying this phone is another employee’s, and nothing else', () => {
+    expect(isPhoneTaken(new ApiError(MOBILE_DEVICE_TAKEN, 'Taken', 409))).toBe(true);
+    expect(isPhoneTaken(alreadyRegistered())).toBe(false);
+    expect(isPhoneTaken(new Error(MOBILE_DEVICE_TAKEN))).toBe(false);
   });
 });
 
@@ -266,7 +366,6 @@ describe('refusalOf: why a punch was turned down', () => {
     'locationUnavailable',
     'locationDenied',
     'deviceNotRegistered',
-    'deviceNotApproved',
     'deviceMismatch',
     'fingerprintFailed',
     'notAPhone',
@@ -277,6 +376,8 @@ describe('refusalOf: why a punch was turned down', () => {
   it('a refusal without a reason the contract knows is not one', () => {
     expect(refusalOf(refused('somethingNew'))).toBeNull();
     expect(refusalOf(refused(null))).toBeNull();
+    // There is no approval step any more: a phone is registered or it is not.
+    expect(refusalOf(refused('deviceNotApproved'))).toBeNull();
   });
 
   it('another api failure is not a refusal', () => {

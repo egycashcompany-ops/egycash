@@ -15,6 +15,10 @@
 // shape and starts drawing. Changes not yet saved are never thrown away silently: leaving them —
 // another area, a new one, closing — asks first.
 //
+// WHO MAY DRAW. Writing is `attendanceArea.manage`, the key the server's write routes check;
+// `attendanceArea.view` alone opens the same list and map to read: no «منطقة جديدة», and selecting
+// an area only shows it on the map.
+//
 // THE MAP IS LAZY. `AreasMap` is the only file here that imports Leaflet; it arrives in its own
 // chunk when this page renders, behind a placeholder of the same size. No geocoder: the CSP lets the
 // page reach no other origin, so «موقعي الحالي» reads the browser's own location once, and the
@@ -28,6 +32,7 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
+import { useCan } from '../../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../../platform/layout/PageContainer';
 import { useAppSelector } from '../../../../../store';
 import { cn } from '../../../../../shared/lib/cn';
@@ -89,6 +94,8 @@ const PERMISSION_DENIED = 1;
 const DRAWN_RADIUS_MAX = ATTENDANCE_AREA_MAX_RADIUS_M * 5;
 /** The map's height, and its placeholder's while Leaflet loads. */
 const MAP_HEIGHT = 'h-[60vh] min-h-[22rem] lg:h-[calc(100vh-13rem)] lg:min-h-[30rem]';
+/** Drawing, editing, pausing and deleting an area — the server's write routes check the same key. */
+export const MANAGE_AREAS_PERMISSION = 'attendanceArea.manage';
 
 /** What the editor holds: the stored area it started from, the draft, and «تراجع»'s outlines. */
 interface Editor {
@@ -130,6 +137,7 @@ const ShapeGlyph = ({ shape }: { shape: AttendanceAreaShape }): JSX.Element => (
 export const AttendanceAreasPage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const mayManage = useCan()(MANAGE_AREAS_PERMISSION);
 
   const areasQuery = useAttendanceAreas();
   const create = useCreateAttendanceArea();
@@ -147,6 +155,8 @@ export const AttendanceAreasPage = (): JSX.Element => {
   const [leaving, setLeaving] = useState<Leave | null>(null);
   const [choosingShape, setChoosingShape] = useState(false);
   const [deleting, setDeleting] = useState<AttendanceAreaDto | null>(null);
+  /** The area a reader (no `manage`) picked: shown on the map, never opened for editing. */
+  const [viewedId, setViewedId] = useState<string | null>(null);
 
   const [focus, setFocus] = useState<AreasMapFocus | null>(null);
   const focusSeq = useRef(0);
@@ -157,7 +167,7 @@ export const AttendanceAreasPage = (): JSX.Element => {
   const [coordinatesInvalid, setCoordinatesInvalid] = useState(false);
   const mapColumn = useRef<HTMLDivElement | null>(null);
 
-  const selectedId = editor?.base?.id ?? null;
+  const selectedId = editor?.base?.id ?? viewedId;
   const draft = editor?.draft ?? null;
   const issues = draft === null ? [] : draftIssues(draft);
   const dirty = editor !== null && draftIsDirty(editor.base, editor.draft);
@@ -229,6 +239,12 @@ export const AttendanceAreasPage = (): JSX.Element => {
   };
 
   const selectArea = (areaId: string): void => {
+    if (!mayManage) {
+      setViewedId(areaId);
+      focusArea(areaId);
+      showMap();
+      return;
+    }
     if (areaId === selectedId) {
       focusArea(areaId);
       showMap();
@@ -446,9 +462,12 @@ export const AttendanceAreasPage = (): JSX.Element => {
         onSuccess: (saved) => {
           setEditor((e) => (e !== null && e.base?.id === saved.id ? { ...e, base: saved } : e));
           toast.success(
-            t(saved.isActive ? 'attendance.areas.toast.activated' : 'attendance.areas.toast.paused', {
-              name: isolate(saved.name),
-            }),
+            t(
+              saved.isActive ? 'attendance.areas.toast.activated' : 'attendance.areas.toast.paused',
+              {
+                name: isolate(saved.name),
+              },
+            ),
           );
         },
       },
@@ -515,7 +534,9 @@ export const AttendanceAreasPage = (): JSX.Element => {
   const punchesText = (n: number): string =>
     n === 0
       ? t('attendance.areas.punches.none')
-      : t(`attendance.areas.punches.${pluralForm(locale, n)}`, { count: areaNumberText(n, locale) });
+      : t(`attendance.areas.punches.${pluralForm(locale, n)}`, {
+          count: areaNumberText(n, locale),
+        });
   const updatedText = (area: AttendanceAreaDto): string => {
     const when = areaDateTimeText(area.updatedAt, locale);
     return area.updatedByName === null || area.updatedByName.trim() === ''
@@ -523,11 +544,11 @@ export const AttendanceAreasPage = (): JSX.Element => {
       : t('attendance.areas.updated', { who: isolate(area.updatedByName), when });
   };
 
-  const newButton = (
+  const newButton = mayManage ? (
     <Button leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => leaveTo({ kind: 'new' })}>
       {t('attendance.areas.new')}
     </Button>
-  );
+  ) : undefined;
 
   let list: JSX.Element;
   if (areasQuery.isLoading) {
@@ -573,7 +594,11 @@ export const AttendanceAreasPage = (): JSX.Element => {
                       {t(`attendance.areas.shape.${area.shape}`)}
                     </Badge>
                     <Badge size="sm" tone={area.isActive ? 'success' : 'warning'}>
-                      {t(area.isActive ? 'attendance.areas.status.active' : 'attendance.areas.status.paused')}
+                      {t(
+                        area.isActive
+                          ? 'attendance.areas.status.active'
+                          : 'attendance.areas.status.paused',
+                      )}
                     </Badge>
                   </span>
                 </span>
@@ -606,7 +631,7 @@ export const AttendanceAreasPage = (): JSX.Element => {
       <div className="grid gap-4 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)] lg:items-start">
         {/* The list (and the editor): after the map on a small screen, beside it from `lg`. */}
         <div className="order-2 min-w-0 space-y-4 lg:order-none">
-          {editor !== null && draft !== null && (
+          {mayManage && editor !== null && draft !== null && (
             <AreaEditorPanel
               draft={draft}
               area={editor.base}
@@ -682,7 +707,9 @@ export const AttendanceAreasPage = (): JSX.Element => {
                 placeholder={COORDINATES_EXAMPLE}
                 value={coordinates}
                 error={coordinatesInvalid}
-                aria-describedby={coordinatesInvalid ? 'attendance-area-coordinates-error' : undefined}
+                aria-describedby={
+                  coordinatesInvalid ? 'attendance-area-coordinates-error' : undefined
+                }
                 onChange={(event) => {
                   setCoordinates(event.target.value);
                   if (coordinatesInvalid) setCoordinatesInvalid(false);
@@ -706,11 +733,16 @@ export const AttendanceAreasPage = (): JSX.Element => {
               disabled={locating === 'center'}
               onClick={() => locate('view')}
             >
-              {locating === 'view' ? t('attendance.areas.map.locating') : t('attendance.areas.map.myLocation')}
+              {locating === 'view'
+                ? t('attendance.areas.map.locating')
+                : t('attendance.areas.map.myLocation')}
             </Button>
           </div>
           {coordinatesInvalid && (
-            <p id="attendance-area-coordinates-error" className="text-xs text-red-600 dark:text-red-400">
+            <p
+              id="attendance-area-coordinates-error"
+              className="text-xs text-red-600 dark:text-red-400"
+            >
               {t('attendance.areas.map.coordinatesInvalid', { example: COORDINATES_EXAMPLE })}
             </p>
           )}
@@ -736,7 +768,10 @@ export const AttendanceAreasPage = (): JSX.Element => {
           <Suspense
             fallback={
               <div
-                className={cn(MAP_HEIGHT, 'animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800')}
+                className={cn(
+                  MAP_HEIGHT,
+                  'animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800',
+                )}
               />
             }
           >

@@ -1,10 +1,11 @@
-// What «أجهزة الحضور بالموبايل» SHOWS, tab by tab, asserted as markup facts.
+// What «موبايلات الحضور» SHOWS, tab by tab, asserted as markup facts.
 //
 // No DOM here, so nothing is typed and no dialog opens (`Dialog` portals to `document.body`). What
-// a static render can prove is what each tab offers: a decision only on a phone waiting for one, a
-// revoke only on an approved phone, nothing to press in the history — and that every instant is
-// Cairo's, in Western digits, in both languages. The two rules the approval dialog runs on (what a
-// typed code becomes, and which refusal is a wrong code) are pure, and pinned at the end.
+// a static render can prove is what each tab offers: the registered phones with their one action —
+// «حذف الموبايل», and only for those who hold `attendanceMobileDevice.revoke` — and the removed
+// ones with when, by whom and why, nothing to press. There is no approval step any more: no
+// waiting tab, no code, nothing to approve or reject. Every instant is Cairo's, in Western digits,
+// in both languages.
 //
 // Expected words come from the catalog itself (`translate`), so the assertions say «the label for
 // this state is on the screen» rather than restating the copy.
@@ -15,6 +16,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  MOBILE_DEVICE_STATUSES,
   type Locale,
   type MeDto,
   type MobileAttendanceDeviceDto,
@@ -28,19 +30,20 @@ import { ApiError } from '../../../../../shared/lib/api-client';
 import { listKey } from '../../../../../shared/lib/query-keys';
 import { relativeTimeText } from '../../../../../shared/lib/relative-time';
 import {
+  DEVICE_TABS,
   MOBILE_DEVICES_PAGE_SIZE,
   MobileDevicesPage,
+  REVOKE_DEVICE_PERMISSION,
   deviceListParams,
 } from '../pages/MobileDevicesPage';
-import { isMatchCodeMismatch, normalizeMatchCode } from './ApproveDeviceDialog';
-import { deviceDateTime, deviceEmployeeName } from './DecideDeviceDialog';
+import { DEVICE_REASON_MAX, deviceDateTime, deviceEmployeeName } from './RevokeDeviceDialog';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
 /** 06:42 UTC is 08:42 in Cairo (UTC+2 in November) — the screen must say 08:42. */
-const REQUESTED = '2026-11-29T06:42:00.000Z';
-const APPROVED = '2026-11-29T07:05:00.000Z';
+const REGISTERED = '2026-11-29T06:42:00.000Z';
 const PUNCHED = '2026-11-30T06:58:00.000Z';
+const REMOVED = '2026-11-30T07:05:00.000Z';
 
 const device = (over: Partial<MobileAttendanceDeviceDto> = {}): MobileAttendanceDeviceDto => ({
   id: 'dev-1',
@@ -51,13 +54,13 @@ const device = (over: Partial<MobileAttendanceDeviceDto> = {}): MobileAttendance
     fullNameEn: 'Sara Ahmed',
     department: 'الموارد البشرية',
   },
-  status: 'pending',
+  status: 'active',
   label: 'Samsung SM-A546E · Chrome 131',
   platform: 'android',
-  requestedAt: REQUESTED,
-  decidedAt: null,
-  decidedByName: null,
+  registeredAt: REGISTERED,
   lastPunchAt: null,
+  revokedAt: null,
+  revokedByName: null,
   reason: null,
   ...over,
 });
@@ -90,7 +93,13 @@ const paged = (
   },
 });
 
-const me = (): MeDto => ({
+const HR_KEYS: MeDto['permissions'] = {
+  'attendanceMobileDevice.view': 'organization',
+  [REVOKE_DEVICE_PERMISSION]: 'organization',
+};
+const VIEW_ONLY: MeDto['permissions'] = { 'attendanceMobileDevice.view': 'organization' };
+
+const me = (permissions: MeDto['permissions']): MeDto => ({
   id: 'u-1',
   email: 'hr@ecms.local',
   username: null,
@@ -102,7 +111,7 @@ const me = (): MeDto => ({
   branchId: null,
   branchIds: [],
   employeeId: null,
-  permissions: {},
+  permissions,
   isPrivileged: false,
   flags: {},
   totpEnabled: true,
@@ -115,12 +124,14 @@ const render = ({
   locale = 'en',
   path = '/attendance/mobile-devices',
   seeds = [],
+  permissions = HR_KEYS,
   retryOnMount = true,
   build,
 }: {
   locale?: Locale;
   path?: string;
   seeds?: Seed[];
+  permissions?: MeDto['permissions'];
   retryOnMount?: boolean;
   build?: (qc: QueryClient) => void;
 } = {}): string => {
@@ -128,7 +139,7 @@ const render = ({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
-      auth: { me: me(), status: 'signedIn' as const },
+      auth: { me: me(permissions), status: 'signedIn' as const },
       ui: { theme: 'light' as const, sidebarOpen: false },
     },
   });
@@ -163,28 +174,25 @@ const html = (text: string): string =>
 
 const count = (markup: string, needle: string): number => markup.split(needle).length - 1;
 
-const PENDING = deviceListParams({ tab: 'pending' });
 const ACTIVE = deviceListParams({ tab: 'active' });
-const REVOKED = deviceListParams({ tab: 'history' });
-const REJECTED = deviceListParams({ tab: 'history', historyStatus: 'rejected' });
+const REVOKED = deviceListParams({ tab: 'revoked' });
 
 // ── The query each tab asks ─────────────────────────────────────────────────
 
 describe('each tab is one fixed status', () => {
-  it('asks the pending list first, a page at a time', () => {
-    expect(PENDING).toEqual({ status: 'pending', page: 1, pageSize: MOBILE_DEVICES_PAGE_SIZE });
-    expect(ACTIVE.status).toBe('active');
+  it('has a tab for every status the contract knows, and nothing waiting for approval', () => {
+    expect([...DEVICE_TABS].sort()).toEqual([...MOBILE_DEVICE_STATUSES].sort());
   });
 
-  it('reads the history as revoked, or rejected when asked', () => {
+  it('asks the registered phones first, a page at a time', () => {
+    expect(ACTIVE).toEqual({ status: 'active', page: 1, pageSize: MOBILE_DEVICES_PAGE_SIZE });
     expect(REVOKED.status).toBe('revoked');
-    expect(REJECTED.status).toBe('rejected');
   });
 
   it('carries the search only when there is one, trimmed', () => {
-    expect(deviceListParams({ tab: 'pending', q: '   ' })).not.toHaveProperty('q');
-    expect(deviceListParams({ tab: 'active', q: ' EMP-0007 ', page: 3 })).toEqual({
-      status: 'active',
+    expect(deviceListParams({ tab: 'active', q: '   ' })).not.toHaveProperty('q');
+    expect(deviceListParams({ tab: 'revoked', q: ' EMP-0007 ', page: 3 })).toEqual({
+      status: 'revoked',
       q: 'EMP-0007',
       page: 3,
       pageSize: MOBILE_DEVICES_PAGE_SIZE,
@@ -192,25 +200,36 @@ describe('each tab is one fixed status', () => {
   });
 });
 
-// ── Waiting for approval ────────────────────────────────────────────────────
+// ── Registered ──────────────────────────────────────────────────────────────
 
-describe('«بانتظار الاعتماد» — the default tab', () => {
+describe('«المسجّلة» — the default tab', () => {
   const recent = new Date(Date.now() - 5 * 60_000).toISOString();
-  const pending = (locale: Locale = 'en', total = 2): string =>
+  const active = ({
+    locale = 'en',
+    total = 2,
+    permissions = HR_KEYS,
+  }: { locale?: Locale; total?: number; permissions?: MeDto['permissions'] } = {}): string =>
     render({
       locale,
-      seeds: [[PENDING, paged([device(), iphone({ requestedAt: recent })], total)]],
+      permissions,
+      seeds: [
+        [
+          ACTIVE,
+          paged([device({ lastPunchAt: PUNCHED }), iphone({ registeredAt: recent })], total),
+        ],
+      ],
     });
 
-  it('opens on the phones waiting, with how many are waiting on the tab', () => {
-    const markup = pending('en', 7);
+  it('opens on the registered phones', () => {
+    const markup = active();
     expect(markup).toContain(en('attendance.mobileDevices.title'));
-    expect(markup).toMatch(/aria-selected="true"[^>]*data-device-tab="pending"/);
-    expect(markup).toContain('data-waiting-count="7"');
+    expect(markup).toMatch(/aria-selected="true"[^>]*data-device-tab="active"/);
+    expect(markup).toContain('data-device-tab="revoked"');
+    expect(markup).not.toContain('data-device-tab="pending"');
   });
 
   it('names the employee — name, code, department — and the phone', () => {
-    const markup = pending();
+    const markup = active();
     expect(markup).toContain('Sara Ahmed');
     expect(markup).toContain('EMP-0007');
     expect(markup).toContain('<bdi>الموارد البشرية</bdi>');
@@ -221,184 +240,137 @@ describe('«بانتظار الاعتماد» — the default tab', () => {
     expect(markup).toContain(en('attendance.mobileDevices.platform.ios'));
   });
 
-  it('says when it was asked in Cairo time, and how long ago', () => {
-    const markup = pending();
+  it('says when each phone was registered and last punched, in Cairo time, and how long ago', () => {
+    const markup = active();
+    expect(markup).toContain(en('attendance.mobileDevices.col.registeredAt'));
+    expect(markup).toContain(en('attendance.mobileDevices.col.lastPunch'));
     expect(markup).toContain('29 Nov 2026, 08:42');
+    expect(markup).toContain('30 Nov 2026, 08:58');
     expect(markup).toContain(relativeTimeText(Date.parse(recent), Date.now(), 'en'));
+    expect(markup).toContain(en('attendance.mobileDevices.neverPunched'));
   });
 
-  it('offers approve and reject on every waiting phone, and nothing else', () => {
-    const markup = pending();
-    expect(count(markup, 'data-device-action="approve"')).toBe(2);
-    expect(count(markup, 'data-device-action="reject"')).toBe(2);
-    expect(markup).not.toContain('data-device-action="revoke"');
+  it('offers «حذف الموبايل» on every registered phone, and nothing else', () => {
+    const markup = active();
+    expect(count(markup, 'data-device-action="revoke"')).toBe(2);
+    expect(count(markup, 'data-device-action=')).toBe(2);
+    expect(markup).toContain(en('attendance.mobileDevices.action.revoke'));
+    expect(markup).toContain(en('attendance.mobileDevices.col.actions'));
+  });
+
+  it('only reads for someone who may see the phones but not remove one', () => {
+    const markup = active({ permissions: VIEW_ONLY });
+    expect(markup).toContain('Sara Ahmed');
+    expect(markup).not.toContain('data-device-action');
+    expect(markup).not.toContain(en('attendance.mobileDevices.col.actions'));
   });
 
   it('pages like every list — once there is a second page', () => {
-    expect(pending('en', 60)).toContain(en('common.pagination.next'));
-    expect(pending('en', 2)).not.toContain(en('common.pagination.next'));
+    expect(active({ total: 60 })).toContain(en('common.pagination.next'));
+    expect(active({ total: 2 })).not.toContain(en('common.pagination.next'));
   });
 
-  it('says what to expect when nothing waits', () => {
-    const markup = render({ seeds: [[PENDING, paged([])]] });
-    expect(markup).toContain(html(en('attendance.mobileDevices.empty.pending')));
-    expect(markup).toContain(html(en('attendance.mobileDevices.empty.pendingHint')));
-    expect(markup).toContain('data-waiting-count="0"');
+  it('says how a phone gets here when none has been registered', () => {
+    const markup = render({ seeds: [[ACTIVE, paged([])]] });
+    expect(markup).toContain(html(en('attendance.mobileDevices.empty.active')));
+    expect(markup).toContain(html(en('attendance.mobileDevices.empty.activeHint')));
     expect(markup).not.toContain('data-device-action');
   });
 
   it('speaks Arabic, with Western digits and Cairo time', () => {
-    const markup = pending('ar', 7);
+    const markup = active({ locale: 'ar' });
     expect(markup).toContain(ar('attendance.mobileDevices.title'));
-    expect(markup).toContain(ar('attendance.mobileDevices.tab.pending'));
-    expect(markup).toContain(ar('attendance.mobileDevices.action.approve'));
+    expect(markup).toContain(ar('attendance.mobileDevices.tab.active'));
+    expect(markup).toContain(ar('attendance.mobileDevices.action.revoke'));
     expect(markup).toContain(ar('attendance.mobileDevices.platform.android'));
     // The Arabic name in an Arabic page, whatever English one exists.
     expect(markup).toContain('سارة أحمد');
     expect(markup).not.toContain('Sara Ahmed');
     expect(markup).toContain('29 نوفمبر 2026، 08:42');
-    expect(markup).toContain('>7</span>');
     expect(markup).not.toContain('٠٨:٤٢');
     expect(markup).not.toContain(en('attendance.mobileDevices.title'));
   });
 });
 
-// ── Approved ────────────────────────────────────────────────────────────────
+// ── Removed ─────────────────────────────────────────────────────────────────
 
-describe('«المعتمدة»', () => {
-  const active = (locale: Locale = 'en'): string =>
+describe('«المحذوفة»', () => {
+  const removed = (locale: Locale = 'en'): string =>
     render({
       locale,
-      path: '/attendance/mobile-devices?tab=active',
-      seeds: [
-        [PENDING, paged([device()], 3)],
-        [
-          ACTIVE,
-          paged([
-            device({
-              status: 'active',
-              decidedAt: APPROVED,
-              decidedByName: 'منى حسن',
-              lastPunchAt: PUNCHED,
-            }),
-            iphone({ status: 'active', decidedAt: APPROVED, decidedByName: 'منى حسن' }),
-          ]),
-        ],
-      ],
-    });
-
-  it('says when each phone was approved, by whom, and when it last punched', () => {
-    const markup = active();
-    expect(markup).toMatch(/aria-selected="true"[^>]*data-device-tab="active"/);
-    expect(markup).toContain('29 Nov 2026, 09:05');
-    expect(markup).toContain(en('attendance.mobileDevices.byName', { name: 'منى حسن' }));
-    expect(markup).toContain('30 Nov 2026, 08:58');
-    expect(markup).toContain(en('attendance.mobileDevices.neverPunched'));
-  });
-
-  it('offers only the revoke', () => {
-    const markup = active();
-    expect(count(markup, 'data-device-action="revoke"')).toBe(2);
-    expect(markup).not.toContain('data-device-action="approve"');
-    expect(markup).not.toContain('data-device-action="reject"');
-  });
-
-  it('keeps counting what waits while another tab is open', () => {
-    expect(active()).toContain('data-waiting-count="3"');
-  });
-
-  it('speaks Arabic', () => {
-    const markup = active('ar');
-    expect(markup).toContain(ar('attendance.mobileDevices.action.revoke'));
-    expect(markup).toContain(ar('attendance.mobileDevices.byName', { name: 'منى حسن' }));
-    expect(markup).toContain('30 نوفمبر 2026، 08:58');
-  });
-});
-
-// ── History ─────────────────────────────────────────────────────────────────
-
-describe('«السجل»', () => {
-  it('opens on the revoked phones, with the reason and who decided', () => {
-    const markup = render({
-      path: '/attendance/mobile-devices?tab=history',
+      path: '/attendance/mobile-devices?tab=revoked',
       seeds: [
         [
           REVOKED,
           paged([
             device({
               status: 'revoked',
-              decidedAt: APPROVED,
-              decidedByName: 'منى حسن',
-              reason: 'فُقد الموبايل',
+              lastPunchAt: PUNCHED,
+              revokedAt: REMOVED,
+              revokedByName: 'منى حسن',
+              reason: 'غيّر الموظف موبايله',
             }),
           ]),
         ],
       ],
     });
-    expect(markup).toMatch(/aria-checked="true"[^>]*data-history-status="revoked"/);
-    expect(markup).toContain(en('attendance.mobileDevices.status.revoked'));
-    expect(markup).toContain('<bdi>فُقد الموبايل</bdi>');
+
+  it('says when each phone was removed, by whom, and why', () => {
+    const markup = removed();
+    expect(markup).toMatch(/aria-selected="true"[^>]*data-device-tab="revoked"/);
+    expect(markup).toContain(en('attendance.mobileDevices.col.removed'));
+    expect(markup).toContain('30 Nov 2026, 09:05');
     expect(markup).toContain(en('attendance.mobileDevices.byName', { name: 'منى حسن' }));
-    expect(markup).toContain('29 Nov 2026, 09:05');
+    expect(markup).toContain('<bdi>غيّر الموظف موبايله</bdi>');
+    // When it was registered, too: how long the old phone served.
+    expect(markup).toContain('29 Nov 2026, 08:42');
   });
 
-  it('reads the rejected requests when asked, and offers nothing to press', () => {
-    const markup = render({
-      locale: 'ar',
-      path: '/attendance/mobile-devices?tab=history&status=rejected',
-      seeds: [
-        [
-          REJECTED,
-          paged([
-            iphone({
-              status: 'rejected',
-              decidedAt: APPROVED,
-              decidedByName: 'منى حسن',
-              reason: 'ليس الموبايل الشخصي للموظف',
-            }),
-          ]),
-        ],
-      ],
-    });
-    expect(markup).toMatch(/aria-checked="true"[^>]*data-history-status="rejected"/);
-    expect(markup).toContain(ar('attendance.mobileDevices.status.rejected'));
-    expect(markup).toContain('ليس الموبايل الشخصي للموظف');
-    expect(markup).not.toContain('data-device-action');
+  it('offers nothing to press, whoever reads it', () => {
+    expect(removed()).not.toContain('data-device-action');
+    expect(removed()).not.toContain(en('attendance.mobileDevices.col.actions'));
   });
 
-  it('says there is nothing, per status', () => {
+  it('says there is nothing, when nothing was removed', () => {
     expect(
-      render({ path: '/attendance/mobile-devices?tab=history', seeds: [[REVOKED, paged([])]] }),
+      render({ path: '/attendance/mobile-devices?tab=revoked', seeds: [[REVOKED, paged([])]] }),
     ).toContain(html(en('attendance.mobileDevices.empty.revoked')));
-    expect(
-      render({
-        path: '/attendance/mobile-devices?tab=history&status=rejected',
-        seeds: [[REJECTED, paged([])]],
-      }),
-    ).toContain(html(en('attendance.mobileDevices.empty.rejected')));
+  });
+
+  it('speaks Arabic', () => {
+    const markup = removed('ar');
+    expect(markup).toContain(ar('attendance.mobileDevices.tab.revoked'));
+    expect(markup).toContain(ar('attendance.mobileDevices.col.removed'));
+    expect(markup).toContain(ar('attendance.mobileDevices.byName', { name: 'منى حسن' }));
+    expect(markup).toContain('30 نوفمبر 2026، 09:05');
   });
 });
 
 // ── Search, loading, failure ────────────────────────────────────────────────
 
 describe('searching, waiting and failing', () => {
-  it('searches the open tab and says when nothing matches — the waiting count stays whole', () => {
+  it('searches the open tab and says when nothing matches', () => {
     const markup = render({
       path: '/attendance/mobile-devices?q=EMP-9999',
-      seeds: [
-        [PENDING, paged([device()], 4)],
-        [deviceListParams({ tab: 'pending', q: 'EMP-9999' }), paged([])],
-      ],
+      seeds: [[deviceListParams({ tab: 'active', q: 'EMP-9999' }), paged([])]],
     });
     expect(markup).toContain('value="EMP-9999"');
     expect(markup).toContain(html(en('attendance.mobileDevices.empty.search')));
-    expect(markup).toContain('data-waiting-count="4"');
+  });
+
+  it('opens an unknown tab as the registered phones', () => {
+    const markup = render({
+      path: '/attendance/mobile-devices?tab=pending',
+      seeds: [[ACTIVE, paged([device()])]],
+    });
+    expect(markup).toMatch(/aria-selected="true"[^>]*data-device-tab="active"/);
+    expect(markup).toContain('Sara Ahmed');
   });
 
   it('holds the table’s shape while the list loads', () => {
     const markup = render();
     expect(markup).toContain('animate-pulse');
-    expect(markup).not.toContain(html(en('attendance.mobileDevices.empty.pending')));
+    expect(markup).not.toContain(html(en('attendance.mobileDevices.empty.active')));
   });
 
   it('says the list could not be read, with a retry', () => {
@@ -406,7 +378,7 @@ describe('searching, waiting and failing', () => {
       retryOnMount: false,
       build: (qc) => {
         qc.getQueryCache()
-          .build(qc, { queryKey: listKey('hr', 'attendanceMobileDevices', PENDING) })
+          .build(qc, { queryKey: listKey('hr', 'attendanceMobileDevices', ACTIVE) })
           .setState({
             status: 'error',
             fetchStatus: 'idle',
@@ -420,36 +392,12 @@ describe('searching, waiting and failing', () => {
   });
 });
 
-// ── The rules the dialogs run on ────────────────────────────────────────────
-
-describe('the match code', () => {
-  it('keeps six digits, from any keyboard or paste', () => {
-    expect(normalizeMatchCode('482913')).toBe('482913');
-    expect(normalizeMatchCode('٤٨٢٩١٣')).toBe('482913');
-    expect(normalizeMatchCode('482 913')).toBe('482913');
-    expect(normalizeMatchCode('48-29-13')).toBe('482913');
-    expect(normalizeMatchCode('4829137')).toBe('482913');
-    expect(normalizeMatchCode('abc')).toBe('');
-  });
-
-  it('knows a wrong code from every other refusal', () => {
-    expect(
-      isMatchCodeMismatch(
-        new ApiError('BUSINESS_RULE', 'mismatch', 422, [
-          { code: 'MATCH_CODE_MISMATCH', message: 'mismatch' },
-        ]),
-      ),
-    ).toBe(true);
-    expect(isMatchCodeMismatch(new ApiError('MATCH_CODE_MISMATCH', 'mismatch', 422))).toBe(true);
-    expect(isMatchCodeMismatch(new ApiError('CONFLICT', 'decided', 409))).toBe(false);
-    expect(isMatchCodeMismatch(new Error('MATCH_CODE_MISMATCH'))).toBe(false);
-  });
-});
+// ── How a phone is named, and what a removal asks for ───────────────────────
 
 describe('how a phone is named', () => {
   it('reads every instant on Cairo’s clock', () => {
-    expect(deviceDateTime(REQUESTED, 'en')).toBe('29 Nov 2026, 08:42');
-    expect(deviceDateTime(REQUESTED, 'ar')).toBe('29 نوفمبر 2026، 08:42');
+    expect(deviceDateTime(REGISTERED, 'en')).toBe('29 Nov 2026, 08:42');
+    expect(deviceDateTime(REGISTERED, 'ar')).toBe('29 نوفمبر 2026، 08:42');
   });
 
   it('uses the English name only in English, and only when there is one', () => {
@@ -458,6 +406,10 @@ describe('how a phone is named', () => {
     expect(deviceEmployeeName(employee, 'ar')).toBe('سارة أحمد');
     expect(deviceEmployeeName({ ...employee, fullNameEn: ' ' }, 'en')).toBe('سارة أحمد');
   });
+
+  it('takes a reason as long as the server does', () => {
+    expect(DEVICE_REASON_MAX).toBe(300);
+  });
 });
 
 describe('the words', () => {
@@ -465,15 +417,15 @@ describe('the words', () => {
   // them; this adds the one thing it does not check — that the Arabic is Arabic.
   const keys = [
     'attendance.mobileDevices.title',
-    ...['pending', 'active', 'history'].map((tab) => `attendance.mobileDevices.tab.${tab}`),
-    ...['pending', 'active', 'rejected', 'revoked'].map(
-      (status) => `attendance.mobileDevices.status.${status}`,
-    ),
+    ...DEVICE_TABS.map((tab) => `attendance.mobileDevices.tab.${tab}`),
     ...['android', 'ios', 'other'].map((p) => `attendance.mobileDevices.platform.${p}`),
-    'attendance.mobileDevices.approve.instruction',
-    'attendance.mobileDevices.approve.mismatch',
-    'attendance.mobileDevices.approve.replacesBody',
+    'attendance.mobileDevices.action.revoke',
+    'attendance.mobileDevices.empty.activeHint',
+    'attendance.mobileDevices.revoke.title',
     'attendance.mobileDevices.revoke.body',
+    'attendance.mobileDevices.revoke.submit',
+    'attendance.mobileDevices.revoke.done',
+    'attendance.mobileDevices.summary.registered',
   ];
 
   for (const locale of ['en', 'ar'] as const) {
@@ -484,5 +436,18 @@ describe('the words', () => {
 
   it('says each one in Arabic, not in English', () => {
     expect(keys.filter((key) => ar(key) === en(key))).toEqual([]);
+  });
+
+  it('names the screen and its one action as the owner does', () => {
+    expect(ar('attendance.mobileDevices.title')).toBe('موبايلات الحضور');
+    expect(ar('attendance.mobileDevices.tab.active')).toBe('المسجّلة');
+    expect(ar('attendance.mobileDevices.tab.revoked')).toBe('المحذوفة');
+    expect(ar('attendance.mobileDevices.action.revoke')).toBe('حذف الموبايل');
+  });
+
+  it('tells HR the employee registers the new phone themselves — no approval to wait for', () => {
+    expect(ar('attendance.mobileDevices.revoke.body')).toContain('تسجيل موبايله الجديد');
+    expect(ar('attendance.mobileDevices.revoke.body')).not.toContain('اعتماد');
+    expect(en('attendance.mobileDevices.revoke.body')).not.toMatch(/approv/i);
   });
 });

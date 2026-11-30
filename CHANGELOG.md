@@ -11,6 +11,42 @@ its entry here in the same PR.
 
 ### Added
 
+- **Check-in and check-out from the employee's phone, inside the areas HR draws, beside the
+  fingerprint device.** «عايز فوق عيد ميلادك اللى فى الـ Landing Page يبقى فى إمكانية الحضور
+  بالبصمة». Recorded as decision D13 (attendance design §18).
+  - **The employee's card** on the welcome page shows today's check-in and check-out and offers
+    the next one. It works from a phone only, with the location on. A punch outside every active
+    area is refused with a plain message, and **every refused attempt is kept** for HR.
+  - **The phone is the person's, with no HR approval.** «موضوع اعتماد الموبايل دا مش فعال قوي !
+    الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». A browser cannot read the SIM or the MAC
+    address, so «تسجيل هذا الموبايل» binds the phone by a key the browser keeps on it and a
+    fingerprint credential made on it. The first phone registered is the person's at once. While
+    it is, another is refused (`MOBILE_DEVICE_ALREADY_REGISTERED`), and a punch from any other
+    phone is refused (`deviceMismatch`) and kept. One phone serves one employee at a time: a
+    colleague signed in on somebody's registered phone cannot register it too
+    (`MOBILE_DEVICE_TAKEN`) until HR removes that registration.
+  - **One check-in and one check-out a day from the phone**, held by a unique index; a second tap
+    answers the day as it already is. A check-out within 15 minutes of the check-in is not taken —
+    the card says from when it can be made.
+  - **«مناطق الحضور»** (`/attendance/areas`): HR draws an outline or a circle on the map, pauses or
+    removes it, and sees how many phone punches each area took in the last 30 days. Reading is
+    `attendanceArea.view`; drawing, editing, pausing and removing are `attendanceArea.manage`. An
+    outline that crosses itself or is under 100 m² is refused.
+  - **«موبايلات الحضور»** (`/attendance/mobile-devices`): the registered phones, by person, with a
+    search by code or name; the removed ones on their own tab with who removed them and why. One
+    action, «حذف الموبايل», with a required reason (`attendanceMobileDevice.revoke`); the employee
+    then registers the new phone from it. Reading is `attendanceMobileDevice.view`.
+  - **«محاولات الحضور المرفوضة»** (`/attendance/punch-attempts`): every refused attempt, newest
+    first, with the reason, the position and how far it was from the nearest area, narrowed by
+    dates, reason and person (`attendanceAttempt.view`). Kept for a year.
+  - The three screens are in the HR sidebar under «الحضور والإجازات». Their five keys are held by
+    super-admin and granted to nobody else by default; the self-service role gains none of them.
+    The phones and the attempts follow the person's branch, as punches do; the areas belong to no
+    branch.
+  - New collections `hr_attendance_areas`, `hr_attendance_mobile_devices` and
+    `hr_attendance_punch_attempts`; a phone punch also stores its work date, area, phone and
+    position (database design §3A).
+
 - **«الرسائل التلقائية» in Administration: the automatic messages can go by SMS (Etisalat Egypt)
   instead of WhatsApp, or by both.** «عايز أعمل Automation بدل واتساب يبقي SMS ممكن تشرحلى
   المطلوب ؟ وتجهز السيستم على كدا».
@@ -654,6 +690,12 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Attendance: of two punches within 15 minutes, the first counts — for the check-out too.**
+  «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى». A check-out on the phone and on the
+  device a few minutes apart, or a double tap on the device, is one punch: the later one is still
+  recorded and shown, but not counted. A phone check-out closes the day. This also applies to days
+  punched only on the device: 09:00 / 09:05 alone is now `incomplete` instead of a five-minute day,
+  and 17:00 / 17:02 ends the day at 17:00. Punches more than 15 minutes apart count as before.
 - **How the ATM pages read, set on `/atm/settings`.** «خلى حجم الكلام فى الصفحات وإذا كان Bold أو
   لأ + درجة لون خطوط الجداول .. أقدر أتحكم فيها من /atm/settings». A new card, «شكل الصفحات», sets
   three things for every ATM page and every user: the text size (90, 100, 110, 125 or 140 percent

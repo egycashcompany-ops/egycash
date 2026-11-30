@@ -4,7 +4,9 @@
 // payroll month owns the day.
 import { describe, expect, it } from 'vitest';
 import {
+  attributedTo,
   cairoInstant,
+  countedPunches,
   deriveDay,
   shiftWindow,
   type DeriveDayInput,
@@ -205,5 +207,202 @@ describe('D8 flags — signals, never arithmetic', () => {
     expect(row?.flags).toEqual(['crossBranchPunch', 'manualPunch']);
     // Same minutes as the unflagged day — the flags changed nothing numeric.
     expect(row?.workedMinutes).toBe(450);
+  });
+});
+
+/**
+ * D13 (owner, 2026-11-30) — the phone beside the fingerprint device. Punched on the device is
+ * punched; punched on both, the FIRST counts, for the check-out too: «الاولى لان لو حسبت التانية
+ * هيتحسب متأخر ! بس هنسجلها عادى» — the second is recorded, not counted. And a check-out on the
+ * phone closes the day.
+ */
+describe('D13 — which punches count', () => {
+  const mobile = (when: Date, direction: 'in' | 'out'): EnginePunch =>
+    punch(when, { source: 'mobile', direction, branchIdAtPunch: BRANCH });
+
+  it('machine 08:50 + phone 09:00 → the check-in is 08:50', () => {
+    const row = deriveDay(
+      base({ punches: [punch(at(8, 50)), mobile(at(9), 'in'), punch(at(17))] }),
+    );
+    expect(row?.firstInAt?.toISOString()).toBe(at(8, 50).toISOString());
+    expect(row?.lastOutAt?.toISOString()).toBe(at(17).toISOString());
+    expect(row?.status).toBe('present');
+  });
+
+  it('machine 16:58 + phone check-out 17:05 → the check-out is 16:58', () => {
+    const row = deriveDay(
+      base({ punches: [punch(at(9)), punch(at(16, 58)), mobile(at(17, 5), 'out')] }),
+    );
+    expect(row?.lastOutAt?.toISOString()).toBe(at(16, 58).toISOString());
+    // The first counts even when it is the earlier, «early» one: two minutes before the end.
+    expect(row?.earlyLeaveMinutes).toBe(2);
+  });
+
+  it('phone check-out 17:00 + machine 17:10 → the check-out is 17:00', () => {
+    const row = deriveDay(
+      base({ punches: [punch(at(9)), mobile(at(17), 'out'), punch(at(17, 10))] }),
+    );
+    expect(row?.lastOutAt?.toISOString()).toBe(at(17).toISOString());
+    expect(row?.status).toBe('present');
+  });
+
+  it('phone check-out 17:00 + machine 19:00 → the phone closed the day at 17:00', () => {
+    const row = deriveDay(base({ punches: [punch(at(9)), mobile(at(17), 'out'), punch(at(19))] }));
+    expect(row?.lastOutAt?.toISOString()).toBe(at(17).toISOString());
+    expect(row?.overtimeMinutes).toBe(0);
+  });
+
+  it('machine 17:00 + machine 17:02 → the check-out is 17:00 (a double tap)', () => {
+    const row = deriveDay(base({ punches: [punch(at(9)), punch(at(17)), punch(at(17, 2))] }));
+    expect(row?.lastOutAt?.toISOString()).toBe(at(17).toISOString());
+  });
+
+  it('two taps 09:00 / 09:05 are one punch → incomplete, never a five-minute day', () => {
+    const row = deriveDay(base({ punches: [punch(at(9)), punch(at(9, 5))] }));
+    expect(row?.status).toBe('incomplete');
+    expect(row?.firstInAt?.toISOString()).toBe(at(9).toISOString());
+    expect(row?.lastOutAt).toBeNull();
+    expect(row?.workedMinutes).toBe(0);
+  });
+
+  it('machine 17:00 then 19:00, no phone → the check-out is 19:00 (the last counts)', () => {
+    const row = deriveDay(base({ punches: [punch(at(9)), punch(at(17)), punch(at(19))] }));
+    expect(row?.lastOutAt?.toISOString()).toBe(at(19).toISOString());
+    expect(row?.overtimeMinutes).toBe(120);
+  });
+
+  it('a phone check-in does not close the day — only a phone check-out does', () => {
+    const row = deriveDay(base({ punches: [mobile(at(9), 'in'), punch(at(13)), punch(at(17))] }));
+    expect(row?.lastOutAt?.toISOString()).toBe(at(17).toISOString());
+  });
+
+  it('machine 08:40 + phone check-in 09:00 → checked in at 08:40, no check-out yet', () => {
+    // The device punch was imported after the phone's check-in: the phone's is a repeated
+    // check-in, recorded and not counted — never the day's check-out.
+    const row = deriveDay(base({ punches: [punch(at(8, 40)), mobile(at(9), 'in')] }));
+    expect(row?.status).toBe('incomplete');
+    expect(row?.firstInAt?.toISOString()).toBe(at(8, 40).toISOString());
+    expect(row?.lastOutAt).toBeNull();
+  });
+
+  it('machine 08:40 + phone check-in 09:00 + phone check-out 17:00 → 08:40–17:00', () => {
+    const row = deriveDay(
+      base({ punches: [mobile(at(17), 'out'), mobile(at(9), 'in'), punch(at(8, 40))] }),
+    );
+    expect(row?.firstInAt?.toISOString()).toBe(at(8, 40).toISOString());
+    expect(row?.lastOutAt?.toISOString()).toBe(at(17).toISOString());
+    expect(row?.status).toBe('present');
+  });
+
+  it('is order-independent with the phone in the mix', () => {
+    const punches = [punch(at(19)), mobile(at(17), 'out'), punch(at(8, 50)), mobile(at(9), 'in')];
+    const a = deriveDay(base({ punches }));
+    const b = deriveDay(base({ punches: [...punches].reverse() }));
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    expect(a?.firstInAt?.toISOString()).toBe(at(8, 50).toISOString());
+    expect(a?.lastOutAt?.toISOString()).toBe(at(17).toISOString());
+  });
+
+  it('flags still read every punch, counted or not — a dropped punch is still evidence', () => {
+    const row = deriveDay(
+      base({ punches: [punch(at(9)), punch(at(9, 5), { source: 'manual' }), punch(at(17))] }),
+    );
+    expect(row?.flags).toEqual(['manualPunch']);
+    expect(row?.firstInAt?.toISOString()).toBe(at(9).toISOString());
+  });
+
+  it('a half-day leave counts the same punches', () => {
+    const row = deriveDay(
+      base({
+        leave: { leaveId: 'lv-3', halfDay: true },
+        punches: [punch(at(13)), punch(at(13, 4)), mobile(at(17), 'out'), punch(at(17, 30))],
+      }),
+    );
+    expect(row?.firstInAt?.toISOString()).toBe(at(13).toISOString());
+    expect(row?.lastOutAt?.toISOString()).toBe(at(17).toISOString());
+    expect(row?.workedMinutes).toBe(210);
+  });
+});
+
+describe('countedPunches — the one rule the welcome card reads too', () => {
+  it('measures the window from the KEPT punch, not chained from the dropped one', () => {
+    const { kept } = countedPunches([punch(at(9)), punch(at(9, 10)), punch(at(9, 20))]);
+    expect(kept.map((p) => p.at.toISOString())).toEqual(
+      [at(9), at(9, 20)].map((d) => d.toISOString()),
+    );
+  });
+
+  it('collapses inclusive of the window: fifteen minutes is still the same punch', () => {
+    expect(countedPunches([punch(at(9)), punch(at(9, 15))]).kept).toHaveLength(1);
+    expect(countedPunches([punch(at(9)), punch(at(9, 16))]).kept).toHaveLength(2);
+  });
+
+  it('answers the first and last counted punch, and no check-out for a lone one', () => {
+    expect(countedPunches([])).toEqual({ kept: [], checkIn: null, checkOut: null });
+    const lone = countedPunches([punch(at(9))]);
+    expect(lone.checkIn?.at.toISOString()).toBe(at(9).toISOString());
+    expect(lone.checkOut).toBeNull();
+    const day = countedPunches([punch(at(17)), punch(at(9)), punch(at(12))]);
+    expect(day.checkIn?.at.toISOString()).toBe(at(9).toISOString());
+    expect(day.checkOut?.at.toISOString()).toBe(at(17).toISOString());
+  });
+
+  it('keeps the caller’s own rows, so the card can read their area and origin', () => {
+    const rows = [
+      { ...punch(at(9)), source: 'mobile' as const, direction: 'in' as const, areaName: 'HQ' },
+      { ...punch(at(17)), areaName: null },
+    ];
+    expect(countedPunches(rows).checkIn?.areaName).toBe('HQ');
+  });
+
+  it('at the same instant, the phone check-out comes first and closes the day', () => {
+    const same = at(17);
+    const rows = [punch(at(9)), punch(same), punch(same, { source: 'mobile', direction: 'out' })];
+    const a = countedPunches(rows);
+    const b = countedPunches([...rows].reverse());
+    expect(a.checkOut?.source).toBe('mobile');
+    expect(b.checkOut?.source).toBe('mobile');
+  });
+
+  it('does not mutate its input', () => {
+    const rows = [punch(at(17)), punch(at(9))];
+    countedPunches(rows);
+    expect(rows[0]?.at.toISOString()).toBe(at(17).toISOString());
+  });
+
+  it('a phone check-in counts only as the first punch, however late it comes', () => {
+    const rows = [
+      punch(at(8, 40)),
+      punch(at(13)),
+      { ...punch(at(14)), source: 'mobile' as const, direction: 'in' as const },
+    ];
+    const { kept, checkIn, checkOut } = countedPunches(rows);
+    expect(kept.map((p) => p.at.toISOString())).toEqual(
+      [at(8, 40), at(13)].map((d) => d.toISOString()),
+    );
+    expect(checkIn?.source).toBe('device');
+    expect(checkOut?.at.toISOString()).toBe(at(13).toISOString());
+  });
+});
+
+describe('attributedTo — a phone punch counts on the work date it was written for', () => {
+  const NEXT_DAY = new Date(Date.UTC(2026, 6, 16));
+
+  it('keeps a phone punch on its own work date, and off the neighbouring one', () => {
+    const phone = { source: 'mobile' as const, workDate: DAY };
+    expect(attributedTo(DAY, phone)).toBe(true);
+    expect(attributedTo(NEXT_DAY, phone)).toBe(false);
+  });
+
+  it('attributes every other punch, and a phone punch with no work date, by its time alone', () => {
+    expect(attributedTo(NEXT_DAY, { source: 'device' })).toBe(true);
+    expect(attributedTo(NEXT_DAY, { source: 'manual', workDate: DAY })).toBe(true);
+    expect(attributedTo(NEXT_DAY, { source: 'mobile', workDate: null })).toBe(true);
+    expect(attributedTo(NEXT_DAY, { source: 'mobile' })).toBe(true);
+  });
+
+  it('compares calendar days, whatever the time of day the work date carries', () => {
+    const noon = { source: 'mobile' as const, workDate: new Date('2026-07-15T12:00:00Z') };
+    expect(attributedTo(DAY, noon)).toBe(true);
   });
 });

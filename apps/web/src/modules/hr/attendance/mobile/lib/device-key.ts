@@ -3,16 +3,24 @@
 // A web page cannot read the SIM or the MAC address, so «this is the employee's phone» is a key
 // the browser makes on that phone and keeps there: an ECDSA P-256 pair created NON-EXTRACTABLE, so
 // the private half can sign but can never be read out, copied to another phone or sent anywhere.
-// HR approves its public half in person; every punch then carries a signature from it.
+// The server keeps its public half from the registration; every punch then carries a signature
+// from it.
 //
 // Where it lives. IndexedDB stores a CryptoKey as itself (structured clone), not as bytes, which is
-// the only way a non-extractable key survives a reload. One slot per person (`user:<id>`), so two
-// employees who share a phone each hold their own key and never sign for each other.
+// the only way a non-extractable key survives a reload.
+//
+// ONE KEY A PHONE, NOT A PERSON. The key names the phone, whoever signs in on it: one slot for the
+// browser (`phone`), made the first time a registration needs it and reused by every registration
+// after — the owner's own after HR removed the old one, and anybody else's. The server holds a key
+// to one ACTIVE registration at a time (`ux_active_keyId`), so a colleague signed in on somebody's
+// registered phone cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`): one phone serves one
+// employee at a time, the guarantee the removed approval step used to give. (A person who clears
+// the site's data or switches browser gets a new key — and the server then sees another phone.)
 //
 // What can take it away: the person clearing the site's data, or the browser evicting storage it
 // was not asked to keep. Creating a key therefore asks for persistent storage, and a phone whose
-// key is gone simply has to be registered again — the server sees an unknown key, never a forged
-// one.
+// key is gone has to be registered again once HR removes the old registration — the server sees
+// an unknown key, never a forged one.
 //
 // Nothing here runs at import: every function reads browser globals and is called from effects and
 // handlers only.
@@ -42,15 +50,16 @@ interface StoredDeviceKey {
   createdAt: string;
 }
 
-/** Signing was asked of a phone that holds no key for this person (never made, or wiped). */
+/** Signing was asked of a phone that holds no key (never made, or wiped). */
 export class DeviceKeyMissingError extends Error {
   constructor() {
-    super('This phone holds no attendance key for this person.');
+    super('This phone holds no attendance key.');
     this.name = 'DeviceKeyMissingError';
   }
 }
 
-const slot = (userId: string): string => `user:${userId}`;
+/** The browser's one slot: the key is the phone's, whoever is signed in. */
+const SLOT = 'phone';
 
 // ── Storage ─────────────────────────────────────────────────────────────────
 
@@ -121,9 +130,34 @@ const isStoredDeviceKey = (value: unknown): value is StoredDeviceKey => {
   );
 };
 
-const readRecord = async (userId: string): Promise<StoredDeviceKey | null> => {
-  const value = await inStore<unknown>('readonly', (store) => store.get(slot(userId)));
+const readRecord = async (): Promise<StoredDeviceKey | null> => {
+  const value = await inStore<unknown>('readonly', (store) => store.get(SLOT));
   return isStoredDeviceKey(value) ? value : null;
+};
+
+/**
+ * Write `record` unless the slot already holds a key, in ONE transaction, and answer the key the
+ * slot holds afterwards: of two tabs making a key at the same moment, both end up with the first.
+ */
+const keepFirst = async (record: StoredDeviceKey): Promise<StoredDeviceKey> => {
+  const db = await openDb();
+  try {
+    return await new Promise<StoredDeviceKey>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      let kept = record;
+      const read = store.get(SLOT);
+      read.onsuccess = () => {
+        if (isStoredDeviceKey(read.result)) kept = read.result;
+        else store.put(record, SLOT);
+      };
+      tx.oncomplete = () => resolve(kept);
+      tx.onerror = () => reject(tx.error ?? new Error('The key storage refused the request.'));
+      tx.onabort = () => reject(tx.error ?? new Error('The key storage request was aborted.'));
+    });
+  } finally {
+    db.close();
+  }
 };
 
 // ── Crypto ──────────────────────────────────────────────────────────────────
@@ -163,41 +197,45 @@ const askToPersist = (): void => {
 
 // ── The four calls ──────────────────────────────────────────────────────────
 
-/** The key this phone holds for this person, or null — none, unreadable storage, or a damaged slot. */
-export const loadDeviceKey = async (userId: string): Promise<DeviceKeyInfo | null> => {
+/** The key this phone holds, or null — none, unreadable storage, or a damaged slot. */
+export const loadDeviceKey = async (): Promise<DeviceKeyInfo | null> => {
   try {
-    const record = await readRecord(userId);
+    const record = await readRecord();
     return record === null ? null : { keyId: record.keyId, publicKey: record.publicKey };
   } catch {
     return null;
   }
 };
 
-/** A new key for this person on this phone, replacing any they held here before. */
-export const createDeviceKey = async (userId: string): Promise<DeviceKeyInfo> => {
+/**
+ * This phone's key, made the first time it is asked for and the same one every time after: a
+ * registration names the phone it is made on, never a new key for the same phone.
+ */
+export const ensureDeviceKey = async (): Promise<DeviceKeyInfo> => {
+  const held = await readRecord();
+  if (held !== null) return { keyId: held.keyId, publicKey: held.publicKey };
   const webCrypto = subtle();
   // `false`: the private half can never be exported. The public half of a generated pair is always
   // exportable, which is what lets the server hold it.
   const keyPair = await webCrypto.generateKey(ALGORITHM, false, ['sign', 'verify']);
   const publicKey = toDevicePublicKey(await webCrypto.exportKey('jwk', keyPair.publicKey));
-  const record: StoredDeviceKey = {
+  const kept = await keepFirst({
     keyId: randomKeyId(),
     publicKey,
     keyPair,
     createdAt: new Date().toISOString(),
-  };
-  await inStore('readwrite', (store) => store.put(record, slot(userId)));
+  });
   askToPersist();
-  return { keyId: record.keyId, publicKey };
+  return { keyId: kept.keyId, publicKey: kept.publicKey };
 };
 
 /**
- * This person's key signs `payload` (UTF-8): ECDSA P-256 over SHA-256. WebCrypto already answers
+ * This phone's key signs `payload` (UTF-8): ECDSA P-256 over SHA-256. WebCrypto already answers
  * in the raw r‖s form (IEEE P1363, 64 bytes), which is what the server verifies — base64url here.
- * Throws `DeviceKeyMissingError` when the phone holds no key for them.
+ * Throws `DeviceKeyMissingError` when the phone holds no key.
  */
-export const signWithDeviceKey = async (userId: string, payload: string): Promise<string> => {
-  const record = await readRecord(userId);
+export const signWithDeviceKey = async (payload: string): Promise<string> => {
+  const record = await readRecord();
   if (record === null) throw new DeviceKeyMissingError();
   const signature = await subtle().sign(
     SIGNING,
@@ -207,7 +245,7 @@ export const signWithDeviceKey = async (userId: string, payload: string): Promis
   return bufferToBase64URLString(signature);
 };
 
-/** Drop this person's key from this phone (a withdrawn request, a phone handed on). */
-export const forgetDeviceKey = async (userId: string): Promise<void> => {
-  await inStore('readwrite', (store) => store.delete(slot(userId)));
+/** Drop this phone's key (a phone handed on): the next registration on it makes a new one. */
+export const forgetDeviceKey = async (): Promise<void> => {
+  await inStore('readwrite', (store) => store.delete(SLOT));
 };

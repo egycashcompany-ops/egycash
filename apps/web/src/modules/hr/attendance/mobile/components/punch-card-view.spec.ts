@@ -9,6 +9,7 @@ import { type MyMobileAttendanceDto, type MyPunchDto } from '@ecms/contracts';
 import { type FixResult } from '../lib/geolocation';
 import {
   cairoClock,
+  checkOutOpensAt,
   derivePunchCard,
   locationOf,
   punchKindOf,
@@ -38,7 +39,7 @@ const day = (over: Partial<MyMobileAttendanceDto> = {}): MyMobileAttendanceDto =
     deviceId: 'd-1',
     keyId: KEY,
     label: 'Samsung SM-A546E · Chrome 131',
-    approvedAt: '2026-11-01T08:00:00Z',
+    registeredAt: '2026-11-01T08:00:00Z',
   },
   serverTime: NOW.toISOString(),
   ...over,
@@ -95,7 +96,12 @@ describe('before there is anything to say', () => {
 
 describe('not a phone — the day, read-only', () => {
   it('shows the day and where a punch can be made from', () => {
-    const view = derivePunchCard(input({ isPhone: false, data: day({ checkIn: inAt(NOW.toISOString(), { origin: 'device', areaName: null }) }) }));
+    const view = derivePunchCard(
+      input({
+        isPhone: false,
+        data: day({ checkIn: inAt(NOW.toISOString(), { origin: 'device', areaName: null }) }),
+      }),
+    );
     expect(view).toMatchObject({
       state: 'desktop',
       device: 'active',
@@ -105,26 +111,10 @@ describe('not a phone — the day, read-only', () => {
     });
   });
 
-  it('tells a person with no phone yet, or one waiting for HR, which it is', () => {
+  it('tells a person with no phone yet to register it from the phone', () => {
     expect(
       derivePunchCard(input({ isPhone: false, data: day({ device: { status: 'none' } }) })),
     ).toMatchObject({ state: 'desktop', device: 'none', registeredLabel: null });
-    expect(
-      derivePunchCard(
-        input({
-          isPhone: false,
-          data: day({
-            device: {
-              status: 'pending',
-              deviceId: 'd-2',
-              keyId: KEY,
-              matchCode: '482913',
-              requestedAt: NOW.toISOString(),
-            },
-          }),
-        }),
-      ),
-    ).toMatchObject({ state: 'desktop', device: 'pending' });
   });
 
   it('says the day is done when both are counted, on any screen', () => {
@@ -144,46 +134,47 @@ describe('the phone binding', () => {
     expect(view.state).toBe('unregistered');
   });
 
-  const pending = (keyId: string) =>
-    day({
-      device: {
-        status: 'pending',
-        deviceId: 'd-2',
-        keyId,
-        matchCode: '482913',
-        requestedAt: NOW.toISOString(),
-      },
-    });
-
-  it('shows the code to give HR on the phone that asked', () => {
-    expect(derivePunchCard(input({ data: pending(KEY) }))).toMatchObject({
-      state: 'pendingHere',
-      matchCode: '482913',
+  it('carries what the registration is doing, and what went wrong with it', () => {
+    const data = day({ device: { status: 'none' } });
+    expect(
+      derivePunchCard(input({ data, busy: 'registering', errorText: 'تعذّر الاتصال' })),
+    ).toMatchObject({
+      state: 'unregistered',
+      busy: 'registering',
+      problem: { kind: 'message', text: 'تعذّر الاتصال' },
     });
   });
 
-  it('says another phone is waiting when this one holds another key, or none', () => {
-    expect(derivePunchCard(input({ data: pending(OTHER_KEY) })).state).toBe('pendingElsewhere');
-    expect(derivePunchCard(input({ data: pending(KEY), localKeyId: null })).state).toBe(
-      'pendingElsewhere',
-    );
+  it('goes straight to the punch once this phone is registered — no waiting for anyone', () => {
+    expect(ready(derivePunchCard(input())).kind).toBe('in');
   });
 
   it('says this phone is not the registered one, and names the one that is', () => {
-    expect(derivePunchCard(input({ localKeyId: OTHER_KEY }))).toMatchObject({
+    expect(derivePunchCard(input({ localKeyId: OTHER_KEY }))).toEqual({
       state: 'otherPhone',
+      workDate: '2026-11-29',
+      shift: day().shift,
+      checkIn: null,
+      checkOut: null,
       registeredLabel: 'Samsung SM-A546E · Chrome 131',
     });
+  });
+
+  it('treats a phone that lost its key as another phone', () => {
     expect(derivePunchCard(input({ localKeyId: null })).state).toBe('otherPhone');
   });
 
-  it('keeps a registration step in front even after the day is done', () => {
-    const data = {
-      ...pending(KEY),
+  it('keeps the phone binding in front even after the day is done', () => {
+    const punched = {
       checkIn: inAt('2026-11-29T06:42:00Z', { origin: 'device', areaName: null }),
       checkOut: inAt('2026-11-29T15:05:00Z', { origin: 'device', areaName: null }),
     };
-    expect(derivePunchCard(input({ data })).state).toBe('pendingHere');
+    expect(
+      derivePunchCard(input({ data: day({ ...punched, device: { status: 'none' } }) })).state,
+    ).toBe('unregistered');
+    expect(derivePunchCard(input({ data: day(punched), localKeyId: OTHER_KEY })).state).toBe(
+      'otherPhone',
+    );
   });
 });
 
@@ -194,7 +185,9 @@ describe('one check-in and one check-out a day — the first of each counts', ()
   });
 
   it('asks for the check-out once a check-in is counted, from the phone or the device', () => {
-    const fromDevice = day({ checkIn: inAt('2026-11-29T06:30:00Z', { origin: 'device', areaName: null }) });
+    const fromDevice = day({
+      checkIn: inAt('2026-11-29T06:30:00Z', { origin: 'device', areaName: null }),
+    });
     expect(ready(derivePunchCard(input({ data: fromDevice })))).toMatchObject({
       kind: 'out',
       checkIn: { origin: 'device' },
@@ -208,6 +201,51 @@ describe('one check-in and one check-out a day — the first of each counts', ()
     });
     expect(punchKindOf(data)).toBeNull();
     expect(derivePunchCard(input({ data })).state).toBe('done');
+  });
+});
+
+describe('a check-out right after the check-in is the same punch — the button waits', () => {
+  // Checked in at 08:30 Cairo (06:30 UTC); the window is 15 minutes, inclusive.
+  const checkedIn = day({ checkIn: inAt('2026-11-29T06:30:00Z') });
+
+  /** The card at `now`, with a fresh fix taken then. */
+  const at = (now: Date, over: Partial<PunchCardInput> = {}) =>
+    ready(derivePunchCard(input({ data: checkedIn, now, fixResult: fix(12, now), ...over })));
+
+  it('holds the check-out until the window has passed, and says from when', () => {
+    const view = at(new Date('2026-11-29T06:40:00Z'));
+    expect(view.kind).toBe('out');
+    expect(view.location.state).toBe('ok');
+    expect(view.opensAt).toBe('2026-11-29T06:46:00.000Z');
+    expect(view.canPunch).toBe(false);
+  });
+
+  it('offers it once the window has passed', () => {
+    const view = at(new Date('2026-11-29T06:46:00Z'));
+    expect(view.opensAt).toBeNull();
+    expect(view.canPunch).toBe(true);
+  });
+
+  it('measures on the server’s clock, not the phone’s', () => {
+    // The phone runs two minutes ahead of the server: on the server it is 06:45 — still closed.
+    const ahead = at(new Date('2026-11-29T06:47:00Z'), { serverOffsetMs: -120_000 });
+    expect(ahead.canPunch).toBe(false);
+    expect(ahead.opensAt).toBe('2026-11-29T06:46:00.000Z');
+  });
+
+  it('holds nothing back for a check-in', () => {
+    const view = ready(derivePunchCard(input()));
+    expect(view.opensAt).toBeNull();
+    expect(view.canPunch).toBe(true);
+  });
+
+  it('opens strictly after the window, on the minute the card shows', () => {
+    expect(checkOutOpensAt(inAt('2026-11-29T06:30:00.000Z')).toISOString()).toBe(
+      '2026-11-29T06:46:00.000Z',
+    );
+    expect(checkOutOpensAt(inAt('2026-11-29T06:30:20.000Z')).toISOString()).toBe(
+      '2026-11-29T06:46:00.000Z',
+    );
   });
 });
 
@@ -230,9 +268,9 @@ describe('the location — the button lives only when it is good', () => {
     expect(view.location).toEqual({ state: 'denied' });
     expect(view.canPunch).toBe(false);
     expect(view.canRetryLocation).toBe(true);
-    expect(
-      locationOf('granted', true, { ok: false, reason: 'locationDenied' }, NOW).state,
-    ).toBe('denied');
+    expect(locationOf('granted', true, { ok: false, reason: 'locationDenied' }, NOW).state).toBe(
+      'denied',
+    );
   });
 
   it('says to turn the GPS on when the phone cannot find itself', () => {

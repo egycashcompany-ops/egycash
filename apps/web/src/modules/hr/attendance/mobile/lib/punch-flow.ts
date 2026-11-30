@@ -1,8 +1,11 @@
 // The two ceremonies the phone runs: registering itself, and punching.
 //
 // REGISTERING binds three things the server checks on every punch afterwards: the phone's own key
-// (made here, kept here, `device-key.ts`), the fingerprint credential made on the same phone, and
-// what the phone says it is, for the HR reviewer who approves it with the phone in front of them.
+// (made here, kept here, `device-key.ts` — one key a phone, whoever signs in), the fingerprint
+// credential made on the same phone, and what the phone says it is, for HR's list of registered
+// phones. There is no approval step: the first phone a person registers is theirs at once (owner,
+// 2026-11-30), a second one is refused until HR removes the first, and a phone that is already
+// another employee's registered phone is refused too.
 //
 // PUNCHING proves each of them again: the fingerprint answers a challenge bound to this person and
 // this kind of punch, and the phone's key signs that same challenge together with the position, so
@@ -26,22 +29,24 @@ import {
   type RegistrationResponseJSON,
 } from '@simplewebauthn/browser';
 import {
+  MOBILE_DEVICE_ALREADY_REGISTERED,
+  MOBILE_DEVICE_TAKEN,
   MOBILE_PUNCH_REFUSALS,
   MOBILE_PUNCH_REFUSED,
   round6,
+  type MobileDeviceCreationOptionsDto,
   type MobilePunch,
   type MobilePunchKind,
   type MobilePunchOptionsDto,
   type MobilePunchRefusal,
   type MyMobileAttendanceDto,
-  type PasskeyCreationOptionsDto,
   type RegisterMobileDevice,
 } from '@ecms/contracts';
 import { ApiError } from '../../../../../shared/lib/api-client';
 import { mobileDeviceOptions, mobilePunch, registerMobileDevice } from '../mobile-attendance-api';
 import {
-  createDeviceKey,
   DeviceKeyMissingError,
+  ensureDeviceKey,
   loadDeviceKey,
   signWithDeviceKey,
 } from './device-key';
@@ -109,8 +114,12 @@ const descriptor = (credential: {
     : { id: credential.id, type: credential.type, transports };
 };
 
+/**
+ * A platform credential (the phone's own fingerprint, never a security key or another phone), not
+ * discoverable, with the fingerprint required — exactly as the server asked for it.
+ */
 const creationOptionsJSON = (
-  options: PasskeyCreationOptionsDto,
+  options: MobileDeviceCreationOptionsDto,
 ): PublicKeyCredentialCreationOptionsJSON => ({
   challenge: options.challenge,
   rp: options.rp,
@@ -153,22 +162,53 @@ const assertionWire = (response: AuthenticationResponseJSON): MobilePunch['asser
 // ── The ceremonies ──────────────────────────────────────────────────────────
 
 /**
- * «Register this phone»: a fresh key for this person on this phone, a fingerprint credential made
- * against the server's challenge, and the request HR will approve. Answers with the card's new
- * state — a pending device with the match code the phone shows HR.
+ * How a registration ended, when it did not fail:
+ *   registered        — this phone is the person's phone now; `day` is the card's new state;
+ *   alreadyRegistered — the server already holds a phone for this person (registered from another
+ *                       phone or tab since the card last read the day): nothing was bound here, and
+ *                       the card reads the day again to say which phone it is;
+ *   phoneTaken        — this phone is another employee's registered phone: nothing was bound, and
+ *                       HR has to remove that registration before it can be this person's.
  */
-export const registerThisPhone = async (userId: string): Promise<MyMobileAttendanceDto> => {
-  const options = await mobileDeviceOptions();
-  const key = await createDeviceKey(userId);
-  const response = await startRegistration({ optionsJSON: creationOptionsJSON(options) });
-  const { label, platform } = await describeThisDevice();
-  return registerMobileDevice({
-    keyId: key.keyId,
-    publicKey: key.publicKey,
-    credential: registrationWire(response),
-    label,
-    platform,
-  });
+export type RegisterOutcome =
+  | { outcome: 'registered'; day: MyMobileAttendanceDto }
+  | { outcome: 'alreadyRegistered' }
+  | { outcome: 'phoneTaken' };
+
+/** The server's «this person already has a registered phone», at either step of the ceremony. */
+export const isAlreadyRegistered = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === MOBILE_DEVICE_ALREADY_REGISTERED;
+
+/** The server's «this phone is another employee's registered phone». */
+export const isPhoneTaken = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === MOBILE_DEVICE_TAKEN;
+
+/**
+ * «Register this phone»: this phone's key (made the first time, the same one after), a fingerprint
+ * credential made against the server's challenge, and the registration itself — active at once, no
+ * approval. A person who already has a phone, or a phone that is already somebody else's, is told
+ * so by the server, which is an outcome, not a failure; anything else (a closed fingerprint prompt,
+ * the network) is thrown.
+ */
+export const registerThisPhone = async (): Promise<RegisterOutcome> => {
+  try {
+    const options = await mobileDeviceOptions();
+    const key = await ensureDeviceKey();
+    const response = await startRegistration({ optionsJSON: creationOptionsJSON(options) });
+    const { label, platform } = await describeThisDevice();
+    const day = await registerMobileDevice({
+      keyId: key.keyId,
+      publicKey: key.publicKey,
+      credential: registrationWire(response),
+      label,
+      platform,
+    });
+    return { outcome: 'registered', day };
+  } catch (error) {
+    if (isAlreadyRegistered(error)) return { outcome: 'alreadyRegistered' };
+    if (isPhoneTaken(error)) return { outcome: 'phoneTaken' };
+    throw error;
+  }
 };
 
 /**
@@ -176,21 +216,19 @@ export const registerThisPhone = async (userId: string): Promise<MyMobileAttenda
  * expired; `fix` is the position the card showed the person when they tapped.
  *
  * Throws what went wrong: a refusal the server kept (`refusalOf` reads it), a cancelled or failed
- * fingerprint, or `DeviceKeyMissingError` when this phone no longer holds the person's key.
+ * fingerprint, or `DeviceKeyMissingError` when this phone no longer holds its key.
  */
 export const runPunch = async (input: {
-  userId: string;
   kind: MobilePunchKind;
   fix: Fix;
   options: MobilePunchOptionsDto;
 }): Promise<MyMobileAttendanceDto> => {
-  const { userId, kind, fix, options } = input;
+  const { kind, fix, options } = input;
   // FIRST, with nothing awaited before it: the tap is still fresh only here.
   const response = await startAuthentication({ optionsJSON: requestOptionsJSON(options) });
-  const key = await loadDeviceKey(userId);
+  const key = await loadDeviceKey();
   if (key === null) throw new DeviceKeyMissingError();
   const deviceSignature = await signWithDeviceKey(
-    userId,
     punchSigningPayload(options.challenge, kind, fix),
   );
   return mobilePunch({
@@ -221,8 +259,9 @@ const nameOf = (error: unknown): unknown =>
  * - the server's refusal (`MOBILE_PUNCH_REFUSED`): the reason it gave, which it also kept;
  * - the fingerprint prompt closed, timed out or not matched (`NotAllowedError`), or withdrawn
  *   (`AbortError`): `fingerprintFailed` — the browser does not say which, on purpose;
- * - the phone no longer holds the person's key (site data cleared): `deviceMismatch` — to the
- *   server this phone is no longer the approved one, and it has to be registered again.
+ * - the phone no longer holds its key (site data cleared): `deviceMismatch` — to the
+ *   server this phone is no longer the registered one; HR removes the old registration and the
+ *   person registers the phone again.
  */
 export const refusalOf = (error: unknown): MobilePunchRefusal | null => {
   if (error instanceof ApiError) {

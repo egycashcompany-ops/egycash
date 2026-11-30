@@ -298,6 +298,9 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['hr', 'attendanceAssignments'],
   ],
   'hr.attendanceShiftAssignment': [['hr', 'attendanceAssignments'], ...attendanceDaySweep],
+  // D13 — the phone check-in's HR screens, the same keys their own mutations invalidate.
+  'hr.attendanceArea': [['hr', 'attendanceAreas']],
+  'hr.attendanceMobileDevice': [['hr', 'attendanceMobileDevices']],
   'hr.holiday': [['hr', 'leave'], ...attendanceDaySweep],
   'hr.leaveRequest': [['hr', 'leave']],
   'hr.leaveType': [['hr', 'leave']],

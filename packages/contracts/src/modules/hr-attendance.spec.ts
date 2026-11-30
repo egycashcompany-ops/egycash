@@ -38,7 +38,16 @@ describe('closed vocabularies', () => {
     // contract changes, made by the rule the flag vocabulary's own comment states: an approved
     // two-step correction and an HR hand-entry used to write the same source and raise the same
     // day flag, so a reviewer could not tell a decision from a keystroke.
-    expect([...ATTENDANCE_PUNCH_SOURCES]).toEqual(['device', 'manual', 'regularization', 'web']);
+    //
+    // D13 (2026-11-30) added `mobile` — the phone check-in, written only by the phone punch
+    // service and never claimable by `RecordPunchSchema`.
+    expect([...ATTENDANCE_PUNCH_SOURCES]).toEqual([
+      'device',
+      'manual',
+      'regularization',
+      'web',
+      'mobile',
+    ]);
     expect([...ATTENDANCE_PUNCH_DIRECTIONS]).toEqual(['in', 'out', 'unknown']);
     expect([...ATTENDANCE_DAY_FLAGS]).toEqual([
       'crossBranchPunch',

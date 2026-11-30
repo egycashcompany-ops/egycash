@@ -6,11 +6,16 @@ export { dayRecordRepository } from './day-record.repository';
 export { buildAttendanceDaysRouter, buildAttendanceExportRouter } from './day-record.routes';
 export { AttendanceDayModel, type AttendanceDayDoc } from './day-record.model';
 export {
+  attributedTo,
   cairoInstant,
+  countedPunches,
   deriveDay,
   shiftWindow,
   PUNCH_WINDOW_AFTER_MS,
   PUNCH_WINDOW_BEFORE_MS,
+  type AttributablePunch,
+  type CountablePunch,
+  type CountedPunches,
   type DeriveDayInput,
   type DerivedDay,
   type EnginePunch,

@@ -312,6 +312,10 @@ Scoping follows ADR-004/ADR-015 unchanged: `own` → the employee's own rows via
 seam Leave already established; `branch` → `branchId`; `organization` → everything. The ESS role
 gains `attendance.view` (own) and `attendance.requestRegularization`.
 
+D13 (§18) adds three resources of their own, one per phone check-in screen: `attendanceArea.view` ·
+`attendanceArea.manage` · `attendanceMobileDevice.view` · `attendanceMobileDevice.revoke` ·
+`attendanceAttempt.view`. None goes to ESS: the employee's own phone endpoints need no key.
+
 ---
 
 ## 7. Workflow — regularization
@@ -657,6 +661,62 @@ arrived — `source` and `deviceId` are already on the record.
 
 ---
 
+## 18. D13 — the phone check-in. **SETTLED (owner rulings, 2026-11-29 / 2026-11-30).**
+
+«عايز فوق عيد ميلادك اللى فى الـ Landing Page يبقى فى إمكانية الحضور بالبصمة» — a check-in from the
+employee's own phone, beside the fingerprint device. The contracts are
+`packages/contracts/src/modules/hr-attendance-mobile.ts`; the punch source is `mobile`.
+
+| # | Ruling | What it means in the code |
+|---|---|---|
+| **D13.1** | **From the phone only, for every employee, inside any active area HR draws** (an outline or a circle). Outside every area the punch is refused, and **every refused attempt is kept** for HR to review. | `hr_attendance_areas` (organization-wide); `hr_attendance_punch_attempts`, append-only, kept `PUNCH_ATTEMPT_RETENTION_DAYS` — and never in `hr_attendance_punches`, which the engine reads as evidence of presence. |
+| **D13.2** | **The location must be on**; no fix, a refused permission or a fix too rough is a refusal (kept). | `positionRefusal`; an edge tolerance of `MOBILE_PUNCH_EDGE_TOLERANCE_M`, capped by the fix's own accuracy. |
+| **D13.3** | **«Record the phone so we know it is the person's phone»** — with **no HR approval**: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». | A browser reads neither the SIM nor the MAC, so the phone is bound by a non-extractable P-256 key made on it and a WebAuthn credential made on it with user verification (the fingerprint). The first phone registered is `active` at once; one active phone a person is a unique index; HR's one action is to remove it, then the employee registers the new phone. A punch from any other phone is refused (`deviceMismatch`) and kept. **One phone serves one employee at a time**: the key is the phone's, one for the browser whoever signs in on it, and an active registration holds it (`ux_active_keyId`) — a colleague signed in on somebody's registered phone cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`) until HR removes that registration. This is what the approval step used to guarantee; a person who clears the site's data or switches browser gets a new key, which the server sees as another phone. |
+| **D13.4** | **One check-in and one check-out a day from the phone.** | A unique partial index on the punch, `{employeeId, workDate, direction}` where `source: 'mobile'`; a double tap answers the day as it already is. A check-out within `DUPLICATE_PUNCH_WINDOW_MINUTES` of the counted check-in is not written at all (it could never count, and it would take the day's one phone check-out from the real one); the card holds that button until the window has passed and says from when. |
+| **D13.5** | **Beside the device, not instead of it**: punched on the device is punched; punched on both, **the first counts — for the check-out too**: «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى». | `countedPunches` in `derive-day.ts`, read by `deriveDay` and by the welcome card alike: a punch within `DUPLICATE_PUNCH_WINDOW_MINUTES` (15, inclusive) of the previous **counted** punch is recorded but not counted; a phone check-in counts only as the day's first punch (after any counted punch it is a repeated check-in — a device punch imported late must not turn it into the check-out); and the first counted phone check-out closes the day. One counted punch is `incomplete`, as D6 always said. A phone punch counts on the work date it was written for only (`attributedTo`), never on a neighbouring date whose window overlaps it. |
+
+**The one behaviour this changes for device-only days.** Two device punches within fifteen minutes
+were two punches before D13 and are one now — a double tap at 09:00 / 09:05 used to compute a
+five-minute day and is now `incomplete`, and 17:00 / 17:02 now ends the day at 17:00. Punches more
+than fifteen minutes apart count exactly as before: first-in, last-out.
+
+**The employee's own endpoints** (`/hr/attendance/mobile/me`, `…/device/options`, `…/device`,
+`…/punch/options`, `…/punch`, `…/attempts`) authenticate and nothing more: the employee is the
+signed-in account's, never an id from the request. A punch is checked in one order — this
+session's challenge for this kind (409 when spent, nothing kept); a phone, a registered phone, that
+phone's key and credential; the fingerprint; the phone key's signature over the challenge, the kind
+and the position; a fresh, fine fix; inside an active area — and every refusal after the challenge
+is kept. The punch is written at the server's time for the D3 work date, and the day row is
+recomputed at once. The work date is today on Cairo's calendar, except while last night's shift
+(one crossing midnight) is still open — until its end + 12 h, or until today's own window opens
+(today's shift start − 6 h), whichever is first — with no counted check-out, and either a counted
+check-in (the punch is that night's check-out) or its shift not yet ended (a late check-in after
+midnight is that night's). The fingerprint ceremonies live in `platform/auth/attendance-credential.ts`:
+the passkeys' relying party, but their own user handle and challenge keys, and no session, cookie
+or sign-in audit. A removed phone's credential is **not** excluded when the person registers again:
+the phone may still hold it, and the platform would then refuse to register that very phone anew.
+
+**HR's three screens**, each a page of its own with its own keys (two-segment, D-PR-01), a row in
+the HR sidebar under «الحضور والإجازات», and a server route that checks the same key its web route
+guard and its navigation row do:
+
+| Screen | Route (web · api) | Keys | Reach |
+|---|---|---|---|
+| «مناطق الحضور» | `/attendance/areas` · `GET/POST /hr/attendance/areas`, `PATCH/DELETE …/:id` | `attendanceArea.view` reads; `attendanceArea.manage` draws, edits, pauses, removes | Organization-wide: an area is nobody's branch |
+| «موبايلات الحضور» | `/attendance/mobile-devices` · `GET /hr/attendance/mobile-devices`, `POST …/:id/revoke` | `attendanceMobileDevice.view` reads (`status`, `employeeId`, `q` by code or name); `attendanceMobileDevice.revoke` removes, with a required reason | The employee's branch, as on a punch |
+| «محاولات الحضور المرفوضة» | `/attendance/punch-attempts` · `GET /hr/attendance/punch-attempts` | `attendanceAttempt.view` (`from`, `to`, `reason`, `employeeId`; newest first) | The employee's branch |
+
+**No approve key** on the phones — D13.3 withdrew the approval step, so HR's one power over a phone
+is to remove it. The five keys are held by super-admin (it tracks the whole registry) and granted
+to no other role by default; Employee Self-Service gains none of them, because the employee's own
+endpoints above need no key at all. An area is held to the ATM zones' `zoneGeometryIssues` (no
+side crossing another, no doubled point, at least 100 m²), and its shape is chosen once — an edit
+naming the other shape's fields is refused. Area writes are audited as `hr.attendanceArea`, a
+removal of a phone as `hr.attendanceMobileDevice` (`statusChange`), and both are realtime topics
+on their screen's read key; a refused attempt is not audited — it is itself the record.
+
+---
+
 ## Review trail
 
 v1.0 — initial draft for owner review. §0 carried eleven open decisions.
@@ -735,3 +795,11 @@ document, so the "frozen design" that **26** files across the API and the web ci
 
 **Not frozen against further change; frozen against guessing.** Every decision in this document now
 rests on a ruling or a measurement, and §17.4 names which.
+
+v1.4 (2026-11-30) — **D13, the phone check-in, ruled on (§18).** Five rulings: the phone only,
+inside any active area, every refusal kept; the location must be on; the phone is the person's by
+a binding made on it, **with no HR approval** (the owner withdrew the approval step on 2026-11-30);
+one phone check-in and one check-out a day; and beside the device the first punch counts, for the
+check-out too. The last is an engine change, and §18 states what it changes for device-only days.
+HR's three screens — the areas, the registered phones, the refused attempts — each take a page,
+their own keys (§6, §18) and a row in the HR sidebar; there is no approve key.

@@ -69,7 +69,9 @@ describe('the seeded navigation catalog', () => {
     // 137 → 132: six HR rows became the tabs of one «الإعدادات» row (−6 +1).
     // 132 → 133: «المستخدمون النشطون» joined Administration, beside System Users.
     // 133 → 134: «الرسائل التلقائية» joined Administration, right after System Settings.
-    expect(rows).toHaveLength(134);
+    // 134 → 137: the phone check-in's three HR screens (D13) — «مناطق الحضور», «موبايلات
+    // الحضور» and «محاولات الحضور المرفوضة» — after the shift assignments.
+    expect(rows).toHaveLength(137);
   });
 
   /**

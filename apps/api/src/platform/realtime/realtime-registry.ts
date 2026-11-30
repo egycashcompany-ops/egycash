@@ -128,6 +128,12 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.attendanceRegularization': { permission: 'attendance.view' },
   'hr.attendanceShift': { permission: 'attendance.view' },
   'hr.attendanceShiftAssignment': { permission: 'attendance.view' },
+  // D13 — the phone check-in's two audited HR entities, each on the read key of its own screen:
+  // an area drawn, edited, paused or removed refreshes «مناطق الحضور»; a phone registered by its
+  // owner or removed by HR refreshes «موبايلات الحضور». (A refused attempt is not audited — the
+  // review list refetches on its own reads.)
+  'hr.attendanceArea': { permission: 'attendanceArea.view' },
+  'hr.attendanceMobileDevice': { permission: 'attendanceMobileDevice.view' },
   'hr.holiday': { permission: 'workCalendar.manage' },
   'hr.leaveRequest': { permission: 'leave.view' },
   'hr.leaveType': { permission: 'leave.manageTypes' },

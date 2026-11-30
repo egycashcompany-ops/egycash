@@ -1,10 +1,11 @@
 // «محاولات الحضور المرفوضة» — every phone punch that was turned down, kept for review.
 //
 // «تتسجل المحاولات دى وتتحفظ لينا نشوفها» (2026-11-29): a punch refused on the phone is not lost.
-// Outside every area, a fix too rough to judge, the location switched off, a phone HR never
-// approved, a fingerprint that did not verify — each lands here with whatever the phone sent, so a
-// reviewer can tell an employee standing at the gate with a weak signal from one punching from
-// home. «عرض على الخريطة» opens the attempt with its point drawn among the company's areas.
+// Outside every area, a fix too rough to judge, the location switched off, a phone other than the
+// registered one, a fingerprint that did not verify — each lands here with whatever the phone
+// sent, so a reviewer can tell an employee standing at the gate with a weak signal from one
+// punching from home. «عرض على الخريطة» opens the attempt with its point drawn among the
+// company's areas.
 //
 // The screen reads; it decides nothing. A refused punch stays refused, and a day that needs
 // correcting goes through the regularization chain like any other.
@@ -132,7 +133,8 @@ const cairoDayStartMs = (ymd: string): number => {
   return at(at(wall));
 };
 
-export const cairoDayStartIso = (ymd: string): string => new Date(cairoDayStartMs(ymd)).toISOString();
+export const cairoDayStartIso = (ymd: string): string =>
+  new Date(cairoDayStartMs(ymd)).toISOString();
 
 /** The last millisecond of a Cairo day — right whether the server compares with `<` or `<=`. */
 export const cairoDayEndIso = (ymd: string): string =>
@@ -457,7 +459,10 @@ export const RefusedAttemptsPage = (): JSX.Element => {
           <button
             type="button"
             onClick={() =>
-              pickEmployee(a.employee.id, `${attemptEmployeeName(a.employee, locale)} · ${a.employee.code}`)
+              pickEmployee(
+                a.employee.id,
+                `${attemptEmployeeName(a.employee, locale)} · ${a.employee.code}`,
+              )
             }
             title={t('attendance.attempts.filter.onlyThisEmployee')}
             className="max-w-full truncate text-start font-medium text-slate-800 hover:text-brand-700 hover:underline dark:text-slate-100 dark:hover:text-brand-300"
@@ -546,7 +551,10 @@ export const RefusedAttemptsPage = (): JSX.Element => {
             {t('attendance.attempts.unknownPhone')}
           </span>
         ) : (
-          <span className="block truncate text-xs text-slate-600 dark:text-slate-300" title={a.deviceLabel}>
+          <span
+            className="block truncate text-xs text-slate-600 dark:text-slate-300"
+            title={a.deviceLabel}
+          >
             <bdi>{a.deviceLabel}</bdi>
           </span>
         ),

@@ -2,8 +2,8 @@
 //
 // It gathers what `derivePunchCard` decides from: the server's answer about today, whether this
 // browser is a phone, the device key it holds, the location permission and the position watch. It
-// runs the ceremonies (register this phone, withdraw a request, punch) and hands every outcome back
-// to the view as state. Browser globals are read in effects and handlers only, so the card renders
+// runs the ceremonies (register this phone, punch) and hands every outcome back to the view as
+// state. Browser globals are read in effects and handlers only, so the card renders
 // in a node test as it does on a phone.
 //
 // The position is watched only while a punch can be made and the page is in front of the person:
@@ -25,7 +25,6 @@ import {
   reportClientPunchRefusal,
   useAfterMyAttendanceWrite,
   useMyMobileAttendance,
-  withdrawMobileDevice,
 } from '../mobile-attendance-api';
 import { loadDeviceKey } from '../lib/device-key';
 import {
@@ -42,19 +41,13 @@ import { MobilePunchCardView } from './MobilePunchCardView';
 
 /** How often the card re-reads the clock while a punch can be made (fix age, challenge expiry). */
 const TICK_MS = 5_000;
-/** How often a request waiting for HR asks whether it was approved — HR approves in person. */
-const PENDING_POLL_MS = 10_000;
 /** The shortest gap between two restarts of a watch whose fix went stale. */
 const WATCH_RESTART_MS = 15_000;
 /** After a failed prefetch, wait this long before asking again (the tap still asks at once). */
 const OPTIONS_RETRY_MS = 30_000;
 
-/** Refusals that mean the binding changed under the card: read the day again. */
-const DEVICE_REFUSALS: readonly MobilePunchRefusal[] = [
-  'deviceNotRegistered',
-  'deviceNotApproved',
-  'deviceMismatch',
-];
+/** Refusals that mean the binding changed under the card (HR removed it): read the day again. */
+const DEVICE_REFUSALS: readonly MobilePunchRefusal[] = ['deviceNotRegistered', 'deviceMismatch'];
 
 /**
  * The location failures already reported, per kind, for this page load. Module-level on purpose:
@@ -91,9 +84,14 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   const kindRef = useRef<MobilePunchKind | null>(null);
   const keyRef = useRef<string | null>(null);
 
+  // The server's clock against this browser's, from the last answer: the window after a check-in
+  // is measured on the server's.
+  const serverOffsetMs =
+    query.data === undefined ? 0 : Date.parse(query.data.serverTime) - query.dataUpdatedAt;
   const view = derivePunchCard({
     data: query.data,
     loadError: query.error,
+    serverOffsetMs: Number.isFinite(serverOffsetMs) ? serverOffsetMs : 0,
     isPhone: phone,
     localKeyId,
     permission,
@@ -106,7 +104,6 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   });
   const ready = view.state === 'ready';
   const kind = view.state === 'ready' ? view.kind : null;
-  const pendingHere = view.state === 'pendingHere';
   kindRef.current = kind;
   keyRef.current = localKeyId ?? null;
   // Watch on its own once the person has said yes (or the browser cannot say); a «prompt» waits
@@ -123,7 +120,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   useEffect(() => {
     if (userId === null) return;
     let live = true;
-    loadDeviceKey(userId).then(
+    loadDeviceKey().then(
       (key) => {
         if (live) setLocalKeyId(key?.keyId ?? null);
       },
@@ -234,14 +231,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     setErrorText(null);
   }, [view.state]);
 
-  // ── A request waiting for HR flips to approved on its own ─────────────────
-
   const { refetch } = query;
-  useEffect(() => {
-    if (!pendingHere || !visible) return;
-    const id = window.setInterval(() => void refetch(), PENDING_POLL_MS);
-    return () => window.clearInterval(id);
-  }, [pendingHere, visible, refetch]);
 
   if (userId === null) return null;
 
@@ -252,6 +242,18 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     setErrorText(null);
   };
 
+  /**
+   * The binding is not what the card thought: read the day and this phone's key again, and let the
+   * card become what they now say.
+   */
+  const rereadBinding = (): void => {
+    void refetch();
+    loadDeviceKey().then(
+      (key) => setLocalKeyId(key?.keyId ?? null),
+      () => setLocalKeyId(null),
+    );
+  };
+
   /** A refusal in the card's words (a closed fingerprint prompt included), anything else as is. */
   const fail = (error: unknown): void => {
     const reason = refusalOf(error);
@@ -260,15 +262,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       return;
     }
     setRefusal(reason);
-    if (DEVICE_REFUSALS.includes(reason)) {
-      // The binding is not what the card thought: read the day and this phone's key again, and
-      // let the card become what they now say.
-      void refetch();
-      loadDeviceKey(userId).then(
-        (key) => setLocalKeyId(key?.keyId ?? null),
-        () => setLocalKeyId(null),
-      );
-    }
+    if (DEVICE_REFUSALS.includes(reason)) rereadBinding();
   };
 
   const register = async (): Promise<void> => {
@@ -276,27 +270,26 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     clearProblem();
     setBusy('registering');
     try {
-      const updated = await registerThisPhone(userId);
-      // The key the request names is the one this phone now holds: read it before the answer
-      // lands, so the card goes straight to the code and never through «another phone».
-      const key = await loadDeviceKey(userId).catch(() => null);
+      const result = await registerThisPhone();
+      if (result.outcome === 'alreadyRegistered') {
+        // A phone was registered for this person since the card last read the day (another phone,
+        // another tab): the day says which, and the card shows it rather than an error.
+        rereadBinding();
+        return;
+      }
+      if (result.outcome === 'phoneTaken') {
+        // This phone is another employee's registered phone: one phone serves one employee.
+        setErrorText(t('attendance.mobile.register.phoneTaken'));
+        return;
+      }
+      // The key the registration names is the one this phone now holds: read it before the answer
+      // lands, so the card goes straight to the punch and never through «another phone».
+      const key = await loadDeviceKey().catch(() => null);
       setLocalKeyId(key?.keyId ?? null);
-      afterWrite(updated);
+      afterWrite(result.day);
+      toast.success(t('attendance.mobile.toast.registered'));
     } catch (error) {
       fail(error);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const withdraw = async (): Promise<void> => {
-    if (busy !== null) return;
-    clearProblem();
-    setBusy('withdrawing');
-    try {
-      afterWrite(await withdrawMobileDevice());
-    } catch (error) {
-      setErrorText(errorMessage(error, locale));
     } finally {
       setBusy(null);
     }
@@ -317,12 +310,15 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       // A challenge answers once, whatever the answer.
       options.current = null;
       setBusy('verifying');
-      const updated = await runPunch({ userId, kind: punchKind, fix, options: held.options });
+      const updated = await runPunch({ kind: punchKind, fix, options: held.options });
       afterWrite(updated);
       const counted = punchKind === 'in' ? updated.checkIn : updated.checkOut;
+      // Nothing counted for this kind: the server did not take the punch (a check-out within the
+      // window of the check-in). No «recorded» toast — the card now says when it can be made.
+      if (counted === null) return;
       // The counted punch is this one unless the fingerprint device got there first; then the
       // server's clock says when this one was recorded.
-      const at = counted !== null && counted.origin === 'mobile' ? counted.at : updated.serverTime;
+      const at = counted.origin === 'mobile' ? counted.at : updated.serverTime;
       toast.success(t(`attendance.mobile.toast.${punchKind}`, { time: cairoClock(at, locale) }));
     } catch (error) {
       options.current = null;
@@ -350,7 +346,6 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       view={view}
       className={className}
       onRegister={() => void register()}
-      onWithdraw={() => void withdraw()}
       onPunch={() => void punch()}
       onAllowLocation={allowLocation}
       onRetryLocation={retryLocation}

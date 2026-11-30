@@ -33,9 +33,11 @@ describe('the assembled page registry', () => {
   // Correcting a branch code (`branch.changeCode`, ADR-017 amended 2026-11-03) added one key and no
   // page — it is a power over the branches screen.
   // The active users page («المستخدمين النشطين») added one page and its one key, `activeUser.view`.
-  it('declares 83 pages over 314 permissions', () => {
-    expect(pages).toHaveLength(83);
-    expect(permissions).toHaveLength(314);
+  // The phone check-in (D13) added three pages and their five keys: the areas (`view`, `manage`),
+  // the registered phones (`view`, `revoke`) and the refused attempts (`view`).
+  it('declares 86 pages over 319 permissions', () => {
+    expect(pages).toHaveLength(86);
+    expect(permissions).toHaveLength(319);
   });
 
   /**
@@ -110,10 +112,16 @@ describe('the assembled page registry', () => {
    * The active users page adds ONE key and one page: `activeUser.view`, on `platform.active-users`,
    * built in the same change as the screen it describes. Assigned, so the unassigned count does
    * not move.
+   *
+   * The phone check-in (D13) adds five keys over three pages, every one assigned, in the change
+   * that routes the three screens: `attendanceArea.view`/`.manage` on the areas, and
+   * `attendanceMobileDevice.view`/`.revoke` on the registered phones — no `approve`, because a
+   * phone is the person's the moment they register it — and `attendanceAttempt.view` on the
+   * refused attempts. The unassigned count does not move.
    */
-  it('assigns 285 permissions to a page and leaves 29 deliberately unassigned', () => {
+  it('assigns 290 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
-    expect(assigned).toHaveLength(285);
+    expect(assigned).toHaveLength(290);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.
@@ -138,7 +146,7 @@ describe('the assembled page registry', () => {
   it('splits the pages across the four modules as declared', () => {
     const byModule = new Map<string, number>();
     for (const page of pages) byModule.set(page.moduleId, (byModule.get(page.moduleId) ?? 0) + 1);
-    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 37, fleet: 19, it: 9 });
+    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 40, fleet: 19, it: 9 });
   });
 
   // Named rather than counted, because "which permissions have no home" is the question a reviewer

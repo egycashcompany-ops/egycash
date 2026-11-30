@@ -274,6 +274,68 @@ text index on names + code.
 `workflow_transitions`, `hr_applicant_notes`, and file uploads for the applicant's `entityRef`,
 sorted by time.
 
+## 3A. Attendance — the phone check-in (D13)
+
+The employee checks in and out from their own phone, inside an area HR draws, beside the
+fingerprint device ([attendance design §18](../12-planning/attendance-module-design.md)). Three
+collections and four optional fields on the punch. All four unique rules below are the
+database's to keep, so they are built before the first write that relies on them
+(`mobileAttendanceIndexesReady()`, `apps/api/src/modules/hr/attendance/mobile/mobile-indexes.ts`):
+`autoIndex` is off in production.
+
+### hr_attendance_areas  *(organization-wide, soft delete)*
+```jsonc
+{ "name": "المقر الرئيسي", "shape": "polygon|circle",
+  "points": [{ "lat": 30.0444, "lng": 31.2357 }],   // polygon: an open ring, 6 decimals; else []
+  "center": { "lat": 30.0444, "lng": 31.2357 },     // circle; null for a polygon
+  "radiusMeters": 120,                              // circle, 20–2,000; null for a polygon
+  "isActive": true, "note": null, /* + standard fields */ }
+```
+No branch: any employee may punch inside any active area. An outline is held to the ATM zones'
+`zoneGeometryIssues` (no crossing side, no doubled point, at least 100 m²). Indexes:
+`ix_live_active_name` `{isDeleted, isActive, name}`.
+
+### hr_attendance_mobile_devices  *(the phone a person punches from)*
+```jsonc
+{ "employeeId": "…", "userId": "…", "employeeBranchId": "…",  // the reader's axis
+  "status": "active|revoked",                    // active the moment the employee registers it
+  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
+  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,
+  "transports": ["internal"], "label": "Samsung SM-A546E · Chrome 131",
+  "platform": "android|ios|other", "registeredAt": "…", "lastPunchAt": null,
+  "revokedAt": null, "revokedBy": null, "reason": null, /* + standard fields */ }
+```
+No approval step: HR's one action is to remove a phone (`revoked`, with a reason), after which
+the employee registers the next one. Indexes: `ux_active_employee` `{employeeId}` unique,
+partial on `status: 'active'` (one active phone a person); `ux_active_keyId` `{keyId}` unique,
+partial on `status: 'active'` (one person a phone: the key is the phone's, so a phone registered
+to somebody else is refused, and free again once HR removes that registration);
+`ux_credentialId` unique; `ix_employee_registeredAt`; `ix_employeeBranch_status_registeredAt`;
+`ix_status_registeredAt`.
+
+### hr_attendance_punch_attempts  *(append-only, TTL)*
+```jsonc
+{ "employeeId": "…", "userId": "…", "employeeBranchId": "…",
+  "at": "Date",                                  // the server's time
+  "kind": "in|out",
+  "reason": "outsideAreas",                      // a MobilePunchRefusal (contracts)
+  "position": { "lat": 30.05, "lng": 31.24, "accuracyMeters": 12, "fixedAt": "…" },  // or null
+  "nearestArea": { "id": "…", "name": "…", "distanceMeters": 340 },               // or null
+  "deviceId": null, "deviceLabel": null, "keyId": null, "ip": "…", "userAgent": "…" }
+```
+Every refused phone punch, kept for HR's review — never in `hr_attendance_punches`, which the
+engine reads as evidence of presence. Nothing updates a row; the TTL is the only removal.
+Indexes: `ttl_at` `{at}` expiring after `PUNCH_ATTEMPT_RETENTION_DAYS` (365);
+`ix_employeeBranch_at`; `ix_employee_at`; `ix_reason_at`.
+
+### hr_attendance_punches — the phone's evidence
+A phone punch (`source: 'mobile'`) adds four optional fields, null on every other source:
+`workDate` (the D3 work date it was written for), `areaId`, `mobileDeviceId`, and
+`geo { lat, lng, accuracyMeters, fixedAt }`. Indexes: `ux_mobile_employee_workDate_direction`
+`{employeeId, workDate, direction}` unique, partial on `{source: 'mobile', supersededBy: null}`
+(one phone check-in and one check-out a work date — a repeat is answered as already recorded);
+`ix_mobile_area_at` `{areaId, at}`, partial on `source: 'mobile'` (the areas page's 30-day count).
+
 ## 4. Data lifecycle & operations
 
 - **Backups:** managed MongoDB provider with point-in-time recovery; restore drills quarterly.

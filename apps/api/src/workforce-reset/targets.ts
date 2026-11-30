@@ -136,6 +136,8 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   hr_attendance_punches: { action: 'purge', why: 'a punch by somebody' },
   hr_attendance_regularizations: { action: 'purge', why: 'a correction to somebody’s attendance' },
   hr_attendance_enrollments: { action: 'purge', why: 'somebody’s device enrolment' },
+  hr_attendance_mobile_devices: { action: 'purge', why: 'the phone somebody checks in from' },
+  hr_attendance_punch_attempts: { action: 'purge', why: 'a refused check-in by somebody' },
   hr_shift_assignments: { action: 'purge', why: 'somebody’s shift' },
   hr_leave_requests: { action: 'purge', why: 'somebody’s leave request' },
   hr_leave_balances: { action: 'purge', why: 'somebody’s leave balance' },

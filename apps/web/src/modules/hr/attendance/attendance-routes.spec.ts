@@ -148,15 +148,36 @@ describe('Attendance navigation matches the routes that exist', () => {
     }
   });
 
-  it('carries a row for each of the four administrative screens', () => {
+  it('carries a row for each of the seven administrative screens', () => {
     expect(navRows.sort()).toEqual(
       [
         '/attendance/daily',
         '/attendance/regularizations',
         '/attendance/shifts',
         '/attendance/assignments',
+        // D13 — the phone check-in's three HR screens.
+        '/attendance/areas',
+        '/attendance/mobile-devices',
+        '/attendance/punch-attempts',
       ].sort(),
     );
+  });
+
+  // The Fleet FW-1 rule, held per row: a row advertises its screen only to whoever the screen's
+  // own guard lets in — the row's key and the route's key are the same key.
+  it('keys each phone check-in row on the permission its route guard checks', () => {
+    const rowKey = (route: string): string | undefined =>
+      new RegExp(`route: '${route}',[\\s\\S]{0,200}?permission: '([^']+)'`).exec(SEED)?.[1];
+    const guardKey = (path: string): string | undefined =>
+      new RegExp(`path="${path}"[\\s\\S]{0,120}?permission="([^"]+)"`).exec(ROUTES)?.[1];
+    for (const [path, key] of [
+      ['areas', 'attendanceArea.view'],
+      ['mobile-devices', 'attendanceMobileDevice.view'],
+      ['punch-attempts', 'attendanceAttempt.view'],
+    ] as const) {
+      expect(rowKey(`/attendance/${path}`), path).toBe(key);
+      expect(guardKey(path), path).toBe(key);
+    }
   });
 
   // My Attendance is reachable by every employee login, so a permission-keyed row would either

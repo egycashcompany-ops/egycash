@@ -35,6 +35,7 @@ import { shiftRepository, type ShiftDoc } from '../shifts';
 import { shiftAssignmentService } from '../assignments';
 import { punchRepository } from '../punches';
 import {
+  attributedTo,
   deriveDay,
   shiftWindow,
   PUNCH_WINDOW_AFTER_MS,
@@ -197,7 +198,9 @@ class DayRecordService {
         new Date(start.getTime() - PUNCH_WINDOW_BEFORE_MS),
         new Date(end.getTime() + PUNCH_WINDOW_AFTER_MS),
       );
-      punches = rows.map((p) => ({
+      // By time, as always — except that a phone punch counts on the work date it was written
+      // for only (D13): neighbouring windows overlap, and a phone punch must not count twice.
+      punches = rows.filter((p) => attributedTo(workDate, p)).map((p) => ({
         at: p.at,
         direction: p.direction,
         source: p.source,

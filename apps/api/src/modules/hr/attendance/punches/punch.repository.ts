@@ -53,6 +53,28 @@ class PunchRepository extends BaseRepository<AttendancePunchDoc> {
     });
   }
 
+  /**
+   * D13 — phone punches accepted in each area since `since`: one aggregate for every area, for the
+   * areas page's «punches in the last 30 days». Unscoped on purpose: areas are organization-wide,
+   * and the answer is a count per area, never a row. Superseded punches are not counted.
+   */
+  async countMobileByArea(since: Date): Promise<Map<string, number>> {
+    const rows = await this.model
+      .aggregate<{ _id: Types.ObjectId; count: number }>([
+        {
+          $match: {
+            source: 'mobile',
+            areaId: { $type: 'objectId' },
+            at: { $gte: since },
+            supersededBy: null,
+          },
+        },
+        { $group: { _id: '$areaId', count: { $sum: 1 } } },
+      ])
+      .exec();
+    return new Map(rows.map((row) => [String(row._id), row.count]));
+  }
+
   /** The engine's read: every punch for one employee inside a window, oldest first. */
   async listForWindow(
     employeeId: Types.ObjectId,

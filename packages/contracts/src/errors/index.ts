@@ -336,6 +336,27 @@ export const ErrorCodes = {
 
   // ── Crew roster (B3) ──────────────────────────────────────────────────────────────────────────
   /** The employee holds no operations requirements row, so is not on the crew roster. */
+
+  // ── HR attendance: the phone check-in (hr-attendance-mobile.ts, design D13) ───────────────────
+  /**
+   * 422 — a phone punch was turned down, and the refusal was KEPT for review (except
+   * `deviceNotRegistered` on the punch options: nothing was attempted yet). One detail:
+   * `{ code: <MobilePunchRefusal> }`. The employee is told the reason, never an area's distance.
+   */
+  MOBILE_PUNCH_REFUSED: 'MOBILE_PUNCH_REFUSED',
+  /**
+   * 409 — registering a phone while one is registered to the person. No approval step exists: HR
+   * removes the old phone («حذف الموبايل»), then the employee registers the new one.
+   */
+  MOBILE_DEVICE_ALREADY_REGISTERED: 'MOBILE_DEVICE_ALREADY_REGISTERED',
+  /**
+   * 409 — registering a phone that is already the registered phone of ANOTHER employee (its key is
+   * an active registration's). One phone serves one employee at a time: HR removes that
+   * registration first. Nothing was registered.
+   */
+  MOBILE_DEVICE_TAKEN: 'MOBILE_DEVICE_TAKEN',
+  /** 409 — the punch challenge was used, expired or belongs to another session or kind. Not kept. */
+  MOBILE_PUNCH_CHALLENGE_EXPIRED: 'MOBILE_PUNCH_CHALLENGE_EXPIRED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

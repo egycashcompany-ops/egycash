@@ -69,12 +69,16 @@ import {
   registerHrWorkCalendarSettings,
 } from './work-calendar';
 import {
+  buildAttendanceAreasRouter,
   buildAttendanceAssignmentsRouter,
   buildAttendanceDaysRouter,
   buildAttendanceExportRouter,
+  buildAttendanceMobileDevicesRouter,
+  buildAttendanceMobileRouter,
   buildAttendanceOvertimeRouter,
   buildAttendanceDevicesRouter,
   buildAttendanceEnrollmentsRouter,
+  buildAttendancePunchAttemptsRouter,
   buildAttendancePunchesRouter,
   buildAttendanceRegularizationsRouter,
   buildAttendanceShiftsRouter,
@@ -1130,9 +1134,60 @@ const attendanceDevicePermissions = declarePermissions(
   ],
 );
 
+/**
+ * D13 — the phone check-in's three HR screens, each with its own keys on its own page.
+ *
+ * The employee's own endpoints (`/hr/attendance/mobile/me…`) need NONE of these: they are own by
+ * construction — the employee is the token's — so the self-service role gains nothing here, and a
+ * person registering their phone or punching holds no HR key.
+ *
+ * NO APPROVE KEY on the phones (owner, 2026-11-30: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه ..
+ * هو يسجل بالموبايل واحنا نسجل موبايله وخلاص»): a phone is the person's the moment they register
+ * it, and HR's one power over it is to remove it so the next one can be registered.
+ */
+const attendanceAreaPermissions = declarePermissions(
+  'hr',
+  'attendanceArea',
+  { en: 'attendance areas', ar: 'مناطق الحضور' },
+  ['view'],
+  [
+    {
+      action: 'manage',
+      name: { en: 'Draw and edit attendance areas', ar: 'رسم مناطق الحضور وتعديلها' },
+    },
+  ],
+  'hr.attendance-areas',
+);
+
+const attendanceMobileDevicePermissions = declarePermissions(
+  'hr',
+  'attendanceMobileDevice',
+  { en: 'attendance phones', ar: 'موبايلات الحضور' },
+  ['view'],
+  [
+    {
+      action: 'revoke',
+      name: { en: 'Remove a registered attendance phone', ar: 'حذف موبايل حضور مسجّل' },
+    },
+  ],
+  'hr.attendance-mobile-devices',
+);
+
+const attendanceAttemptPermissions = declarePermissions(
+  'hr',
+  'attendanceAttempt',
+  { en: 'refused attendance attempts', ar: 'محاولات الحضور المرفوضة' },
+  ['view'],
+  [],
+  'hr.attendance-punch-attempts',
+);
+
 const attendancePermissions = [
   ...attendanceShiftAdminPermissions,
   ...attendanceDevicePermissions,
+  ...attendanceAreaPermissions,
+  ...attendanceMobileDevicePermissions,
+  ...attendanceAttemptPermissions,
   ...attendanceAssignPermissions,
   ...attendanceDailyPermissions,
   ...attendanceQueuePermissions,
@@ -1405,6 +1460,28 @@ export const hrPages: PageDef[] = [
     route: '/attendance/regularizations',
     sortOrder: 200,
   },
+  // D13 — the phone check-in's three HR screens, after the attendance surfaces they serve.
+  {
+    id: 'hr.attendance-areas',
+    moduleId: 'hr',
+    name: { en: 'Attendance areas', ar: 'مناطق الحضور' },
+    route: '/attendance/areas',
+    sortOrder: 202,
+  },
+  {
+    id: 'hr.attendance-mobile-devices',
+    moduleId: 'hr',
+    name: { en: 'Attendance phones', ar: 'موبايلات الحضور' },
+    route: '/attendance/mobile-devices',
+    sortOrder: 204,
+  },
+  {
+    id: 'hr.attendance-punch-attempts',
+    moduleId: 'hr',
+    name: { en: 'Refused attendance attempts', ar: 'محاولات الحضور المرفوضة' },
+    route: '/attendance/punch-attempts',
+    sortOrder: 206,
+  },
   {
     id: 'hr.pay-items',
     moduleId: 'hr',
@@ -1568,6 +1645,14 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/contracts', router: buildContractsRouter() },
     { prefix: '/hr/contract-templates', router: buildContractTemplatesRouter() },
     { prefix: '/hr/contract-types', router: buildContractTypesRouter() },
+    // D13 — the employee's own phone check-in («الحضور بالبصمة من الموبايل»). Authenticate only:
+    // every route resolves the caller's own employee from the token. First among the attendance
+    // routers, so no `/:id` route can ever read `mobile` as an id.
+    { prefix: '/hr/attendance/mobile', router: buildAttendanceMobileRouter() },
+    // D13 — HR's three screens over it: the areas, the registered phones, the refused attempts.
+    { prefix: '/hr/attendance/areas', router: buildAttendanceAreasRouter() },
+    { prefix: '/hr/attendance/mobile-devices', router: buildAttendanceMobileDevicesRouter() },
+    { prefix: '/hr/attendance/punch-attempts', router: buildAttendancePunchAttemptsRouter() },
     { prefix: '/hr/attendance/shifts', router: buildAttendanceShiftsRouter() },
     { prefix: '/hr/attendance/assignments', router: buildAttendanceAssignmentsRouter() },
     { prefix: '/hr/attendance/devices', router: buildAttendanceDevicesRouter() },
@@ -1646,6 +1731,10 @@ export const hrModule: ModuleManifest = {
     'hr_attendance_punches',
     'hr_attendance_days',
     'hr_attendance_regularizations',
+    // D13 — the phone check-in.
+    'hr_attendance_areas',
+    'hr_attendance_mobile_devices',
+    'hr_attendance_punch_attempts',
     'hr_pay_items',
     'hr_employee_pay_items',
     'hr_payroll_runs',

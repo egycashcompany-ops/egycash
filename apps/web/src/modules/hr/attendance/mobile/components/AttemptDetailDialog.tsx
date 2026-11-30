@@ -126,7 +126,6 @@ export const ATTEMPT_REASON_TONE: Record<MobilePunchRefusal, Tone> = {
   locationUnavailable: 'warning',
   locationDenied: 'warning',
   deviceNotRegistered: 'neutral',
-  deviceNotApproved: 'neutral',
   deviceMismatch: 'neutral',
   fingerprintFailed: 'neutral',
   notAPhone: 'neutral',
@@ -145,8 +144,6 @@ export const attemptReasonLabel = (reason: MobilePunchRefusal, t: Translate): st
       return t('attendance.attempts.reason.locationDenied');
     case 'deviceNotRegistered':
       return t('attendance.attempts.reason.deviceNotRegistered');
-    case 'deviceNotApproved':
-      return t('attendance.attempts.reason.deviceNotApproved');
     case 'deviceMismatch':
       return t('attendance.attempts.reason.deviceMismatch');
     case 'fingerprintFailed':
@@ -169,8 +166,6 @@ export const attemptReasonHint = (reason: MobilePunchRefusal, t: Translate): str
       return t('attendance.attempts.reasonHint.locationDenied');
     case 'deviceNotRegistered':
       return t('attendance.attempts.reasonHint.deviceNotRegistered');
-    case 'deviceNotApproved':
-      return t('attendance.attempts.reasonHint.deviceNotApproved');
     case 'deviceMismatch':
       return t('attendance.attempts.reasonHint.deviceMismatch');
     case 'fingerprintFailed':
@@ -339,7 +334,8 @@ export const AttemptDetails = ({
             <span
               className={cn(
                 'tabular-nums',
-                attempt.reason === 'lowAccuracy' && 'font-medium text-amber-700 dark:text-amber-300',
+                attempt.reason === 'lowAccuracy' &&
+                  'font-medium text-amber-700 dark:text-amber-300',
               )}
             >
               {attemptAccuracyText(position.accuracyMeters, locale, t)}

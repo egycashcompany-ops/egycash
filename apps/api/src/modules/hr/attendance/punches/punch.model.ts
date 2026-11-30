@@ -2,6 +2,12 @@
 // service, no soft delete applies (the row is evidence), and a wrong punch is superseded by a
 // new one via `supersededBy` with the original retained. Day records are derived from these and
 // are always recomputable; these are never derived from anything.
+//
+// A PHONE PUNCH (D13, source `mobile`) carries its evidence on the row itself: the work date it was
+// written for, the area it was accepted in, the registered phone that signed it, and the position
+// the phone reported. All four are optional — no other source has them, and rows written before
+// D13 do not carry the fields at all. One check-in and one check-out a work date from the phone is
+// a database rule (`ux_mobile_employee_workDate_direction`), not a read-then-write.
 import { Schema, model, type Types } from 'mongoose';
 import {
   type AttendancePunchDirection,
@@ -36,7 +42,36 @@ export interface AttendancePunchDoc extends BaseDocFields {
   supersededBy: Types.ObjectId | null;
   note: string | null;
   recordedBy: Types.ObjectId | null;
+  /**
+   * D13 — phone punches only. The D3 work date (UTC-midnight date-only) the punch was written for:
+   * a night shift's check-out belongs to the day it started. The key of the one-a-day rule.
+   */
+  workDate?: Date | null;
+  /** D13 — the attendance area the phone punch was accepted inside. */
+  areaId?: Types.ObjectId | null;
+  /** D13 — the registered phone (`hr_attendance_mobile_devices`) whose key signed the punch. */
+  mobileDeviceId?: Types.ObjectId | null;
+  /** D13 — where the phone said it was, as it signed it. Evidence; never re-read for arithmetic. */
+  geo?: PunchGeo | null;
 }
+
+/** A phone punch's position: the 6-decimal point, accuracy in metres, the phone's fix time. */
+export interface PunchGeo {
+  lat: number;
+  lng: number;
+  accuracyMeters: number;
+  fixedAt: Date;
+}
+
+const punchGeoSchema = new Schema<PunchGeo>(
+  {
+    lat: { type: Number, required: true },
+    lng: { type: Number, required: true },
+    accuracyMeters: { type: Number, required: true },
+    fixedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
 
 const punchSchema = new Schema<AttendancePunchDoc>(
   {
@@ -51,6 +86,10 @@ const punchSchema = new Schema<AttendancePunchDoc>(
     supersededBy: { type: Schema.Types.ObjectId, default: null },
     note: { type: String, default: null },
     recordedBy: { type: Schema.Types.ObjectId, default: null },
+    workDate: { type: Date, default: null },
+    areaId: { type: Schema.Types.ObjectId, default: null },
+    mobileDeviceId: { type: Schema.Types.ObjectId, default: null },
+    geo: { type: punchGeoSchema, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -68,6 +107,25 @@ punchSchema.index(
     name: 'ux_device_at_employee',
     partialFilterExpression: { deviceId: { $type: 'string' } },
   },
+);
+// D13 — one check-in and one check-out a work date FROM THE PHONE, held by the database: a double
+// tap, or two requests racing, is refused with E11000, which the phone punch service answers as
+// «already recorded» (idempotent), never as an error. A superseded row leaves the rule (the null
+// equality is the open-interval precedent in shift-assignment.model.ts): a phone punch HR has
+// corrected no longer holds the day's slot. Other sources are untouched: the device may punch as
+// often as it likes, and the counting rule (`countedPunches`) decides what counts.
+punchSchema.index(
+  { employeeId: 1, workDate: 1, direction: 1 },
+  {
+    unique: true,
+    name: 'ux_mobile_employee_workDate_direction',
+    partialFilterExpression: { source: 'mobile', supersededBy: null },
+  },
+);
+// D13 — «punches here in the last 30 days» on the areas page: one aggregate over the phone punches.
+punchSchema.index(
+  { areaId: 1, at: 1 },
+  { name: 'ix_mobile_area_at', partialFilterExpression: { source: 'mobile' } },
 );
 
 export const AttendancePunchModel = model<AttendancePunchDoc>(

@@ -115,3 +115,50 @@ describe('national-id OCR seam (OQ-30 abstraction)', () => {
     expect(result.quality).toBeUndefined();
   });
 });
+
+// A READER THAT NEVER ANSWERED reads as «no reader», not as «nothing on the card».
+//
+// The provider used to flatten both into the same empty result, so the public apply page told
+// candidates with sharp photographs to retake them while the sidecar was in a crash loop. One
+// flag separates them, and it lands on the branch every caller already handles: `available: false`
+// — the same answer as a deployment with no reader wired at all.
+describe('extractNationalIdFields — a reader that did not answer', () => {
+  const unavailable = { available: false, nationalId: null, derived: null } as const;
+
+  it('reports unavailable, exactly as an unwired provider does', async () => {
+    setNationalIdOcrProvider({
+      id: 'test',
+      available: true,
+      extract: () => Promise.resolve({ unavailable: true }),
+    });
+    const result = await extractNationalIdFields({ frontFileId: 'f', backFileId: 'b' });
+    expect(result).toMatchObject(unavailable);
+    expect(result.fullNameAr).toBeNull();
+    expect(result.quality).toBeUndefined();
+  });
+
+  it('keeps nothing the provider sent alongside it — an unanswered read has no findings', async () => {
+    // Defensive: a provider should not send both, and if it does, the flag wins. Half a reading
+    // from a reader that did not answer is the kind of value that becomes a wrong record.
+    setNationalIdOcrProvider({
+      id: 'test',
+      available: true,
+      extract: () =>
+        Promise.resolve({
+          unavailable: true as const,
+          nationalId: { value: '28805152101234', confidence: 'high' as const },
+          quality: { front: { verdict: 'reject' as const, reasons: ['blurred' as const] } },
+        }),
+    });
+    const result = await extractNationalIdFields({ frontFileId: 'f', backFileId: 'b' });
+    expect(result).toMatchObject(unavailable);
+    expect(result.quality).toBeUndefined();
+  });
+
+  it('a provider that answered with nothing is still AVAILABLE — a real verdict on the photos', async () => {
+    setNationalIdOcrProvider({ id: 'test', available: true, extract: () => Promise.resolve({}) });
+    const result = await extractNationalIdFields({ frontFileId: 'f', backFileId: 'b' });
+    expect(result.available).toBe(true);
+    expect(result.nationalId).toBeNull();
+  });
+});

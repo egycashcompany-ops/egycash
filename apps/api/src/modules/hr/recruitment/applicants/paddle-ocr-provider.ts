@@ -262,9 +262,10 @@ export class PaddleNationalIdOcrProvider implements NationalIdOcrProvider {
     const ctx = input.actor ?? this.ctx;
     if (ctx === null || ctx === undefined) {
       // Without a caller we cannot authorize the file read, and reading it unauthorized is not an
-      // option. Returning nothing degrades to manual entry, which is the safe direction.
+      // option. Reported as unavailable, not as an empty reading: nothing was ever asked about
+      // these photographs, so nobody should be told to retake them.
       logger.warn('national-id OCR called without an actor; skipping extraction');
-      return {};
+      return { unavailable: true };
     }
 
     let images: { front?: string; back?: string };
@@ -272,7 +273,7 @@ export class PaddleNationalIdOcrProvider implements NationalIdOcrProvider {
       images = await readImages(input, ctx);
     } catch (error) {
       logger.warn({ err: error }, 'national-id OCR could not read the card images');
-      return {};
+      return { unavailable: true };
     }
     if (images.front === undefined && images.back === undefined) return {};
 
@@ -297,7 +298,7 @@ export class PaddleNationalIdOcrProvider implements NationalIdOcrProvider {
           // A 4xx is deterministic — the same payload will fail the same way, so retrying only
           // burns the user's time. A 5xx is worth one more try.
           logger.warn({ status: response.status }, 'national-id OCR sidecar rejected the request');
-          if (response.status < 500 || attempt === this.retries) return {};
+          if (response.status < 500 || attempt === this.retries) return { unavailable: true };
         } else {
           const payload = (await response.json()) as SidecarResponse;
           logQuality(payload);
@@ -312,12 +313,12 @@ export class PaddleNationalIdOcrProvider implements NationalIdOcrProvider {
         }
       } catch (error) {
         // Refused by the outbound policy: a configuration fault, and retrying cannot change it.
-        if (error instanceof OutboundBlockedError) return {};
+        if (error instanceof OutboundBlockedError) return { unavailable: true };
         logger.warn({ err: error, attempt }, 'national-id OCR sidecar unreachable');
-        if (attempt === this.retries) return {};
+        if (attempt === this.retries) return { unavailable: true };
       }
       await delay(250 * (attempt + 1));
     }
-    return {};
+    return { unavailable: true };
   }
 }

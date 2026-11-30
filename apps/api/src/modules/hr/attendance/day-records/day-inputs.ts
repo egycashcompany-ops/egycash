@@ -276,6 +276,8 @@ export const loadDayInputs = async (
         source: p.source,
         branchIdAtPunch: p.branchIdAtPunch === null ? null : String(p.branchIdAtPunch),
         deviceId: p.deviceId ?? null,
+        // D13 — a phone punch belongs to the work date it was written for (`attributePunches`).
+        workDate: p.workDate ?? null,
       }));
     return attributePunches(workDate, shift, inWindow);
   };

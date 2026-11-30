@@ -32,6 +32,7 @@ import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealershi
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
 import { startItInventoryGoLive } from './modules/it/go-live/inventory';
 import { startItMobileLinesGoLive } from './modules/it/go-live/mobile-lines';
+import { startItMobileLinesConfirmedGoLive } from './modules/it/go-live/mobile-lines-confirmed';
 import { startItAioOctoberGoLive } from './modules/it/go-live/aio-october';
 import { startItAssetSpecsGoLive } from './modules/it/go-live/asset-specs';
 import { startItBranchCustodyGoLive } from './modules/it/go-live/branch-custody';
@@ -91,6 +92,10 @@ const main = async (): Promise<void> => {
   // networks' files, reviewed with the owner: every line registered, handed to its employee or its
   // car, suspended or in stock — once (see the file).
   startItMobileLinesGoLive();
+  // «عايزك تعتمدهم وتسجلهم على الأشخاص» — the lines in stock that the network registers to an
+  // employee the review matched by name only, handed over to that employee, once, after the
+  // import (it refuses until the import's run row exists; see the file).
+  startItMobileLinesConfirmedGoLive();
   // «هبعتلك سيريلات أجهزة عايز أرفعها بنفس مواصفات Lenovo ThinkCentre neo 50a 24 … بس هيكون فى فرع
   // أكتوبر ومش متسلم لحد» — the 97 serials the review kept, each a new asset in the October branch's
   // stock; and «وتزودها على السيستم» — the processor, memory and storage of the IT team's sheet

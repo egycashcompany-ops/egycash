@@ -3,9 +3,11 @@
 // «عايز بقى أى حساب يدخل تظهرله Welcome Page بتقوله أهلاً وتاريخ ميلادة وكام يوم باقى عليه (ولو
 // اليوم عيد ميلاده يقوله كل سنة وأنت طيب).. وتظهرله الـ Recent Pages اللى كان فيها».
 //
-// Three parts, each answering for itself:
+// Four parts, each answering for itself:
 //   • the greeting — every account: the person's photo (or initial), «أهلاً، …», today's date, and
 //     where they sit when an employee stands behind the account;
+//   • the attendance — only for an account linked to an employee, above the birthday («فوق عيد
+//     ميلادك»): today's check-in and check-out, made from the person's registered phone;
 //   • the birthday — only for an account linked to an employee: the date of birth, the days left,
 //     and on the day itself the wish instead of the count;
 //   • the recent pages — this account's own history in this browser, newest first, each a link.
@@ -29,6 +31,7 @@ import { relativeTimeText } from '../../shared/lib/relative-time';
 import { cn } from '../../shared/lib/cn';
 import { LoadingState } from '../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../shared/ui/states/ErrorState';
+import { MobilePunchCard } from '../../modules/hr/attendance/mobile/components/MobilePunchCard';
 import { birthdayCountdown } from './birthday';
 import { useHasEmployee, useMyEmployeeSummary, useMyPhotoUrl } from './home-api';
 
@@ -119,13 +122,19 @@ const Greeting = ({ birthdayToday }: { birthdayToday: boolean }): JSX.Element =>
 
 // ── The birthday ─────────────────────────────────────────────────────────────
 
-const BirthdayCard = ({ birthDate }: { birthDate: string | null }): JSX.Element => {
+const BirthdayCard = ({
+  birthDate,
+  className,
+}: {
+  birthDate: string | null;
+  className?: string;
+}): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
 
   if (birthDate === null) {
     return (
-      <Card className="flex flex-col p-5">
+      <Card className={cn('flex flex-col p-5', className)}>
         <CardTitle />
         <p className="mt-6 text-sm text-slate-500 dark:text-slate-400" data-birthday="unknown">
           {t('home.birthday.notOnFile')}
@@ -138,7 +147,12 @@ const BirthdayCard = ({ birthDate }: { birthDate: string | null }): JSX.Element 
 
   if (countdown.days === 0) {
     return (
-      <Card className="relative flex flex-col overflow-hidden border-rose-200 bg-gradient-to-br from-rose-50 via-white to-amber-50 p-5 dark:border-rose-900 dark:from-rose-950/60 dark:via-slate-900 dark:to-amber-950/40">
+      <Card
+        className={cn(
+          'relative flex flex-col overflow-hidden border-rose-200 bg-gradient-to-br from-rose-50 via-white to-amber-50 p-5 dark:border-rose-900 dark:from-rose-950/60 dark:via-slate-900 dark:to-amber-950/40',
+          className,
+        )}
+      >
         <Confetti />
         <CardTitle />
         <div className="relative my-auto py-6 text-center" data-birthday="today">
@@ -169,7 +183,7 @@ const BirthdayCard = ({ birthDate }: { birthDate: string | null }): JSX.Element 
           };
 
   return (
-    <Card className="flex flex-col p-5">
+    <Card className={cn('flex flex-col p-5', className)}>
       <CardTitle />
       <div className="my-auto py-6 text-center" data-birthday="countdown">
         {lead.figure !== null && (
@@ -410,20 +424,25 @@ export const WelcomePage = (): JSX.Element => {
           <RecentPagesCard wide />
         ) : (
           <div className="grid gap-6 lg:grid-cols-3">
-            {employee !== null ? (
-              <BirthdayCard birthDate={employee.birthDate} />
-            ) : (
-              // The card's place is held while it loads, and a failure says so with a retry —
-              // never a page that quietly drops the birthday.
-              <Card>
-                <CardHeader title={t('home.birthday.title')} />
-                {summary.isError ? (
-                  <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
-                ) : (
-                  <LoadingState />
-                )}
-              </Card>
-            )}
+            {/* The first column: the attendance above the birthday. On a phone the columns stack,
+                so the order reads greeting → attendance → birthday → recent pages. */}
+            <div className="flex min-w-0 flex-col gap-6">
+              <MobilePunchCard />
+              {employee !== null ? (
+                <BirthdayCard birthDate={employee.birthDate} className="flex-1" />
+              ) : (
+                // The card's place is held while it loads, and a failure says so with a retry —
+                // never a page that quietly drops the birthday.
+                <Card>
+                  <CardHeader title={t('home.birthday.title')} />
+                  {summary.isError ? (
+                    <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
+                  ) : (
+                    <LoadingState />
+                  )}
+                </Card>
+              )}
+            </div>
             <RecentPagesCard className="lg:col-span-2" />
           </div>
         )}

@@ -1,0 +1,92 @@
+// /hr/attendance/mobile — the employee's own phone check-in (D13).
+//
+// authenticate → rate limit → validate → controller. NO `authorize`, and that is the design: every
+// route is about the caller's own employee record, resolved from the token in the service, so
+// there is no other person a request could name and no permission to check (the same «own by
+// construction» as the other self-service reads). Every limit counts per account.
+//
+// Mounted before any attendance router with a `/:id` route could read `mobile` as an id.
+import { type Request, Router } from 'express';
+import { z } from 'zod';
+import {
+  MobilePunchOptionsSchema,
+  MobilePunchSchema,
+  RegisterMobileDeviceSchema,
+  ReportClientPunchRefusalSchema,
+} from '@ecms/contracts';
+import { authenticate, authContextOrNull } from '../../../../platform/auth';
+import { asyncHandler, validate } from '../../../../platform/web';
+import { rateLimit } from '../../../../infrastructure/redis/rate-limiter';
+import {
+  getMyMobileAttendance,
+  mobileDeviceOptions,
+  mobilePunch,
+  mobilePunchOptions,
+  registerMobileDevice,
+  reportClientPunchRefusal,
+} from './mobile-punch.controller';
+
+const perUser = (req: Request): string | null => authContextOrNull(req)?.userId ?? null;
+
+/** The registration challenge takes no input: the person and the session are the token's. */
+const NoBodySchema = z.object({}).strict();
+
+/**
+ * The limits, per account. The card reads the day on focus and asks for a punch challenge ahead of
+ * the tap; a person punches twice a day. A refused punch is kept, so the punch limit is also what
+ * bounds how much one account can write into the review list.
+ */
+const LIMITS = {
+  me: { name: 'attendance-mobile-me', windowSeconds: 60, max: 60 },
+  deviceOptions: { name: 'attendance-mobile-device-options', windowSeconds: 300, max: 10 },
+  device: { name: 'attendance-mobile-device', windowSeconds: 300, max: 10 },
+  punchOptions: { name: 'attendance-mobile-punch-options', windowSeconds: 60, max: 20 },
+  punch: { name: 'attendance-mobile-punch', windowSeconds: 300, max: 20 },
+  attempts: { name: 'attendance-mobile-attempts', windowSeconds: 60, max: 20 },
+} as const;
+
+const limit = (rule: (typeof LIMITS)[keyof typeof LIMITS]) =>
+  rateLimit({ ...rule, keyOf: perUser });
+
+export const buildAttendanceMobileRouter = (): Router => {
+  const router = Router();
+
+  router.get('/me', authenticate, limit(LIMITS.me), asyncHandler(getMyMobileAttendance));
+  router.post(
+    '/me/device/options',
+    authenticate,
+    limit(LIMITS.deviceOptions),
+    validate({ body: NoBodySchema }),
+    asyncHandler(mobileDeviceOptions),
+  );
+  router.post(
+    '/me/device',
+    authenticate,
+    limit(LIMITS.device),
+    validate({ body: RegisterMobileDeviceSchema }),
+    asyncHandler(registerMobileDevice),
+  );
+  router.post(
+    '/me/punch/options',
+    authenticate,
+    limit(LIMITS.punchOptions),
+    validate({ body: MobilePunchOptionsSchema }),
+    asyncHandler(mobilePunchOptions),
+  );
+  router.post(
+    '/me/punch',
+    authenticate,
+    limit(LIMITS.punch),
+    validate({ body: MobilePunchSchema }),
+    asyncHandler(mobilePunch),
+  );
+  router.post(
+    '/me/attempts',
+    authenticate,
+    limit(LIMITS.attempts),
+    validate({ body: ReportClientPunchRefusalSchema }),
+    asyncHandler(reportClientPunchRefusal),
+  );
+
+  return router;
+};

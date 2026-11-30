@@ -23,17 +23,12 @@ import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import { authenticator } from 'otplib';
 import {
-  SettingsService,
   generateAuthenticationOptions,
   generateRegistrationOptions,
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
-  type AuthenticationResponseJSON,
   type AuthenticatorTransportFuture,
-  type RegistrationResponseJSON,
-  type RootCertIdentifier,
 } from '@simplewebauthn/server';
-import { decodeAttestationObject } from '@simplewebauthn/server/helpers';
 import {
   ErrorCodes,
   PASSKEYS_PER_ACCOUNT,
@@ -46,7 +41,6 @@ import {
   type PasskeyDto,
   type PasskeyRegistrationResponse,
 } from '@ecms/contracts';
-import { env } from '../../infrastructure/config/env';
 import { getContext } from '../../infrastructure/http/request-context';
 import { getCache } from '../../infrastructure/redis/cache';
 import { consumeRateLimit, hashedKey } from '../../infrastructure/redis/rate-limiter';
@@ -68,33 +62,22 @@ import { authService, type IssuedTokens } from './auth.service';
 import { mayUsePasskeys } from './passkey-audience';
 import { passkeyStore, toPasskeyDto } from './passkey.store';
 import { type PasskeyDoc } from './passkey.model';
+import {
+  ALGORITHMS,
+  CEREMONY_TIMEOUT_MS,
+  CHALLENGE_TTL_SECONDS,
+  RP_NAME,
+  acceptableAttestation,
+  challengeOf,
+  forLibraryAuthentication,
+  forLibraryRegistration,
+  relyingParty,
+  toBytes,
+} from './webauthn-shared';
 
-/** How long a challenge may wait for the device, and how long the server keeps it. */
-const CHALLENGE_TTL_SECONDS = 5 * 60;
-const CEREMONY_TIMEOUT_MS = CHALLENGE_TTL_SECONDS * 1000;
-/** ES256 and RS256 — what platform authenticators (Apple, Android, Windows Hello) produce. */
-const ALGORITHMS = [-7, -257];
-const RP_NAME = 'ECMS';
-
-// Attestation `none`: nothing is ever validated against a trust anchor, and with none configured
-// the library's path validation stops before it would fetch a revocation list. Set at load.
-for (const identifier of [
-  'apple',
-  'android-key',
-  'android-safetynet',
-  'fido-u2f',
-  'packed',
-  'tpm',
-  'mds',
-] satisfies RootCertIdentifier[]) {
-  SettingsService.setRootCertificates({ identifier, certificates: [] });
-}
-
-/** The relying party, from configuration (ADR-035 §4). */
-export const relyingParty = (): { rpID: string; origin: string } => {
-  const web = new URL(env.WEB_PUBLIC_URL);
-  return { rpID: env.WEBAUTHN_RP_ID.trim() || web.hostname, origin: web.origin };
-};
+// Shared with the attendance credential (`webauthn-shared.ts`); still answered from here, where
+// every existing caller looks for them.
+export { acceptableAttestation, relyingParty };
 
 /**
  * The WebAuthn `user.id` for an account. STABLE FOREVER, so a device re-adding a passkey for the
@@ -111,44 +94,11 @@ const userHandle = (userId: string): Uint8Array<ArrayBuffer> =>
 /** Wrong TOTP codes at the step-up share the sign-in's per-account bucket (`/totp/challenge`). */
 const TOTP_GUESS_LIMIT = { name: 'auth-totp', windowSeconds: 300, max: 10 };
 
-const toBytes = (base64url: string): Uint8Array<ArrayBuffer> =>
-  new Uint8Array(Buffer.from(base64url, 'base64url'));
-
 const signInKey = (challenge: string): string => `passkey:auth:${challenge}`;
 const registrationKey = (sessionId: string): string => `passkey:reg:${sessionId}`;
 
 const refused = (): UnauthenticatedError =>
   new UnauthenticatedError(ErrorCodes.AUTH_PASSKEY_INVALID, 'Passkey not accepted');
-
-/** The challenge the device signed, read from its client data; null when it is not one. */
-const challengeOf = (clientDataJSON: string): string | null => {
-  try {
-    const data = JSON.parse(Buffer.from(clientDataJSON, 'base64url').toString('utf8')) as {
-      challenge?: unknown;
-    };
-    return typeof data.challenge === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(data.challenge)
-      ? data.challenge
-      : null;
-  } catch {
-    return null;
-  }
-};
-
-/**
- * Only `none`, or `packed` self-attestation (a signature, no certificate chain) — what browsers
- * return when attestation `none` is asked for. Anything else would send the library down its
- * certificate-path code, and refusing it costs nobody a real passkey.
- */
-export const acceptableAttestation = (attestationObject: string): boolean => {
-  try {
-    const decoded = decodeAttestationObject(toBytes(attestationObject));
-    const fmt = decoded.get('fmt');
-    if (fmt === 'none') return true;
-    return fmt === 'packed' && decoded.get('attStmt').get('x5c') === undefined;
-  } catch {
-    return false;
-  }
-};
 
 /** A name the person will recognise in their list, until they rename it. */
 const defaultName = (): string => {
@@ -166,51 +116,6 @@ const userRef = (userId: string) => ({
   entityType: 'user',
   entityId: userId,
 });
-
-// The validated request body, in the library's shape: optional members present only when sent
-// (exact optional types), and no extension results — none are asked for, so none are read.
-const forLibraryAuthentication = (
-  response: PasskeyAuthenticationResponse,
-): AuthenticationResponseJSON => ({
-  id: response.id,
-  rawId: response.rawId,
-  type: 'public-key',
-  clientExtensionResults: {},
-  response: {
-    clientDataJSON: response.response.clientDataJSON,
-    authenticatorData: response.response.authenticatorData,
-    signature: response.response.signature,
-    ...(typeof response.response.userHandle === 'string'
-      ? { userHandle: response.response.userHandle }
-      : {}),
-  },
-});
-
-const forLibraryRegistration = (
-  response: PasskeyRegistrationResponse,
-): RegistrationResponseJSON => {
-  const sent = response.response;
-  return {
-    id: response.id,
-    rawId: response.rawId,
-    type: 'public-key',
-    clientExtensionResults: {},
-    response: {
-      clientDataJSON: sent.clientDataJSON,
-      attestationObject: sent.attestationObject,
-      ...(sent.authenticatorData === undefined
-        ? {}
-        : { authenticatorData: sent.authenticatorData }),
-      ...(sent.transports === undefined
-        ? {}
-        : { transports: sent.transports as AuthenticatorTransportFuture[] }),
-      ...(sent.publicKeyAlgorithm === undefined
-        ? {}
-        : { publicKeyAlgorithm: sent.publicKeyAlgorithm }),
-      ...(sent.publicKey === undefined ? {} : { publicKey: sent.publicKey }),
-    },
-  };
-};
 
 class PasskeyService {
   private async isEnabled(): Promise<boolean> {

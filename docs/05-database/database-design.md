@@ -106,6 +106,22 @@ current window and `idleMinutesTold`.
 Indexes: `ux_userId_day` (the upsert key), `ix_day_lastAt`, `ttl_expiresAt`. Not audited and not
 a session: a heartbeat never touches `sessions.lastUsedAt`, so the idle sign-out is unaffected.
 
+### platform_messaging_config  *(messaging — «الرسائل التلقائية»)*
+```jsonc
+// ONE document (key 'default'): how the automatic text messages travel — login details and setup
+// links, recruitment portal invitations, portal sign-in codes. No document = WhatsApp, as before.
+{ "key": "default", "channel": "sms|whatsapp|both",
+  "sms": { "enabled": false, "provider": "etisalat",
+           "templateId": "12345",                       // Etisalat's API template ({Body})
+           "tokenRef": { "provider": "platformCrypto", "keyId": "…", "ref": "opaque" },
+           "tokenUpdatedAt": "…",                       // shown as «مضبوط منذ …»
+           "lastTest": { "at": "…", "ok": false, "detail": "sms endpoint not configured" } } }
+```
+Index: `ux_messaging_config_key` (partial, `isDeleted: false`). `tokenRef` is the secret store's
+sealed ref bound to the document (`platform_messaging_config:<id>:smsToken`): never returned,
+logged or audited, re-wrapped nightly by `platform.messaging.rotateSmsTokenKey`. `lastTest` is
+written outside the versioned path, so a test never makes the next save stale.
+
 ### permissions / roles / role_assignments  *(rbac)*
 ```jsonc
 // permissions — synced from code at boot; read-only at runtime
@@ -325,6 +341,73 @@ text index on names + code.
 **Timeline** is a *view*, not a collection: merged from `activity_logs`,
 `workflow_transitions`, `hr_applicant_notes`, and file uploads for the applicant's `entityRef`,
 sorted by time.
+
+## 3A. Attendance — the phone check-in (D13)
+
+The employee checks in and out from their own phone, inside an area HR draws, beside the
+fingerprint device ([attendance design §18](../12-planning/attendance-module-design.md)). Three
+collections and four optional fields on the punch. All four unique rules below are the
+database's to keep, so they are built before the first write that relies on them
+(`mobileAttendanceIndexesReady()`, `apps/api/src/modules/hr/attendance/mobile/mobile-indexes.ts`):
+`autoIndex` is off in production.
+
+### hr_attendance_areas  *(organization-wide, soft delete)*
+```jsonc
+{ "name": "المقر الرئيسي", "shape": "polygon|circle",
+  "points": [{ "lat": 30.0444, "lng": 31.2357 }],   // polygon: an open ring, 6 decimals; else []
+  "center": { "lat": 30.0444, "lng": 31.2357 },     // circle; null for a polygon
+  "radiusMeters": 120,                              // circle, 20–2,000; null for a polygon
+  "isActive": true, "note": null, /* + standard fields */ }
+```
+No branch: any employee may punch inside any active area. An outline is held to the ATM zones'
+`zoneGeometryIssues` (no crossing side, no doubled point, at least 100 m²). Indexes:
+`ix_live_active_name` `{isDeleted, isActive, name}`.
+
+### hr_attendance_mobile_devices  *(the phone a person punches from)*
+```jsonc
+{ "employeeId": "…", "userId": "…", "employeeBranchId": "…",  // the reader's axis
+  "status": "active|revoked",                    // active the moment the employee registers it
+  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
+  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,
+  "transports": ["internal"], "label": "Samsung SM-A546E · Chrome 131",
+  "platform": "android|ios|other", "registeredAt": "…", "lastPunchAt": null,
+  "revokedAt": null, "revokedBy": null, "reason": null, /* + standard fields */ }
+```
+No approval step: HR's one action is to remove a phone (`revoked`, with a reason), after which
+the employee registers the next one. Indexes: `ux_active_employee` `{employeeId}` unique,
+partial on `status: 'active'` (one active phone a person); `ux_active_keyId` `{keyId}` unique,
+partial on `status: 'active'` (one person a phone: the key is the phone's, so a phone registered
+to somebody else is refused, and free again once HR removes that registration);
+`ux_credentialId` unique; `ix_employee_registeredAt`; `ix_employeeBranch_status_registeredAt`;
+`ix_status_registeredAt`.
+
+### hr_attendance_punch_attempts  *(append-only, TTL)*
+```jsonc
+{ "employeeId": "…", "userId": "…", "employeeBranchId": "…",
+  "at": "Date",                                  // the server's time
+  "kind": "in|out",
+  "reason": "outsideAreas",                      // a MobilePunchRefusal (contracts)
+  "position": { "lat": 30.05, "lng": 31.24, "accuracyMeters": 12, "fixedAt": "…" },  // or null
+  "nearestArea": { "id": "…", "name": "…", "distanceMeters": 340 },               // or null
+  "deviceId": null, "deviceLabel": null, "keyId": null, "ip": "…", "userAgent": "…" }
+```
+Every refused phone punch, kept for HR's review — never in `hr_attendance_punches`, which the
+engine reads as evidence of presence. Nothing updates a row; the TTL is the only removal.
+`deviceId` / `deviceLabel` name the person's registered phone only when the attempt came from it —
+it named that phone's key and was not refused as another phone (`deviceMismatch`); otherwise both
+are null and the `keyId`, `ip` and `userAgent` it sent are the evidence. Indexes: `ttl_at` `{at}` expiring after `PUNCH_ATTEMPT_RETENTION_DAYS` (365);
+`ix_employeeBranch_at`; `ix_employee_at`; `ix_reason_at`.
+
+### hr_attendance_punches — the phone's evidence
+A phone punch (`source: 'mobile'`) adds four optional fields, null on every other source:
+`workDate` (the D3 work date it was written for; the engine counts the punch on that date and no
+other, `attributePunches`), `areaId`, `mobileDeviceId`, and
+`geo { lat, lng, accuracyMeters, fixedAt }`. Indexes: `ux_mobile_employee_workDate_direction`
+`{employeeId, workDate, direction}` unique, partial on `{source: 'mobile', supersededBy: null}`
+(one phone check-in and one check-out a work date, counted or not — a repeat is answered
+`alreadyRecorded`; a punch the engine would fold into the last scan it keeps, or one from a card
+out of date, is never written, so it cannot take the slot);
+`ix_mobile_area_at` `{areaId, at}`, partial on `source: 'mobile'` (the areas page's 30-day count).
 
 ## 4. Employee management — key schemas
 

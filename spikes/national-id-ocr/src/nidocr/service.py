@@ -30,6 +30,9 @@ LOG = logging.getLogger("nidocr.service")
 MAX_BODY_BYTES = 32 * 1024 * 1024
 
 _recognizer = None
+#: Guards BUILDING the recognizer, not using it. Two threads constructing Paddle's models at the
+#: same time in one process corrupts the heap — see `get_recognizer`.
+_recognizer_lock = threading.Lock()
 _jobs = None
 _jobs_lock = threading.Lock()
 
@@ -55,15 +58,40 @@ def get_jobs():
 
 
 def get_recognizer():
-    """Build the recognizer once, lazily."""
-    global _recognizer  # noqa: PLW0603 - process-wide singleton is the point
-    if _recognizer is None:
-        from .engine import PaddleRecognizer  # noqa: PLC0415 - lazy: the models are heavy
+    """Build the recognizer once, lazily — and never twice at the same time.
 
-        started = time.perf_counter()
-        _recognizer = PaddleRecognizer(model_dir=os.environ.get("PADDLE_OCR_MODEL_DIR", "/models"))
-        LOG.info("recognizer ready in %.1f s", time.perf_counter() - started)
-    return _recognizer
+    ONE BUILD AT A TIME, and this is a crash fix, not tidiness. The service is a
+    `ThreadingHTTPServer`: a thread per request, all sharing this module. The check and the build
+    used to be unguarded, so two threads that both found `_recognizer is None` both went on to
+    construct `PaddleRecognizer`, and two of Paddle's native model loads ran concurrently in one
+    process. That is not something Paddle supports, and it does not fail politely — it corrupts the
+    heap. Production showed exactly that: a second `PaddleOCR(` beginning while one had just
+    finished, then `free(): invalid next size`, `malloc(): unaligned tcache chunk detected` and the
+    container gone. Every card submitted while it was down was answered with «لم نتمكن من قراءة
+    البطاقة», blaming photographs that were perfectly sharp.
+
+    It needs no pool to happen. `OCR_WORKERS` defaults to 0, so reads run in the request's own
+    process, and the preload in `main()` only closes the window when it is enabled AND succeeds —
+    if that first build raises, `_recognizer` stays None and the next two requests race for it.
+
+    The fast path stays outside the lock: the global is written once and never changed back, and a
+    single reference read is atomic, so a caller that can already see a recognizer needs no lock to
+    use it. Only the build serializes — a thread arriving mid-build waits for it rather than
+    starting a second one, which is the whole point.
+    """
+    global _recognizer  # noqa: PLW0603 - process-wide singleton is the point
+    if _recognizer is not None:
+        return _recognizer
+    with _recognizer_lock:
+        # Re-checked inside the lock: the thread that held it before us may have built it already,
+        # and rebuilding is the exact thing being prevented.
+        if _recognizer is None:
+            from .engine import PaddleRecognizer  # noqa: PLC0415 - lazy: the models are heavy
+
+            started = time.perf_counter()
+            _recognizer = PaddleRecognizer(model_dir=os.environ.get("PADDLE_OCR_MODEL_DIR", "/models"))
+            LOG.info("recognizer ready in %.1f s", time.perf_counter() - started)
+        return _recognizer
 
 
 def _decode(value: str | None, suffix: str) -> str | None:

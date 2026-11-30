@@ -49,6 +49,21 @@ export interface RawOcrResult {
    * into a record. Optional — a provider that reports none leaves the review as it was.
    */
   quality?: { front?: OcrSideQualityDto; back?: OcrSideQualityDto };
+  /**
+   * THE READER DID NOT ANSWER — and that is a different thing from answering «I read nothing».
+   *
+   * A provider sets this when it never got a verdict out of the reader at all: unreachable, timed
+   * out, refused the request, blocked by the outbound policy, or the card images could not be
+   * loaded to send. It must NOT be set when the reader answered and simply found no number, which
+   * is a real statement about the photographs and the caller is right to refuse it.
+   *
+   * WHY IT EXISTS. Without it every one of those outcomes arrived at the caller as the same empty
+   * result, so a reader that was down was indistinguishable from a card that would not read — and
+   * the public apply page told candidates with perfectly good photographs to «صوّر كل وجه مرة
+   * أخرى في إضاءة جيدة», over and over, while the sidecar was in a crash loop. One bit of
+   * information, and the two get the answers they deserve: retake the photo, or come back later.
+   */
+  unavailable?: true;
 }
 
 export interface NationalIdOcrProvider {
@@ -84,23 +99,31 @@ export const resetNationalIdOcrProvider = (): void => {
  * from the number if one was read and is structurally valid. Never persists anything and
  * never confirms identity (a human does that, §2.1 rule 4).
  */
+/**
+ * No read happened: either nothing is wired, or the reader did not answer this attempt. Identical
+ * either way, deliberately — every caller already handles «the reader is not there», and routing
+ * an unanswered attempt down that same branch is what stops it being read as «unreadable card».
+ */
+const noReading = (): OcrExtractionDto => ({
+  available: false,
+  nationalId: null,
+  fullNameAr: null,
+  fullNameEn: null,
+  address: null,
+  city: null,
+  maritalStatus: null,
+  religion: null,
+  nationalIdExpiry: null,
+  derived: null,
+});
+
 export const extractNationalIdFields = async (input: OcrInput): Promise<OcrExtractionDto> => {
   const active = getNationalIdOcrProvider();
-  if (!active.available) {
-    return {
-      available: false,
-      nationalId: null,
-      fullNameAr: null,
-      fullNameEn: null,
-      address: null,
-      city: null,
-      maritalStatus: null,
-      religion: null,
-      nationalIdExpiry: null,
-      derived: null,
-    };
-  }
+  if (!active.available) return noReading();
   const raw = await active.extract(input);
+  // The provider reached nothing, so there is no verdict about these photographs to report. Said
+  // as unavailability rather than as an empty reading: see `RawOcrResult.unavailable`.
+  if (raw.unavailable === true) return noReading();
   const parsed =
     raw.nationalId !== undefined ? parseNationalId(raw.nationalId.value) : null;
   return {

@@ -152,15 +152,29 @@ describe('PaddleNationalIdOcrProvider — untrusted sidecar output', () => {
   });
 });
 
+// WHAT «NOTHING CAME BACK» MEANS, and why these cases answer differently from the ones above.
+//
+// Every case in this block ends with no fields, and that used to be ALL the caller was told. So a
+// reader in a crash loop was indistinguishable from a card that would not read, and the public
+// apply page spent days telling candidates with sharp, well-lit photographs to «صوّر كل وجه مرة
+// أخرى» — the one instruction that could not possibly help. A reader that never answered reports
+// `unavailable`; a reader that answered and found nothing does not, and stays a real verdict about
+// the photographs. The cases above (a 200 whose fields were dropped, an empty `fields`, a
+// malformed quality block) are all the second kind and still return a plain `{}`.
 describe('PaddleNationalIdOcrProvider — degradation', () => {
-  it('returns nothing when the sidecar is unreachable', async () => {
+  it('reports unavailable when the sidecar is unreachable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
-    expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({});
+    expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({ unavailable: true });
   });
 
-  it('returns nothing on a sidecar error status', async () => {
+  it('reports unavailable on a sidecar error status', async () => {
     respond({ error: 'boom' }, 500);
-    expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({});
+    expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({ unavailable: true });
+  });
+
+  it('reports unavailable on a 4xx too — a refused request is still no verdict', async () => {
+    respond({ error: 'bad request' }, 400);
+    expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({ unavailable: true });
   });
 
   it('does not retry a 4xx — the same payload fails identically', async () => {
@@ -170,18 +184,21 @@ describe('PaddleNationalIdOcrProvider — degradation', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('returns nothing when the images cannot be read', async () => {
+  it('reports unavailable when the images cannot be read', async () => {
     readEntityOwnedBuffer.mockRejectedValue(new Error('forbidden'));
     respond({ fields: { nationalId: { value: '28709011202408', confidence: 'high' } } });
-    expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({});
+    expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({ unavailable: true });
   });
 
   it('never calls the sidecar without an actor to authorize the read', async () => {
     respond({ fields: {} });
-    expect(await provider.extract({ frontFileId: 'f1' })).toEqual({});
+    expect(await provider.extract({ frontFileId: 'f1' })).toEqual({ unavailable: true });
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  // The one case that is NOT the reader's fault: the caller supplied no card at all, so there is
+  // nothing to ask about and nothing to blame on the reader. Left exactly as it was — the public
+  // gate cannot reach it, having already required both sides and found them in the bucket.
   it('returns nothing when neither side was supplied', async () => {
     respond({ fields: {} });
     expect(await provider.extract({ actor: ctx })).toEqual({});

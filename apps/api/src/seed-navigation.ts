@@ -1064,6 +1064,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'vehicle',
         permission: 'itVehicleCheck.create',
       },
+      {
+        // «شبكة أجهزة البصمة» — every branch's fingerprint machines, as their branch servers report them
+        // (2026-11-29, «put this dashboard on IT module»). Last in the IT list, after the vehicle
+        // checks' pair, on the read grant; the fingerprint glyph, which no other row wears.
+        en: 'Fingerprint machines',
+        ar: 'شبكة أجهزة البصمة',
+        route: '/it/fingerprint-machines',
+        icon: 'fingerprint',
+        permission: 'itFingerprint.view',
+      },
     ],
   },
   {

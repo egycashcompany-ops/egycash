@@ -11,6 +11,11 @@
 // The maintenance mailbox (/atm/settings, 2026-10-28) is the same case: `PUT /atm/mailbox` carries
 // the Graph client secret in plaintext on its way to being sealed, so its body is never captured
 // either, and `clientSecret` is scrubbed wherever else it might turn up.
+//
+// The fingerprint network's branch servers (IT, «شبكة أجهزة البصمة») are the same case for personal
+// data: `POST …/it/fingerprint-fleet/agent/report` carries a person's fingerprint templates on the
+// way to being sealed for a move, and `…/agent/people` and `…/agent/records` carry the employees'
+// ids, names and punch times. None of those bodies is ever captured.
 import * as Sentry from '@sentry/node';
 import { env } from '../config/env';
 import { REGISTER_SECRET_FIELD_NAMES } from '../logging/logger';
@@ -18,9 +23,13 @@ import { REGISTER_SECRET_FIELD_NAMES } from '../logging/logger';
 const SECRET_NAMES: ReadonlySet<string> = new Set([...REGISTER_SECRET_FIELD_NAMES, 'clientSecret']);
 
 /** Every route whose body carries a secret, under any `BASE_PATH`, matched as Express routes it. */
-const SECRET_BODY_ROUTES = ['/api/v1/atm/register', '/api/v1/atm/mailbox'];
+const SECRET_BODY_ROUTES = [
+  '/api/v1/atm/register',
+  '/api/v1/atm/mailbox',
+  '/api/v1/it/fingerprint-fleet/agent',
+];
 
-/** The register routes (the import upload included) and the maintenance mailbox. */
+/** The register routes (the import upload), the maintenance mailbox, the fingerprint agent's. */
 export const isSecretBodyUrl = (url: string): boolean => {
   const routed = url.toLowerCase().replace(/(?<!:)\/{2,}/g, '/');
   return SECRET_BODY_ROUTES.some((route) => routed.includes(route));

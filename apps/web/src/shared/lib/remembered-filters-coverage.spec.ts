@@ -427,6 +427,11 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/it/pages/AssetDetailPage.tsx'],
   ['modules/it/pages/AssetScanPage.tsx'],
   ['modules/it/pages/AssetsImportPage.tsx'],
+  // «شبكة أجهزة البصمة»: the network's dashboard — machine tiles by branch, no list table — and one
+  // machine's record, whose `?tab` opens a tab and whose searches narrow that machine's own people
+  // and records in memory.
+  ['modules/it/pages/FingerprintMachinePage.tsx'],
+  ['modules/it/pages/FingerprintMachinesPage.tsx'],
   ['modules/it/pages/ItEmployeeHistoryPage.tsx'],
   ['modules/it/pages/LicenseDetailPage.tsx'],
   ['modules/it/pages/MaintenanceOrderDetailPage.tsx'],

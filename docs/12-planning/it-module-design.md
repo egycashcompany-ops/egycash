@@ -1795,7 +1795,12 @@ starts only on an explicit owner GO.
   interval vanished could be neither returned nor handed over again; the papers, which carry the
   national ID, are still purged, and a line whose paper is gone simply offers none. The seven
   lines the review matched to an employee by name alone say the match is unconfirmed
-  (`registeredToLikely`). A number is searched as stored: a pasted «+20 10 …» or a card serial in
+  (`registeredToLikely`); the owner confirmed them on 2026-11-30 (§17), and a second one-time
+  boot step (`go-live/mobile-lines-confirmed.ts`, key `go-live:it-mobile-lines-confirmed-2026-11:v1`,
+  after the import) hands each one still in stock to that employee as a hand-over does — the
+  interval, the history and an acknowledgment of its own with the next F-14 number — and takes the
+  import's «غير مؤكدة» sentence off. A line the IT team has handed over since is left as it is. A
+  number is searched as stored: a pasted «+20 10 …» or a card serial in
   its printed groups is found. The audit rows of a line's
   hand-over, return and status change are written after the commit.
 - **The asset register names who holds each asset; a name filter** (2026-10-28) — owner request:
@@ -2465,3 +2470,21 @@ starts only on an explicit owner GO.
   that merge stage: the collection, `/it/vendors`, its menu row and the asset, licence and
   maintenance-order vendor checks are unchanged. A note under §16 says the same; nothing else in
   this design changes.
+
+- **The lines matched by name are confirmed and handed over** (2026-11-30) — owner request: «فى
+  موضوع خطوط الموبايل فى ارقام مش متسجله لشخص (فى المخزن) بس مكتوبلها: مسجّل في الشبكة باسم: … —
+  مطابقة بالاسم فقط وغير مؤكدة. عايزك تعتمدهم وتسجلهم على الأشخاص». The list is the committed
+  file's seven rows the review left in stock with `registeredToLikely`; the networks' files the
+  owner sent again agree, each of those numbers registered there in the name of the employee its
+  code names. A one-time boot step (`go-live/mobile-lines-confirmed.ts`), after the import, hands
+  each line STILL in stock and held by nobody to that employee, if HR still has them:
+  1. **As a hand-over does it**: the interval (nobody's hand), the line's status and holder, the
+     history, and ONE acknowledgment per line with the next F-14 numbers and HR's snapshot; the IT
+     team prints each paper from the line's page for its holder to sign.
+  2. **The import's sentence «مسجّل في الشبكة باسم: … (كود) — مطابقة بالاسم فقط وغير مؤكدة» is
+     taken off** — that sentence only, as an edit of the line in its history (`updated`, `notes`)
+     and its audit; anything else in the notes stays.
+  3. **A line the IT team handed over since — held now or taken back — a leaver's, or a number no
+     longer on the register is left as it is** and reported in the run row. On 2026-11-30 the live register had four of the
+     seven still in stock, their employees current; the other three had been handed over by the IT
+     team (one to another employee, the network's subscriber having left) and are left as they are.

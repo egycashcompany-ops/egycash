@@ -49,7 +49,18 @@ export type AttendanceDayStatus = z.infer<typeof AttendanceDayStatusSchema>;
  * `manual` and `web`, so a caller cannot dress a hand-entry up as an approved decision — the
  * source is written by the code that owns the approval, never supplied by a request.
  */
-export const ATTENDANCE_PUNCH_SOURCES = ['device', 'manual', 'regularization', 'web'] as const;
+/**
+ * `mobile` is the phone check-in (2026-11-29, hr-attendance-mobile.ts): written ONLY by the phone
+ * punch service, after the fingerprint, the phone's own key and the area were all verified — never
+ * claimable by `RecordPunchSchema`, exactly like `regularization`.
+ */
+export const ATTENDANCE_PUNCH_SOURCES = [
+  'device',
+  'manual',
+  'regularization',
+  'web',
+  'mobile',
+] as const;
 export const AttendancePunchSourceSchema = z.enum(ATTENDANCE_PUNCH_SOURCES);
 export type AttendancePunchSource = z.infer<typeof AttendancePunchSourceSchema>;
 

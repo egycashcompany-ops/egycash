@@ -10,10 +10,15 @@
 //
 // What a browser cannot give, and what stands in its place. A web page reads neither the SIM's
 // numbers nor the phone's MAC address (and modern phones hide the MAC even from apps). «This is
-// the person's phone» is instead a DEVICE BINDING approved by HR in person: a key the browser
-// keeps on that phone (it never leaves it) plus the fingerprint credential the employee registers
-// there. HR approves by typing the match code the phone shows — so the approval needs the phone in
-// front of them. Every punch then carries a signature from that key and a fresh fingerprint check.
+// the person's phone» is instead a DEVICE BINDING made on the phone itself, the first time the
+// employee registers it: a key the browser keeps on that phone (it never leaves it) plus the
+// fingerprint credential made there. Every punch then carries a signature from that key and a
+// fresh fingerprint check, so a punch from any other phone is refused — and kept.
+//
+// No approval step (owner, 2026-11-30: «موضوع اعتماد الموبايل دا مش فعال قوي.. الغيه .. هو يسجل
+// بالموبايل واحنا نسجل موبايله وخلاص»): the first phone registered is the person's phone at once.
+// Changing it is HR's one action — removing the registered phone — after which the employee
+// registers the new one the same way.
 import { z } from 'zod';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 import {
@@ -109,15 +114,10 @@ export type UpdateAttendanceArea = z.infer<typeof UpdateAttendanceAreaSchema>;
 
 // ── The phone binding ───────────────────────────────────────────────────────
 
-/**
- * pending → active (HR typed the phone's match code) | rejected;
- * active → revoked (HR, or replaced by the employee's next approved phone). One active per person.
- */
-export const MOBILE_DEVICE_STATUSES = ['pending', 'active', 'rejected', 'revoked'] as const;
+/** active (registered by the employee on the phone) → revoked (HR removed it). One active a person. */
+export const MOBILE_DEVICE_STATUSES = ['active', 'revoked'] as const;
 export const MobileDeviceStatusSchema = z.enum(MOBILE_DEVICE_STATUSES);
 export type MobileDeviceStatus = z.infer<typeof MobileDeviceStatusSchema>;
-
-export const MOBILE_DEVICE_MATCH_CODE_LENGTH = 6;
 
 export interface MobileDeviceEmployeeRef {
   id: string;
@@ -134,11 +134,12 @@ export interface MobileAttendanceDeviceDto {
   /** What the phone said it is, for the reviewer's eyes: «Samsung SM-A546E · Chrome 131». */
   label: string;
   platform: 'android' | 'ios' | 'other';
-  requestedAt: string;
-  decidedAt: string | null;
-  decidedByName: string | null;
+  /** When the employee registered it on the phone. */
+  registeredAt: string;
   lastPunchAt: string | null;
-  /** Why it was rejected or revoked — said by HR, or «replaced by a newer phone». */
+  /** When HR removed it, who did, and why (in HR's own words). */
+  revokedAt: string | null;
+  revokedByName: string | null;
   reason: string | null;
 }
 
@@ -149,16 +150,11 @@ export const ListMobileDevicesQuerySchema = PaginationQuerySchema.extend({
 }).strict();
 export type ListMobileDevicesQuery = z.infer<typeof ListMobileDevicesQuerySchema>;
 
-/** HR approves by typing the code the phone shows: the approval needs the phone in front of them. */
-export const ApproveMobileDeviceSchema = z
-  .object({ matchCode: z.string().trim().regex(/^\d{6}$/) })
-  .strict();
-export type ApproveMobileDevice = z.infer<typeof ApproveMobileDeviceSchema>;
-
-export const DecideMobileDeviceSchema = z
+/** HR removes a registered phone (a new phone, a lost one): the employee then registers again. */
+export const RevokeMobileDeviceSchema = z
   .object({ reason: z.string().trim().min(1).max(300) })
   .strict();
-export type DecideMobileDevice = z.infer<typeof DecideMobileDeviceSchema>;
+export type RevokeMobileDevice = z.infer<typeof RevokeMobileDeviceSchema>;
 
 // ── The employee's own day, as the welcome card shows it ────────────────────
 
@@ -179,11 +175,10 @@ export interface MyMobileAttendanceDto {
   /** The punch that counts as the day's check-in / check-out — the FIRST of each, any origin. */
   checkIn: MyPunchDto | null;
   checkOut: MyPunchDto | null;
-  /** The phone this person may punch from, or the request waiting for HR. */
+  /** The phone this person punches from — or none yet, and the card offers to register this one. */
   device:
     | { status: 'none' }
-    | { status: 'pending'; deviceId: string; keyId: string; matchCode: string; requestedAt: string }
-    | { status: 'active'; deviceId: string; keyId: string; label: string; approvedAt: string };
+    | { status: 'active'; deviceId: string; keyId: string; label: string; registeredAt: string };
   /** The server's clock, so the card never trusts the phone's. */
   serverTime: string;
 }
@@ -204,7 +199,6 @@ export const MOBILE_PUNCH_REFUSALS = [
   'locationUnavailable',
   'locationDenied',
   'deviceNotRegistered',
-  'deviceNotApproved',
   'deviceMismatch',
   'fingerprintFailed',
   'notAPhone',
@@ -212,8 +206,17 @@ export const MOBILE_PUNCH_REFUSALS = [
 export const MobilePunchRefusalSchema = z.enum(MOBILE_PUNCH_REFUSALS);
 export type MobilePunchRefusal = z.infer<typeof MobilePunchRefusalSchema>;
 
-/** Above this the fix is too rough to say inside or outside (the setting may tighten it). */
+/** Above this the fix is too rough to say inside or outside. */
 export const MOBILE_PUNCH_DEFAULT_MAX_ACCURACY_M = 100;
+/**
+ * A point this close to an area's edge counts as inside it — GPS wanders, and a person standing at
+ * the door must not be refused. Capped by the fix's own accuracy: a 5 m fix gets 5 m, never 25.
+ */
+export const MOBILE_PUNCH_EDGE_TOLERANCE_M = 25;
+/** A fix older than this was taken somewhere else, perhaps: the phone must take a new one. */
+export const MOBILE_PUNCH_MAX_FIX_AGE_SECONDS = 120;
+/** How long a refused attempt is kept (location is personal data, Law 151/2020): a year. */
+export const PUNCH_ATTEMPT_RETENTION_DAYS = 365;
 
 export const MobilePositionSchema = z
   .object({
@@ -264,7 +267,31 @@ export const DevicePublicKeySchema = z
   .transform(({ kty, crv, x, y }) => ({ kty, crv, x, y }));
 export type DevicePublicKey = z.infer<typeof DevicePublicKeySchema>;
 
-/** «سجّل هذا الموبايل»: the phone's key, the fingerprint credential made on it, and what it is. */
+/**
+ * A registration challenge for the phone's fingerprint credential, in the WebAuthn JSON `create()`
+ * takes. Unlike a sign-in passkey it is NOT discoverable (`residentKey: 'discouraged'`): it never
+ * appears in the phone's sign-in picker, and it answers only a punch challenge naming it.
+ */
+export interface MobileDeviceCreationOptionsDto {
+  challenge: string;
+  rp: { id: string; name: string };
+  user: { id: string; name: string; displayName: string };
+  pubKeyCredParams: { type: 'public-key'; alg: number }[];
+  timeout: number;
+  excludeCredentials: { id: string; type: 'public-key'; transports?: string[] }[];
+  authenticatorSelection: {
+    authenticatorAttachment: 'platform';
+    residentKey: 'discouraged';
+    requireResidentKey: false;
+    userVerification: 'required';
+  };
+  attestation: 'none';
+}
+
+/**
+ * «تسجيل هذا الموبايل»: the phone's key, the fingerprint credential made on it, and what it is.
+ * Accepted only while the person has no registered phone; the phone is theirs at once.
+ */
 export const RegisterMobileDeviceSchema = z
   .object({
     keyId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
@@ -326,3 +353,14 @@ export type ReportClientPunchRefusal = z.infer<typeof ReportClientPunchRefusalSc
 
 /** The error code a refused punch answers with; `details[0].code` is the MobilePunchRefusal. */
 export const MOBILE_PUNCH_REFUSED = 'MOBILE_PUNCH_REFUSED';
+/** Registering a second phone while one is registered: HR removes the old one first. */
+export const MOBILE_DEVICE_ALREADY_REGISTERED = 'MOBILE_DEVICE_ALREADY_REGISTERED';
+/** The punch challenge was used, expired or belongs to another session: ask for a new one. */
+export const MOBILE_PUNCH_CHALLENGE_EXPIRED = 'MOBILE_PUNCH_CHALLENGE_EXPIRED';
+
+/**
+ * Two punches this close together are one punch, and the FIRST is the one that counts (owner,
+ * 2026-11-30: «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى») — a check-out on the
+ * phone and the device a few minutes apart, a double tap on the device. Both stay recorded.
+ */
+export const DUPLICATE_PUNCH_WINDOW_MINUTES = 15;

@@ -1,25 +1,24 @@
 // The phone check-in's api/ surface and its TanStack Query hooks (ADR-013).
 //
 // Four readers, one per screen: the employee's own day (the welcome card), the areas (HR draws
-// them), the phones waiting for or holding approval (HR), and the refused attempts (review). Every
+// them), the phones registered for check-in (HR), and the refused attempts (review). Every
 // write that changes what the welcome card shows invalidates the employee's own day, and a punch
 // also invalidates the month on «حضوري», which now has a new row to show.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  type ApproveMobileDevice,
   type AttendanceAreaDto,
   type CreateAttendanceArea,
-  type DecideMobileDevice,
   type MobileAttendanceDeviceDto,
+  type MobileDeviceCreationOptionsDto,
   type MobilePunch,
   type MobilePunchOptions,
   type MobilePunchOptionsDto,
   type MyMobileAttendanceDto,
   type Paginated,
-  type PasskeyCreationOptionsDto,
   type RefusedPunchAttemptDto,
   type RegisterMobileDevice,
   type ReportClientPunchRefusal,
+  type RevokeMobileDevice,
   type UpdateAttendanceArea,
 } from '@ecms/contracts';
 import {
@@ -42,14 +41,10 @@ export const getMyMobileAttendance = (): Promise<MyMobileAttendanceDto> =>
   get<MyMobileAttendanceDto>(`${BASE}/mobile/me`);
 
 /** The fingerprint credential is made on the phone against this challenge. */
-export const mobileDeviceOptions = (): Promise<PasskeyCreationOptionsDto> =>
-  post<PasskeyCreationOptionsDto>(`${BASE}/mobile/me/device/options`, {});
+export const mobileDeviceOptions = (): Promise<MobileDeviceCreationOptionsDto> =>
+  post<MobileDeviceCreationOptionsDto>(`${BASE}/mobile/me/device/options`, {});
 export const registerMobileDevice = (body: RegisterMobileDevice): Promise<MyMobileAttendanceDto> =>
   post<MyMobileAttendanceDto>(`${BASE}/mobile/me/device`, body);
-/** The employee withdraws a request still waiting for HR (a wrong phone, a lost code). */
-export const withdrawMobileDevice = (): Promise<MyMobileAttendanceDto> =>
-  del<MyMobileAttendanceDto>(`${BASE}/mobile/me/device`);
-
 /** A challenge bound to this person, this session and this kind — asked before the tap. */
 export const mobilePunchOptions = (
   body: MobilePunchOptions,
@@ -75,19 +70,10 @@ export const listMobileDevices = (
   params: QueryParams,
 ): Promise<Paginated<MobileAttendanceDeviceDto>> =>
   getPage<MobileAttendanceDeviceDto>(`${BASE}/mobile-devices${buildQuery(params)}`);
-export const approveMobileDevice = (
-  id: string,
-  body: ApproveMobileDevice,
-): Promise<MobileAttendanceDeviceDto> =>
-  post<MobileAttendanceDeviceDto>(`${BASE}/mobile-devices/${id}/approve`, body);
-export const rejectMobileDevice = (
-  id: string,
-  body: DecideMobileDevice,
-): Promise<MobileAttendanceDeviceDto> =>
-  post<MobileAttendanceDeviceDto>(`${BASE}/mobile-devices/${id}/reject`, body);
+/** HR removes a registered phone; the employee then registers the new one from it. */
 export const revokeMobileDevice = (
   id: string,
-  body: DecideMobileDevice,
+  body: RevokeMobileDevice,
 ): Promise<MobileAttendanceDeviceDto> =>
   post<MobileAttendanceDeviceDto>(`${BASE}/mobile-devices/${id}/revoke`, body);
 
@@ -168,21 +154,16 @@ export const useMobileDevices = (params: Record<string, string | number>) =>
     placeholderData: (prev) => prev,
   });
 
-const useDeviceDecision = <B>(
-  call: (id: string, body: B) => Promise<MobileAttendanceDeviceDto>,
-) => {
+export const useRevokeMobileDevice = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: B }) => call(id, body),
+    mutationFn: ({ id, body }: { id: string; body: RevokeMobileDevice }) =>
+      revokeMobileDevice(id, body),
     onSuccess: () => void client.invalidateQueries({ queryKey: [MODULE, DEVICES] }),
     // The dialog says what went wrong, in place; the global toast would say it a second time.
     onError: () => undefined,
   });
 };
-
-export const useApproveMobileDevice = () => useDeviceDecision(approveMobileDevice);
-export const useRejectMobileDevice = () => useDeviceDecision(rejectMobileDevice);
-export const useRevokeMobileDevice = () => useDeviceDecision(revokeMobileDevice);
 
 export const useRefusedPunchAttempts = (params: Record<string, string | number>) =>
   useQuery({

@@ -60,7 +60,7 @@ import {
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
-import { departmentRepository } from '../../../../platform/organization';
+import { branchRepository, departmentRepository } from '../../../../platform/organization';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
   AppError,
@@ -452,10 +452,20 @@ class AdministrationPurchaseRequestService {
     const departmentId = employee === null ? null : placed(employee.departmentId);
     const department =
       departmentId === null ? null : await departmentRepository.findById(departmentId);
+    // A closed copy, or a copy in a closed branch, takes no new request (the owner's answer of
+    // 2026-11-29); a closed branch leaves its copies active, so both are read.
+    const branchOfCopy =
+      department === null ? null : await branchRepository.findById(String(department.branchId));
     const refusal = requesterRefusal({
       employee:
         employee === null ? null : { status: employee.status, branchId: placed(employee.branchId) },
-      department: department === null ? null : { branchId: String(department.branchId) },
+      department:
+        department === null
+          ? null
+          : {
+              branchId: String(department.branchId),
+              open: department.status === 'active' && branchOfCopy?.status === 'active',
+            },
     });
     // `requesterRefusal` answers both nulls; the second half only tells the type system so.
     if (refusal !== null || employee === null || department === null) {

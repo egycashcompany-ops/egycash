@@ -386,8 +386,9 @@ export type AdministrationPurchaseRequestActionReason =
 /**
  * Why a request may not be created or edited as sent (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail
  * `code` on a create or a draft edit): the caller's login names no employee; the employee has no
- * branch or no department; the employee's branch is not the one their department copy lies in; or
- * an edited line names a `lineId` the request does not have.
+ * branch or no department, or only a closed one (a closed copy, or a copy in a closed branch, takes
+ * no new request); the employee's branch is not the one their department copy lies in; or an edited
+ * line names a `lineId` the request does not have.
  */
 export const ADMINISTRATION_PURCHASE_REQUEST_DRAFT_PROBLEMS = [
   'noEmployee',
@@ -721,6 +722,11 @@ export interface AdministrationPurchaseRequestLineDto {
   /** What approvers lowered the line by (OD-17 (ii)). */
   cancelledQty: number;
   notes: string | null;
+  /**
+   * The item's kind as the line copied it (design §2.1, `ItemSnap`): false marks a non-stock item
+   * (OD-14 C) on the record and in the editor. Null for a line saved before the copy was kept.
+   */
+  stockTracked: boolean | null;
 }
 
 /** The facts printed with the requester's name (design §2.1, `PersonSnap`). */
@@ -768,10 +774,9 @@ export interface AdministrationPurchaseRequestDetailDto extends AdministrationPu
   lines: AdministrationPurchaseRequestLineDto[];
   /**
    * Linked and removed only while the request is a draft, by its requester, through the act's key —
-   * the first of `.create` and `.edit` whose own scope finds the request — when that key covers its
-   * Unit (phase-2 §4.2, §4.3). Where the write keys the reader holds share one scope and reach, as
-   * the department requester's bundle grants them, the record offers these writes exactly when
-   * `availableActions` holds `edit` or `submit` enabled; never on status and requester alone.
+   * the first of `.create` and `.edit` whose own scope finds the request and covers its Unit
+   * (phase-2 §4.2, §4.3). The record offers these writes exactly when `availableActions` holds
+   * `edit` or `submit` enabled; never on status and requester alone.
    */
   attachments: AdministrationPurchaseRequestAttachmentDto[];
   /**

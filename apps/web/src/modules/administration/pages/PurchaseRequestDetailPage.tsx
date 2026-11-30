@@ -21,11 +21,13 @@ import {
   type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
+  type DirectoryProfileDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
+import { useDirectoryProfile } from '../../../platform/directory';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { ApprovalChainPanel } from '../../../platform/approvals/ApprovalChainPanel';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
@@ -90,6 +92,15 @@ const Fact = ({
     </div>
   );
 };
+
+/**
+ * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
+ * decider; null — the fact's dash — for an account gone or a name not yet read.
+ */
+const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
+  profile === null || profile === undefined
+    ? null
+    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
 
 /** The open dialog, if any: which act, opened by which button — every act but the edit's route. */
 type OpenAct = Exclude<AdministrationPurchaseRequestAction, 'edit'> | null;
@@ -164,6 +175,10 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data: request, isPending, isError, error, refetch } = usePurchaseRequest(id);
   const [open, setOpen] = useState<OpenAct>(null);
+  // Who returned it and who cancelled it (G2): the record stamps their ids alone, so their names
+  // are read from the platform's directory, as a stream that recorded only who names them.
+  const returnedBy = nameOf(useDirectoryProfile(request?.returnedByUserId ?? null).data);
+  const cancelledBy = nameOf(useDirectoryProfile(request?.cancelledByUserId ?? null).data);
 
   if (isPending) {
     return (
@@ -248,7 +263,16 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
     {
       key: 'item',
       header: t(`${P}.lines.item`),
-      render: (line) => localized(line.itemName, locale),
+      // A non-stock item's line is marked as the editor marks it (OD-14 C), from the kind the line
+      // copied; a line saved before that copy is unknown and unmarked.
+      render: (line) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span>{localized(line.itemName, locale)}</span>
+          {line.stockTracked === false && (
+            <Badge size="sm">{t('administration.items.picker.nonStock')}</Badge>
+          )}
+        </span>
+      ),
     },
     {
       key: 'unit',
@@ -418,7 +442,13 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                     label={t(`${P}.fields.returnedAt`)}
                     value={formatDate(request.returnedAt, locale)}
                   />
-                  <Fact label={t(`${P}.fields.returnReason`)} value={request.returnReason} auto />
+                  <Fact label={t(`${P}.fields.returnedBy`)} value={returnedBy} auto />
+                  <Fact
+                    label={t(`${P}.fields.returnReason`)}
+                    value={request.returnReason}
+                    auto
+                    wide
+                  />
                 </>
               )}
               {request.cancelledAt !== null && (
@@ -427,7 +457,13 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                     label={t(`${P}.fields.cancelledAt`)}
                     value={formatDate(request.cancelledAt, locale)}
                   />
-                  <Fact label={t(`${P}.fields.cancelReason`)} value={request.cancelReason} auto />
+                  <Fact label={t(`${P}.fields.cancelledBy`)} value={cancelledBy} auto />
+                  <Fact
+                    label={t(`${P}.fields.cancelReason`)}
+                    value={request.cancelReason}
+                    auto
+                    wide
+                  />
                 </>
               )}
             </dl>

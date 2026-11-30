@@ -46,6 +46,7 @@ export const requestLine = (
   orderedQty: 0,
   cancelledQty: 0,
   notes: null,
+  stockTracked: true,
   ...over,
 });
 

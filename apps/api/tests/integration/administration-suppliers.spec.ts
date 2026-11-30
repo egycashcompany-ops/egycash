@@ -1005,14 +1005,21 @@ describe('the papers (OD-11 A; §11.3–§11.5)', () => {
     expect((await bytes()).status).toBe(200);
   });
 
-  it('reads null for a paper whose file is gone or archived — «الملف غير متاح»', async () => {
+  it('reads null for a paper whose file is gone or archived — «الملف غير متاح» — and its bytes are a 404 until it is restored', async () => {
     const filed = await supplier();
     const linked = data<AdministrationSupplierDetailDto>(await linkPaper(api, filed));
     const attachmentId = linked.attachments[0]?.attachmentId ?? '';
     const fileId = await paperFileId(filed.id, attachmentId);
+    const bytes = () => api.get(`/suppliers/${filed.id}/attachments/${attachmentId}`);
+    await FileModel.updateOne({ _id: fileId }, { $set: { scanStatus: 'clean' } }).exec();
+    expect((await bytes()).status).toBe(200);
     await FileModel.updateOne({ _id: fileId }, { $set: { status: 'archived' } }).exec();
     const now = data<AdministrationSupplierDetailDto>(await api.get(`/suppliers/${filed.id}`));
     expect(now.attachments[0]?.scanStatus).toBeNull();
+    // The bytes agree with the record (the owner's answer of 2026-11-29).
+    refused(await bytes(), 404, 'NOT_FOUND');
+    await FileModel.updateOne({ _id: fileId }, { $set: { status: 'active' } }).exec();
+    expect((await bytes()).status).toBe(200);
   });
 
   it('the platform’s own file paths ask the supplier’s keys: a branch `.edit` holder files nothing there', async () => {

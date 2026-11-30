@@ -17,6 +17,7 @@ import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate } from '../../../shared/lib/format';
+import { directoryKey } from '../../../platform/directory';
 import { purchaseRequestKey } from '../api/administration-keys';
 import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
 import {
@@ -68,21 +69,48 @@ const render = (
   request: AdministrationPurchaseRequestDetailDto | null = purchaseRequestDetail(),
   keys: string[] = [VIEW],
   failing = false,
+  more: readonly (readonly [readonly unknown[], unknown])[] = [],
 ): string =>
   renderScreen({
     element: <PurchaseRequestDetailPage />,
     route: '/administration/purchase-requests/:id',
     path: '/administration/purchase-requests/pr-1',
     keys,
-    seed: request === null ? [] : [[purchaseRequestKey('pr-1'), request]],
+    seed: request === null ? [...more] : [[purchaseRequestKey('pr-1'), request], ...more],
     failing: failing ? [purchaseRequestKey('pr-1')] : [],
   });
+
+/** A person as the platform's directory answers for them, cached as the record's read finds it. */
+const profileOf = (userId: string, name: { ar: string; en: string } | null) =>
+  [
+    directoryKey(userId),
+    name === null
+      ? null
+      : {
+          userId,
+          displayName: name,
+          avatarFileId: null,
+          jobTitle: null,
+          department: null,
+          branch: null,
+          active: true,
+          workEmail: null,
+        },
+  ] as const;
 
 /** The `<dd>` under the `<dt>` that says `label`. */
 const fact = (html: string, label: string): string => {
   const at = html.indexOf(`>${label}</dt>`);
   expect(at, label).toBeGreaterThan(-1);
   return /<dd\b[^>]*>([\s\S]*?)<\/dd>/u.exec(html.slice(at))?.[0] ?? '';
+};
+
+/** The opening tag of the fact whose `<dt>` says `label`: its width in the facts' grid. */
+const factBox = (html: string, label: string): string => {
+  const at = html.indexOf(`>${label}</dt>`);
+  expect(at, label).toBeGreaterThan(-1);
+  const open = html.lastIndexOf('<div', at);
+  return html.slice(open, html.indexOf('>', open) + 1);
 };
 
 /** The act buttons drawn, in order, as `key:enabled`. */
@@ -269,6 +297,80 @@ describe('what the record says of where the request stands', () => {
     expect(text(fact(html, ar(`${P}.fields.returnReason`)))).toBe('خفّضوا الكمية');
   });
 
+  it('names who returned it and who cancelled it as the directory names them — Arabic first, then English, else a dash (G2; the owner’s answer of 2026-11-29)', () => {
+    const returned = purchaseRequestDetail({
+      ...DRAFT,
+      number: 'PR-2026-000014',
+      returnedAt: '2026-11-27T10:00:00.000Z',
+      returnedByUserId: 'u-mgr',
+      returnReason: 'خفّضوا الكمية',
+    });
+    const html = render(returned, [VIEW], false, [
+      profileOf('u-mgr', { ar: 'هالة منصور', en: 'Hala Mansour' }),
+    ]);
+    const by = fact(html, ar(`${P}.fields.returnedBy`));
+    expect(text(by)).toBe('هالة منصور');
+    // A name stored in Arabic keeps its own direction, as the record's other names do.
+    expect(by).toContain('dir="auto"');
+    // Date, then who, then why: the order of the record's other outcomes.
+    expect(html.indexOf(`>${ar(`${P}.fields.returnedBy`)}</dt>`)).toBeGreaterThan(
+      html.indexOf(`>${ar(`${P}.fields.returnedAt`)}</dt>`),
+    );
+    expect(html.indexOf(`>${ar(`${P}.fields.returnReason`)}</dt>`)).toBeGreaterThan(
+      html.indexOf(`>${ar(`${P}.fields.returnedBy`)}</dt>`),
+    );
+
+    const cancelled = (more: readonly (readonly [readonly unknown[], unknown])[]) =>
+      render(
+        purchaseRequestDetail({
+          status: 'cancelled',
+          cancelledAt: '2026-11-28T10:00:00.000Z',
+          cancelledByUserId: 'u-buyer',
+          cancelReason: 'اشتُري من خارج النظام',
+          approvalTrail: pendingTrail({
+            currentStep: null,
+            viewerMayDecide: false,
+            viewerStep: null,
+          }),
+        }),
+        [VIEW],
+        false,
+        more,
+      );
+    const english = cancelled([profileOf('u-buyer', { ar: ' ', en: 'Karim Fawzy' })]);
+    expect(text(fact(english, ar(`${P}.fields.cancelledBy`)))).toBe('Karim Fawzy');
+    // An account the directory no longer knows is a dash, never an error.
+    const gone = cancelled([profileOf('u-buyer', null)]);
+    expect(text(fact(gone, ar(`${P}.fields.cancelledBy`)))).toBe('—');
+    expect(html).not.toContain(`>${ar(`${P}.fields.cancelledBy`)}</dt>`);
+    expect(english).not.toContain(`>${ar(`${P}.fields.returnedBy`)}</dt>`);
+
+    // A request returned once and cancelled later shows both outcomes, each as the rejection's:
+    // its date and who beside each other, its reason across both columns, so no row mixes the two.
+    const both = render(
+      purchaseRequestDetail({
+        status: 'cancelled',
+        returnedAt: '2026-11-27T10:00:00.000Z',
+        returnedByUserId: 'u-mgr',
+        returnReason: 'خفّضوا الكمية',
+        cancelledAt: '2026-11-28T10:00:00.000Z',
+        cancelledByUserId: 'u-buyer',
+        cancelReason: 'اشتُري من خارج النظام',
+        approvalTrail: pendingTrail({
+          currentStep: null,
+          viewerMayDecide: false,
+          viewerStep: null,
+        }),
+      }),
+    );
+    for (const field of ['returnedAt', 'returnedBy', 'cancelledAt', 'cancelledBy']) {
+      expect(factBox(both, ar(`${P}.fields.${field}`)), field).not.toContain('sm:col-span-2');
+    }
+    for (const field of ['returnReason', 'cancelReason']) {
+      expect(factBox(both, ar(`${P}.fields.${field}`)), field).toContain('sm:col-span-2');
+    }
+  });
+
   it('names who approved from the trail — the decider the record stamps — and the rejection’s reason from its comment', () => {
     // Two rungs approved by two people: the request's approval is the settling rung's, rung 1.
     const approved = render(
@@ -373,6 +475,23 @@ describe('what the record says of where the request stands', () => {
     expect([cut[3], cut[4], cut[5]].map((cell) => text(cell ?? ''))).toEqual(['١٠', '٤', '٦']);
     const whole = rowOf(html, 'ITM-00002');
     expect(text(whole[4] ?? '')).toBe('—');
+  });
+
+  it('marks a non-stock item’s line as the editor does, and a stock or unknown kind not at all (G1; the owner’s answer of 2026-11-29)', () => {
+    const html = render(
+      purchaseRequestDetail({
+        lines: [
+          requestLine({ stockTracked: false }),
+          requestLine({ lineId: 'l-2', itemCode: 'ITM-00002', stockTracked: true }),
+          requestLine({ lineId: 'l-3', itemCode: 'ITM-00003', stockTracked: null }),
+        ],
+      }),
+    );
+    const mark = ar('administration.items.picker.nonStock');
+    expect(rowOf(html, 'ITM-00001')[1]).toContain(mark);
+    for (const code of ['ITM-00002', 'ITM-00003']) {
+      expect(rowOf(html, code)[1], code).not.toContain(mark);
+    }
   });
 
   it('shows each earlier round, a rung by its caption or by its position', () => {

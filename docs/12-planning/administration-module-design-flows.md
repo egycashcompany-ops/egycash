@@ -2139,7 +2139,7 @@ caller sees transfers that have the chosen branch on either side.
 
 | Document | `branchId` | `departmentId` | Basis, or the refusal |
 |---|---|---|---|
-| PR, MR | the branch of the requester's department copy; never the switcher | the requester's placement. Filing for another unit, if OD-16 allows it, must pass `keyCoversUnit`. | an unplaced account is refused (`leave-request.service.ts:85-90`) |
+| PR, MR | the branch of the requester's department copy; never the switcher | the requester's placement. Filing for another unit, if OD-16 allows it, must pass `keyCoversUnit`. | an unplaced account is refused (`leave-request.service.ts:85-90`), and so, for a PR, is one placed in a closed copy or a copy of a closed branch, while a PR filed before the closure carries on (the owner's answer of 2026-11-29; decisions §22, "P2's open questions answered") |
 | warehouse | chosen in the form, checked with `keyReachesBranch` | OD-10 | — |
 | GRN, SRN, OB, issue, return, count, adjustment, movement, balance | the warehouse's | — | Gold: "the key follows the DRAWER's branch" (`apps/api/src/modules/gold/keys/key-handover.service.ts:94-95`) |
 | RFQ, PO | the purchasing unit's branch | PO only: the purchasing unit — the creator's department copy (OD-22's recommended default), or a unit the policy names for central buyers placed elsewhere; never the switcher | refused: an unplaced creator, or a create key that does not reach the branch |

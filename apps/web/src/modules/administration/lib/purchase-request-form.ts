@@ -49,7 +49,10 @@ export interface RequestLineForm {
   itemCode: string;
   itemName: LocalizedString | null;
   unitName: LocalizedString | null;
-  /** Known only for an item picked here (the line's snapshot carries no kind). */
+  /**
+   * The item's kind: the line's own copy, or the row just picked; null when unknown (a line saved
+   * before the line copied its item's kind).
+   */
   stockTracked: boolean | null;
   qty: string;
   notes: string;
@@ -70,7 +73,7 @@ const lineFormOf = (line: AdministrationPurchaseRequestLineDto): RequestLineForm
   itemCode: line.itemCode,
   itemName: line.itemName,
   unitName: line.unitName,
-  stockTracked: null,
+  stockTracked: line.stockTracked,
   qty: String(line.qty),
   notes: line.notes ?? '',
 });

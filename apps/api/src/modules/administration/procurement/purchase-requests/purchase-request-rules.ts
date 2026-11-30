@@ -58,25 +58,31 @@ export interface RequesterFacts {
   employee: { status: AdministrationPersonStatus; branchId: string | null } | null;
   /**
    * The employee's department copy as the organization holds it, or null when the employee has
-   * none or names one no longer on file — either way, no department to file a request on.
+   * none or names one no longer on file — either way, no department to file a request on. `open`
+   * is false when the copy is closed, or the branch it lies in is (the owner's answer of
+   * 2026-11-29): a closed unit takes no new request, while one filed before it closed carries on.
    */
-  department: { branchId: string } | null;
+  department: { branchId: string; open: boolean } | null;
 }
 
 /**
  * Why the caller may not raise a request (OD-16 A; P2 plan §4.2), or null. In order: a login that
- * names no employee; an employee with no branch or no department; an employee who has left — a
- * backstop, since HR's exit suspends the login; and an employee whose branch is not the one their
- * department copy lies in, where HR's record disagrees with itself and either filing would be a
- * guess.
+ * names no employee; an employee with no branch or no department, or only a closed one; an
+ * employee who has left — a backstop, since HR's exit suspends the login; and an employee whose
+ * branch is not the one their department copy lies in, where HR's record disagrees with itself
+ * and either filing would be a guess.
  */
 export const requesterRefusal = (facts: RequesterFacts): AppError | null => {
   const { employee, department } = facts;
   if (employee === null) {
     return blocked('requester', 'noEmployee', 'the login names no employee to raise a request');
   }
-  if (employee.branchId === null || department === null) {
-    return blocked('requester', 'unplaced', 'the employee has no branch or no department');
+  if (employee.branchId === null || department === null || !department.open) {
+    return blocked(
+      'requester',
+      'unplaced',
+      'the employee has no branch or no department, or only a closed one',
+    );
   }
   if (employee.status === 'exited') {
     const message = 'a purchase request is raised by a current employee';

@@ -719,10 +719,13 @@ an authorizer that does not opt in, as these do not, is asked a delete as a `wri
 the `intent === 'write'` test above stays right; an authorizer that opted in with that test would send deletes down its
 read branch.
 
-**Scope.** Each held key is tried with its own selector, and the first that finds the document wins. A read tries at
-most two keys (`.view`, `.approve`). The scope comes from the key asked, which is Fleet's rule
-(`fleet/vehicles/vehicle-files.ts:53-65`). IT's view-scope-for-writes form (`consumable-memo-files.ts:37-41`) is not
-copied.
+**Scope.** Each held key is tried with its own selector, and the first that finds the document wins. A purchase
+request's write (its attachment routes and the `purchaseRequest` authorizer's write branch) takes the first key whose
+own scope finds it and covers its Unit, so a finder that covers none passes to the next key, and 403 comes only when
+some key found it and none covers it; the scope of the key that won stays the write's filter (the owner's answer of
+2026-11-29, decisions §16.12; P2 re-detail §4.2, §4.3). A read tries at most two keys (`.view`, `.approve`). The scope
+comes from the key asked, which is Fleet's rule (`fleet/vehicles/vehicle-files.ts:53-65`). IT's view-scope-for-writes
+form (`consumable-memo-files.ts:37-41`) is not copied.
 
 `widestScopeSelector` is not used. It builds the selector for one winning key and drops the other keys' reach lists
 (`shared/types/index.ts:256-282`); on a tie of scope ranks the later key wins (`packages/contracts/src/common/index.ts:124-125`).

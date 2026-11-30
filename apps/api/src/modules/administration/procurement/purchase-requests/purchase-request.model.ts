@@ -54,6 +54,14 @@ export interface AdministrationPurchaseRequestLineSub {
   /** What approvers lowered the line by (OD-17 (ii)). */
   cancelledQty: number;
   notes: string | null;
+  /**
+   * The item's kind as the line copied it (OD-14 C; the owner's answer of 2026-11-29), for the
+   * non-stock mark on the record and in the editor alone. Absent on a line saved before the copy
+   * was kept, which reads as unknown — no default, so such a line is never stamped a stock one.
+   * Nothing decides on it: P5's posting reads the item's live kind in its own transaction, never
+   * the line's copy.
+   */
+  stockTracked?: boolean;
 }
 
 /** What is printed beside the requester's name (design §2.1, `PersonSnap`). */
@@ -180,6 +188,7 @@ const lineSchema = new Schema<AdministrationPurchaseRequestLineSub>({
   orderedQty: { type: Number, required: true, min: 0, default: 0 },
   cancelledQty: { type: Number, required: true, min: 0, default: 0 },
   notes: { type: String, default: null },
+  stockTracked: { type: Boolean },
 });
 
 const attachmentSchema = new Schema<AdministrationPurchaseRequestAttachmentSub>(

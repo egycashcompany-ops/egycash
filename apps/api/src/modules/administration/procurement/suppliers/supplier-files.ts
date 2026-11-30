@@ -216,11 +216,15 @@ class AdministrationSupplierPapers {
   /**
    * One paper's bytes. The paper must be THIS supplier's; the file is read through
    * `readEntityOwnedBuffer`, which refuses a file still being scanned (422 `FILE_SCAN_PENDING`) or
-   * found infected (422 `FILE_BLOCKED`) and asks the authorizer again.
+   * found infected (422 `FILE_BLOCKED`) and asks the authorizer again. A file archived since its
+   * link is a 404, as the record names it unavailable (the owner's answer of 2026-11-29).
    */
   async read(ctx: AuthContext, id: string, attachmentId: string): Promise<SupplierPaperContent> {
     const paper = paperOf(await repository.getById(id), attachmentId);
     const { doc, buffer } = await fileService.readEntityOwnedBuffer(ctx, String(paper.fileId));
+    // Files reads an archived file by id all the same, but the record names it unavailable (its
+    // scan state null, design §11.4): its bytes are not sent either.
+    if (doc.status !== 'active') throw new NotFoundError('this supplier has no such paper');
     return { buffer, mime: doc.mime, fileName: paper.fileName };
   }
 

@@ -39,7 +39,7 @@ import { custodianLabels } from '../assets/custody-labels';
 import { type DepartmentHolder } from '../assets/custody-holder';
 import { reserveSequenceBlock } from '../shared/sequence';
 import { cairoDayEnd, cairoDayStart } from '../shared/cairo-day';
-import { registerSearchPattern } from '../shared/register-search';
+import { registerSearchPattern } from '../../../shared/utils/register-search';
 import { CONSUMABLE_SEQUENCE_KEY, formatConsumableCode } from './consumable-number';
 import { NO_STOCK, beforeStockEffect, stockEffect } from './consumable-stock';
 import { CONSUMABLE_TYPE_NAME_SORT, itConsumableRepository } from './consumable.repository';

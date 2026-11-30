@@ -6,7 +6,7 @@ import { type ListItAssignmentsQuery, type Paginated } from '@ecms/contracts';
 import { NotFoundError } from '../../../shared/errors';
 import { type ScopeSelector } from '../../../shared/types';
 import { getDirectoryEmployees, type DirectoryEmployee } from '../../../platform/directory';
-import { registerSearchPattern } from '../shared/register-search';
+import { registerSearchPattern } from '../../../shared/utils/register-search';
 import { itAssetRepository } from './asset.repository';
 import { type ItAssetDoc } from './asset.model';
 import {

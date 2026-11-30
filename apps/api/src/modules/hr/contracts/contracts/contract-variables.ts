@@ -13,6 +13,7 @@ import {
   type MaritalStatus,
   type MilitaryStatus,
 } from '@ecms/contracts';
+import { getWeaponLicenceFacts } from '../../../../platform/directory';
 import { branchService, departmentService, jobTitleService, organizationService } from '../../../../platform/organization';
 import { insuranceJobTitleService, occupationCodeParts } from '../insurance-job-titles';
 import { cairoToday, dateOnlyIso } from '../../shared/business-date';
@@ -202,8 +203,18 @@ const resolveFromData = async (key: string, input: ResolutionInput): Promise<str
       return employee.personal.education?.institution ?? '';
     case 'employee.hireDate':
       return formatTemplateDate(employee.hiredAt, input.language);
-    case 'employee.weaponLicenseExpiry':
-      return formatTemplateDate(employee.officer?.weaponLicense?.expiry ?? null, input.language);
+    case 'employee.weaponLicenseExpiry': {
+      // THE WEAPON LICENCE IS SECURITY'S, NOT HR'S (ADR-042). Read through the platform directory
+      // seam, so a printed contract shows the authoritative expiry and HR never imports Security.
+      // The variable keeps its name: it is in templates the company has already written.
+      //
+      // Null is every "nothing to print" at once — Security not deployed, no licence on file, a
+      // personal licence with no expiry — and `formatTemplateDate` renders all of them as an
+      // empty string, which the required-variable report then complains about if a template needs
+      // it. An invented date on a signed contract is the one answer that is not available.
+      const licence = await getWeaponLicenceFacts(String(employee._id));
+      return formatTemplateDate(licence?.expiresAt ?? null, input.language);
+    }
     case 'employment.startDate':
       return formatTemplateDate(employee.employment.startDate, input.language);
     case 'employment.startDayName':

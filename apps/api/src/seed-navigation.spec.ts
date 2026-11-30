@@ -86,7 +86,9 @@ describe('the seeded navigation catalog', () => {
     // 147 → 148: «الرسائل التلقائية» joined Administration, right after System Settings.
     // 148 → 151: the phone check-in's three HR screens (D13) — «مناطق الحضور», «موبايلات
     //   الحضور» and «محاولات الحضور المرفوضة» — after the shift assignments.
-    expect(rows).toHaveLength(151);
+    // 151 → 152: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
+    // 152 → 153: «رخص السلاح», the department's own register (SEC-3w).
+    expect(rows).toHaveLength(153);
   });
 
   /**

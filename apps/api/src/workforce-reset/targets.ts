@@ -200,6 +200,11 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   },
   fleet_duty_assignments: { action: 'purge', why: 'a day’s duty roster, made of specific people' },
   fleet_fixed_crews: { action: 'purge', why: 'a fixed crew IS the pairing of two drivers' },
+  // Purged, like the driver profile and the employment contract: a weapon licence is extracted FOR
+  // a person and has no subject without them. Nothing survives it the way an ASSET survives its
+  // custody row — `weaponRef` names a weapon the company still owns, and the company's record of
+  // owning it is not this row (ADR-042).
+  security_weapon_licenses: { action: 'purge', why: 'somebody’s weapon licence' },
 
   // ── Records in their own right, which merely name an employee. NOT TOUCHED AT ALL ──
   //

@@ -10,7 +10,13 @@
 //   leave    → false (best-effort read: availability degrades to fleet-owned records alone,
 //              which is exactly what `fleet.availability.useHrLeave=false` means)
 
-import { type AttendanceDayStatus, type Paginated } from '@ecms/contracts';
+import {
+  type AttendanceDayStatus,
+  type EducationLevel,
+  type MilitaryStatus,
+  type Paginated,
+  type WeaponLicenceFacts,
+} from '@ecms/contracts';
 import { type ScopeSelector } from '../../shared/types';
 
 export interface DirectoryEmployee {
@@ -353,13 +359,49 @@ export interface DirectoryIdentityFacts {
   /** As HR stores it — unmasked. The caller decides who may see it. */
   nationalId: string | null;
   sectionId: string | null;
+  /**
+   * THREE MORE FACTS A FORMAL DOCUMENT PRINTS — birth date, qualification, military status.
+   *
+   * They join the national ID here rather than `DirectoryEmployee` for the reason the national ID
+   * is here at all: that shape is read by every consumer of the directory, and these three belong
+   * on an identity page and a police letter, not on the roster a dispatch board pages through.
+   * Security's «بيانات الموظف الرئيسية» prints all four together (security-module-design §2.1).
+   *
+   * OPTIONAL, like `DirectoryEmployee.jobTitleId`, so a source written before they existed — a
+   * test double, a deployment mid-upgrade — reads as "HR did not answer" rather than failing to
+   * compile. HR's registration always answers them.
+   */
+  birthDate?: Date | null;
+  /** المؤهل العلمى — HR's `personal.education.level`. */
+  educationLevel?: EducationLevel | null;
+  /** الموقف التجنيدى — HR's `personal.military.status`. */
+  militaryStatus?: MilitaryStatus | null;
 }
 
 type IdentityFactsLookup = (employeeId: string) => Promise<DirectoryIdentityFacts | null>;
+/**
+ * The batch shape, for LIST reads (SEC-1) — one query per page instead of one per row, exactly as
+ * `EmployeeBatchLookup` is to `EmployeeLookup`. Security's «بيانات الموظف الرئيسية» prints four
+ * identity facts on every row of a paged register; resolving them through the single lookup would
+ * issue an N+1 the moment somebody paged it. Missing ids are simply absent from the map.
+ */
+type IdentityFactsBatchLookup = (
+  employeeIds: readonly string[],
+) => Promise<Map<string, DirectoryIdentityFacts>>;
 let identityFactsLookup: IdentityFactsLookup | null = null;
+let identityFactsBatchLookup: IdentityFactsBatchLookup | null = null;
 
-export const registerIdentityFactsLookup = (lookup: IdentityFactsLookup): void => {
+/**
+ * The identity-facts provider: the one-person lookup and, optionally, its batched twin. One
+ * registration sets BOTH (the last wins), so a test that installs a fake single lookup is never
+ * shadowed by the real batch one — the posture `registerLeaveLookup` already takes.
+ */
+export const registerIdentityFactsLookup = (
+  lookup: IdentityFactsLookup,
+  batch?: IdentityFactsBatchLookup,
+): void => {
   identityFactsLookup = lookup;
+  identityFactsBatchLookup = batch ?? null;
 };
 
 /** Null when HR is absent or does not know the person — the document then leaves the lines blank. */
@@ -367,6 +409,29 @@ export const getDirectoryIdentityFacts = async (
   employeeId: string,
 ): Promise<DirectoryIdentityFacts | null> =>
   identityFactsLookup === null ? null : identityFactsLookup(employeeId);
+
+/**
+ * The identity facts for many people at once — id → facts, people HR cannot answer for omitted.
+ *
+ * Falls back to the single lookup, concurrently, when no batch provider is registered: a consumer
+ * written against this never has to know which registration a deployment made. An EMPTY map when
+ * neither is registered, which is the fail-closed answer every lookup here gives.
+ */
+export const getDirectoryIdentityFactsBatch = async (
+  employeeIds: readonly string[],
+): Promise<Map<string, DirectoryIdentityFacts>> => {
+  if (employeeIds.length === 0) return new Map();
+  if (identityFactsBatchLookup !== null) return identityFactsBatchLookup([...employeeIds]);
+  const single = identityFactsLookup;
+  if (single === null) return new Map();
+  const facts = await Promise.all(employeeIds.map((id) => single(id)));
+  return new Map(
+    employeeIds.flatMap((id, index) => {
+      const fact = facts[index];
+      return fact === null || fact === undefined ? [] : [[id, fact] as const];
+    }),
+  );
+};
 
 /**
  * Display names for many employees at once — id → employee, missing ids omitted.
@@ -456,6 +521,78 @@ export const approvedLeaveEmployeeIds = async (
   if (single === null) return new Set();
   const covered = await Promise.all(employeeIds.map((id) => single(id, date)));
   return new Set(employeeIds.filter((_, index) => covered[index] === true));
+};
+
+/**
+ * THE WEAPON LICENCE — a fact about an employee that SECURITY owns, not HR (ADR-042).
+ *
+ * Every entry above is HR answering about its own employee. This one is the seam working the other
+ * way: the Security module registers the lookup, and HR's contract template — which prints
+ * «تاريخ انتهاء رخصة السلاح» on a guard's contract — reads it. Neither imports the other, which is
+ * the whole point of this file, and it is why the decision to move the data out of the employee
+ * record was affordable at all.
+ *
+ * A person may hold MORE THAN ONE licence (a company weapon handed back and a personal licence of
+ * their own are two rows). What a consumer printing one line wants is the live one, and
+ * `liveWeaponLicence` in the Security module is the single place that choice is made — not here,
+ * because it is a rule about licences and this file knows nothing about them.
+ */
+type WeaponLicenceLookup = (employeeId: string) => Promise<WeaponLicenceFacts | null>;
+/** The batch shape, for a register printing a licence on every row. Missing ids are absent. */
+type WeaponLicenceBatchLookup = (
+  employeeIds: readonly string[],
+) => Promise<Map<string, WeaponLicenceFacts>>;
+let weaponLicenceLookup: WeaponLicenceLookup | null = null;
+let weaponLicenceBatchLookup: WeaponLicenceBatchLookup | null = null;
+
+/**
+ * The weapon-licence provider: the one-person lookup and, optionally, its batched twin. One
+ * registration sets BOTH (the last wins) — the posture `registerLeaveLookup` and
+ * `registerIdentityFactsLookup` already take, so a test installing a fake single lookup is never
+ * shadowed by the real batch one.
+ */
+export const registerWeaponLicenceLookup = (
+  lookup: WeaponLicenceLookup,
+  batch?: WeaponLicenceBatchLookup,
+): void => {
+  weaponLicenceLookup = lookup;
+  weaponLicenceBatchLookup = batch ?? null;
+};
+
+/**
+ * This employee's live weapon licence, or null.
+ *
+ * NULL IS THREE ANSWERS AT ONCE, and every consumer must treat them the same way: Security is not
+ * deployed, Security holds no licence for this person, or the licence it holds has no expiry. All
+ * three mean "there is nothing to print", and a contract that printed a guess instead would be a
+ * signed document with an invented date on it. Fail-closed, like every lookup in this file.
+ */
+export const getWeaponLicenceFacts = async (
+  employeeId: string,
+): Promise<WeaponLicenceFacts | null> =>
+  weaponLicenceLookup === null ? null : weaponLicenceLookup(employeeId);
+
+/**
+ * The live licence for many people at once — id → facts, people with none omitted.
+ *
+ * Falls back to the single lookup, concurrently, when no batch provider is registered, and answers
+ * an EMPTY map when neither is: the same shape `getDirectoryIdentityFactsBatch` takes, so a
+ * consumer never has to know which registration a deployment made.
+ */
+export const getWeaponLicenceFactsBatch = async (
+  employeeIds: readonly string[],
+): Promise<Map<string, WeaponLicenceFacts>> => {
+  if (employeeIds.length === 0) return new Map();
+  if (weaponLicenceBatchLookup !== null) return weaponLicenceBatchLookup([...employeeIds]);
+  const single = weaponLicenceLookup;
+  if (single === null) return new Map();
+  const facts = await Promise.all(employeeIds.map((id) => single(id)));
+  return new Map(
+    employeeIds.flatMap((id, index) => {
+      const fact = facts[index];
+      return fact === null || fact === undefined ? [] : [[id, fact] as const];
+    }),
+  );
 };
 
 export { directoryProfileService } from './directory-profile.service';

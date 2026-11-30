@@ -34,6 +34,9 @@ describe('the operator CLIs reach the deployed image', () => {
     'src/rescan-files.cli.ts',
     // And the org-catalog migration: a dry run against the live database is the whole point.
     'src/migrate-org-catalog.cli.ts',
+    // The ADR-042 weapon-licence backfill, for the same reason: its `--write` IS the SEC-3 release
+    // step, run on the service shell, and its re-run is the documented remedy for the drift window.
+    'src/weapon-licence-backfill.cli.ts',
     // The index sync is not run by hand at all — Railway runs it before every api deploy.
     'src/sync-indexes.cli.ts',
   ];

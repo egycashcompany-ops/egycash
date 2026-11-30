@@ -19,6 +19,10 @@ const BOOTING_CLIS = [
   'fleet-vocabulary.cli.ts',
   'fleet-vehicles-import.cli.ts',
   'rescan-files.cli.ts',
+  // Both of these boot the platform against the live database and both guard first. They were
+  // missing from this list, which is the only thing that makes the assertion below apply to them.
+  'migrate-org-catalog.cli.ts',
+  'weapon-licence-backfill.cli.ts',
 ];
 
 describe('a CLI that boots the platform cannot message the whole company by accident', () => {

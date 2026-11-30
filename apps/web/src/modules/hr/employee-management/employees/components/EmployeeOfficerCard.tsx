@@ -9,14 +9,14 @@
 // The licence expiry is the one field here with an operational edge — an expired weapon licence is
 // a person who must not be rostered armed — so it is badged when it has passed.
 import { useEffect, useState } from 'react';
-import { WEAPON_LICENSE_TYPES, type EmployeeDto, type Locale, type WeaponLicenseType } from '@ecms/contracts';
+import { type EmployeeDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { Can } from '../../../../../platform/rbac/Can';
 import { Card, CardBody, CardHeader } from '../../../../../shared/ui/Card';
 import { Button } from '../../../../../shared/ui/Button';
 import { Badge } from '../../../../../shared/ui/Badge';
-import { Checkbox, Field, Input, Select } from '../../../../../shared/ui/form';
+import { Checkbox, Field, Input } from '../../../../../shared/ui/form';
 import { formatDate } from '../../../../../shared/lib/format';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { useUpdateEmployeeOfficer } from '../api/employee-queries';
@@ -24,8 +24,6 @@ import { useUpdateEmployeeOfficer } from '../api/employee-queries';
 interface Draft {
   reserveOfficer: boolean;
   rank: string;
-  licenseType: '' | WeaponLicenseType;
-  licenseExpiry: string;
   professionPractice: boolean;
   retirementDate: string;
 }
@@ -33,8 +31,6 @@ interface Draft {
 const EMPTY: Draft = {
   reserveOfficer: false,
   rank: '',
-  licenseType: '',
-  licenseExpiry: '',
   professionPractice: false,
   retirementDate: '',
 };
@@ -48,8 +44,6 @@ const draftOf = (e: EmployeeDto): Draft => {
   return {
     reserveOfficer: o.reserveOfficer,
     rank: o.rank ?? '',
-    licenseType: o.weaponLicense?.type ?? '',
-    licenseExpiry: dateInput(o.weaponLicense?.expiry ?? null),
     professionPractice: o.professionPractice,
     retirementDate: dateInput(o.retirementDate),
   };
@@ -71,15 +65,9 @@ export const EmployeeOfficerCard = ({ e }: { e: EmployeeDto }): JSX.Element => {
       await update.mutateAsync({
         reserveOfficer: draft.reserveOfficer,
         rank: draft.rank.trim() === '' ? null : draft.rank.trim(),
-        // A licence is its type; an expiry with no type is not a licence, so the whole block goes
-        // null together rather than storing a dangling date.
-        weaponLicense:
-          draft.licenseType === ''
-            ? null
-            : {
-                type: draft.licenseType,
-                expiry: draft.licenseExpiry === '' ? null : new Date(draft.licenseExpiry),
-              },
+        // «رخصة السلاح» is not here any more: it belongs to Security's own register (ADR-042), and
+        // the contract no longer accepts it. The stored copy is shown below, read-only, until
+        // SEC-3c removes it.
         professionPractice: draft.professionPractice,
         retirementDate: draft.retirementDate === '' ? null : new Date(draft.retirementDate),
         version: e.version,
@@ -142,37 +130,10 @@ export const EmployeeOfficerCard = ({ e }: { e: EmployeeDto }): JSX.Element => {
                   dir="ltr"
                 />
               </Field>
-              <Field label={t('employees.officer.weaponLicense')} htmlFor="off-license">
-                <Select
-                  id="off-license"
-                  value={draft.licenseType}
-                  onChange={(ev) =>
-                    setDraft((d) => ({ ...d, licenseType: ev.target.value as '' | WeaponLicenseType }))
-                  }
-                >
-                  <option value="">{t('employees.officer.noLicense')}</option>
-                  {WEAPON_LICENSE_TYPES.map((w) => (
-                    <option key={w} value={w}>
-                      {t(`employees.officer.license.${w}`)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field
-                label={t('employees.officer.licenseExpiry')}
-                htmlFor="off-license-expiry"
-                hint={draft.licenseType === '' ? t('employees.officer.expiryNeedsType') : undefined}
-              >
-                <Input
-                  id="off-license-expiry"
-                  type="date"
-                  value={draft.licenseExpiry}
-                  disabled={draft.licenseType === ''}
-                  onChange={(ev) => setDraft((d) => ({ ...d, licenseExpiry: ev.target.value }))}
-                  dir="ltr"
-                />
-              </Field>
             </div>
+            <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+              {t('employees.officer.licenseMoved')}
+            </p>
             <div className="space-y-2">
               <Checkbox
                 label={t('employees.officer.reserveOfficer')}
@@ -182,7 +143,9 @@ export const EmployeeOfficerCard = ({ e }: { e: EmployeeDto }): JSX.Element => {
               <Checkbox
                 label={t('employees.officer.professionPractice')}
                 checked={draft.professionPractice}
-                onChange={(ev) => setDraft((d) => ({ ...d, professionPractice: ev.target.checked }))}
+                onChange={(ev) =>
+                  setDraft((d) => ({ ...d, professionPractice: ev.target.checked }))
+                }
               />
             </div>
             <div className="flex gap-2">
@@ -201,7 +164,9 @@ export const EmployeeOfficerCard = ({ e }: { e: EmployeeDto }): JSX.Element => {
             </div>
           </>
         ) : e.officer === null ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">{t('employees.officer.none')}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {t('employees.officer.none')}
+          </p>
         ) : (
           <>
             <div className="flex flex-wrap gap-2">
@@ -211,7 +176,9 @@ export const EmployeeOfficerCard = ({ e }: { e: EmployeeDto }): JSX.Element => {
               {e.officer.professionPractice ? (
                 <Badge tone="success">{t('employees.officer.professionPractice')}</Badge>
               ) : null}
-              {expired ? <Badge tone="danger">{t('employees.officer.licenseExpired')}</Badge> : null}
+              {expired ? (
+                <Badge tone="danger">{t('employees.officer.licenseExpired')}</Badge>
+              ) : null}
             </div>
             <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
               <div className="flex justify-between gap-3">
@@ -222,7 +189,7 @@ export const EmployeeOfficerCard = ({ e }: { e: EmployeeDto }): JSX.Element => {
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-slate-500 dark:text-slate-400">
-                  {t('employees.officer.weaponLicense')}
+                  {t('employees.officer.weaponLicenseKept')}
                 </dt>
                 <dd className="font-medium">
                   {e.officer.weaponLicense === null

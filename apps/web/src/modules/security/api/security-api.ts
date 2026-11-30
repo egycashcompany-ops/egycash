@@ -1,0 +1,88 @@
+// Security Administration — HTTP surface.
+//
+// `/security/employees` (SEC-1b) is READ-ONLY and stays so: a person is changed in HR, never from
+// the security screens (security-module-design §0). `/security/weapon-licenses` (SEC-3w) is the
+// department's OWN register, so it reads and writes — four separate keys, because the company may
+// well let more people read the register than file in it.
+//
+// The organization catalogues (branches, departments, job titles) are the PLATFORM's reference
+// routes, readable by any authenticated user, which is why they are called directly rather than
+// mirrored behind a security-owned endpoint.
+import {
+  type CreateSecurityWeaponLicense,
+  type OrgUnitOptionDto,
+  type Paginated,
+  type SecurityEmployeeDto,
+  type SecurityWeaponLicenseDto,
+  type UpdateSecurityWeaponLicense,
+  type WeaponLicenseKind,
+  type WeaponLicenseOwnership,
+} from '@ecms/contracts';
+import { buildQuery, del, get, getPage, patch, post } from '../../../shared/lib/api-client';
+
+export interface SecurityEmployeeListParams {
+  page: number;
+  pageSize: number;
+  sortBy: 'name' | 'code';
+  sortDir: 'asc' | 'desc';
+  search?: string | undefined;
+  status: 'employed' | 'exited' | 'all';
+  branchId?: string | undefined;
+}
+
+export const listSecurityEmployees = (
+  params: SecurityEmployeeListParams,
+): Promise<Paginated<SecurityEmployeeDto>> =>
+  getPage<SecurityEmployeeDto>(`/security/employees${buildQuery({ ...params })}`);
+
+export const getSecurityEmployee = (employeeId: string): Promise<SecurityEmployeeDto> =>
+  get<SecurityEmployeeDto>(`/security/employees/${employeeId}`);
+
+export const listBranchOptions = (): Promise<OrgUnitOptionDto[]> =>
+  get<OrgUnitOptionDto[]>('/platform/branches/options');
+
+export const listDepartmentOptions = (): Promise<OrgUnitOptionDto[]> =>
+  get<OrgUnitOptionDto[]>('/platform/departments/options');
+
+export const listJobTitleOptions = (): Promise<OrgUnitOptionDto[]> =>
+  get<OrgUnitOptionDto[]>('/platform/job-titles/options');
+
+// ── «رخص السلاح» (SEC-3w) ────────────────────────────────────────────────────
+
+export interface WeaponLicenceListParams {
+  page: number;
+  pageSize: number;
+  sortBy: 'expiresAt' | 'createdAt';
+  sortDir: 'asc' | 'desc';
+  search?: string | undefined;
+  ownership?: WeaponLicenseOwnership | undefined;
+  kind?: WeaponLicenseKind | undefined;
+  branchId?: string | undefined;
+  /** The renewal queue: licences lapsing on or before this day. */
+  expiringBefore?: string | undefined;
+}
+
+export const listWeaponLicences = (
+  params: WeaponLicenceListParams,
+): Promise<Paginated<SecurityWeaponLicenseDto>> =>
+  getPage<SecurityWeaponLicenseDto>(`/security/weapon-licenses${buildQuery({ ...params })}`);
+
+/** One holder's licences — the weapon section of their security file. */
+export const listEmployeeWeaponLicences = (
+  employeeId: string,
+): Promise<SecurityWeaponLicenseDto[]> =>
+  get<SecurityWeaponLicenseDto[]>(`/security/weapon-licenses/by-employee/${employeeId}`);
+
+export const createWeaponLicence = (
+  body: CreateSecurityWeaponLicense,
+): Promise<SecurityWeaponLicenseDto> =>
+  post<SecurityWeaponLicenseDto>('/security/weapon-licenses', body);
+
+export const updateWeaponLicence = (
+  id: string,
+  body: UpdateSecurityWeaponLicense,
+): Promise<SecurityWeaponLicenseDto> =>
+  patch<SecurityWeaponLicenseDto>(`/security/weapon-licenses/${id}`, body);
+
+export const deleteWeaponLicence = (id: string): Promise<void> =>
+  del<void>(`/security/weapon-licenses/${id}`);

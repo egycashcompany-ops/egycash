@@ -84,3 +84,4 @@ export * from './modules/administration-catalog.js';
 export * from './modules/administration-warehouses.js';
 export * from './modules/administration-procurement.js';
 export * from './modules/compliance.js';
+export * from './modules/security.js';

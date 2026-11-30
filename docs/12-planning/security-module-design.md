@@ -85,12 +85,20 @@ Two reads are needed and each has a seam.
 | المؤهل العلمى | **not on the seam today** — see below |
 | تاريخ الميلاد | **not on the seam today** — see below |
 | الموقف التجنيدى | **not on the seam today** — HR stores it as `personal.military.status` |
-| موقف السلاح | **this module's**, from §3.2 |
+| موقف السلاح | **this module's**, from §3.2 — so it is absent from SEC-1's DTO and arrives with SEC-3. A column that always says «—» teaches the reader to ignore it |
 
-**Proposed:** extend `DirectoryIdentityFacts` with `dateOfBirth`, `qualification` and
-`militaryStatus`. That interface is already the designated place for facts a formal document
-prints and a list DTO must not carry, and it is already behind a sensitive-data grant. Adding
-three read-only fields there is additive and needs no ADR.
+**Done in SEC-1.** `DirectoryIdentityFacts` carries `birthDate`, `educationLevel` and
+`militaryStatus` beside the national ID it already held. That interface is the designated place
+for facts a formal document prints and a list DTO must not carry. The three fields are optional,
+like `DirectoryEmployee.jobTitleId`, so a source written before them reads as "HR did not answer"
+rather than failing to compile — additive, read-only, no ADR.
+
+**A batched twin came with them.** The register prints four identity facts on every row of a
+paged list, and the seam had only a one-person lookup; resolving them a row at a time is an N+1
+the first time somebody pages. `registerIdentityFactsLookup` now takes an optional batch
+alongside the single lookup — the shape `registerLeaveLookup` already had — and
+`getDirectoryIdentityFactsBatch` falls back to the single lookup concurrently when a deployment
+registered none.
 
 ### 2.2 Hiring documents — a new seam
 
@@ -358,7 +366,8 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 
 | Slice | Content | Depends on |
 |---|---|---|
-| **SEC-1** | Module skeleton, manifest, permissions, pages, the security-card screen read through the directory seam (§2.1 extension) | — |
+| **SEC-1** ✅ | Module skeleton, manifest, permissions, page, the `/security/employees` register read through the directory seam (§2.1 extension + its batched twin). API only — the module owns no collection yet, and `collections: []` in the manifest says so | — |
+| **SEC-1b** | The «بيانات الموظف الرئيسية» screen over SEC-1's endpoint | SEC-1 |
 | **SEC-2** | Professional licences: the entity, the lifecycle, the four letters, the Files category | SEC-1, Q3, Q6 |
 | **SEC-3** | Weapon licences, the ADR and the HR migration | SEC-1, D1's ADR |
 | **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |

@@ -50,6 +50,15 @@ export const DIRECTORY_FIELDS =
   'code status branchId departmentId hiredAt employment.jobTitleId personal.fullNameAr ' +
   'personal.contact.primaryPhone personal.officialAddress personal.currentAddress';
 
+/**
+ * What `DirectoryIdentityFacts` reads — the five fields a formal document prints, and nothing
+ * more. Projected for the same reason `DIRECTORY_FIELDS` is: Security's register asks for a page
+ * of these at a time, and whole employee records would be megabytes decoded to print five values.
+ */
+export const IDENTITY_FACT_FIELDS =
+  'sectionId personal.nationalId personal.birthDate personal.education.level ' +
+  'personal.military.status';
+
 class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   constructor() {
     super(EmployeeModel, {
@@ -369,6 +378,22 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return this.model
       .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
       .select(DIRECTORY_FIELDS)
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  /**
+   * The same people as `findDirectoryByIdsSystem`, carrying the identity facts instead — what a
+   * police letter or an identity page prints (`DirectoryIdentityFacts`). Separate from the
+   * directory read because the two answer different questions and only one of them carries a raw
+   * national ID: a roster that never needs it should never decode it.
+   */
+  async findIdentityFactsByIdsSystem(ids: string[]): Promise<EmployeeDoc[]> {
+    const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return [];
+    return this.model
+      .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
+      .select(IDENTITY_FACT_FIELDS)
       .lean<EmployeeDoc[]>()
       .exec();
   }

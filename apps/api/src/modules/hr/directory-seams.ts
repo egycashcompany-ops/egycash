@@ -5,9 +5,11 @@
 // OP-6 adds the SELF lookup — "which employee is this login?" — which the captain-mobile read
 // surface uses so a captain's identity comes from the token, never from a client-supplied id.
 import { Types } from 'mongoose';
+import { type EducationLevel, type MilitaryStatus } from '@ecms/contracts';
 import {
   type DirectoryEmployee,
   type DirectoryEmployeeListing,
+  type DirectoryIdentityFacts,
   registerAttendanceDayLookup,
   registerDirectoryNameSource,
   registerEmployeeBatchLookup,
@@ -88,6 +90,30 @@ const toDirectoryEmployee = (employee: {
 };
 
 /**
+ * The same person as a FORMAL DOCUMENT prints them — `DirectoryIdentityFacts`.
+ *
+ * One function for the same reason `toDirectoryEmployee` is one: the single lookup and its
+ * batched twin hand back the same shape, and two spellings of it is one place for them to drift.
+ * Written against the projection `IDENTITY_FACT_FIELDS` selects, so every field it reads is
+ * optional — a projected document simply has no other key.
+ */
+const toIdentityFacts = (employee: {
+  sectionId?: unknown;
+  personal: {
+    nationalId?: string | null;
+    birthDate?: Date | null;
+    education?: { level?: EducationLevel } | null;
+    military?: { status?: MilitaryStatus } | null;
+  };
+}): DirectoryIdentityFacts => ({
+  nationalId: employee.personal.nationalId ?? null,
+  sectionId: employee.sectionId == null ? null : String(employee.sectionId),
+  birthDate: employee.personal.birthDate ?? null,
+  educationLevel: employee.personal.education?.level ?? null,
+  militaryStatus: employee.personal.military?.status ?? null,
+});
+
+/**
  * The same person as a REGISTER lists them — the three facts a register prints beyond the lookup's
  * shape. `exitedAt` is read only for someone who HAS left: a rehire starts a new employment, and
  * the date the previous one ended is not when this one did.
@@ -155,14 +181,23 @@ export const registerHrDirectorySeams = (): void => {
 
   // What a document the employee signs prints about them: the national ID — raw, for the one
   // consumer that prints it and gates who sees it (IT's custody acknowledgment) — and the section.
-  registerIdentityFactsLookup(async (employeeId) => {
-    const employee = await employeeRepository.findById(employeeId);
-    if (employee === null) return null;
-    return {
-      nationalId: employee.personal.nationalId ?? null,
-      sectionId: employee.sectionId == null ? null : String(employee.sectionId),
-    };
-  });
+  // Since SEC-1, three more of the same kind: the birth date, the qualification and the military
+  // status, which Security's «بيانات الموظف الرئيسية» prints beside the national ID and the
+  // professional-licence letters print on a police form. Read-only and additive, like everything
+  // else on this seam — it answers a question and grants nothing.
+  registerIdentityFactsLookup(
+    async (employeeId) => {
+      const employee = await employeeRepository.findById(employeeId);
+      return employee === null ? null : toIdentityFacts(employee);
+    },
+    // The batched twin, for a register that prints these on every row of a page (SEC-1).
+    async (employeeIds) => {
+      const docs = await employeeRepository.findIdentityFactsByIdsSystem([
+        ...new Set(employeeIds),
+      ]);
+      return new Map(docs.map((employee) => [String(employee._id), toIdentityFacts(employee)]));
+    },
+  );
 
   registerSelfEmployeeLookup(async (userId) => {
     const employee = await employeeRepository.findByUserIdSystem(userId);

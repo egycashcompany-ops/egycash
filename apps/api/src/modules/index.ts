@@ -11,6 +11,7 @@ import { goldModule } from './gold/gold.module';
 import { atmModule } from './atm/atm.module';
 import { administrationModule } from './administration/administration.module';
 import { complianceModule } from './compliance/compliance.module';
+import { securityModule } from './security/security.module';
 
 /**
  * Automation is gated on `AUTOMATION_ENABLED` (default false) until the engine is complete
@@ -27,5 +28,6 @@ export const moduleManifests: ModuleManifest[] = [
   atmModule,
   administrationModule,
   complianceModule,
+  securityModule,
   ...(env.AUTOMATION_ENABLED ? [automationModule] : []),
 ];

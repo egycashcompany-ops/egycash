@@ -404,7 +404,9 @@ A phone punch (`source: 'mobile'`) adds four optional fields, null on every othe
 other, `attributePunches`), `areaId`, `mobileDeviceId`, and
 `geo { lat, lng, accuracyMeters, fixedAt }`. Indexes: `ux_mobile_employee_workDate_direction`
 `{employeeId, workDate, direction}` unique, partial on `{source: 'mobile', supersededBy: null}`
-(one phone check-in and one check-out a work date — a repeat is answered as already recorded);
+(one phone check-in and one check-out a work date, counted or not — a repeat is answered
+`alreadyRecorded`; a punch the engine would fold into the last scan it keeps, or one from a card
+out of date, is never written, so it cannot take the slot);
 `ix_mobile_area_at` `{areaId, at}`, partial on `source: 'mobile'` (the areas page's 30-day count).
 
 ## 4. Employee management — key schemas

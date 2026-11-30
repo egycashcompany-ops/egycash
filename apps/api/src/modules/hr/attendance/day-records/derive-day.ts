@@ -372,6 +372,13 @@ const collapseRetaps = (punches: readonly EnginePunch[], minutes: number): Engin
 const isPhoneCheckIn = (p: EnginePunch): boolean => p.source === 'mobile' && p.direction === 'in';
 
 /**
+ * How long after a phone check-in a READER check-in is still its repeat (D13) — the gate on the
+ * phone, then the reader inside. Later than this, a reader check-in is read by `main`'s rule for a
+ * day with no check-out: a reader left on «حضور» at the exit is still the departure.
+ */
+export const PHONE_CHECK_IN_REPEAT_MS = 2 * 60 * 60_000;
+
+/**
  * WHICH TWO SCANS ARE THE DAY — the owner's rule of 19 November: ARRIVAL = the FIRST check-in,
  * DEPARTURE = the FIRST check-out after it. People press Check-out (or Check-in) more than once;
  * the extra presses are repeats and never move the times.
@@ -396,9 +403,11 @@ const isPhoneCheckIn = (p: EnginePunch): boolean => p.source === 'mobile' && p.d
  *     check-in is the person pressing «تسجيل حضور» on purpose, so the fallback skips it. Without
  *     this, a reader scan at 08:40 and the phone's check-in at 09:00 would read as a twenty-minute
  *     day that ENDED at nine. The same holds the other way round: after a PHONE check-in, a reader
- *     check-in is the second of the two the owner named, so the fallback skips that one too —
- *     the phone at 09:00 and the reader's «حضور» at 09:20 are an arrival and its repeat, not a
- *     twenty-minute day. Two READER check-ins keep the rule above unchanged.
+ *     check-in within `PHONE_CHECK_IN_REPEAT_MS` is the second of the two the owner named, so the
+ *     fallback skips that one too — the phone at 09:00 and the reader's «حضور» at 09:20 are an
+ *     arrival and its repeat, not a twenty-minute day. A reader check-in later than that is the
+ *     fallback's as before (a reader left on «حضور» at the exit at 17:00 still ends the day), and
+ *     two READER check-ins keep the rule above unchanged.
  *
  * Input must be sorted. Returns the SAME object references it was given, so a caller can tell
  * which of its punches were counted.
@@ -430,7 +439,10 @@ export const countedPunches = (
   if (departure === null) {
     // Of a phone check-in and a reader check-in, the later is a repeat — whichever came second.
     const repeat = (p: EnginePunch): boolean =>
-      isPhoneCheckIn(p) || (isPhoneCheckIn(arrival) && p.direction === 'in');
+      isPhoneCheckIn(p) ||
+      (isPhoneCheckIn(arrival) &&
+        p.direction === 'in' &&
+        p.at.getTime() - arrival.at.getTime() < PHONE_CHECK_IN_REPEAT_MS);
     const last = [...sorted].reverse().find((p) => !repeat(p)) ?? null;
     departure =
       last !== null && last !== arrival && last.at.getTime() > arrival.at.getTime() ? last : null;
@@ -452,6 +464,17 @@ export const countedPair = <P extends EnginePunch>(
   );
   return { arrival: arrival as P | null, departure: departure as P | null };
 };
+
+/**
+ * The scans left once re-taps are collapsed, in time order — the evidence `countedPunches` pairs,
+ * as the caller's own references. A scan less than `minPunchGapMinutes` after the last of these is
+ * folded into it whatever its direction or source, so it counts as nothing: the phone card waits
+ * that long before it offers a punch (D13.4).
+ */
+export const keptScans = <P extends EnginePunch>(
+  punches: readonly P[],
+  minPunchGapMinutes: number,
+): P[] => collapseRetaps(byTime(punches), minPunchGapMinutes) as P[];
 
 /** Per scan: counted as the arrival, the departure, or a repeat — the scan log's tags. */
 export const scanRoles = (

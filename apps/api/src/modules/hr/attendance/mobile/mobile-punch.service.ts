@@ -21,14 +21,17 @@
 //   5. the position is fresh and fine enough;
 //   6. it lies inside an active area, with the GPS's edge tolerance;
 //   7. the punch is written — at the SERVER's time, for the D3 work date — and a second check-in or
-//      check-out that work date is the database's to refuse (E11000), answered as already
-//      recorded; then the phone's last punch, the audit, `PunchRecorded`, and the day row
-//      recomputed at once. Two punches are not written at all, because the engine could never
-//      count them and either would take the work date's one phone check-in or check-out from the
-//      real one: a punch no date's window holds yet (`punchCountsOn` — the card holds the button
-//      until `dayOpensAt`), and a check-out less than the organization's `minPunchGapMinutes` after
-//      the counted check-in (the engine would collapse it into the check-in as a re-tap);
-//   8. the answer is the card's day, for the work date the punch was written for.
+//      check-out that work date is the database's to refuse (E11000), answered `alreadyRecorded`;
+//      then the phone's last punch, the audit, `PunchRecorded`, and the day row recomputed at once.
+//      Nothing is written, and the outcome says why, for a punch from a card that is out of date
+//      (`stale`: the work date the card offered is no longer the one a punch made now belongs to,
+//      or a check-out for a day with no check-in), and for one the engine could never count
+//      (`held`): a punch no date's window holds yet (`punchCountsOn` — the card holds the button
+//      until `dayOpensAt`), and one less than the organization's `minPunchGapMinutes` after the
+//      last scan the engine keeps while the day still lacks what it is for (`punchHeldBack` — the
+//      card holds the button until `retapOpensAt`). Either would take the work date's one phone
+//      check-in or check-out from the real one;
+//   8. the answer is the card's day, for the work date the punch was meant for, and the outcome.
 //
 // THE CARD'S PUNCHES ARE THE DAY ROW'S. They are read the way `computeDay` reads them, with the
 // engine's own pieces and nothing of its own: the same expectation (the shift assignment, else the
@@ -62,7 +65,9 @@ import {
   type MobilePunchKind,
   type MobilePunchOptions,
   type MobilePunchOptionsDto,
+  type MobilePunchOutcome,
   type MobilePunchRefusal,
+  type MobilePunchResultDto,
   type MyMobileAttendanceDto,
   type RegisterMobileDevice,
   type ReportClientPunchRefusal,
@@ -102,10 +107,13 @@ import {
   devicePublicKeyObject,
   isPhoneUserAgent,
   nearestArea,
+  phoneRecordedOf,
   positionRefusal,
   punchCountsOn,
+  punchHeldBack,
   punchPurpose,
   punchSigningPayload,
+  retapOpensAt,
   toMyPunch,
   verifyDeviceSignature,
   workDateCandidates,
@@ -339,7 +347,12 @@ class MobilePunchService {
       yesterdayShift: yesterdayExpected.shift,
       todayShift: todayExpected.shift,
       yesterdayCounted:
-        yesterdayPunches === null ? null : countedPair(yesterdayPunches, minPunchGapMinutes),
+        yesterdayPunches === null
+          ? null
+          : {
+              ...countedPair(yesterdayPunches, minPunchGapMinutes),
+              phoneRecorded: phoneRecordedOf(yesterdayPunches),
+            },
     });
     if (workDate.getTime() === yesterday.getTime()) {
       return {
@@ -363,8 +376,9 @@ class MobilePunchService {
 
   /**
    * The card's answer: the day row's counted arrival and departure (`countedPair`), the
-   * expectation, when the work date's window opens if it has not (`dayOpensAt`), the re-tap gap the
-   * card holds a check-out by, and the phone.
+   * expectation, when the work date's window opens if it has not (`dayOpensAt`), the re-tap gap and
+   * when a punch would no longer be folded into the last scan (`retapOpensAt`), which of the date's
+   * phone punches are spent, and the phone.
    */
   private async answer(
     ctx: AuthContext,
@@ -379,6 +393,7 @@ class MobilePunchService {
     ]);
     const { shift, shiftDoc } = day.expectation;
     const opensAt = dayOpensAt(now, day.workDate, shift);
+    const retapOpens = retapOpensAt(now, day.punches, day.minPunchGapMinutes);
     return {
       workDate: dateOnlyIso(day.workDate),
       shift:
@@ -395,6 +410,8 @@ class MobilePunchService {
       checkOut: toMyPunch(departure, areaNames),
       dayOpensAt: opensAt === null ? null : opensAt.toISOString(),
       minPunchGapMinutes: day.minPunchGapMinutes,
+      retapOpensAt: retapOpens === null ? null : retapOpens.toISOString(),
+      phoneRecorded: phoneRecordedOf(day.punches),
       device:
         device === null
           ? { status: 'none' }
@@ -609,7 +626,7 @@ class MobilePunchService {
     ctx: AuthContext,
     client: MobileClient,
     input: MobilePunch,
-  ): Promise<MyMobileAttendanceDto> {
+  ): Promise<MobilePunchResultDto> {
     const employee = await this.own(ctx);
     const employeeId = String(employee._id);
 
@@ -699,26 +716,40 @@ class MobilePunchService {
 
     // 7. The punch, for the work date it belongs to — once a work date and direction.
     const day = await this.currentDay(employee, now);
+    const unwritten = async (outcome: MobilePunchOutcome): Promise<MobilePunchResultDto> => ({
+      ...(await this.answer(ctx, employee, day, now)),
+      outcome,
+    });
+    if (input.workDate !== undefined && input.workDate !== dateOnlyIso(day.workDate)) {
+      // The card offered this punch for another work date: it was read before a cut-over and
+      // pressed after it (yesterday's check-out at 16:01, once tonight's window opened at 16:00).
+      // Written for the date it now belongs to, a check-out would land on a day with no arrival and
+      // spend that day's one phone check-out. Nothing is written: the new day, to choose again.
+      return unwritten('stale');
+    }
     if (!punchCountsOn(now, day.workDate, day.expectation.shift)) {
       // No date's window holds the punch yet — the card's date opens later (`dayOpensAt`: the first
       // day of a shift that starts late, a gap between two different shifts). The day row would
       // never load it, so it could count on no day, and written it would take the date's one phone
       // punch of this kind: the real check-in, when its window opens, would be «already recorded».
       // Nothing is written: the day as it stands, and the card holds its button until then.
-      return this.answer(ctx, employee, day, now);
+      return unwritten('held');
     }
-    const { arrival } = countedPair(day.punches, day.minPunchGapMinutes);
-    if (
-      input.kind === 'out' &&
-      arrival !== null &&
-      now.getTime() - arrival.at.getTime() < day.minPunchGapMinutes * 60_000
-    ) {
-      // Within the organization's re-tap gap of the counted check-in, a check-out is the check-in
-      // again (D13.5): the engine collapses it (`minPunchGapMinutes`, strictly less — exactly the
-      // gap apart is two visits), so it could never count, and written it would take the work
-      // date's one phone check-out — the real one, hours later, would then be «already recorded».
-      // Nothing is written: the day as it stands.
-      return this.answer(ctx, employee, day, now);
+    const heldBack = punchHeldBack({
+      kind: input.kind,
+      now,
+      punches: day.punches,
+      minPunchGapMinutes: day.minPunchGapMinutes,
+    });
+    if (heldBack !== null) {
+      // `held`: within the organization's re-tap gap of the last scan the engine keeps — the
+      // counted check-in, a reader's check-out pressed by mistake, a reader scan with no direction
+      // at the exit — the punch is folded into that scan (strictly less: exactly the gap apart is
+      // two visits), so it could never count while the day still lacks it, and written it would
+      // take the work date's one phone punch of its kind: the real one would be «already
+      // recorded». `stale`: a check-out for a day with no check-in, which the card never offers.
+      // Nothing is written: the day as it stands, the card holding its button until `retapOpensAt`.
+      return unwritten(heldBack);
     }
     await mobileAttendanceIndexesReady();
     let recorded: AttendancePunchDoc | null = null;
@@ -785,7 +816,10 @@ class MobilePunchService {
 
     // 8. The day the punch was written for, as it now stands.
     const punches = await this.punchesFor(employee, day.workDate, day.expectation.shift);
-    return this.answer(ctx, employee, { ...day, punches }, now);
+    return {
+      ...(await this.answer(ctx, employee, { ...day, punches }, now)),
+      outcome: recorded === null ? 'alreadyRecorded' : 'recorded',
+    };
   }
 
   /**

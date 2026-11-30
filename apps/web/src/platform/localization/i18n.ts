@@ -2744,8 +2744,26 @@ const en: Record<string, string> = {
     'You can check out from {{time}}: a check-out within {{minutes}} minutes of the check-in counts as the same punch.',
   'attendance.mobile.punch.outOpensAt.other':
     'You can check out from {{time}}: a check-out within {{minutes}} minutes of the check-in counts as the same punch.',
+  // A punch within the gap of a later scan would be folded into it (`retapOpensAt`): a reader's
+  // check-out pressed on arrival, a scan with no direction at the exit. One key per plural form.
+  'attendance.mobile.punch.retapOpensAt.one':
+    'You can record from {{time}}: a punch within a minute of the last scan counts as the same punch.',
+  'attendance.mobile.punch.retapOpensAt.two':
+    'You can record from {{time}}: a punch within {{minutes}} minutes of the last scan counts as the same punch.',
+  'attendance.mobile.punch.retapOpensAt.few':
+    'You can record from {{time}}: a punch within {{minutes}} minutes of the last scan counts as the same punch.',
+  'attendance.mobile.punch.retapOpensAt.many':
+    'You can record from {{time}}: a punch within {{minutes}} minutes of the last scan counts as the same punch.',
+  'attendance.mobile.punch.retapOpensAt.other':
+    'You can record from {{time}}: a punch within {{minutes}} minutes of the last scan counts as the same punch.',
   // Before the work date's punch window opens no day can count a punch (`dayOpensAt`).
   'attendance.mobile.punch.dayOpensAt': 'You can record attendance for this day from {{time}}.',
+  // The card was read before a cut-over and pressed after it: nothing was written (`stale`).
+  'attendance.mobile.punch.stale':
+    'The attendance day changed before your punch reached the server, so nothing was recorded. Check the card, then try again if needed.',
+  // The work date's one phone punch of this kind is already recorded (`alreadyRecorded`).
+  'attendance.mobile.punch.alreadyRecorded':
+    'This punch was already recorded from your phone for this day, so it was not recorded again.',
   'attendance.mobile.busy.registering': 'Registering…',
   'attendance.mobile.busy.registeringHint': 'Confirm your fingerprint when the phone asks for it.',
   'attendance.mobile.busy.preparing': 'Preparing…',
@@ -2776,7 +2794,8 @@ const en: Record<string, string> = {
   'attendance.mobile.refusal.deviceMismatch': 'This is not the phone registered to you.',
   'attendance.mobile.refusal.fingerprintFailed': 'The fingerprint was not confirmed. Try again.',
   'attendance.mobile.refusal.notAPhone': 'Attendance can be recorded only from a phone.',
-  'attendance.mobile.done': 'Your check-in and check-out are recorded for today',
+  // The card may speak for yesterday (a night that has its check-out): «for this day», not «today».
+  'attendance.mobile.done': 'Your check-in and check-out are recorded for this day',
   'attendance.mobile.toast.in': 'Checked in at {{time}}',
   'attendance.mobile.toast.out': 'Checked out at {{time}}',
   'attendance.mobile.toast.registered':
@@ -20020,7 +20039,22 @@ const ar: Record<string, string> = {
     'يمكنك تسجيل الانصراف بدءًا من الساعة {{time}}، إذ يُحتسب الانصراف خلال {{minutes}} دقيقة من الحضور بصمةً واحدة معه.',
   'attendance.mobile.punch.outOpensAt.other':
     'يمكنك تسجيل الانصراف بدءًا من الساعة {{time}}، إذ يُحتسب الانصراف خلال {{minutes}} دقيقة من الحضور بصمةً واحدة معه.',
+  // The same five forms of «خلال»; measured from the last scan kept, whatever its direction.
+  'attendance.mobile.punch.retapOpensAt.one':
+    'يمكنك التسجيل بدءًا من الساعة {{time}}، إذ تُحتسب البصمة خلال دقيقة من آخر بصمة بصمةً واحدة معها.',
+  'attendance.mobile.punch.retapOpensAt.two':
+    'يمكنك التسجيل بدءًا من الساعة {{time}}، إذ تُحتسب البصمة خلال دقيقتين من آخر بصمة بصمةً واحدة معها.',
+  'attendance.mobile.punch.retapOpensAt.few':
+    'يمكنك التسجيل بدءًا من الساعة {{time}}، إذ تُحتسب البصمة خلال {{minutes}} دقائق من آخر بصمة بصمةً واحدة معها.',
+  'attendance.mobile.punch.retapOpensAt.many':
+    'يمكنك التسجيل بدءًا من الساعة {{time}}، إذ تُحتسب البصمة خلال {{minutes}} دقيقة من آخر بصمة بصمةً واحدة معها.',
+  'attendance.mobile.punch.retapOpensAt.other':
+    'يمكنك التسجيل بدءًا من الساعة {{time}}، إذ تُحتسب البصمة خلال {{minutes}} دقيقة من آخر بصمة بصمةً واحدة معها.',
   'attendance.mobile.punch.dayOpensAt': 'يمكنك تسجيل الحضور لهذا اليوم بدءًا من الساعة {{time}}.',
+  'attendance.mobile.punch.stale':
+    'تغيّر يوم الحضور قبل وصول بصمتك، فلم تُسجَّل. راجع البطاقة ثم أعد المحاولة عند الحاجة.',
+  'attendance.mobile.punch.alreadyRecorded':
+    'سبق تسجيل هذه البصمة من موبايلك لهذا اليوم، فلم تُسجَّل مرة أخرى.',
   'attendance.mobile.busy.registering': 'جارٍ التسجيل…',
   'attendance.mobile.busy.registeringHint': 'أكّد بصمتك عندما يطلبها الموبايل.',
   'attendance.mobile.busy.preparing': 'جارٍ التجهيز…',
@@ -20048,7 +20082,7 @@ const ar: Record<string, string> = {
   'attendance.mobile.refusal.deviceMismatch': 'هذا الموبايل ليس الموبايل المسجّل باسمك.',
   'attendance.mobile.refusal.fingerprintFailed': 'لم يتم التحقق من البصمة. حاول مرة أخرى.',
   'attendance.mobile.refusal.notAPhone': 'يمكن تسجيل الحضور من الموبايل فقط.',
-  'attendance.mobile.done': 'تم تسجيل حضورك وانصرافك اليوم',
+  'attendance.mobile.done': 'تم تسجيل حضورك وانصرافك لهذا اليوم',
   'attendance.mobile.toast.in': 'تم تسجيل حضورك الساعة {{time}}',
   'attendance.mobile.toast.out': 'تم تسجيل انصرافك الساعة {{time}}',
   'attendance.mobile.toast.registered': 'تم تسجيل هذا الموبايل، ويمكنك الآن تسجيل حضورك منه.',

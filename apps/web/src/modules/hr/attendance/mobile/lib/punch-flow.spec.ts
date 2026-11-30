@@ -17,6 +17,7 @@ import {
   MOBILE_PUNCH_REFUSED,
   type MobileDeviceCreationOptionsDto,
   type MobilePunchOptionsDto,
+  type MobilePunchResultDto,
   type MyMobileAttendanceDto,
 } from '@ecms/contracts';
 import { ApiError } from '../../../../../shared/lib/api-client';
@@ -31,6 +32,7 @@ import { FIX_MAX_AGE_MS, fixIsFresh, fixIsPrecise, type Fix } from './geolocatio
 import {
   isAlreadyRegistered,
   isPhoneTaken,
+  onServerClock,
   optionsExpired,
   punchSigningPayload,
   refusalOf,
@@ -102,9 +104,14 @@ const DAY: MyMobileAttendanceDto = {
   checkOut: null,
   dayOpensAt: null,
   minPunchGapMinutes: 10,
+  retapOpensAt: null,
+  phoneRecorded: { in: false, out: false },
   device: { status: 'none' },
   serverTime: '2026-11-29T08:00:00.000Z',
 };
+
+/** A punch's answer: the day, and what became of the punch. */
+const PUNCHED: MobilePunchResultDto = { ...DAY, outcome: 'recorded' };
 
 const CREATION_OPTIONS: MobileDeviceCreationOptionsDto = {
   challenge: 'cmVn',
@@ -170,12 +177,12 @@ describe('runPunch', () => {
     });
     vi.mocked(mobilePunch).mockImplementation(() => {
       steps.push('send');
-      return Promise.resolve(DAY);
+      return Promise.resolve(PUNCHED);
     });
 
     const day = await runPunch({ kind: 'in', fix: FIX, options: PUNCH_OPTIONS });
 
-    expect(day).toBe(DAY);
+    expect(day).toBe(PUNCHED);
     expect(steps).toEqual(['fingerprint', 'load key', 'sign', 'send']);
     // Only the WebAuthn members reach the browser, and only the transports it knows.
     expect(vi.mocked(startAuthentication).mock.calls[0]?.[0]).toEqual({
@@ -197,6 +204,36 @@ describe('runPunch', () => {
       deviceSignature: 'c2lnbmF0dXJl',
       assertion: ASSERTION,
     });
+  });
+
+  it('moves the fix onto the server’s clock, signs that, and names the card’s work date', async () => {
+    // A phone whose clock was set by hand 45 s fast: its fix is stamped 45 s ahead of the server,
+    // which takes no fix more than 30 s ahead — every punch was «location unavailable». The card
+    // knows the two clocks' difference from the server's last answer.
+    vi.mocked(startAuthentication).mockResolvedValue(ASSERTION);
+    vi.mocked(loadDeviceKey).mockResolvedValue(KEY);
+    vi.mocked(signWithDeviceKey).mockResolvedValue('c2lnbmF0dXJl');
+    vi.mocked(mobilePunch).mockResolvedValue(PUNCHED);
+
+    await runPunch({
+      kind: 'out',
+      fix: FIX,
+      options: PUNCH_OPTIONS,
+      workDate: '2026-11-28',
+      serverOffsetMs: -45_000,
+    });
+
+    const onServer = new Date(FIX.fixedAt.getTime() - 45_000);
+    expect(signWithDeviceKey).toHaveBeenCalledWith(
+      punchSigningPayload(PUNCH_OPTIONS.challenge, 'out', { ...FIX, fixedAt: onServer }),
+    );
+    expect(mobilePunch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'out',
+        position: { lat: 30.04442, lng: 31.235712, accuracyMeters: 12.3, fixedAt: onServer },
+        workDate: '2026-11-28',
+      }),
+    );
   });
 
   it('a cancelled fingerprint signs and sends nothing', async () => {
@@ -408,6 +445,14 @@ describe('refusalOf: why a punch was turned down', () => {
   });
 });
 
+describe('onServerClock: a fix’s time as the server reads it', () => {
+  it('moves it by the clocks’ difference, and leaves it be when there is none to trust', () => {
+    expect(onServerClock(FIX, 90_000).fixedAt).toEqual(new Date('2026-11-29T07:59:33.120Z'));
+    expect(onServerClock(FIX, 0)).toBe(FIX);
+    expect(onServerClock(FIX, Number.NaN)).toBe(FIX);
+  });
+});
+
 describe('optionsExpired: the card asks for a new challenge in time', () => {
   const at = (iso: string): MobilePunchOptionsDto => ({ ...PUNCH_OPTIONS, expiresAt: iso });
   const now = new Date('2026-11-29T08:00:00.000Z');
@@ -415,6 +460,15 @@ describe('optionsExpired: the card asks for a new challenge in time', () => {
   it('is fresh while more than 20 seconds remain', () => {
     expect(optionsExpired(at('2026-11-29T08:00:21.000Z'), now)).toBe(false);
     expect(optionsExpired(at('2026-11-29T08:05:00.000Z'), now)).toBe(false);
+  });
+
+  it('is read on the server’s clock — a phone five minutes fast would find every one expired', () => {
+    const fiveFast = new Date(now.getTime() + 5 * 60_000);
+    expect(optionsExpired(at('2026-11-29T08:05:00.000Z'), fiveFast)).toBe(true);
+    // The card passes its time plus the server's offset (here −5 min): the challenge is fresh.
+    expect(
+      optionsExpired(at('2026-11-29T08:05:00.000Z'), new Date(fiveFast.getTime() - 5 * 60_000)),
+    ).toBe(false);
   });
 
   it('is expired within 20 seconds of the end, after it, or when the time cannot be read', () => {

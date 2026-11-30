@@ -71,3 +71,54 @@ describe('the card’s punches', () => {
     expect([carries, open, waits]).toEqual([true, null, '2026-11-30T14:00:00.000Z']);
   });
 });
+
+describe('the card’s holds and spent phone punches', () => {
+  it('carry when a punch would no longer be folded into the last scan, whatever scan it was', () => {
+    // A reader check-out pressed by mistake at 08:50 and the phone's check-in at 08:55: the engine
+    // folds the check-in into the reader's scan. The card measured only from the check-in, so it
+    // offered a punch that could never count — and written, it spent the day's one check-in.
+    const carries: Has<MyMobileAttendanceDto, 'retapOpensAt'> = true;
+    const held: MyMobileAttendanceDto['retapOpensAt'] = '2026-11-30T07:00:00.000Z';
+    expect([carries, held]).toEqual([true, '2026-11-30T07:00:00.000Z']);
+  });
+
+  it('say which of the work date’s phone punches are already recorded', () => {
+    const recorded: MyMobileAttendanceDto['phoneRecorded'] = { in: true, out: false };
+    expect(recorded).toEqual({ in: true, out: false });
+  });
+});
+
+describe('a punch names the work date its card offered it for', () => {
+  const punch = {
+    kind: 'out',
+    position: { lat: 30.0444, lng: 31.2357, accuracyMeters: 10, fixedAt: '2026-11-30T14:00:00Z' },
+    keyId: 'k-this-phone-0000000001',
+    deviceSignature: 'A'.repeat(86),
+    assertion: {
+      id: 'Y3JlZA',
+      rawId: 'Y3JlZA',
+      type: 'public-key',
+      response: { clientDataJSON: 'e30', authenticatorData: 'AAAA', signature: 'AAAA' },
+      clientExtensionResults: {},
+    },
+  };
+
+  it('takes a real day, and a punch from a page loaded before the field existed', () => {
+    expect(mobile.MobilePunchSchema.parse({ ...punch, workDate: '2026-11-29' }).workDate).toBe(
+      '2026-11-29',
+    );
+    expect(mobile.MobilePunchSchema.parse(punch).workDate).toBeUndefined();
+  });
+
+  it('refuses anything that is not a real day', () => {
+    for (const workDate of ['2026-11-31', '29/11/2026', '2026-11-29T00:00:00Z', '']) {
+      expect(mobile.MobilePunchSchema.safeParse({ ...punch, workDate }).success).toBe(false);
+    }
+  });
+
+  it('is answered with what became of it — only `recorded` wrote anything', () => {
+    expect(mobile.MOBILE_PUNCH_OUTCOMES).toEqual(['recorded', 'held', 'stale', 'alreadyRecorded']);
+    const carries: Has<mobile.MobilePunchResultDto, 'outcome'> = true;
+    expect(carries).toBe(true);
+  });
+});

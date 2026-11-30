@@ -178,6 +178,25 @@ describe('the reader and the phone: the first counts', () => {
     });
   });
 
+  it('a reader check-in long after the phone’s is the departure, as on a reader-only day', () => {
+    // The repeat is the gate-then-reader pair of the morning (`PHONE_CHECK_IN_REPEAT_MS`). A reader
+    // left on «حضور» at the exit at 17:00 is read by main's rule — the last scan ends the day —
+    // rather than leaving a worked day with no departure that only a correction could close.
+    expect(deriveDay(input([phone(at(9), 'in'), reader(at(17), 'in')]))).toMatchObject({
+      status: 'present',
+      firstInAt: at(9),
+      lastOutAt: at(17),
+    });
+    // Inside the two hours it is still the repeat; at exactly two hours it is not.
+    expect(deriveDay(input([phone(at(9), 'in'), reader(at(10, 59), 'in')]))).toMatchObject({
+      status: 'checkedIn',
+      lastOutAt: null,
+    });
+    expect(countedPair([phone(at(9), 'in'), reader(at(11), 'in')], 10).departure?.at).toEqual(
+      at(11),
+    );
+  });
+
   it('the phone out at 17:00, then the reader out at 17:30: left at 17:00', () => {
     const day = deriveDay(
       input([reader(at(9), 'in'), phone(at(17), 'out'), reader(at(17, 30), 'out')]),

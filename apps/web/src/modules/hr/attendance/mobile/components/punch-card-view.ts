@@ -54,6 +54,11 @@ export interface PunchDay {
   shift: MyMobileAttendanceDto['shift'];
   checkIn: MyPunchDto | null;
   checkOut: MyPunchDto | null;
+  /**
+   * The punch the phone can still add to the day (`punchKindOf`), or null. A departure that is not
+   * a check-out is marked «آخر بصمة حتى الآن» only while this is still `out`.
+   */
+  next: MobilePunchKind | null;
 }
 
 interface Doing {
@@ -83,16 +88,19 @@ export type PunchCardView =
       kind: MobilePunchKind;
       location: PunchLocation;
       /**
-       * The punch held back until this instant (ISO, the server's clock), for one of two reasons
+       * The punch held back until this instant (ISO, the server's clock), for one of three reasons
        * (`opensFor`), each a punch the server would not write because it could never count:
        *   `day`      — the work date's punches have not opened yet (`dayOpensAt`): before its window
        *                no day can count a punch, and the date's one phone check-in would be spent;
        *   `checkOut` — a check-out within the organization's re-tap gap (`minPunchGapMinutes`) of
-       *                the check-in would be the check-in again.
+       *                the check-in would be the check-in again;
+       *   `retap`    — a punch within the gap of a later scan (`retapOpensAt`) would be folded into
+       *                it: a reader's check-out pressed on arrival, a scan with no direction at
+       *                the exit.
        * Null when nothing holds the punch back.
        */
       opensAt: string | null;
-      opensFor: 'day' | 'checkOut' | null;
+      opensFor: 'day' | 'checkOut' | 'retap' | null;
       /**
        * The gap `opensAt` was measured with, as the server sent it: the words under the button
        * name it. The setting is the organization's (`hr.attendance.minPunchGapMinutes`), so the
@@ -105,7 +113,10 @@ export type PunchCardView =
       canRetryLocation: boolean;
     } & PunchDay &
       Doing)
-  /** A check-in and a check-out counted — a real `out`, not a last scan: nothing left to do. */
+  /**
+   * A check-in and a check-out counted — a real `out`, not a last scan — or the phone's one punch
+   * of the kind the day waits for already spent: nothing left the phone can do.
+   */
   | ({ state: 'done' } & PunchDay);
 
 export type PunchCardState = PunchCardView['state'];
@@ -140,7 +151,8 @@ export interface PunchCardInput {
 // ── The decision ─────────────────────────────────────────────────────────────
 
 /**
- * The punch the day is waiting for — `null` once it has its check-in and its CHECK-OUT.
+ * The punch the day is waiting for from the phone — `null` once it has its check-in and its
+ * CHECK-OUT, or once the phone's one punch of the kind it waits for is spent.
  *
  * A departure is a check-out only when its scan said `out`. With nobody checked out, the engine
  * still reports the last later scan as the departure — a lunch-break code at 13:00, a presence-only
@@ -148,16 +160,25 @@ export interface PunchCardInput {
  * after the arrival is the departure, whichever recorded it). Read as done, the card would hide
  * the one button that fixes the day: 09:00–17:00 with a reader's 08:40 and a break scan at 13:00
  * would stay four hours of early leave.
+ *
+ * The work date holds one phone check-in and one phone check-out, counted or not
+ * (`phoneRecorded`): a phone check-out that a reader scan synced afterwards swallowed still holds
+ * its slot. Offered again, the button could only answer «already recorded», so the card offers
+ * nothing. (A server from before the field sends none: nothing is taken to be spent.)
  */
 export const punchKindOf = (day: {
   checkIn: MyPunchDto | null;
   checkOut: MyPunchDto | null;
-}): MobilePunchKind | null =>
-  day.checkIn === null
-    ? 'in'
-    : day.checkOut === null || day.checkOut.direction !== 'out'
-      ? 'out'
-      : null;
+  phoneRecorded?: MyMobileAttendanceDto['phoneRecorded'] | undefined;
+}): MobilePunchKind | null => {
+  const waiting: MobilePunchKind | null =
+    day.checkIn === null
+      ? 'in'
+      : day.checkOut === null || day.checkOut.direction !== 'out'
+        ? 'out'
+        : null;
+  return waiting !== null && day.phoneRecorded?.[waiting] === true ? null : waiting;
+};
 
 /**
  * When a check-out after this check-in can first count — or `null` when nothing holds it back.
@@ -177,8 +198,21 @@ export const punchKindOf = (day: {
  */
 export const checkOutOpensAt = (checkIn: MyPunchDto, minPunchGapMinutes: number): Date | null => {
   if (!Number.isFinite(minPunchGapMinutes) || minPunchGapMinutes <= 0) return null;
-  const earliest = Date.parse(checkIn.at) + minPunchGapMinutes * 60_000;
-  return new Date(Math.ceil(earliest / 60_000) * 60_000);
+  return upToTheMinute(Date.parse(checkIn.at) + minPunchGapMinutes * 60_000);
+};
+
+/** An instant rounded up to the whole minute the card shows: never earlier than it says. */
+const upToTheMinute = (ms: number): Date => new Date(Math.ceil(ms / 60_000) * 60_000);
+
+/**
+ * When a punch would no longer be folded into the last scan the engine keeps (`retapOpensAt`, the
+ * server's: it sees every scan, the card only the counted two), rounded up to the minute — or null
+ * (none sent, mid-deploy, or nothing held back).
+ */
+export const retapHoldOf = (data: Pick<MyMobileAttendanceDto, 'retapOpensAt'>): Date | null => {
+  if (data.retapOpensAt == null) return null;
+  const at = Date.parse(data.retapOpensAt);
+  return Number.isFinite(at) ? upToTheMinute(at) : null;
 };
 
 /**
@@ -229,13 +263,14 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
   // Until the browser has said what it is, any guess would flash the wrong card.
   if (input.isPhone === null) return { state: 'loading' };
 
+  const kind = punchKindOf(data);
   const day: PunchDay = {
     workDate: data.workDate,
     shift: data.shift,
     checkIn: data.checkIn,
     checkOut: data.checkOut,
+    next: kind,
   };
-  const kind = punchKindOf(data);
   const { device } = data;
 
   if (!input.isPhone) {
@@ -266,9 +301,10 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
   );
   // A check-out right after the check-in (a second tap on the same big button) is the same punch:
   // the server would not write it, so the card does not offer it until it can count. Nor a punch
-  // before the work date's window opens (`dayOpensAt`), which no day could count. The two never
-  // meet — a date whose window has not opened has no check-in yet — but if they did, the later
-  // instant is the one the button waits for.
+  // within the gap of any other scan the engine keeps (`retapOpensAt` — a reader's check-out
+  // pressed on arrival, a scan with no direction at the exit), nor one before the work date's
+  // window opens (`dayOpensAt`), which no day could count. When more than one holds, the button
+  // waits for the latest; on a tie the check-in's own words are the ones said.
   const serverNow = input.now.getTime() + (input.serverOffsetMs ?? 0);
   const { minPunchGapMinutes } = data;
   const outOpens =
@@ -280,8 +316,9 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
   const holds = [
     { at: dayOpens, reason: 'day' as const },
     { at: outOpens, reason: 'checkOut' as const },
+    { at: retapHoldOf(data), reason: 'retap' as const },
   ].filter(
-    (h): h is { at: Date; reason: 'day' | 'checkOut' } =>
+    (h): h is { at: Date; reason: 'day' | 'checkOut' | 'retap' } =>
       h.at !== null && Number.isFinite(h.at.getTime()) && h.at.getTime() > serverNow,
   );
   const hold = holds.reduce<(typeof holds)[number] | null>(

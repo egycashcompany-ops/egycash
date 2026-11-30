@@ -13,6 +13,8 @@
 //   • `workDateFor` / `yesterdayStillOpen` / `punchCountsOn` / `dayOpensAt` — which work date (D3)
 //     a punch belongs to, read off the engine's own punch window (`punchWindowFor`), and whether
 //     that window holds the punch yet;
+//   • `punchHeldBack` / `retapOpensAt` / `phoneRecordedOf` — a punch the engine would fold into
+//     the last scan, or one from a card that is out of date, is not written (D13.4);
 //   • `originOf` — where a counted punch came from, in the employee's words.
 //
 // ONE GEOMETRY WITH THE REST OF THE APP. Inside a polygon is the contracts' `pointInPolygon` (the
@@ -38,7 +40,15 @@ import {
   type MyPunchOrigin,
 } from '@ecms/contracts';
 import { addDays, cairoCalendarDate } from '../../shared/business-date';
-import { punchWindowFor, shiftWindow, type EngineShift } from '../day-records/derive-day';
+import {
+  countedPair,
+  keptScans,
+  punchWindowFor,
+  PUNCH_WINDOW_BEFORE_MS,
+  shiftWindow,
+  type EnginePunch,
+  type EngineShift,
+} from '../day-records/derive-day';
 
 // ── «From the phone only» ───────────────────────────────────────────────────
 
@@ -340,18 +350,44 @@ export const dayOpensAt = (now: Date, workDate: Date, shift: WorkDateShift | nul
 };
 
 /**
+ * Until when yesterday's shift still takes its CHECK-OUT once today's window has opened — a person
+ * who checked in and has not checked out, leaving a little after the end. Until today's shift
+ * STARTS, from when a press is the person arriving for it, and six hours after the end at most
+ * (`PUNCH_WINDOW_BEFORE_MS`, the margin the engine gives an early arrival): without that cut a
+ * long night (19:00–07:00) would hold the card until tonight's start, and a forgotten check-out
+ * would take tonight's check-in.
+ *
+ * When today's shift starts no later than yesterday's ends — a 24-hour guard, 08:00 to 08:00 every
+ * day, or two shifts back to back — a person still checked in has to leave before arriving, so the
+ * six hours apply whole: the guard's 08:10 check-out is the ending shift's, as a reader's 08:10
+ * check-out is (`attributePunches`: an `out` within half a day of the shift's end).
+ */
+export const yesterdayCheckOutUntil = (
+  now: Date,
+  yesterdayShift: WorkDateShift,
+  todayShift: WorkDateShift,
+): Date => {
+  const { today, yesterday } = workDateCandidates(now);
+  const end = shiftWindow(yesterday, yesterdayShift).end.getTime();
+  const latest = end + PUNCH_WINDOW_BEFORE_MS;
+  const start = shiftWindow(today, todayShift).start.getTime();
+  return new Date(start > end ? Math.min(start, latest) : latest);
+};
+
+/**
  * Can yesterday still take a punch made at `now`? While `now` lies inside yesterday's punch
  * window (`punchWindowFor`, inclusive at both ends as the repository reads it) — a night shift's
  * end + 12 h, a day shift's overtime tail into the small hours — and until TODAY's own window
- * begins, from when a punch is today's: without that cut a long night shift (19:00–07:00) would
- * stay open until tonight's start, and a forgotten check-out would take tonight's check-in.
+ * begins, from when a punch is today's.
  *
  * Two answers that cut does not overrule:
  *   · today with no expectation has the whole calendar day for a window, which would cut every
  *     night at midnight — so a day nobody has given hours to never cuts one short;
- *   · a shift that has not ENDED is still open. Only a shift longer than eighteen hours outlives
- *     the start of the next day's window — a 24-hour security day, 08:00 to 08:00 — and its
- *     guard's 07:50 check-out is that shift's, not the start of the next.
+ *   · a shift whose check-out may still come (`yesterdayCheckOutUntil`) is still open: it has not
+ *     ended — only a shift longer than eighteen hours outlives the start of the next day's window,
+ *     a 24-hour security day, 08:00 to 08:00, whose guard's 07:50 check-out is that shift's — or it
+ *     ended a little before now and today's shift has not started. Which punch it takes then is
+ *     `workDateFor`'s: only a check-out over a counted check-in, once the shift is over.
  *
  * Yesterday with no expectation had the calendar day for a window, over at midnight: never open.
  * The service reads yesterday's punches only when this says yes.
@@ -366,7 +402,7 @@ export const yesterdayStillOpen = (
   if (now.getTime() > punchWindowFor(yesterday, yesterdayShift).to.getTime()) return false;
   if (todayShift === null) return true;
   if (now.getTime() < punchWindowFor(today, todayShift).from.getTime()) return true;
-  return now.getTime() < shiftWindow(yesterday, yesterdayShift).end.getTime();
+  return now.getTime() < yesterdayCheckOutUntil(now, yesterdayShift, todayShift).getTime();
 };
 
 export interface WorkDateInput {
@@ -383,6 +419,12 @@ export interface WorkDateInput {
   yesterdayCounted: {
     arrival: unknown;
     departure: { direction: AttendancePunchDirection } | null;
+    /**
+     * Yesterday's phone punches already spent (`phoneRecordedOf`), counted or not. A kind whose one
+     * phone punch is spent is one the phone can no longer make for yesterday, so yesterday does not
+     * keep the card for it. Absent: none spent.
+     */
+    phoneRecorded?: { in: boolean; out: boolean };
   } | null;
 }
 
@@ -390,10 +432,13 @@ export interface WorkDateInput {
  * Has the day a CHECK-OUT — a counted departure that is an `out`? The engine also reports the last
  * later scan as the departure when nobody checked out (a lunch-break scan, a presence-only reader),
  * and that scan closes nothing: a check-out after it replaces it as the departure. So a night whose
- * only departure is such a scan is still waiting for its check-out.
+ * only departure is such a scan is still waiting for its check-out — unless its one phone
+ * check-out is already spent (folded into a reader scan synced after it): the phone can make no
+ * other, so the day waits for nothing the phone can give.
  */
 const checkedOut = (counted: NonNullable<WorkDateInput['yesterdayCounted']>): boolean =>
-  counted.departure !== null && counted.departure.direction === 'out';
+  (counted.departure !== null && counted.departure.direction === 'out') ||
+  counted.phoneRecorded?.out === true;
 
 /**
  * The work date a punch made now belongs to, and the day the welcome card speaks for.
@@ -415,7 +460,8 @@ const checkedOut = (counted: NonNullable<WorkDateInput['yesterdayCounted']>): bo
  *        yesterday's arrival — and the card waits for today's window (3); or
  *      • it has a counted check-in and no check-out (`checkedOut`): the punch is that day's
  *        check-out — a night shift's morning exit, a day shift's late one after midnight, a
- *        24-hour guard's at 07:50; or
+ *        24-hour guard's at 07:50 or at 08:10, a night's at 06:05 before a 09:00 day
+ *        (`yesterdayCheckOutUntil`); or
  *      • nothing is counted on it and its shift is under way — not ended, and within the engine's
  *        half day of its start: a check-in after midnight (late) is that night's check-in.
  *   2. TOMORROW, once today's window is over — only an early-morning shift's is over before
@@ -436,7 +482,10 @@ export const workDateFor = (input: WorkDateInput): Date => {
   const now = input.now.getTime();
   if (yesterdayShift !== null && yesterdayStillOpen(input.now, yesterdayShift, todayShift)) {
     const counted = input.yesterdayCounted;
-    const waitingForCheckIn = counted !== null && counted.arrival === null && !checkedOut(counted);
+    // A check-in the phone can still make: none counted, and the phone's one check-in not spent.
+    const takesCheckIn = counted !== null && counted.phoneRecorded?.in !== true;
+    const waitingForCheckIn =
+      counted !== null && counted.arrival === null && !checkedOut(counted) && takesCheckIn;
     const { start, end } = shiftWindow(yesterday, yesterdayShift);
     const checkInIsYesterdays = now - start.getTime() <= HALF_DAY_MS;
     if (todayShift !== null && now < punchWindowFor(today, todayShift).from.getTime()) {
@@ -444,12 +493,80 @@ export const workDateFor = (input: WorkDateInput): Date => {
     }
     if (counted !== null && !checkedOut(counted)) {
       if (counted.arrival !== null) return yesterday;
-      if (now < end.getTime() && checkInIsYesterdays) return yesterday;
+      if (now < end.getTime() && checkInIsYesterdays && takesCheckIn) return yesterday;
     }
   }
   if (todayShift !== null && now > punchWindowFor(today, todayShift).to.getTime()) return tomorrow;
   return today;
 };
+
+// ── A punch the engine could never count is not written (D13.4) ─────────────
+//
+// The work date has ONE phone check-in and ONE phone check-out (`ux_mobile_employee_workDate_
+// direction`), counted or not. So a phone punch the day row would not count, written, spends the
+// slot while the day still lacks what the punch was for, and the real one later is «already
+// recorded». The rules below hold back exactly those, read off the engine's own collapse and pair.
+
+/**
+ * When a punch made now would no longer be folded into the last scan — that scan + the gap, while
+ * it is still ahead; null otherwise (the gap switched off, or nothing scanned yet).
+ *
+ * The engine keeps the first scan of every cluster and drops whatever comes less than
+ * `minPunchGapMinutes` after the previous KEPT scan, whatever its direction or source
+ * (`keptScans`, strictly less — exactly the gap apart is a second visit). So the hold is measured
+ * from the last kept scan, not only from the counted check-in: a reader's check-out pressed by
+ * mistake at 08:50 swallows a phone check-in at 08:55, and a reader scan with no direction at
+ * 16:58 swallows a phone check-out at 17:03.
+ */
+export const retapOpensAt = (
+  now: Date,
+  punches: readonly EnginePunch[],
+  minPunchGapMinutes: number,
+): Date | null => {
+  if (!(minPunchGapMinutes > 0)) return null;
+  const kept = keptScans(punches, minPunchGapMinutes).filter(
+    (p) => p.at.getTime() <= now.getTime(),
+  );
+  const last = kept[kept.length - 1];
+  if (last === undefined) return null;
+  const opens = last.at.getTime() + minPunchGapMinutes * 60_000;
+  return opens > now.getTime() ? new Date(opens) : null;
+};
+
+/**
+ * Why a phone punch of `kind` made at `now`, on a work date whose window holds it, is not written —
+ * or null, and it is:
+ *   · `stale` — a check-out for a day with no counted check-in. The card offers a check-out only
+ *     over a check-in, so a request for one was made from a card that is out of date (read before a
+ *     cut-over, pressed after it): written, it would spend the new date's one phone check-out on a
+ *     punch before its arrival, which the engine never counts as the departure;
+ *   · `held` — the day still LACKS what the punch is for (no arrival, for a check-in; no departure
+ *     that is an `out`, for a check-out) and the punch would be folded into the last scan
+ *     (`retapOpensAt`): it could never count, so it waits until it can.
+ * A punch the day does not lack — a check-in after the reader's, a check-out after one — is
+ * written: «بس هنسجلها عادى», recorded and not counted, as the owner ruled.
+ */
+export const punchHeldBack = (input: {
+  kind: MobilePunchKind;
+  now: Date;
+  punches: readonly EnginePunch[];
+  minPunchGapMinutes: number;
+}): 'stale' | 'held' | null => {
+  const { arrival, departure } = countedPair(input.punches, input.minPunchGapMinutes);
+  if (input.kind === 'out' && arrival === null) return 'stale';
+  const lacks =
+    input.kind === 'in' ? arrival === null : departure === null || departure.direction !== 'out';
+  if (!lacks) return null;
+  return retapOpensAt(input.now, input.punches, input.minPunchGapMinutes) === null ? null : 'held';
+};
+
+/** Which of the work date's one phone check-in and one phone check-out are already recorded. */
+export const phoneRecordedOf = (
+  punches: readonly Pick<EnginePunch, 'source' | 'direction'>[],
+): { in: boolean; out: boolean } => ({
+  in: punches.some((p) => p.source === 'mobile' && p.direction === 'in'),
+  out: punches.some((p) => p.source === 'mobile' && p.direction === 'out'),
+});
 
 // ── Where a counted punch came from ─────────────────────────────────────────
 

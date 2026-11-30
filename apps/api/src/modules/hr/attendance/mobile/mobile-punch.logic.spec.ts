@@ -22,13 +22,17 @@ import {
   isPhoneUserAgent,
   nearestArea,
   originOf,
+  phoneRecordedOf,
   positionRefusal,
   punchCountsOn,
+  punchHeldBack,
   punchPurpose,
   punchSigningPayload,
+  retapOpensAt,
   toMyPunch,
   verifyDeviceSignature,
   workDateFor,
+  yesterdayCheckOutUntil,
   yesterdayStillOpen,
   type AreaGeometry,
   type WorkDateShift,
@@ -558,8 +562,90 @@ describe('workDateFor — the date whose window holds the punch: today, last nig
         yesterdayCounted: OPEN,
       }),
     ).toEqual(date(29));
-    // From 08:00 the 29th's shift is over and the 30th's window is long open.
-    expect(yesterdayStillOpen(cairo(30, 8, 0), GUARD, GUARD)).toBe(false);
+    // From 08:00 the 29th's shift is over — but its check-out may still come. This expected the
+    // 29th closed at 08:00 sharp until review showed where the usual handover check-out went: at
+    // 08:10 the card spoke for the 30th and offered only its check-in, so the 29th could not be
+    // checked out from the phone, while a reader's 08:10 check-out is the 29th's (an `out` within
+    // half a day of its end). The 30th's shift starts as the 29th's ends, so the guard has to
+    // leave first: the 29th takes its check-out for six hours after its end, to 14:00.
+    expect(yesterdayStillOpen(cairo(30, 8, 0), GUARD, GUARD)).toBe(true);
+    expect(yesterdayCheckOutUntil(cairo(30, 8, 0), GUARD, GUARD)).toEqual(cairo(30, 14, 0));
+    const handover = { yesterdayShift: GUARD, todayShift: GUARD };
+    expect(workDateFor({ now: cairo(30, 8, 10), ...handover, yesterdayCounted: OPEN })).toEqual(
+      date(29),
+    );
+    expect(
+      workDateFor({ now: cairo(30, 8, 10), ...handover, yesterdayCounted: LAST_SCAN }),
+    ).toEqual(date(29));
+    // Checked out, or never checked in: the 30th's, at once.
+    expect(workDateFor({ now: cairo(30, 8, 10), ...handover, yesterdayCounted: CLOSED })).toEqual(
+      date(30),
+    );
+    expect(workDateFor({ now: cairo(30, 8, 10), ...handover, yesterdayCounted: NONE })).toEqual(
+      date(30),
+    );
+    // Six hours after the end the forgotten check-out lets go: the 30th's.
+    expect(yesterdayStillOpen(ms(cairo(30, 14, 0), -1), GUARD, GUARD)).toBe(true);
+    expect(yesterdayStillOpen(cairo(30, 14, 0), GUARD, GUARD)).toBe(false);
+    expect(workDateFor({ now: cairo(30, 14, 0), ...handover, yesterdayCounted: null })).toEqual(
+      date(30),
+    );
+  });
+
+  it('a shift whose one phone check-out is spent keeps the card for nothing', () => {
+    // The guard's phone check-out at 08:00, then a reader scan with no direction from 07:58 synced:
+    // the engine folds the phone's check-out into the scan, so the 29th's departure is a last scan
+    // and not an `out`. The phone can make no other check-out for the 29th, so the card goes on to
+    // the 30th rather than holding a check-out it could never make until 14:00.
+    const spent = { ...LAST_SCAN, phoneRecorded: { in: true, out: true } };
+    const handover = { now: cairo(30, 8, 10), yesterdayShift: GUARD, todayShift: GUARD };
+    expect(workDateFor({ ...handover, yesterdayCounted: LAST_SCAN })).toEqual(date(29));
+    expect(workDateFor({ ...handover, yesterdayCounted: spent })).toEqual(date(30));
+    // The same for a check-in: a night under way whose phone check-in is spent (folded into a
+    // reader's check-out) takes no other — the card does not keep it for one.
+    const late: WorkDateShift = { startTime: '23:30', endTime: '07:30', crossesMidnight: true };
+    const inSpent = { ...NONE, phoneRecorded: { in: true, out: false } };
+    const nightUnderWay = { now: cairo(30, 0, 30), yesterdayShift: late, todayShift: null };
+    expect(workDateFor({ ...nightUnderWay, yesterdayCounted: NONE })).toEqual(date(29));
+    expect(workDateFor({ ...nightUnderWay, yesterdayCounted: inSpent })).toEqual(date(30));
+  });
+
+  it('a check-out a little after the shift ended is still that shift’s, until the next starts', () => {
+    // 22:00–06:00 on the 29th, then the 09:00–17:00 pattern on the 30th (a rota ending). The 30th's
+    // window opens at 03:00, so the night's 06:00 end fell after it — and the 06:05 check-out went
+    // to the 30th as a check-out with no arrival, the 29th left with none. A reader's 06:05
+    // check-out is the 29th's.
+    const nightThenDay = { yesterdayShift: NIGHT, todayShift: DAY_SHIFT };
+    expect(yesterdayCheckOutUntil(cairo(30, 6, 5), NIGHT, DAY_SHIFT)).toEqual(cairo(30, 9, 0));
+    for (const minutes of [1, 5, 15, 30, 60, 174]) {
+      const now = ms(cairo(30, 6, 0), minutes * 60_000);
+      expect(yesterdayStillOpen(now, NIGHT, DAY_SHIFT)).toBe(true);
+      expect(workDateFor({ now, ...nightThenDay, yesterdayCounted: OPEN })).toEqual(date(29));
+    }
+    // From the day shift's 09:00 start a press is the person arriving for it, the night's check-out
+    // forgotten: the 30th's check-in.
+    expect(yesterdayStillOpen(cairo(30, 9, 0), NIGHT, DAY_SHIFT)).toBe(false);
+    expect(workDateFor({ now: cairo(30, 9, 0), ...nightThenDay, yesterdayCounted: null })).toEqual(
+      date(30),
+    );
+    // Nothing counted on the night: a check-in after its end is the 30th's, as before.
+    expect(workDateFor({ now: cairo(30, 6, 5), ...nightThenDay, yesterdayCounted: NONE })).toEqual(
+      date(30),
+    );
+    // The next shift six hours or more away: the six hours are the limit (19:00–07:00 twice, the
+    // 30th's window opening at 13:00 — the same instant).
+    const LONG: WorkDateShift = { startTime: '19:00', endTime: '07:00', crossesMidnight: true };
+    expect(yesterdayCheckOutUntil(cairo(30, 8, 0), LONG, LONG)).toEqual(cairo(30, 13, 0));
+    // A 24-hour guard's last day before a 09:00 day: until 09:00.
+    expect(yesterdayCheckOutUntil(cairo(30, 8, 30), GUARD, DAY_SHIFT)).toEqual(cairo(30, 9, 0));
+    expect(
+      workDateFor({
+        now: cairo(30, 8, 30),
+        yesterdayShift: GUARD,
+        todayShift: DAY_SHIFT,
+        yesterdayCounted: OPEN,
+      }),
+    ).toEqual(date(29));
   });
 
   it('a 24-hour security day: a check-in near the end of a shift not worked opens the next', () => {
@@ -709,6 +795,94 @@ describe('workDateFor — the date whose window holds the punch: today, last nig
       }
     }
     expect(misses).toEqual([]);
+  });
+});
+
+describe('a punch the engine would fold into the last scan is not written — punchHeldBack', () => {
+  // 09:00–17:00 on the 30th, the organization's gap at its default of 10 minutes.
+  const scan = (
+    at: Date,
+    direction: 'in' | 'out' | 'unknown',
+    source: 'device' | 'mobile' = 'device',
+  ) => ({
+    at,
+    direction,
+    source,
+    branchIdAtPunch: null,
+    workDate: source === 'mobile' ? date(30) : null,
+  });
+  const held = (kind: 'in' | 'out', now: Date, punches: ReturnType<typeof scan>[], gap = 10) =>
+    punchHeldBack({ kind, now, punches, minPunchGapMinutes: gap });
+
+  it('a reader check-out pressed by mistake on arrival swallows a phone check-in after it', () => {
+    // The review's case: the engine folds the 08:55 check-in into the reader's 08:50 scan, so the
+    // day read «انصراف فقط» 08:50 all day while the check-in held the date's one phone check-in.
+    const punches = [scan(cairo(30, 8, 50), 'out')];
+    expect(held('in', cairo(30, 8, 55), punches)).toBe('held');
+    expect(retapOpensAt(cairo(30, 8, 55), punches, 10)).toEqual(cairo(30, 9, 0));
+    expect(held('in', cairo(30, 9, 0), punches)).toBeNull();
+    expect(retapOpensAt(cairo(30, 9, 0), punches, 10)).toBeNull();
+  });
+
+  it('a reader scan with no direction at the exit swallows a phone check-out after it', () => {
+    const punches = [scan(cairo(30, 8, 0), 'in'), scan(cairo(30, 16, 58), 'unknown')];
+    expect(held('out', cairo(30, 17, 3), punches)).toBe('held');
+    expect(retapOpensAt(cairo(30, 17, 3), punches, 10)).toEqual(cairo(30, 17, 8));
+    expect(held('out', cairo(30, 17, 8), punches)).toBeNull();
+    // A lunch-break scan at 13:00 and a check-out pressed at 13:05: folded, so not written — the
+    // real one at 17:00 is then the day's.
+    const lunch = [scan(cairo(30, 8, 55), 'in', 'mobile'), scan(cairo(30, 13, 0), 'unknown')];
+    expect(held('out', cairo(30, 13, 5), lunch)).toBe('held');
+    expect(held('out', cairo(30, 17, 0), lunch)).toBeNull();
+  });
+
+  it('a check-out right after the check-in is the check-in again — measured from the last scan', () => {
+    const punches = [scan(cairo(30, 9, 0), 'in', 'mobile')];
+    expect(held('out', cairo(30, 9, 5), punches)).toBe('held');
+    // Exactly the gap apart is two visits to the engine: written, and counted.
+    expect(held('out', cairo(30, 9, 10), punches)).toBeNull();
+    // The gap switched off holds nothing back.
+    expect(held('out', cairo(30, 9, 1), punches, 0)).toBeNull();
+    expect(retapOpensAt(cairo(30, 9, 1), punches, 0)).toBeNull();
+    // Measured from the LAST kept scan, not the check-in: a reader's «حضور» at 12:00 is a repeat,
+    // and a check-out at 12:05 would be folded into it.
+    const repeat = [...punches, scan(cairo(30, 12, 0), 'in')];
+    expect(held('out', cairo(30, 12, 5), repeat)).toBe('held');
+    expect(retapOpensAt(cairo(30, 12, 5), repeat, 10)).toEqual(cairo(30, 12, 10));
+  });
+
+  it('a punch the day does not lack is written — recorded, as the owner ruled', () => {
+    // «بس هنسجلها عادى»: a phone check-in after the reader's, a check-out after one — from a card
+    // read before the reader's scan arrived — is kept as a repeat, even inside the gap.
+    const checkedIn = [scan(cairo(30, 8, 40), 'in')];
+    expect(held('in', cairo(30, 8, 45), checkedIn)).toBeNull();
+    const checkedOut = [...checkedIn, scan(cairo(30, 17, 0), 'out')];
+    expect(held('out', cairo(30, 17, 5), checkedOut)).toBeNull();
+    // Nothing scanned yet: nothing to fold into.
+    expect(held('in', cairo(30, 9, 0), [])).toBeNull();
+    expect(retapOpensAt(cairo(30, 9, 0), [], 10)).toBeNull();
+  });
+
+  it('a check-out for a day with no check-in comes from a card that is out of date', () => {
+    // The card offers a check-out only over a check-in. Written, it would spend the date's one
+    // phone check-out on a punch before the arrival, which the engine never counts as the departure.
+    expect(held('out', cairo(30, 3, 1), [])).toBe('stale');
+    expect(held('out', cairo(30, 9, 30), [scan(cairo(30, 8, 50), 'out')])).toBe('stale');
+  });
+
+  it('says which of the date’s phone punches are already recorded, counted or not', () => {
+    expect(phoneRecordedOf([])).toEqual({ in: false, out: false });
+    expect(
+      phoneRecordedOf([
+        scan(cairo(30, 9, 0), 'in', 'mobile'),
+        scan(cairo(30, 17, 0), 'unknown'),
+        scan(cairo(30, 17, 5), 'out', 'mobile'),
+      ]),
+    ).toEqual({ in: true, out: true });
+    expect(phoneRecordedOf([scan(cairo(30, 9, 0), 'in'), scan(cairo(30, 17, 0), 'out')])).toEqual({
+      in: false,
+      out: false,
+    });
   });
 });
 

@@ -32,6 +32,7 @@ const DAY: PunchDay = {
   shift: { name: 'وردية الصباح', startTime: '09:00', endTime: '17:00', crossesMidnight: false },
   checkIn: null,
   checkOut: null,
+  next: 'in',
 };
 
 const FROM_PHONE: MyPunchDto = {
@@ -222,6 +223,42 @@ describe('ready — the punch', () => {
     expect(primaryButton(html)).toContain('disabled=""');
   });
 
+  it('says from when, measured from a later scan the punch would be folded into', () => {
+    // A reader's «انصراف» pressed on arrival at 08:50: the check-in waits until 09:00, and the
+    // words name the last scan, not the check-in.
+    const html = render(
+      readyView({
+        opensAt: '2026-11-29T07:00:00.000Z',
+        opensFor: 'retap',
+        minPunchGapMinutes: 10,
+        canPunch: false,
+      }),
+    );
+    expect(html).toContain('data-opens-for="retap"');
+    expect(html).toContain(
+      ar('attendance.mobile.punch.retapOpensAt.few', { time: '09:00', minutes: 10 }),
+    );
+    expect(html).not.toContain('من الحضور بصمةً واحدة');
+    expect(primaryButton(html)).toContain('disabled=""');
+  });
+
+  it('ties a held button to the words that say why, for a screen reader', () => {
+    const held = render(
+      readyView({ opensAt: '2026-11-29T14:00:00.000Z', opensFor: 'day', canPunch: false }),
+    );
+    const describedBy = /aria-describedby="([^"]+)"/.exec(primaryButton(held))?.[1];
+    expect(describedBy).toBeDefined();
+    expect(held).toContain(`id="${String(describedBy)}" role="status"`);
+    // The location, when that is what holds it.
+    const locating = render(readyView({ location: { state: 'locating' }, canPunch: false }));
+    const locationId = /aria-describedby="([^"]+)"/.exec(primaryButton(locating))?.[1];
+    expect(locating).toContain(
+      `<span id="${String(locationId)}">${ar('attendance.mobile.location.locating')}`,
+    );
+    // A live button needs no explanation.
+    expect(primaryButton(render(readyView()))).not.toContain('aria-describedby');
+  });
+
   it('offers the check-out over a departure that is only the last scan', () => {
     // The reader's 08:40 and a lunch-break code at 13:00: the day row's departure until somebody
     // checks out, not a check-out. The phone asks for the check-out, under the counted check-in.
@@ -360,12 +397,27 @@ describe('the day, read-only', () => {
       ...DAY,
       checkIn: { ...FROM_DEVICE, at: '2026-11-29T06:40:00Z', direction: 'in' },
       checkOut: { ...FROM_DEVICE, at: '2026-11-29T11:00:00Z', direction: 'unknown' },
+      next: 'out',
       device: 'active',
       registeredLabel: 'Samsung SM-A546E · Chrome 131',
     });
     expect(html).toContain('13:00');
     expect(html).toContain('data-last-scan="true"');
     expect(html).toContain(ar('attendance.mobile.lastScanSoFar'));
+  });
+
+  it('a last scan the phone can no longer check out over is the day’s as it stands', () => {
+    // The phone's one check-out is spent (folded into a reader scan synced after it): the card
+    // offers nothing more, so «آخر بصمة حتى الآن» would promise a check-out it cannot make.
+    const html = render({
+      state: 'done',
+      ...DAY,
+      checkIn: FROM_PHONE,
+      checkOut: { ...FROM_DEVICE, at: '2026-11-29T14:58:00Z', direction: 'unknown' },
+      next: null,
+    });
+    expect(html).toContain('16:58');
+    expect(html).not.toContain('data-last-scan');
   });
 
   it('on a computer, before any phone is registered: register it from the phone', () => {
@@ -381,8 +433,18 @@ describe('the day, read-only', () => {
   });
 
   it('done: both times, each with where it came from', () => {
-    const html = render({ state: 'done', ...DAY, checkIn: FROM_PHONE, checkOut: FROM_DEVICE });
+    const html = render({
+      state: 'done',
+      ...DAY,
+      checkIn: FROM_PHONE,
+      checkOut: FROM_DEVICE,
+      next: null,
+    });
     expect(html).toContain(ar('attendance.mobile.done'));
+    // The card may speak for yesterday (a night with its check-out, until today's window opens):
+    // the words say «this day», never «today».
+    expect(ar('attendance.mobile.done')).toContain('لهذا اليوم');
+    expect(translate('en', 'attendance.mobile.done')).not.toMatch(/\btoday\b/i);
     expect(html).toContain('08:42');
     expect(html).toContain('17:05');
     expect(html).toContain(ar('attendance.mobile.origin.device'));
@@ -406,6 +468,7 @@ describe('the keys the card builds from a value', () => {
     ...['in', 'out', 'registered'].map((kind) => `attendance.mobile.toast.${kind}`),
     // `pluralKey` builds these from the organization's gap.
     ...PLURAL_FORMS.map((form) => `attendance.mobile.punch.outOpensAt.${form}`),
+    ...PLURAL_FORMS.map((form) => `attendance.mobile.punch.retapOpensAt.${form}`),
   ];
 
   for (const locale of ['ar', 'en'] as const) {

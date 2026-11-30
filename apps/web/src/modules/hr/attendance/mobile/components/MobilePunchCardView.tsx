@@ -4,7 +4,7 @@
 // render the same in a test as on a phone. The card wears the birthday card's language (a Card, an
 // icon circle in the title) in an emerald tint, and is built for one thumb: every action is a full
 // width target, the punch itself 56px tall.
-import { type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { type Locale, type MyPunchDto } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
@@ -175,7 +175,9 @@ const DayTiles = ({ day, locale }: { day: PunchDay; locale: Locale }): JSX.Eleme
         label={t('attendance.mobile.checkOut')}
         punch={day.checkOut}
         locale={locale}
-        lastScan={day.checkOut !== null && day.checkOut.direction !== 'out'}
+        // Provisional only while the phone can still check out over it: once its one check-out
+        // is spent, the card offers nothing more and the scan is the day's as it stands.
+        lastScan={day.checkOut !== null && day.checkOut.direction !== 'out' && day.next === 'out'}
       />
     </div>
   );
@@ -208,6 +210,7 @@ const BigButton = ({
   busy,
   disabled,
   onClick,
+  describedBy,
   children,
 }: {
   tone: 'emerald' | 'brand';
@@ -215,6 +218,8 @@ const BigButton = ({
   busy: boolean;
   disabled: boolean;
   onClick: () => void;
+  /** The ids of what says why the button is held, so a screen reader reads it with the button. */
+  describedBy?: string | undefined;
   children: ReactNode;
 }): JSX.Element => (
   <button
@@ -222,6 +227,7 @@ const BigButton = ({
     onClick={onClick}
     disabled={disabled || busy}
     aria-busy={busy}
+    aria-describedby={describedBy}
     data-primary-action="true"
     className={cn(
       'inline-flex h-14 w-full items-center justify-center gap-2.5 rounded-xl px-4 text-base font-semibold shadow-sm transition-colors',
@@ -302,12 +308,14 @@ const LOCATION_TONE: Record<PunchLocation['state'], string> = {
 };
 
 const LocationBox = ({
+  id,
   location,
   canRetry,
   locale,
   onAllow,
   onRetry,
 }: {
+  id: string;
   location: PunchLocation;
   canRetry: boolean;
   locale: Locale;
@@ -336,7 +344,7 @@ const LocationBox = ({
         ) : (
           <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
         )}
-        <span>{text}</span>
+        <span id={id}>{text}</span>
       </p>
       {location.state === 'needsPermission' && (
         <div className="mt-2.5">
@@ -374,9 +382,19 @@ const ReadyBody = ({
 }): JSX.Element => {
   const t = useT();
   const punching = view.busy === 'preparing' || view.busy === 'verifying';
+  const locationId = useId();
+  const opensId = useId();
+  // While the button is held, what holds it is read with it: the location when that is not good
+  // yet, the time it opens when a hold is the reason.
+  const describedBy = view.canPunch
+    ? undefined
+    : [view.location.state === 'ok' ? null : locationId, view.opensAt === null ? null : opensId]
+        .filter((id): id is string => id !== null)
+        .join(' ') || undefined;
   return (
     <div className="space-y-3" data-punch-kind={view.kind}>
       <LocationBox
+        id={locationId}
         location={view.location}
         canRetry={view.canRetryLocation}
         locale={locale}
@@ -390,6 +408,7 @@ const ReadyBody = ({
         busy={punching}
         disabled={!view.canPunch}
         onClick={onPunch}
+        describedBy={describedBy}
       >
         {punching && view.busy !== null
           ? busyLabel(view.busy, t)
@@ -398,6 +417,7 @@ const ReadyBody = ({
       <BusyLine busy={view.busy} />
       {view.opensAt !== null && (
         <p
+          id={opensId}
           role="status"
           className="text-center text-sm text-slate-500 dark:text-slate-400"
           data-opens-at={view.opensAt}
@@ -406,11 +426,18 @@ const ReadyBody = ({
           {view.opensFor === 'day'
             ? t('attendance.mobile.punch.dayOpensAt', { time: cairoClock(view.opensAt, locale) })
             : /* The gap is the organization's setting, so its count varies — and Arabic counts in
-                 five forms («دقيقة · دقيقتين · 10 دقائق · 15 دقيقة»): one key per form. */
-              t(pluralKey('attendance.mobile.punch.outOpensAt', locale, view.minPunchGapMinutes), {
-                time: cairoClock(view.opensAt, locale),
-                minutes: view.minPunchGapMinutes,
-              })}
+                 five forms («دقيقة · دقيقتين · 10 دقائق · 15 دقيقة»): one key per form. Measured
+                 from the check-in, or from a later scan the punch would be folded into. */
+              t(
+                pluralKey(
+                  view.opensFor === 'retap'
+                    ? 'attendance.mobile.punch.retapOpensAt'
+                    : 'attendance.mobile.punch.outOpensAt',
+                  locale,
+                  view.minPunchGapMinutes,
+                ),
+                { time: cairoClock(view.opensAt, locale), minutes: view.minPunchGapMinutes },
+              )}
         </p>
       )}
       {view.kind === 'out' && view.checkIn !== null && (

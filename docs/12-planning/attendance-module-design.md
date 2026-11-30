@@ -672,8 +672,8 @@ employee's own phone, beside the fingerprint device. The contracts are
 | **D13.1** | **From the phone only, for every employee, inside any active area HR draws** (an outline or a circle). Outside every area the punch is refused, and **every refused attempt is kept** for HR to review. | `hr_attendance_areas` (organization-wide); `hr_attendance_punch_attempts`, append-only, kept `PUNCH_ATTEMPT_RETENTION_DAYS` — and never in `hr_attendance_punches`, which the engine reads as evidence of presence. |
 | **D13.2** | **The location must be on**; no fix, a refused permission or a fix too rough is a refusal (kept). | `positionRefusal`; an edge tolerance of `MOBILE_PUNCH_EDGE_TOLERANCE_M`, capped by the fix's own accuracy. |
 | **D13.3** | **«Record the phone so we know it is the person's phone»** — with **no HR approval**: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». | A browser reads neither the SIM nor the MAC, so the phone is bound by a non-extractable P-256 key made on it and a WebAuthn credential made on it with user verification (the fingerprint). The first phone registered is `active` at once; one active phone a person is a unique index; HR's one action is to remove it, then the employee registers the new phone. A punch from any other phone is refused (`deviceMismatch`) and kept. **One phone serves one employee at a time**: the key is the phone's, one for the browser whoever signs in on it, and an active registration holds it (`ux_active_keyId`) — a colleague signed in on somebody's registered phone cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`) until HR removes that registration. This is what the approval step used to guarantee; a person who clears the site's data or switches browser gets a new key, which the server sees as another phone. |
-| **D13.4** | **One check-in and one check-out a day from the phone.** | A unique partial index on the punch, `{employeeId, workDate, direction}` where `source: 'mobile'`; a double tap answers the day as it already is. **A check-out within the re-tap gap of the counted check-in is not written at all.** The gap is the organization setting the engine collapses re-taps by, `hr.attendance.minPunchGapMinutes` (10 minutes by default; 0 holds nothing back), carried on the card as `minPunchGapMinutes`. Inside it the engine would fold the check-out into the check-in, so it could never count — and, written, it would take the day's one phone check-out from the real one hours later. The test is strictly less than the gap: exactly the gap apart is two visits, as the collapse measures it. The card holds that button until `checkIn.at + minPunchGapMinutes` and says from when. |
-| **D13.5** | **Beside the device, not instead of it**: punched on the device is punched; punched on both, **the first counts**: «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى», and «لو بصم على الموبايل وبصم على البصمة احسب الاولى». | **A phone punch is one more scan, read by the engine's own counting** — `countedPunches` in `derive-day.ts`, the owner's rule of 19 November: the arrival is the first check-in, the departure the first check-out after it, and re-taps are collapsed first by `hr.attendance.minPunchGapMinutes`. The phone has no counting window of its own (the fifteen-minute `DUPLICATE_PUNCH_WINDOW_MINUTES` of v1.4 is gone, see the review trail), and `deriveDay` and the welcome card — through `countedPair`, the same collapse and the same pair, handed back as the card's own rows — read the same two scans, so the two cannot disagree. **Two additions are the phone's, both turning on `source: 'mobile'`.** (1) **A phone punch names its day**: it counts on the work date it was written for and on no other (`attributePunches`), whatever the overlapping windows of a night or a 24-hour shift say — which is why the card chooses that date inside the engine's own window (`punchWindowFor`): a date whose window does not hold the punch would count it on no day and spend its one phone punch of that kind, so the card never names one, and when no date's window holds the punch yet it writes nothing and says from when (`dayOpensAt`). (2) **A phone check-in never outranks an earlier scan at a reader**: when the arrival would be a phone check-in, an earlier scan that is not a check-out is the arrival instead — a presence-only reader's scan at 08:40 and the phone's check-in at 09:10 make an arrival at 08:40, not a late one at 09:10. The later check-in is «بس هنسجلها عادى»: recorded, flagged `repeatedPunches`, and never the departure either — the engine's «last scan» fallback skips a phone check-in, or 08:40 then 09:00 would read as a day that ended at nine. Whichever came second: after a phone check-in, a reader check-in is the repeat, so the phone at 09:00 and the reader's «حضور» at 09:20 are an arrival and its repeat, not a twenty-minute day (two reader check-ins keep `main`'s rule). The check-out takes no addition: the first check-out after the arrival is the departure, whichever recorded it (a phone check-out at 17:00 beats the reader's at 17:30, and the other way round). A reader scan with no direction is not a check-out — a lunch break reaches ECMS as one — so it does not close the day ahead of a phone check-out after it. The engine still reports such a last scan as the departure until somebody checks out, so the card carries each punch's `direction` and treats the day as checked out only on an `out`: over a last scan it keeps offering the check-out, and on a screen that shows both times it marks that scan «آخر بصمة حتى الآن». A check-in alone reads `checkedIn`. |
+| **D13.4** | **One check-in and one check-out a day from the phone.** | A unique partial index on the punch, `{employeeId, workDate, direction}` where `source: 'mobile'`; a double tap answers `alreadyRecorded` with the day as it already is. The slot is held whether the punch counts or not, so **a punch the engine could never count is not written at all** (`punchHeldBack`, answered `held`): one less than the re-tap gap after the last scan the engine keeps, while the day still lacks what the punch is for. The gap is the organization setting the engine collapses re-taps by, `hr.attendance.minPunchGapMinutes` (10 minutes by default; 0 holds nothing back), carried on the card as `minPunchGapMinutes`. Inside it the engine folds the punch into that scan whatever its direction or source — the counted check-in, a reader's check-out pressed by mistake on arrival, a reader scan with no direction at the exit — so it could never count, and, written, it would take the day's one phone punch of that kind from the real one. The test is strictly less than the gap: exactly the gap apart is two visits, as the collapse measures it. The card holds the button until `retapOpensAt` (that scan + the gap) and says from when. A punch the day does not lack — a check-in after the reader's, a check-out after one — is written: recorded, not counted («بس هنسجلها عادى»). The card is told which of the date's phone punches are spent (`phoneRecorded`) and offers no punch of a spent kind: a phone check-out that a reader scan synced afterwards swallowed still holds its slot, and a press could only answer «already recorded»; nor does yesterday keep the card for a punch whose phone slot is spent. **The answer says what became of the punch** (`outcome`: `recorded` · `held` · `stale` · `alreadyRecorded`), and the card says «recorded» for `recorded` alone. |
+| **D13.5** | **Beside the device, not instead of it**: punched on the device is punched; punched on both, **the first counts**: «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى», and «لو بصم على الموبايل وبصم على البصمة احسب الاولى». | **A phone punch is one more scan, read by the engine's own counting** — `countedPunches` in `derive-day.ts`, the owner's rule of 19 November: the arrival is the first check-in, the departure the first check-out after it, and re-taps are collapsed first by `hr.attendance.minPunchGapMinutes`. The phone has no counting window of its own (the fifteen-minute `DUPLICATE_PUNCH_WINDOW_MINUTES` of v1.4 is gone, see the review trail), and `deriveDay` and the welcome card — through `countedPair`, the same collapse and the same pair, handed back as the card's own rows — read the same two scans, so the two cannot disagree. **Two additions are the phone's, both turning on `source: 'mobile'`.** (1) **A phone punch names its day**: it counts on the work date it was written for and on no other (`attributePunches`), whatever the overlapping windows of a night or a 24-hour shift say — which is why the card chooses that date inside the engine's own window (`punchWindowFor`): a date whose window does not hold the punch would count it on no day and spend its one phone punch of that kind, so the card never names one, and when no date's window holds the punch yet it writes nothing and says from when (`dayOpensAt`). (2) **A phone check-in never outranks an earlier scan at a reader**: when the arrival would be a phone check-in, an earlier scan that is not a check-out is the arrival instead — a presence-only reader's scan at 08:40 and the phone's check-in at 09:10 make an arrival at 08:40, not a late one at 09:10. The later check-in is «بس هنسجلها عادى»: recorded, flagged `repeatedPunches`, and never the departure either — the engine's «last scan» fallback skips a phone check-in, or 08:40 then 09:00 would read as a day that ended at nine. Whichever came second: after a phone check-in, a reader check-in within two hours (`PHONE_CHECK_IN_REPEAT_MS`) is the repeat, so the phone at 09:00 and the reader's «حضور» at 09:20 are an arrival and its repeat, not a twenty-minute day; a reader check-in later than that is read by `main`'s rule, so a reader left on «حضور» at the exit at 17:00 still ends the day (two reader check-ins keep `main`'s rule). The check-out takes no addition: the first check-out after the arrival is the departure, whichever recorded it (a phone check-out at 17:00 beats the reader's at 17:30, and the other way round). A reader scan with no direction is not a check-out — a lunch break reaches ECMS as one — so it does not close the day ahead of a phone check-out after it. The engine still reports such a last scan as the departure until somebody checks out, so the card carries each punch's `direction` and treats the day as checked out only on an `out`: over a last scan it keeps offering the check-out, and on a screen that shows both times it marks that scan «آخر بصمة حتى الآن». A check-in alone reads `checkedIn`. |
 
 **Nothing changes for device-only days.** Both additions turn on a punch whose source is
 `mobile`; a day the readers alone recorded is counted exactly as the engine counts it without the
@@ -686,7 +686,15 @@ session's challenge for this kind (409 when spent, nothing kept); a phone, a reg
 phone's key and credential; the fingerprint; the phone key's signature over the challenge, the kind
 and the position; a fresh, fine fix; inside an active area — and every refusal after the challenge
 is kept. The punch is written at the server's time for the D3 work date, and the day row is
-recomputed at once.
+recomputed at once. **The request names the work date the card offered it for** (`workDate`):
+when a punch made now belongs to another — the card was read before a cut-over and pressed after
+it, last night's check-out at 16:01 once tonight's window opened at 16:00 — nothing is written and
+the answer is `stale`, with the new day; so is a check-out for a day with no check-in, which the
+card never offers (a page loaded before the field sends none). The card re-reads its day every
+minute while a punch can be made. **The phone's clock is not the server's**: a fix's time and a
+challenge's expiry are read on the server's clock, the card moving the fix's time by the two
+clocks' difference (from the server's last answer) before it signs it — a phone set by hand a
+minute fast had every punch refused as «location unavailable».
 
 **The card's punches are the day row's**, read with the engine's own pieces as `computeDay` reads
 them: the same expectation (the shift assignment, else `defaultPatternFor` — the department's
@@ -709,14 +717,19 @@ one phone punch of its kind, so the real one later is «already recorded». In o
 1. **Yesterday**, while it is still open — while the punch lies inside yesterday's own window (a
    night shift's end + 12 h, a day shift's tail into the small hours) and today's window has not
    yet opened (today's start − 6 h; a today with no expectation never cuts it short), or while
-   yesterday's shift has not ended (a 24-hour security day); a yesterday with no expectation is
-   never open — and either **today's window has not opened yet** (yesterday's is then the only
+   yesterday's check-out may still come (`yesterdayCheckOutUntil`): until today's shift starts,
+   and six hours after yesterday's end at most — the six hours whole when today's shift starts no
+   later than yesterday's ends (a 24-hour guard, 08:00 to 08:00 every day, has to leave before
+   arriving); a yesterday with no expectation is never open — and either **today's window has
+   not opened yet** (yesterday's is then the only
    window that holds a punch: a night that has its check-out is shown done, one with a check-in
    takes its check-out, and a check-in forgotten last night and pressed at 06:05 is last night's,
    as a reader's 06:05 is — though only within half a day of its start, the engine's rule for a
    check-in: a day worker in at 01:30 after missing yesterday is nobody's yet, and waits as in 3),
    or yesterday has a counted check-in and **no check-out** (a departure whose scan was not an
-   `out` is a last scan, not a check-out: the punch is that day's check-out), or nothing is
+   `out` is a last scan, not a check-out: the punch is that day's check-out — a guard's at the
+   08:10 handover, a night's at 06:05 before a 09:00 day, as a reader's check-out then is the
+   ending shift's; from today's start a press is the arrival, the check-out forgotten), or nothing is
    counted on it and its shift is under way, within half a day of its start (a late check-in after
    midnight is that night's).
 2. **Tomorrow**, once today's window is over — only an early-morning shift's closes before
@@ -861,8 +874,8 @@ superseded before it ever reached `main`:
   work date it was written for and no other (`attributePunches`). And a phone check-in never
   outranks an earlier scan at a reader that is not a check-out — «لو بصم على الموبايل وبصم على
   البصمة احسب الاولى» — nor stands as the departure: the later check-in is «بس هنسجلها عادى»,
-  recorded and not counted, whichever of the two came second (a reader check-in after the
-  phone's is the repeat as well). Both halves live in `countedPunches` and turn on a phone
+  recorded and not counted, whichever of the two came second (a reader check-in within two hours
+  of the phone's is the repeat as well; later, it is `main`'s last-scan departure). Both halves live in `countedPunches` and turn on a phone
   check-in; the rest of `main`'s pairing — two reader check-ins, a reader-only day — is untouched.
 - **The phone's check-out held back** within the setting's gap of the counted check-in (D13.4),
   strictly less, as the collapse measures it; the card carries the gap (`minPunchGapMinutes`).
@@ -874,3 +887,25 @@ superseded before it ever reached `main`:
   (yesterday before today's window opens, tomorrow after an early-morning shift's closes, a held
   button in a gap), and a last scan is not a check-out (`MyPunchDto.direction`). One counted
   punch reads `checkedIn`, not v1.4's `incomplete`.
+
+v1.6 (2026-11-30) — **D13's write rules, after review (§18).** No ruling changes; four places where
+the phone wrote a punch the engine could not count, or could not write one it should:
+
+- **A shift's check-out a little after it ended is still that shift's**, until the next day's shift
+  starts and for six hours at most (the whole six when the next shift starts as this one ends — the
+  24-hour guard). The card cut yesterday at its end once today's window was open, so the guard's
+  08:10 check-out and a night's 06:05 one before a 09:00 day went to the new day, or not at all.
+- **The re-tap hold is measured from the last scan the engine keeps**, not only from the counted
+  check-in (D13.4): a reader's check-out pressed on arrival swallowed the phone's check-in, and a
+  reader scan with no direction at the exit swallowed its check-out — each written, never counted,
+  and holding the date's one phone punch of its kind. The card is told which phone punches are
+  spent (`phoneRecorded`), and the answer says what became of a punch (`outcome`).
+- **A card out of date writes nothing** (`stale`): the request names the work date the card offered,
+  and a check-out for a day with no check-in is never written.
+- **The phone's clock is moved onto the server's** for the fix it signs and the challenge it holds.
+
+Open with the owner, not changed: whether a presence-only reader's exit scan closes the day for the
+phone. Today the card keeps offering «تسجيل الانصراف» over any scan that is not a check-out (a
+lunch break reaches ECMS as one), so a phone check-out pressed after a reader's exit — the car
+park at 17:20 after the reader's 17:00 — is the first check-out and becomes the departure, where
+«لو بصم على الموبايل وبصم على البصمة احسب الاولى» would keep the 17:00.

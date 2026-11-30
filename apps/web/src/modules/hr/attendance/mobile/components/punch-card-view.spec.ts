@@ -13,6 +13,7 @@ import {
   derivePunchCard,
   locationOf,
   punchKindOf,
+  retapHoldOf,
   workDayText,
   type PunchCardInput,
   type PunchCardView,
@@ -42,6 +43,8 @@ const day = (over: Partial<MyMobileAttendanceDto> = {}): MyMobileAttendanceDto =
   dayOpensAt: null,
   // The organization's `hr.attendance.minPunchGapMinutes` at its default.
   minPunchGapMinutes: 10,
+  retapOpensAt: null,
+  phoneRecorded: { in: false, out: false },
   device: {
     status: 'active',
     deviceId: 'd-1',
@@ -174,6 +177,7 @@ describe('the phone binding', () => {
       shift: day().shift,
       checkIn: null,
       checkOut: null,
+      next: 'in',
       registeredLabel: 'Samsung SM-A546E · Chrome 131',
     });
   });
@@ -469,5 +473,106 @@ describe('times and dates — Cairo’s, in Western digits', () => {
   it('names the server’s work date', () => {
     expect(workDayText('2026-11-29', 'ar')).toBe('الأحد، 29 نوفمبر 2026');
     expect(workDayText('2026-11-29T00:00:00.000Z', 'en')).toBe('Sunday, 29 November 2026');
+  });
+});
+
+describe('a phone punch the day row would not count — the card does not offer it', () => {
+  it('offers nothing of a kind whose one phone punch is already spent', () => {
+    // Checked out from the phone at 17:00, then the branch synced a reader scan with no direction
+    // from 16:58: the engine folds the phone's check-out into it, and the departure is that scan.
+    // The work date's one phone check-out is spent, so a press could only be «already recorded».
+    const swallowed = day({
+      checkIn: inAt('2026-11-29T06:42:00Z'),
+      checkOut: inAt('2026-11-29T14:58:00Z', {
+        origin: 'device',
+        areaName: null,
+        direction: 'unknown',
+      }),
+      phoneRecorded: { in: true, out: true },
+    });
+    expect(punchKindOf(swallowed)).toBeNull();
+    const view = derivePunchCard(input({ data: swallowed }));
+    expect(view).toMatchObject({ state: 'done', next: null });
+    // A check-in spent with no arrival counted (folded into a reader's check-out synced later):
+    // nothing the phone can add either — a check-out with no check-in is never written.
+    expect(
+      punchKindOf({ checkIn: null, checkOut: null, phoneRecorded: { in: true, out: false } }),
+    ).toBeNull();
+    // A server from before the field: nothing is taken to be spent.
+    expect(punchKindOf({ checkIn: inAt('2026-11-29T06:42:00Z'), checkOut: null })).toBe('out');
+  });
+
+  it('carries the punch the day still waits for, for the tiles to read', () => {
+    const lunch = day({
+      checkIn: inAt('2026-11-29T06:40:00Z', { origin: 'device', areaName: null }),
+      checkOut: inAt('2026-11-29T11:00:00Z', { origin: 'device', direction: 'unknown' }),
+    });
+    expect(derivePunchCard(input({ isPhone: false, data: lunch }))).toMatchObject({
+      state: 'desktop',
+      next: 'out',
+    });
+  });
+});
+
+describe('a punch the engine would fold into a later scan — the button waits for that one', () => {
+  it('a reader’s check-out pressed on arrival holds the phone’s check-in', () => {
+    // The reader's 08:50 «انصراف» (the wrong key, on the way in): a check-in at 08:55 would be
+    // folded into it. The card knew only the check-in to measure from, so it offered one.
+    const wrongKey = day({
+      checkOut: outAt('2026-11-29T06:50:00Z', { origin: 'device', areaName: null }),
+      retapOpensAt: '2026-11-29T07:00:00.000Z',
+    });
+    const now = new Date('2026-11-29T06:55:00Z');
+    expect(
+      ready(derivePunchCard(input({ data: wrongKey, now, fixResult: fix(12, now) }))),
+    ).toMatchObject({
+      kind: 'in',
+      opensAt: '2026-11-29T07:00:00.000Z',
+      opensFor: 'retap',
+      canPunch: false,
+    });
+    const later = new Date('2026-11-29T07:00:00Z');
+    expect(
+      ready(derivePunchCard(input({ data: wrongKey, now: later, fixResult: fix(12, later) }))),
+    ).toMatchObject({ opensAt: null, canPunch: true });
+  });
+
+  it('a later scan than the check-in holds the check-out past the check-in’s own gap', () => {
+    // Phone in at 08:30, a reader «حضور» repeated at 14:00: a check-out at 14:05 is folded into it.
+    const repeat = day({
+      checkIn: inAt('2026-11-29T06:30:00Z'),
+      retapOpensAt: '2026-11-29T12:10:00.000Z',
+    });
+    const now = new Date('2026-11-29T12:05:00Z');
+    expect(
+      ready(derivePunchCard(input({ data: repeat, now, fixResult: fix(12, now) }))),
+    ).toMatchObject({
+      kind: 'out',
+      opensAt: '2026-11-29T12:10:00.000Z',
+      opensFor: 'retap',
+    });
+  });
+
+  it('says the check-in’s own words when both holds end at once', () => {
+    const both = day({
+      checkIn: inAt('2026-11-29T06:30:00Z'),
+      retapOpensAt: '2026-11-29T06:40:00.000Z',
+    });
+    const now = new Date('2026-11-29T06:35:00Z');
+    expect(
+      ready(derivePunchCard(input({ data: both, now, fixResult: fix(12, now) }))),
+    ).toMatchObject({
+      opensAt: '2026-11-29T06:40:00.000Z',
+      opensFor: 'checkOut',
+    });
+  });
+
+  it('rounds up to the minute the card shows, and reads nothing from a server without it', () => {
+    expect(retapHoldOf({ retapOpensAt: '2026-11-29T06:58:20.000Z' })?.toISOString()).toBe(
+      '2026-11-29T06:59:00.000Z',
+    );
+    expect(retapHoldOf({ retapOpensAt: null })).toBeNull();
+    expect(retapHoldOf({} as MyMobileAttendanceDto)).toBeNull();
+    expect(retapHoldOf({ retapOpensAt: 'not a time' })).toBeNull();
   });
 });

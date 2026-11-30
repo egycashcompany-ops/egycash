@@ -350,6 +350,8 @@ interface PunchBend {
   /** Another key signing — the right key id, the wrong phone. */
   signer?: Phone;
   keyId?: string;
+  /** The work date the card offered the punch for (`MobilePunch.workDate`). */
+  workDate?: string;
 }
 
 const punch = async (
@@ -372,8 +374,27 @@ const punch = async (
       origin,
       bend.assertion,
     ),
+    ...(bend.workDate === undefined ? {} : { workDate: bend.workDate }),
   });
 };
+
+/** A reader's scan, as the branch relay files it: no work date, the engine attributes it. */
+const readerScan = (employeeId: string, at: string, direction: 'in' | 'out' | 'unknown') => {
+  world.punches.push({
+    _id: new Types.ObjectId(),
+    employeeId: new Types.ObjectId(employeeId),
+    at: new Date(at),
+    direction,
+    source: 'device',
+    supersededBy: null,
+  });
+};
+
+/** The phone rows written, as [work date, direction]. */
+const phoneRows = () =>
+  world.punches
+    .filter((p) => p['source'] === 'mobile')
+    .map((p) => [iso(p['workDate'] as Date), p['direction']]);
 
 /** The error code (and refusal, for 422 MOBILE_PUNCH_REFUSED) a call ends in. */
 const refusalOf = async (
@@ -468,6 +489,8 @@ describe('the welcome card’s day', () => {
       checkOut: null,
       dayOpensAt: null,
       minPunchGapMinutes: 10,
+      retapOpensAt: null,
+      phoneRecorded: { in: false, out: false },
       device: { status: 'none' },
       serverTime: '2026-11-30T07:00:00.000Z',
     });
@@ -794,6 +817,9 @@ describe('a punch inside an area', () => {
     expect(world.events).toHaveLength(1);
     expect(world.computed).toHaveLength(1);
     expect(again.checkIn).toEqual(first.checkIn);
+    // Only the first wrote anything; the answer says so, and the card no longer offers a check-in.
+    expect([first.outcome, again.outcome]).toEqual(['recorded', 'alreadyRecorded']);
+    expect(again.phoneRecorded).toEqual({ in: true, out: false });
   });
 
   it('checks out the same day; the card then shows both', async () => {
@@ -924,6 +950,7 @@ describe('a punch no date’s window holds yet is not written — the card waits
     expect(card.dayOpensAt).toBe('2026-11-30T14:00:00.000Z');
     // Pressed anyway (the card would not offer it): nothing written, nothing kept, the day as is.
     const held = await punch(ctx, phone, 'in');
+    expect(held.outcome).toBe('held');
     expect(held.checkIn).toBeNull();
     expect(world.punches).toEqual([]);
     expect(world.attempts).toEqual([]);
@@ -961,6 +988,8 @@ describe('a check-out within the re-tap gap of the check-in is the same punch �
     at('2026-11-30T07:05:00.000Z');
     const early = await punch(ctx, phone, 'out');
     expect(early.checkOut).toBeNull();
+    expect(early.outcome).toBe('held');
+    expect(early.retapOpensAt).toBe('2026-11-30T07:10:00.000Z');
     expect(world.punches.map((p) => p['direction'])).toEqual(['in']);
     expect(world.attempts).toEqual([]);
     // The real check-out, at 17:00, is written and counted.
@@ -1147,6 +1176,197 @@ describe('a night shift: a late check-in, and the next night', () => {
     // Monday's phone punch does not become Sunday's check-out.
     expect(day.checkIn?.at).toBe('2026-11-29T17:00:00.000Z');
     expect(day.checkOut).toBeNull();
+  });
+});
+
+describe('a shift’s check-out a little after it ended is still that shift’s', () => {
+  it('a 24-hour guard leaving at the 08:10 handover checks out the ending shift', async () => {
+    // The review's case: from 08:00 the card spoke for Monday and offered only its check-in, so
+    // Sunday could not be checked out from the phone — while a reader's 08:10 check-out is
+    // Sunday's. Monday's shift starts as Sunday's ends, so the guard has to leave first.
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    world.defaultShiftId = null;
+    world.pattern = { startTime: '08:00', endTime: '08:00', crossesMidnight: true, ...NO_GRACE };
+    at('2026-11-29T05:55:00.000Z');
+    await punch(ctx, phone, 'in');
+    at('2026-11-30T06:10:00.000Z');
+    const card = await mobilePunchService.me(ctx);
+    expect(card.workDate).toBe('2026-11-29');
+    expect(card.checkIn?.at).toBe('2026-11-29T05:55:00.000Z');
+    const day = await punch(ctx, phone, 'out', { workDate: card.workDate });
+    expect(day.outcome).toBe('recorded');
+    expect(day.workDate).toBe('2026-11-29');
+    expect(day.checkOut).toMatchObject({ at: '2026-11-30T06:10:00.000Z', direction: 'out' });
+    expect(phoneRows()).toEqual([
+      ['2026-11-29', 'in'],
+      ['2026-11-29', 'out'],
+    ]);
+    // Checked out: the card moves on to Monday, its check-in still free.
+    const monday = await mobilePunchService.me(ctx);
+    expect(monday.workDate).toBe('2026-11-30');
+    expect(monday.checkIn).toBeNull();
+  });
+
+  it('a night’s 06:05 check-out before a 09:00 day is the night’s, until the day starts', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    // 22:00–06:00 on Sunday, the 09:00–17:00 day shift on Monday: Monday's window opens at 03:00.
+    world.shiftByDate.set('2026-11-29', String(NIGHT_SHIFT));
+    at('2026-11-29T20:00:00.000Z');
+    await punch(ctx, phone, 'in');
+    at('2026-11-30T04:05:00.000Z');
+    expect((await mobilePunchService.me(ctx)).workDate).toBe('2026-11-29');
+    const day = await punch(ctx, phone, 'out', { workDate: '2026-11-29' });
+    // Written for Sunday — not for Monday as a check-out with no arrival, Sunday left with none.
+    expect(day.workDate).toBe('2026-11-29');
+    expect(day.checkOut?.at).toBe('2026-11-30T04:05:00.000Z');
+    expect(phoneRows()).toEqual([
+      ['2026-11-29', 'in'],
+      ['2026-11-29', 'out'],
+    ]);
+    expect(world.computed.at(-1)).toMatchObject({ workDate: '2026-11-29' });
+  });
+
+  it('from the next shift’s start a forgotten check-out lets go: the press is the arrival', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    world.shiftByDate.set('2026-11-29', String(NIGHT_SHIFT));
+    at('2026-11-29T20:00:00.000Z');
+    await punch(ctx, phone, 'in');
+    // 09:00 Monday, arriving for the day shift with Sunday's check-out forgotten.
+    at('2026-11-30T07:00:00.000Z');
+    const card = await mobilePunchService.me(ctx);
+    expect(card.workDate).toBe('2026-11-30');
+    const day = await punch(ctx, phone, 'in', { workDate: card.workDate });
+    expect(day.checkIn?.at).toBe('2026-11-30T07:00:00.000Z');
+    expect(phoneRows()).toEqual([
+      ['2026-11-29', 'in'],
+      ['2026-11-30', 'in'],
+    ]);
+  });
+});
+
+describe('a punch the engine would fold into the last scan is not written — whatever that scan was', () => {
+  it('a reader check-out pressed on arrival: the phone check-in waits out the gap', async () => {
+    // The review's case: the 08:55 check-in was folded into the reader's 08:50 scan and written —
+    // the day read «انصراف فقط» all day, and every later check-in was «already recorded».
+    const { ctx, employeeId } = person();
+    const { phone } = await registerPhone(ctx);
+    readerScan(employeeId, '2026-11-30T06:50:00.000Z', 'out');
+    at('2026-11-30T06:55:00.000Z');
+    const card = await mobilePunchService.me(ctx);
+    expect(card.retapOpensAt).toBe('2026-11-30T07:00:00.000Z');
+    const early = await punch(ctx, phone, 'in');
+    expect(early.outcome).toBe('held');
+    expect(early.checkIn).toBeNull();
+    expect(phoneRows()).toEqual([]);
+    expect(world.computed).toEqual([]);
+    at('2026-11-30T07:00:00.000Z');
+    const day = await punch(ctx, phone, 'in');
+    expect(day.outcome).toBe('recorded');
+    expect(day.checkIn).toMatchObject({ at: '2026-11-30T07:00:00.000Z', origin: 'mobile' });
+    expect(day.retapOpensAt).toBe('2026-11-30T07:10:00.000Z');
+  });
+
+  it('a reader scan with no direction at the exit: the phone check-out waits, then counts', async () => {
+    const { ctx, employeeId } = person();
+    const { phone } = await registerPhone(ctx);
+    readerScan(employeeId, '2026-11-30T06:00:00.000Z', 'in');
+    readerScan(employeeId, '2026-11-30T14:58:00.000Z', 'unknown');
+    at('2026-11-30T15:03:00.000Z');
+    const early = await punch(ctx, phone, 'out');
+    expect(early.outcome).toBe('held');
+    expect(early.retapOpensAt).toBe('2026-11-30T15:08:00.000Z');
+    expect(early.checkOut).toMatchObject({ at: '2026-11-30T14:58:00.000Z', direction: 'unknown' });
+    expect(phoneRows()).toEqual([]);
+    at('2026-11-30T15:08:00.000Z');
+    const day = await punch(ctx, phone, 'out');
+    expect(day.outcome).toBe('recorded');
+    expect(day.checkOut).toMatchObject({
+      at: '2026-11-30T15:08:00.000Z',
+      origin: 'mobile',
+      direction: 'out',
+    });
+  });
+
+  it('a phone check-out a reader scan swallowed afterwards: the card is told the slot is spent', async () => {
+    // Written and counted at 17:00 — then the branch syncs a scan with no direction from 16:58,
+    // and the engine folds the phone's check-out into it. Nothing can count a second phone
+    // check-out: the card is told, and a press answers `alreadyRecorded` with no «recorded».
+    const { ctx, employeeId } = person();
+    const { phone } = await registerPhone(ctx);
+    await punch(ctx, phone, 'in');
+    at('2026-11-30T15:00:00.000Z');
+    expect((await punch(ctx, phone, 'out')).outcome).toBe('recorded');
+    readerScan(employeeId, '2026-11-30T14:58:00.000Z', 'unknown');
+    at('2026-11-30T15:20:00.000Z');
+    const card = await mobilePunchService.me(ctx);
+    expect(card.checkOut).toMatchObject({ at: '2026-11-30T14:58:00.000Z', direction: 'unknown' });
+    expect(card.phoneRecorded).toEqual({ in: true, out: true });
+    const again = await punch(ctx, phone, 'out');
+    expect(again.outcome).toBe('alreadyRecorded');
+    expect(phoneRows()).toEqual([
+      ['2026-11-30', 'in'],
+      ['2026-11-30', 'out'],
+    ]);
+  });
+});
+
+describe('a card read before a cut-over and pressed after it writes nothing', () => {
+  it('last night’s check-out pressed once tonight’s window opened leaves tonight’s its own', async () => {
+    // The review's case: the card at 15:58 offered Sunday's check-out; pressed at 16:01 it was
+    // written for Monday — before Monday's arrival, so never its departure — and Monday's real
+    // check-out at 06:00 on Tuesday was «already recorded».
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    world.defaultShiftId = String(NIGHT_SHIFT);
+    at('2026-11-29T20:00:00.000Z');
+    await punch(ctx, phone, 'in');
+    at('2026-11-30T13:58:00.000Z');
+    const card = await mobilePunchService.me(ctx);
+    expect(card.workDate).toBe('2026-11-29');
+    at('2026-11-30T14:01:00.000Z');
+    const stale = await punch(ctx, phone, 'out', { workDate: card.workDate });
+    expect(stale.outcome).toBe('stale');
+    // The answer is the new day, to choose again from.
+    expect(stale.workDate).toBe('2026-11-30');
+    expect(stale.checkIn).toBeNull();
+    // A page from before the field sends no work date: a check-out for a day with no check-in is
+    // out of date all the same.
+    expect((await punch(ctx, phone, 'out')).outcome).toBe('stale');
+    expect(phoneRows()).toEqual([['2026-11-29', 'in']]);
+    // Tonight's check-in and tomorrow morning's check-out are Monday's, both written and counted.
+    at('2026-11-30T20:00:00.000Z');
+    expect((await punch(ctx, phone, 'in', { workDate: '2026-11-30' })).outcome).toBe('recorded');
+    at('2026-12-01T04:00:00.000Z');
+    const morning = await punch(ctx, phone, 'out', { workDate: '2026-11-30' });
+    expect(morning.outcome).toBe('recorded');
+    expect(morning.checkOut?.at).toBe('2026-12-01T04:00:00.000Z');
+    expect(phoneRows()).toEqual([
+      ['2026-11-29', 'in'],
+      ['2026-11-30', 'in'],
+      ['2026-11-30', 'out'],
+    ]);
+  });
+
+  it('a day shift’s late check-out pressed as the next day’s window opens', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    at('2026-11-29T07:00:00.000Z');
+    await punch(ctx, phone, 'in');
+    // 02:58 Monday: still Sunday's. 03:01: Monday's window has opened.
+    at('2026-11-30T00:58:00.000Z');
+    const card = await mobilePunchService.me(ctx);
+    expect(card.workDate).toBe('2026-11-29');
+    at('2026-11-30T01:01:00.000Z');
+    expect((await punch(ctx, phone, 'out', { workDate: card.workDate })).outcome).toBe('stale');
+    at('2026-11-30T07:00:00.000Z');
+    expect((await punch(ctx, phone, 'in', { workDate: '2026-11-30' })).outcome).toBe('recorded');
+    at('2026-11-30T15:00:00.000Z');
+    const day = await punch(ctx, phone, 'out', { workDate: '2026-11-30' });
+    expect(day.outcome).toBe('recorded');
+    expect(day.checkOut?.at).toBe('2026-11-30T15:00:00.000Z');
   });
 });
 

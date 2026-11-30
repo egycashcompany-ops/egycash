@@ -13,6 +13,7 @@ import {
   type MobilePunch,
   type MobilePunchOptions,
   type MobilePunchOptionsDto,
+  type MobilePunchResultDto,
   type MyMobileAttendanceDto,
   type Paginated,
   type RefusedPunchAttemptDto,
@@ -48,8 +49,9 @@ export const registerMobileDevice = (body: RegisterMobileDevice): Promise<MyMobi
 /** A challenge bound to this person, this session and this kind — asked before the tap. */
 export const mobilePunchOptions = (body: MobilePunchOptions): Promise<MobilePunchOptionsDto> =>
   post<MobilePunchOptionsDto>(`${BASE}/mobile/me/punch/options`, body);
-export const mobilePunch = (body: MobilePunch): Promise<MyMobileAttendanceDto> =>
-  post<MyMobileAttendanceDto>(`${BASE}/mobile/me/punch`, body);
+/** The card's day as it now stands, and what became of the punch (`outcome`). */
+export const mobilePunch = (body: MobilePunch): Promise<MobilePunchResultDto> =>
+  post<MobilePunchResultDto>(`${BASE}/mobile/me/punch`, body);
 export const reportClientPunchRefusal = (body: ReportClientPunchRefusal): Promise<void> =>
   post<void>(`${BASE}/mobile/me/attempts`, body);
 

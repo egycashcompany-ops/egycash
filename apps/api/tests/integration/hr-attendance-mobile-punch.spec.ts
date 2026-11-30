@@ -42,6 +42,7 @@ import {
   type MobilePosition,
   type MobilePunchKind,
   type MobilePunchOptionsDto,
+  type MobilePunchResultDto,
   type MyMobileAttendanceDto,
   type RefusedPunchAttemptDto,
   type ShiftDto,
@@ -312,6 +313,8 @@ interface PunchBend {
   /** The challenge answered (default: a new one asked for this kind, in this session). */
   options?: MobilePunchOptionsDto;
   position?: MobilePosition;
+  /** The work date the card offered the punch for. */
+  workDate?: string;
 }
 
 /** What the card sends for one punch from `phone`: its fingerprint, its key's signature, the fix. */
@@ -330,9 +333,10 @@ const punchBody = (
 
 const punch = async (token: string, phone: Phone, kind: MobilePunchKind, bend: PunchBend = {}) => {
   const options = bend.options ?? (await punchOptions(token, kind));
-  return call('post', `${MOBILE}/me/punch`, token, PHONE).send(
-    punchBody(phone, kind, options, bend.position ?? fixAt(HQ)),
-  );
+  return call('post', `${MOBILE}/me/punch`, token, PHONE).send({
+    ...punchBody(phone, kind, options, bend.position ?? fixAt(HQ)),
+    ...(bend.workDate === undefined ? {} : { workDate: bend.workDate }),
+  });
 };
 
 // ── What the database and HR hold ───────────────────────────────────────────
@@ -866,6 +870,145 @@ describe('a night shift — a punch is written for a date whose window holds it'
       firstInAt: '2027-02-16T20:00:00.000Z',
       lastOutAt: '2027-02-17T04:30:00.000Z',
     });
+  });
+});
+
+describe('the cut-overs — a late check-out, a punch the engine would fold, a card out of date', () => {
+  // A day shift 09:00–17:00 and a night 22:00–06:00, on a clock that is set (Cairo on UTC+2).
+  let DAY: ShiftDto;
+  let NIGHT: ShiftDto;
+
+  beforeAll(async () => {
+    DAY = created<ShiftDto>(
+      await call('post', '/hr/attendance/shifts', adminToken).send({
+        code: 'MOBILE-CUTOVER-DAY',
+        name: { ar: 'الوردية الصباحية', en: 'Day shift' },
+        startTime: '09:00',
+        endTime: '17:00',
+        crossesMidnight: false,
+      }),
+    );
+    NIGHT = created<ShiftDto>(
+      await call('post', '/hr/attendance/shifts', adminToken).send({
+        code: 'MOBILE-CUTOVER-NIGHT',
+        name: { ar: 'الوردية الليلية', en: 'Night shift' },
+        startTime: '22:00',
+        endTime: '06:00',
+        crossesMidnight: true,
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const readerScan = (employeeId: string, at: string, direction: 'in' | 'out' | 'unknown') =>
+    AttendancePunchModel.create({
+      employeeId: new Types.ObjectId(employeeId),
+      at: new Date(at),
+      direction,
+      source: 'device',
+      deviceId: 'K40-MOBILE-SUITE',
+      branchIdAtPunch: new Types.ObjectId(BRANCH),
+      employeeBranchId: new Types.ObjectId(BRANCH),
+      importBatchId: null,
+      supersededBy: null,
+      note: null,
+      recordedBy: null,
+    });
+
+  const phoneRows = async (employeeId: string) =>
+    (await punchesOf(employeeId))
+      .filter((p) => p.source === 'mobile')
+      .map((p) => [dateOnlyIso(p.workDate as Date), p.direction]);
+
+  it('a night’s 06:05 check-out before a 09:00 day is the night’s', async () => {
+    // The 20th is a night (a one-day assignment over the standing day shift); the 21st a day,
+    // whose window opens at 03:00 — before the night ends. The 06:05 check-out went to the 21st as
+    // a check-out with no arrival, and the 20th kept none.
+    const worker = await staffWithPhone(DAY.id);
+    created(
+      await call('post', '/hr/attendance/assignments', adminToken).send({
+        employeeId: worker.emp.id,
+        shiftId: NIGHT.id,
+        fromDate: '2027-02-20',
+        toDate: '2027-02-20',
+      }),
+    );
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-02-20T20:00:00.000Z'));
+    let token = await login(worker.emp.code);
+    ok(await punch(token, worker.phone, 'in'));
+    vi.setSystemTime(new Date('2027-02-21T04:05:00.000Z'));
+    token = await login(worker.emp.code);
+    const card = await myDay(token);
+    expect(card).toMatchObject({ workDate: '2027-02-20', checkIn: { origin: 'mobile' } });
+    const day = ok<MobilePunchResultDto>(
+      await punch(token, worker.phone, 'out', { workDate: card.workDate }),
+    );
+    expect(day).toMatchObject({
+      outcome: 'recorded',
+      workDate: '2027-02-20',
+      checkOut: { at: '2027-02-21T04:05:00.000Z', direction: 'out' },
+    });
+    expect(await phoneRows(worker.emp.id)).toEqual([
+      ['2027-02-20', 'in'],
+      ['2027-02-20', 'out'],
+    ]);
+    const admin = await login('mobile-punch-admin@ecms.local');
+    expect(await rowOn(worker.emp.id, '2027-02-20', admin)).toMatchObject({
+      firstInAt: '2027-02-20T20:00:00.000Z',
+      lastOutAt: '2027-02-21T04:05:00.000Z',
+    });
+  });
+
+  it('a reader check-out pressed on arrival: the phone check-in waits out the gap', async () => {
+    const worker = await staffWithPhone(DAY.id);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await readerScan(worker.emp.id, '2027-02-24T06:50:00.000Z', 'out');
+    vi.setSystemTime(new Date('2027-02-24T06:55:00.000Z'));
+    let token = await login(worker.emp.code);
+    expect((await myDay(token)).retapOpensAt).toBe('2027-02-24T07:00:00.000Z');
+    const early = ok<MobilePunchResultDto>(await punch(token, worker.phone, 'in'));
+    expect(early).toMatchObject({ outcome: 'held', checkIn: null });
+    expect(await phoneRows(worker.emp.id)).toEqual([]);
+    // At 09:00 the reader's 08:50 is the gap behind: the check-in is written and counted.
+    vi.setSystemTime(new Date('2027-02-24T07:00:00.000Z'));
+    token = await login(worker.emp.code);
+    const day = ok<MobilePunchResultDto>(await punch(token, worker.phone, 'in'));
+    expect(day).toMatchObject({
+      outcome: 'recorded',
+      checkIn: { at: '2027-02-24T07:00:00.000Z', origin: 'mobile' },
+      phoneRecorded: { in: true, out: false },
+    });
+    const admin = await login('mobile-punch-admin@ecms.local');
+    expect(await rowOn(worker.emp.id, '2027-02-24', admin)).toMatchObject({
+      firstInAt: '2027-02-24T07:00:00.000Z',
+    });
+  });
+
+  it('a card read before tonight’s window opened, pressed after it, writes nothing', async () => {
+    const worker = await staffWithPhone(NIGHT.id);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-02-22T20:00:00.000Z'));
+    let token = await login(worker.emp.code);
+    ok(await punch(token, worker.phone, 'in'));
+    // 15:58 on the 23rd: last night's check-out is still offered. Pressed at 16:01, once the 23rd's
+    // window has opened.
+    vi.setSystemTime(new Date('2027-02-23T13:58:00.000Z'));
+    token = await login(worker.emp.code);
+    const card = await myDay(token);
+    expect(card.workDate).toBe('2027-02-22');
+    vi.setSystemTime(new Date('2027-02-23T14:01:00.000Z'));
+    const stale = ok<MobilePunchResultDto>(
+      await punch(token, worker.phone, 'out', { workDate: card.workDate }),
+    );
+    expect(stale).toMatchObject({ outcome: 'stale', workDate: '2027-02-23', checkIn: null });
+    expect(await phoneRows(worker.emp.id)).toEqual([['2027-02-22', 'in']]);
+    // A work date that is not a real day is refused before anything is read.
+    const bad = await punch(token, worker.phone, 'out', { workDate: '2027-02-30' });
+    expect(bad.status).toBe(400);
   });
 });
 

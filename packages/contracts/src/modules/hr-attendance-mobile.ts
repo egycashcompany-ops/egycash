@@ -20,6 +20,7 @@
 // Changing it is HR's one action — removing the registered phone — after which the employee
 // registers the new one the same way.
 import { z } from 'zod';
+import { isYmd } from '../common/cairo-date.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 import { ErrorCodes } from '../errors/index.js';
 import {
@@ -188,7 +189,9 @@ export interface MyMobileAttendanceDto {
    * date whose punch window holds the instant, or the next date to open (`dayOpensAt`). A night
    * shift's check-out belongs to its start day; before today's window opens a punch is
    * yesterday's when yesterday can count it (a check-in within half a day of its start, as the
-   * engine reads one); after an early-morning shift's window closes it is tomorrow's.
+   * engine reads one); a shift with its check-in and no check-out still takes that check-out after
+   * it ended, until today's shift starts and for six hours at most (a 24-hour guard leaving at
+   * 08:10); after an early-morning shift's window closes it is tomorrow's.
    */
   workDate: string;
   /**
@@ -235,12 +238,27 @@ export interface MyMobileAttendanceDto {
   /**
    * HOW CLOSE TWO SCANS HAVE TO BE TO COUNT AS ONE — the organization's setting
    * `hr.attendance.minPunchGapMinutes` (0 switches it off), the same number the day row is derived
-   * with. A phone check-out made less than this many minutes after the counted check-in is the
-   * check-in again: the server does not write it (it could never count, and it would take the work
-   * date's one phone check-out from the real one), so the card holds the button until
-   * `checkIn.at + minPunchGapMinutes` and says from when.
+   * with. A phone punch made less than this many minutes after the last scan the engine keeps is
+   * folded into that scan, whatever its direction or source: the server does not write it (it
+   * could never count, and it would take the work date's one phone punch of its kind from the real
+   * one), so the card holds the button until `retapOpensAt` and says from when.
    */
   minPunchGapMinutes: number;
+  /**
+   * WHEN A PUNCH MADE NOW WOULD NO LONGER BE FOLDED INTO THE LAST SCAN — that scan + the gap, while
+   * it is still ahead; null otherwise. The last scan is the latest the engine keeps, from any
+   * source and in any direction: the counted check-in, a reader's check-out pressed by mistake on
+   * arrival, a reader scan with no direction at the exit. A card that measured only from the
+   * check-in offered a punch the engine would fold into one of the others.
+   */
+  retapOpensAt: string | null;
+  /**
+   * WHETHER THE WORK DATE'S ONE PHONE CHECK-IN / CHECK-OUT IS ALREADY RECORDED
+   * (`ux_mobile_employee_workDate_direction`), counted or not. A phone punch the day row does not
+   * count — folded into a reader scan that synced after it — still holds its slot, so the card
+   * offers no punch of that kind again: pressed, it could only answer «already recorded».
+   */
+  phoneRecorded: { in: boolean; out: boolean };
   /** The phone this person punches from — or none yet, and the card offers to register this one. */
   device:
     | { status: 'none' }
@@ -399,9 +417,38 @@ export const MobilePunchSchema = z
     /** ECDSA P-256 / SHA-256 over `challenge|kind|lat|lng|accuracy|fixedAt`, base64url. */
     deviceSignature: z.string().regex(/^[A-Za-z0-9_-]{40,200}$/),
     assertion: PasskeyAuthenticationResponseSchema,
+    /**
+     * The work date the card offered this punch for (`MyMobileAttendanceDto.workDate`). The server
+     * still writes for the date it decides itself; when that is another date — the card was read
+     * before a cut-over and pressed after it — it writes nothing and answers `stale` with the new
+     * day, instead of spending the new date's one phone punch of this kind. Not signed: a wrong
+     * value can only stop a punch, never move one. Optional for a page loaded before it existed.
+     */
+    workDate: z.string().refine(isYmd, 'a real day as YYYY-MM-DD').optional(),
   })
   .strict();
 export type MobilePunch = z.infer<typeof MobilePunchSchema>;
+
+/**
+ * What became of a punch that passed every check:
+ *   recorded        — written for the work date (it may still be a recorded repeat, «بس هنسجلها
+ *                     عادى», when the day already had what it was for);
+ *   held            — not written, because it could not count yet: the work date's window has not
+ *                     opened (`dayOpensAt`), or it would be folded into the last scan
+ *                     (`retapOpensAt`) while the day still lacks it — the card says from when;
+ *   stale           — not written, because the card was out of date: it offered the punch for
+ *                     another work date, or a check-out for a day with no check-in;
+ *   alreadyRecorded — not written, because the work date's one phone punch of this kind is
+ *                     (`ux_mobile_employee_workDate_direction`).
+ * Only `recorded` wrote anything; the card says «recorded» for that one alone.
+ */
+export const MOBILE_PUNCH_OUTCOMES = ['recorded', 'held', 'stale', 'alreadyRecorded'] as const;
+export type MobilePunchOutcome = (typeof MOBILE_PUNCH_OUTCOMES)[number];
+
+/** A punch's answer: the card's day as it now stands, and what became of the punch. */
+export interface MobilePunchResultDto extends MyMobileAttendanceDto {
+  outcome: MobilePunchOutcome;
+}
 
 /** What the phone itself found before it could ask the server: kept like any other refusal. */
 export const CLIENT_PUNCH_REFUSALS = [

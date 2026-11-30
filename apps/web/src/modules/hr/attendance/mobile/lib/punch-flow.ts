@@ -39,6 +39,7 @@ import {
   type MobilePunchKind,
   type MobilePunchOptionsDto,
   type MobilePunchRefusal,
+  type MobilePunchResultDto,
   type MyMobileAttendanceDto,
   type RegisterMobileDevice,
 } from '@ecms/contracts';
@@ -212,8 +213,25 @@ export const registerThisPhone = async (): Promise<RegisterOutcome> => {
 };
 
 /**
+ * The fix with its time moved onto the server's clock. The phone stamps a fix with its own clock,
+ * and the server judges a fix's age by its own (`positionRefusal`: more than 30 s ahead or 2 min
+ * behind is no position). A phone whose clock was set by hand a minute fast would have every
+ * punch refused as «location unavailable» while the card said the location was found. The card
+ * knows how far apart the two clocks are (`serverOffsetMs`, from the server's last answer), so the
+ * time is moved by that before it is signed and sent — the signature covers what is sent, and the
+ * server's checks stay as they are.
+ */
+export const onServerClock = (fix: Fix, serverOffsetMs: number): Fix =>
+  Number.isFinite(serverOffsetMs) && serverOffsetMs !== 0
+    ? { ...fix, fixedAt: new Date(fix.fixedAt.getTime() + serverOffsetMs) }
+    : fix;
+
+/**
  * One punch. `options` were fetched before the tap (see the note at the top) and must not have
- * expired; `fix` is the position the card showed the person when they tapped.
+ * expired; `fix` is the position the card showed the person when they tapped, on the phone's
+ * clock; `serverOffsetMs` is the server's clock minus the phone's; `workDate` is the day the card
+ * offered the punch for — the server writes nothing when a punch made now belongs to another
+ * (`stale`).
  *
  * Throws what went wrong: a refusal the server kept (`refusalOf` reads it), a cancelled or failed
  * fingerprint, or `DeviceKeyMissingError` when this phone no longer holds its key.
@@ -222,8 +240,11 @@ export const runPunch = async (input: {
   kind: MobilePunchKind;
   fix: Fix;
   options: MobilePunchOptionsDto;
-}): Promise<MyMobileAttendanceDto> => {
-  const { kind, fix, options } = input;
+  workDate?: string;
+  serverOffsetMs?: number;
+}): Promise<MobilePunchResultDto> => {
+  const { kind, options } = input;
+  const fix = onServerClock(input.fix, input.serverOffsetMs ?? 0);
   // FIRST, with nothing awaited before it: the tap is still fresh only here.
   const response = await startAuthentication({ optionsJSON: requestOptionsJSON(options) });
   const key = await loadDeviceKey();
@@ -237,6 +258,7 @@ export const runPunch = async (input: {
     keyId: key.keyId,
     deviceSignature,
     assertion: assertionWire(response),
+    ...(input.workDate === undefined ? {} : { workDate: input.workDate }),
   });
 };
 
@@ -278,7 +300,12 @@ export const refusalOf = (error: unknown): MobilePunchRefusal | null => {
 /** Ask for new options this long before the server stops accepting them: a punch takes seconds. */
 const OPTIONS_MARGIN_MS = 20_000;
 
-/** True once `options` are within 20 s of `expiresAt` (or it cannot be read). */
+/**
+ * True once `options` are within 20 s of `expiresAt` (or it cannot be read). `expiresAt` is the
+ * server's clock, so `now` must be too — the phone's time plus `serverOffsetMs`: on a phone five
+ * minutes fast every challenge would look expired the moment it arrived, and each tap would wait
+ * for a new one, a round trip that can cost iOS the tap the fingerprint prompt needs.
+ */
 export const optionsExpired = (options: MobilePunchOptionsDto, now: Date): boolean => {
   const remaining = Date.parse(options.expiresAt) - now.getTime();
   return !(remaining > OPTIONS_MARGIN_MS);

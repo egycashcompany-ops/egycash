@@ -45,6 +45,13 @@ const TICK_MS = 5_000;
 const WATCH_RESTART_MS = 15_000;
 /** After a failed prefetch, wait this long before asking again (the tap still asks at once). */
 const OPTIONS_RETRY_MS = 30_000;
+/**
+ * How often the card re-reads its day while a punch can be made. The work date moves on at a
+ * cut-over (last night's check-out closes when tonight's window opens), and a card left open across
+ * one would go on offering the old day's punch. The server writes nothing for it (`stale`), so this
+ * only keeps the card from offering it.
+ */
+const REREAD_MS = 60_000;
 
 /** Refusals that mean the binding changed under the card (HR removed it): read the day again. */
 const DEVICE_REFUSALS: readonly MobilePunchRefusal[] = ['deviceNotRegistered', 'deviceMismatch'];
@@ -84,14 +91,17 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   const kindRef = useRef<MobilePunchKind | null>(null);
   const keyRef = useRef<string | null>(null);
 
-  // The server's clock against this browser's, from the last answer: the window after a check-in
-  // is measured on the server's.
-  const serverOffsetMs =
+  // The server's clock against this browser's, from the last answer: the window after a check-in,
+  // a challenge's expiry and a fix's age are all measured on the server's.
+  const measuredOffsetMs =
     query.data === undefined ? 0 : Date.parse(query.data.serverTime) - query.dataUpdatedAt;
+  const serverOffsetMs = Number.isFinite(measuredOffsetMs) ? measuredOffsetMs : 0;
+  /** The server's time now, as near as this browser can tell. */
+  const serverNow = (at: Date): Date => new Date(at.getTime() + serverOffsetMs);
   const view = derivePunchCard({
     data: query.data,
     loadError: query.error,
-    serverOffsetMs: Number.isFinite(serverOffsetMs) ? serverOffsetMs : 0,
+    serverOffsetMs,
     isPhone: phone,
     localKeyId,
     permission,
@@ -201,7 +211,8 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   useEffect(() => {
     if (!ready || !visible || kind === null || optionsInFlight.current) return;
     const held = options.current;
-    if (held !== null && held.kind === kind && !optionsExpired(held.options, now)) return;
+    const onServer = new Date(now.getTime() + serverOffsetMs);
+    if (held !== null && held.kind === kind && !optionsExpired(held.options, onServer)) return;
     if (Date.now() - optionsFailedAt.current < OPTIONS_RETRY_MS) return;
     optionsInFlight.current = true;
     void mobilePunchOptions({ kind })
@@ -218,7 +229,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       .finally(() => {
         optionsInFlight.current = false;
       });
-  }, [ready, visible, kind, now]);
+  }, [ready, visible, kind, now, serverOffsetMs]);
 
   // A problem belongs to the state it was raised in: when the card becomes something else (a
   // refused punch found the phone unregistered), the new state says what to do, and the old
@@ -232,6 +243,12 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   }, [view.state]);
 
   const { refetch } = query;
+
+  useEffect(() => {
+    if (!ready || !visible || busy !== null) return;
+    const id = window.setInterval(() => void refetch(), REREAD_MS);
+    return () => window.clearInterval(id);
+  }, [ready, visible, busy, refetch]);
 
   if (userId === null) return null;
 
@@ -298,24 +315,46 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   const punch = async (): Promise<void> => {
     if (view.state !== 'ready' || !view.canPunch || fixResult === null || !fixResult.ok) return;
     const punchKind = view.kind;
+    const { workDate } = view;
     // The freshest fix there is: the one the watch delivered last, checked fresh by `canPunch`.
     const { fix } = fixResult;
     clearProblem();
     try {
       let held = options.current;
-      if (held === null || held.kind !== punchKind || optionsExpired(held.options, new Date())) {
+      if (
+        held === null ||
+        held.kind !== punchKind ||
+        optionsExpired(held.options, serverNow(new Date()))
+      ) {
         setBusy('preparing');
         held = { kind: punchKind, options: await mobilePunchOptions({ kind: punchKind }) };
       }
       // A challenge answers once, whatever the answer.
       options.current = null;
       setBusy('verifying');
-      const updated = await runPunch({ kind: punchKind, fix, options: held.options });
+      const updated = await runPunch({
+        kind: punchKind,
+        fix,
+        options: held.options,
+        workDate,
+        serverOffsetMs,
+      });
       afterWrite(updated);
       const counted = punchKind === 'in' ? updated.checkIn : updated.checkOut;
-      // Nothing counted for this kind: the server did not take the punch (a check-out within the
-      // window of the check-in). No «recorded» toast — the card now says when it can be made.
-      if (counted === null) return;
+      // What became of it. Only `recorded` wrote anything: «recorded» is said for that alone.
+      if (updated.outcome === 'stale') {
+        // The card was out of date (read before a cut-over, pressed after it): nothing was written,
+        // and the card now shows the day a punch made now belongs to.
+        toast.warning(t('attendance.mobile.punch.stale'));
+        return;
+      }
+      if (updated.outcome === 'alreadyRecorded') {
+        toast.info(t('attendance.mobile.punch.alreadyRecorded'));
+        return;
+      }
+      // `held`: it could not count yet — the card now says from when. (A server from before the
+      // outcome sends none; then nothing counted for this kind means nothing was taken.)
+      if (updated.outcome === 'held' || counted === null) return;
       // The counted punch is this one unless the fingerprint device got there first; then the
       // server's clock says when this one was recorded.
       const at = counted.origin === 'mobile' ? counted.at : updated.serverTime;

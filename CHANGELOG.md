@@ -26,9 +26,12 @@ its entry here in the same PR.
     colleague signed in on somebody's registered phone cannot register it too
     (`MOBILE_DEVICE_TAKEN`) until HR removes that registration.
   - **One check-in and one check-out a day from the phone**, held by a unique index; a second tap
-    answers the day as it already is. A check-out within the re-tap gap setting (10 minutes by
-    default, `hr.attendance.minPunchGapMinutes`) of the check-in is not taken — the day would fold
-    it into the check-in — and the card says from when it can be made.
+    answers the day as it already is. A punch within the re-tap gap setting (10 minutes by
+    default, `hr.attendance.minPunchGapMinutes`) of the last scan the day keeps — the check-in, a
+    reader's check-out pressed by mistake on arrival, a reader's scan at the exit — is not taken
+    while the day still lacks it, because the day would fold it into that scan, and the card says
+    from when it can be made. A phone punch already spent is not offered again, and only a punch
+    actually recorded is announced as recorded.
   - **The card reads the punches the way the day row does**: the same expected hours (the shift,
     else the department's hours or the branch default, shown as «مواعيد العمل» with no shift name),
     the same window and the same counting, so the check-in it shows is the punch HR's sheet pairs
@@ -41,7 +44,11 @@ its entry here in the same PR.
     check-in forgotten at 22:00 and pressed at 06:05 no longer uses up tonight's check-in; after an
     early-morning shift's day closes (00:00–08:00 hands everything from 18:00 on to the next day) a
     punch is the next day's; and in a gap that no day's hours cover the card says from when it can
-    be made and the server writes nothing.
+    be made and the server writes nothing. A shift checked into and not out still takes its
+    check-out a little after it ended — until the next shift starts, six hours at most — so a
+    24-hour guard's 08:10 check-out closes the ending shift. A card read before a change of day and
+    pressed after it records nothing and shows the new day; and the phone's own clock, when set by
+    hand, no longer gets every punch refused.
   - **A last scan is not a check-out.** With nobody checked out, the day row reports the last scan
     as the departure — a lunch-break code at 13:00, a presence-only reader — and the card keeps
     offering «تسجيل الانصراف» over it, marking it «آخر بصمة حتى الآن», so a check-out at 17:00
@@ -109,7 +116,8 @@ its entry here in the same PR.
   - **A phone check-in never outranks an earlier reader scan** (other than a check-out). A reader
     scan at 08:40 and a phone check-in at 09:10 make an arrival at 08:40, not a late one at 09:10.
     The later check-in is «بس هنسجلها عادى»: recorded and shown, never counted, and never read as
-    the departure — whichever came second, the phone's or the reader's.
+    the departure — whichever came second, the phone's or the reader's (a reader check-in more
+    than two hours after the phone's is read as on a reader-only day).
 
   Days recorded by the readers alone are counted exactly as before.
 

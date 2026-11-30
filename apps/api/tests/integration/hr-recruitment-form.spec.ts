@@ -484,3 +484,111 @@ describe('a candidate applies through a published link, signed in to nothing', (
     expect(counted?.submissions).toBe(1);
   });
 });
+
+// «نموذج التقديم» decides which papers the page asks for, and the mother's name is a standard
+// question saved on the applicant. A form saved before these settings existed asks for exactly what
+// it did before (the suite above submits with no birth certificate and is still accepted).
+describe('the papers HR switches on, and the mother\'s name', () => {
+  let token = '';
+  let source = '';
+
+  const upload = async (filename: string): Promise<string> => {
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}/national-id-card`)
+      .attach('file', ONE_PIXEL_PNG, { filename, contentType: 'image/png' });
+    expect(res.status).toBe(201);
+    return (res.body as { data: { fileId: string } }).data.fileId;
+  };
+
+  it('saves the papers and the mother\'s-name question on the form', async () => {
+    const before = await getForm();
+    const form = before.body.data as RecruitmentFormDto;
+    expect(form.papers.birthCertificate).toBe('optional');
+    const saved = await request(app)
+      .patch('/api/v1/hr/recruitment-form')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        fields: [...form.fields, { type: 'builtin', key: 'motherName', required: true }],
+        papers: { ...form.papers, birthCertificate: 'required', drivingLicense: 'off' },
+        version: form.version,
+      });
+    expect(saved.status).toBe(200);
+    const after = (saved.body as { data: RecruitmentFormDto }).data;
+    expect(after.papers.birthCertificate).toBe('required');
+    expect(after.papers.drivingLicense).toBe('off');
+
+    source = await sourceId('walkIn');
+    const link = (await getForm()).body.data?.links.find((l) => l.sourceId === source);
+    token = link?.token ?? '';
+    expect(token).not.toBe('');
+  });
+
+  it('tells the public page which papers to show', async () => {
+    const res = await request(app).get(`/api/v1/hr/public/apply/${token}`);
+    const data = (res.body as { data: { papers: Record<string, string>; fields: { key: string }[] } }).data;
+    expect(data.papers.birthCertificate).toBe('required');
+    expect(data.papers.drivingLicense).toBe('off');
+    expect(data.fields.map((f) => f.key)).toContain('motherName');
+  });
+
+  const answers = {
+    fullNameAr: 'محمود حسن علي',
+    nationalId: '29001011201234',
+    primaryPhone: '01012345679',
+    educationLevel: 'bachelor',
+    motherName: 'سعاد محمد أحمد علي',
+  };
+  const stubReader = (): void =>
+    setNationalIdOcrProvider({
+      id: 'integration-stub',
+      available: true,
+      extract: () => Promise.resolve({ nationalId: { value: answers.nationalId, confidence: 'high' } }),
+    });
+
+  it('refuses an application without a paper set to «مطلوب»', async () => {
+    const frontFileId = await upload('front.png');
+    const backFileId = await upload('back.png');
+    const militaryService = await upload('military.png');
+    stubReader();
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}`)
+      .send({
+        nationalIdCard: { frontFileId, backFileId },
+        answers,
+        heardFrom: { sourceId: source },
+        documents: { militaryService },
+      });
+    resetNationalIdOcrProvider();
+    expect(res.status).toBe(400);
+    const details = (res.body as { error: { details: { field: string }[] } }).error.details;
+    expect(details.map((d) => d.field)).toContain('birthCertificate');
+  });
+
+  it('accepts it with the paper, and saves the mother\'s name on the applicant', async () => {
+    const frontFileId = await upload('front.png');
+    const backFileId = await upload('back.png');
+    const militaryService = await upload('military.png');
+    const birthCertificate = await upload('birth.png');
+    stubReader();
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}`)
+      .send({
+        nationalIdCard: { frontFileId, backFileId },
+        answers,
+        heardFrom: { sourceId: source },
+        documents: { militaryService, birthCertificate },
+      });
+    resetNationalIdOcrProvider();
+    expect(res.status).toBe(200);
+    const code = (res.body as { data: RecruitmentFormSubmissionDto }).data.code;
+    const found = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ search: code, pageSize: 10 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const row = (found.body as { data: { id: string }[] }).data[0];
+    const applicant = await request(app)
+      .get(`/api/v1/hr/applicants/${row?.id ?? ''}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect((applicant.body as { data: { motherName: string | null } }).data.motherName).toBe(answers.motherName);
+  });
+});

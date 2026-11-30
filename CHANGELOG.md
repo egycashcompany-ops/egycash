@@ -9,6 +9,28 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Added
+
+- **HR — apply page: «اسم الأم», the birth certificate, and papers HR switches on and off.**
+  - «اسم الأم» is a standard question («إضافة حقل قياسي» on «نموذج التقديم»), with the prompt
+    «اكتب اسم الأم بالكامل (رباعي) كما هو مكتوب في شهادة الميلاد.». The answer is saved on the
+    applicant, so the security check fills it without anyone retyping it.
+  - «الأوراق المطلوبة» on «نموذج التقديم»: the CV, birth certificate, military certificate (men
+    only), driving licence and qualification are each «مُغلق», «اختياري» or «مطلوب». The page
+    and the server follow the setting; a paper switched off is not filed.
+  - A form saved before this asks for exactly what it did before; the birth certificate starts
+    optional.
+
+### Changed
+
+- **HR — the default job at the first interview is «أخصائي».** Exact match only (not any
+  «أخصائي …» title). Once, at the first start, «أخصائي» is added to the job titles if no title
+  of that name exists, and candidates still holding the untouched automatic «أخصائي نقل أموال»
+  move to it through the audited reassignment. Anyone HR placed by hand keeps their job; the run
+  is recorded in `hr_go_live_runs` and never repeats.
+- **HR — the security-check PDF prints the front of the National-ID card only.** The back stays in
+  the ZIP with the other attachments.
+
 ### Fixed
 
 - **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on

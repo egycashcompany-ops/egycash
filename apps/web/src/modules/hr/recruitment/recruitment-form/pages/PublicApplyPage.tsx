@@ -17,6 +17,7 @@ import {
   PUBLIC_HEARD_FROM_FIELD,
   PUBLIC_ID_CARD_FIELD,
   PUBLIC_MILITARY_FIELD,
+  resolveApplyPapers,
   asciiDigits,
   parseNationalId,
   type PublicApplyDocument,
@@ -107,8 +108,11 @@ export const PublicApplyPage = (): JSX.Element => {
   // until it parses, the box shows and says who it is for.
   const typedId = typeof answers.nationalId === 'string' ? answers.nationalId : '';
   const gender = useMemo(() => parseNationalId(asciiDigits(typedId).replace(/\D/g, ''))?.gender ?? null, [typedId]);
-  const militaryRequired = gender === 'male';
-  const militaryShown = gender !== 'female';
+  // What «نموذج التقديم» asks for. Read before the form loads too (defaults), so hooks stay in order.
+  const paperModes = resolveApplyPapers(phase.kind === 'form' ? phase.form.papers : null);
+  const militaryOn = paperModes.militaryService !== 'off';
+  const militaryRequired = militaryOn && paperModes.militaryService === 'required' && gender === 'male';
+  const militaryShown = militaryOn && gender !== 'female';
 
   if (phase.kind === 'loading') {
     return (
@@ -151,7 +155,14 @@ export const PublicApplyPage = (): JSX.Element => {
   const detailsDone = form.fields.every((f) => checkAnswer(f, answers) === undefined);
   const heardDone = heard !== '' && (heard !== OTHER || heardOther.trim() !== '');
   const cardDone = front !== null && back !== null;
-  const papersDone = !militaryShown || papers.militaryService !== undefined;
+  // Done when every paper set to «required» is in (the military certificate only for men).
+  const missingPaper = (
+    ['birthCertificate', 'drivingLicense', 'qualification'] as const
+  ).find((k) => paperModes[k] === 'required' && papers[k] === undefined);
+  const papersDone =
+    (!militaryRequired || papers.militaryService !== undefined) &&
+    missingPaper === undefined &&
+    (paperModes.cv !== 'required' || cvFileId !== null);
   const steps: ApplyStep[] = [
     { id: 'apply-details', label: t('apply.step.details'), done: detailsDone },
     { id: 'apply-heard', label: t('apply.step.source'), done: heardDone },
@@ -198,10 +209,18 @@ export const PublicApplyPage = (): JSX.Element => {
       } else if (d.field === 'cv') {
         setCvError(t('apply.papers.uploadAgain'));
         where ??= 'apply-papers';
-      } else if (d.field === PUBLIC_MILITARY_FIELD || d.field === 'drivingLicense' || d.field === 'qualification') {
-        perPaper[d.field] =
-          d.field === PUBLIC_MILITARY_FIELD && papers.militaryService === undefined
-            ? t('apply.papers.militaryRequired')
+      } else if (
+        d.field === PUBLIC_MILITARY_FIELD ||
+        d.field === 'drivingLicense' ||
+        d.field === 'qualification' ||
+        d.field === 'birthCertificate'
+      ) {
+        const key = d.field as PublicApplyDocument;
+        perPaper[key] =
+          papers[key] === undefined
+            ? key === PUBLIC_MILITARY_FIELD
+              ? t('apply.papers.militaryRequired')
+              : t('apply.papers.required')
             : t('apply.papers.uploadAgain');
         where ??= 'apply-papers';
       } else if (d.field !== undefined) {
@@ -245,6 +264,16 @@ export const PublicApplyPage = (): JSX.Element => {
       jumpTo('apply-papers');
       return;
     }
+    if (missingPaper !== undefined) {
+      setPaperErrors({ [missingPaper]: t('apply.papers.required') });
+      jumpTo('apply-papers');
+      return;
+    }
+    if (paperModes.cv === 'required' && cvFileId === null) {
+      setCvError(t('apply.papers.required'));
+      jumpTo('apply-papers');
+      return;
+    }
     setSending(true);
     setFailure(null);
     setCardError(null);
@@ -254,8 +283,13 @@ export const PublicApplyPage = (): JSX.Element => {
       { frontFileId: front.fileId, backFileId: back.fileId },
       {
         heardFrom: heard === OTHER ? { sourceId: null, other: heardOther.trim() } : { sourceId: heard },
-        documents: militaryShown ? papers : { ...papers, militaryService: undefined },
-        ...(cvFileId === null ? {} : { cvFileId }),
+        // Only the papers this form asks for are sent.
+        documents: Object.fromEntries(
+          Object.entries(papers).filter(([k]) =>
+            k === 'militaryService' ? militaryShown : paperModes[k as PublicApplyDocument] !== 'off',
+          ),
+        ),
+        ...(cvFileId === null || paperModes.cv === 'off' ? {} : { cvFileId }),
       },
     )
       .then((res) => {
@@ -401,7 +435,9 @@ export const PublicApplyPage = (): JSX.Element => {
 
             <ApplySection id="apply-papers" n={4} title={t('apply.papers.title')} intro={t('apply.papers.intro')} done={papersDone} prevDone={cardDone}>
               <div className="space-y-3">
+                {paperModes.cv !== 'off' && (
                 <CvUploadRow
+                  required={paperModes.cv === 'required'}
                   upload={(file) => uploadPublicCv(token, file)}
                   onChange={(id) => {
                     setCvFileId(id);
@@ -409,36 +445,52 @@ export const PublicApplyPage = (): JSX.Element => {
                   }}
                   errorText={cvError}
                 />
+                )}
+                {paperModes.birthCertificate !== 'off' && (
+                  <CardPhotoBox
+                    label={t('apply.papers.birthCertificate')}
+                    layout="row"
+                    required={paperModes.birthCertificate === 'required'}
+                    upload={(file) => uploadPublicCardPhoto(token, file)}
+                    onChange={(p) => setPaper('birthCertificate', p)}
+                    invalid={paperErrors.birthCertificate !== undefined}
+                    errorText={paperErrors.birthCertificate}
+                  />
+                )}
                 {militaryShown && (
                   <CardPhotoBox
                     label={t('apply.papers.military')}
                     hint={gender === null ? t('apply.papers.militaryMen') : undefined}
                     layout="row"
-                    required
+                    required={paperModes.militaryService === 'required'}
                     upload={(file) => uploadPublicCardPhoto(token, file)}
                     onChange={(p) => setPaper('militaryService', p)}
                     invalid={paperErrors.militaryService !== undefined}
                   errorText={paperErrors.militaryService}
                   />
                 )}
+                {paperModes.drivingLicense !== 'off' && (
                 <CardPhotoBox
                   label={t('apply.papers.license')}
                   layout="row"
-                  required={false}
+                  required={paperModes.drivingLicense === 'required'}
                   upload={(file) => uploadPublicCardPhoto(token, file)}
                   onChange={(p) => setPaper('drivingLicense', p)}
                   invalid={paperErrors.drivingLicense !== undefined}
                   errorText={paperErrors.drivingLicense}
                 />
+                )}
+                {paperModes.qualification !== 'off' && (
                 <CardPhotoBox
                   label={t('apply.papers.qualification')}
                   layout="row"
-                  required={false}
+                  required={paperModes.qualification === 'required'}
                   upload={(file) => uploadPublicCardPhoto(token, file)}
                   onChange={(p) => setPaper('qualification', p)}
                   invalid={paperErrors.qualification !== undefined}
                   errorText={paperErrors.qualification}
                 />
+                )}
               </div>
             </ApplySection>
 

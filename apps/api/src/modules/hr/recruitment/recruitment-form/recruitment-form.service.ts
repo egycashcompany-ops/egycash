@@ -9,6 +9,8 @@ import { randomBytes } from 'node:crypto';
 import { Types } from 'mongoose';
 import {
   PUBLIC_APPLY_DOCUMENTS,
+  resolveApplyPapers,
+  type ApplyPaperSettings,
   PUBLIC_HEARD_FROM_FIELD,
   PUBLIC_ID_CARD_FIELD,
   PUBLIC_MILITARY_FIELD,
@@ -116,6 +118,7 @@ class RecruitmentFormService {
       title: doc.title,
       intro: doc.intro,
       fields: doc.fields,
+      papers: resolveApplyPapers(doc.papers),
       internalSourceId: doc.internalSourceId === null ? null : String(doc.internalSourceId),
       links,
       version: doc.__v,
@@ -141,6 +144,7 @@ class RecruitmentFormService {
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.intro === undefined ? {} : { intro: input.intro }),
         ...(input.fields === undefined ? {} : { fields: input.fields }),
+        ...(input.papers === undefined ? {} : { papers: input.papers }),
         ...(input.internalSourceId === undefined
           ? {}
           : {
@@ -153,7 +157,12 @@ class RecruitmentFormService {
     await auditService.record({
       entityRef: entityRef(String(doc._id)),
       action: 'update',
-      changes: [{ field: 'fields', old: doc.fields.length, new: updated.fields.length }],
+      changes: [
+        { field: 'fields', old: doc.fields.length, new: updated.fields.length },
+        ...(input.papers === undefined
+          ? []
+          : [{ field: 'papers', old: resolveApplyPapers(doc.papers), new: input.papers }]),
+      ],
     });
     return this.toDto(updated);
   }
@@ -232,6 +241,7 @@ class RecruitmentFormService {
       intro: doc.intro,
       sourceName,
       fields: doc.fields,
+      papers: resolveApplyPapers(doc.papers),
       sources: sources.map((s) => ({ id: String(s._id), name: s.name })),
       linkSourceId: sourceId,
     };
@@ -404,16 +414,29 @@ class RecruitmentFormService {
     sourceId: string,
     documents: SubmitRecruitmentForm['documents'],
     male: boolean,
+    papers: ApplyPaperSettings,
   ): Promise<Partial<Record<PublicApplyDocument, string>>> {
     const given = documents ?? {};
-    if (male && given.militaryService === undefined) {
-      const message = 'A photo of the military service certificate is required';
-      throw new ValidationError([{ field: PUBLIC_MILITARY_FIELD, code: 'required', message }], message);
+    // The military certificate is only ever asked of men; every other paper follows its setting.
+    const asked = (key: PublicApplyDocument): boolean =>
+      papers[key] !== 'off' && (key !== 'militaryService' || male);
+    for (const key of PUBLIC_APPLY_DOCUMENTS) {
+      if (asked(key) && papers[key] === 'required' && given[key] === undefined) {
+        const message =
+          key === 'militaryService'
+            ? 'A photo of the military service certificate is required'
+            : 'A photo of this paper is required';
+        throw new ValidationError(
+          [{ field: key === 'militaryService' ? PUBLIC_MILITARY_FIELD : key, code: 'required', message }],
+          message,
+        );
+      }
     }
     const out: Partial<Record<PublicApplyDocument, string>> = {};
     for (const key of PUBLIC_APPLY_DOCUMENTS) {
       const id = given[key];
-      if (id === undefined) continue;
+      // A paper switched off is not filed even if the page sent one.
+      if (id === undefined || !asked(key)) continue;
       if (!(await inBucket(id, sourceId))) {
         const message = 'Upload this photo again';
         throw new ValidationError([{ field: key, code: 'required', message }], message);
@@ -514,7 +537,12 @@ class RecruitmentFormService {
     // candidate fixing a typo should not wait for the reader each time.
     const typedId = parsed.data.identity.nationalId;
     const male = typedId !== undefined && parseNationalId(asciiDigits(typedId))?.gender === 'male';
-    const documents = await this.checkDocuments(linkSourceId, extras.documents, male);
+    const papers = resolveApplyPapers(doc.papers);
+    const documents = await this.checkDocuments(linkSourceId, extras.documents, male, papers);
+    if (papers.cv === 'required' && extras.cvFileId === undefined) {
+      const message = 'Your CV is required';
+      throw new ValidationError([{ field: 'cv', code: 'required', message }], message);
+    }
     if (extras.cvFileId !== undefined && !(await inBucket(extras.cvFileId, linkSourceId))) {
       const message = 'Upload your CV again';
       throw new ValidationError([{ field: 'cv', code: 'required', message }], message);
@@ -550,7 +578,7 @@ class RecruitmentFormService {
     });
     await recruitmentFormRepository.countSubmission(String(doc._id), token);
     await this.fileDocuments(String(applicant._id), documents);
-    if (extras.cvFileId !== undefined) await this.fileCv(String(applicant._id), applicant.fullNameAr, extras.cvFileId);
+    if (extras.cvFileId !== undefined && papers.cv !== 'off') await this.fileCv(String(applicant._id), applicant.fullNameAr, extras.cvFileId);
     return { code: applicant.code };
   }
 }

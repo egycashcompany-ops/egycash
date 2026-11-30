@@ -80,7 +80,10 @@ import {
 import { backfillEmployeeLoanDepartments } from './employee-loans';
 import { ensureTrainingCertificateCategory, seedTrainingCourses } from './training';
 import { ensureMedicalDocumentCategory } from './medical';
-import { backfillDefaultJobAtFirstInterview } from './recruitment/default-job.backfill';
+import {
+  backfillDefaultJobAtFirstInterview,
+  switchDefaultJobToSpecialist,
+} from './recruitment/default-job.backfill';
 
 // `kind` says what a platform IS — how applications from it normally arrive. It does not say
 // whether the platform has an application link: every active source can be published to, whatever
@@ -569,6 +572,8 @@ export const seedHrRecruitment = async (): Promise<void> => {
   }
   // «أخصائي نقل أموال» is every candidate's default job from the first interview on; candidates
   // already interviewing without a job get it now (only an EMPTY job is ever filled).
+  // Once: «أخصائي» becomes the default and the untouched old defaults move to it (see the file).
+  await switchDefaultJobToSpecialist();
   try {
     await backfillDefaultJobAtFirstInterview();
   } catch (error) {

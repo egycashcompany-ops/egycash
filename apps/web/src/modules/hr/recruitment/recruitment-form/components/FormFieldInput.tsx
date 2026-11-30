@@ -61,6 +61,7 @@ const LABEL_KEY: Record<RecruitmentFormBuiltin, string> = {
   fullNameAr: 'applicants.form.fullNameAr',
   fullNameEn: 'applicants.form.fullNameEn',
   nationalId: 'applicants.form.nationalId',
+  motherName: 'applicants.form.motherName',
   primaryPhone: 'applicants.form.primaryPhone',
   secondaryPhone: 'applicants.form.secondaryPhone',
   email: 'applicants.form.email',
@@ -186,7 +187,9 @@ export const FormFieldInput = ({
         hint={
           field.key === 'primaryPhone' || field.key === 'secondaryPhone'
             ? t('applicants.form.phoneHint')
-            : undefined
+            : field.key === 'motherName'
+              ? t('apply.motherNameHint')
+              : undefined
         }
       >
         <Input

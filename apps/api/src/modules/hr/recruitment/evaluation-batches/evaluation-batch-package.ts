@@ -340,14 +340,15 @@ const cardsOf = async (
   const out: BatchCard[] = [];
   for (const item of items) {
     const applicantId = String(item.applicantId);
-    // A card image is known by its TAG (front, then back), as on the applicant's ID panel —
-    // wherever it was filed. The category is the fallback for cards filed before the tags. Only
-    // the latest version of each file is listed, so an HR rotate/crop is what prints.
-    const tagged = [
-      ...(await listFor(applicantId, { tag: nationalIdCardTag('front') })),
-      ...(await listFor(applicantId, { tag: nationalIdCardTag('back') })),
-    ];
-    const files = tagged.length > 0 ? tagged : await listFor(applicantId, { categoryId });
+    // THE FRONT ONLY (owner, 2026-11-29: «only the front national id card … dont bring the back»).
+    // A card image is known by its TAG, as on the applicant's ID panel — wherever it was filed.
+    // Only the latest version is listed, so an HR rotate/crop is what prints. The back still goes
+    // in the ZIP with every other attachment.
+    //
+    // A card filed before the tags cannot say which side it is, so the category fallback takes
+    // the FIRST image filed: the front is photographed and uploaded first everywhere ECMS takes one.
+    const front = await listFor(applicantId, { tag: nationalIdCardTag('front') });
+    const files = front.length > 0 ? front.slice(0, 1) : (await listFor(applicantId, { categoryId })).slice(0, 1);
     const images: string[] = [];
     for (const file of files) {
       const read = await fileService.readBuffer(ctx, String(file._id)).catch(() => null);

@@ -23,9 +23,10 @@
 // this whole slice; SEC-3b stops HR accepting it and SEC-3c removes it.
 //
 // «motorcycle» IS NOT COPIED. HR's field takes three values — `personal`, `company`, `motorcycle` —
-// and the owner's «رخص السلاح» sheet has two halves, company and personal. Nothing says what the
-// third means, so those rows are REPORTED and left in HR's field rather than filed as a weapon
-// whose ownership somebody guessed (security-module-design §9 Q8). Re-run this after the answer.
+// and the owner's «رخص السلاح» sheet has two halves. The third turned out to be ONE row out of 254
+// and a data-entry slip, confirmed by the owner on 2026-11-30 (§9 Q8); SEC-3c removes the value.
+// The report still names any such row, because a value nobody expected is what a migration should
+// say out loud rather than guess at.
 import { writeFile } from 'node:fs/promises';
 import { Types } from 'mongoose';
 import { logger } from './infrastructure/logging/logger';
@@ -88,7 +89,6 @@ const main = async (): Promise<void> => {
       toCreate: report.plan.create.length,
       alreadyHeld: report.plan.alreadyHeld.length,
       unmapped: report.plan.unmapped.length,
-      droppedExpiries: report.droppedExpiries.length,
       written: report.written,
       reportPath,
     },
@@ -115,12 +115,6 @@ const main = async (): Promise<void> => {
     logger.warn(
       row,
       'weapon licence backfill: HR type has no half in «رخص السلاح» — NOT copied, left in HR',
-    );
-  }
-  for (const dropped of report.droppedExpiries) {
-    logger.warn(
-      dropped,
-      'weapon licence backfill: a PERSONAL licence carries no expiry in the new shape — date not copied',
     );
   }
 

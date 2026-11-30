@@ -6,15 +6,10 @@
 //   · RE-RUNNABLE — a second run writes nothing it already wrote, and never overwrites a
 //     correction somebody made in the new register;
 //   · HR's third `type` value has no half in «رخص السلاح» and is REPORTED, never guessed;
-//   · a personal licence carries no expiry in the new shape, so HR's date on one is dropped —
-//     visibly.
+//   · EVERY expiry is copied, both halves' — the rule that would have dropped 123 real dates off
+//     the personal licences is pinned here so it cannot come back.
 import { describe, expect, it } from 'vitest';
-import {
-  droppedPersonalExpiries,
-  heldKey,
-  planWeaponLicenceBackfill,
-  type HrWeaponLicenceRow,
-} from './plan';
+import { heldKey, planWeaponLicenceBackfill, type HrWeaponLicenceRow } from './plan';
 
 const E1 = '65b000000000000000000001';
 const E2 = '65b000000000000000000002';
@@ -44,9 +39,16 @@ describe('planWeaponLicenceBackfill', () => {
     expect(plan.unmapped).toEqual([]);
   });
 
-  it('copies a personal licence WITHOUT the expiry the new shape has no field for', () => {
+  it('copies a personal licence WITH its expiry', () => {
+    // The regression this spec exists for: 123 of the 192 personal licences in the live employee
+    // records carry an expiry, and an earlier draft dropped every one of them.
     const plan = planWeaponLicenceBackfill([row({ type: 'personal' })], new Set());
     expect(plan.create[0]?.ownership).toBe('personal');
+    expect(plan.create[0]?.expiresAt).toEqual(new Date('2027-06-30T00:00:00.000Z'));
+  });
+
+  it('carries a holder with no date on file through as null', () => {
+    const plan = planWeaponLicenceBackfill([row({ type: 'personal', expiry: null })], new Set());
     expect(plan.create[0]?.expiresAt).toBeNull();
   });
 
@@ -92,17 +94,5 @@ describe('planWeaponLicenceBackfill', () => {
   it('carries a branchless holder through as null rather than dropping them', () => {
     const plan = planWeaponLicenceBackfill([row({ branchId: null })], new Set());
     expect(plan.create[0]?.branchId).toBeNull();
-  });
-});
-
-describe('droppedPersonalExpiries', () => {
-  it('names every personal row whose HR expiry is not copied', () => {
-    expect(
-      droppedPersonalExpiries([
-        row({ type: 'personal' }),
-        row({ type: 'personal', expiry: null }),
-        row(),
-      ]),
-    ).toEqual([{ employeeCode: '0100026', expiry: new Date('2027-06-30T00:00:00.000Z') }]);
   });
 });

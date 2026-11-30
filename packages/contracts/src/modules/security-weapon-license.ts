@@ -5,10 +5,19 @@
 // caring which kind it is.
 //
 // The two halves carry different fields, and the owner's sheet is where that comes from:
-//   عهدة الشركة — مؤمنة/مؤقتة, تاريخ الإصدار, تاريخ التجديد, تاريخ الإنتهاء
+//   عهدة الشركة — مؤمنة/مؤقتة, تاريخ الإصدار, تاريخ التجديد
 //   شخصى        — إعفاء ق م, تم التجديد
 // A field belonging to the other half is refused rather than ignored, so a row never carries a
 // value that means nothing — `halvesAreRespected` is where that is enforced.
+//
+// `expiresAt` IS SHARED, AND THAT CORRECTS THE SHEET. The owner's «رخص السلاح» prints the expiry
+// under «عهدة الشركة» only, so the first draft of this file made it company-only — and then the
+// live data refused that reading: of 192 personal licences on the employee records, 123 carry a
+// recorded expiry date (83 of them already past). A personal weapon licence is a government
+// licence that expires and is renewed like any other; the sheet's silence is about who CHASES the
+// renewal — the employee, not the company — not about whether the date exists. Owner confirmed
+// 2026-11-30. Keeping it company-only would have dropped 123 real dates in the ADR-042 backfill
+// and left the expiry sweep blind to three quarters of the register.
 //
 // `Security`-PREFIXED NAMES, as SEC-1's `SecurityEmployeeDto` is. HR's employee record still
 // carries its own `WeaponLicenseDto` — the two fields this collection replaces — and will until
@@ -24,11 +33,15 @@ export const WeaponLicenseOwnershipSchema = z.enum(WEAPON_LICENSE_OWNERSHIPS);
 export type WeaponLicenseOwnership = z.infer<typeof WeaponLicenseOwnershipSchema>;
 
 /**
- * «مؤمنة» / «مؤقتة» — a company-held licence only.
+ * «مؤمنة» / «مؤقتة» — a company-held licence only (the owner's sheet puts the column there).
  *
- * The literal readings are "secured" and "temporary"; what exactly distinguishes them in the
- * company's practice is still open (security-module-design §9 Q6). The enum is two-valued either
- * way, so the answer changes the help text and not this file.
+ * TWO STAGES OF ONE LICENCE, not two kinds of it: «مؤقتة» is issued first and «مؤمنة» replaces it
+ * when the full licence comes through (owner, 2026-11-30, answering §9 Q6 — his legacy system
+ * carried `mozawla` and `mozawla_mo` as two separate flags on one person, which is the shape of a
+ * progression rather than of a choice).
+ *
+ * So `kind` MOVES on a row — the same licence advancing — and the register is what shows somebody
+ * who has been sitting on a temporary one for too long. It is not a second row.
  */
 export const WEAPON_LICENSE_KINDS = ['secured', 'temporary'] as const;
 export const WeaponLicenseKindSchema = z.enum(WEAPON_LICENSE_KINDS);
@@ -42,11 +55,12 @@ const BaseInput = z.object({
   /** Serial, or the company asset reference for a weapon held in custody. */
   weaponRef: z.string().trim().min(1).max(80).nullish(),
   notes: z.string().trim().max(500).nullish(),
+  /** Both halves — every licence expires. See the header on why this is not company-only. */
+  expiresAt: ymd().nullish(),
   // ── عهدة الشركة ──
   kind: WeaponLicenseKindSchema.nullish(),
   issuedAt: ymd().nullish(),
   renewedAt: ymd().nullish(),
-  expiresAt: ymd().nullish(),
   // ── شخصى ──
   /** «إعفاء ق م» — exempted from the relevant article. */
   militaryExemption: z.boolean().nullish(),
@@ -55,7 +69,7 @@ const BaseInput = z.object({
 });
 
 /** The fields that belong to exactly one half, by the half that owns them. */
-const COMPANY_ONLY = ['kind', 'issuedAt', 'renewedAt', 'expiresAt'] as const;
+const COMPANY_ONLY = ['kind', 'issuedAt', 'renewedAt'] as const;
 const PERSONAL_ONLY = ['militaryExemption', 'renewed'] as const;
 
 /** Only the fields the rule reads, so the SAME rule guards the update shape (no `employeeId`). */
@@ -65,9 +79,9 @@ type HalvedInput = Pick<
 >;
 
 /**
- * Refused, not ignored: a personal licence carrying an expiry date, or a company one carrying
+ * Refused, not ignored: a personal licence carrying an issue date, or a company one carrying
  * «إعفاء ق م», is a mistake somebody should see. Silently dropping it would store a half-truth
- * and print it on a register.
+ * and print it on a register. `expiresAt` is not on either list — both halves may carry it.
  */
 const halvesAreRespected = (value: HalvedInput, ctx: z.RefinementCtx): void => {
   const wrong = value.ownership === 'company' ? PERSONAL_ONLY : COMPANY_ONLY;

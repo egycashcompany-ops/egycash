@@ -11,7 +11,6 @@ import { logger } from '../infrastructure/logging/logger';
 import { employeeRepository, type EmployeeDoc } from '../modules/hr/employee-management/employees';
 import { securityWeaponLicenseRepository } from '../modules/security/weapon-licenses';
 import {
-  droppedPersonalExpiries,
   heldKey,
   planWeaponLicenceBackfill,
   type HrWeaponLicenceRow,
@@ -22,8 +21,6 @@ export interface WeaponLicenceBackfillReport {
   plan: WeaponLicenceBackfillPlan;
   /** Employee records carrying a weapon licence at all — the population the plan was made from. */
   holders: number;
-  /** HR expiry dates on a PERSONAL licence, which the new shape has no field for. */
-  droppedExpiries: { employeeCode: string; expiry: string }[];
   /** Rows actually inserted. Zero on a dry run, by construction. */
   written: number;
 }
@@ -72,10 +69,6 @@ export const runWeaponLicenceBackfill = async (options: {
   const report: WeaponLicenceBackfillReport = {
     plan,
     holders: rows.length,
-    droppedExpiries: droppedPersonalExpiries(rows).map((dropped) => ({
-      employeeCode: dropped.employeeCode,
-      expiry: dropped.expiry.toISOString().slice(0, 10),
-    })),
     written: 0,
   };
   if (!options.write || plan.create.length === 0) return report;

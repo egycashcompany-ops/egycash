@@ -3,8 +3,9 @@
 // Five things have to hold:
 //
 //   · the HALVES are kept clean — a company licence stores no «إعفاء ق م», a personal one stores no
-//     expiry, and CORRECTING the ownership clears the half that no longer applies rather than
-//     leaving an orphaned date for the expiry sweep to chase;
+//     «مؤمنة/مؤقتة» and no issue date, and CORRECTING the ownership clears the half that no longer
+//     applies. The EXPIRY is both halves' and survives a correction, which is the one thing here
+//     that the owner's sheet does not say and the live data did;
 //   · the holder's code and branch are DENORMALIZED from the directory at write time, and refreshed
 //     on an edit — a holder who changed branch is corrected, not left where they were filed;
 //   · a licence cannot be filed for somebody who has LEFT (422), while an existing one can still be
@@ -152,7 +153,7 @@ describe('halvesOf — the fields that belong to one half only', () => {
     });
   });
 
-  it('keeps the personal half and nulls the company one', () => {
+  it('keeps the personal half and the shared expiry, and nulls the company-only fields', () => {
     expect(
       halvesOf({
         ownership: 'personal',
@@ -167,7 +168,8 @@ describe('halvesOf — the fields that belong to one half only', () => {
       kind: null,
       issuedAt: null,
       renewedAt: null,
-      expiresAt: null,
+      // SHARED — a personal weapon licence expires too (123 of them do in the live data).
+      expiresAt: new Date('2027-06-30T00:00:00.000Z'),
       militaryExemption: true,
       renewed: false,
     });
@@ -263,18 +265,20 @@ describe('create', () => {
 });
 
 describe('update', () => {
-  it('clears the half that no longer applies when the ownership is corrected', async () => {
-    // Filed as a company licence with an expiry, corrected to personal: the expiry must GO, or the
-    // renewal queue keeps chasing a date the licence no longer has.
+  it('clears the company-only fields when the ownership is corrected, and KEEPS the expiry', async () => {
+    // Filed as a company licence, corrected to personal: «مؤمنة/مؤقتة» and the issue date must go,
+    // because they mean nothing on a personal licence — but the expiry is both halves', so a
+    // correction must not throw away the one date the renewal queue reads.
     await securityWeaponLicenseService.update(
       LICENCE,
-      { ownership: 'personal', militaryExemption: true, version: 3 },
+      { ownership: 'personal', expiresAt: '2027-06-30', militaryExemption: true, version: 3 },
       ORG,
     );
     const [, set] = mocks.updateById.mock.calls[0] as [string, Partial<SecurityWeaponLicenseDoc>];
-    expect(set.expiresAt).toBeNull();
     expect(set.kind).toBeNull();
     expect(set.issuedAt).toBeNull();
+    expect(set.renewedAt).toBeNull();
+    expect(set.expiresAt).toEqual(new Date('2027-06-30T00:00:00.000Z'));
     expect(set.militaryExemption).toBe(true);
   });
 

@@ -8,9 +8,9 @@ This is the *order of work* and the *decision queue*. What each slice contains i
 [§11 of the design](security-module-design.md#11-delivery-slices); what the entities look like is
 §3. Neither is restated here.
 
-It exists because the design's slice table says "SEC-2 onwards each wait on a question in §9", and
-that reading is **too pessimistic**. Re-reading §4 against what SEC-1 shipped, a substantial part of
-the licence packet is not blocked on anything. §3 below is that finding; §5 is the work it unblocks.
+It exists because the design's slice table once said "SEC-2 onwards each wait on a question in §9".
+That is no longer true in two ways: the questions are **all answered** (§4), and even before they
+were, a substantial part of the licence packet was not blocked on any of them (§3).
 
 ---
 
@@ -20,10 +20,31 @@ the licence packet is not blocked on anything. §3 below is that finding; §5 is
 |---|---|
 | SEC-1 | ✅ The module, its manifest, and «بيانات الموظف الرئيسية» read through the directory seam |
 | SEC-1b | ✅ That screen, its route, its navigation row and its bilingual strings |
-| SEC-3 | ✅ «رخص السلاح»: the collection, the register's API, ADR-042, the platform seam, HR's contract variable switched to it, and the backfill CLI |
+| SEC-3 | ✅ «رخص السلاح»: the collection, the register's API, ADR-042, the platform seam, HR's contract variable switched to it, and the backfill CLI. Amended after the owner's answers: the expiry is both halves', and `motorcycle` is recorded as a slip |
 
 Everything else is ahead. Nothing is deployed: SEC-3 sits on `claude/ecms-security-qh12d7` with no
 pull request, which is why §2 is the first section and not the last.
+
+### 1.1 What the data said, which is not a software problem
+
+Counting the live employee records to settle a design question turned up something the company
+should act on regardless of any slice below:
+
+| | عهدة الشركة | شخصى |
+|---|---|---|
+| **Valid** | 40 | 40 |
+| **Expired** | 21 | 83 |
+| **No date on file** | 0 | 69 |
+| **Total** | **61** | **192** |
+
+- **All 40 valid company-held licences expire between 13 and 31 December 2026** — inside a month of
+  this document's date. They were presumably issued together and so they lapse together.
+- **104 licences are already past their date**, the oldest in 2014.
+- **69 personal licences carry no date at all**, so nothing can tell whether they are live.
+
+This is in the plan because the module being built is what will *surface* it — SEC-3's register and
+SEC-6's expiry sweep — and because nobody should wait for a screen to act on a December wall. The
+numbers are as of 2026-11-30 and are reproducible from `hr_employees.officer.weaponLicense`.
 
 ---
 
@@ -41,13 +62,16 @@ Closing it is a sequence, not a slice:
 | 1 | Merge and deploy SEC-3. `db:sync-indexes` runs in Railway's pre-deploy, so the four indexes are built before the api starts | — |
 | 2 | On the service shell: `node apps/api/dist/weapon-licence-backfill.cli.js` — **dry run**. Read the plan it prints: holders found, rows it would file, rows it would skip, rows it cannot map | me, then you read it |
 | 3 | Same command with `--write`. Rows are attributed to the seeded administrator unless `--actor <userId>` names somebody | me |
-| 4 | Answer **Q8** (below) about the «motorcycle» rows, then re-run `--write` to pick them up | you, then me |
-| 5 | SEC-3b — freeze HR's field. Then run the backfill once more, to catch anything typed into HR between steps 3 and 5 | me |
-| 6 | SEC-3c — remove the field from the model, the DTO and the import vocabulary | me |
+| 4 | SEC-3b — freeze HR's field. Then run the backfill once more, to catch anything typed into HR between steps 3 and 4 | me |
+| 5 | SEC-3c — remove the field from the model, the DTO and the import vocabulary, **including the `motorcycle` value** | me |
 
-Steps 2–4 take minutes. **Step 5 is what shuts the window**, so it should follow the SEC-3 deploy
-by days, not weeks — which is why it sits above the new screens in §5's order even though a screen
-is the thing you would see.
+Steps 2–3 take minutes. **Step 4 is what shuts the window**, so it should follow the SEC-3 deploy by
+days, not weeks — which is why it sits above the new screens in §5's order even though a screen is
+the thing you would see.
+
+**What the backfill will actually move** (counted live, 2026-11-30): 254 licences — 61 company-held,
+192 personal, and one `motorcycle` row it reports and skips. 123 of the personal ones carry an
+expiry date, which is the finding that changed the design (Q9 below).
 
 The backfill is re-runnable on purpose: it is keyed on (employee, ownership), so a second run writes
 nothing it already wrote and never overwrites a correction a clerk made in the new register. Running
@@ -82,62 +106,64 @@ letters, **SEC-2** keeps the entity and the lifecycle, **SEC-2b** keeps the rela
 
 ---
 
-## 4. The decision queue — seven questions, yours to answer
+## 4. The decision queue — closed
 
-Grouped so they can be answered in one sitting. Each row gives the **smallest answer that unblocks
-the work**, and what I will assume if the answer does not come — where an assumption is safe. Where
-it is not safe the row says so, and that slice waits.
+**All of it was answered on 2026-11-30**, in one sitting. The answers are recorded where each one
+becomes a rule — [§9 of the design](security-module-design.md) keeps the questions beside them, and
+§3/§5 of that document keep the rules themselves. Summarised here only so this plan reads straight:
 
-The questions are written in Arabic because they are addressed to the owner; his own words appear in
-«...» as everywhere else in these documents.
+| # | Answer | Lands in |
+|---|---|---|
+| Q2 | «المواقف الأمنية» is a **security incident log** — a new entity | SEC-5b |
+| Q3 | **Five stored licence states and `rejected`**; «منتهية» and «مُجدَّدة» derived, never stored | SEC-2 |
+| Q4 | «رفع البطاقة» is **a tick; no scan is ever stored** | SEC-5 |
+| Q5 | «تحت الإصلاح» is **an exit reason the report counts**, not a third movement or a flag | SEC-5 |
+| Q6 | «مؤقتة» then «مؤمنة» are **two stages of one licence** — `kind` moves on a row | done (SEC-3), SEC-2 |
+| Q7 | Gate log **one year**; the relatives form dies with the licence it was filed for, and within **six months** of the employee leaving | SEC-5, SEC-2b |
+| Q8 | `motorcycle` is **a data-entry slip** — one row in 254, not copied, value removed with the field | done (SEC-3), SEC-3c |
+| Q9 | A **personal** licence carries an expiry too — both halves do | done (SEC-3) |
+| Q10 | Operations' three crew flags **read this module** instead of storing the same facts | SEC-4b |
 
-### 4.1 Blocking a slice that is otherwise ready
-
-| # | السؤال | أصغر إجابة تكفى | إن لم تأتِ إجابة |
-|---|---|---|---|
-| **Q8** | حقل السلاح في ملف الموظف يأخذ ثلاث قيم: `personal` و `company` و**`motorcycle`**. وورقة «رخص السلاح» فيها نصفان فقط: «عهدة الشركة» و«شخصى». فما هي الـ `motorcycle`، وإلى أي نصف تنتمي؟ | كلمة واحدة: «عهدة شركة» أو «شخصى» أو «شيء آخر وليست رخصة سلاح» | تبقى هذه الصفوف في حقل الـ HR القديم دون نقل. لن أصنّفها بالتخمين: تصنيفها «عهدة شركة» يعني أن الشركة مسؤولة عن سلاح ليست مسؤولة عنه، وتصنيفها «شخصى» يعني إخفاءها |
-| **Q3** | «موقف إستخراج الرخصة» — العمود موجود في ورقتك، أما مفرداته فغير موجودة. التصميم يقترح ست حالات: لم يبدأ ← المستندات جاهزة ← مقدَّمة للقسم ← تحت الفحص الجنائي ← صادرة ← مُجدَّدة، وبجانبها: مرفوضة | المفردات التي تستخدمها فعلًا، بأي ترتيب. وإن كانت الستّ صحيحة فكلمة «تمام» تكفي | يتوقف SEC-2 (كيان الرخصة ودورة حياتها). لن أختار مفردات ستُطبع على شاشة وفي تقارير ويصعب تغييرها بعد ذلك |
-| **Q6** | «مؤمنة» و«مؤقتة» — الكلمتان تظهران على **رخصة السلاح ورخصة مزاولة المهنة** كلتيهما. فما الفرق بينهما عندك؟ | جملة واحدة | رخص السلاح تعمل بالكلمتين كقائمة من قيمتين (ADR-042 سجّل أن هذا غير متوقف عليك)، والذي يتغير هو نصّ المساعدة على الشاشة فقط. وSEC-2 يأخذهما بالشكل نفسه |
-
-### 4.2 Blocking the most sensitive thing in the module
-
-| # | السؤال | أصغر إجابة تكفى | إن لم تأتِ إجابة |
-|---|---|---|---|
-| **Q7** | «نموذج أقارب طالب الترخيص» يجمع **الأرقام القومية لأشخاص لا يعملون في الشركة**: الإخوة والأعمام والأخوال وأزواج الأخوات. والرخصة تُجدَّد كل بضع سنوات، أما النموذج فيُعبَّأ مرة واحدة. فإلى متى تُحفظ هذه البيانات؟ وإلى متى يُحفظ سجل دخول الزائرين، وهو يحمل أسماءهم؟ | مدة لكل منهما: «سنتان» أو «خمس سنوات» أو «حتى ترك الموظف للشركة» | **يتوقف SEC-2b، وهذا قراري.** كل كوليكشن آخر هنا يحمل حقائق عن موظفين لدينا؛ هذا وحده يحمل بيانات أشخاص لا علاقة لهم بالشركة. ولن أفتح كوليكشن لها قبل أن يكون معروفًا متى تُمحى |
-
-### 4.3 Blocking the gate logs and the dashboard
-
-| # | السؤال | أصغر إجابة تكفى | إن لم تأتِ إجابة |
-|---|---|---|---|
-| **Q4** | «رفع البطاقة» — هل **يأخذ** الحارس بطاقة الزائر ويعيدها إليه (أي علامة واحدة)، أم **يصوّرها** (أي ملف مرفوع)؟ | «يأخذها» أو «يصوّرها» | يتوقف SEC-5. الفرق بين الاثنين هو الفرق بين خانة اختيار وبين تخزين صورة بطاقة رقم قومي لزائر، وهذا قرار يتعلق ببيانات شخصية لا تفصيلة شاشة |
-| **Q5** | «تحت الإصلاح» في تقرير المعدات — هل هي حركة ثالثة (دخول / خروج / تحت الإصلاح)، أم حالة تبقى فيها المعدّة بين خروج ودخول؟ | «حركة ثالثة» أو «حالة للمعدّة» | يتوقف جزء المعدات من SEC-5. ويمكن أن يسبقه جزء الزائرين وحده إن أردت |
-| **Q2** | «إجمالى عدد المواقف الأمنية» — رقم في تقاريرك لا شاشة له ولا كيان. فهل هو **سجل حوادث أمنية** (كيان جديد)، أم **عدّ نقاط الحراسة** (سؤال عمليات أو حضور)؟ | «حوادث» أو «نقاط حراسة» | ينزل SEC-6 بستة تقارير من السبعة، ويبقى السابع فارغًا مكتوبًا بجانبه أنه ينتظر إجابة. ولن أخترع كيانًا من اسم عمود |
+**Q9 and Q10 were not asked by the owner and were not in the design.** Both came out of reading the
+live data and the existing code while building SEC-3, and both would have shipped as defects — Q9 as
+123 expiry dates discarded by the backfill, Q10 as the same fact maintained in two places. They are
+the reason this section is worth keeping rather than deleting now that it is closed: the next slice
+should expect to find one or two more of them.
 
 ---
 
 ## 5. The order I propose
 
-Blocked slices are left out of the numbering until their answer lands.
+Nothing waits on an answer any more, so this is the whole remaining module.
 
 | # | Slice | Why here | Size |
 |---|---|---|---|
-| 1 | **Release SEC-3** — merge, deploy, backfill dry run, `--write` | §2. The window opens when it deploys, so everything after it is measured from here | — |
+| 1 | **Release SEC-3** — merge, deploy, backfill dry run, `--write` | §2. The drift window opens when it deploys, so everything after it is measured from here | — |
 | 2 | **SEC-3b** — freeze HR's field, re-run the backfill | Shuts the drift window. Small and dull, and it is the step that is easy to postpone and expensive to have postponed | ~150 lines |
 | 3 | **SEC-3w** — the «رخص السلاح» screen | The first thing you will actually see from SEC-3. Its API, its i18n keys and its permissions all exist | ~450 lines |
-| 4 | **SEC-2a** — the four letters | §3. The biggest piece of value that waits on nothing | ~600 lines |
-| 5 | **SEC-4** — the attachments screen and the `employee-documents` seam | Waits on no question (§10 D2 is decided); it needs a new platform seam, which is the only reason it is not earlier | ~500 lines |
-| 6 | **SEC-3c** — remove `officer.weaponLicense` | Last of the ADR-042 three. Deliberately after the screens: there is no hurry once the field is frozen, and a removal is cheapest when nothing has changed around it | ~100 lines |
-| — | SEC-2 | needs **Q3** (+ Q6 for the help text) | — |
-| — | SEC-2b | needs **Q7** | — |
-| — | SEC-5 | needs **Q4**, **Q5** (+ Q7 for the gate log) | — |
-| — | SEC-6 | needs SEC-2…SEC-5, and **Q2** for the seventh report | — |
+| 4 | **SEC-4b (weapon half)** — Operations' `hasWeapon` becomes a seam read | Deliverable the day SEC-3 deploys, because that seam already exists. Tiny, and it removes a flag that can lie on the board that crews the runs | ~120 lines |
+| 5 | **SEC-2a** — the four letters | §3. The biggest piece of value that was never blocked | ~600 lines |
+| 6 | **SEC-2** — the licence entity, its five states, the Files wiring | Unblocked by Q3 and Q6. The register the whole packet hangs off | ~550 lines |
+| 7 | **SEC-4b (licence half)** — `hasLicense` and `hasTemporaryLicense` become seam reads | Needs SEC-2's collection to read from | ~100 lines |
+| 8 | **SEC-4** — the attachments screen and the `employee-documents` seam | Needs a new platform seam, which is why it is not earlier | ~500 lines |
+| 9 | **SEC-2b** — the relatives form | Unblocked by Q7. Its own collection, its own grant, masking by default, and the retention sweep that deletes it with its licence | ~650 lines |
+| 10 | **SEC-5** — the gate logs | Unblocked by Q4 and Q5. Visitors and equipment, the tick, the exit reason, and the one-year sweep | ~700 lines |
+| 11 | **SEC-5b** — `security_incidents` | Unblocked by Q2. The seventh report's source | ~350 lines |
+| 12 | **SEC-3c** — remove `officer.weaponLicense` and its `motorcycle` value | Last of the ADR-042 three. No hurry once the field is frozen, and a removal is cheapest when nothing has changed around it | ~100 lines |
+| 13 | **SEC-6** — the dashboard and the seven reports | Needs every collection above. All seven have a source now | ~600 lines |
 
 Sizes are the diff I expect, for the <500-line review guideline — a template-heavy slice like SEC-2a
 runs over it the way `hiring-papers.ts` does, and that is reviewed as data, not logic.
 
-**If every question is answered, the whole module is six more slices after #1.** If none is, four of
-them still ship (#2–#5 and #6) and the module stops with the register, the letters and the
-attachments working — which is most of what the department does on paper today.
+**Thirteen slices, and the shape of them matters more than the count.** Items 1–4 are the ADR-042
+release and the one screen it already earned: small, sequential, and they close an open window. Items
+5–11 are the department's actual paperwork, each one a register somebody uses. Items 12–13 are the
+tidy-up and the view over everything.
+
+Two of them I would not reorder: **#2 before anything with a screen**, because a drift window left
+open is the kind of thing that is discovered by a wrong date on a signed contract; and **#4 before
+#5**, because it is 120 lines that stop a crew board from showing a licence somebody no longer
+holds, and it is available the day SEC-3 ships.
 
 ---
 

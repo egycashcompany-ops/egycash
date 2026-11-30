@@ -125,6 +125,34 @@ upload, never an invented success.
 (required types, completion immutability, versioning). A Security grant opens a *screen*, never
 HR's rules.
 
+### 2.3 Operations' crew flags — a seam READ, not a second store
+
+`operations_crew_requirements` carries ten manual booleans per crew member, and three of them are
+this module's records spelled as ticks:
+
+| Operations flag | Label | What owns the fact |
+|---|---|---|
+| `hasWeapon` | سلاح | `security_weapon_licenses` (§3.2) |
+| `hasLicense` | مزاولة المهنة | `security_professional_licenses` (§3.1) |
+| `hasTemporaryLicense` | مزاولة مؤقتة | the same collection, `kind: 'temporary'` |
+
+They come from the legacy system's `selah` / `mozawla` / `mozawla_mo`, which the Operations import
+deliberately did not bring across — so there are **14 rows in the collection, 3 with a licence flag,
+2 with a weapon and 0 with a temporary one**, against 254 real weapon licences on the employee
+records. The duplication is in the model and not yet in the data, which is why it is cheap to
+resolve now and expensive after somebody fills those 14 rows into 2,600.
+
+**Decision (owner, 2026-11-30, §9 Q10): the three flags become a READ.** Operations keeps showing
+them and filtering by them; it stops storing them, and reads them from this module through the
+platform directory seam — the same inversion ADR-042 established for HR's contract variable. A
+guard whose licence expired yesterday loses the tick on the crew board by himself, and nobody has to
+remember.
+
+Two things make this safe to do rather than merely tidy. The flags **gate nothing** — the crew
+board's own code says so: they narrow what is shown, and an unfiltered member is still assignable —
+so switching them to a read changes no authorization. And `hasWeapon` can be served the day SEC-3
+deploys, because that seam already exists; the two licence flags follow SEC-2.
+
 ---
 
 ## 3. Entities
@@ -162,8 +190,9 @@ The owner's sheet splits this by ownership, and the two halves carry **different
 | `employeeId` | ObjectId | both |
 | `employeeCode` | string | both |
 | `ownership` | `'company' \| 'personal'` | «عهدة الشركة» / «شخصى» |
-| `kind` | `'secured' \| 'temporary'` \| null | company only — مؤمنة / مؤقتة |
-| `issuedAt` / `renewedAt` / `expiresAt` | Date \| null | company only |
+| `kind` | `'secured' \| 'temporary'` \| null | company only — مؤمنة / مؤقتة, and **two stages of one licence**: «مؤقتة» first, «مؤمنة» when the full one comes through, so the value MOVES on a row (owner, 2026-11-30) |
+| `expiresAt` | Date \| null | **both** — see below |
+| `issuedAt` / `renewedAt` | Date \| null | company only |
 | `militaryExemption` | boolean | personal only — «إعفاء ق م» |
 | `renewed` | boolean | personal only — «تم التجديد» |
 | `weaponRef` | string \| null | serial or company asset reference |
@@ -174,12 +203,21 @@ Modelled as one collection with an `ownership` discriminator rather than two, be
 report, every expiry sweep and the employee's security card ask about *the employee's weapon
 licence* without caring which kind it is.
 
+**The expiry belongs to both halves, and the live data is why.** The owner's sheet prints the
+expiry column under «عهدة الشركة» alone, so the first draft made it company-only. Then the employee
+records were counted: of **192 personal licences, 123 carry a recorded expiry date** — 83 of them
+already past. A personal weapon licence is a government licence that expires and is renewed like any
+other; the sheet's silence is about who *chases* the renewal (the employee, not the company), not
+about whether the date exists. Owner confirmed 2026-11-30. Keeping it company-only would have
+dropped 123 real dates in the ADR-042 backfill and left the expiry sweep blind to three quarters of
+the register.
+
 Three things the implementation settled that the table cannot show:
 
-- **A field of the wrong half is refused, not ignored** (400). A personal licence carrying an
-  expiry date, or a company one carrying «إعفاء ق م», is a mistake somebody should see; storing it
-  would put a half-truth on a register. Correcting a row's `ownership` **clears** the half that no
-  longer applies, so a licence never keeps an expiry the renewal queue would go on chasing.
+- **A field of the wrong half is refused, not ignored** (400). A personal licence carrying an issue
+  date, or a company one carrying «إعفاء ق م», is a mistake somebody should see; storing it would
+  put a half-truth on a register. Correcting a row's `ownership` **clears** the half that no longer
+  applies — but never the expiry, which both halves carry.
 - **`employeeCode` and `branchId` are denormalized** from the directory at write time and refreshed
   on every write. The code is what the register prints and sorts; the branch is what scopes the
   read. Neither can be joined, because the employee lives in HR's collection and this module may not
@@ -214,12 +252,17 @@ falling back to an undated row so `ownership` is still answerable.
 | `enteredAt` / `exitedAt` | Times; `exitedAt` null means still inside |
 | `reason` | «سبب الزيارة» |
 | `departmentId` | «الإدارة المختصة» — the organization catalogue |
-| `cardHeld` | boolean + optional `fileId` — «رفع البطاقة» (see §9 Q4) |
+| `cardHeld` | boolean — «رفع البطاقة». **A tick, and nothing more** (owner, 2026-11-30, §9 Q4): the guard takes the visitor's card and gives it back on the way out, so the system records that it is held and the report lists who has not collected theirs. **No scan is stored.** Storing images of non-employees' national ID cards would be the largest personal-data exposure in the product, for an operational need a checkbox already meets |
 | `guardEmployeeId` | «فرد الأمن» — the guard on the gate, by directory id |
 | `branchId` | Scope |
 
 Index `{ branchId: 1, visitDate: -1 }` and a partial index on `{ exitedAt: null }` — "who is
 inside right now" is the question a guard asks most.
+
+**Retention: one year** (owner, 2026-11-30, §9 Q7). This is the only collection in the module that
+grows without bound, and every row carries a visitor's name. A year covers an incident
+investigation and lets «إجمالى عدد الزائرين» compare this year against last; beyond that the rows
+are names of people who came once. Enforced by a scheduled sweep, not by a line in this document.
 
 ### 3.4 `security_equipment_movements` — equipment movement
 
@@ -228,15 +271,41 @@ inside right now" is the question a guard asks most.
 | `serial` | As above |
 | `equipmentName` | Free text — this is not the IT asset register (§0 non-goals) |
 | `movementDate` | |
-| `direction` | `'in' \| 'out'` — and see §9 Q5 on «تحت الإصلاح» |
+| `direction` | `'in' \| 'out'` — exactly two, see below |
 | `movedAt` | «سعت الدخول/الخروج» |
-| `reason` | «سبب الدخول/الخروج» |
+| `reason` | «سبب الدخول/الخروج». On an exit it is a **chosen** value, not free text: `repair \| transfer \| permanent`, because one of them is what the report counts |
 | `departmentId` | «الإدارة المختصة» |
 | `authorizedBy` | «الآمر بالخروج/الدخول» — employee id |
 | `responsibleEmployeeId` | «الشخص المسئول» |
-| `cardHeld` | boolean + optional `fileId` |
+| `cardHeld` | boolean, as §3.3 |
 | `guardEmployeeId` | «فرد الأمن» |
 | `branchId` | Scope |
+
+**«تحت الإصلاح» is not a third `direction`, and not a flag on the equipment** (owner, 2026-11-30,
+§9 Q5). It is **the set of equipment currently out whose exit reason was `repair`** — a query over
+the two directions this sheet already has, exactly as §5.4 writes one row and closes it on the way
+back. The report therefore cannot go stale: there is no state for anybody to forget to update, and
+no way for a machine to be "under repair" while the gate log says it never left.
+
+### 3.5 `security_incidents` — «المواقف الأمنية»
+
+**A new entity** (owner, 2026-11-30, resolving §9 Q2): «موقف أمنى» is a security *incident*, not a
+guard post. The seventh report counts them over a period, which is the shape of a log rather than of
+a standing figure — the other six all count things that accumulate or expire.
+
+| Field | Notes |
+|---|---|
+| `serial` | As §3.3 |
+| `occurredAt` | When it happened, not when it was filed |
+| `kind` | `theft \| assault \| trespass \| falseAlarm \| other` — the owner's vocabulary is still to confirm, and `other` carries a note so nothing is lost while it is |
+| `description` | What happened |
+| `branchId` | Where, and the scope |
+| `reportedByEmployeeId` | Who filed it, by directory id |
+| `status` | `open \| underReview \| closed` |
+| `resolution` | How it ended; null while open |
+
+Deliberately NOT a gate-log row with a third direction, and not an attachment on a visit: an
+incident may involve nobody who passed the gate at all.
 
 ---
 
@@ -289,7 +358,11 @@ Consequences the design takes on:
 2. It is read behind a grant of its own, not `securityEmployee.view`: a clerk who may see a guard's
    file has no reason to see that guard's aunt's husband's national ID.
 3. Masking is the default here too, and unmasking is the same `viewSensitive`-class decision.
-4. Retention is a real question for it, not a formality — see §9 Q7, which this widens.
+4. **Retention, answered** (owner, 2026-11-30, §9 Q7): the form is kept while the licence it was
+   filed for is live, deleted as soon as a renewal's newer form replaces it, and in any case within
+   **six months** of the employee leaving. The purpose it was collected for is one specific licence,
+   so when that ends the justification ends — which is also what the Personal Data Protection Law
+   151/2020 requires. Enforced by a sweep, like the gate log's year.
 5. Nothing in it is ever an audit-log `change` value in the clear.
 
 **Design consequences:**
@@ -322,12 +395,18 @@ have none.
 ### 5.2 Licence lifecycle
 
 ```
-notStarted → documentsGenerated → filedWithStation → underCriminalCheck → issued → renewed*
+notStarted → documentsGenerated → filedWithStation → underCriminalCheck → issued
                                                                        ↘ rejected
 ```
 
-Exact state names are §9 Q3 — the owner's sheet has one column («موقف إستخراج الرخصة») and no
-vocabulary behind it.
+**Five stored states and `rejected`** (owner, 2026-11-30, §9 Q3): لم يبدأ ← المستندات جاهزة ←
+مقدَّمة للقسم ← تحت الفحص الجنائى ← صادرة، ومرفوضة. Each is a real step with somebody holding it, so
+«فين رخصة فلان؟» gets an answer that names where it is stuck.
+
+**«منتهية» and «مُجدَّدة» are NOT states.** An expired licence is derived from `expiresAt` — a stored
+"expired" is wrong the moment the clock passes midnight and nobody updates it. And a renewed licence
+is still `issued`, with a later expiry: «مُجدَّدة» would mean "issued, and not for the first time",
+which is history and belongs in the renewal trail, not in a status column.
 
 ### 5.3 Expiry
 
@@ -393,7 +472,8 @@ Data scopes: everything is branch-scoped by default. The gate logs are meaningle
 
 ## 8. Reports
 
-The owner's seven, and where each comes from:
+The owner's seven, and where each comes from. **All seven have a source** as of 2026-11-30 —
+§9's answers closed the last two.
 
 | Report | Query |
 |---|---|
@@ -401,24 +481,34 @@ The owner's seven, and where each comes from:
 | إجمالى عدد رخص السلاح الشخصى | `ownership: 'personal'` |
 | إجمالى عدد رخص مزاولة المهنة المؤقتة | `security_professional_licenses` where `kind: 'temporary'` |
 | إجمالى عدد رخص مزاولة المهنة المؤمنة | `kind: 'secured'` |
-| إجمالى عدد المواقف الأمنية | **no source — §9 Q2** |
+| إجمالى عدد المواقف الأمنية | `security_incidents` (§3.5) over a period |
 | إجمالى عدد الزائرين | `security_visitor_visits` over a period |
-| إجمالى موقف المعدات (دخول – خروج – تحت الإصلاح) | `security_equipment_movements` — **the third state has no column, §9 Q5** |
+| إجمالى موقف المعدات (دخول – خروج – تحت الإصلاح) | `security_equipment_movements`; «تحت الإصلاح» is `direction: 'out'` + `reason: 'repair'` + no closing row (§3.4) |
 
 ---
 
-## 9. What blocks a freeze
+## 9. What blocked a freeze — all answered
 
-| # | Question |
-|---|---|
-| ~~Q1~~ | ~~«وثيقة التعارف»~~ — **answered 2026-11-30.** It is the relatives form, the fifth paper of the professional-licence packet, not a page of its own. See §4.1. |
-| Q2 | **«المواقف الأمنية»** — a report total with no screen and no entity behind it. Is it an incident log (a new entity), or a count of guard posts (an Operations/Attendance question)? |
-| Q3 | **«موقف إستخراج الرخصة»** — the owner's sheet has the column, not its vocabulary. §5.2 proposes six states; they need his words. |
-| Q4 | **«رفع البطاقة»** — does the guard *hold* the visitor's ID (a flag), or *scan* it (a file upload)? The column is modelled as both until he says. |
-| Q5 | **«تحت الإصلاح»** — equipment under repair appears in the report but is not a column on the movement sheet. Is it a third `direction`, or a state the equipment carries between an out and an in? |
-| Q6 | **«مؤمنة» vs «مؤقتة»** — assumed to mean a confirmed/permanent licence against a provisional one. **Did not block SEC-3** (ADR-042, "not decided here"): both are the owner's own words, they are stored as a two-valued enum either way, and only the help text changes when he answers. |
-| Q8 | **«motorcycle» on the employee record** — found while writing the SEC-3 backfill, not in the owner's sheet. HR's `officer.weaponLicense.type` takes three values: `personal`, `company` and `motorcycle`. «رخص السلاح» has two halves, company-held and personal, and nothing says which — if either — the third belongs to. The backfill **reports these rows and copies nothing**, leaving them in HR's field: filing one as a company licence would claim the company is answerable for a weapon it is not, and filing it as personal would hide it. Re-running the backfill after the answer picks them up. |
-| Q7 | **Retention**, now two questions. How long is a gate log kept (visitor names are personal data, and it is the collection that grows without bound)? And — the heavier one — how long may the relatives form's data be kept, given it holds the national IDs of people who are not employees (§4.1)? A licence is renewed every few years; the form is filed once. |
+**Every question in this section was answered by the owner on 2026-11-30.** They are kept, with
+their answers, because each one is now a rule somewhere in the code, and a reader who finds that
+rule surprising should be able to see it was a decision and whose.
+
+| # | Question | Answer |
+|---|---|---|
+| ~~Q1~~ | «وثيقة التعارف» | The relatives form, the fifth paper of the professional-licence packet, not a page of its own (§4.1) |
+| ~~Q2~~ | «المواقف الأمنية» — a report total with no screen and no entity | A **security incident log** — a new entity, `security_incidents` (§3.5). The count is over a period, which is the shape of a log; a count of guard posts would be a standing figure, not a report |
+| ~~Q3~~ | «موقف إستخراج الرخصة» — the column with no vocabulary | **Five stored states and `rejected`** (§5.2). «منتهية» and «مُجدَّدة» are derived, never stored |
+| ~~Q4~~ | «رفع البطاقة» — held or scanned? | **Held: a tick, and no scan is stored** (§3.3) |
+| ~~Q5~~ | «تحت الإصلاح» — a third movement or a state? | **Neither: an exit reason the report counts** (§3.4) |
+| ~~Q6~~ | «مؤمنة» vs «مؤقتة» | **Two stages of one licence** — «مؤقتة» first, «مؤمنة» when the full one comes through, so `kind` moves on a row rather than splitting it in two (§3.2). The owner's legacy system carried `mozawla` and `mozawla_mo` as two flags on one person, which is the shape of a progression |
+| ~~Q7~~ | Retention — the relatives form, and the gate log | Relatives form: kept while its licence is live, deleted when a newer form replaces it, and within **six months** of the employee leaving (§4.1). Gate log: **one year** (§3.3) |
+| ~~Q8~~ | «motorcycle» on the employee record | **A data-entry slip** — one row in 254 (employee `0300772`, no expiry, no rank, no profession licence). Not copied by the backfill; SEC-3c removes the value with the field |
+| ~~Q9~~ | Does a **personal** weapon licence carry an expiry? | **Yes, both halves do** (§3.2). Raised by the live data, not by the sheet: 123 of 192 personal licences hold one |
+| ~~Q10~~ | Operations' three manual flags duplicate this module's records | **They read the Security register through the platform seam** (§2.3) rather than being maintained by hand |
+
+Q9 and Q10 were not on the owner's sheet and were not in the first draft of this design. Both came
+out of reading the live data and the existing code while building SEC-3, and both would have shipped
+as defects: Q9 as 123 lost dates, Q10 as the same fact recorded in two places.
 
 ---
 
@@ -429,6 +519,10 @@ The owner's seven, and where each comes from:
 | D1 | **The Security module owns weapon-licence data in full.** | 2026-11-30 (owner) | HR's `employee.officer.weaponLicense` is superseded. Needs an **ADR** and a migration note for existing rows — removing a field other code reads is exactly what [Development Workflow](../09-guides/development-workflow.md) §6 calls a breaking platform-contract change. |
 | D2 | **The attachments screen reads HR's existing hiring documents; no second store.** | 2026-11-30 (owner) | Requires the new seam in §2.2. A document is uploaded once and seen by both departments. |
 | D3 | **No employee master data is stored in this module.** | 2026-11-30 (design) | Everything on the security card is read through `platform/directory`. |
+| D4 | **A weapon licence's expiry belongs to both halves, company and personal.** | 2026-11-30 (owner) | Corrects the owner's sheet, on the evidence of his own data: 123 of 192 personal licences carry an expiry. Without it the ADR-042 backfill drops those dates and the expiry sweep covers a quarter of the register (§3.2). |
+| D5 | **Operations' `hasWeapon` / `hasLicense` / `hasTemporaryLicense` become reads of this module, not stored flags.** | 2026-11-30 (owner) | §2.3. Needs a seam entry per fact; `hasWeapon` can land as soon as SEC-3 deploys, the licences with SEC-2. |
+| D6 | **No scan of a visitor's ID card is ever stored.** | 2026-11-30 (owner) | «رفع البطاقة» is a boolean (§3.3). The gate log therefore holds names and times, and no images of non-employees' documents. |
+| D7 | **Retention is enforced by a sweep, not documented as a policy.** | 2026-11-30 (owner) | One year for the gate log, and the relatives form dies with the licence it was filed for (§3.3, §4.1). A retention rule nobody runs is a sentence in a document. |
 
 ---
 
@@ -448,11 +542,13 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-3b** | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
 | **SEC-3c** | ADR-042 *contract*: `officer.weaponLicense` is removed from the model, the DTO and the import vocabulary | SEC-3b |
 | **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |
-| **SEC-5** | Visitor and equipment gate logs | SEC-1, Q4, Q5, Q7 |
-| **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5, Q2 |
+| **SEC-4b** | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). `hasWeapon` alone is deliverable from SEC-3; the two licence flags need SEC-2 | SEC-3 (weapon), SEC-2 (licences) |
+| **SEC-5** | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as an exit reason, and the one-year retention sweep | SEC-1 |
+| **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
+| **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b and SEC-3 are delivered. SEC-2a, SEC-3w, SEC-3b, SEC-3c and SEC-4 wait on nothing
-but review; SEC-2, SEC-2b, SEC-5 and SEC-6 each wait on a question in §9.
+SEC-1, SEC-1b and SEC-3 are delivered. **Nothing waits on a question any more** — §9 is closed, so
+every remaining slice waits only on the one before it and on review.
 
 The order, the owner's decision queue and the ADR-042 release sequence are in
 [security-module-delivery-plan](security-module-delivery-plan.md) rather than here: this table says

@@ -9,6 +9,12 @@
 // collection is SKIPPED, not duplicated. The key is (employee, ownership) rather than the whole
 // row, so a clerk who has since corrected an expiry date in the new register does not get the old
 // HR value copied back over their correction on the second run.
+//
+// EVERY EXPIRY IS COPIED, both halves'. The first draft of this file dropped the expiry on a
+// personal licence, because the owner's sheet prints that column under «عهدة الشركة» only — and
+// then the live data showed 123 personal licences carrying one (83 already past). Owner confirmed
+// 2026-11-30 that a personal licence expires too; the sheet's silence is about who chases the
+// renewal, not about whether the date exists.
 
 /** One holder, as HR's record carries them — the projected read's four values. */
 export interface HrWeaponLicenceRow {
@@ -34,18 +40,20 @@ export interface WeaponLicenceBackfillPlan {
   /** Already in the new collection for that (employee, ownership) — the second run's whole output. */
   alreadyHeld: { employeeCode: string; ownership: string }[];
   /**
-   * HR'S THIRD VALUE, WHICH HAS NO HOME HERE.
+   * HR'S THIRD VALUE, WHICH HAS NO HOME HERE — AND IS A TYPO.
    *
    * `officer.weaponLicense.type` is `personal | company | motorcycle`. The first two are the two
-   * halves of the owner's «رخص السلاح» sheet; «motorcycle» is neither, and nothing in the sheet
-   * the module was designed from says what it means — most likely a licence of another kind that
-   * was typed into the nearest available field.
+   * halves of the owner's «رخص السلاح» sheet; «motorcycle» is neither.
    *
-   * It is REPORTED, never guessed. Filing it as a company licence would put a weapon in a register
-   * that records weapons the company is answerable for; filing it as personal would hide it. So
-   * the backfill copies what it understands, lists these by employee code, and leaves them in HR's
-   * field — where they are today — for the owner to answer
-   * (security-module-design §9 Q8). Re-running the backfill after the answer picks them up.
+   * It turned out to be ONE ROW out of 254 in the live data — employee `0300772`, with no expiry,
+   * no rank, not a reserve officer and no profession-practice licence — and the owner confirmed
+   * (2026-11-30, §9 Q8) that it is a data-entry slip, not a kind of weapon licence. So it is NOT
+   * copied, and SEC-3c removes the value from HR's enum along with the field.
+   *
+   * The branch stays, with its report, because this runs against a live database and a value
+   * nobody expected is exactly what a migration should name rather than guess at. Filing it as a
+   * company licence would put a weapon in a register that records weapons the company is
+   * answerable for; filing it as personal would hide it.
    */
   unmapped: { employeeCode: string; type: string }[];
 }
@@ -90,20 +98,8 @@ export const planWeaponLicenceBackfill = (
       employeeCode: row.code,
       branchId: row.branchId,
       ownership,
-      // A PERSONAL licence carries no expiry in the new shape (the halves rule), so HR's expiry on
-      // a personal row is dropped — reported in the log rather than silently, see `apply.ts`.
-      expiresAt: ownership === 'company' ? row.expiry : null,
+      expiresAt: row.expiry,
     });
   }
   return plan;
 };
-
-/** Company rows whose expiry HR holds but the new shape drops — none, unless the data surprises us. */
-export const droppedPersonalExpiries = (
-  rows: readonly HrWeaponLicenceRow[],
-): { employeeCode: string; expiry: Date }[] =>
-  rows.flatMap((row) =>
-    row.type === 'personal' && row.expiry !== null
-      ? [{ employeeCode: row.code, expiry: row.expiry }]
-      : [],
-  );

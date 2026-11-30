@@ -7,7 +7,8 @@
 //   · the HALVES rule refuses at the edge, with 400, because a field that does not apply is a
 //     malformed request and not a business-rule violation (API Standards: «400 validation ·
 //     422 business-rule violation»); the LEAVER rule refuses with 422, because that one is a fact
-//     about a person;
+//     about a person; and the EXPIRY is on neither half's list — both carry it, which is the one
+//     place the live data corrected the owner's sheet (123 personal licences hold an expiry);
 //   · AND THE POINT OF THE WHOLE SLICE: `employee.weaponLicenseExpiry` on a contract template now
 //     prints what the SECURITY register holds, not what the employee record still says. The guard
 //     below is planted with 2020-01-01 on `officer.weaponLicense` and 2027-06-30 in the register,
@@ -217,15 +218,39 @@ describe('POST /security/weapon-licenses', () => {
     expect(licence.renewed).toBeNull();
   });
 
-  it('refuses a personal licence carrying an expiry date (400, field named)', async () => {
+  it('ACCEPTS a personal licence carrying an expiry date — the expiry is both halves\u2019', async () => {
+    // The owner's sheet prints the expiry under «عهدة الشركة» only, and an earlier draft refused
+    // it here with a 400. The live employee records hold 123 personal licences WITH an expiry, 83
+    // of them already past, and the owner confirmed a personal licence expires too. This is the
+    // spec that stops the stricter reading coming back and taking 123 real dates with it.
     const res = await request(app)
       .post(URL)
       .set(...auth(clerkToken))
-      .send({ employeeId: GUARD.toString(), ownership: 'personal', expiresAt: '2027-06-30' });
+      .send({
+        employeeId: GUARD.toString(),
+        ownership: 'personal',
+        expiresAt: '2027-06-30',
+        militaryExemption: true,
+      });
+
+    expect(res.status).toBe(201);
+    const licence = data<SecurityWeaponLicenseDto>(res);
+    expect(licence.expiresAt).toBe('2027-06-30');
+    expect(licence.militaryExemption).toBe(true);
+    // The company-only half is still absent, which is what the halves rule is actually for.
+    expect(licence.kind).toBeNull();
+    expect(licence.issuedAt).toBeNull();
+  });
+
+  it('refuses a personal licence carrying an ISSUE date (400, field named)', async () => {
+    const res = await request(app)
+      .post(URL)
+      .set(...auth(clerkToken))
+      .send({ employeeId: GUARD.toString(), ownership: 'personal', issuedAt: '2024-01-01' });
 
     // 400 and not 422: a field that does not apply to this half is a malformed request.
     expect(res.status).toBe(400);
-    expect(JSON.stringify(res.body)).toContain('expiresAt');
+    expect(JSON.stringify(res.body)).toContain('issuedAt');
   });
 
   it('refuses a company licence carrying «إعفاء ق م» (400)', async () => {
@@ -257,7 +282,7 @@ describe('POST /security/weapon-licenses', () => {
     expect(res.status).toBe(400);
   });
 
-  it('files a personal licence with its own two fields', async () => {
+  it('files a personal licence with its own two fields and no date on file', async () => {
     const res = await request(app)
       .post(URL)
       .set(...auth(clerkToken))
@@ -272,27 +297,34 @@ describe('POST /security/weapon-licenses', () => {
     const licence = data<SecurityWeaponLicenseDto>(res);
     expect(licence.militaryExemption).toBe(true);
     expect(licence.renewed).toBe(false);
+    // Null because none was given, not because the half forbids it.
     expect(licence.expiresAt).toBeNull();
     expect(licence.kind).toBeNull();
   });
 });
 
 describe('PATCH /security/weapon-licenses/:id', () => {
-  it('clears the half that no longer applies when the ownership is corrected', async () => {
+  it('clears the company-only half on a correction and KEEPS the expiry', async () => {
     const filed = await fileCompanyLicence();
     const res = await request(app)
       .patch(`${URL}/${filed.id}`)
       .set(...auth(clerkToken))
-      .send({ ownership: 'personal', militaryExemption: true, version: filed.version });
+      .send({
+        ownership: 'personal',
+        expiresAt: '2027-06-30',
+        militaryExemption: true,
+        version: filed.version,
+      });
 
     expect(res.status).toBe(200);
     const corrected = data<SecurityWeaponLicenseDto>(res);
     expect(corrected.ownership).toBe('personal');
-    // The expiry has to GO, or the renewal queue keeps chasing a date this licence no longer has.
-    expect(corrected.expiresAt).toBeNull();
+    // «مؤمنة/مؤقتة» and the issue date mean nothing on a personal licence, so they go.
     expect(corrected.kind).toBeNull();
     expect(corrected.issuedAt).toBeNull();
     expect(corrected.militaryExemption).toBe(true);
+    // The expiry is both halves', so a correction does not throw away the date the sweep reads.
+    expect(corrected.expiresAt).toBe('2027-06-30');
   });
 
   it('refuses a stale version (409)', async () => {

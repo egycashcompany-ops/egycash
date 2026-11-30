@@ -10,10 +10,12 @@
 // it (ADR-003). They are refreshed on every write; a person who changes branch is corrected the
 // next time their licence is touched, which is the same bargain IT's custody register takes.
 //
-// The halves: `kind`/`issuedAt`/`renewedAt`/`expiresAt` belong to a company-held licence,
-// `militaryExemption`/`renewed` to a personal one. The contract schema refuses the wrong half at
-// the edge; here they are simply nullable, because a model that enforced it would be enforcing it
-// a second time and in a worse place.
+// The halves: `kind`/`issuedAt`/`renewedAt` belong to a company-held licence,
+// `militaryExemption`/`renewed` to a personal one, and `expiresAt` to BOTH — the owner's sheet
+// prints the expiry under «عهدة الشركة» alone, but 123 of the 192 personal licences in the live
+// employee records carry one, and the owner confirmed (2026-11-30) that a personal licence expires
+// too. The contract schema refuses the wrong half at the edge; here they are simply nullable,
+// because a model that enforced it would be enforcing it a second time and in a worse place.
 import { Schema, model, type Types } from 'mongoose';
 import {
   WEAPON_LICENSE_KINDS,

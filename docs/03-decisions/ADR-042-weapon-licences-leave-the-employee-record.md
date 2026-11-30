@@ -31,6 +31,12 @@ What makes this more than a field move is what already reads the HR field:
 | `hr/contracts` variable catalogue | `employee.weaponLicenseExpiry` prints on a contract template |
 | `workforce-import` CLI | Loads it from the owner's workbook during a bulk employee import |
 
+**What is actually in there** (live, 2026-11-30): 254 licences across 2,878 employee records — 61
+company-held and 192 personal, plus one row typed as `motorcycle`. 40 of the company licences
+expire in December 2026 and 104 licences of both halves are already past their date. The numbers
+matter to this decision twice over: they are what settled the expiry question below, and they are
+what the backfill has to move without losing any of it.
+
 ## Decision
 
 **Weapon-licence data belongs to `security_weapon_licenses`. The employee record is not its home
@@ -38,10 +44,18 @@ and will not keep a copy of it.**
 
 Three consequences:
 
-1. **One shape, two halves.** One collection with an `ownership` discriminator rather than two
-   collections, because every report, every expiry sweep and the employee's security card ask
-   about *this employee's weapon licence* without caring which kind it is. The fields that apply
-   to only one half are nullable and documented as such.
+1. **One shape, two halves — and one field they share.** One collection with an `ownership`
+   discriminator rather than two collections, because every report, every expiry sweep and the
+   employee's security card ask about *this employee's weapon licence* without caring which kind it
+   is. The fields that apply to only one half are nullable and documented as such.
+
+   **`expiresAt` is not one of them.** The owner's sheet prints the expiry under «عهدة الشركة»
+   alone and the first draft of this ADR followed it; counting the employee records then showed
+   **123 of 192 personal licences carrying a recorded expiry**, 83 of them already past. A personal
+   weapon licence is a government licence that expires and is renewed like any other — the sheet's
+   silence is about who chases the renewal, not about whether the date exists. Owner confirmed
+   2026-11-30. The stricter reading would have had the backfill below discard 123 real dates and
+   left the expiry sweep covering a quarter of the register.
 2. **Consumers read through the platform, never through either module.** Security registers a
    lookup on the directory seam (`registerWeaponLicenceLookup`), as HR registers the employee
    lookups there. HR's contract variable reads that, so a printed contract shows the authoritative
@@ -74,6 +88,19 @@ contract and its officer card in the same change that introduces the new collect
 exactly the "one PR, two concerns" the review standards reject — and it would make the expand step
 un-rollbackable, which is the whole point of doing it in three.
 
+### What the data said that the sheet did not
+
+Two things in this ADR come from counting the live records rather than from the owner's «رخص السلاح»
+sheet, and both would otherwise have shipped as defects:
+
+- **The expiry on a personal licence** (above) — 123 dates the halves rule would have dropped.
+- **`motorcycle`** — HR's enum has a third value the sheet has no half for. It turned out to be
+  **one row in 254**, on an employee with no rank, no reserve-officer flag and no profession-practice
+  licence: a data-entry slip, confirmed by the owner on 2026-11-30. The backfill reports it and
+  copies nothing, and the contract step below removes the value along with the field. The branch
+  stays in the backfill with its report, because this runs against a live database and a value
+  nobody expected is exactly what a migration should name rather than guess at.
+
 ## Consequences
 
 **Good.** The department's register can finally express what the department actually records.
@@ -86,6 +113,10 @@ to be run as part of the release rather than forgotten. `employee.weaponLicenseE
 name as a contract-template variable — the name is in templates the company has already written,
 and renaming it would break them for no gain.
 
-**Not decided here.** What «مؤمنة» and «مؤقتة» distinguish is still open
-(security-module-design §9 Q6). It does not block this ADR: both are the owner's own words, they
-are stored as a two-valued enum either way, and only the help text changes when he answers.
+**Since decided** (2026-11-30, security-module-design §9 Q6). «مؤمنة» and «مؤقتة» are **two stages
+of one licence**, not two kinds of it: the temporary one is issued first and the secured one
+replaces it when the full licence comes through. The owner's legacy system carried `mozawla` and
+`mozawla_mo` as two separate flags on one person, which is the shape of a progression rather than of
+a choice. So `kind` moves on a row — the same licence advancing — and the register is what shows
+somebody who has been sitting on a temporary licence too long. It never splits a licence into two
+rows, and the storage did not have to change.

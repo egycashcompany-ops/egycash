@@ -10,11 +10,12 @@
 // takes two facts from the answer: the CODE the register prints and the BRANCH the read is scoped
 // by. Both are denormalized onto the row and refreshed on every write — the model header says why.
 //
-// THE HALVES ARE KEPT CLEAN. A company-held licence carries «مؤمنة/مؤقتة» and three dates; a
-// personal one carries «إعفاء ق م» and «تم التجديد». The contract refuses the wrong half at the
-// edge; here, when a clerk CORRECTS the ownership of an existing row, the half that no longer
-// applies is cleared — otherwise the row would keep an expiry date for a licence that has none, and
-// the expiry sweep would chase it.
+// THE HALVES ARE KEPT CLEAN. A company-held licence carries «مؤمنة/مؤقتة», an issue date and a
+// renewal date; a personal one carries «إعفاء ق م» and «تم التجديد». The EXPIRY is both halves'
+// (the contract header says why — 123 personal licences in the live data carry one). The contract
+// refuses the wrong half at the edge; here, when a clerk CORRECTS the ownership of an existing
+// row, the half that no longer applies is cleared — otherwise the row would keep «إعفاء ق م» for a
+// company weapon, and a report counting exemptions would count it.
 //
 // A WRITE IS JUDGED ON THE HOLDER'S BRANCH, not on the row's. They are the same thing by
 // construction (the branch IS the holder's), and saying it this way means the check happens before
@@ -102,7 +103,9 @@ export const halvesOf = (
         kind: null,
         issuedAt: null,
         renewedAt: null,
-        expiresAt: null,
+        // KEPT, not nulled: the expiry belongs to both halves (the contract header says why), so
+        // correcting a licence from company to personal must not throw its expiry away.
+        expiresAt: dateOrNull(input.expiresAt),
         militaryExemption: flagOrNull(input.militaryExemption),
         renewed: flagOrNull(input.renewed),
       };

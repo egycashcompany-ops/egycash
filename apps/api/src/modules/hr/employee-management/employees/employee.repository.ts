@@ -408,6 +408,28 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /**
+   * EVERYBODY WITH A WEAPON LICENCE ON THEIR EMPLOYEE RECORD — the source side of the ADR-042
+   * backfill, and that one caller's only read.
+   *
+   * It exists because the field is LEAVING this record (SEC-3 expand, SEC-3b migrate, SEC-3c
+   * contract) and the one-off copy has to read it from here while it is still here. A projected
+   * read, like the two above, so the migration does not decode the whole employee collection to
+   * copy four values per holder.
+   *
+   * Exited employees INCLUDED: a licence somebody held is a fact the security register records,
+   * and leaving the leavers behind would silently lose rows the old field still carries. Whether a
+   * NEW licence may be filed for a leaver is a different question, and the service answers it (no).
+   */
+  async findWeaponLicenceHoldersSystem(): Promise<EmployeeDoc[]> {
+    return this.model
+      .find({ isDeleted: false, 'officer.weaponLicense': { $ne: null } })
+      .select('code branchId status officer.weaponLicense')
+      .sort({ code: 1 })
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  /**
    * Which of these people have LEFT (P-HR-SEP F1) — the subset, as a set of ids.
    *
    * IT ASKS WHO HAS EXITED, NOT WHO IS STILL EMPLOYED, and the direction is the whole guard.

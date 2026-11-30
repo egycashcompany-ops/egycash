@@ -1,5 +1,9 @@
-// How an IT register reads what a reader types into its search box — one rule for every register
-// that matches free text against what people typed in.
+// How a register reads what a reader types into its search box — one rule for every register that
+// matches free text against what people typed in.
+//
+// It began as IT's (`modules/it/shared/`) and lives here because Security's weapon-licence register
+// asks the same question of the same keyboard. Nothing in it knows about a module: it is a pure
+// function from typed text to a pattern, which is what belongs in this layer.
 //
 // A number may be typed in any of the three digit sets an Arabic keyboard writes — ASCII "24",
 // Arabic-Indic «٢٤», Extended Arabic-Indic «۲۴» — and a register keeps a name or a serial exactly as

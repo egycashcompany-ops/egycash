@@ -5,10 +5,7 @@
 // writes — licences, papers, gate movements — are this module's own entities and arrive with
 // SEC-2 onwards.
 import { Router } from 'express';
-import {
-  ListSecurityEmployeesQuerySchema,
-  SecurityEmployeeIdParamSchema,
-} from '@ecms/contracts';
+import { ListSecurityEmployeesQuerySchema, SecurityEmployeeIdParamSchema } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorize } from '../../../platform/rbac';
 import { asyncHandler, validate } from '../../../platform/web';

@@ -37,7 +37,7 @@ import {
 } from '../../../shared/types';
 import { diffChanges } from '../../../shared/utils/diff';
 import { moveTargetBranchIds } from '../assets/asset-move';
-import { registerSearchPattern } from '../shared/register-search';
+import { registerSearchPattern } from '../../../shared/utils/register-search';
 import { type ItLocationDoc } from './location.model';
 import { heldAtLocationReader, itLocationRepository } from './location.repository';
 

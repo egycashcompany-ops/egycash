@@ -161,8 +161,6 @@ describe('one security employee', () => {
   it('404s for somebody the caller’s scope does not reach', async () => {
     mocks.searchDirectoryEmployees.mockResolvedValue(page([]));
 
-    await expect(securityEmployeeService.get(EMPLOYEE, SCOPE, true)).rejects.toThrow(
-      NotFoundError,
-    );
+    await expect(securityEmployeeService.get(EMPLOYEE, SCOPE, true)).rejects.toThrow(NotFoundError);
   });
 });

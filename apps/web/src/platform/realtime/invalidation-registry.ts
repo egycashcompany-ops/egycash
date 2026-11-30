@@ -731,6 +731,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['organization', 'job-titles'],
     ['organization', 'org-chart'],
   ],
+  // ── Security Administration ────────────────────────────────────────────────
+  // «رخص السلاح» (SEC-3): a licence filed, corrected or withdrawn on another desk refetches the
+  // register and the holder's own licence list. The SCREEN lands in a later slice — the mapping is
+  // here now because the server can already broadcast the topic, and a topic nobody maps is a
+  // refresh that silently does not happen the day the screen ships.
+  'security.weaponLicense': [['security', 'weaponLicenses']],
+
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],
   'platform.applicationSection': [['me', 'applications']],

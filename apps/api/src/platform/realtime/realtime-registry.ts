@@ -270,6 +270,15 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'compliance.folder': { permission: 'complianceFile.manage' },
   'compliance.document': { permission: 'complianceFile.manage' },
 
+  // ── Security Administration ────────────────────────────────────────────────
+  // «رخص السلاح» (SEC-3, ADR-042): a licence filed, corrected or withdrawn refreshes the register
+  // for whoever may read it. Its audit row announces itself with no branch — the organization-wide
+  // room only — so the service also sends one `update` WITH the licence's branch
+  // (`signalLicence`), which reaches a branch-scoped reader's room too; a licence filed under no
+  // branch reaches the organization-wide room alone. The three write keys read nothing back, so a
+  // clerk who may file but not view joins no room.
+  'security.weaponLicense': { permission: 'weaponLicense.view' },
+
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },
   'automation.variable': { permission: 'variable.view' },

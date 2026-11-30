@@ -153,6 +153,8 @@ Indexes: `{ employeeId: 1 }`, `{ expiresAt: 1 }` (the sweep), `{ kind: 1, extrac
 
 ### 3.2 `security_weapon_licenses` — weapon licence
 
+**Built in SEC-3.** What follows is what shipped, not a proposal.
+
 The owner's sheet splits this by ownership, and the two halves carry **different** fields.
 
 | Field | Type | Applies to |
@@ -165,13 +167,42 @@ The owner's sheet splits this by ownership, and the two halves carry **different
 | `militaryExemption` | boolean | personal only — «إعفاء ق م» |
 | `renewed` | boolean | personal only — «تم التجديد» |
 | `weaponRef` | string \| null | serial or company asset reference |
+| `notes` | string \| null | both |
+| `branchId` | ObjectId \| null | both — denormalized, what scopes the read |
 
 Modelled as one collection with an `ownership` discriminator rather than two, because every
 report, every expiry sweep and the employee's security card ask about *the employee's weapon
 licence* without caring which kind it is.
 
-**This collection becomes the single source of truth.** HR's `employee.officer.weaponLicense`
-(type + expiry) is superseded — see §10 D1 and the ADR it requires.
+Three things the implementation settled that the table cannot show:
+
+- **A field of the wrong half is refused, not ignored** (400). A personal licence carrying an
+  expiry date, or a company one carrying «إعفاء ق م», is a mistake somebody should see; storing it
+  would put a half-truth on a register. Correcting a row's `ownership` **clears** the half that no
+  longer applies, so a licence never keeps an expiry the renewal queue would go on chasing.
+- **`employeeCode` and `branchId` are denormalized** from the directory at write time and refreshed
+  on every write. The code is what the register prints and sorts; the branch is what scopes the
+  read. Neither can be joined, because the employee lives in HR's collection and this module may not
+  reach it (ADR-003) — the same bargain IT's custody register takes. A holder who changes branch is
+  corrected the next time their licence is touched.
+- **A new licence is refused for somebody who has left** (422) — the department extracts a licence
+  for a guard who works here. An existing one is still editable, and the backfill copies a leaver's
+  licence, because a licence somebody held is a fact the register records.
+
+Search matches the **employee code** and the weapon reference, this collection's own fields — not
+the holder's name, which lives in HR. Matching the name here would mean either paging the directory
+first (and silently keeping the first page of «محمد») or storing a copy that goes stale. The register
+prints the name on every row all the same, resolved for the whole page in one directory read.
+
+**This collection is the single source of truth.** HR's `employee.officer.weaponLicense`
+(type + expiry) is superseded — see §10 D1 and
+[ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md), which also holds
+the expand → migrate → contract plan (SEC-3 / SEC-3b / SEC-3c) and names the drift window between
+them. HR's contract template variable `employee.weaponLicenseExpiry` now reads this collection
+through the `registerWeaponLicenceLookup` seam on `platform/directory`, so a printed contract shows
+the authoritative expiry and HR never imports Security. Which licence the seam answers with, when
+somebody holds more than one, is decided in one place — `liveWeaponLicence`: the latest expiry,
+falling back to an undated row so `ownership` is still answerable.
 
 ### 3.3 `security_visitor_visits` — visitor movement
 
@@ -325,26 +356,29 @@ recorded on both halves because night-shift handover means they are not always t
 
 ## 7. Permissions and pages
 
-Pages (`security.*`):
+Pages (`security.*`) — ✅ marks what is declared in the manifest today. A page is declared when its
+API exists, because that is when the company has keys to grant; it reaches **navigation** only when
+its screen ships (the owner's rule, `seed-navigation.ts`), so `security.weapon-licenses` is grantable
+now and appears in the menu with SEC-3w.
 
 | Page | Route |
 |---|---|
-| `security.employees` | `/security/employees` |
+| `security.employees` ✅ | `/security/employees` |
 | `security.attachments` | `/security/attachments` |
 | `security.professional-licenses` | `/security/professional-licenses` |
-| `security.weapon-licenses` | `/security/weapon-licenses` |
+| `security.weapon-licenses` ✅ | `/security/weapon-licenses` |
 | `security.visitors` | `/security/visitors` |
 | `security.equipment` | `/security/equipment` |
 | `security.dashboard` | `/security/dashboard` |
 
-Permissions, by resource:
+Permissions, by resource — ✅ declared today:
 
 | Resource | Actions |
 |---|---|
-| `securityEmployee` | `view`, `viewSensitive` (unmasked national ID), `export` |
+| `securityEmployee` ✅ | `view`, `viewSensitive` (unmasked national ID), `export` |
 | `employeeDocument` | `view`, `upload` |
 | `professionalLicense` | `view`, `create`, `edit`, `delete`, `print`, `export` |
-| `weaponLicense` | `view`, `create`, `edit`, `delete`, `export` |
+| `weaponLicense` ✅ | `view`, `create`, `edit`, `delete`, `export` |
 | `visitorVisit` | `view`, `create`, `edit`, `export` |
 | `equipmentMovement` | `view`, `create`, `edit`, `export` |
 | `securityReport` | `view`, `export`, `print` |
@@ -382,7 +416,8 @@ The owner's seven, and where each comes from:
 | Q3 | **«موقف إستخراج الرخصة»** — the owner's sheet has the column, not its vocabulary. §5.2 proposes six states; they need his words. |
 | Q4 | **«رفع البطاقة»** — does the guard *hold* the visitor's ID (a flag), or *scan* it (a file upload)? The column is modelled as both until he says. |
 | Q5 | **«تحت الإصلاح»** — equipment under repair appears in the report but is not a column on the movement sheet. Is it a third `direction`, or a state the equipment carries between an out and an in? |
-| Q6 | **«مؤمنة» vs «مؤقتة»** — assumed to mean a confirmed/permanent licence against a provisional one. Confirm before the enum is written into contracts. |
+| Q6 | **«مؤمنة» vs «مؤقتة»** — assumed to mean a confirmed/permanent licence against a provisional one. **Did not block SEC-3** (ADR-042, "not decided here"): both are the owner's own words, they are stored as a two-valued enum either way, and only the help text changes when he answers. |
+| Q8 | **«motorcycle» on the employee record** — found while writing the SEC-3 backfill, not in the owner's sheet. HR's `officer.weaponLicense.type` takes three values: `personal`, `company` and `motorcycle`. «رخص السلاح» has two halves, company-held and personal, and nothing says which — if either — the third belongs to. The backfill **reports these rows and copies nothing**, leaving them in HR's field: filing one as a company licence would claim the company is answerable for a weapon it is not, and filing it as personal would hide it. Re-running the backfill after the answer picks them up. |
 | Q7 | **Retention**, now two questions. How long is a gate log kept (visitor names are personal data, and it is the collection that grows without bound)? And — the heavier one — how long may the relatives form's data be kept, given it holds the national IDs of people who are not employees (§4.1)? A licence is renewed every few years; the form is filed once. |
 
 ---
@@ -407,9 +442,13 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-1b** ✅ | The «بيانات الموظف الرئيسية» screen over SEC-1's endpoint, its route, its navigation row and its bilingual strings | SEC-1 |
 | **SEC-2** | Professional licences: the entity, the lifecycle, the five papers and the Files category | SEC-1, Q3, Q6 |
 | **SEC-2b** | The relatives form (§4.1): its own collection, its own grant, its structured entry and its rendered output | SEC-2, Q7 |
-| **SEC-3** | Weapon licences, the ADR and the HR migration | SEC-1, D1's ADR |
+| **SEC-3** ✅ | Weapon licences: `security_weapon_licenses`, the register's API, [ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md), the `registerWeaponLicenceLookup` seam, HR's contract variable switched to it, and the re-runnable backfill. API only — the screen is SEC-3w | SEC-1, D1's ADR |
+| **SEC-3w** | The «رخص السلاح» screen over SEC-3's endpoints, its route, its navigation row and its bilingual strings | SEC-3 |
+| **SEC-3b** | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
+| **SEC-3c** | ADR-042 *contract*: `officer.weaponLicense` is removed from the model, the DTO and the import vocabulary | SEC-3b |
 | **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |
 | **SEC-5** | Visitor and equipment gate logs | SEC-1, Q4, Q5, Q7 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5, Q2 |
 
-SEC-1 can start now. SEC-2 onwards each wait on a question in §9.
+SEC-1, SEC-1b and SEC-3 are delivered. SEC-2 and SEC-4 onwards each wait on a question in §9;
+SEC-3w, SEC-3b and SEC-3c wait on nothing but review.

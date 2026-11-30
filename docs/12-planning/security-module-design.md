@@ -440,7 +440,8 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 |---|---|---|
 | **SEC-1** ✅ | Module skeleton, manifest, permissions, page, the `/security/employees` register read through the directory seam (§2.1 extension + its batched twin). API only — the module owns no collection yet, and `collections: []` in the manifest says so | — |
 | **SEC-1b** ✅ | The «بيانات الموظف الرئيسية» screen over SEC-1's endpoint, its route, its navigation row and its bilingual strings | SEC-1 |
-| **SEC-2** | Professional licences: the entity, the lifecycle, the five papers and the Files category | SEC-1, Q3, Q6 |
+| **SEC-2a** | The packet's four letters (§4 documents 1–4), print-only: the owner's layouts verbatim, the `security-licence-documents` Files category, batch and single as one template. **Waits on nothing** — those letters print four facts SEC-1 already answers, and no licence state | SEC-1 |
+| **SEC-2** | Professional licences: the entity, the lifecycle and its states, the Files wiring to SEC-2a's output | SEC-2a, Q3, Q6 |
 | **SEC-2b** | The relatives form (§4.1): its own collection, its own grant, its structured entry and its rendered output | SEC-2, Q7 |
 | **SEC-3** ✅ | Weapon licences: `security_weapon_licenses`, the register's API, [ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md), the `registerWeaponLicenceLookup` seam, HR's contract variable switched to it, and the re-runnable backfill. API only — the screen is SEC-3w | SEC-1, D1's ADR |
 | **SEC-3w** | The «رخص السلاح» screen over SEC-3's endpoints, its route, its navigation row and its bilingual strings | SEC-3 |
@@ -450,5 +451,9 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-5** | Visitor and equipment gate logs | SEC-1, Q4, Q5, Q7 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5, Q2 |
 
-SEC-1, SEC-1b and SEC-3 are delivered. SEC-2 and SEC-4 onwards each wait on a question in §9;
-SEC-3w, SEC-3b and SEC-3c wait on nothing but review.
+SEC-1, SEC-1b and SEC-3 are delivered. SEC-2a, SEC-3w, SEC-3b, SEC-3c and SEC-4 wait on nothing
+but review; SEC-2, SEC-2b, SEC-5 and SEC-6 each wait on a question in §9.
+
+The order, the owner's decision queue and the ADR-042 release sequence are in
+[security-module-delivery-plan](security-module-delivery-plan.md) rather than here: this table says
+what a slice contains, that one says when it happens and what it is waiting for.

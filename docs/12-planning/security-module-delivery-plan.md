@@ -20,6 +20,7 @@ were, a substantial part of the licence packet was not blocked on any of them (�
 |---|---|
 | SEC-1 | ✅ The module, its manifest, and «بيانات الموظف الرئيسية» read through the directory seam |
 | SEC-1b | ✅ That screen, its route, its navigation row and its bilingual strings |
+| SEC-3w | ✅ The «رخص السلاح» screen: the register sorted by the renewal queue, the dialog that shows only the half that applies, and the navigation row — a page reaches the menu when its screen ships |
 | SEC-3b | ✅ ADR-042 *migrate*: HR's officer input no longer accepts the field, the officer card shows the frozen copy read-only, and `workforce-import` files licences in the register through the backfill's own planner |
 | SEC-3 | ✅ «رخص السلاح»: the collection, the register's API, ADR-042, the platform seam, HR's contract variable switched to it, and the backfill CLI. Amended after the owner's answers: the expiry is both halves', and `motorcycle` is recorded as a slip |
 
@@ -141,7 +142,7 @@ Nothing waits on an answer any more, so this is the whole remaining module.
 |---|---|---|---|
 | 1 | **Release SEC-3** — merge, deploy, backfill dry run, `--write` | §2. The drift window opens when it deploys, so everything after it is measured from here | — |
 | 2 | ~~**SEC-3b**~~ ✅ — HR's field is frozen; re-run the backfill as part of the release | Shuts the drift window | done |
-| 3 | **SEC-3w** — the «رخص السلاح» screen | The first thing you will actually see from SEC-3. Its API, its i18n keys and its permissions all exist | ~450 lines |
+| 3 | ~~**SEC-3w**~~ ✅ — the «رخص السلاح» screen | The first thing you actually see from SEC-3 | done |
 | 4 | **SEC-4b (weapon half)** — Operations' `hasWeapon` becomes a seam read | Deliverable the day SEC-3 deploys, because that seam already exists. Tiny, and it removes a flag that can lie on the board that crews the runs | ~120 lines |
 | 5 | **SEC-2a** — the four letters | §3. The biggest piece of value that was never blocked | ~600 lines |
 | 6 | **SEC-2** — the licence entity, its five states, the Files wiring | Unblocked by Q3 and Q6. The register the whole packet hangs off | ~550 lines |

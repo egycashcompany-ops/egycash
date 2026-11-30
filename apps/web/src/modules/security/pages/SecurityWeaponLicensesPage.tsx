@@ -1,0 +1,390 @@
+// «رخص السلاح» — the weapon-licence register (security-module-design §3.2, SEC-3w).
+//
+// The department's own records, unlike SEC-1b's employee register next door: this page reads AND
+// writes, under four separate keys. Whoever may read it is not necessarily whoever may file in it,
+// and the toolbar shows only what the caller's keys allow — the server refuses the rest anyway.
+//
+// THE RENEWAL QUEUE IS THE POINT OF THE DEFAULT SORT. The register opens on the licences that
+// lapse first, because that is the question the department asks it: 40 of the company-held licences
+// in the live data expire inside one month. «ينتهى قبل» narrows to a date; an expired licence is
+// badged, and the badge is computed from the date rather than stored, so it is never stale.
+//
+// Search is the holder's CODE or the weapon reference, which are this collection's own fields. The
+// holder's NAME is printed on every row — resolved by the server for the whole page — but it is
+// not searched here, because it lives in HR and matching it would mean paging the directory first
+// (§3.2).
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  WEAPON_LICENSE_KINDS,
+  WEAPON_LICENSE_OWNERSHIPS,
+  type Locale,
+  type SecurityWeaponLicenseDto,
+  type WeaponLicenseKind,
+  type WeaponLicenseOwnership,
+} from '@ecms/contracts';
+import { useT } from '../../../platform/localization/useT';
+import { useCan } from '../../../platform/rbac/Can';
+import { useAppSelector } from '../../../store';
+import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
+import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { FilterBar } from '../../../shared/ui/FilterBar';
+import { SearchInput } from '../../../shared/ui/SearchInput';
+import { Pagination } from '../../../shared/ui/Pagination';
+import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
+import { Badge } from '../../../shared/ui/Badge';
+import { Button } from '../../../shared/ui/Button';
+import { Dialog } from '../../../shared/ui/Dialog';
+import { Input, Select } from '../../../shared/ui/form';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import { errorMessage } from '../../../shared/lib/errors';
+import { formatDate, localized } from '../../../shared/lib/format';
+import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import {
+  useDeleteWeaponLicence,
+  useSecurityBranchOptions,
+  useWeaponLicences,
+} from '../api/security-queries';
+import { WeaponLicenseDialog } from '../components/WeaponLicenseDialog';
+
+const REMEMBERED_FILTERS = ['branch', 'q', 'own', 'kind', 'before', 'size', 'sort'] as const;
+const DEFAULT_PAGE_SIZE = 25;
+const DASH = '—';
+
+/** Today in the Cairo calendar, as a `yyyy-mm-dd` — what "expired" is judged against. */
+const todayYmd = (): string =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+export const SecurityWeaponLicensesPage = (): JSX.Element => {
+  const t = useT();
+  const can = useCan();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const [sp, setSp] = useSearchParams();
+  useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
+
+  const [editing, setEditing] = useState<SecurityWeaponLicenseDto | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [removing, setRemoving] = useState<SecurityWeaponLicenseDto | null>(null);
+
+  const search = sp.get('q') ?? '';
+  const ownership = sp.get('own') ?? '';
+  const kind = sp.get('kind') ?? '';
+  const branchId = sp.get('branch') ?? '';
+  const before = sp.get('before') ?? '';
+  const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
+  const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
+  const [sortByRaw, sortDirRaw] = (sp.get('sort') ?? 'expiresAt:asc').split(':');
+  const sort = {
+    by: sortByRaw === 'createdAt' ? 'createdAt' : 'expiresAt',
+    dir: sortDirRaw === 'desc' ? 'desc' : 'asc',
+  } as { by: 'expiresAt' | 'createdAt'; dir: 'asc' | 'desc' };
+  const paramsKey = sp.toString();
+
+  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+    const next = new URLSearchParams(sp);
+    for (const [key, val] of Object.entries(updates)) {
+      if (val === null || val === '') next.delete(key);
+      else next.set(key, val);
+    }
+    if (resetPage && !('page' in updates)) next.delete('page');
+    setSp(next);
+  };
+  const changeSort = (by: string): void => {
+    const dir = sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
+    patch({ sort: `${by}:${dir}` }, false);
+  };
+
+  const params = useMemo(
+    () => ({
+      page,
+      pageSize,
+      sortBy: sort.by,
+      sortDir: sort.dir,
+      search: search || undefined,
+      ownership: (ownership || undefined) as WeaponLicenseOwnership | undefined,
+      // «مؤمنة/مؤقتة» is a company-held licence's field, so the filter only narrows that half.
+      kind: (ownership === 'company' && kind ? kind : undefined) as WeaponLicenseKind | undefined,
+      branchId: branchId || undefined,
+      expiringBefore: before || undefined,
+    }),
+    [paramsKey],
+  );
+  const { data, isLoading, isError, error, refetch } = useWeaponLicences(params);
+  const remove = useDeleteWeaponLicence();
+
+  const branches = useSecurityBranchOptions();
+  const branchName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const branch of branches.data ?? []) map.set(branch.id, localized(branch.name, locale));
+    return map;
+  }, [branches.data, locale]);
+
+  const today = todayYmd();
+  const mayEdit = can('weaponLicense.edit');
+  const mayDelete = can('weaponLicense.delete');
+
+  const columns: Column<SecurityWeaponLicenseDto>[] = [
+    {
+      key: 'employeeCode',
+      header: t('security.weaponLicenses.columns.code'),
+      render: (row) => (
+        <span className="font-mono text-xs" dir="ltr">
+          {row.employeeCode}
+        </span>
+      ),
+    },
+    {
+      key: 'holder',
+      header: t('security.weaponLicenses.columns.holder'),
+      // A holder the directory cannot name keeps their row: a licence is a fact about a weapon.
+      render: (row) => row.employeeNameAr ?? DASH,
+    },
+    {
+      key: 'ownership',
+      header: t('security.weaponLicenses.columns.ownership'),
+      render: (row) => (
+        <Badge tone={row.ownership === 'company' ? 'info' : 'neutral'}>
+          {t(`security.weaponLicenses.ownership.${row.ownership}`)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'kind',
+      header: t('security.weaponLicenses.columns.kind'),
+      render: (row) => (row.kind === null ? DASH : t(`security.weaponLicenses.kind.${row.kind}`)),
+    },
+    {
+      key: 'expiresAt',
+      header: t('security.weaponLicenses.columns.expiresAt'),
+      sortable: true,
+      render: (row) =>
+        row.expiresAt === null ? (
+          DASH
+        ) : (
+          <span className="flex items-center gap-2">
+            <span className="tabular-nums" dir="ltr">
+              {formatDate(row.expiresAt, locale)}
+            </span>
+            {/* Computed from the date, never stored: a stored "expired" is wrong the moment the
+                clock passes midnight and nobody updates it. */}
+            {row.expiresAt < today && (
+              <Badge tone="danger">{t('security.weaponLicenses.expired')}</Badge>
+            )}
+          </span>
+        ),
+    },
+    {
+      key: 'personal',
+      header: t('security.weaponLicenses.columns.personalHalf'),
+      render: (row) =>
+        row.ownership === 'company' ? (
+          DASH
+        ) : (
+          <span className="flex flex-wrap gap-1">
+            {row.militaryExemption === true && (
+              <Badge tone="neutral">{t('security.weaponLicenses.militaryExemption')}</Badge>
+            )}
+            {row.renewed === true && (
+              <Badge tone="success">{t('security.weaponLicenses.renewed')}</Badge>
+            )}
+            {row.militaryExemption !== true && row.renewed !== true && DASH}
+          </span>
+        ),
+    },
+    {
+      key: 'weaponRef',
+      header: t('security.weaponLicenses.columns.weaponRef'),
+      render: (row) => row.weaponRef ?? DASH,
+    },
+    {
+      key: 'branch',
+      header: t('security.weaponLicenses.columns.branch'),
+      render: (row) => (row.branchId === null ? DASH : (branchName.get(row.branchId) ?? DASH)),
+    },
+    ...(mayEdit || mayDelete
+      ? [
+          {
+            key: 'actions',
+            header: '',
+            render: (row: SecurityWeaponLicenseDto) => (
+              <span className="flex gap-2">
+                {mayEdit && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setEditing(row);
+                      setDialogOpen(true);
+                    }}
+                  >
+                    {t('common.edit')}
+                  </Button>
+                )}
+                {mayDelete && (
+                  <Button variant="ghost" size="sm" onClick={() => setRemoving(row)}>
+                    {t('common.delete')}
+                  </Button>
+                )}
+              </span>
+            ),
+          } satisfies Column<SecurityWeaponLicenseDto>,
+        ]
+      : []),
+  ];
+
+  return (
+    <PageContainer fullHeight>
+      <div className={BOARD_FRAME}>
+        <PageHeader
+          title={t('security.nav.weaponLicenses')}
+          breadcrumbs={[
+            { label: t('security.module.title'), to: '/security' },
+            { label: t('security.nav.weaponLicenses') },
+          ]}
+        />
+        <FilterBar
+          hasActiveFilters={
+            search !== '' || ownership !== '' || kind !== '' || branchId !== '' || before !== ''
+          }
+          onClear={() => patch({ q: null, own: null, kind: null, branch: null, before: null })}
+        >
+          <SearchInput
+            value={search}
+            onChange={(value) => patch({ q: value || null })}
+            placeholder={t('security.weaponLicenses.searchPlaceholder')}
+            aria-label={t('security.weaponLicenses.searchPlaceholder')}
+            className="w-64"
+          />
+          <Select
+            aria-label={t('security.weaponLicenses.columns.ownership')}
+            value={ownership}
+            onChange={(e) => patch({ own: e.target.value || null, kind: null })}
+            className="w-auto"
+          >
+            <option value="">{t('security.weaponLicenses.allOwnerships')}</option>
+            {WEAPON_LICENSE_OWNERSHIPS.map((own) => (
+              <option key={own} value={own}>
+                {t(`security.weaponLicenses.ownership.${own}`)}
+              </option>
+            ))}
+          </Select>
+          {/* Offered only for the half that has one — see the column's own note. */}
+          {ownership === 'company' && (
+            <Select
+              aria-label={t('security.weaponLicenses.columns.kind')}
+              value={kind}
+              onChange={(e) => patch({ kind: e.target.value || null })}
+              className="w-auto"
+            >
+              <option value="">{t('security.weaponLicenses.allKinds')}</option>
+              {WEAPON_LICENSE_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`security.weaponLicenses.kind.${k}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+          <Select
+            aria-label={t('security.weaponLicenses.columns.branch')}
+            value={branchId}
+            onChange={(e) => patch({ branch: e.target.value || null })}
+            className="w-auto"
+          >
+            <option value="">{t('security.weaponLicenses.allBranches')}</option>
+            {(branches.data ?? []).map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {localized(branch.name, locale)}
+              </option>
+            ))}
+          </Select>
+          <Input
+            type="date"
+            aria-label={t('security.weaponLicenses.expiringBefore')}
+            value={before}
+            onChange={(e) => patch({ before: e.target.value || null })}
+            className="w-auto"
+            dir="ltr"
+          />
+        </FilterBar>
+
+        <div className={BOARD_TABLE_FILL_LOW}>
+          <DataTable
+            columns={columns}
+            rows={data?.items ?? []}
+            rowKey={(row) => row.id}
+            loading={isLoading}
+            error={isError ? error : undefined}
+            onRetry={() => void refetch()}
+            sort={sort}
+            onSortChange={changeSort}
+            empty={t('security.weaponLicenses.empty')}
+            stickyHead
+          />
+        </div>
+        {data !== undefined && data.meta.totalItems > 0 && (
+          <Pagination
+            meta={data.meta}
+            onPageChange={(p) => patch({ page: String(p) }, false)}
+            onPageSizeChange={(size) => patch({ size: String(size), page: null }, false)}
+          />
+        )}
+      </div>
+
+      <WeaponLicenseDialog
+        open={dialogOpen}
+        onClose={() => {
+          setDialogOpen(false);
+          setEditing(null);
+        }}
+        licence={editing}
+        employeeId={editing?.employeeId ?? ''}
+        employeeLabel={
+          editing === null
+            ? undefined
+            : `${editing.employeeCode} — ${editing.employeeNameAr ?? DASH}`
+        }
+      />
+
+      <Dialog
+        open={removing !== null}
+        onClose={() => setRemoving(null)}
+        title={t('security.weaponLicenses.deleteTitle')}
+        description={t('security.weaponLicenses.deleteHint')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRemoving(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              loading={remove.isPending}
+              onClick={() => {
+                void (async () => {
+                  if (removing === null) return;
+                  try {
+                    await remove.mutateAsync(removing.id);
+                    toast.success(t('security.weaponLicenses.deleted'));
+                    setRemoving(null);
+                  } catch (err) {
+                    toast.error(errorMessage(err, locale));
+                  }
+                })();
+              }}
+            >
+              {t('common.delete')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          {removing === null ? '' : `${removing.employeeCode} — ${removing.employeeNameAr ?? DASH}`}
+        </p>
+      </Dialog>
+    </PageContainer>
+  );
+};

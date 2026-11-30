@@ -40,7 +40,8 @@ let app: Express;
 // 145 → 146: Compliance and Risks' one page, «الملفات».
 // 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
 // 147 → 148: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
-const SEEDED_APPLICATIONS = 148;
+// 148 → 149: «رخص السلاح», the department's own register (SEC-3w).
+const SEEDED_APPLICATIONS = 149;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -307,12 +308,13 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/administration/purchase-requests');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');
-    // Security Administration's one page.
+    // Security Administration's two pages.
     expect(routes).toContain('/security/employees');
+    expect(routes).toContain('/security/weapon-licenses');
     // 31 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
     //   + 18 (ATM) + 6 (Administrative Affairs) + 11 (Administration) + 1 (Compliance and Risks)
-    //   + 1 (Security Administration)
-    //   = 148 — Administrative
+    //   + 2 (Security Administration)
+    //   = 149 — Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since
     //   «الشحنات المسلَّمة» (Round 33 B). Re-counted from `seed-navigation.ts`, because an

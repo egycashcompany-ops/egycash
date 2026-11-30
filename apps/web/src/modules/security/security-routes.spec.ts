@@ -50,8 +50,10 @@ const SENTINEL = (): null => null;
 describe('Security routes', () => {
   const paths = declaredPaths();
 
-  it('declares the SEC-1b surface', () => {
-    expect(paths.sort()).toEqual(['employees']);
+  it('declares the screens that have shipped, and only those', () => {
+    // SEC-1b: «بيانات الموظفين». SEC-3w: «رخص السلاح». A screen reaches navigation only when it
+    // ships (the owner's rule), so a new path here is a new row in `seed-navigation.ts` too.
+    expect(paths.sort()).toEqual(['employees', 'weapon-licenses']);
   });
 
   it('gates every declared route with a permission', () => {

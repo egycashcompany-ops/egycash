@@ -435,17 +435,17 @@ recorded on both halves because night-shift handover means they are not always t
 
 ## 7. Permissions and pages
 
-Pages (`security.*`) — ✅ marks what is declared in the manifest today. A page is declared when its
+Pages (`security.*`) — ✅ marks what is declared in the manifest today, 🖥 what has a screen. A page is declared when its
 API exists, because that is when the company has keys to grant; it reaches **navigation** only when
 its screen ships (the owner's rule, `seed-navigation.ts`), so `security.weapon-licenses` is grantable
 now and appears in the menu with SEC-3w.
 
 | Page | Route |
 |---|---|
-| `security.employees` ✅ | `/security/employees` |
+| `security.employees` ✅🖥 | `/security/employees` |
 | `security.attachments` | `/security/attachments` |
 | `security.professional-licenses` | `/security/professional-licenses` |
-| `security.weapon-licenses` ✅ | `/security/weapon-licenses` |
+| `security.weapon-licenses` ✅🖥 | `/security/weapon-licenses` |
 | `security.visitors` | `/security/visitors` |
 | `security.equipment` | `/security/equipment` |
 | `security.dashboard` | `/security/dashboard` |
@@ -538,7 +538,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-2** | Professional licences: the entity, the lifecycle and its states, the Files wiring to SEC-2a's output | SEC-2a, Q3, Q6 |
 | **SEC-2b** | The relatives form (§4.1): its own collection, its own grant, its structured entry and its rendered output | SEC-2, Q7 |
 | **SEC-3** ✅ | Weapon licences: `security_weapon_licenses`, the register's API, [ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md), the `registerWeaponLicenceLookup` seam, HR's contract variable switched to it, and the re-runnable backfill. API only — the screen is SEC-3w | SEC-1, D1's ADR |
-| **SEC-3w** | The «رخص السلاح» screen over SEC-3's endpoints, its route, its navigation row and its bilingual strings | SEC-3 |
+| **SEC-3w** ✅ | The «رخص السلاح» screen over SEC-3's endpoints: the register with the renewal queue as its default sort, the file/correct dialog that shows only the half that applies, the withdraw confirmation, the route, the navigation row and its bilingual strings | SEC-3 |
 | **SEC-3b** ✅ | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
 | **SEC-3c** | ADR-042 *contract*: `officer.weaponLicense` is removed from the model, the DTO and the import vocabulary | SEC-3b |
 | **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |
@@ -547,7 +547,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-3 and SEC-3b are delivered. **Nothing waits on a question any more** — §9 is closed, so
+SEC-1, SEC-1b, SEC-3, SEC-3b and SEC-3w are delivered. **Nothing waits on a question any more** — §9 is closed, so
 every remaining slice waits only on the one before it and on review.
 
 The order, the owner's decision queue and the ADR-042 release sequence are in

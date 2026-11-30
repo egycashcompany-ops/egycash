@@ -11,6 +11,89 @@ its entry here in the same PR.
 
 ### Added
 
+- **Check-in and check-out from the employee's phone, inside the areas HR draws, beside the
+  fingerprint device.** «عايز فوق عيد ميلادك اللى فى الـ Landing Page يبقى فى إمكانية الحضور
+  بالبصمة». Recorded as decision D13 (attendance design §18).
+  - **The employee's card** on the welcome page shows today's check-in and check-out and offers
+    the next one. It works from a phone only, with the location on. A punch outside every active
+    area is refused with a plain message, and **every refused attempt is kept** for HR.
+  - **The phone is the person's, with no HR approval.** «موضوع اعتماد الموبايل دا مش فعال قوي !
+    الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». A browser cannot read the SIM or the MAC
+    address, so «تسجيل هذا الموبايل» binds the phone by a key the browser keeps on it and a
+    fingerprint credential made on it. The first phone registered is the person's at once. While
+    it is, another is refused (`MOBILE_DEVICE_ALREADY_REGISTERED`), and a punch from any other
+    phone is refused (`deviceMismatch`) and kept. One phone serves one employee at a time: a
+    colleague signed in on somebody's registered phone cannot register it too
+    (`MOBILE_DEVICE_TAKEN`) until HR removes that registration.
+  - **One check-in and one check-out a day from the phone**, held by a unique index; a second tap
+    answers the day as it already is. A punch within the re-tap gap setting (10 minutes by
+    default, `hr.attendance.minPunchGapMinutes`) of the last scan the day keeps — the check-in, a
+    reader's check-out pressed by mistake on arrival, a reader's scan at the exit — is not taken
+    while the day still lacks it, because the day would fold it into that scan, and the card says
+    from when it can be made. A phone punch already spent is not offered again, and only a punch
+    actually recorded is announced as recorded.
+  - **The card reads the punches the way the day row does**: the same expected hours (the shift,
+    else the department's hours or the branch default, shown as «مواعيد العمل» with no shift name),
+    the same window and the same counting, so the check-in it shows is the punch HR's sheet pairs
+    as the arrival. Leave, a public holiday, the rest day and a manager's decision stay the day
+    row's: the card shows the person's own punches, never the day's verdict, and punching stays
+    open on those days. In the scan log of the attendance pages a phone punch, which has no device,
+    is named «الموبايل».
+  - **A phone punch is always written for a day that can count it.** Before tonight's hours open
+    (a night shift's start − 6 h) a punch is last night's when last night can count it — a
+    check-in forgotten at 22:00 and pressed at 06:05 no longer uses up tonight's check-in; after an
+    early-morning shift's day closes (00:00–08:00 hands everything from 18:00 on to the next day) a
+    punch is the next day's; and in a gap that no day's hours cover the card says from when it can
+    be made and the server writes nothing. A shift checked into and not out still takes its
+    check-out a little after it ended — until the next shift starts, six hours at most — so a
+    24-hour guard's 08:10 check-out closes the ending shift. A card read before a change of day and
+    pressed after it records nothing and shows the new day; and the phone's own clock, when set by
+    hand, no longer gets every punch refused.
+  - **A last scan is not a check-out.** With nobody checked out, the day row reports the last scan
+    as the departure — a lunch-break code at 13:00, a presence-only reader — and the card keeps
+    offering «تسجيل الانصراف» over it, marking it «آخر بصمة حتى الآن», so a check-out at 17:00
+    still closes the day.
+  - **«مناطق الحضور»** (`/attendance/areas`): HR draws an outline or a circle on the map, pauses or
+    removes it, and sees how many phone punches each area took in the last 30 days. Reading is
+    `attendanceArea.view`; drawing, editing, pausing and removing are `attendanceArea.manage`. An
+    outline that crosses itself or is under 100 m² is refused.
+  - **«موبايلات الحضور»** (`/attendance/mobile-devices`): the registered phones, by person, with a
+    search by code or name; the removed ones on their own tab with who removed them and why. One
+    action, «حذف الموبايل», with a required reason (`attendanceMobileDevice.revoke`); the employee
+    then registers the new phone from it. Reading is `attendanceMobileDevice.view`.
+  - **«محاولات الحضور المرفوضة»** (`/attendance/punch-attempts`): every refused attempt, newest
+    first, with the reason, the position and how far it was from the nearest area, narrowed by
+    dates, reason and person (`attendanceAttempt.view`). Kept for a year.
+  - The three screens are in the HR sidebar under «الحضور والإجازات». Their five keys are held by
+    super-admin and granted to nobody else by default; the self-service role gains none of them.
+    The phones and the attempts follow the person's branch, as punches do; the areas belong to no
+    branch.
+  - New collections `hr_attendance_areas`, `hr_attendance_mobile_devices` and
+    `hr_attendance_punch_attempts`; a phone punch also stores its work date, area, phone and
+    position (database design §3A).
+
+- **«الرسائل التلقائية» in Administration: the automatic messages can go by SMS (Etisalat Egypt)
+  instead of WhatsApp, or by both.** «عايز أعمل Automation بدل واتساب يبقي SMS ممكن تشرحلى
+  المطلوب ؟ وتجهز السيستم على كدا».
+  - **What is sent automatically**: login details and account setup links, recruitment portal
+    invitations, and portal sign-in codes. All three now go through one door that sends by the
+    channel chosen on the page — SMS, WhatsApp or both («both» counts as delivered when either one
+    arrived). Until somebody chooses, nothing changes: WhatsApp, as before.
+  - **The page** is `/system/messaging`, on the system settings' own keys (`setting.view` reads,
+    `setting.edit` held company-wide edits and tests; no new permission). It has the channel, the
+    SMS switch, the Etisalat **Template ID** (an "API" template whose script is exactly `{Body}`)
+    and **Token** (generated for an "Agent", REST), and «إرسال رسالة تجريبية» with the last result.
+  - **The token is write-only**: sealed by the platform secret store before it is written, shown
+    only as «مضبوط منذ …», kept when the box is left empty, cleared by «إزالة», audited as
+    «replaced» / «cleared» and never as itself, and re-wrapped nightly with the other secrets.
+  - **Shorter SMS wording** where the WhatsApp text is long (an Arabic SMS is 70 characters a
+    part): the sign-in code in one part, the portal invitation in two, the setup link in about
+    three instead of ten. WhatsApp and email keep their wording.
+  - **Not finished yet — the request format.** Etisalat's API page has not arrived, so the
+    endpoint is not guessed: `ETISALAT_SMS_URL` is empty by default and every SMS answers «لم
+    يُضبط عنوان خدمة الرسائل النصية» with no request made. The request itself is one placeholder
+    function (`buildEtisalatRequest`, infrastructure/messaging/sms.ts) to confirm against that page.
+
 - **HR — apply page: «اسم الأم», the birth certificate, and papers HR switches on and off.**
   - «اسم الأم» is a standard question («إضافة حقل قياسي» on «نموذج التقديم»), with the prompt
     «اكتب اسم الأم بالكامل (رباعي) كما هو مكتوب في شهادة الميلاد.». The answer is saved on the
@@ -22,6 +105,21 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **Attendance: what the phone adds to the day's counting — with the reader and the phone both
+  used, the first check-in counts.** «لو بصم على الموبايل وبصم على البصمة احسب الاولى». A phone
+  punch is one more scan, read by the rules every scan follows: the first check-in, the first
+  check-out after it, re-taps within `hr.attendance.minPunchGapMinutes` (10 minutes by default)
+  folded into one. The phone adds two things:
+  - **A phone punch counts on the work date it was written for**, and never on the night before or
+    the day after, however a night or a 24-hour shift's hours overlap.
+  - **A phone check-in never outranks an earlier reader scan** (other than a check-out). A reader
+    scan at 08:40 and a phone check-in at 09:10 make an arrival at 08:40, not a late one at 09:10.
+    The later check-in is «بس هنسجلها عادى»: recorded and shown, never counted, and never read as
+    the departure — whichever came second, the phone's or the reader's (a reader check-in more
+    than two hours after the phone's is read as on a reader-only day).
+
+  Days recorded by the readers alone are counted exactly as before.
 
 - **IT: the mobile lines the network registers to an employee matched by name only are handed
   over to that employee.** «عايزك تعتمدهم وتسجلهم على الأشخاص». The seven lines the October import

@@ -122,6 +122,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/gold/pages/GoldTransfersPage.tsx', []],
   ['modules/gold/portal/pages/PortalBarsPage.tsx', []],
   ['modules/gold/portal/pages/PortalReportsPage.tsx', ['tab']],
+  ['modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx', ['from', 'to', 'employee']],
   ['modules/hr/attendance/pages/DailySheetPage.tsx', []],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],
   ['modules/hr/contracts/pages/ContractsListPage.tsx', []],
@@ -230,6 +231,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
 
 /** Screens whose query state must not survive a visit. Every reason is a fact about the code. */
 const EXCLUDED: readonly (readonly [string, string])[] = [
+  [
+    'modules/hr/attendance/mobile/pages/MobileDevicesPage.tsx',
+    '`q` is the employee at the HR desk now \u2014 a remembered name would hide the next person\u2019s request; `tab` and `status` are the worklist being read',
+  ],
   [
     'modules/atm/pages/DailyReportPage.tsx',
     '`date` opens on cairoToday() \u2014 the day the report IS',
@@ -342,6 +347,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/gold/portal/pages/PortalSecurityPage.tsx'],
   ['modules/gold/portal/pages/PortalTransfersPage.tsx'],
   ['modules/hr/announcements/pages/ComposeAnnouncementPage.tsx'],
+  ['modules/hr/attendance/mobile/pages/AttendanceAreasPage.tsx'],
   [
     'modules/hr/attendance/pages/AssignmentsPage.tsx',
     'its search and selects are fields of the "add assignment" dialog, reset on success',
@@ -442,6 +448,8 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/organization/job-titles/pages/JobTitleFormPage.tsx'],
   ['modules/organization/sections/pages/SectionDetailPage.tsx'],
   ['modules/organization/shared/UnitFormPage.tsx'],
+  // A settings form: the phone box sends one test message and narrows nothing.
+  ['modules/system-admin/messaging/pages/MessagingSettingsPage.tsx'],
   ['modules/system-admin/notification-templates/pages/TemplateDetailPage.tsx'],
   [
     'modules/system-admin/roles/pages/RoleDetailPage.tsx',

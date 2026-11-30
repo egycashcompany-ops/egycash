@@ -356,6 +356,22 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return rows.map((r) => String(r._id));
   }
 
+  /**
+   * The ids a search resolves to — the same match the employees list makes for `search` (code,
+   * applicant code, normalised name), for a list whose rows hold no copy of anybody's name (D13's
+   * registered phones). Unscoped: the caller narrows its OWN scoped read with these ids, so who it
+   * may see is decided there. A blank term is no search, and matches nobody.
+   */
+  async idsMatchingSearchSystem(term: string): Promise<string[]> {
+    if (term.trim() === '') return [];
+    const rows = await this.model
+      .find({ $and: [this.buildFilter({ search: term }), { isDeleted: false }] })
+      .select({ _id: 1 })
+      .lean()
+      .exec();
+    return rows.map((r) => String(r._id));
+  }
+
   /** Batch fetch for display enrichment (AT-6 lists) — ids in, docs out, no scope (labels only). */
   /**
    * The same people as `findByIdsSystem`, carrying only what a directory entry is made of. A list

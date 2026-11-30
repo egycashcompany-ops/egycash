@@ -234,6 +234,30 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'clipboard',
         permission: 'attendance.assign',
       },
+      // D13 — the phone check-in's three HR screens, each on its own read key (the same key its
+      // web route guard and its server list route check). The employee's own card needs no row:
+      // it sits on the welcome page every login opens.
+      {
+        en: 'Attendance Areas',
+        ar: 'مناطق الحضور',
+        route: '/attendance/areas',
+        icon: 'pin',
+        permission: 'attendanceArea.view',
+      },
+      {
+        en: 'Attendance Phones',
+        ar: 'موبايلات الحضور',
+        route: '/attendance/mobile-devices',
+        icon: 'phone',
+        permission: 'attendanceMobileDevice.view',
+      },
+      {
+        en: 'Refused Attendance Attempts',
+        ar: 'محاولات الحضور المرفوضة',
+        route: '/attendance/punch-attempts',
+        icon: 'alert',
+        permission: 'attendanceAttempt.view',
+      },
       // Payroll (P-HR-02). PY-1 catalogues the pay items; the run, the payslip and the export
       // each bring their own row with the phase that ships them.
       {
@@ -1443,6 +1467,17 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         ar: 'إعدادات النظام',
         route: '/system/settings',
         icon: 'settings',
+        permission: 'setting.view',
+      },
+      // «الرسائل التلقائية» — how the messages the system sends by itself travel: SMS (Etisalat
+      // Egypt), WhatsApp or both («عايز أعمل Automation بدل واتساب يبقي SMS»). Right after the
+      // settings, on the settings' own key: it is the same administrator's screen, and
+      // `setting.view` is what its read enforces.
+      {
+        en: 'Automatic Messages',
+        ar: 'الرسائل التلقائية',
+        route: '/system/messaging',
+        icon: 'chat',
         permission: 'setting.view',
       },
       // P10. `notificationTemplate.view` is what every read on the screen enforces — the list, the

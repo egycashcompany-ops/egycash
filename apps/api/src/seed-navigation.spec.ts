@@ -83,7 +83,10 @@ describe('the seeded navigation catalog', () => {
     // 144 → 145: its supplier register, «الموردون» (P1b.W), closing Phase 1.
     // 145 → 146: Compliance and Risks' one page, «الملفات» (compliance-files-design.md §11).
     // 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
-    expect(rows).toHaveLength(147);
+    // 147 → 148: «الرسائل التلقائية» joined Administration, right after System Settings.
+    // 148 → 151: the phone check-in's three HR screens (D13) — «مناطق الحضور», «موبايلات
+    //   الحضور» and «محاولات الحضور المرفوضة» — after the shift assignments.
+    expect(rows).toHaveLength(151);
   });
 
   /**

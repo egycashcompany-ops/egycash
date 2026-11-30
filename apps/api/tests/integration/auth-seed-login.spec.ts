@@ -39,7 +39,9 @@ let app: Express;
 // 144 → 145: its supplier register, «الموردون» (P1b.W).
 // 145 → 146: Compliance and Risks' one page, «الملفات».
 // 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
-const SEEDED_APPLICATIONS = 147;
+// 147 → 148: «الرسائل التلقائية» joined Administration, right after System Settings.
+// 148 → 151: the phone check-in's three HR screens (D13), after the shift assignments.
+const SEEDED_APPLICATIONS = 151;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -223,6 +225,7 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/system/roles');
     expect(routes).toContain('/system/permissions');
     expect(routes).toContain('/system/settings');
+    expect(routes).toContain('/system/messaging');
     expect(routes).toContain('/system/notification-templates');
     expect(routes).toContain('/system/audit');
     expect(routes).toContain('/system/activity');
@@ -230,6 +233,11 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/attendance/assignments');
     expect(routes).toContain('/attendance/daily');
     expect(routes).toContain('/attendance/regularizations');
+    // D13 — the phone check-in's three HR screens: the areas, the registered phones, the refused
+    // attempts. The employee's own card has no row; it is on the welcome page.
+    expect(routes).toContain('/attendance/areas');
+    expect(routes).toContain('/attendance/mobile-devices');
+    expect(routes).toContain('/attendance/punch-attempts');
     expect(routes).toContain('/payroll/pay-items');
     expect(routes).toContain('/payroll/runs');
     // P-HR-06 adds the adjustments queue: the approval half of P-HR-04 had a permission, an
@@ -304,9 +312,10 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/administration/purchase-requests');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');
-    // 31 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
-    //   + 18 (ATM) + 6 (Administrative Affairs) + 11 (Administration) + 1 (Compliance and Risks)
-    //   = 147 — Administrative
+    // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
+    //   + 18 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
+    //   = 151 — HR 34 since the phone check-in's three screens (D13), Administration 12 since
+    //   «الرسائل التلقائية»; Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since
     //   «الشحنات المسلَّمة» (Round 33 B). Re-counted from `seed-navigation.ts`, because an

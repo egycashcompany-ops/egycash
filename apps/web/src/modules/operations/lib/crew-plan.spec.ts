@@ -63,7 +63,7 @@ import * as contracts from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { activeAreaNames } from '../api/operations-queries';
 import { crewPlanSheet } from './crew-plan-export';
-import { REQUIREMENT_FLAGS } from './requirements';
+import { CREW_FLAGS } from './requirements';
 
 const requirements = (
   over: Partial<OperationsCrewRequirementsDto>,
@@ -97,7 +97,11 @@ const member = (
     code: `0${id}`,
     fullNameAr: name,
     status: 'active',
-    requirements: req === null ? null : requirements(req),
+    // «سلاح» sits on the MEMBER, read from the Security register (SEC-4b, ADR-042). A fixture
+    // that asks for it as a requirement still lands where the chips and filters read it, and the
+    // frozen copy inside `requirements` stays false so a reader of the old place would fail here.
+    hasWeapon: req?.hasWeapon === true,
+    requirements: req === null ? null : requirements({ ...req, hasWeapon: false }),
     assignedVehicleId: null,
   }) as OperationsCrewMemberDto;
 
@@ -333,7 +337,8 @@ describe('crewRoleOf — green, BLUE, red', () => {
 
   it('shows EVERY recorded requirement but the two the colour says — «موظف عمليات» included', () => {
     expect(PLAN_FLAGS).toEqual(
-      REQUIREMENT_FLAGS.filter((flag) => flag !== 'isCaptain' && flag !== 'isSpecialist'),
+      // From the SHOWN set, so «سلاح» keeps its chip now that the register answers it (SEC-4b).
+      CREW_FLAGS.filter((flag) => flag !== 'isCaptain' && flag !== 'isSpecialist'),
     );
     expect(flagsOf(member('1', { isSpecialist: true, isOpsAdmin: true }))).toEqual(['isOpsAdmin']);
   });

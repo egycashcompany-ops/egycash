@@ -25,7 +25,7 @@ import { PLURAL_FORMS, pluralKey } from '../../shared/lib/plural';
 import { OPERATIONS_CATALOG_KINDS } from './pages/CatalogsPage';
 import { CREW_SLOTS } from './lib/crew-board';
 import { PLAN_FLAGS, PLAN_POOLS } from './lib/crew-plan';
-import { REQUIREMENT_FLAGS } from './lib/requirements';
+import { CREW_FLAGS } from './lib/requirements';
 
 const LOCALES: Locale[] = ['en', 'ar'];
 
@@ -1067,12 +1067,22 @@ describe('operations i18n catalogs (B1–B6)', () => {
     }
   });
 
-  it('labels every requirement flag — an unlabelled checkbox column is unusable', () => {
+  it('labels every flag the screens SHOW — an unlabelled column is unusable', () => {
+    // `CREW_FLAGS`, not `REQUIREMENT_FLAGS`: «سلاح» is still a column and still a filter, it is
+    // just recorded in the Security register rather than here (SEC-4b), and its label would have
+    // slipped out of this guard the moment it left the hand-recorded list.
     for (const locale of LOCALES) {
-      for (const flag of REQUIREMENT_FLAGS) {
+      for (const flag of CREW_FLAGS) {
         const key = `operations.crew.flag.${flag}`;
         expect(translate(locale, key)).not.toBe(key);
       }
+    }
+  });
+
+  it('says where a flag it does NOT record is kept — the note on «سلاح»', () => {
+    for (const locale of LOCALES) {
+      const key = 'operations.crew.requirements.fromRegister';
+      expect(translate(locale, key)).not.toBe(key);
     }
   });
 

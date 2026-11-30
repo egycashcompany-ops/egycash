@@ -13302,6 +13302,8 @@ const en: Record<string, string> = {
   'operations.crew.requirements.save': 'Save ({{count}})',
   'operations.crew.requirements.discard': 'Undo',
   'operations.crew.requirements.pendingCell': 'Changed, not saved yet',
+  'operations.crew.requirements.fromRegister':
+    'From the weapon licence register, not recorded here',
   'operations.crew.requirements.readOnly':
     'View only — changing the flags needs the crew-planning permission',
   'operations.crew.requirements.rowNotSaved': 'This row was not saved: {{reason}}',
@@ -30389,6 +30391,8 @@ const ar: Record<string, string> = {
   'operations.crew.requirements.save': 'حفظ ({{count}})',
   'operations.crew.requirements.discard': 'تراجع',
   'operations.crew.requirements.pendingCell': 'تغيير لم يُحفظ بعد',
+  'operations.crew.requirements.fromRegister':
+    'من سجل رخص السلاح، لا يُسجل هنا',
   'operations.crew.requirements.readOnly': 'للاطلاع فقط — تعديل المؤشرات يتطلب صلاحية تخطيط الطاقم',
   'operations.crew.requirements.rowNotSaved': 'لم يُحفظ هذا الصف: {{reason}}',
   'operations.crew.requirements.saved.one': 'حُفظت تعديلات فرد واحد.',

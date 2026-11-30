@@ -1,0 +1,323 @@
+// SEC-4b — «سلاح» on the crew roster is READ from the Security register (ADR-042).
+//
+// The unit spec beside `armed.ts` pins the rule over a fake seam. This file is the other half of
+// it: the two modules in one running process, over real HTTP and a real database, with the
+// registration the Security module makes at boot and no fake anywhere. It is the only test that
+// can fail if that registration is dropped — and dropping it is the one change that would quietly
+// disarm every crew member on the board.
+//
+// Three things are asserted, in the order they would break:
+//
+//   · a licence FILED in Security shows the holder as armed in Operations, with no tick anywhere
+//     in between — and an expired one does not;
+//   · the roster answers for a member Operations has NO requirements row for. That is the whole
+//     reason the flag sits on the member and not inside the block: 254 licences against 14 rows
+//     in the live data, so a flag that waited for a row would have shown almost nobody;
+//   · the endpoint REFUSES `hasWeapon` (400, strict), and a save of the other flags does not
+//     blank the frozen copy on the stored row. SEC-4c removes that copy; until then a rollback to
+//     SEC-4 needs no database rollback, which is only true if nothing wipes it meanwhile.
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Express } from 'express';
+import { Types } from 'mongoose';
+import {
+  OperationsSettingKeys,
+  type OperationsCrewDirectoryDto,
+  type OperationsCrewMemberDto,
+} from '@ecms/contracts';
+import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { buildApp } from '../../src/app';
+import { moduleManifests } from '../../src/modules';
+import { branchService, departmentService } from '../../src/platform/organization';
+import { settingsService } from '../../src/platform/settings';
+import { type AuthContext } from '../../src/shared/types';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { OperationsCrewRequirementsModel } from '../../src/modules/operations/crew/crew-requirements.model';
+import { authService } from '../../src/platform/auth';
+import { rbacService } from '../../src/platform/rbac';
+import { userService } from '../../src/platform/users';
+import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+
+const PASSWORD = 'Str0ng#Pass!';
+const ACTOR = new Types.ObjectId().toString();
+/** Filled in `beforeAll`: the roster is drawn from a REAL crew department, as the board draws it. */
+let BRANCH = new Types.ObjectId();
+let DEPARTMENT = new Types.ObjectId();
+
+/** Three guards: one licensed, one whose licence lapsed, one with none. */
+const LICENSED = new Types.ObjectId();
+const LAPSED = new Types.ObjectId();
+const UNARMED = new Types.ObjectId();
+
+let replSet: MongoMemoryReplSet | null = null;
+let app: Express;
+let token: string;
+
+const data = <T>(res: request.Response): T => (res.body as { data: T }).data;
+const auth = (): [string, string] => ['Authorization', `Bearer ${token}`];
+
+const employee = (id: Types.ObjectId, number: string, nameAr: string) => ({
+  _id: id,
+  employeeNumber: number,
+  code: `01000${number}`,
+  status: 'active',
+  personal: {
+    fullNameAr: nameAr,
+    searchName: nameAr,
+    nationality: 'Egyptian',
+    nationalId: `2900314123456${number.slice(-1)}`,
+    contact: { primaryPhone: '01000000000', email: null },
+  },
+  employment: {
+    jobTitleId: new Types.ObjectId(),
+    departmentId: DEPARTMENT,
+    sectionId: null,
+    branchId: BRANCH,
+    startDate: new Date('2024-01-01T00:00:00.000Z'),
+    salary: null,
+    employmentType: 'fullTime',
+    probationMonths: 3,
+  },
+  officer: null,
+  branchId: BRANCH,
+  departmentId: DEPARTMENT,
+  sectionId: null,
+  userId: null,
+  exit: null,
+  hiredAt: new Date('2024-01-01T00:00:00.000Z'),
+  employmentPeriods: [
+    { hiredAt: new Date('2024-01-01T00:00:00.000Z'), exitedAt: null, exitType: null },
+  ],
+});
+
+/**
+ * The roster as the board and «كشف طاقم العمليات» read it, by employee id — `/directory`, which is
+ * the org chart with the flags on it, not the paginated list of flag ROWS.
+ */
+const roster = async (): Promise<Map<string, OperationsCrewMemberDto>> => {
+  const res = await request(app)
+    .get('/api/v1/operations/crew-board/directory')
+    .set(...auth());
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return new Map(
+    data<OperationsCrewDirectoryDto>(res).members.map((member) => [member.employeeId, member]),
+  );
+};
+
+const fileLicence = (employeeId: Types.ObjectId, expiresAt: string | null) =>
+  request(app)
+    .post('/api/v1/security/weapon-licenses')
+    .set(...auth())
+    .send({
+      employeeId: employeeId.toString(),
+      ownership: 'company',
+      kind: 'secured',
+      ...(expiresAt === null ? {} : { expiresAt }),
+    });
+
+beforeAll(async () => {
+  let uri = process.env['MONGO_TEST_URI'];
+  if (uri === undefined) {
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, storageEngine: 'wiredTiger' },
+    });
+    uri = replSet.getUri();
+  }
+  await bootPlatform({ mongoUri: uri, modules: moduleManifests });
+  app = buildApp();
+
+  // A real branch and a real department, because the roster is «whoever is in the crew
+  // departments» — not «whoever has a flags row». Planting the three guards in a department the
+  // setting names is what lets this file assert the case that matters: a licensed man with NO
+  // requirements row at all.
+  const branch = await branchService.create(
+    { code: 'ARM', name: { ar: 'فرع المهندسين', en: 'Mohandessin' } },
+    ACTOR,
+  );
+  BRANCH = branch._id as Types.ObjectId;
+  const department = await departmentService.create(
+    {
+      code: 'ARM-CASH',
+      name: { ar: 'نقل الأموال', en: 'Cash transfer' },
+      branchId: String(BRANCH),
+    },
+    ACTOR,
+  );
+  DEPARTMENT = department._id as Types.ObjectId;
+
+  await EmployeeModel.create([
+    employee(LICENSED, '0031', 'محمود محمد محمود'),
+    employee(LAPSED, '0032', 'سامح فؤاد إبراهيم'),
+    employee(UNARMED, '0033', 'كريم عادل سعيد'),
+  ]);
+
+  const role = await rbacService.createRole(
+    {
+      name: { en: 'Crew planner with the weapon register', ar: 'مخطط الطاقم وأمين سجل السلاح' },
+      permissionKeys: [
+        'operationsCrew.view',
+        'operationsCrew.plan',
+        'weaponLicense.view',
+        'weaponLicense.create',
+      ],
+    },
+    ACTOR,
+  );
+  const { user } = await userService.create(
+    {
+      email: 'crew-armed@ecms.local',
+      firstName: { ar: 'ع', en: 'O' },
+      lastName: { ar: 'ع', en: 'P' },
+      locale: 'en',
+      organization: { branchId: null, departmentId: null, sectionId: null, jobTitleId: null },
+    },
+    null,
+  );
+  const userId = String(user._id);
+  await userService.setPassword(userId, PASSWORD, 'passwordReset');
+  await userService.forceActivate(userId);
+  await rbacService.ensureAssignment(userId, String(role._id), 'organization');
+  token = authService.signAccessToken(userId, new Types.ObjectId().toString(), 0);
+
+  // «نقل الأموال» is the crew department, saved as the card saves it.
+  const ctx: AuthContext = {
+    userId: ACTOR,
+    sessionId: 'seed',
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+    locale: 'en',
+    permissions: { 'setting.edit': 'organization' },
+    permissionVersion: 1,
+    isPrivileged: true,
+  };
+  await settingsService.set(ctx, {
+    key: OperationsSettingKeys.CrewDepartmentIds,
+    scope: 'organization',
+    value: [String(DEPARTMENT)],
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await disconnectMongo();
+  await replSet?.stop();
+});
+
+describe('GET /operations/crew-board/directory — «سلاح» comes from the Security register', () => {
+  it('shows nobody armed before a licence exists', async () => {
+    const before = await roster();
+    for (const id of [LICENSED, LAPSED, UNARMED]) {
+      expect(before.get(id.toString())?.hasWeapon, id.toString()).toBe(false);
+    }
+  });
+
+  it('arms a member the moment a licence is FILED — no tick in Operations in between', async () => {
+    // Filed in the Security module, through its own endpoint, with its own grant. Operations is
+    // never written to: the only thing that changed is the register.
+    expect((await fileLicence(LICENSED, '2099-12-31')).status).toBe(201);
+    expect((await fileLicence(LAPSED, '2020-01-01')).status).toBe(201);
+
+    const after = await roster();
+    expect(after.get(LICENSED.toString())?.hasWeapon).toBe(true);
+    // A licence past its expiry arms nobody — the tick comes off by itself, which a checkbox
+    // somebody had to remember to clear never did.
+    expect(after.get(LAPSED.toString())?.hasWeapon).toBe(false);
+    expect(after.get(UNARMED.toString())?.hasWeapon).toBe(false);
+  });
+
+  it('answers for a member Operations has no requirements row for at all', async () => {
+    const after = await roster();
+    const member = after.get(LICENSED.toString());
+    // No row — nothing has ever been ticked for him — and the weapon is still true. The live data
+    // is 254 licences against 14 rows, so this is the normal case, not the edge one.
+    expect(member?.requirements).toBeNull();
+    expect(member?.hasWeapon).toBe(true);
+  });
+});
+
+describe('PUT /operations/crew-board/requirements/:employeeId — the flag is frozen', () => {
+  const url = (id: Types.ObjectId) => `/api/v1/operations/crew-board/requirements/${id.toString()}`;
+  const flags = {
+    isCaptain: true,
+    isSpecialist: false,
+    hasSignature: true,
+    hasLicense: false,
+    hasTemporaryLicense: false,
+    isOpsAdmin: false,
+    isNewJoiner: false,
+    isAssignedSpecialTask: false,
+    isPriority: false,
+    notes: null,
+  };
+
+  it('refuses a request that still carries hasWeapon (400, field named)', async () => {
+    const res = await request(app)
+      .put(url(LICENSED))
+      .set(...auth())
+      .send({ ...flags, hasWeapon: false });
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('hasWeapon');
+  });
+
+  it('saves the other flags, and leaves the register’s answer alone', async () => {
+    expect(
+      (
+        await request(app)
+          .put(url(LICENSED))
+          .set(...auth())
+          .send(flags)
+      ).status,
+    ).toBe(200);
+
+    const after = await roster();
+    expect(after.get(LICENSED.toString())?.requirements).toMatchObject({
+      isCaptain: true,
+      hasSignature: true,
+    });
+    // A row now exists, and the weapon is still the register's answer rather than the row's.
+    expect(after.get(LICENSED.toString())?.hasWeapon).toBe(true);
+  });
+
+  it('does not blank the frozen copy on a stored row — SEC-4c removes it, nothing before that', async () => {
+    // Planted as a row written before SEC-4b, when Operations still recorded the flag by hand.
+    await OperationsCrewRequirementsModel.updateOne(
+      { employeeId: UNARMED },
+      {
+        $set: {
+          employeeId: UNARMED,
+          hasWeapon: true,
+          isCaptain: false,
+          isSpecialist: false,
+          hasSignature: false,
+          hasLicense: false,
+          hasTemporaryLicense: false,
+          isOpsAdmin: false,
+          isNewJoiner: false,
+          isAssignedSpecialTask: false,
+          isPriority: false,
+          notes: null,
+        },
+      },
+      { upsert: true },
+    );
+
+    // An unrelated edit — the captain flag — through the endpoint that no longer takes a weapon.
+    expect(
+      (
+        await request(app)
+          .put(url(UNARMED))
+          .set(...auth())
+          .send(flags)
+      ).status,
+    ).toBe(200);
+
+    const stored = await OperationsCrewRequirementsModel.findOne({ employeeId: UNARMED }).lean();
+    // The regression this test exists for: the write must not carry a weapon of its own, because
+    // `false` from an input that no longer has the field would erase a value SEC-4c still has to
+    // find. Operations shows the register's answer either way, which is `false` for this man.
+    expect(stored?.hasWeapon).toBe(true);
+    expect((await roster()).get(UNARMED.toString())?.hasWeapon).toBe(false);
+  });
+});

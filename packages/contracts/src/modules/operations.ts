@@ -1782,7 +1782,12 @@ export interface OperationsCrewRequirementsDto {
    * title against `اخص` (tashghela.ejs:861-863). An explicit flag is the registered replacement.
    */
   isSpecialist: boolean;
-  /** Legacy `selah` — carries a weapon. */
+  /**
+   * Legacy `selah`. FROZEN (SEC-4b, ADR-042): the authoritative answer is
+   * `OperationsCrewMemberDto.hasWeapon`, read from the Security module's weapon register through
+   * the platform seam. This is the last value Operations stored by hand, kept so a rollback finds
+   * it where it was; nothing writes it any more, and the input below no longer carries it.
+   */
   hasWeapon: boolean;
   /** Legacy `tawqe3` — signature on file. */
   hasSignature: boolean;
@@ -1807,10 +1812,21 @@ export interface OperationsCrewRequirementsDto {
   updatedAt: string;
 }
 
+/**
+ * The flags Operations still records BY HAND.
+ *
+ * `hasWeapon` is not among them from SEC-4b: «سلاح» is a weapon licence, the Security module owns
+ * the register of those, and a fact recorded in two places is a fact that goes wrong in one of
+ * them. The board still shows and filters it — it is read from the register now
+ * (`OperationsCrewMemberDto.hasWeapon`), so a guard whose licence lapsed yesterday loses the tick
+ * without anybody remembering to take it off.
+ *
+ * `hasLicense` and `hasTemporaryLicense` are «مزاولة المهنة» and «مزاولة مؤقتة», which the same
+ * module will own from SEC-2; they stay hand-recorded until then.
+ */
 const crewRequirementFlags = {
   isCaptain: z.boolean().default(false),
   isSpecialist: z.boolean().default(false),
-  hasWeapon: z.boolean().default(false),
   hasSignature: z.boolean().default(false),
   hasLicense: z.boolean().default(false),
   hasTemporaryLicense: z.boolean().default(false),
@@ -1875,6 +1891,19 @@ export interface OperationsCrewMemberDto {
    */
   branchId: string | null;
   requirements: OperationsCrewRequirementsDto | null;
+  /**
+   * «سلاح» — READ from the Security register, not from the flags above (SEC-4b, ADR-042).
+   *
+   * True when the member holds a weapon licence that has not expired. A licence with no expiry on
+   * file counts as held: the register cannot say it lapsed, and «he has one, no date recorded» is
+   * a truer answer than «he has none».
+   *
+   * It sits on the MEMBER rather than inside `requirements` because it is not something Operations
+   * knows about them — and because `requirements` is null for a member nobody has ticked anything
+   * for, while 254 people in the live data hold a licence against 14 requirement rows. Inside the
+   * block it would be invisible for almost everybody who actually carries a weapon.
+   */
+  hasWeapon: boolean;
   /**
    * The vehicle this member already holds on the requested day, or null. Legacy computed the same
    * thing in the browser to grey out a taken card (tashghela.ejs:1332) — here it is a server fact,

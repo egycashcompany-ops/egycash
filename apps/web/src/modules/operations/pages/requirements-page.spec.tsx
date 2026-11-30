@@ -111,6 +111,8 @@ const member = (
   jobTitle: null,
   phone: null,
   branchId: null,
+  // «سلاح» is a member-level fact now, read from the Security register (SEC-4b, ADR-042).
+  hasWeapon: false,
   requirements: null,
   assignedVehicleId: null,
   ...over,
@@ -123,7 +125,9 @@ const AYMAN = member('e-07', '0100007', 'ايمن اسماعيل عبد العظ
 });
 const MAHMOUD = member('e-18', '0100018', 'محمود محمد محمود محمد اسد', {
   jobTitle: SENIOR,
-  requirements: flags('e-18', { isCaptain: true, hasWeapon: true, hasSignature: true, hasLicense: true }),
+  // He holds a weapon licence — said on the member, because the register answers it (SEC-4b).
+  hasWeapon: true,
+  requirements: flags('e-18', { isCaptain: true, hasSignature: true, hasLicense: true }),
 });
 const AHMED = member('e-35', '0100035', 'احمد سيد محمود محمود', {
   jobTitle: SENIOR,
@@ -176,6 +180,9 @@ const headers = (html: string): string[] =>
   [...html.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1] as string));
 const switches = (html: string): string[] =>
   [...html.matchAll(/<button\b[^>]*role="switch"[^>]*>/g)].map((m) => m[0]);
+/** The cells that are SHOWN and not pressed — «سلاح», which the Security register answers. */
+const marks = (html: string): string[] =>
+  [...html.matchAll(/<span\b[^>]*data-roster-readonly="true"[^>]*>/g)].map((m) => m[0]);
 /** The rows' codes, in the order the table prints them. */
 const codes = (html: string): string[] =>
   [...html.matchAll(/<tbody[\s\S]*<\/tbody>/g)]
@@ -261,8 +268,6 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
     const of = (flag: string, name: string): string | undefined =>
       all.find((tag) => tag.includes(`aria-label="${ar(`operations.crew.flag.${flag}`)} — ${name}"`));
     expect(of('isCaptain', AYMAN.fullNameAr)).toContain('aria-checked="true"');
-    expect(of('hasWeapon', AYMAN.fullNameAr)).toContain('aria-checked="false"');
-    expect(of('hasWeapon', MAHMOUD.fullNameAr)).toContain('aria-checked="true"');
     // A member with no row yet shows every flag off — nothing recorded.
     for (const flag of REQUIREMENT_FLAGS) {
       expect(of(flag, NEWCOMER.fullNameAr)).toContain('aria-checked="false"');
@@ -300,6 +305,22 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
     expect(html).not.toContain('data-requirements-discard');
     expect(html).toContain('data-requirements-readonly="true"');
     expect(html).toContain(ar('operations.crew.requirements.readOnly'));
+  });
+
+  it('draws «سلاح» as a MARK, not a switch — the register records it, this screen does not', () => {
+    // SEC-4b, ADR-042. The column stays where the legacy screen had it and still says green or
+    // grey; what changed is that there is nothing to press, so a planner cannot record against a
+    // register they are only reading. One mark per row, and no switch named «سلاح» anywhere.
+    const html = render();
+    const weapon = ar('operations.crew.flag.hasWeapon');
+    expect(marks(html)).toHaveLength(ROSTER.members.length);
+    expect(switches(html).some((tag) => tag.includes(`aria-label="${weapon} —`))).toBe(false);
+    const mark = (name: string): string | undefined =>
+      marks(html).find((tag) => tag.includes(`aria-label="${weapon} — ${name}`));
+    // He holds a licence; she does not; and the note says where it is kept either way.
+    expect(mark(MAHMOUD.fullNameAr)).toContain('bg-emerald-500');
+    expect(mark(AYMAN.fullNameAr)).toContain('bg-slate-200');
+    expect(mark(MAHMOUD.fullNameAr)).toContain(ar('operations.crew.requirements.fromRegister'));
   });
 
   it('narrows by the filters in the address — «الوظيفة» and «يحمل» — and the figures with them', () => {

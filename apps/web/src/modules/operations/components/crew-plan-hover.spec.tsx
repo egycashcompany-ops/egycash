@@ -80,10 +80,12 @@ const AHMED: OperationsCrewMemberDto = {
   jobTitle: { id: 'jt', name: { ar: 'رئيس مجموعة نقل اموال', en: 'Cash transfer group head' } },
   phone: '01001234567',
   branchId: BRANCH,
+  // «سلاح» is read from the Security register and sits on the member (SEC-4b, ADR-042); the copy
+  // inside `requirements` is frozen and read by nothing, so it stays false here.
+  hasWeapon: true,
   requirements: requirements({
     isCaptain: true,
     isSpecialist: true,
-    hasWeapon: true,
     hasLicense: true,
     hasTemporaryLicense: true,
   }),
@@ -323,7 +325,12 @@ describe('D — a person’s card, «زى السواق فى الحركة»', () 
   });
 
   it('gives a reader the server sends no phone to no phone line, and says «nothing held» for a red one', () => {
-    const red = { ...AHMED, phone: null, requirements: requirements({ isSpecialist: true }) };
+    const red = {
+      ...AHMED,
+      phone: null,
+      hasWeapon: false,
+      requirements: requirements({ isSpecialist: true }),
+    };
     const html = render(<PlanMemberCardBody member={red} mayReadCrew={false} seat={null} />, {
       permissions: [],
     });

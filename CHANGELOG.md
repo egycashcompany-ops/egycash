@@ -11,6 +11,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **Security — «رخص السلاح»: the weapon-licence register is the department's own** (ADR-042).
+  The licence left the employee record, where it had been one field on HR's officer card, and
+  became a register the security department keeps: `security_weapon_licenses`, its own screen, its
+  own grants, and a renewal queue that sorts by what expires first.
+  - **Two halves, as the department's sheet has them.** «عهدة الشركة» carries «مؤمنة/مؤقتة» and an
+    issue and a renewal date; «شخصى» carries «إعفاء ق م» and «تم التجديد». A field of the wrong half
+    is refused, and the form shows only the half that applies.
+  - **The expiry belongs to BOTH halves**, which the owner's sheet does not say: 123 of the 192
+    personal licences on file carry one. Reading the sheet literally would have discarded those
+    dates on the first save.
+  - «مؤقتة» then «مؤمنة» are **two stages of one licence**, so the kind moves on the row rather than
+    a second licence being filed — and the register is what shows somebody who has been sitting on
+    a temporary licence too long.
+  - **HR's field is frozen** and its card now points at the register. An HR officer editing
+    somebody's rank no longer writes over their licence, and a re-runnable backfill copied all 254
+    existing licences across. The field itself is removed in a later release, so a rollback needs
+    no database rollback.
+
 - **Check-in and check-out from the employee's phone, inside the areas HR draws, beside the
   fingerprint device.** «عايز فوق عيد ميلادك اللى فى الـ Landing Page يبقى فى إمكانية الحضور
   بالبصمة». Recorded as decision D13 (attendance design §18).
@@ -105,6 +123,23 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **Operations — «سلاح» on the crew board is read from the weapon register, not ticked by hand**
+  (ADR-042, the consumer side). The crew requirements carried their own `hasWeapon` checkbox,
+  inherited from the legacy `selah`, and somebody had to keep it true. On the live data they had
+  not: **2 ticked rows against 254 real licences**, on the board that crews the cash runs.
+  - The board and «كشف طاقم العمليات» now answer it from the register, one read for the whole
+    roster. **A licence past its expiry takes the tick off by itself**, which a checkbox never did,
+    and a licence with no expiry on file still counts as held — 69 of the 192 personal licences are
+    exactly that, and «he holds one, no date recorded» is a truer answer than «he holds none».
+  - The column stays where the legacy screen had it and still reads green or grey, as a **mark
+    rather than a switch**, with a note saying where it is kept; it is still one of the pool
+    filters. The save no longer accepts the flag at all.
+  - It is answered for **everybody on the roster**, including the members Operations has no
+    requirements row for — which is almost everybody who carries a weapon: 14 rows against 254
+    licences.
+  - «مزاولة المهنة» and «مزاولة مؤقتة» are the same story and are still recorded by hand. They wait
+    for the practising-licence register.
 
 - **Attendance: what the phone adds to the day's counting — with the reader and the phone both
   used, the first check-in counts.** «لو بصم على الموبايل وبصم على البصمة احسب الاولى». A phone

@@ -16920,6 +16920,36 @@ const en: Record<string, string> = {
   'compliance.preview.emptyDocument': 'This document has no text to show.',
   'compliance.preview.emptySheet': 'This sheet is empty.',
   'compliance.confirm.keep': 'Keep',
+
+  // ── Security Administration «إدارة الأمن» (SEC-1b) ────────────────────────
+  // The register's own vocabulary. The education and military values reuse the
+  // `applicants.*` keys: the enum is the same one, from the same contracts, and a second
+  // spelling of it is a second place for the two to drift.
+  'security.module.title': 'Security Administration',
+  'security.nav.employees': 'Employee records',
+  'security.employees.searchPlaceholder': 'Search by name or employee code',
+  'security.employees.empty': 'No employees match these filters.',
+  'security.employees.filterAll': 'Everyone',
+  'security.employees.filterEmployed': 'Currently employed',
+  'security.employees.filterExited': 'Left the company',
+  'security.employees.allBranches': 'All branches',
+  'security.employees.nationalIdMaskedHint':
+    'National ID numbers are shown partly hidden. Seeing them in full needs a separate permission.',
+  'security.employees.columns.code': 'Employee code',
+  'security.employees.columns.name': 'Name',
+  'security.employees.columns.status': 'Status',
+  'security.employees.columns.jobTitle': 'Job title',
+  'security.employees.columns.education': 'Qualification',
+  'security.employees.columns.nationalId': 'National ID',
+  'security.employees.columns.birthDate': 'Date of birth',
+  'security.employees.columns.military': 'Military service',
+  'security.employees.columns.branch': 'Branch',
+  'security.employees.columns.address': 'Address',
+  'security.employees.status.probation': 'On probation',
+  'security.employees.status.active': 'Active',
+  'security.employees.status.onLeave': 'On leave',
+  'security.employees.status.suspended': 'Suspended',
+  'security.employees.status.exited': 'Left',
 };
 
 const ar: Record<string, string> = {
@@ -33428,6 +33458,33 @@ const ar: Record<string, string> = {
   'compliance.preview.emptyDocument': 'لا يحتوي هذا المستند على نص لعرضه.',
   'compliance.preview.emptySheet': 'هذه الورقة فارغة.',
   'compliance.confirm.keep': 'إبقاء',
+
+  // ── إدارة الأمن (SEC-1b) ──────────────────────────────────────────────────
+  'security.module.title': 'إدارة الأمن',
+  'security.nav.employees': 'بيانات الموظفين',
+  'security.employees.searchPlaceholder': 'ابحث بالاسم أو بكود الموظف',
+  'security.employees.empty': 'لا يوجد موظفون مطابقون لهذه الفلاتر.',
+  'security.employees.filterAll': 'الجميع',
+  'security.employees.filterEmployed': 'على رأس العمل',
+  'security.employees.filterExited': 'تركوا الخدمة',
+  'security.employees.allBranches': 'كل الفروع',
+  'security.employees.nationalIdMaskedHint':
+    'أرقام البطاقة تظهر مخفيّة جزئيًا. إظهارها كاملة يحتاج صلاحية منفصلة.',
+  'security.employees.columns.code': 'كود الموظف',
+  'security.employees.columns.name': 'اسم الموظف',
+  'security.employees.columns.status': 'الحالة',
+  'security.employees.columns.jobTitle': 'الوظيفة',
+  'security.employees.columns.education': 'المؤهل العلمى',
+  'security.employees.columns.nationalId': 'الرقم القومى',
+  'security.employees.columns.birthDate': 'تاريخ الميلاد',
+  'security.employees.columns.military': 'الموقف التجنيدى',
+  'security.employees.columns.branch': 'الفرع',
+  'security.employees.columns.address': 'العنوان',
+  'security.employees.status.probation': 'تحت التجربة',
+  'security.employees.status.active': 'على رأس العمل',
+  'security.employees.status.onLeave': 'في إجازة',
+  'security.employees.status.suspended': 'موقوف',
+  'security.employees.status.exited': 'ترك الخدمة',
 };
 
 const catalogs: Record<Locale, Record<string, string>> = { en, ar };

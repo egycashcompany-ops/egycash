@@ -30,7 +30,7 @@ const employeePermissions = declarePermissions(
       action: 'viewSensitive',
       name: {
         en: 'View unmasked national ID in security records',
-        ar: 'عرض الرقم القومى كاملًا فى بيانات الأمن',
+        ar: 'عرض الرقم القومى كاملًا في بيانات الأمن',
       },
     },
   ],

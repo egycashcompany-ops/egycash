@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveNavIcon } from './app-icon';
 import {
   AtmIcon,
+  BadgeIcon,
   BoxIcon,
   BriefcaseIcon,
   BuildingIcon,
@@ -59,6 +60,7 @@ describe('the module launcher', () => {
       'Administrative Affairs',
       'Administration',
       'Compliance and Risks',
+      'Security Administration',
     ]);
   });
 
@@ -77,6 +79,8 @@ describe('the module launcher', () => {
       'Administrative Affairs': BoxIcon, // the stores the department keeps (OD-62.1 A)
       Administration: BriefcaseIcon,
       'Compliance and Risks': ShieldIcon,
+      // A badge — the licence the department extracts and keeps; the shield is Compliance's.
+      'Security Administration': BadgeIcon,
     });
   });
 

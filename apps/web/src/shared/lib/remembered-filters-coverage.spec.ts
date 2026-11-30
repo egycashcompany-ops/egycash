@@ -51,6 +51,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
+  // The security register (SEC-1b) — the same five as IT's employees register, and `page`, which
+  // is excluded everywhere.
+  ['modules/security/pages/SecurityEmployeesPage.tsx', []],
   ['modules/atm/pages/DataEditPage.tsx', ['tab']],
   // `q`: the free-text search from before the column filters (banks, codes, name, areas — all
   // remembered), only ever deleted so an old link or remembered view sheds it.

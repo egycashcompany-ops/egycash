@@ -83,7 +83,8 @@ describe('the seeded navigation catalog', () => {
     // 144 → 145: its supplier register, «الموردون» (P1b.W), closing Phase 1.
     // 145 → 146: Compliance and Risks' one page, «الملفات» (compliance-files-design.md §11).
     // 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
-    expect(rows).toHaveLength(147);
+    // 147 → 148: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
+    expect(rows).toHaveLength(148);
   });
 
   /**

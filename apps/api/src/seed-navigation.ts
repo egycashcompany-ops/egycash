@@ -1498,6 +1498,29 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
       },
     ],
   },
+  {
+    // Security Administration — the department «إدارة الأمن» (docs/12-planning/
+    // security-module-design.md). One page so far, «بيانات الموظفين»: the head of a guard's
+    // security file, read whole from HR. After Compliance and Risks (31) for the same reason it
+    // came after Administrative Affairs: a category's order is a whole number, and an
+    // administrator reorders tiles in the Application Categories screen.
+    en: 'Security Administration',
+    ar: 'إدارة الأمن',
+    // A badge — the licence the department exists to extract and keep. Not the shield: that is
+    // Compliance's, for what it keeps the company inside of. (`lock` is not in the nav icon set;
+    // `app-icon.tsx` is the list, and an unknown name silently falls back to a building.)
+    icon: 'badge',
+    sortOrder: 32,
+    apps: [
+      {
+        en: 'Employee records',
+        ar: 'بيانات الموظفين',
+        route: '/security/employees',
+        icon: 'users',
+        permission: 'securityEmployee.view',
+      },
+    ],
+  },
 ];
 
 const ensureCategory = async (def: CategoryDef, by: string): Promise<string> => {

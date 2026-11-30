@@ -19,7 +19,7 @@ reviewed slices, each extending one module manifest ([Development Workflow](../0
   (military card, qualification, CV, national ID card, birth certificate, conscription
   certificate, criminal-record check «الفيش والتشبيه»).
 - **Professional-practice licences** («رخص مزاولة المهنة») — the licence record per employee, and
-  the four police letters that produce it.
+  the five police papers that produce it, the relatives form among them (§4.1).
 - **Weapon licences** («رخص السلاح») — company-held and personal, their dates and renewals.
 - **Visitor movement** («دخول / خروج الزائرين») — the gate log for people.
 - **Equipment movement** («دخول / خروج المعدات») — the gate log for equipment.
@@ -220,9 +220,46 @@ facts print on all of them.
 | 2 | Company request | EGYCASH → police station chief | One, with two company signature blocks |
 | 3 | Station referral | Police station → National Security sector director | One |
 | 4 | Criminal-record check | Police station → Giza investigations / criminal registry | One |
+| 5 | **Relatives form** «نموذج أقارب طالب الترخيص بمزاولة المهنة» | Applicant → police station | One per applicant, many rows |
 
-**Every one of them prints exactly four facts per person:** `م`, الاسم, الرقم القومى, العنوان,
-الوظيفة/المهنة. All four come from §2.1. Nothing new is collected to produce these documents.
+**Documents 1–4 print exactly four facts per person:** `م`, الاسم, الرقم القومى, العنوان,
+الوظيفة/المهنة. All four come from §2.1. Nothing new is collected to produce them.
+
+### 4.1 Document 5 — the relatives form (what «وثيقة التعارف» turned out to be)
+
+The owner's fifth file, received 2026-11-30, resolves §9 Q1: «وثيقة التعارف» is not a page of its
+own. It is the **fifth paper of this packet**, and it is the only one that collects data the system
+does not already hold.
+
+**Owner's instruction:** «أنا عايزه يملا بيانات الوثيقة إلكترونياً بس تظهرلى بالشكل دا» — the data
+is captured in a structured form, and the output is rendered in his layout, exactly as his Word
+file prints it. That is the same treatment `hiring-papers.ts` gives his fourteen hiring papers.
+
+What it collects, per licence applicant:
+
+| Block | Fields |
+|---|---|
+| The applicant | Four-part name · date and place of birth · current job · place of residence · current residence · marital status · national ID |
+| Father · mother · paternal grandfather · maternal grandfather · wife | Four-part name · date and place of birth · occupation · residence |
+| Children | Four-part name · date and place of birth · occupation · residence |
+| Brothers · paternal uncles · maternal uncles | Four-part name · **national ID** · current job · residence |
+| Sisters · maternal aunts · paternal aunts | Her name · husband's name · **both national IDs** · husband's job · residence |
+| Declaration | Signed by the applicant, who undertakes to report any change |
+
+The form's own note — «يراعي عدم اغفال اي من الاقارب … وكذا كتابة المتوفيين إن وجد» — means the
+model must allow a relative marked as deceased, and must not require a national ID for every row.
+
+**This is the most data-protection-sensitive thing in the module, and it is not close.** Every
+other collection here holds facts about employees. This one holds the **national IDs of people who
+do not work here and never will** — an employee's brothers, uncles, and their sisters' husbands.
+Consequences the design takes on:
+
+1. It is its own collection (`security_licence_relatives`), never fields on the employee.
+2. It is read behind a grant of its own, not `securityEmployee.view`: a clerk who may see a guard's
+   file has no reason to see that guard's aunt's husband's national ID.
+3. Masking is the default here too, and unmasking is the same `viewSensitive`-class decision.
+4. Retention is a real question for it, not a formality — see §9 Q7, which this widens.
+5. Nothing in it is ever an audit-log `change` value in the clear.
 
 **Design consequences:**
 
@@ -340,13 +377,13 @@ The owner's seven, and where each comes from:
 
 | # | Question |
 |---|---|
-| Q1 | **«وثيقة التعارف»** — named as a page in the owner's message, absent from his sheet and from all four files. Its file is promised; no page is designed until it arrives. |
+| ~~Q1~~ | ~~«وثيقة التعارف»~~ — **answered 2026-11-30.** It is the relatives form, the fifth paper of the professional-licence packet, not a page of its own. See §4.1. |
 | Q2 | **«المواقف الأمنية»** — a report total with no screen and no entity behind it. Is it an incident log (a new entity), or a count of guard posts (an Operations/Attendance question)? |
 | Q3 | **«موقف إستخراج الرخصة»** — the owner's sheet has the column, not its vocabulary. §5.2 proposes six states; they need his words. |
 | Q4 | **«رفع البطاقة»** — does the guard *hold* the visitor's ID (a flag), or *scan* it (a file upload)? The column is modelled as both until he says. |
 | Q5 | **«تحت الإصلاح»** — equipment under repair appears in the report but is not a column on the movement sheet. Is it a third `direction`, or a state the equipment carries between an out and an in? |
 | Q6 | **«مؤمنة» vs «مؤقتة»** — assumed to mean a confirmed/permanent licence against a provisional one. Confirm before the enum is written into contracts. |
-| Q7 | **Retention.** How long is a gate log kept? Visitor names are personal data and this is the only collection here that grows without bound. |
+| Q7 | **Retention**, now two questions. How long is a gate log kept (visitor names are personal data, and it is the collection that grows without bound)? And — the heavier one — how long may the relatives form's data be kept, given it holds the national IDs of people who are not employees (§4.1)? A licence is renewed every few years; the form is filed once. |
 
 ---
 
@@ -367,8 +404,9 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | Slice | Content | Depends on |
 |---|---|---|
 | **SEC-1** ✅ | Module skeleton, manifest, permissions, page, the `/security/employees` register read through the directory seam (§2.1 extension + its batched twin). API only — the module owns no collection yet, and `collections: []` in the manifest says so | — |
-| **SEC-1b** | The «بيانات الموظف الرئيسية» screen over SEC-1's endpoint | SEC-1 |
-| **SEC-2** | Professional licences: the entity, the lifecycle, the four letters, the Files category | SEC-1, Q3, Q6 |
+| **SEC-1b** ✅ | The «بيانات الموظف الرئيسية» screen over SEC-1's endpoint, its route, its navigation row and its bilingual strings | SEC-1 |
+| **SEC-2** | Professional licences: the entity, the lifecycle, the five papers and the Files category | SEC-1, Q3, Q6 |
+| **SEC-2b** | The relatives form (§4.1): its own collection, its own grant, its structured entry and its rendered output | SEC-2, Q7 |
 | **SEC-3** | Weapon licences, the ADR and the HR migration | SEC-1, D1's ADR |
 | **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |
 | **SEC-5** | Visitor and equipment gate logs | SEC-1, Q4, Q5, Q7 |

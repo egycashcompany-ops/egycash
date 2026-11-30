@@ -118,6 +118,8 @@ describe('the module tiles', () => {
       Administration: 'briefcase',
       // A shield — what Compliance and Risks keeps the company inside of.
       'Compliance and Risks': 'shield',
+      // A badge — the licence Security Administration extracts and keeps.
+      'Security Administration': 'badge',
     });
   });
 

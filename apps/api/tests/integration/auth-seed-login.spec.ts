@@ -39,7 +39,8 @@ let app: Express;
 // 144 → 145: its supplier register, «الموردون» (P1b.W).
 // 145 → 146: Compliance and Risks' one page, «الملفات».
 // 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
-const SEEDED_APPLICATIONS = 147;
+// 147 → 148: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
+const SEEDED_APPLICATIONS = 148;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -145,7 +146,8 @@ describe('seed → password login (regression)', () => {
     // Gold Vault module says the same at 27 — between IT (25) and Administration (30), the
     // ported ATM module at 28 — between Gold Vault and Administration, and Administrative Affairs
     // at 29 — between ATM and System Administration, whose English name it must never take.
-    // Compliance and Risks comes last, at 31: no whole number is free between 29 and 30.
+    // Compliance and Risks comes at 31: no whole number is free between 29 and 30. Security
+    // Administration comes last, at 32, for the same reason.
     expect(groups.map((g) => g.name.en)).toEqual([
       'HR',
       'Fleet',
@@ -157,6 +159,7 @@ describe('seed → password login (regression)', () => {
       'Administrative Affairs',
       'Administration',
       'Compliance and Risks',
+      'Security Administration',
     ]);
     // Applications map to the app's real client routes, granted directly to the admin.
     // Every page of every module — grouped or not. The default sections moved most of HR into
@@ -304,9 +307,12 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/administration/purchase-requests');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');
+    // Security Administration's one page.
+    expect(routes).toContain('/security/employees');
     // 31 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
     //   + 18 (ATM) + 6 (Administrative Affairs) + 11 (Administration) + 1 (Compliance and Risks)
-    //   = 147 — Administrative
+    //   + 1 (Security Administration)
+    //   = 148 — Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since
     //   «الشحنات المسلَّمة» (Round 33 B). Re-counted from `seed-navigation.ts`, because an
@@ -330,9 +336,9 @@ describe('seed → password login (regression)', () => {
       }
     ).data;
     // B7 added Operations beside HR, Fleet, Organization, IT and Admin; the gold port adds a
-    // seventh, the ATM port an eighth, Administrative Affairs a ninth and Compliance and Risks a
-    // tenth.
-    expect(groups).toHaveLength(10);
+    // seventh, the ATM port an eighth, Administrative Affairs a ninth, Compliance and Risks a
+    // tenth and Security Administration an eleventh.
+    expect(groups).toHaveLength(11);
     // Counted across sections too: re-seeding must not duplicate a row, wherever it is grouped.
     expect(
       groups.reduce(

@@ -12,16 +12,17 @@
 // name of the employee its code names.
 //
 // ASKED OF THE LIVE SYSTEM, NOT ASSUMED. A line is handed over only if it is still on the register,
-// still in stock and held by nobody — the IT team may have handed one over since, to that employee
-// or another, or suspended it: such a line is left exactly as it is, and reported. An employee HR
+// still in stock, held by nobody and never handed over since the import — the IT team may have
+// handed one over since, to that employee or another, taken one back, or suspended it: such a line
+// is left exactly as it is, and reported. An employee HR
 // does not know, or who has left, gets nothing, as at any hand-over («اللى موجود بس»), and the line
 // stays in stock, reported.
 //
 // AS A HAND-OVER DOES IT. The interval, the line's status and holder, the history and the
 // acknowledgment the employee signs — ONE line per paper, the next numbers of the F-14 form, the HR
-// snapshot on it — with nobody's hand on any of them (the go-live's terms). The line's note that it
-// is registered to this employee «غير مؤكدة» is taken off: the line is theirs now, and its other
-// notes stay. The IT team prints each paper from the line's page for its holder to sign.
+// snapshot on it — with nobody's hand on any of them (the go-live's terms). The import's sentence
+// that the line is registered to this employee «غير مؤكدة» is taken off, as an edit of the line in
+// its history and its audit: the line is theirs now, and every other note stays. The IT team prints each paper from the line's page for its holder to sign.
 //
 // AFTER THE IMPORT. It refuses — no run row, so the next boot tries again — until the import's run
 // row exists: on a fresh database both start in the same boot, and a step that found no lines
@@ -68,8 +69,8 @@ export const IT_MOBILE_LINES_CONFIRMED_MARK = 'go-live:it-mobile-lines-confirmed
 /** What the interval and the history say the hand-over came from. */
 export const MOBILE_LINES_CONFIRMED_NOTE = 'اعتماد مطابقة تسجيل الشبكة باسم الموظف — نوفمبر 2026';
 
-/** The start of the note the import wrote on a line the network registers to an employee. */
-const REGISTERED_NOTE_LEAD = 'مسجّل في الشبكة باسم:';
+/** The end of the note the import wrote on a line it matched to an employee by name only. */
+const UNSURE_SUFFIX = ' — مطابقة بالاسم فقط وغير مؤكدة';
 
 /** One line of the step's list: the committed row and the employee it goes to. */
 export interface ConfirmedLineRow {
@@ -90,17 +91,23 @@ export const confirmedLineRows = (rows: readonly MobileLineRow[]): ConfirmedLine
   );
 
 /**
- * The line's notes without the import's «مسجّل في الشبكة باسم: … (CODE) …» for this employee — the
- * line is theirs now — and with every other note as it was. The import joined its notes with «، »,
- * so they are split and joined the same way. Null when nothing is left.
+ * The line's notes without the import's own sentence for this employee — «مسجّل في الشبكة باسم: …
+ * (CODE) — مطابقة بالاسم فقط وغير مؤكدة», exactly as `registeredNote` wrote it — since the line is
+ * theirs now. Only that sentence goes: anything the IT team wrote around it stays, and so does
+ * the «، » that joined it to the import's other notes, once. Null when nothing is left.
  */
 export const notesWithoutRegistration = (notes: string | null, code: string): string | null => {
   if (notes === null) return null;
-  const kept = notes
-    .split('، ')
-    .filter((part) => !(part.startsWith(REGISTERED_NOTE_LEAD) && part.includes(`(${code})`)));
-  const joined = kept.join('، ').trim();
-  return joined === '' ? null : joined;
+  // A name runs to the code: no «،» (the import's joiner) and no line break inside it.
+  const sentence = new RegExp(
+    `مسجّل في الشبكة باسم: [^،\\n]+? \\(${code}\\)${UNSURE_SUFFIX}`,
+    'gu',
+  );
+  const left = notes
+    .replace(sentence, '')
+    .replace(/(?:،\s*){2,}/gu, '، ')
+    .replace(/^[\s،\-–—]+|[\s،\-–—]+$/gu, '');
+  return left === '' ? null : left;
 };
 
 /** A line of the list handed over by this run. */
@@ -116,7 +123,11 @@ export interface ConfirmedSkip {
   key: string;
   phoneNumber: string;
   employeeCode: string;
-  reason: 'missing' | 'notInStock' | 'unknownEmployee' | 'leftCompany';
+  /**
+   * `handledSince`: in stock now, but the IT team has handed it over since the import (and taken
+   * it back) — their decision about the line stands.
+   */
+  reason: 'missing' | 'notInStock' | 'handledSince' | 'unknownEmployee' | 'leftCompany';
   /** The line's status when it is not in stock, or held by somebody. */
   status?: string;
 }
@@ -207,6 +218,14 @@ export const confirmItMobileLines = async (
       }
       if (line.status !== 'inStock' || line.currentAssignmentId !== null) {
         skip('notInStock', line.status);
+        continue;
+      }
+      // The import handed none of these lines over, so any interval at all is the IT team's.
+      const handled = await ItMobileLineAssignmentModel.exists({ lineId: line._id })
+        .session(session)
+        .exec();
+      if (handled !== null) {
+        skip('handledSince', line.status);
         continue;
       }
       const answer = answers.get(row.employeeCode) ?? { kind: 'unknown' as const };
@@ -301,29 +320,51 @@ export const confirmItMobileLines = async (
         written.map((entry) => entry.receipt),
         { session },
       );
-      // The history's own write: the go-live is nobody's hand, so no actor. Every key, null where
-      // it does not apply — the history reads one shape for every hand-over.
+      // The history's own write: the go-live is nobody's hand, so no actor. The note taken off is
+      // an edit of the line, written as the register's own edit writes one (`updated`, the fields
+      // it changed) and before the hand-over, its id taken first so the newest-first history
+      // shows the hand-over above it. Every key of the hand-over's, null where it does not apply —
+      // the history reads one shape for every hand-over.
+      const edits = written.flatMap(({ line, notes }) =>
+        notes === (line.notes ?? null)
+          ? []
+          : [
+              {
+                _id: new Types.ObjectId(),
+                subjectId: line._id,
+                type: 'updated',
+                at,
+                actorUserId: null,
+                actorName: '',
+                metadata: { fields: ['notes'] },
+                notes: MOBILE_LINES_CONFIRMED_NOTE,
+              },
+            ],
+      );
       await ItMobileLineEventModel.insertMany(
-        written.map(({ line, assignment, receipt, employeeId, holder }) => ({
-          _id: new Types.ObjectId(),
-          subjectId: line._id,
-          type: 'assigned',
-          at,
-          actorUserId: null,
-          actorName: '',
-          metadata: {
-            assignmentId: String(assignment._id),
-            holderKind: 'employee',
-            employeeId,
-            employeeCode: holder.employeeCode,
-            employeeName: holder.employeeName,
-            vehicleCode: null,
-            vehiclePlate: null,
-            receiptId: String(receipt._id),
-            formNumber: receipt.formNumber,
-          },
-          notes: MOBILE_LINES_CONFIRMED_NOTE,
-        })),
+        [
+          ...edits,
+          ...written.map(({ line, assignment, receipt, employeeId, holder }) => ({
+            _id: new Types.ObjectId(),
+            subjectId: line._id,
+            type: 'assigned',
+            at,
+            actorUserId: null,
+            actorName: '',
+            metadata: {
+              assignmentId: String(assignment._id),
+              holderKind: 'employee',
+              employeeId,
+              employeeCode: holder.employeeCode,
+              employeeName: holder.employeeName,
+              vehicleCode: null,
+              vehiclePlate: null,
+              receiptId: String(receipt._id),
+              formNumber: receipt.formNumber,
+            },
+            notes: MOBILE_LINES_CONFIRMED_NOTE,
+          })),
+        ],
         { session },
       );
     }
@@ -349,10 +390,19 @@ export const confirmItMobileLines = async (
       changes: [
         { field: 'status', old: 'inStock', new: 'assigned' },
         { field: 'holder', old: null, new: String(assignment.assignedToEmployeeId) },
-        { field: 'notes', old: line.notes ?? null, new: notes },
         { field: 'source', old: null, new: IT_MOBILE_LINES_CONFIRMED_MARK },
       ],
     });
+    if (notes !== (line.notes ?? null)) {
+      await auditService.record({
+        entityRef: { moduleId: 'it', entityType: 'mobileLine', entityId: String(line._id) },
+        action: 'update',
+        changes: [
+          { field: 'notes', old: line.notes ?? null, new: notes },
+          { field: 'source', old: null, new: IT_MOBILE_LINES_CONFIRMED_MARK },
+        ],
+      });
+    }
     await auditLineReceiptIssued(receipt._id, employeeId, line.phoneNumber);
   }
   return { status: 'done', ...run.outcome };

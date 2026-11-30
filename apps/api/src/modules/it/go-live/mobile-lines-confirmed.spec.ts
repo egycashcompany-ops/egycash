@@ -80,19 +80,32 @@ describe('the note the hand-over takes off', () => {
   const REGISTERED =
     'مسجّل في الشبكة باسم: وليد صفوت جلال صفوت (0100006) — مطابقة بالاسم فقط وغير مؤكدة';
 
-  it('takes off the registration to this employee, and leaves nothing behind', () => {
+  it('takes off the import’s sentence for this employee, and leaves nothing behind', () => {
     expect(notesWithoutRegistration(REGISTERED, '0100006')).toBeNull();
   });
 
-  it('keeps every other note, in its order, joined as the import joined them', () => {
+  it('keeps every other note, in its order, joined once as the import joined them', () => {
     expect(notesWithoutRegistration(`خط احتياطي، ${REGISTERED}، شريحة بيانات`, '0100006')).toBe(
       'خط احتياطي، شريحة بيانات',
     );
+    expect(notesWithoutRegistration(`خط احتياطي، ${REGISTERED}`, '0100006')).toBe('خط احتياطي');
   });
 
-  it('never takes off a registration to somebody else, nor another kind of note', () => {
+  it('keeps what the IT team wrote after the sentence, however they joined it', () => {
+    expect(notesWithoutRegistration(`${REGISTERED}\nالشريحة مع أمن الفرع`, '0100006')).toBe(
+      'الشريحة مع أمن الفرع',
+    );
+    expect(notesWithoutRegistration(`${REGISTERED} - في درج المكتب`, '0100006')).toBe(
+      'في درج المكتب',
+    );
+  });
+
+  it('never takes off a registration to somebody else, a sure one, or another kind of note', () => {
     expect(notesWithoutRegistration(REGISTERED, '0100007')).toBe(REGISTERED);
-    const leaver = 'مسجّل باسم موظف ترك العمل: شريف ممدوح فاروق (0100006)';
+    const sure = 'مسجّل في الشبكة باسم: وليد صفوت جلال صفوت (0100006)';
+    expect(notesWithoutRegistration(sure, '0100006')).toBe(sure);
+    const leaver =
+      'مسجّل باسم موظف ترك العمل: شريف ممدوح فاروق (0100006) — مطابقة بالاسم فقط وغير مؤكدة';
     expect(notesWithoutRegistration(leaver, '0100006')).toBe(leaver);
   });
 

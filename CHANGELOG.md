@@ -28,9 +28,10 @@ its entry here in the same PR.
   kept in stock with «مسجّل في الشبكة باسم: … — مطابقة بالاسم فقط وغير مؤكدة» are confirmed (the
   networks' files agree on each); a one-time boot step after the import hands each one still in
   stock to that employee, if HR still has them, as a hand-over does — the interval, the history and
-  an acknowledgment of its own with the next F-14 number — and takes the «غير مؤكدة» note off,
-  keeping the line's other notes. A line the IT team has handed over since, a leaver's, or a number
-  no longer on the register is left as it is and reported in the run row.
+  an acknowledgment of its own with the next F-14 number — and takes the import's «غير مؤكدة»
+  sentence off as an edit of the line, keeping anything else in its notes. A line the IT team has
+  handed over since (held now or taken back), a leaver's, or a number no longer on the register is
+  left as it is and reported in the run row.
 
 - **HR — the default job at the first interview is «أخصائي».** Exact match only (not any
   «أخصائي …» title). Once, at the first start, «أخصائي» is added to the job titles if no title

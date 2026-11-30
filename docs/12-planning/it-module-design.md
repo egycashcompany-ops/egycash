@@ -1799,7 +1799,8 @@ starts only on an explicit owner GO.
   boot step (`go-live/mobile-lines-confirmed.ts`, key `go-live:it-mobile-lines-confirmed-2026-11:v1`,
   after the import) hands each one still in stock to that employee as a hand-over does — the
   interval, the history and an acknowledgment of its own with the next F-14 number — and takes the
-  «غير مؤكدة» note off. A number is searched as stored: a pasted «+20 10 …» or a card serial in
+  import's «غير مؤكدة» sentence off. A line the IT team has handed over since is left as it is. A
+  number is searched as stored: a pasted «+20 10 …» or a card serial in
   its printed groups is found. The audit rows of a line's
   hand-over, return and status change are written after the commit.
 - **The asset register names who holds each asset; a name filter** (2026-10-28) — owner request:
@@ -2480,9 +2481,10 @@ starts only on an explicit owner GO.
   1. **As a hand-over does it**: the interval (nobody's hand), the line's status and holder, the
      history, and ONE acknowledgment per line with the next F-14 numbers and HR's snapshot; the IT
      team prints each paper from the line's page for its holder to sign.
-  2. **The note «مسجّل في الشبكة باسم: … (كود) — مطابقة بالاسم فقط وغير مؤكدة» is taken off**; the
-     line's other notes stay.
-  3. **A line the IT team handed over since, a leaver's, or a number no longer on the register is
-     left as it is** and reported in the run row. On 2026-11-30 the live register had four of the
+  2. **The import's sentence «مسجّل في الشبكة باسم: … (كود) — مطابقة بالاسم فقط وغير مؤكدة» is
+     taken off** — that sentence only, as an edit of the line in its history (`updated`, `notes`)
+     and its audit; anything else in the notes stays.
+  3. **A line the IT team handed over since — held now or taken back — a leaver's, or a number no
+     longer on the register is left as it is** and reported in the run row. On 2026-11-30 the live register had four of the
      seven still in stock, their employees current; the other three had been handed over by the IT
      team (one to another employee, the network's subscriber having left) and are left as they are.

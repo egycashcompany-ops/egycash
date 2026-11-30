@@ -111,6 +111,8 @@ const LIST: ConfirmedLineRow[] = [
   { key: 'Etisalat صف 30', phoneNumber: '01122200030', employeeCode: '0100001' },
   // Not on the register at all.
   { key: 'Etisalat صف 31', phoneNumber: '01122200031', employeeCode: '0100006' },
+  // In stock again, but the IT team handed it over since the import and took it back.
+  { key: 'Etisalat صف 32', phoneNumber: '01122200032', employeeCode: '0100007' },
 ];
 
 const lineByNumber = (phoneNumber: string) =>
@@ -150,6 +152,24 @@ beforeAll(async () => {
     { $set: { currentAssignmentId: interval.insertedId } },
   );
   await plantLine('01122200030', registered('شريف ممدوح فاروق عزمي', '0100001'));
+  const returned = await plantLine('01122200032', registered('سامح نبيل عبد الله', '0100007'));
+  await ItMobileLineAssignmentModel.collection.insertOne({
+    lineId: returned,
+    holderKind: 'employee',
+    assignedToEmployeeId: OTHER,
+    vehicleCode: null,
+    vehiclePlate: null,
+    assignedByUserId: new Types.ObjectId(),
+    assignedAt: new Date('2026-11-02T09:00:00.000Z'),
+    returnedAt: new Date('2026-11-10T09:00:00.000Z'),
+    returnedToUserId: new Types.ObjectId(),
+    notes: null,
+    branchId: BRANCH,
+    receiptId: null,
+    isDeleted: false,
+    deletedAt: null,
+    __v: 0,
+  });
 }, 120_000);
 
 afterAll(async () => {
@@ -163,7 +183,7 @@ describe('handing over the lines matched by name', () => {
       status: 'refused',
       reason: 'linesNotImported',
     });
-    expect(await ItMobileLineAssignmentModel.countDocuments({}).exec()).toBe(1);
+    expect(await ItMobileLineAssignmentModel.countDocuments({}).exec()).toBe(2);
     expect(
       await ItGoLiveRunModel.countDocuments({ key: IT_MOBILE_LINES_CONFIRMED_MARK }).exec(),
     ).toBe(0);
@@ -214,6 +234,13 @@ describe('handing over the lines matched by name', () => {
           employeeCode: '0100006',
           reason: 'missing',
         },
+        {
+          key: 'Etisalat صف 32',
+          phoneNumber: '01122200032',
+          employeeCode: '0100007',
+          reason: 'handledSince',
+          status: 'inStock',
+        },
       ],
       firstReceipt: 1,
       lastReceipt: 2,
@@ -255,14 +282,24 @@ describe('handing over the lines matched by name', () => {
     expect(String(receipts[0]?._id)).toBe(String(interval?.receiptId));
     expect(String(receipts[0]?.line.assignmentId)).toBe(String(interval?._id));
 
-    // The history says who received it and on which paper.
-    const history = await ItMobileLineEventModel.find({ subjectId: waleed?._id }).lean().exec();
-    expect(history).toHaveLength(1);
+    // The history says who received it and on which paper — above the note taken off, which is
+    // an edit of the line, as the register's own edit writes one.
+    const history = await ItMobileLineEventModel.find({ subjectId: waleed?._id })
+      .sort({ at: -1, _id: -1 })
+      .lean()
+      .exec();
+    expect(history.map((event) => event.type)).toEqual(['assigned', 'updated']);
+    expect(history[1]).toMatchObject({
+      actorUserId: null,
+      metadata: { fields: ['notes'] },
+      notes: MOBILE_LINES_CONFIRMED_NOTE,
+    });
     expect(history[0]).toMatchObject({
       type: 'assigned',
       actorUserId: null,
       notes: MOBILE_LINES_CONFIRMED_NOTE,
       metadata: {
+        assignmentId: String(interval?._id),
         holderKind: 'employee',
         employeeId: String(WALEED),
         employeeCode: '0100006',
@@ -286,6 +323,12 @@ describe('handing over the lines matched by name', () => {
       currentAssignmentId: null,
       notes: registered('شريف ممدوح فاروق عزمي', '0100001'),
     });
+    expect(await lineByNumber('01122200032')).toMatchObject({
+      status: 'inStock',
+      currentAssignmentId: null,
+      notes: registered('سامح نبيل عبد الله', '0100007'),
+      __v: 0,
+    });
 
     const run = await ItGoLiveRunModel.findOne({ key: IT_MOBILE_LINES_CONFIRMED_MARK })
       .lean()
@@ -295,8 +338,8 @@ describe('handing over the lines matched by name', () => {
 
   it('happens once: a second boot writes nothing', async () => {
     expect((await confirmItMobileLines(LIST, AT)).status).toBe('alreadyDone');
-    expect(await ItMobileLineAssignmentModel.countDocuments({}).exec()).toBe(3);
+    expect(await ItMobileLineAssignmentModel.countDocuments({}).exec()).toBe(4);
     expect(await ItMobileLineReceiptModel.countDocuments({}).exec()).toBe(2);
-    expect(await ItMobileLineEventModel.countDocuments({}).exec()).toBe(2);
+    expect(await ItMobileLineEventModel.countDocuments({}).exec()).toBe(4);
   });
 });

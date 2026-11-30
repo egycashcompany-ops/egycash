@@ -17,8 +17,17 @@ import { applicantService } from '../applicants';
 import { onWorkflowEvent, WorkflowEvents } from '../workflow';
 import { reassignPlacement } from './placement.service';
 
-/** The job every candidate starts the first interview in, matched by its Arabic name. */
-export const DEFAULT_FIRST_INTERVIEW_JOB = 'أخصائي نقل أموال';
+/**
+ * The job every candidate starts the first interview in, matched by its Arabic name.
+ *
+ * «أخصائي» and nothing longer (owner, 2026-11-30: «the job title default is just اخصائي only»). It
+ * was «أخصائي نقل أموال» until then; `switchDefaultJobToSpecialist` moves the candidates who still
+ * hold that untouched default.
+ */
+export const DEFAULT_FIRST_INTERVIEW_JOB = 'أخصائي';
+
+/** The default before 2026-11-30 — only ever read to move candidates off it. */
+export const PREVIOUS_DEFAULT_JOB = 'أخصائي نقل أموال';
 
 export const DEFAULT_JOB_REASON = 'الوظيفة الافتراضية عند المقابلة الأولى';
 
@@ -43,19 +52,18 @@ const systemScope = (userId: string): ScopeSelector => ({
 });
 
 /**
- * The catalog id of «أخصائي نقل أموال», or null when the catalog has no such job.
+ * The catalog id of the ACTIVE job named exactly `name` (default: «أخصائي»), or null.
  *
- * Matched by folded name («أخصائى نقل اموال» meets «أخصائي نقل أموال»). An exact name wins over a
- * longer one in the same family («أخصائي نقل أموال أول»), which is only used when it is the sole
- * match.
+ * Matched by folded name («اخصائى» meets «أخصائي»), and EXACTLY: «أخصائي» is the first word of a
+ * whole family of titles («أخصائي نقل أموال», «أخصائي موارد بشرية» …), so a family match would put
+ * candidates in one of those — the very thing the owner asked to stop.
  */
-export const findDefaultJobTitleId = async (): Promise<string | null> => {
+export const findDefaultJobTitleId = async (
+  name: string = DEFAULT_FIRST_INTERVIEW_JOB,
+): Promise<string | null> => {
   const options = await jobTitleService.options();
-  const wanted = jobKey(DEFAULT_FIRST_INTERVIEW_JOB);
-  const exact = options.find((o) => jobKey(o.name.ar) === wanted);
-  if (exact !== undefined) return exact.id;
-  const family = options.filter((o) => jobKey(o.name.ar).startsWith(`${wanted} `));
-  return family.length === 1 ? (family[0]?.id ?? null) : null;
+  const wanted = jobKey(name);
+  return options.find((o) => jobKey(o.name.ar) === wanted)?.id ?? null;
 };
 
 /**
@@ -105,6 +113,50 @@ export const assignDefaultJob = async (
     // A candidate whose job is locked (an accepted offer) simply keeps it — expected, not a fault.
     if (error instanceof BusinessRuleError) return false;
     logger.warn({ err: error, applicantId }, 'default job at the first interview was not assigned');
+    return false;
+  }
+};
+
+/**
+ * Move one candidate from the PREVIOUS automatic default to the new one — only while they still
+ * hold exactly the job the system gave them. Anyone HR placed by hand (the last move on their
+ * history is not the automatic default, or it named another job) is left alone. Audited like
+ * every placement move; a locked job (accepted offer) is skipped.
+ */
+export const moveOffPreviousDefault = async (
+  applicantId: string,
+  fromJobTitleId: string,
+  toJobTitleId: string,
+  actorUserId: string,
+): Promise<boolean> => {
+  try {
+    const applicant = await applicantService.findByIdSystem(applicantId);
+    if (applicant === null || applicant.status !== 'new') return false;
+    if (String(applicant.placement.jobTitleId) !== fromJobTitleId) return false;
+    const last = (applicant.placementHistory ?? []).at(-1);
+    if (last === undefined || last.reason !== DEFAULT_JOB_REASON) return false;
+    if (String(last.to.jobTitleId) !== fromJobTitleId) return false;
+    const str = (v: Types.ObjectId | null): string | null => (v === null ? null : String(v));
+    await reassignPlacement(
+      systemCtx(actorUserId),
+      applicantId,
+      {
+        placement: {
+          jobTitleId: toJobTitleId,
+          departmentId: str(applicant.placement.departmentId),
+          branchId: str(applicant.placement.branchId),
+          sectionId: str(applicant.placement.sectionId),
+        },
+        reason: DEFAULT_JOB_REASON,
+        source: 'interview',
+        version: applicant.__v,
+      },
+      systemScope(actorUserId),
+    );
+    return true;
+  } catch (error) {
+    if (error instanceof BusinessRuleError) return false;
+    logger.warn({ err: error, applicantId }, 'moving a candidate to the new default job failed');
     return false;
   }
 };

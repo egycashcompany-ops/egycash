@@ -591,4 +591,106 @@ describe('the papers HR switches on, and the mother\'s name', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect((applicant.body as { data: { motherName: string | null } }).data.motherName).toBe(answers.motherName);
   });
+
+  // WHICH REFUSAL THE CANDIDATE GETS, and why the difference is the whole point.
+  //
+  // «لم نتمكن من قراءة البطاقة. صوّر كل وجه مرة أخرى…» is an instruction about a photograph, and
+  // the apply page gave it to candidates whose photographs were sharp, flat and fully in frame —
+  // for a day and a half — because the sidecar was down and the gate could not tell the two apart.
+  // Every «no number came back» looked identical: a reader that answered «I read nothing» and a
+  // reader that never answered at all. The second one is not the candidate's problem and no
+  // retake can fix it; it is `ID_OCR_UNAVAILABLE`, «try again in a few minutes».
+  //
+  // The rest of the gate must not move an inch, so each refusal it already made is pinned here
+  // beside the new one, and the identity check with them.
+  describe('the card gate says what actually went wrong', () => {
+    const papers = async (): Promise<Record<string, string>> => ({
+      militaryService: await upload('military.png'),
+      birthCertificate: await upload('birth.png'),
+    });
+
+    /** Submit with the reader stubbed to `extract`, and hand back the refusal's code. */
+    const submitWith = async (
+      extract: () => Promise<Record<string, unknown>>,
+    ): Promise<{ status: number; code: string; calls: number }> => {
+      let calls = 0;
+      setNationalIdOcrProvider({
+        id: 'integration-stub',
+        available: true,
+        extract: () => {
+          calls += 1;
+          return extract();
+        },
+      });
+      const frontFileId = await upload('front.png');
+      const backFileId = await upload('back.png');
+      const res = await request(app)
+        .post(`/api/v1/hr/public/apply/${token}`)
+        .send({
+          nationalIdCard: { frontFileId, backFileId },
+          answers,
+          heardFrom: { sourceId: source },
+          documents: await papers(),
+        });
+      resetNationalIdOcrProvider();
+      const details = (res.body as { error?: { details?: { code: string }[] } }).error?.details ?? [];
+      return { status: res.status, code: details[0]?.code ?? '', calls };
+    };
+
+    it('a reader that never answered is unavailable, NOT an unreadable card', async () => {
+      const { status, code } = await submitWith(() => Promise.resolve({ unavailable: true }));
+      expect(status).toBe(400);
+      expect(code).toBe('ID_OCR_UNAVAILABLE');
+    });
+
+    it('and is asked once, not twice — there is no point swapping the sides at a dead reader', async () => {
+      // The gate re-reads with the sides exchanged when nothing usable came back, because
+      // candidates do put them in the wrong boxes. Against a reader that is down that is a second
+      // helping of the same timeout, paid by someone already waiting.
+      const { calls } = await submitWith(() => Promise.resolve({ unavailable: true }));
+      expect(calls).toBe(1);
+    });
+
+    it('a reader that answered and read no number is still an unreadable card', async () => {
+      const { status, code, calls } = await submitWith(() => Promise.resolve({}));
+      expect(status).toBe(400);
+      expect(code).toBe('ID_CARD_UNREADABLE');
+      // Still worth exchanging the sides for: the front may genuinely be in the back's box.
+      expect(calls).toBe(2);
+    });
+
+    it('a rejected photograph is still an unreadable card', async () => {
+      const { code } = await submitWith(() =>
+        Promise.resolve({
+          nationalId: { value: answers.nationalId, confidence: 'high' },
+          quality: { front: { verdict: 'reject', reasons: ['blurred'] }, back: { verdict: 'accept', reasons: [] } },
+        }),
+      );
+      expect(code).toBe('ID_CARD_UNREADABLE');
+    });
+
+    it('a number read with low confidence is still an unreadable card', async () => {
+      const { code } = await submitWith(() =>
+        Promise.resolve({ nationalId: { value: answers.nationalId, confidence: 'low' } }),
+      );
+      expect(code).toBe('ID_CARD_UNREADABLE');
+    });
+
+    it('a number that is not a valid Egyptian National ID is still an unreadable card', async () => {
+      // Fourteen digits, and none of them a real card: the century digit is 0.
+      const { code } = await submitWith(() =>
+        Promise.resolve({ nationalId: { value: '09001011201234', confidence: 'high' } }),
+      );
+      expect(code).toBe('ID_CARD_UNREADABLE');
+    });
+
+    it('THE IDENTITY CHECK STILL BITES: a card that is not the typed number is a mismatch', async () => {
+      // The one refusal that must never soften. A different valid card, read clearly.
+      const { status, code } = await submitWith(() =>
+        Promise.resolve({ nationalId: { value: '29912311502345', confidence: 'high' } }),
+      );
+      expect(status).toBe(400);
+      expect(code).toBe('ID_CARD_MISMATCH');
+    });
+  });
 });

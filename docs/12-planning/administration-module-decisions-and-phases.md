@@ -4387,10 +4387,11 @@ Repository-wide findings outside this module are listed for the owner in
     `unplaced`, ranked where §4.4 puts it, before `exited` and `placementMismatch`. Edit, submission, decision, return
     and cancel read no unit's status, so a request filed before the closure carries on. The API's message and the
     web's sentence for `unplaced` name both causes and point to HR; the contracts' comments say so. Pins: the rules
-    spec's four facts gain `open: true` and a closed-unit case; an integration case on a copy and a branch of its own
-    (code `88`) refuses the create and carries an earlier draft through an edit, a submission and an approval. HR's
-    placement writes check only that a copy exists and lies in its branch, although their comments say "active"; that
-    is listed for HR's owners in the cross-module findings, not changed here.
+    spec's four facts gain `open: true` and a closed-unit case; an integration case on a copy of its own and, for a
+    closed branch, a branch of its own (code `88`) refuses the create and carries an earlier draft through an edit, a
+    submission and an approval. HR's placement writes check only that a copy exists and lies in its branch, although
+    the create's and the transfer's comments say "active"; that is listed for HR's owners in the cross-module
+    findings, not changed here.
   - *L1, one item on two lines.* Kept; the P2.2 entry above records it as the decision, and an integration case pins
     that two lines of one item with different notes answer 201 with two line ids.
   - *L2, a request after an HR move.* Kept on its filing copy; the re-detail's §4.2 and P2-R17 now also say that a

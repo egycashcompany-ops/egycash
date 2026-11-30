@@ -734,7 +734,7 @@ describe('a focal point’s draft (OD-16 A; P2 plan §4.2)', () => {
           itemName: { ar: 'ورق مقوى', en: 'Cardboard' },
           qty: 9,
           notes: 'بعد',
-          // Still unknown: the save stamps no kind it never copied (the owner's answer of 2026-11-29).
+          // Still unknown: the save stamps no kind it never copied (G1; the owner's answer).
           stockTracked: null,
         }),
       ]);
@@ -2808,7 +2808,8 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     it.each(['copy', 'branch'] as const)(
       'a closed %s takes no new request, 422 · requester · unplaced; a draft made before still edits, submits and is decided',
       async (closed) => {
-        // A copy and a branch of the case's own, so no other case meets a closed unit.
+        // A copy of the case's own and, for a closed branch, a branch of its own (code 88), so no
+        // other case meets a closed unit.
         const branchId = closed === 'copy' ? world.branchAId : closingBranch;
         const at = await place(branchId);
         await writeChain(at.catalogId, branchId, [unitRung]);
@@ -2819,7 +2820,7 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         const rung = await onUnit(`pr-closing-${closed}-unit`, branchId, at);
         const kept = await draft(focalX, { lines: [line(paper, 2)] });
 
-        // Closed as an administrator closes it, by its status; a closed branch keeps its copies active.
+        // Closed by its status, as an administrator does; a closed branch keeps its copies active.
         if (closed === 'copy') {
           await DepartmentModel.updateOne(
             { _id: new Types.ObjectId(at.copyId) },

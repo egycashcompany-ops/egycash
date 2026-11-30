@@ -10,8 +10,17 @@ export const SettingKeys = {
   PasswordRequireComplexity: 'auth.password.requireComplexity',
   LockoutMaxAttempts: 'auth.lockout.maxAttempts',
   LockoutMinutes: 'auth.lockout.minutes',
+  /**
+   * Minutes a session may go unused before it is closed (security architecture §1). Read at every
+   * sign-in and renewal and sent back with it, so the countdown on screen and the rule the server
+   * enforces are the same number. It replaced the `SESSION_IDLE_MINUTES` deployment variable.
+   */
+  SessionIdleMinutes: 'auth.session.idleMinutes',
   TotpEnforcedForPrivileged: 'auth.totp.enforcedForPrivileged',
-  /** ADR-035 — sign-in with a passkey (fingerprint / Face ID); off turns every passkey route off. */
+  /**
+   * ADR-035 — sign-in with a passkey (fingerprint / Face ID). Off refuses signing in, adding and
+   * renaming; listing and removing one's own stay open (ADR-036).
+   */
   PasskeysEnabled: 'auth.passkeys.enabled',
   /** Enabled login identifier kinds (design 4.3): username / email / employeeCode. */
   AuthLoginIdentifiers: 'auth.loginIdentifiers',

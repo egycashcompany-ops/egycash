@@ -2,10 +2,12 @@
 // code and synced at boot; roles are data; assignments carry a data scope and an
 // optional validity window (Review R14). Effective permission sets are cached with
 // a TTL capped at the next validity boundary — expiry needs no cleanup job.
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import {
   DATA_SCOPE_RANK,
   ErrorCodes,
+  PERMISSION_NAME_AR,
+  PERMISSION_NAME_EN,
   PlatformEvents,
   breakGlassPermissionKeys,
   widerScope,
@@ -26,6 +28,7 @@ import {
   type RoleManagement,
   type UpdateRole,
   type UpdateRoleAssignment,
+  type UserRoleRefDto,
   type PageDef,
   type PageDto,
   type PermissionCatalogDto,
@@ -34,6 +37,7 @@ import {
 import { BusinessRuleError, NotFoundError } from '../../shared/errors';
 import { scopeSelector, touchedBranches, type AuthContext, type ScopeSelector, type UnitReach } from '../../shared/types';
 import { HR_ONLY_ROLE_KEY_PREFIX, isDerivedHrRoleKey } from '../../hr-only-policy';
+import { RETIRED_PERMISSION_KEYS, isRetiredPermissionKey } from './retired-permissions';
 import { getCache } from '../../infrastructure/redis/cache';
 import { logger } from '../../infrastructure/logging/logger';
 import { diffChanges } from '../../shared/utils/diff';
@@ -58,6 +62,18 @@ import { type RoleDoc } from './role.model';
 import { type RoleAssignmentDoc } from './role-assignment.model';
 import { delegatedGrantRepository } from './delegation.repository';
 import { type DelegatedGrantDoc } from './delegation.model';
+import {
+  alongsideFromKeys,
+  delegationCopyAuditChanges,
+  keysGainedAlongside,
+  roleCopyAuditChanges,
+  roleTakesGrantsAlongside,
+  unregisteredAlongsideKeys,
+  type DelegatedGrantsCopied,
+  type GrantAlongsidePair,
+  type GrantsAlongsideResult,
+  type RoleGrantsCopied,
+} from './grant-alongside';
 
 const PERM_CACHE_MAX_TTL_SECONDS = 300;
 
@@ -390,6 +406,13 @@ class RbacService {
   private registryKeys = new Set<string>();
   /** The break-glass subset of the registry — platform AND module keys — for the gate to consult. */
   private breakGlassKeys = new Set<string>();
+  /**
+   * `key -> name`, from the same catalog pass that fills `registryKeys`. Kept so a refusal can name
+   * the permissions it is about in the reader's own language: the alternative is a database read
+   * from inside a synchronous guard, or an English sentence with a raw key in it, which is what the
+   * grant dialog used to show.
+   */
+  private permissionNames = new Map<string, { ar: string; en: string }>();
 
   /**
    * The administration surfaces this deployment declares (P7-A).
@@ -449,10 +472,36 @@ class RbacService {
    * it — to themselves.
    */
   private assertKeysHeld(actor: AuthContext, keys: string[], what: string): void {
-    const missing = keys.filter((key) => actor.permissions[key] === undefined);
+    // A RETIRED key is passed over, and ONLY a retired one — a named list, never
+    // `!isRegisteredPermission`, because a key can be unregistered and still real (a module behind
+    // a flag declares nothing while it is off). The distinction, and why ignoring a retired key
+    // gives nobody anything, is written out in `retired-permissions.ts`.
+    //
+    // Without this the guard refused something it has no business refusing. `syncPermissionRegistry`
+    // holds `super-admin` equal to the catalog, so a retired key leaves it on the next boot; an
+    // ordinary role document is never reconciled and keeps it. `assignRole` checks every key in the
+    // role, so a role still carrying one could be granted to nobody, by nobody — the Super Admin
+    // included, for the precise reason that it holds exactly the registry. All to protect against
+    // handing over a key that grants nothing.
+    const missing = keys.filter(
+      (key) => actor.permissions[key] === undefined && !isRetiredPermissionKey(key),
+    );
     if (missing.length > 0) {
       throw new BusinessRuleError(
         `You cannot ${what} permissions you do not hold: ${missing.sort().join(', ')}`,
+        ErrorCodes.PERMISSION_NOT_HELD,
+        // The keys ride along NAMED, in both languages: `field` is the key, for whoever has to look
+        // it up, and each `message` is the permission's own name, so the screen words the refusal
+        // in the reader's language instead of showing them a key. Both are sent because the server
+        // does not know who is asking — a client picks by its locale and falls back to the key for
+        // anything the registry could not name.
+        missing.sort().flatMap((key) => {
+          const name = this.permissionNames.get(key);
+          return [
+            { field: key, code: PERMISSION_NAME_AR, message: name?.ar ?? key },
+            { field: key, code: PERMISSION_NAME_EN, message: name?.en ?? key },
+          ];
+        }),
       );
     }
   }
@@ -578,6 +627,8 @@ class RbacService {
     await PermissionModel.deleteMany({ key: { $nin: [...seen] } }).exec();
     this.registryKeys = seen;
     this.breakGlassKeys = breakGlass;
+    this.permissionNames = new Map(defs.map((def) => [def.key, def.name]));
+    await this.dropRetiredKeysFromRoles();
 
     // Protected system roles track the catalog: super-admin holds everything. When the
     // catalog changed (a new module registered permissions), the holders' cached permission
@@ -598,6 +649,33 @@ class RbacService {
       { count: seen.size, invalidatedRoles: changedRoleKeys },
       'permission registry synced',
     );
+  }
+
+  /**
+   * Take the retired keys out of the role documents that still carry them.
+   *
+   * TOLERATING a dead key is not the same as leaving it there. `assertKeysHeld` passes over it so a
+   * role carrying one can be granted again, but while it sits in the document it is still a key the
+   * roles screen cannot show and an administrator cannot remove, it still turns up in the
+   * permission-key search, and it still makes the role's own audit history read as though the role
+   * grants something it does not. So the registry sync — the one moment the catalog is known to be
+   * authoritative — strips it.
+   *
+   * SAFE TO RUN ON EVERY BOOT, and that is why it needs no run row of its own: this only ever
+   * REMOVES, and an unregistered key can never be added back (`assertKnownPermissionKeys` refuses
+   * it on create, edit and delegation alike), so there is no administrator's decision for a second
+   * pass to undo. After the first boot it matches nothing and costs one indexed query.
+   *
+   * NOTHING ANYBODY HOLDS CHANGES, so this cannot break access: no route authorizes on a retired
+   * key. The cached permission snapshots are dropped anyway, because the roles screen reads the
+   * role document and a stale snapshot would keep listing a key the role no longer has.
+   */
+  private async dropRetiredKeysFromRoles(): Promise<void> {
+    const retired = [...RETIRED_PERMISSION_KEYS.keys()];
+    const roleIds = await roleRepository.pullPermissionKeys(retired);
+    if (roleIds.length === 0) return;
+    for (const roleId of roleIds) await this.invalidateUsersOfRole(roleId);
+    logger.info({ retired, roles: roleIds.length }, 'retired permission keys dropped from roles');
   }
 
   isRegisteredPermission(key: string): boolean {
@@ -734,12 +812,19 @@ class RbacService {
         input.departmentCatalogId === null ? null : new Types.ObjectId(input.departmentCatalogId);
     }
     if (input.permissionKeys !== undefined) {
-      this.assertKnownPermissionKeys(input.permissionKeys);
       // Only what the edit ADDS is checked. Removing a grant is a narrowing and always allowed, and
       // re-sending an untouched list must not refuse an administrator who is renaming a role that
       // happens to carry a permission they do not hold — they gain nothing by leaving it there, and
       // assigning that role to anyone still runs the full check.
       const added = input.permissionKeys.filter((key) => !before.permissionKeys.includes(key));
+      // The same for a key the registry no longer declares: it may not be ADDED, but a role already
+      // holding one may be saved with it. «الموارد البشرية Test» held `applicant.returnToStage`
+      // when that key was retired, and every later save of the role was refused for it — while the
+      // screen, which shows only registered keys, gave no way to untick it. Not dropped here:
+      // a key can be absent from the registry only for now (the automation keys while
+      // AUTOMATION_ENABLED is off), and a save must not strip it. The role form names such keys and
+      // removes them when the administrator says so.
+      this.assertKnownPermissionKeys(added);
       if (actor !== undefined) this.assertKeysHeld(actor, added, 'add');
       set.permissionKeys = [...new Set(input.permissionKeys)];
     }
@@ -1072,6 +1157,124 @@ class RbacService {
     return after;
   }
 
+  // ── Grants copied alongside (a module splitting a grant) ──────────────────
+
+  /**
+   * Give every holder of a `from` key its `add` keys too — every live role but the three
+   * `grant-alongside.ts` names, and every live delegated grant (ADR-032). See that file for why
+   * this widens nobody.
+   *
+   * A SYSTEM write (ADR-026 §1: no actor, no request, no human authority to exceed), inside the
+   * caller's transaction `session`, so the copy commits with whatever the caller records beside it
+   * — a run row, typically — or not at all. Each holder is one atomic write that names the `from`
+   * keys it was found by and moves the version its editor checks. Strictly additive; a holder that
+   * already carries every key is not written at all.
+   *
+   * Nothing is audited, invalidated or announced here: the transaction may still roll back, or be
+   * retried. The caller passes the result to `afterGrantsAlongside` once it has committed.
+   */
+  async grantAlongside(
+    pairs: readonly GrantAlongsidePair[],
+    session: ClientSession,
+  ): Promise<GrantsAlongsideResult> {
+    const unknown = unregisteredAlongsideKeys(pairs, (key) => this.registryKeys.has(key));
+    if (unknown.length > 0) {
+      throw new BusinessRuleError(
+        `Unknown permission keys: ${unknown.join(', ')}`,
+        ErrorCodes.PERMISSION_UNKNOWN,
+      );
+    }
+    const fromKeys = alongsideFromKeys(pairs);
+
+    const roles: RoleGrantsCopied[] = [];
+    for (const role of await roleRepository.findHoldingAny(fromKeys, session)) {
+      if (!roleTakesGrantsAlongside(role)) continue;
+      const gained = keysGainedAlongside(role.permissionKeys, pairs);
+      if (gained.add.length === 0) continue;
+      const after = await roleRepository.addPermissionKeys(
+        role._id,
+        gained.because,
+        gained.add,
+        session,
+      );
+      if (after === null) continue;
+      roles.push({
+        roleId: String(role._id),
+        name: { ar: role.name.ar, en: role.name.en },
+        before: [...role.permissionKeys],
+        after: [...after.permissionKeys],
+      });
+    }
+
+    const delegatedGrants: DelegatedGrantsCopied[] = [];
+    for (const grant of await delegatedGrantRepository.findHoldingAny(fromKeys, session)) {
+      const gained = keysGainedAlongside(grant.permissionKeys, pairs);
+      if (gained.add.length === 0) continue;
+      const after = await delegatedGrantRepository.addPermissionKeys(
+        grant._id,
+        gained.because,
+        gained.add,
+        session,
+      );
+      if (after === null) continue;
+      delegatedGrants.push({
+        grantId: String(grant._id),
+        userId: String(grant.userId),
+        // `?? null`: lean rows written before these fields existed carry none (see the model).
+        branchId: (grant.branchId ?? null) === null ? null : String(grant.branchId),
+        departmentId: (grant.departmentId ?? null) === null ? null : String(grant.departmentId),
+        departmentCatalogId:
+          (grant.departmentCatalogId ?? null) === null ? null : String(grant.departmentCatalogId),
+        before: [...grant.permissionKeys],
+        after: [...after.permissionKeys],
+      });
+    }
+    return { roles, delegatedGrants };
+  }
+
+  /**
+   * What follows a committed `grantAlongside`, as `updateRole` and the delegation write do after
+   * theirs: one audit row per changed role (`update`, its `permissionKeys` before and after) and per
+   * changed delegated grant (on its holder, `roleAssigned`, as a delegation write records it); every
+   * affected account's permission snapshot dropped; `RoleChanged` per changed role.
+   *
+   * The trail is written first and whole — `record` never throws. An account that cannot be
+   * invalidated (deleted since it was granted) is logged and stepped over rather than allowed to
+   * stop the rest: its snapshot lapses with its TTL in any case, and the next account's must not
+   * wait for that.
+   */
+  async afterGrantsAlongside(result: GrantsAlongsideResult): Promise<void> {
+    for (const role of result.roles) {
+      await auditService.record({
+        entityRef: roleEntityRef(role.roleId),
+        action: 'update',
+        changes: roleCopyAuditChanges(role),
+      });
+    }
+    for (const grant of result.delegatedGrants) {
+      await auditService.record({
+        entityRef: { moduleId: 'platform', entityType: 'user', entityId: grant.userId },
+        action: 'roleAssigned',
+        changes: delegationCopyAuditChanges(grant),
+      });
+    }
+    const invalidateQuietly = async (userId: string): Promise<void> => {
+      try {
+        await this.invalidateUser(userId);
+      } catch (error) {
+        logger.warn({ err: error, userId }, 'grants copied alongside: snapshot not invalidated');
+      }
+    };
+    for (const role of result.roles) {
+      const userIds = await roleAssignmentRepository.distinctUserIdsForRole(role.roleId);
+      for (const userId of userIds) await invalidateQuietly(userId);
+      await emit(PlatformEvents.RoleChanged, { roleId: role.roleId, change: 'updated' });
+    }
+    for (const userId of new Set(result.delegatedGrants.map((grant) => grant.userId))) {
+      await invalidateQuietly(userId);
+    }
+  }
+
   // ── Evaluation & cache (ADR-004) ──────────────────────────────────────────
 
   private permCacheKey(userId: string, version: number): string {
@@ -1364,6 +1567,34 @@ class RbacService {
     return new Map(roles.map((role) => [String(role._id), role]));
   }
 
+  /**
+   * The roles each of these accounts holds right now, deduplicated — a role granted twice (two
+   * branches, say) is one role to the reader. A grant whose role has since been deleted names
+   * nothing. Accounts holding no role map to an empty list.
+   */
+  async rolesInForceFor(userIds: readonly string[]): Promise<Map<string, UserRoleRefDto[]>> {
+    const byUser = new Map<string, UserRoleRefDto[]>(userIds.map((id) => [id, []]));
+    const assignments = await roleAssignmentRepository.findInForceForUsers(
+      userIds.map((id) => new Types.ObjectId(id)),
+    );
+    const roles = await this.rolesForAssignments(assignments);
+    for (const assignment of assignments) {
+      const role = roles.get(String(assignment.roleId));
+      const held = byUser.get(String(assignment.userId));
+      if (role === undefined || held === undefined) continue;
+      if (held.some((r) => r.id === String(role._id))) continue;
+      held.push({ id: String(role._id), key: role.key, name: role.name });
+    }
+    return byUser;
+  }
+
+  /** Accounts holding any of these roles right now — the System Users list's role filter. */
+  async userIdsHoldingRoles(roleIds: readonly string[]): Promise<string[]> {
+    return roleAssignmentRepository.distinctUserIdsInForceForRoles(
+      roleIds.map((id) => new Types.ObjectId(id)),
+    );
+  }
+
   toAssignmentDto(
     doc: RoleAssignmentDoc,
     role?: RoleDoc | undefined,
@@ -1574,6 +1805,31 @@ class RbacService {
     await this.invalidateUser(userId).catch(() => {
       throw new NotFoundError('user for assignment not found');
     });
+  }
+
+  /**
+   * The inverse of `ensureAssignment`: revoke the user's live assignments of `roleId` AT `scope`,
+   * and only those — a grant of the same role an administrator made at another scope is theirs and
+   * stays. Idempotent: nothing to revoke writes nothing and returns false.
+   *
+   * For a module that hands a managed role out by its own rule (Compliance's reader, given with the
+   * first folder shared and taken back with the last) and has to be able to take back exactly what
+   * it gave.
+   */
+  async removeAssignment(userId: string, roleId: string, scope: DataScope): Promise<boolean> {
+    const existing = await roleAssignmentRepository.findActiveForUser(userId);
+    const matching = existing.filter((a) => String(a.roleId) === roleId && a.scope === scope);
+    if (matching.length === 0) return false;
+    for (const assignment of matching) {
+      await roleAssignmentRepository.softDeleteById(String(assignment._id), { by: null });
+    }
+    await this.invalidateUser(userId).catch(() => undefined);
+    return true;
+  }
+
+  /** Users holding a live assignment of `roleId` at exactly `scope` — `removeAssignment`'s set. */
+  async userIdsWithRoleAtScope(roleId: string, scope: DataScope): Promise<string[]> {
+    return roleAssignmentRepository.distinctUserIdsForRoleAtExactScope(roleId, scope);
   }
 }
 

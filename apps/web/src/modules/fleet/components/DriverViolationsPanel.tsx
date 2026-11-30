@@ -12,7 +12,13 @@
 // is filed whole or not at all — five stored fines out of six is the outcome this shape exists to
 // make impossible.
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { MAX_PAGE_SIZE, type FleetViolationDto, type Locale, type PageMeta } from '@ecms/contracts';
+import {
+  MAX_PAGE_SIZE,
+  isUnknownFleetDriver,
+  type FleetViolationDto,
+  type FleetViolationsListMeta,
+  type Locale,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
@@ -25,7 +31,8 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { CheckIcon, PrinterIcon, ResetIcon, DownloadIcon } from '../../../shared/ui/icons';
 import { ACTION_GROUP, PRESSED, actionTone } from './row-actions-look';
 import { SquarePenIcon, Trash2Icon } from './row-action-icons';
-import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
+import { formatMoney, localized } from '../../../shared/lib/format';
+import { latinNumber } from '../lib/fleet-figures';
 import { violationsLoadState } from '../lib/violations-paging';
 import { errorMessage } from '../../../shared/lib/errors';
 import { useTableSelection } from '../../../shared/ui/useTableSelection';
@@ -56,6 +63,7 @@ import { VehicleCodeCombobox } from './VehicleCodeCombobox';
 import { DriverName, useEmployeeRecords } from './EmployeeName';
 import { FromOldBookLegend, violationRowTone } from './ViolationRowTone';
 import { DateBox } from './DateBox';
+import { VehicleHoverCode } from './VehicleHoverCard';
 import {
   amountComplete,
   cardLabel,
@@ -103,6 +111,9 @@ export const DriverViolationsPanel = ({
   settled,
   year = null,
   onYearClear,
+  from = null,
+  to = null,
+  onPeriodClear,
   sorts,
   onSortChange,
   entryVehicleId,
@@ -139,6 +150,15 @@ export const DriverViolationsPanel = ({
    */
   year?: number | null;
   onYearClear?: () => void;
+  /**
+   * The drivers' fines of a PERIOD by the fine's day (`dfrom` / `dto`, 'YYYY-MM-DD'): what a
+   * dashboard figure counted («مخالفات السائقين في الفترة»), so its link lists the same rows — whole
+   * days, the server's rule. This half's own narrowing like the year; shown as ONE chip beside the
+   * year's and cleared with the others. `null` = no bound on that side.
+   */
+  from?: string | null;
+  to?: string | null;
+  onPeriodClear?: () => void;
   /**
    * THE CAR BOTH ENTRY BARS ARE FILING AGAINST — one pick, both halves. Held by the page; the
    * company's bar beside this one reads the same value. See `CompanyViolationsPanel` for why.
@@ -186,7 +206,19 @@ export const DriverViolationsPanel = ({
     typeIds.length > 0 ||
     amount !== '' ||
     settled !== '' ||
-    year !== null;
+    year !== null ||
+    from !== null ||
+    to !== null;
+  // The period chip's words: its days as the dashboard writes them («2026/11/01»), Latin digits.
+  const slashed = (ymd: string): string => ymd.replace(/-/gu, '/');
+  const periodWords =
+    from !== null && to !== null
+      ? t('fleet.violations.periodChip', { from: slashed(from), to: slashed(to) })
+      : from !== null
+        ? t('fleet.violations.periodFrom', { from: slashed(from) })
+        : to !== null
+          ? t('fleet.violations.periodTo', { to: slashed(to) })
+          : '';
 
   // The WHOLE registry: a car past the first hundred by code read as «—».
   const vehicles = useAllVehicles({ anyStatus: true });
@@ -199,6 +231,7 @@ export const DriverViolationsPanel = ({
   // The driver-side vocabulary, live. Its ORDER is the catalog's, so the bar reads the way the
   // admin screen lists it rather than the way this file happened to type it.
   const catalog = useFleetCatalog('violationType', 'driver');
+  // What the bar and the filter OFFER — the active types only: a retired type takes no new fine.
   const types: DriverEntryType[] = useMemo(
     () =>
       (catalog.data?.items ?? [])
@@ -206,11 +239,14 @@ export const DriverViolationsPanel = ({
         .map((item) => ({ id: item.id, name: localized(item.name, locale) })),
     [catalog.data, locale],
   );
+  // What a stored fine is CALLED — every type of the kind, archived ones too (D40). The catalog's
+  // own rule: a screen offers only the active items but still says what the others are, so a fine
+  // filed under a type since retired keeps its name on the chip, as the dashboard names it.
   const typeName = useMemo(() => {
     const map = new Map<string, string>();
-    for (const type of types) map.set(type.id, type.name);
+    for (const item of catalog.data?.items ?? []) map.set(item.id, localized(item.name, locale));
     return map;
-  }, [types]);
+  }, [catalog.data, locale]);
   /** Where each type sits in the catalog — what makes every colour on this board a different one. */
   const typeIndex = useMemo(() => {
     const map = new Map<string, number>();
@@ -326,6 +362,9 @@ export const DriverViolationsPanel = ({
       ...(typeIds.length === 0 ? {} : { violationTypeId: typeIds.join(',') }),
       ...(settled === '' ? {} : { collected: settled === 'true' }),
       ...(year === null ? {} : { year }),
+      // The fine's day, whole days — the dashboard's period (the server reads the calendar days).
+      ...(from === null ? {} : { from }),
+      ...(to === null ? {} : { to }),
       // The page's vehicle set — only the lists that hold something, so an un-narrowed board
       // keeps exactly the key it always had.
       ...vehicleSet,
@@ -339,6 +378,8 @@ export const DriverViolationsPanel = ({
       amount,
       settled,
       year,
+      from,
+      to,
       writeSorts(sorts),
       vehicleSet,
     ],
@@ -349,8 +390,8 @@ export const DriverViolationsPanel = ({
   // is reachable without «السابق / التالي» ever coming back.
   const rows = (list.data?.pages ?? []).flatMap((p) => p.items);
   // The counts come from the FIRST page's meta — `totalItems` is the size of the whole answer, not
-  // of the chunk, and every page repeats it.
-  const meta: PageMeta | undefined = list.data?.pages[0]?.meta;
+  // of the chunk, and every page repeats it; so does `outstandingAmount`, the footer's figure.
+  const meta: FleetViolationsListMeta | undefined = list.data?.pages[0]?.meta;
   const loadState = violationsLoadState(meta, rows.length);
   const collect = useSetViolationCollected();
 
@@ -402,12 +443,6 @@ export const DriverViolationsPanel = ({
     }
   };
 
-  // WHAT IS STILL OWED on this page. A ticked fine is settled, and the owner reads «إجمالى
-  // السائقين» as the outstanding balance — the same rule the server now applies to the company
-  // half's four figures. Done in hand rather than by sending `collected: false`, because that
-  // would hide the rows themselves and this board is exactly where a clerk unticks a mistake.
-  const pageTotal = rows.filter((row) => !row.collected).reduce((sum, row) => sum + row.amount, 0);
-
   const columns: Column<FleetViolationDto>[] = [
     {
       key: 'date',
@@ -418,7 +453,15 @@ export const DriverViolationsPanel = ({
       // share of the row and the width it gives up goes to the two that can use it.
       className: 'w-px whitespace-nowrap',
       headerClassName: 'w-px',
-      render: (row) => <span className="whitespace-nowrap">{formatDate(row.date, locale)}</span>,
+      // THE STORED DAY, Latin digits (D41) — what the filter, the Excel, the print and the
+      // dashboard's row all read. Never re-read in the browser's zone: an old-book fine stored at
+      // 22:30Z on the 31st is the 31st's, and a reader in Cairo was shown the 1st. Written
+      // «2026/10/31», as the dashboard row it is opened from and the Fleet day columns write it.
+      render: (row) => (
+        <span dir="ltr" className="whitespace-nowrap tabular-nums" data-violation-day={row.id}>
+          {row.date === null ? '—' : row.date.slice(0, 10).replace(/-/gu, '/')}
+        </span>
+      ),
     },
     {
       key: 'vehicle',
@@ -430,10 +473,17 @@ export const DriverViolationsPanel = ({
       align: 'center',
       className: 'w-px whitespace-nowrap',
       headerClassName: 'w-px',
+      // The code carries the car card — the car the fine is on; a fine from the old book
+      // (`vehicleId` null) has none.
       render: (row) => (
-        <span className="font-figures text-xs" dir="ltr">
+        <VehicleHoverCode
+          vehicleId={row.vehicleId}
+          code={row.vehicleCode}
+          className="font-figures text-xs"
+          dir="ltr"
+        >
           {row.vehicleCode ?? (row.vehicleId === null ? '—' : (codeOf.get(row.vehicleId) ?? '—'))}
-        </span>
+        </VehicleHoverCode>
       ),
     },
     {
@@ -449,9 +499,18 @@ export const DriverViolationsPanel = ({
       // token — therefore cannot set the width of the table, with or without a cap. `break-words`
       // would not do: it breaks only after layout, and min-content stays the whole token.
       className: 'w-full',
+      // A fine that names nobody — no employee, and no name or «مجهول» however it was spaced —
+      // reads «مجهول», muted (D43): the word the «مجهول» filter finds it by and the dashboard
+      // prints, never a «—» that looks like a missing value.
       render: (row) => (
         <span className="block [overflow-wrap:anywhere]">
-          <DriverName employeeId={row.driverEmployeeId} name={row.driverName} />
+          {isUnknownFleetDriver(row) ? (
+            <span data-driver-unknown={row.id} className="text-slate-500 dark:text-slate-400">
+              {t('fleet.violations.unknownDriver')}
+            </span>
+          ) : (
+            <DriverName employeeId={row.driverEmployeeId} name={row.driverName} />
+          )}
         </span>
       ),
     },
@@ -813,7 +872,7 @@ export const DriverViolationsPanel = ({
           </Field>
           {/* THE COUNTERS ARE SHUT UNTIL A CAR IS CHOSEN. The batch is filed against ONE car, so
               counting before picking one leads somewhere that cannot be saved: a reader would fill
-              a date, a driver and an amount in the layer, see «١ للتسجيل» and a live-looking
+              a date, a driver and an amount in the layer, see «1 للتسجيل» and a live-looking
               button, and never learn that the one missing thing was behind the layer they were
               working in. Refusing the first keystroke is better than explaining the dead end
               afterwards — and the field that has to be filled first is the one right beside it. */}
@@ -1112,7 +1171,7 @@ export const DriverViolationsPanel = ({
               title={t('fleet.violations.matchedCount')}
               className="whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm font-medium tabular-nums text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             >
-              {formatNumber(meta?.totalItems ?? 0, locale)}
+              {latinNumber(meta?.totalItems ?? 0)}
             </span>
           </>
         }
@@ -1132,6 +1191,25 @@ export const DriverViolationsPanel = ({
               className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-brand-300 bg-brand-50 px-2 text-sm font-medium tabular-nums text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-brand-800 dark:bg-brand-950 dark:text-brand-300 dark:hover:bg-brand-900"
             >
               {year}
+              <span aria-hidden="true">×</span>
+            </button>
+          </FilterField>
+        )}
+        {(from !== null || to !== null) && (
+          <FilterField
+            label={t('fleet.violations.fields.period')}
+            active
+            className="shrink-0"
+            density={TIGHT}
+          >
+            <button
+              type="button"
+              data-driver-period={`${from ?? ''}..${to ?? ''}`}
+              onClick={onPeriodClear}
+              aria-label={`${t('common.remove')} ${t('fleet.violations.fields.period')} ${periodWords}`}
+              className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-brand-300 bg-brand-50 px-2 text-sm font-medium tabular-nums text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-brand-800 dark:bg-brand-950 dark:text-brand-300 dark:hover:bg-brand-900"
+            >
+              {periodWords}
               <span aria-hidden="true">×</span>
             </button>
           </FilterField>
@@ -1333,11 +1411,16 @@ export const DriverViolationsPanel = ({
                 <td className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200">
                   {t('fleet.violations.lines.drivers')}
                 </td>
+                {/* WHAT IS STILL OWED over the WHOLE filter — every row it finds, all pages, from
+                    the server (`meta.outstandingAmount`, D03), never a sum of the rows loaded so
+                    far: past a hundred fines that sum was short of the dashboard's «قائمة على
+                    السائقين» that opens this list. A ticked fine is settled and leaves it; the
+                    rows themselves stay, because this board is where a clerk unticks a mistake. */}
                 <td
-                  data-driver-page-total
+                  data-driver-outstanding
                   className="px-3 py-2 text-end text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200"
                 >
-                  {formatMoney(pageTotal, 'EGP', locale)}
+                  {formatMoney(meta.outstandingAmount, 'EGP', locale)}
                 </td>
               </tr>
             </tbody>
@@ -1347,7 +1430,7 @@ export const DriverViolationsPanel = ({
               This is what stands in for «السابق / التالي», which the owner asked to be gone: the
               board grows downward instead of swapping its contents, so nothing is ever a page
               away. The pair of numbers is the point — the count beside the filters used to say
-              «٤٤٠» over a hundred visible rows with no control anywhere to reach the others, and a
+              «440» over a hundred visible rows with no control anywhere to reach the others, and a
               count that is true and unreachable is worse than no count.
 
               It is the idiom the users screen's activity timeline already uses (`useUserTimeline`
@@ -1361,11 +1444,11 @@ export const DriverViolationsPanel = ({
               >
                 {loadState.complete
                   ? t('fleet.violations.allLoaded', {
-                      total: formatNumber(loadState.total, locale),
+                      total: latinNumber(loadState.total),
                     })
                   : t('fleet.violations.loadedOf', {
-                      shown: formatNumber(loadState.shown, locale),
-                      total: formatNumber(loadState.total, locale),
+                      shown: latinNumber(loadState.shown),
+                      total: latinNumber(loadState.total),
                     })}
               </span>
               {/* WHAT THE GREEN MEANS, on the line that is already here — this board is read beside

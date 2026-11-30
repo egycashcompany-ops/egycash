@@ -33,7 +33,7 @@ import {
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { translate } from '../../platform/localization/i18n';
-import { formatDate, formatNumber } from '../../shared/lib/format';
+import { formatMoney } from '../../shared/lib/format';
 import { listKey } from '../../shared/lib/query-keys';
 import { ViolationsPage } from './pages/ViolationsPage';
 import { CompanyViolationsDetailLayer } from './components/CompanyViolationsDetailLayer';
@@ -185,9 +185,12 @@ const page = ({
   drivers = [driverRow()],
   driverPages,
   driverTotal,
+  driverOutstanding,
   permissions,
   seedCatalogs = true,
   year,
+  codes,
+  client,
 }: {
   /** `null` = seed nothing, so the query is genuinely pending. `undefined` would fall
    *  through to the default and quietly seed a row. */
@@ -197,11 +200,23 @@ const page = ({
   driverPages?: FleetViolationDto[][];
   /** How many rows MATCHED, when that is more than the pages seeded here hold. */
   driverTotal?: number;
+  /**
+   * What the server says is still owed over the WHOLE filter (`meta.outstandingAmount`, D03) —
+   * by default the owed rows seeded here, as a fully loaded answer would carry.
+   */
+  driverOutstanding?: number;
   permissions?: string[];
   seedCatalogs?: boolean;
   year?: string;
+  /**
+   * One car's code on BOTH halves — `?codes=<code>&dcodes=<code>`, the link the car record's
+   * «المخالفات» opens — seeded under the keys the two halves then ask with.
+   */
+  codes?: string;
+  /** The cache to render with, so a case can read back what the halves asked for. */
+  client?: QueryClient;
 } = {}): string => {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(
     listKey('fleet', 'vehicles', {
       pageSize: 200,
@@ -229,7 +244,7 @@ const page = ({
         // The YEARS and the CODES, as the one string each carries — several of either are one
         // question and one cache entry, and a fresh array each render would otherwise mint a new
         // key every time.
-        { year: year === undefined ? '' : year, vehicleCodes: '' },
+        { year: year === undefined ? '' : year, vehicleCodes: codes ?? '' },
       ],
       rollup,
     );
@@ -244,6 +259,9 @@ const page = ({
     // is what the >100 cases need; the common case is one page holding everything.
     const pages = driverPages ?? [drivers];
     const matched = driverTotal ?? drivers.length;
+    const owed =
+      driverOutstanding ??
+      pages.flat().reduce((sum, row) => (row.collected ? sum : sum + row.amount), 0);
     const size = pages[0]?.length ?? 25;
     qc.setQueryData(
       listKey('fleet', 'violations', {
@@ -257,6 +275,7 @@ const page = ({
         sortBy: 'date',
         sortDir: 'desc',
         sort: 'date:desc',
+        ...(codes === undefined ? {} : { vehicleCodes: codes }),
         paged: 'infinite',
       }),
       {
@@ -267,6 +286,7 @@ const page = ({
             pageSize: size,
             totalItems: matched,
             totalPages: Math.max(1, Math.ceil(matched / Math.max(1, size))),
+            outstandingAmount: owed,
           },
         })),
         pageParams: pages.map((_, at) => at + 1),
@@ -277,7 +297,16 @@ const page = ({
     <Provider store={store(permissions)}>
       <QueryClientProvider client={qc}>
         <MemoryRouter
-          initialEntries={[`/fleet/violations${year === undefined ? '' : `?year=${year}`}`]}
+          initialEntries={[
+            `/fleet/violations${
+              year === undefined && codes === undefined
+                ? ''
+                : `?${new URLSearchParams({
+                    ...(year === undefined ? {} : { year }),
+                    ...(codes === undefined ? {} : { codes, dcodes: codes }),
+                  }).toString()}`
+            }`,
+          ]}
         >
           <ViolationsPage />
         </MemoryRouter>
@@ -917,7 +946,7 @@ describe('the next round of reports, as rules the markup carries', () => {
 
   it('the drivers board can reach every matched row, with no pager — the 100-row cap stays shut', () => {
     // REGRESSION. Removing «السابق / التالي» first left a board that fetched ONE page and stopped:
-    // the count beside the filters said «٤٤٠» over a hundred visible rows, with no control
+    // the count beside the filters said «440» over a hundred visible rows, with no control
     // anywhere to reach the other three hundred and forty. The paging rules themselves live in
     // `lib/violations-paging.spec.ts` and the presses are done in Chromium against a real >100
     // dataset; what is pinned HERE is the WIRING, because a component that quietly went back to a
@@ -942,9 +971,27 @@ describe('the next round of reports, as rules the markup carries', () => {
     const at = markup.indexOf('data-driver-loaded');
     expect(at, 'the board says how much it is showing').toBeGreaterThan(-1);
     const said = markup.slice(markup.indexOf('>', at) + 1, markup.indexOf('<', at));
-    expect(said, 'both numbers, not just the total').toContain(formatNumber(100, 'ar'));
-    expect(said, 'and the size of the whole answer').toContain(formatNumber(440, 'ar'));
+    // Both numbers, not just the total — the rows in hand and the size of the whole answer — in
+    // Latin digits, as every figure in «الحركة» (owner, 2026-11-23: «اى ارقام خليها بالانجلش»).
+    expect(said, 'both numbers, in Latin digits').toBe(
+      translate('ar', 'fleet.violations.loadedOf', { shown: '100', total: '440' }),
+    );
     expect(markup, 'with a way to the other 340').toContain('data-driver-load-more');
+  });
+
+  it('prints what is owed over the WHOLE answer under the board — not the hundred rows in hand', () => {
+    // D03, the audit's figures: 130 owed fines, 100 loaded at 12.88 each = 1,288.00 in hand; the
+    // server's owed sum over the filter, which the dashboard's «قائمة على السائقين» also says, is
+    // 1,588.00 — and that is the footer, with or without «تحميل المزيد».
+    const first = Array.from({ length: 100 }, (_, i) =>
+      driverRow({ id: `vio-${i + 1}`, amount: 12.88 }),
+    );
+    const markup = page({ driverPages: [first], driverTotal: 130, driverOutstanding: 1588 });
+    const at = markup.indexOf('data-driver-outstanding');
+    expect(at, 'the footer is drawn').toBeGreaterThan(-1);
+    const said = markup.slice(markup.indexOf('>', at) + 1, markup.indexOf('</td>', at));
+    expect(said).toBe(formatMoney(1588, 'EGP', 'ar'));
+    expect(said, 'never the loaded rows’ sum').not.toBe(formatMoney(1288, 'EGP', 'ar'));
   });
 
   it('stops offering «تحميل المزيد» once every matched row is on screen', () => {
@@ -966,6 +1013,7 @@ describe('the next round of reports, as rules the markup carries', () => {
       ['company', strip(company)],
     ] as const) {
       expect(code, `${name}: no serial cell`).not.toContain('formatNumber(index + 1, locale)');
+      expect(code, `${name}: nor a Latin one`).not.toContain('latinNumber(index + 1)');
       expect(code, `${name}: no serial header`).not.toContain('fleet.violations.columns.seq');
     }
     // The company rollup renders its own `<table>`, so the head is the other half of the proof.
@@ -1100,7 +1148,7 @@ describe('the next round of reports, as rules the markup carries', () => {
 
   it('the company board asks about EVERY car the picker holds, not one of them', () => {
     // The rollup took a single `vehicleId`, so the board resolved a lone code and sent NOTHING the
-    // moment a second was picked: the chips read «١٥٠، ١٥١ +٢» while the table answered for the
+    // moment a second was picked: the chips read «150، 151 +2» while the table answered for the
     // whole fleet. A filter that silently stops filtering cannot be told from one that is absent.
     const panel = readFileSync(join(HERE, 'components/CompanyViolationsPanel.tsx'), 'utf8');
     expect(panel, 'no "only when exactly one" left anywhere').not.toContain('soleVehicleId');
@@ -1167,8 +1215,9 @@ describe('the next round of reports, as rules the markup carries', () => {
     const markup = page({ drivers: [driverRow({ filedYear: 2026, vehicleCode: '150' })] });
     expect(markup, 'the column is there').toContain(t('fleet.violations.columns.carriedOnto'));
     expect(markup, 'and it names both').toContain('150 — 2026');
-    // «برضو يفضلوا فى جدول السائقيين» — the row still shows the day it actually happened.
-    expect(markup).toContain(formatDate('2026-02-01T00:00:00.000Z', 'ar'));
+    // «برضو يفضلوا فى جدول السائقيين» — the row still shows the day it actually happened: the
+    // stored day, Latin digits (D41), written «yyyy/mm/dd» as the dashboard's row writes it.
+    expect(markup).toContain('>2026/02/01</span>');
 
     // …and the marker is the way out of a drop: pressing it files the fine under its own date.
     expect(markup).toContain('data-filed-year="vio-1"');
@@ -1266,11 +1315,16 @@ describe('the next round of reports, as rules the markup carries', () => {
     );
   });
 
-  it('a settled fine is out of the drivers’ page total too', () => {
-    // The company half is narrowed on the server; this figure is computed in the browser, so it
-    // has to apply the same rule or the two halves of one screen disagree.
+  it('a settled fine is out of the drivers’ total too — the SERVER’s owed sum, not the rows in hand', () => {
+    // The company half is narrowed on the server, and so is this figure now (D03): what is still
+    // owed over the whole filter, every page, `meta.outstandingAmount`. A sum of the rows loaded
+    // so far stopped at the first hundred — 1,288 under a dashboard figure of 1,588.
     const panel = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
-    expect(panel).toMatch(/rows\s*\.filter\(\(row\) => !row\.collected\)\s*\.reduce/);
+    const code = panel.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    expect(code).toContain('formatMoney(meta.outstandingAmount');
+    expect(code, 'no sum of the rows in hand').not.toMatch(
+      /rows\s*\.filter\(\(row\) => !row\.collected\)\s*\.reduce/,
+    );
   });
 
   it('the count beside each filter bar is readable, not a hairline', () => {
@@ -1364,7 +1418,7 @@ describe('the company board groups by (vehicle, year)', () => {
     // count is what this asserts, and a window is hostage to how many attributes the element
     // happens to carry — adding a `title` to the badge broke this while the count it checks was
     // still exactly where it belongs.
-    expect(countBadgeText(markup, 'data-company-count')).toBe('٢');
+    expect(countBadgeText(markup, 'data-company-count')).toBe('2');
   });
 
   it('adds up the visible groups into the panel’s own footer', () => {
@@ -1866,6 +1920,7 @@ describe('opening a car’s year shows BOTH halves of what its totals are made o
     // the same «م» the two boards behind them have just lost.
     expect(CODE, 'no serial header in either table').not.toContain('fleet.violations.columns.seq');
     expect(CODE, 'and no serial cell').not.toContain('formatNumber(index + 1, locale)');
+    expect(CODE, 'nor a Latin one').not.toContain('latinNumber(index + 1)');
     // Which column each table opens on now — read from the source in order, so a serial put back
     // under a different name still moves these and still fails.
     const firstKeyAfter = (decl: string): string => {
@@ -2143,5 +2198,131 @@ describe('Save presses, and a missing value is named rather than swallowed', () 
     expect(amountComplete('400.50')).toBe(true);
     // The panel marks a card's money by that same rule, on the card's own amount.
     expect(DRIVER).toContain('ok: amountComplete(card.amount)');
+  });
+});
+
+// ── every figure in Latin digits ────────────────────────────────────────────
+
+describe('every figure on «المخالفات» is in Latin digits — the owner, 2026-11-23', () => {
+  // «اى ارقام خليها بالانجلش حتى لو عربى» / «انا عاوزك تعدل حاجات الحركة فقط». The counts on both
+  // halves went through the shared Arabic-Indic `formatNumber`; they go through `lib/fleet-figures`
+  // now, whose English is the shared helper's English byte for byte.
+  const ARABIC_INDIC = /[٠-٬۰-۹]/u;
+  const BIG_YEAR = rollupRow({
+    vehicleCount: 1200,
+    driverCount: 34,
+    totalCount: 1234,
+    rowCount: 1234,
+    collectedCount: 7,
+  });
+
+  it('writes the company lines’ counts and the tick’s tooltip in Latin, grouped with a comma', () => {
+    const markup = page({ rollup: [BIG_YEAR] });
+    expect(countBadgeText(markup, 'data-line-count="company"')).toBe('1,200');
+    expect(countBadgeText(markup, 'data-line-count="drivers"')).toBe('34');
+    expect(countBadgeText(markup, 'data-line-count="total"')).toBe('1,234');
+    expect(markup, 'the tick says how much of the year is collected').toContain(
+      `title="${translate('ar', 'fleet.violations.collectedOf', { collected: '7', total: '1,234' })}"`,
+    );
+  });
+
+  it('writes the drivers’ badge and the line under their table in Latin', () => {
+    const partial = page({ drivers: [driverRow()], driverTotal: 1500 });
+    expect(countBadgeText(partial, 'data-driver-count-badge')).toBe('1,500');
+    expect(countBadgeText(partial, 'data-driver-loaded')).toBe(
+      translate('ar', 'fleet.violations.loadedOf', { shown: '1', total: '1,500' }),
+    );
+    const complete = page({ drivers: [driverRow()] });
+    expect(countBadgeText(complete, 'data-driver-loaded')).toBe(
+      translate('ar', 'fleet.violations.allLoaded', { total: '1' }),
+    );
+  });
+
+  it('leaves no Arabic-Indic digit anywhere on the screen', () => {
+    const markup = page({ rollup: [BIG_YEAR], drivers: [driverRow()], driverTotal: 1500 });
+    expect(markup).not.toMatch(ARABIC_INDIC);
+  });
+});
+
+describe('the car record’s «المخالفات» is what its link opens — the two halves, side by side', () => {
+  // Owner, 2026-11-22 («أيوه صلحها»). The record counts Σ `totalCount` of the rollup on the car's
+  // code (`fleet-vehicle-history-links.spec.tsx`); its link opens this screen on that code for
+  // BOTH halves. This is the other side of that equality, on the same data: what the reader adds
+  // up here must come to the record's figure — the company half's «إجمالي السيارة» lines, which
+  // are its «إجمالي الشركة» lines plus the drivers' own count. It holds only while neither half
+  // narrows by default, so the drivers' question is read back and must carry nothing but the code.
+  const CODE = '200';
+  /** The record test's data: the car's 2026 statement «×3», the old book's 2025 «×1» and a fine. */
+  const ROLLUP = [
+    rollupRow({ vehicleId: V1, code: CODE, year: 2026, vehicleCount: 3, totalCount: 3 }),
+    rollupRow({
+      vehicleId: null,
+      code: CODE,
+      year: 2025,
+      vehicleCount: 1,
+      driverCount: 1,
+      totalCount: 2,
+    }),
+  ];
+  /** The drivers half's rows: the old book's one fine on the code (Σ `driverCount`). */
+  const DRIVERS = [driverRow({ vehicleId: null, vehicleCode: CODE, fromOldBook: true })];
+  /** What the record shows — its own sum over the same rollup. */
+  const RECORD = ROLLUP.reduce((sum, row) => sum + row.totalCount, 0);
+  const linesOf = (markup: string, line: string): number[] =>
+    [...markup.matchAll(new RegExp(`data-line-count="${line}"[^>]*>([^<]*)<`, 'gu'))].map((m) =>
+      Number((m[1] ?? '').replace(/,/gu, '')),
+    );
+  const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
+
+  it('adds up to the record’s figure — «إجمالي السيارة» = «إجمالي الشركة» + the drivers’ count', () => {
+    const markup = page({ rollup: ROLLUP, drivers: DRIVERS, codes: CODE });
+    expect(RECORD).toBe(5);
+    // Both of the car's (car, year) lines are drawn, the old book's among them.
+    expect(markup).toContain(`data-rollup-group="${CODE}:2026"`);
+    expect(markup).toContain(`data-rollup-group="${CODE}:2025"`);
+    expect(linesOf(markup, 'total'), '«إجمالي السيارة», line by line').toEqual([3, 2]);
+    expect(sum(linesOf(markup, 'total')), 'the record’s figure').toBe(RECORD);
+    const drivers = Number(countBadgeText(markup, 'data-driver-count-badge'));
+    expect(drivers, 'the drivers’ count is the rollup’s drivers').toBe(
+      sum(ROLLUP.map((row) => row.driverCount)),
+    );
+    expect(sum(linesOf(markup, 'company')) + drivers, '«إجمالي الشركة» + the drivers').toBe(RECORD);
+    // …and the drivers’ fines are not counted twice: they are inside «إجمالي السيارة» already.
+    expect(sum(linesOf(markup, 'total')) + drivers).not.toBe(RECORD);
+  });
+
+  it('asks both halves for the code and nothing else — no year, period or state by default', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    page({ rollup: ROLLUP, drivers: DRIVERS, codes: CODE, client });
+    const keys = client
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.queryKey);
+    // The company half: the one rollup the record asked for, by the code alone.
+    const rollups = keys.filter((key) => key[2] === 'rollup');
+    expect(rollups).toEqual([['fleet', 'violations', 'rollup', { year: '', vehicleCodes: CODE }]]);
+    // The drivers half: one list, on the code, in its default order — no `dyear` (year), `dfrom`
+    // / `dto` (from / to), `dset` (collected), driver, amount, type or vehicle set.
+    const lists = keys
+      .filter((key) => key[2] === 'list')
+      .map((key) => key[3] as Record<string, unknown>)
+      .filter((params) => params.kind === 'driver');
+    expect(lists).toHaveLength(1);
+    expect(Object.keys(lists[0] ?? {}).sort()).toEqual([
+      'kind',
+      'pageSize',
+      'paged',
+      'sort',
+      'sortBy',
+      'sortDir',
+      'vehicleCodes',
+    ]);
+    expect(lists[0]?.vehicleCodes).toBe(CODE);
+    // It is the list seeded above, holding its rows — not a second question the board went off to.
+    const asked = client
+      .getQueryCache()
+      .getAll()
+      .find((query) => query.queryKey[3] === lists[0]);
+    expect(asked?.state.data).toBeDefined();
   });
 });

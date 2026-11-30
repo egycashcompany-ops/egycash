@@ -61,8 +61,15 @@ export class StaleDocumentError extends AppError {
 }
 
 export class BusinessRuleError extends AppError {
-  constructor(message: string, code: ErrorCode = ErrorCodes.BUSINESS_RULE_VIOLATION) {
-    super(code, 422, message);
+  constructor(
+    message: string,
+    code: ErrorCode = ErrorCodes.BUSINESS_RULE_VIOLATION,
+    // Optional, and the message stays the whole story without it: a refusal that can name the
+    // records it is about (which permissions, which figures) carries them here so the client can
+    // word it in the reader's language instead of showing the English sentence.
+    details?: ApiErrorDetail[],
+  ) {
+    super(code, 422, message, details === undefined ? undefined : { details });
   }
 }
 

@@ -84,6 +84,40 @@ export const ActivateAccountSchema = z
   .strict();
 export type ActivateAccount = z.infer<typeof ActivateAccountSchema>;
 
+/**
+ * «تفعيل الحساب» — what an employee with no login types on the sign-in screen to get one.
+ *
+ * Three fields, all three required and all three checked (the owner's ruling of 29 November).
+ * None of them is a secret on its own: a code is sequential, a national ID is on every form the
+ * company holds, and a mobile is known to colleagues. Together, and behind the route's attempt
+ * budget, they are what the company accepts as "this is me" for an account that can see only its
+ * own leave, attendance and loan requests.
+ *
+ * Digits are accepted in any shape the keyboard produced — Arabic-Indic numerals, spaces, dashes
+ * and a country code on the mobile — and normalized before they are compared. Refusing «٠١٠٠٩٨٦»
+ * for not looking like «0100986» would be refusing the employee's own alphabet.
+ */
+export const SelfActivationSchema = z
+  .object({
+    employeeCode: z.string().trim().min(1).max(64),
+    phone: z.string().trim().min(6).max(32),
+    nationalId: z.string().trim().min(6).max(32),
+  })
+  .strict();
+export type SelfActivation = z.infer<typeof SelfActivationSchema>;
+
+/**
+ * What a successful «تفعيل الحساب» hands back: the one-time setup token, so the browser can go
+ * straight to the screen where the first password is chosen (`/activate?token=…`).
+ *
+ * NOTHING ELSE. Not the name, not the username, not the branch — the caller proved enough to set
+ * a password, which is not the same as proving enough to be told who they just matched.
+ */
+export interface SelfActivationResultDto {
+  token: string;
+  expiresAt: string;
+}
+
 // ── Responses ───────────────────────────────────────────────────────────────
 
 export interface MeDto {
@@ -139,15 +173,34 @@ export type LoginResponse =
       idleMinutes: number;
     };
 
+/**
+ * The body of `POST /auth/refresh` (ADR-039).
+ *
+ * `presence: false` says a REQUEST asked for this renewal, not a person: a background poll met an
+ * expired access token. The token still rotates, but `sessions.lastUsedAt`, the clock the
+ * inactivity rule reads, stays where the last person left it. Otherwise a badge polling every
+ * minute would keep an abandoned screen's session open on the server for as long as the window is
+ * longer than the access token's life.
+ *
+ * Absent means a person. That is what every browser sent before the field existed, so a page left
+ * open across a deploy keeps its session alive while somebody uses it.
+ */
+export const RefreshSessionSchema = z
+  .object({ presence: z.boolean().optional() })
+  .strict()
+  .default({});
+export type RefreshSession = z.infer<typeof RefreshSessionSchema>;
+
 export interface RefreshResponse {
   accessToken: string;
   /**
-   * Minutes of inactivity after which the server closes this session; `0` means never.
+   * Minutes of inactivity after which the server closes this session (the setting
+   * `auth.session.idleMinutes`, ADR-039).
    *
    * It travels with the token rather than being configured in the browser because the SERVER is
    * what enforces it: a client counting to a different number either signs the user out while
    * their session is still good, or leaves a dead session on screen until the next save fails.
-   * Sent on every refresh, so a deployment that changes the window is obeyed within one cycle.
+   * Sent on every refresh, so a change on the settings page reaches a screen at its next renewal.
    */
   idleMinutes: number;
 }
@@ -272,6 +325,15 @@ export interface PasskeyDto {
   lastUsedAt: string | null;
   /** Kept in the person's cloud keychain (iCloud, Google) and so on their other devices too. */
   backedUp: boolean;
+}
+
+/**
+ * `meta` of GET /auth/passkeys. The list answers whether or not passkeys are switched on
+ * (`auth.passkeys.enabled`), so a person can always see their devices and remove one; `enabled`
+ * says whether adding, renaming and signing in are available.
+ */
+export interface PasskeyListMetaDto {
+  enabled: boolean;
 }
 
 /** The most passkeys one account may hold. */

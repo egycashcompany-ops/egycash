@@ -15,10 +15,12 @@ import {
   type AtmMailTicketDto,
   type AtmDailyReportDto,
   type AtmMailUnreadCountDto,
+  type AtmMaintenanceBoardDto,
   type AtmMaintenanceDto,
   type AtmOperationFacetsDto,
   type AtmRefLabelDto,
   type AtmRefLabelOptionsDto,
+  type AtmReplenishmentBoardDto,
   type AtmReplenishmentDto,
   type BulkCreateAtmMachines,
   type BulkCreateAtmMachinesResultDto,
@@ -43,6 +45,8 @@ import {
   normalizeAtmMachineCode,
   joinAtmNameList,
   type AtmMachineSyncDto,
+  type AtmMaintenanceDoneChunkDto,
+  type AtmReplenishmentDoneChunkDto,
 } from '@ecms/contracts';
 import {
   buildQuery,
@@ -289,14 +293,32 @@ export const listOpenReplenishments = (
   params: AtmListParams,
 ): Promise<Paginated<AtmReplenishmentDto>> =>
   getPage<AtmReplenishmentDto>(`/atm/replenishments${buildQuery(params)}`);
+/**
+ * The open board WHOLE in one request — what the screen shows (`GET /atm/replenishments/board`).
+ * `params` carries the board's `banks`/`areas` (`boardQuery`); there are no pages to ask for.
+ */
+export const replenishmentBoard = (
+  params: AtmListParams,
+  signal?: AbortSignal,
+): Promise<AtmReplenishmentBoardDto> =>
+  get<AtmReplenishmentBoardDto>(`/atm/replenishments/board${buildQuery(params)}`, { signal });
+/** One chunk of the done replenishment range — as `doneMaintenanceRange`. */
+export const doneReplenishmentRange = (
+  params: { from: string; to: string; cursor?: string },
+  signal?: AbortSignal,
+): Promise<AtmReplenishmentDoneChunkDto> =>
+  get<AtmReplenishmentDoneChunkDto>(`/atm/replenishments/done/range${buildQuery(params)}`, {
+    signal,
+  });
 export const replenishmentFacets = (banks: readonly string[]): Promise<AtmOperationFacetsDto> =>
   get<AtmOperationFacetsDto>(
     `/atm/replenishments/facets${banks.length === 0 ? '' : buildQuery({ banks: joinAtmNameList(banks) })}`,
   );
 export const listDoneReplenishments = (
   params: AtmListParams,
+  signal?: AbortSignal,
 ): Promise<Paginated<AtmReplenishmentDto>> =>
-  getPage<AtmReplenishmentDto>(`/atm/replenishments/done${buildQuery(params)}`);
+  getPage<AtmReplenishmentDto>(`/atm/replenishments/done${buildQuery(params)}`, { signal });
 export type ReplenishmentOpenRow = { machineCode: string; scheduleTime: string | null };
 /** The open form's lines, in batches of `ATM_OPEN_MAX_ROWS` (`openInBatches`), one date for all. */
 export const openReplenishments = (body: {
@@ -348,14 +370,30 @@ export const listOpenMaintenances = (
   params: AtmListParams,
 ): Promise<Paginated<AtmMaintenanceDto>> =>
   getPage<AtmMaintenanceDto>(`/atm/maintenances${buildQuery(params)}`);
+/** The open maintenance board whole in one request — as `replenishmentBoard`. */
+export const maintenanceBoard = (
+  params: AtmListParams,
+  signal?: AbortSignal,
+): Promise<AtmMaintenanceBoardDto> =>
+  get<AtmMaintenanceBoardDto>(`/atm/maintenances/board${buildQuery(params)}`, { signal });
+/**
+ * One chunk of the done maintenance range (`GET /atm/maintenances/done/range`) — the done page reads
+ * the range whole, chunk after chunk (`lib/done-range.ts`); `cursor` is the previous chunk's `next`.
+ */
+export const doneMaintenanceRange = (
+  params: { from: string; to: string; cursor?: string },
+  signal?: AbortSignal,
+): Promise<AtmMaintenanceDoneChunkDto> =>
+  get<AtmMaintenanceDoneChunkDto>(`/atm/maintenances/done/range${buildQuery(params)}`, { signal });
 export const maintenanceFacets = (banks: readonly string[]): Promise<AtmOperationFacetsDto> =>
   get<AtmOperationFacetsDto>(
     `/atm/maintenances/facets${banks.length === 0 ? '' : buildQuery({ banks: joinAtmNameList(banks) })}`,
   );
 export const listDoneMaintenances = (
   params: AtmListParams,
+  signal?: AbortSignal,
 ): Promise<Paginated<AtmMaintenanceDto>> =>
-  getPage<AtmMaintenanceDto>(`/atm/maintenances/done${buildQuery(params)}`);
+  getPage<AtmMaintenanceDto>(`/atm/maintenances/done${buildQuery(params)}`, { signal });
 /**
  * The leader pickers' names — the ATM department's working employees (or the departments ticked on
  * /atm/settings). Read by either board: the maintenance close and both kinds' edit dialogs.
@@ -378,13 +416,17 @@ export const openMaintenances = (body: {
       openedAt: body.openedAt,
     }),
   );
+/** `leaderEmployeeId` only when a row names no crew leader — it is written on those rows only. */
 export const closeMaintenances = async (
   ids: string[],
-  leaderEmployeeId: string,
+  leaderEmployeeId?: string,
 ): Promise<AtmMaintenanceDto[]> =>
   (
     await inBulkBatches(ids, (batch) =>
-      post<AtmMaintenanceDto[]>('/atm/maintenances/close', { ids: batch, leaderEmployeeId }),
+      post<AtmMaintenanceDto[]>('/atm/maintenances/close', {
+        ids: batch,
+        ...(leaderEmployeeId === undefined ? {} : { leaderEmployeeId }),
+      }),
     )
   ).flat();
 export const reopenMaintenance = (id: string, version: number): Promise<AtmMaintenanceDto> =>
@@ -419,10 +461,14 @@ export const deleteMaintenances = async (ids: string[]): Promise<{ removed: numb
 // ── Mail tickets (legacy /mail_maintenance ± log) ───────────────────────────
 export const listPendingMailTickets = (
   params: AtmListParams,
+  signal?: AbortSignal,
 ): Promise<Paginated<AtmMailTicketDto>> =>
-  getPage<AtmMailTicketDto>(`/atm/mail-tickets${buildQuery(params)}`);
-export const listMailLog = (params: AtmListParams): Promise<Paginated<AtmMailTicketDto>> =>
-  getPage<AtmMailTicketDto>(`/atm/mail-tickets/log${buildQuery(params)}`);
+  getPage<AtmMailTicketDto>(`/atm/mail-tickets${buildQuery(params)}`, { signal });
+export const listMailLog = (
+  params: AtmListParams,
+  signal?: AbortSignal,
+): Promise<Paginated<AtmMailTicketDto>> =>
+  getPage<AtmMailTicketDto>(`/atm/mail-tickets/log${buildQuery(params)}`, { signal });
 export const mailUnreadCount = (): Promise<AtmMailUnreadCountDto> =>
   get<AtmMailUnreadCountDto>('/atm/mail-tickets/unread-count');
 /**

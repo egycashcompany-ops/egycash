@@ -73,6 +73,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'operations.bank': { permission: 'operationsCatalog.manage' },
   'operations.bankBranch': { permission: 'operationsCatalog.manage' },
   'operations.currency': { permission: 'operationsCatalog.manage' },
+  // «أنواع التشغيل» (Round 20) — a catalog of the same reference screen, on the same grant as its
+  // siblings; the crew board reads the list on open and on its own save.
+  'operations.shiftType': { permission: 'operationsCatalog.manage' },
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   'hr.employee': { permission: 'employee.view' },
@@ -118,6 +121,7 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.contract': { permission: 'contract.view' },
   'hr.contractBranding': { permission: 'contractTemplate.manage' },
   'hr.contractTemplate': { permission: 'contractTemplate.manage' },
+  'hr.insuranceJobTitle': { permission: 'insuranceJobTitle.manage' },
   'hr.contractType': { permission: 'contractType.manage' },
   'hr.costCenterAssignment': { permission: 'costCenter.view' },
   'hr.attendanceDay': { permission: 'attendance.view' },
@@ -126,6 +130,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.attendancePunch': { permission: 'attendance.view' },
   'hr.attendancePunchBatch': { permission: 'attendance.view' },
   'hr.attendanceRegularization': { permission: 'attendance.view' },
+  // A decision is read by whoever may read the day it decides, so it carries the same key.
+  'hr.attendanceDayDecision': { permission: 'attendance.view' },
   'hr.attendanceShift': { permission: 'attendance.view' },
   'hr.attendanceShiftAssignment': { permission: 'attendance.view' },
   // D13 — the phone check-in's two audited HR entities, each on the read key of its own screen:
@@ -212,15 +218,19 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'it.asset': { permission: 'itAsset.view' },
   // FR-18 — a receipt names who signed for which assets: exactly what the custody register shows.
   'it.custodyReceipt': { permission: 'itAsset.view' },
-  // FR-19 — the mobile lines ride the asset grants: a line and its acknowledgment are shown to
-  // exactly whoever sees the asset register and the custody papers.
-  'it.mobileLine': { permission: 'itAsset.view' },
-  'it.mobileLineReceipt': { permission: 'itAsset.view' },
-  // FR-20 — the consumables ride the asset grants too: a store's item, its stock and the memo an
-  // employee signs are shown to exactly whoever sees the asset register.
-  'it.consumable': { permission: 'itAsset.view' },
-  'it.consumableMemo': { permission: 'itAsset.view' },
+  // FR-19 — the mobile lines, on their own read grant (2026-11-17): a line and its acknowledgment
+  // are shown to exactly whoever may read the lines screen.
+  'it.mobileLine': { permission: 'itMobileLine.view' },
+  'it.mobileLineReceipt': { permission: 'itMobileLine.view' },
+  // FR-20 — the consumables, on their own read grant too: a store's item, its stock and the memo
+  // an employee signs are shown to exactly whoever may read the stores.
+  'it.consumable': { permission: 'itConsumable.view' },
+  'it.consumableMemo': { permission: 'itConsumable.view' },
   'it.catalogItem': { permission: 'itCatalog.manage' },
+  // «المواقع» — each branch's places, managed on the catalogs page under the catalogs' own grant.
+  // Its writes also signal WITH the place's branch (location.service.ts), so a branch-scoped
+  // manager's room hears of them; the pickers that only read the names refetch on their own.
+  'it.location': { permission: 'itCatalog.manage' },
   'it.license': { permission: 'itLicense.view' },
   'it.maintenanceOrder': { permission: 'itMaintenance.view' },
   'it.maintenancePlan': { permission: 'itMaintenancePlan.manage' },
@@ -230,6 +240,41 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'it.ticket': { permission: 'itTicket.view' },
   'it.ticketPriority': { permission: 'itCatalog.manage' },
   'it.vendor': { permission: 'itVendor.view' },
+  // FR-21 — the vehicle checks dashboard («الـ Dashboard … هتبقي عند الـ IT»): a report filed, a
+  // photo added and a report deleted each refresh it for whoever may read the reports. Their audit
+  // rows announce themselves with no branch — the organization-wide room only — so the service
+  // also sends one `update` WITH the report's branch (`signalVehicleCheck`), which reaches a
+  // branch-scoped reader's room too. The form's own grant reads nothing back, so its reporters are
+  // not in the room.
+  'it.vehicleCheck': { permission: 'itVehicleCheck.view' },
+
+  // ── Administrative Affairs ─────────────────────────────────────────────────
+  // Items, units and item categories (docs/12-planning/administration-module-design-integration.md
+  // §9.2), organization-wide data whose signals name no branch. Units and categories sit on the
+  // wider of their two read keys, `administrationItem.view`, because every item screen shows them;
+  // a holder of the catalog key alone refreshes the catalogs screen on navigation (§9.7).
+  'administration.item': { permission: 'administrationItem.view' },
+  'administration.catalogItem': { permission: 'administrationItem.view' },
+  'administration.itemCategory': { permission: 'administrationItem.view' },
+  // Warehouses (§9.2), branch records: every act also sends one `update` WITH the warehouse's
+  // branch (`signalWarehouse`), so a branch-scoped reader's room hears it, not only the
+  // organization-wide one the audit row reaches.
+  'administration.warehouse': { permission: 'administrationWarehouse.view' },
+  // Suppliers (§9.2), organization-wide as the items are; a paper's link is an `update` on its
+  // supplier (§11.4).
+  'administration.supplier': { permission: 'administrationSupplier.view' },
+  // Purchase requests (P2 plan §10.1), branch records: every act sends one `update` WITH the
+  // request's branch (`signalPurchaseRequest`), so a department requester — whose `.view` joins
+  // their branch's room (OD-16 A) — sees their draft and its decisions live. An approver who holds
+  // `.approve` alone joins no room, and refreshes on navigation until PC-7.
+  'administration.purchaseRequest': { permission: 'administrationPurchaseRequest.view' },
+
+  // ── Compliance and Risks ───────────────────────────────────────────────────
+  // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's
+  // writes refresh the responsible person's screens. Readers do not join — a signal names a folder
+  // id, and a reader is told only of the folders shared with them; their page reads again on focus.
+  'compliance.folder': { permission: 'complianceFile.manage' },
+  'compliance.document': { permission: 'complianceFile.manage' },
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },
@@ -298,6 +343,12 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // AT-D3's enrolment map is the same shape and leaves at the same moment: it is administered
   // from the device screen, so it has no surface of its own to react.
   'hr.attendanceEnrollment': 'no screen until AT-D4 builds device health',
+  // Task 2's two, excluded for the SAME reason and not a new one. The quarantine is read from the
+  // device-health screen that AT-D4 will build, and the backfill's progress is polled over the
+  // API by the branch relay — neither has a screen to refresh, so neither earns a topic. Both
+  // leave this map in the change that builds a surface for them, never before.
+  'hr.attendanceQuarantine': 'no screen until AT-D4 builds device health',
+  'hr.attendanceBackfill': 'progress is polled over the API — no screen reacts to a backfill',
   // A decision is audited on the CHAIN, whose id is «type:rung» and not a record anybody lists.
   // The screen that has to refresh is the request's own — a leave request, a regularization — and
   // that request's entity topic already fires from the same decision, because deciding writes the
@@ -320,4 +371,9 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // run itself signals each topic it touched once, with the target's branch; the card refetches.
   'atm.branchMove':
     'one audit row per branch-move run (the register-import shape); the run signals each affected topic once and the settings card refetches itself',
+  // Audit rows of a legacy history run (/atm/settings, 2026-11-25) — one as it starts and one as it
+  // ends, fails or is undone. The rows it copies are history (closed before the branch began working
+  // in ECMS); the card refetches itself, and the done pages read them on their next load.
+  'atm.legacyImport':
+    'one audit row per legacy history run (the branch-move shape); the settings card refetches itself and the copied rows are read on the next load',
 };

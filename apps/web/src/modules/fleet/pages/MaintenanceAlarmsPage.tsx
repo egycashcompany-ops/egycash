@@ -18,6 +18,7 @@ import {
   fleetVehicleCodeOrderKey,
   type FleetMaintenanceAlarmDto,
   type Locale,
+  sameVehicleCode,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -32,7 +33,7 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { cn } from '../../../shared/lib/cn';
 import { VehicleCodeFilter } from '../components/VehicleCodeFilter';
 import { saveSheet } from '../lib/fleet-sheet';
-import { formatDate, formatNumber } from '../../../shared/lib/format';
+import { latinDate, latinNumber } from '../lib/fleet-figures';
 import { useMaintenanceAlarms } from '../api/fleet-queries';
 import { boardVehicleOptions } from '../lib/board-vehicle-options';
 import {
@@ -51,6 +52,7 @@ import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { clickSort, readSorts, writeSorts } from '../lib/table-sort';
 import { sortRows } from '../lib/sort-rows';
 import { BoardRemaining, BoardSinceCell } from '../components/AlarmFigureCell';
+import { useVehicleHoverCard } from '../components/VehicleHoverCard';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = ['level', 'vehicleCodes', 'sort'] as const;
@@ -99,8 +101,9 @@ const PILL_BUTTON =
 
 /**
  * «تحسين شكل البيانات»: a figure in the table as the vehicles and drivers boards write one — Latin
- * digits grouped with a comma, «5,250», never the Arabic-Indic «٥٬٢٥٠». The count over the table
- * and the Excel file keep their own formatting.
+ * digits grouped with a comma, «5,250», never the Arabic-Indic digits. The count over the table and
+ * the Excel file's date are Latin too, through `lib/fleet-figures` — every figure in Fleet, in
+ * Arabic as in English (owner, 2026-11-23: «اى ارقام خليها بالانجلش حتى لو عربى»).
  */
 const LATIN = new Intl.NumberFormat('en-US');
 const latin = (value: number): string => LATIN.format(value);
@@ -140,6 +143,30 @@ const BIG_TYPE = cn(
   // The headings a step darker, so the bigger words over the saturated rows still read first.
   '[&_thead_tr_th]:!text-slate-600 dark:[&_thead_tr_th]:!text-slate-300',
 );
+
+/**
+ * The car's code, bold and a size up, on the code's own element — which is also the car card's
+ * trigger («عاوز لما اماوس يقف على كود عربيه يجيب بيانات زى اما اقف على اسم السواق»).
+ */
+const AlarmCode = ({ alarm }: { alarm: FleetMaintenanceAlarmDto }): JSX.Element => {
+  const { triggerProps, card } = useVehicleHoverCard({
+    vehicleId: alarm.vehicleId,
+    code: alarm.code,
+  });
+  return (
+    <>
+      <span
+        dir="ltr"
+        data-alarm-code="true"
+        className={cn(FIGURE, ALARMS_CODE_TYPE)}
+        {...triggerProps}
+      >
+        {alarm.code}
+      </span>
+      {card}
+    </>
+  );
+};
 
 /** Two arrows round a circle — «تحديث». */
 const REFRESH_PATH = [
@@ -186,7 +213,12 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
     // the rows matching ANY of its answers, and the two run in sequence, which is the AND.
     const shown = all
       .filter((alarm) => levels.length === 0 || levels.includes(alarm.level))
-      .filter((alarm) => vehicleCodes.length === 0 || vehicleCodes.includes(alarm.code));
+      // Whitespace and Latin case aside — the comparison the server's code filter makes.
+      .filter(
+        (alarm) =>
+          vehicleCodes.length === 0 ||
+          vehicleCodes.some((code) => sameVehicleCode(code, alarm.code)),
+      );
     // The remaining distance closes every tie, which is what keeps the default order identical to
     // the triage order this board opened in before it had arrows: reddest first, then nearest due.
     return sortRows(
@@ -236,11 +268,11 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
    * heading and make «المستوى» unfilterable. So the level always carries its own word and the
    * reason gets a column of its own, empty on every car whose alarm actually ran.
    *
-   * THE THREE FIGURES GO IN AS NUMBERS, not as the sentences the table draws. `formatNumber`
-   * renders Arabic-Indic digits under `ar` and `RemainingKm` wraps a negative distance in
-   * «متأخر … كم»; either would land in the sheet as text that Excel cannot sort or sum, which is
-   * the one thing a reader opens this file to do. The unit is already in the heading, and the
-   * sign keeps its meaning — a negative «المتبقي» is exactly the overdue distance.
+   * THE THREE FIGURES GO IN AS NUMBERS, not as the sentences the table draws. A formatted figure
+   * («5,250», with its comma) and `RemainingKm`'s «متأخر … كم» around a negative distance would
+   * both land in the sheet as text that Excel cannot sort or sum, which is the one thing a reader
+   * opens this file to do. The unit is already in the heading, and the sign keeps its meaning —
+   * a negative «المتبقي» is exactly the overdue distance.
    */
   const exportSheet = async (): Promise<void> => {
     saveSheet({
@@ -267,7 +299,7 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
         alarm.sinceServiceKm ?? '',
         alarm.daysWithoutReading,
         alarm.remainingKm ?? '',
-        alarm.lastServiceAt === null ? '' : formatDate(alarm.lastServiceAt, locale),
+        alarm.lastServiceAt === null ? '' : latinDate(alarm.lastServiceAt, locale),
       ]),
     });
   };
@@ -295,11 +327,7 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
       align: 'center',
       sortable: true,
       header: t('fleet.odometer.columns.vehicle'),
-      render: (alarm) => (
-        <span dir="ltr" data-alarm-code="true" className={cn(FIGURE, ALARMS_CODE_TYPE)}>
-          {alarm.code}
-        </span>
-      ),
+      render: (alarm) => <AlarmCode alarm={alarm} />,
     },
     {
       key: 'level',
@@ -418,7 +446,7 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
           >
             {alarmsQuery.isPending
               ? ''
-              : t('fleet.vehicles.count', { count: formatNumber(rows.length, locale) })}
+              : t('fleet.vehicles.count', { count: latinNumber(rows.length) })}
           </span>
           <span className="flex shrink-0 items-center gap-1 sm:gap-2">
             {/* NOT OFFERED WHEN THE LIST FAILED. A green button on a screen that has just

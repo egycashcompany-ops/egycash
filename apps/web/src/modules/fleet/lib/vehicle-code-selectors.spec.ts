@@ -87,15 +87,19 @@ const CODE_SELECTORS = [
 
 /**
  * Filters over vehicle rows the screen ALREADY holds — no request to narrow, same question to
- * answer. They must go through `matchesVehicleCode` rather than spell a comparison of their own.
+ * answer. They must go through the shared matchers rather than spell a comparison of their own:
+ * `isAnyVehicleCode` for PICKED codes (the server's `anyVehicleCode`: each code whole, as
+ * `?vehicleCodes=` is), `matchesVehicleCode` for a TYPED search (part of a code).
  */
 const CLIENT_SIDE_FILTERS = [
   {
     file: 'modules/fleet/lib/roster-view.ts',
     // Both boards: `visibleRows` for the day, `visibleFixedRows` for the standing crews. The
     // fixed roster used to filter inline on its page; since it took the daily board's bar it
-    // reads through this module too, so one entry covers the pair.
-    what: 'the daily and standing boards’ `?q=` codes — written by the same picker the accidents board uses',
+    // reads through this module too, so one entry covers the pair. The codes are PICKED, so they
+    // match whole: «كورولا 1» is never «كورولا 10» (D16).
+    what: 'the daily and standing boards’ `?q=` codes — picked by the same picker the accidents board uses, matched whole as `?vehicleCodes=` is',
+    matcher: 'isAnyVehicleCode',
   },
 ] as const;
 
@@ -140,6 +144,10 @@ const NOT_A_CODE_SELECTOR = [
   {
     file: 'modules/fleet/components/AlarmReasonCell.tsx',
     why: 'an id→status-and-reason lookup for the odometer’s «السيارة غير نشطة» card, read from the whole registry (every status) VehicleCodeFilter already holds; nothing is picked',
+  },
+  {
+    file: 'modules/fleet/components/VehicleHoverCard.tsx',
+    why: 'the car card on a board’s code — the car named by its row’s id (or a chip’s code) in the whole registry (every status), watched and only fetched once a card opens; nothing is picked',
   },
 ] as const;
 
@@ -280,7 +288,7 @@ describe('every Fleet car picker offers the WHOLE registry', () => {
 
   it('narrows the registry by the typed code in the filter', () => {
     expect(code('modules/fleet/components/VehicleCodeFilter.tsx')).toMatch(
-      /registryVehicleCodeOptions\(\s*vehicles\.data\?\.items \?\? \[\],\s*search,\s*value\s*\)/u,
+      /registryVehicleCodeOptions\(\s*vehicles\.data\?\.items \?\? \[\],\s*search,\s*held\s*\)/u,
     );
   });
 
@@ -361,15 +369,18 @@ describe('every Fleet car picker offers the WHOLE registry', () => {
     expect(passing).toEqual([
       // The balance transfer — every place that holds a card, a car or a label on no car.
       'modules/fleet/components/FuelTransferDialog.tsx',
+      // «الطقم الثابت» on a computer — every active car on the standing board (its touch board,
+      // like the daily one, types its codes instead).
+      'modules/fleet/components/roster/FixedDeskBoard.tsx',
+      // «تعيين السيارات» on a computer — every car on the day's board (the touch board types its
+      // codes instead: «مينفعش ابحث فى الفون او التابلت ؟»).
+      'modules/fleet/components/roster/RosterDeskBoard.tsx',
       // «مذكرة جديدة» — the cars of the kind's receipts no memo holds yet, in the period on show.
       'modules/fleet/pages/CustodyMemoEditorPage.tsx',
-      // Both rosters — every active car on the day's board.
-      'modules/fleet/pages/FixedRosterPage.tsx',
       // «التراخيص» — the «ت» licence-class cars, as the owner asked.
       'modules/fleet/pages/LicensingPage.tsx',
       // «إنذارات الصيانة» — the board of every active car.
       'modules/fleet/pages/MaintenanceAlarmsPage.tsx',
-      'modules/fleet/pages/RosterPage.tsx',
     ]);
   });
 });
@@ -509,9 +520,9 @@ describe('a file that reads the registry for another reason picks no car with it
 
 describe('every client-side vehicle filter matches the CODE', () => {
   it.each(CLIENT_SIDE_FILTERS.map((f) => ({ ...f })))(
-    'goes through matchesVehicleCode — $what',
-    ({ file }) => {
-      expect(code(file)).toContain('matchesVehicleCode(');
+    'goes through the shared code matcher ($matcher) — $what',
+    ({ file, matcher }) => {
+      expect(code(file)).toContain(`${matcher}(`);
     },
   );
 
@@ -621,8 +632,10 @@ describe('a picker given its own options narrows them itself', () => {
     // a typed code is taken into the selection. Typing on that board narrowed nothing at all.
     expect(FILTER, 'the passed-in list is narrowed here').toContain('narrowVehicleCodeOptions(');
     // …and specifically by what is being typed, not by some other value that happens to be in
-    // scope: `search` is the trailing fragment, the same thing the registry is asked for.
-    expect(FILTER).toMatch(/narrowVehicleCodeOptions\(\s*options,\s*search,\s*value\s*\)/);
+    // scope: `search` is the trailing fragment, the same thing the registry is asked for — and
+    // `held` the selection as the board offers it (`heldVehicleCodes`), so a carried code ticks
+    // the board's own spelling of that car.
+    expect(FILTER).toMatch(/narrowVehicleCodeOptions\(\s*options,\s*search,\s*held\s*\)/);
   });
 
   it('does not hand a passed-in list straight through', () => {

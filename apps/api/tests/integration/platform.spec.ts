@@ -7,7 +7,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { authenticator } from 'otplib';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { platformPermissions, SettingKeys, type JobTitleDto, type MeDto } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
@@ -17,7 +17,9 @@ import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { SessionModel } from '../../src/platform/auth/session.model';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { SettingValueModel } from '../../src/platform/settings/setting-value.model';
 import { FAILED_SIGN_IN_WINDOW_SECONDS } from '../../src/platform/auth/failed-sign-ins';
+import { SESSION_IDLE_MINUTES } from '../../src/platform/auth/auth.settings';
 import { env } from '../../src/infrastructure/config/env';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
@@ -270,12 +272,20 @@ describe('login → permission → scoped data → audit trail', () => {
       });
     expect(denied.status).toBe(403);
 
-    const audit = await request(app)
-      .get('/api/v1/platform/audit-logs')
-      .query({ action: 'permissionDenied', entityType: 'user', entityId: bobId })
-      .set('Authorization', `Bearer ${adminToken}`);
-    expect(audit.status).toBe(200);
-    const rows = (audit.body as { data: { action: string }[] }).data;
+    // `authorize` records the denial without awaiting it (`void auditService.record(...)`), so the
+    // 403 can reach the client before the row lands; under load the read below can win that race.
+    // Wait for the row — the claim is unchanged: the denial IS audited. As fleet-dashboard.spec's
+    // denial check does.
+    let rows: { action: string }[] = [];
+    for (let attempt = 0; attempt < 20 && rows.length === 0; attempt += 1) {
+      const audit = await request(app)
+        .get('/api/v1/platform/audit-logs')
+        .query({ action: 'permissionDenied', entityType: 'user', entityId: bobId })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(audit.status).toBe(200);
+      rows = (audit.body as { data: { action: string }[] }).data;
+      if (rows.length === 0) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     expect(rows.length).toBeGreaterThan(0);
   });
 
@@ -365,7 +375,10 @@ describe('login → permission → scoped data → audit trail', () => {
     const updated = await request(app)
       .patch(`/api/v1/platform/departments/${dept.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ description: { ar: 'إدارة الموارد البشرية', en: 'HR management' }, version: dept.version });
+      .send({
+        description: { ar: 'إدارة الموارد البشرية', en: 'HR management' },
+        version: dept.version,
+      });
     expect(updated.status).toBe(200);
     const afterUpdate = (updated.body as { data: { version: number; description: unknown } }).data;
     expect(afterUpdate.description).toEqual({ ar: 'إدارة الموارد البشرية', en: 'HR management' });
@@ -395,9 +408,9 @@ describe('login → permission → scoped data → audit trail', () => {
         version: branch.version,
       });
     expect(updated.status).toBe(200);
-    expect((updated.body as { data: { address: { city: string } | null } }).data.address?.city).toBe(
-      'Cairo',
-    );
+    expect(
+      (updated.body as { data: { address: { city: string } | null } }).data.address?.city,
+    ).toBe('Cairo');
   });
 
   it('creates a section under a department with a description, and updates it (Phase 3.3)', async () => {
@@ -427,7 +440,10 @@ describe('login → permission → scoped data → audit trail', () => {
     const updated = await request(app)
       .patch(`/api/v1/platform/sections/${section.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ description: { ar: 'وصف مُحدّث', en: 'Updated description' }, version: section.version });
+      .send({
+        description: { ar: 'وصف مُحدّث', en: 'Updated description' },
+        version: section.version,
+      });
     expect(updated.status).toBe(200);
     expect((updated.body as { data: { description: unknown } }).data.description).toEqual({
       ar: 'وصف مُحدّث',
@@ -465,7 +481,9 @@ describe('login → permission → scoped data → audit trail', () => {
       });
     expect(created.status).toBe(201);
     const appDoc = (
-      created.body as { data: { id: string; version: number; sortOrder: number; categoryId: string } }
+      created.body as {
+        data: { id: string; version: number; sortOrder: number; categoryId: string };
+      }
     ).data;
     expect(appDoc.sortOrder).toBe(10);
     expect(appDoc.categoryId).toBe(hrId);
@@ -509,7 +527,9 @@ describe('login → permission → scoped data → audit trail', () => {
       .delete(`/api/v1/platform/application-categories/${hrId}`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect(blocked.status).toBe(422);
-    expect((blocked.body as { error: { code: string } }).error.code).toBe('APPLICATION_CATEGORY_IN_USE');
+    expect((blocked.body as { error: { code: string } }).error.code).toBe(
+      'APPLICATION_CATEGORY_IN_USE',
+    );
 
     // Once the application is removed, the category can be deleted.
     const removed = await request(app)
@@ -526,7 +546,11 @@ describe('login → permission → scoped data → audit trail', () => {
     const dept = await request(app)
       .post('/api/v1/platform/departments')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ code: 'DEP-DA', name: { ar: 'إدارة التطبيقات', en: 'Apps Dept' }, branchId: branchAId });
+      .send({
+        code: 'DEP-DA',
+        name: { ar: 'إدارة التطبيقات', en: 'Apps Dept' },
+        branchId: branchAId,
+      });
     const deptId = (dept.body as { data: { id: string } }).data.id;
 
     const cat = await request(app)
@@ -580,8 +604,20 @@ describe('login → permission → scoped data → audit trail', () => {
       .get(`/api/v1/platform/departments/${deptId}/applications`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect((afterList.body as { data: unknown[] }).data.length).toBe(0);
-    expect((await request(app).get(`/api/v1/platform/departments/${deptId}`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(200);
-    expect((await request(app).get(`/api/v1/platform/applications/${appId}`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/platform/departments/${deptId}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/platform/applications/${appId}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+      ).status,
+    ).toBe(200);
 
     // Removing an assignment that does not exist → 404.
     const missing = await request(app)
@@ -652,8 +688,20 @@ describe('login → permission → scoped data → audit trail', () => {
       .get(`/api/v1/platform/users/${adminId}/applications`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect((afterList.body as { data: unknown[] }).data.length).toBe(0);
-    expect((await request(app).get(`/api/v1/platform/users/${adminId}`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(200);
-    expect((await request(app).get(`/api/v1/platform/applications/${appId}`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/platform/users/${adminId}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/platform/applications/${appId}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+      ).status,
+    ).toBe(200);
 
     // Removing an assignment that does not exist → 404.
     const missing = await request(app)
@@ -692,7 +740,12 @@ describe('login → permission → scoped data → audit trail', () => {
         email: 'dave@ecms.local',
         firstName: { ar: 'ديف', en: 'Dave' },
         lastName: { ar: 'اختبار', en: 'Test' },
-        organization: { branchId: branchAId, departmentId: deptId, sectionId: null, jobTitleId: null },
+        organization: {
+          branchId: branchAId,
+          departmentId: deptId,
+          sectionId: null,
+          jobTitleId: null,
+        },
       });
     expect(created.status).toBe(201);
     const daveBody = (created.body as { data: { id: string; activationToken: string } }).data;
@@ -759,12 +812,7 @@ describe('login → permission → scoped data → audit trail', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         name: { ar: 'دور التنقل', en: 'Nav Role' },
-        permissionKeys: [
-          'department.view',
-          'jobTitle.view',
-          'section.view',
-          'costCenter.view',
-        ],
+        permissionKeys: ['department.view', 'jobTitle.view', 'section.view', 'costCenter.view'],
       });
     expect(role.status).toBe(201);
     const assignment = await request(app)
@@ -788,9 +836,14 @@ describe('login → permission → scoped data → audit trail', () => {
       .get('/api/v1/platform/me/applications')
       .set('Authorization', `Bearer ${daveToken}`);
     expect(nav.status).toBe(200);
-    const groups = (nav.body as {
-      data: { id: string; applications: { id: string; name: unknown; icon: string; route: string }[] }[];
-    }).data;
+    const groups = (
+      nav.body as {
+        data: {
+          id: string;
+          applications: { id: string; name: unknown; icon: string; route: string }[];
+        }[];
+      }
+    ).data;
 
     // Exactly these two categories: the role carries no permission any other application in this
     // file declares, so nothing else can appear. Categories ordered by sortOrder (HR then Ops),
@@ -864,15 +917,21 @@ describe('login → permission → scoped data → audit trail', () => {
       .send({ userId: dan.id, roleId, scope: 'department' });
     expect(assignment.status).toBe(201);
     // The hierarchical scope resolved to Dan's home department.
-    expect((assignment.body as { data: { departmentId: string | null } }).data.departmentId).toBe(deptId);
+    expect((assignment.body as { data: { departmentId: string | null } }).data.departmentId).toBe(
+      deptId,
+    );
 
-    await request(app).post('/api/v1/auth/activate').send({ token: dan.activationToken, password: PASSWORD });
+    await request(app)
+      .post('/api/v1/auth/activate')
+      .send({ token: dan.activationToken, password: PASSWORD });
     const login = await doLogin('dan@ecms.local', PASSWORD);
     expect(login.status).toBe(200);
     expect(login.body.data?.me?.permissions['user.view']).toBe('department');
     const danToken = login.body.data?.accessToken ?? '';
 
-    const list = await request(app).get('/api/v1/platform/users').set('Authorization', `Bearer ${danToken}`);
+    const list = await request(app)
+      .get('/api/v1/platform/users')
+      .set('Authorization', `Bearer ${danToken}`);
     expect(list.status).toBe(200);
     const emails = (list.body as { data: { email: string }[] }).data.map((u) => u.email);
     expect(emails).toContain('dan@ecms.local');
@@ -981,14 +1040,22 @@ describe('login → permission → scoped data → audit trail', () => {
     const dept = await request(app)
       .post('/api/v1/platform/departments')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ code: 'DEP-OPT', name: { ar: 'إدارة الخيارات', en: 'Options Dept' }, branchId: branchAId });
+      .send({
+        code: 'DEP-OPT',
+        name: { ar: 'إدارة الخيارات', en: 'Options Dept' },
+        branchId: branchAId,
+      });
     expect(dept.status).toBe(201);
     const deptId = (dept.body as { data: { id: string } }).data.id;
 
     const section = await request(app)
       .post('/api/v1/platform/sections')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ code: 'SEC-OPT', name: { ar: 'قسم الخيارات', en: 'Options Section' }, departmentId: deptId });
+      .send({
+        code: 'SEC-OPT',
+        name: { ar: 'قسم الخيارات', en: 'Options Section' },
+        departmentId: deptId,
+      });
     expect(section.status).toBe(201);
 
     type Opt = { id: string; code: string; parentId: string | null };
@@ -1004,6 +1071,51 @@ describe('login → permission → scoped data → audit trail', () => {
     expect((await read('sections')).find((o) => o.code === 'SEC-OPT')?.parentId).toBe(deptId);
     // A Branch hangs under nothing, and says so rather than inventing a parent.
     expect((await read('branches')).find((o) => o.id === branchAId)?.parentId).toBeNull();
+  });
+
+  /**
+   * «الفرع اللى العربيه متعينه عليه»: a car keeps the branch it was given after that branch closes,
+   * and the Fleet car card and the maintenance board still NAME it. A picker must not offer it.
+   */
+  it('names inactive branches on `?includeInactive=true` only — a picker still sees active ones', async () => {
+    const made = await request(app)
+      .post('/api/v1/platform/branches')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: 'BR-CLOSED', name: { ar: 'فرع مغلق', en: 'Closed Branch' } });
+    expect(made.status).toBe(201);
+    const closed = (made.body as { data: { id: string; version: number } }).data;
+    const patched = await request(app)
+      .patch(`/api/v1/platform/branches/${closed.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'inactive', version: closed.version });
+    expect(patched.status).toBe(200);
+
+    type Opt = { id: string; code: string; name: { ar: string; en: string } };
+    const read = async (query: string): Promise<Opt[]> => {
+      const res = await request(app)
+        .get(`/api/v1/platform/branches/options${query}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      return (res.body as { data: Opt[] }).data;
+    };
+
+    expect(
+      (await read('')).some((o) => o.id === closed.id),
+      'a picker: active only',
+    ).toBe(false);
+    expect((await read('?includeInactive=false')).some((o) => o.id === closed.id)).toBe(false);
+    const named = await read('?includeInactive=true');
+    expect(named.find((o) => o.id === closed.id)?.name.ar).toBe('فرع مغلق');
+    expect(
+      named.some((o) => o.id === branchAId),
+      'the active ones as well',
+    ).toBe(true);
+
+    // Anything else in the query is refused rather than silently ignored.
+    const odd = await request(app)
+      .get('/api/v1/platform/branches/options?includeInactive=yes')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(odd.status).toBe(400);
   });
 
   it('serves job-title dropdown options to any authenticated caller, without `jobTitle.view`', async () => {
@@ -1153,9 +1265,12 @@ describe('application sections group the sidebar without touching RBAC', () => {
     return (res.body as { data: { id: string; sortOrder: number }[] }).data;
   };
 
-  const appsOf = async (): Promise<{ id: string; sectionId: string | null; sortOrder: number }[]> => {
+  const appsOf = async (): Promise<
+    { id: string; sectionId: string | null; sortOrder: number }[]
+  > => {
     const res = await get(`/platform/applications?categoryId=${categoryId}&${ORDERED}`);
-    return (res.body as { data: { id: string; sectionId: string | null; sortOrder: number }[] }).data;
+    return (res.body as { data: { id: string; sectionId: string | null; sortOrder: number }[] })
+      .data;
   };
 
   it('sets up a category with three applications', async () => {
@@ -1252,7 +1367,9 @@ describe('application sections group the sidebar without touching RBAC', () => {
       applicationIds: [appIds[2], appIds[0], appIds[1]],
     });
     rows = await appsOf();
-    expect(rows.filter((r) => r.sectionId === targetId).map((r) => r.sortOrder)).toEqual([0, 10, 20]);
+    expect(rows.filter((r) => r.sectionId === targetId).map((r) => r.sortOrder)).toEqual([
+      0, 10, 20,
+    ]);
 
     // Move one row into the sibling section: it leaves the first bucket and joins the second.
     await patch('/platform/applications/reorder', {
@@ -1309,7 +1426,14 @@ describe('application sections group the sidebar without touching RBAC', () => {
     const before = await get('/platform/me/applications');
     expect(before.status).toBe(200);
     const routesOf = (body: unknown): string[] =>
-      (body as { data: { applications: { route: string }[]; sections: { applications: { route: string }[] }[] }[] }).data
+      (
+        body as {
+          data: {
+            applications: { route: string }[];
+            sections: { applications: { route: string }[] }[];
+          }[];
+        }
+      ).data
         .flatMap((c) => [...c.applications, ...c.sections.flatMap((s) => s.applications)])
         .map((a) => a.route)
         .sort();
@@ -1337,7 +1461,11 @@ describe('application sections group the sidebar without touching RBAC', () => {
         data: {
           id: string;
           applications: { route: string }[];
-          sections: { id: string; name: { ar: string; en: string }; applications: { route: string }[] }[];
+          sections: {
+            id: string;
+            name: { ar: string; en: string };
+            applications: { route: string }[];
+          }[];
         }[];
       }
     ).data.find((c) => c.id === categoryId);
@@ -1350,7 +1478,6 @@ describe('application sections group the sidebar without touching RBAC', () => {
     // The ungrouped one is still directly under the module — it did not disappear.
     expect(category?.applications.map((a) => a.route)).toEqual(['/sections-test/three']);
   });
-
 });
 
 describe('refresh rotation with reuse detection (ADR-006)', () => {
@@ -1396,14 +1523,19 @@ describe('refresh rotation with reuse detection (ADR-006)', () => {
 });
 
 /**
- * A screen nobody is looking at stops being a signed-in screen (`SESSION_IDLE_MINUTES`).
+ * A screen nobody is looking at stops being a signed-in screen (`auth.session.idleMinutes`, a
+ * setting on the settings page: 30 minutes unless changed there).
  *
  * The clock the rule reads is `sessions.lastUsedAt`, which the browser keeps fresh by renewing
- * while somebody is there. These tests move that timestamp rather than waiting ten minutes, which
+ * while somebody is there. These tests move that timestamp rather than waiting half an hour, which
  * is the only honest way to test a deadline — the alternative is a sleep that makes the suite
  * slower than the feature.
  */
 describe('a session nobody has touched is closed', () => {
+  // Nothing in this block stores a value, so the code default is the window (the block that
+  // changes it, below, puts it back).
+  const WINDOW_MINUTES = SESSION_IDLE_MINUTES.default;
+
   const idleCookieFor = async (): Promise<{ cookie: string; sessionId: string }> => {
     const login = await doLogin('admin@ecms.local', PASSWORD);
     const cookie = (login.cookie ?? '').split(';')[0] ?? '';
@@ -1417,17 +1549,17 @@ describe('a session nobody has touched is closed', () => {
     const refreshed = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
     expect(refreshed.status).toBe(200);
     expect((refreshed.body as { data: { idleMinutes: number } }).data.idleMinutes).toBe(
-      env.SESSION_IDLE_MINUTES,
+      WINDOW_MINUTES,
     );
     // And at the way in, so a fresh tab is counting before its first renewal.
     expect((login.body as { data: { idleMinutes?: number } }).data.idleMinutes).toBe(
-      env.SESSION_IDLE_MINUTES,
+      WINDOW_MINUTES,
     );
   });
 
   it('refuses to renew one that has sat past the window, and REVOKES it', async () => {
     const { cookie, sessionId } = await idleCookieFor();
-    const pastTheWindow = new Date(Date.now() - (env.SESSION_IDLE_MINUTES + 1) * 60_000);
+    const pastTheWindow = new Date(Date.now() - (WINDOW_MINUTES + 1) * 60_000);
     await SessionModel.updateOne({ _id: sessionId }, { $set: { lastUsedAt: pastTheWindow } });
 
     const refused = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
@@ -1467,11 +1599,225 @@ describe('a session nobody has touched is closed', () => {
     const { cookie, sessionId } = await idleCookieFor();
     await SessionModel.updateOne(
       { _id: sessionId },
-      { $set: { lastUsedAt: new Date(Date.now() - env.SESSION_IDLE_MINUTES * 60_000 + 2_000) } },
+      { $set: { lastUsedAt: new Date(Date.now() - WINDOW_MINUTES * 60_000 + 2_000) } },
     );
     const renewed = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
     expect(renewed.status).toBe(200);
   });
+});
+
+/**
+ * The window is set on the settings page («الدخول وكلمات المرور»), not in the deployment.
+ *
+ * «فين أقدر أتحكم فى المدة اللى بعدها بيحصل تسجيل خروج … ضيفها في صفحة الإعدادات وخليها 30
+ * دقيقة». What has to hold: the page's write is the number the next renewal enforces AND the
+ * number it tells the browser; it is audited like any setting; and the page cannot store a window
+ * that would close a working session (below ten minutes) or switch the control off.
+ */
+describe('the inactivity window is a setting', () => {
+  const setWindow = async (token: string, value: unknown): Promise<request.Response> =>
+    request(app)
+      .patch('/api/v1/platform/settings/values')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ key: SettingKeys.SessionIdleMinutes, scope: 'organization', value });
+
+  const signIn = async (): Promise<{
+    token: string;
+    cookie: string;
+    sessionId: string;
+    idleMinutes: number | undefined;
+  }> => {
+    const login = await doLogin('admin@ecms.local', PASSWORD);
+    const cookie = (login.cookie ?? '').split(';')[0] ?? '';
+    const session = await SessionModel.findOne({ revokedAt: null }).sort({ createdAt: -1 }).exec();
+    return {
+      token: login.body.data?.accessToken ?? '',
+      cookie,
+      sessionId: String(session?._id ?? ''),
+      idleMinutes: (login.body as { data?: { idleMinutes?: number } }).data?.idleMinutes,
+    };
+  };
+
+  const renew = (cookie: string, body?: unknown): Promise<request.Response> => {
+    const call = request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
+    return body === undefined ? call : call.send(body as object);
+  };
+
+  /** The cookie the last renewal set, for the next renewal of the same session. */
+  const cookieOf = (res: request.Response): string => {
+    const set = res.headers['set-cookie'] as unknown as string[] | string | undefined;
+    const first = Array.isArray(set) ? set[0] : set;
+    return (first ?? '').split(';')[0] ?? '';
+  };
+
+  const lastUsedAtOf = async (sessionId: string): Promise<number> =>
+    (await SessionModel.findById(sessionId).lean<{ lastUsedAt: Date }>().exec())?.lastUsedAt.getTime() ??
+    Number.NaN;
+
+  const ageSession = async (sessionId: string, minutes: number): Promise<void> => {
+    await SessionModel.updateOne(
+      { _id: sessionId },
+      { $set: { lastUsedAt: new Date(Date.now() - minutes * 60_000) } },
+    );
+  };
+
+  afterEach(async () => {
+    // Back to the code default, so no other test inherits a changed window.
+    await SettingValueModel.deleteMany({ key: SettingKeys.SessionIdleMinutes });
+    await getCache().delByPrefix(`settings:${SettingKeys.SessionIdleMinutes}:`);
+  });
+
+  it('is listed with its 30-minute default for the settings page', async () => {
+    const { token } = await signIn();
+    const res = await request(app)
+      .get('/api/v1/platform/settings/definitions')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    const definition = (res.body as { data: { key: string; defaultValue: unknown }[] }).data.find(
+      (d) => d.key === SettingKeys.SessionIdleMinutes,
+    );
+    expect(definition?.defaultValue).toBe(30);
+  });
+
+  it('a value saved on the page is told at sign-in and enforced from then on', async () => {
+    const { token } = await signIn();
+    expect((await setWindow(token, 15)).status).toBe(204);
+
+    // A session opened after the save is told 15 at the way in, so a fresh tab counts to 15
+    // before its first renewal — and is judged by it: twenty minutes is past it.
+    const told = await signIn();
+    expect(told.idleMinutes).toBe(15);
+    await ageSession(told.sessionId, 20);
+    const refused = await renew(told.cookie);
+    expect(refused.status).toBe(401);
+    expect((refused.body as { error: { code: string } }).error.code).toBe('AUTH_SESSION_IDLE');
+
+    // Inside the window it renews, and is told the same number.
+    const fresh = await signIn();
+    await ageSession(fresh.sessionId, 14);
+    const renewed = await renew(fresh.cookie);
+    expect(renewed.status).toBe(200);
+    expect((renewed.body as { data: { idleMinutes: number } }).data.idleMinutes).toBe(15);
+  });
+
+  it('a longer window saved on the page keeps open a session the default would close', async () => {
+    const { token, cookie, sessionId } = await signIn();
+    expect((await setWindow(token, 120)).status).toBe(204);
+    await ageSession(sessionId, 90);
+    const renewed = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
+    expect(renewed.status).toBe(200);
+    expect((renewed.body as { data: { idleMinutes: number } }).data.idleMinutes).toBe(120);
+  });
+
+  it('records the change in the audit log, old and new', async () => {
+    const { token } = await signIn();
+    expect((await setWindow(token, 45)).status).toBe(204);
+    const row = await AuditLogModel.findOne({
+      action: 'settingChanged',
+      'entityRef.entityId': SettingKeys.SessionIdleMinutes,
+    })
+      .sort({ _id: -1 })
+      .lean<{ changes: { field: string; old: unknown; new: unknown }[] }>()
+      .exec();
+    // The first save of this block: no stored value before it (afterEach removes it).
+    expect(row?.changes[0]).toMatchObject({ field: 'organization', old: null, new: 45 });
+  });
+
+  it('a lowered window waits for the screen to be told it: the renewal is judged by the longer', async () => {
+    // The screen was told 30 at sign-in and is counting down to 30. Fifteen minutes in, past the
+    // new 10 but inside the 30 it was told, it is still inside ITS window, so its first renewal by
+    // a person must be served — and tell it 10. Judged by 10 straight away, the person would come back to a session closed without the
+    // one-minute warning and lose what they had typed.
+    const { token, cookie, sessionId } = await signIn();
+    expect((await setWindow(token, 10)).status).toBe(204);
+    await ageSession(sessionId, 15);
+    const told = await renew(cookie, { presence: true });
+    expect(told.status).toBe(200);
+    expect((told.body as { data: { idleMinutes: number } }).data.idleMinutes).toBe(10);
+
+    // From that renewal on, the session is judged by 10.
+    await ageSession(sessionId, 11);
+    const refused = await renew(cookieOf(told), { presence: true });
+    expect(refused.status).toBe(401);
+    expect((refused.body as { error: { code: string } }).error.code).toBe('AUTH_SESSION_IDLE');
+  });
+
+  it('a request’s renewal never shortens the countdown: a lowered window waits for a person', async () => {
+    // A badge poll on an idle screen meets an expired token after the setting has dropped. It is
+    // served, but it does not move the clock, so it must not bring the lower number in either:
+    // told 10 against a clock fifteen minutes old, the screen would expire on its next tick.
+    const { token, cookie, sessionId } = await signIn();
+    expect((await setWindow(token, 10)).status).toBe(204);
+    await ageSession(sessionId, 15);
+    const polled = await renew(cookie, { presence: false });
+    expect(polled.status).toBe(200);
+    expect((polled.body as { data: { idleMinutes: number } }).data.idleMinutes).toBe(30);
+
+    // The person comes back inside the 30 their screen showed: served, and told 10 from now on.
+    await ageSession(sessionId, 16);
+    const back = await renew(cookieOf(polled), { presence: true });
+    expect(back.status).toBe(200);
+    expect((back.body as { data: { idleMinutes: number } }).data.idleMinutes).toBe(10);
+
+    // From that renewal on, 10 is the rule.
+    await ageSession(sessionId, 11);
+    const refused = await renew(cookieOf(back), { presence: true });
+    expect(refused.status).toBe(401);
+    expect((refused.body as { error: { code: string } }).error.code).toBe('AUTH_SESSION_IDLE');
+  });
+
+  it('a renewal a request asked for does not move the inactivity clock; a person’s does', async () => {
+    const { cookie, sessionId } = await signIn();
+    await ageSession(sessionId, 20);
+    const aged = await lastUsedAtOf(sessionId);
+
+    // A badge poll met an expired token: the token rotates, the clock stays where the person left it.
+    const polled = await renew(cookie, { presence: false });
+    expect(polled.status).toBe(200);
+    expect(await lastUsedAtOf(sessionId)).toBe(aged);
+
+    // A person renews: the clock moves.
+    const person = await renew(cookieOf(polled), { presence: true });
+    expect(person.status).toBe(200);
+    expect(await lastUsedAtOf(sessionId)).toBeGreaterThan(aged + 19 * 60_000);
+  });
+
+  it('a renewal with no body counts as a person, as every browser sent before the field', async () => {
+    const { cookie, sessionId } = await signIn();
+    await ageSession(sessionId, 20);
+    const aged = await lastUsedAtOf(sessionId);
+    const renewed = await renew(cookie);
+    expect(renewed.status).toBe(200);
+    expect(await lastUsedAtOf(sessionId)).toBeGreaterThan(aged + 19 * 60_000);
+  });
+
+  it('polls cannot keep an abandoned screen open: past the window, a request’s renewal is refused too', async () => {
+    const { cookie, sessionId } = await signIn();
+    await ageSession(sessionId, 20);
+    const polled = await renew(cookie, { presence: false });
+    expect(polled.status).toBe(200);
+    // Nobody came back; the poll's renewal did not reset the clock, so it runs out on time.
+    await ageSession(sessionId, SESSION_IDLE_MINUTES.default + 1);
+    const refused = await renew(cookieOf(polled), { presence: false });
+    expect(refused.status).toBe(401);
+    expect((refused.body as { error: { code: string } }).error.code).toBe('AUTH_SESSION_IDLE');
+  });
+
+  it('refuses a renewal body it does not understand', async () => {
+    const { cookie } = await signIn();
+    const res = await renew(cookie, { presence: 'yes' });
+    expect(res.status).toBe(400);
+  });
+
+  it.each([0, 9, 1441, 12.5, '30'])(
+    'refuses %p: no off switch, no window that would close a working session',
+    async (value) => {
+      const { token } = await signIn();
+      const res = await setWindow(token, value);
+      expect(res.status).toBe(422);
+      expect((res.body as { error: { code: string } }).error.code).toBe('SETTING_INVALID_VALUE');
+    },
+  );
 });
 
 describe('account lockout (settings-driven policy)', () => {
@@ -1813,9 +2159,15 @@ describe('rate limiting (API Standards §9)', () => {
       accounts.push(email);
     }
     for (let i = 0; i < limit; i += 1) {
-      const guess = await loginFrom('203.0.113.70', accounts[i % accounts.length] ?? '', 'Wrong#Pass1x');
+      const guess = await loginFrom(
+        '203.0.113.70',
+        accounts[i % accounts.length] ?? '',
+        'Wrong#Pass1x',
+      );
       expect(guess.status).toBe(401);
-      expect((guess.body as { error?: { code?: string } }).error?.code).toBe('AUTH_INVALID_CREDENTIALS');
+      expect((guess.body as { error?: { code?: string } }).error?.code).toBe(
+        'AUTH_INVALID_CREDENTIALS',
+      );
     }
     const right = await loginFrom('203.0.113.70', accounts[0] ?? '', PASSWORD);
     expect(right.status).toBe(429);

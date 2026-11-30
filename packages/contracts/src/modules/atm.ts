@@ -628,6 +628,48 @@ export const ListAtmOpenOperationsQuerySchema = PaginationQuerySchema.extend({
 }).strict();
 export type ListAtmOpenOperationsQuery = z.infer<typeof ListAtmOpenOperationsQuerySchema>;
 
+// ── The open board, whole, in ONE read (GET /atm/replenishments/board, /atm/maintenances/board) ─
+//
+// The screens used to read an open board by walking the paged list — page 1, then every other page
+// in parallel, each one a find and a count, walked again when the totals disagreed — and every
+// viewer did so on every realtime signal. Measured in production (2026-11) that list was the API's
+// busiest read: about 35 calls a minute at a p50 of 238 ms. The board read is ONE `find` over the
+// open rows, in the paged list's order, with no count at all unless it is cut short.
+
+/**
+ * The most open rows one board read answers. Far above a real board (the busiest day so far held
+ * a few hundred, the largest paste 700); it only keeps a runaway board from becoming an unbounded
+ * answer. A board past it is cut, and says so (`AtmOpenBoardDto.truncated`).
+ */
+export const ATM_OPEN_BOARD_MAX_ROWS = 5000;
+
+/**
+ * The board read's query: the open list's two filters — the same names, the same escaping, the
+ * same spellings folded — and nothing about pages. A `page` or `pageSize` is refused, not ignored:
+ * a caller that sends one is reading the paged list and has the wrong endpoint.
+ */
+export const AtmOpenBoardQuerySchema = z
+  .object({
+    banks: atmNameListQuery(),
+    areas: atmNameListQuery(),
+  })
+  .strict();
+export type AtmOpenBoardQuery = z.infer<typeof AtmOpenBoardQuerySchema>;
+
+/**
+ * Every open row the filters match, in the board order (area descending, then newest id first —
+ * the paged list's own order and tiebreak). `truncated` is true when more rows matched than
+ * `ATM_OPEN_BOARD_MAX_ROWS`: `items` then holds the first of them, and `totalItems` counts them
+ * all. Otherwise `totalItems` is `items.length` and nothing was counted.
+ */
+export interface AtmOpenBoardDto<T> {
+  items: T[];
+  truncated: boolean;
+  totalItems: number;
+}
+export type AtmReplenishmentBoardDto = AtmOpenBoardDto<AtmReplenishmentDto>;
+export type AtmMaintenanceBoardDto = AtmOpenBoardDto<AtmMaintenanceDto>;
+
 // ── The machine list's filters (/atm/machines «كل الماكينات») ───────────────────────────────────
 //
 // One control per column of the table — Bank, ID, ATM Name, Area — in the vehicles registry's
@@ -642,21 +684,117 @@ export const ATM_MACHINE_SORT_FIELDS = ['bankName', 'machineCode', 'name', 'area
 export const ATM_MACHINE_CODES_MAX = 200;
 
 /**
- * Machine codes typed or pasted into the ID filter → the codes, normalized exactly as every entry
- * point normalizes them (`normalizeAtmMachineCode`), each once, in the order first written. A
- * machine code holds no space or comma, so whitespace, commas and semicolons (Latin or Arabic) all
- * separate; what is left empty — or only zeros — names no machine and is dropped.
+ * A separator that always ends a machine code: a comma, a semicolon (Latin or Arabic), a line
+ * break, a tab (a column copied out of a sheet). No code holds one.
  */
-export const splitAtmMachineCodeList = (raw: string | readonly string[]): string[] => {
-  const parts = Array.isArray(raw)
-    ? (raw as readonly string[]).flatMap((part) => String(part).split(/[\s,،;؛]+/u))
-    : String(raw).split(/[\s,،;؛]+/u);
+const ATM_CODE_BREAK = /[,،;؛\n\r\t]/u;
+
+// Most codes are digits, or letters run into digits (`BRKN0004`, `HDB-ATM0003`), and a space after
+// them ends them — a list read off a message is `1056 1112`. But two shapes are written with a
+// space INSIDE (2026-11-23, «HDB-ATM 9501 … بسبب المسافة اللى فيها بتتقسم كأنها ماكينتين»): Latin
+// letters joined by a dash, a space, digits — «HDB-ATM 9501» — and Latin letters, « - », digits —
+// «HDB - 1234». A space joins the words of those two shapes and no others: a word, a name or a
+// bank next to a code («NBE 1056», «الماكينات المطلوبة 1056»), a numbered or bulleted list
+// («1- 1056», «- 1056»), «1056 - 1112» — all stay apart, and the code among them is still found.
+
+/** Latin letters joined by dashes — «HDB-ATM» — waiting for its digits. */
+const DASHED_PREFIX = /^[A-Za-z]+(?:-[A-Za-z]+)+$/u;
+/** Latin letters alone — «HDB» — which may go on as «HDB - …». */
+const LETTERS = /^[A-Za-z]+$/u;
+/** Latin letters and a dash — «HDB -» — waiting for its digits. */
+const SPACED_DASH_PREFIX = /^[A-Za-z]+ -$/u;
+const DIGITS = /^\p{Nd}+$/u;
+
+/** Whether the word after a space belongs to the code before it. */
+const joinsCode = (code: string, next: string): boolean =>
+  ((DASHED_PREFIX.test(code) || SPACED_DASH_PREFIX.test(code)) && DIGITS.test(next)) ||
+  (LETTERS.test(code) && next === '-');
+
+/** Whether a code followed by a space may still go on — what is typed next decides. */
+const mayGoOn = (code: string): boolean =>
+  DASHED_PREFIX.test(code) || LETTERS.test(code) || SPACED_DASH_PREFIX.test(code);
+
+/** One code as written: its text (spaces inside it single) and where it starts in what was typed. */
+interface AtmCodeSpan {
+  text: string;
+  start: number;
+}
+
+/**
+ * What was typed or pasted, read as codes. A line break, a tab, a comma or a semicolon always ends
+ * a code; a space ends one unless it is inside one of the two spaced shapes (`joinsCode`) — so
+ * `HDB-ATM 9501 1056` is two codes, `HDB-ATM 9501` and `1056`, and `1056 1112` two as well.
+ * `settled` says whether the last code is FINISHED — a separator that ends it follows it — or may
+ * still be being typed (`HDB-ATM `, `HDB `, `HDB - `).
+ */
+const readAtmCodeSpans = (raw: string): { spans: AtmCodeSpan[]; settled: boolean } => {
+  const spans: AtmCodeSpan[] = [];
+  let open: AtmCodeSpan | null = null;
+  let spaced = false;
+  let broken = false;
+  for (const token of raw.matchAll(/[,،;؛\n\r\t]|[^\S\n\r\t]+|[^\s,،;؛]+/gu)) {
+    const text = token[0];
+    if (ATM_CODE_BREAK.test(text)) {
+      if (open !== null) spans.push(open);
+      open = null;
+      spaced = false;
+      broken = true;
+    } else if (/^\s+$/u.test(text)) {
+      spaced = true;
+    } else {
+      if (open !== null && spaced && joinsCode(open.text, text)) {
+        open.text = `${open.text} ${text}`;
+      } else {
+        if (open !== null) spans.push(open);
+        open = { text, start: token.index };
+      }
+      spaced = false;
+      broken = false;
+    }
+  }
+  if (open === null) return { spans, settled: true };
+  spans.push(open);
+  return { spans, settled: broken || (spaced && !mayGoOn(open.text)) };
+};
+
+/** The codes of a list, normalized (`normalizeAtmMachineCode`), each once, in the order first written. */
+const uniqueCodes = (texts: readonly string[]): string[] => {
   const out: string[] = [];
-  for (const part of parts) {
-    const code = normalizeAtmMachineCode(part);
+  for (const text of texts) {
+    const code = normalizeAtmMachineCode(text);
     if (code !== '' && !out.includes(code)) out.push(code);
   }
   return out;
+};
+
+/**
+ * Machine codes typed or pasted into the ID filter → the codes, normalized exactly as every entry
+ * point normalizes them (`normalizeAtmMachineCode`), each once, in the order first written. Commas,
+ * semicolons (Latin or Arabic), tabs and line breaks separate; so does a space, except inside the
+ * two shapes written with one — `HDB-ATM 9501` and `HDB - 1234` are ONE code each
+ * (`readAtmCodeSpans`). What is left empty — or only zeros — names no machine and is dropped.
+ */
+export const splitAtmMachineCodeList = (raw: string | readonly string[]): string[] => {
+  const parts = Array.isArray(raw) ? (raw as readonly string[]).map(String) : [String(raw)];
+  return uniqueCodes(parts.flatMap((part) => readAtmCodeSpans(part).spans.map((s) => s.text)));
+};
+
+/**
+ * What is typed into the ID filter's box, read as it is typed: the codes already FINISHED — each
+ * followed by a separator that ends it — and the text still being typed, exactly as it stands in
+ * the box (a code that may go on past a space keeps the space: `HDB-ATM ` is still being typed,
+ * `HDB ` too — it may be `HDB - 1234`).
+ */
+export const readTypedAtmMachineCodes = (raw: string): { chosen: string[]; typing: string } => {
+  const { spans, settled } = readAtmCodeSpans(raw);
+  const last = spans[spans.length - 1];
+  // Nothing but separators: nothing chosen, and the box starts clean.
+  if (last === undefined) return { chosen: [], typing: '' };
+  if (settled) return { chosen: uniqueCodes(spans.map((s) => s.text)), typing: '' };
+  return {
+    chosen: uniqueCodes(spans.slice(0, -1).map((s) => s.text)),
+    typing: raw.slice(last.start),
+  };
 };
 
 /** The machine codes as a query field: one comma-separated value or a repeated parameter. */
@@ -694,9 +832,8 @@ const atmMachineFilterFields = {
   name: z.string().trim().max(100).optional(),
 };
 
-export const ListAtmMachinesQuerySchema = PaginationQuerySchema.extend(
-  atmMachineFilterFields,
-).strict();
+export const ListAtmMachinesQuerySchema =
+  PaginationQuerySchema.extend(atmMachineFilterFields).strict();
 export type ListAtmMachinesQuery = z.infer<typeof ListAtmMachinesQuerySchema>;
 
 /** The summary takes the list's filters and nothing about pages or order. */
@@ -752,6 +889,51 @@ export const ListAtmDoneOperationsQuerySchema = PaginationQuerySchema.extend({
     .optional(),
 }).strict();
 export type ListAtmDoneOperationsQuery = z.infer<typeof ListAtmDoneOperationsQuerySchema>;
+
+/**
+ * The done pages' range, read WHOLE — every operation closed in it, however many — in consecutive
+ * chunks (`GET /atm/{kind}/done/range`), one after the other, in close order. Each chunk names the
+ * `cursor` that continues it, or `next: null` when the range is done.
+ *
+ * It replaces a walk that asked for every page of the range AT ONCE. On 2026-11-25 one branch's
+ * month (29,500 closed maintenances) was up to 200 paged reads in flight together, each of which
+ * sorted the whole range in memory to skip to its page; the database spent minutes on it and every
+ * screen of the system waited behind it. A chunk continues where the last one stopped, in an
+ * index's own order: no sort, no skip over the rows before it, no count — and no cap on the range
+ * («عايز إمكانية إنى أستخرجهم كلهم»).
+ */
+export const ATM_DONE_RANGE_CHUNK_ROWS = 5000;
+
+/**
+ * Where a chunk continues: the close time of the previous chunk's last row, and how many rows of
+ * that very instant were already handed over (ties are ordered by id, so skipping them is exact).
+ * Opaque to the screen, which only hands back what the server gave it.
+ */
+export const ATM_DONE_RANGE_CURSOR_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z~\d{1,7}$/;
+
+/** The done range's query: the day range and where to continue. A `page` is refused. */
+export const AtmDoneRangeQuerySchema = z
+  .object({
+    from: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    to: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    cursor: z.string().regex(ATM_DONE_RANGE_CURSOR_PATTERN).optional(),
+  })
+  .strict();
+export type AtmDoneRangeQuery = z.infer<typeof AtmDoneRangeQuerySchema>;
+
+/** One chunk of a done range: its rows, and the cursor of the next chunk (null: the range ends). */
+export interface AtmDoneRangeChunkDto<T> {
+  items: T[];
+  next: string | null;
+}
+export type AtmReplenishmentDoneChunkDto = AtmDoneRangeChunkDto<AtmReplenishmentDto>;
+export type AtmMaintenanceDoneChunkDto = AtmDoneRangeChunkDto<AtmMaintenanceDto>;
 
 // ── Replenishment (legacy `atm_rep_log`) ────────────────────────────────────────────────────────
 
@@ -930,11 +1112,28 @@ export interface OpenAtmMaintenancesResultDto {
   alreadyOpenCodes: string[];
 }
 
-/** Close: single or checked set, always with the assigned employee (contad_app.js:1963-1983). */
+/**
+ * Whether a maintenance row already names its crew leader (قائد الطاقم): any character but ASCII
+ * spacing. One pattern for the close dialog and for the database filter of the close — the
+ * characters are spelled out because `\s` means different things to JavaScript and to MongoDB.
+ */
+export const ATM_LEADER_NAMED = /[^\t\n\f\r ]/;
+
+export function atmLeaderNamed(name: string | null | undefined): boolean {
+  return typeof name === 'string' && ATM_LEADER_NAMED.test(name);
+}
+
+/**
+ * Close: single or checked set (contad_app.js:1963-1983). The legacy asked for the employee on
+ * every close; since 2026-11-25 (owner: «عايز اسم الموظف دا يجي تلقائي من قائد الطاقم فى الجدول لو
+ * مُعين .. لو لأ خليه يدخله هو») a row that already names its crew leader closes under that name,
+ * and `leaderEmployeeId` is written only on the rows that name none — it is required while any
+ * open row of `ids` names none, which the server checks.
+ */
 export const CloseAtmMaintenancesSchema = z
   .object({
     ids: z.array(objectId()).min(1).max(ATM_BULK_MAX_IDS),
-    leaderEmployeeId: objectId(),
+    leaderEmployeeId: objectId().optional(),
   })
   .strict();
 export type CloseAtmMaintenances = z.infer<typeof CloseAtmMaintenancesSchema>;

@@ -35,27 +35,97 @@ const shipmentSweep: readonly KeyPrefix[] = [
 const attendanceDaySweep: readonly KeyPrefix[] = [
   ['hr', 'attendanceDays'],
   ['hr', 'attendanceMyDays'],
+  // The daily sheet is a view of the same days (stage 2) — it just starts from the employees — so
+  // anything that rewrites a day has to refresh it too. It was missed when the sheet arrived:
+  // this registry guards that every TOPIC is mapped, not that every cache of a topic is swept.
+  ['hr', 'attendanceSheet'],
+  // And the decisions themselves (stage 3): approving or revoking one changes both the day and
+  // the queue it was sitting in.
+  ['hr', 'attendanceDecisions'],
 ];
 
 /**
- * «لوحة تحكم الحركة» (D13): R1, the «الآن» tabs, and R2 while its period is still LIVE (a period
- * that ended — `past` — never moves, so no signal names it). A dashboard counts over every fleet
- * screen at once, so a busy morning would re-read it on every save: these two prefixes are NOT
- * swept like the rest — the provider hands them to the platform throttle (`throttle.ts`), which
- * marks them stale at once and refetches what is on screen at most once per window.
+ * «لوحة تحكم الحركة» (D13): R1, the «الآن» tabs, and R2 while its period is still LIVE. A period
+ * that ended — `past` — counts rows whose days are behind it, so only the signals of figures read AS
+ * OF NOW name it: a fine's (the period's drivers' fines carry their state as of now — a tick turns
+ * «قائمة» into «محصَّلة» even in «الشهر الماضي»), an accident's (the period's files carry their
+ * status and money as of now — «منها N مفتوحة حتى الآن», the four money totals and each row's
+ * «المتبقي (حتى الآن)» — so closing a file, a money edit or a transfer moves a past month too) and
+ * a custody memo's or operation's (the period's custody spend says where it stands now — «تمت
+ * الاستعاضة» / «في مذكرات لم تُستعَض» / «خارج المذكرات» — so a replenishment moves a past month
+ * too). A dashboard counts over every fleet screen at once, so a busy morning would re-read it on
+ * every save: these prefixes are NOT swept like the rest — the provider hands them to the platform
+ * throttle (`throttle.ts`), which marks them stale at once and refetches what is on screen at most
+ * once per window.
  */
 const FLEET_DASHBOARD_NOW: KeyPrefix = ['fleet', 'dashboard', 'now'];
 const FLEET_DASHBOARD_LIVE: KeyPrefix = ['fleet', 'dashboard', 'period', 'live'];
+const FLEET_DASHBOARD_PAST: KeyPrefix = ['fleet', 'dashboard', 'period', 'past'];
 /** The rows whose writes move a figure of both reads (a «الآن» count and a period total). */
 const fleetDashboardBoth: readonly KeyPrefix[] = [FLEET_DASHBOARD_NOW, FLEET_DASHBOARD_LIVE];
-/** The rows whose writes move only a «الآن» figure (roster, licences, notices, fuel, violations). */
+/** The rows whose writes move only a «الآن» figure (roster, licences, notices, fuel cards). */
 const fleetDashboardNow: readonly KeyPrefix[] = [FLEET_DASHBOARD_NOW];
 
 /** Every prefix realtime refreshes through the throttle rather than the plain sweep. */
 export const THROTTLED_KEY_PREFIXES: readonly KeyPrefix[] = [
   FLEET_DASHBOARD_NOW,
   FLEET_DASHBOARD_LIVE,
+  FLEET_DASHBOARD_PAST,
 ];
+
+/**
+ * The ATM boards' topics — HEAVY reads: the whole open board, the mail pages read whole. A bulk
+ * close or a long paste is a stream of these, heard by every viewer at once, so the realtime client
+ * batches them in their own debounced lane (`createDebouncedCoalescer`: one refetch per burst, each
+ * client at its own offset) instead of the 300 ms window. Exact topic names — the api's vocabulary.
+ */
+export const HEAVY_REALTIME_TOPICS: ReadonlySet<string> = new Set([
+  'atm.replenishment',
+  'atm.maintenance',
+  'atm.mailTicket',
+]);
+
+/**
+ * List kinds under a prefix that a realtime signal only MARKS STALE (`refetchType: 'none'`), never
+ * refetches: the boards' filter dropdowns (`facets` — distinct names, which another desk's single
+ * write almost never changes) and the done pages' ranges (`done` — whole walks of a day range). A
+ * mounted one keeps what it shows until it is next read — opened again, or its range or banks
+ * changed — and is read fresh then, being stale. The reader's OWN write still refreshes them at
+ * once: the mutation hooks invalidate with a refetch, outside realtime.
+ */
+const STALE_ONLY_LISTS: readonly { prefix: KeyPrefix; kinds: readonly string[] }[] = [
+  { prefix: ['atm', 'replenishments'], kinds: ['facets', 'done'] },
+  { prefix: ['atm', 'maintenances'], kinds: ['facets', 'done'] },
+];
+
+/**
+ * Is this query key one realtime only marks stale? Keys follow the factory's list shape —
+ * `[module, feature, 'list', { kind, … }]` (`shared/lib/query-keys.ts`).
+ */
+export const isStaleOnlyKey = (queryKey: readonly unknown[]): boolean => {
+  // The Operations shipments history (`['operations', 'dayBoard', 'history', { from, to }]`) — a
+  // whole range of day boards, up to a year and five thousand shipments. It sits under the day
+  // board's key so the reader's own saves refresh it at once; another desk's single write only marks
+  // it stale, rather than re-reading the whole range for every viewer on every signal. Its deleted
+  // shipments (`[…, 'deleted', { from, to }]`, the «المحذوفة» icon's count) are the same range read
+  // over deleted rows, and follow the same rule; their dialog reads them afresh when it opens.
+  if (
+    queryKey[0] === 'operations' &&
+    queryKey[1] === 'dayBoard' &&
+    (queryKey[2] === 'history' || queryKey[2] === 'deleted')
+  ) {
+    return true;
+  }
+  const params = queryKey[3];
+  if (queryKey[2] !== 'list' || typeof params !== 'object' || params === null) return false;
+  const kind = (params as { kind?: unknown }).kind;
+  return STALE_ONLY_LISTS.some(
+    (entry) =>
+      entry.prefix.every((part, index) => queryKey[index] === part) &&
+      typeof kind === 'string' &&
+      entry.kinds.includes(kind),
+  );
+};
 
 const recruitmentPipeline: readonly KeyPrefix[] = [
   ['hr', 'applicants'],
@@ -204,21 +274,45 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['operations', 'vaultReport'],
     ['operations', 'securedDue'],
     ['operations', 'securedBacklog'],
+    // «شاشة استلام الخزينه» (Round 8) lives under the day board's key, which only the shipment
+    // topics sweep — and those need `operationsShipment.view`. A treasurer with the vault grant
+    // alone hears THIS topic (`operationsVault.view`), so a colleague's receive must turn the row
+    // green here too, as it emptied the old draft queue (`securedBacklog`) before.
+    ['operations', 'dayBoard', 'vaultQueue'],
+    // «صرف الخزينة» (Round 10) — every محصنة in the vault, under the day board's key too. A receipt
+    // puts a row on it, a cancelled receipt (`operations.custody.receiptCancelled`) or a release takes
+    // one off: all the vault's own topic, which is all a vault-only treasurer hears.
+    ['operations', 'dayBoard', 'securedDispatch'],
+    // «تسليم المحصنات» (Round 12) reads the distribution, under the day board's key: a receipt makes
+    // a shipment on a van one the vault can hand over, a hand-over takes it off. A vault-only
+    // treasurer hears only this topic (a placement Operations saves reaches them by the screen's
+    // own once-a-minute re-read).
+    ['operations', 'dayBoard', 'securedDistribution'],
   ],
   'operations.area': [['operations', 'areas']],
   'operations.bank': [
     ['operations', 'banks'],
     ['operations', 'bankBranches'],
-    ['operations', 'reportBanks'],
+    // «تقرير البنوك» (the vault roll-up, Round 14) prints each row's bank name as the server sent it —
+    // a bank renamed on another desk would keep its old name on the report until the next receipt.
+    ['operations', 'vaultReport'],
   ],
   'operations.bankBranch': [
     ['operations', 'bankBranches'],
     ['operations', 'banks'],
   ],
   'operations.currency': [['operations', 'currencies']],
+  // Round 20 — «أنواع التشغيل»: a type renamed, recoloured, archived or dragged on another desk. The
+  // crew board names a row's type from this list (the row holds only the id), so this one key is all
+  // a change of the catalog moves.
+  'operations.shiftType': [['operations', 'shiftTypes']],
 
   // ── HR ─────────────────────────────────────────────────────────────────────
-  'hr.employee': [['hr', 'employees'], ['employees']],
+  // The company ID card's keys ride here rather than on a topic of their own: a print, a receipt
+  // or a handover changes the employee (`idCard` sits on the document the list reads), and the
+  // card's own mutations invalidate all four of these locally — so a signal that ANOTHER HR user
+  // printed or handed over a card has to reach the same four.
+  'hr.employee': [['hr', 'employees'], ['employees'], ['hr', 'employeeIdCard']],
   'hr.employeeFile': [['hr', 'employeeFiles']],
   'hr.employeeLoan': [['hr', 'employeeLoans']],
   'hr.employeeLoanAttachment': [['hr', 'employeeLoans']],
@@ -282,6 +376,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   ],
   'hr.contractBranding': [['hr', 'contracts']],
   'hr.contractTemplate': [['hr', 'contracts']],
+  'hr.insuranceJobTitle': [['hr', 'contracts', 'insuranceJobTitles']],
   'hr.contractType': [['hr', 'contracts']],
   'hr.costCenterAssignment': [
     ['hr', 'employeeCostCenters'],
@@ -293,6 +388,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'hr.attendancePunch': attendanceDaySweep,
   'hr.attendancePunchBatch': attendanceDaySweep,
   'hr.attendanceRegularization': attendanceDaySweep,
+  'hr.attendanceDayDecision': attendanceDaySweep,
   'hr.attendanceShift': [
     ['hr', 'attendanceShifts'],
     ['hr', 'attendanceAssignments'],
@@ -372,7 +468,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // maintenance subtrees: every write that moves the alarm names it, here as in `fleet-queries.ts`,
   // or a board left open never hears of a reading somebody else recorded.
   // The dashboard's two live reads ride the rows whose writes move one of its figures (D13); the
-  // custody rows do not — tab 1's custody line is the custody hooks' own `['fleet', 'custody']`.
+  // custody rows do not — the overview's custody line is the custody hooks' own
+  // `['fleet', 'custody']`.
   'fleet.vehicle': [
     ['fleet', 'vehicles'],
     ['fleet', 'roster'],
@@ -413,20 +510,40 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['fleet', 'alarms'],
     ...fleetDashboardBoth,
   ],
-  'fleet.accident': [['fleet', 'accidents'], ['fleet', 'vehicles'], ...fleetDashboardBoth],
-  'fleet.violation': [['fleet', 'violations'], ['fleet', 'drivers'], ...fleetDashboardNow],
+  // An accident moves «الآن»'s open files AND the period's files — both reads, and a CLOSED period
+  // too: «حوادث الفترة» shows each file's status, «منها N مفتوحة حتى الآن», the four money totals
+  // and «المتبقي (حتى الآن)» as of now, so closing a file, a money edit or a transfer moves
+  // «الشهر الماضي» as a fine's tick does.
+  'fleet.accident': [
+    ['fleet', 'accidents'],
+    ['fleet', 'vehicles'],
+    ...fleetDashboardBoth,
+    FLEET_DASHBOARD_PAST,
+  ],
+  // A fine moves «الآن»'s owed totals AND the period's drivers' fines (a tick turns «قائمة» into
+  // «محصَّلة»; a new fine or a moved day changes the period's count) — both reads, and a CLOSED
+  // period too: its fines' states are as of now, whatever range is chosen.
+  'fleet.violation': [
+    ['fleet', 'violations'],
+    ['fleet', 'drivers'],
+    ...fleetDashboardBoth,
+    FLEET_DASHBOARD_PAST,
+  ],
   'fleet.violationGrievance': [['fleet', 'violations'], ...fleetDashboardNow],
   // The board — and tab 4's paper counts, which read the same papers.
   'fleet.vehicleLicensing': [['fleet', 'licensing'], ...fleetDashboardNow],
   'fleet.notice': [['fleet', 'notices'], ...fleetDashboardNow],
   // A notice's scans (Files rows owned by `fleetNotice`) and a form's set-up both live on the
-  // notices screen and its editor (and in tab 1's «إخطارات ناقصة المرفقات»).
+  // notices screen and its editor (and in the overview's action centre, «إخطارات ناقصة المرفقات»).
   'fleet.fleetNotice': [['fleet', 'notices'], ...fleetDashboardNow],
   'fleet.noticeSettings': [['fleet', 'notices'], ...fleetDashboardNow],
-  // A licence record is a settle candidate of the custody fund («تسوية العهدة») too.
+  // A licence record is a settle candidate of the custody fund («تسوية العهدة») too, and a memo of
+  // «مصروفات التراخيص في الفترة» («التراخيص والتجديدات»): R2 while its period is live (a back-dated
+  // memo reaches a past period on «تحديث» or a reload, as a receipt does).
   'fleet.licenseExpense': [
     ['fleet', 'licenseExpenses'],
     ['fleet', 'custody'],
+    FLEET_DASHBOARD_LIVE,
   ],
   'fleet.licenseExpenseSettings': [['fleet', 'licenseExpenses']],
   // «عقود توريد السيارات» alone: a contract, a delivery or an attachment moves nothing else.
@@ -447,13 +564,19 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // «المذكرات», «سجل العهدة» and «إعداد المذكرات» live under the custody subtree. A memo also
   // moves the receipts screen (each receipt says which memo holds it); an operation moves the
   // licence screen's «الحالة» (a settle) — a replenish also signals `custodyMemo` for its memos.
+  // Both move «منها حتى الآن» of «العهدة»'s period card (`custodyStates`, as of now for ANY period:
+  // R2 live AND past); its «الآن» band rides `['fleet', 'custody']`.
   'fleet.custodyMemo': [
     ['fleet', 'custody'],
     ['fleet', 'receipts'],
+    FLEET_DASHBOARD_LIVE,
+    FLEET_DASHBOARD_PAST,
   ],
   'fleet.custodyOperation': [
     ['fleet', 'custody'],
     ['fleet', 'licenseExpenses'],
+    FLEET_DASHBOARD_LIVE,
+    FLEET_DASHBOARD_PAST,
   ],
   'fleet.custodyPaperSettings': [['fleet', 'custody']],
 
@@ -485,9 +608,21 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'it.consumable': [['it', 'consumables']],
   // A memo's signed copy shows on the ledger's rows («موقّع» / «بانتظار التوقيع»).
   'it.consumableMemo': [['it', 'consumables']],
+  // FR-21 — a report filed on a phone, a photo added to it, or a wrong one deleted moves the vehicle
+  // checks dashboard's figures, its reports list and an open report: one subtree, as the delete's
+  // own `onSuccess` says.
+  'it.vehicleCheck': [['it', 'vehicleChecks']],
   'it.catalogItem': [
     ['it', 'catalogs'],
     ['it', 'priorities'],
+  ],
+  // «المواقع» — a branch's places: the catalogs tab and the pickers' names, and — a renamed place
+  // being what every department holder cell names — the assets and the custody register, as the
+  // place mutations' own `onSuccess` says.
+  'it.location': [
+    ['it', 'locations'],
+    ['it', 'assets'],
+    ['it', 'custody'],
   ],
   'it.license': [['it', 'licenses']],
   'it.maintenanceOrder': [
@@ -517,6 +652,35 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   ],
   'it.vendor': [['it', 'vendors']],
 
+  // ── Administrative Affairs ─────────────────────────────────────────────────
+  // An item moves the item screens; a unit or a category moves the catalogs screen and every item
+  // screen that names one (administration-module-design-integration.md §9.4); `stock` joins in P5.
+  // A category also moves the supplier screens, whose rows and records name the categories each
+  // supplier supplies (P1b.W); no supplier names a unit.
+  'administration.item': [['administration', 'items']],
+  'administration.catalogItem': [
+    ['administration', 'catalogs'],
+    ['administration', 'items'],
+  ],
+  'administration.itemCategory': [
+    ['administration', 'catalogs'],
+    ['administration', 'items'],
+    ['administration', 'suppliers'],
+  ],
+  // A warehouse moves the warehouse register and the home's count. The branch options are their
+  // own subtree (`warehouseBranchOptions`): no warehouse write changes what a key reaches.
+  'administration.warehouse': [['administration', 'warehouses']],
+  // A supplier moves the supplier screens (P1b.W) — its register, its record and the home's count —
+  // its papers included (§9.4); `rfqs` joins with P3 and `purchaseOrders` with P4.
+  'administration.supplier': [['administration', 'suppliers']],
+  // A purchase request moves the request screens — its register and its record (P2.W1). The
+  // prefix is the module's `purchaseRequests` subtree, which its query keys join with the screens.
+  'administration.purchaseRequest': [['administration', 'purchaseRequests']],
+  // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
+  // whole shelf subtree — the shelf, the folder, its files and their seen lines.
+  'compliance.folder': [['compliance', 'folders']],
+  'compliance.document': [['compliance', 'folders']],
+
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': [['automation']],
   'automation.variable': [['automation']],
@@ -534,15 +698,42 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'platform.approvalWorkflow': [['system-admin', 'approval-workflows']],
   'platform.organization': [['org'], ['platform', 'organization']],
   'platform.branch': [['org'], ['platform', 'organization'], ['system-admin', 'branch-options']],
-  'platform.department': [['org'], ['platform', 'organization']],
-  'platform.departmentCatalog': [['org'], ['platform', 'organization']],
-  'platform.sectionCatalog': [['org'], ['platform', 'organization']],
-  'platform.section': [['org'], ['platform', 'organization']],
+  // P-ORG-3 §6.2: the organization module's own keys start with 'organization' — the two rows above
+  // matched no /organization/* query, so another user's edit refreshed nothing there.
+  'platform.department': [
+    ['org'],
+    ['platform', 'organization'],
+    ['organization', 'departments'],
+    ['organization', 'org-chart'],
+  ],
+  'platform.departmentCatalog': [
+    ['org'],
+    ['platform', 'organization'],
+    ['organization', 'departments'],
+    ['organization', 'org-chart'],
+  ],
+  'platform.sectionCatalog': [
+    ['org'],
+    ['platform', 'organization'],
+    ['organization', 'sections'],
+    ['organization', 'org-chart'],
+  ],
+  'platform.section': [
+    ['org'],
+    ['platform', 'organization'],
+    ['organization', 'sections'],
+    ['organization', 'org-chart'],
+  ],
   'platform.costCenter': [
     ['hr', 'assignableCostCenters'],
     ['platform', 'costCenters'],
   ],
-  'platform.jobTitle': [['org', 'job-titles']],
+  'platform.jobTitle': [
+    ['org', 'job-titles'],
+    ['organization', 'jobTitles'],
+    ['organization', 'job-titles'],
+    ['organization', 'org-chart'],
+  ],
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],
   'platform.applicationSection': [['me', 'applications']],

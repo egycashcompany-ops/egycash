@@ -2,11 +2,15 @@
 // (contad_app.js:1045-2200), plus the create-from-mail path the mail-ticket service calls.
 // The differences from replenishment are the legacy's own, not a redesign — port doc §2.3.
 import {
+  ATM_LEADER_NAMED,
   ErrorCodes,
+  atmLeaderNamed,
   normalizeAtmMachineCode,
   type AtmLeaderOptionDto,
+  type AtmOpenBoardQuery,
   type BulkUpdateAtmMaintenances,
   type CloseAtmMaintenances,
+  type AtmDoneRangeQuery,
   type ListAtmDoneOperationsQuery,
   type ListAtmOpenOperationsQuery,
   type OpenAtmMaintenances,
@@ -23,10 +27,22 @@ import { assertNoBranchMoveRunning } from '../branch-links/move-fence';
 import { atmLeadersService } from '../leaders/leaders.service';
 import { actorName, resolveAtmBranchId } from '../shared/atm-context';
 import { openDayOf } from '../shared/open-operation';
+import { insertOpenLines, type OpenLine } from '../shared/open-batch';
+import { parseDoneRangeCursor, type DoneRangeCursor } from '../shared/operation-log.repository';
 import { cairoDateString } from '../shared/cairo-time';
 import { atmMachineRepository } from '../machines/machine.repository';
+import { type OpenBoard } from '../shared/operation-log.repository';
 import { atmMaintenanceRepository } from './maintenance.repository';
 import { type AtmMaintenanceDoc } from './maintenance.model';
+
+/**
+ * What every edit that writes a leader BY NAME writes with it: no employee id. The id is the close's
+ * — the person it assigned — and the purge of that person rewrites the name beside it
+ * (`employee-name-copies.ts`); a name typed or picked later is no longer theirs, and kept beside
+ * their id it would be blanked in their purge, and the close that keeps the row's leader (since
+ * 2026-11-25) would make that permanent.
+ */
+const LEADER_BY_NAME = { leaderEmployeeId: null } as const;
 
 const entityRef = (id: string) => ({ moduleId: 'atm', entityType: 'maintenance', entityId: id });
 
@@ -74,6 +90,18 @@ class AtmMaintenanceService {
     });
   }
 
+  /**
+   * The open board whole, in one read — the rows `listOpen` pages through, under the same grant
+   * and scope, without the pages (`listOpenBoard`).
+   */
+  async board(query: AtmOpenBoardQuery, ctx: AuthContext): Promise<OpenBoard<AtmMaintenanceDoc>> {
+    return atmMaintenanceRepository.listOpenBoard({
+      banks: query.banks,
+      areas: query.areas,
+      scope: scopeSelector(ctx, 'atmMaintenance.view'),
+    });
+  }
+
   async facets(
     ctx: AuthContext,
     banks: readonly string[],
@@ -98,6 +126,26 @@ class AtmMaintenanceService {
   }
 
   /**
+   * One chunk of a done range, read whole chunk after chunk (`listDoneChunk`) — the done page's read
+   * since the hang of 2026-11-25. The same day defaults as `listDone`; a cursor that is not one
+   * reads the range from its start.
+   */
+  async doneRange(
+    query: AtmDoneRangeQuery,
+    ctx: AuthContext,
+  ): Promise<{ items: AtmMaintenanceDoc[]; next: DoneRangeCursor | null }> {
+    const today = cairoDateString(new Date());
+    const from = query.from ?? query.to ?? today;
+    const to = query.to ?? query.from ?? today;
+    return atmMaintenanceRepository.listDoneChunk({
+      from,
+      to,
+      scope: scopeSelector(ctx, 'atmMaintenance.view'),
+      cursor: parseDoneRangeCursor(query.cursor),
+    });
+  }
+
+  /**
    * The close modal's employee list — legacy hardcoded `department: "الصراف الالى"`,
    * work_status 1, not deleted (contad_app.js:1110-1112). Kept for the route that always served
    * it; the list itself is `atm/leaders` (the departments ticked on /atm/settings, or the ATM
@@ -115,8 +163,10 @@ class AtmMaintenanceService {
    * OD-1c: «في الصيانة عايزك تسمح إنه يضيف أكتر من صيانة عادي»). The one-open-per-day rule (OD-1,
    * OD-1a) is lifted for maintenance as it was for replenishments (OD-1b): every line of a known
    * code opens its own row — a code pasted twice opens twice, and a machine already in maintenance
-   * opens again — exactly as the legacy did. `alreadyOpenCodes` stays in the answer, and is always
-   * empty.
+   * opens again — exactly as the legacy did. `alreadyOpenCodes` stays in the answer, and is empty
+   * unless a database still carries a retired unique index (`insertOpenLines`).
+   *
+   * Every known line is written in ONE insert, its audit rows in one queue add (`insertOpenLines`).
    */
   async open(
     input: OpenAtmMaintenances,
@@ -130,7 +180,7 @@ class AtmMaintenanceService {
     const codes = input.rows.map((row) => normalizeAtmMachineCode(row.machineCode));
     const machines = await atmMachineRepository.findActiveByCodes(branchId, codes);
 
-    const opened: AtmMaintenanceDoc[] = [];
+    const lines: OpenLine<AtmMaintenanceDoc>[] = [];
     const unknownCodes: string[] = [];
     for (const [index, row] of input.rows.entries()) {
       const code = codes[index] as string;
@@ -140,8 +190,9 @@ class AtmMaintenanceService {
         unknownCodes.push(code);
         continue;
       }
-      const doc = await atmMaintenanceRepository.create(
-        {
+      lines.push({
+        code,
+        doc: {
           branchId: new Types.ObjectId(branchId),
           machineId: machine._id,
           machineCode: machine.machineCode,
@@ -164,16 +215,18 @@ class AtmMaintenanceService {
           closedById: null,
           closedByName: null,
         },
-        { by: ctx.userId },
-      );
-      await auditService.record({
+      });
+    }
+    const { opened, alreadyOpenCodes } = await insertOpenLines(
+      lines,
+      (docs) => atmMaintenanceRepository.createManyUnordered(docs, { by: ctx.userId }),
+      (doc, line) => ({
         entityRef: entityRef(String(doc._id)),
         action: 'create',
-        changes: diffChanges({}, { machineCode: code, openedAt: openedAt.toISOString() }),
-      });
-      opened.push(doc);
-    }
-    return { opened, unknownCodes, alreadyOpenCodes: [] };
+        changes: diffChanges({}, { machineCode: line.code, openedAt: openedAt.toISOString() }),
+      }),
+    );
+    return { opened, unknownCodes, alreadyOpenCodes };
   }
 
   /**
@@ -241,36 +294,58 @@ class AtmMaintenanceService {
   }
 
   /**
-   * Close, single or checked set (contad_app.js:1963-1983): close time now, closer recorded, AND
-   * the assigned employee written as the row's leader — the required datalist of the close modal.
-   * The employee must be a real, employed person the directory answers for (gold's rule).
+   * Close, single or checked set (contad_app.js:1963-1983): close time now and the closer
+   * recorded. Since 2026-11-25 a row that already names its crew leader keeps that name — the
+   * leader the board shows is the one the close keeps — and the assigned employee is written only
+   * on the rows that name none (`atmLeaderNamed`). The employee is then required, and must be a
+   * real, employed person the directory answers for (gold's rule). Either refusal comes before any
+   * write, so a refused close closes nothing.
    */
   async close(input: CloseAtmMaintenances, ctx: AuthContext): Promise<AtmMaintenanceDoc[]> {
-    const employee = await getDirectoryEmployee(input.leaderEmployeeId);
-    if (employee === null || employee.status === 'exited') {
-      throw new BusinessRuleError('الموظف المحدد غير متاح للتعيين.');
-    }
-    const closedAt = new Date();
-    const rows = await atmMaintenanceRepository.updateManyByIds(
-      input.ids,
-      {
-        closedAt,
-        closedById: new Types.ObjectId(ctx.userId),
-        closedByName: actorName(ctx),
-        leaderEmployeeId: new Types.ObjectId(employee.employeeId),
-        leaderName: employee.fullNameAr,
-      },
-      { by: ctx.userId, scope: scopeSelector(ctx, 'atmMaintenance.complete'), onlyOpen: true },
-    );
-    for (const row of rows) {
-      if (row.closedAt?.getTime() === closedAt.getTime()) {
-        await auditService.record({
-          entityRef: entityRef(String(row._id)),
-          action: 'complete',
-          changes: [],
-        });
+    const scope = scopeSelector(ctx, 'atmMaintenance.complete');
+    let assigned: { id: Types.ObjectId; name: string } | null = null;
+    if (input.leaderEmployeeId !== undefined) {
+      const employee = await getDirectoryEmployee(input.leaderEmployeeId);
+      if (employee === null || employee.status === 'exited') {
+        throw new BusinessRuleError('الموظف المحدد غير متاح للتعيين.');
+      }
+      assigned = { id: new Types.ObjectId(employee.employeeId), name: employee.fullNameAr };
+    } else {
+      const open = (await atmMaintenanceRepository.findByIds(input.ids, scope)).filter(
+        (row) => row.closedAt === null,
+      );
+      if (open.some((row) => !atmLeaderNamed(row.leaderName))) {
+        throw new BusinessRuleError('يلزم تعيين موظف للعمليات التي ليس لها قائد طاقم.');
       }
     }
+    const closedAt = new Date();
+    const closing = {
+      closedAt,
+      closedById: new Types.ObjectId(ctx.userId),
+      closedByName: actorName(ctx),
+    };
+    const meta = { by: ctx.userId, scope, onlyOpen: true };
+    // The rows that name their leader close under it. A row whose leader was cleared since the
+    // check above is left open here rather than closed without one.
+    let rows = await atmMaintenanceRepository.updateManyByIds(input.ids, closing, {
+      ...meta,
+      where: { leaderName: ATM_LEADER_NAMED },
+    });
+    // The rest take the assigned employee as their leader.
+    if (assigned !== null) {
+      rows = await atmMaintenanceRepository.updateManyByIds(
+        input.ids,
+        { ...closing, leaderEmployeeId: assigned.id, leaderName: assigned.name },
+        { ...meta, where: { leaderName: { $not: ATM_LEADER_NAMED } } },
+      );
+    }
+    // Only the rows THIS request closed (its instant) — one already closed kept its own; their
+    // trail in one queue add, as the write was one.
+    await auditService.recordMany(
+      rows
+        .filter((row) => row.closedAt?.getTime() === closedAt.getTime())
+        .map((row) => ({ entityRef: entityRef(String(row._id)), action: 'complete', changes: [] })),
+    );
     return rows;
   }
 
@@ -319,7 +394,10 @@ class AtmMaintenanceService {
     }
     const changingLeader = input.leaderName !== undefined && input.leaderName !== before.leaderName;
     const cascading = changingLeader && input.cascadeLeader !== false;
-    if (changingLeader && !cascading) set.leaderName = input.leaderName ?? null;
+    if (changingLeader && !cascading) {
+      set.leaderName = input.leaderName ?? null;
+      Object.assign(set, LEADER_BY_NAME);
+    }
 
     const updated = await atmMaintenanceRepository.updateById(id, set, {
       by: ctx.userId,
@@ -333,6 +411,7 @@ class AtmMaintenanceService {
         openedAt: updated.openedAt,
         leaderName: input.leaderName ?? null,
         by: ctx.userId,
+        alsoSet: LEADER_BY_NAME,
       });
     }
     await auditService.record({
@@ -355,23 +434,24 @@ class AtmMaintenanceService {
     const scope = scopeSelector(ctx, 'atmMaintenance.edit');
     let rows = await atmMaintenanceRepository.updateManyByIds(
       input.ids,
-      { leaderName: input.leaderName },
+      { leaderName: input.leaderName, ...LEADER_BY_NAME },
       { by: ctx.userId, scope },
     );
     // A leader goes over the shift; «no leader» stays on the checked rows — an empty field must
     // never clear the leader of every open maintenance in those areas and shifts.
     if (input.cascadeLeader === true && input.leaderName !== null) {
-      await atmMaintenanceRepository.cascadeLeaderOverRows(rows, input.leaderName, ctx.userId);
+      await atmMaintenanceRepository.cascadeLeaderOverRows(
+        rows,
+        input.leaderName,
+        ctx.userId,
+        LEADER_BY_NAME,
+      );
       // The cascade wrote these rows again: answer with them as stored now (their version moved).
       rows = await atmMaintenanceRepository.findByIds(input.ids, scope);
     }
-    for (const row of rows) {
-      await auditService.record({
-        entityRef: entityRef(String(row._id)),
-        action: 'update',
-        changes: [],
-      });
-    }
+    await auditService.recordMany(
+      rows.map((row) => ({ entityRef: entityRef(String(row._id)), action: 'update', changes: [] })),
+    );
     return rows;
   }
 

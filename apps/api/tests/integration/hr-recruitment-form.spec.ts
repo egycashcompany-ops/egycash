@@ -29,8 +29,17 @@ import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
+import {
+  resetNationalIdOcrProvider,
+  setNationalIdOcrProvider,
+} from '../../src/modules/hr/recruitment/applicants/national-id-ocr';
 
 const PASSWORD = 'Str0ng#Pass!';
+/** A one-pixel PNG — small, real, and the right MIME for a slot that takes a photograph. */
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
 let replSet: MongoMemoryReplSet | null = null;
 let app: Express;
 let adminToken: string;
@@ -391,10 +400,42 @@ describe('a candidate applies through a published link, signed in to nothing', (
     expect((publicForm.body as { data: { fields: unknown[] } }).data.fields.length).toBe(4);
   });
 
+  /** Upload one photo through the link, the way the page does, and return the id it answers with. */
+  const uploadThroughLink = async (filename: string): Promise<string> => {
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}/national-id-card`)
+      .attach('file', ONE_PIXEL_PNG, { filename, contentType: 'image/png' });
+    expect(res.status).toBe(201);
+    return (res.body as { data: { fileId: string } }).data.fileId;
+  };
+
   it('accepts the submission — HTTP 200', async () => {
+    // WHAT A REAL CANDIDATE HANDS OVER NOW, and all of it goes up through the link FIRST so the
+    // submission only names ids: the service insists every photo came through this source's own
+    // live link rather than from anywhere else.
+    //
+    //  · both sides of the card — the application is refused outright without them;
+    //  · a military certificate, because this candidate's National ID says male.
+    const frontFileId = await uploadThroughLink('card-front.png');
+    const backFileId = await uploadThroughLink('card-back.png');
+    const militaryServiceFileId = await uploadThroughLink('military.png');
+
+    // AND THE CARD IS READ, not trusted. The submission is accepted only when the reader gets the
+    // number off the photo AND it matches what the candidate typed, so a one-pixel PNG needs the
+    // reader stubbed to the number below — there is no sidecar in a test run, and without a stub
+    // every public application is refused with `ID_OCR_UNAVAILABLE`. The stub returns the typed
+    // number: this test is about the submission being accepted, and the mismatch and unreadable
+    // refusals are each covered on their own elsewhere.
+    setNationalIdOcrProvider({
+      id: 'integration-stub',
+      available: true,
+      extract: () => Promise.resolve({ nationalId: { value: '28805152101234', confidence: 'high' } }),
+    });
+
     const submit = await request(app)
       .post(`/api/v1/hr/public/apply/${token}`)
       .send({
+        nationalIdCard: { frontFileId, backFileId },
         // Every question the default form asks, all four required — a partial answer is a 400
         // about the missing ones, which is the form working, not the bug this suite guards.
         answers: {
@@ -403,9 +444,18 @@ describe('a candidate applies through a published link, signed in to nothing', (
           primaryPhone: '01012345678',
           educationLevel: 'bachelor',
         },
+        // «عرفتنا منين» is answered too, because the page always answers it: the dropdown opens
+        // pre-selected on the source the link belongs to, so a real submission through this link
+        // carries exactly this. Omitting it is a 400 naming `heardFrom`, which is the same
+        // "partial answer" case as above rather than anything this suite is guarding.
+        heardFrom: { sourceId: publishedSource },
+        documents: { militaryService: militaryServiceFileId },
       });
     submitStatus = submit.status;
     envelope = submit.body as typeof envelope;
+    // Put the real reader back immediately: it is process-wide, and a stub left in place would
+    // quietly accept any card photo in every test that runs after this one.
+    resetNationalIdOcrProvider();
     expect(submitStatus).toBe(200);
   });
 
@@ -432,5 +482,113 @@ describe('a candidate applies through a published link, signed in to nothing', (
     const after = await getForm();
     const counted = after.body.data?.links.find((l) => l.sourceId === publishedSource);
     expect(counted?.submissions).toBe(1);
+  });
+});
+
+// «نموذج التقديم» decides which papers the page asks for, and the mother's name is a standard
+// question saved on the applicant. A form saved before these settings existed asks for exactly what
+// it did before (the suite above submits with no birth certificate and is still accepted).
+describe('the papers HR switches on, and the mother\'s name', () => {
+  let token = '';
+  let source = '';
+
+  const upload = async (filename: string): Promise<string> => {
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}/national-id-card`)
+      .attach('file', ONE_PIXEL_PNG, { filename, contentType: 'image/png' });
+    expect(res.status).toBe(201);
+    return (res.body as { data: { fileId: string } }).data.fileId;
+  };
+
+  it('saves the papers and the mother\'s-name question on the form', async () => {
+    const before = await getForm();
+    const form = before.body.data as RecruitmentFormDto;
+    expect(form.papers.birthCertificate).toBe('optional');
+    const saved = await request(app)
+      .patch('/api/v1/hr/recruitment-form')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        fields: [...form.fields, { type: 'builtin', key: 'motherName', required: true }],
+        papers: { ...form.papers, birthCertificate: 'required', drivingLicense: 'off' },
+        version: form.version,
+      });
+    expect(saved.status).toBe(200);
+    const after = (saved.body as { data: RecruitmentFormDto }).data;
+    expect(after.papers.birthCertificate).toBe('required');
+    expect(after.papers.drivingLicense).toBe('off');
+
+    source = await sourceId('walkIn');
+    const link = (await getForm()).body.data?.links.find((l) => l.sourceId === source);
+    token = link?.token ?? '';
+    expect(token).not.toBe('');
+  });
+
+  it('tells the public page which papers to show', async () => {
+    const res = await request(app).get(`/api/v1/hr/public/apply/${token}`);
+    const data = (res.body as { data: { papers: Record<string, string>; fields: { key: string }[] } }).data;
+    expect(data.papers.birthCertificate).toBe('required');
+    expect(data.papers.drivingLicense).toBe('off');
+    expect(data.fields.map((f) => f.key)).toContain('motherName');
+  });
+
+  const answers = {
+    fullNameAr: 'محمود حسن علي',
+    nationalId: '29001011201234',
+    primaryPhone: '01012345679',
+    educationLevel: 'bachelor',
+    motherName: 'سعاد محمد أحمد علي',
+  };
+  const stubReader = (): void =>
+    setNationalIdOcrProvider({
+      id: 'integration-stub',
+      available: true,
+      extract: () => Promise.resolve({ nationalId: { value: answers.nationalId, confidence: 'high' } }),
+    });
+
+  it('refuses an application without a paper set to «مطلوب»', async () => {
+    const frontFileId = await upload('front.png');
+    const backFileId = await upload('back.png');
+    const militaryService = await upload('military.png');
+    stubReader();
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}`)
+      .send({
+        nationalIdCard: { frontFileId, backFileId },
+        answers,
+        heardFrom: { sourceId: source },
+        documents: { militaryService },
+      });
+    resetNationalIdOcrProvider();
+    expect(res.status).toBe(400);
+    const details = (res.body as { error: { details: { field: string }[] } }).error.details;
+    expect(details.map((d) => d.field)).toContain('birthCertificate');
+  });
+
+  it('accepts it with the paper, and saves the mother\'s name on the applicant', async () => {
+    const frontFileId = await upload('front.png');
+    const backFileId = await upload('back.png');
+    const militaryService = await upload('military.png');
+    const birthCertificate = await upload('birth.png');
+    stubReader();
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}`)
+      .send({
+        nationalIdCard: { frontFileId, backFileId },
+        answers,
+        heardFrom: { sourceId: source },
+        documents: { militaryService, birthCertificate },
+      });
+    resetNationalIdOcrProvider();
+    expect(res.status).toBe(200);
+    const code = (res.body as { data: RecruitmentFormSubmissionDto }).data.code;
+    const found = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ search: code, pageSize: 10 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const row = (found.body as { data: { id: string }[] }).data[0];
+    const applicant = await request(app)
+      .get(`/api/v1/hr/applicants/${row?.id ?? ''}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect((applicant.body as { data: { motherName: string | null } }).data.motherName).toBe(answers.motherName);
   });
 });

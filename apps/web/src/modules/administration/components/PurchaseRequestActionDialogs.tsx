@@ -1,0 +1,496 @@
+// A purchase request's acts, each a dialog on its record (P2 plan §9.2 rule 1, §9.5): the
+// submission, the decision with OD-17's cuts, the return for amendment, and the cancel — which is
+// also the requester's own withdrawal. Each is opened by a button the record drew from the
+// server's `availableActions`, so nothing here asks who may act: the server said so, and decides
+// again on the press. Each is handed the LIVE record, so a press after a re-read carries the
+// version the request now has.
+//
+// A REFUSAL stays in the dialog, in the reader's words: the code's sentence, or each detail's own
+// (`lib/refusals.ts`) — the chain's three problems with their remedies, a line's problem with its
+// line's number, a withdrawal after the first decision. A refusal that says the request has moved
+// on — a newer version, or a status that no longer takes the act — re-reads the record (the write
+// hooks), and the dialog stays open with what was typed, its next press against the request as it
+// now shows. Once that re-read shows the act no longer listed enabled — a race lost to a cancel or
+// to the settling decision — there is nothing left to press: the dialog closes and says so, as a
+// 204 closes its dialog with the outcome said, over the record that now shows where the request
+// stands, rather than holding a confirm the frame disables for one state only (`nothingLeft`).
+// What each press sends is built in `lib/purchase-request-form.ts`, where a spec holds it to the
+// contracts.
+//
+// A DECISION OR A RETURN MAY ANSWER 204 with no body: the caller may act on the request but not
+// read it (design §22, P2.4 built). The dialog then closes and says so; nothing is read from the
+// answer, and the record's own re-read shows the request is out of reach.
+import { useEffect, useState } from 'react';
+import {
+  type AdministrationPurchaseRequestAction,
+  type AdministrationPurchaseRequestDetailDto,
+  type ApprovalDecision,
+  type Locale,
+} from '@ecms/contracts';
+import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
+import { formatNumber, localized } from '../../../shared/lib/format';
+import { Field, Input, Textarea } from '../../../shared/ui/form';
+import { useRequiredFields } from '../../../shared/ui/required-fields';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import {
+  useCancelPurchaseRequest,
+  useDecidePurchaseRequest,
+  useReturnPurchaseRequest,
+  useSubmitPurchaseRequest,
+} from '../api/purchase-requests-queries';
+import {
+  REASON_MAX,
+  cancelBody,
+  cutProblem,
+  cutsLeaveNothing,
+  decisionBody,
+  leftAfterCut,
+  returnBody,
+  submitBody,
+} from '../lib/purchase-request-form';
+import { actGoneAfterRefusal, cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
+import {
+  isStaleRefusal,
+  requestRefusalAlert,
+  requestRefusalAt,
+  requestRefusalWords,
+} from '../lib/refusals';
+import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+
+const P = 'administration.purchaseRequests';
+
+type Translate = ReturnType<typeof useT>;
+
+interface ActDialogProps {
+  open: boolean;
+  onClose: () => void;
+  /** The record as it is now — re-read after a stale press, so the next one carries its version. */
+  request: AdministrationPurchaseRequestDetailDto;
+}
+
+/** The alert's sentence for a refused press, or nothing. */
+const alertOf = (
+  failure: unknown,
+  locale: Locale,
+  t: Translate,
+  shown?: (place: { line: number } | { cut: number }) => boolean,
+): string | null => {
+  if (failure === null) return null;
+  if (isStaleRefusal(failure)) return t(`${P}.refusals.stale`);
+  return requestRefusalAlert(failure, locale, t, shown);
+};
+
+/**
+ * A refused press re-read the record, which no longer lists this act enabled: the dialog closes,
+ * saying why as its outcome. Watched on the record handed in, which the re-read replaces. The toast
+ * cuts its title to one line, so the title is short and the sentence is its description, which
+ * wraps.
+ */
+const useClosedWhenActGone = (
+  open: boolean,
+  failure: unknown,
+  request: AdministrationPurchaseRequestDetailDto,
+  key: AdministrationPurchaseRequestAction,
+  onClose: () => void,
+): void => {
+  const t = useT();
+  useEffect(() => {
+    if (!actGoneAfterRefusal(open, failure, request, key)) return;
+    toast.error(t(`${P}.refusals.movedTitle`), t(`${P}.refusals.moved`));
+    onClose();
+  }, [open, failure, request, key]);
+};
+
+/**
+ * What a decision or a return says once it lands — and, on a 204 (`answered` undefined), that the
+ * request is out of the reader's reach now; nothing is read from the answer.
+ */
+export const actOutcome = (t: Translate, key: string, answered: unknown): string =>
+  answered === undefined ? `${t(key)} ${t(`${P}.outcomes.gone`)}` : t(key);
+
+// ── The submission (design §5.4 row 2) ─────────────────────────────────────
+
+export const SubmitPurchaseRequestDialog = ({
+  open,
+  onClose,
+  request,
+}: ActDialogProps): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const submit = useSubmitPurchaseRequest();
+  const [failure, setFailure] = useState<unknown>(null);
+  useEffect(() => {
+    if (open) setFailure(null);
+  }, [open]);
+  const required = useRequiredFields([], open);
+  useClosedWhenActGone(open, failure, request, 'submit', onClose);
+
+  const save = async (): Promise<void> => {
+    setFailure(null);
+    try {
+      await submit.mutateAsync({ id: request.id, body: submitBody(request) });
+      toast.success(t(`${P}.outcomes.submitted`));
+      onClose();
+    } catch (error) {
+      setFailure(error);
+    }
+  };
+
+  return (
+    <AdministrationDialogFrame
+      open={open}
+      onClose={onClose}
+      title={t(`${P}.dialogs.submit.title`)}
+      required={required}
+      onSave={save}
+      busy={submit.isPending}
+      error={alertOf(failure, locale, t)}
+      saveLabel={t(`${P}.dialogs.submit.confirm`)}
+    >
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        {t(`${P}.dialogs.submit.body`, { count: formatNumber(request.lines.length, locale) })}
+      </p>
+    </AdministrationDialogFrame>
+  );
+};
+
+// ── The decision (design §5.4 rows 3 and 4; OD-17 (ii)) ────────────────────
+
+export const DecidePurchaseRequestDialog = ({
+  open,
+  onClose,
+  request,
+}: ActDialogProps): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const decide = useDecidePurchaseRequest();
+  const [decision, setDecision] = useState<ApprovalDecision | null>(null);
+  const [comment, setComment] = useState('');
+  /** What each line is lowered by, as typed, by line id. */
+  const [cuts, setCuts] = useState<Record<string, string>>({});
+  /** The lines the refused press cut, in the order sent: a cut's refusal names its index there. */
+  const [sentCuts, setSentCuts] = useState<string[]>([]);
+  const [failure, setFailure] = useState<unknown>(null);
+  useEffect(() => {
+    if (!open) return;
+    setDecision(null);
+    setComment('');
+    setCuts({});
+    setSentCuts([]);
+    setFailure(null);
+  }, [open]);
+
+  const rejecting = decision === 'rejected';
+  const approving = decision === 'approved';
+  const required = useRequiredFields(
+    [
+      { key: 'decision', label: t(`${P}.dialogs.decide.decision`), ok: decision !== null },
+      ...(rejecting
+        ? [{ key: 'comment', label: t(`${P}.fields.rejectionReason`), ok: comment.trim() !== '' }]
+        : []),
+    ],
+    open,
+  );
+  useClosedWhenActGone(open, failure, request, 'decide', onClose);
+  const nothingLeft = approving && cutsLeaveNothing(request.lines, cuts);
+  const words = requestRefusalWords(failure);
+  const serverCutWord = (lineId: string): string | undefined => {
+    const index = sentCuts.indexOf(lineId);
+    const key = index === -1 ? undefined : requestRefusalAt(words, { cut: index });
+    return key === undefined ? undefined : t(key);
+  };
+
+  const save = async (): Promise<void> => {
+    if (decision === null) return;
+    // Null while a cut is out of its line's bounds: the box beside it already says so.
+    const body = decisionBody(decision, comment, request, cuts);
+    if (body === null) return;
+    setFailure(null);
+    setSentCuts((body.cuts ?? []).map((cut) => cut.lineId));
+    try {
+      const answered = await decide.mutateAsync({ id: request.id, body });
+      toast.success(actOutcome(t, `${P}.outcomes.decided`, answered));
+      onClose();
+    } catch (error) {
+      setFailure(error);
+    }
+  };
+
+  return (
+    <AdministrationDialogFrame
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title={t(`${P}.dialogs.decide.title`)}
+      required={required}
+      onSave={save}
+      busy={decide.isPending}
+      error={alertOf(failure, locale, t, (place) => 'cut' in place && approving)}
+      saveLabel={
+        decision === null
+          ? t(`${P}.dialogs.decide.confirm`)
+          : t(rejecting ? 'common.reject' : 'common.approve')
+      }
+      saveVariant={rejecting ? 'danger' : 'primary'}
+      saveDisabled={nothingLeft}
+    >
+      <Field
+        label={t(`${P}.dialogs.decide.decision`)}
+        required
+        missing={required.isMissing('decision')}
+      >
+        {/* A choice of one of two, as IT's segmented choice writes it. */}
+        <div
+          role="radiogroup"
+          aria-label={t(`${P}.dialogs.decide.decision`)}
+          className="inline-flex overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"
+        >
+          {(['approved', 'rejected'] as const).map((choice) => (
+            <button
+              key={choice}
+              type="button"
+              role="radio"
+              aria-checked={decision === choice}
+              data-decision={choice}
+              onClick={() => setDecision(choice)}
+              className={`px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                decision === choice
+                  ? 'bg-brand-600 text-white dark:bg-brand-500'
+                  : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+              }`}
+            >
+              {t(choice === 'approved' ? 'common.approve' : 'common.reject')}
+            </button>
+          ))}
+        </div>
+      </Field>
+
+      {approving && request.lines.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            {t(`${P}.dialogs.decide.cutsTitle`)}
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {t(`${P}.dialogs.decide.cutsHint`)}
+          </p>
+          <ol className="space-y-3">
+            {request.lines.map((line) => {
+              const typed = cuts[line.lineId] ?? '';
+              const problem = cutProblem(line, typed);
+              const unit = line.unitName === null ? '' : localized(line.unitName, locale);
+              return (
+                <li
+                  key={line.lineId}
+                  data-cut-line={line.lineId}
+                  className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800 sm:flex-row sm:items-start"
+                >
+                  <div className="min-w-0 flex-1 text-sm">
+                    <p className="text-slate-800 dark:text-slate-100">
+                      {localized(line.itemName, locale)}{' '}
+                      <span
+                        className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
+                        dir="ltr"
+                      >
+                        {line.itemCode}
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t(`${P}.dialogs.decide.remaining`, {
+                        qty: formatNumber(remainingQty(line), locale),
+                        unit,
+                      })}
+                    </p>
+                  </div>
+                  <Field
+                    label={t(`${P}.dialogs.decide.reduceBy`)}
+                    className="sm:w-32"
+                    hint={t(`${P}.dialogs.decide.leaves`, {
+                      qty: formatNumber(leftAfterCut(line, typed), locale),
+                    })}
+                    error={
+                      problem === 'tooLarge'
+                        ? t(`${P}.refusals.cutTooLarge`)
+                        : serverCutWord(line.lineId)
+                    }
+                  >
+                    <Input
+                      rule="integer"
+                      dir="ltr"
+                      // Every line's box shares the label «Reduce by»: the item names which one.
+                      aria-label={`${t(`${P}.dialogs.decide.reduceBy`)} — ${localized(line.itemName, locale)}`}
+                      value={typed}
+                      placeholder="0"
+                      onChange={(e) =>
+                        setCuts((prev) => ({ ...prev, [line.lineId]: e.target.value }))
+                      }
+                    />
+                  </Field>
+                </li>
+              );
+            })}
+          </ol>
+          {nothingLeft && (
+            <p
+              role="status"
+              className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              {t(`${P}.refusals.nothingLeft`)}
+            </p>
+          )}
+        </div>
+      )}
+
+      <Field
+        label={t(rejecting ? `${P}.fields.rejectionReason` : `${P}.dialogs.decide.comment`)}
+        required={rejecting}
+        missing={required.isMissing('comment')}
+      >
+        <Textarea
+          dir="auto"
+          rows={3}
+          maxLength={REASON_MAX}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+        />
+      </Field>
+    </AdministrationDialogFrame>
+  );
+};
+
+// ── The return for amendment (design §5.4 row 5; OD-72 B) ──────────────────
+
+export const ReturnPurchaseRequestDialog = ({
+  open,
+  onClose,
+  request,
+}: ActDialogProps): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const ret = useReturnPurchaseRequest();
+  const [reason, setReason] = useState('');
+  const [failure, setFailure] = useState<unknown>(null);
+  useEffect(() => {
+    if (!open) return;
+    setReason('');
+    setFailure(null);
+  }, [open]);
+  const required = useRequiredFields(
+    [{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }],
+    open,
+  );
+  useClosedWhenActGone(open, failure, request, 'return', onClose);
+
+  const save = async (): Promise<void> => {
+    setFailure(null);
+    try {
+      const answered = await ret.mutateAsync({
+        id: request.id,
+        body: returnBody(request, reason),
+      });
+      toast.success(actOutcome(t, `${P}.outcomes.returned`, answered));
+      onClose();
+    } catch (error) {
+      setFailure(error);
+    }
+  };
+
+  return (
+    <AdministrationDialogFrame
+      open={open}
+      onClose={onClose}
+      title={t(`${P}.dialogs.return.title`)}
+      required={required}
+      onSave={save}
+      busy={ret.isPending}
+      error={alertOf(failure, locale, t)}
+      saveLabel={t(`${P}.dialogs.return.confirm`)}
+    >
+      <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.return.body`)}</p>
+      <Field label={t(`${P}.fields.returnReason`)} required missing={required.isMissing('reason')}>
+        <Textarea
+          dir="auto"
+          rows={3}
+          maxLength={REASON_MAX}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </Field>
+    </AdministrationDialogFrame>
+  );
+};
+
+// ── The cancel and the requester's withdrawal (design §5.4 rows 6–8; P2 plan §7.4) ──
+
+export const CancelPurchaseRequestDialog = ({
+  open,
+  onClose,
+  request,
+  act,
+}: ActDialogProps & {
+  /** The act the record's button named: a `.cancel` holder's cancel, or the requester's own. */
+  act: 'cancel' | 'withdraw';
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const cancel = useCancelPurchaseRequest();
+  const [reason, setReason] = useState('');
+  const [failure, setFailure] = useState<unknown>(null);
+  useEffect(() => {
+    if (!open) return;
+    setReason('');
+    setFailure(null);
+  }, [open]);
+  // A draft that never took a number ends with no reason; every other request asks one.
+  const needsReason = cancelNeedsReason(request);
+  const required = useRequiredFields(
+    needsReason
+      ? [{ key: 'reason', label: t(`${P}.fields.cancelReason`), ok: reason.trim() !== '' }]
+      : [],
+    open,
+  );
+  useClosedWhenActGone(open, failure, request, act, onClose);
+
+  const save = async (): Promise<void> => {
+    setFailure(null);
+    try {
+      await cancel.mutateAsync({ id: request.id, body: cancelBody(request, reason) });
+      toast.success(t(act === 'cancel' ? `${P}.outcomes.cancelled` : `${P}.outcomes.withdrawn`));
+      onClose();
+    } catch (error) {
+      setFailure(error);
+    }
+  };
+
+  return (
+    <AdministrationDialogFrame
+      open={open}
+      onClose={onClose}
+      title={t(act === 'cancel' ? `${P}.dialogs.cancel.title` : `${P}.dialogs.withdraw.title`)}
+      required={required}
+      onSave={save}
+      busy={cancel.isPending}
+      error={alertOf(failure, locale, t)}
+      saveLabel={t(`${P}.acts.${act}`)}
+      saveVariant="danger"
+      dismissLabel={t('common.close')}
+    >
+      <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.cancel.body`)}</p>
+      {needsReason && (
+        <Field
+          label={t(`${P}.fields.cancelReason`)}
+          required
+          missing={required.isMissing('reason')}
+        >
+          <Textarea
+            dir="auto"
+            rows={3}
+            maxLength={REASON_MAX}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Field>
+      )}
+    </AdministrationDialogFrame>
+  );
+};

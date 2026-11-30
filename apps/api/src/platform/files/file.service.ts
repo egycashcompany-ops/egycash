@@ -243,8 +243,19 @@ class FileService {
     return doc;
   }
 
-  /** Replace = version n+1 in the same group; previous versions stay retrievable. */
-  async replace(ctx: AuthContext, fileId: string, binary: UploadedBinary): Promise<FileDoc> {
+  /**
+   * Replace = version n+1 in the same group; previous versions stay retrievable.
+   *
+   * `description`, when given, is written on the NEW version only (an edit note such as «تدوير
+   * 90°»), so a version list can say what each version changed. Omitted, the version inherits the
+   * current description as before.
+   */
+  async replace(
+    ctx: AuthContext,
+    fileId: string,
+    binary: UploadedBinary,
+    options: { description?: string | null } = {},
+  ): Promise<FileDoc> {
     const current = await fileRepository.getById(fileId);
     await this.assertEntityAccess(ctx, current, 'write');
     if (!current.isLatest) {
@@ -267,7 +278,7 @@ class FileService {
         visibility: current.visibility,
         tags: current.tags,
         displayName: current.displayName,
-        description: current.description,
+        description: options.description === undefined ? current.description : options.description,
       },
       by: ctx.userId,
     });
@@ -388,6 +399,15 @@ class FileService {
   ): Promise<FileDoc[]> {
     const doc = await this.getById(id, scope, ctx);
     return fileRepository.listVersions(doc.groupId);
+  }
+
+  /**
+   * When each of these files was uploaded. Only the date crosses the boundary — no name, no
+   * content, no link — for an owning module that already holds the files' ids under its own
+   * authority (the bulk photo upload asks when each employee's current photo went up).
+   */
+  async uploadedAtOf(ids: readonly string[]): Promise<Map<string, Date>> {
+    return fileRepository.uploadedAtByIds(ids);
   }
 
   /**

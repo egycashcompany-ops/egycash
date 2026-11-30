@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import {
   HR_SETTINGS_HUB,
   NAVIGATION_HUBS,
+  SHARED_NAVIGATION_ROWS,
   hubPermissions,
   platformPermissions,
 } from '@ecms/contracts';
@@ -68,10 +69,24 @@ describe('the seeded navigation catalog', () => {
     // page links to its own batches — and are RETIRED on live installations (see below).
     // 137 → 132: six HR rows became the tabs of one «الإعدادات» row (−6 +1).
     // 132 → 133: «المستخدمون النشطون» joined Administration, beside System Users.
-    // 133 → 134: «الرسائل التلقائية» joined Administration, right after System Settings.
-    // 134 → 137: the phone check-in's three HR screens (D13) — «مناطق الحضور», «موبايلات
-    // الحضور» and «محاولات الحضور المرفوضة» — after the shift assignments.
-    expect(rows).toHaveLength(137);
+    // 133 → 134: «فحص أجهزة السيارة» joined IT, last in its list (it-vehicle-checks-design.md).
+    // 134 → 135: «فحص أجهزة السيارات», IT's dashboard over those reports, right before the form.
+    // 135 → 136: «سجل الشحنات», Operations' day board over a range, right beneath the day board.
+    // 136 → 138: «توزيع المحصنات» beneath the secured screen and «تسليم المحصنات» beneath the vault's
+    //   receive screen (Operations, Round 12).
+    // 138 → 138: «تجميع الخزينة» left Operations — its content is «تقرير البنوك» now, and the row is
+    //   RETIRED on live installations — and «إدارات العمليات» joined it beneath the roster (−1 +1).
+    // 138 → 139: «شجرة الهيكل التنظيمي» joined Organization, after «الوظائف» (org-chart-design.md).
+    // 139 → 140: «الشحنات المسلَّمة» joined Operations, right beneath the day board (Round 33 B).
+    // 140 → 144: Administrative Affairs' first four rows — its home, the warehouses, the items, and
+    //   the units and categories (administration-module-decisions-and-phases.md §19.5, P1a.W).
+    // 144 → 145: its supplier register, «الموردون» (P1b.W), closing Phase 1.
+    // 145 → 146: Compliance and Risks' one page, «الملفات» (compliance-files-design.md §11).
+    // 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
+    // 147 → 148: «الرسائل التلقائية» joined Administration, right after System Settings.
+    // 148 → 151: the phone check-in's three HR screens (D13) — «مناطق الحضور», «موبايلات
+    //   الحضور» and «محاولات الحضور المرفوضة» — after the shift assignments.
+    expect(rows).toHaveLength(151);
   });
 
   /**
@@ -92,7 +107,7 @@ describe('the seeded navigation catalog', () => {
   });
 
   /** Revisions only climb: a lower one would never be applied on a tile that took a higher one. */
-  it('numbers each module\'s retirements upward, from 1', () => {
+  it("numbers each module's retirements upward, from 1", () => {
     for (const category of NAVIGATION_CATALOG) {
       const revisions = (category.retired ?? []).map((entry) => entry.revision);
       expect(revisions, category.en).toEqual(revisions.map((_, i) => i + 1));
@@ -122,8 +137,23 @@ describe('the seeded navigation catalog', () => {
     const tabRoutes = HR_SETTINGS_HUB.tabs.map((tab) => `${HR_SETTINGS_HUB.route}/${tab.key}`);
     const documented = hrPages.flatMap((page) => (page.route === undefined ? [] : [page.route]));
     expect(documented).toEqual(expect.arrayContaining(tabRoutes));
-    for (const retired of NAVIGATION_CATALOG.flatMap((c) => c.retired ?? []).flatMap((e) => e.routes)) {
+    for (const retired of NAVIGATION_CATALOG.flatMap((c) => c.retired ?? []).flatMap(
+      (e) => e.routes,
+    )) {
       expect(documented, retired).not.toContain(retired);
+    }
+  });
+
+  /**
+   * A shared row (Round 14, «تقرير البنوك») is one the catalog SEEDS, keyed on one of its own keys,
+   * and every key it lists is declared — otherwise "any of" would quietly be "none of" for somebody.
+   */
+  it('seeds every shared row, on one of its keys, each key declared', () => {
+    for (const shared of SHARED_NAVIGATION_ROWS) {
+      const row = rows.find((r) => r.route === shared.route);
+      expect(row, shared.route).toBeDefined();
+      expect(shared.permissions, shared.route).toContain(row?.permission);
+      for (const key of shared.permissions) expect(registry.has(key), key).toBe(true);
     }
   });
 
@@ -145,17 +175,49 @@ describe('the seeded navigation catalog', () => {
     );
   });
 
-  it('offers the consumables right under the mobile lines, on the asset grants', () => {
-    // «شاشة تانية تحت خطوط المحمول تكون للمستهلكات» — under the lines, and keyed like them: the
-    // store has no permission of its own («same permissions as assets»).
+  it('offers the consumables right under the mobile lines, each on its own read grant', () => {
+    // «شاشة تانية تحت خطوط المحمول تكون للمستهلكات» — under the lines. Both shipped on the asset
+    // grant and have their own since 2026-11-17 («فى الـ IT ظبط صلاحيات الشاشات عشان أقدر أتحكم
+    // فيها»): the stored rows are corrected only while they still hold `itAsset.view`.
     const itRows = rows.filter((row) => row.route.startsWith('/it'));
     const consumables = itRows.find((row) => row.route === '/it/consumables');
-    expect(consumables?.permission).toBe('itAsset.view');
+    expect(consumables).toMatchObject({
+      permission: 'itConsumable.view',
+      previousPermission: 'itAsset.view',
+    });
+    expect(itRows.find((row) => row.route === '/it/mobile-lines')).toMatchObject({
+      permission: 'itMobileLine.view',
+      previousPermission: 'itAsset.view',
+    });
     expect(itRows.indexOf(consumables as (typeof itRows)[number])).toBe(
       itRows.findIndex((row) => row.route === '/it/mobile-lines') + 1,
     );
     // The movements screen nests under it and has no row of its own.
     expect(rows.some((row) => row.route === '/it/consumables/movements')).toBe(false);
+    // The rest of IT keeps its keys: the assets, the custody register and the home stay on theirs.
+    expect(itRows.find((row) => row.route === '/it/assets')?.permission).toBe('itAsset.view');
+    expect(itRows.find((row) => row.route === '/it/custody')?.permission).toBe('itAsset.view');
+  });
+
+  it('offers the vehicle checks dashboard right before the phone form, on the read grant', () => {
+    // «الـ Dashboard مش هتكون عند الحركة .. هتبقي عند الـ IT»: an IT row, keyed to reading the
+    // reports — so a reporter holding only the form sees the form and not the dashboard.
+    const itRows = rows.filter((row) => row.route.startsWith('/it'));
+    const board = itRows.find((row) => row.route === '/it/vehicle-checks');
+    expect(board).toMatchObject({
+      en: 'Vehicle device checks',
+      ar: 'فحص أجهزة السيارات',
+      icon: 'gauge',
+      permission: 'itVehicleCheck.view',
+    });
+    expect(itRows.indexOf(board as (typeof itRows)[number])).toBe(
+      itRows.findIndex((row) => row.route === '/it/vehicle-checks/new') - 1,
+    );
+    // The form keeps its row, its glyph and its own grant.
+    expect(itRows.find((row) => row.route === '/it/vehicle-checks/new')).toMatchObject({
+      icon: 'vehicle',
+      permission: 'itVehicleCheck.create',
+    });
   });
 
   it('offers the machine map right after the machine list, behind its own key', () => {
@@ -187,10 +249,36 @@ describe('the seeded navigation catalog', () => {
     expect(rows.some((row) => row.route === '/atm/settlements/layouts/import')).toBe(false);
   });
 
+  it('renames a row only where the name actually changes — Round 12’s two vault screens', () => {
+    // `previousName` mirrors `previousIcon`: the boot renames a live row only while it still wears
+    // the old default, so a correction naming the value it already holds would be a no-op that
+    // reads like a fix. «وعاوز اغير اسم صرف الخزينة ل محصنات الخزينة», and «جرد الخزينة» became
+    // «سجل الخزينة».
+    const renamed = rows.filter((row) => row.previousName !== undefined);
+    for (const row of renamed) {
+      expect(
+        row.previousName?.ar !== row.ar || row.previousName.en !== row.en,
+        `${row.route} must actually change`,
+      ).toBe(true);
+    }
+    const byRoute = (route: string) => rows.find((row) => row.route === route);
+    expect(byRoute('/operations/vault/dispatch')).toMatchObject({
+      ar: 'محصنات الخزينة',
+      en: 'Vault Shipments',
+      previousName: { ar: 'صرف الخزينة', en: 'Vault Dispatch' },
+    });
+    expect(byRoute('/operations/vault')).toMatchObject({
+      ar: 'سجل الخزينة',
+      en: 'Vault History',
+      previousName: { ar: 'جرد الخزينة', en: 'Vault Inventory' },
+    });
+  });
+
   it('corrects a permission only where the key actually changes', () => {
     // `previousPermission` mirrors `previousIcon`: a correction that names the value it already
-    // holds would be a no-op that reads like a fix. The one shipped today is the data-edit split
+    // holds would be a no-op that reads like a fix. The first shipped was the data-edit split
     // (docs/12-planning/atm-efficiency-register.md §7.3): Machine Data is the Operations page now.
+    // IT's mobile lines and consumables followed (2026-11-17, pinned above).
     const corrected = rows.filter((row) => row.previousPermission !== undefined);
     for (const row of corrected) {
       expect(row.previousPermission, `${row.route} must actually change`).not.toBe(row.permission);

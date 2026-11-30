@@ -112,9 +112,12 @@ describe('one filter at a time', () => {
     expect(codes(visibleRows(DAY, { missions: [MISSION_B] }))).toEqual(['155']);
   });
 
-  it('the code search — code or plate', () => {
+  it('the code search — by the code, a word and its number being ONE code', () => {
     expect(codes(visibleRows(DAY, { term: '152' }))).toEqual(['152']);
-    expect(codes(visibleRows(DAY, { term: 'س ص 155' })), 'the plate too').toEqual(['155']);
+    // «س ص 155» is «س» and «ص 155» to the canonical parser — a word followed by a number is one
+    // code («كورولا 1») — and no car on this board carries either; the plate is never read.
+    expect(codes(visibleRows(DAY, { term: 'س ص 155' }))).toEqual([]);
+    expect(codes(visibleRows(DAY, { term: 'س ص - 155' })), 'the code, set apart').toEqual(['155']);
   });
 
   it('«صيانة» is NOT the mission type whose name contains the same word', () => {
@@ -144,12 +147,12 @@ describe('filters combine with AND — none cancels another', () => {
   });
 
   it('the search narrows on top of both', () => {
-    expect(codes(visibleRows(DAY, { view: 'workshop', missions: [MISSION_A], term: '154' }))).toEqual([
-      '154',
-    ]);
-    expect(codes(visibleRows(DAY, { view: 'workshop', missions: [MISSION_A], term: '150' }))).toEqual(
-      [],
-    );
+    expect(
+      codes(visibleRows(DAY, { view: 'workshop', missions: [MISSION_A], term: '154' })),
+    ).toEqual(['154']);
+    expect(
+      codes(visibleRows(DAY, { view: 'workshop', missions: [MISSION_A], term: '150' })),
+    ).toEqual([]);
   });
 
   it('never INVENTS a row: the result is always a subset of what it was given', () => {
@@ -171,6 +174,44 @@ describe('filters combine with AND — none cancels another', () => {
     const before = JSON.stringify(DAY);
     visibleRows(DAY, { view: 'workshop', missions: [MISSION_A], term: '1' });
     expect(JSON.stringify(DAY)).toBe(before);
+  });
+});
+
+describe('the picked codes are WHOLE codes, on both boards (D16)', () => {
+  // `?q=` holds the code filter's picks — or the one code «فتح» beside a car on the fleet
+  // dashboard's «سيارات بلا سائق اليوم» names. Matched as a part of the code, «كورولا 1» opened
+  // «كورولا 10» and «كورولا 11» too, and «5» opened 15, 150, 151 and 215.
+  const CODES = [
+    '5',
+    '15',
+    '150',
+    '151',
+    '215',
+    'كورولا 1',
+    'كورولا 10',
+    'كورولا 11',
+    'MG 2',
+    'MG 20',
+  ];
+  const daily = CODES.map((code) => row({ vehicleId: `v-${code}`, code }));
+  const standing = CODES.map((code) => crew({ vehicleId: `v-${code}`, code }));
+
+  it.each([
+    ['كورولا 1', ['كورولا 1']],
+    ['MG 2', ['MG 2']],
+    ['5', ['5']],
+    ['15', ['15']],
+    ['كورولا 1,كورولا 11', ['كورولا 1', 'كورولا 11']],
+    ['150 - 151', ['150', '151']],
+  ])('«%s» shows exactly %j — on «تعيين السيارات» and on «الطقم الثابت»', (term, found) => {
+    expect(codes(visibleRows(daily, { term }))).toEqual(found);
+    expect(fixedCodes(visibleFixedRows(standing, { term }))).toEqual(found);
+  });
+
+  it('still narrows on top of the other filters, and an empty pick narrows nothing', () => {
+    expect(codes(visibleRows(daily, { term: '' }))).toHaveLength(CODES.length);
+    expect(fixedCodes(visibleFixedRows(standing, { term: '  ' }))).toHaveLength(CODES.length);
+    expect(codes(visibleRows(daily, { term: 'كورولا 1', view: 'workshop' }))).toEqual([]);
   });
 });
 
@@ -268,7 +309,12 @@ describe('UNSAVED_ROW — the colour of a car edited and not yet saved', () => {
   it('answers both themes, and says so in text as well as background', () => {
     // A row tint that only defines a background hands the theme's own text colour a surface it
     // was not chosen against — which is how a tinted row ends up unreadable in one of the two.
-    for (const piece of ['bg-amber-50', 'text-amber-950', 'dark:bg-amber-950/40', 'dark:text-amber-50']) {
+    for (const piece of [
+      'bg-amber-50',
+      'text-amber-950',
+      'dark:bg-amber-950/40',
+      'dark:text-amber-50',
+    ]) {
       expect(UNSAVED_ROW, piece).toContain(piece);
     }
   });
@@ -328,7 +374,12 @@ describe('the standing board, one filter at a time', () => {
   });
 
   it('«بطقم» — only the cars somebody is on, in either seat', () => {
-    expect(fixedCodes(visibleFixedRows(STANDING, { view: 'crewed' }))).toEqual(['150', '153', '154', '155']);
+    expect(fixedCodes(visibleFixedRows(STANDING, { view: 'crewed' }))).toEqual([
+      '150',
+      '153',
+      '154',
+      '155',
+    ]);
   });
 
   it('«بدون طقم» — only the cars nobody is on, a mission notwithstanding', () => {
@@ -342,7 +393,10 @@ describe('the standing board, one filter at a time', () => {
   });
 
   it('a mission chip — only that mission, crewed or not', () => {
-    expect(fixedCodes(visibleFixedRows(STANDING, { missions: [MISSION_A] }))).toEqual(['150', '152']);
+    expect(fixedCodes(visibleFixedRows(STANDING, { missions: [MISSION_A] }))).toEqual([
+      '150',
+      '152',
+    ]);
   });
 
   it('the code search — through the shared code parser, so a list works', () => {
@@ -369,21 +423,35 @@ describe('the standing board, one filter at a time', () => {
 
 describe('the standing board’s filters combine with AND', () => {
   it('«بدون طقم» + a mission is their intersection', () => {
-    expect(fixedCodes(visibleFixedRows(STANDING, { view: 'uncrewed', missions: [MISSION_A] }))).toEqual(['152']);
+    expect(
+      fixedCodes(visibleFixedRows(STANDING, { view: 'uncrewed', missions: [MISSION_A] })),
+    ).toEqual(['152']);
   });
 
   it('«بطقم» + a mission is their intersection too', () => {
-    expect(fixedCodes(visibleFixedRows(STANDING, { view: 'crewed', missions: [MISSION_A] }))).toEqual(['150']);
+    expect(
+      fixedCodes(visibleFixedRows(STANDING, { view: 'crewed', missions: [MISSION_A] })),
+    ).toEqual(['150']);
   });
 
   it('a contradictory pair finds NOTHING rather than falling back to one of them', () => {
     // Mission B's only car is crewed.
-    expect(fixedCodes(visibleFixedRows(STANDING, { view: 'uncrewed', missions: [MISSION_B] }))).toEqual([]);
+    expect(
+      fixedCodes(visibleFixedRows(STANDING, { view: 'uncrewed', missions: [MISSION_B] })),
+    ).toEqual([]);
   });
 
   it('the search narrows on top of both', () => {
-    expect(fixedCodes(visibleFixedRows(STANDING, { view: 'crewed', missions: [MISSION_A], term: '150' }))).toEqual(['150']);
-    expect(fixedCodes(visibleFixedRows(STANDING, { view: 'crewed', missions: [MISSION_A], term: '151' }))).toEqual([]);
+    expect(
+      fixedCodes(
+        visibleFixedRows(STANDING, { view: 'crewed', missions: [MISSION_A], term: '150' }),
+      ),
+    ).toEqual(['150']);
+    expect(
+      fixedCodes(
+        visibleFixedRows(STANDING, { view: 'crewed', missions: [MISSION_A], term: '151' }),
+      ),
+    ).toEqual([]);
   });
 
   it('leaves the board it was handed untouched', () => {
@@ -406,9 +474,9 @@ describe('readFixedView — the URL is user-writable', () => {
     for (const raw of [null, '', 'nonsense', 'total', 'CREWED', 'assigned']) {
       expect(readFixedView(raw), String(raw)).toBeNull();
     }
-    expect(fixedCodes(visibleFixedRows(STANDING, { view: readFixedView('assigned') }))).toHaveLength(
-      6,
-    );
+    expect(
+      fixedCodes(visibleFixedRows(STANDING, { view: readFixedView('assigned') })),
+    ).toHaveLength(6);
     expect(readFixedView('workshop'), 'and the one they share is read').toBe('workshop');
   });
 });

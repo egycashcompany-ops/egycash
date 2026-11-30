@@ -11,6 +11,7 @@ import {
   booleanQuery,
   listQuery,
   objectId,
+  type PageMeta,
 } from '../common/index.js';
 
 /** Money in EGP. A plain nonnegative number — multi-currency is not a fleet fact. */
@@ -483,31 +484,102 @@ const identifierFilter = () => z.string().trim().min(1).max(60).optional();
 // (`z.string().max(20)`), so `A-15` and `FLT-210` are legal codes and `215-216-217` is three cars
 // written together. Nothing about the characters tells them apart.
 //
-// So the separator is not the dash — it is the SPACE around it. `215 - 216 - 217` is three, because
-// a code cannot contain a space; `215-216` is one code, because it might genuinely be one. That
-// keeps every real hyphenated code intact, costs the reader one space when they mean a list, and
-// has no second interpretation to be surprised by: the same text always parses the same way, here,
-// on the URL, and on the server.
+// So the separator is not the dash — it is the SPACE around it. `215 - 216 - 217` is three; `215-216`
+// is one code, because it might genuinely be one. That keeps every real hyphenated code intact,
+// costs the reader one space when they mean a list, and has no second interpretation to be
+// surprised by: the same text always parses the same way, here, on the URL, and on the server.
+//
+// THE SPACE, and the cars that have one. This used to say "a code cannot contain a space", and the
+// registry says otherwise: «MG 1», «MG 2», «بيجو 5008», «تويوتا 1», «فورتشنر 2», «كوستر 1»,
+// «كورولا 1» — a model's name and the number that tells two of them apart. Splitting on every space
+// read «كورولا 1» as two cars nobody has, «كورولا» and «1», whether it was typed, picked from the
+// list, or carried on a link — «مش بيجيب العربيه و بيسرش اكن الاسم بتاع العربيه حاجه والرقم اللى
+// جمبها حاجه تانيه». So:
+//
+//   • commas, semicolons, newlines and a spaced dash ALWAYS separate;
+//   • plain whitespace separates too, EXCEPT that a word followed by a number is one code: a token
+//     with anything in it besides digits and dashes, then whitespace, then a token of digits only,
+//     is that car — written back with a single space. `كورولا 1` and `MG 2` are one code each;
+//     `150 151` is still two cars, and `كورولا 1 150` is «كورولا 1» and 150 (one number per word).
+//
+// Still deterministic, still nothing to look up: the shape of the text decides, never the registry,
+// so the same words mean the same filter on every screen and every reload. Arabic-Indic digits
+// count as digits («كورولا ١»), since a box may be typed on an Arabic keyboard before anything
+// folds them.
 //
 // The alternative — asking the registry whether the whole run happens to be a code — reads better
 // in the easy cases and worse in the hard one: the same string would split or not depending on what
 // the search had answered a moment earlier, so a reader who typed the same thing twice could get
 // two different filters.
 
-/** Separators no vehicle code contains: commas, semicolons, newlines, whitespace, a spaced dash. */
-const CODE_SEPARATORS = /\s*[,;\n\r]\s*|\s+-\s+|\s+/;
+/**
+ * Separators no vehicle code contains: commas, semicolons, newlines, a spaced dash.
+ *
+ * Only ever run over text whose runs of other whitespace are already ONE space
+ * (`ONE_SPACE_RUNS`): `\s*` and `\s+` then never face a long run with no separator in it, which
+ * they would re-scan from every position of it — quadratic on text the server parses from a query
+ * string before any length limit applies.
+ */
+const CODE_SEPARATORS = /\s*[,;\n\r]\s*|\s+-\s+/;
+/** A run of whitespace that is not a line break — written as one space before splitting. */
+const ONE_SPACE_RUNS = /[^\S\r\n]+/g;
+/** A number — the part of «كورولا 1» that tells two of a model apart. Arabic-Indic digits too. */
+const DIGITS_ONLY = /^[0-9\u0660-\u0669\u06F0-\u06F9]+$/;
+/** A WORD: anything besides digits and dashes, so `215-216` is not one and `A-15` is. */
+const HAS_WORD = /[^0-9\u0660-\u0669\u06F0-\u06F9-]/;
+
+/**
+ * One code as the registry means it: no whitespace at either end, and one space wherever there was
+ * a run of it. `«فورتشنر 2 »` and `«فورتشنر  2»` are both «فورتشنر 2».
+ */
+export const normalizeVehicleCode = (code: string): string => code.trim().replace(/\s+/g, ' ');
+
+/**
+ * Do these two spellings name the same car? Whitespace as `normalizeVehicleCode` reads it, and the
+ * case of a Latin letter ignored (`mg 2` is «MG 2») — the comparison the server's match makes.
+ */
+export const sameVehicleCode = (a: string, b: string): boolean =>
+  normalizeVehicleCode(a).toLowerCase() === normalizeVehicleCode(b).toLowerCase();
+
+/**
+ * Is this token a WORD that a following number joins — see the rule above. Exported for the box
+ * being typed into, which holds such a word back until it knows whether a number follows.
+ */
+export const vehicleCodeTakesNumber = (token: string): boolean =>
+  token.trim() !== '' && !/\s/.test(token.trim()) && HAS_WORD.test(token.trim());
+
+/** The codes in one stretch of text between hard separators: whitespace splits, word + number joins. */
+const codesBetweenSeparators = (segment: string): string[] => {
+  const tokens = segment.split(/\s+/).filter((token) => token !== '');
+  const out: string[] = [];
+  for (let at = 0; at < tokens.length; at += 1) {
+    const token = tokens[at] as string;
+    const next = tokens[at + 1];
+    if (next !== undefined && HAS_WORD.test(token) && DIGITS_ONLY.test(next)) {
+      out.push(`${token} ${next}`);
+      at += 1;
+    } else {
+      out.push(token);
+    }
+  }
+  return out;
+};
 
 /**
  * The vehicle codes a piece of text names — deduplicated, in the order first written.
  *
  * Used for what a person types into the filter box AND for what arrives on the URL, deliberately:
  * one function means `?vehicleCodes=A-15` reloads as the code the reader picked, rather than as two
- * codes nobody has.
+ * codes nobody has — and `?vehicleCodes=كورولا 1` as «كورولا 1».
  */
 export const splitVehicleCodeList = (raw: string | readonly string[]): string[] => {
+  // An array is already one code per entry (a repeated query parameter): only tidied, not re-read.
   const parts = Array.isArray(raw)
-    ? (raw as readonly string[])
-    : String(raw).split(CODE_SEPARATORS);
+    ? (raw as readonly string[]).map(normalizeVehicleCode)
+    : String(raw)
+        .replace(ONE_SPACE_RUNS, ' ')
+        .split(CODE_SEPARATORS)
+        .flatMap(codesBetweenSeparators);
   const out: string[] = [];
   const seen = new Set<string>();
   for (const part of parts) {
@@ -1346,6 +1418,36 @@ export interface FleetMaintenanceAlarmDto {
   newestReading: FleetAlarmChainPointDto | null;
 }
 
+/**
+ * One car's last odometer reading — the car card's «آخر قراءة عداد» («تمام وزود اخر عداد»).
+ *
+ * `GET /fleet/odometer/latest-readings` (`fleetOdometer.view` or `fleetMaintenance.view`): one
+ * row for EVERY registry car (not soft-deleted, ANY status) that has a reading on file. The alarm
+ * projection covers active cars only, so a car taken out of service after an accident would have
+ * read «—» there although its log has readings. The figures are the alarm's own (`latestReadings`):
+ * `latestReading`/`latestReadingAt` and `newest` here equal the alarm row's `latestReading`/
+ * `latestReadingAt` and `newestReading` for an active car. The card shows `newest` as «آخر قراءة
+ * عداد», and names `latestReading` as «أعلى قراءة» beside it only when the two differ.
+ */
+export interface FleetVehicleLatestReadingDto {
+  vehicleId: string;
+  /**
+   * How far the car's top reading got — `FleetMaintenanceAlarmDto.latestReading`: the HIGHEST
+   * reading, the alarm's figure («أعلى قراءة»). Not necessarily the newest; see `newest`.
+   */
+  latestReading: number;
+  /** The day of `latestReading`, as the alarm row carries it. */
+  latestReadingAt: string;
+  /**
+   * «آخر قراءة عداد» — the NEWEST row on the car's chain, as the odometer register lists it first:
+   * the latest day (the last entered on a tie), reported by its effective reading. The alarm row's
+   * `newestReading`; `date` in the format of `latestReadingAt`. Equal to (`latestReading`, `latestReadingAt`) on a healthy
+   * chain; it differs only when the highest reading is not the newest (a typo, or a reading
+   * entered on the wrong car), and then the card names both.
+   */
+  newest: FleetAlarmChainPointDto;
+}
+
 // ── Maintenance visits (§4.2) ───────────────────────────────────────────────
 
 export interface FleetMaintenanceVisitDto {
@@ -1369,6 +1471,16 @@ export interface FleetMaintenanceVisitDto {
    * from the old book for a car the registry never had.
    */
   operationId: string | null;
+  /**
+   * The CAR's «الفرع» (`vehicle.branchId`) — «عاوز الفرع اللى العربيه متعينه عليه مش الفرع اللى
+   * فيه الصيانه».
+   *
+   * Read off the registry for the row like `operationId`, so it names the branch the car is
+   * assigned to TODAY — never the branch whose workshop it went to, and the same branch the
+   * `branchIds` filter matches. A soft-deleted car keeps its branch. `null` when the car has none
+   * on file, and on a visit kept from the old book for a car the registry never had.
+   */
+  branchId: string | null;
   /** The drivers' NAMES as the old book wrote them, where HR has no employee — see the odometer log. */
   driverInName: string | null;
   driverOutName: string | null;
@@ -1513,10 +1625,19 @@ export const UpdateFleetMaintenanceSchema = z
     exitOdometer: z.number().int().min(0).nullish().optional(),
     /**
      * Correctable, like the rest of the check-in facts this endpoint edits. A required field with
-     * no correction path turns one mistyped driver into a permanent one; the check-OUT driver is
-     * deliberately not here, because changing it belongs to reopening and closing the visit again.
+     * no correction path turns one mistyped driver into a permanent one.
      */
     driverInEmployeeId: objectId().optional(),
+    /**
+     * «سائق الخروج», correctable too — «عاوز اقدر اعدل السواق التانى اللى هو سائق الخروج». Before,
+     * fixing it meant reopening the visit, which also wipes the exit date, the exit counter and
+     * the custody, and checking it out again.
+     *
+     * Only on a CLOSED visit: an open one has no exit yet, and check-out sets it (400 on an open
+     * visit). A correction, never a clear, as for the entry driver: `null` is refused. The server
+     * checks the employee only when the value differs from the one stored.
+     */
+    driverOutEmployeeId: objectId().optional(),
     takenInByEmployeeId: objectId().nullish().optional(),
     notes: z.string().trim().min(1).max(1000).nullish().optional(),
     version: z.number().int().min(0),
@@ -1795,8 +1916,10 @@ export type FleetRosterQuery = z.infer<typeof FleetRosterQuerySchema>;
 // (vehicle, date), a driver's eligibility is `driverAvailabilityOn(D)`, and an open workshop
 // visit covering D makes the vehicle unassignable. Every one of those facts is a fact ABOUT A
 // DAY. The fixed crew answers "who is this vehicle's standing crew" — a fact about the vehicle,
-// true until somebody changes it. So there is no date here, no mission, no notes, and no
-// availability verdict: a driver on leave next Tuesday is still the car's fixed driver.
+// true until somebody changes it. So there is no date here and no availability verdict: a driver
+// on leave next Tuesday is still the car's fixed driver. What a row carries beside its two slots —
+// the mission type the car normally runs and a note — is dateless too: facts about the car, kept
+// until somebody changes them, never a plan for a day.
 //
 // The two exclusivity rules ARE shared, because they are not about days: the same person cannot
 // hold both slots of one vehicle, and one driver belongs to one crew. They are re-stated below
@@ -1829,7 +1952,8 @@ export interface FleetFixedCrewRowDto {
 export interface FleetFixedRosterDto {
   rows: FleetFixedCrewRowDto[];
   /**
-   * The pool: every ACTIVE driver profile, undivided.
+   * The pool: the drivers registry — every employee in a driving seat — undivided, less only a
+   * fleet profile that EXISTS and has been switched off (the one thing the save also refuses).
    *
    * There is no unavailable half. `driverAvailabilityOn` answers a question about a DATE, and
    * this screen has none — so the pool is exactly the drivers the fleet has, each carrying the
@@ -1968,18 +2092,28 @@ export interface FleetAccidentDto {
 }
 
 /**
- * «اختار عربيه و جمبها مبلغ» — take `amount` out of another car's remaining and add it to the file
+ * «اختار عربيه و جمبها مبلغ» — take `amount` out of other cars' remaining and add it to the file
  * being recorded or edited.
  *
- * The amount is capped by what that car has left over ALL its files (the server checks, inside
- * the same transaction as the write) and is drawn from those files oldest first.
+ * Two caps, both checked by the server inside the same transaction as the write, nothing written
+ * when either refuses:
+ * - the RECEIVING file's negative (owner-approved 2026-11-09): a take brings the file up to zero
+ *   and never past it — `FLEET_ACCIDENT_TRANSFER_OVER_DEFICIT`, details `{deficit, amount}`;
+ * - what the cars sent have left, together, over ALL their files —
+ *   `FLEET_ACCIDENT_TRANSFER_SHORT`, details `{available, amount}`. The screen plans within what it
+ *   was shown, so this answers a race: another clerk took from one of those cars a moment ago.
+ * Within a car the amount is drawn from its files oldest first.
+ *
+ * The screen's plan (`planTransfer`) decides which cars and how much each gives; the body carries
+ * only the cars that give something, in the plan's row order, with `amount` = Σ of their takes.
  */
 export const FleetAccidentTransferInputSchema = z
   .object({
     /**
-     * The cars to take from, IN THE ORDER PICKED: the first gives all it has left before the
-     * second gives anything — «لازم يوصل ل 0 فى العربيه اللى بينقص منها عشان يبدا ينقاص من
-     * العربيه التانيه».
+     * The cars to take from, IN THIS ORDER: the first gives all it has left before the second
+     * gives anything — «لازم يوصل ل 0 فى العربيه اللى بينقص منها عشان يبدا ينقاص من العربيه
+     * التانيه». The screen sends its plan's rows (his picks first, then the ones it completed with)
+     * and never more than twenty.
      */
     fromVehicleIds: z
       .array(objectId())
@@ -2154,13 +2288,21 @@ export interface FleetAccidentTotalsDto {
 }
 
 /**
- * GET /fleet/accidents/car-balances — every car with MORE THAN ZERO remaining over its files, the
- * list the «كود السيارة المأخوذ منها» picker offers: a car with nothing left has nothing to give.
+ * GET /fleet/accidents/car-balances — every registry car with MORE THAN ZERO remaining over its
+ * files, the list the «كود السيارة المأخوذ منها» picker offers: a car with nothing left has nothing
+ * to give.
+ *
+ * Only cars a save can take from: a soft-deleted car is left out (the save refuses it, 404), and a
+ * file kept from the old book under a code counts for the LIVE car carrying that code, never a
+ * deleted one that once carried it. Sorted by the fleet's code order.
  */
 export interface FleetAccidentCarBalanceDto {
   vehicleId: string;
   vehicleCode: string;
-  /** Always > 0 — the same figure a transfer from this car is capped by. */
+  /**
+   * Always > 0 — the car's NET «إجمالي المتبقي» over its live files, the same figure a transfer
+   * from this car is capped by when nothing else moved it since this list was read.
+   */
   remaining: number;
 }
 
@@ -2554,9 +2696,28 @@ export const ListFleetViolationsQuerySchema = PaginationQuerySchema.extend({
    */
   collected: booleanQuery().optional(),
   year: z.coerce.number().int().min(2000).max(2100).optional(),
+  /**
+   * The FINE's day from (`$gte`), WHOLE days: the server takes the start of this calendar day — an
+   * old-book row may be stored off midnight. A company statement carries a year and no day, so a
+   * period lists driver rows only. The dashboard's «مخالفات السائقين في الفترة» names its range so.
+   */
+  from: z.coerce.date().optional(),
+  /** The FINE's day up to (inclusive), WHOLE days: the server takes the end of this calendar day. */
+  to: z.coerce.date().optional(),
   ...vehicleSetFilters(),
 }).strict();
 export type ListFleetViolationsQuery = z.infer<typeof ListFleetViolationsQuerySchema>;
+
+/**
+ * `GET /fleet/violations`'s `meta`: the page block, plus the figure under the drivers' table.
+ *
+ * `outstandingAmount` — the OWED amount (`collected !== true`) over EVERY row the list's filter
+ * finds: all pages, under the very filter the list was asked (its `kind` half, dates, set, …), not
+ * the loaded page's sum. With no `kind` it spans both halves. The drivers' footer «إجمالي
+ * السائقين» prints it, so the footer and the dashboard's «قائمة على السائقين» that opens the list
+ * name one figure.
+ */
+export type FleetViolationsListMeta = PageMeta & { outstandingAmount: number };
 
 /** FL-6 additive: the rollup's axis is the YEAR; one vehicle optionally narrows it. */
 export const FleetViolationRollupQuerySchema = z
@@ -3186,6 +3347,20 @@ const noticeFilters = {
   to: z.coerce.date().optional(),
   status: FleetNoticeStatusSchema.optional(),
   checkImage: FleetNoticeImageStateSchema.optional(),
+  /**
+   * «ينقصها مرفق» — the notices missing ANY attachment: the car's or the driver's licence image
+   * (each by its source rule: uploaded with the notice, else the registry's when the reader may
+   * open it — the rule `missingLicences` counts with) OR «صورة الشيك». The very rule of the
+   * dashboard's «إخطارات مفتوحة ينقصها مرفق», so its «فتح» (`status=open&missing=any`) lists the
+   * notices that line counts. Absent = no such filter.
+   */
+  missing: z.enum(['any']).optional(),
+  /**
+   * The notice follows its CAR: the car's type, operation and CURRENT branch, as every other period
+   * screen asks (the dashboard's notices on a branch are that branch's cars' notices). A notice with
+   * no car matches no set — it is listed only when none of the three is asked.
+   */
+  ...vehicleSetFilters(),
 };
 export const ListFleetNoticesQuerySchema = PaginationQuerySchema.extend(noticeFilters);
 export type ListFleetNoticesQuery = z.infer<typeof ListFleetNoticesQuerySchema>;
@@ -3560,6 +3735,11 @@ const fuelCardFilters = {
   requested: booleanQuery().optional(),
   /** Only cards whose balance is below this. */
   balanceBelow: z.coerce.number().nonnegative().optional(),
+  /**
+   * «الفرع» — the branch of the card's CURRENT car (a car deleted since by its last branch), ORed.
+   * A card on no car («سفر»، «اسبير») matches no branch, so it drops out under this filter.
+   */
+  branchIds: listQuery(objectId()),
 };
 export const ListFleetFuelCardsQuerySchema = PaginationQuerySchema.extend({
   ...fuelCardFilters,
@@ -3637,6 +3817,12 @@ export interface FleetFuelCardTotalsDto {
    */
   chargedTodayAmount: number;
   cardCount: number;
+  /** The cards of each company; `wataniyaCards + chilloutCards = cardCount`. */
+  wataniyaCards: number;
+  chilloutCards: number;
+  /** Cards on no car («سفر»، «اسبير»): how many, and Σ their balance (inside the totals above). */
+  noCarCards: number;
+  noCarBalance: number;
 }
 
 /** «طلب رصيد» — write the amount; `null` takes the request back (the ✕). */
@@ -4833,6 +5019,12 @@ export interface FleetReceiptTotalsDto {
   tyresTotal: number;
   washTotal: number;
   maintenanceTotal: number;
+  /** Fuel paid from the custody (kind fuel ∧ source custody); `fuelTotal − fuelCustodyTotal` = by card. */
+  fuelCustodyTotal: number;
+  /** Fuel receipts with no litre price: counted in `fuelTotal`, never in `fuelLitres`. */
+  fuelUnpriced: number;
+  /** The custody-paid receipts (source custody) — the receipts in `custodyTotal`. */
+  custodyCount: number;
 }
 
 /**
@@ -5191,6 +5383,10 @@ export type FleetLicenseExpenseSummaryQuery = z.infer<typeof FleetLicenseExpense
  * page: how many, how many cars on them, and what was paid by the card and in cash.
  */
 export interface FleetLicenseExpenseTotalsDto {
+  /**
+   * The memos of the matched records that match `kind` / `status` (a record holding a renewal and
+   * an extension is two); cars and money over those memos alone (D05).
+   */
   count: number;
   cars: number;
   /** To the piastre. */
@@ -5978,7 +6174,15 @@ export interface FleetCustodyFundSummaryDto {
   /** Transferred replenishments, and legacy ones — what came back into the fund. */
   replenished: FleetCustodyCountAmountDto & { memos: number };
   /** Replenishments waiting for their transfer — not in `fundTotal`. */
-  held: FleetCustodyCountAmountDto & { memos: number; receipts: number };
+  held: FleetCustodyCountAmountDto & {
+    memos: number;
+    receipts: number;
+    /**
+     * Each of them («استعاضة معلّقة»), the oldest letter first: `length` = `count`, Σ `amount` =
+     * `amount`, Σ `receipts` = `receipts`, Σ `memos.length` = `memos`.
+     */
+    letters: FleetCustodyHeldLetterDto[];
+  };
   /** Cancelled replenishments — never in `fundTotal`. */
   cancelled: FleetCustodyCountAmountDto;
   settled: FleetCustodyCountAmountDto & { parts: number };
@@ -5992,6 +6196,25 @@ export interface FleetCustodyFundSummaryDto {
   outside: FleetCustodyOutsideKindDto[];
   /** Operations in «العمليات المحذوفة» — the toolbar pill. */
   deleted: { count: number };
+}
+/** One replenishment waiting for its transfer, with the memos it took. */
+export interface FleetCustodyHeldLetterDto {
+  /** The operation's id («فتح» → the custody register at that operation). */
+  id: string;
+  /** The letter's day, YYYY-MM-DD («في انتظار التحويل منذ …»). */
+  date: string;
+  /** The letter's period, YYYY-MM-DD; `null` when none was written. */
+  from: string | null;
+  to: string | null;
+  /** The operation's own amount, to the piastre. */
+  amount: number;
+  /** Σ of its memos' live receipts. */
+  receipts: number;
+  /** Its memos, `no` ascending — each as the memos list gives it (live receipts and total). */
+  memos: Pick<
+    FleetCustodyMemoRowDto,
+    'id' | 'no' | 'kind' | 'name' | 'date' | 'receipts' | 'total'
+  >[];
 }
 export interface FleetCustodyReplenishCandidatesDto {
   /** The memos no replenishment has taken yet (neither held nor transferred), oldest `no` first. */

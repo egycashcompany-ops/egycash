@@ -132,6 +132,10 @@ export const AUDIT_ACTIONS = [
   // own verb rather than hiding under `update`. Individual punches audit as plain `create`.
   'attendancePunchImport',
   'attendanceRecompute',
+  // Task 2: the history backfill. ONE verb for the whole run — started, cancelled, resumed,
+  // finished — because what a reviewer asks about is the run, and the `act` field on the row
+  // says which moment it was. Four verbs for one object would make that question four filters.
+  'attendanceBackfill',
   // AT-4: freezing a period makes a month's rows immutable — the single most consequential
   // mutation of derived attendance data, so it audits under its own verb.
   'attendanceFreeze',
@@ -141,6 +145,13 @@ export const AUDIT_ACTIONS = [
   'attendanceRegularization',
   'attendanceRegularizationDecision',
   'attendanceOvertimeApproval',
+  // Stage 3 — a MANAGER judging a day, which is a different act from an employee requesting a
+  // correction and must be filterable on its own. Three verbs because three different people are
+  // accountable for three different things: the manager who decided, the HR approver who let an
+  // old-day decision take effect, and whoever later undid one.
+  'attendanceDecision',
+  'attendanceDecisionApproval',
+  'attendanceDecisionRevoke',
   // Gold vault (module port). `receive` and `transfer` already say exactly what confirming a
   // receiving receipt and an ownership transfer do, so only two verbs are new:
   //   · `deliver` — confirming a delivery order, the moment metal physically leaves the vault.
@@ -190,6 +201,10 @@ export const AUDIT_ACTIONS = [
   // collection and the merges: the `atmRegisterImport` shape, one administrator's decision over
   // thousands of rows. Not broadcast — the run signals each affected topic once, on the target.
   'atmBranchMove',
+  // One row per legacy history import run (/atm/settings, 2026-11-25) — finished, failed or undone —
+  // carrying the source, the branch, the cutover day, the time modes and the counts: the
+  // `atmBranchMove` shape, one decision over tens of thousands of copied rows. Not broadcast.
+  'atmLegacyImport',
   // The applicant documents folder, emptied (/hr/applicant-documents, 2026-11-02). One row per
   // applicant whose folder HR removed, carrying the code and how many files went — the question an
   // HR review asks is «who emptied this person's file, and how much of it», and reading the Files
@@ -201,6 +216,18 @@ export const AUDIT_ACTIONS = [
   // applicant would tell every open applicant screen that the candidate had been deleted, which
   // is the one thing this act does not do.
   'applicantFolderDeleted',
+  // A decision on one rung of an approval chain (Administrative Affairs, OD-82 A;
+  // docs/12-planning/administration-module-phase-2.md §10.2), by the rung's holder or by an
+  // override. Its own verb, the `leaveDecision` precedent, rather than `statusChange` or `update`:
+  // only the rung that settles the chain moves the document's status, so a status filter misses
+  // every rung below it, and «who decided which rung, under what authority» is what a dispute
+  // filters the trail on. The host writes it after its own commit, carrying the engine's
+  // `auditChanges` (ADR-041 decision 7). Not in `REALTIME_BROADCAST_ACTIONS`: the document's own
+  // branch signal refreshes its screens.
+  //
+  // It ships at least a release ahead of its first writer, or with the api and the worker deployed
+  // together, because a worker that predates the verb refuses the audit job (RK-29).
+  'approvalDecision',
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;

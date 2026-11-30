@@ -5,12 +5,15 @@ import {
   type PasskeyAuthenticationOptionsDto,
   type PasskeyCreationOptionsDto,
   type PasskeyDto,
+  type PasskeyListMetaDto,
   type SessionDto,
   type UpdateMyPreferences,
+  type SelfActivationResultDto,
 } from '@ecms/contracts';
 import {
   api,
   del,
+  getWithMeta,
   patch,
   post,
   refreshAtBootstrap,
@@ -96,7 +99,18 @@ export const passkeyAuthenticationVerifyRequest = async (response: unknown): Pro
   return result;
 };
 
-export const listPasskeysRequest = (): Promise<PasskeyDto[]> => api('/auth/passkeys');
+/** The person's passkeys and whether passkeys are switched on. The list answers either way. */
+export interface PasskeyList {
+  items: PasskeyDto[];
+  enabled: boolean;
+}
+
+export const listPasskeysRequest = async (): Promise<PasskeyList> => {
+  const { data, meta } = await getWithMeta<PasskeyDto[], PasskeyListMetaDto>('/auth/passkeys');
+  // An API from before the list carried `meta` refused the list outright while switched off, so
+  // an answer without it means passkeys are on.
+  return { items: data, enabled: meta?.enabled ?? true };
+};
 
 /** Prove it is still you (password, and the TOTP code when enabled) → a registration challenge. */
 export const passkeyRegistrationOptionsRequest = (proof: {
@@ -155,6 +169,17 @@ export const bootstrapSession = async (): Promise<MeDto | null> => {
 };
 
 // ── Security page + first-login gate (auth design 4.2/4.4/4.5) ──────────────
+
+/**
+ * «تفعيل الحساب» — an employee with no login proves who they are with their employee code, the
+ * mobile the company holds for them and their national ID, and is handed the one-time setup token
+ * so the browser can go straight to `/activate?token=…`.
+ */
+export const selfActivationRequest = (input: {
+  employeeCode: string;
+  phone: string;
+  nationalId: string;
+}): Promise<SelfActivationResultDto> => post<SelfActivationResultDto>('/auth/activate/self', input);
 
 /** Complete the one-time setup link: the user chooses their own password (§14). */
 export const activateRequest = (token: string, password: string): Promise<void> =>

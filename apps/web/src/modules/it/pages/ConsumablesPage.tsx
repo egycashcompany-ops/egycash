@@ -8,12 +8,19 @@
 // its own minimum is marked in the row: its figure in the warning colour AND a word beside it,
 // since a colour alone says nothing to a reader who cannot tell it apart.
 //
-// Every action is a named movement, offered where the reader's grant allows it — the assets'
-// grants (`itAsset.*`), no key of its own — and where the item allows it: an issue and a scrap
+// Every action is a named movement, offered where the reader's grant allows it — the store's own
+// grants since 2026-11-17 (`itConsumable.*`: «فى الـ IT ظبط صلاحيات الشاشات عشان أقدر أتحكم فيها»;
+// it shipped on the assets') — and where the item allows it: an issue and a scrap
 // need something on hand, and a retired item takes no new stock and is issued to nobody (a scrap
 // or a return it still takes: what was already out comes back, what breaks is written off). «صرف لموظف» in the header
 // starts an empty memo; the row's «صرف» starts it with that item. «سجل الحركات» is the ledger of
 // every item, a screen of its own.
+//
+// «تحويل إلى فرع» (2026-11-11) — «لو مثلاً فى 10 ماوس .. فممكن أنقل 5 لفرع تاني»: tick items of ONE
+// store and «تحويل إلى فرع (n)» sends each of them, by the quantity asked, to another branch's
+// store; the row's own «تحويل إلى فرع» starts it with that item. Ticked from two stores, the action
+// says why it waits (`lib/consumable-transfer.ts`). A retired item may still send its stock out —
+// emptying its shelf, as a scrap does — so the row offers it whenever there is stock.
 //
 // URL-synced like every IT register — a filtered view is a link, and the filters are remembered
 // across visits. Excel and PDF, before the screen's own actions, as on the other registers: every
@@ -26,11 +33,14 @@ import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
+import { BulkActionBar } from '../../../shared/ui/BulkActionBar';
+import { useTableSelection } from '../../../shared/ui/useTableSelection';
 import { Checkbox, Select } from '../../../shared/ui/form';
 import {
   DownloadIcon,
@@ -38,6 +48,7 @@ import {
   HistoryIcon,
   PlusIcon,
   ResetIcon,
+  SwapIcon,
   TrashIcon,
   UsersIcon,
 } from '../../../shared/ui/icons';
@@ -54,7 +65,9 @@ import {
   ReceiveConsumableDialog,
   ReturnConsumableDialog,
   ScrapConsumableDialog,
+  TransferConsumablesDialog,
 } from '../components/ConsumableDialogs';
+import { consumableTransferSelection } from '../lib/consumable-transfer';
 import { saveSheet } from '../../fleet/lib/fleet-sheet';
 import {
   consumableRegisterFilters,
@@ -77,9 +90,11 @@ type ItemDialog =
   | {
       kind: 'edit' | 'receive' | 'scrap' | 'return' | 'movements';
       item: ItConsumableDto;
-    };
+    }
+  /** The items as they were when it opened — a refetch underneath must not change the rows. */
+  | { kind: 'transfer'; items: ItConsumableDto[] };
 
-type RowAction = 'receive' | 'issue' | 'scrap' | 'return' | 'edit' | 'movements';
+type RowAction = 'receive' | 'issue' | 'scrap' | 'return' | 'transfer' | 'edit' | 'movements';
 
 export const ConsumablesPage = (): JSX.Element => {
   const t = useT();
@@ -156,6 +171,11 @@ export const ConsumablesPage = (): JSX.Element => {
   const [dialog, setDialog] = useState<ItemDialog | null>(null);
   const close = (): void => setDialog(null);
 
+  // What is ticked, as the rows on screen — and whether one transfer can carry it.
+  const selection = useTableSelection(rows.map((item) => item.id));
+  const ticked = rows.filter((item) => selection.selectedIds.has(item.id));
+  const transferable = consumableTransferSelection(ticked);
+
   // ── The register as a file: Excel and PDF, of everything the filters match ──────────────────
   const exportContext = { t, locale, branchName, typeName };
   // Every item the filters match, in the table's order — the table's own params, unpaged.
@@ -201,7 +221,7 @@ export const ConsumablesPage = (): JSX.Element => {
       className={actionButton}
       aria-label={`${label} — ${item.name}`}
       title={label}
-      onClick={() => setDialog({ kind, item })}
+      onClick={() => setDialog(kind === 'transfer' ? { kind, items: [item] } : { kind, item })}
     >
       {icon}
     </button>
@@ -303,7 +323,7 @@ export const ConsumablesPage = (): JSX.Element => {
       align: 'end',
       render: (item) => (
         <span className="flex flex-wrap items-center justify-end gap-1">
-          {can('itAsset.edit') &&
+          {can('itConsumable.edit') &&
             item.active &&
             action(
               item,
@@ -311,7 +331,7 @@ export const ConsumablesPage = (): JSX.Element => {
               t('it.consumables.actions.receive'),
               <DownloadIcon className="h-4 w-4" />,
             )}
-          {can('itAsset.assign') &&
+          {can('itConsumable.assign') &&
             item.active &&
             item.onHandQty > 0 &&
             action(
@@ -320,7 +340,7 @@ export const ConsumablesPage = (): JSX.Element => {
               t('it.consumables.actions.issue'),
               <UsersIcon className="h-4 w-4" />,
             )}
-          {can('itAsset.edit') &&
+          {can('itConsumable.edit') &&
             item.onHandQty > 0 &&
             action(
               item,
@@ -328,14 +348,22 @@ export const ConsumablesPage = (): JSX.Element => {
               t('it.consumables.actions.scrap'),
               <TrashIcon className="h-4 w-4" />,
             )}
-          {can('itAsset.assign') &&
+          {can('itConsumable.assign') &&
             action(
               item,
               'return',
               t('it.consumables.actions.return'),
               <ResetIcon className="h-4 w-4" />,
             )}
-          {can('itAsset.edit') &&
+          {can('itConsumable.assign') &&
+            item.onHandQty > 0 &&
+            action(
+              item,
+              'transfer',
+              t('it.consumables.transfer.title'),
+              <SwapIcon className="h-4 w-4" />,
+            )}
+          {can('itConsumable.edit') &&
             action(item, 'edit', t('it.consumables.edit'), <EditIcon className="h-4 w-4" />)}
           {action(
             item,
@@ -349,52 +377,56 @@ export const ConsumablesPage = (): JSX.Element => {
   ];
 
   return (
-    <PageContainer>
-      <PageHeader
-        title={t('it.nav.consumables')}
-        breadcrumbs={[
-          { label: t('it.module.title'), to: '/it' },
-          { label: t('it.nav.consumables') },
-        ]}
-        actions={
-          <>
-            {/* The files first, the screen's own actions after them, as on the other registers.
-                Not offered when the list failed: the file behind them would be short. */}
-            {!isError && (
-              <RegisterExportButtons name="it-consumables" onExcel={toExcel} onPdf={toPdf} />
-            )}
-            <Link
-              to="/it/consumables/movements"
-              data-consumables-movements
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <HistoryIcon className="h-4 w-4" />
-              {t('it.consumables.movementsLink')}
-            </Link>
-            <Can permission="itAsset.assign">
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<UsersIcon className="h-4 w-4" />}
-                onClick={() => setDialog({ kind: 'issue', item: null })}
+    <PageContainer fullHeight>
+      {/* The board frame (`shared/ui/board-scroll.ts`; for IT «مش عايز كل الصفحة تعمل Scroll !! عايز
+          فقط الجدول لكن الزراير والفلتر يبقوا ثابتين», 2026-11-17): on a computer the title and its
+          buttons, the filters and the selection's bar keep their place, the pager keeps its place
+          below, and only the table's rows scroll, under a head that stays. */}
+      <div className={BOARD_FRAME}>
+        <PageHeader
+          title={t('it.nav.consumables')}
+          breadcrumbs={[
+            { label: t('it.module.title'), to: '/it' },
+            { label: t('it.nav.consumables') },
+          ]}
+          actions={
+            <>
+              {/* The files first, the screen's own actions after them, as on the other registers.
+                  Not offered when the list failed: the file behind them would be short. */}
+              {!isError && (
+                <RegisterExportButtons name="it-consumables" onExcel={toExcel} onPdf={toPdf} />
+              )}
+              <Link
+                to="/it/consumables/movements"
+                data-consumables-movements
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                {t('it.consumables.issueAction')}
-              </Button>
-            </Can>
-            <Can permission="itAsset.create">
-              <Button
-                size="sm"
-                leftIcon={<PlusIcon className="h-4 w-4" />}
-                onClick={() => setDialog({ kind: 'create' })}
-              >
-                {t('it.consumables.create')}
-              </Button>
-            </Can>
-          </>
-        }
-      />
+                <HistoryIcon className="h-4 w-4" />
+                {t('it.consumables.movementsLink')}
+              </Link>
+              <Can permission="itConsumable.assign">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<UsersIcon className="h-4 w-4" />}
+                  onClick={() => setDialog({ kind: 'issue', item: null })}
+                >
+                  {t('it.consumables.issueAction')}
+                </Button>
+              </Can>
+              <Can permission="itConsumable.create">
+                <Button
+                  size="sm"
+                  leftIcon={<PlusIcon className="h-4 w-4" />}
+                  onClick={() => setDialog({ kind: 'create' })}
+                >
+                  {t('it.consumables.create')}
+                </Button>
+              </Can>
+            </>
+          }
+        />
 
-      <div className="space-y-4">
         <FilterBar
           hasActiveFilters={hasActiveFilters}
           onClear={() => patch({ q: null, type: null, branch: null, belowMin: null, active: null })}
@@ -444,17 +476,56 @@ export const ConsumablesPage = (): JSX.Element => {
           </Select>
         </FilterBar>
 
-        <DataTable
-          columns={columns}
-          rows={rows}
-          rowKey={(item) => item.id}
-          loading={isLoading}
-          error={isError ? error : undefined}
-          onRetry={() => void refetch()}
-          {...(sort === null ? {} : { sort })}
-          onSortChange={changeSort}
-          empty={t('it.consumables.empty')}
-        />
+        <BulkActionBar count={selection.count} onClear={selection.clear}>
+          <Can permission="itConsumable.assign">
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<SwapIcon className="h-4 w-4" />}
+              data-bulk-transfer={transferable.state}
+              disabled={transferable.state !== 'ready'}
+              onClick={() => setDialog({ kind: 'transfer', items: ticked })}
+            >
+              {t('it.consumables.transfer.bulkAction', {
+                n: formatNumber(selection.count, locale),
+              })}
+            </Button>
+            {/* Why it waits, in words beside it — a disabled button alone says nothing. */}
+            {transferable.state === 'mixedBranches' && (
+              <span className="text-xs text-amber-700 dark:text-amber-400" role="note">
+                {t('it.consumables.transfer.mixedBranches')}
+              </span>
+            )}
+            {transferable.state === 'nothingOnHand' && (
+              <span className="text-xs text-amber-700 dark:text-amber-400" role="note">
+                {t('it.consumables.transfer.noneOnHand')}
+              </span>
+            )}
+            {transferable.state === 'tooMany' && (
+              <span className="text-xs text-amber-700 dark:text-amber-400" role="note">
+                {t('it.consumables.transfer.tooMany', {
+                  max: formatNumber(transferable.max, locale),
+                })}
+              </span>
+            )}
+          </Can>
+        </BulkActionBar>
+
+        <div className={BOARD_TABLE_FILL_LOW}>
+          <DataTable
+            columns={columns}
+            rows={rows}
+            rowKey={(item) => item.id}
+            loading={isLoading}
+            error={isError ? error : undefined}
+            onRetry={() => void refetch()}
+            {...(sort === null ? {} : { sort })}
+            onSortChange={changeSort}
+            empty={t('it.consumables.empty')}
+            selection={selection}
+            stickyHead
+          />
+        </div>
         {data !== undefined && data.meta.totalItems > 0 && (
           <Pagination
             meta={data.meta}
@@ -483,6 +554,14 @@ export const ConsumablesPage = (): JSX.Element => {
       )}
       {dialog !== null && dialog.kind === 'movements' && (
         <ConsumableMovementsDialog open onClose={close} item={dialog.item} />
+      )}
+      {dialog !== null && dialog.kind === 'transfer' && (
+        <TransferConsumablesDialog
+          open
+          onClose={close}
+          items={dialog.items}
+          onTransferred={selection.clear}
+        />
       )}
     </PageContainer>
   );

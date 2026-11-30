@@ -15,6 +15,8 @@ import {
   type Paginated,
   type UploadEvaluationFile,
   type SetPlacementRecommendation,
+  type SetEvaluationMotherName,
+  HR_EVALUATION_MOTHER_NAME_SET,
 } from '@ecms/contracts';
 import { BusinessRuleError, ConflictError, ValidationError } from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
@@ -24,7 +26,14 @@ import { fileService, type UploadedBinary } from '../../../../platform/files';
 import { applicantService, resolvePlacement } from '../applicants';
 import { interviewService } from '../interviews';
 import { recruitmentTimelineService } from '../timeline';
-import { recruitmentWorkflowEngine, registerStageBinding, runBulk, type StageBinding } from '../workflow';
+import {
+  assertStageCorrectable,
+  assertStageNotPassed,
+  recruitmentWorkflowEngine,
+  registerStageBinding,
+  runBulk,
+  type StageBinding,
+} from '../workflow';
 import { EvaluationModel } from './evaluation.model';
 import { evaluationRepository, type EvaluationListFilter } from './evaluation.repository';
 import { evaluationPhaseRepository } from './evaluation-phase.repository';
@@ -215,6 +224,16 @@ class EvaluationService {
    */
   async decide(ctx: AuthContext, id: string, input: DecideEvaluation, scope: ScopeSelector): Promise<EvaluationDoc> {
     const before = await evaluationRepository.getById(id, scope);
+    // ONE ENDPOINT, TWO ACTS. A `waiting` phase is being decided for the first time, and the rule
+    // is that the candidate must still be at it. A decided phase is being CORRECTED, and the rule
+    // is that nothing may have been built on the decision yet. Phases are parallel by design, so
+    // the security check and the medical check are each judged on their own either way.
+    const applicantId = String(before.applicantId);
+    if (before.status === 'waiting') {
+      await assertStageNotPassed(applicantId, 'evaluation', before.phaseOrder, 'evaluation');
+    } else {
+      await assertStageCorrectable(applicantId, 'evaluation', before.phaseOrder, 'evaluation');
+    }
     const now = new Date();
     // The engine owns the status change and publishes the event (I13/I15). The re-decision is
     // recorded ONCE, by the timeline projection over that event — this aggregate keeps the
@@ -248,7 +267,29 @@ class EvaluationService {
       phaseKey: before.phaseKey,
       decision: input.decision,
     });
+    // The last check cleared — the medical exam, as the owner names it: «اي حد يخلص كشف الطبي يظهر
+    // … ك جاهزون لعرض العمل». The applicant moves to the Job Offer stage by that, and «عروض العمل»
+    // lists them as «جاهز لعرض العمل» until somebody writes their offer.
+    if (input.decision === 'approved' && (await this.hasClearedRequiredEvaluations(String(before.applicantId)))) {
+      await applicantService.moveToOfferOnceCleared(ctx.userId, String(before.applicantId));
+    }
     return updated;
+  }
+
+  /**
+   * Boot backfill: everybody who cleared their checks before clearing them moved them, and was
+   * never moved by hand, is moved now — so «عروض العمل» lists them as «جاهز لعرض العمل» too.
+   * Idempotent: an applicant already moved, or out of the active pipeline, is left as is.
+   *
+   * @returns how many were moved.
+   */
+  async moveClearedApplicantsToOffer(): Promise<number> {
+    let moved = 0;
+    for (const { applicantId } of await this.applicantsWithApprovals()) {
+      if (!(await this.hasClearedRequiredEvaluations(applicantId))) continue;
+      if (await applicantService.moveToOfferOnceCleared(null, applicantId)) moved += 1;
+    }
+    return moved;
   }
 
   /**
@@ -451,6 +492,73 @@ class EvaluationService {
           new: resolved === null ? null : [resolved.label.position, resolved.label.branch].filter((v) => v !== null).join(' · '),
         },
       ],
+    });
+    return updated;
+  }
+
+  /**
+   * The same «اسم الأم» written from the BATCH screen: keeps the queue and the batch agreeing
+   * without re-emitting (the batch already holds the value). System write; the batch audits it.
+   */
+  async recordMotherName(evaluationId: string, motherName: string): Promise<void> {
+    if (!Types.ObjectId.isValid(evaluationId)) return;
+    await EvaluationModel.updateOne(
+      { _id: new Types.ObjectId(evaluationId) },
+      { $set: { motherName } },
+    ).exec();
+  }
+
+  /** The mother's name typed on a security-check record, or null (system read, for the batch). */
+  async motherNameOf(evaluationId: string): Promise<string | null> {
+    if (!Types.ObjectId.isValid(evaluationId)) return null;
+    const doc = await EvaluationModel.findById(evaluationId, { motherName: 1 })
+      .lean<{ motherName?: string | null }>()
+      .exec();
+    return doc?.motherName ?? null;
+  }
+
+  /**
+   * The security-check queue's «اسم الأم»: HR types or corrects the mother's name on THIS record.
+   * The applicant file is never changed. Open batches holding the applicant follow it through the
+   * event below (evaluation-batches cannot be imported from here).
+   */
+  async setMotherName(
+    ctx: AuthContext,
+    id: string,
+    input: SetEvaluationMotherName,
+    scope: ScopeSelector,
+  ): Promise<EvaluationDoc> {
+    const before = await evaluationRepository.getById(id, scope);
+    if (before.phaseKey !== 'securityCheck') {
+      throw new BusinessRuleError("only the security check form carries a mother's name");
+    }
+    const motherName = input.motherName.trim();
+    const updated = await evaluationRepository.updateById(
+      id,
+      { motherName },
+      { by: ctx.userId, version: input.version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: [{ field: 'motherName', old: before.motherName ?? null, new: motherName }],
+    });
+    await recruitmentTimelineService.recordDetailChange({
+      applicantId: String(before.applicantId),
+      applicantCode: before.applicantCode,
+      branchId: before.branchId ?? null,
+      actorUserId: ctx.userId,
+      field: 'motherName',
+      from: before.motherName ?? null,
+      to: motherName,
+      where: 'الفحص الأمني',
+    });
+    await emit(HR_EVALUATION_MOTHER_NAME_SET, {
+      evaluationId: id,
+      applicantId: String(before.applicantId),
+      phaseId: String(before.phaseId),
+      motherName,
+      actorUserId: ctx.userId,
     });
     return updated;
   }

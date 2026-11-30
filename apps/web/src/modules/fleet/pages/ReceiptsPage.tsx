@@ -34,7 +34,8 @@ import { Spinner } from '../../../shared/ui/Spinner';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { ACTION_GROUP, actionTone } from '../components/row-actions-look';
 import { SquarePenIcon, Trash2Icon } from '../components/row-action-icons';
-import { formatDate, formatMoneyParts, formatNumber } from '../../../shared/lib/format';
+import { formatMoneyParts } from '../../../shared/lib/format';
+import { latinDate, latinNumber } from '../lib/fleet-figures';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { errorMessage } from '../../../shared/lib/errors';
 import { cn } from '../../../shared/lib/cn';
@@ -47,6 +48,7 @@ import { BoardIcon, NUM, PATH, ymd } from '../components/FuelCardBoard';
 import { DARK_TABLE } from './VehiclesListPage';
 import { VehicleCodeFilter } from '../components/VehicleCodeFilter';
 import { DriverCell } from '../components/DriverPerson';
+import { VehicleHoverCode } from '../components/VehicleHoverCard';
 import { FuelCompanyLogo } from '../components/FuelCardTiles';
 import { ReceiptDialog } from '../components/ReceiptDialog';
 import { ReceiptImageCell, ReceiptImagePreviewDialog } from '../components/ReceiptImageCell';
@@ -173,9 +175,17 @@ export const ReceiptSourceCell = ({ row }: { row: FleetReceiptDto }): JSX.Elemen
 };
 
 /**
- * The four sums behind «الإحصائيات» — the server's, over the whole filtered set, never the page:
- * the fund, the cards, fuel with its litres, and tyres, washing and maintenance together — the
- * three kinds the fund alone pays for.
+ * «الإجمالي» — every receipt of the filtered set, card and custody together, added in whole
+ * piastres: the figure the dashboard's «مصروف التشغيل» shows for the same period and cars (R2
+ * `opex.total` = card + custody), and so the figure its link opens on.
+ */
+export const receiptsGrandTotal = (totals: FleetReceiptTotalsDto): number =>
+  (Math.round(totals.cardTotal * 100) + Math.round(totals.custodyTotal * 100)) / 100;
+
+/**
+ * The sums behind «الإحصائيات» — the server's, over the whole filtered set, never the page: the
+ * total of them all, then the fund, the cards, fuel with its litres, and tyres, washing and
+ * maintenance together — the three kinds the fund alone pays for.
  */
 export const ReceiptFigures = ({ totals }: { totals: FleetReceiptTotalsDto }): JSX.Element => {
   const t = useT();
@@ -183,8 +193,19 @@ export const ReceiptFigures = ({ totals }: { totals: FleetReceiptTotalsDto }): J
   return (
     <section
       data-receipt-figures="true"
-      className="grid shrink-0 animate-drop-in grid-cols-2 gap-3 lg:grid-cols-4"
+      // The total over a row of its own, the four parts under it — on one row from `lg` — and all
+      // five on one row from `xl`, the sums a size down there (back to `text-2xl` from 1,800px).
+      // Should a sum still not fit, «ج.م.» goes under it rather than off the tile.
+      className="grid shrink-0 animate-drop-in grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-5 xl:[&_.text-2xl]:text-xl min-[1800px]:[&_.text-2xl]:text-2xl [&_.items-baseline]:flex-wrap"
     >
+      <div className="col-span-2 lg:col-span-4 xl:col-span-1" data-receipt-figure="all">
+        <FigureChip
+          icon={PATH.trend}
+          iconClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+          label={t('fleet.receipts.totals.all')}
+          {...moneyChip(receiptsGrandTotal(totals), locale)}
+        />
+      </div>
       {/* A sum of money takes the whole row on a phone, so «ج.م.» stays on the tile. */}
       <div className="col-span-2 sm:col-span-1">
         <FigureChip
@@ -365,13 +386,17 @@ export const ReceiptsPage = (): JSX.Element => {
       align: 'center',
       header: t('fleet.odometer.columns.vehicle'),
       sortable: true,
+      // The code's own element is the car card's trigger — the car the receipt is on.
       render: (row) =>
         row.vehicleCode === null ? (
           DASH
         ) : (
-          <span dir="ltr" className={cn('text-sm font-bold', FIGURE)}>
-            {row.vehicleCode}
-          </span>
+          <VehicleHoverCode
+            vehicleId={row.vehicleId}
+            code={row.vehicleCode}
+            dir="ltr"
+            className={cn('text-sm font-bold', FIGURE)}
+          />
         ),
     },
     {
@@ -532,7 +557,7 @@ export const ReceiptsPage = (): JSX.Element => {
       serialHeader: t('fleet.violations.report.serial'),
       header,
       rows: all.map((row) => [
-        formatDate(row.date, locale),
+        latinDate(row.date, locale),
         row.vehicleCode ?? '',
         row.driverName ?? '',
         `${kindLabel(row)} ${fuelLabel(row)}`.trim(),
@@ -565,7 +590,7 @@ export const ReceiptsPage = (): JSX.Element => {
         subtitle: '',
         header,
         rows: all.map((row) => [
-          formatDate(row.date, locale),
+          latinDate(row.date, locale),
           row.vehicleCode ?? '—',
           row.driverName ?? '—',
           `${kindLabel(row)} ${fuelLabel(row)}`.trim(),
@@ -654,7 +679,7 @@ export const ReceiptsPage = (): JSX.Element => {
           >
             {data === undefined
               ? ''
-              : t('common.list.count', { count: formatNumber(data.meta.totalItems, locale) })}
+              : t('common.list.count', { count: latinNumber(data.meta.totalItems) })}
           </span>
           <span className="flex shrink-0 items-center gap-1 sm:gap-2">
             <button

@@ -9,6 +9,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  cairoYmd,
   type FleetCatalogKind,
   type FleetVehicleDto,
   type Locale,
@@ -40,10 +41,11 @@ import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { EyeIcon, PrinterIcon, WrenchIcon } from '../../../shared/ui/icons';
-import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
+import { latinDate, latinNumber } from '../lib/fleet-figures';
 import { cn } from '../../../shared/lib/cn';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
-import { useBranchOptions } from '../../organization/shared/references';
+import { useBranchNames } from '../../organization/shared/references';
 import {
   useAllVehicles,
   useDeleteVehicle,
@@ -51,7 +53,8 @@ import {
   useVehicleTypes,
   useVehicles,
 } from '../api/fleet-queries';
-import { InWorkshopBadge, VehicleStatusBadge } from '../components/VehicleStatusBadge';
+import { InWorkshopBadge, LicenceTag, VehicleStatusBadge } from '../components/VehicleStatusBadge';
+import { VehicleHoverCode } from '../components/VehicleHoverCard';
 import {
   BOARD_FONT,
   BoardIcon,
@@ -75,6 +78,7 @@ import { fetchVehicleLicenseImage } from '../api/fleet-api';
 import { chosenSorts, clickChosenSort, readSorts, sortQuery, writeSorts } from '../lib/table-sort';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { licenceMonthOptions } from '../lib/licence-months';
+import { useLicenceWarnDays } from '../lib/licence-warn-days';
 import { expiryWindowLabel, expiryWindowQuery } from '../lib/vehicle-set-params';
 import { BreakdownCard, FigureChip } from '../components/FleetFigures';
 import { ACTION_GROUP, actionTone } from '../components/row-actions-look';
@@ -101,6 +105,44 @@ const REMEMBERED_FILTERS = [
 
 const DEFAULT_PAGE_SIZE = 25;
 
+
+/** The registry's cars of the chosen statuses — every car when none is chosen, as the table. */
+export const ofStatuses = <V extends Pick<FleetVehicleDto, 'status'>>(
+  vehicles: readonly V[],
+  statuses: readonly string[],
+): V[] =>
+  statuses.length === 0
+    ? [...vehicles]
+    : vehicles.filter((vehicle) => statuses.includes(vehicle.status));
+
+/**
+ * «الإحصائيات» across the top — over the whole registry, whatever the filters narrow the table to.
+ *
+ * The licence counters say what the dashboard says, by its rule:
+ * - «تراخيص منتهية»: active cars whose licence has run out by the CAIRO day — expired ON its
+ *   expiry day (`expiryState`, the dashboard's «تراخيص سيارات منتهية» and its link's
+ *   `licExpBefore`). It compared the stored instant with the clock, and for the first hours of a
+ *   Cairo day missed every car whose licence ran out that day (3 beside the dashboard's 5).
+ * - «تراخيص تنتهي هذا الشهر»: ACTIVE cars, in the Cairo month — the dashboard's «هذا الشهر»
+ *   column and the `status=active` its link opens. It counted every status, and in the browser's
+ *   UTC month, which at 01:30 on the 1st in Cairo is still last month.
+ */
+export const registryFiguresOf = (
+  items: readonly Pick<FleetVehicleDto, 'status' | 'licenseExpiresAt' | 'inWorkshop'>[],
+  warnDays: number,
+  now = Date.now(),
+): { total: number; active: number; thisMonth: number; expired: number; workshop: number } => {
+  const thisMonth = cairoYmd(new Date(now)).slice(0, 7);
+  const active = items.filter((v) => v.status === 'active');
+  return {
+    total: items.length,
+    active: active.length,
+    thisMonth: active.filter((v) => v.licenseExpiresAt?.slice(0, 7) === thisMonth).length,
+    expired: active.filter((v) => expiryState(v.licenseExpiresAt, warnDays, now) === 'expired')
+      .length,
+    workshop: items.filter((v) => v.inWorkshop).length,
+  };
+};
 
 /** Build an id → localized-name map from a catalog list, for the table's reference columns. */
 const nameMap = (
@@ -188,27 +230,21 @@ export const VehiclesListPage = (): JSX.Element => {
   // The whole registry, for the months its licences run out in (cached with the code picker's).
   const wholeRegistry = useAllVehicles({ anyStatus: true });
   const signatories = useReportSignatories();
+  // «ينتهي قريبًا» inside the warning days the admin set in «إعدادات الحركة» — the days the
+  // dashboard counts «تنتهي خلال N يومًا» with, so a car it counts there is amber here too.
+  const warnDays = useLicenceWarnDays().vehicle;
   // The figures across the top — the whole registry, whatever the filters narrow the table to.
-  const registryFigures = useMemo(() => {
-    const items = wholeRegistry.data?.items ?? [];
-    const thisMonth = new Date().toISOString().slice(0, 7);
-    const now = Date.now();
-    return {
-      total: items.length,
-      active: items.filter((v) => v.status === 'active').length,
-      thisMonth: items.filter((v) => v.licenseExpiresAt?.slice(0, 7) === thisMonth).length,
-      expired: items.filter(
-        (v) =>
-          v.status === 'active' &&
-          v.licenseExpiresAt !== null &&
-          new Date(v.licenseExpiresAt).getTime() < now,
-      ).length,
-      workshop: items.filter((v) => v.inWorkshop).length,
-    };
-  }, [wholeRegistry.data]);
+  const registryFigures = useMemo(
+    () => registryFiguresOf(wholeRegistry.data?.items ?? [], warnDays),
+    [wholeRegistry.data, warnDays],
+  );
+  // «شهر انتهاء الترخيص» counts the cars of the statuses the bar has chosen — the cars the table
+  // lists for that month — not the whole registry: the dashboard's column «3» (active cars) opens
+  // this screen on `status=active`, and the option beside it said «(5)».
+  const statusesKey = statuses.join(',');
   const monthOptions = useMemo(
-    () => licenceMonthOptions(wholeRegistry.data?.items ?? [], locale),
-    [wholeRegistry.data, locale],
+    () => licenceMonthOptions(ofStatuses(wholeRegistry.data?.items ?? [], statuses), locale),
+    [wholeRegistry.data, statusesKey, locale],
   );
   const legacyNamesAVehicle = legacyCodeNamesAVehicle(legacyLookup.data?.items ?? [], legacyCode);
   useEffect(() => {
@@ -318,11 +354,14 @@ export const VehiclesListPage = (): JSX.Element => {
       insurance: tally(insurers.data?.items, (v) => v.insuranceCompanyId),
     };
   }, [wholeRegistry.data, licenseClasses.data, operations.data, insurers.data, locale, t]);
-  // Branch NAMES come from `/platform/branches/options`, which is authenticated but NOT gated on
-  // `branch.view`. Naming the branch a vehicle already shows is not browsing the directory — and
-  // reading it from the gated list is what printed a dash in the column, the export and the print
-  // for a reader whose fleet grants reach the whole company.
-  const { data: branches = [] } = useBranchOptions();
+  // Branch NAMES come from the branch names WITH the closed ones (`useBranchNames`), which is
+  // authenticated but NOT gated on `branch.view`. Naming the branch a vehicle already shows is not
+  // browsing the directory — and reading it from the gated list is what printed a dash in the
+  // column, the export and the print for a reader whose fleet grants reach the whole company. Not
+  // from the ACTIVE list either: a car keeps the branch it was given after that branch closes, and
+  // the dashboard names it («فرع هـ 1»), so the list its link opens must not print «—» for it. The
+  // branch PICKER keeps offering the active branches only (`BranchFilterSelect`).
+  const { data: branches = [] } = useBranchNames();
   const branchName = useMemo(() => nameMap(branches, locale), [branches, locale]);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -409,11 +448,11 @@ export const VehiclesListPage = (): JSX.Element => {
           { label: t('fleet.vehicles.columns.motor'), value: vehicle.motorNumber },
           {
             label: t('fleet.vehicles.columns.joinedAt'),
-            value: formatDate(vehicle.joinedAt, locale),
+            value: latinDate(vehicle.joinedAt, locale),
           },
           {
             label: t('fleet.vehicles.columns.license'),
-            value: formatDate(vehicle.licenseExpiresAt, locale),
+            value: latinDate(vehicle.licenseExpiresAt, locale),
           },
           {
             label: t('fleet.vehicles.columns.licenseClass'),
@@ -508,8 +547,8 @@ export const VehiclesListPage = (): JSX.Element => {
         v.plateNumber,
         v.chassisNumber,
         v.motorNumber,
-        formatDate(v.joinedAt, locale),
-        formatDate(v.licenseExpiresAt, locale),
+        latinDate(v.joinedAt, locale),
+        latinDate(v.licenseExpiresAt, locale),
         (v.licenseClassId === null ? undefined : licenseClassName.get(v.licenseClassId)) ?? '',
         (v.branchId === null ? undefined : branchName.get(v.branchId)) ?? '',
         (v.operationId === null ? undefined : operationName.get(v.operationId)) ?? '',
@@ -574,9 +613,14 @@ export const VehiclesListPage = (): JSX.Element => {
       sortable: true,
       render: (v) => (
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-          <span className="font-figures text-sm" dir="ltr">
-            {v.code}
-          </span>
+          {/* The car card on the code — today's drivers and the last reading, which no column
+              here shows; as the drivers board hangs the driver card on a name. */}
+          <VehicleHoverCode
+            vehicleId={v.id}
+            code={v.code}
+            className="font-figures text-sm"
+            dir="ltr"
+          />
           {/* «الجدول … مش ظاهر كله»: a laptop has no room for two pills beside every code, so
               below the wide screen the state is a coloured dot and the workshop a small icon —
               the words on hover — and the whole table fits. A wide screen keeps the pills. */}
@@ -672,7 +716,7 @@ export const VehiclesListPage = (): JSX.Element => {
       header: t('fleet.vehicles.columns.license'),
       sortable: true,
       render: (v) => {
-        const state = expiryState(v.licenseExpiresAt, 30);
+        const state = expiryState(v.licenseExpiresAt, warnDays);
         return (
           <span className="inline-flex items-center gap-1.5">
             <span
@@ -807,7 +851,7 @@ export const VehiclesListPage = (): JSX.Element => {
           >
             {data === undefined
               ? ''
-              : t('fleet.vehicles.count', { count: formatNumber(data.meta.totalItems, locale) })}
+              : t('fleet.vehicles.count', { count: latinNumber(data.meta.totalItems) })}
           </span>
           {sortChosen && (
             <button
@@ -1256,7 +1300,7 @@ export const VehiclesListPage = (): JSX.Element => {
                   <span dir="ltr" className={cn('font-semibold text-slate-900 dark:text-slate-100', NUM)}>
                     {ymd(v.licenseExpiresAt)}
                   </span>
-                  <LicenceTag state={expiryState(v.licenseExpiresAt, 30)} />
+                  <LicenceTag state={expiryState(v.licenseExpiresAt, warnDays)} />
                 </span>
               }
               image={columns.find((c) => c.key === 'licenseImage')?.render(v, 0)}
@@ -1329,13 +1373,15 @@ const DARK_BAR = DARK_FILTER_BAR;
 
 /**
  * The one monospace these tables still meet: the shared error panel's request id (`ErrorState`
- * writes it `font-mono` — Consolas on Windows, a struck zero), drawn in a cell across the row when
- * a board's list fails. Set here in the figures' face («الارقام ال0 … ميكونش جوا شرطه») and at the
- * sizes it had when these tables sized `.font-mono` with their figures. The shared panel itself is
- * left as the other modules have it.
+ * writes it `font-mono` — Consolas on Windows, a struck zero — in English; Arabic draws only its
+ * name and the copy button), drawn in a cell across the row when a board's list fails. The id is
+ * set here in the figures' face («الارقام ال0 … ميكونش جوا شرطه»); the SIZE goes to the whole
+ * reference line (`data-error-reference`), so its name and the id are one size — and a quiet one,
+ * never above the 14px message over it: 13px from 1750px, the 12.5px the line had below. The
+ * shared panel itself is left as the other modules have it.
  */
 export const ERROR_ID_AS_FIGURES =
-  "[&_td_.font-mono]:[font-family:Azeret_Mono,'Cairo',ui-sans-serif,sans-serif] min-[1750px]:[&_td_.font-mono]:!text-base max-[1749px]:[&_td_.font-mono]:!text-[12.5px]";
+  "[&_td_.font-mono]:[font-family:Azeret_Mono,'Cairo',ui-sans-serif,sans-serif] min-[1750px]:[&_td_[data-error-reference]]:!text-[13px] max-[1749px]:[&_td_[data-error-reference]]:!text-[12.5px]";
 
 /** The fuel screens' dark table, laid over `DataTable` — the drivers screen's too. */
 export const DARK_TABLE = cn(
@@ -1345,7 +1391,7 @@ export const DARK_TABLE = cn(
   '[&_th]:!px-1.5 [&_th]:!whitespace-normal [&_th]:!leading-tight [&_th]:!text-[13px] [&_th]:!font-bold [&_td]:!px-1.5 [&_td]:!py-2.5 [&_td]:whitespace-nowrap [&_td]:!text-sm [&_td]:!font-semibold',
   '[&_td_button]:!h-7 [&_td_button]:!w-7 [&_td_.gap-1]:!gap-0.5',
   // …a row's action icons only. The empty and error states are drawn in one cell across the row;
-  // their buttons («إعادة المحاولة», «اعرض آخر ١٢ شهر») keep their own size and their words wrap.
+  // their buttons («إعادة المحاولة», «اعرض آخر 12 شهر») keep their own size and their words wrap.
   '[&_td[colspan]_button]:!h-auto [&_td[colspan]_button]:!w-auto [&_td[colspan]]:!whitespace-normal',
   // «لما عملت المتصفح على 110 ف الميه الداتا ظاهره احسن»: a wide screen takes the type a size up,
   // from where the whole table still fits beside the menu.
@@ -1377,7 +1423,6 @@ export const PLAIN_CELLS = '[&_tbody_td]:!font-normal [&_tbody_td_*]:!font-norma
  */
 const WRAPS_ON_LAPTOP = 'max-[1749px]:!whitespace-normal max-[1749px]:leading-snug';
 
-/** «ساري» / «ينتهي قريباً» / «منتهي» beside a licence date — the fuel screens' tag. */
 /** A wrench — the workshop. */
 const WRENCH = [
   'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
@@ -1418,23 +1463,6 @@ const CompactVehicleState = ({
           <span className="sr-only">{t('fleet.vehicles.inWorkshop')}</span>
         </span>
       )}
-    </span>
-  );
-};
-
-const LicenceTag = ({ state }: { state: ReturnType<typeof expiryState> }): JSX.Element | null => {
-  const t = useT();
-  if (state === 'unknown') return null;
-  return (
-    <span
-      className={cn(
-        'whitespace-nowrap rounded border px-1 py-0 text-[10px] font-medium leading-4',
-        state === 'valid' && 'border-emerald-200 dark:border-emerald-800/50 bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400',
-        state === 'soon' && 'border-amber-200 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400',
-        state === 'expired' && 'border-red-200 dark:border-red-700/50 bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400',
-      )}
-    >
-      {t(`fleet.fuelCards.expiry.${state}`)}
     </span>
   );
 };

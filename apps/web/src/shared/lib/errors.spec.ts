@@ -14,6 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { ErrorCodes, PERMISSION_NAME_AR, PERMISSION_NAME_EN } from '@ecms/contracts';
 import { ApiError } from './api-client';
 import { errorDiagnostic, errorMessage, hasError, validationDetails } from './errors';
 
@@ -53,10 +54,213 @@ describe('errorMessage', () => {
     expect(errorMessage(boom, 'en')).not.toBe('Unexpected error');
   });
 
+  // Round 28c critic — «المناطق» refuses a name another area holds in any spelling, naming that
+  // area in its detail. The catalog's own dialog said the server's English sentence to an Arabic
+  // reader («the area «المعادي» already has this name»); it is worded, naming the area, now.
+  it('words a name «المناطق» already holds, naming the area — and saying when it is archived', () => {
+    const held = (code: string, area: string) =>
+      new ApiError(ErrorCodes.DUPLICATE, `the area «${area}» already has this name`, 409, [
+        { field: 'name', code, message: area },
+      ]);
+    expect(errorMessage(held('AREA_ACTIVE', 'المعادي'), 'ar')).toBe(
+      'في «المناطق» منطقة «المعادي» بهذا الاسم.',
+    );
+    expect(errorMessage(held('AREA_ARCHIVED', 'الدقي'), 'ar')).toContain('«الدقي»');
+    expect(errorMessage(held('AREA_ARCHIVED', 'الدقي'), 'ar')).toContain('موقوفة');
+    expect(errorMessage(held('AREA_ACTIVE', 'المعادي'), 'en')).toBe(
+      '«Areas» already has “المعادي” under this name.',
+    );
+    expect(errorMessage(held('AREA_ARCHIVED', 'الدقي'), 'en')).toContain('archived');
+    // Any other duplicate keeps the server's own words, as before.
+    expect(errorMessage(new ApiError(ErrorCodes.DUPLICATE, 'taken', 409), 'ar')).toBe('taken');
+  });
+
   it('still falls back to the server message for a code it does not know', () => {
     expect(errorMessage(new ApiError('SOME_NEW_CODE', 'very specific', 400), 'ar')).toBe(
       'very specific',
     );
+  });
+
+  // Round 10 — the secured shipment's refusals reach a reader whose board was read before the act
+  // that changed it (the vault's ✓, a colleague's pickup ✓). The global notifier words them, so
+  // each has its own sentence in both languages, never the server's English.
+  it('words the secured shipment’s lock and pickup refusals in both languages', () => {
+    const words: string[] = [];
+    for (const code of [
+      ErrorCodes.OPERATIONS_SECURED_LOCKED,
+      ErrorCodes.OPERATIONS_SECURED_NOT_PICKED_UP,
+      ErrorCodes.OPERATIONS_SECURED_ALREADY_PICKED_UP,
+      ErrorCodes.OPERATIONS_SECURED_NOT_IN_VAULT,
+    ]) {
+      const refused = new ApiError(code, 'server english', 409);
+      for (const locale of ['ar', 'en'] as const) {
+        const text = errorMessage(refused, locale);
+        expect(text, `${locale}: ${code}`).not.toBe('server english');
+        words.push(text);
+      }
+      expect(errorMessage(refused, 'ar')).toMatch(/المحصنة/);
+    }
+    expect(new Set(words).size).toBe(words.length);
+  });
+
+  // Round 33 critic — the shipment form's edit of «من فرع» / «إلى فرع» on a delivery confirmed with
+  // its receipt: the form says the refusal with `errorMessage`, so it must name the way out — the
+  // undo on «الشحنات المسلَّمة» — in the reader's language, never the server's English.
+  it('words the confirmed delivery’s branch lock in both languages, naming the way out', () => {
+    const refused = new ApiError(
+      ErrorCodes.OPERATIONS_DELIVERY_CONFIRMED_BRANCH_LOCKED,
+      'server english',
+      409,
+    );
+    const ar = errorMessage(refused, 'ar');
+    const en = errorMessage(refused, 'en');
+    expect(ar).not.toBe('server english');
+    expect(en).not.toBe('server english');
+    expect(ar).toContain('«الشحنات المسلَّمة»');
+    expect(ar).toContain('«من فرع»');
+    expect(ar).toContain('«إلى فرع»');
+    expect(en).toContain('“Delivered shipments”');
+  });
+
+  // «صرف الخزينة» (Round 10) — its two dialogs say a refusal themselves (`errorMessage`): a crew
+  // from another day than the shipment's, a captain no longer on the van, a release of a shipment
+  // with no crew. Each in both languages, never the server's English.
+  it('words the dispatch screen’s crew and release refusals in both languages', () => {
+    const words: string[] = [];
+    for (const code of [
+      ErrorCodes.OPERATIONS_CREW_DAY_MISMATCH,
+      ErrorCodes.OPERATIONS_CREW_CAPTAIN_MISMATCH,
+      ErrorCodes.OPERATIONS_DELIVERY_LEG_REQUIRED,
+    ]) {
+      const refused = new ApiError(code, 'server english', 422);
+      for (const locale of ['ar', 'en'] as const) {
+        const text = errorMessage(refused, locale);
+        expect(text, `${locale}: ${code}`).not.toBe('server english');
+        words.push(text);
+      }
+    }
+    expect(new Set(words).size).toBe(words.length);
+  });
+
+  // «تسليم المحصنات» (Round 17) — the server now refuses a handover of any van but today's. The
+  // screen offers «تسليم» on today's vans only, so this reaches a page left open from another day;
+  // it must read as the screen's own rule, in the reader's language, never the server's English.
+  it('words the handover’s today-only refusal as the screen says it', () => {
+    const refused = new ApiError(ErrorCodes.OPERATIONS_DISPATCH_NOT_TODAY, 'server english', 422);
+    const ar = errorMessage(refused, 'ar');
+    const en = errorMessage(refused, 'en');
+    expect(ar).not.toBe('server english');
+    expect(en).not.toBe('server english');
+    // The handover screen's own words for the rule (`operations.handover.notToday`).
+    expect(ar).toContain('التسليم يتم يوم خروج السيارة فقط');
+    expect(en).toMatch(/only on the day it goes out/);
+  });
+
+  // «لوحة التشغيلة» (Round 20) — a save refused for a type archived since it was picked, or a
+  // direction no area answers. The board marks the row; these are the words said beside it. Round 28
+  // retired the direction's refusal: its words stay, harmless, for an older server only.
+  it('words the crew board’s two row refusals, each its own, never the server’s English', () => {
+    const words: string[] = [];
+    for (const code of [
+      ErrorCodes.OPERATIONS_UNKNOWN_SHIFT_TYPE,
+      ErrorCodes.OPERATIONS_DIRECTION_NOT_AN_AREA,
+    ]) {
+      const refused = new ApiError(code, 'server english', 422);
+      for (const locale of ['ar', 'en'] as const) {
+        const text = errorMessage(refused, locale);
+        expect(text, `${locale}: ${code}`).not.toBe('server english');
+        words.push(text);
+      }
+    }
+    expect(new Set(words).size).toBe(words.length);
+    expect(words[0]).toContain('البيانات المرجعية');
+    expect(words[2]).toContain('المناطق');
+  });
+
+  // Administrative Affairs (P1a.W) — the master data's refusals reach the module's dialogs, which say
+  // them in their alert box with `errorMessage`, and any other surface through the global notifier.
+  // EVERY code the module declares is worded, read off the contracts rather than listed by hand, so
+  // a refusal a later slice adds fails here until it has its words — in both languages, each its
+  // own, the Arabic in Arabic, never the server's English.
+  it('words every Administrative Affairs refusal in both languages, each its own', () => {
+    const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('ADMINISTRATION_'));
+    expect(codes, 'the module declares its refusals').toEqual(
+      expect.arrayContaining([
+        ErrorCodes.ADMINISTRATION_CATEGORY_PARENT_INVALID,
+        ErrorCodes.ADMINISTRATION_DUPLICATE,
+        ErrorCodes.ADMINISTRATION_STOCK_LEVELS_ORDER,
+        ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+        ErrorCodes.ADMINISTRATION_SUBCATEGORY_REQUIRED,
+        ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED,
+        ErrorCodes.ADMINISTRATION_DEACTIVATION_BLOCKED,
+        ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT,
+      ]),
+    );
+    for (const locale of ['ar', 'en'] as const) {
+      const words = codes.map((code) => {
+        const text = errorMessage(new ApiError(code, 'server english', 422), locale);
+        expect(text, `${locale}: ${code}`).not.toBe('server english');
+        if (locale === 'ar') expect(text, code).toMatch(/[\u0621-\u064A]/u);
+        return text;
+      });
+      expect(new Set(words).size, locale).toBe(words.length);
+    }
+    // The duplicate's own sentence names what a retired record asks for: bringing it back.
+    expect(
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_DUPLICATE, 'taken', 409), 'ar'),
+    ).toContain('تفعيله');
+  });
+
+  // P1b.W — the supplier screens meet two of them: a full papers list, and a retired category. The
+  // retired reference is no longer an item's alone (a supplier names categories too, P1b.1), so its
+  // sentence names what was chosen and never one kind of record; the full list says what to do.
+  // P2.W1 — a purchase request's line names an item, so the sentence names the three things a
+  // record can be given (a unit, a category, an item), still of no one kind of record.
+  it('words a full papers list and a retired reference for every record that meets them', () => {
+    const inactive = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 'x', 422), locale);
+    expect(inactive('en')).toMatch(/\bunit, category or item chosen\b/u);
+    expect(inactive('en')).toMatch(/\bno record\b/u);
+    expect(inactive('ar')).not.toContain('الصنف');
+    expect(inactive('ar')).toContain('وحدة أو تصنيف أو صنف');
+    const full = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT, 'x', 422), locale);
+    expect(full('en')).toContain('20');
+    expect(full('en')).toMatch(/\bremove\b/u);
+    expect(full('ar')).toContain('عشرين');
+    expect(full('ar')).toContain('أزِل');
+    // The card that raises it calls them documents in both languages, and so does its refusal.
+    expect(full('en')).toMatch(/\bdocuments\b/u);
+    expect(full('ar')).toContain('مستند');
+  });
+
+  // P2.W1 — a purchase request's requester HR records as having left meets the refusal a warehouse's
+  // keeper meets: one sentence, said of whoever the record names, never of a keeper alone.
+  it('words a person who left for every record that names one', () => {
+    const exited = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 'x', 422), locale);
+    expect(exited('en')).not.toMatch(/\bkeeper\b/iu);
+    expect(exited('en')).toMatch(/\bhas left\b/u);
+    expect(exited('ar')).not.toContain('أمين المخزن');
+    expect(exited('ar')).toContain('ترك الموظف');
+  });
+
+  // P1b.W — a supplier document of another type meets the file service's refusal, whose sentence
+  // names the category's internal key in English («Type text/plain is not allowed for category
+  // administration-supplier-documents»): the reader is told in their own words, without the key.
+  it('words a file type the category does not take, never with the server’s sentence', () => {
+    const server = 'Type text/plain is not allowed for category administration-supplier-documents';
+    for (const locale of ['en', 'ar'] as const) {
+      const said = errorMessage(
+        new ApiError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, server, 422),
+        locale,
+      );
+      expect(said, locale).not.toContain('administration-supplier-documents');
+      expect(said, locale).not.toBe(server);
+    }
+    expect(
+      errorMessage(new ApiError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, server, 422), 'ar'),
+    ).toContain('النوع');
   });
 });
 
@@ -149,6 +353,68 @@ describe('a validation refusal is localised, and stays localised', () => {
       { field: 'body.rows.0.driver1EmployeeId', code: 'UNKNOWN', message: 'employee not found' },
     ]);
     expect(validationDetails(validation(undefined))).toEqual([]);
+  });
+
+  // «...issions you do not hold: applicant.returnToStage» — what the grant dialog used to show: an
+  // English sentence, clipped in the toast, ending in a raw key no screen in the product lists.
+  describe('the escalation refusal names the permissions', () => {
+    const notHeld = (details?: { field?: string; code: string; message: string }[]): ApiError =>
+      new ApiError(
+        ErrorCodes.PERMISSION_NOT_HELD,
+        'You cannot grant permissions you do not hold: user.delete',
+        422,
+        details,
+      );
+
+    /** How the server sends one refused key: its name in each language, keyed by the key. */
+    const named = (key: string, ar: string, en: string) => [
+      { field: key, code: PERMISSION_NAME_AR, message: ar },
+      { field: key, code: PERMISSION_NAME_EN, message: en },
+    ];
+
+    it('says it in Arabic, with the permission’s Arabic name', () => {
+      const message = errorMessage(
+        notHeld(named('user.delete', 'حذف مستخدم', 'Delete a user')),
+        'ar',
+      );
+      expect(message).toBe('لا يمكنك إسناد صلاحيات لا تملكها: حذف مستخدم');
+      // The whole sentence, no raw key in it, and not the English name either.
+      expect(message).not.toContain('user.delete');
+      expect(message).not.toContain('issions');
+      expect(message).not.toContain('Delete a user');
+    });
+
+    it('says it in English to an English reader, from the same refusal', () => {
+      expect(
+        errorMessage(notHeld(named('user.delete', 'حذف مستخدم', 'Delete a user')), 'en'),
+      ).toBe('You cannot hand out permissions you do not hold: Delete a user');
+    });
+
+    it('lists several, separated the way the locale separates them', () => {
+      const details = [
+        ...named('user.delete', 'حذف مستخدم', 'Delete a user'),
+        ...named('role.delete', 'حذف دور', 'Delete a role'),
+      ];
+      expect(errorMessage(notHeld(details), 'ar')).toBe(
+        'لا يمكنك إسناد صلاحيات لا تملكها: حذف مستخدم، حذف دور',
+      );
+      expect(errorMessage(notHeld(details), 'en')).toBe(
+        'You cannot hand out permissions you do not hold: Delete a user, Delete a role',
+      );
+    });
+
+    it('falls back to the key when the server could not name it, rather than saying nothing', () => {
+      // A key absent from the registry has no name to give — a module behind a flag, say.
+      expect(
+        errorMessage(notHeld(named('workflow.run', 'workflow.run', 'workflow.run')), 'ar'),
+      ).toBe('لا يمكنك إسناد صلاحيات لا تملكها: workflow.run');
+    });
+
+    it('keeps the server sentence when the refusal carried no details at all', () => {
+      expect(errorMessage(notHeld(), 'ar')).toBe(
+        'You cannot grant permissions you do not hold: user.delete',
+      );
+    });
   });
 
   it('leaves every other error code exactly as it was', () => {

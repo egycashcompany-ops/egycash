@@ -91,6 +91,18 @@ describe('toRegistrationBody', () => {
     expect(parsed.success && parsed.data.identity.fullNameAr).toBe('أحمد محمد');
   });
 
+  it("saves the mother's name on the applicant when the form asks for it", () => {
+    const fields = [...DEFAULTS, { type: 'builtin' as const, key: 'motherName' as const, required: true }];
+    const parsed = RegisterApplicantSchema.safeParse({
+      sourceId: '6a71ba261db68a923e529cf8',
+      intakeChannel: 'web',
+      ...toRegistrationBody(fields, { ...answers, motherName: '  فاطمة علي حسن محمود ' }),
+    });
+    expect(parsed.success && parsed.data.identity.motherName).toBe('فاطمة علي حسن محمود');
+    // Not asked → not set, even if a payload carries it.
+    expect((toRegistrationBody(DEFAULTS, { ...answers, motherName: 'x y' }).identity as Record<string, unknown>).motherName).toBeUndefined();
+  });
+
   it('cannot reach a column the published form does not ask about', () => {
     // A hand-crafted payload carrying an answer to a question that is not on the form must not
     // set that column — the form is the allow-list.

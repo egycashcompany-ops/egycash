@@ -250,12 +250,23 @@ import {
   OperationsCrewPlannedPayloadV1,
   OperationsStandingCrewChangedPayloadV1,
   OperationsCustodyEventPayloadV1,
+  OperationsCustodyReceiptCancelledPayloadV1,
   OperationsDayEventPayloadV1,
   OperationsShipmentAssignmentPayloadV1,
   OperationsShipmentEventPayloadV1,
+  OperationsShipmentPickupPayloadV1,
+  OperationsShipmentDeliveryPayloadV1,
   OperationsShipmentExecutionPayloadV1,
   OperationsShipmentReorderedPayloadV1,
 } from '../modules/operations.js';
+import {
+  AdministrationEvents,
+  type AdministrationEventName,
+  AdministrationPurchaseRequestApprovedPayloadV1,
+  AdministrationPurchaseRequestCancelledPayloadV1,
+  AdministrationPurchaseRequestRejectedPayloadV1,
+  AdministrationPurchaseRequestSubmittedPayloadV1,
+} from '../modules/administration.js';
 
 // ── The shape a consumer sees ───────────────────────────────────────────────
 
@@ -658,6 +669,7 @@ export const EVENT_MODULE_NAMES: Readonly<Record<string, LocalizedString>> = {
   fleet: { en: 'Fleet', ar: 'الحركة' },
   it: { en: 'IT', ar: 'تقنية المعلومات' },
   operations: { en: 'Operations', ar: 'العمليات' },
+  administration: { en: 'Administrative Affairs', ar: 'الشئون الإدارية' },
 };
 
 export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
@@ -775,6 +787,9 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   standingCrew: { en: 'Standing crew', ar: 'الطاقم الثابت' },
   custody: { en: 'Vault custody', ar: 'عهدة الخزينة' },
   shipmentAssignment: { en: 'Shipment assignment', ar: 'تعيين شحنة' },
+
+  // administration (P2): the purchase request, the first document of the purchasing cycle.
+  purchaseRequest: { en: 'Purchase request', ar: 'طلب شراء' },
 };
 
 export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
@@ -905,6 +920,18 @@ export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
   // vocabulary and mean exactly what execution means by them — reused, not duplicated.
   pickedUp: { en: 'picked up', ar: 'استلام من المصدر' },
   delivered: { en: 'delivered', ar: 'توصيل' },
+  // operations (Round 10): a secured shipment's pickup ✓ (the captain's or the desk's), its undo,
+  // and a cancelled vault receipt — «تأكيد استلام شحنة», «التراجع عن استلام شحنة», «إلغاء استلام عهدة
+  // الخزينة».
+  pickupConfirmed: { en: 'pickup confirmed', ar: 'تأكيد استلام' },
+  pickupUndone: { en: 'pickup undone', ar: 'التراجع عن استلام' },
+  receiptCancelled: { en: 'receipt cancelled', ar: 'إلغاء استلام' },
+  // operations (Round 33 B): «الشحنات المسلَّمة»'s ✓ with the paper receipt, and its undo.
+  deliveryConfirmed: { en: 'delivery confirmed', ar: 'تأكيد التسليم' },
+  deliveryUnconfirmed: { en: 'delivery confirmation undone', ar: 'إلغاء تأكيد التسليم' },
+  // operations (Round 12): «توزيع المحصنات» takes a shipment off its van — the counterpart of
+  // `assigned` on the same entity.
+  removed: { en: 'removed', ar: 'إزالة' },
   disposed: { en: 'disposed', ar: 'استبعاد' },
   // `opened` is already defined above (recruitment uses it) — one entry serves both modules,
   // which is the point of a shared action vocabulary.
@@ -1430,6 +1457,7 @@ export const OPERATIONS_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [OperationsEvents.ShipmentCompleted]: OperationsShipmentEventPayloadV1,
   [OperationsEvents.ShipmentReopened]: OperationsShipmentEventPayloadV1,
   [OperationsEvents.ShipmentDeleted]: OperationsShipmentEventPayloadV1,
+  [OperationsEvents.ShipmentRestored]: OperationsShipmentEventPayloadV1,
   [OperationsEvents.DayCreated]: OperationsDayEventPayloadV1,
   [OperationsEvents.DayOpened]: OperationsDayEventPayloadV1,
   [OperationsEvents.DayClosed]: OperationsDayEventPayloadV1,
@@ -1438,7 +1466,18 @@ export const OPERATIONS_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [OperationsEvents.StandingCrewChanged]: OperationsStandingCrewChangedPayloadV1,
   [OperationsEvents.VaultReceived]: OperationsCustodyEventPayloadV1,
   [OperationsEvents.VaultReleased]: OperationsCustodyEventPayloadV1,
+  // Round 10 — a secured shipment's pickup ✓ (captain's or desk's) and its undo, and a cancelled
+  // vault receipt.
+  [OperationsEvents.VaultReceiptCancelled]: OperationsCustodyReceiptCancelledPayloadV1,
+  [OperationsEvents.ShipmentPickupConfirmed]: OperationsShipmentPickupPayloadV1,
+  [OperationsEvents.ShipmentPickupUndone]: OperationsShipmentPickupPayloadV1,
+  // Round 33 B — «الشحنات المسلَّمة»'s ✓ and its undo.
+  [OperationsEvents.ShipmentDeliveryConfirmed]: OperationsShipmentDeliveryPayloadV1,
+  [OperationsEvents.ShipmentDeliveryUnconfirmed]: OperationsShipmentDeliveryPayloadV1,
   [OperationsEvents.SecuredLegAssigned]: OperationsShipmentAssignmentPayloadV1,
+  // Round 12 — «توزيع المحصنات» takes a shipment off its van, or an edit moves its delivery date off
+  // the van's day: the leg that was retired.
+  [OperationsEvents.SecuredLegRemoved]: OperationsShipmentAssignmentPayloadV1,
   [OperationsEvents.SecuredDispatched]: OperationsShipmentEventPayloadV1,
   [OperationsEvents.ShipmentOrderReordered]: OperationsShipmentReorderedPayloadV1,
   // OP-7 — the four captain execution facts. One payload shape for all four: they differ only in
@@ -1454,6 +1493,23 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
   schemas: OPERATIONS_EVENT_PAYLOAD_SCHEMAS,
 };
 
+// Administrative Affairs (P2.3): each name lands with its emitter, stable on arrival (design §8.1) —
+// a purchase request's submission first (P2.3), its approval and rejection with the decision that
+// settles its chain (P2.4), its cancel with that act (P2.5).
+export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
+  Record<AdministrationEventName, z.ZodTypeAny | null>
+> = {
+  [AdministrationEvents.PurchaseRequestSubmitted]: AdministrationPurchaseRequestSubmittedPayloadV1,
+  [AdministrationEvents.PurchaseRequestApproved]: AdministrationPurchaseRequestApprovedPayloadV1,
+  [AdministrationEvents.PurchaseRequestRejected]: AdministrationPurchaseRequestRejectedPayloadV1,
+  [AdministrationEvents.PurchaseRequestCancelled]: AdministrationPurchaseRequestCancelledPayloadV1,
+};
+
+export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {
+  moduleId: 'administration',
+  schemas: ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS,
+};
+
 // ── The catalogue ───────────────────────────────────────────────────────────
 
 export const EVENT_CATALOG: readonly EventCatalogEntry[] = buildEventCatalog(
@@ -1462,6 +1518,7 @@ export const EVENT_CATALOG: readonly EventCatalogEntry[] = buildEventCatalog(
   FLEET_EVENT_SOURCE,
   IT_EVENT_SOURCE,
   OPERATIONS_EVENT_SOURCE,
+  ADMINISTRATION_EVENT_SOURCE,
 );
 
 const CATALOG_BY_NAME: ReadonlyMap<string, EventCatalogEntry> = new Map(

@@ -16,6 +16,9 @@ import {
   type ExternalSubjectDto,
   type UserDto,
   type UserKind,
+  type UserListItemDto,
+  type UserPlacementRefDto,
+  type UserRoleRefDto,
   type PasswordPolicyDto,
   type UserStatus,
 } from '@ecms/contracts';
@@ -33,6 +36,7 @@ import { settingsService } from '../settings';
 import { emit, nudgeOutboxRelay } from '../kernel/event-bus';
 import { unitOfWork } from '../kernel/unit-of-work';
 import { departmentRepository } from '../organization/departments/department.repository';
+import { jobTitleRepository } from '../organization/job-titles/job-title.repository';
 import { roleAssignmentRepository, roleRepository } from '../rbac/rbac.repository';
 import { sectionRepository } from '../organization/sections/section.repository';
 import { userRepository } from './user.repository';
@@ -652,11 +656,30 @@ class UserService {
     return null;
   }
 
-  async list(query: ListUsersQuery, scope: ScopeSelector): Promise<Paginated<UserDoc>> {
+  /**
+   * The accounts in the caller's scope, filtered. `holderIds`, when given, is who holds the roles
+   * the caller asked for — resolved by the controller from RBAC, which this service does not ask —
+   * and narrows the list to them (an empty list narrows it to nothing).
+   */
+  async list(
+    query: ListUsersQuery,
+    scope: ScopeSelector,
+    holderIds?: readonly string[],
+  ): Promise<Paginated<UserDoc>> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = query.status;
     if (query.branchId !== undefined)
       filter['organization.branchId'] = new Types.ObjectId(query.branchId);
+    if (query.departmentId !== undefined)
+      filter['organization.departmentId'] = {
+        $in: query.departmentId.map((id) => new Types.ObjectId(id)),
+      };
+    if (query.jobTitleId !== undefined)
+      filter['organization.jobTitleId'] = {
+        $in: query.jobTitleId.map((id) => new Types.ObjectId(id)),
+      };
+    if (holderIds !== undefined)
+      filter._id = { $in: holderIds.map((id) => new Types.ObjectId(id)) };
     // `kind` is derived, so it narrows on the two fields it is derived FROM. `system` is the
     // absence of both, which is why it cannot be expressed as one equality.
     if (query.kind === 'employee') filter.employeeId = { $ne: null };
@@ -939,6 +962,77 @@ class UserService {
   }
 
   /**
+   * «تفعيل الحساب» — mint a one-time setup token for an employee who just proved who they are on
+   * the sign-in screen, and hand it back instead of delivering it.
+   *
+   * **Why this is not `issueSetupLinkForCopy`.** That one is an administrator reading a link for
+   * somebody else, behind a permission, audited as `copied`. This is the account's own holder,
+   * behind no permission at all, and the trail has to be able to tell those two apart for ever —
+   * «who activated themselves» and «who had their link read to them» are different facts.
+   *
+   * **The refusal that matters.** An account with a password already set is refused, for exactly
+   * the reason `issueSetupLinkForCopy` refuses it: `POST /auth/activate` accepts an `active`
+   * account holding a valid token, so a token minted here would let whoever holds it choose a new
+   * password for somebody who already had one. On an unauthenticated route that is not an
+   * inconvenience, it is account takeover of every employee who has ever signed in — including
+   * whoever holds the keys to payroll. The owner's own wording draws the same line: a login is
+   * made «لو ملهوش حساب أصلاً».
+   *
+   * The test is `passwordHash`, never the derived `accountStatus`, which answers `locked` first
+   * for a temporary lockout and would read an activated-but-locked account as something else.
+   *
+   * Returns null on every refusal rather than throwing, so the caller can answer the screen with
+   * one undistinguishing message. The refusal is still audited: it is attributable, and somebody
+   * trying it against an activated account is worth seeing.
+   */
+  async issueSelfActivationToken(
+    userId: string,
+  ): Promise<{ token: string; expiresAt: Date } | null> {
+    // `.catch`: an id that no longer names a user is one more refusal, not a 500 on a route
+    // anybody on the internet can call.
+    const user = await userRepository.getById(userId).catch(() => null);
+    if (user === null) return null;
+    if (user.passwordHash !== null) {
+      await auditService.record({
+        entityRef: entityRef(userId),
+        action: 'invitationAttemptInvalid',
+        changes: [{ field: 'reason', old: null, new: 'self-activation-already-activated' }],
+      });
+      return null;
+    }
+    if (user.status === 'suspended' || user.status === 'archived') {
+      await auditService.record({
+        entityRef: entityRef(userId),
+        action: 'invitationAttemptInvalid',
+        changes: [{ field: 'reason', old: null, new: 'self-activation-account-retired' }],
+      });
+      return null;
+    }
+
+    const token = this.generateActivationToken();
+    const expiresAt = await this.activationLinkExpiry();
+    const updated = await userRepository.updateSecurity(userId, {
+      $set: {
+        'activation.tokenHash': sha256(token),
+        'activation.expiresAt': expiresAt,
+        'activation.sentAt': new Date(),
+        'activation.delivery': [],
+      },
+    });
+    if (updated === null) return null;
+
+    // Recorded as an invitation like any other, distinguished by mode — so «who let themselves in
+    // through the sign-in screen» is answerable without a new audit action.
+    await auditService.record({
+      entityRef: entityRef(userId),
+      action: 'invitationCreated',
+      changes: [{ field: 'mode', old: null, new: 'self' }],
+      actor: { userId, ip: null, userAgent: null },
+    });
+    return { token, expiresAt };
+  }
+
+  /**
    * Re-deliver the setup link (§14.3): allowed only while a link is PENDING — a fresh token
    * replaces (and instantly invalidates) the previous one, with a fresh validity window.
    */
@@ -1095,6 +1189,15 @@ class UserService {
     return { locked: false };
   }
 
+  /**
+   * Clear only the failed-password count — never the lock. Arming a lock zeroes the count itself
+   * (`recordFailedLogin`), so this can never undo a lockout, even one armed a moment ago by a
+   * concurrent wrong password; an expired `lockedUntil` left in place is ignored by every check.
+   */
+  async clearFailedLogins(userId: string): Promise<void> {
+    await userRepository.updateSecurity(userId, { $set: { 'security.failedLogins': 0 } });
+  }
+
   async resetLoginFailures(userId: string): Promise<void> {
     await userRepository.updateSecurity(userId, {
       $set: { 'security.failedLogins': 0, 'security.lockedUntil': null },
@@ -1104,8 +1207,9 @@ class UserService {
   /**
    * Administrative unlock (SA-2): clear the automatic lockout the failed-login counter armed.
    *
-   * It reuses `resetLoginFailures` — the same two fields a SUCCESSFUL login clears — rather than
-   * introducing a second notion of "unlocked", and it deliberately does NOT touch `status`: an
+   * It reuses `resetLoginFailures` — the same two fields a SUCCESSFUL password sign-in clears (a
+   * passkey sign-in clears only the count, `clearFailedLogins`) — rather than introducing a
+   * second notion of "unlocked", and it deliberately does NOT touch `status`: an
    * account can be both suspended and locked out, and clearing the lockout must not quietly
    * re-enable a disabled account.
    *
@@ -1232,6 +1336,43 @@ class UserService {
       return linkValid ? 'invitationSent' : 'expired';
     }
     return 'activated';
+  }
+
+  /**
+   * Rows of the System Users list: each account, with the names of its department and job title
+   * (retired units included — see `findByIdsSystem`) and the roles it holds, when the caller may
+   * see roles (`rolesByUser` null when not).
+   */
+  async toListItems(
+    docs: readonly UserDoc[],
+    rolesByUser: ReadonlyMap<string, UserRoleRefDto[]> | null,
+  ): Promise<UserListItemDto[]> {
+    const departmentIds = docs.flatMap((d) =>
+      d.organization.departmentId === null ? [] : [String(d.organization.departmentId)],
+    );
+    const jobTitleIds = docs.flatMap((d) =>
+      d.organization.jobTitleId === null ? [] : [String(d.organization.jobTitleId)],
+    );
+    const [departments, jobTitles] = await Promise.all([
+      departmentRepository.findByIdsSystem(departmentIds),
+      jobTitleRepository.findByIdsSystem(jobTitleIds),
+    ]);
+    const departmentName = new Map(departments.map((d) => [String(d._id), d.name]));
+    const jobTitleName = new Map(jobTitles.map((j) => [String(j._id), j.name]));
+    const ref = (
+      id: Types.ObjectId | null,
+      names: ReadonlyMap<string, { ar: string; en: string }>,
+    ): UserPlacementRefDto | null => {
+      if (id === null) return null;
+      const name = names.get(String(id));
+      return name === undefined ? null : { id: String(id), name: { ar: name.ar, en: name.en } };
+    };
+    return docs.map((doc) => ({
+      ...this.toDto(doc),
+      roles: rolesByUser === null ? null : (rolesByUser.get(String(doc._id)) ?? []),
+      department: ref(doc.organization.departmentId, departmentName),
+      jobTitle: ref(doc.organization.jobTitleId, jobTitleName),
+    }));
   }
 
   toDto(doc: UserDoc): UserDto {

@@ -5,9 +5,16 @@ import { Types, type ClientSession, type FilterQuery, type UpdateQuery } from 'm
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type BaseDocFields } from '../../../shared/base/base.model';
 import { type ScopeSelector } from '../../../shared/types';
-import { type Paginated } from '@ecms/contracts';
+import {
+  ATM_DONE_RANGE_CHUNK_ROWS,
+  ATM_OPEN_BOARD_MAX_ROWS,
+  MAX_PAGE_SIZE,
+  type Paginated,
+} from '@ecms/contracts';
 import { cairoDayRange, cairoShiftWindow } from './cairo-time';
 import { boardNames, storedSpellingsOf } from './board-filter';
+import { OPEN_BOARD_ORDER } from './open-board-index';
+import { DONE_ORDER } from './done-board-index';
 
 /** The lifecycle fields both operation kinds carry. */
 export interface AtmOperationLogFields extends BaseDocFields {
@@ -29,13 +36,37 @@ export interface AtmOperationLogFields extends BaseDocFields {
   closedByName: string | null;
 }
 
-export interface OpenListParams {
+/** The open board's two filters and the caller's scope — what the list and the board read share. */
+export interface OpenBoardParams {
   banks?: readonly string[] | undefined;
   areas?: readonly string[] | undefined;
-  page: number;
-  pageSize: number;
   scope: ScopeSelector;
 }
+
+export interface OpenListParams extends OpenBoardParams {
+  page: number;
+  pageSize: number;
+}
+
+/** The board read's answer — see `AtmOpenBoardDto` in the contracts. */
+export interface OpenBoard<T> {
+  items: T[];
+  truncated: boolean;
+  totalItems: number;
+}
+
+/** An open row's two filterable names, as `openNames` reads them. */
+export interface OpenNames {
+  bankName: string;
+  area: string;
+}
+
+/** Pure: each stored value of `field` once — what `distinct` answered, read off the rows. */
+export const distinctOf = (rows: readonly OpenNames[], field: keyof OpenNames): string[] => [
+  ...new Set(
+    rows.map((row) => row[field]).filter((value): value is string => typeof value === 'string'),
+  ),
+];
 
 /**
  * Pure: the distinct (branch, area, shift window) groups of a set of rows — one leader cascade per
@@ -58,6 +89,37 @@ export const leaderCascadeGroups = <
   return groups;
 };
 
+/** Where a done-range chunk continues: the last row's close time, and how many rows of it were read. */
+export interface DoneRangeCursor {
+  at: Date;
+  seen: number;
+}
+
+/** `ATM_DONE_RANGE_CURSOR_PATTERN`'s text, read back — or null for a cursor that is not one. */
+export const parseDoneRangeCursor = (text: string | undefined): DoneRangeCursor | null => {
+  if (text === undefined) return null;
+  const [iso, count] = text.split('~');
+  const at = new Date(iso ?? '');
+  const seen = Number(count);
+  if (Number.isNaN(at.getTime()) || !Number.isInteger(seen) || seen < 0) return null;
+  return { at, seen };
+};
+
+/** The text the screen hands back for the next chunk. */
+export const formatDoneRangeCursor = (cursor: DoneRangeCursor): string =>
+  `${cursor.at.toISOString()}~${String(cursor.seen)}`;
+
+/**
+ * The longest a done read may hold the database. On 2026-11-25 a page the browser had long given up
+ * on (499) still ran for up to 170 s; a read this bounded is refused instead, and the screen offers
+ * to try again. An indexed chunk takes a fraction of it.
+ */
+export const DONE_READ_TIME_LIMIT_MS = 15_000;
+
+/** A done row's close time, in milliseconds (a done row always has one). */
+const closedAtOf = (row: unknown): number =>
+  new Date((row as { closedAt: Date | string | null }).closedAt ?? 0).getTime();
+
 export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends BaseRepository<T> {
   /**
    * The open board (contad_app.js:263 / :1100): open rows, optionally narrowed by bank and area,
@@ -74,19 +136,8 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
    * is still a plain `$in` on the stored field, sorted and cut by the same index as before.
    */
   async listOpen(params: OpenListParams): Promise<Paginated<T>> {
-    const filter: FilterQuery<T> = { closedAt: null } as FilterQuery<T>;
-    if (params.banks !== undefined && params.banks.length > 0) {
-      (filter as Record<string, unknown>).bankName = {
-        $in: await this.openSpellings('bankName', params.banks, params.scope),
-      };
-    }
-    if (params.areas !== undefined && params.areas.length > 0) {
-      (filter as Record<string, unknown>).area = {
-        $in: await this.openSpellings('area', params.areas, params.scope),
-      };
-    }
     return this.list({
-      filter,
+      filter: await this.openFilter(params),
       page: params.page,
       pageSize: params.pageSize,
       sortBy: 'area',
@@ -94,6 +145,56 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
       sortableFields: ['area'],
       scope: params.scope,
     });
+  }
+
+  /**
+   * The open board WHOLE, in one read — what the screens show (GET /atm/{kind}/board). The same
+   * rows, filters, scope and order as `listOpen`, without its pages: ONE `find`, lean, no
+   * `countDocuments`. The paged list cost the board a find and a count per page, every page read
+   * again on every realtime signal by every viewer; this is one query per refresh.
+   *
+   * Cut at `cap` rows (`ATM_OPEN_BOARD_MAX_ROWS`): one row past it is asked for, so a board that
+   * fits is never counted, and only a board that does not is — once — to say how far it runs.
+   *
+   * Index: an organization-wide caller has no `branchId` to lead `ix_branch_open_area` with, so
+   * without `ix_open_board` (partial on the open, live rows, keyed in the board order) its read
+   * was a scan of the whole log, closed history included. A branch caller is served by either.
+   */
+  async listOpenBoard(
+    params: OpenBoardParams,
+    cap: number = ATM_OPEN_BOARD_MAX_ROWS,
+  ): Promise<OpenBoard<T>> {
+    const filter = this.baseFilter(params.scope, await this.openFilter(params));
+    const rows = await this.model
+      .find(filter)
+      .sort(OPEN_BOARD_ORDER)
+      .limit(cap + 1)
+      .lean<T[]>()
+      .exec();
+    if (rows.length <= cap) return { items: rows, truncated: false, totalItems: rows.length };
+    const totalItems = await this.model.countDocuments(filter).exec();
+    return { items: rows.slice(0, cap), truncated: true, totalItems };
+  }
+
+  /**
+   * The open rows' filter for a bank and area choice, before scope and soft delete (`baseFilter`
+   * adds both). A requested name is resolved to every stored spelling of it first — over the open
+   * rows in scope, one read for both filters (`openNames`) — so the filter itself is a plain `$in`
+   * on the stored field.
+   */
+  private async openFilter(params: OpenBoardParams): Promise<FilterQuery<T>> {
+    const filter: Record<string, unknown> = { closedAt: null };
+    const banks = params.banks ?? [];
+    const areas = params.areas ?? [];
+    if (banks.length === 0 && areas.length === 0) return filter as FilterQuery<T>;
+    const names = await this.openNames(params.scope);
+    if (banks.length > 0) {
+      filter.bankName = { $in: storedSpellingsOf(distinctOf(names, 'bankName'), banks) };
+    }
+    if (areas.length > 0) {
+      filter.area = { $in: storedSpellingsOf(distinctOf(names, 'area'), areas) };
+    }
+    return filter as FilterQuery<T>;
   }
 
   /**
@@ -148,16 +249,24 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
     return open.has(machineCode);
   }
 
-  /** The stored spellings of `field` among the open rows in scope, for `storedSpellingsOf`. */
-  private async openSpellings(
-    field: 'bankName' | 'area',
-    requested: readonly string[],
-    scope: ScopeSelector,
-  ): Promise<string[]> {
-    const stored = (await this.model
-      .distinct(field, this.baseFilter(scope, { closedAt: null } as FilterQuery<T>))
-      .exec()) as string[];
-    return storedSpellingsOf(stored, requested);
+  /**
+   * The bank and area of every open row in scope — what the dropdowns list and a filter's names
+   * resolve against (`storedSpellingsOf`), from ONE read.
+   *
+   * A projected `find` in the board order, not a `distinct` per field: the planner only considers
+   * a partial index for a query that names its keys in a predicate or in the sort, and `distinct`
+   * has no sort — so for an organization-wide caller, with no branch to lead `ix_branch_open_area`
+   * with, every dropdown and every filtered board read scanned the whole log, closed history
+   * included. Sorted in the board order, the same rows come from `ix_open_board`, open rows only,
+   * and are made distinct here (`distinctOf`).
+   */
+  private async openNames(scope: ScopeSelector): Promise<OpenNames[]> {
+    return this.model
+      .find(this.baseFilter(scope, { closedAt: null } as FilterQuery<T>))
+      .select({ bankName: 1, area: 1 })
+      .sort(OPEN_BOARD_ORDER)
+      .lean<OpenNames[]>()
+      .exec();
   }
 
   /**
@@ -175,15 +284,17 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
     scope: ScopeSelector,
     selectedBanks: readonly string[],
   ): Promise<{ banks: string[]; areas: string[] }> {
-    const openFilter = this.baseFilter(scope, { closedAt: null } as FilterQuery<T>);
-    const storedBanks = (await this.model.distinct('bankName', openFilter).exec()) as string[];
-    const areaFilter: Record<string, unknown> = { closedAt: null };
-    if (selectedBanks.length > 0) {
-      areaFilter.bankName = { $in: storedSpellingsOf(storedBanks, selectedBanks) };
-    }
-    const storedAreas = (await this.model
-      .distinct('area', this.baseFilter(scope, areaFilter as FilterQuery<T>))
-      .exec()) as string[];
+    // One read of the open rows' bank and area (`openNames`); the cascade narrows it here, to the
+    // rows of the chosen banks' every stored spelling — what a second query over `bankName $in`
+    // used to answer.
+    const names = await this.openNames(scope);
+    const storedBanks = distinctOf(names, 'bankName');
+    const chosen =
+      selectedBanks.length > 0 ? new Set(storedSpellingsOf(storedBanks, selectedBanks)) : null;
+    const storedAreas = distinctOf(
+      chosen === null ? names : names.filter((row) => chosen.has(row.bankName)),
+      'area',
+    );
     return { banks: boardNames(storedBanks), areas: boardNames(storedAreas) };
   }
 
@@ -201,15 +312,70 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
   }): Promise<Paginated<T>> {
     const { start } = cairoDayRange(params.from);
     const { end } = cairoDayRange(params.to);
-    return this.list({
-      filter: { closedAt: { $gte: start, $lt: end } } as FilterQuery<T>,
-      page: params.page,
-      pageSize: params.pageSize,
-      sortBy: 'closedAt',
-      sortDir: 'asc',
-      sortableFields: ['closedAt'],
-      scope: params.scope,
-    });
+    // Read here rather than through `list()`, for the time bound: a browser still running the
+    // bundle that walked every page at once (until it reloads) asks for exactly this read.
+    const filter = this.baseFilter(params.scope, {
+      closedAt: { $gte: start, $lt: end },
+    } as FilterQuery<T>);
+    const pageSize = Math.min(params.pageSize, MAX_PAGE_SIZE);
+    const page = Math.max(1, params.page);
+    const [items, totalItems] = await Promise.all([
+      this.model
+        .find(filter)
+        .sort(DONE_ORDER)
+        .skip((page - 1) * pageSize)
+        .limit(pageSize)
+        .maxTimeMS(DONE_READ_TIME_LIMIT_MS)
+        .lean<T[]>()
+        .exec(),
+      this.model.countDocuments(filter).maxTimeMS(DONE_READ_TIME_LIMIT_MS).exec(),
+    ]);
+    return {
+      items,
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.max(1, Math.ceil(totalItems / pageSize)),
+      },
+    };
+  }
+
+  /**
+   * One chunk of a done range, read WHOLE chunk after chunk (`GET /atm/{kind}/done/range`): the rows
+   * closed in the Cairo day range, in the done order, from `cursor` on. Each read walks the
+   * `ix_*done_range` index from where the last one stopped — no in-memory sort, no skip over the
+   * rows before it (only over the few already handed over at the cursor's own instant), no count.
+   * `next` is the cursor of the following chunk, or null when the range ends.
+   */
+  async listDoneChunk(
+    params: { from: string; to: string; scope: ScopeSelector; cursor: DoneRangeCursor | null },
+    size: number = ATM_DONE_RANGE_CHUNK_ROWS,
+  ): Promise<{ items: T[]; next: DoneRangeCursor | null }> {
+    const { start } = cairoDayRange(params.from);
+    const { end } = cairoDayRange(params.to);
+    const cursor = params.cursor;
+    // A cursor never reaches before the range: one from elsewhere reads this range from its start.
+    const resume = cursor !== null && cursor.at.getTime() >= start.getTime() ? cursor : null;
+    const lower = resume?.at ?? start;
+    const rows = await this.model
+      .find(
+        this.baseFilter(params.scope, { closedAt: { $gte: lower, $lt: end } } as FilterQuery<T>),
+      )
+      .sort(DONE_ORDER)
+      .skip(resume?.seen ?? 0)
+      .limit(size + 1)
+      .maxTimeMS(DONE_READ_TIME_LIMIT_MS)
+      .lean<T[]>()
+      .exec();
+    if (rows.length <= size) return { items: rows, next: null };
+    const items = rows.slice(0, size);
+    const last = closedAtOf(items[items.length - 1]);
+    // Rows of the last instant handed over so far: this chunk's, and the earlier chunks' when the
+    // chunk began at that same instant (a run of ties longer than a chunk).
+    let seen = items.filter((row) => closedAtOf(row) === last).length;
+    if (resume !== null && resume.at.getTime() === last) seen += resume.seen;
+    return { items, next: { at: new Date(last), seen } };
   }
 
   /**
@@ -248,18 +414,26 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
    * (contad_app.js:800, :875, :904). No version check, deliberately: the legacy multi-actions are
    * last-write-wins over an explicit selection, and imposing optimistic concurrency on them would
    * invent a rule. The scope filter still applies — a caller can only write rows they can see.
-   * Returns the affected rows re-read, for the response and the audit trail.
+   * Returns the affected rows re-read, for the response and the audit trail. `where` narrows the
+   * write further (the close splits the rows that already name a leader from those that do not);
+   * the answer is still every row of `ids` the scope reaches.
    */
   async updateManyByIds(
     ids: readonly string[],
     set: UpdateQuery<T>['$set'],
-    meta: { by: string; scope: ScopeSelector; onlyOpen?: boolean; session?: ClientSession },
+    meta: {
+      by: string;
+      scope: ScopeSelector;
+      onlyOpen?: boolean;
+      where?: FilterQuery<T>;
+      session?: ClientSession;
+    },
   ): Promise<T[]> {
     const objectIds = ids
       .filter((id) => Types.ObjectId.isValid(id))
       .map((id) => new Types.ObjectId(id));
     if (objectIds.length === 0) return [];
-    const extra: FilterQuery<T> = { _id: { $in: objectIds } } as FilterQuery<T>;
+    const extra: FilterQuery<T> = { ...meta.where, _id: { $in: objectIds } } as FilterQuery<T>;
     if (meta.onlyOpen === true) (extra as Record<string, unknown>).closedAt = null;
     const filter = this.baseFilter(meta.scope, extra);
     await this.model
@@ -300,6 +474,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
     rows: readonly T[],
     leaderName: string | null,
     by: string,
+    alsoSet?: UpdateQuery<T>['$set'],
   ): Promise<number> {
     let touched = 0;
     for (const row of leaderCascadeGroups(rows)) {
@@ -309,6 +484,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
         openedAt: row.openedAt,
         leaderName,
         by,
+        ...(alsoSet === undefined ? {} : { alsoSet }),
       });
     }
     return touched;
@@ -317,7 +493,8 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
   /**
    * The leader cascade (contad_app.js:861-867 / :2023-2031): every OPEN row of the same branch
    * and area whose open time falls in the same Cairo shift window gets the new leader. Returns
-   * how many rows the cascade touched.
+   * how many rows the cascade touched. `alsoSet` is what a kind writes with a leader given by name
+   * (maintenance clears the employee id the name no longer stands for).
    */
   async cascadeLeader(params: {
     branchId: Types.ObjectId;
@@ -325,6 +502,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
     openedAt: Date;
     leaderName: string | null;
     by: string;
+    alsoSet?: UpdateQuery<T>['$set'];
   }): Promise<number> {
     const window = cairoShiftWindow(params.openedAt);
     const result = await this.model
@@ -337,7 +515,11 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
           openedAt: { $gte: window.start, $lt: window.end },
         } as FilterQuery<T>,
         {
-          $set: { leaderName: params.leaderName, updatedBy: new Types.ObjectId(params.by) },
+          $set: {
+            ...params.alsoSet,
+            leaderName: params.leaderName,
+            updatedBy: new Types.ObjectId(params.by),
+          },
           $inc: { __v: 1 },
         } as UpdateQuery<T>,
       )

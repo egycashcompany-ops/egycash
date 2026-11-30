@@ -28,11 +28,14 @@ import {
   type UpdateApplicant,
   type WithdrawApplicant,
   type WorkflowEnvelopeDto,
+  type PurgeApplicant,
+  type ApplicantPurgeReportDto,
 } from '@ecms/contracts';
 import {
   buildQuery,
   del,
   downloadBlob,
+  fetchBlob,
   get,
   getPage,
   patch,
@@ -69,6 +72,19 @@ export const moveApplicantToOffer = (id: string, body: MoveApplicantToOffer): Ap
 
 export const restoreApplicant = (id: string, body: RestoreApplicant): ApplicantEnvelope =>
   postWorkflow<ApplicantDto>(`/hr/applicants/${id}/restore`, body);
+
+/**
+ * «مسح نهائي» — erase the candidate from the recruitment cycle, permanently.
+ *
+ * NOT a workflow call, unlike everything around it: there is no envelope to come back to, because
+ * the candidate whose state it would describe no longer exists. The code is typed back in the
+ * body and the server refuses unless it matches, so an id alone cannot erase somebody.
+ */
+export const purgeApplicant = (
+  id: string,
+  body: PurgeApplicant,
+): Promise<ApplicantPurgeReportDto> =>
+  del<ApplicantPurgeReportDto>(`/hr/applicants/${id}/purge`, body);
 
 /** RW2 — reassign Position and/or Branch (audited, reason mandatory). */
 export const reassignApplicant = (id: string, body: ReassignPlacement): ApplicantEnvelope =>
@@ -116,9 +132,32 @@ export const addApplicantAttachment = (id: string, form: FormData): Promise<File
 export const removeApplicantAttachment = (id: string, fileId: string): Promise<void> =>
   del<void>(`/hr/applicants/${id}/attachments/${fileId}`);
 
-/** Short-lived signed download URL for an attachment (the URL itself is public). */
-export const fileDownloadTicket = (fileId: string): Promise<DownloadTicketDto> =>
-  get<DownloadTicketDto>(`/platform/files/${fileId}/download?mode=ticket`);
+/** A URL for an attachment's bytes, usable by <img>, a new tab or a download link. */
+export const fileDownloadTicket = async (fileId: string): Promise<DownloadTicketDto> => {
+  // Read through HR (`/hr/recruitment-files`), not the platform-wide `file.download` that HR
+  // roles do not hold. The bytes become a same-origin object URL, which an <img>, a new tab and a
+  // download link all accept exactly as they accepted the signed link.
+  const blob = await fetchBlob(`/hr/recruitment-files/${fileId}/content`);
+  return { url: URL.createObjectURL(blob), expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+};
+
+/**
+ * SAVE a recruitment file, one press, no new tab — for the files a person wants on their disk
+ * rather than on their screen (a batch's official list, its export archive).
+ *
+ * NOT `fileDownloadTicket` + `window.open`, which is what the batch screen did and why neither
+ * button appeared to do anything. Two independent reasons, both already paid for elsewhere in this
+ * codebase: a window opened AFTER the bytes arrive no longer follows the press that asked for it,
+ * so a pop-up blocker refuses it (`compliance/components/file-bits.tsx`); and `window.open` with
+ * `noopener` returns `null` whether or not it was refused, so the refusal cannot even be detected
+ * (`it/components/useAssetLabels.ts`). Nothing throws in either case, so the screen's own «تعذّر
+ * فتح الملف» never showed and the press was silent.
+ *
+ * A download anchor needs no window and no surviving gesture, so neither failure is reachable from
+ * here: whatever the browser's pop-up setting, the file is saved.
+ */
+export const downloadRecruitmentFile = (fileId: string, filename: string): Promise<void> =>
+  downloadBlob(`/hr/recruitment-files/${fileId}/content`, filename);
 
 // Reference data.
 export const listApplicantSources = (): Promise<Paginated<ApplicantSourceDto>> =>

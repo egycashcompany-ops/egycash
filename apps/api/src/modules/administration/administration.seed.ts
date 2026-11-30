@@ -1,0 +1,194 @@
+// What the Administrative Affairs module does at every boot, in order (design §3.2, §15.3.2):
+//
+//   1. its indexes, FIRST — a unique index is the only race guard for one-name-one-row, and the
+//      counter's upsert is safe only once `ux_counter_key` exists;
+//   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
+//      code of its own already given, and this Cairo year's purchase-request series (OD-58 A,
+//      P2.2), raised to its highest number;
+//   3. its file categories: the suppliers' papers (OD-11 A) and the requests' files (OD-76 A,
+//      P2.6), before any upload asks for either;
+//   4. its notification templates (P2 plan §11.1), before any act sends one — a send whose template
+//      is missing is swallowed, so it would tell nobody and say nothing (RK-22);
+//   5. its ready-made roles (OD-78 A), as managed roles.
+//
+// It holds no state and refuses nothing: a build that failed is a line in the log, and the write
+// that needed it is refused by its repository's `ensureCollection`, which tries the build again.
+// The counter and category steps are the same: every create repeats its counter's before its
+// transaction, and the first upload ensures the category.
+import { AdministrationTemplates } from '@ecms/contracts';
+import { logger } from '../../infrastructure/logging/logger';
+import { notificationTemplateService } from '../../platform/notifications';
+import { rbacService } from '../../platform/rbac';
+import { reportLines, reportSummary, syncDeclaredIndexes } from '../../shared/base/index-sync';
+import { administrationModels } from './administration-indexes';
+import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
+import { ensureItemCodeCounter } from './catalog/items';
+import {
+  ensurePurchaseRequestNumberCounter,
+  ensureRequestAttachmentsCategory,
+} from './procurement/purchase-requests/index';
+import {
+  ensureSupplierCodeCounter,
+  ensureSupplierDocumentsCategory,
+} from './procurement/suppliers';
+
+/**
+ * The purchase request's notices (P2 plan §11.1), in-app and email, each in both languages, its one
+ * variable the request's number — nothing personal goes with it. The approvers' notice ships with
+ * the submission (P2.3); the requester's three and the stuck notice with the decision and the
+ * return (P2.4); the cancel's with its act (P2.5); the reminder with the sweep (P2.7); the rest
+ * with their acts. A decision is an approver's notice (`approval`); what the requester hears of its
+ * outcome, and an approver of a request that ended, is the request's own course (`workflow`).
+ */
+const ensurePurchaseRequestTemplates = async (): Promise<void> => {
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestAwaitingDecision,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'طلب شراء بانتظار قرارك', en: 'Purchase request awaiting your decision' },
+    body: {
+      ar: 'طلب الشراء {{number}} بانتظار قرارك.',
+      en: 'Purchase request {{number}} is awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  // P2.7: the daily sweep's word to the same approvers, once the wait has crossed a Cairo day.
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestReminder,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'طلب شراء ما زال بانتظار قرارك',
+      en: 'Purchase request still awaiting your decision',
+    },
+    body: {
+      ar: 'طلب الشراء {{number}} ما زال بانتظار قرارك.',
+      en: 'Purchase request {{number}} is still awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestApproved,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم اعتماد طلب شراء', en: 'Purchase request approved' },
+    body: {
+      ar: 'تم اعتماد طلب الشراء {{number}}.',
+      en: 'Purchase request {{number}} was approved.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestRejected,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم رفض طلب شراء', en: 'Purchase request rejected' },
+    body: {
+      ar: 'تم رفض طلب الشراء {{number}}.',
+      en: 'Purchase request {{number}} was rejected.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestReturned,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أُعيد طلب شراء للتعديل', en: 'Purchase request returned for amendment' },
+    body: {
+      ar: 'أُعيد إليك طلب الشراء {{number}} لتعديله.',
+      en: 'Purchase request {{number}} was returned to you for amendment.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestStuck,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'طلب شراء لا يوجد من يبت فيه', en: 'Purchase request with nobody to decide it' },
+    body: {
+      ar: 'طلب الشراء {{number}} متوقف، ولا يوجد الآن في سلسلة اعتماده من يستطيع البت فيه.',
+      en: 'Purchase request {{number}} is waiting, and nobody on its approval chain can decide it now.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestCancelled,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم إلغاء طلب شراء', en: 'Purchase request cancelled' },
+    body: {
+      ar: 'تم إلغاء طلب الشراء {{number}} الذي كان بانتظار قرارك.',
+      en: 'Purchase request {{number}}, which was awaiting your decision, was cancelled.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+};
+
+export const seedAdministration = async (): Promise<void> => {
+  const report = await syncDeclaredIndexes('apply', administrationModels);
+  // Built at info; anything left unbuilt or unlike its declaration at warn — no field values.
+  for (const line of [...reportLines(report), reportSummary(report)]) {
+    logger[line.level]({ module: 'administration', ...line.fields }, line.msg);
+  }
+
+  // After the index step, so `ux_counter_key` exists before the first upsert and two processes
+  // booting on a fresh database cannot write two counters. A counter the seed could not raise is a
+  // line in the log, as an index it could not build is: every create raises it again first.
+  try {
+    await ensureItemCodeCounter();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the item code counter was not ensured');
+  }
+  try {
+    await ensureSupplierCodeCounter();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the supplier code counter was not ensured');
+  }
+  try {
+    await ensurePurchaseRequestNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the purchase-request number counter was not ensured',
+    );
+  }
+  try {
+    await ensureSupplierDocumentsCategory();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the supplier papers category was not ensured');
+  }
+  try {
+    await ensureRequestAttachmentsCategory();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the request attachments category was not ensured',
+    );
+  }
+  try {
+    await ensurePurchaseRequestTemplates();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the purchase-request notification templates were not ensured',
+    );
+  }
+
+  for (const bundle of ADMINISTRATION_ROLE_BUNDLES) {
+    await rbacService.ensureManagedRole(bundle.key, bundle.name, [...bundle.permissionKeys]);
+  }
+};

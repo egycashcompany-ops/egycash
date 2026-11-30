@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export * from './localized.js';
 export * from './cairo-date.js';
+export * from './arabic-amount.js';
+export * from './salary-breakdown.js';
 
 // ── Identifiers ─────────────────────────────────────────────────────────────
 
@@ -200,3 +202,4 @@ export type EntityRef = z.infer<typeof EntityRefSchema>;
 export * from './value-objects.js';
 export * from './field-rules.js';
 export * from './egypt-geography.js';
+export * from './fold-name.js';

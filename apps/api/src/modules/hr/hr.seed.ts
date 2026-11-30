@@ -17,7 +17,6 @@ import {
   HrPayrollTemplates,
   type CreateApplicantSource,
   type CreateEvaluationPhase,
-  type CreateHiringDocumentType,
   type CreateInterviewStage,
 } from '@ecms/contracts';
 import { notificationTemplateService } from '../../platform/notifications';
@@ -29,11 +28,12 @@ import {
   ensureNationalIdCardCategory,
 } from './recruitment/applicants';
 import { interviewStageService } from './recruitment/interviews';
-import { ensureEvaluationCategory, evaluationPhaseService } from './recruitment/evaluations';
+import { ensureEvaluationCategory, evaluationPhaseService, evaluationService } from './recruitment/evaluations';
 import {
   registerExternalSurface,
   registerExternalWriteSurface,
   registerPortalIdentityResolver,
+  registerSelfActivationResolver,
 } from '../../platform/auth';
 import {
   APPLICANT_PORTAL_PREFIX,
@@ -41,7 +41,13 @@ import {
   applicantPortalIdentityResolver,
 } from './recruitment/applicant-portal';
 import { ensureEvaluationBatchCategory } from './recruitment/evaluation-batches';
-import { ensureHiringDocsCategory, hiringDocumentTypeService } from './recruitment/hiring-documents';
+import {
+  ensureHiringDocsCategory,
+  hiringDocumentTypeService,
+  type HiringDocumentTypeSeed,
+} from './recruitment/hiring-documents';
+import { resolveEmployeeSelfActivation } from './employee-management/employees/self-activation-resolver';
+import { CIT_SPECIALISTS, CREW_LEADERS, type JobNames } from './shared/job-match';
 import {
   applicantDocumentTypeService,
   ensureApplicantDocsCategory,
@@ -50,10 +56,14 @@ import {
   ensureEmployeePhotoCategory,
   migrateEmployeeIndexes,
   migrateEmployeesToRegistry,
+  migrateExternalEmployeeNumbers,
 } from './employee-management/employees';
 import { migrateEmployeeFiles } from './employee-management/employee-file';
 import { env } from '../../infrastructure/config/env';
 import { logger } from '../../infrastructure/logging/logger';
+import { fillJobPlacesFromHolders } from '../../platform/organization';
+import { employeeRepository } from './employee-management/employees/employee.repository';
+import { jobOfferRepository } from './recruitment/job-offers/job-offer.repository';
 import { migrateRecruitmentLegacy } from './recruitment/recruitment.migration';
 import { ensureLeaveAttachmentsCategory } from './leave-management/leave-requests';
 import { ensureEmployeeActionAttachmentsCategory } from './employee-management/employee-actions';
@@ -61,6 +71,7 @@ import { ensureAdjustmentAttachmentsCategory } from './payroll/adjustments';
 import { ensureLoanAttachmentsCategory, grantEssLoanAccess } from './employee-loans';
 import { migrateLeaveModule } from './leave-management/leave.migration';
 import { migrateAttendance } from './attendance/attendance.migration';
+import { migrateCandidateDrafts } from './contracts/candidates';
 import {
   backfillAdjustmentDepartments,
   backfillEmployeePayItemDepartments,
@@ -69,6 +80,10 @@ import {
 import { backfillEmployeeLoanDepartments } from './employee-loans';
 import { ensureTrainingCertificateCategory, seedTrainingCourses } from './training';
 import { ensureMedicalDocumentCategory } from './medical';
+import {
+  backfillDefaultJobAtFirstInterview,
+  switchDefaultJobToSpecialist,
+} from './recruitment/default-job.backfill';
 
 // `kind` says what a platform IS — how applications from it normally arrive. It does not say
 // whether the platform has an application link: every active source can be published to, whatever
@@ -238,7 +253,7 @@ const ensureOfferTemplates = async (): Promise<void> => {
 
 // The standard hiring-documents checklist (approved Recruitment spec — 7 documents, ALL required
 // for completion). The set stays admin-configurable thereafter (add / remove / toggle required).
-const HIRING_DOCUMENT_TYPES: CreateHiringDocumentType[] = [
+const HIRING_DOCUMENT_TYPES: HiringDocumentTypeSeed[] = [
   { key: 'employmentContract', name: { en: 'Employment Contract', ar: 'عقد العمل' }, required: true },
   { key: 'employmentAcceptance', name: { en: 'Employment Acceptance Acknowledgment', ar: 'إقرار قبول التعيين' }, required: true },
   { key: 'socialStatusForm', name: { en: 'Social Status Form', ar: 'استمارة الحالة الاجتماعية' }, required: true },
@@ -248,9 +263,33 @@ const HIRING_DOCUMENT_TYPES: CreateHiringDocumentType[] = [
   { key: 'companyIdCard', name: { en: 'Company ID Card', ar: 'كارنيه الشركة' }, required: true },
 ];
 
+/**
+ * A27, stage 3 — the signed weapon declaration, asked of the jobs the printed «إقرار حيازة سلاح» is
+ * for: «اجباري لقائد الطقم بس اخصائي نقل اموال بتبقا اوبشن». Two rows of the one paper — REQUIRED of
+ * crew leaders, OPTIONAL for cash-in-transit specialists (a job is never both). Each is written for
+ * the jobs carrying its name; with none yet it waits for the boot after one is created.
+ */
+const WEAPON_DECLARATIONS: { seed: HiringDocumentTypeSeed; jobs: JobNames }[] = [
+  {
+    seed: { key: 'weaponDeclaration', name: { en: 'Weapon Possession Declaration', ar: 'إقرار حيازة سلاح' }, required: true },
+    jobs: CREW_LEADERS,
+  },
+  {
+    seed: {
+      key: 'citWeaponDeclaration',
+      name: { en: 'Weapon Possession Declaration (optional)', ar: 'إقرار حيازة سلاح' },
+      required: false,
+    },
+    jobs: CIT_SPECIALISTS,
+  },
+];
+
 const ensureHiringDocumentsSeeds = async (): Promise<void> => {
   for (const type of HIRING_DOCUMENT_TYPES) {
     await hiringDocumentTypeService.ensure(type);
+  }
+  for (const { seed, jobs } of WEAPON_DECLARATIONS) {
+    await hiringDocumentTypeService.ensureForJobs(seed, jobs);
   }
   await ensureHiringDocsCategory();
   // P-HR-APP §5 — the candidate's own uploads: images AND PDF, because what is being asked for is
@@ -492,12 +531,18 @@ export const seedHrRecruitment = async (): Promise<void> => {
   registerExternalWriteSurface('hr', APPLICANT_PORTAL_SUBJECT, APPLICANT_PORTAL_PREFIX);
   registerPortalIdentityResolver(APPLICANT_PORTAL_SUBJECT, applicantPortalIdentityResolver);
 
+  // «تفعيل الحساب» on the sign-in screen. Registered here rather than imported by the platform,
+  // which holds no concept of an employee; without this line the route refuses everybody, which
+  // is the fail-closed answer.
+  registerSelfActivationResolver(resolveEmployeeSelfActivation);
+
   for (const source of SOURCES) {
     await applicantSourceService.ensure(source);
   }
   for (const stage of INTERVIEW_STAGES) {
     await interviewStageService.ensure(stage);
   }
+  await interviewStageService.ensureModes();
   for (const phase of EVALUATION_PHASES) {
     await evaluationPhaseService.ensure(phase);
   }
@@ -517,13 +562,50 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // Legacy recruitment documents: late-added applicant fields + denormalized applicantName
   // on the stage collections (idempotent, missing-field guarded).
   await migrateRecruitmentLegacy();
+  // «عروض العمل» lists whoever cleared their checks as «جاهز لعرض العمل»: those who cleared them
+  // before clearing moved them to the offer stage, and were never moved by hand, are moved now.
+  try {
+    const moved = await evaluationService.moveClearedApplicantsToOffer();
+    if (moved > 0) logger.info({ moved }, 'recruitment: cleared applicants moved to the offer stage');
+  } catch (error) {
+    logger.warn({ err: error }, 'recruitment: moving cleared applicants to the offer stage skipped');
+  }
+  // «أخصائي نقل أموال» is every candidate's default job from the first interview on; candidates
+  // already interviewing without a job get it now (only an EMPTY job is ever filled).
+  // Once: «أخصائي» becomes the default and the untouched old defaults move to it (see the file).
+  await switchDefaultJobToSpecialist();
+  try {
+    await backfillDefaultJobAtFirstInterview();
+  } catch (error) {
+    logger.warn({ err: error }, 'recruitment: default first-interview job backfill skipped');
+  }
   // Employee-registry boot migration (frozen design §10) — idempotent, legacy docs only.
   await migrateEmployeesToRegistry();
   // ADR-017 — retire the unique index on the Global Employee Number (idempotent, guarded).
   await migrateEmployeeIndexes();
+  // An external person's number is their code, never one of the company's (see the function).
+  try {
+    const freed = await migrateExternalEmployeeNumbers();
+    if (freed > 0) logger.info({ freed }, 'employees: company numbers held by external people released');
+  } catch (error) {
+    logger.warn({ err: error }, 'employees: releasing external people\'s company numbers skipped');
+  }
   // I5 — drop the re-derived recruitment milestones from legacy Employee Files; the canonical
   // recruitment timeline is now the only history (idempotent).
   await migrateEmployeeFiles();
+  // P-ORG-3 §7 (D-ORG3-2): each company department gets the job places where its holders sit, ONCE.
+  // The platform owns the places and the marks; HR only hands over where people sit. Returns at once
+  // on every start where every department is already marked — no employee is read then.
+  try {
+    const filled = await fillJobPlacesFromHolders(async () => [
+      ...(await employeeRepository.jobUnitsHeldSystem()),
+      ...(await jobOfferRepository.jobUnitsAcceptedSystem()),
+    ]);
+    if (filled !== null) logger.info(filled, 'org chart: job places filled from where holders sit');
+  } catch (error) {
+    // Error, not warn: a fill that never commits leaves the org chart empty.
+    logger.error({ err: error }, 'org chart: the one-time job place fill failed; it will run again next start');
+  }
   // Auth design D2 — every employed employee gets an auto-provisioned login (idempotent).
   //
   // Each provisioning SENDS: a WhatsApp message and an email carrying a one-time setup link. That
@@ -566,6 +648,8 @@ export const seedHrRecruitment = async (): Promise<void> => {
   await backfillAdjustmentDepartments();
   await backfillEmployeePayItemDepartments();
   await backfillEmployeeLoanDepartments();
+  // Contracts (A28): a «عقد جديد» draft keeps what HR changed on the job's papers, not a whole list.
+  await migrateCandidateDrafts();
   // Contracts (frozen contracts design D11): the expiring-soon notice template.
   await notificationTemplateService.ensure({
     key: HrContractTemplates.ExpiringSoon,

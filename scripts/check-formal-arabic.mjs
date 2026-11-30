@@ -68,6 +68,8 @@ const FORMAL = new Set([
   'فاتورة',
   // The line acknowledgment's «بأنني قد استلمت خط محمول رقم … وبياناته كالتالي:».
   'بياناته', 'وبياناته',
+  // «اتجاه» in the accusative, the crew board's «استخدام «…» اتجاهًا» (Round 28).
+  'اتجاهًا',
 ]);
 
 /**
@@ -152,6 +154,7 @@ export const VERBATIM_PAPERS = [
   'apps/web/src/modules/fleet/lib/custody-paper-wording.ts',
   'packages/contracts/src/modules/fleet-custody-paper-defaults.ts',
   'apps/web/src/modules/atm/lib/papers/settlement-paper-wording.ts',
+  'apps/api/src/modules/hr/contracts/hiring-templates/hiring-papers.ts',
 ];
 
 const SKIP_DIRS = new Set([

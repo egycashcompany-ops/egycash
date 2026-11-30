@@ -92,6 +92,7 @@ describe('atm module manifest (ATM Operations port)', () => {
       '/atm/control',
       '/atm/display',
       '/atm/leaders',
+      '/atm/legacy-import',
       '/atm/machines',
       '/atm/mail-tickets',
       '/atm/mailbox',
@@ -112,6 +113,7 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atm_cassette_layouts',
       'atm_dispatch_routes',
       'atm_layout_import_runs',
+      'atm_legacy_import_runs',
       'atm_line_preparations',
       'atm_machine_locations',
       'atm_machines',
@@ -134,6 +136,15 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atm.mailPoll',
       'atm.rotateRegisterCombinationKeys',
     ]);
+  });
+
+  it('polls the mailbox every minute, and leaves a failed minute to the next one', () => {
+    // 2026-11-13: retried four more times over the next two minutes, a failed reading met the next
+    // ones in the mailbox, and up to five readers queued behind each other until every request
+    // timed out.
+    const poll = (atmModule.scheduledTasks ?? []).find((t) => t.key === 'atm.mailPoll');
+    expect(poll?.cron).toBe('* * * * *');
+    expect(poll?.retry).toBe(false);
   });
 
   it('mounts the import BEFORE the register, whose prefix contains it', () => {

@@ -38,6 +38,12 @@ import {
   getMyDocuments,
   getMyStatus,
   listApplicantDocumentSets,
+  staffPutApplicantDocument,
+  staffRemoveApplicantDocument,
+  staffReplaceApplicantCard,
+  editApplicantCard,
+  applicantCardHistory,
+  restoreApplicantCard,
   listApplicantFolders,
   getApplicantFolder,
   listApplicantDocumentTypes,
@@ -48,8 +54,11 @@ import {
 import {
   ApplicantDocumentParamSchema,
   ApplicantDocumentTypeParamSchema,
+  ApplicantCardSideParamSchema,
   ApplicantParamSchema,
+  StaffDocumentBodySchema,
 } from './applicant-document.validation';
+import { EditNationalIdCardSchema, RestoreNationalIdCardSchema } from '@ecms/contracts';
 
 /** Outer multipart cap (first-line defence); the file category's `maxSizeMb` is authoritative. */
 const DOCUMENT_MAX_MB = 15;
@@ -190,6 +199,53 @@ export const buildApplicantDocumentsRouter = (): Router => {
     authorize('applicantDocument.review'),
     validate({ body: ReviewApplicantDocumentSchema, params: ApplicantDocumentParamSchema }),
     asyncHandler(reviewApplicantDocument),
+  );
+  // HR fixing a folder: a clearer copy of a paper, a paper taken out, a clearer card photo.
+  router.post(
+    '/:applicantId/documents/:typeId/file',
+    authenticate,
+    authorize('applicantDocument.review'),
+    multipartSingle(),
+    validate({ body: StaffDocumentBodySchema, params: ApplicantDocumentParamSchema }),
+    asyncHandler(staffPutApplicantDocument),
+  );
+  router.delete(
+    '/:applicantId/documents/:typeId',
+    authenticate,
+    authorize('applicantDocument.delete'),
+    validate({ params: ApplicantDocumentParamSchema }),
+    asyncHandler(staffRemoveApplicantDocument),
+  );
+  router.post(
+    '/:applicantId/card/:side',
+    authenticate,
+    authorize('applicantDocument.review'),
+    multipartSingle(),
+    validate({ params: ApplicantCardSideParamSchema }),
+    asyncHandler(staffReplaceApplicantCard),
+  );
+  // Rotate / crop a card image, its version history (who and when), and restoring a version.
+  router.post(
+    '/:applicantId/card/:side/edit',
+    authenticate,
+    authorize('applicantDocument.review'),
+    multipartSingle(),
+    validate({ body: EditNationalIdCardSchema, params: ApplicantCardSideParamSchema }),
+    asyncHandler(editApplicantCard),
+  );
+  router.get(
+    '/:applicantId/card/:side/history',
+    authenticate,
+    authorize('applicant.view'),
+    validate({ params: ApplicantCardSideParamSchema }),
+    asyncHandler(applicantCardHistory),
+  );
+  router.post(
+    '/:applicantId/card/:side/restore',
+    authenticate,
+    authorize('applicantDocument.review'),
+    validate({ body: RestoreNationalIdCardSchema, params: ApplicantCardSideParamSchema }),
+    asyncHandler(restoreApplicantCard),
   );
 
   return router;

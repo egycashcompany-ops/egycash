@@ -1,4 +1,5 @@
-import { Types, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { type DataScope } from '@ecms/contracts';
 import { BaseRepository } from '../../shared/base/base.repository';
 import { PermissionModel, type PermissionDoc } from './permission.model';
 import { RoleModel, type RoleDoc } from './role.model';
@@ -38,6 +39,31 @@ class RoleRepository extends BaseRepository<RoleDoc> {
   }
 
   /**
+   * Take `keys` out of every role that still carries one, and say which roles those were.
+   *
+   * For retired keys only (`retired-permissions.ts`). `$pull` rather than a read-modify-write per
+   * role: the roles are matched and rewritten in one statement, so a boot racing another cannot
+   * drop a key one of them had just added — and since an unregistered key can never be ADDED back
+   * (`assertKnownPermissionKeys`), running this twice is a no-op rather than a fight with an
+   * administrator. Soft-deleted roles are included on purpose: one may yet be restored.
+   */
+  async pullPermissionKeys(keys: readonly string[]): Promise<string[]> {
+    if (keys.length === 0) return [];
+    const affected = await this.model
+      .find({ permissionKeys: { $in: [...keys] } }, { _id: 1 })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    if (affected.length === 0) return [];
+    await this.model
+      .updateMany(
+        { permissionKeys: { $in: [...keys] } },
+        { $pull: { permissionKeys: { $in: [...keys] } } },
+      )
+      .exec();
+    return affected.map((doc) => String(doc._id));
+  }
+
+  /**
    * Roles matching a typed term. Names are bilingual and the permission key is what an
    * administrator actually remembers — "which role grants `user.edit`?" is the question the roles
    * screen is opened to answer, so the key set is searched too.
@@ -53,6 +79,43 @@ class RoleRepository extends BaseRepository<RoleDoc> {
     return this.model
       .find({ permissionKeys: permissionKey, isDeleted: false })
       .lean<RoleDoc[]>()
+      .exec();
+  }
+
+  /** Live roles carrying any of `keys`, read inside the caller's transaction (`grantAlongside`). */
+  async findHoldingAny(keys: readonly string[], session: ClientSession): Promise<RoleDoc[]> {
+    if (keys.length === 0) return [];
+    return this.model
+      .find({ permissionKeys: { $in: [...keys] }, isDeleted: false })
+      .session(session)
+      .lean<RoleDoc[]>()
+      .exec();
+  }
+
+  /**
+   * Union `add` into one live role's keys — atomically, and only while it still carries every key
+   * of `because` (the filter names them). Strictly additive (`$addToSet`), a SYSTEM write
+   * (`updatedBy` null), and it moves the version (`__v`) the role editor sends back, so a form
+   * opened before this write is refused with the usual conflict instead of saving over it. Null
+   * when the role no longer matches.
+   */
+  async addPermissionKeys(
+    id: Types.ObjectId,
+    because: readonly string[],
+    add: readonly string[],
+    session: ClientSession,
+  ): Promise<RoleDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        { _id: id, isDeleted: false, permissionKeys: { $all: [...because] } },
+        {
+          $addToSet: { permissionKeys: { $each: [...add] } },
+          $set: { updatedBy: null },
+          $inc: { __v: 1 },
+        },
+        { new: true, session },
+      )
+      .lean<RoleDoc>()
       .exec();
   }
 }
@@ -138,6 +201,44 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
       .exec();
   }
 
+  /**
+   * Every grant IN FORCE now for any of `userIds` — not revoked, its validity window open. What a
+   * row of the System Users list names as the account's roles: a grant that has not started yet,
+   * or has ended, gives no authority today and is not one of them.
+   */
+  async findInForceForUsers(userIds: readonly Types.ObjectId[]): Promise<RoleAssignmentDoc[]> {
+    if (userIds.length === 0) return [];
+    const now = new Date();
+    return this.model
+      .find({
+        userId: { $in: userIds },
+        isDeleted: false,
+        $and: [
+          { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
+          { $or: [{ validTo: null }, { validTo: { $gt: now } }] },
+        ],
+      } as FilterQuery<RoleAssignmentDoc>)
+      .lean<RoleAssignmentDoc[]>()
+      .exec();
+  }
+
+  /** Users holding any of `roleIds` in force now, at any scope — the System Users role filter. */
+  async distinctUserIdsInForceForRoles(roleIds: readonly Types.ObjectId[]): Promise<string[]> {
+    if (roleIds.length === 0) return [];
+    const now = new Date();
+    const ids = await this.model
+      .distinct('userId', {
+        roleId: { $in: roleIds },
+        isDeleted: false,
+        $and: [
+          { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
+          { $or: [{ validTo: null }, { validTo: { $gt: now } }] },
+        ],
+      } as FilterQuery<RoleAssignmentDoc>)
+      .exec();
+    return ids.map(String);
+  }
+
   async findExpiringWithin(days: number): Promise<RoleAssignmentDoc[]> {
     const now = new Date();
     return this.model
@@ -147,6 +248,18 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
       })
       .lean<RoleAssignmentDoc[]>()
       .exec();
+  }
+
+  /** Users with a live assignment of `roleId` at exactly `scope` (validity window not consulted). */
+  async distinctUserIdsForRoleAtExactScope(roleId: string, scope: DataScope): Promise<string[]> {
+    const ids = await this.model
+      .distinct('userId', {
+        roleId: new Types.ObjectId(roleId),
+        scope,
+        isDeleted: false,
+      } as FilterQuery<RoleAssignmentDoc>)
+      .exec();
+    return ids.map(String);
   }
 
   async distinctUserIdsForRole(roleId: string): Promise<string[]> {

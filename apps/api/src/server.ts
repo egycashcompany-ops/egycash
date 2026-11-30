@@ -7,12 +7,14 @@ import { closeCache } from './infrastructure/redis/cache';
 import { closeQueues } from './infrastructure/queue/jobs';
 import { closeSocketServer } from './infrastructure/realtime/socket-server';
 import { bootPlatform } from './platform/kernel/bootstrap';
+import { startAuditIndexBuild } from './platform/audit';
 import { attachNotificationSocket } from './platform/notifications';
 import { attachRealtimeSocket } from './platform/realtime';
 import { moduleManifests } from './modules';
 import { syncNavigationCatalog } from './seed-navigation';
 import { syncApplicationSections } from './seed-application-sections';
 import { syncHrOnlyAccounts } from './hr-only-access';
+import { syncHiringTemplates } from './modules/hr/contracts/hiring-templates';
 import { startVehicleGoLive } from './modules/fleet/go-live/vehicles';
 import { startDriverPhotosGoLive } from './modules/fleet/go-live/driver-photos';
 import { startOdometerGoLive } from './modules/fleet/go-live/odometer';
@@ -36,15 +38,25 @@ import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealershi
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
 import { startItInventoryGoLive } from './modules/it/go-live/inventory';
 import { startItMobileLinesGoLive } from './modules/it/go-live/mobile-lines';
+import { startItMobileLinesConfirmedGoLive } from './modules/it/go-live/mobile-lines-confirmed';
 import { startItAioOctoberGoLive } from './modules/it/go-live/aio-october';
 import { startItAssetSpecsGoLive } from './modules/it/go-live/asset-specs';
+import { startItBranchCustodyGoLive } from './modules/it/go-live/branch-custody';
 import { startItConsumableTypesGoLive } from './modules/it/go-live/consumable-types';
+import { startItConsumableCounterTypesGoLive } from './modules/it/go-live/consumable-counter-types';
 import { startItConsumablesOpeningGoLive } from './modules/it/go-live/consumables-opening';
+import { startItScreenGrantsGoLive } from './modules/it/go-live/screen-grants';
+import { startOperationsBankBranchesGoLive } from './modules/operations/go-live/bank-branches';
+import { startHrWorkingHoursGrantsGoLive } from './modules/hr/go-live/working-hours-grants';
 import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
   initSentry('api');
   await bootPlatform({ modules: moduleManifests });
+  // The two audit_logs indexes the security-signal sweep and the audit list need, which nothing
+  // else builds in production. NOT AWAITED — a build over a large collection must not stand
+  // between the boot and /health/ready; see platform/audit/audit-indexes.ts.
+  startAuditIndexBuild();
   // Upgrades add navigation catalog entries — existing installs pick them up here (BF-1).
   await syncNavigationCatalog();
   // The same default sections on an EXISTING install — additive and idempotent: it creates a
@@ -54,6 +66,9 @@ const main = async (): Promise<void> => {
   // Re-assert the HR-only confinement AFTER boot's own role grants (the Leave module re-grants
   // `employee-self-service` on every start), so it cannot drift back open between seeds.
   await syncHrOnlyAccounts();
+  // The owner's thirteen hiring papers as templates («مستندات التعيين») — written once each, never
+  // over an edit; a job's paper waiting for its job is matched again here. See the file.
+  await syncHiringTemplates();
 
   // The Fleet go-live import — 209 cars and their licence scans, once per database.
   //
@@ -111,6 +126,10 @@ const main = async (): Promise<void> => {
   // networks' files, reviewed with the owner: every line registered, handed to its employee or its
   // car, suspended or in stock — once (see the file).
   startItMobileLinesGoLive();
+  // «عايزك تعتمدهم وتسجلهم على الأشخاص» — the lines in stock that the network registers to an
+  // employee the review matched by name only, handed over to that employee, once, after the
+  // import (it refuses until the import's run row exists; see the file).
+  startItMobileLinesConfirmedGoLive();
   // «هبعتلك سيريلات أجهزة عايز أرفعها بنفس مواصفات Lenovo ThinkCentre neo 50a 24 … بس هيكون فى فرع
   // أكتوبر ومش متسلم لحد» — the 97 serials the review kept, each a new asset in the October branch's
   // stock; and «وتزودها على السيستم» — the processor, memory and storage of the IT team's sheet
@@ -118,11 +137,39 @@ const main = async (): Promise<void> => {
   // file).
   startItAioOctoberGoLive();
   startItAssetSpecsGoLive();
+  // «هبعتلك عهده الأفرع وعايزك تضيفهم مره واحده كل فرع فى فرعه فى الـ IT» — the four branches'
+  // sheets, reviewed against the register: a new device registered in its branch's stock, a
+  // registered one given only what it lacks («أكمّل الناقص بس») and, in stock elsewhere, moved
+  // to the sheet's branch («انقلهم لفرع الملف»). Once, after the inventory, the October
+  // all-in-ones and the specifications (see the file).
+  startItBranchCustodyGoLive();
   // «وعايز بقى شاشة تانية تحت خطوط المحمول تكون للمستهلكات» — the consumables' types the owner
   // named, once; then his approved count («دخّل الأرصدة») entered in the head office's store, once,
   // after the types it is filed under — started second, so it waits for them (see each file).
   startItConsumableTypesGoLive();
+  // «عند صرف الصنف : حبارة أو النوع : حبارات .. عايز يبقى فى Counter لعدد لورق المطبوع للطابعة»
+  // — the live «حبارات» ticked «يتطلب عداد الطباعة», once, after the types it ticks (it waits for
+  // them, as the opening stock does; see the file).
+  startItConsumableCounterTypesGoLive();
   startItConsumablesOpeningGoLive();
+  // «فى الصلاحيات مش لاقى حاجة لـ /consumables ولا /mobile-lines !! فى الـ IT ظبط صلاحيات الشاشات
+  // عشان أقدر أتحكم فيها» — the two screens now have keys of their own; every role and delegated
+  // grant that ran them through the asset keys is given the matching new keys, once, so nobody
+  // loses a screen the moment this deploy lands (see the file). The api ONLY, unlike the steps
+  // above: the copy must land as close as it can to the new code serving the screens.
+  startItScreenGrantsGoLive();
+  // «انا عاوز الداتا اللى باعتهالك دى تتضاف … نفذها» — the owner's four banks' branch lists (بنك مصر،
+  // CIB، البنك الأهلي، بنك القاهرة) into «البيانات المرجعية» by the import's own rules, each bank
+  // once, the bank created where «البنوك» lacks it (see the file). The api ONLY: one process is
+  // enough for reference data, and the run rows settle a second one anyway.
+  startOperationsBankBranchesGoLive();
+
+  // «ساعات العمل» replaces what HR set through the shift catalog until now, so every role and
+  // delegated grant holding `attendance.manageShifts` is given `attendance.manageWorkingHours`,
+  // once, and nobody loses the working day the moment this deploy lands (see the file). The api
+  // ONLY, for the same reason as the step above: the copy must land as close as it can to the new
+  // code serving the screen.
+  startHrWorkingHoursGrantsGoLive();
 
   const app = buildApp();
   const server = app.listen(env.PORT, () => {

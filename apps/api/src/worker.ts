@@ -6,6 +6,7 @@ import { disconnectMongo } from './infrastructure/database/mongo';
 import { closeCache } from './infrastructure/redis/cache';
 import { closeQueues, startWorkers } from './infrastructure/queue/jobs';
 import { bootPlatform } from './platform/kernel/bootstrap';
+import { startAuditIndexBuild } from './platform/audit';
 import { schedulerService } from './platform/scheduler';
 import { moduleManifests } from './modules';
 import { startVehicleGoLive } from './modules/fleet/go-live/vehicles';
@@ -31,14 +32,21 @@ import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealershi
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
 import { startItInventoryGoLive } from './modules/it/go-live/inventory';
 import { startItMobileLinesGoLive } from './modules/it/go-live/mobile-lines';
+import { startItMobileLinesConfirmedGoLive } from './modules/it/go-live/mobile-lines-confirmed';
 import { startItAioOctoberGoLive } from './modules/it/go-live/aio-october';
 import { startItAssetSpecsGoLive } from './modules/it/go-live/asset-specs';
+import { startItBranchCustodyGoLive } from './modules/it/go-live/branch-custody';
 import { startItConsumableTypesGoLive } from './modules/it/go-live/consumable-types';
+import { startItConsumableCounterTypesGoLive } from './modules/it/go-live/consumable-counter-types';
 import { startItConsumablesOpeningGoLive } from './modules/it/go-live/consumables-opening';
 
 const main = async (): Promise<void> => {
   initSentry('worker');
   await bootPlatform({ modules: moduleManifests });
+  // The worker runs the hourly security-signal sweep these audit_logs indexes exist for, so it
+  // builds them too: on a deployment whose api comes up second, or not at all, the sweep still
+  // gets them. Idempotent, and safe beside the api's own call (platform/audit/audit-indexes.ts).
+  startAuditIndexBuild();
 
   // The Fleet go-live import — see `server.ts` for why it is started by the long-running processes
   // and not by the module seed. Both start it and the lease elects one; the worker is here so the
@@ -84,6 +92,10 @@ const main = async (): Promise<void> => {
   // networks' files, reviewed with the owner: every line registered, handed to its employee or its
   // car, suspended or in stock — once (see the file).
   startItMobileLinesGoLive();
+  // «عايزك تعتمدهم وتسجلهم على الأشخاص» — the lines in stock that the network registers to an
+  // employee the review matched by name only, handed over to that employee, once, after the
+  // import (it refuses until the import's run row exists; see the file).
+  startItMobileLinesConfirmedGoLive();
   // «هبعتلك سيريلات أجهزة عايز أرفعها بنفس مواصفات Lenovo ThinkCentre neo 50a 24 … بس هيكون فى فرع
   // أكتوبر ومش متسلم لحد» — the 97 serials the review kept, each a new asset in the October branch's
   // stock; and «وتزودها على السيستم» — the processor, memory and storage of the IT team's sheet
@@ -91,10 +103,20 @@ const main = async (): Promise<void> => {
   // file).
   startItAioOctoberGoLive();
   startItAssetSpecsGoLive();
+  // «هبعتلك عهده الأفرع وعايزك تضيفهم مره واحده كل فرع فى فرعه فى الـ IT» — the four branches'
+  // sheets, reviewed against the register: a new device registered in its branch's stock, a
+  // registered one given only what it lacks («أكمّل الناقص بس») and, in stock elsewhere, moved
+  // to the sheet's branch («انقلهم لفرع الملف»). Once, after the inventory, the October
+  // all-in-ones and the specifications (see the file).
+  startItBranchCustodyGoLive();
   // «وعايز بقى شاشة تانية تحت خطوط المحمول تكون للمستهلكات» — the consumables' types the owner
   // named, once; then his approved count («دخّل الأرصدة») entered in the head office's store, once,
   // after the types it is filed under — started second, so it waits for them (see each file).
   startItConsumableTypesGoLive();
+  // «عند صرف الصنف : حبارة أو النوع : حبارات .. عايز يبقى فى Counter لعدد لورق المطبوع للطابعة»
+  // — the live «حبارات» ticked «يتطلب عداد الطباعة», once, after the types it ticks (it waits for
+  // them, as the opening stock does; see the file).
+  startItConsumableCounterTypesGoLive();
   startItConsumablesOpeningGoLive();
 
   const workers = startWorkers();

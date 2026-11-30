@@ -8,6 +8,20 @@
 // (:691) — not carried either.
 import { Schema, model, type Types } from 'mongoose';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
+import {
+  BRANCH_OPEN_BOARD_INDEX_NAME,
+  OPEN_BOARD_INDEX_NAME,
+  branchOpenBoardIndexKeys,
+  openBoardIndexFilter,
+  openBoardIndexKeys,
+} from '../shared/open-board-index';
+import {
+  BRANCH_DONE_RANGE_INDEX_NAME,
+  branchDoneRangeIndexKeys,
+  DONE_RANGE_INDEX_NAME,
+  doneRangeIndexFilter,
+  doneRangeIndexKeys,
+} from '../shared/done-board-index';
 
 export interface AtmReplenishmentDoc extends BaseDocFields {
   branchId: Types.ObjectId;
@@ -33,6 +47,12 @@ export interface AtmReplenishmentDoc extends BaseDocFields {
   /** Legacy `ops_emp2`. A reopen clears `closedAt` ONLY — these survive, as legacy left them. */
   closedById: Types.ObjectId | null;
   closedByName: string | null;
+  /**
+   * The legacy history run that copied this row from the old system (migration/legacy-history.ts,
+   * 2026-11-25); null on every row made in ECMS. It marks the row as a copy, keeps copies out of the
+   * cutover the screen suggests, and is what that run's undo removes.
+   */
+  legacyImportRunId: Types.ObjectId | null;
 }
 
 const replenishmentSchema = new Schema<AtmReplenishmentDoc>(
@@ -57,6 +77,7 @@ const replenishmentSchema = new Schema<AtmReplenishmentDoc>(
     openedByName: { type: String, default: null },
     closedById: { type: Schema.Types.ObjectId, default: null },
     closedByName: { type: String, default: null },
+    legacyImportRunId: { type: Schema.Types.ObjectId, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -66,7 +87,42 @@ const replenishmentSchema = new Schema<AtmReplenishmentDoc>(
 // range; the leader cascade selects open rows of one area inside a time window.
 replenishmentSchema.index({ branchId: 1, closedAt: 1, area: -1 }, { name: 'ix_branch_open_area' });
 replenishmentSchema.index({ branchId: 1, closedAt: -1 }, { name: 'ix_branch_closed' });
+// The copies one legacy history run made (migration/legacy-history.service.ts): what its source's undo
+// removes, in batches, and what the suggested cutover leaves out. Every row made in ECMS (null) is
+// outside it.
+replenishmentSchema.index(
+  { legacyImportRunId: 1 },
+  {
+    name: 'ix_legacy_import_run',
+    partialFilterExpression: { legacyImportRunId: { $type: 'objectId' } },
+  },
+);
+// The done pages' range in their own order (shared/done-board-index.ts): without it every done
+// read sorted the whole range in memory — the hang of 2026-11-25. Built at boot by atm-indexes.ts.
+replenishmentSchema.index(doneRangeIndexKeys(), {
+  name: DONE_RANGE_INDEX_NAME,
+  partialFilterExpression: doneRangeIndexFilter(),
+});
+replenishmentSchema.index(branchDoneRangeIndexKeys(), {
+  name: BRANCH_DONE_RANGE_INDEX_NAME,
+  partialFilterExpression: doneRangeIndexFilter(),
+});
 replenishmentSchema.index({ branchId: 1, area: 1, openedAt: 1 }, { name: 'ix_branch_area_opened' });
+// The open board read whole (`listOpenBoard`, GET /atm/{kind}/board): the open, live rows in the
+// board order. `ix_branch_open_area` leads with the branch, so a caller with NO branch filter — an
+// organization-wide reader on «كل الشركة» — had no index at all and scanned the whole log, closed
+// history included (the Atlas «Scanned Objects / Returned» alert). Partial on exactly the board's
+// own predicate, so it holds only the rows on a board and hands them over already sorted. Built in
+// production by the boot index step (atm-indexes.ts), which reads it from this declaration.
+replenishmentSchema.index(openBoardIndexKeys(), {
+  name: OPEN_BOARD_INDEX_NAME,
+  partialFilterExpression: openBoardIndexFilter(),
+});
+// The same board for a branch reader, led by the branch: one sorted range per branch in scope.
+replenishmentSchema.index(branchOpenBoardIndexKeys(), {
+  name: BRANCH_OPEN_BOARD_INDEX_NAME,
+  partialFilterExpression: openBoardIndexFilter(),
+});
 // Open rows by code and open time — the index the per-day rule's question ("is this code open on
 // that day?", `openMachineCodes` in shared/operation-log.repository.ts) ran on while the rule held
 // replenishments. Since OD-1b (2026-11-01) a machine may have several open replenishments and no

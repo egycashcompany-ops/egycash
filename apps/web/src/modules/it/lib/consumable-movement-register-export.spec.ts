@@ -1,10 +1,13 @@
 // The consumables ledger as a file (FR-20) — what its Excel and PDF say, movement by movement, the
-// way each kind is read, and the filters its printed page names.
+// way each kind is read, and the filters its printed page names. A transfer between two stores
+// («ممكن أنقل 5 لفرع تاني») is read as its two halves: out of one store, into the other, each naming
+// the other side.
 import { describe, expect, it } from 'vitest';
 import { type ItConsumableMovementDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { formatDate, formatDateTime } from '../../../shared/lib/format';
 import { buildFleetReportHtml } from '../../fleet/lib/fleet-report-print';
+import { IT_DEPARTMENT, NO_DEPARTMENT } from '../custody-holder-fixtures';
 import {
   MOVEMENT_SIGN,
   consumableMovementRegisterFilters,
@@ -13,6 +16,8 @@ import {
   consumableMovementRegisterReport,
   consumableMovementRegisterSubtitle,
   movementAsset,
+  movementCounterReading,
+  movementCounterpart,
   movementEmployee,
   movementReason,
   type ConsumableMovementRegisterContext,
@@ -25,8 +30,13 @@ const context: ConsumableMovementRegisterContext = {
   t,
   locale: 'ar',
   typeName: new Map([['ty-mice', 'ماوس']]),
+  branchName: new Map([
+    ['b-hq', 'المهندسين'],
+    ['b-oct', 'أكتوبر'],
+  ]),
   userName: new Map([['u-it', 'أحمد سالم']]),
 };
+const { branchName } = context;
 
 const AT = '2026-10-21T08:30:00.000Z';
 
@@ -43,16 +53,24 @@ const movement = (over: Partial<ItConsumableMovementDto> = {}): ItConsumableMove
   employeeId: 'e-1',
   employeeCode: '0100052',
   employeeName: 'محمد أحمد علي',
+  ...NO_DEPARTMENT,
   assetId: 'a-12',
   assetCode: 'AST-00012',
   assetName: 'لاب توب Lenovo',
+  counterReading: null,
+  counterReset: false,
   reason: 'replacement',
   memoId: 'memo-1',
   memoNumber: 7,
   memoSigned: false,
+  transferId: null,
+  counterpartBranchId: null,
+  counterpartConsumableId: null,
+  counterpartConsumableCode: null,
   byUserId: 'u-it',
   notes: null,
   createdAt: AT,
+  version: 0,
   ...over,
 });
 
@@ -74,19 +92,83 @@ const RECEIVED = movement({
   notes: 'جرد أكتوبر',
 });
 
+/** «10 ماوس … أنقل 5»: the half that left the head office's store for October's. */
+const SENT = movement({
+  id: 'm-3',
+  kind: 'transferredOut',
+  qty: 5,
+  employeeId: null,
+  employeeCode: null,
+  employeeName: null,
+  assetId: null,
+  assetCode: null,
+  assetName: null,
+  reason: null,
+  memoId: null,
+  memoNumber: null,
+  memoSigned: null,
+  transferId: 't-1',
+  counterpartBranchId: 'b-oct',
+  counterpartConsumableId: 'c-9',
+  counterpartConsumableCode: 'CON-00031',
+});
+/** …and the half that reached October's store. */
+const ARRIVED = movement({
+  ...SENT,
+  id: 'm-4',
+  consumableId: 'c-9',
+  consumableCode: 'CON-00031',
+  kind: 'transferredIn',
+  branchId: 'b-oct',
+  counterpartBranchId: 'b-hq',
+  counterpartConsumableId: 'c-1',
+  counterpartConsumableCode: 'CON-00004',
+});
+
 describe('a movement, read by its kind', () => {
-  it('moves the store in by a receipt or a return, out by an issue or a scrap', () => {
-    expect(MOVEMENT_SIGN).toEqual({ received: 1, issued: -1, scrapped: -1, returned: 1 });
+  it('moves the store in by a receipt, a return or a transfer in; out by an issue, a scrap or a transfer out', () => {
+    expect(MOVEMENT_SIGN).toEqual({
+      received: 1,
+      issued: -1,
+      scrapped: -1,
+      returned: 1,
+      transferredOut: -1,
+      transferredIn: 1,
+    });
   });
 
   it('gives an issue’s reason in words, a scrap’s own text, and nothing for the others', () => {
-    expect(movementReason(t, movement())).toBe('بدل تالف');
-    expect(movementReason(t, movement({ reason: 'new' }))).toBe('جديد');
-    expect(movementReason(t, movement({ kind: 'scrapped', reason: ' انكسر الموصل ' }))).toBe(
-      'انكسر الموصل',
-    );
-    expect(movementReason(t, RECEIVED)).toBeNull();
-    expect(movementReason(t, movement({ kind: 'returned', reason: 'new' }))).toBeNull();
+    expect(movementReason(t, movement(), branchName)).toBe('بدل تالف');
+    expect(movementReason(t, movement({ reason: 'new' }), branchName)).toBe('جديد');
+    expect(
+      movementReason(t, movement({ kind: 'scrapped', reason: ' انكسر الموصل ' }), branchName),
+    ).toBe('انكسر الموصل');
+    expect(movementReason(t, RECEIVED, branchName)).toBeNull();
+    expect(movementReason(t, movement({ kind: 'returned', reason: 'new' }), branchName)).toBeNull();
+  });
+
+  it('names a transfer’s other side: the branch it went to or came from, and that store’s item', () => {
+    expect(movementCounterpart(t, SENT, branchName)).toEqual({
+      place: 'إلى فرع أكتوبر',
+      code: 'CON-00031',
+    });
+    expect(movementCounterpart(t, ARRIVED, branchName)).toEqual({
+      place: 'من فرع المهندسين',
+      code: 'CON-00004',
+    });
+    expect(movementReason(t, SENT, branchName)).toBe('إلى فرع أكتوبر (CON-00031)');
+    expect(movementReason(t, ARRIVED, branchName)).toBe('من فرع المهندسين (CON-00004)');
+    // Every other kind has no other side.
+    expect(movementCounterpart(t, movement(), branchName)).toBeNull();
+  });
+
+  it('never prints an id for a branch it cannot name, nor a code the server could not give', () => {
+    const unnamed = movement({
+      ...SENT,
+      counterpartBranchId: 'b-closed',
+      counterpartConsumableCode: null,
+    });
+    expect(movementReason(t, unnamed, branchName)).toBe('إلى فرع آخر');
   });
 
   it('names the person and the asset as the server labelled them — or by code, then id', () => {
@@ -111,7 +193,10 @@ describe('the ledger’s columns', () => {
       'الكمية',
       'الموظف',
       'كود الموظف',
+      'الموقع',
+      'المسؤول',
       'مركّب على',
+      'قراءة العداد',
       'السبب',
       'رقم المذكرة',
       'توقيع المذكرة',
@@ -129,7 +214,11 @@ describe('the ledger’s columns', () => {
       -2,
       'محمد أحمد علي',
       '0100052',
+      '',
+      '',
       'AST-00012 — لاب توب Lenovo',
+      // No counter reading: a mouse takes none.
+      '',
       'بدل تالف',
       'EGYCASH-IT-CON-0007',
       'بانتظار التوقيع',
@@ -148,6 +237,9 @@ describe('the ledger’s columns', () => {
       '',
       '',
       '',
+      '',
+      '',
+      '',
       // A receipt has no reason; its notes are what the reason cell shows, on screen and in the file.
       'جرد أكتوبر',
       '',
@@ -162,12 +254,58 @@ describe('the ledger’s columns', () => {
       context,
       '',
     );
-    expect(cells[9]).toBe('بدل تالف — للمكتب الأمامي');
+    expect(cells[12]).toBe('بدل تالف — للمكتب الأمامي');
+  });
+
+  // 2026-11-19 — «صرف لإدارة»: the department as who received it, its place and who signed the
+  // memo for it in columns of their own, and no employee code.
+  it('write an issue to a department as «إدارة …», its place and its signer', () => {
+    const cells = consumableMovementRegisterLine(
+      movement({
+        employeeId: null,
+        employeeCode: null,
+        employeeName: null,
+        ...IT_DEPARTMENT,
+        departmentName: { ...IT_DEPARTMENT.departmentName },
+        locationName: { ...IT_DEPARTMENT.locationName },
+      }),
+      context,
+      '',
+    );
+    expect(cells.slice(6, 10)).toEqual([
+      'إدارة تقنية المعلومات',
+      '',
+      'غرفة السيرفرات',
+      'شريف ممدوح فاروق (0100077)',
+    ]);
+  });
+
+  it('write a transfer’s two halves signed by their kind — out of one store, into the other', () => {
+    const out = consumableMovementRegisterLine(SENT, context, '');
+    expect(out[1]).toBe('تحويل إلى فرع');
+    expect(out[5]).toBe(-5);
+    expect(out[12]).toBe('إلى فرع أكتوبر (CON-00031)');
+    // No person, no asset, no memo: the ledger is the record.
+    expect([out[6], out[10], out[11], out[13], out[14]]).toEqual(['', '', '', '', '']);
+    const into = consumableMovementRegisterLine(ARRIVED, context, '');
+    expect(into[1]).toBe('تحويل من فرع');
+    expect(into[3]).toBe('CON-00031');
+    expect(into[5]).toBe(5);
+    expect(into[12]).toBe('من فرع المهندسين (CON-00004)');
   });
 
   it('say a signed memo is signed', () => {
     const cells = consumableMovementRegisterLine(movement({ memoSigned: true }), context, '');
-    expect(cells[11]).toBe('موقّع');
+    expect(cells[14]).toBe('موقّع');
+  });
+
+  it('write a toner’s counter reading as a NUMBER — with «تصفير» beside it, in words, on a reset', () => {
+    const toner = movement({ qty: 1, counterReading: 12_480 });
+    expect(consumableMovementRegisterLine(toner, context, '')[11]).toBe(12_480);
+    const reset = movement({ qty: 1, counterReading: 1_250, counterReset: true });
+    expect(consumableMovementRegisterLine(reset, context, '')[11]).toBe('١٬٢٥٠ (تصفير)');
+    expect(movementCounterReading(t, reset, 'en')).toBe('1,250 (تصفير)');
+    expect(movementCounterReading(t, movement(), 'ar')).toBeNull();
   });
 });
 
@@ -247,10 +385,10 @@ describe('the printed ledger', () => {
   const report = consumableMovementRegisterReport([movement(), RECEIVED], context, 'كل الحركات');
   const html = buildFleetReportHtml(report);
 
-  it('is «حركات المستهلكات» on the company form, landscape for thirteen columns', () => {
+  it('is «حركات المستهلكات» on the company form, landscape for sixteen columns', () => {
     expect(report.title).toBe('حركات المستهلكات');
     expect(report.orientation).toBe('landscape');
-    expect(report.header).toHaveLength(13);
+    expect(report.header).toHaveLength(16);
     expect(html).toContain('EGYCASH-IT-CON-0007');
   });
 
@@ -260,6 +398,7 @@ describe('the printed ledger', () => {
     expect(issued).toMatch(/[-−؜]/u);
     expect(report.rows[1]?.[5]).toBe('٢٤');
     expect(report.rows[1]?.[6]).toBe('—');
-    expect(report.rows[1]?.[12]).toBe('—');
+    expect(report.rows[1]?.[11]).toBe('—');
+    expect(report.rows[1]?.[15]).toBe('—');
   });
 });

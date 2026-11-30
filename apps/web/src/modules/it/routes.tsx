@@ -8,6 +8,7 @@
 //   /it                    any IT grant (the page itself decides what to show)  ITW-1
 //   /it/assets             itAsset.view                                          ITW-1
 //   /it/assets/scan        itAsset.view                                          ITW-1
+//   /it/assets/import      itAsset.create (the bulk upload, «رفع جماعي»)          2026-11-16
 //   /it/assets/:id         itAsset.view                                          ITW-1
 //   /it/catalogs           itCatalog.manage                                      ITW-1
 //   /it/vendors            itVendor.view                                         ITW-1
@@ -24,11 +25,25 @@
 //   /it/licenses/:id       itLicense.view                                        IT-5
 //   /it/employees          itAsset.view   (HR's people, current and departed)    owner request
 //   /it/employees/:id      itAsset.view   (one person's custody and tickets)     owner request
-//   /it/mobile-lines       itAsset.view   (the SIM lines and who holds them)     FR-19
-//   /it/consumables        itAsset.view   (each branch's store of consumables)    FR-20
-//   /it/consumables/movements  itAsset.view   (the store's ledger, no nav row)    FR-20
+//   /it/mobile-lines       itMobileLine.view   (the SIM lines and who holds them) FR-19
+//   /it/consumables        itConsumable.view   (each branch's store)              FR-20
+//   /it/consumables/movements  itConsumable.view   (the store's ledger, no nav row) FR-20
+//   /it/vehicle-checks     itVehicleCheck.view   (the reports' dashboard)            FR-21
+//   /it/vehicle-checks/new itVehicleCheck.create (the phone form, OUTSIDE AppShell) FR-21
 // The custody, ticket, maintenance and installation ACTIONS are not routes — they are dialogs on
 // the record, which is where the decision is actually taken. Dashboards get their routes with IT-6.
+//
+// The lines and the consumables shipped on the assets' grants (`itAsset.*`). Since 2026-11-17 each
+// screen has its own — «فى الصلاحيات مش لاقى حاجة لـ /consumables ولا /mobile-lines !! فى الـ IT
+// ظبط صلاحيات الشاشات عشان أقدر أتحكم فيها» — so the roles screen gives each one on its own, apart
+// from the assets and from each other; the asset keys no longer open either.
+//
+// `/it/vehicle-checks/new` («فحص أجهزة السيارة», docs/12-planning/it-vehicle-checks-design.md) is
+// the ONE route here that does not sit inside `AppShell`: it is a phone form, and a topbar, a
+// navigation rail and a command palette are console furniture a 360px screen cannot afford. Same
+// app, same session, same route guard — a different frame (`shared/ui/PhoneShell.tsx`), as the
+// Operations captain's day is. The reports it files are read back at `/it/vehicle-checks`, inside
+// the console like every other IT page: «الـ Dashboard مش هتكون عند الحركة .. هتبقي عند الـ IT».
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -37,6 +52,7 @@ import { ItHomePage } from './pages/ItHomePage';
 import { AssetsListPage } from './pages/AssetsListPage';
 import { AssetDetailPage } from './pages/AssetDetailPage';
 import { AssetScanPage } from './pages/AssetScanPage';
+import { AssetsImportPage } from './pages/AssetsImportPage';
 import { ItCatalogsPage } from './pages/ItCatalogsPage';
 import { VendorsPage } from './pages/VendorsPage';
 import { CustodyPage } from './pages/CustodyPage';
@@ -55,6 +71,8 @@ import { ItEmployeeHistoryPage } from './pages/ItEmployeeHistoryPage';
 import { MobileLinesPage } from './pages/MobileLinesPage';
 import { ConsumablesPage } from './pages/ConsumablesPage';
 import { ConsumableMovementsPage } from './pages/ConsumableMovementsPage';
+import { VehicleChecksPage } from './pages/VehicleChecksPage';
+import { VehicleCheckPage } from './mobile/VehicleCheckPage';
 
 export default function ItRoutes(): JSX.Element {
   return (
@@ -75,6 +93,16 @@ export default function ItRoutes(): JSX.Element {
           element={
             <RequirePermission permission="itAsset.view">
               <AssetScanPage />
+            </RequirePermission>
+          }
+        />
+        {/* «رفع جماعي» registers assets, so it rides the grant the form's «تسجيل أصل» rides — and,
+            like `scan`, it is declared before ':id', which would take «import» for an id. */}
+        <Route
+          path="assets/import"
+          element={
+            <RequirePermission permission="itAsset.create">
+              <AssetsImportPage />
             </RequirePermission>
           }
         />
@@ -112,23 +140,24 @@ export default function ItRoutes(): JSX.Element {
             </RequirePermission>
           }
         />
-        {/* «خطوط المحمول» — on the assets' grants: a line is handed over and returned the way a
-            device is, and signed for on the same form. */}
+        {/* «خطوط المحمول» — on the lines' own read grant: a line is handed over and returned the
+            way a device is, and signed for on the same form, but who may keep the lines is the
+            owner's choice apart from who keeps the devices. */}
         <Route
           path="mobile-lines"
           element={
-            <RequirePermission permission="itAsset.view">
+            <RequirePermission permission="itMobileLine.view">
               <MobileLinesPage />
             </RequirePermission>
           }
         />
-        {/* «المستهلكات» (FR-20) — on the assets' grants too: whoever keeps the devices keeps the
-            store. The ledger is a second route under it, reached from the register, with no row
-            of its own in the rail. */}
+        {/* «المستهلكات» (FR-20) — on the store's own read grant. The ledger is a second route
+            under it, on the same grant, reached from the register, with no row of its own in the
+            rail. */}
         <Route
           path="consumables"
           element={
-            <RequirePermission permission="itAsset.view">
+            <RequirePermission permission="itConsumable.view">
               <ConsumablesPage />
             </RequirePermission>
           }
@@ -136,8 +165,18 @@ export default function ItRoutes(): JSX.Element {
         <Route
           path="consumables/movements"
           element={
-            <RequirePermission permission="itAsset.view">
+            <RequirePermission permission="itConsumable.view">
               <ConsumableMovementsPage />
+            </RequirePermission>
+          }
+        />
+        {/* «فحص أجهزة السيارات» (FR-21) — the dashboard of the phone form's reports, on its own
+            view grant: the reporter, who holds only `create`, files reports and reads none. */}
+        <Route
+          path="vehicle-checks"
+          element={
+            <RequirePermission permission="itVehicleCheck.view">
+              <VehicleChecksPage />
             </RequirePermission>
           }
         />
@@ -242,6 +281,19 @@ export default function ItRoutes(): JSX.Element {
         />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
+
+      {/*
+        Outside the AppShell route element on purpose — see the header comment. The permission
+        guard is the same as every page above it; only the chrome differs.
+      */}
+      <Route
+        path="vehicle-checks/new"
+        element={
+          <RequirePermission permission="itVehicleCheck.create">
+            <VehicleCheckPage />
+          </RequirePermission>
+        }
+      />
     </Routes>
   );
 }

@@ -61,6 +61,7 @@ const LABEL_KEY: Record<RecruitmentFormBuiltin, string> = {
   fullNameAr: 'applicants.form.fullNameAr',
   fullNameEn: 'applicants.form.fullNameEn',
   nationalId: 'applicants.form.nationalId',
+  motherName: 'applicants.form.motherName',
   primaryPhone: 'applicants.form.primaryPhone',
   secondaryPhone: 'applicants.form.secondaryPhone',
   email: 'applicants.form.email',
@@ -111,6 +112,7 @@ export const FormFieldInput = ({
       return (
         <Field
           label={label}
+          htmlFor={field.key}
           required={isRequired(field)}
           error={error}
           hint={
@@ -156,7 +158,7 @@ export const FormFieldInput = ({
             : null;
     if (choices !== null) {
       return (
-        <Field label={label} required={isRequired(field)} error={error}>
+        <Field label={label} htmlFor={field.key} required={isRequired(field)} error={error}>
           <Select {...common} value={value} onChange={(e) => set(e.target.value)}>
             <option value="">{t('applicants.form.unspecified')}</option>
             {choices.map((c) => (
@@ -179,12 +181,15 @@ export const FormFieldInput = ({
     return (
       <Field
         label={label}
+        htmlFor={field.key}
         required={isRequired(field)}
         error={error}
         hint={
           field.key === 'primaryPhone' || field.key === 'secondaryPhone'
             ? t('applicants.form.phoneHint')
-            : undefined
+            : field.key === 'motherName'
+              ? t('apply.motherNameHint')
+              : undefined
         }
       >
         <Input
@@ -213,7 +218,7 @@ export const FormFieldInput = ({
   }
   if (field.kind === 'select') {
     return (
-      <Field label={label} required={isRequired(field)} error={error}>
+      <Field label={label} htmlFor={field.key} required={isRequired(field)} error={error}>
         <Select {...common} value={value} onChange={(e) => set(e.target.value)}>
           <option value="">{t('applicants.form.unspecified')}</option>
           {field.options.map((o, i) => (
@@ -224,7 +229,7 @@ export const FormFieldInput = ({
     );
   }
   return (
-    <Field label={label} required={isRequired(field)} error={error}>
+    <Field label={label} htmlFor={field.key} required={isRequired(field)} error={error}>
       <Input
         {...common}
         type={field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text'}

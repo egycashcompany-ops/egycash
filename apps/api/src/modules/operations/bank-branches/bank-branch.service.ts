@@ -16,14 +16,18 @@ import { diffChanges } from '../../../shared/utils/diff';
 import { operationsBankRepository } from '../banks/bank.repository';
 import { operationsBankBranchRepository } from './bank-branch.repository';
 import { type OperationsBankBranchDoc } from './bank-branch.model';
+import { containsText } from '../catalog-search';
 
-const entityRef = (id: string) => ({
+/** The audit trail's reference — exported for the sheet import (Round 29), which audits the same. */
+export const bankBranchEntityRef = (id: string) => ({
   moduleId: 'operations',
   entityType: 'bankBranch',
   entityId: id,
 });
+const entityRef = bankBranchEntityRef;
 
-const snapshot = (doc: OperationsBankBranchDoc) => ({
+/** What the audit diff compares — exported for the sheet import, as above. */
+export const bankBranchSnapshot = (doc: OperationsBankBranchDoc) => ({
   bankId: String(doc.bankId),
   name: doc.name,
   code: doc.code,
@@ -58,7 +62,7 @@ class OperationsBankBranchService {
     await auditService.record({
       entityRef: entityRef(String(doc._id)),
       action: 'create',
-      changes: diffChanges({}, snapshot(doc)),
+      changes: diffChanges({}, bankBranchSnapshot(doc)),
     });
     return doc;
   }
@@ -71,9 +75,9 @@ class OperationsBankBranchService {
     if (query.isActive !== undefined) filter.isActive = query.isActive;
     if (query.search !== undefined && query.search !== '') {
       filter.$or = [
-        { name: { $regex: query.search, $options: 'i' } },
-        { code: { $regex: query.search, $options: 'i' } },
-        { opsAreaName: { $regex: query.search, $options: 'i' } },
+        { name: containsText(query.search) },
+        { code: containsText(query.search) },
+        { opsAreaName: containsText(query.search) },
       ];
     }
     return operationsBankBranchRepository.list({
@@ -84,6 +88,14 @@ class OperationsBankBranchService {
       sortDir: query.sortDir,
       sortableFields: ['code', 'name', 'opsAreaName', 'createdAt'],
     });
+  }
+
+  /**
+   * One branch by id, deactivated ones included — a shipment keeps pointing at the branch it was
+   * collected from after that branch closes, and its edit form still has to name it.
+   */
+  async getById(id: string): Promise<OperationsBankBranchDoc> {
+    return operationsBankBranchRepository.getById(id);
   }
 
   async update(
@@ -104,7 +116,7 @@ class OperationsBankBranchService {
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
-      changes: diffChanges(snapshot(before), snapshot(updated)),
+      changes: diffChanges(bankBranchSnapshot(before), bankBranchSnapshot(updated)),
     });
     return updated;
   }

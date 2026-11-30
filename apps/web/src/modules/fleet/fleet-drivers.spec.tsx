@@ -251,10 +251,20 @@ const seededClient = (
   if (hr) qc.setQueryData(['fleet', 'people'], [fleetPerson()]);
   // Branch names come from `/platform/branches/options` — a bare ARRAY, ungated. `useJobTitles`
   // still selects `page.items`, so the driving-seats key below keeps its PAGE.
-  qc.setQueryData(
-    ['organization', 'branches', 'options'],
-    [{ id: 'b1', code: '01', name: { ar: HR.branch, en: 'Mohandessin' }, parentId: null, catalogId: null }],
-  );
+  //
+  // TWO keys (audit D14): the picker offers the ACTIVE branches; the column, the sheet and a chosen
+  // branch's chip name from EVERY branch, the closed ones too (`useBranchNames`).
+  const branchOptions = [
+    {
+      id: 'b1',
+      code: '01',
+      name: { ar: HR.branch, en: 'Mohandessin' },
+      parentId: null,
+      catalogId: null,
+    },
+  ];
+  qc.setQueryData(['organization', 'branches', 'options'], branchOptions);
+  qc.setQueryData(['organization', 'branches', 'options', 'withInactive'], branchOptions);
   // `requiresDrivingTest` is what makes this a DRIVING seat — the flag the registry's membership
   // is derived from, and the one the HR filter step narrows itself to.
   // Under the DRIVING-SEATS key: the page asks the server for the titles carrying the flag rather
@@ -512,11 +522,16 @@ describe('the columns are filled from the three real sources', () => {
     // Sixty drivers matched; two of them are on this page. The count answers the first number,
     // because "how many drivers are there" is not a question about pagination.
     expect(html, 'the count names the whole match').toContain(
+      translate('ar', 'fleet.drivers.count', { count: '60' }),
+    );
+    // In Latin digits, as every figure in Fleet (owner, 2026-11-23: «اى ارقام خليها بالانجلش حتى
+    // لو عربى») — never the shared helper's Arabic-Indic «٦٠».
+    expect(html).not.toContain(
       translate('ar', 'fleet.drivers.count', { count: formatNumber(60, 'ar') }),
     );
     // And it is in the FILTER BAR rather than the table: the table no longer carries «م».
     expect(html.slice(0, html.indexOf('<table')), 'above the table').toContain(
-      translate('ar', 'fleet.drivers.count', { count: formatNumber(60, 'ar') }),
+      translate('ar', 'fleet.drivers.count', { count: '60' }),
     );
   });
 
@@ -1875,6 +1890,8 @@ describe('the HR filters are owned by HR and applied server-side', () => {
     // directory — looking at every branch's drivers with no way to narrow them, and a «الفرع»
     // column full of dashes beside it. The options come from `/platform/branches/options` now,
     // which is authenticated and ungated, so the control is drawn and filled for both readers.
+    // The column names from the same endpoint WITH the closed branches (audit D14), so a driver
+    // whose branch has closed is named too — `pages/drivers-licence-state.spec.tsx`.
     const noBranchView = render(<DriversListPage />, {
       permissions: ['fleetDriver.view', 'employee.view'],
     });

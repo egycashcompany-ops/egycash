@@ -11,11 +11,13 @@ import {
   type DeleteApplicantFoldersResultDto,
   type DeletedApplicantFolderDto,
   type DownloadTicketDto,
+  type NationalIdCardHistoryDto,
+  type NationalIdCardSide,
   type ApplicantDocumentSetDto,
   type Paginated,
   type ReviewApplicantDocument,
 } from '@ecms/contracts';
-import { buildQuery, del, get, getPage, post } from '../../../../../shared/lib/api-client';
+import { buildQuery, del, fetchBlob, get, getPage, post, upload } from '../../../../../shared/lib/api-client';
 
 const BASE = '/hr/applicant-documents';
 
@@ -71,6 +73,55 @@ export const bulkDeleteApplicantFolders = (
   body: BulkDeleteApplicantFolders,
 ): Promise<DeleteApplicantFoldersResultDto> => post(`${BASE}/folders/bulk-delete`, body);
 
-/** A short-lived signed URL for one file's bytes (the URL itself needs no session). */
-export const fileTicket = (fileId: string): Promise<DownloadTicketDto> =>
-  get<DownloadTicketDto>(`/platform/files/${fileId}/download?mode=ticket`);
+/** A URL for one file's bytes, usable by <img>, a new tab or a download link. */
+export const fileTicket = async (fileId: string): Promise<DownloadTicketDto> => {
+  // Read through HR (`/hr/recruitment-files`), not the platform-wide `file.download` that HR
+  // roles do not hold. The bytes become a same-origin object URL, which an <img>, a new tab and a
+  // download link all accept exactly as they accepted the signed link.
+  const blob = await fetchBlob(`/hr/recruitment-files/${fileId}/content`);
+  return { url: URL.createObjectURL(blob), expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+};
+
+// ── HR fixing a folder ──────────────────────────────────────────────────────
+
+/** HR puts a file into a paper's slot (new or a clearer copy). The slot comes back accepted. */
+export const staffPutDocument = (applicantId: string, typeId: string, file: File): Promise<ApplicantDocumentSetDto> => {
+  const form = new FormData();
+  form.append('file', file);
+  return upload(`${BASE}/${applicantId}/documents/${typeId}/file`, form);
+};
+
+/** HR takes a paper out; the slot is empty again. */
+export const staffRemoveDocument = (applicantId: string, typeId: string): Promise<ApplicantDocumentSetDto> =>
+  del(`${BASE}/${applicantId}/documents/${typeId}`);
+
+/** HR's rotate / crop of one card image: the edited picture becomes the card's next version. */
+export const editCard = (
+  applicantId: string,
+  side: NationalIdCardSide,
+  image: Blob,
+  note: string,
+): Promise<NationalIdCardHistoryDto> => {
+  const form = new FormData();
+  form.append('file', image, `${side}.jpg`);
+  form.append('note', note);
+  return upload(`${BASE}/${applicantId}/card/${side}/edit`, form);
+};
+
+/** Every version of one card image, newest first, with who made it and when. */
+export const cardHistory = (applicantId: string, side: NationalIdCardSide): Promise<NationalIdCardHistoryDto> =>
+  get(`${BASE}/${applicantId}/card/${side}/history`);
+
+/** Bring an earlier version back (as a new version — nothing is lost). */
+export const restoreCard = (
+  applicantId: string,
+  side: NationalIdCardSide,
+  fileId: string,
+): Promise<NationalIdCardHistoryDto> => post(`${BASE}/${applicantId}/card/${side}/restore`, { fileId });
+
+/** HR swaps one side of the National-ID card for a clearer photo. */
+export const staffReplaceCard = (applicantId: string, side: 'front' | 'back' | 'portrait', file: File): Promise<{ fileId: string }> => {
+  const form = new FormData();
+  form.append('file', file);
+  return upload(`${BASE}/${applicantId}/card/${side}`, form);
+};

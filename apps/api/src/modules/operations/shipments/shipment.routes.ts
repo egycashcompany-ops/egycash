@@ -5,10 +5,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   CompleteOperationsShipmentSchema,
+  ConfirmOperationsDeliverySchema,
   CreateOperationsShipmentSchema,
   ListOperationsShipmentsQuerySchema,
   OperationsDayBoardQuerySchema,
+  OperationsDeliveredBoardQuerySchema,
+  OperationsDeletedShipmentsQuerySchema,
+  OperationsShipmentHistoryQuerySchema,
   ReopenOperationsShipmentSchema,
+  UndoOperationsDeliverySchema,
   UpdateOperationsShipmentSchema,
   objectId,
 } from '@ecms/contracts';
@@ -17,14 +22,25 @@ import { authorize } from '../../../platform/rbac';
 import { asyncHandler, validate } from '../../../platform/web';
 import {
   completeShipment,
+  confirmShipmentDelivery,
   createShipment,
   deleteShipment,
+  deleteShipmentReceiptImage,
   getDayBoard,
+  getDeletedShipments,
+  getDeliveredBoard,
   getShipment,
+  getShipmentHistory,
+  getShipmentLog,
+  getShipmentReceiptImage,
   listShipments,
   reopenShipment,
+  restoreShipment,
+  undoShipmentDelivery,
   updateShipment,
+  uploadShipmentReceiptImage,
 } from './shipment.controller';
+import { multipartSingle } from './receipt-image-upload';
 
 const IdParamSchema = z.object({ id: objectId() }).strict();
 
@@ -44,6 +60,34 @@ export const buildOperationsShipmentsRouter = (): Router => {
     authorize('operationsShipment.view'),
     validate({ query: OperationsDayBoardQuerySchema }),
     asyncHandler(getDayBoard),
+  );
+  // The shipments history — the day board over a range of days. BEFORE `/:id` for the same
+  // reason as `day-board`, and behind the same grant: it is the same board, looked back at.
+  router.get(
+    '/history',
+    authenticate,
+    authorize('operationsShipment.view'),
+    validate({ query: OperationsShipmentHistoryQuerySchema }),
+    asyncHandler(getShipmentHistory),
+  );
+  // The shipments deleted from the history's days («اعملى ايقون اقدر اجيب منه اللى اتمسح»). BEFORE
+  // `/:id` like its two siblings, and behind the same reading grant: it is the history's rows that
+  // were taken off it. Bringing one back is `POST /:id/restore`, below, on the delete grant.
+  router.get(
+    '/deleted',
+    authenticate,
+    authorize('operationsShipment.view'),
+    validate({ query: OperationsDeletedShipmentsQuerySchema }),
+    asyncHandler(getDeletedShipments),
+  );
+  // Round 33 B — «الشحنات المسلَّمة»: one Cairo day of deliveries. BEFORE `/:id` like its siblings,
+  // behind the day board's own read grant: it is the day board's rows, the delivered ones.
+  router.get(
+    '/delivered',
+    authenticate,
+    authorize('operationsShipment.view'),
+    validate({ query: OperationsDeliveredBoardQuerySchema }),
+    asyncHandler(getDeliveredBoard),
   );
   router.get(
     '/:id',
@@ -80,12 +124,72 @@ export const buildOperationsShipmentsRouter = (): Router => {
     validate({ body: ReopenOperationsShipmentSchema, params: IdParamSchema }),
     asyncHandler(reopenShipment),
   );
+  // Round 33 B — «الشحنات المسلَّمة»'s ✓ with the paper receipt, and «إلغاء التأكيد». Its OWN record
+  // («الشاشة الجديدة حاجاتها لوحدها»), on the grant that guards the day board's ✓ — both directions,
+  // the `complete` / `reopen` precedent. No new permission.
+  router.post(
+    '/:id/delivery-confirmation',
+    authenticate,
+    authorize('operationsShipment.complete'),
+    validate({ body: ConfirmOperationsDeliverySchema, params: IdParamSchema }),
+    asyncHandler(confirmShipmentDelivery),
+  );
+  router.delete(
+    '/:id/delivery-confirmation',
+    authenticate,
+    authorize('operationsShipment.complete'),
+    validate({ body: UndoOperationsDeliverySchema, params: IdParamSchema }),
+    asyncHandler(undoShipmentDelivery),
+  );
   router.delete(
     '/:id',
     authenticate,
     authorize('operationsShipment.delete'),
     validate({ params: IdParamSchema }),
     asyncHandler(deleteShipment),
+  );
+  // The undo of the delete above, on the SAME grant — the `complete`/`reopen` precedent: whoever
+  // may take a shipment off its board may put it back. No body: nothing about the row changes.
+  router.post(
+    '/:id/restore',
+    authenticate,
+    authorize('operationsShipment.delete'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(restoreShipment),
+  );
+  // «هيكون فى سجل بالاكشنز اللى حصلت على الشحنة» — whoever may see the shipment may read its story,
+  // on the day board and the history alike, and for a deleted shipment too.
+  router.get(
+    '/:id/log',
+    authenticate,
+    authorize('operationsShipment.view'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(getShipmentLog),
+  );
+  // The photo of the paper receipt («صورة الإيصال») — the Fleet receipts' rule: whoever may edit
+  // the row may manage it, whoever may view the row may see it. No new grant. `authorize` runs
+  // BEFORE multer, so a caller who may not upload never gets a body buffered.
+  router.get(
+    '/:id/receipt-image',
+    authenticate,
+    authorize('operationsShipment.view'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(getShipmentReceiptImage),
+  );
+  router.post(
+    '/:id/receipt-image',
+    authenticate,
+    authorize('operationsShipment.edit'),
+    multipartSingle(),
+    validate({ params: IdParamSchema }),
+    asyncHandler(uploadShipmentReceiptImage),
+  );
+  router.delete(
+    '/:id/receipt-image',
+    authenticate,
+    authorize('operationsShipment.edit'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(deleteShipmentReceiptImage),
   );
   return router;
 };

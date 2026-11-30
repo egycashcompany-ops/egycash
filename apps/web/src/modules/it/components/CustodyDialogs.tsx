@@ -24,10 +24,21 @@ import { Button } from '../../../shared/ui/Button';
 import { Field, Input, Select, Textarea } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { localized } from '../../../shared/lib/format';
+import { errorMessage } from '../../../shared/lib/errors';
 import { PrinterIcon, TrashIcon } from '../../../shared/ui/icons';
 import { EmployeePicker } from './EmployeePicker';
 import { AssetPicker } from './AssetPicker';
 import { useReceiptPrinter } from './CustodyReceipt';
+import {
+  CustodianKindSwitch,
+  DepartmentCustodianFields,
+  EMPTY_DEPARTMENT_CUSTODIAN,
+  departmentCustodianReady,
+  type DepartmentCustodianValue,
+} from './DepartmentCustodianFields';
+import { canHandOver, handOverPaper } from '../lib/hand-over-paper';
+import { branchMoveTargets } from '../lib/branch-move-targets';
+import { holderOfAssignment } from '../lib/custody-holder';
 import * as api from '../api/it-api';
 import { fromLines, toLines } from '../lib/asset-specs';
 import {
@@ -35,6 +46,7 @@ import {
   useHandOverItAssets,
   useItAsset,
   useItBranchOptions,
+  useItMoveTargets,
   useReturnItAsset,
   useTransferItAsset,
 } from '../api/it-queries';
@@ -117,19 +129,54 @@ const Shell = ({
 const message = (err: unknown, fallback: string): string =>
   err instanceof Error ? err.message : fallback;
 
-// ── Assign: the hand-over, receipt first (FR-18) ────────────────────────────
+// ── Assign: the hand-over, receipt printed now or later (FR-18) ──────────────
 //
-// «وأنا بسلم الموظف جهاز او أصل يكون فى طباعة إيصال الأول وبعد الطباعة يسلم الجهاز على السيستم».
-// The dialog has two steps and offers them in that order: «طباعة الإيصال» prints the paper the
-// employee signs — composed by the server from exactly what will be recorded — and only then does
-// «تسليم» record it. Changing anything after printing takes the hand-over away again until the
-// receipt is printed afresh: the system must never record something other than what was signed.
+// «وأنا بسلم الموظف جهاز او أصل يكون فى طباعة إيصال الأول وبعد الطباعة يسلم الجهاز على السيستم» was
+// the rule; «فى الـ IT تحديداً فى تسليم العهدة عايزك تسمح عادى بالتسليم حتى لو مطبعش إيصال» (2026-11-08)
+// relaxed it. «طباعة الإيصال» still prints the paper the employee signs — composed by the server
+// from exactly what will be recorded — but «تسليم» no longer waits for it. Every hand-over still
+// writes its receipt: printed here, it records that paper's number; not printed, the server gives
+// it the next number and the paper prints from «عهدة الأصول», the asset's page or the employee's
+// page. A paper printed and then made stale by an edit is never recorded as what was signed:
+// the hand-over then goes under a fresh number, as if nothing had been printed.
 // Each device is a page of the acknowledgment, and its accessories («ومشتملاته») start as the
 // asset's own list — edited here, they are what that page lists.
+//
+// «جهة الاستلام: موظف / إدارة» (2026-11-19): the receipt may instead put the devices «في عهدة إدارة
+// …» at one of its branch's places, signed by the department's responsible person — a server, a
+// camera, a switch. One place per paper, so a department hand-over lists ONE branch's devices: the
+// first line's branch is the place's, the box then offers only that branch's devices, and a line of
+// another branch (one the hand-over started from, or kept from the employee mode) is said and holds
+// the hand-over back — the server's `OTHER_BRANCH` refusal, before the round trip.
+
+/** «جهة الاستلام» — an employee, or a department at a place. */
+type CustodianKind = 'employee' | 'department';
+
+/** The request's holder — exactly one of the two, as the contract asks. */
+export const holderBody = (
+  kind: CustodianKind,
+  employeeId: string,
+  department: DepartmentCustodianValue,
+):
+  | { employeeId: string }
+  | {
+      department: { departmentId: string; locationId: string; responsibleEmployeeId: string };
+    } =>
+  kind === 'department'
+    ? {
+        department: {
+          departmentId: department.departmentId,
+          locationId: department.locationId,
+          responsibleEmployeeId: department.responsibleEmployeeId,
+        },
+      }
+    : { employeeId };
 
 /** One device on the receipt being prepared — one page of the acknowledgment. */
 interface DraftLine {
   assetId: string;
+  /** Its branch — a department paper lists one branch's devices, the place's. '' when unknown. */
+  branchId: string;
   condition: string;
   notes: string;
   /**
@@ -139,8 +186,9 @@ interface DraftLine {
   accessories: string | null;
 }
 
-const emptyLine = (assetId: string): DraftLine => ({
+const emptyLine = (assetId: string, branchId: string): DraftLine => ({
   assetId,
+  branchId,
   condition: '',
   notes: '',
   accessories: null,
@@ -203,8 +251,12 @@ export const AssignAssetDialog = ({
   const t = useT();
   const handOver = useHandOverItAssets();
   const printer = useReceiptPrinter();
+  const [kind, setKind] = useState<CustodianKind>('employee');
   const [employeeId, setEmployeeId] = useState('');
   const [employeeLabel, setEmployeeLabel] = useState('');
+  const [department, setDepartment] = useState<DepartmentCustodianValue>(
+    EMPTY_DEPARTMENT_CUSTODIAN,
+  );
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [assignedAt, setAssignedAt] = useState('');
   const [expectedReturnAt, setExpectedReturnAt] = useState('');
@@ -215,25 +267,37 @@ export const AssignAssetDialog = ({
   // The id, not the object: a refetch of the asset while the dialog is open must not wipe a
   // receipt that has already been printed.
   const startingAssetId = asset?.id ?? null;
+  const startingBranchId = asset?.branchId ?? '';
 
   useEffect(() => {
     if (open) {
+      setKind('employee');
       setEmployeeId('');
       setEmployeeLabel('');
-      setLines(startingAssetId === null ? [] : [emptyLine(startingAssetId)]);
+      setDepartment(EMPTY_DEPARTMENT_CUSTODIAN);
+      setLines(startingAssetId === null ? [] : [emptyLine(startingAssetId, startingBranchId)]);
       setAssignedAt(nowLocal());
       setExpectedReturnAt('');
       setPrintedFor(null);
       setPrintedNumber(null);
       setError(null);
     }
-  }, [open, startingAssetId]);
+  }, [open, startingAssetId, startingBranchId]);
 
   const orderWrong =
     expectedReturnAt !== '' && assignedAt !== '' && expectedReturnAt < assignedAt;
+  const toDepartment = kind === 'department';
+  // The place's branch: the first device's. Every other line must be of it — one place per paper.
+  const placeBranch = lines[0]?.branchId ?? '';
+  const otherBranchLines = toDepartment
+    ? lines.flatMap((line, index) =>
+        line.branchId !== '' && line.branchId !== placeBranch ? [index + 1] : [],
+      )
+    : [];
+  const holderChosen = toDepartment ? departmentCustodianReady(department) : employeeId !== '';
 
   const body: HandOverItAssets = {
-    employeeId,
+    ...holderBody(kind, employeeId, department),
     lines: lines.map((line) => ({
       assetId: line.assetId,
       ...(line.condition.trim() === '' ? {} : { conditionOnIssue: line.condition.trim() }),
@@ -244,11 +308,12 @@ export const AssignAssetDialog = ({
     ...(expectedReturnAt === '' ? {} : { expectedReturnAt: new Date(expectedReturnAt) }),
   };
   // What was printed, as the server will be asked to record it. Any edit after printing changes
-  // this and takes «تسليم» away until the paper matches again.
+  // this, and the printed paper then no longer counts as this hand-over's.
   const payloadKey = JSON.stringify(body);
-  const ready = employeeId !== '' && lines.length > 0 && !orderWrong;
-  const printed = printedFor === payloadKey;
-  const changedSincePrint = printedFor !== null && !printed;
+  const ready = holderChosen && lines.length > 0 && !orderWrong && otherBranchLines.length === 0;
+  const toRecord = handOverPaper(printedFor, payloadKey, printedNumber);
+  const printed = toRecord.state === 'printed';
+  const changedSincePrint = toRecord.state === 'stale';
 
   const setLine = (index: number, patch: Partial<DraftLine>): void =>
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
@@ -273,11 +338,17 @@ export const AssignAssetDialog = ({
   const submit = async (): Promise<void> => {
     setError(null);
     try {
-      await handOver.mutateAsync({
-        ...body,
-        ...(printedNumber === null ? {} : { formNumber: printedNumber }),
-      });
-      toast.success(t('it.custody.receipt.handedOver'));
+      // The printed paper's number only while it still says what is recorded — a stale paper's
+      // number would file a receipt nobody signed for these lines.
+      const { formNumber } = toRecord;
+      await handOver.mutateAsync({ ...body, ...(formNumber === null ? {} : { formNumber }) });
+      toast.success(
+        t(
+          formNumber === null
+            ? 'it.custody.receipt.handedOverUnprinted'
+            : 'it.custody.receipt.handedOver',
+        ),
+      );
       onClose();
     } catch (err) {
       setError(message(err, t('common.error')));
@@ -293,15 +364,15 @@ export const AssignAssetDialog = ({
       {...(asset === null ? {} : { description: `${asset.assetCode} — ${asset.name}` })}
       error={error}
       busy={handOver.isPending}
-      canSubmit={ready && printed}
+      canSubmit={canHandOver(ready, printer.isPrinting)}
       submitLabel={t('it.custody.receipt.handOver')}
       onSubmit={() => void submit()}
       extraAction={
         <Button
-          variant={printed ? 'secondary' : 'primary'}
+          variant="secondary"
           leftIcon={<PrinterIcon className="h-4 w-4" />}
           loading={printer.isPrinting}
-          disabled={!ready}
+          disabled={!ready || handOver.isPending}
           onClick={() => void print()}
         >
           {t('it.custody.receipt.print')}
@@ -310,29 +381,43 @@ export const AssignAssetDialog = ({
     >
       <p
         role="note"
+        data-receipt-state={toRecord.state}
         className={`rounded-lg px-3 py-2 text-sm ${
           printed
             ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-            : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+            : changedSincePrint
+              ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+              : 'bg-slate-50 text-slate-700 dark:bg-slate-800/60 dark:text-slate-200'
         }`}
       >
         {printed
           ? t('it.custody.receipt.printedNowHandOver')
           : changedSincePrint
-            ? t('it.custody.receipt.changedSincePrint')
-            : t('it.custody.receipt.printFirst')}
+            ? t('it.custody.receipt.changedSincePrintHandOver')
+            : t('it.custody.receipt.printOptional')}
       </p>
-      <Field label={t('it.custody.holder')} required>
-        <EmployeePicker
-          value={employeeId}
-          valueLabel={employeeLabel}
-          onChange={(id, label) => {
-            setEmployeeId(id);
-            setEmployeeLabel(label);
-          }}
-          ariaLabel={t('it.custody.holder')}
+      <CustodianKindSwitch value={kind} onChange={setKind} />
+      {toDepartment ? (
+        <DepartmentCustodianFields
+          value={department}
+          onChange={setDepartment}
+          branchId={placeBranch}
+          branchMissingHint={t('it.custody.department.locationAfterDevice')}
         />
-      </Field>
+      ) : (
+        <Field label={t('it.custody.holder')} required>
+          <EmployeePicker
+            value={employeeId}
+            valueLabel={employeeLabel}
+            onChange={(id, label) => {
+              setEmployeeId(id);
+              setEmployeeLabel(label);
+            }}
+            ariaLabel={t('it.custody.holder')}
+            handOver
+          />
+        </Field>
+      )}
       <Field label={t('it.custody.receipt.lines')} required hint={t('it.custody.receipt.linesHint')}>
         <div className="space-y-3">
           {lines.map((line, index) => (
@@ -377,13 +462,25 @@ export const AssignAssetDialog = ({
               />
             </div>
           ))}
+          {otherBranchLines.length > 0 && (
+            <p
+              role="alert"
+              data-receipt-other-branch={otherBranchLines.join(',')}
+              className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              {t('it.custody.department.mixedBranches', { lines: otherBranchLines.join('، ') })}
+            </p>
+          )}
           {lines.length < IT_HAND_OVER_MAX_LINES && (
             <AssetPicker
               value=""
               status="inStock"
               exclude={lines.map((line) => line.assetId)}
-              onChange={(assetId) => {
-                if (assetId !== '') setLines((current) => [...current, emptyLine(assetId)]);
+              branchId={toDepartment ? placeBranch : ''}
+              onChange={(assetId, picked) => {
+                if (assetId !== '') {
+                  setLines((current) => [...current, emptyLine(assetId, picked?.branchId ?? '')]);
+                }
               }}
               ariaLabel={t('it.custody.receipt.addLine')}
             />
@@ -513,8 +610,13 @@ export const TransferAssetDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const transfer = useTransferItAsset();
   const branches = useItBranchOptions();
+  const reach = useItMoveTargets(open);
+  const [kind, setKind] = useState<CustodianKind>('employee');
   const [employeeId, setEmployeeId] = useState('');
   const [employeeLabel, setEmployeeLabel] = useState('');
+  const [department, setDepartment] = useState<DepartmentCustodianValue>(
+    EMPTY_DEPARTMENT_CUSTODIAN,
+  );
   const [branchId, setBranchId] = useState('');
   const [at, setAt] = useState('');
   const [condition, setCondition] = useState('');
@@ -526,8 +628,10 @@ export const TransferAssetDialog = ({
 
   useEffect(() => {
     if (open) {
+      setKind('employee');
       setEmployeeId('');
       setEmployeeLabel('');
+      setDepartment(EMPTY_DEPARTMENT_CUSTODIAN);
       setBranchId('');
       setAt(nowLocal());
       setCondition('');
@@ -538,14 +642,53 @@ export const TransferAssetDialog = ({
     }
   }, [open]);
 
+  // «الفرع الجديد» offers the asset's own branch («إبقاء الفرع الحالي») and only the branches the
+  // SERVER says `itAsset.assign` reaches whole (`GET /it/assets/move-targets`, «نقل إلى فرع»'s own
+  // list) — the transfer answers 403 for any other since 2026-11-18. Null while either list is on
+  // its way: the field waits instead of offering what may be refused.
+  const targets = branchMoveTargets(branches.data, reach.data?.branchIds, asset.branchId);
+  const unread = targets === null ? (reach.error ?? branches.error) : null;
+  // A choice no longer offered is no choice: nothing is sent to it.
+  const chosen = targets?.some((branch) => branch.id === branchId) === true ? branchId : '';
+
   // A transfer must MOVE something. The server enforces this too; catching it here saves the user
-  // a round trip to be told they changed nothing.
-  const movesHolder = employeeId !== '' && employeeId !== current?.assignedToEmployeeId;
-  const movesBranch = branchId !== '' && branchId !== asset.branchId;
+  // a round trip to be told they changed nothing. A new holder is a new employee, or a department
+  // at a place — and changing any of the department, the place or who signs for it is a new holder
+  // too: a move to another room, or the department signing again after its signer left.
+  const toDepartment = kind === 'department';
+  const held = current === null ? null : holderOfAssignment(current);
+  const movesHolder = toDepartment
+    ? departmentCustodianReady(department) &&
+      !(
+        held?.kind === 'department' &&
+        held.departmentId === department.departmentId &&
+        held.locationId === department.locationId &&
+        held.responsibleEmployeeId === department.responsibleEmployeeId
+      )
+    : employeeId !== '' && !(held?.kind !== 'department' && held?.employeeId === employeeId);
+  const movesBranch = chosen !== '' && chosen !== asset.branchId;
+  // The new place is the target branch's: the asset's own, or the one chosen.
+  const placeBranch = chosen !== '' ? chosen : asset.branchId;
+  // A place does not travel: a department-held asset goes to another branch only to a new holder.
+  const strandsPlace = held?.kind === 'department' && movesBranch && !movesHolder;
+  // «إدارة» names a new holder in full — the department, its place and who signs — or sends
+  // nothing: a half-filled one beside a new branch would move the branch alone and keep the holder.
+  // A branch-only move is «موظف» with nobody picked.
+  const departmentUnfinished = toDepartment && !departmentCustodianReady(department);
 
   const body = {
-    ...(movesHolder ? { toEmployeeId: employeeId } : {}),
-    ...(movesBranch ? { toBranchId: branchId } : {}),
+    ...(movesHolder
+      ? toDepartment
+        ? {
+            toDepartment: {
+              departmentId: department.departmentId,
+              locationId: department.locationId,
+              responsibleEmployeeId: department.responsibleEmployeeId,
+            },
+          }
+        : { toEmployeeId: employeeId }
+      : {}),
+    ...(movesBranch ? { toBranchId: chosen } : {}),
     ...(at === '' ? {} : { at: new Date(at) }),
     ...(movesHolder && condition.trim() !== '' ? { conditionOnIssue: condition.trim() } : {}),
     ...(notes.trim() === '' ? {} : { notes: notes.trim() }),
@@ -554,7 +697,11 @@ export const TransferAssetDialog = ({
   // steps as a hand-over. A move between branches in the same hands needs no new paper.
   const payloadKey = JSON.stringify(body);
   const printed = printedFor === payloadKey;
-  const canSubmit = (movesHolder || movesBranch) && (!movesHolder || printed);
+  const canSubmit =
+    (movesHolder || movesBranch) &&
+    (!movesHolder || printed) &&
+    !strandsPlace &&
+    !departmentUnfinished;
 
   const print = async (): Promise<void> => {
     setError(null);
@@ -563,7 +710,7 @@ export const TransferAssetDialog = ({
       try {
         return await api.previewCustodyReceipt({
           kind: 'transfer',
-          employeeId,
+          ...holderBody(kind, employeeId, department),
           lines: [
             {
               assetId: asset.id,
@@ -646,27 +793,63 @@ export const TransferAssetDialog = ({
               : t('it.custody.receipt.transferPrintFirst')}
         </p>
       )}
-      <Field label={t('it.custody.newHolder')}>
-        <EmployeePicker
-          value={employeeId}
-          valueLabel={employeeLabel}
-          onChange={(id, label) => {
-            setEmployeeId(id);
-            setEmployeeLabel(label);
-          }}
-          ariaLabel={t('it.custody.newHolder')}
+      <CustodianKindSwitch value={kind} onChange={setKind} />
+      {toDepartment ? (
+        <DepartmentCustodianFields
+          value={department}
+          onChange={setDepartment}
+          branchId={placeBranch}
+          branchMissingHint={t('it.custody.department.locationAfterDevice')}
         />
-      </Field>
-      <Field label={t('it.custody.newBranch')}>
-        <Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-          <option value="">{t('it.custody.sameBranch')}</option>
-          {(branches.data ?? [])
-            .filter((branch) => branch.id !== asset.branchId)
-            .map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {localized(branch.name, locale)}
-              </option>
-            ))}
+      ) : (
+        <Field label={t('it.custody.newHolder')}>
+          <EmployeePicker
+            value={employeeId}
+            valueLabel={employeeLabel}
+            onChange={(id, label) => {
+              setEmployeeId(id);
+              setEmployeeLabel(label);
+            }}
+            ariaLabel={t('it.custody.newHolder')}
+            handOver
+          />
+        </Field>
+      )}
+      {departmentUnfinished && (
+        <p
+          role="note"
+          data-transfer-department-unfinished
+          className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          {t('it.custody.department.completeHolder')}
+        </p>
+      )}
+      {strandsPlace && (
+        <p
+          role="note"
+          data-transfer-strands-place
+          className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          {t('it.custody.department.placeStays')}
+        </p>
+      )}
+      <Field
+        label={t('it.custody.newBranch')}
+        error={unread !== null ? errorMessage(unread, locale) : undefined}
+      >
+        <Select
+          value={chosen}
+          disabled={targets === null || targets.length === 0}
+          onChange={(e) => setBranchId(e.target.value)}
+        >
+          <option value="">
+            {targets === null && unread === null ? t('common.loading') : t('it.custody.sameBranch')}
+          </option>
+          {(targets ?? []).map((branch) => (
+            <option key={branch.id} value={branch.id}>
+              {localized(branch.name, locale)}
+            </option>
+          ))}
         </Select>
       </Field>
       <Field label={t('it.custody.transferredAt')}>

@@ -23,9 +23,13 @@ const SOURCES = [
   'pages/EmployeeMonthPage.tsx',
   'pages/MyAttendancePage.tsx',
   'pages/RegularizationQueuePage.tsx',
-  'components/DaysTable.tsx',
-  'components/MonthGrid.tsx',
+  'components/EmployeePeriodView.tsx',
   'components/RegularizationsTable.tsx',
+  'view-model.ts',
+  'views/DailySheetView.tsx',
+  'views/EmployeeAttendanceView.tsx',
+  'views/view-charts.tsx',
+  'views/view-parts.tsx',
   'components/OvertimeApprovalDialog.tsx',
   'components/EmployeeAttendanceTab.tsx',
   'mobile/pages/AttendanceAreasPage.tsx',
@@ -41,18 +45,24 @@ const declaredPaths = (): string[] =>
 describe('Attendance routes', () => {
   const paths = declaredPaths();
 
-  it('declares the AT-1 + AT-6 surface, the phone check-in screens, and nothing unshipped', () => {
+  it('declares the AT-1 + AT-6 + AT-D4 surface, the phone check-in screens, and nothing unshipped', () => {
+    // `devices` is AT-D4, the device health screen. It is the page `attendanceDevice.view` and
+    // `attendanceDevice.manage` had been waiting for since AT-D1, where they were declared
+    // deliberately page-less rather than parked on an unrelated screen. `areas`, `mobile-devices`
+    // and `punch-attempts` are the phone check-in's three HR screens (D13).
     expect(paths.sort()).toEqual(
       [
         'areas',
         'assignments',
         'daily',
+        'devices',
         'employees/:id',
         'me',
         'mobile-devices',
         'punch-attempts',
         'regularizations',
         'shifts',
+        'working-hours',
       ].sort(),
     );
   });
@@ -61,7 +71,8 @@ describe('Attendance routes', () => {
     const guarded = [...ROUTES.matchAll(/<RequirePermission permission="([^"]+)">/g)].map(
       (m) => m[1],
     );
-    // daily + employees/:id share one guard (an Outlet), so seven guards cover eight admin routes.
+    // daily + employees/:id share one guard (an Outlet), so eight guards cover nine admin routes.
+    // «ساعات العمل» is not among them: its address only redirects to «الإعدادات», which guards it.
     expect(guarded.sort()).toEqual(
       [
         'attendance.assign',
@@ -70,6 +81,7 @@ describe('Attendance routes', () => {
         'attendance.view',
         'attendanceArea.view',
         'attendanceAttempt.view',
+        'attendanceDevice.view',
         'attendanceMobileDevice.view',
       ].sort(),
     );
@@ -90,6 +102,9 @@ describe('Attendance routes', () => {
       for (const match of source.matchAll(/permission="([^"]+)"/g)) {
         const key = match[1] ?? '';
         expect(
+          // `attendanceDevice.*`, `attendanceArea.*`, `attendanceMobileDevice.*` and
+          // `attendanceAttempt.*` are resources of this same module — sibling keys, not another
+          // module's. The prefix differs because the RESOURCE differs.
           /^attendance[A-Za-z]*\./.test(key) || key.startsWith('branch.') || key.startsWith('section.'),
           `${key} is not an attendance (or org-lookup) key`,
         ).toBe(true);
@@ -128,9 +143,14 @@ describe('Attendance routes', () => {
   // My Attendance must never read the scoped endpoints: `/me` is the whole own-scope guarantee.
   it('keeps My Attendance on the own-scope endpoints only', () => {
     const page = SOURCES.find(([file]) => file.endsWith('MyAttendancePage.tsx'))?.[1] ?? '';
-    expect(page).toContain('useMyAttendanceDays');
+    // `useMyAttendancePeriod` replaced `useMyAttendanceDays`: the screen reads one entry per
+    // calendar date rather than a page of stored rows, and `/days/me/period` is own-scope by
+    // construction in exactly the way `/days/me` was — the employee comes from the login and the
+    // query cannot name one.
+    expect(page).toContain('useMyAttendancePeriod');
     expect(page).toContain('useMyRegularizations');
     expect(page).not.toContain('useAttendanceDays(');
+    expect(page).not.toContain('useAttendanceEmployeePeriod(');
     expect(page).not.toContain('employeeId:');
   });
 });
@@ -149,6 +169,7 @@ describe('Attendance navigation matches the routes that exist', () => {
   });
 
   it('carries a row for each of the seven administrative screens', () => {
+    // «ساعات العمل» is not one of them: it is a tab of «الإعدادات» (`HR_SETTINGS_HUB`).
     expect(navRows.sort()).toEqual(
       [
         '/attendance/daily',

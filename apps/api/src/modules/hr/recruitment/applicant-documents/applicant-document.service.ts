@@ -8,6 +8,9 @@ import { Types } from 'mongoose';
 import {
   APPLICANT_DOCUMENT_REVIEW_STATUSES,
   HrApplicantDocumentEvents,
+  nationalIdCardTag,
+  type NationalIdCardHistoryDto,
+  type NationalIdCardSide,
   type ApplicantDocumentDto,
   type ApplicantDocumentReviewStatus,
   type ApplicantDocumentSetDto,
@@ -19,6 +22,7 @@ import { emit } from '../../../../platform/kernel/event-bus';
 import { auditService } from '../../../../platform/audit';
 import { fileService, type UploadedBinary } from '../../../../platform/files';
 import { jobTitleService } from '../../../../platform/organization';
+import { userService } from '../../../../platform/users';
 import {
   BusinessRuleError,
   ConflictError,
@@ -27,6 +31,10 @@ import {
 } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import { applicantService } from '../applicants';
+// I5 — what happens to a candidate's FILE belongs on the candidate's history, not only in the
+// audit trail: the audit answers «who touched this record», the timeline answers «what happened to
+// this person», and HR reading a file wants the second one.
+import { recruitmentTimelineService } from '../timeline';
 import { type ApplicantDoc } from '../applicants/applicant.model';
 import {
   isComplete,
@@ -41,13 +49,20 @@ import { applicantDocumentRepository } from './applicant-document.repository';
 import { applicantDocumentTypeService } from './applicant-document-type.service';
 import { type ApplicantDocumentTypeDoc } from './applicant-document-type.model';
 import { type ApplicantDocumentSetDoc } from './applicant-document.model';
-import { APPLICANT_DOCUMENT_ENTITY_TYPE, resolveApplicantDocsCategoryId } from './applicant-document.files';
+import {
+  APPLICANT_DOCUMENT_ENTITY_TYPE,
+  hrFilingContext,
+  resolveApplicantDocsCategoryId,
+} from './applicant-document.files';
+import { resolveNationalIdCardCategoryId } from '../applicants/national-id-card.files';
 
 const entityRef = (applicantId: string) => ({
   moduleId: 'hr',
   entityType: APPLICANT_DOCUMENT_ENTITY_TYPE,
   entityId: applicantId,
 });
+
+const CARD_SIDE_AR: Record<NationalIdCardSide, string> = { front: 'الوجه', back: 'الظهر', portrait: 'الصورة الشخصية' };
 
 const factsOf = (doc: ApplicantDocumentTypeDoc): DocumentTypeFacts => ({
   id: String(doc._id),
@@ -264,6 +279,18 @@ class ApplicantDocumentService {
         applicantCode: applicant.code,
         typeKey: target.facts.key,
       });
+      // The candidate's own act, through the portal — `submit` has no other caller.
+      await recruitmentTimelineService.recordFileEvent({
+        applicantId,
+        applicantCode: applicant.code,
+        branchId: applicant.branchId,
+        actorUserId: ctx.userId,
+        actorKind: 'candidate',
+        type: 'documentUploaded',
+        subject: { key: target.facts.key, name: target.name },
+        discriminator: `${target.facts.key}:v${String(file.fileVersion)}`,
+        metadata: { fileName: file.originalName, fileVersion: file.fileVersion },
+      });
       return this.toDto(added, asked);
     }
 
@@ -300,6 +327,21 @@ class ApplicantDocumentService {
       applicantId,
       applicantCode: applicant.code,
       typeKey: target.facts.key,
+    });
+    await recruitmentTimelineService.recordFileEvent({
+      applicantId,
+      applicantCode: applicant.code,
+      branchId: applicant.branchId,
+      actorUserId: ctx.userId,
+      actorKind: 'candidate',
+      type: 'documentReplaced',
+      subject: { key: target.facts.key, name: target.name },
+      discriminator: `${target.facts.key}:v${String(file.fileVersion)}`,
+      metadata: {
+        fileName: file.originalName,
+        fromVersion: existing.fileVersion,
+        toVersion: file.fileVersion,
+      },
     });
     return this.toDto(replaced, asked);
   }
@@ -340,6 +382,18 @@ class ApplicantDocumentService {
       applicantCode: applicant.code,
       typeKey: slot?.typeKey ?? '',
     });
+    await recruitmentTimelineService.recordFileEvent({
+      applicantId,
+      applicantCode: applicant.code,
+      branchId: applicant.branchId,
+      actorUserId: ctx.userId,
+      actorKind: 'user',
+      type: 'documentReviewed',
+      subject: { key: slot?.typeKey ?? typeId, name: slot?.typeName ?? null },
+      note: note === '' ? null : note,
+      discriminator: `${slot?.typeKey ?? typeId}:${input.outcome}:v${String(slot?.fileVersion ?? 0)}`,
+      metadata: { outcome: input.outcome, fileVersion: slot?.fileVersion ?? null },
+    });
     const dto = this.toDto(reviewed, asked);
     if (dto.complete && dto.pendingReview === 0) {
       await emit(HrApplicantDocumentEvents.SetCompleted, {
@@ -349,6 +403,324 @@ class ApplicantDocumentService {
       });
     }
     return dto;
+  }
+
+  // ── HR fixing a candidate's folder ──────────────────────────────────────────
+
+  /**
+   * HR puts a file into a slot: a clearer photo of a paper the candidate sent blurred, or one they
+   * handed over in person. Any slot the candidate is asked for, whatever its status; the old file
+   * is kept as an earlier version, and the slot is accepted — the reviewer filed it themselves.
+   */
+  async staffPut(
+    ctx: AuthContext,
+    applicantId: string,
+    typeId: string,
+    binary: UploadedBinary,
+    licenseClassIn?: UploadApplicantDocument['licenseClass'],
+  ): Promise<ApplicantDocumentSetDto> {
+    const applicant = await applicantService.findByIdSystem(applicantId);
+    if (applicant === null) throw new NotFoundError();
+    const asked = await this.askedOf(applicant);
+    const target = asked.find((entry) => entry.facts.id === typeId);
+    if (target === undefined) {
+      throw new ValidationError([
+        { field: 'typeId', code: 'INVALID', message: 'this document is not asked of this applicant' },
+      ]);
+    }
+    const set = await applicantDocumentRepository.ensureFor(applicantId, applicant.code, applicant.fullNameAr);
+    const existing = set.documents.find((doc) => String(doc.typeId) === typeId) ?? null;
+    const licenseClass = licenseClassIn ?? existing?.licenseClass ?? undefined;
+    if (licenseClassProblem(target.facts, licenseClass) !== null) {
+      throw new ValidationError([
+        { field: 'licenseClass', code: 'INVALID', message: 'choose the licence class — first or second' },
+      ]);
+    }
+    const filing = hrFilingContext(ctx, applicantId);
+    const now = new Date();
+    const verdict = {
+      reviewedBy: new Types.ObjectId(ctx.userId),
+      reviewedAt: now,
+      reviewNote: null,
+    };
+
+    let result: ApplicantDocumentSetDoc | null;
+    // Hoisted out of the branches so the history entry below can name the version that was filed,
+    // whichever way it got there.
+    let filed: { name: string; version: number };
+    if (existing === null) {
+      const file = await fileService.upload(
+        filing,
+        {
+          moduleId: 'hr',
+          entityType: APPLICANT_DOCUMENT_ENTITY_TYPE,
+          entityId: applicantId,
+          categoryId: await resolveApplicantDocsCategoryId(),
+          displayName: target.name.ar,
+          visibility: 'private',
+          tags: [],
+        },
+        binary,
+      );
+      result = await applicantDocumentRepository.addDocument(applicantId, {
+        typeId: new Types.ObjectId(typeId),
+        typeKey: target.facts.key,
+        typeName: target.name,
+        required: target.facts.required,
+        status: 'accepted',
+        fileId: file._id,
+        fileName: file.originalName,
+        fileVersion: file.fileVersion,
+        licenseClass: licenseClass ?? null,
+        uploadedAt: now,
+        ...verdict,
+      });
+      if (result === null) throw new ConflictError('this document was just uploaded — reload and replace it');
+      filed = { name: file.originalName, version: file.fileVersion };
+    } else {
+      const file = await fileService.replace(filing, String(existing.fileId), binary);
+      result = await applicantDocumentRepository.staffSetDocument(applicantId, typeId, {
+        fileId: file._id,
+        fileName: file.originalName,
+        fileVersion: file.fileVersion,
+        licenseClass: licenseClass ?? null,
+        uploadedAt: now,
+        ...verdict,
+      });
+      if (result === null) throw new ConflictError('this document changed while you were uploading — reload it');
+      filed = { name: file.originalName, version: file.fileVersion };
+    }
+    await auditService.record({
+      entityRef: entityRef(applicantId),
+      action: existing === null ? 'create' : 'update',
+      changes: [{ field: 'documentByHr', old: existing === null ? null : existing.typeKey, new: target.facts.key }],
+    });
+    await recruitmentTimelineService.recordFileEvent({
+      applicantId,
+      applicantCode: applicant.code,
+      branchId: applicant.branchId,
+      actorUserId: ctx.userId,
+      actorKind: 'user',
+      type: existing === null ? 'documentUploaded' : 'documentReplaced',
+      subject: { key: target.facts.key, name: target.name },
+      discriminator: `${target.facts.key}:hr:v${String(filed.version)}`,
+      metadata: {
+        fileName: filed.name,
+        toVersion: filed.version,
+        ...(existing === null ? {} : { fromVersion: existing.fileVersion }),
+        byStaff: true,
+      },
+    });
+    return this.toDto(result, asked);
+  }
+
+  /** HR takes a paper out of the folder; the slot is empty again and the file goes to the bin. */
+  async staffRemove(ctx: AuthContext, applicantId: string, typeId: string): Promise<ApplicantDocumentSetDto> {
+    const applicant = await applicantService.findByIdSystem(applicantId);
+    if (applicant === null) throw new NotFoundError();
+    const asked = await this.askedOf(applicant);
+    const set = await applicantDocumentRepository.findByApplicant(applicantId);
+    const existing = set?.documents.find((doc) => String(doc.typeId) === typeId) ?? null;
+    if (existing === null) throw new NotFoundError();
+    await fileService.softDelete(ctx, String(existing.fileId));
+    const result = await applicantDocumentRepository.removeDocument(applicantId, typeId);
+    if (result === null) throw new NotFoundError();
+    await auditService.record({
+      entityRef: entityRef(applicantId),
+      action: 'delete',
+      changes: [{ field: 'document', old: existing.typeKey, new: null }],
+    });
+    await recruitmentTimelineService.recordFileEvent({
+      applicantId,
+      applicantCode: applicant.code,
+      branchId: applicant.branchId,
+      actorUserId: ctx.userId,
+      actorKind: 'user',
+      type: 'documentRemoved',
+      subject: { key: existing.typeKey, name: existing.typeName },
+      discriminator: `${existing.typeKey}:removed:v${String(existing.fileVersion)}`,
+      metadata: { fileVersion: existing.fileVersion },
+    });
+    return this.toDto(result, asked);
+  }
+
+  /**
+   * HR swaps one side of the National-ID card for a clearer photo. The old image is kept as an
+   * earlier version of the same file; with no card on file yet, the photo is filed as that side.
+   */
+  async staffReplaceCard(
+    ctx: AuthContext,
+    applicantId: string,
+    side: NationalIdCardSide,
+    binary: UploadedBinary,
+  ): Promise<{ fileId: string }> {
+    const applicant = await applicantService.findByIdSystem(applicantId);
+    if (applicant === null) throw new NotFoundError();
+    const found = await fileService.list(
+      { moduleId: 'hr', entityType: 'applicant', entityId: applicantId, tag: nationalIdCardTag(side), page: 1, pageSize: 1, sortDir: 'desc' },
+      { scope: 'organization', userId: '', branchId: null, departmentId: null, sectionId: null },
+    );
+    const current = found.items[0];
+    const file =
+      current === undefined
+        ? await fileService.upload(
+            ctx,
+            {
+              moduleId: 'hr',
+              entityType: 'applicant',
+              entityId: applicantId,
+              categoryId: await resolveNationalIdCardCategoryId(),
+              displayName: `${applicant.fullNameAr} — بطاقة الرقم القومي (${CARD_SIDE_AR[side]})`,
+              visibility: 'private',
+              tags: [nationalIdCardTag(side)],
+            },
+            binary,
+          )
+        : await fileService.replace(ctx, String(current._id), binary, { description: 'صورة جديدة (استبدال)' });
+    await auditService.record({
+      entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: applicantId },
+      action: 'update',
+      changes: [{ field: 'nationalIdCardByHr', old: null, new: side }],
+    });
+    await recruitmentTimelineService.recordFileEvent({
+      applicantId,
+      applicantCode: applicant.code,
+      branchId: applicant.branchId,
+      actorUserId: ctx.userId,
+      actorKind: 'user',
+      type: 'idCardReplaced',
+      subject: { key: nationalIdCardTag(side) },
+      discriminator: `${nationalIdCardTag(side)}:v${String(file.fileVersion)}`,
+      metadata: { side, fileVersion: file.fileVersion },
+    });
+    return { fileId: String(file._id) };
+  }
+
+  /** The current (latest) file of one card side, or null when none is filed. */
+  private async currentCardFile(applicantId: string, side: NationalIdCardSide) {
+    const found = await fileService.list(
+      { moduleId: 'hr', entityType: 'applicant', entityId: applicantId, tag: nationalIdCardTag(side), page: 1, pageSize: 1, sortDir: 'desc' },
+      { scope: 'organization', userId: '', branchId: null, departmentId: null, sectionId: null },
+    );
+    return found.items[0] ?? null;
+  }
+
+  /**
+   * HR's rotate / crop of one card image. The edited picture becomes the next VERSION of the same
+   * file — so every screen, the security-check PDF and the employee file show it — while the
+   * original and every earlier edit stay in the history, each with who made it and when.
+   */
+  async editCard(
+    ctx: AuthContext,
+    applicantId: string,
+    side: NationalIdCardSide,
+    binary: UploadedBinary,
+    note: string,
+  ): Promise<NationalIdCardHistoryDto> {
+    const applicant = await applicantService.findByIdSystem(applicantId);
+    if (applicant === null) throw new NotFoundError();
+    const current = await this.currentCardFile(applicantId, side);
+    if (current === null) throw new NotFoundError('no card image is filed for this side');
+    const file = await fileService.replace(ctx, String(current._id), binary, { description: note });
+    await this.recordCardChange(ctx, applicant, side, file.fileVersion, 'nationalIdCardEdited', note);
+    return this.cardHistory(ctx, applicantId, side);
+  }
+
+  /** Bring an earlier version back as the current one — itself a new version, so nothing is lost. */
+  async restoreCard(
+    ctx: AuthContext,
+    applicantId: string,
+    side: NationalIdCardSide,
+    fileId: string,
+  ): Promise<NationalIdCardHistoryDto> {
+    const applicant = await applicantService.findByIdSystem(applicantId);
+    if (applicant === null) throw new NotFoundError();
+    const current = await this.currentCardFile(applicantId, side);
+    if (current === null) throw new NotFoundError('no card image is filed for this side');
+    const versions = await fileService.listVersions(String(current._id), undefined, ctx);
+    const target = versions.find((v) => String(v._id) === fileId);
+    if (target === undefined) {
+      throw new ValidationError([{ field: 'fileId', code: 'INVALID', message: 'not a version of this card image' }]);
+    }
+    if (target.isLatest) return this.cardHistory(ctx, applicantId, side);
+    const read = await fileService.readBuffer(ctx, fileId);
+    const note =
+      target.fileVersion === 1 ? 'استعادة الصورة الأصلية' : `استعادة الإصدار ${String(target.fileVersion)}`;
+    const file = await fileService.replace(
+      ctx,
+      String(current._id),
+      { originalName: read.doc.originalName, mime: read.doc.mime, size: read.buffer.length, buffer: read.buffer },
+      { description: note },
+    );
+    await this.recordCardChange(ctx, applicant, side, file.fileVersion, 'nationalIdCardRestored', note);
+    return this.cardHistory(ctx, applicantId, side);
+  }
+
+  /** Every version of one card image, newest first, with who made each one. */
+  async cardHistory(
+    ctx: AuthContext,
+    applicantId: string,
+    side: NationalIdCardSide,
+  ): Promise<NationalIdCardHistoryDto> {
+    const current = await this.currentCardFile(applicantId, side);
+    if (current === null) return { side, versions: [] };
+    const versions = await fileService.listVersions(String(current._id), undefined, ctx);
+    const names = new Map<string, string | null>();
+    for (const id of new Set(versions.map((v) => (v.uploadedBy === null ? '' : String(v.uploadedBy))))) {
+      if (id === '') continue;
+      const user = await userService.findByIdSystem(id).catch(() => null);
+      names.set(
+        id,
+        user === null
+          ? null
+          : `${user.profile.firstName.ar} ${user.profile.lastName.ar}`.trim() || user.email,
+      );
+    }
+    return {
+      side,
+      versions: [...versions]
+        .sort((a, b) => b.fileVersion - a.fileVersion)
+        .map((v) => {
+          const by = v.uploadedBy === null ? null : String(v.uploadedBy);
+          return {
+            fileId: String(v._id),
+            fileVersion: v.fileVersion,
+            isCurrent: v.isLatest,
+            note: v.fileVersion === 1 ? 'الصورة الأصلية' : (v.description ?? null),
+            byUserId: by,
+            byName: by === null ? null : (names.get(by) ?? null),
+            at: v.uploadedAt.toISOString(),
+          };
+        }),
+    };
+  }
+
+  private async recordCardChange(
+    ctx: AuthContext,
+    applicant: ApplicantDoc,
+    side: NationalIdCardSide,
+    fileVersion: number,
+    field: 'nationalIdCardEdited' | 'nationalIdCardRestored',
+    note: string,
+  ): Promise<void> {
+    const applicantId = String(applicant._id);
+    await auditService.record({
+      entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: applicantId },
+      action: 'update',
+      changes: [{ field, old: side, new: `v${String(fileVersion)}: ${note}` }],
+    });
+    await recruitmentTimelineService.recordFileEvent({
+      applicantId,
+      applicantCode: applicant.code,
+      branchId: applicant.branchId,
+      actorUserId: ctx.userId,
+      actorKind: 'user',
+      type: 'idCardReplaced',
+      subject: { key: nationalIdCardTag(side) },
+      note,
+      discriminator: `${nationalIdCardTag(side)}:v${String(fileVersion)}`,
+      metadata: { side, fileVersion, edited: true },
+    });
   }
 
   /** The staff-side list. */

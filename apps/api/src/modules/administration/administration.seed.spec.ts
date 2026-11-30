@@ -1,0 +1,225 @@
+// Every notification this module SENDS has a template behind it (P2 plan §11.1, §12.1; RK-22), in
+// the `hr.seed.spec.ts` shape.
+//
+// The failure it prevents is silent. `notificationsService.notify()` throws on a template that was
+// never seeded, and every send here swallows that on purpose — a notice must never undo an act that
+// was rightly recorded — so a sent key nobody seeded tells nobody anything, and no test fails. The
+// send site and the seed live in different files, and only this connects them.
+//
+// It reads the source rather than running the sends: a runtime check sees only the notices a test
+// happens to trigger, and the ones that go quiet are the ones no test triggers.
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AdministrationTemplates } from '@ecms/contracts';
+import { describe, expect, it } from 'vitest';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+const sources = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) return sources(full);
+    return entry.name.endsWith('.ts') && !entry.name.includes('.spec.') ? [full] : [];
+  });
+
+/** Code only — prose naming a template must not be what satisfies "this template is sent". */
+const code = (source: string): string =>
+  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+
+const SEED = code(readFileSync(resolve(HERE, 'administration.seed.ts'), 'utf8'));
+
+/** `template: AdministrationTemplates.X` at any send site of the module, as `Group.Member`. */
+const sentReferences = (): string[] => {
+  const found = new Set<string>();
+  for (const file of sources(HERE)) {
+    for (const match of code(readFileSync(file, 'utf8')).matchAll(
+      /template:\s*(Administration[A-Za-z]*Templates)\.([A-Za-z0-9_]+)/g,
+    )) {
+      found.add(`${match[1] ?? ''}.${match[2] ?? ''}`);
+    }
+  }
+  return [...found].sort();
+};
+
+/** `key: AdministrationTemplates.X` in the seed: each template it ensures. */
+const seededReferences = (): string[] =>
+  [...SEED.matchAll(/key:\s*(Administration[A-Za-z]*Templates)\.([A-Za-z0-9_]+)/g)]
+    .map((match) => `${match[1] ?? ''}.${match[2] ?? ''}`)
+    .sort();
+
+/** One template's ensure call in the seed: the variables its texts interpolate, and its category. */
+const ensured = (member: string) => {
+  const block = SEED.slice(SEED.indexOf(`key: AdministrationTemplates.${member},`));
+  const ensure = block.slice(0, block.indexOf('});'));
+  return {
+    variables: [...ensure.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]),
+    declared: ensure.includes("variables: ['number']"),
+    category: /category: '(\w+)'/.exec(ensure)?.[1],
+    channels: ensure.includes("channels: ['inApp', 'email']"),
+  };
+};
+
+/** One send function of the notices file, code only, from its name to the next export. */
+const NOTICES = code(
+  readFileSync(resolve(HERE, 'procurement/purchase-requests/purchase-request-notices.ts'), 'utf8'),
+);
+const notice = (name: string): string => {
+  const start = NOTICES.indexOf(`export const ${name} =`);
+  const end = NOTICES.indexOf('export const', start + 1);
+  return NOTICES.slice(start, end === -1 ? undefined : end);
+};
+
+describe('the notification templates this module sends', () => {
+  const sent = sentReferences();
+
+  it('finds send sites at all — a scanner that matches nothing proves nothing', () => {
+    expect(sent).toEqual(
+      expect.arrayContaining([
+        'AdministrationTemplates.PurchaseRequestAwaitingDecision',
+        // P2.7: the daily sweep's.
+        'AdministrationTemplates.PurchaseRequestReminder',
+        // P2.4: the decision's and the return's.
+        'AdministrationTemplates.PurchaseRequestApproved',
+        'AdministrationTemplates.PurchaseRequestRejected',
+        'AdministrationTemplates.PurchaseRequestReturned',
+        'AdministrationTemplates.PurchaseRequestStuck',
+        // P2.5: the cancel's.
+        'AdministrationTemplates.PurchaseRequestCancelled',
+      ]),
+    );
+  });
+
+  /**
+   * One way only: everything the scan SEES being sent is seeded. A send routed through a variable
+   * is invisible to it, so the reverse would prove nothing, and a seeded template nobody sends
+   * costs a row and misleads nobody. The silent failure is the sent one nobody seeded.
+   */
+  it('are every one of them seeded', () => {
+    const seeded = seededReferences();
+    expect(sent.filter((reference) => !seeded.includes(reference))).toEqual([]);
+  });
+
+  it('are keyed by the contracts’ constant, never a string a typo could part from it', () => {
+    const declared = Object.keys(AdministrationTemplates).map(
+      (member) => `AdministrationTemplates.${member}`,
+    );
+    expect(seededReferences().filter((reference) => !declared.includes(reference))).toEqual([]);
+    expect(SEED).not.toMatch(/key:\s*'administration\./);
+  });
+});
+
+describe('the approvers’ notice (P2 plan §11.1)', () => {
+  /**
+   * Who hears it is the live rung's eligible approvers, by login id, as the engine read them — never
+   * a key's holders, who include every other rung's and the requester when they hold it.
+   */
+  it('goes to the users the submission found, never to a key', () => {
+    const notices = code(
+      readFileSync(
+        resolve(HERE, 'procurement/purchase-requests/purchase-request-notices.ts'),
+        'utf8',
+      ),
+    );
+    expect(notices).toContain('to: { userIds: [...approvers] }');
+    expect(notices).not.toMatch(/permission:/);
+  });
+
+  /** A notice points at the request; it is not a second copy of it, and names nobody. */
+  it('interpolates the number and nothing else, in both languages', () => {
+    expect(ensured('PurchaseRequestAwaitingDecision')).toMatchObject({
+      variables: ['number', 'number'],
+      category: 'approval',
+    });
+  });
+});
+
+describe('the daily sweep’s reminder (P2 plan §11.1, §11.2; P2.7)', () => {
+  it('is seeded in-app and by email, an approver’s notice, interpolating the number alone', () => {
+    expect(ensured('PurchaseRequestReminder')).toEqual({
+      variables: ['number', 'number'],
+      declared: true,
+      category: 'approval',
+      channels: true,
+    });
+  });
+
+  it('goes to the approvers the sweep found, never to a key, keyed by its stop as the stuck notice is', () => {
+    const reminder = notice('sendReminder');
+    // The sweep's own send: a failure fails the run, for the scheduler to retry (P2 plan §11.2).
+    expect(reminder).not.toContain('.catch(');
+    expect(reminder).toContain('to: { userIds: [...approvers] }');
+    expect(reminder).not.toMatch(/listUserIdsWithPermission|permission:/);
+    expect(reminder).toMatch(
+      /AdministrationTemplates\.PurchaseRequestReminder,\s*String\(doc\._id\),\s*String\(stop\.firstUnsettled\),\s*stop\.cairoDay,\s*\]\.join\(':'\)/,
+    );
+  });
+});
+
+describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', () => {
+  it.each([
+    ['PurchaseRequestApproved', 'workflow'],
+    ['PurchaseRequestRejected', 'workflow'],
+    ['PurchaseRequestReturned', 'workflow'],
+    ['PurchaseRequestStuck', 'approval'],
+  ])(
+    '%s is seeded in-app and by email, in its category, interpolating the number alone',
+    (member, category) => {
+      expect(ensured(member)).toEqual({
+        variables: ['number', 'number'],
+        declared: true,
+        category,
+        channels: true,
+      });
+    },
+  );
+
+  it('the rejection and the return go to the requester’s login alone, never to a key', () => {
+    for (const name of ['notifyRejected', 'notifyReturned']) {
+      expect(notice(name), name).toContain('to: { userIds: [String(doc.requesterUserId)] }');
+      expect(notice(name), name).not.toMatch(/listUserIdsWithPermission|permission:/);
+    }
+  });
+
+  it('the approval goes to the requester and to the holders of `.cancel` at organization scope, once each (PRQ-2 (a))', () => {
+    const approved = notice('notifyApproved');
+    expect(approved).toContain("listUserIdsWithPermission(CANCEL, 'organization')");
+    expect(NOTICES).toContain("const CANCEL = 'administrationPurchaseRequest.cancel';");
+    // One list of users: the service de-duplicates it, so a requester who holds the key hears once.
+    expect(approved).toContain('to: { userIds: [String(doc.requesterUserId), ...procurement] }');
+  });
+
+  it('the stuck notice goes to the override holders of the audience who can also open the request, pair A1 left out, keyed by its stop (PRQ-2 (b))', () => {
+    const stuck = notice('sendStuck');
+    expect(stuck).toMatch(/holders\(OVERRIDE\),\s*holders\(VIEW\),\s*holders\(APPROVE\)/);
+    // The owner's answer of 2026-11-29: the requester is left out, a decider of the round is not.
+    expect(stuck).toContain('overrides.filter((id) => readers.has(id) && !inPairA1(doc, id))');
+    expect(stuck).not.toContain('inPairB1');
+    expect(stuck).toContain("listUserIdsWithPermission(key, 'branch', audience.branchId)");
+    expect(stuck).toContain("listUserIdsWithPermission(key, 'organization')");
+    // The sweep's key (P2 plan §11.2): the template, the request, the first unsettled rung, the day.
+    expect(stuck).toMatch(
+      /AdministrationTemplates\.PurchaseRequestStuck,\s*String\(doc\._id\),\s*String\(stop\.firstUnsettled\),\s*stop\.cairoDay,\s*\]\.join\(':'\)/,
+    );
+    // The sweep sends it as it is, so a failure fails its run; a decision, through the swallow.
+    expect(stuck).not.toContain('.catch(');
+    expect(notice('notifyStuck')).toContain('sendStuck(...args).catch(() => undefined)');
+  });
+});
+
+describe('the cancel’s notice (P2 plan §11.1; P2.5)', () => {
+  it('is seeded in-app and by email, as the request’s own course, interpolating the number alone', () => {
+    expect(ensured('PurchaseRequestCancelled')).toEqual({
+      variables: ['number', 'number'],
+      declared: true,
+      category: 'workflow',
+      channels: true,
+    });
+  });
+
+  it('goes to the approvers the cancel found waiting, by login, never to a key', () => {
+    const cancelled = notice('notifyCancelled');
+    expect(cancelled).toContain('to: { userIds: [...approvers] }');
+    expect(cancelled).not.toMatch(/listUserIdsWithPermission|permission:/);
+  });
+});

@@ -7,7 +7,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  citiesOfGovernorate,
   DRIVING_TEST_GRADES,
+  EGYPT_GOVERNORATES,
   isQuadrupleName,
   type BatchItemDto,
   type DrivingTestGrade,
@@ -18,16 +20,27 @@ import { useAppSelector } from '../../../../../store';
 import { PageContainer, PageHeader } from '../../../../../platform/layout/PageContainer';
 import { Card, CardBody, CardHeader } from '../../../../../shared/ui/Card';
 import { Button } from '../../../../../shared/ui/Button';
+import { Can } from '../../../../../platform/rbac/Can';
+import { Combobox } from '../../../../../shared/ui/Combobox';
+
+/** The governorates as the applicant form offers them. */
+const GOVERNORATE_NAMES = EGYPT_GOVERNORATES.map((g) => g.ar);
+
+/** The catalog list, plus a place HR typed that the catalog does not hold, so it stays shown. */
+const withTyped = (options: readonly string[], value: string): string[] =>
+  value.trim() === '' || options.includes(value) ? [...options] : [value, ...options];
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Input, Select } from '../../../../../shared/ui/form';
 import { DataTable, type Column } from '../../../../../shared/ui/DataTable';
+import { EditIcon } from '../../../../../shared/ui/icons';
 import { BulkActionBar } from '../../../../../shared/ui/BulkActionBar';
 import { useTableSelection } from '../../../../../shared/ui/useTableSelection';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../../shared/ui/states/ErrorState';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { formatDate, formatDateTime, localized } from '../../../../../shared/lib/format';
-import { fileDownloadTicket } from '../../applicants/api/applicant-api';
+import { downloadRecruitmentFile, fileDownloadTicket } from '../../applicants/api/applicant-api';
+import { IdCardHoverIcon } from '../../applicants/components/IdCardHoverIcon';
 import { BatchItemBadge, BatchPackageBadge, BatchStatusBadge } from '../components/BatchStatusBadge';
 import {
   useBulkBatchItems,
@@ -38,6 +51,8 @@ import {
   useIssueEvaluationBatch,
   useRemoveBatchItem,
   useRetryBatchPackage,
+  useSetBatchItemAddress,
+  useSetBatchItemMotherName,
   useUploadBatchResult,
 } from '../api/evaluation-batch-queries';
 
@@ -58,6 +73,8 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [reasonFor, setReasonFor] = useState<{ action: ReasonAction; applicantId?: string } | null>(null);
+  /** Which package file is being fetched — the archive can be large, so the press has to show. */
+  const [saving, setSaving] = useState<'list' | 'archive' | null>(null);
   // A GRADE ARRIVES WITH A DECISION, never on its own: the examiner's mark and the approval are
   // one act. Only the driving test has a scale, so only that phase is asked for one.
   const isDrivingTest = batch?.phaseKey === 'drivingTest';
@@ -72,6 +89,16 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const [grade, setGrade] = useState<DrivingTestGrade>('good');
   const decideItem = useDecideBatchItem(id);
   const [reason, setReason] = useState('');
+  // The security-check form asks for the mother's name. The item starts with the applicant's own
+  // value; HR types it here when there is none, or corrects it for this form only.
+  const isSecurityCheck = batch?.phaseKey === 'securityCheck';
+  const saveMotherName = useSetBatchItemMotherName(id);
+  const [motherNameFor, setMotherNameFor] = useState<BatchItemDto | null>(null);
+  const [motherName, setMotherName] = useState('');
+  // «بيانات ناقصة» — the address is filled from here too, onto the applicant file.
+  const saveAddress = useSetBatchItemAddress(id);
+  const [addressFor, setAddressFor] = useState<BatchItemDto | null>(null);
+  const [address, setAddress] = useState({ line1: '', city: '', governorate: '' });
 
   const items = useMemo(() => batch?.items ?? [], [batch]);
   const rowIds = useMemo(() => items.filter((i) => i.result !== 'voided').map((i) => i.applicantId), [items]);
@@ -89,11 +116,37 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const isIssued = batch.status === 'issued';
   const terminal = batch.status === 'closed' || batch.status === 'cancelled';
 
+  // SAVING the package: «الكشف الرسمي» and «حزمة التصدير» are files to keep, not pages to look at,
+  // so they are saved straight to disk — no new tab to be refused, and the press is never silent
+  // (`downloadRecruitmentFile` carries the reasoning). The archive holds every attachment in the
+  // batch, so the button says it is working while the bytes come down rather than appearing dead.
+  const savePackageFile = async (which: 'list' | 'archive', fileId: string, filename: string): Promise<void> => {
+    setSaving(which);
+    try {
+      await downloadRecruitmentFile(fileId, filename);
+    } catch {
+      // A SAVE that did not happen, said as that — the file was never going to be «فتح» on screen.
+      toast.error(t('batches.package.saveFailed'));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  // VIEWING a returned result: a scan or a PDF the reader wants on screen, so it keeps its tab —
+  // but the tab is opened inside the press and filled once the bytes arrive, because one opened
+  // afterwards is a pop-up the browser refuses.
   const openFile = async (fileId: string): Promise<void> => {
+    const tab = window.open('', '_blank');
+    if (tab === null) {
+      toast.error(t('batches.package.downloadFailed'));
+      return;
+    }
+    tab.opener = null;
     try {
       const ticket = await fileDownloadTicket(fileId);
-      window.open(ticket.url, '_blank', 'noopener');
+      tab.location.href = ticket.url;
     } catch {
+      tab.close();
       toast.error(t('batches.package.downloadFailed'));
     }
   };
@@ -133,6 +186,64 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
     }
   };
 
+  const openMotherName = (item: BatchItemDto): void => {
+    setMotherNameFor(item);
+    setMotherName(item.motherName ?? '');
+  };
+
+  const submitMotherName = async (): Promise<void> => {
+    const target = motherNameFor;
+    const value = motherName.trim();
+    if (target === null || value.length < 2) return;
+    try {
+      await saveMotherName.mutateAsync({
+        applicantId: target.applicantId,
+        body: { motherName: value, version: batch.version },
+      });
+      // An issued batch already has its list printed; the server queues it to be built again.
+      toast.success(t(isIssued ? 'batches.motherName.savedRebuilding' : 'batches.motherName.saved'));
+      setMotherNameFor(null);
+    } catch {
+      // surfaced globally
+    }
+  };
+
+  /**
+   * Members whose form would print with a blank the receiving body needs: no address, and — on
+   * the security check — no mother's name. Shown above the list so HR fixes them before printing.
+   */
+  const blank = (v: string | null | undefined): boolean => v === null || v === undefined || v.trim() === '';
+  const incomplete = isSecurityCheck
+    ? items
+        .filter((i) => i.result !== 'voided')
+        .map((i) => ({ item: i, noAddress: blank(i.address), noMother: blank(i.motherName) }))
+        .filter((r) => r.noAddress || r.noMother)
+    : [];
+
+  const openAddress = (item: BatchItemDto): void => {
+    setAddressFor(item);
+    setAddress({ line1: '', city: '', governorate: '' });
+  };
+  const addressReady =
+    address.line1.trim() !== '' && address.city.trim() !== '' && address.governorate.trim() !== '';
+  const submitAddress = async (): Promise<void> => {
+    const target = addressFor;
+    if (target === null || !addressReady) return;
+    try {
+      await saveAddress.mutateAsync({
+        applicantId: target.applicantId,
+        body: {
+          address: { line1: address.line1.trim(), city: address.city.trim(), governorate: address.governorate.trim() },
+          version: batch.version,
+        },
+      });
+      toast.success(t('batches.incomplete.addressSaved'));
+      setAddressFor(null);
+    } catch {
+      // surfaced globally
+    }
+  };
+
   const columns: Column<BatchItemDto>[] = [
     {
       key: 'applicant',
@@ -147,11 +258,44 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
       key: 'nationalId',
       header: t('batches.columns.nationalId'),
       render: (i) => (
-        <span className="font-mono text-xs" dir="ltr">
-          {i.nationalIdMasked ?? '—'}
+        <span className="inline-flex items-center gap-1">
+          <span className="font-mono text-xs" dir="ltr">
+            {i.nationalIdMasked ?? '—'}
+          </span>
+          <IdCardHoverIcon applicantId={i.applicantId} name={i.applicantName || i.applicantCode} />
         </span>
       ),
     },
+    ...(isSecurityCheck
+      ? [
+          {
+            key: 'motherName',
+            header: t('batches.columns.motherName'),
+            render: (i: BatchItemDto) => (
+              <div className="flex items-center gap-1">
+                {i.motherName === null || i.motherName.trim() === '' ? (
+                  <span className="text-xs text-amber-600 dark:text-amber-400">
+                    {t('batches.motherName.missing')}
+                  </span>
+                ) : (
+                  <span>{i.motherName}</span>
+                )}
+                {!terminal && i.result !== 'voided' && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`${t('batches.motherName.edit')} — ${i.applicantName || i.applicantCode}`}
+                    title={t('batches.motherName.edit')}
+                    onClick={() => openMotherName(i)}
+                  >
+                    <EditIcon className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
     { key: 'position', header: t('batches.columns.position'), render: (i) => i.placementLabel.position ?? '—' },
     { key: 'result', header: t('batches.columns.result'), render: (i) => <BatchItemBadge result={i.result} /> },
     ...(isDrivingTest
@@ -310,23 +454,47 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
             <CardHeader
               title={t('batches.package.title')}
               actions={
-                batch.package.status === 'failed' ? (
-                  <Button size="sm" variant="secondary" loading={retry.isPending} onClick={() => void retry.mutateAsync()}>
-                    {t('batches.package.retry')}
+                // «تحديث الكشف» — after editing a name, a mother's name or a card number, build the
+                // list again with the data as it is now. Always offered on a live batch; it is also
+                // the retry after a failure.
+                batch.status === 'cancelled' ? undefined : (
+                  <Button
+                    size="sm"
+                    variant={batch.package.status === 'failed' ? 'primary' : 'secondary'}
+                    loading={retry.isPending || batch.package.status === 'queued' || batch.package.status === 'building'}
+                    onClick={() =>
+                      void retry.mutateAsync().then(() => toast.success(t('batches.package.refreshing')))
+                    }
+                  >
+                    {t(batch.package.status === 'failed' ? 'batches.package.retry' : 'batches.package.refresh')}
                   </Button>
-                ) : undefined
+                )
               }
             />
             <CardBody>
               <div className="flex flex-wrap items-center gap-3">
                 <BatchPackageBadge status={batch.package.status} />
                 {batch.package.listPdfFileId !== null && (
-                  <Button size="sm" variant="secondary" onClick={() => void openFile(batch.package.listPdfFileId as string)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={saving === 'list'}
+                    onClick={() =>
+                      void savePackageFile('list', batch.package.listPdfFileId as string, `${batch.code}-list.pdf`)
+                    }
+                  >
                     {t('batches.package.list')}
                   </Button>
                 )}
                 {batch.package.archiveFileId !== null && (
-                  <Button size="sm" variant="secondary" onClick={() => void openFile(batch.package.archiveFileId as string)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={saving === 'archive'}
+                    onClick={() =>
+                      void savePackageFile('archive', batch.package.archiveFileId as string, `${batch.code}.zip`)
+                    }
+                  >
                     {t('batches.package.archive')}
                   </Button>
                 )}
@@ -379,6 +547,52 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                   ))}
                 </ul>
               )}
+            </CardBody>
+          </Card>
+        )}
+
+        {incomplete.length > 0 && !terminal && (
+          <Card>
+            <CardHeader
+              title={t('batches.incomplete.title', { n: incomplete.length })}
+              description={t(isDraft ? 'batches.incomplete.hintDraft' : 'batches.incomplete.hintIssued')}
+            />
+            <CardBody>
+              <ul className="divide-y divide-amber-200/60 rounded-xl border border-amber-300 bg-amber-50/60 dark:divide-amber-900 dark:border-amber-800 dark:bg-amber-950/30">
+                {incomplete.map(({ item, noAddress, noMother }) => (
+                  <li key={item.applicantId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                    <Link to={`/applicants/${item.applicantId}`} className="font-medium hover:underline">
+                      {item.applicantName || item.applicantCode}
+                    </Link>
+                    {noAddress && (
+                      <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-100">
+                        {t('batches.incomplete.noAddress')}
+                      </span>
+                    )}
+                    {noMother && (
+                      <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-100">
+                        {t('batches.incomplete.noMother')}
+                      </span>
+                    )}
+                    <span className="ms-auto flex gap-1">
+                      {noAddress && (
+                        <Can permission="applicant.edit">
+                          <Button size="sm" variant="secondary" onClick={() => openAddress(item)}>
+                            <EditIcon className="h-4 w-4" />
+                            {t('batches.incomplete.editAddress')}
+                          </Button>
+                        </Can>
+                      )}
+                      {noMother && (
+                        <Button size="sm" variant="secondary" onClick={() => openMotherName(item)}>
+                          <EditIcon className="h-4 w-4" />
+                          {t('batches.motherName.edit')}
+                        </Button>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </CardBody>
           </Card>
         )}
@@ -444,6 +658,99 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
       >
         <Field label={t('bulk.reason.title')}>
           <Input value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      </Dialog>
+
+      <Dialog
+        open={addressFor !== null}
+        onClose={() => setAddressFor(null)}
+        title={t('batches.incomplete.editAddress')}
+        description={t('batches.incomplete.addressHint', {
+          name: addressFor?.applicantName || addressFor?.applicantCode || '',
+        })}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAddressFor(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button loading={saveAddress.isPending} disabled={!addressReady} onClick={() => void submitAddress()}>
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label={t('batches.incomplete.line1')} required>
+            <Input
+              value={address.line1}
+              maxLength={500}
+              onChange={(e) => setAddress((a) => ({ ...a, line1: e.target.value }))}
+            />
+          </Field>
+          {/* The same pickers as the applicant form: governorate first, then its cities. Typing
+              filters to the matching names; a place not on the list is added with «+ إضافة». */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t('batches.incomplete.governorate')} required>
+              <Combobox
+                id="batch-address-governorate"
+                value={address.governorate}
+                options={withTyped(GOVERNORATE_NAMES, address.governorate)}
+                onChange={(governorate) =>
+                  setAddress((a) => (governorate === a.governorate ? a : { ...a, governorate, city: '' }))
+                }
+                onCreate={(typed) => setAddress((a) => ({ ...a, governorate: typed.trim(), city: '' }))}
+                createLabel={(typed) => t('batches.incomplete.addPlace', { name: typed })}
+                placeholder={t('applicants.form.selectGovernorate')}
+                emptyText={t('common.noResults')}
+                clearLabel={t('common.clear')}
+              />
+            </Field>
+            <Field
+              label={t('batches.incomplete.city')}
+              required
+              hint={address.governorate === '' ? t('applicants.form.cityNeedsGovernorate') : undefined}
+            >
+              <Combobox
+                id="batch-address-city"
+                value={address.city}
+                options={withTyped(citiesOfGovernorate(address.governorate), address.city)}
+                onChange={(city) => setAddress((a) => ({ ...a, city }))}
+                onCreate={(typed) => setAddress((a) => ({ ...a, city: typed.trim() }))}
+                createLabel={(typed) => t('batches.incomplete.addPlace', { name: typed })}
+                disabled={address.governorate === ''}
+                placeholder={t('applicants.form.selectCity')}
+                emptyText={t('common.noResults')}
+                clearLabel={t('common.clear')}
+              />
+            </Field>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={motherNameFor !== null}
+        onClose={() => setMotherNameFor(null)}
+        title={t('batches.motherName.edit')}
+        description={t(isIssued ? 'batches.motherName.hintIssued' : 'batches.motherName.hint', {
+          name: motherNameFor?.applicantName || motherNameFor?.applicantCode || '',
+        })}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setMotherNameFor(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              loading={saveMotherName.isPending}
+              disabled={motherName.trim().length < 2}
+              onClick={() => void submitMotherName()}
+            >
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <Field label={t('batches.columns.motherName')}>
+          <Input value={motherName} maxLength={200} onChange={(e) => setMotherName(e.target.value)} />
         </Field>
       </Dialog>
 

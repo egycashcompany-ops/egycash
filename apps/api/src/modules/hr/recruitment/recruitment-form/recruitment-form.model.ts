@@ -5,7 +5,7 @@
 // *this form being published to that source*, not of the source itself: rotating a leaked link
 // must not touch the catalog entry every applicant record already points at.
 import { Schema, model, type Types } from 'mongoose';
-import { type LocalizedString, type RecruitmentFormField } from '@ecms/contracts';
+import { type ApplyPaperSettings, type LocalizedString, type RecruitmentFormField } from '@ecms/contracts';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../../shared/base/base.model';
 
 export interface RecruitmentFormLink {
@@ -22,6 +22,8 @@ export interface RecruitmentFormDoc extends BaseDocFields {
   title: LocalizedString;
   intro: LocalizedString | null;
   fields: RecruitmentFormField[];
+  /** Which papers the apply page asks for; null (or a missing key) reads as the default. */
+  papers: Partial<ApplyPaperSettings> | null;
   internalSourceId: Types.ObjectId | null;
   links: RecruitmentFormLink[];
 }
@@ -37,6 +39,7 @@ const recruitmentFormSchema = new Schema<RecruitmentFormDoc>(
     // Stored as given: the shape is a discriminated union the contract owns, and Mongoose has no
     // way to express it that would not drift from the Zod schema that actually validates it.
     fields: { type: Schema.Types.Mixed, required: true, default: [] },
+    papers: { type: Schema.Types.Mixed, default: null },
     internalSourceId: { type: Schema.Types.ObjectId, ref: 'ApplicantSource', default: null },
     links: {
       type: [

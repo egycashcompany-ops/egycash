@@ -24,6 +24,11 @@ export const RECRUITMENT_FORM_BUILTINS = [
   'fullNameAr',
   'fullNameEn',
   'nationalId',
+  /**
+   * The mother's full name, as on the birth certificate — what the security check prints. Saved on
+   * the applicant (`identity.motherName`), so the security check fills it without anyone retyping.
+   */
+  'motherName',
   'primaryPhone',
   'secondaryPhone',
   'email',
@@ -63,6 +68,59 @@ export const RECRUITMENT_FORM_DEFAULTS: readonly RecruitmentFormBuiltin[] = [
   'primaryPhone',
   'educationLevel',
 ];
+
+// ── Papers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Everything the apply page can ask a candidate to upload: the CV and the papers filed in their
+ * document folder. HR switches each one off, optional or required on «نموذج التقديم»; nothing is
+ * hard-coded on the page any more.
+ *
+ * `militaryService` is only ever asked of men: «required» means required of men, and women never
+ * see it whatever it is set to.
+ */
+export const PUBLIC_APPLY_PAPERS = [
+  'cv',
+  'birthCertificate',
+  'militaryService',
+  'drivingLicense',
+  'qualification',
+] as const;
+export type PublicApplyPaper = (typeof PUBLIC_APPLY_PAPERS)[number];
+
+export const APPLY_PAPER_MODES = ['off', 'optional', 'required'] as const;
+export type ApplyPaperMode = (typeof APPLY_PAPER_MODES)[number];
+export const ApplyPaperModeSchema = z.enum(APPLY_PAPER_MODES);
+
+export type ApplyPaperSettings = Record<PublicApplyPaper, ApplyPaperMode>;
+
+/**
+ * What a form saved before these settings existed asks for: EXACTLY the page as it was, so a deploy
+ * changes nothing a candidate sees. The birth certificate starts optional; HR makes it required on
+ * «نموذج التقديم» when they want it.
+ */
+export const DEFAULT_APPLY_PAPERS: ApplyPaperSettings = {
+  cv: 'optional',
+  birthCertificate: 'optional',
+  militaryService: 'required',
+  drivingLicense: 'optional',
+  qualification: 'optional',
+};
+
+export const ApplyPaperSettingsSchema = z
+  .object({
+    cv: ApplyPaperModeSchema,
+    birthCertificate: ApplyPaperModeSchema,
+    militaryService: ApplyPaperModeSchema,
+    drivingLicense: ApplyPaperModeSchema,
+    qualification: ApplyPaperModeSchema,
+  })
+  .strict();
+
+/** The stored settings over the defaults: a key never saved reads as its default. */
+export const resolveApplyPapers = (
+  stored: Partial<ApplyPaperSettings> | null | undefined,
+): ApplyPaperSettings => ({ ...DEFAULT_APPLY_PAPERS, ...(stored ?? {}) });
 
 // ── Custom fields ───────────────────────────────────────────────────────────
 
@@ -150,6 +208,8 @@ export interface RecruitmentFormDto {
   /** Shown above the fields on the public page; blank hides it. */
   intro: LocalizedString | null;
   fields: RecruitmentFormField[];
+  /** Which papers the apply page asks for, and whether each is required. */
+  papers: ApplyPaperSettings;
   /**
    * The source recorded when a recruiter registers someone from inside the app. The internal form
    * no longer asks — a walk-in is not a "channel" a recruiter should have to re-pick every time.
@@ -159,12 +219,23 @@ export interface RecruitmentFormDto {
   version: number;
 }
 
-/** The public view: no ids, no links, nothing about the other sources. */
+/** One choice in the public «how did you hear about us» list. */
+export interface PublicApplicantSourceOptionDto {
+  id: string;
+  name: LocalizedString;
+}
+
+/** The public view: no links and no tokens. */
 export interface PublicRecruitmentFormDto {
   title: LocalizedString;
   intro: LocalizedString | null;
   sourceName: LocalizedString;
   fields: RecruitmentFormField[];
+  papers: ApplyPaperSettings;
+  /** The active applicant sources, for the «how did you hear about us» question. */
+  sources: PublicApplicantSourceOptionDto[];
+  /** The source of the link that was opened — what the question starts on. */
+  linkSourceId: string;
 }
 
 // A field list is ordered — the array IS the order, so reordering is a plain save rather than a
@@ -197,6 +268,7 @@ export const UpdateRecruitmentFormSchema = z
       })
       .optional(),
     internalSourceId: objectId().nullable().optional(),
+    papers: ApplyPaperSettingsSchema.optional(),
     version: z.number().int().min(0),
   })
   .strict();
@@ -218,6 +290,43 @@ export const RecruitmentFormSourceParamSchema = z.object({ sourceId: objectId() 
 export const SubmitRecruitmentFormSchema = z
   .object({
     answers: z.record(z.string(), z.union([z.string().max(2000), z.boolean()])),
+    /**
+     * The National-ID card photos uploaded from the page (`POST /hr/public/apply/:token/national-id-card`).
+     * Required by the service: the card is read and must match the number typed before the
+     * application is accepted. Optional here only so the service can answer with a field error.
+     */
+    nationalIdCard: z
+      .object({ frontFileId: objectId(), backFileId: objectId() })
+      .strict()
+      .optional(),
+    /**
+     * «How did you hear about us». A source from the list, or `null` with `other` filled in when the
+     * candidate came some other way. Required by the service; optional here so it answers with a
+     * field error instead of a schema one.
+     */
+    heardFrom: z
+      .object({
+        sourceId: objectId().nullable(),
+        other: z.string().trim().max(200).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Photos of the candidate's papers, uploaded from the page like the card. Filed in the
+     * applicant's document folder for HR to review. The military certificate is required of men;
+     * the licence and qualification are optional.
+     */
+    /** The CV uploaded from the page (`POST …/cv`), filed on the applicant. Optional. */
+    cvFileId: objectId().optional(),
+    documents: z
+      .object({
+        militaryService: objectId().optional(),
+        drivingLicense: objectId().optional(),
+        qualification: objectId().optional(),
+        birthCertificate: objectId().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type SubmitRecruitmentForm = z.infer<typeof SubmitRecruitmentFormSchema>;
@@ -226,6 +335,29 @@ export type SubmitRecruitmentForm = z.infer<typeof SubmitRecruitmentFormSchema>;
 export interface RecruitmentFormSubmissionDto {
   code: string;
 }
+
+/** A card photo uploaded from the public page — the id the submission names it by. */
+export interface PublicNationalIdCardUploadDto {
+  fileId: string;
+}
+
+/** The papers the public page can collect, keyed by their document-type key. */
+export const PUBLIC_APPLY_DOCUMENTS = ['militaryService', 'drivingLicense', 'qualification', 'birthCertificate'] as const;
+export type PublicApplyDocument = (typeof PUBLIC_APPLY_DOCUMENTS)[number];
+
+/** Fields the public submission answers with for the new questions. */
+export const PUBLIC_HEARD_FROM_FIELD = 'heardFrom';
+export const PUBLIC_MILITARY_FIELD = 'militaryService';
+
+/** Field + codes the public submission answers with when the card does not pass. */
+export const PUBLIC_ID_CARD_FIELD = 'nationalIdCard';
+export const PUBLIC_ID_CARD_ERRORS = [
+  'ID_CARD_REQUIRED',
+  'ID_OCR_UNAVAILABLE',
+  'ID_CARD_UNREADABLE',
+  'ID_CARD_MISMATCH',
+] as const;
+export type PublicIdCardError = (typeof PUBLIC_ID_CARD_ERRORS)[number];
 
 export const RecruitmentFormTokenParamSchema = z
   .object({ token: z.string().min(16).max(64) })

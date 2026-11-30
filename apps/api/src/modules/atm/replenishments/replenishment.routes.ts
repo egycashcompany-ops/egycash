@@ -4,6 +4,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  AtmDoneRangeQuerySchema,
+  AtmOpenBoardQuerySchema,
   AtmOperationFacetsQuerySchema,
   AtmOperationIdsSchema,
   BulkUpdateAtmReplenishmentsSchema,
@@ -22,8 +24,10 @@ import {
   closeReplenishments,
   deleteReplenishments,
   listDoneReplenishments,
+  doneReplenishmentRange,
   listOpenReplenishments,
   openReplenishments,
+  replenishmentBoard,
   replenishmentFacets,
   reopenReplenishment,
   updateReplenishment,
@@ -40,6 +44,15 @@ export const buildAtmReplenishmentsRouter = (): Router => {
     validate({ query: ListAtmOpenOperationsQuerySchema }),
     asyncHandler(listOpenReplenishments),
   );
+  // The board WHOLE in one read — the list above without its pages (contracts:
+  // `AtmOpenBoardQuerySchema`). The same grant, so whoever reads the list reads the board.
+  router.get(
+    '/board',
+    authenticate,
+    authorize('atmReplenishment.view'),
+    validate({ query: AtmOpenBoardQuerySchema }),
+    asyncHandler(replenishmentBoard),
+  );
   router.get(
     '/facets',
     authenticate,
@@ -53,6 +66,14 @@ export const buildAtmReplenishmentsRouter = (): Router => {
     authorize('atmReplenishment.view'),
     validate({ query: ListAtmDoneOperationsQuerySchema }),
     asyncHandler(listDoneReplenishments),
+  );
+  // The done page's read: the range whole, chunk after chunk (the hang of 2026-11-25).
+  router.get(
+    '/done/range',
+    authenticate,
+    authorize('atmReplenishment.view'),
+    validate({ query: AtmDoneRangeQuerySchema }),
+    asyncHandler(doneReplenishmentRange),
   );
   router.post(
     '/open',

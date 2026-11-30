@@ -4,6 +4,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  AtmDoneRangeQuerySchema,
+  AtmOpenBoardQuerySchema,
   AtmOperationFacetsQuerySchema,
   AtmOperationIdsSchema,
   BulkUpdateAtmMaintenancesSchema,
@@ -23,7 +25,9 @@ import {
   closeMaintenances,
   deleteMaintenances,
   listDoneMaintenances,
+  doneMaintenanceRange,
   listOpenMaintenances,
+  maintenanceBoard,
   maintenanceFacets,
   maintenanceLeaderOptions,
   openMaintenances,
@@ -42,6 +46,15 @@ export const buildAtmMaintenancesRouter = (): Router => {
     validate({ query: ListAtmOpenOperationsQuerySchema }),
     asyncHandler(listOpenMaintenances),
   );
+  // The board WHOLE in one read — the list above without its pages (contracts:
+  // `AtmOpenBoardQuerySchema`). The same grant, so whoever reads the list reads the board.
+  router.get(
+    '/board',
+    authenticate,
+    authorize('atmMaintenance.view'),
+    validate({ query: AtmOpenBoardQuerySchema }),
+    asyncHandler(maintenanceBoard),
+  );
   router.get(
     '/facets',
     authenticate,
@@ -55,6 +68,14 @@ export const buildAtmMaintenancesRouter = (): Router => {
     authorize('atmMaintenance.view'),
     validate({ query: ListAtmDoneOperationsQuerySchema }),
     asyncHandler(listDoneMaintenances),
+  );
+  // The done page's read: the range whole, chunk after chunk (the hang of 2026-11-25).
+  router.get(
+    '/done/range',
+    authenticate,
+    authorize('atmMaintenance.view'),
+    validate({ query: AtmDoneRangeQuerySchema }),
+    asyncHandler(doneMaintenanceRange),
   );
   // The close modal needs the list before any close happens, so it rides `view`, not `complete`.
   router.get(

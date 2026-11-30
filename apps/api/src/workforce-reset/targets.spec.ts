@@ -86,6 +86,8 @@ describe('what the classification decides', () => {
     ['it_mobile_line_assignments', 'custody a car holds too'],
     ['it_consumable_movements', 'the stock ledger every on-hand figure sums'],
     ['hr_job_offers', 'recruitment history'],
+    ['administration_warehouses', 'a store outlives its keeper'],
+    ['administration_purchase_requests', 'a need and a spending decision later documents cite'],
   ])('leaves %s completely alone (%s)', (collection) => {
     expect(find(collection)?.action).toBe('keep');
   });
@@ -101,6 +103,7 @@ describe('what the classification decides', () => {
       'hr_training_records',
       'hr_employee_actions',
       'hr_employee_files',
+      'hr_employee_id_card_prints',
       'operations_crew_assignments',
       'fleet_driver_profiles',
       'it_asset_assignments',

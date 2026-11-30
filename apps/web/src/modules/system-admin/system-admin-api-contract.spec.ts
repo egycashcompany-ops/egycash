@@ -121,12 +121,21 @@ describe('the client stays inside what the API accepts', () => {
   // `ListUsersQuerySchema` is `.strict()`, so a filter the client invents is a 400 at the boundary
   // rather than an ignored parameter. This scans what the page actually sends.
   it('sends only query keys the users list schema accepts', () => {
-    const block = /useMemo<SystemUserListParams>\(([\s\S]*?)\n {4}\[paramsKey\],/.exec(LIST_PAGE)?.[1] ?? '';
-    // Three ways a key reaches the object: `k,` · `k: v` · `...(cond ? {} : { k })`.
-    const sent = [/^ {6}([a-zA-Z]+),$/gm, /^ {6}([a-zA-Z]+):/gm, /\{ ([a-zA-Z]+) \}\)/g].flatMap(
+    const block =
+      /useMemo<SystemUserListParams>\(([\s\S]*?)\n {4}\[paramsKey[^\]\n]*\],/.exec(LIST_PAGE)?.[1] ?? '';
+    // Four ways a key reaches the object: `k,` · `k: v` · `...(cond ? {} : { k })` ·
+    // `...(cond ? {} : { k: v })`.
+    const sent = [
+      /^ {6}([a-zA-Z]+),$/gm,
+      /^ {6}([a-zA-Z]+):/gm,
+      /\{ ([a-zA-Z]+) \}\)/g,
+      /\{ ([a-zA-Z]+): [a-zA-Z]+ \}\)/g,
+    ].flatMap(
       (pattern) => [...block.matchAll(pattern)].flatMap((m) => (m[1] === undefined ? [] : [m[1]])),
     );
     expect(sent, 'the scan itself must not match nothing').toContain('branchId');
+    // The placement and role filters reach the request too, and the schema must name them.
+    for (const key of ['departmentId', 'jobTitleId', 'roleId']) expect(sent).toContain(key);
     const schema = /ListUsersQuerySchema = PaginationQuerySchema\.extend\(\{([\s\S]*?)\}\)/.exec(
       USERS_CONTRACT,
     )?.[1];
@@ -139,23 +148,29 @@ describe('the client stays inside what the API accepts', () => {
 
   // Every filter belongs in the URL, so a support conversation can link to the exact view — and so
   // the back button works. A filter held in component state alone would be invisible to both.
-  it('reads all three filters from the URL, and resets the page when one changes', () => {
+  it('reads every filter from the URL, and resets the page when one changes', () => {
     for (const [param, reader] of [
       ['search', "sp.get('q')"],
       ['status', "sp.get('status')"],
       ['branch', "sp.get('branch')"],
+      ['department', "sp.get('dept')"],
+      ['job title', "readList(sp, 'job')"],
+      ['role', "readList(sp, 'role')"],
     ] as const) {
       expect(LIST_PAGE, `${param} is not URL-synced`).toContain(reader);
     }
-    // `patch` clears `page` unless the caller is paging; each filter goes through it.
-    expect(LIST_PAGE).toContain("patch({ branch: e.target.value || null })");
+    // `patch` clears `page` unless the caller is paging; each filter goes through it. The branch
+    // writes the departments it keeps in the same patch (a branch change prunes them).
+    expect(LIST_PAGE).toContain('patch({ branch: next, dept:');
     expect(LIST_PAGE).toMatch(/if \(resetPage && !\('page' in updates\)\) next\.delete\('page'\);/);
   });
 
   // ADR-019 rule 5. The list is paginated by the server; a client that asked for a bigger page to
   // avoid paging is the exact pattern the ADR forbids, and MAX_PAGE_SIZE is 100 anyway.
   it('never raises the page size above the shared default', () => {
-    const code = [CLIENT, QUERIES, LIST_PAGE].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+    const code = [CLIENT, QUERIES, LIST_PAGE, QUERIES_ROLES]
+      .join('\n')
+      .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
     expect(code).not.toMatch(/pageSize:\s*(?:[5-9]\d|\d{3,})/);
     expect(code).toContain('DEFAULT_PAGE_SIZE = 25');
   });
@@ -446,7 +461,9 @@ describe('the approval-chain screen calls the approvals router', () => {
 
   it('uses the verbs the router declares', () => {
     // The save is a PUT to the collection, not a POST or a PATCH by id, because it writes «the
-    // chain for THIS place» — which may or may not already exist, and the client does not know.
+    // chain for THIS place», which may or may not already exist: the client names the row it
+    // replaces in `basedOn`, or null where it saw none, and the server refuses any other basis as
+    // stale (ADR-041 decision 9).
     expect(APPROVAL_ROUTES).toMatch(/router\.put\(\s*'\/'/);
     expect(APPROVAL_CLIENT).toContain("put<ApprovalWorkflowDto>('/platform/approvals', body)");
     expect(APPROVAL_ROUTES).toMatch(/router\.delete\(\s*'\/:id'/);
@@ -460,22 +477,53 @@ describe('the approval-chain screen calls the approvals router', () => {
   });
 
   it('sends the body the schema accepts, field for field', () => {
-    const schema = /export const SetApprovalWorkflowSchema = z[\s\S]*?\.strict\(\)/.exec(
+    const found = /export const SetApprovalWorkflowSchema = z[\s\S]*?\.strict\(\)/.exec(
       APPROVALS_CONTRACT,
-    )?.[0];
+    );
+    const schema = found?.[0];
     expect(schema, 'SetApprovalWorkflowSchema not found').toBeDefined();
-    for (const field of ['requestType', 'departmentCatalogId', 'branchId', 'steps', 'isActive']) {
+    // `basedOn` names the chain the save replaces, which the server refuses as stale unless it is
+    // the place's row as it stands (ADR-041 decision 9); a screen that left it out would be refused
+    // every save.
+    for (const field of [
+      'requestType',
+      'departmentCatalogId',
+      'branchId',
+      'steps',
+      'isActive',
+      'basedOn',
+    ]) {
       expect(schema).toContain(field);
       expect(APPROVAL_PAGE).toContain(`${field}:`);
     }
     // `.strict()` is what makes «the screen sends one extra key» a rejection rather than a silent
-    // drop — and a silently dropped `branchId` writes the company default over an exception.
+    // drop — and a silently dropped `branchId` writes the company default over an exception. The
+    // match stops at the first `.strict()`, so it must be the schema's own, closing it, and not one
+    // inside it: `basedOn`'s object is the named `ApprovalWorkflowBasisSchema`, declared above.
     expect(schema).toContain('.strict()');
+    const rest = APPROVALS_CONTRACT.slice((found?.index ?? 0) + (schema?.length ?? 0));
+    expect(rest).toMatch(/^;\s*export type SetApprovalWorkflow = /);
+  });
+
+  it('names the chain a draft replaces by one rule, however the draft reached its place', () => {
+    // Add, Edit and the type and place selects all build the draft through `placed`, which names
+    // the row the screen listed at its place when the draft opened, or null where it listed none
+    // (`approvals/lib/chain-basis.ts`). A draft that named null over a listed chain would be
+    // refused as stale at every save, which no refresh clears; one that read its basis from the
+    // list as it refetches behind the dialog would name another administrator's newer save and
+    // overwrite it.
+    expect(APPROVAL_PAGE).toMatch(/const emptyDraft = [^=]*=>\s*placed\(/);
+    expect(APPROVAL_PAGE).toContain('setDraft(emptyDraft(firstType, workflows.data ?? []))');
+    expect(APPROVAL_PAGE.match(/setDraft\(\s*placed\(/g)).toHaveLength(4);
+    expect(APPROVAL_PAGE).not.toMatch(/basedOn: (null|basis)/);
+    expect(APPROVAL_PAGE).not.toContain('basisAt(');
   });
 
   it('offers only the levels the engine can resolve', () => {
-    // A free-text level would typecheck as a string and resolve to «nobody holds this», which is
-    // SKIPPED — a chain that looks configured and approves everything.
+    // A free-text level would typecheck as a string and resolve to «nobody holds this»: nobody
+    // decides its rung as their own, so it is passed when a staffed rung above it is decided, and
+    // with no staffed rung above it a request that reaches it waits `unstaffed` until an override
+    // within reach decides it — a chain that looks configured and does not run as written.
     expect(APPROVAL_PAGE).toContain('APPROVAL_LEVELS.map');
     expect(APPROVALS_CONTRACT).toContain(
       "export const APPROVAL_LEVELS = ['unit', 'department', 'branch', 'organization'] as const",
@@ -483,8 +531,10 @@ describe('the approval-chain screen calls the approvals router', () => {
   });
 
   it('offers only the permission keys the request type declares', () => {
-    // Same failure, one axis over: a key no module declares is nobody's, so the rung is skipped.
-    // The server refuses it too; the screen simply never offers it.
+    // Same failure, one axis over: a key the request type does not offer is nobody's on its rung,
+    // whether no module declares it or another type's module does, so its rung is passed or waits
+    // as above. The server refuses it too, by the type's own keys; the screen simply never offers
+    // it.
     expect(APPROVAL_PAGE).toContain('keysFor(draft.requestType).map');
     expect(read('platform/approvals/approval.service.ts')).toContain(
       "throw new BusinessRuleError('approvals.unknownPermissionKey')",

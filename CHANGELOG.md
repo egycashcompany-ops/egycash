@@ -11,6 +11,20 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مستندات الموظف» — the hiring papers on a guard's security file** (security module SEC-4).
+  A new screen in «إدارة الأمن» that shows the documents the company already collects on hiring,
+  so a security clerk chasing a licence packet can see what is missing without asking anybody.
+  - **The papers are kept once.** These are the same documents the HR screen shows, not a second
+    copy — a document filed here is filed there, and a department that kept its own copy would
+    end up holding the stale one.
+  - **It answers «ما الناقص», not «ما الموجود».** There is a row for every paper the person's job
+    calls for, whether or not anything has been filed against it, and the required ones still
+    outstanding are counted at the top.
+  - **A clerk may file a missing paper and nothing else.** Replacing or removing a paper already on
+    the file stays with HR, which keeps every version of it.
+  - A person the company registered directly, rather than through recruitment, has no document file
+    yet; the screen says so, and filing the first paper opens one.
+
 - **Security — «رخص مزاولة المهنة»: the register that says where each guard's licence is** (security
   module SEC-2). «موقف إستخراج الرخصة» was free text on the owner's sheet; it is now five steps with
   somebody holding each one, so «فين رخصة فلان؟» gets an answer that names where it is stuck:
@@ -192,6 +206,22 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **Operations — «مزاولة المهنة» and «مزاولة مؤقتة» are read from the licence register too**
+  (security module SEC-4b, the second half). «سلاح» moved first; these two were the same story —
+  flags on the crew board that somebody had to keep true — and they now come from the register that
+  says where each guard's practising licence is.
+  - **A packet at a police station is not a licence.** The tick appears when the station issues one
+    and comes off by itself the day it lapses, which a checkbox never did.
+  - **They are two stages of one licence**, so at most one is ever ticked: «مؤقتة» is issued first
+    and «مؤمنة» replaces it. The legacy carried them as two independent flags, which is how one
+    person ended up ticked for both.
+  - An issued licence whose kind nobody wrote down counts as the **full** one — the station issued
+    something, and «he holds nothing» would be the false answer; the register's own screen shows the
+    gap for a clerk to fill.
+  - Both columns stay on «كشف طاقم العمليات» as marks rather than switches, with the note saying
+    where they are kept, and both remain pool filters on the board and the plan. The save no longer
+    accepts either.
 
 - **Operations — «سلاح» on the crew board is read from the weapon register, not ticked by hand**
   (ADR-042, the consumer side). The crew requirements carried their own `hasWeapon` checkbox,

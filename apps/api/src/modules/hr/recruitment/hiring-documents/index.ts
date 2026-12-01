@@ -4,5 +4,6 @@ export { buildHiringDocumentsRouter, buildHiringDocumentTypesRouter } from './hi
 export { hiringDocumentsService } from './hiring-documents.service';
 export { hiringDocumentTypeService, type HiringDocumentTypeSeed } from './hiring-document-type.service';
 export { ensureHiringDocsCategory } from './hiring-documents.files';
+export { registerEmployeeDocumentsSeam } from './hiring-documents.seam';
 export { type HiringDocumentsDoc } from './hiring-documents.model';
 export { type HiringDocumentTypeDoc } from './hiring-document-type.model';

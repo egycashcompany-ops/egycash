@@ -21,6 +21,7 @@ import {
   type SecurityLicenceLetterKind,
   type OrgUnitOptionDto,
   type Paginated,
+  type SecurityEmployeeDocumentsDto,
   type SecurityEmployeeDto,
   type SecurityWeaponLicenseDto,
   type UpdateSecurityWeaponLicense,
@@ -35,6 +36,7 @@ import {
   getText,
   patch,
   post,
+  upload,
 } from '../../../shared/lib/api-client';
 
 export interface SecurityEmployeeListParams {
@@ -185,3 +187,26 @@ export const moveProfessionalLicence = (
   body: MoveSecurityProfessionalLicence,
 ): Promise<SecurityProfessionalLicenceDto> =>
   post<SecurityProfessionalLicenceDto>(`/security/professional-licences/${id}/move`, body);
+
+// ── «مستندات الموظف» (SEC-4) ─────────────────────────────────────────────────────────────────────
+//
+// HR's hiring documents, read through the platform seam — there is no security-side store, which
+// is the owner's decision D2 and the whole reason this surface is two calls and no list endpoint.
+// A paper belongs to a PERSON, so both are addressed by employee id; the type key in the form says
+// which paper.
+
+export const getEmployeeDocuments = (employeeId: string): Promise<SecurityEmployeeDocumentsDto> =>
+  get<SecurityEmployeeDocumentsDto>(`/security/employee-documents/${employeeId}`);
+
+/**
+ * File one missing paper.
+ *
+ * `FormData` and not JSON: the bytes travel with it. The server answers with the whole set as it
+ * now stands, so the screen redraws from the response rather than refetching — and never holds a
+ * stale `completed`, which decides whether the button is there at all.
+ */
+export const uploadEmployeeDocument = (
+  employeeId: string,
+  form: FormData,
+): Promise<SecurityEmployeeDocumentsDto> =>
+  upload<SecurityEmployeeDocumentsDto>(`/security/employee-documents/${employeeId}`, form);

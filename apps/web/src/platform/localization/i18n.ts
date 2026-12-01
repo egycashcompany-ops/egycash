@@ -17827,6 +17827,29 @@ const en: Record<string, string> = {
   'security.professionalLicences.status.rejected': 'Refused',
   'security.professionalLicences.kind.secured': 'Secured',
   'security.professionalLicences.kind.temporary': 'Temporary',
+  // ── «مستندات الموظف» (SEC-4) ──
+  'security.attachments.title': 'Employee documents',
+  'security.attachments.subtitle':
+    'The hiring papers on a guard\u2019s file. They are kept once, by HR \u2014 these are the same documents, not a second copy.',
+  'security.attachments.pickSomebody': 'Pick whose file to open.',
+  'security.attachments.nobody': 'Nobody matches this search.',
+  'security.attachments.changeEmployee': 'Another employee',
+  'security.attachments.paper': 'Document',
+  'security.attachments.required': 'Required',
+  'security.attachments.state': 'State',
+  'security.attachments.notFiled': 'Not filed',
+  'security.attachments.filedState': 'Filed',
+  'security.attachments.uploadedAt': 'Filed on',
+  'security.attachments.open': 'Open',
+  'security.attachments.file': 'File a copy',
+  'security.attachments.filed': 'The document was filed.',
+  'security.attachments.tooLarge': 'The file is larger than {{mb}} MB. Pick a smaller scan.',
+  'security.attachments.missing': '{{count}} required document(s) are still missing.',
+  'security.attachments.noSet':
+    'HR has not opened a document set for this employee. Filing the first paper opens one.',
+  'security.attachments.completed':
+    'HR has closed this set. Replacing a paper already on it is HR\u2019s to do.',
+  'security.attachments.noTypes': 'No document is collected for this employee\u2019s job.',
   // ── «أوراق ترخيص مزاولة المهنة» (SEC-2a) ──
   'security.licenceLetters.title': 'Licence letters',
   'security.licenceLetters.subtitle':
@@ -35304,6 +35327,29 @@ const ar: Record<string, string> = {
   'security.professionalLicences.status.rejected': 'مرفوضة',
   'security.professionalLicences.kind.secured': 'مؤمنة',
   'security.professionalLicences.kind.temporary': 'مؤقتة',
+  // ── «مستندات الموظف» (SEC-4) ──
+  'security.attachments.title': 'مستندات الموظف',
+  'security.attachments.subtitle':
+    'مستندات التعيين الموجودة في ملف الفرد. تحفظها الموارد البشرية مرة واحدة، وهذه هي نفس المستندات لا صورة ثانية منها.',
+  'security.attachments.pickSomebody': 'اختر الموظف المطلوب فتح ملفه.',
+  'security.attachments.nobody': 'لا يوجد موظف مطابق لهذا البحث.',
+  'security.attachments.changeEmployee': 'موظف آخر',
+  'security.attachments.paper': 'المستند',
+  'security.attachments.required': 'مطلوب',
+  'security.attachments.state': 'الحالة',
+  'security.attachments.notFiled': 'غير مرفوع',
+  'security.attachments.filedState': 'مرفوع',
+  'security.attachments.uploadedAt': 'تاريخ الرفع',
+  'security.attachments.open': 'عرض',
+  'security.attachments.file': 'رفع صورة',
+  'security.attachments.filed': 'تم رفع المستند.',
+  'security.attachments.tooLarge': 'حجم الملف أكبر من {{mb}} ميجابايت. اختر صورة أصغر.',
+  'security.attachments.missing': 'ما زال هناك {{count}} مستند مطلوب غير مرفوع.',
+  'security.attachments.noSet':
+    'لم تفتح الموارد البشرية ملف مستندات لهذا الموظف. رفع أول مستند يفتحه.',
+  'security.attachments.completed':
+    'أغلقت الموارد البشرية هذا الملف. استبدال مستند مرفوع من عمل الموارد البشرية.',
+  'security.attachments.noTypes': 'لا توجد مستندات مطلوبة لوظيفة هذا الموظف.',
   // ── «أوراق ترخيص مزاولة المهنة» (SEC-2a) ──
   'security.licenceLetters.title': 'أوراق الترخيص',
   'security.licenceLetters.subtitle':

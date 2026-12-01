@@ -1545,9 +1545,10 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
   },
   {
     // Security Administration — the department «إدارة الأمن» (docs/12-planning/
-    // security-module-design.md). Two pages: «بيانات الموظفين», the head of a guard's security
-    // file read whole from HR, and «رخص السلاح», the department's own register (SEC-3w). Only
-    // SHIPPED pages appear here, which is why the professional licences and the gate logs are
+    // security-module-design.md). «بيانات الموظفين» is the head of a guard's security file, read
+    // whole from HR; the rest are the department's own work — the licence it extracts, the four
+    // letters the packet needs, the weapons it keeps, and the papers on the file. Only SHIPPED
+    // pages appear here, which is why the gate logs and the dashboard are
     // not. After Compliance and Risks (31) for the same reason it
     // came after Administrative Affairs: a category's order is a whole number, and an
     // administrator reorders tiles in the Application Categories screen.
@@ -1572,6 +1573,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/security/professional-licences',
         icon: 'badge',
         permission: 'professionalLicence.view',
+      },
+      {
+        en: 'Employee documents',
+        ar: 'مستندات الموظفين',
+        route: '/security/attachments',
+        // `folder` and not `file`: the letters row below is a FILE the department produces, this
+        // row is the folder of papers it collects. Both names are in `app-icon.tsx`.
+        icon: 'folder',
+        permission: 'employeeDocument.view',
       },
       {
         en: 'Licence letters',

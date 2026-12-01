@@ -188,3 +188,19 @@ export type ListSecurityProfessionalLicencesQuery = z.infer<
 >;
 
 export const SecurityProfessionalLicenceIdParamSchema = z.object({ id: objectId() }).strict();
+
+/**
+ * What the platform seam answers about one employee's practising licence (SEC-4b) — the subset a
+ * consumer outside this module needs, never the row.
+ *
+ * Three fields and no booleans, deliberately. Operations asks «does this person hold a practising
+ * licence» and «a temporary one», and those two answers are DERIVED from these three: the stage
+ * the cycle is at, which licence was issued, and whether it has lapsed. Answering with the
+ * booleans instead would have put Operations' question inside Security's seam, and the next
+ * consumer would need a different pair.
+ */
+export interface PractisingLicenceFacts {
+  status: ProfessionalLicenceStatus;
+  kind: ProfessionalLicenceKind | null;
+  expiresAt: string | null;
+}

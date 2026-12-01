@@ -90,8 +90,10 @@ describe('the seeded navigation catalog', () => {
     // 152 → 153: «رخص السلاح», the department's own register (SEC-3w).
     // 153 → 154: «أوراق الترخيص», the professional-licence packet's letters (SEC-2a).
     // 154 → 155: «رخص مزاولة المهنة», the register those letters hang off (SEC-2).
-    // 155 → 156: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
-    expect(rows).toHaveLength(156);
+    // 155 → 156: «مستندات الموظفين», the papers on a guard's file — HR's own, read through the
+    //   seam rather than copied (SEC-4).
+    // 156 → 157: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
+    expect(rows).toHaveLength(157);
   });
 
   /**

@@ -124,7 +124,7 @@ becomes a rule — [§9 of the design](security-module-design.md) keeps the ques
 | Q7 | Gate log **one year**; the relatives form dies with the licence it was filed for, and within **six months** of the employee leaving | SEC-5, SEC-2b |
 | Q8 | `motorcycle` is **a data-entry slip** — one row in 254, not copied, value removed with the field | done (SEC-3), SEC-3c |
 | Q9 | A **personal** licence carries an expiry too — both halves do | done (SEC-3) |
-| Q10 | Operations' three crew flags **read this module** instead of storing the same facts | weapon half done (SEC-4b); the two licence flags wait for SEC-2 |
+| Q10 | Operations' three crew flags **read this module** instead of storing the same facts | done (SEC-4b, both halves) |
 
 **Q9 and Q10 were not asked by the owner and were not in the design.** Both came out of reading the
 live data and the existing code while building SEC-3, and both would have shipped as defects — Q9 as
@@ -146,8 +146,8 @@ Nothing waits on an answer any more, so this is the whole remaining module.
 | 4 | ~~**SEC-4b (weapon half)**~~ ✅ — Operations' `hasWeapon` becomes a seam read | Deliverable the day SEC-3 deploys, because that seam already exists. It removed a flag that was lying on the board that crews the runs: **2 ticked rows against 254 licences** | done |
 | 5 | ~~**SEC-2a**~~ ✅ — the four letters, and the «أوراق الترخيص» screen | §3. The biggest piece of value that was never blocked | done |
 | 6 | ~~**SEC-2**~~ ✅ — the licence entity, its five states, the Files wiring, and the «رخص مزاولة المهنة» screen | Unblocked by Q3 and Q6. The register the whole packet hangs off | done |
-| 7 | **SEC-4b (licence half)** — `hasLicense` and `hasTemporaryLicense` become seam reads | Needs SEC-2's collection to read from | ~100 lines |
-| 8 | **SEC-4** — the attachments screen and the `employee-documents` seam | Needs a new platform seam, which is why it is not earlier | ~500 lines |
+| 7 | ~~**SEC-4b (licence half)**~~ ✅ — `hasLicense` and `hasTemporaryLicense` become seam reads | Needed SEC-2's collection to read from, and came in at about its estimate once the weapon half's accessor and read-only column existed | done |
+| 8 | ~~**SEC-4**~~ ✅ — the attachments screen and the `employee-documents` seam | Needed a new platform seam, which is why it was not earlier — and it turned out to be the platform's FIRST write-through seam, which is the part of the estimate that was wrong rather than the line count | done |
 | 9 | **SEC-2b** — the relatives form | Unblocked by Q7. Its own collection, its own grant, masking by default, and the retention sweep that deletes it with its licence | ~650 lines |
 | 10 | **SEC-5** — the gate logs | Unblocked by Q4 and Q5. Visitors and equipment, the tick, the exit reason, and the one-year sweep | ~700 lines |
 | 11 | **SEC-5b** — `security_incidents` | Unblocked by Q2. The seventh report's source | ~350 lines |
@@ -164,7 +164,9 @@ not. «سلاح» was read from `member.requirements` in five separate places �
 chips, the card and the roster's own columns — and each of them had fixtures written around the old
 shape. Moving ONE fact out of a block that eleven others still live in costs what the readers of
 that block cost, not what the fact costs. The remaining `hasLicense`/`hasTemporaryLicense` half
-(#7) now has the accessor and the read-only column it needs, so its ~100 lines should hold.
+(#7) had the accessor and the read-only column it needed, and held to its estimate — the second
+move of a fact out of that block cost a fraction of the first, which is the whole return on having
+built `memberHolds` and `READ_ONLY_FLAGS` rather than five more `member.requirements?.` reads.
 
 **SEC-2a came in at about its ~600-line estimate**, and the screen came with it rather than as a
 separate SEC-2aw: the register is a log with one filter and one action, so splitting it the way

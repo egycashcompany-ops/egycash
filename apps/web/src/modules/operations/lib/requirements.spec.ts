@@ -79,6 +79,8 @@ const member = (
   branchId: null,
   // «سلاح» is a member-level fact now, read from the Security register (SEC-4b, ADR-042).
   hasWeapon: false,
+  hasLicense: false,
+  hasTemporaryLicense: false,
   requirements: null,
   assignedVehicleId: null,
   ...over,
@@ -94,12 +96,12 @@ describe('toFlagPayload / toRowPayload — what a save sends', () => {
   it('carries every OTHER flag through unchanged', () => {
     const payload = toFlagPayload(existing(), 'hasSignature', true);
     expect(payload.isCaptain).toBe(true);
-    expect(payload.hasLicense).toBe(true);
+    expect(payload.isOpsAdmin).toBe(false);
     expect(payload.isSpecialist).toBe(false);
   });
 
   it('can turn a flag OFF as well as on', () => {
-    expect(toFlagPayload(existing(), 'hasLicense', false).hasLicense).toBe(false);
+    expect(toFlagPayload(existing(), 'isPriority', false).isPriority).toBe(false);
   });
 
   it('sends no «سلاح» — the Security register owns it, and the endpoint no longer takes it', () => {
@@ -137,7 +139,6 @@ describe('toFlagPayload / toRowPayload — what a save sends', () => {
       isSpecialist: true,
       isPriority: true,
       // untouched
-      hasLicense: true,
       hasSignature: false,
       notes: 'ملاحظة قائمة',
     });
@@ -167,10 +168,10 @@ describe('the ticks waiting for «حفظ»', () => {
   it('counts the cells waiting — «حفظ (n)» — across rows, in roster order', () => {
     let pending = togglePending(NO_PENDING, fresh, 'isSpecialist');
     pending = togglePending(pending, ahmed, 'hasSignature');
-    pending = togglePending(pending, fresh, 'hasLicense');
+    pending = togglePending(pending, fresh, 'isPriority');
     const rows = pendingRows([ahmed, fresh], pending);
     expect(rows.map((row) => row.member.employeeId)).toEqual(['16', '18']);
-    expect(rows[1]?.flags).toEqual({ isSpecialist: true, hasLicense: true });
+    expect(rows[1]?.flags).toEqual({ isSpecialist: true, isPriority: true });
     expect(pendingCellCount(rows)).toBe(3);
   });
 
@@ -404,14 +405,19 @@ describe('CREW_FLAGS / REQUIREMENT_FLAGS', () => {
     expect(CREW_FLAGS).toHaveLength(10);
     expect(CREW_FLAGS).toContain('isCaptain');
     expect(CREW_FLAGS).toContain('isSpecialist');
-    // «سلاح» is shown and filtered, and recorded by the Security module (SEC-4b, ADR-042).
-    expect(CREW_FLAGS).toContain('hasWeapon');
-    expect(REQUIREMENT_FLAGS).toHaveLength(9);
-    expect(REQUIREMENT_FLAGS).not.toContain('hasWeapon');
+    // Three are shown and filtered here, and recorded by the Security module: «سلاح» (SEC-4b,
+    // ADR-042) and the two practising-licence stages, once SEC-2 gave them a register.
+    for (const flag of ['hasWeapon', 'hasLicense', 'hasTemporaryLicense'] as const) {
+      expect(CREW_FLAGS, flag).toContain(flag);
+      expect(REQUIREMENT_FLAGS, flag).not.toContain(flag);
+    }
+    expect(REQUIREMENT_FLAGS).toHaveLength(7);
   });
 
-  it('keeps «سلاح» in its legacy COLUMN, third — only its source moved', () => {
+  it('keeps the three in their legacy COLUMNS — only their source moved', () => {
     expect(CREW_FLAGS[2]).toBe('hasWeapon');
+    expect(CREW_FLAGS[4]).toBe('hasLicense');
+    expect(CREW_FLAGS[5]).toBe('hasTemporaryLicense');
   });
 
   it('puts what a member IS first, then the legacy screen’s order', () => {

@@ -97,11 +97,21 @@ const member = (
     code: `0${id}`,
     fullNameAr: name,
     status: 'active',
-    // «سلاح» sits on the MEMBER, read from the Security register (SEC-4b, ADR-042). A fixture
-    // that asks for it as a requirement still lands where the chips and filters read it, and the
-    // frozen copy inside `requirements` stays false so a reader of the old place would fail here.
+    // The three the Security register answers sit on the MEMBER (SEC-4b). A fixture that asks for
+    // one as a requirement still lands where the chips and filters read it, and the frozen copies
+    // inside `requirements` stay false so a reader of the old place would fail here.
     hasWeapon: req?.hasWeapon === true,
-    requirements: req === null ? null : requirements({ ...req, hasWeapon: false }),
+    hasLicense: req?.hasLicense === true,
+    hasTemporaryLicense: req?.hasTemporaryLicense === true,
+    requirements:
+      req === null
+        ? null
+        : requirements({
+            ...req,
+            hasWeapon: false,
+            hasLicense: false,
+            hasTemporaryLicense: false,
+          }),
     assignedVehicleId: null,
   }) as OperationsCrewMemberDto;
 

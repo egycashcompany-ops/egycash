@@ -114,6 +114,13 @@ export const IT_FP_RECORDS_FRESH_SECONDS = 30;
 export const IT_FP_RECORDS_MAX = 3000;
 /** The terminal keeps a name of at most 24 bytes. */
 export const IT_FP_NAME_MAX_BYTES = 24;
+/**
+ * «Sync now» (and «Set clock») on one machine, again, only this long after the last one ended. A sync
+ * reads the whole machine on its branch server (about a minute for 68k records), so presses in a row
+ * would pile up there: a press while one is still open is answered with that one, and a press inside
+ * this window is refused (429, `IT_FP_COOLDOWN`).
+ */
+export const IT_FP_COOLDOWN_SECONDS = 30;
 
 /** The machine's own person ID: digits, no leading zero (the terminal's rule). */
 const personId = z.string().regex(/^[1-9][0-9]{0,8}$/, 'a machine person ID is 1–9 digits, not starting with 0');
@@ -357,6 +364,21 @@ export interface ItFpMachineDto {
   lastReportAt: string;
   /** Commands not finished yet on this machine. */
   busy: number;
+  /** The latest «Sync now» asked from ECMS for this machine in the last two hours; null = none. */
+  syncRequest: ItFpSyncRequestDto | null;
+}
+
+/**
+ * Where one «Sync now» is: waiting / sent / queued = waiting for the branch server, running = the
+ * branch server is reading the machine, then its end. The branch server reports no percentage.
+ */
+export interface ItFpSyncRequestDto {
+  id: string;
+  status: ItFpCommandStatus;
+  /** The branch server's own words when it failed (shown as they are). */
+  message: string | null;
+  createdAt: string;
+  finishedAt: string | null;
 }
 
 export interface ItFpFleetDto {

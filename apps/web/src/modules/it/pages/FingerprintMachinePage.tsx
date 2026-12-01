@@ -36,15 +36,15 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { CalendarIcon, CheckIcon, CogIcon, EditIcon, FingerprintIcon, HistoryIcon, MoreIcon, ShieldIcon, SwapIcon, TrashIcon } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
 import { formatDateTime, formatNumber } from '../../../shared/lib/format';
-import { useActivity, useFleet, useFleetCommand, useForgetMachine, useMachine, useMachinePeople, useMachineRecords } from '../api/fingerprint-fleet-api';
+import { useActivity, useFleet, useFleetCommand, useForgetMachine, useMachine, useMachinePeople, useMachineRecords, usePresses } from '../api/fingerprint-fleet-api';
 import { machineState, stateLight } from '../components/terminal3d/machine-light';
 import { ViewerBoundary } from '../components/terminal3d/ViewerBoundary';
 import { CopyText, FpStyles, HandPicker, Initial, Menu, Segmented, SyncIcon, panelId, tabId } from '../components/fp-ui';
 import { Heartbeat, attentionFor, serverUtc, since, useNow } from '../components/fp-board';
-import { FpsButton, IssueList, Led, Lineage, MemoryBar, Readout, SignalStyles, SignalTabs, stopState } from '../components/fp-signal';
+import { FpsButton, IssueList, Led, Lineage, MemoryBar, Readout, SignalStyles, SignalTabs, SyncAction, stopState } from '../components/fp-signal';
 import { LinkDialog } from '../components/FleetOverview';
 import { CLOCK_WARN_SECONDS, ScheduleDialog, clockText, scheduleText } from '../components/fp-schedule';
-import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine } from './FingerprintMachinesPage';
+import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine, toastFailure } from './FingerprintMachinesPage';
 
 const TerminalViewer = lazy(() => import('../components/terminal3d/TerminalViewer'));
 
@@ -68,6 +68,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
   const detail = useMachine(key);
   const fleet = useFleet();
   const command = useFleetCommand();
+  const presses = usePresses();
   // A link can open a tab straight away — the gear on the network map opens Settings («easy to access the
   // machine settings, like before»).
   const [params] = useSearchParams();
@@ -90,11 +91,11 @@ export const FingerprintMachinePage = (): JSX.Element => {
 
   const ask: Ask = async (body, done) => {
     try {
-      const c = await command.mutateAsync(body);
+      const c = await presses.press(`${body.kind}:${body.machineKey}`, () => command.mutateAsync(body));
       toast.success(done ?? t('it.fp.toast.queued'), t('it.fp.toast.queuedHint', { machine: m?.name ?? '' }));
       return c;
     } catch (e) {
-      toast.error(t('it.fp.toast.failed'), errorText(e));
+      toastFailure(e, t, locale);
       return null;
     }
   };
@@ -133,11 +134,10 @@ export const FingerprintMachinePage = (): JSX.Element => {
   const canManage = can(IT_FP_MANAGE);
   const canMove = can(IT_FP_TRANSFER) && detail.data?.transfersAvailable === true;
   const why = offlineLine(m, t, locale);
-  const busy = (kind: string) => command.isPending && command.variables?.kind === kind;
+  const busy = (kind: string) => presses.pressing(`${kind}:${m.key}`);
   const branchName = branchLabel(m.branch, m.serverName, locale);
   const clockOff = m.clock !== null && Math.abs(m.clock.driftSeconds) >= CLOCK_WARN_SECONDS;
   const setClock = () => void ask({ kind: 'set_time', machineKey: m.key });
-  const busyKey = command.isPending && command.variables ? `${command.variables.kind}:${command.variables.machineKey}` : null;
   const issues = attentionFor([m], [server], () => why, t, locale);
 
   // One console in the «Signal» language, like the network map it is opened from: the line from ECMS
@@ -186,16 +186,16 @@ export const FingerprintMachinePage = (): JSX.Element => {
                   <CopyText text={`${m.ip}:${m.port}`} label={t('it.fp.copyIp')} doneLabel={t('it.fp.copied')} />
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-start gap-2">
                 {canManage && (
                   <FpsButton icon={<FingerprintIcon className="h-4 w-4" />} disabled={!reachable} onClick={() => setTab('enrol')}>
                     {t('it.fp.m.action.enrol')}
                   </FpsButton>
                 )}
                 {can(IT_FP_OPERATE) && m.role !== 'enroll' && (
-                  <FpsButton solid icon={<SyncIcon className="h-4 w-4" />} loading={busy('sync')} disabled={!reachable} onClick={() => void ask({ kind: 'sync', machineKey: m.key })}>
+                  <SyncAction m={m} solid pressing={busy('sync')} disabled={!reachable} onSync={() => void ask({ kind: 'sync', machineKey: m.key })} now={now} t={t} locale={locale}>
                     {t('it.fp.syncNow')}
-                  </FpsButton>
+                  </SyncAction>
                 )}
                 {/* Every item needs a grant beyond reading: a reader only gets no empty menu. */}
                 {(can(IT_FP_OPERATE) || canManage) && (
@@ -225,13 +225,16 @@ export const FingerprintMachinePage = (): JSX.Element => {
               <IssueList
                 items={issues}
                 showMachine={false}
+                syncBar={false}
                 canOperate={can(IT_FP_OPERATE)}
                 canManage={canManage}
-                busyKey={busyKey}
+                pressing={presses.pressing}
                 onSync={() => void ask({ kind: 'sync', machineKey: m.key })}
                 onClock={setClock}
                 onLink={(sv) => setLinking(sv)}
+                now={now}
                 t={t}
+                locale={locale}
               />
             </div>
           )}

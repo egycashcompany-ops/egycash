@@ -75,8 +75,19 @@ export class BusinessRuleError extends AppError {
 
 export class RateLimitedError extends AppError {
   readonly retryAfterSeconds: number;
-  constructor(retryAfterSeconds: number) {
-    super(ErrorCodes.RATE_LIMITED, 429, 'Too many requests');
+  // A refusal that can say what to wait for («this machine just synced») gives its own sentence and
+  // code, and the details its client words it from; the rest keep the general one.
+  constructor(
+    retryAfterSeconds: number,
+    message = 'Too many requests',
+    options?: { code?: ErrorCode; details?: ApiErrorDetail[] },
+  ) {
+    super(
+      options?.code ?? ErrorCodes.RATE_LIMITED,
+      429,
+      message,
+      options?.details === undefined ? undefined : { details: options.details },
+    );
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }

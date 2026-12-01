@@ -316,10 +316,36 @@ describe('a request that met no answer says what is known of it', () => {
 
   it('says the same of a write answered by a gateway’s page instead of the api', async () => {
     vi.stubGlobal('navigator', { onLine: true });
-    vi.stubGlobal('fetch', async () => new Response('<html>504 Gateway Timeout</html>', { status: 504 }));
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('<html>504 Gateway Timeout</html>', { status: 504 }),
+    );
     const error = await failing(() => post('/loans', {}));
     expect(error).toBeInstanceOf(SyntaxError);
-    expect(errorMessage(error, 'en')).toMatch(/^The connection was lost before the server answered/);
+    expect(errorMessage(error, 'en')).toMatch(
+      /^The connection was lost before the server answered/,
+    );
+  });
+
+  it('words JSON that is not the api’s envelope as no answer: NETWORK for a read, OUTCOME_UNKNOWN for a write', async () => {
+    // An edge proxy's own error body, when the api behind it is down.
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(
+          JSON.stringify({ status: 'error', code: 502, message: 'Application failed' }),
+          {
+            status: 502,
+          },
+        ),
+    );
+    expect(errorMessage(await failing(() => get('/me')), 'en')).toBe(
+      'Network error — please check your connection.',
+    );
+    expect(errorMessage(await failing(() => post('/approvals/a-1/approve', {})), 'en')).toMatch(
+      /^The connection was lost before the server answered/,
+    );
   });
 
   it('reads NETWORK for a read that met no answer while the browser reported a network', async () => {
@@ -333,9 +359,9 @@ describe('a request that met no answer says what is known of it', () => {
   it('reads NETWORK for a TypeError that is no request at all, whatever the browser reports', () => {
     // A programming error thrown in a mutationFn is not a request that could not leave.
     vi.stubGlobal('navigator', { onLine: false });
-    expect(errorMessage(new TypeError("Cannot read properties of undefined (reading 'id')"), 'en')).toBe(
-      'Network error — please check your connection.',
-    );
+    expect(
+      errorMessage(new TypeError("Cannot read properties of undefined (reading 'id')"), 'en'),
+    ).toBe('Network error — please check your connection.');
     vi.stubGlobal('navigator', undefined);
     expect(errorMessage(new TypeError('Failed to fetch'), 'en')).toBe(
       'Network error — please check your connection.',

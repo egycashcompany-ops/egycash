@@ -10,9 +10,9 @@
 // probe: `offline` waits for the browser's own `online` event; while not online the probe runs
 // every 30 s, and when the page comes back into view.
 //
-// A REQUEST THAT GETS NO ANSWER ASKS; IT DOES NOT DECIDE. A `TypeError`, or a gateway's HTML page
-// read as JSON (`SyntaxError`), while online probes the api at once, and only the probe's silence
-// leaves `online`. One request's failure can be its own: a heavy report that outruns the reverse
+// A REQUEST THAT GETS NO ANSWER ASKS; IT DOES NOT DECIDE. A `TypeError` (JSON that is not the api's
+// envelope included), or a gateway's HTML page read as JSON (`SyntaxError`), while online probes
+// the api at once, and only the probe's silence leaves `online`. One request's failure can be its own: a heavy report that outruns the reverse
 // proxy's read timeout gets its HTML 504 while the api answers everything else. Taken as the
 // network's, it paused every query; the probe answered, the reconnect refetched that query, it
 // failed again, and the page went round that loop for as long as the screen stayed open.

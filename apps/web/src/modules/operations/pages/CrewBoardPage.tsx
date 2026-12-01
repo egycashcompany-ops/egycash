@@ -152,6 +152,7 @@ import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIc
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   useActiveOperationsAreaNames,
+  useAskOperationsShiftTypes,
   useOperationsCrewBoard,
   useOperationsCrewDirectory,
   useOperationsShiftTypes,
@@ -405,6 +406,7 @@ export const CrewBoardPage = (): JSX.Element => {
   // EVERY active area, not one page: the save respells a new direction naming any of them.
   const areaNames = useActiveOperationsAreaNames();
   const shiftTypeList = useOperationsShiftTypes(SHIFT_TYPE_LIST);
+  const askShiftTypes = useAskOperationsShiftTypes(SHIFT_TYPE_LIST);
   const plan = usePlanOperationsCrew();
 
   const serverRows = useMemo(() => toPlanRows(board.data), [board.data]);
@@ -518,8 +520,9 @@ export const CrewBoardPage = (): JSX.Element => {
   // The palette is the types': until their list answers, the «اللون» list and «ألوان الأنواع» say it
   // is loading (or failed, with «إعادة المحاولة») — never «no active types» while nine exist.
   const typesCatalog = catalogStateOf(shiftTypeList);
+  // A read that fails leaves the list on screen, as a refetch did; never one paused offline.
   const rereadTypes = async (): Promise<readonly OperationsShiftTypeDto[] | undefined> =>
-    (await shiftTypeList.refetch()).data?.items;
+    (await askShiftTypes().catch(() => shiftTypeList.data))?.items;
   const colourName = (colour: PaletteColour): string =>
     t(`operations.catalogs.shiftType.colours.${colour}`);
   const wornBy = (colour: PaletteColour): string[] =>

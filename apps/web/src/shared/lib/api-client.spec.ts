@@ -424,29 +424,56 @@ describe('a renewal says whether a person is behind it', () => {
 // revoked. Every renewal now takes the `ecms-auth-refresh` Web Lock first, so a tab that waited
 // sends the cookie the tab before it already rotated.
 describe('renewals take turns across tabs', () => {
+  type LockCallback = (lock: unknown) => unknown;
+
   /**
    * The Web Locks of one browser, as far as the client uses them: an exclusive lock granted in the
-   * order it was asked for and handed back when the callback settles, resolved or rejected. Shared
-   * by every "tab" of a test, as the real one is shared by every tab of an origin.
+   * order it was asked for and handed back when the callback settles, resolved or rejected. A
+   * request whose `signal` aborts while it waits leaves the queue with an `AbortError`, and the
+   * lock goes on to the next. Shared by every "tab" of a test, as the real one is shared by every
+   * tab of an origin.
    */
   const fakeLocks = () => {
     const requested: string[] = [];
-    let queue: Promise<unknown> = Promise.resolve();
+    let queue: Promise<void> = Promise.resolve();
     let held = 0;
     let mostHeld = 0;
-    const request = (name: string, callback: (lock: unknown) => unknown): Promise<unknown> => {
+    const request = (
+      name: string,
+      ...args: [LockCallback] | [{ signal?: AbortSignal }, LockCallback]
+    ): Promise<unknown> => {
+      const [options, callback] = args.length === 1 ? [{}, args[0]] : args;
       requested.push(name);
-      const granted = queue.then(async () => {
-        held += 1;
-        mostHeld = Math.max(mostHeld, held);
-        try {
-          return await callback({ name, mode: 'exclusive' });
-        } finally {
-          held -= 1;
-        }
+      const turn = queue;
+      let finish = (): void => undefined;
+      queue = new Promise<void>((resolve) => {
+        finish = resolve;
       });
-      queue = granted.catch(() => undefined);
-      return granted;
+      return new Promise<unknown>((resolve, reject) => {
+        let gaveUp = false;
+        const onAbort = (): void => {
+          gaveUp = true;
+          reject(new DOMException('The lock request was aborted.', 'AbortError'));
+        };
+        options.signal?.addEventListener('abort', onAbort, { once: true });
+        void turn.then(async () => {
+          options.signal?.removeEventListener('abort', onAbort);
+          if (gaveUp) {
+            finish();
+            return;
+          }
+          held += 1;
+          mostHeld = Math.max(mostHeld, held);
+          try {
+            resolve(await callback({ name, mode: 'exclusive' }));
+          } catch (error) {
+            reject(error);
+          } finally {
+            held -= 1;
+            finish();
+          }
+        });
+      });
     };
     return { locks: { request }, requested, held: () => held, mostHeld: () => mostHeld };
   };
@@ -665,6 +692,57 @@ describe('renewals take turns across tabs', () => {
     expect(tab.getAccessToken()).toBe('live');
   });
 
+  // A rotation hung on a stalled api (a handler waiting on its database) holds the lock until it
+  // settles. The tabs queued behind it give up the wait instead of hanging with it: `unavailable`,
+  // nothing sent, still signed in, asked again later.
+  it('a tab that waits too long for the lock gives up the wait: nothing sent, nobody signed out', async () => {
+    const fake = fakeLocks();
+    vi.stubGlobal('navigator', { locks: fake.locks });
+    const session = serveSharedSession({ heldNow: fake.held });
+    const tab = await openTab();
+    tab.setAccessToken('live');
+    const authLost = vi.fn();
+    tab.setOnAuthLost(authLost);
+    // Another tab's rotation, hung inside the lock.
+    void fake.locks.request('ecms-auth-refresh', () => new Promise(() => undefined));
+
+    vi.useFakeTimers();
+    const pending = tab.renewSession();
+    await vi.runAllTimersAsync();
+    const outcome = await pending;
+    vi.useRealTimers();
+
+    expect(outcome).toBe('unavailable');
+    // The hung rotation, then one wait per try, each given up.
+    expect(fake.requested).toHaveLength(2 + tab.REFRESH_RETRY_DELAYS_MS.length);
+    expect(session.heldAtSend).toEqual([]);
+    expect(fake.held()).toBe(1); // the hung rotation is never cut short
+    expect(authLost).not.toHaveBeenCalled();
+    expect(tab.getAccessToken()).toBe('live');
+  });
+
+  it('the rotation that holds the lock is never cut short, however long it takes', async () => {
+    const fake = fakeLocks();
+    vi.stubGlobal('navigator', { locks: fake.locks });
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3 * 15_000));
+      return okData({ accessToken: 'token-slow' });
+    });
+    const tab = await openTab();
+    tab.setAccessToken('stale');
+
+    const pending = tab.renewSession();
+    await vi.runAllTimersAsync();
+    const outcome = await pending;
+    vi.useRealTimers();
+
+    expect(tab.REFRESH_LOCK_WAIT_MS).toBeLessThan(3 * 15_000);
+    expect(outcome).toBe('renewed');
+    expect(fake.requested).toEqual(['ecms-auth-refresh']);
+    expect(tab.getAccessToken()).toBe('token-slow');
+  });
+
   it('the bootstrap renewal under the lock still never raises auth loss', async () => {
     const fake = fakeLocks();
     vi.stubGlobal('navigator', { locks: fake.locks });
@@ -747,6 +825,25 @@ describe('request outcomes are reported', () => {
     );
     await expect(mod.get('/things')).rejects.toBeInstanceOf(SyntaxError);
     expect(outcomes).toEqual([false]);
+  });
+
+  it('JSON that is not the api’s envelope is not reached either: an edge proxy’s own error body', async () => {
+    vi.stubGlobal('fetch', async () =>
+      envelope(502, { status: 'error', code: 502, message: 'Application failed to respond' }),
+    );
+    // The `TypeError` reading it as the envelope always threw, so a read keeps its wording.
+    await expect(mod.get('/things')).rejects.toBeInstanceOf(TypeError);
+    await expect(mod.getPage('/rows')).rejects.toBeInstanceOf(TypeError);
+    await expect(mod.upload('/files', new FormData())).rejects.toBeInstanceOf(TypeError);
+    expect(outcomes).toEqual([false, false, false]);
+  });
+
+  it('a document refused by a page that is not the api’s is not reached', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html>504</html>', { status: 504 }));
+    await expect(mod.postBinary('/labels/sheet', {})).rejects.toBeInstanceOf(mod.ApiError);
+    vi.stubGlobal('fetch', async () => envelope(502, { status: 'error', code: 502 }));
+    await expect(mod.postBinary('/labels/sheet', {})).rejects.toBeInstanceOf(mod.ApiError);
+    expect(outcomes).toEqual([false, false]);
   });
 
   it('a request the page aborted says nothing about the network', async () => {
@@ -836,6 +933,16 @@ describe('what is known of a request that met no answer', () => {
     expect(mod.unansweredAs(error)).toBe('outcomeUnknown');
   });
 
+  it('a write answered with JSON that is not the api’s envelope may have been done too', async () => {
+    vi.stubGlobal('fetch', async () =>
+      envelope(502, { status: 'error', code: 502, message: 'Application failed to respond' }),
+    );
+    const error = await failure(() => mod.post('/approvals/1/approve', {}));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(mod.unansweredAs(error)).toBe('outcomeUnknown');
+    expect(mod.unansweredAs(await failure(() => mod.get('/me')))).toBeNull();
+  });
+
   it('nothing is known of a read that left, of a server refusal, or of an error that is no request', async () => {
     vi.stubGlobal('navigator', { onLine: true });
     vi.stubGlobal('fetch', async () => {
@@ -844,7 +951,9 @@ describe('what is known of a request that met no answer', () => {
     expect(mod.unansweredAs(await failure(() => mod.get('/me')))).toBeNull();
     vi.stubGlobal('fetch', async () => errData(403, 'FORBIDDEN', 'no'));
     expect(mod.unansweredAs(await failure(() => mod.post('/loans', {})))).toBeNull();
-    expect(mod.unansweredAs(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBeNull();
+    expect(
+      mod.unansweredAs(new TypeError("Cannot read properties of undefined (reading 'id')")),
+    ).toBeNull();
     expect(mod.unansweredAs('a string')).toBeNull();
   });
 });

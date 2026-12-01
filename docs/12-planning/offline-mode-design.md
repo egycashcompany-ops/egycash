@@ -76,7 +76,7 @@ weighed in §3.15:
 | Tokens | Access JWT (15 min) in memory only; refresh token in `ecms_refresh`, httpOnly, Secure, SameSite=Strict, path `${BASE_PATH}/api/v1/auth`, 7-day sliding. JS can neither read nor clear it. | `api-client.ts:1-25`; `apps/api/src/platform/auth/auth.controller.ts:33-51`; `apps/api/src/infrastructure/config/env.ts:136-137` |
 | Inactivity | `auth.session.idleMinutes`, 10–1440, default 30, no off switch. The server revokes a stale session at its next renewal (`idle-timeout`, `AUTH_SESSION_IDLE`); only a person's renewal moves `lastUsedAt` (a refresh sent with `presence: false` rotates the token without counting as activity, ADR-039 decision 6). The web guard counts down and signs out locally, offline too; online its sign-out is a plain `POST /auth/logout`, recorded as `logout`. | `apps/api/src/platform/auth/auth.settings.ts:25`; `apps/api/src/platform/auth/auth.service.ts:845-884,949-955`; `apps/web/src/platform/auth/IdleSessionGuard.tsx:72-95` |
 | Why a session ended | A session already revoked answers `AUTH_SESSION_REVOKED` **whatever its reason**, checked before the inactivity rule; a concurrent rotation also answers `AUTH_SESSION_REVOKED`; rows are TTL-deleted at `expiresAt`. A refresh code therefore cannot tell «stepped away» from «phone reported lost». Nothing is pushed to devices. | `auth.service.ts:837-842,921-924`; `apps/api/src/platform/auth/session.model.ts:53`; `apps/api/src/platform/notifications/notification.socket.ts:23-49` |
-| Refresh across tabs | Serialized across tabs by S1's refresh lock, made with this design: `refreshOnce` runs each rotation inside `navigator.locks.request('ecms-auth-refresh')`, held for one request; a lock the browser refuses answers `unavailable` and sends nothing; without Web Locks each tab keeps its own single flight, as before. Before the lock, on 2026-11-25, every tab refreshed at once, the parallel rotations read as token reuse, and 13 sessions were revoked (recorded at `auth.service.ts:1027-1030`; the cross-tab race was the known limitation in `docs/12-planning/auth-account-lifecycle-design.md`'s review trail). A presented used token still has no grace window. | `api-client.ts` (`REFRESH_LOCK`, `refreshOnce`, `sharedRefresh`); `apps/web/src/shared/lib/api-client.spec.ts` («renewals take turns across tabs»); `auth.service.ts:800-833` |
+| Refresh across tabs | Serialized across tabs by S1's refresh lock, made with this design: `refreshOnce` runs each rotation inside `navigator.locks.request('ecms-auth-refresh')`, held for one request; a lock the browser refuses answers `unavailable` and sends nothing, and so does a wait for it longer than `REFRESH_LOCK_WAIT_MS` (15 s), while the rotation holding it is never cut short; without Web Locks each tab keeps its own single flight, as before. Before the lock, on 2026-11-25, every tab refreshed at once, the parallel rotations read as token reuse, and 13 sessions were revoked (recorded at `auth.service.ts:1027-1030`; the cross-tab race was the known limitation in `docs/12-planning/auth-account-lifecycle-design.md`'s review trail). A presented used token still has no grace window. | `api-client.ts` (`REFRESH_LOCK`, `refreshOnce`, `sharedRefresh`); `apps/web/src/shared/lib/api-client.spec.ts` («renewals take turns across tabs»); `auth.service.ts:800-833` |
 | Mutations offline | Before S1 (commit `fb475b7b`), no `networkMode` anywhere, so all 393 `useMutation` sites paused after the browser's `offline` event and fired on `online` — approvals and money screens included: an implicit default, held in memory and lost on reload. S1 (ADR-043, built with this design) runs every mutation with `networkMode: 'always'`, so one sent without a network fails at once and is never replayed (§3.8). | `apps/web/src/shared/lib/query-client.ts:15-33` at `fb475b7b`; `@tanstack/query-core` 5.101.2 `onlineManager.js`, `retryer.js:10-11,42-43` |
 | A screen never opened online | Its lazy chunk is not cached. Before S1 the failed import was read as a stale deploy and the page reloaded — offline, into `/login`. S1 makes no reload until the api answers, and shows `pageNotSaved` instead (§3.8). | `apps/web/src/platform/app/stale-build.ts`; `apps/web/src/platform/app/ErrorBoundary.tsx`; `apps/web/src/main.tsx`; `App.tsx:25-71` |
 | Sign-out | Scattered: Topbar, the idle guard, `onAuthLost`, the login page (which clears the cache at sign-in), two portal shells. Offline, `/auth/logout` cannot be reached, so the server session and the cookie survive. Per-account `localStorage` keys survive sign-out. S1 item 4 makes the deliberate sign-out one platform step for every account (§3.8). | `apps/web/src/platform/layout/Topbar.tsx:41-51`; `IdleSessionGuard.tsx:88-92`; `main.tsx:21-24`; `apps/web/src/platform/auth/LoginPage.tsx:51-58`; `apps/web/src/platform/navigation/NavPrefs.tsx:12-22`; `apps/web/src/platform/auth/passkeys.ts:117` |
@@ -665,8 +665,10 @@ distinction only decides when to probe.
   - the window's `online` and `offline` events, and `navigator.onLine` for the initial state;
   - request outcomes. The api client stays free of store imports: `setOnRequestOutcome(handler)`,
     registered in `main.tsx` like `setOnAuthLost` (`api-client.ts`), reports `reached: false` for
-    a `TypeError` or a `SyntaxError` and `reached: true` once an answer's body is read (JSON, text,
-    blob or binary), error codes included. A request this page aborted reports nothing;
+    a `TypeError` (JSON that is not the api's envelope, such as an edge proxy's own error body,
+    included) or a `SyntaxError` (an HTML page read as JSON), and `reached: true` once an answer's
+    body is read (the envelope, text, blob or binary), error codes included. A request this page
+    aborted reports nothing;
   - the probe (below).
 - **The probe** is a `GET` of `healthLiveUrl()` (`api-client.ts`): `VITE_API_BASE_URL` with its
   trailing `/api/v1` removed, plus `/health/live`. So `/ecms/api/v1` probes `/ecms/health/live`,
@@ -701,8 +703,13 @@ distinction only decides when to probe.
   and its Retry, and it loads itself on reconnect, because a paused first load reads as loaded and
   empty. The session bootstrap query sets `networkMode: 'always'` itself: it handles a missing
   network itself (`refreshAtBootstrap` ends `unavailable`), so a page opened offline is never left
-  paused at `unknown` behind a blank `RequireAuth`. No other call site sets `networkMode`
-  (ADR-043 decision 5).
+  paused at `unknown` behind a blank `RequireAuth`. A read somebody awaits in a handler
+  (`fetchQuery`; every caller in the app awaits it) runs with `networkMode: 'always'` too, set in
+  `query-client.ts` whatever the cache holds, and a refetch of its key already paused is cancelled
+  rather than joined: paused, its promise would neither settle nor fail, and the handler would
+  finish by itself once the api answered again. The two screens that awaited a `refetch()` a
+  person had asked for (the ATM legacy history's «تراجع», the crew board's type colours) read with
+  `fetchQuery` instead. No other call site sets `networkMode` (ADR-043 decision 5).
 - **It replaces toasts.** The query cache's error toast is skipped while `onlineManager.isOnline()`
   is false; one banner says it instead (`OfflineBanner`, in `AppShell.tsx` and `PhoneShell.tsx`).
 - **No reload without the api's word.** `reloadIntoNewBuild()` (`stale-build.ts`) refuses while
@@ -740,14 +747,22 @@ distinction only decides when to probe.
   (`apps/web/src/platform/notifications/pages/NotificationsInboxPage.tsx`): the effect gets its own
   `useMutation` with `onError: () => undefined`, and the row's mark-read button keeps `readOne`
   and its toast. A notification opened from a push while offline stays unread until it is opened
-  again online.
+  again online. A request the page sends by itself as somebody edits or opens a form, whose answer
+  is only drawn, declares `onError: toastUnlessUnanswered` (`query-client.ts`): a failure that met
+  no answer is not toasted, and the api's own refusal still is. In S1 those are the HR contract
+  previews (`contract-queries.ts`; a candidate's print, a tap, keeps the toast) and the
+  notification rule's check (`RuleEditor.tsx`).
 
 **Refresh is serialized across tabs.** `refreshOnce` runs inside
 `navigator.locks.request('ecms-auth-refresh')`. The cookie jar is shared, so a waiting tab sends
 the cookie already rotated and gets its own token: no parallel rotations, so no reuse revocation
 from them, in browsers with Web Locks; elsewhere the per-tab single flight stays (the offline mode
 itself requires Web Locks, §3.2). A lock the browser refuses answers `unavailable` and sends
-nothing. It is in `api-client.ts` for every user, made with this design (S1, §7).
+nothing. The wait for the lock is bounded: a tab that has waited `REFRESH_LOCK_WAIT_MS` (15 s)
+answers `unavailable`, sends nothing and asks again later, so one rotation hung on a stalled api
+cannot hold every other tab's renewals and page loads with it. The rotation that holds the lock is
+never cut short, because ended while it may still reach the server, its reply would be lost (below).
+It is in `api-client.ts` for every user, made with this design (S1, §7).
 
 **A lost reply still reads as reuse.** If a rotated token's reply is lost (the request reached the
 server, the answer did not come back), the phone keeps the old cookie, and its next refresh is
@@ -1233,7 +1248,7 @@ is needed.
 | `notSaved` | لم تُحفظ هذه البيانات على هذا الهاتف بعد. | This data has not been saved on this phone yet. |
 | `profileNeedsConnection` | بقية الملف تحتاج إلى اتصال. | The rest of the profile needs a connection. |
 | `pageNeedsConnection` | هذه الصفحة تحتاج إلى اتصال بالإنترنت. | This page needs an internet connection. |
-| `pageNotSaved` | هذه الصفحة غير محفوظة على هذا الهاتف. | This page is not saved on this phone. |
+| `pageNotSaved` (S1, for every device) | هذه الصفحة غير محفوظة على هذا الجهاز. | This page is not saved on this device. |
 | `leaveNeedsConnection` (under My Leave's disabled request button) | تقديم طلب الإجازة يحتاج إلى اتصال بالإنترنت. | Requesting leave needs an internet connection. |
 | `actionNeedsConnection` (in `apps/web/src/shared/lib/errors.ts`'s `FRIENDLY` table as `OFFLINE`; a request that never left, §3.8) | هذا الإجراء يحتاج إلى اتصال بالإنترنت. | This action needs an internet connection. |
 | `OUTCOME_UNKNOWN` (S1, in `errors.ts`'s `FRIENDLY` table; a write that left and met no answer, §3.8) | انقطع الاتصال قبل وصول رد الخادم، وقد يكون الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة. | The connection was lost before the server answered, so this may already have been done. Please check before trying again. |
@@ -1552,7 +1567,8 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
 - `send-queue/kinds.spec.ts`: imports every `apps/web/src/modules/*/offline.ts`; the registered
   kinds are exactly `['attendanceRegularization']`; the kind's schema has no `employeeId`.
 - `apps/web/src/shared/lib/query-client.spec.ts`: mutations run `networkMode: 'always'`; a query
-  with nothing cached runs `'always'` and one that holds data keeps the default; no query toast
+  with nothing cached runs `'always'` and one that holds data keeps the default; a read awaited
+  with `fetchQuery` runs at once, held data or not, and never joins a paused refetch; no query toast
   while `onlineManager` is offline; and the source guard of ADR-043 decision 5: `networkMode`
   appears only in `query-client.ts` and once in `App.tsx`, on the bootstrap query.
 - `apps/web/src/shared/lib/errors.spec.ts` (existing): a failure the api client recorded as
@@ -1563,7 +1579,12 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   there, S1); request outcomes are reported, `reached: true` once a JSON, text, blob or binary body
   is read; a request sent while the browser reports no network is recorded `notSent`, whatever its
   method; a write that left and met no answer is recorded `outcomeUnknown`, and a read is not;
-  `healthLiveUrlOf` for a relative, a sub-path and the dev base URL.
+  JSON that is not the envelope is no answer; a tab that waits `REFRESH_LOCK_WAIT_MS` for the lock
+  gives up the wait, and the rotation holding it is never cut short; `healthLiveUrlOf` for a
+  relative, a sub-path and the dev base URL.
+- `apps/web/src/shared/lib/api-client-progress.spec.ts` (existing): an upload with progress
+  reports its outcome like every request; one dropped, or answered by a page that is not the api's,
+  is recorded `outcomeUnknown`.
 - `apps/web/src/platform/app/bootstrap.spec.ts` (a source spec): the bootstrap query runs with
   `networkMode: 'always'`.
 - `apps/web/src/platform/app/stale-build.spec.tsx` (existing): no reload while not online, and
@@ -1572,9 +1593,12 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
 - `connectivity.spec.ts`: every row of §3.8's transition table, the initial state, the probe's URL,
   `{status: 'ok'}` as the only answer, its timeout, a request with no answer while online only
   starting the probe, one probe at a time, and the `onlineManager` listener.
-- `apps/web/src/platform/notifications/pages/NotificationsInboxPage.spec.tsx` (S1, new): the
-  mark-read of a notification opened from a push has its own mutation that raises no toast, and
-  the row's mark-read button keeps the toast.
+- `apps/web/src/platform/notifications/inbox-mark-read.spec.ts` (S1, new): the mark-read of a
+  notification opened from a push has its own mutation that raises no toast, and the row's
+  mark-read button keeps the toast.
+- `apps/web/src/modules/hr/contracts/previews-quiet-offline.spec.tsx` (S1, new): the contract
+  previews raise no toast when no answer came and still toast the api's refusal, a candidate's
+  print keeps the toast, and the notification rule's check declares the same `onError`.
 - `apps/web/src/platform/app/service-worker.spec.ts` (existing, S3a.3): the new shell is cached
   only once every asset it names under `BASE/assets/` is in `ASSET_CACHE`; one that fails keeps
   the previous shell, and the navigation still gets the new response; still no API response
@@ -1737,9 +1761,9 @@ platform sign-out, is its own PR, and lands before S2.
        `navigator.onLine` when the error is worded (§3.8).
      - `apps/web/src/shared/lib/api-client.ts`: `setOnRequestOutcome`; the send-time record of a
        request with no answer (`notSent`, `outcomeUnknown`, read by `unansweredAs`); and
-       `readAnswer`, which reports `reached: true` once a JSON, text, blob or binary body is read
-       (§3.8). `healthLiveUrl()`, the probe's URL, is already there, made with the lock; this PR
-       tests it.
+       `readAnswer`, which reports `reached: true` once the api's envelope or a text, blob or
+       binary body is read (§3.8). `healthLiveUrl()`, the probe's URL, is already there, made with
+       the lock; this PR tests it.
      - New `apps/web/src/platform/offline/connectivity.ts`: the store, the probe (`{status: 'ok'}`
        only), `askApi()`, and the transition table of §3.8, with a request that gets no answer
        only starting the probe.
@@ -1750,6 +1774,14 @@ platform sign-out, is its own PR, and lands before S2.
      - `apps/web/src/platform/notifications/pages/NotificationsInboxPage.tsx`: the mark-read of a
        notification opened from a push gets its own `useMutation` with `onError: () => undefined`;
        the row's mark-read button keeps `readOne` (ADR-043 decision 5, §3.8).
+     - `apps/web/src/modules/hr/contracts/api/contract-queries.ts` and
+       `apps/web/src/modules/hr/notification-rules/components/RuleEditor.tsx`: the previews and the
+       rule's check declare `onError: toastUnlessUnanswered` (ADR-043 decision 5, §3.8).
+     - `apps/web/src/modules/atm/api/settings-queries.ts`,
+       `apps/web/src/modules/atm/components/settings/LegacyHistoryCard.tsx`,
+       `apps/web/src/modules/operations/api/operations-queries.ts` and
+       `apps/web/src/modules/operations/pages/CrewBoardPage.tsx`: the two reads a person waits on
+       use `fetchQuery`, never a `refetch()` that pauses (§3.8).
      - `apps/web/src/platform/app/App.tsx`: the bootstrap query with `networkMode: 'always'`.
      - New `apps/web/src/platform/offline/OfflineBanner.tsx` (`bannerPlain`), mounted in
        `apps/web/src/platform/layout/AppShell.tsx` and `apps/web/src/shared/ui/PhoneShell.tsx`.
@@ -1770,7 +1802,8 @@ platform sign-out, is its own PR, and lands before S2.
      `apps/web/src/platform/app/stale-build.spec.tsx`; new
      `apps/web/src/platform/app/bootstrap.spec.ts`;
      `apps/web/src/modules/hr/attendance/mobile/components/MobilePunchCardView.spec.tsx`; new
-     `apps/web/src/platform/notifications/pages/NotificationsInboxPage.spec.tsx` (§6).
+     `apps/web/src/platform/notifications/inbox-mark-read.spec.ts`; new
+     `apps/web/src/modules/hr/contracts/previews-quiet-offline.spec.tsx` (§6).
    - **Done when:**
      - an approval tapped in airplane mode fails at once with `OFFLINE` and is never sent later;
      - a write whose connection drops before the answer reads `OUTCOME_UNKNOWN`, never `OFFLINE`;

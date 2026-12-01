@@ -144,14 +144,85 @@ describe('a query with nothing to show is never paused (offline-mode design §3.
     await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve('before') });
     onlineManager.setOnline(false);
     const queryFn = vi.fn(() => Promise.resolve('after'));
-    const refetch = queryClient.fetchQuery({ queryKey: key, queryFn, staleTime: 0 });
+    // The screen's own query, as `useQuery` holds it: its refetches are the ones that pause.
+    const observer = new QueryObserver(queryClient, { queryKey: key, queryFn, staleTime: 0 });
+    const unsubscribe = observer.subscribe(() => undefined);
+    const refetch = queryClient.refetchQueries({ queryKey: key });
     await vi.waitFor(() =>
       expect(queryClient.getQueryCache().find({ queryKey: key })?.state.fetchStatus).toBe('paused'),
     );
     expect(queryFn).not.toHaveBeenCalled();
     expect(queryClient.getQueryData(key)).toBe('before');
+    await refetch;
     onlineManager.setOnline(true);
-    expect(await refetch).toBe('after');
+    await vi.waitFor(() => expect(observer.getCurrentResult().data).toBe('after'));
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  // A read somebody awaits in a handler (a form rebased after a stale save, the map's edit mode, a
+  // memo to print) is never paused: paused, its promise would neither settle nor fail, and the
+  // handler would finish by itself once the api answered again, long after the click.
+  it('runs a read somebody awaits at once, held data or not, like a mutation', async () => {
+    const key = ['spec', 'awaited'];
+    await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve('before') });
+    onlineManager.setOnline(false);
+    const queryFn = vi.fn((): Promise<string> => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(
+      queryClient.fetchQuery({ queryKey: key, queryFn, staleTime: 0, retry: false }),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    // What the screen shows is kept.
+    expect(queryClient.getQueryData(key)).toBe('before');
+
+    // The api answering meanwhile, with connectivity yet to hear it: the read gets its answer.
+    queryFn.mockImplementation(() => Promise.resolve('after'));
+    await expect(queryClient.fetchQuery({ queryKey: key, queryFn, staleTime: 0 })).resolves.toBe(
+      'after',
+    );
+  });
+
+  it('never joins a refetch already paused on the key: it cancels it, and both get its answer', async () => {
+    const key = ['spec', 'paused-then-awaited'];
+    await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve('before') });
+    onlineManager.setOnline(false);
+    const queryFn = vi.fn(() => Promise.resolve('after'));
+    // A screen mounted while not online: its refetch pauses on what it holds.
+    const observer = new QueryObserver(queryClient, { queryKey: key, queryFn, staleTime: 0 });
+    const unsubscribe = observer.subscribe(() => undefined);
+    const background = observer.refetch();
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryCache().find({ queryKey: key })?.state.fetchStatus).toBe('paused'),
+    );
+
+    await expect(queryClient.fetchQuery({ queryKey: key, queryFn, staleTime: 0 })).resolves.toBe(
+      'after',
+    );
+    expect((await background).data).toBe('after');
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it('hands back data fresh enough for the read without a request, a paused refetch left alone', async () => {
+    const key = ['spec', 'fresh-enough'];
+    await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve('before') });
+    onlineManager.setOnline(false);
+    const queryFn = vi.fn(() => Promise.resolve('after'));
+    const observer = new QueryObserver(queryClient, { queryKey: key, queryFn, staleTime: 0 });
+    const unsubscribe = observer.subscribe(() => undefined);
+    const background = observer.refetch();
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryCache().find({ queryKey: key })?.state.fetchStatus).toBe('paused'),
+    );
+
+    await expect(
+      queryClient.fetchQuery({ queryKey: key, queryFn, staleTime: 5 * 60_000 }),
+    ).resolves.toBe('before');
+    expect(queryFn).not.toHaveBeenCalled();
+    // The screen's own refetch still waits for the connection, and is sent once it is back.
+    onlineManager.setOnline(true);
+    expect((await background).data).toBe('after');
+    unsubscribe();
   });
 
   it('leaves a query its own network mode', () => {

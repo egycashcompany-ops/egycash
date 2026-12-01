@@ -112,7 +112,8 @@ export const setOnAuthLost = (handler: (() => void) | null): void => {
  *
  * - `reached: true` for any answer read, an error code included: a refusal is the server speaking.
  * - `reached: false` for no answer: the network failed (`TypeError`), or what came back is not the
- *   api's (a gateway's HTML page, read as JSON: `SyntaxError`).
+ *   api's: a gateway's HTML page read as JSON (`SyntaxError`), or JSON that is not the api's
+ *   envelope, such as an edge proxy's own error body (`TypeError`, as reading it always failed).
  * - Nothing for a request this page aborted: it says nothing about the network.
  */
 export interface RequestOutcome {
@@ -207,9 +208,35 @@ const readAnswer = async <B>(read: () => Promise<B>, method: string | undefined)
   }
 };
 
-/** The JSON of an answer (`readAnswer`). */
-const readJson = <B>(response: Response, method: string | undefined): Promise<B> =>
-  readAnswer(() => response.json() as Promise<B>, method);
+/**
+ * Is this the api's own envelope (`ApiEnvelope`): `success`, and an `error` when it is false? An
+ * intermediary can answer with JSON of its own (an edge proxy's `{status: 'error', …}` 502), and
+ * that is no more the api's answer than a gateway's HTML page.
+ */
+const isEnvelope = (body: unknown): boolean => {
+  if (typeof body !== 'object' || body === null || !('success' in body)) return false;
+  if (body.success === true) return true;
+  return (
+    body.success === false &&
+    'error' in body &&
+    typeof body.error === 'object' &&
+    body.error !== null
+  );
+};
+
+/**
+ * The answer that is not the api's envelope: no answer, as a gateway's HTML page is. A `TypeError`,
+ * which reading it as the envelope always threw, so a read keeps its `NETWORK` wording.
+ */
+const notTheEnvelope = (): TypeError => new TypeError('The answer is not the api’s envelope.');
+
+/** The envelope of an answer (`readAnswer`); anything else is no answer (`notTheEnvelope`). */
+const readEnvelope = <B>(response: Response, method: string | undefined): Promise<B> =>
+  readAnswer(async () => {
+    const body: unknown = await response.json();
+    if (!isEnvelope(body)) throw notTheEnvelope();
+    return body as B;
+  }, method);
 
 export class ApiError extends Error {
   constructor(
@@ -254,7 +281,7 @@ const rawEnvelope = async <T, M>(
     return { data: undefined as T, meta: undefined };
   }
 
-  const body = await readJson<ApiEnvelope<T, M>>(response, init.method);
+  const body = await readEnvelope<ApiEnvelope<T, M>>(response, init.method);
   if (body.success) return { data: body.data, meta: body.meta };
   throw new ApiError(
     body.error.code,
@@ -339,6 +366,12 @@ const rotateOnce = async (presence: boolean): Promise<RenewOutcome> => {
  */
 const REFRESH_LOCK = 'ecms-auth-refresh';
 
+/**
+ * How long a tab waits its turn for that lock. A rotation takes well under a second, so this is a
+ * queue of many tabs on a slow network, or one rotation that hangs (`refreshOnce`).
+ */
+export const REFRESH_LOCK_WAIT_MS = 15_000;
+
 /** The browser's lock manager, or null where Web Locks are absent (an older browser, the tests). */
 const webLocks = (): Pick<LockManager, 'request'> | null => {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
@@ -364,15 +397,28 @@ const webLocks = (): Pick<LockManager, 'request'> | null => {
  *   active (a tab being torn down) or to a context that may not use locks. Nothing is sent, the
  *   person stays signed in, and the next renewal asks again: a rotation outside the lock, while
  *   other tabs queue on it, is the race this closes.
+ * - **The wait is bounded, the rotation is not.** A tab that has waited `REFRESH_LOCK_WAIT_MS`
+ *   for the lock gives up the wait: `unavailable`, nothing sent, tried again later. Otherwise one
+ *   rotation hung on a stalled api would hold every other tab's renewals, and every new tab's page
+ *   load, for as long as it hangs. The rotation that holds the lock is never cut short: ended
+ *   while it may still reach the server, its reply would be lost, and the next rotation read as
+ *   reuse.
  * - **Where Web Locks are absent**, the renewal runs per tab exactly as it did before.
  */
 const refreshOnce = async (presence: boolean): Promise<RenewOutcome> => {
   const locks = webLocks();
   if (locks === null) return rotateOnce(presence);
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), REFRESH_LOCK_WAIT_MS);
   try {
-    return await locks.request(REFRESH_LOCK, () => rotateOnce(presence));
+    return await locks.request(REFRESH_LOCK, { signal: giveUp.signal }, () => {
+      clearTimeout(timer);
+      return rotateOnce(presence);
+    });
   } catch {
     return 'unavailable';
+  } finally {
+    clearTimeout(timer);
   }
 };
 
@@ -531,7 +577,7 @@ const rawPage = async <T>(path: string, options: ReadOptions = {}): Promise<Pagi
     credentials: 'include',
     ...signalInit(options),
   });
-  const body = await readJson<ApiEnvelope<T[]>>(response, 'GET');
+  const body = await readEnvelope<ApiEnvelope<T[]>>(response, 'GET');
   if (!body.success) {
     throw new ApiError(
       body.error.code,
@@ -653,7 +699,7 @@ const rawUpload = async <T>(path: string, form: FormData): Promise<T> => {
     reportOutcome(true);
     return undefined as T;
   }
-  const body = await readJson<ApiEnvelope<T>>(response, 'POST');
+  const body = await readEnvelope<ApiEnvelope<T>>(response, 'POST');
   if (body.success) return body.data;
   throw new ApiError(
     body.error.code,
@@ -738,12 +784,17 @@ export const postBinary = async (
     const message = await response
       .clone()
       .json()
-      .then((payload: ApiEnvelope<unknown>) => {
-        // The envelope: the api's own refusal, so it answered.
+      .then((payload: unknown) => {
+        // The envelope: the api's own refusal, so it answered. Anything else is not the api's.
+        if (!isEnvelope(payload)) throw notTheEnvelope();
         reportOutcome(true);
-        return payload.success ? 'request failed' : payload.error.message;
+        const envelope = payload as ApiEnvelope<unknown>;
+        return envelope.success ? 'request failed' : envelope.error.message;
       })
-      .catch(() => 'request failed');
+      .catch(() => {
+        reportOutcome(false);
+        return 'request failed';
+      });
     throw new ApiError('DOCUMENT_FAILED', message, response.status);
   }
   return {
@@ -812,11 +863,16 @@ const rawUploadWithProgress = <T>(
       }
       let body: ApiEnvelope<T>;
       try {
-        body = JSON.parse(xhr.responseText) as ApiEnvelope<T>;
-      } catch {
-        // A gateway's HTML page, not the envelope: no answer about the file.
+        const parsed: unknown = JSON.parse(xhr.responseText);
+        if (!isEnvelope(parsed)) throw notTheEnvelope();
+        body = parsed as ApiEnvelope<T>;
+      } catch (error) {
+        // A gateway's page, not the envelope (its HTML 504 while the api still stores the file):
+        // no answer, so the upload may have been saved. Recorded as `readAnswer` records a write's,
+        // and worded `OUTCOME_UNKNOWN`, never «failed» (ADR-043 decision 2).
         reportOutcome(false);
-        reject(new ApiError('UPLOAD_FAILED', 'upload failed', xhr.status));
+        markUnanswered(error, false, 'POST');
+        reject(error);
         return;
       }
       reportOutcome(true);

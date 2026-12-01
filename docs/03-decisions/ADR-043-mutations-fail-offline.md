@@ -74,15 +74,20 @@ answer. This ADR needs nothing else from that design.
      the page comes back into view) is believed at once. The browser reporting a network ends
      `offline` only, and never overrides a probe that found the API silent.
    - Any answer from the API, a request's or the probe's, is `online`.
-   - A request that meets no answer while `online` (a `TypeError`, or a gateway's HTML page read as
-     JSON) only starts the probe, and only the probe's silence leaves `online`: one request's
-     failure can be its own, such as a heavy report that outruns the proxy's timeout.
+   - A request that meets no answer while `online` (a `TypeError`, or a gateway's HTML page or any
+     JSON that is not the API's envelope) only starts the probe, and only the probe's silence
+     leaves `online`: one request's failure can be its own, such as a heavy report that outruns the
+     proxy's timeout.
    - The probe runs every 30 s while not online and the page is visible, and when the page comes
      back into view. A caller about to act on the network, such as a reload, asks it first.
    - While not online, a query that holds data pauses on it. A query with nothing to show runs with
      `networkMode: 'always'`, set per query in `query-client.ts`: it fails, its screen shows its
      error and its Retry, and it loads itself on reconnect. Paused, a first load would read as
      loaded and empty.
+   - A read somebody awaits in a handler (`fetchQuery`, which every caller in the app awaits) also
+     runs with `networkMode: 'always'`, set in `query-client.ts`, whatever the cache holds, and a
+     refetch of its key already paused is cancelled rather than joined. Paused, its promise would
+     neither settle nor fail, and the handler would finish by itself once the API answered again.
    - The query cache's error toast is skipped while not online, and one banner says so instead
      (`apps/web/src/platform/offline/OfflineBanner.tsx`, in the app shell and the phone shell).
 5. **Nothing else defers a write.** The one write that may wait for the network is ADR-042's send
@@ -99,6 +104,12 @@ answer. This ADR needs nothing else from that design.
      effect does. In S1 that is the inbox's mark-read when a notification is opened from a push
      (`apps/web/src/platform/notifications/pages/NotificationsInboxPage.tsx`): it gets a mutation
      of its own, and the row's mark-read button keeps the toast.
+   - A request the page sends by itself as somebody edits or opens a form, whose answer is only
+     drawn, declares `onError: toastUnlessUnanswered` (`query-client.ts`): a failure that met no
+     answer is not toasted, and the API's own refusal still is. In S1 those are the HR contract
+     previews (`apps/web/src/modules/hr/contracts/api/contract-queries.ts`; a candidate's print
+     keeps the toast) and the notification rule's check
+     (`apps/web/src/modules/hr/notification-rules/components/RuleEditor.tsx`).
 
 ## Alternatives considered
 
@@ -148,10 +159,15 @@ answer. This ADR needs nothing else from that design.
   after the bootstrap's three attempts (§2).
 - A write the page makes on its own fails offline like any other, without a toast, and is not sent
   later: a notification opened from a push while offline stays unread until it is opened again
-  online.
+  online. A preview or a form's check drawn by the page fails offline without a toast too.
+- A read somebody awaits (`fetchQuery`) fails at once while not online rather than pausing, so
+  the handler waiting on it ends there, with its error, and never runs later by itself.
 - Specs pin each decision (§6):
-  - `apps/web/src/shared/lib/query-client.spec.ts`: the mutation mode, the per-query mode, the toast
-    rule and the source guard of decision 5;
+  - `apps/web/src/shared/lib/query-client.spec.ts`: the mutation mode, the per-query mode, the
+    awaited read's mode, the toast rule and the source guard of decision 5;
+  - `apps/web/src/platform/notifications/inbox-mark-read.spec.ts` and
+    `apps/web/src/modules/hr/contracts/previews-quiet-offline.spec.tsx`: the quiet `onError` of
+    decision 5;
   - `apps/web/src/shared/lib/api-client.spec.ts` and `apps/web/src/shared/lib/errors.spec.ts`: what
     is recorded as a request is sent, and its wording;
   - `apps/web/src/platform/offline/connectivity.spec.ts`: every transition;

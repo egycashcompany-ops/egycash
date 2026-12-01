@@ -310,7 +310,9 @@ describe('no reload while not online', () => {
     expect(source).toMatch(/this\.stopListening = onReloadCalledOff\(this\.reloadCalledOff\);/);
     expect(source).toMatch(/window\.addEventListener\('popstate', onReset\)/);
     // Home in place, never by a load.
-    expect(source).toMatch(/window\.history\.pushState\(null, '', import\.meta\.env\.BASE_URL\);\s*onReset\(\);/);
+    expect(source).toMatch(
+      /window\.history\.pushState\(null, '', import\.meta\.env\.BASE_URL\);\s*onReset\(\);/,
+    );
   });
 
   it('its «back home» button goes home in place, and nothing else: no load, which offline ends on /login', () => {
@@ -318,7 +320,9 @@ describe('no reload while not online', () => {
     expect(source).toMatch(/onClick=\{home\}[^>]*>\s*\{t\('common\.backHome'\)\}/);
     const home = /const home = \(\): void => \{([\s\S]*?)\};/.exec(source)?.[1];
     // Exactly these two calls: a history entry, and the boundary reset.
-    expect(home?.trim()).toMatch(/^window\.history\.pushState\(null, '', import\.meta\.env\.BASE_URL\);\s*onReset\(\);$/);
+    expect(home?.trim()).toMatch(
+      /^window\.history\.pushState\(null, '', import\.meta\.env\.BASE_URL\);\s*onReset\(\);$/,
+    );
   });
 });
 

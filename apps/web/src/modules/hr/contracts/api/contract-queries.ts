@@ -26,6 +26,7 @@ import {
   type UpdateContractTemplate,
   type UpdateContractType,
 } from '@ecms/contracts';
+import { toastFailure, toastUnlessUnanswered } from '../../../../shared/lib/query-client';
 import { detailKey, listKey } from '../../../../shared/lib/query-keys';
 import * as api from './contract-api';
 import { type ContractListParams } from './contract-api';
@@ -97,8 +98,14 @@ export const useCreateContract = () => {
   return useMutation({ mutationFn: (body: CreateContract) => api.createContract(body), onSuccess: invalidate });
 };
 
+// The previews below are drawn by the page itself, after each edit or as the paper opens: one that
+// met no answer is not toasted (the offline banner says it once), while a print, a tap, still is
+// (ADR-043 decision 5, `toastUnlessUnanswered`).
 export const usePreviewContract = () =>
-  useMutation({ mutationFn: (body: PreviewContract) => api.previewContract(body) });
+  useMutation({
+    mutationFn: (body: PreviewContract) => api.previewContract(body),
+    onError: toastUnlessUnanswered,
+  });
 
 export const useUpdateContractDraft = () => {
   const invalidate = useContractsInvalidation();
@@ -166,7 +173,10 @@ export const useSaveEmployeePaperValues = (employeeId: string) => {
 
 /** One of the employee's papers as it would print now — «تعديل»'s side. */
 export const usePreviewEmployeePaper = (employeeId: string) =>
-  useMutation({ mutationFn: (key: string) => api.previewEmployeePaper(employeeId, key) });
+  useMutation({
+    mutationFn: (key: string) => api.previewEmployeePaper(employeeId, key),
+    onError: toastUnlessUnanswered,
+  });
 
 /** Print the chosen papers of an employee — the contract made first if they hold none. */
 export const usePrintEmployeePapers = () => {
@@ -204,6 +214,8 @@ export const useRenderCandidate = (offerId: string) => {
   return useMutation({
     mutationFn: (body: RenderCandidatePapers) => api.renderCandidate(offerId, body),
     onSuccess: (out) => client.setQueryData(['hr', 'contracts', 'candidate', offerId], out.draft),
+    // The preview the page redraws by itself is quiet when no answer came; a print is a tap.
+    onError: (error, body) => (body.print ? toastFailure(error) : toastUnlessUnanswered(error)),
   });
 };
 

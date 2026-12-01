@@ -19,6 +19,7 @@ interface Sent {
 /** What the fake server does with one request — answer, fail, or wait to be aborted. */
 type Answer =
   | { status: number; body: unknown; progress?: [number, number][] }
+  | { status: number; text: string }
   | { network: true }
   | { hang: true };
 
@@ -49,6 +50,12 @@ class FakeXhr {
     queueMicrotask(() => {
       if ('network' in answer) {
         this.onerror?.();
+        return;
+      }
+      if ('text' in answer) {
+        this.status = answer.status;
+        this.responseText = answer.text;
+        this.onload?.();
         return;
       }
       for (const [loaded, total] of answer.progress ?? []) {
@@ -222,5 +229,38 @@ describe('uploadWithProgress', () => {
       .uploadWithProgress('/things/1/files', new FormData())
       .catch((error: unknown) => error);
     expect(mod.unansweredAs(dropped)).toBe('outcomeUnknown');
+  });
+
+  // ADR-043 decision 2, file uploads included: a gateway's page in place of the api's answer (the
+  // proxy's 504 while the api still stores a large file) is no answer, and the upload may have been
+  // saved. It reads as the `fetch` upload's does, never «upload failed», which invites a second copy.
+  it.each([
+    [
+      'a gateway’s HTML page',
+      { status: 504, text: '<html>504 Gateway Time-out</html>' },
+      SyntaxError,
+    ],
+    [
+      'JSON that is not the api’s envelope',
+      {
+        status: 502,
+        text: '{"status":"error","code":502,"message":"Application failed to respond"}',
+      },
+      TypeError,
+    ],
+  ])('an upload answered by %s may have been saved', async (_case, answer, kind) => {
+    const outcomes: boolean[] = [];
+    mod.setOnRequestOutcome(({ reached }) => outcomes.push(reached));
+    FakeXhr.answers.push(answer);
+    const error = await mod
+      .uploadWithProgress('/things/1/files', new FormData())
+      .catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(kind);
+    expect(mod.unansweredAs(error)).toBe('outcomeUnknown');
+    expect(outcomes).toEqual([false]);
+    const { errorMessage } = await import('./errors');
+    expect(errorMessage(error, 'en')).toMatch(
+      /^The connection was lost before the server answered/,
+    );
   });
 });

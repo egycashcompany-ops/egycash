@@ -540,7 +540,7 @@ const en: Record<string, string> = {
   // exists. `actionNeedsConnection` lives in shared/lib/errors.ts as `OFFLINE`: the global toast
   // that says it runs outside React.
   'platform.offline.bannerPlain': 'You are offline',
-  'platform.offline.pageNotSaved': 'This page is not saved on this phone.',
+  'platform.offline.pageNotSaved': 'This page is not saved on this device.',
   'platform.offline.punch':
     'Checking in needs an internet connection, because the time is taken from the server.',
   'common.forbidden.title': 'Access denied',
@@ -17854,7 +17854,7 @@ const ar: Record<string, string> = {
   'common.staleBuild.body':
     'نُشر إصدار جديد من النظام أثناء فتح هذه الصفحة، ويُعاد تحميلها الآن لتحميله. ولا يتأثر أي شيء حفظته.',
   'platform.offline.bannerPlain': 'أنت تعمل دون اتصال',
-  'platform.offline.pageNotSaved': 'هذه الصفحة غير محفوظة على هذا الهاتف.',
+  'platform.offline.pageNotSaved': 'هذه الصفحة غير محفوظة على هذا الجهاز.',
   'platform.offline.punch':
     'تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل يؤخذ من الخادم.',
   'common.forbidden.title': 'تم رفض الوصول',

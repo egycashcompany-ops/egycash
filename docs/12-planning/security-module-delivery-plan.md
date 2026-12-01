@@ -117,7 +117,7 @@ becomes a rule — [§9 of the design](security-module-design.md) keeps the ques
 | # | Answer | Lands in |
 |---|---|---|
 | Q2 | «المواقف الأمنية» is a **security incident log** — a new entity | SEC-5b |
-| Q3 | **Five stored licence states and `rejected`**; «منتهية» and «مُجدَّدة» derived, never stored | SEC-2 |
+| Q3 | **Five stored licence states and `rejected`**; «منتهية» and «مُجدَّدة» derived, never stored | done (SEC-2) |
 | Q4 | «رفع البطاقة» is **a tick; no scan is ever stored** | SEC-5 |
 | Q5 | «تحت الإصلاح» is **an exit reason the report counts**, not a third movement or a flag | SEC-5 |
 | Q6 | «مؤقتة» then «مؤمنة» are **two stages of one licence** — `kind` moves on a row | done (SEC-3), SEC-2 |
@@ -145,7 +145,7 @@ Nothing waits on an answer any more, so this is the whole remaining module.
 | 3 | ~~**SEC-3w**~~ ✅ — the «رخص السلاح» screen | The first thing you actually see from SEC-3 | done |
 | 4 | ~~**SEC-4b (weapon half)**~~ ✅ — Operations' `hasWeapon` becomes a seam read | Deliverable the day SEC-3 deploys, because that seam already exists. It removed a flag that was lying on the board that crews the runs: **2 ticked rows against 254 licences** | done |
 | 5 | ~~**SEC-2a**~~ ✅ — the four letters, and the «أوراق الترخيص» screen | §3. The biggest piece of value that was never blocked | done |
-| 6 | **SEC-2** — the licence entity, its five states, the Files wiring | Unblocked by Q3 and Q6. The register the whole packet hangs off | ~550 lines |
+| 6 | ~~**SEC-2**~~ ✅ — the licence entity, its five states, the Files wiring, and the «رخص مزاولة المهنة» screen | Unblocked by Q3 and Q6. The register the whole packet hangs off | done |
 | 7 | **SEC-4b (licence half)** — `hasLicense` and `hasTemporaryLicense` become seam reads | Needs SEC-2's collection to read from | ~100 lines |
 | 8 | **SEC-4** — the attachments screen and the `employee-documents` seam | Needs a new platform seam, which is why it is not earlier | ~500 lines |
 | 9 | **SEC-2b** — the relatives form | Unblocked by Q7. Its own collection, its own grant, masking by default, and the retention sweep that deletes it with its licence | ~650 lines |

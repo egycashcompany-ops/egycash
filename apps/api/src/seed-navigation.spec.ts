@@ -89,7 +89,8 @@ describe('the seeded navigation catalog', () => {
     // 151 → 152: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
     // 152 → 153: «رخص السلاح», the department's own register (SEC-3w).
     // 153 → 154: «أوراق الترخيص», the professional-licence packet's letters (SEC-2a).
-    expect(rows).toHaveLength(154);
+    // 154 → 155: «رخص مزاولة المهنة», the register those letters hang off (SEC-2).
+    expect(rows).toHaveLength(155);
   });
 
   /**

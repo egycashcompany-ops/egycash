@@ -359,3 +359,27 @@ export const useMoveSecurityIncident = () =>
   useIncidentMutation(({ id, body }: { id: string; body: MoveSecurityIncident }) =>
     api.moveSecurityIncident(id, body),
   );
+
+// ── «التقارير ولوحة المتابعة» (SEC-6) ────────────────────────────────────────────────────────────
+
+/**
+ * The dashboard's ten figures, in one query.
+ *
+ * `placeholderData` keeps the figures on screen while a new period loads, so moving the dates
+ * redraws the numbers rather than blanking the page — the same bargain every register here takes
+ * with its table.
+ *
+ * A SHORT `staleTime` AND NO MORE. Every figure is counted at read time, so the screen is only as
+ * fresh as its last fetch; thirty seconds is long enough that switching tabs does not re-count ten
+ * collections, and short enough that a guard watching «من بالداخل الآن» is not reading a figure
+ * from a different shift. Anything a colleague changes arrives sooner than that anyway — the
+ * realtime map refetches this key on a visit, a movement, an incident or a licence.
+ */
+export const useSecurityReports = (params: api.SecurityReportsParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'reports', params),
+    queryFn: () => api.getSecurityReports(params),
+    placeholderData: (prev) => prev,
+    staleTime: 30_000,
+    enabled,
+  });

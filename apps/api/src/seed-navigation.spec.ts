@@ -96,9 +96,10 @@ describe('the seeded navigation catalog', () => {
     // 157 → 158: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
     // 158 → 160: the two gate logs, «حركة الزوار» and «حركة الأجهزة» (SEC-5).
     // 160 → 161: «المواقف الأمنية», the seventh report's source (SEC-5b).
-    // 161 → 163: ATM's crew board «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون», after the
+    // 161 → 162: «لوحة المتابعة والتقارير», the module's dashboard and the owner's seven (SEC-6).
+    // 162 → 164: ATM's crew board «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون», after the
     //   dispatch data (docs/12-planning/atm-crew-board.md §11.1).
-    expect(rows).toHaveLength(163);
+    expect(rows).toHaveLength(164);
   });
 
   /**

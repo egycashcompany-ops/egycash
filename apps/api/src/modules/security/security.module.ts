@@ -20,8 +20,15 @@
 // itself when somebody is appointed — the one event this module subscribes to — and SEC-2a's
 // letters file themselves against the cycle they were produced for.
 //
-// Still to come: SEC-4 the attachments screen, SEC-5 the gate logs, SEC-6 the dashboard and the
-// seven reports the owner's sheet names.
+// SEC-4 put HR's hiring documents on the security file through a platform seam, SEC-5 and SEC-5b
+// added the gate logs and the incident log, and SEC-6 — this slice — closes the module with the
+// dashboard and the seven reports the owner's sheet names. Every figure on it is counted at read
+// time from the registers above, so the dashboard cannot disagree with the screen behind it.
+//
+// What is left is not a slice but a MIGRATION: ADR-042's contract steps (SEC-3c, SEC-4c) still
+// wait on the weapon-licence backfill, which has not been run. Until it is, the register this
+// module owns is empty while 254 employee records still carry their licence inline, and dropping
+// the frozen columns would strand them.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildSecurityEmployeeDocumentsRouter } from './employee-documents';
@@ -42,6 +49,11 @@ import {
   registerPractisingLicenceSeam,
   securityProfessionalLicenceService,
 } from './professional-licences';
+import {
+  buildSecurityReportsRouter,
+  registerSecuritySettings,
+  sweepExpiringSecurityLicences,
+} from './reports';
 import { buildSecurityWeaponLicensesRouter, registerWeaponLicenceSeam } from './weapon-licenses';
 
 // ADR-042 consequence 2 — registered at module load, as HR registers its directory seams, so a
@@ -50,6 +62,10 @@ registerWeaponLicenceSeam();
 // SEC-4b — the same, for «مزاولة المهنة»: Operations' crew board reads the practising licence
 // through the platform rather than keeping its own two flags true.
 registerPractisingLicenceSeam();
+// SEC-6 — the two warning windows, declared before boot resolves a value, as IT and Fleet declare
+// theirs. The sweep and the dashboard's renewal queue read the same setting, so a department that
+// widens the window moves both at once.
+registerSecuritySettings();
 
 /**
  * The register's two keys. `viewSensitive` is the national-ID gate (Security Architecture §3):
@@ -261,6 +277,31 @@ const incidentPermissions = declarePermissions(
   'security.incidents',
 );
 
+/**
+ * The dashboard and the owner's seven — «التقارير» (SEC-6, design §8).
+ *
+ * A GRANT OF ITS OWN, and that is the point of it. Every figure on the dashboard is counted out of
+ * a register that has its own `view` key, and a report is a number WITHOUT the rows behind it — so
+ * a company that wants a branch manager, or the owner himself, to read «كم رخصة سلاح عندنا»
+ * without opening the licence register has to be able to say so. Demanding each register's `view`
+ * instead would have made the dashboard the widest grant in the module rather than the narrowest.
+ *
+ * The scope still bites: the service builds ONE selector from this key and hands it to all ten
+ * counts, so a branch-scoped holder reads their branch's figures and nothing here widens that.
+ *
+ * `export` apart from `view` because the seven are printed and taken to a meeting, and a company
+ * may well want fewer people walking out of the building with the company's licence totals than
+ * reading them on a screen.
+ */
+const reportPermissions = declarePermissions(
+  'security',
+  'securityReport',
+  { en: 'security reports and dashboard', ar: 'تقارير الأمن ولوحة المتابعة' },
+  ['view', 'export'],
+  [],
+  'security.dashboard',
+);
+
 export const securityPermissions: PermissionDef[] = [
   ...employeePermissions,
   ...weaponLicensePermissions,
@@ -271,9 +312,19 @@ export const securityPermissions: PermissionDef[] = [
   ...visitorVisitPermissions,
   ...equipmentMovementPermissions,
   ...incidentPermissions,
+  ...reportPermissions,
 ];
 
 export const securityPages: PageDef[] = [
+  {
+    // First in the module's order: it is the screen somebody opens to find out whether anything
+    // needs doing today, and every number on it links to the register it was counted from.
+    id: 'security.dashboard',
+    moduleId: 'security',
+    name: { en: 'Dashboard & reports', ar: 'لوحة المتابعة والتقارير' },
+    route: '/security/dashboard',
+    sortOrder: 5,
+  },
   {
     id: 'security.employees',
     moduleId: 'security',
@@ -342,7 +393,7 @@ export const securityPages: PageDef[] = [
 export const securityModule: ModuleManifest = {
   id: 'security',
   name: { en: 'Security Administration', ar: 'إدارة الأمن' },
-  version: '0.4.0',
+  version: '0.5.0',
   requiresPlatform: '^2.2',
   permissions: securityPermissions,
   pages: securityPages,
@@ -362,6 +413,7 @@ export const securityModule: ModuleManifest = {
       router: buildSecurityProfessionalLicencesRouter(),
     },
     { prefix: '/security/weapon-licenses', router: buildSecurityWeaponLicensesRouter() },
+    { prefix: '/security/reports', router: buildSecurityReportsRouter() },
     { prefix: '/security/incidents', router: buildSecurityIncidentsRouter() },
     { prefix: '/security/visitor-visits', router: buildSecurityVisitorVisitsRouter() },
     {
@@ -376,6 +428,8 @@ export const securityModule: ModuleManifest = {
     'security_licence_letters',
     'security_licence_relatives',
     'security_professional_licenses',
+    // Bookkeeping, not business data: what the expiry sweep has already announced (SEC-6).
+    'security_sweep_marks',
     'security_visitor_visits',
     'security_weapon_licenses',
   ],
@@ -422,6 +476,30 @@ export const securityModule: ModuleManifest = {
       ownerService: 'security',
       handler: async () => {
         await sweepExpiredVisitorVisits();
+      },
+    },
+    {
+      /**
+       * The licence warning windows, run (SEC-6, design §5.3).
+       *
+       * «A scheduled sweep, the same shape as IT's `expirySweep`» — and the reason it is a sweep
+       * rather than a figure on a screen is that a licence nobody opened the dashboard to look at
+       * still expires. The dashboard counts the same window at read time; this is what pushes it
+       * at somebody.
+       *
+       * DAILY, and the window is measured in months: a licence noticed a few hours into its
+       * sixtieth day is noticed in time. 01:55 Cairo, after this module's two retention sweeps and
+       * in the same quiet band, so the three of them never contend for the same collections.
+       *
+       * NOTHING AUTO-RENEWS (§5.3). The sweep announces; a clerk opens the register and files the
+       * renewal, which is the only place a date may change.
+       */
+      key: 'security.licenceExpiry',
+      description: 'Announce weapon and practising licences inside their warning window (§5.3)',
+      cron: '55 1 * * *',
+      ownerService: 'security',
+      handler: async () => {
+        await sweepExpiringSecurityLicences();
       },
     },
   ],

@@ -66,6 +66,7 @@ import { ItEvents } from '../modules/it.js';
 import { AdministrationEvents } from '../modules/administration.js';
 import { SecurityEvents } from '../modules/security-gate-log.js';
 import { SecurityIncidentEvents } from '../modules/security-incidents.js';
+import { SecurityLicenceEvents } from '../modules/security-reports.js';
 
 const HR_EVENT_CONSTANTS = [
   HrEvents,
@@ -120,6 +121,8 @@ const ADMINISTRATION_EVENT_CONSTANTS = Object.values(AdministrationEvents);
 const SECURITY_EVENT_CONSTANTS = [
   ...Object.values(SecurityEvents),
   ...Object.values(SecurityIncidentEvents),
+  // SEC-6 — the two expiry pairs the licence sweep publishes (design §5.3).
+  ...Object.values(SecurityLicenceEvents),
 ];
 // Promoted to stable by the slices that added their emit sites (FL-2..FL-6). All 22 are
 // stable — FLEET_PLANNED below derives to empty, which is the point: nothing fleet remains

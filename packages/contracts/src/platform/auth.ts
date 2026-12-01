@@ -160,6 +160,13 @@ export interface MeDto {
    * organisation rather than by their own name.
    */
   external: { moduleId: string; subjectType: string; subjectId: string; label: string | null } | null;
+  /**
+   * Offline use may be offered to this account (ADR-043, offline-mode design §3.2): the
+   * organization switch `auth.offline.enabled` is on, the account has an employee behind it, and no
+   * external identity. The server fills it on every `me`; optional so that a `me` built without it
+   * (a fixture, an older server) reads as false.
+   */
+  offlineEnabled?: boolean;
 }
 
 export type LoginResponse =
@@ -367,6 +374,12 @@ export interface PasskeyCreationOptionsDto {
     userVerification: 'required';
   };
   attestation: 'none';
+  /**
+   * Asks the authenticator to enable the WebAuthn PRF extension on the new passkey, so that it can
+   * later release the key that unlocks an offline copy (ADR-043). Additive: verification reads no
+   * extension result, and a device without PRF registers the passkey as before.
+   */
+  extensions?: { prf: Record<string, never> };
 }
 
 export const ListSessionsQuerySchema = z.object({}).strict();

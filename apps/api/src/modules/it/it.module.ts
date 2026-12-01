@@ -355,6 +355,8 @@ const fingerprintPermissions = declarePermissions(
         en: 'Branch server link (report machines, take commands)',
         ar: 'ربط خادم الفرع (إرسال الأجهزة واستلام الأوامر)',
       },
+      // The branch servers' link accounts only: the Super Admin role is never given it.
+      serviceAccountOnly: true,
     },
   ],
   'it.fingerprint-machines',

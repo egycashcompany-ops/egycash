@@ -1,7 +1,8 @@
 // IT › Fingerprint machines — the dashboard's calls. Every figure is what the branch servers last
 // reported; an action is queued here and carried out by the machine's branch server on its next
 // report (a few seconds while this page is open).
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateItFpCommand,
   type CreateItFpMachine,
@@ -13,18 +14,21 @@ import {
   type ItFpPersonHitDto,
   type ItFpRecordsDto,
   type ItFpServerDto,
+  type ItFpSyncRequestDto,
   type ItFpTransferDto,
   type UpdateItFpSchedule,
 } from '@ecms/contracts';
 import { buildQuery, del, get, post, put } from '../../../shared/lib/api-client';
+import { laterSync, syncBlocked, syncOpen } from '../lib/fp-sync';
 
 const BASE = '/it/fingerprint-fleet';
 const KEY = ['it', 'fingerprintFleet'] as const;
 
-// An API from before sync times and clocks were reported sends neither field. Read a missing one as
-// «not known yet» (null), so this page also works while the website is updated ahead of the API.
+// An API from before sync times, clocks and a sync's stage were reported sends none of these fields.
+// Read a missing one as «not known yet» (null), so this page also works while the website is updated
+// ahead of the API.
 const withServer = (s: ItFpServerDto): ItFpServerDto => ({ ...s, schedule: s.schedule ?? null });
-const withMachine = (m: ItFpMachineDto): ItFpMachineDto => ({ ...m, clock: m.clock ?? null });
+const withMachine = (m: ItFpMachineDto): ItFpMachineDto => ({ ...m, clock: m.clock ?? null, syncRequest: m.syncRequest ?? null });
 
 export const getFleet = async (): Promise<ItFpFleetDto> => {
   const fleet = await get<ItFpFleetDto>(`${BASE}/machines`);
@@ -77,9 +81,30 @@ export const useActivity = (machineKey?: string) =>
     },
   });
 
+/** A sync just asked for, written into what the pages hold, so its button is off and its bar shows at once. */
+export const withSync = (m: ItFpMachineDto, c: ItFpCommandDto): ItFpMachineDto =>
+  m.key !== c.machineKey || m.syncRequest?.id === c.id
+    ? m
+    : { ...m, busy: Math.max(m.busy, 1), syncRequest: { id: c.id, status: c.status, message: c.message, createdAt: c.createdAt, finishedAt: c.finishedAt } };
+
+// THE PAGES OWN THESE ERRORS: each press's catch toasts it (`toastFailure`: «not yet» with the seconds
+// left, in the reader's language). Declaring `onError` keeps the global notifier quiet
+// (shared/lib/query-client.ts), which would toast the server's English sentence beside it.
+const pageOwnsTheError = (): void => undefined;
+
 export const useFleetCommand = () => {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: createCommand, onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }) });
+  return useMutation({
+    mutationFn: createCommand,
+    onError: pageOwnsTheError,
+    onSuccess: (c) => {
+      if (c.kind === 'sync') {
+        qc.setQueryData<ItFpFleetDto>([...KEY, 'machines'], (f) => (f ? { ...f, machines: f.machines.map((m) => withSync(m, c)) } : f));
+        qc.setQueryData<ItFpMachineDetailDto>([...KEY, 'machine', c.machineKey], (d) => (d ? { ...d, machine: withSync(d.machine, c) } : d));
+      }
+      void qc.invalidateQueries({ queryKey: KEY });
+    },
+  });
 };
 
 export const useFleetTransfer = () => {
@@ -105,6 +130,77 @@ export const assignServerBranch = ({ serverId, branchId }: { serverId: string; b
 /** The machine and its server, every 4 seconds while its page is open. */
 export const useMachine = (key: string) =>
   useQuery({ queryKey: [...KEY, 'machine', key], queryFn: () => getMachine(key), refetchInterval: 4_000 });
+
+/**
+ * One machine's open sync, followed every 2 seconds until it has ended, then left alone. `open` is
+ * what the page already knows (the network's or the machine's own reading); the machine itself is
+ * read, since its reading carries the sync and how many actions are still open on it.
+ */
+export const syncFollowOptions = (key: string, open: boolean) =>
+  queryOptions({
+    queryKey: [...KEY, 'machine', key],
+    queryFn: () => getMachine(key),
+    enabled: open,
+    // A reading cached a moment ago (the machine's page was open) may predate this sync: read it
+    // again as soon as the follow starts, so the 2-second rhythm starts from the sync itself.
+    staleTime: 0,
+    refetchInterval: (q) => {
+      const r = q.state.data?.machine.syncRequest;
+      return syncOpen(r) ? 2_000 : false;
+    },
+  });
+
+export const useSyncFollow = (key: string, open: boolean) => useQuery(syncFollowOptions(key, open));
+
+/**
+ * The presses still on their way to the API, each by `kind:machineKey`. A page sends all of them
+ * through one mutation, whose own `variables` name only the latest: a second press (another machine,
+ * «Set clock») would turn the first one's button back on before its answer is in.
+ */
+export const usePresses = (): {
+  pressing: (key: string) => boolean;
+  press: <R>(key: string, send: () => Promise<R>) => Promise<R>;
+} => {
+  const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
+  const press = useCallback(async <R,>(key: string, send: () => Promise<R>): Promise<R> => {
+    setHeld((s) => new Set(s).add(key));
+    try {
+      return await send();
+    } finally {
+      setHeld((s) => {
+        const next = new Set(s);
+        next.delete(key);
+        return next;
+      });
+    }
+  }, []);
+  return { pressing: (key) => held.has(key), press };
+};
+
+/**
+ * What a sync button and its bar show for one machine: its latest sync — the fresher of the page's
+ * own reading and the one followed every 2 seconds — and whether the button is off (`syncBlocked`).
+ */
+export const useMachineSync = (m: ItFpMachineDto, pressing: boolean): { request: ItFpSyncRequestDto | null; blocked: boolean } => {
+  const qc = useQueryClient();
+  const follow = useSyncFollow(m.key, syncOpen(m.syncRequest));
+  const followed = follow.data?.machine;
+  // Which sync is the page's reading (patched at the press); the follow only brings it along.
+  const request =
+    m.syncRequest == null ? null : laterSync(m.syncRequest, followed?.key === m.key ? followed.syncRequest : null);
+  // The sync ended under this button: the network's reading, and its count of what is still open on
+  // the machine, are refreshed now rather than in up to five seconds, so the button comes back at once.
+  const open = syncOpen(request);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (open) wasOpen.current = true;
+    else if (wasOpen.current) {
+      wasOpen.current = false;
+      void qc.invalidateQueries({ queryKey: [...KEY, 'machines'] });
+    }
+  }, [open, qc]);
+  return { request, blocked: syncBlocked({ busy: m.busy, syncRequest: request }, pressing) };
+};
 
 /**
  * One day of that machine's scans. While the branch server is fetching a fresh copy (`pending`),

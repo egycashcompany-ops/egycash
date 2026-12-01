@@ -84,6 +84,16 @@ describe('logger redaction paths', () => {
   });
 });
 
+describe('an offline grant’s check secret (ADR-043)', () => {
+  it('is redacted one level deep', () => {
+    const line = captureLine((log) => {
+      log.info({ input: { grantId: 'g-1', checkSecret: FAKE } }, 'check');
+    });
+    expect((line.input as Record<string, unknown>).checkSecret).toBe('[REDACTED]');
+    expect(JSON.stringify(line)).not.toContain(FAKE);
+  });
+});
+
 describe('a contact person’s phone, one array deeper than `*.phone` reaches', () => {
   it('is on the list at three depths', () => {
     for (const path of CONTACT_PHONE_PATHS) expect(PII_REDACTION_PATHS).toContain(path);

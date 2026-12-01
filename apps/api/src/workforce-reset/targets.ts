@@ -146,6 +146,11 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   },
   hr_attendance_mobile_devices: { action: 'purge', why: 'the phone somebody checks in from' },
   hr_attendance_punch_attempts: { action: 'purge', why: 'a refused check-in by somebody' },
+  // Platform-owned, and purged for the same reason as the check-in phone above: an offline grant
+  // (ADR-043) is the record that somebody's phone may keep a locked copy of THEIR data, with the
+  // phone's label, address and browser on it. It means nothing once they are gone, and the phone's
+  // next contact answers «wipe» whether the row was purged or merely revoked.
+  offline_grants: { action: 'purge', why: 'a phone somebody may use the app offline on' },
   hr_shift_assignments: { action: 'purge', why: 'somebody’s shift' },
   hr_leave_requests: { action: 'purge', why: 'somebody’s leave request' },
   hr_leave_balances: { action: 'purge', why: 'somebody’s leave balance' },

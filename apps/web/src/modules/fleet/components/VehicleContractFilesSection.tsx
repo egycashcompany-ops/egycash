@@ -8,6 +8,7 @@ import { type FleetVehicleContractDto, type Locale } from '@ecms/contracts';
 import { useAppSelector } from '../../../store';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
+import { unansweredAs } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Button } from '../../../shared/ui/Button';
@@ -16,6 +17,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { FLEET_VEHICLE_CONTRACT_FILE_MAX_MB } from '@ecms/contracts';
 import {
   useDeleteVehicleContractFile,
+  useInvalidateVehicleContracts,
   useOrderVehicleContractFiles,
   useUploadVehicleContractFile,
 } from '../api/vehicle-contract-queries';
@@ -218,6 +220,7 @@ export const ContractFilesSection = ({
   const words = useVehicleContractWords();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const upload = useUploadVehicleContractFile();
+  const invalidate = useInvalidateVehicleContracts();
   const remove = useDeleteVehicleContractFile();
   const order = useOrderVehicleContractFiles();
   const [uploads, setUploads] = useState<Upload[]>([]);
@@ -282,6 +285,14 @@ export const ContractFilesSection = ({
       } catch (failure) {
         setUploads((held) => held.filter((x) => x.key !== each.key));
         if (failure instanceof DOMException && failure.name === 'AbortError') continue;
+        // No answer once the bytes had left (a gateway's 504 while the api still stores it): the
+        // file may be attached. Said so, never «could not be uploaded», which invites a second
+        // copy, and the contract read again to show it if it is (ADR-044 decision 2).
+        if (unansweredAs(failure) === 'outcomeUnknown') {
+          toast.warning(t('fleet.vehicleContracts.files.uploadUnknown', { name: each.file.name }));
+          void invalidate();
+          continue;
+        }
         const refusal = vehicleContractRefusalOf(failure);
         toast.error(
           refusal === 'fileRefused'

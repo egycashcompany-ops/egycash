@@ -54,6 +54,11 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // The security register (SEC-1b) — the same five as IT's employees register, and `page`, which
   // is excluded everywhere.
   ['modules/security/pages/SecurityEmployeesPage.tsx', []],
+  // The dashboard (SEC-6) — a dashboard with a period. Its three params ARE filters a reader
+  // chooses and expects to find again: somebody who works one branch works it tomorrow too, and
+  // re-typing «من/إلى» on every visit is the thing remembered filters exist to stop. The four
+  // standing figures ignore the dates by design, which is why there is nothing else to remember.
+  ['modules/security/pages/SecurityDashboardPage.tsx', []],
   // The two gate logs (SEC-5). `view` is the question the book is being read with — «من بالداخل
   // الآن», «تحت الإصلاح» — and a guard who set it at the start of a shift should not have to set
   // it again on every visit they log.

@@ -18,7 +18,8 @@ export interface RecentVisit {
   at: number;
 }
 
-const recentKeyOf = (userId: string | null): string =>
+/** Where one account's history is kept. The sign-out forgets it (`useSignOut`). */
+export const recentKeyOf = (userId: string | null): string =>
   userId === null ? RECENT_KEY : `${RECENT_KEY}.${userId}`;
 
 const readVisits = (key: string): RecentVisit[] => {

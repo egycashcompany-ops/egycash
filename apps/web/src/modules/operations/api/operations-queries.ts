@@ -1283,6 +1283,21 @@ export const useOperationsShiftTypes = (params: OperationsListParams, enabled = 
   });
 
 /**
+ * The same list as the server holds it NOW — what «ألوان الأنواع» reads again before it trusts a
+ * colour. A read somebody waits on (its swatch waits for it), so it runs at once while not online
+ * and fails there, rather than pausing on the list held (`shared/lib/query-client.ts`).
+ */
+export const useAskOperationsShiftTypes = (params: OperationsListParams) => {
+  const qc = useQueryClient();
+  return () =>
+    qc.fetchQuery({
+      queryKey: listKey(MODULE, 'shiftTypes', params),
+      queryFn: () => api.listOperationsShiftTypes(params),
+      staleTime: 0,
+    });
+};
+
+/**
  * The ATM crew board's read (docs/12-planning/atm-crew-board.md §11.3, DA-21): it carries the sectors,
  * the types and the areas (its directions) in its own answer, so a write of any of them here stales
  * it too — named by its key alone, as the realtime registry names it: Operations imports nothing of

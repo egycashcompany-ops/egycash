@@ -151,9 +151,9 @@ Nothing waits on an answer any more, so this is the whole remaining module.
 | 9 | ~~**SEC-2b**~~ ✅ — the relatives form | Unblocked by Q7. Its own collection, its own grant, masking by default, and the retention sweep that deletes it with its licence — plus his layout rendered verbatim, which is where most of the lines went | done |
 | 10 | ~~**SEC-5**~~ ✅ — the gate logs | Unblocked by Q4 and Q5. Visitors and equipment, the tick, the exit reason, and the one-year sweep. Both of the owner's «less than you were about to build» answers held: the tick needed no file store and «تحت الإصلاح» needed no state, so two partial indexes did the work a third direction would have | done |
 | 11 | ~~**SEC-5b**~~ ✅ — `security_incidents` | Unblocked by Q2. The seventh report's source — and the slice that let §0's «no incident entity is designed» be struck out | done |
-| 12 | **SEC-3c** — remove `officer.weaponLicense` and its `motorcycle` value | Last of the ADR-042 three. No hurry once the field is frozen, and a removal is cheapest when nothing has changed around it | ~100 lines |
-| 12b | **SEC-4c** — drop Operations' frozen `hasWeapon` column | The consumer side's contract step, and the same reasoning as #12: frozen in SEC-4b, removed once nothing has changed around it. Goes with #12 in one release | ~40 lines |
-| 13 | **SEC-6** — the dashboard and the seven reports | Needs every collection above. All seven have a source now | ~600 lines |
+| 12 | **SEC-3c** — remove `officer.weaponLicense` and its `motorcycle` value | Last of the ADR-042 three. **BLOCKED on the backfill, not on review** — see below | ~100 lines |
+| 12b | **SEC-4c** — drop Operations' frozen `hasWeapon` column | The consumer side's contract step, released with #12, so it is blocked by the same thing | ~40 lines |
+| 13 | ~~**SEC-6**~~ ✅ — the dashboard and the seven reports | Needed every collection above, and had them. Came in near its estimate; the two things that were not in it are named below | done |
 
 Sizes are the diff I expect, for the <500-line review guideline — a template-heavy slice like SEC-2a
 runs over it the way `hiring-papers.ts` does, and that is reviewed as data, not logic.
@@ -175,6 +175,16 @@ were the predicted shape — four layouts, one table, two signature blocks — a
 estimate did not carry is the collection: a letter has to be findable again, so
 `security_licence_letters` keeps each one as the snapshot it printed from.
 
+**SEC-6 came in at about its ~600-line estimate**, and two things in it were not line count. The
+first is a defect it found rather than wrote: the reports query accepted a `branchId` and no figure
+was filtered by it, so the dashboard's branch dropdown would have shipped doing nothing — found by
+the integration test that asks whether a branch filter can widen what a reader sees, which is the
+test that had to exist anyway. The second is a rule that was about to be written twice: the sweep
+counted its window in Cairo days and the dashboard counted the same window in instants, which
+disagree by up to a day at the edge. Both now read one `warnWindowEnd`. A figure on a screen and a
+notification about the same licence are two readers of one rule, and the cheapest time to notice
+that is before either has shipped.
+
 **Fourteen slices, and the shape of them matters more than the count.** Items 1–4 are the ADR-042
 release and the one screen it already earned: small, sequential, and they close an open window. Items
 5–11 are the department's actual paperwork, each one a register somebody uses. Items 12–13 are the
@@ -184,6 +194,50 @@ Two of them I would not reorder: **#2 before anything with a screen**, because a
 open is the kind of thing that is discovered by a wrong date on a signed contract; and **#4 before
 #5**, because it is 120 lines that stop a crew board from showing a licence somebody no longer
 holds, and it is available the day SEC-3 ships.
+
+### What #12 and #12b are actually waiting for
+
+**The ADR-042 backfill has never been run on production.** Counted against the live database on
+2026-12-01, with the module's own collections:
+
+| | Live count |
+|---|---|
+| `hr_employees` (not deleted) | 2,878 |
+| …of those, carrying `officer.weaponLicense` | **254** |
+| `security_weapon_licenses` | **0** |
+| `security_professional_licenses` | 0 |
+| `operations_crew_requirements` with any frozen flag set | 3 |
+
+So item #1's last step — «backfill dry run, `--write`» — is the step that did not happen, and
+everything about the contract slices follows from that:
+
+- **SEC-3c removes the field the backfill READS** (`employee.repository.ts`). Shipping it strands
+  all 254 licences in a column nothing can reach any more, and removes the recovery path in the
+  same commit. This is not a migration risk to be managed; it is data loss with no undo.
+- **SEC-4b is already live and reads the register.** The register is empty, so «سلاح» on the crew
+  board reads false for all 2,878 people today — which is honest about what the Security module
+  holds and wrong about the world, and is fixed by running the backfill rather than by code.
+- **SEC-6's weapon figures count the same empty register.** The dashboard is correct and reads
+  zero.
+
+`npm run backfill:weapon-licences` is re-runnable and was built to be (SEC-3): a dry run first, then
+`--write`. It needs somebody with production access to run it and to read the dry run's report —
+which is a decision for the owner, not a slice to be scheduled. **Nothing else in the module is
+blocked.**
+
+**Asked and answered: «سيبه دلوقتي» (owner, 2026-12-01.)** The three options put to him were to run
+it himself and send the dry run's report, to have it done through the Atlas connection with the
+counts reported before anything was written, or to leave production alone for now. He chose the
+third, so this is a deliberate hold and not an oversight:
+
+- nothing is lost — the 254 licences are still in `hr_employees`, which is exactly why SEC-3c must
+  not ship before the backfill runs;
+- «سلاح» on the crew board reads false for everybody meanwhile, and that is understood rather than
+  undiscovered;
+- whoever picks this up next should re-ask rather than assume, because the answer was «for now».
+
+The next reader needs no new investigation: the counts above are the whole picture, and the dry run
+is the next step whenever the answer changes.
 
 ---
 

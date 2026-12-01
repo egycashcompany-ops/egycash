@@ -46,6 +46,15 @@ export const NotificationsInboxPage = (): JSX.Element => {
     void queryClient.invalidateQueries({ queryKey: ['notifications'] });
   };
   const readOne = useMutation({ mutationFn: markNotificationRead, onSuccess: refresh });
+  // The mark-read the page makes on its own, when a push opens a notification here: no tap, so its
+  // failure is not toasted (ADR-044 decision 5). Offline it fails like any write, is not sent
+  // later, and the notification stays unread until it is opened again online. The row's button
+  // keeps `readOne`, and its toast.
+  const readOnOpen = useMutation({
+    mutationFn: markNotificationRead,
+    onSuccess: refresh,
+    onError: () => undefined,
+  });
   const readAll = useMutation({ mutationFn: markAllNotificationsRead, onSuccess: refresh });
   const archive = useMutation({ mutationFn: archiveNotification, onSuccess: refresh });
 
@@ -54,7 +63,7 @@ export const NotificationsInboxPage = (): JSX.Element => {
 
   // Scroll to the one a push named, and mark it read — arriving from the notification IS reading
   // it, and leaving it bold afterwards makes the badge lie about what is still waiting.
-  const markRead = readOne.mutate;
+  const markRead = readOnOpen.mutate;
   useEffect(() => {
     if (focused === null) return;
     focusRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });

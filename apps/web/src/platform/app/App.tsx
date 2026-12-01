@@ -88,12 +88,19 @@ export const App = (): JSX.Element => {
   const status = useAppSelector((state) => state.auth.status);
 
   // Session bootstrap: silent refresh + /auth/me (permissions + flags).
+  //
+  // `networkMode: 'always'`: it runs whatever the connection, and handles a missing one itself
+  // (`refreshAtBootstrap` ends `unavailable` after its retries, and the page goes to sign-in).
+  // Under the default it would pause while `onlineManager` is offline, which a page opened with no
+  // network is from its first moment (`platform/offline/connectivity.ts`), and `RequireAuth`
+  // would wait at `unknown` on a blank screen for as long as the network stayed away.
   const { data, isFetched } = useQuery({
     queryKey: ['platform', 'auth', 'bootstrap'],
     queryFn: bootstrapSession,
     enabled: status === 'unknown',
     staleTime: Infinity,
     retry: false,
+    networkMode: 'always',
   });
 
   useEffect(() => {

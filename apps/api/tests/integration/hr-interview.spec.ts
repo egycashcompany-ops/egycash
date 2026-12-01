@@ -1023,3 +1023,168 @@ describe('interviews — queue filters (search, interviewer, branch)', () => {
     expect((res.body as { data: unknown[] }).data).toHaveLength(0);
   });
 });
+
+// ── Deciding the round from its queue row (owner, 2026-12-01) ───────────────
+//
+// The first-interview queue is worked the way the second one is: the round is started in the row
+// and approved or rejected there, for the candidate sitting in front of the interviewer. That goes
+// through `bulk/quick-decide`, which used to refuse an `evaluation` stage outright — its rounds are
+// decided inside their evaluation — and now takes one candidate at a time there.
+//
+// What these cases hold: the end state is the SAME as deciding from the candidate's own page (that
+// is the whole promise — one API, one result), the round carries a recommendation and no rating so
+// nobody is misled about what was recorded, and a whole SELECTION at that stage is still refused,
+// because waving a page of first interviews through is not the act that was asked for.
+describe('interviews — deciding a first interview from its row', () => {
+  const quickDecide = (body: Record<string, unknown>, token = adminToken) =>
+    request(app)
+      .post('/api/v1/hr/interviews/bulk/quick-decide')
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+  const readInterview = async (id: string): Promise<InterviewDto> => {
+    const res = await request(app)
+      .get(`/api/v1/hr/interviews/${id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    return (res.body as { data: InterviewDto }).data;
+  };
+
+  const roundAt = async (applicantId: string, stageId: string): Promise<InterviewDto | undefined> => {
+    const res = await request(app)
+      .get('/api/v1/hr/interviews')
+      .query({ applicantId, stageId, pageSize: 10 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    return (res.body as { data: InterviewDto[] }).data[0];
+  };
+
+  it('approves one candidate in a single call, with no round started beforehand', async () => {
+    const applicant = await acceptedApplicant();
+    const stage1 = await stageIdByKey('firstInterview');
+
+    const res = await quickDecide({ applicantIds: [applicant.id], stageId: stage1, outcome: 'passed' });
+    expect(res.status).toBe(200);
+
+    const round = await roundAt(applicant.id, stage1);
+    expect(round?.status).toBe('completed');
+    expect(round?.outcome).toBe('passed');
+  });
+
+  it('records the decision as the decider’s own evaluation, and NO rating', async () => {
+    const applicant = await acceptedApplicant();
+    const stage1 = await stageIdByKey('firstInterview');
+    await quickDecide({ applicantIds: [applicant.id], stageId: stage1, outcome: 'passed', notes: 'strong' });
+
+    const round = await roundAt(applicant.id, stage1);
+    const mine = round?.panel.find((p) => p.interviewerId === adminUserId);
+    expect(mine?.state).toBe('submitted');
+    expect(mine?.recommendation).toBe('recommend');
+    // The honest part: this path stores no rating, which is why the screen says so before the press.
+    expect(mine?.rating).toBeNull();
+    expect(round?.decision?.notes).toBe('strong');
+    expect(round?.decision?.decidedBy).toBe(adminUserId);
+  });
+
+  it('lands the candidate exactly where deciding from their own page lands them', async () => {
+    const stage1 = await stageIdByKey('firstInterview');
+    const stage2 = await stageIdByKey('secondInterview');
+
+    // (a) the long way: schedule, the interviewer evaluates, an admin decides.
+    const viaPage = await acceptedApplicant();
+    const scheduled = mutated<InterviewDto>(await schedule(viaPage.id, stage1));
+    await request(app)
+      .post(`/api/v1/hr/interviews/${scheduled.id}/evaluations`)
+      .set('Authorization', `Bearer ${interviewerToken}`)
+      .send({ recommendation: 'recommend', rating: 5, version: scheduled.version });
+    const fresh = await readInterview(scheduled.id);
+    const decided = await request(app)
+      .post(`/api/v1/hr/interviews/${scheduled.id}/decide`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ outcome: 'passed', version: fresh.version });
+    expect(decided.status).toBe(200);
+
+    // (b) the row: one press.
+    const viaRow = await acceptedApplicant();
+    expect(
+      (await quickDecide({ applicantIds: [viaRow.id], stageId: stage1, outcome: 'passed' })).status,
+    ).toBe(200);
+
+    // The same round state…
+    for (const id of [viaPage.id, viaRow.id]) {
+      const round = await roundAt(id, stage1);
+      expect(round?.status, id).toBe('completed');
+      expect(round?.outcome, id).toBe('passed');
+    }
+    // …and the same next step of the cycle opened for both.
+    for (const id of [viaPage.id, viaRow.id]) {
+      const next = await roundAt(id, stage2);
+      expect(next, id).toBeDefined();
+      expect(next?.status, id).toBe('waiting');
+    }
+  });
+
+  it('a rejection from the row drops the candidate, exactly as a rejection from the page does', async () => {
+    const applicant = await acceptedApplicant();
+    const stage1 = await stageIdByKey('firstInterview');
+    expect(
+      (await quickDecide({
+        applicantIds: [applicant.id],
+        stageId: stage1,
+        outcome: 'failed',
+        notes: 'not a fit',
+      })).status,
+    ).toBe(200);
+
+    const round = await roundAt(applicant.id, stage1);
+    expect(round?.outcome).toBe('failed');
+    const after = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect((after.body as { data: { status: string } }).data.status).toBe('rejected');
+  });
+
+  it('REFUSES a whole selection at the first interview — one at a time, on purpose', async () => {
+    const one = await acceptedApplicant();
+    const two = await acceptedApplicant();
+    const stage1 = await stageIdByKey('firstInterview');
+
+    const res = await quickDecide({ applicantIds: [one.id, two.id], stageId: stage1, outcome: 'passed' });
+    expect(res.status).toBe(422);
+    expect((res.body as { error: { message: string } }).error.message).toContain('one candidate at a time');
+
+    // And nothing was decided on the way to refusing.
+    for (const applicant of [one, two]) {
+      const round = await roundAt(applicant.id, stage1);
+      expect(round?.status, applicant.id).not.toBe('completed');
+    }
+  });
+
+  it('still takes a whole selection at the second interview, which is what it is for', async () => {
+    const stage1 = await stageIdByKey('firstInterview');
+    const stage2 = await stageIdByKey('secondInterview');
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const applicant = await acceptedApplicant();
+      expect(
+        (await quickDecide({ applicantIds: [applicant.id], stageId: stage1, outcome: 'passed' })).status,
+      ).toBe(200);
+      ids.push(applicant.id);
+    }
+
+    const res = await quickDecide({ applicantIds: ids, stageId: stage2, outcome: 'passed' });
+    expect(res.status).toBe(200);
+    for (const id of ids) {
+      expect((await roundAt(id, stage2))?.outcome, id).toBe('passed');
+    }
+  });
+
+  it('still asks for the grant the candidate’s own page asks for', async () => {
+    const applicant = await acceptedApplicant();
+    const stage1 = await stageIdByKey('firstInterview');
+    const denied = await quickDecide(
+      { applicantIds: [applicant.id], stageId: stage1, outcome: 'passed' },
+      outsiderToken,
+    );
+    expect(denied.status).toBe(403);
+  });
+});

@@ -41,6 +41,81 @@ its entry here in the same PR.
   التشغيل», so every bookmarked tab keeps its place. Run `db:sync-indexes` (the boot also builds the
   unique name).
 
+- **Offline use on an enrolled phone: the server's grants** (slice S2 of the offline-mode design,
+  `docs/12-planning/offline-mode-design.md` §3.8–§3.13, ADR-043). The server side only: nothing is
+  offered to anyone yet. The switch, «السماح بالاستخدام دون اتصال على هواتف الموظفين»
+  (`auth.offline.enabled`, under «الدخول وكلمات المرور»), ships **off**, as the owner decided
+  («مقفولة لحد التجربة»), until the phone trial passes on staging.
+  - **One grant per phone** (`offline_grants`): a record the server keeps for each phone that will
+    hold a locked copy of its person's own data, never a session and never a sign-in. Five routes
+    under `/api/v1/auth`: turn it on from a live session (`POST /offline/grants`, bound to one of
+    the person's own passkeys), renew it beside a session (`POST /offline/grants/:id/renew`), list
+    one's own phones (`GET /offline/grants`), remove one (`DELETE /offline/grants/:id`, which also
+    closes that phone's live session when it is not this one), and the anonymous check a phone makes
+    before anything is unlocked (`POST /offline/check`), which answers keep or wipe and moves
+    nothing.
+  - **72 hours from the last authenticated contact, by the server's clock.** Only a renew beside a
+    live session restarts them; bringing a phone online without signing in extends nothing.
+  - **Only decisions about a phone or an account revoke a grant**, each where it is made, with the
+    reason its caller already passes: the person removing a phone's copy or closing its session, a
+    password change (every phone but the one that changed it), an administrator's password reset,
+    TOTP reset, TOTP made required or force sign-out, a suspension, archive or delete, the bound
+    passkey's removal, a fourth phone (the one least recently in contact is replaced), a repeated
+    enrolment from the same session (of its grants, the one whose request began last stays, so a
+    retry that overlaps the first request replaces no other phone), the switch turned off, and the
+    phone's own report of a wipe. A revocation that races an enrolment or a renew still reaches it.
+    **The inactivity rule, the stolen-cookie check and a plain logout leave it alone**, as the owner
+    approved (§8 Q1): the person signs in again and keeps what is on the phone. Changed permissions
+    answer `permissionsChanged`.
+  - **The check is no oracle**: an unknown grant, a wrong secret and a revoked grant get the same
+    answer. Only the SHA-256 of each phone's check secret is stored, and the secret never reaches
+    error tracking or the logs.
+  - `me.offlineEnabled` says whether the offer may be shown (the switch on, an employee behind the
+    account, no external identity). New passkeys are registered asking for the WebAuthn PRF
+    extension, which a later slice uses to unlock the copy; sign-in is unchanged.
+  - Audited as `offlineGrantIssued` and `offlineGrantRevoked` (with the recorded reason), both
+    shown in the account's Activity tab; renewals are not audited, as session refreshes are not.
+    Limits: 10 issues and 20 renewals per access token, and 30 checks per grant and secret, every
+    five minutes.
+  - HR's permanent delete and the workforce reset delete a person's grants with the rest of their
+    records.
+
+- **Roles: grant a role to many accounts from the role's own page** (`/system/roles/:id`, «من يحمله»).
+  «عايز لما أضغط على دور وأختار من يحمله .. أقدر أختار على طول المستخدمين منه واديلهم الدور».
+  - «منح الدور لمستخدمين» opens the role's candidates: the accounts with no live grant of it
+    (`GET /platform/users?withoutRoleId=`, new; `role.view` gates it like `roleId`). A lapsed or
+    future-dated grant still counts — the holders tab lists it, a second grant at its scope is
+    refused, and it is renewed by moving its window — while a revoked one does not. Search by name,
+    code or email; filter by branch, account type (employee or system; portal accounts never) and
+    status (active, or not yet activated); tick across pages, show only the ticked ones, clear them.
+  - One scope and one validity window for everyone ticked; a department grant may name the
+    company-wide department, and only then reach every branch. An account the scope cannot reach
+    (no branch for a branch grant, …) is marked on its row and skipped.
+  - The grants go one at a time (`lib/grant-many.ts`), each authorized, audited and refused on its
+    own as from the account page, with a running «x من y»; the dialog ends on what happened to every
+    account, refusals named with their reason, and the holders list refreshes.
+
+- **«لوحة المتابعة والتقارير» — the security dashboard and the owner's seven reports** (security
+  module SEC-6). «إدارة الأمن» now opens on a screen that answers whether anything needs doing
+  today, with the seven totals the department was asked for underneath it.
+  - **It leads with what is somebody's job today**: licences that are about to run out or have run
+    out already, who is inside the building now, and incidents nobody has settled.
+  - **The seven totals are the ones on the owner's own sheet** — the two weapon-licence counts, the
+    two practice-licence counts, the incidents, the visitors, and the equipment's three figures.
+  - **The figures that take no date do not move when the dates are changed.** How many weapon
+    licences the company holds is true today; how many visitors came is a question about a period.
+    They sit in separate blocks for that reason.
+  - **«تحت الإصلاح» is counted now, not over the period, and the screen says so.** A machine that
+    left in March and is still in a workshop is under repair today, whatever month is on the screen.
+  - **Every number opens the register it was counted from**, under the same dates and branch — so
+    anybody can see the rows behind a figure instead of taking it on trust. Nothing on this screen
+    is stored or totalled overnight: it is counted the moment the page opens.
+  - **A licence that is about to expire now raises a notification**, once, and again when it
+    actually lapses. A renewal silences both by itself. How far ahead the warning starts is a
+    setting, sixty days by default, and setting it to zero keeps the «it has expired» warning.
+  - Reading the reports is its own permission: a manager can be given the totals without being
+    given the licence register, and a branch manager sees their branch.
+
 - **«المواقف الأمنية» — the security incident log** (security module SEC-5b). The last of the
   seven security reports had no source: the company counted its security incidents but had nowhere
   to record one. This is that record, and the screen opens on what has not been settled, because
@@ -316,6 +391,32 @@ its entry here in the same PR.
   their answers unchanged. The ATM department-name test, the attendance decision and the
   uncoded-car helpers move to `@ecms/contracts`, re-exported where they were.
 
+- **The phone's attendance key is kept through one shared IndexedDB helper, where it always was.**
+  Slice S3a.1 of the offline-mode design (`docs/12-planning/offline-mode-design.md` §3.5); nothing
+  changes for anyone, and nothing new is offered.
+  - **A registered phone keeps its key and is not registered again.** The key is read from and
+    written to the same place as before: the database `ecms-attendance` at version 1, the store
+    `device-keys`, the slot `phone`, the same record, with no upgrade. Making a key still asks the
+    browser to keep the site's storage, and every failure reads as it did.
+  - **One door to IndexedDB** (`apps/web/src/shared/lib/idb.ts`): opening a database with its
+    upgrade, one transaction settled when the browser's is, deleting a database (answered
+    `blocked` at once while another tab holds it), asking for persistent storage with the
+    browser's answer, and whether the browser has IndexedDB at all. A connection opened through it
+    closes itself when another tab upgrades or deletes the database. The offline copy is to be
+    kept through it in the next slice.
+  - Specs on the dev dependency `fake-indexeddb`: `idb.spec.ts`, and `device-key.spec.ts`, which
+    reads back a key written as the code before the move wrote it, and pins where a key made now is
+    kept.
+
+- **ATM — the Excel and PDF files of the four operation tables write times as `02-11-2026 09:23`.**
+  The owner (2026-12-01): «عند استخراج اكسيل وPDF المنتهي في التغذيات والصيانة بيخرج عربي ! عايزه
+  أنجليزي … وكمان 24 مش 12». Each open and close time in the files is day-month-year then the
+  24-hour clock, in Latin digits, on the Cairo clock, whatever the reader's language; the title's
+  day or days are written the same way («عن يوم 02-11-2026»). Each is led by an invisible
+  left-to-right mark: both files read right to left, and without it the cell was drawn «09:23
+  02-11-2026» and the title's day «2026-11-02». The screen keeps the reader's own format
+  (`apps/web/src/modules/atm/lib/operation-sheet.ts`).
+
 - **Operations — «مزاولة المهنة» and «مزاولة مؤقتة» are read from the licence register too**
   (security module SEC-4b, the second half). «سلاح» moved first; these two were the same story —
   flags on the crew board that somebody had to keep true — and they now come from the register that
@@ -348,6 +449,86 @@ its entry here in the same PR.
     licences.
   - «مزاولة المهنة» and «مزاولة مؤقتة» are the same story and are still recorded by hand. They wait
     for the practising-licence register.
+- **No network: an action fails at once and is never sent later, one banner says the connection
+  is gone, and the app no longer reloads itself into the sign-in page.** Slice S1 of the
+  offline-mode design (`docs/12-planning/offline-mode-design.md` §7, ADR-044). It reaches every
+  user; nothing is saved on the phone yet.
+  - **Every action without a network fails there and then, and is never replayed.** The 393
+    `useMutation` calls ran under TanStack's default: paused when the browser went offline and
+    sent when it came back, so an approval or a money action tapped in a dead spot went out
+    minutes later. They now run with `networkMode: 'always'`
+    (`apps/web/src/shared/lib/query-client.ts`). A request that never left reads «هذا الإجراء
+    يحتاج إلى اتصال بالإنترنت.» (`OFFLINE`). A write that left and lost its answer is never told
+    «not done», because it may have been: it reads «انقطع الاتصال قبل وصول رد الخادم، وقد يكون
+    الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.» (`OUTCOME_UNKNOWN`), a file upload whose
+    answer is a gateway's page included. A read keeps the usual network error, and a read somebody
+    waits on (a form read again after a stale save, the ATM map's edit mode, a memo to print) fails
+    there and then too, instead of finishing by itself once the connection returns.
+  - **A write the page makes on its own fails without a toast.** The inbox's mark-read when a push
+    opens a notification has a mutation of its own: offline it fails, is not sent later, and the
+    notification stays unread until it is opened again online. The row's mark-read button, a tap,
+    keeps its toast. The HR contract previews and the notification rule's check, sent by the page
+    as somebody edits, raise no toast when no answer came; the api's refusal of one still does, and
+    a candidate's print keeps its toast.
+  - **«أنت تعمل دون اتصال»: one banner, under the top bar and in the phone frame's header**,
+    instead of a red toast from every screen. Connectivity
+    (`apps/web/src/platform/offline/connectivity.ts`) follows the browser's online and offline
+    events, every request's outcome, and a probe of `/health/live`. One request's failure alone
+    never decides, so a single report timing out behind the proxy cannot pause every screen. It
+    drives TanStack's online manager: screens keep what they show and refresh when the connection
+    returns.
+  - **A first load is never paused.** A screen with nothing to show yet shows its error and its
+    retry, not an empty page, and loads itself once the connection is back.
+  - **No reload into `/login` offline.** A screen never opened on this device has no saved chunk,
+    and its failed import was taken for an older build: the page reloaded and landed on the sign-in
+    page. While not online it now says «هذه الصفحة غير محفوظة على هذا الجهاز.», offers the welcome
+    page, and loads the screen once the api answers again. The reload into a newer build, a stale
+    tab's included, and that load both wait for the api's answer first; a reload asked for by hand
+    (the branch switcher, the error screen's button) is not held back. A page opened with no
+    network still reaches the sign-in page after the session bootstrap's retries, never a blank
+    screen.
+  - **The phone check-in card** says «تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل
+    يؤخذ من الخادم.» in place of the punch button while not online. A check-in is never queued.
+  - **Two tabs renewing the session together no longer sign the person out.** The refresh-token
+    rotation runs inside a Web Lock shared by every tab (`ecms-auth-refresh`). Side by side, the
+    server read the rotations as a stolen token replayed: on 2026-11-25 that revoked thirteen
+    sessions at once. A tab waits at most 15 seconds for its turn, so one renewal hung on a stalled
+    api cannot hold up the others. Browsers without Web Locks keep the per-tab single flight.
+  - **My Attendance no longer records a refused access on every visit by an ordinary employee.**
+    The photo is read from the person's own `/hr/employees/me/photo` instead of
+    `/hr/employees/:id/photo`, which needs `employee.view`.
+
+- **Signing out ends the session even without the network, and forgets the account on the
+  device.** Slice S1 item 4 of the offline-mode design (`docs/12-planning/offline-mode-design.md`
+  §3.8), for every account: the top bar's «تسجيل الخروج», «تسجيل الخروج الآن» in the inactivity
+  warning and both portals' buttons are now one sign-out
+  (`apps/web/src/platform/auth/useSignOut.ts`).
+  - **A sign-out in airplane mode no longer leaves a live session behind.** The logout could not
+    reach the server, so the refresh cookie stayed valid, and the next person to open the app on a
+    shared phone was resumed into the previous person's session. The page now signs out all the
+    same and remembers that a sign-out is owed (`ecms.pendingSignOut`, which holds nothing about
+    the account). The next time the app opens, or the connection returns, the session is closed
+    through the phone's own cookie: one renewal that does not count as activity, then the logout.
+    Nothing resumes it meanwhile, and the sign-in page shows at once, offline too
+    (`apps/web/src/platform/auth/pending-sign-out.ts`). A logout that failed while the server still
+    answers (during a deploy) is tried once more at once.
+  - **Every other tab signs out with it.** A sign-out in one tab, with or without the network, now
+    signs out every other tab of the browser. Before, the other tabs kept the account's menu and
+    lists on screen until their next renewal was refused.
+  - **A colleague who signs in on the same phone keeps their session.** Their sign-in replaces the
+    cookie, so it cancels the owed sign-out, and the two are sent one after the other, across tabs
+    too (the `ecms-pending-sign-out` Web Lock): a sign-out finishing as the network returns can
+    neither end the new session nor put the old cookie back. A sign-out tapped in a tab still
+    showing the previous account signs out only that tab, and owes nothing that would end their
+    session.
+  - **The account's own keys go with it**: its recent pages and the shared last-activity record.
+    The theme, the language, the active branch and the filters stay, and so do two of the
+    account's keys on purpose: the passkey offer's «ليس الآن», which holds for thirty days on that
+    browser (ADR-035), and an unsaved ATM zone draft, offered back only to its own author.
+  - **The portals clear what they showed.** The gold portal's and the applicant portal's sign-out
+    left the signed-out person's data in memory; they now clear it, as the staff sign-out does.
+  - «تسجيل الخروج الآن» is the person's own sign-out, and lands on the sign-in page without the
+    inactivity notice. The countdown's own sign-out is unchanged.
 
 - **Attendance: what the phone adds to the day's counting — with the reader and the phone both
   used, the first check-in counts.** «لو بصم على الموبايل وبصم على البصمة احسب الاولى». A phone

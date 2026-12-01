@@ -8,7 +8,7 @@ import {
   PERMISSION_NAME_EN,
   type Locale,
 } from '@ecms/contracts';
-import { ApiError } from './api-client';
+import { ApiError, unansweredAs } from './api-client';
 
 const FRIENDLY: Record<Locale, Record<string, string>> = {
   en: {
@@ -227,7 +227,20 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'Your session is no longer valid — please sign in again.',
     UNAUTHENTICATED: 'Your session has ended — please sign in again.',
     AUTH_SESSION_REVOKED: 'This session was signed out — please sign in again.',
+    // ADR-043 — turning offline use on for a phone, refused. The reviewed wording is offline-mode
+    // design §3.14's, held here; the enrolment card (S3a) shows these same strings.
+    AUTH_OFFLINE_DISABLED: 'Offline use is turned off in the company’s settings.',
+    AUTH_OFFLINE_NOT_ELIGIBLE: 'This account cannot use the app offline.',
+    AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
+      'This fingerprint sign-in device is not registered to your account. Add it on the Security page, then try again.',
     NETWORK: 'Network error — please check your connection.',
+    // ADR-044: an action sent with no network fails at once and is never sent later; this says
+    // which (offline-mode design §3.14, `actionNeedsConnection`). Held here, not in i18n.ts, because
+    // the global toast that words it runs outside React. Only for a request that never left.
+    OFFLINE: 'This action needs an internet connection.',
+    // ADR-044 decision 2: a write that left and got no answer may have been done. Never «not done».
+    OUTCOME_UNKNOWN:
+      'The connection was lost before the server answered, so this may already have been done. Please check before trying again.',
     UNKNOWN: 'Something went wrong. Please try again.',
   },
   ar: {
@@ -364,7 +377,14 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'لم تعد جلستك صالحة — يُرجى تسجيل الدخول مجددًا.',
     UNAUTHENTICATED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',
     AUTH_SESSION_REVOKED: 'تم إنهاء هذه الجلسة — يُرجى تسجيل الدخول مجددًا.',
+    AUTH_OFFLINE_DISABLED: 'الاستخدام دون اتصال غير مفعّل في إعدادات الشركة.',
+    AUTH_OFFLINE_NOT_ELIGIBLE: 'لا يمكن استخدام التطبيق دون اتصال بهذا الحساب.',
+    AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
+      'جهاز الدخول بالبصمة هذا غير مسجّل لحسابك. أضفه من صفحة الأمان، ثم أعد المحاولة.',
     NETWORK: 'خطأ في الشبكة — تحقق من اتصالك.',
+    OFFLINE: 'هذا الإجراء يحتاج إلى اتصال بالإنترنت.',
+    OUTCOME_UNKNOWN:
+      'انقطع الاتصال قبل وصول رد الخادم، وقد يكون الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.',
     UNKNOWN: 'حدث خطأ ما. يُرجى المحاولة مجددًا.',
   },
 };
@@ -443,6 +463,14 @@ const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
   return words.replace('{area}', held.message);
 };
 
+/**
+ * `NETWORK`'s words, for a request that met no answer and changed nothing whatever its method: a
+ * preview or a form's check the page draws (`toastUnlessUnanswered`), where «may already have been
+ * done» would claim an action nobody took.
+ */
+export const networkErrorMessage = (locale: Locale): string =>
+  FRIENDLY[locale].NETWORK ?? 'Network error';
+
 export const errorMessage = (error: unknown, locale: Locale): string => {
   const table = FRIENDLY[locale];
   if (error instanceof ApiError) {
@@ -452,7 +480,14 @@ export const errorMessage = (error: unknown, locale: Locale): string => {
     if (held !== null) return held;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
-  if (error instanceof TypeError) return table.NETWORK ?? 'Network error';
+  // A request that met no answer says what is known of it, as the api client recorded when it was
+  // to be sent (ADR-044): it never left (`OFFLINE`), or it was a write that may have been done.
+  // Read from the request, never from `navigator.onLine` now: a write whose reply was lost as the
+  // signal dropped would read as «not done», and be repeated.
+  const unanswered = unansweredAs(error);
+  if (unanswered === 'notSent') return table.OFFLINE ?? 'Offline';
+  if (unanswered === 'outcomeUnknown') return table.OUTCOME_UNKNOWN ?? 'Outcome unknown';
+  if (error instanceof TypeError) return networkErrorMessage(locale);
   if (error instanceof Error && error.message !== '') return error.message;
   return table.UNKNOWN ?? 'Error';
 };

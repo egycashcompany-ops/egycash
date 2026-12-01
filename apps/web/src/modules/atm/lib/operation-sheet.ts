@@ -11,8 +11,12 @@
 // live timer, the row's buttons. That is what keeps a file from drifting away from the screen it
 // was taken from.
 import { type AtmMaintenanceDto, type AtmReplenishmentDto, type Locale } from '@ecms/contracts';
-import { activeColumnFilters, type ColumnFilterValues } from '../../../shared/lib/column-filter';
-import { formatBusinessDateTime, formatDate } from '../../../shared/lib/format';
+import {
+  activeColumnFilters,
+  cellValue,
+  type ColumnFilterValues,
+} from '../../../shared/lib/column-filter';
+import { formatBusinessDateTime } from '../../../shared/lib/format';
 import { type SortValue } from '../../../shared/lib/sort-rows';
 import { type TableSort } from '../../../shared/lib/table-sort';
 import {
@@ -47,6 +51,11 @@ export interface SheetColumn<T> {
    */
   filterText?: (row: T) => string;
   /**
+   * What the cell says in the files (Excel, PDF), when that differs from the screen: an open or
+   * close time is written `DD-MM-YYYY HH:mm` there (`fileDateTime`). Absent: the files say `text`.
+   */
+  fileText?: (row: T, empty: string) => string;
+  /**
    * A time — an open or close time, a duration. On screen it stays on ONE line («حافظ على الوقت
    * يظهر بالعرض كامل مش تحت بعض … فى كل الجداول», 2026-11-03): «٢٠٢٦/١١/٠٣، ١١:٥١ ص» broken
    * after the date reads as two values.
@@ -77,6 +86,39 @@ const orEmpty = (value: string | null, empty: string): string =>
 const instant = (iso: string | null, locale: Locale, empty: string): string =>
   iso === null ? empty : formatBusinessDateTime(iso, locale);
 
+const fileStamp = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Africa/Cairo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * An open or close time as the files write it: `02-11-2026 09:23` — day, month, year, then the
+ * 24-hour clock, in Latin digits, on the Cairo clock, whatever the reader's language. The owner
+ * (2026-12-01): «عند استخراج اكسيل وPDF المنتهي في التغذيات والصيانة بيخرج عربي ! عايزه أنجليزي
+ * … وكمان 24 مش 12». The screen keeps the reader's own («٢٠٢٦/١١/٠٢، ٩:٢٣ ص»).
+ */
+export const fileDateTime = (iso: string): string => {
+  const parts = fileStamp.formatToParts(new Date(iso));
+  const pick = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return `${pick('day')}-${pick('month')}-${pick('year')} ${pick('hour')}:${pick('minute')}`;
+};
+
+/**
+ * A left-to-right mark (U+200E), invisible: both files read right to left, and a cell of digits and
+ * separators only would be drawn with its two halves swapped — «09:23 02-11-2026» (measured in
+ * Chromium, 2026-12-01). Its first strong character being left-to-right, the cell reads as written.
+ */
+export const LTR_MARK = '\u200E';
+
+const fileInstant = (iso: string | null, empty: string): string =>
+  iso === null ? empty : `${LTR_MARK}${fileDateTime(iso)}`;
+
 /** The columns both kinds open with: bank, code, name — the machine. */
 const machineColumns = <T extends AtmOperationRow>(
   t: Translate,
@@ -95,6 +137,7 @@ const closeColumns = <T extends AtmOperationRow>(
     key: 'closed',
     header: t('atm.common.closeTime'),
     text: (row, empty) => instant(row.closedAt, locale, empty),
+    fileText: (row, empty) => fileInstant(row.closedAt, empty),
     time: true,
   },
   {
@@ -130,6 +173,7 @@ export const replenishmentColumns = (
     key: 'opened',
     header: t('atm.common.openTime'),
     text: (row, empty) => instant(row.openedAt, locale, empty),
+    fileText: (row, empty) => fileInstant(row.openedAt, empty),
     time: true,
   },
   ...(page === 'done' ? closeColumns<AtmReplenishmentDto>(t, locale) : []),
@@ -200,6 +244,7 @@ export const maintenanceColumns = (
       key: 'opened',
       header: t('atm.common.openTime'),
       text: (row, empty) => instant(row.openedAt, locale, empty),
+      fileText: (row, empty) => fileInstant(row.openedAt, empty),
       time: true,
     },
     ...(page === 'open'
@@ -308,9 +353,16 @@ export const knownSorts = (
 
 // ── The statement's title ─────────────────────────────────────────────────────────────────────
 
-/** A calendar day (`YYYY-MM-DD`) as the reader reads dates — noon UTC, so no timezone moves it. */
-export const statementDay = (day: string, locale: Locale): string =>
-  formatDate(`${day}T12:00:00.000Z`, locale);
+/**
+ * A calendar day (`YYYY-MM-DD`) as the files write it — `02-11-2026`, the same form as their times
+ * (`fileDateTime`), in either language. Only the files' title uses it. Led by `LTR_MARK`: after
+ * Arabic words («عن يوم») the digits count as Arabic numbers, which a hyphen does not join, and
+ * the day was drawn «2026-11-02» (measured in Chromium, 2026-12-01).
+ */
+export const statementDay = (day: string): string => {
+  const [year, month, date] = day.split('-');
+  return `${LTR_MARK}${date ?? ''}-${month ?? ''}-${year ?? ''}`;
+};
 
 /**
  * «بيان تغذية ماكينات الصراف الآلي عن يوم …» — or «… عن الفترة من … إلى …» when the rows span more
@@ -321,14 +373,13 @@ export const statementTitle = (
   t: Translate,
   kind: AtmOperationKind,
   range: { from: string; to: string },
-  locale: Locale,
 ): string => {
   const what = kind === 'replenishment' ? 'rep' : 'maint';
   return range.from === range.to
-    ? t(`atm.export.${what}TitleDay`, { day: statementDay(range.from, locale) })
+    ? t(`atm.export.${what}TitleDay`, { day: statementDay(range.from) })
     : t(`atm.export.${what}TitleRange`, {
-        from: statementDay(range.from, locale),
-        to: statementDay(range.to, locale),
+        from: statementDay(range.from),
+        to: statementDay(range.to),
       });
 };
 
@@ -372,17 +423,34 @@ export const statementFilterLine = (
  * Pure: the column filters that narrow the table, in the table's column order, each under its
  * header with its picks — what the statement's filter line names. A filter for a column the table
  * lacks is left out.
+ *
+ * A pick is the screen's text of a cell. A column the files write otherwise (`fileText` — an open
+ * or close time) names its picks as the files write them, read off `rows` (the rows the filter
+ * chose among): the filter line sits in the printed statement, under times written
+ * `02-11-2026 09:23`, and must not say «٢٠٢٦/١١/٠٢، ٩:٢٣ ص» (review, 2026-12-01).
  */
-export const columnFilterEntries = (
-  columns: readonly { key: string; header: string }[],
+export const columnFilterEntries = <T>(
+  columns: readonly {
+    key: string;
+    header: string;
+    text?: (row: T, empty: string) => string;
+    fileText?: (row: T, empty: string) => string;
+  }[],
   values: ColumnFilterValues,
+  rows: readonly T[] = [],
 ): { header: string; picked: readonly string[] }[] => {
   const pickedByKey = new Map(
     activeColumnFilters(values).map((entry) => [entry.key, entry.picked]),
   );
   return columns.flatMap((column) => {
     const picked = pickedByKey.get(column.key);
-    return picked === undefined ? [] : [{ header: column.header, picked }];
+    if (picked === undefined) return [];
+    const { text, fileText } = column;
+    if (text === undefined || fileText === undefined) return [{ header: column.header, picked }];
+    // Keyed as the filter keeps a pick (`cellValue`: trimmed, every run of spaces one plain
+    // space) — a browser's English time puts a narrow no-break space before AM/PM.
+    const asFiled = new Map(rows.map((row) => [cellValue(text(row, '')), fileText(row, '')]));
+    return [{ header: column.header, picked: picked.map((value) => asFiled.get(value) ?? value) }];
   });
 };
 
@@ -397,12 +465,16 @@ export const statementFileName = (
     range.from === range.to ? range.from : `${range.from}_${range.to}`,
   );
 
-/** The table's rows as the file's lines, in its order — one string per column. */
+/**
+ * The table's rows as the file's lines, in its order — one string per column, as the files write
+ * it (`fileText`, else the screen's `text`).
+ */
 export const statementLines = <T>(
   rows: readonly T[],
   columns: readonly SheetColumn<T>[],
   empty: string,
-): string[][] => rows.map((row) => columns.map((column) => column.text(row, empty)));
+): string[][] =>
+  rows.map((row) => columns.map((column) => (column.fileText ?? column.text)(row, empty)));
 
 /**
  * The statement as a workbook sheet: the title in row 1, merged across the table and centred in

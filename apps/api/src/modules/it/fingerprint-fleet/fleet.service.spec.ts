@@ -4,7 +4,7 @@ import {
   CreateItFpTransferSchema,
   ItFpAgentReportSchema,
 } from '@ecms/contracts';
-import { isExportPayload, visibleBranches } from './fleet.service';
+import { isExportPayload, mostCommonBranch, visibleBranches } from './fleet.service';
 
 const base = { userId: 'u1', branchId: 'b1', departmentId: null, sectionId: null };
 
@@ -21,6 +21,16 @@ describe('fingerprint machines — who sees which branch', () => {
     expect(
       visibleBranches({ ...base, scope: 'department', branchIds: ['b2'], departmentIds: ['d9'], departmentBranchIds: ['b5', 'b2'] }),
     ).toEqual(['b2', 'b5']);
+  });
+});
+
+describe('fingerprint machines — a server nobody filed takes the branch of its machines', () => {
+  it('picks the branch most of its registered machines are under, else none', () => {
+    expect(mostCommonBranch(['b1', 'b2', 'b1'])).toBe('b1');
+    expect(mostCommonBranch([null, 'b2'])).toBe('b2');
+    expect(mostCommonBranch(['b3', 'b4'])).toBe('b3');
+    expect(mostCommonBranch([null])).toBeNull();
+    expect(mostCommonBranch([])).toBeNull();
   });
 });
 
@@ -69,7 +79,7 @@ describe('fingerprint machines — requests', () => {
           key: '8c7f2b0e-5f6a-4c3d-9e1b-2a4d6f8b0c1e:1',
           configId: 1,
           name: 'K40 Pro - Alexandria',
-          ip: '192.168.10.195',
+          ip: '10.0.0.50',
           port: 4370,
           role: 'attendance',
           enabled: true,

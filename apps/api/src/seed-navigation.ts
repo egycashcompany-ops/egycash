@@ -1564,8 +1564,9 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
     // security-module-design.md). «بيانات الموظفين» is the head of a guard's security file, read
     // whole from HR; the rest are the department's own work — the licence it extracts, the four
     // letters the packet needs, the weapons it keeps, and the papers on the file. Only SHIPPED
-    // pages appear here, which is why the gate logs and the dashboard are
-    // not. After Compliance and Risks (31) for the same reason it
+    // pages appear here — which, with SEC-6, is now every screen the design names: the dashboard
+    // leads the category, because it is the one somebody opens to find out whether anything needs
+    // doing today. After Compliance and Risks (31) for the same reason it
     // came after Administrative Affairs: a category's order is a whole number, and an
     // administrator reorders tiles in the Application Categories screen.
     en: 'Security Administration',
@@ -1576,6 +1577,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
     icon: 'badge',
     sortOrder: 32,
     apps: [
+      {
+        en: 'Dashboard & reports',
+        ar: 'لوحة المتابعة والتقارير',
+        route: '/security/dashboard',
+        // `chart` — the only row here that is a READING of the others rather than a register of
+        // its own. In `app-icon.tsx`, like every name in this block.
+        icon: 'chart',
+        permission: 'securityReport.view',
+      },
       {
         en: 'Employee records',
         ar: 'بيانات الموظفين',

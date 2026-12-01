@@ -153,6 +153,19 @@ All 403s are audited (permission probing is a signal).
   keeps its row, naming the key and the route.
 - `Applicant.Export`/`Print`-class permissions exist precisely so bulk data egress is a
   *granted, audited* capability — every export records who, what filter, and when.
+- **Offline use on a phone** ([ADR-043](../03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md)).
+  Turning it on for a phone is audited as `offlineGrantIssued` (the grant, its device label, its
+  unlock method), and every revocation of that phone's grant as `offlineGrantRevoked`, with the
+  recorded reason and the actor: the person, an administrator, the grant's owner for the phone's
+  own wipe report, or no one when a contact with the grant (the anonymous check, or a renew beside
+  the person's session) found the account stopped, no longer eligible or the switch off, or when
+  an issue or a renew found it had raced a revocation (the reason is then that revocation's). A
+  grant is revoked once; a later decision about it writes no second row. **Grant renewals are not
+  audited**, as session refreshes are not: `lastContactAt` on the grant is their record. Which
+  decisions revoke a grant: [account lifecycle](../02-architecture/account-lifecycle.md) §8. The
+  check secret is a bearer value of which the server keeps only the SHA-256: error tracking never
+  captures a body under `/api/v1/auth/offline` and scrubs `checkSecret` from every event, and the
+  logger redacts it (DEC-34's mechanism).
 
 ## 6. Secure development lifecycle
 

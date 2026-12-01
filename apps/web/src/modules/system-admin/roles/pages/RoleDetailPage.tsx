@@ -35,6 +35,7 @@ import { ManagedRoleBadge } from '../components/ManagedRoleBadge';
 import { RoleFormDialog } from '../components/RoleFormDialog';
 import { RolePermissionMatrix } from '../components/RolePermissionMatrix';
 import { AssignmentScopeBadge } from '../components/AssignmentScopeBadge';
+import { GrantRoleToUsersDialog } from '../components/GrantRoleToUsersDialog';
 import {
   useAssignments,
   useDeleteRole,
@@ -46,6 +47,7 @@ import {
 import { listAssignments, revokeAssignment } from '../api/role-api';
 import { revokeAllAssignments } from '../lib/revoke-all';
 import { duplicateBlocker } from '../lib/role-duplication';
+import { useCanGrant } from '../lib/useCanGrant';
 
 const TABS = ['permissions', 'users'] as const;
 type Tab = (typeof TABS)[number];
@@ -64,6 +66,7 @@ export const RoleDetailPage = (): JSX.Element => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [revokingAll, setRevokingAll] = useState(false);
   const [revoking, setRevoking] = useState<RoleAssignmentDto | null>(null);
+  const [granting, setGranting] = useState(false);
 
   const tabParam = sp.get('tab');
   const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : 'permissions';
@@ -72,6 +75,7 @@ export const RoleDetailPage = (): JSX.Element => {
   const { data: role, isLoading, isError, error, refetch } = useRole(id);
   const { data: catalog = [] } = usePermissionCatalog(can('permission.view'));
   const { data: pages = [] } = usePermissionPages(can('permission.view'));
+  const canGrant = useCanGrant(catalog);
   const assignments = useAssignments({ roleId: id, page, pageSize: DEFAULT_PAGE_SIZE }, id !== '');
   const revoke = useRevokeAssignment();
   const removeRole = useDeleteRole(id);
@@ -191,7 +195,7 @@ export const RoleDetailPage = (): JSX.Element => {
   const holderCount = assignments.data?.meta.totalItems ?? 0;
   // Whether this role can be copied AT ALL, and by THIS actor. Computed here rather than inside the
   // dialog so the answer is visible before the dialog opens — the server refuses either way.
-  const blocker = duplicateBlocker(role, catalog, can);
+  const blocker = duplicateBlocker(role, catalog, canGrant);
 
   return (
     <PageContainer>
@@ -336,20 +340,32 @@ export const RoleDetailPage = (): JSX.Element => {
           <CardHeader
             title={t('systemAdmin.roles.users.title')}
             description={t('systemAdmin.roles.users.hint')}
-            actions={
-              can('role.assign') && holders.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost-danger"
-                  disabled={revokingAll}
-                  onClick={() => setConfirmRevokeAll(true)}
-                >
-                  {t('systemAdmin.roles.actions.revokeAll')}
-                </Button>
-              ) : undefined
-            }
           />
           <CardBody>
+            {/* A toolbar at the top of the list, not the card header's actions slot: that slot does
+                not wrap, and two buttons there squeezed the title to nothing on a phone. */}
+            {can('role.assign') && (
+              <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+                {/* «منح الدور لمستخدمين»: the candidates come from `GET /platform/users`, which
+                    needs `user.view`, filtered by role, which needs `role.view` — the page itself
+                    already needs the second. */}
+                {can('user.view') && (
+                  <Button size="sm" disabled={revokingAll} onClick={() => setGranting(true)}>
+                    {t('systemAdmin.roles.grantMany.open')}
+                  </Button>
+                )}
+                {holders.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="ghost-danger"
+                    disabled={revokingAll}
+                    onClick={() => setConfirmRevokeAll(true)}
+                  >
+                    {t('systemAdmin.roles.actions.revokeAll')}
+                  </Button>
+                )}
+              </div>
+            )}
             <DataTable
               columns={columns}
               rows={holders}
@@ -368,6 +384,8 @@ export const RoleDetailPage = (): JSX.Element => {
           </CardBody>
         </Card>
       )}
+
+      {granting && <GrantRoleToUsersDialog role={role} onClose={() => setGranting(false)} />}
 
       <Dialog
         open={confirmRevokeAll}

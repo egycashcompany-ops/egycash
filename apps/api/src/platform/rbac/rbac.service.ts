@@ -406,6 +406,8 @@ class RbacService {
   private registryKeys = new Set<string>();
   /** The break-glass subset of the registry — platform AND module keys — for the gate to consult. */
   private breakGlassKeys = new Set<string>();
+  /** Keys only service accounts hold (`PermissionDef.serviceAccountOnly`): never Super Admin's. */
+  private serviceAccountOnlyKeys = new Set<string>();
   /**
    * `key -> name`, from the same catalog pass that fills `registryKeys`. Kept so a refusal can name
    * the permissions it is about in the reader's own language: the alternative is a database read
@@ -483,8 +485,15 @@ class RbacService {
     // role, so a role still carrying one could be granted to nobody, by nobody — the Super Admin
     // included, for the precise reason that it holds exactly the registry. All to protect against
     // handing over a key that grants nothing.
+    // A service account's key (`serviceAccountOnly`) is held by no person — the Super Admin role
+    // included — so nobody could ever put it in a role. Whoever holds the whole catalog a person may
+    // hold, organization-wide (what the Super Admin role gives), may hand it out without holding it.
+    const wholeCatalog = this.holdsWholeCatalog(actor);
     const missing = keys.filter(
-      (key) => actor.permissions[key] === undefined && !isRetiredPermissionKey(key),
+      (key) =>
+        actor.permissions[key] === undefined &&
+        !isRetiredPermissionKey(key) &&
+        !(wholeCatalog && this.serviceAccountOnlyKeys.has(key)),
     );
     if (missing.length > 0) {
       throw new BusinessRuleError(
@@ -605,10 +614,12 @@ class RbacService {
   async syncPermissionRegistry(defs: PermissionDef[]): Promise<void> {
     const seen = new Set<string>();
     const breakGlass = new Set<string>();
+    const serviceOnly = new Set<string>();
     for (const def of defs) {
       if (seen.has(def.key)) throw new Error(`duplicate permission key in catalog: ${def.key}`);
       seen.add(def.key);
       if (def.breakGlass === true) breakGlass.add(def.key);
+      if (def.serviceAccountOnly === true) serviceOnly.add(def.key);
       await PermissionModel.updateOne(
         { key: def.key },
         {
@@ -618,6 +629,7 @@ class RbacService {
             moduleId: def.moduleId,
             name: def.name,
             breakGlass: def.breakGlass === true,
+            serviceAccountOnly: def.serviceAccountOnly === true,
             pageId: def.pageId,
           },
         },
@@ -627,14 +639,18 @@ class RbacService {
     await PermissionModel.deleteMany({ key: { $nin: [...seen] } }).exec();
     this.registryKeys = seen;
     this.breakGlassKeys = breakGlass;
+    this.serviceAccountOnlyKeys = serviceOnly;
     this.permissionNames = new Map(defs.map((def) => [def.key, def.name]));
     await this.dropRetiredKeysFromRoles();
 
-    // Protected system roles track the catalog: super-admin holds everything. When the
+    // Protected system roles track the catalog: super-admin holds everything a PERSON may hold —
+    // a service account's key (a branch server's link) is never a person's. When the
     // catalog changed (a new module registered permissions), the holders' cached permission
     // snapshots are stale — without invalidation the new module 403s until the cache expires.
     const changedRoleKeys: string[] = [];
-    if (await roleRepository.setPermissionKeysByKey('super-admin', [...seen])) {
+    if (
+      await roleRepository.setPermissionKeysByKey('super-admin', this.superAdminPermissionKeys())
+    ) {
       changedRoleKeys.push('super-admin');
     }
     const platformKeys = defs.filter((d) => d.moduleId === 'platform').map((d) => d.key);
@@ -702,6 +718,20 @@ class RbacService {
     return [...this.registryKeys];
   }
 
+  /** Holds every key a person may hold, organization-wide — what the Super Admin role gives. */
+  private holdsWholeCatalog(actor: AuthContext): boolean {
+    const keys = this.superAdminPermissionKeys();
+    return keys.length > 0 && keys.every((key) => actor.permissions[key] === 'organization');
+  }
+
+  /**
+   * What the Super Admin role holds: every registered key except the service-account-only ones
+   * (`PermissionDef.serviceAccountOnly`) — a branch server's link is never given to a person.
+   */
+  superAdminPermissionKeys(): string[] {
+    return [...this.registryKeys].filter((key) => !this.serviceAccountOnlyKeys.has(key));
+  }
+
   /**
    * Record the page registry for this deployment, and refuse to boot on a broken one.
    *
@@ -752,6 +782,8 @@ class RbacService {
       moduleId: doc.moduleId,
       name: doc.name,
       breakGlass: doc.breakGlass,
+      // `=== true` covers a row written before this field existed, until the boot sync fills it in.
+      serviceAccountOnly: doc.serviceAccountOnly === true,
       // `?? null` covers a registry row written before this field existed; the next boot's sync
       // fills it in, and until then the key groups under Other / Unassigned rather than vanishing.
       pageId: doc.pageId ?? null,
@@ -1588,6 +1620,16 @@ class RbacService {
     return byUser;
   }
 
+  /**
+   * Accounts with ANY live grant of this role — revoked ones aside, whatever the validity window:
+   * one that has lapsed and one that has not started yet included. That is what the role's holders
+   * tab lists and what the one-grant-per-(user, role, scope) index counts, so it is the set a grant
+   * screen must leave out: a lapsed grant is renewed by moving its window, not by a second grant.
+   */
+  async userIdsWithLiveGrantOf(roleId: string): Promise<string[]> {
+    return roleAssignmentRepository.distinctUserIdsForRole(roleId);
+  }
+
   /** Accounts holding any of these roles right now — the System Users list's role filter. */
   async userIdsHoldingRoles(roleIds: readonly string[]): Promise<string[]> {
     return roleAssignmentRepository.distinctUserIdsInForceForRoles(
@@ -1667,7 +1709,10 @@ class RbacService {
   ): Promise<number> {
     const existing = await roleRepository.findByKey(key);
     if (existing === null) return 0;
-    const missing = permissionKeys.filter((k) => !existing.permissionKeys.includes(k));
+    // A service account's key never reaches a system role that people hold.
+    const missing = permissionKeys.filter(
+      (k) => !existing.permissionKeys.includes(k) && !this.serviceAccountOnlyKeys.has(k),
+    );
     if (missing.length === 0) return 0;
     await roleRepository.setPermissionKeysByKey(key, [...existing.permissionKeys, ...missing]);
     await this.invalidateUsersOfRole(String(existing._id));

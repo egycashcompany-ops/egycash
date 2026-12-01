@@ -35,6 +35,7 @@ import {
   type AtmBranchMovePreviewDto,
   type AtmLegacyImportBody,
   type AtmLegacySource,
+  type AtmLegacySourceDto,
   type SaveAtmBranchLinks,
   type SaveAtmLeaderDepartments,
   type SaveAtmMailboxConfigInput,
@@ -233,6 +234,21 @@ export const useAtmLegacySources = (enabled = true) =>
     refetchInterval: (query) =>
       (query.state.data ?? []).some((row) => row.lastRun?.active === true) ? 15_000 : false,
   });
+
+/**
+ * The card's rows as the server holds them NOW — what «تراجع» asks with. A read somebody waits on,
+ * so it runs at once while not online and fails there, rather than pausing on the rows held and
+ * opening its question by itself once the api answers again (`shared/lib/query-client.ts`).
+ */
+export const useAskAtmLegacySources = () => {
+  const client = useQueryClient();
+  return (): Promise<AtmLegacySourceDto[]> =>
+    client.fetchQuery({
+      queryKey: atmLegacySourcesKey(),
+      queryFn: () => api.getLegacySources(),
+      staleTime: 0,
+    });
+};
 
 /** The moment the source's branch began working in ECMS — asked when its dialog opens. */
 export const useAtmLegacyCutover = (source: AtmLegacySource | null) =>

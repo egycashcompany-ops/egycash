@@ -95,4 +95,15 @@ export const registerAuthSettings = (): void => {
     defaultValue: true,
     allowedScopes: ['organization'],
   });
+  // SHIPS OFF (OM10): it is turned on in production only once the phone QA has passed on one
+  // iPhone and one Android phone on staging. Turned on for a test there, it would offer the mode to
+  // every employee, and turning it off again would wipe whoever had enrolled.
+  declareSetting({
+    key: SettingKeys.OfflineEnabled,
+    description:
+      "Allow offline use on employees' phones — ADR-043. Off refuses turning it on, and every phone's copy is wiped at its next contact; turning it back on restores nothing.",
+    schema: z.boolean(),
+    defaultValue: false,
+    allowedScopes: ['organization'],
+  });
 };

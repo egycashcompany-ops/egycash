@@ -11,7 +11,6 @@
 import { useMemo, useState } from 'react';
 import { type PermissionDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
-import { useCan } from '../../../../platform/rbac/Can';
 import { Badge, Checkbox, Select } from '../../../../shared/ui';
 import {
   applyBulk,
@@ -22,6 +21,7 @@ import {
   type MatrixRow,
 } from '../lib/permission-selection';
 import { ACTION_GROUPS, rowsOfGroup, type ActionGroupId } from '../lib/action-groups';
+import { useCanGrant } from '../lib/useCanGrant';
 
 /** The two guarded types say, on screen, what they hold and that no other type includes it. */
 const GUARDED: ReadonlySet<ActionGroupId> = new Set(['sensitive', 'exceptional']);
@@ -39,7 +39,7 @@ export const PermissionQuickGroups = ({
   onBulkChange: (next: string[]) => void;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const can = useCanGrant(catalog);
   /** `''` = every module. */
   const [scope, setScope] = useState('');
 

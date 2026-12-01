@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { type PermissionDto, type RoleDto } from '@ecms/contracts';
 import { duplicateBlocker, duplicateName, duplicatePayload } from './role-duplication';
+import { grantRule } from './permission-selection';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIALOG = readFileSync(resolve(HERE, '../components/RoleFormDialog.tsx'), 'utf8');
@@ -185,7 +186,10 @@ describe('a duplicate is a CREATE, and goes through every guard one does', () =>
   });
 
   it('refuses before opening, naming the reason, rather than after the server answers', () => {
-    expect(PAGE).toContain('const blocker = duplicateBlocker(role, catalog, can)');
+    // `canGrant` is `useCanGrant(catalog)`: what the actor holds, and a service account's key for
+    // whoever holds every other key organization-wide — the server's own rule.
+    expect(PAGE).toContain('const canGrant = useCanGrant(catalog);');
+    expect(PAGE).toContain('const blocker = duplicateBlocker(role, catalog, canGrant)');
     expect(PAGE).toContain('disabled={blocker !== null}');
     expect(PAGE).toContain("'systemAdmin.roles.duplicateBlockedUnknown'");
     expect(PAGE).toContain("'systemAdmin.roles.duplicateBlockedNotHeld'");
@@ -236,5 +240,26 @@ describe('the registry being unreadable is not the role’s fault', () => {
     const carrying = role(['user.view', 'retired.view']);
     expect(duplicateBlocker(carrying, [], holdsAll)).toBeNull();
     expect(duplicateBlocker(carrying, CATALOG, holdsAll)?.reason).toBe('unknown-keys');
+  });
+});
+
+describe('a link role, carrying a service account’s key', () => {
+  // `itFingerprint.agent` is held by no person. Whoever holds every other key organization-wide may
+  // still copy a role carrying it, as the server allows; anyone else is told they do not hold it.
+  const AGENT = 'itFingerprint.agent';
+  const WITH_AGENT = [...CATALOG, { ...permission(AGENT), serviceAccountOnly: true }];
+  const linkRole = role([AGENT]);
+  const everyOther = Object.fromEntries(CATALOG.map((p) => [p.key, 'organization' as const]));
+
+  it('can be copied by whoever holds every other key organization-wide', () => {
+    expect(duplicateBlocker(linkRole, WITH_AGENT, grantRule(WITH_AGENT, everyOther))).toBeNull();
+  });
+
+  it('cannot be copied by anyone else, and says why', () => {
+    const fewer = { 'user.view': 'organization' as const };
+    expect(duplicateBlocker(linkRole, WITH_AGENT, grantRule(WITH_AGENT, fewer))).toEqual({
+      reason: 'keys-not-held',
+      keys: [AGENT],
+    });
   });
 });

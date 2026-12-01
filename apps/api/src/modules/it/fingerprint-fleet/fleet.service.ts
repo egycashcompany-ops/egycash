@@ -1108,9 +1108,11 @@ class ItFingerprintFleetService {
     // differ each time, so they are never folded together.) A machine's own action names nobody: a
     // person ID sent with it is dropped, so it can neither slip past the fold nor be stored.
     const userId = MACHINE_ONLY_KINDS.includes(input.kind) ? null : (input.userId ?? null);
-    // Deleting finger 3 and then finger 6 are two requests (none = all of them, a third); the other
-    // kinds carry no finger, and one sent with them is not stored.
+    // Deleting finger 3 and then finger 6 are two requests (none = all of them, a third). The other
+    // kinds name no finger, so they are matched without one, whatever finger a request sends.
     const finger = FINGER_KINDS.includes(input.kind) ? (input.params?.finger ?? null) : undefined;
+    // A fingerprint's deletion carries its finger only (none: all of them).
+    const params = input.kind === 'delete_finger' ? (finger == null ? null : { finger }) : (input.params ?? null);
     const folds = input.kind !== 'update_machine';
     const sameOpen: FilterQuery<ItFpCommandDoc> = {
       machineKey: m.key,
@@ -1132,8 +1134,7 @@ class ItFingerprintFleetService {
       machineName: m.name,
       userId,
       personName,
-      // A fingerprint's deletion carries its finger only (none: all of them).
-      params: input.kind === 'delete_finger' ? (finger == null ? null : { finger }) : (input.params ?? null),
+      params,
       status: 'waiting',
       requestedByName: actorName(ctx),
       createdBy: new Types.ObjectId(ctx.userId),
@@ -1156,7 +1157,8 @@ class ItFingerprintFleetService {
         { field: 'kind', old: null, new: input.kind },
         { field: 'machine', old: null, new: `${m.name} (${m.ip})` },
         ...(userId === null ? [] : [{ field: 'personId', old: null, new: userId }]),
-        ...(input.params === undefined ? [] : [{ field: 'params', old: null, new: JSON.stringify(input.params) }]),
+        // What the command carries, as its branch server will be handed it.
+        ...(params === null ? [] : [{ field: 'params', old: null, new: JSON.stringify(params) }]),
       ],
     });
     return { command: toCommandDto(created.toObject() as ItFpCommandDoc, names), existing: false };

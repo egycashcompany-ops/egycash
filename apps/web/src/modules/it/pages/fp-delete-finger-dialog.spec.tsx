@@ -15,7 +15,7 @@ import { type ItFpCommandDto, type ItFpMachineDto, type Locale } from '@ecms/con
 import { localeSlice } from '../../../store/localeSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
-import { deleteFingerDone } from '../lib/fp-delete-finger';
+import { deleteFingerConfirm, deleteFingerDone } from '../lib/fp-delete-finger';
 import { DeleteFingerDialog, DeleteFingerProgress } from './FingerprintMachinePage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -107,21 +107,49 @@ describe('«Delete fingerprint» — the dialog', () => {
       expect(markup).not.toMatch(/it\.fp\.[A-Za-z_.]+/u);
     });
 
-    it(`keeps Delete off while the machine can't be reached — ${locale}`, () => {
-      const markup = wrap(
+    it(`once a finger is chosen: says what goes, and Delete is on — unless the machine can't be reached — ${locale}`, () => {
+      const open = (reachable: boolean) =>
+        wrap(
+          locale,
+          <DeleteFingerDialog
+            m={m}
+            person={person}
+            reachable={reachable}
+            onClose={() => undefined}
+            t={t}
+            locale={locale}
+            onAsk={async () => null}
+            initialChoice={6}
+          />,
+        );
+      const on = open(true);
+      expect(on).toContain(deleteFingerConfirm(6, person, m.name, t));
+      expect(on).toContain(`aria-label="${t('it.fp.m.enrol.right')} · ${t('it.fp.finger.6')}"`);
+      expect(on).toMatch(
+        /aria-pressed="true"[^>]*aria-label="[^"]+"|aria-label="[^"]+"[^>]*aria-pressed="true"/u,
+      );
+      expect(buttons(on).find((b) => b.label === t('it.fp.m.delFinger.button'))?.off).toBe(false);
+      expect(on).not.toContain(t('it.fp.m.enrol.why.offline'));
+      const off = open(false);
+      expect(buttons(off).find((b) => b.label === t('it.fp.m.delFinger.button'))?.off).toBe(true);
+      expect(off).toContain(t('it.fp.m.enrol.why.offline'));
+      const all = wrap(
         locale,
         <DeleteFingerDialog
           m={m}
           person={person}
-          reachable={false}
+          reachable
           onClose={() => undefined}
           t={t}
           locale={locale}
           onAsk={async () => null}
+          initialChoice="all"
         />,
       );
-      expect(buttons(markup).find((b) => b.label === t('it.fp.m.delFinger.button'))?.off).toBe(
-        true,
+      expect(all).toContain(deleteFingerConfirm('all', person, m.name, t));
+      expect(buttons(all).find((b) => b.label === t('it.fp.m.delFinger.all'))).toBeDefined();
+      expect(all).toMatch(
+        /<button[^>]*aria-pressed="true"[^>]*>[^<]*<\/button>|<button[^>]*aria-pressed="true"/u,
       );
     });
 
@@ -135,7 +163,17 @@ describe('«Delete fingerprint» — the dialog', () => {
       expect(done).toContain(deleteFingerDone({ deleted: 1, left: 2 }, t, locale));
       const old = 'This branch server doesn’t know how to delete_finger. Update it';
       const refused = show(command({ status: 'failed', message: old }));
-      expect(refused).toContain(t('it.fp.m.delFinger.failedTitle'));
+      expect(refused).toContain(t('it.fp.m.delFinger.refused'));
+      // A command the branch server took and never finished may have deleted some: it says only that.
+      const unfinished = show(
+        command({
+          status: 'expired',
+          message:
+            'The branch server took this but never reported the end (restarted?). Check the machine and ask again.',
+        }),
+      );
+      expect(unfinished).toContain(t('it.fp.m.delFinger.unfinished'));
+      expect(unfinished).not.toContain(t('it.fp.m.delFinger.refused'));
       expect(refused).toContain(old);
       for (const markup of [done, refused]) expect(markup).not.toMatch(/it\.fp\.[A-Za-z_.]+/u);
     });
@@ -158,7 +196,11 @@ describe('the wiring, pinned', () => {
   });
 
   it('sends one finger or all of them, and follows the command until the branch server answers', () => {
-    const dialog = page.slice(page.indexOf('export const DeleteFingerDialog'));
+    // The dialog alone — not the Register tab after it, which follows its own commands the same way.
+    const dialog = page.slice(
+      page.indexOf('export const DeleteFingerDialog'),
+      page.indexOf('export const DeleteFingerProgress'),
+    );
     expect(dialog).toContain(
       'const made = await onAsk(deleteFingerBody(m.key, person.id, choice));',
     );

@@ -32,6 +32,7 @@ import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { itFingerprintFleetService as fleet } from '../../src/modules/it/fingerprint-fleet';
 import { ItFpCommandModel } from '../../src/modules/it/fingerprint-fleet/fleet.model';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
 
 const PASSWORD = 'Str0ng#Pass!';
 const SERVER = '7e2b9c14-3d5a-4f6e-9b1c-2a8d0e4f6c55';
@@ -258,6 +259,35 @@ describe('«Delete fingerprint» — one request per finger', () => {
     expect([three.status, six.status]).toEqual([201, 201]);
     expect(data<ItFpCommandDto>(six).id).not.toBe(data<ItFpCommandDto>(three).id);
     expect((await enrol(3)).status).toBe(200);
+  });
+});
+
+describe('«Delete fingerprint» — what it carries', () => {
+  it('stores, hands on and audits its finger only, whatever else a request sends', async () => {
+    const res = await request(app)
+      .post('/api/v1/it/fingerprint-fleet/commands')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({
+        kind: 'delete_finger',
+        machineKey: KEY,
+        userId: '4821',
+        params: { finger: 8, name: 'Other name', admin: true },
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const id = data<ItFpCommandDto>(res).id;
+    expect((await ItFpCommandModel.findById(id).lean().exec())?.params).toEqual({ finger: 8 });
+    const audit = await AuditLogModel.findOne({
+      'entityRef.entityType': 'fingerprintCommand',
+      'entityRef.entityId': id,
+      action: 'create',
+    })
+      .lean()
+      .exec();
+    expect(audit?.changes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'params', new: '{"finger":8}' })]),
+    );
+    // Out of the way of the next test, which counts what the branch server is handed.
+    await ItFpCommandModel.updateOne({ _id: id }, { $set: { status: 'cancelled' } }).exec();
   });
 });
 

@@ -614,6 +614,7 @@ export const DeleteFingerDialog = ({
   t,
   locale,
   onAsk,
+  initialChoice = null,
 }: {
   m: ItFpMachineDto;
   person: { id: string; name: string | null };
@@ -622,8 +623,10 @@ export const DeleteFingerDialog = ({
   t: T;
   locale: Locale;
   onAsk: Ask;
+  /** A finger (or all) already chosen when it opens; none by default. */
+  initialChoice?: FingerChoice | null;
 }): JSX.Element => {
-  const [choice, setChoice] = useState<FingerChoice | null>(null);
+  const [choice, setChoice] = useState<FingerChoice | null>(initialChoice);
   const [sent, setSent] = useState<ItFpCommandDto | null>(null);
   const [busy, setBusy] = useState(false);
   const activity = useActivity(m.key);
@@ -698,6 +701,8 @@ export const DeleteFingerDialog = ({
           >
             {choice === null ? t('it.fp.m.delFinger.pickFirst') : deleteFingerConfirm(choice, person, m.name, t)}
           </p>
+          {/* «i could not press on these button»: Delete greyed out says why, beside it. */}
+          {!reachable && <p className="text-sm font-medium text-amber-700 dark:text-amber-300">{t('it.fp.m.enrol.why.offline')}</p>}
         </div>
       ) : (
         <DeleteFingerProgress c={c} who={who} t={t} locale={locale} />
@@ -731,7 +736,9 @@ export const DeleteFingerProgress = ({ c, who, t, locale }: { c: ItFpCommandDto;
         <p className="mt-1 text-sm font-medium text-emerald-700 dark:text-emerald-300">{outcome === null ? t('it.fp.status.succeeded') : deleteFingerDone(outcome, t, locale)}</p>
       ) : (
         <div className="mt-1 space-y-1">
-          <p className="text-sm font-medium text-red-700 dark:text-red-300">{t('it.fp.m.delFinger.failedTitle')}</p>
+          {/* Refused is the branch server's answer; a command it never finished (timed out,
+              cancelled) says only that, as some fingerprints may already be gone. */}
+          <p className="text-sm font-medium text-red-700 dark:text-red-300">{t(c.status === 'failed' ? 'it.fp.m.delFinger.refused' : 'it.fp.m.delFinger.unfinished')}</p>
           {/* The branch server's own words, as it says them. */}
           <p dir="auto" className="break-words text-sm text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">
             {c.message ?? t(`it.fp.status.${c.status}`)}

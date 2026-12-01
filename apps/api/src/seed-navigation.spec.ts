@@ -93,8 +93,9 @@ describe('the seeded navigation catalog', () => {
     // 155 → 156: «مستندات الموظفين», the papers on a guard's file — HR's own, read through the
     //   seam rather than copied (SEC-4).
     // 156 → 157: «نموذج الأقارب», the fifth paper of the licence packet (SEC-2b).
-    // 157 → 159: the two gate logs, «حركة الزوار» and «حركة الأجهزة» (SEC-5).
-    expect(rows).toHaveLength(159);
+    // 157 → 158: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
+    // 158 → 160: the two gate logs, «حركة الزوار» and «حركة الأجهزة» (SEC-5).
+    expect(rows).toHaveLength(160);
   });
 
   /**

@@ -407,4 +407,17 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // in ECMS); the card refetches itself, and the done pages read them on their next load.
   'atm.legacyImport':
     'one audit row per legacy history run (the branch-move shape); the settings card refetches itself and the copied rows are read on the next load',
+  // «شبكة أجهزة البصمة» (IT): a command, a copy between branches, a machine and a branch server
+  // change on the branch servers' own schedule — each one reports every few seconds — and the
+  // network's page and a machine's page poll the API on that rhythm already
+  // (`fingerprint-fleet-api.ts`: the network every 5 seconds, a machine every 4). A topic would
+  // refresh nothing the next poll does not.
+  'it.fingerprintCommand':
+    'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  'it.fingerprintTransfer':
+    'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  'it.fingerprintMachine':
+    'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  'it.fingerprintServer':
+    'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
 };

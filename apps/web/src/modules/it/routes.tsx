@@ -73,6 +73,8 @@ import { ConsumablesPage } from './pages/ConsumablesPage';
 import { ConsumableMovementsPage } from './pages/ConsumableMovementsPage';
 import { VehicleChecksPage } from './pages/VehicleChecksPage';
 import { VehicleCheckPage } from './mobile/VehicleCheckPage';
+import { FingerprintMachinesPage } from './pages/FingerprintMachinesPage';
+import { FingerprintMachinePage } from './pages/FingerprintMachinePage';
 
 export default function ItRoutes(): JSX.Element {
   return (
@@ -177,6 +179,24 @@ export default function ItRoutes(): JSX.Element {
           element={
             <RequirePermission permission="itVehicleCheck.view">
               <VehicleChecksPage />
+            </RequirePermission>
+          }
+        />
+        {/* «شبكة أجهزة البصمة» — every branch's fingerprint machines, as their branch servers report them. */}
+        <Route
+          path="fingerprint-machines"
+          element={
+            <RequirePermission permission="itFingerprint.view">
+              <FingerprintMachinesPage />
+            </RequirePermission>
+          }
+        />
+        {/* One machine, its own page: its people, enrolment, records, settings — full control. */}
+        <Route
+          path="fingerprint-machines/:machineKey"
+          element={
+            <RequirePermission permission="itFingerprint.view">
+              <FingerprintMachinePage />
             </RequirePermission>
           }
         />

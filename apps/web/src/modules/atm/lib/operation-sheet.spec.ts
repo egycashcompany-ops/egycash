@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { type AtmMaintenanceDto, type AtmReplenishmentDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
+import { cellValue } from '../../../shared/lib/column-filter';
 import { sortRows } from '../../../shared/lib/sort-rows';
 import {
   codeSortValue,
@@ -291,7 +292,9 @@ describe('the statement', () => {
       openedAt: '2026-11-02T07:23:00.000Z',
       closedAt: '2026-11-02T13:05:00.000Z',
     };
-    const screen = (key: string) => columns.find((c) => c.key === key)?.text(row, '') ?? '';
+    // A pick as the filter keeps it: the screen's text, tidied (`cellValue`).
+    const screen = (key: string) =>
+      cellValue(columns.find((c) => c.key === key)?.text(row, '') ?? '');
     const entries = columnFilterEntries(
       columns,
       { opened: [screen('opened')], closed: [screen('closed')], code: ['101'] },

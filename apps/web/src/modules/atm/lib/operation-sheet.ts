@@ -11,7 +11,11 @@
 // live timer, the row's buttons. That is what keeps a file from drifting away from the screen it
 // was taken from.
 import { type AtmMaintenanceDto, type AtmReplenishmentDto, type Locale } from '@ecms/contracts';
-import { activeColumnFilters, type ColumnFilterValues } from '../../../shared/lib/column-filter';
+import {
+  activeColumnFilters,
+  cellValue,
+  type ColumnFilterValues,
+} from '../../../shared/lib/column-filter';
 import { formatBusinessDateTime } from '../../../shared/lib/format';
 import { type SortValue } from '../../../shared/lib/sort-rows';
 import { type TableSort } from '../../../shared/lib/table-sort';
@@ -443,7 +447,9 @@ export const columnFilterEntries = <T>(
     if (picked === undefined) return [];
     const { text, fileText } = column;
     if (text === undefined || fileText === undefined) return [{ header: column.header, picked }];
-    const asFiled = new Map(rows.map((row) => [text(row, ''), fileText(row, '')]));
+    // Keyed as the filter keeps a pick (`cellValue`: trimmed, every run of spaces one plain
+    // space) — a browser's English time puts a narrow no-break space before AM/PM.
+    const asFiled = new Map(rows.map((row) => [cellValue(text(row, '')), fileText(row, '')]));
     return [{ header: column.header, picked: picked.map((value) => asFiled.get(value) ?? value) }];
   });
 };

@@ -11,6 +11,45 @@ its entry here in the same PR.
 
 ### Added
 
+- **Offline use on an enrolled phone: the server's grants** (slice S2 of the offline-mode design,
+  `docs/12-planning/offline-mode-design.md` §3.8–§3.13, ADR-043). The server side only: nothing is
+  offered to anyone yet. The switch, «السماح بالاستخدام دون اتصال على هواتف الموظفين»
+  (`auth.offline.enabled`, under «الدخول وكلمات المرور»), ships **off**, as the owner decided
+  («مقفولة لحد التجربة»), until the phone trial passes on staging.
+  - **One grant per phone** (`offline_grants`): a record the server keeps for each phone that will
+    hold a locked copy of its person's own data, never a session and never a sign-in. Five routes
+    under `/api/v1/auth`: turn it on from a live session (`POST /offline/grants`, bound to one of
+    the person's own passkeys), renew it beside a session (`POST /offline/grants/:id/renew`), list
+    one's own phones (`GET /offline/grants`), remove one (`DELETE /offline/grants/:id`, which also
+    closes that phone's live session when it is not this one), and the anonymous check a phone makes
+    before anything is unlocked (`POST /offline/check`), which answers keep or wipe and moves
+    nothing.
+  - **72 hours from the last authenticated contact, by the server's clock.** Only a renew beside a
+    live session restarts them; bringing a phone online without signing in extends nothing.
+  - **Only decisions about a phone or an account revoke a grant**, each where it is made, with the
+    reason its caller already passes: the person removing a phone's copy or closing its session, a
+    password change (every phone but the one that changed it), an administrator's password reset,
+    TOTP reset, TOTP made required or force sign-out, a suspension, archive or delete, the bound
+    passkey's removal, a fourth phone (the one least recently in contact is replaced), a repeated
+    enrolment from the same session (of its grants, the one whose request began last stays, so a
+    retry that overlaps the first request replaces no other phone), the switch turned off, and the
+    phone's own report of a wipe. A revocation that races an enrolment or a renew still reaches it.
+    **The inactivity rule, the stolen-cookie check and a plain logout leave it alone**, as the owner
+    approved (§8 Q1): the person signs in again and keeps what is on the phone. Changed permissions
+    answer `permissionsChanged`.
+  - **The check is no oracle**: an unknown grant, a wrong secret and a revoked grant get the same
+    answer. Only the SHA-256 of each phone's check secret is stored, and the secret never reaches
+    error tracking or the logs.
+  - `me.offlineEnabled` says whether the offer may be shown (the switch on, an employee behind the
+    account, no external identity). New passkeys are registered asking for the WebAuthn PRF
+    extension, which a later slice uses to unlock the copy; sign-in is unchanged.
+  - Audited as `offlineGrantIssued` and `offlineGrantRevoked` (with the recorded reason), both
+    shown in the account's Activity tab; renewals are not audited, as session refreshes are not.
+    Limits: 10 issues and 20 renewals per access token, and 30 checks per grant and secret, every
+    five minutes.
+  - HR's permanent delete and the workforce reset delete a person's grants with the rest of their
+    records.
+
 - **Roles: grant a role to many accounts from the role's own page** (`/system/roles/:id`, «من يحمله»).
   «عايز لما أضغط على دور وأختار من يحمله .. أقدر أختار على طول المستخدمين منه واديلهم الدور».
   - «منح الدور لمستخدمين» opens the role's candidates: the accounts with no live grant of it

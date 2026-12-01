@@ -219,6 +219,12 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'Your session is no longer valid — please sign in again.',
     UNAUTHENTICATED: 'Your session has ended — please sign in again.',
     AUTH_SESSION_REVOKED: 'This session was signed out — please sign in again.',
+    // ADR-043 — turning offline use on for a phone, refused. The reviewed wording is offline-mode
+    // design §3.14's, held here; the enrolment card (S3a) shows these same strings.
+    AUTH_OFFLINE_DISABLED: 'Offline use is turned off in the company’s settings.',
+    AUTH_OFFLINE_NOT_ELIGIBLE: 'This account cannot use the app offline.',
+    AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
+      'This fingerprint sign-in device is not registered to your account. Add it on the Security page, then try again.',
     NETWORK: 'Network error — please check your connection.',
     // ADR-044: an action sent with no network fails at once and is never sent later; this says
     // which (offline-mode design §3.14, `actionNeedsConnection`). Held here, not in i18n.ts, because
@@ -359,6 +365,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'لم تعد جلستك صالحة — يُرجى تسجيل الدخول مجددًا.',
     UNAUTHENTICATED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',
     AUTH_SESSION_REVOKED: 'تم إنهاء هذه الجلسة — يُرجى تسجيل الدخول مجددًا.',
+    AUTH_OFFLINE_DISABLED: 'الاستخدام دون اتصال غير مفعّل في إعدادات الشركة.',
+    AUTH_OFFLINE_NOT_ELIGIBLE: 'لا يمكن استخدام التطبيق دون اتصال بهذا الحساب.',
+    AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
+      'جهاز الدخول بالبصمة هذا غير مسجّل لحسابك. أضفه من صفحة الأمان، ثم أعد المحاولة.',
     NETWORK: 'خطأ في الشبكة — تحقق من اتصالك.',
     OFFLINE: 'هذا الإجراء يحتاج إلى اتصال بالإنترنت.',
     OUTCOME_UNKNOWN:

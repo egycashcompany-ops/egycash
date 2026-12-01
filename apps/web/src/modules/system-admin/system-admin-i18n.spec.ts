@@ -226,6 +226,20 @@ describe('every audited action the activity tab claims to translate has a label'
     expect(actions.length).toBeGreaterThan(20);
   });
 
+  // Recorded on the account itself (platform/user/<id>), so the tab reads them: outside the set
+  // they would show as raw codes.
+  it('includes the passkey and offline-use acts, which are recorded on the account', () => {
+    for (const action of [
+      'passkeyRegistered',
+      'passkeyRenamed',
+      'passkeyRemoved',
+      'offlineGrantIssued',
+      'offlineGrantRevoked',
+    ]) {
+      expect(actions, action).toContain(action);
+    }
+  });
+
   for (const locale of LOCALES) {
     it(`resolves all of them — ${locale}`, () => {
       const missing = actions.filter(

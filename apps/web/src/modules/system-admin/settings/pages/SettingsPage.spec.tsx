@@ -68,6 +68,7 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   },
   [SettingKeys.ActivationLinkTtlHours]: { type: 'number', defaultValue: 48 },
   [SettingKeys.PasskeysEnabled]: { type: 'boolean', defaultValue: true },
+  [SettingKeys.OfflineEnabled]: { type: 'boolean', defaultValue: false },
   [SettingKeys.AuditRetentionActivityDays]: { type: 'number', defaultValue: 730 },
   [SettingKeys.AuditExportMaxRows]: { type: 'number', defaultValue: 50_000 },
   [SettingKeys.AuditSignalsDeniedThreshold]: { type: 'number', defaultValue: 10 },
@@ -277,11 +278,13 @@ const sectionAround = (markup: string, key: string): string | null => {
 };
 
 describe('the fixture tracks the real registry', () => {
-  it('covers every declared setting key, and there are seventy-three of them', () => {
+  it('covers every declared setting key, and there are seventy-four of them', () => {
     // Seventy-two since 18 November: `hr.attendance.minPunchGapMinutes` and
     // `hr.attendance.countAbsence`, both of which carry one of the owner's rulings.
-    expect(DECLARED_KEYS).toHaveLength(73);
-    expect(new Set(DECLARED_KEYS).size).toBe(73);
+    // Seventy-four since 1 December: `auth.offline.enabled`, the switch for offline use on
+    // employees' phones (ADR-043), which ships off.
+    expect(DECLARED_KEYS).toHaveLength(74);
+    expect(new Set(DECLARED_KEYS).size).toBe(74);
     const uncovered = DECLARED_KEYS.filter((key) => SHAPES[key] === undefined);
     expect(uncovered, 'a setting was declared without a shape in this fixture').toEqual([]);
   });
@@ -474,7 +477,7 @@ describe('every setting reaches the screen', () => {
   });
 
   it('shows a count of what is displayed against the total', () => {
-    expect(markup).toContain('Showing 73 of 73');
+    expect(markup).toContain('Showing 74 of 74');
   });
 });
 
@@ -696,22 +699,22 @@ describe('the filters are addressable', () => {
     const markup = render({ search: '?q=auth.lockout' });
     expect(markup).toContain(SettingKeys.LockoutMaxAttempts);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 2 of 73');
+    expect(markup).toContain('Showing 2 of 74');
   });
 
   it('reads the department from the URL, and selects its tab', () => {
     const markup = render({ search: '?dept=fleet' });
     expect(markup).toContain(FleetSettingKeys.AlarmRedKm);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 21 of 73');
+    expect(markup).toContain('Showing 21 of 74');
     expect(markup).toMatch(new RegExp(`role="tab" aria-selected="true"[^>]*>${translate('en', 'systemAdmin.settings.departments.fleet')}`));
   });
 
   it('falls back to all for a department the screen has nothing for', () => {
-    expect(render({ search: '?dept=warehouse' })).toContain('Showing 73 of 73');
+    expect(render({ search: '?dept=warehouse' })).toContain('Showing 74 of 74');
     // A real department with no setting today (or a stale remembered one) is not a dead end.
     const other = render({ search: '?dept=other' });
-    expect(other).toContain('Showing 73 of 73');
+    expect(other).toContain('Showing 74 of 74');
     expect(other).toMatch(/role="tab" aria-selected="true"[^>]*>All/);
   });
 

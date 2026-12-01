@@ -1,0 +1,74 @@
+// What offline use adds to the account contracts (ADR-043, offline-mode design §3.12), checked by
+// the compiler as much as at run time: `npm run typecheck -w packages/contracts` reads this file.
+//
+// - `MeDto.offlineEnabled` is OPTIONAL, so a `me` built without it (the web's fixtures, an older
+//   server) still compiles and reads as false; the server fills it on every `me`.
+// - `PasskeyCreationOptionsDto.extensions` asks for PRF at registration, and nothing more: an empty
+//   `prf` object, never an evaluation (that runs on the phone, with its own salt).
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { type MeDto, type PasskeyCreationOptionsDto } from './auth.js';
+
+const ME: MeDto = {
+  id: '64b000000000000000000001',
+  email: null,
+  username: 'someone',
+  mustChangePassword: false,
+  name: { firstName: { ar: 'أحمد', en: 'Ahmed' }, lastName: { ar: 'علي', en: 'Ali' } },
+  locale: 'ar',
+  navLayout: 'launchpad',
+  theme: 'system',
+  branchId: null,
+  branchIds: [],
+  employeeId: '64b000000000000000000002',
+  permissions: {},
+  isPrivileged: false,
+  flags: {},
+  totpEnabled: false,
+  external: null,
+};
+
+const CREATION: PasskeyCreationOptionsDto = {
+  challenge: 'Y2hhbGxlbmdl',
+  rp: { id: 'ecms.local', name: 'ECMS' },
+  user: { id: 'dXNlcg', name: 'someone', displayName: 'أحمد علي' },
+  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  timeout: 60_000,
+  excludeCredentials: [],
+  authenticatorSelection: {
+    residentKey: 'required',
+    requireResidentKey: true,
+    userVerification: 'required',
+  },
+  attestation: 'none',
+};
+
+describe('MeDto.offlineEnabled', () => {
+  it('is optional: a `me` without it is a MeDto, and reads as not offered', () => {
+    expectTypeOf(ME).toExtend<MeDto>();
+    expect(ME.offlineEnabled ?? false).toBe(false);
+  });
+
+  it('is a boolean when present', () => {
+    expectTypeOf<MeDto['offlineEnabled']>().toEqualTypeOf<boolean | undefined>();
+    const offered: MeDto = { ...ME, offlineEnabled: true };
+    expect(offered.offlineEnabled).toBe(true);
+  });
+});
+
+describe('PasskeyCreationOptionsDto.extensions', () => {
+  it('is optional, so the options built before it still type', () => {
+    expectTypeOf(CREATION).toExtend<PasskeyCreationOptionsDto>();
+    expect(CREATION.extensions).toBeUndefined();
+  });
+
+  it('asks for PRF with an empty object and nothing else', () => {
+    expectTypeOf<NonNullable<PasskeyCreationOptionsDto['extensions']>>().toEqualTypeOf<{
+      prf: Record<string, never>;
+    }>();
+    const withPrf: PasskeyCreationOptionsDto = { ...CREATION, extensions: { prf: {} } };
+    expect(withPrf.extensions).toEqual({ prf: {} });
+    // @ts-expect-error — registration never evaluates PRF: the phone does that at unlock, locally.
+    const evaluated: PasskeyCreationOptionsDto = { ...CREATION, extensions: { prf: { eval: {} } } };
+    expect(evaluated.extensions).toBeDefined();
+  });
+});

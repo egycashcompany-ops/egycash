@@ -108,6 +108,7 @@ describe('what the classification decides', () => {
       'fleet_driver_profiles',
       'it_asset_assignments',
       'it_consumable_memos',
+      'offline_grants',
     ]) {
       expect(find(collection)?.action, collection).toBe('purge');
     }

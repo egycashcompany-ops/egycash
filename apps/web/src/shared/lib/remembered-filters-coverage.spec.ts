@@ -441,6 +441,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   // memory and is not a filter of a stored list.
   ['modules/operations/pages/CrewDepartmentsPage.tsx'],
   // P-ORG-3: `?dept` is which department is open, not a filter; the tile search is local.
+  [
+    'modules/security/pages/SecurityAttachmentsPage.tsx',
+    'a per-person file, not a list: the one query param is WHOSE documents are open \u2014 the subject, which is why a row on the security register can link straight to it \u2014 and the search box beside it is component state for picking that person, so there is no filter to remember',
+  ],
   ['modules/organization/org-chart/pages/OrgChartPage.tsx'],
   ['modules/operations/pages/OperationsOverviewPage.tsx'],
   ['modules/organization/application-categories/pages/ApplicationCategoryDetailPage.tsx'],

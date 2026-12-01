@@ -746,6 +746,9 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // «رخص مزاولة المهنة» (SEC-2): a step taken on another desk refetches the register and the
   // holder's own cycles — «فين رخصة فلان؟» must not answer with yesterday's step.
   'security.professionalLicence': [['security', 'professionalLicences']],
+  // «مستندات الموظف» (SEC-4): the FEATURE, not one person's key — the id on the change is the
+  // employee, and `['security','employeeDocuments']` covers every folder anybody has open.
+  'security.securityEmployeeDocument': [['security', 'employeeDocuments']],
 
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],

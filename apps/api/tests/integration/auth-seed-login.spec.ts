@@ -45,7 +45,8 @@ let app: Express;
 // 152 → 153: «رخص السلاح», the department's own register (SEC-3w).
 // 153 → 154: «أوراق الترخيص», the licence packet's letters (SEC-2a).
 // 154 → 155: «رخص مزاولة المهنة», the register they hang off (SEC-2).
-const SEEDED_APPLICATIONS = 155;
+// 155 → 156: «مستندات الموظفين», the papers on a guard's file (SEC-4).
+const SEEDED_APPLICATIONS = 156;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -318,19 +319,21 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/administration/purchase-requests');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');
-    // Security Administration's four pages.
+    // Security Administration's five pages.
     expect(routes).toContain('/security/employees');
     expect(routes).toContain('/security/professional-licences');
+    expect(routes).toContain('/security/attachments');
     expect(routes).toContain('/security/licence-letters');
     expect(routes).toContain('/security/weapon-licenses');
     // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
     //   + 18 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
-    //   + 4 (Security Administration)
-    //   = 155 — HR 34 since the phone check-in's three screens (D13), Administration 12 since
+    //   + 5 (Security Administration)
+    //   = 156 — HR 34 since the phone check-in's three screens (D13), Administration 12 since
     //   «الرسائل التلقائية»; Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since
-    //   «الشحنات المسلَّمة» (Round 33 B). Re-counted from `seed-navigation.ts`, because an
+    //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 5 since «مستندات الموظفين»
+    //   (SEC-4). Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had
     //   drifted by fourteen rows and nothing added it up, which is the exact failure the note
     //   above it was written about. A breakdown that does not sum to the constant is worse than

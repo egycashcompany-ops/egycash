@@ -62,6 +62,7 @@ import {
 import {
   buildHiringDocumentTypesRouter,
   buildHiringDocumentsRouter,
+  registerEmployeeDocumentsSeam,
 } from './recruitment/hiring-documents';
 import { buildEmployeeFilesRouter } from './employee-management/employee-file';
 import { buildAnnouncementsRouter } from './announcements';
@@ -177,6 +178,11 @@ registerHrIdentitySeams();
 // P-HR-22 / D-JOB-6 C — the platform Job catalog renders shift NAMES without an HR grant.
 registerHrShiftLabelSeam();
 registerHrDirectorySeams();
+// SEC-4 / design §2.2, owner decision D2 — «مستندات التعيين» are read, and a missing paper filed,
+// by the Security module's attachments screen through a platform seam. Registered at module load
+// like the seams above, so the screen works on the first request rather than after somebody has
+// opened an HR screen. Every HR rule stays inside the closures: see `hiring-documents.seam.ts`.
+registerEmployeeDocumentsSeam();
 // P-HR-REQ §6 — the applicants' requisition seam gets its real answer. Registered here, at module
 // load, exactly as the directory and shift-label seams are: the applicants feature still does not
 // import the requisitions feature, it asks an interface, and this line decides who answers. Until

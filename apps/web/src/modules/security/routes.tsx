@@ -1,9 +1,10 @@
 // Security Administration route subtree «إدارة الأمن», lazy-loaded as one chunk from App.tsx —
 // the route-based code splitting every module uses.
 //
-// Four screens:
+// Five screens:
 //   /security/employees              securityEmployee.view        (SEC-1b)
 //   /security/professional-licences  professionalLicence.view     (SEC-2)
+//   /security/attachments            employeeDocument.view        (SEC-4)
 //   /security/licence-letters        securityLicenceLetter.view   (SEC-2a)
 //   /security/weapon-licenses        weaponLicense.view           (SEC-3w)
 //
@@ -14,6 +15,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { AppShell } from '../../platform/layout/AppShell';
+import { SecurityAttachmentsPage } from './pages/SecurityAttachmentsPage';
 import { SecurityEmployeesPage } from './pages/SecurityEmployeesPage';
 import { SecurityLicenceLettersPage } from './pages/SecurityLicenceLettersPage';
 import { SecurityProfessionalLicencesPage } from './pages/SecurityProfessionalLicencesPage';
@@ -37,6 +39,14 @@ export default function SecurityRoutes(): JSX.Element {
           element={
             <RequirePermission permission="professionalLicence.view">
               <SecurityProfessionalLicencesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="attachments"
+          element={
+            <RequirePermission permission="employeeDocument.view">
+              <SecurityAttachmentsPage />
             </RequirePermission>
           }
         />

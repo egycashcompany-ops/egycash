@@ -659,5 +659,16 @@ export const getPractisingLicenceFactsBatch = async (
   );
 };
 
+export {
+  clearEmployeeDocumentsProvider,
+  getEmployeeDocuments,
+  hasEmployeeDocumentsProvider,
+  registerEmployeeDocumentsProvider,
+  uploadEmployeeDocument,
+  type EmployeeDocumentItem,
+  type EmployeeDocumentSet,
+  type EmployeeDocumentUpload,
+  type EmployeeDocumentsProvider,
+} from './employee-documents';
 export { directoryProfileService } from './directory-profile.service';
 export { buildDirectoryRouter } from './directory.routes';

@@ -11609,6 +11609,8 @@ const en: Record<string, string> = {
   'systemAdmin.users.audit.passkeyRegistered': 'Fingerprint sign-in device added',
   'systemAdmin.users.audit.passkeyRenamed': 'Fingerprint sign-in device renamed',
   'systemAdmin.users.audit.passkeyRemoved': 'Fingerprint sign-in device removed',
+  'systemAdmin.users.audit.offlineGrantIssued': 'Offline use turned on for a phone',
+  'systemAdmin.users.audit.offlineGrantRevoked': 'Offline use removed from a phone',
   'systemAdmin.users.audit.totpReset': 'Authenticator reset by an administrator',
   'systemAdmin.users.audit.totpRequiredChanged': 'Authenticator requirement changed',
   'systemAdmin.users.audit.sessionRevoked': 'Sessions signed out',
@@ -12120,6 +12122,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.auth.loginIdentifiers': 'Accepted sign-in identifiers',
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'Allow sign-in with fingerprint or face (passkeys)',
+  'systemAdmin.settings.keys.auth.offline.enabled': "Allow offline use on employees' phones",
   'systemAdmin.settings.keys.auth.password.minLength': 'Minimum password length (characters)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'Require complex passwords',
   'systemAdmin.settings.keys.auth.totp.enforcedForPrivileged':
@@ -12232,6 +12235,8 @@ const en: Record<string, string> = {
     'What staff may type on the sign-in page to identify themselves: username, email address or employee code. At least one must stay enabled.',
   'systemAdmin.settings.descriptions.auth.passkeys.enabled':
     'When off, nobody can sign in with a passkey or add a new device, and everyone signs in with their password. Devices already added are kept and work again when this is switched back on.',
+  'systemAdmin.settings.descriptions.auth.offline.enabled':
+    'When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, no phone can turn offline use on, and the copy on each phone is deleted the next time that phone connects.',
   'systemAdmin.settings.descriptions.auth.password.minLength':
     'The fewest characters a new password may have, from 8 to 64. It applies when a password is set or changed; existing passwords keep working.',
   'systemAdmin.settings.descriptions.auth.password.requireComplexity':
@@ -29549,6 +29554,8 @@ const ar: Record<string, string> = {
   'systemAdmin.users.audit.passkeyRegistered': 'أُضيف جهاز للدخول بالبصمة',
   'systemAdmin.users.audit.passkeyRenamed': 'أُعيدت تسمية جهاز الدخول بالبصمة',
   'systemAdmin.users.audit.passkeyRemoved': 'أُزيل جهاز الدخول بالبصمة',
+  'systemAdmin.users.audit.offlineGrantIssued': 'فُعّل الاستخدام دون اتصال على هاتف',
+  'systemAdmin.users.audit.offlineGrantRevoked': 'أُلغي الاستخدام دون اتصال على هاتف',
   'systemAdmin.users.audit.totpReset': 'أعاد مسؤول تعيين المصادقة الثنائية',
   'systemAdmin.users.audit.totpRequiredChanged': 'تغيّر اشتراط المصادقة الثنائية',
   'systemAdmin.users.audit.sessionRevoked': 'أُنهيت الجلسات',
@@ -30056,6 +30063,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.auth.loginIdentifiers': 'معرّفات الدخول المقبولة',
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'السماح بالدخول بالبصمة أو الوجه (مفاتيح المرور)',
+  'systemAdmin.settings.keys.auth.offline.enabled': 'السماح بالاستخدام دون اتصال على هواتف الموظفين',
   'systemAdmin.settings.keys.auth.password.minLength': 'الحد الأدنى لطول كلمة المرور (بالأحرف)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'اشتراط تعقيد كلمة المرور',
   'systemAdmin.settings.keys.auth.totp.enforcedForPrivileged':
@@ -30171,6 +30179,8 @@ const ar: Record<string, string> = {
     'ما يمكن للموظف إدخاله في صفحة الدخول للتعريف بنفسه: اسم المستخدم أو البريد الإلكتروني أو الكود الوظيفي. يجب أن يبقى واحد منها على الأقل مفعّلًا.',
   'systemAdmin.settings.descriptions.auth.passkeys.enabled':
     'عند الإيقاف، لا يمكن لأحد الدخول بالبصمة أو الوجه ولا إضافة جهاز جديد، ويدخل الجميع بكلمة المرور. الأجهزة المضافة مسبقًا تبقى محفوظة وتعمل مجددًا عند إعادة التفعيل.',
+  'systemAdmin.settings.descriptions.auth.offline.enabled':
+    'عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال على أي هاتف، وتُحذف النسخة من كل هاتف عند أول اتصال له.',
   'systemAdmin.settings.descriptions.auth.password.minLength':
     'أقل عدد من الأحرف تقبله كلمة المرور الجديدة، من 8 إلى 64. يُطبَّق عند تعيين كلمة المرور أو تغييرها، وتبقى كلمات المرور الحالية صالحة.',
   'systemAdmin.settings.descriptions.auth.password.requireComplexity':

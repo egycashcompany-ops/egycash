@@ -20,6 +20,11 @@ export const AUDIT_ACTIONS = [
   'passkeyRegistered',
   'passkeyRenamed',
   'passkeyRemoved',
+  // ADR-043 — offline use turned on for a phone (its grant issued), and a grant revoked, with the
+  // reason recorded. Renewals are not audited, as session refreshes are not: `lastContactAt` on
+  // the grant is their record.
+  'offlineGrantIssued',
+  'offlineGrantRevoked',
   'sessionRevoked',
   'permissionDenied',
   // A break-glass permission was EXERCISED — the gate passed. `purge` says what was done; this row

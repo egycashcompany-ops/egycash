@@ -395,6 +395,11 @@ class PasskeyService {
         userVerification: 'required',
       },
       attestation: 'none',
+      // Asks the authenticator to enable the WebAuthn PRF extension on the new passkey, so that it
+      // can later release the key of an offline copy on this phone (ADR-043, offline-mode design
+      // §3.3). Only asked: verification reads no extension result, and a device without PRF
+      // registers the passkey exactly as before. The sign-in options ask for nothing.
+      extensions: { prf: {} },
     };
   }
 

@@ -42,6 +42,8 @@ export const PII_REDACTION_PATHS = [
   '*.phone',
   ...CONTACT_PHONE_PATHS,
   '*.secret',
+  // An offline grant's check secret (ADR-043): a bearer value, of which only its SHA-256 is kept.
+  '*.checkSecret',
   // Root, one level and two levels deep — 15 paths.
   ...REGISTER_SECRET_FIELD_NAMES.flatMap((name) => [name, `*.${name}`, `*.*.${name}`]),
 ];

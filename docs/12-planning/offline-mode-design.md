@@ -936,10 +936,11 @@ runs first. The phone is never told the recorded reason; it is told only `closed
 | The person turns offline use off on this phone | `DELETE /auth/offline/grants/:id` of the caller's current grant: the grant only | `user-revoked` |
 | Password changed on another device | `changePassword`: every grant except the one linked to `ctx.sessionId` (`auth.service.ts:959-981`) | `password-changed` |
 | Suspend, archive, exit (`UserStatusChanged`, `auth.service.ts:1126-1135`); an administrator's password reset, TOTP reset, TOTP required, force logout (`user.controller.ts:95-147`) | `revokeAllSessionsForUser` — every grant of the user, including those whose session already closed | the reason passed: `user-suspended`, `user-archived`, …, `admin-password-reset`, `admin-totp-reset`, `admin-totp-required`, `admin-force-logout` |
-| Delete (`UserDeleted`) | the `passkeyStore` removal hook, which the existing handler already reaches (`auth.service.ts:1153-1156`), for a fingerprint grant; `status()` at the next contact for a PIN grant (the account is not active) | `user-deleted`, or `user-not-active` |
+| Delete (`UserDeleted`) | the `passkeyStore` removal hook, which the existing handler already reaches (`auth.service.ts:1153-1156`), for a fingerprint grant; `status()` at the next contact for a PIN grant (the account is not active). As built (S2): `softDelete` announces `UserStatusChanged` `archived` before `UserDeleted` (`user.service.ts` `softDelete`), so the archive's hooks (`revokeAllSessionsForUser`, the passkey removal) reach every grant too, and whichever arrives first records its reason | `user-deleted` or `user-archived`, or `user-not-active` |
 | A contact finding the account not active | `status()` | `user-not-active` |
 | The bound passkey removed: by the person, or by ADR-035 §8's bulk removals | `passkeyStore` removal hook | `passkey-removed`, or the bulk removal's reason |
-| A fourth active grant | `issue`, or the renew of an expired grant while three others are active (§3.11) | `replaced` |
+| A fourth active grant | `issue`, or the renew of an expired grant while three others are active, a session's grants counted once (§3.11) | `replaced` |
+| A new grant from the same session (a retried or repeated enrolment: one session is one phone's storage, which holds one copy) | `issue`: that session's other grants, every one but the one whose request began last (§3.11) | `replaced` |
 | The setting turned off | `status()`, at the grant's next contact | `offline-disabled` |
 | Eligibility lost (no employee, or an external identity) | `status()`, at the grant's next contact | `not-eligible` |
 | Inactivity (`idle-timeout`, the server's rule; the browser's countdown, a plain `POST /auth/logout` recorded as `logout`) and the stolen-cookie signal (`refresh-reuse`) | **nothing**: the session closes and the grant stays (§8 Q1, approved) | — |
@@ -1058,7 +1059,7 @@ like `sessions` and `passkey_credentials`.
 | `checkSecretHash` | SHA-256 of the 32-byte secret, compared with `timingSafeEqual` |
 | `unlockMethod` (`passkey` \| `pin`), `boundCredentialId` | The passkey whose removal revokes the grant |
 | `permissionVersion` | `user.security.permissionVersion` at the last renew |
-| `createdAt`, `lastContactAt`, `expiresAt` | `expiresAt = lastContactAt + OFFLINE_MAX_HOURS` |
+| `createdAt`, `lastContactAt`, `expiresAt` | `expiresAt = lastContactAt + OFFLINE_MAX_HOURS`. As built (S2 re-review): each is taken when the issue or renew began, which orders a session's grants |
 | `revokedAt`, `revokedReason`, `revokedBy` | A reason that outlives the session row |
 | `purgeAt` | TTL: `expiresAt` + 30 days, or `revokedAt` + 30 days |
 
@@ -1072,8 +1073,8 @@ Indexes:
 
 | Method | Path | Auth | Does |
 |---|---|---|---|
-| `POST` | `/offline/grants` | session | Issue. Refused unless eligible (§3.2). A `passkey` method needs `boundCredentialId` among the caller's passkeys. A `pin` method needs `password`, and `totpCode` where the account has TOTP, checked by the step-up below (S3b). Only unrevoked, unexpired grants count toward three: issuing a fourth replaces the active grant with the oldest `lastContactAt` (`replaced`). Returns `checkSecret` once. |
-| `POST` | `/offline/grants/:id/renew` | session, own grant, and its secret | Body `{ checkSecret }`, so only the phone that holds the grant renews it. `status()` first. On `keep`: `lastContactAt = now`, `expiresAt = now + 72 h`, `permissionVersion = current`, `sessionId = ctx.sessionId`. Renewing an expired grant while three others are active replaces the one with the oldest `lastContactAt` (`replaced`). A revoked grant is never revived. |
+| `POST` | `/offline/grants` | session | Issue. Refused unless eligible (§3.2). A `passkey` method needs `boundCredentialId` among the caller's passkeys. A `pin` method needs `password`, and `totpCode` where the account has TOTP, checked by the step-up below (S3b). Only unrevoked, unexpired grants count toward three: issuing a fourth replaces the active grant with the oldest `lastContactAt` (`replaced`). One session is one phone's storage, so it keeps one grant: of the caller's session's grants, the one whose request began last stays and the others are replaced first (`replaced`), and a retried enrolment whose answer was lost leaves no grant whose secret nobody holds taking another phone's place. As built (S2 re-review): began last, not written last, so `createdAt` and the first `lastContactAt` are the time the request began. The phone sends a second issue only once the first has failed (S3a), so it holds the retry's answer even when the first, stalled on the server, writes its grant after it. While two issues from one session overlap, before one of them is replaced, the cap counts their session once, so neither takes another phone's place. Returns `checkSecret` once. |
+| `POST` | `/offline/grants/:id/renew` | session, own grant, and its secret | Body `{ checkSecret }`, so only the phone that holds the grant renews it. `status()` first. On `keep`: `lastContactAt = now`, `expiresAt = now + 72 h`, `permissionVersion = current`, `sessionId = ctx.sessionId`. Renewing an expired grant while three others are active replaces the one with the oldest `lastContactAt` (`replaced`). A revoked grant is never revived. `permissionsChanged` is therefore answered once: a renew whose answer is lost on the way loses it (S2 review, open for S3a: for example, the phone treats a renew it sent and never heard back from as `permissionsChanged` at its next answer, which needs no server change). |
 | `GET` | `/offline/grants` | session | Own active grants, with `current` marking the caller's session's grant |
 | `DELETE` | `/offline/grants/:id` | session, own grant | Revoke (`user-revoked`). When the grant is not the caller's current one, also revoke its linked live session. |
 | `POST` | `/offline/check` | public, secret-bearing | `status()`, and `wiped` (revoke as `wiped-on-device`). Moves nothing. |
@@ -1089,9 +1090,13 @@ idle sign-out from a deliberate one, and the logout contract carries no claim fr
   `authenticate`, as the passkey registration routes are (`auth.routes.ts:133-137,252-266`), under
   the `env.AUTH_RATE_LIMIT_PER_IP` ceiling;
 - renew: 20 per 5 minutes, keyed and capped the same way;
-- check: 30 per grant per 5 minutes, keyed on the hashed `grantId` of the body, under the
+- check: 30 per grant per 5 minutes, keyed on the hash of the body's `grantId` (lower-cased, as
+  MongoDB reads it, so another spelling of one id is the same bucket) and `checkSecret`, under the
   `env.AUTH_REFRESH_RATE_LIMIT_PER_IP` ceiling, the one renewals use, because a whole office
-  reconnects at once.
+  reconnects at once. As built (S2, review): the 256-bit secret is not guessable, so this bucket
+  guards against no guessing and only stops one phone hammering its grant; keyed on the secret as
+  well, a caller who knows only a grant's id (ids appear in the audit trail) fills a bucket of its
+  own and never locks the phone out of its keep-or-wipe answer.
 
 **Hooks** (each records the reason its caller passes, §3.8). `revokeSession` and `logout` carry
 none:
@@ -1110,7 +1115,16 @@ none:
 - `buildMe` (`auth.service.ts:1063-1093`) fills `offlineEnabled`.
 - `issue` and `renew` (`replaced`), `status()` (`user-not-active`, `offline-disabled`,
   `not-eligible`) and `check { wiped: true }` (`wiped-on-device`) revoke in
-  `offline-grant.service.ts` itself.
+  `offline-grant.service.ts` itself. `status()`'s three are audited with no person as actor, also
+  inside a renew, whose request actor is the caller.
+- As built (S2, review): **a revocation that races an issue or a renew still reaches it.** The hooks
+  find the grants to revoke, and that find can run before an issue's insert lands, or before a
+  renew moves the grant to the caller's session. Every hook changes its own row first (the passkey
+  deleted, the session closed) and only then revokes grants, so after its write the service reads
+  those rows again: a bound passkey gone revokes the new grant as `passkey-removed`, and the
+  session closed by a decision that revokes grants revokes it with the session's reason (a close
+  that keeps grants, `logout`, `idle-timeout` or `refresh-reuse`, changes nothing). The renew then
+  answers `wipe`. No person is recorded as actor, since who decided is not known there.
 
 **The step-up for a PIN grant** (S3b). The proof that adding a passkey asks for today
 (`passkeyService.registrationOptions`, `passkey.service.ts:311-345`) is taken out into one
@@ -1123,11 +1137,15 @@ with passkeys switched off (ADR-036); passkey registration still checks the swit
 today.
 
 **Dependency direction.** `offline-grant.service.ts` imports its model, `PasskeyModel` (to check
-`boundCredentialId`), and the user and settings lookups; it imports nothing from `auth.service.ts`
+`boundCredentialId`), `SessionModel` (only to read a session's close after an issue or renew, the
+race above), and the user and settings lookups; it imports nothing from `auth.service.ts`
 or `passkey.store.ts`, which call into it. `DELETE /offline/grants/:id` for another phone is
 orchestrated by `offline-grant.controller.ts`: `offlineGrantService.revoke`, then
 `authService.revokeOwnSession(ctx, grant.sessionId)` (`auth.service.ts:328`), whose hook finds the
-grant already revoked. The controller likewise runs the PIN step-up (`authService`) before
+grant already revoked. As built (S2), the controller calls it only while that session is among the
+caller's live sessions (`authService.listSessions`): `revokeOwnSession` closes whatever row it finds,
+so a session that already closed (for inactivity, say) would have its reason overwritten with
+`user-revoked`, and one TTL-deleted since would answer 404. The controller likewise runs the PIN step-up (`authService`) before
 `offlineGrantService.issue`.
 
 **Indexes in production.** `autoIndex` is off in production, and the deploy's index sync only
@@ -1182,12 +1200,16 @@ and `sessionId` indexes.
 - `IssueOfflineGrantSchema`
   `{ deviceLabel (1–80), unlockMethod, boundCredentialId?, password?, totpCode? }`, refined so
   `passkey` ⇒ `boundCredentialId` and `pin` ⇒ `password` (S2 ships the schema without `password`
-  and `totpCode`; S3b adds them with the PIN).
+  and `totpCode`, and its refinement refuses `pin` outright, as the service does; S3b adds them with
+  the PIN). `deviceLabel` is trimmed; `boundCredentialId` is base64url, at most 1364 characters.
 - `IssuedOfflineGrantDto` `{ grantId, checkSecret, serverTime, expiresAt }`.
 - `OfflineCheckSchema` `{ grantId, checkSecret, wiped?: true }`.
-- `OfflineRenewSchema` `{ checkSecret }`.
+- `OfflineRenewSchema` `{ checkSecret }`. The secret is 43 base64url characters (32 bytes).
+- `OfflineGrantIdParamSchema` `{ id }`, for the two `:id` routes (added in S2).
 - `OfflineGrantStatusDto` `{ action: 'keep' | 'wipe', reason, serverTime, expiresAt, expired, permissionsChanged }`,
-  answered by both check and renew.
+  answered by both check and renew. As built (S2): a `wipe` answers `expiresAt: null` and both flags
+  false, so every wipe has one shape; on `keep`, `expired` and `permissionsChanged` are each
+  computed, so both may be true (the wipe rows of §3.8's table are first-match).
 - `OfflineGrantDto` `{ id, deviceLabel, unlockMethod, createdAt, lastContactAt, expiresAt, current }`.
 
 Other files:
@@ -1249,13 +1271,23 @@ the error and the person files again; a queued item is marked `refused` and offe
   phone's own report of a wipe adds no row of its own: it revokes an active grant as
   `wiped-on-device`, recorded as `offlineGrantRevoked`, and a grant already revoked keeps the
   server's own earlier row. Renewals are not audited; `lastContactAt` on the row is their record.
+  As built (S2, review): both rows are recorded on the account itself (`platform/user/<id>`), so
+  the account's Activity tab reads them too, and it labels only the actions in its own
+  `TRANSLATED_ACTIONS` set (`UserActivityTab.tsx`); both are in it, beside the passkey actions,
+  and `system-admin-i18n.spec.ts` pins that.
+- **Error tracking** (DEC-34, `apps/api/src/infrastructure/observability/sentry.ts`). As built (S2,
+  review): Sentry attaches request bodies to error events, so no body under `/api/v1/auth/offline`
+  is ever captured (the check and the renew carry the check secret), `checkSecret` is scrubbed from
+  every event at any depth, and the logger redacts `*.checkSecret` as a backstop
+  (`apps/api/src/infrastructure/logging/logger.ts`). The server keeps only the secret's SHA-256,
+  and nothing it sends elsewhere holds more.
 
 ### 3.14 Strings
 
 Keys go under `platform.offline.*` in `apps/web/src/platform/localization/i18n.ts`, in both
 locales, except the rows that name another home. This table is the reviewed draft that the
-body cites by key; once a slice lands, `i18n.ts` (and `errors.ts` for `OFFLINE` and
-`OUTCOME_UNKNOWN`) holds the strings and is the copy to change. §7 says which slice adds which keys. The Arabic is formal and passes
+body cites by key; once a slice lands, `i18n.ts` (and `errors.ts` for `OFFLINE`,
+`OUTCOME_UNKNOWN` and the three `AUTH_OFFLINE_*` codes) holds the strings and is the copy to change. §7 says which slice adds which keys. The Arabic is formal and passes
 `scripts/check-formal-arabic.mjs`. Counts are written as «(…{{count}})» so no plural agreement
 is needed.
 
@@ -1337,6 +1369,9 @@ is needed.
 | `systemAdmin.users.audit.offlineGrantIssued` (S2, the audit label) | فُعّل الاستخدام دون اتصال على هاتف | Offline use turned on for a phone |
 | `systemAdmin.users.audit.offlineGrantRevoked` (S2, the audit label) | أُلغي الاستخدام دون اتصال على هاتف | Offline use removed from a phone |
 | `systemAdmin.settings.keys.auth.offline.enabled` (S2, the setting's title) | السماح بالاستخدام دون اتصال على هواتف الموظفين | Allow offline use on employees' phones |
+| `AUTH_OFFLINE_DISABLED` (S2, in `errors.ts`'s `FRIENDLY` table) | الاستخدام دون اتصال غير مفعّل في إعدادات الشركة. | Offline use is turned off in the company’s settings. |
+| `AUTH_OFFLINE_NOT_ELIGIBLE` (S2, in `errors.ts`'s `FRIENDLY` table) | لا يمكن استخدام التطبيق دون اتصال بهذا الحساب. | This account cannot use the app offline. |
+| `AUTH_OFFLINE_CREDENTIAL_UNKNOWN` (S2, in `errors.ts`'s `FRIENDLY` table) | جهاز الدخول بالبصمة هذا غير مسجّل لحسابك. أضفه من صفحة الأمان، ثم أعد المحاولة. | This fingerprint sign-in device is not registered to your account. Add it on the Security page, then try again. |
 | `systemAdmin.settings.descriptions.auth.offline.enabled` (S2, the setting's description) | عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال على أي هاتف، وتُحذف النسخة من كل هاتف عند أول اتصال له. | When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, no phone can turn offline use on, and the copy on each phone is deleted the next time that phone connects. |
 
 ### 3.15 Alternatives considered
@@ -1460,6 +1495,12 @@ path is given; §7 says which slice adds each.
   - only unrevoked, unexpired grants count toward three; a fourth replaces the active grant with
     the oldest `lastContactAt`, and so does renewing an expired grant while three others are
     active;
+  - a second issue from the same session replaces that session's earlier grant, and of two racing
+    from one session exactly one stays (S2 review): the one whose request began last, also when
+    the first stalls before its insert, and no other phone is replaced while the two overlap (S2
+    re-review);
+  - a passkey removal or a revoking session close that raced the insert still revokes the new
+    grant, with its reason; a close that keeps grants does not (S2 review);
   - the secret is returned once and stored hashed;
   - from S3b, the PIN step-up: a locked account refused, a wrong password refused and counted
     toward the lockout, a wrong or missing TOTP code refused under the sign-in's per-account
@@ -1472,7 +1513,9 @@ path is given; §7 says which slice adds each.
   - refused without the grant's secret;
   - slides the window and updates the permission version and session;
   - never revives a revoked grant;
-  - reports `permissionsChanged` once.
+  - reports `permissionsChanged` once;
+  - a revocation `status()` finds during a renew records no person as its actor (S2 review);
+  - a revoking close of the session the renew moves the grant to answers `wipe` (S2 review).
 - **Check:**
   - never moves `lastContactAt`;
   - a wrong secret and an unknown id answer the same;
@@ -1488,13 +1531,18 @@ path is given; §7 says which slice adds each.
   - the phone's report (`check { wiped: true }`) revoking it as `wiped-on-device`;
   - `refresh-reuse` leaving the grant;
   - passkey removal, and a deleted account;
+  - the bulk passkey removal on its own (`passkeyStore.removeAllForUser`), PIN grants untouched
+    (S2 review);
 - from S3b, a `pin` issue with the step-up: the password and TOTP code checked, the lockout
   counted, and a locked account refused;
 - `DELETE` of another phone's grant revoking its linked session; `DELETE` of the caller's current
   grant leaving the session in use;
 - the check working after the session row is deleted;
 - `offline_grants`' indexes built before the first issue;
-- rate limits.
+- rate limits: per token for issue and renew (another session of the same person has its own
+  bucket); per grant and secret for the check, so a caller with only the id never spends the
+  phone's bucket and another spelling of the id shares it; the check under the renewal ceiling per
+  address, not the sign-in one (S2 review).
 
 **Passkeys and regularization:**
 - `apps/api/src/platform/auth/passkey.service.spec.ts`: registration options carry `extensions.prf`;
@@ -1942,7 +1990,16 @@ Item 4, the platform sign-out, is its own PR, and lands before S2.
     `apps/api/src/platform/auth/passkey.store.ts` (the removal hook: `removeOne` by
     `findOneAndDelete`, `removeAllForUser` with its reason, §3.11).
   - `apps/api/src/platform/auth/auth.settings.ts`: `auth.offline.enabled`, default `false`.
-  - `apps/web/src/platform/localization/i18n.ts`: the S2 keys.
+  - `apps/web/src/platform/localization/i18n.ts`: the S2 keys; `apps/web/src/shared/lib/errors.ts`:
+    the wording of the three `AUTH_OFFLINE_*` codes in its `FRIENDLY` table (§3.14);
+    `apps/web/src/modules/system-admin/users/components/UserActivityTab.tsx`: the two audit actions
+    in `TRANSLATED_ACTIONS` (§3.13).
+  - As built (S2, review): `apps/api/src/workforce-reset/targets.ts` classifies `offline_grants`
+    (it has `employeeId`) as `purge`, a phone somebody may use the app offline on, so HR's
+    permanent delete and the workforce reset delete a person's grants and do not refuse to start;
+    `apps/api/src/infrastructure/observability/sentry.ts` and
+    `apps/api/src/infrastructure/logging/logger.ts` keep the check secret out of error events and
+    logs (§3.13).
   - `docs/05-database/database-design.md`; `docs/02-architecture/account-lifecycle.md` (which
     decisions about a phone or an account revoke grants); `docs/06-security/security-architecture.md`
     §5: grant renewals are not audited, as session refreshes are not.
@@ -1959,7 +2016,11 @@ Item 4, the platform sign-out, is its own PR, and lands before S2.
   `apps/api/src/platform/settings/settings-inventory.spec.ts` (64 settings become 65, with
   `SettingKeys.OfflineEnabled` in `EXPECTED.auth`);
   `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx` (73 keys become 74, with
-  the `SHAPES` entry `{ type: 'boolean', defaultValue: false }`).
+  the `SHAPES` entry `{ type: 'boolean', defaultValue: false }`). As built (S2, review):
+  `apps/api/src/workforce-reset/targets.spec.ts` (`offline_grants` purged),
+  `apps/api/src/infrastructure/observability/sentry.spec.ts` and
+  `apps/api/src/infrastructure/logging/logger.spec.ts` (the check secret), and
+  `apps/web/src/modules/system-admin/system-admin-i18n.spec.ts` (the Activity tab's set).
 - **Done when:**
   - every row of the §3.8 answer table passes in `offline-grant.service.spec.ts`;
   - every row of the §3.8 revocation table passes in `auth-offline.spec.ts`, including the

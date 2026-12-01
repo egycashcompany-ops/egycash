@@ -93,6 +93,44 @@ Also `ix_live_lastUsedAt` — `{ lastUsedAt: -1 }`, partial on `revokedAt: null`
 page. It lists every session a renewal would still accept: `lastUsedAt` inside the longer of the
 current window and `idleMinutesTold`.
 
+### offline_grants  *(auth, ADR-043)*
+
+One row per phone that holds a locked copy of its person's own data
+([offline-mode design](../12-planning/offline-mode-design.md) §3.11). It is a record, not a
+credential: nothing here signs anyone in or opens a session. A security collection like `sessions`
+and `passkey_credentials`: strict, no base fields, no version key.
+
+```jsonc
+{ "userId": "…", "employeeId": "…",                     // the owner; only an employee's account
+  "sessionId": "…",                                      // the session that last issued or renewed it
+  "deviceLabel": "…", "userAgent": "…", "ip": "…",      // at issue, for the Security list
+  "checkSecretHash": "hex",                              // SHA-256 of the 32-byte check secret, never the secret
+  "unlockMethod": "passkey | pin",
+  "boundCredentialId": "…",                              // the WebAuthn credential id (not the passkey's _id); null for a PIN
+  "permissionVersion": 7,                                // the person's at the last renew
+  "createdAt": "…",                                      // when the issuing request began
+  "lastContactAt": "…",                                  // the last AUTHENTICATED contact; the anonymous check never moves it
+  "expiresAt": "…",                                      // lastContactAt + 72 h (OFFLINE_MAX_HOURS), by the server's clock
+  "revokedAt": null, "revokedReason": null, "revokedBy": null,  // outlive the session row; never cleared
+  "purgeAt": "TTL index" }                               // expiresAt + 30 days, or revokedAt + 30 days
+```
+Indexes: `ix_userId_revokedAt` (the cap of three, the person's list, the account hooks),
+`ix_sessionId` (the Security page's session close), `ix_boundCredentialId` (partial on strings: a
+passkey's removal), `ttl_purgeAt`. `autoIndex` is off in production and the index sync only reports,
+so `offlineGrantIndexesReady()` builds them all, once per process, before the first issue.
+
+At most three unrevoked, unexpired grants per account, a session's counted once: issuing a fourth,
+or renewing an expired one while three others are active, revokes the one with the oldest
+`lastContactAt` as `replaced`. A session keeps one grant (one session, one phone): an issue first
+revokes its session's others as `replaced`, all but the one whose request began last, which is why
+`createdAt` is the time the request began. HR's
+permanent delete and the workforce reset delete a person's grants (`purge` in
+`workforce-reset/targets.ts`, by `employeeId`). Every
+write that keeps a grant alive is conditional on `revokedAt: null`, so a revoked grant is never
+revived and the first revocation's reason stays. Which decisions revoke a grant, with which reason:
+[account lifecycle](../02-architecture/account-lifecycle.md). Issues and revocations are audited
+(`offlineGrantIssued`, `offlineGrantRevoked`); renewals are not, `lastContactAt` being their record.
+
 ### user_activity_days  *(presence)*
 ```jsonc
 // One person, one Cairo day. A heartbeat (at most once a minute, only while somebody is using

@@ -22,6 +22,13 @@ export const SettingKeys = {
    * renaming; listing and removing one's own stay open (ADR-036).
    */
   PasskeysEnabled: 'auth.passkeys.enabled',
+  /**
+   * ADR-043 — offline use on employees' phones: a locked copy of the person's own data, opened
+   * without internet for up to 72 hours after the last authenticated contact. Ships off. Off refuses
+   * new grants, and every grant answers `wipe` at its phone's next contact: turning it off cannot be
+   * undone for the phones, which enrol again once it is back on.
+   */
+  OfflineEnabled: 'auth.offline.enabled',
   /** Enabled login identifier kinds (design 4.3): username / email / employeeCode. */
   AuthLoginIdentifiers: 'auth.loginIdentifiers',
   /** Activation/setup-link validity window in hours (design §14). */

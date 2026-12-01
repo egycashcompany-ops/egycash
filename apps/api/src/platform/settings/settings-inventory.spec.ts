@@ -60,6 +60,7 @@ const EXPECTED: Record<string, string[]> = {
     SettingKeys.AuthLoginIdentifiers,
     SettingKeys.ActivationLinkTtlHours,
     SettingKeys.PasskeysEnabled,
+    SettingKeys.OfflineEnabled,
   ],
   audit: [
     SettingKeys.AuditRetentionActivityDays,
@@ -87,7 +88,7 @@ afterEach(() => {
 });
 
 describe('the settings inventory the screen renders', () => {
-  it('declares sixty-four settings, and no key twice', () => {
+  it('declares sixty-five settings, and no key twice', () => {
     // Sixty-three since 18 November: `hr.attendance.minPunchGapMinutes`, which decides when two
     // scans are one visit to the reader, and `hr.attendance.countAbsence`, which decides whether a
     // working day with no scan is published as an absence. Both carry one of the owner's rulings,
@@ -96,17 +97,20 @@ describe('the settings inventory the screen renders', () => {
     //
     // Sixty-four since 22 November: `hr.attendance.departmentHours`, the hours each department
     // owes. It is the first setting the generic screen does not edit — see the type pin below.
+    //
+    // Sixty-five since 1 December: `auth.offline.enabled`, the organization switch for offline use
+    // on employees' phones (ADR-043), which ships off.
     registerAll();
     const keys = listSettingDeclarations().map((declaration) => declaration.key);
-    expect(keys).toHaveLength(64);
-    expect(new Set(keys).size).toBe(64);
+    expect(keys).toHaveLength(65);
+    expect(new Set(keys).size).toBe(65);
   });
 
   it('declares exactly the keys the contracts name — no more, no fewer', () => {
     registerAll();
     const declared = listSettingDeclarations().map((d) => d.key).sort();
     const expected = Object.values(EXPECTED).flat().sort();
-    expect(expected).toHaveLength(64);
+    expect(expected).toHaveLength(65);
     expect(declared).toEqual(expected);
   });
 
@@ -176,6 +180,17 @@ describe('the settings inventory the screen renders', () => {
         allowedScopes: ['organization'],
       }),
     ).toThrow(/duplicate setting declaration/);
+  });
+
+  // OM10, «مقفولة لحد التجربة»: offline use ships OFF, one switch for the whole organization, and
+  // is turned on in production only once the phone QA has passed on staging.
+  it('ships offline use off, as one organization switch', () => {
+    registerAll();
+    const offline = listSettingDeclarations().find((d) => d.key === SettingKeys.OfflineEnabled);
+    expect(offline?.defaultValue).toBe(false);
+    expect(offline?.allowedScopes).toEqual(['organization']);
+    expect(offline?.schema.safeParse(true).success).toBe(true);
+    expect(offline?.schema.safeParse('true').success).toBe(false);
   });
 });
 

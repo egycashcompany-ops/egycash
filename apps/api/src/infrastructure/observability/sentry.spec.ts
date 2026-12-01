@@ -57,6 +57,17 @@ describe('isSecretBodyUrl', () => {
       false,
     );
   });
+
+  // Offline use (ADR-043): the check and the renew carry the grant's check secret, a bearer value.
+  it('matches every offline-use route, however its path is spelled, and no other auth route', () => {
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/auth/offline/check')).toBe(true);
+    expect(isSecretBodyUrl('https://ecms.example/ecms/api/v1/auth/offline/grants/abc/renew')).toBe(
+      true,
+    );
+    expect(isSecretBodyUrl('http://localhost:4000/API/V1/Auth/Offline/Check')).toBe(true);
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1//auth/offline/check')).toBe(true);
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/auth/passkeys')).toBe(false);
+  });
 });
 
 describe('scrubSentryEvent', () => {
@@ -122,6 +133,21 @@ describe('scrubSentryEvent', () => {
     const scrubbed = scrubSentryEvent(event);
     expect(scrubbed.request?.data).toBeUndefined();
     expect(scrubbed.extra?.input).toEqual({ enabled: true });
+    expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
+  });
+
+  it('drops the whole body of an offline check, and the check secret anywhere else', () => {
+    const event: Event = {
+      request: {
+        method: 'POST',
+        url: 'http://localhost:4000/api/v1/auth/offline/check',
+        data: JSON.stringify({ grantId: 'g-1', checkSecret: FAKE }),
+      },
+      extra: { input: { checkSecret: FAKE, wiped: true } },
+    };
+    const scrubbed = scrubSentryEvent(event);
+    expect(scrubbed.request?.data).toBeUndefined();
+    expect(scrubbed.extra?.input).toEqual({ wiped: true });
     expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
   });
 

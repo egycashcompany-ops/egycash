@@ -180,7 +180,43 @@ sequenceDiagram
     Note over Src: exits keep history — accounts are\nsuspended, never deleted; rehire re-enables
 ```
 
-## 8. Audit map (quick reference)
+## 8. Offline grants: which decisions revoke them (ADR-043)
+
+A phone set up for offline use holds an **offline grant** on the server (`offline_grants`,
+[offline-mode design](../12-planning/offline-mode-design.md) §3.8, §3.11). The grant is a record,
+never a session: closing a session does not by itself revoke one. Only a decision about a phone or
+an account does, each where that decision is made, with the reason its caller already passes. A
+revoked grant is never revived, so the first revocation's reason stays; each revocation is audited
+as `offlineGrantRevoked`. The phone learns of it at its next contact (the anonymous check, or the
+renew after a sign-in) and is told only `closed` or `accountStopped`.
+
+| Decision | Where | Recorded reason |
+|---|---|---|
+| Sign-out on the phone (the Topbar, or «Sign out now»), an account switch, the PIN limit, an open more than 7 days after expiry | the phone wipes its copy and reports it (`POST /auth/offline/check { wiped: true }`); on a grant already revoked it changes nothing | `wiped-on-device` |
+| The person removes another phone's copy | `DELETE /auth/offline/grants/:id`, which also closes that phone's session while it is live | `user-revoked` |
+| The person closes another phone's session on the Security page | `revokeOwnSession` (`DELETE /auth/sessions/:id`): the grant that session last issued or renewed | `user-revoked` |
+| The person turns offline use off on this phone | `DELETE /auth/offline/grants/:id` of this phone's own grant: the grant only, the session in use stays | `user-revoked` |
+| The person changes their password | `changePassword`: every grant but the one linked to the session that changed it | `password-changed` |
+| Suspend, archive (§7); an administrator's password reset, TOTP reset, TOTP made required, force sign-out | `revokeAllSessionsForUser`: every grant of the account, also those whose session already closed | the reason passed: `user-suspended`, `user-archived`, `admin-password-reset`, `admin-totp-reset`, `admin-totp-required`, `admin-force-logout` |
+| Delete | the passkey removal and the session hook both reach it: a delete announces `archived` before the delete itself | `user-deleted` or `user-archived`, whichever hook arrives first; `user-not-active` if a contact finds the account gone first |
+| The bound passkey removed (by the person, or by ADR-035 §8's bulk removals) | the passkey store's removal | `passkey-removed`, or the bulk removal's reason |
+| A fourth active grant | the issue, or the renew of an expired grant while three others are active: the one least recently in contact, a session's grants counted once | `replaced` |
+| A new grant from the same session (a retried enrolment: one session is one phone's storage) | the issue: that session's other grants, all but the one whose request began last | `replaced` |
+| A contact finds the account not active, no longer eligible (no employee, or an external identity), or `auth.offline.enabled` off | the grant's own answer, at its next contact; no person is the actor | `user-not-active`, `not-eligible`, `offline-disabled` |
+| HR's permanent delete of the employee («مسح نهائي»), or the workforce reset | `offline_grants` is classified `purge` (`workforce-reset/targets.ts`): the rows are deleted, not revoked, and the phone hears `closed` | — |
+
+A revocation that races an issue or a renew still reaches the grant: the issue (or renew) reads
+the bound passkey and its session again after its write, and revokes the grant with the reason
+of a passkey removal or of the session's close (unless that close keeps grants, below).
+
+**What keeps the grant** (owner's answer to the design's §8 Q1): the inactivity rule (`idle-timeout`
+on the server, or the browser's countdown, which is a plain `POST /auth/logout`), and the
+stolen-cookie check (`refresh-reuse`). The session closes, the person signs in again, and the copy
+and its unsent forms stay. A plain `POST /auth/logout` carries no grant logic. Changed permissions
+revoke nothing either: the grant answers `permissionsChanged`, and the phone deletes its saved reads
+and keeps the unsent forms for the server to re-check.
+
+## 9. Audit map (quick reference)
 
 | Lifecycle moment | Audit actions |
 |---|---|
@@ -193,3 +229,4 @@ sequenceDiagram
 | Admin reset | `passwordReset`, `invitationCreated`, `sessionRevoked` |
 | Disable / exit / delete | `statusChange` / `delete`, `invitationRevoked`, `sessionRevoked` |
 | TOTP | `totpEnrolled` / `totpDisabled` / `totpReset` / `totpRequiredChanged` |
+| Offline use on a phone (ADR-043) | `offlineGrantIssued`; `offlineGrantRevoked` with the recorded reason (§8). Renewals are not audited |

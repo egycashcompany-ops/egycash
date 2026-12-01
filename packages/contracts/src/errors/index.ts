@@ -54,6 +54,18 @@ export const ErrorCodes = {
   AUTH_PASSKEY_NOT_ALLOWED: 'AUTH_PASSKEY_NOT_ALLOWED',
   /** The account already holds `PASSKEYS_PER_ACCOUNT` passkeys. */
   AUTH_PASSKEY_LIMIT: 'AUTH_PASSKEY_LIMIT',
+  /** 403 (ADR-043) — offline use is switched off (`auth.offline.enabled`): no grant is issued. */
+  AUTH_OFFLINE_DISABLED: 'AUTH_OFFLINE_DISABLED',
+  /**
+   * 403 (ADR-043) — this account may not use the app offline: it has no employee behind it, or it
+   * is an external identity (a gold customer, an applicant).
+   */
+  AUTH_OFFLINE_NOT_ELIGIBLE: 'AUTH_OFFLINE_NOT_ELIGIBLE',
+  /**
+   * 422 (ADR-043) — the passkey a fingerprint grant names (`boundCredentialId`) is not one of the
+   * caller's own passkeys. Nothing was issued.
+   */
+  AUTH_OFFLINE_CREDENTIAL_UNKNOWN: 'AUTH_OFFLINE_CREDENTIAL_UNKNOWN',
 
   // generic
   UNAUTHENTICATED: 'UNAUTHENTICATED',

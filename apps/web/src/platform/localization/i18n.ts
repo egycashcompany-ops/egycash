@@ -13736,6 +13736,30 @@ const en: Record<string, string> = {
   'operations.crewPlan.filter.shownShort': '{{shown}} of {{total}}',
   'operations.crewPlan.filter.clear': 'Clear filters',
   'operations.crewPlan.countsHint': 'Counts every row of the day, whatever the filters show',
+  // The board per branch (docs/12-planning/atm-crew-board.md App. A.1): «الفرع», the cash notices and
+  // the row tags, the standing crew left off for the branch's pool, and the four new refusals.
+  'operations.crewPlan.branch': 'Branch',
+  'operations.crewPlan.branchSelect': 'Choose the branch',
+  'operations.crewPlan.branchChoose': 'Choose a branch to see its crew board.',
+  'operations.crewPlan.branchNone': 'Your account reaches no branch on the crew board.',
+  'operations.crewPlan.cash.none':
+    'This branch has no vehicle whose operation is cash transfer. Each vehicle\'s operation is set in its "Operation" field on the Fleet vehicles screen.',
+  'operations.crewPlan.cash.noneLink': 'Open vehicles',
+  'operations.crewPlan.cash.noneElsewhere': 'Fleet sets it.',
+  'operations.crewPlan.cash.saved':
+    '{{count}} saved row(s) on a vehicle that is not cash transfer. Clear or delete them.',
+  'operations.crewPlan.cash.tag': 'Not cash transfer',
+  'operations.crewPlan.unattributed':
+    '{{count}} row(s) with no branch this day are shown because your access is company-wide; saving files them under this branch.',
+  'operations.crewPlan.unattributedTag': 'No branch',
+  'operations.crewPlan.standingNotInPool':
+    "{{count}} standing-crew member(s) are not in this branch's crew and were not loaded.",
+  'operations.crewPlan.refused.vehicle.notCash': 'Vehicle {{code}} is not a cash-transfer vehicle.',
+  'operations.crewPlan.refused.vehicle.otherBranch': 'Vehicle {{code}} belongs to another branch.',
+  'operations.crewPlan.refused.otherBranch':
+    "{{name}} belongs to another branch and cannot be assigned on this branch's crew board.",
+  'operations.crewPlan.refused.atmCrew':
+    '{{name}} works in the ATM department and cannot be assigned on the cash-transfer crew board.',
   // ── Operations B4 — the four secured screens
   'operations.nav.secured': 'Secured shipments',
   'operations.cards.secured': 'The open secured backlog — everything not yet delivered',
@@ -31528,6 +31552,30 @@ const ar: Record<string, string> = {
   'operations.crewPlan.filter.shownShort': '{{shown}} من {{total}}',
   'operations.crewPlan.filter.clear': 'مسح التصفية',
   'operations.crewPlan.countsHint': 'تَعُدّ كل صفوف اليوم أيًّا كانت التصفية',
+  // اللوحة لكل فرع (docs/12-planning/atm-crew-board.md App. A.1): «الفرع»، وتنبيهات نقل الأموال
+  // وعلامتا الصف، ومن تُرك من الطاقم الثابت خارج طاقم الفرع، والرفض الجديد.
+  'operations.crewPlan.branch': 'الفرع',
+  'operations.crewPlan.branchSelect': 'اختر الفرع',
+  'operations.crewPlan.branchChoose': 'اختر فرعًا لعرض تشغيلته.',
+  'operations.crewPlan.branchNone': 'لا يصل حسابك إلى أي فرع في لوحة التشغيلة.',
+  'operations.crewPlan.cash.none':
+    'لا توجد في هذا الفرع سيارة تشغيلها «نقل الأموال». يُحدَّد تشغيل كل سيارة في حقل «التشغيل» على شاشة السيارات في «الحركة».',
+  'operations.crewPlan.cash.noneLink': 'فتح السيارات',
+  'operations.crewPlan.cash.noneElsewhere': 'يعدّله قسم الحركة.',
+  'operations.crewPlan.cash.saved':
+    '{{count}} صف محفوظ على سيارة تشغيلها ليس «نقل الأموال». يُرجى تفريغه أو حذفه.',
+  'operations.crewPlan.cash.tag': 'ليست نقل أموال',
+  'operations.crewPlan.unattributed':
+    '{{count}} صف بلا فرع في هذا اليوم يظهر هنا لأن صلاحيتك على مستوى الشركة؛ يُسجَّل في هذا الفرع عند حفظه.',
+  'operations.crewPlan.unattributedTag': 'بلا فرع',
+  'operations.crewPlan.standingNotInPool':
+    '{{count}} من الطاقم الثابت ليسوا ضمن طاقم هذا الفرع، فلم يُحمَّلوا.',
+  'operations.crewPlan.refused.vehicle.notCash': 'السيارة {{code}} ليست من سيارات نقل الأموال.',
+  'operations.crewPlan.refused.vehicle.otherBranch': 'السيارة {{code}} تتبع فرعًا آخر.',
+  'operations.crewPlan.refused.otherBranch':
+    '{{name}} يتبع فرعًا آخر، ولا يُعيَّن على تشغيلة هذا الفرع.',
+  'operations.crewPlan.refused.atmCrew':
+    '{{name}} يعمل في إدارة الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال.',
   // ── العمليات B4 — شاشات المحصنات الأربع
   'operations.nav.secured': 'الشحنات المحصنة',
   'operations.cards.secured': 'سجل المحصنات المفتوح — كل ما لم يُسلَّم بعد',

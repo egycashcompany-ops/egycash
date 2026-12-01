@@ -137,6 +137,14 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'The vehicle given to the marked row is not in service in Fleet — choose another.',
     OPERATIONS_CREW_VEHICLE_IN_WORKSHOP:
       'The vehicle given to the marked row is in the workshop on this day — choose another.',
+    // The board per branch (docs/12-planning/atm-crew-board.md §7.6, App. A.1): a van that is not
+    // cash or is another branch's, somebody this branch's board may not seat, and a save from a page
+    // opened before «الفرع» — which names no branch.
+    OPERATIONS_CREW_VEHICLE_NOT_CASH: 'The vehicle is not a cash-transfer vehicle.',
+    OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'The vehicle belongs to another branch.',
+    OPERATIONS_CREW_MEMBER_NOT_OFFERED:
+      "One of the people cannot be assigned on this branch's crew board.",
+    OPERATIONS_CREW_BRANCH_REQUIRED: 'Refresh the page, choose the branch, then save again.',
     OPERATIONS_CREW_VEHICLE_TAKEN:
       'The vehicle given to the marked row already has another crew on this day — choose another.',
     OPERATIONS_CREW_ROW_HAS_SHIPMENTS:
@@ -294,6 +302,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'السيارة المعطاة للصف المُعلَّم ليست في الخدمة في الأسطول — اختر سيارة أخرى.',
     OPERATIONS_CREW_VEHICLE_IN_WORKSHOP:
       'السيارة المعطاة للصف المُعلَّم في الصيانة في هذا اليوم — اختر سيارة أخرى.',
+    OPERATIONS_CREW_VEHICLE_NOT_CASH: 'السيارة ليست من سيارات نقل الأموال.',
+    OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'السيارة تتبع فرعًا آخر.',
+    OPERATIONS_CREW_MEMBER_NOT_OFFERED: 'أحد الأشخاص لا يُعيَّن على تشغيلة هذا الفرع.',
+    OPERATIONS_CREW_BRANCH_REQUIRED: 'حدّث الصفحة واختر الفرع، ثم احفظ مرة أخرى.',
     OPERATIONS_CREW_VEHICLE_TAKEN:
       'السيارة المعطاة للصف المُعلَّم عليها طاقم آخر في هذا اليوم — اختر سيارة أخرى.',
     OPERATIONS_CREW_ROW_HAS_SHIPMENTS:

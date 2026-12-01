@@ -21,6 +21,8 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
+import { ApiError } from '../../shared/lib/api-client';
+import { errorMessage } from '../../shared/lib/errors';
 import { PLURAL_FORMS, pluralKey } from '../../shared/lib/plural';
 import { OPERATIONS_CATALOG_KINDS } from './pages/CatalogsPage';
 import { CREW_SLOTS } from './lib/crew-board';
@@ -905,6 +907,26 @@ const CREW_PLAN_KEYS = [
   'operations.crewPlan.standingDirectionLeft',
   'operations.crewPlan.standingDirectionLeftWho',
   'operations.crew.standing.areasLoading',
+  // The board per branch (docs/12-planning/atm-crew-board.md App. A.1): «الفرع», the cash notices and
+  // the row tags, the standing crew left off for the branch's pool, and the four new refusals.
+  ...[
+    'branch',
+    'branchSelect',
+    'branchChoose',
+    'branchNone',
+    'cash.none',
+    'cash.noneLink',
+    'cash.noneElsewhere',
+    'cash.saved',
+    'cash.tag',
+    'unattributed',
+    'unattributedTag',
+    'standingNotInPool',
+    'refused.vehicle.notCash',
+    'refused.vehicle.otherBranch',
+    'refused.otherBranch',
+    'refused.atmCrew',
+  ].map((key) => `operations.crewPlan.${key}`),
   ...[...PLAN_POOLS, 'free', 'search', 'filters', 'noMatch', 'dropBack', 'returnPicked'].map(
     (key) => `operations.crewPlan.pools.${key}`,
   ),
@@ -1206,5 +1228,21 @@ describe('a counted محصنة reads in its Arabic form', () => {
     expect(
       translate('en', pluralKey('operations.distribution.saved', 'en', 3), { count: '3' }),
     ).toBe('Distribution saved: 3 shipments.');
+  });
+});
+
+// The board per branch (docs/12-planning/atm-crew-board.md §7.6, App. A.1): the four codes the save
+// answers are worded in both languages — never the server's English to an Arabic reader.
+describe('the branch board’s refusals have words of their own', () => {
+  it.each([
+    ['OPERATIONS_CREW_VEHICLE_NOT_CASH', 422, 'السيارة ليست من سيارات نقل الأموال.'],
+    ['OPERATIONS_CREW_VEHICLE_OTHER_BRANCH', 422, 'السيارة تتبع فرعًا آخر.'],
+    ['OPERATIONS_CREW_MEMBER_NOT_OFFERED', 422, 'أحد الأشخاص لا يُعيَّن على تشغيلة هذا الفرع.'],
+    ['OPERATIONS_CREW_BRANCH_REQUIRED', 400, 'حدّث الصفحة واختر الفرع، ثم احفظ مرة أخرى.'],
+  ] as const)('%s', (code, status, ar) => {
+    const failure = new ApiError(code, 'server words', status);
+    expect(errorMessage(failure, 'ar')).toBe(ar);
+    expect(errorMessage(failure, 'en')).not.toBe('server words');
+    expect(errorMessage(failure, 'en')).not.toBe(ar);
   });
 });

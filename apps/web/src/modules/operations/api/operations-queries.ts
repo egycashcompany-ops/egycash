@@ -671,6 +671,44 @@ export const useOperationsCrewDirectory = (date: string | null, enabled = true) 
     enabled,
   });
 
+/**
+ * «الفرع» (docs/12-planning/atm-crew-board.md §10.1): the branches the board may be read for. The
+ * board page asks it first and nothing else until it answers. Grants change rarely, and a switch of
+ * the top bar's branch reloads the page.
+ */
+export const useOperationsCrewContext = () =>
+  useQuery({
+    queryKey: listKey(MODULE, 'crewContext', {}),
+    queryFn: () => api.getCrewContext(),
+    staleTime: 5 * 60_000,
+  });
+
+/**
+ * ONE branch's board (§7.5). Under the board's own prefix, so a save, a realtime crew event and
+ * every other staling of the board reach it as they reach the company-wide read above.
+ */
+export const useOperationsCrewBranchBoard = (
+  date: string | null,
+  branchId: string | null,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'crewBoard', { date: date ?? 'tomorrow', branchId }),
+    queryFn: () => api.getCrewBranchBoard(date, branchId ?? ''),
+    enabled: enabled && branchId !== null,
+  });
+
+/**
+ * ONE branch's pool, for the board's day (§7.11) — never asked without the day or the branch: the
+ * pool says who is away, a fact about one day (see the board page).
+ */
+export const useOperationsCrewBranchDirectory = (date: string | null, branchId: string | null) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'crewDirectory', { date, branchId }),
+    queryFn: () => api.getCrewBranchDirectory(date ?? '', branchId ?? ''),
+    enabled: date !== null && branchId !== null,
+  });
+
 export const useOperationsCrewRequirements = (
   params: ListOperationsCrewRequirementsQuery,
   enabled = true,

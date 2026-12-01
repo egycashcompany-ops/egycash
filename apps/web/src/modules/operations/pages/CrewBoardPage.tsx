@@ -110,8 +110,16 @@
 // notice under the bar is gone, its words the mark's on the toolbar's line (`RecordMark`); and
 // «إضافة صف بدون سيارة», an icon alone from 1280 to 1759, is rows and a plus, not a bare «+».
 //
-// `?date=` is the only thing in the URL: empty means TOMORROW, resolved by the server — crews are
-// planned a day ahead (the legacy default).
+// THE BRANCH (2026-12-01, docs/12-planning/atm-crew-board.md §10.1–§10.2) — «نقل الاموال و ATM كل فرع
+// لوحده», and C1 «العربيات اللى ظاهره هناك نقل اموال بس والقادة والاخصائيين نقل اموال بس»: the board
+// is ONE branch's, chosen in «الفرع», the bar's first control. The page asks the server which branches
+// the caller may read (and plan) first, and nothing else until it answers; the board, the pool and
+// the save all name the branch shown, and the server checks each against the caller's grants. The
+// branch's board offers only its cash vans and its own people; a row saved before on another car, or
+// with no branch, is listed, tagged and counted until it is cleared or saved.
+//
+// `?date=` and `?branch=` are what the URL holds: an empty date means TOMORROW, resolved by the server
+// — crews are planned a day ahead (the legacy default); the branch is remembered, the day never.
 import {
   useEffect,
   useId,
@@ -135,10 +143,11 @@ import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { cn } from '../../../shared/lib/cn';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, localized } from '../../../shared/lib/format';
 import { pluralKey } from '../../../shared/lib/plural';
+import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { Input } from '../../../shared/ui/form';
+import { Input, Select } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Spinner } from '../../../shared/ui/Spinner';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -152,8 +161,9 @@ import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIc
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   useActiveOperationsAreaNames,
-  useOperationsCrewBoard,
-  useOperationsCrewDirectory,
+  useOperationsCrewBranchBoard,
+  useOperationsCrewBranchDirectory,
+  useOperationsCrewContext,
   useOperationsShiftTypes,
   useOperationsStandingCrew,
   usePlanOperationsCrew,
@@ -196,6 +206,7 @@ import {
   VanPicker,
 } from '../components/CrewPlanControls';
 import { CrewPlanPool } from '../components/CrewPlanPools';
+import { CrewCashNotice } from '../components/CrewCashNotice';
 import { CrewRosterNotice } from '../components/CrewRosterNotice';
 import { CrewSlotPicker } from '../components/CrewSlotPicker';
 import { CrewSwapDialog } from '../components/CrewSwapDialog';
@@ -300,6 +311,7 @@ import {
   type SwapRules,
   type SwapStep,
 } from '../lib/crew-swap';
+import { pickBoardBranch } from '../lib/crew-branch';
 import { isCrewRecord } from '../lib/crew-record';
 import { useCairoToday } from '../lib/use-cairo-today';
 import {
@@ -314,6 +326,12 @@ import {
 } from '../lib/type-colours';
 import { saveReportWorkbook } from '../lib/report-export';
 import { sideFade, useSideScroll } from '../lib/side-scroll';
+
+/**
+ * Remembered across visits: «الفرع» (docs/12-planning/atm-crew-board.md §10.1 step 3). Never the day
+ * — the day is the board, and an empty one means tomorrow.
+ */
+const REMEMBERED_FILTERS = ['branch'] as const;
 
 /** `?date=` empty means TOMORROW, resolved by the server — the legacy planning default. */
 export const resolveCrewDate = (raw: string | null): string | null =>
@@ -373,18 +391,46 @@ const NARROW_WORD_ICON = 'max-[399px]:hidden';
  * table stands still at every width. From 360 every state's acts fit one line.
  */
 const NARROW_ACTS_ROOM = 'max-[359px]:min-h-[92px]';
+/**
+ * «الفرع» in the bar's colours (`DAY_BAR`'s boxes); its text after the icon, as the frame pads only
+ * the inputs and list buttons (Fleet's period select does the same).
+ */
+const BRANCH_SELECT =
+  '!ps-7 !border-slate-300 dark:!border-slate-700/80 !bg-slate-50 dark:!bg-[#080C14] !text-slate-900 dark:!text-slate-100';
+/** A tag on the code's second line, in the look of «إضافية» (§7.10). */
+const VAN_TAG =
+  'inline-flex h-4 shrink-0 items-center rounded border px-0.5 text-[9.5px] font-black leading-none';
 
 export const CrewBoardPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [sp, setSp] = useSearchParams();
+  useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const date = resolveCrewDate(sp.get('date'));
+  // «الفرع» (§10.1): the branches the server lets this caller read come first; the address only
+  // picks among them (`pickBoardBranch`) — a branch it does not offer is never asked of the server.
+  const context = useOperationsCrewContext();
+  const branch = pickBoardBranch(sp.get('branch'), context.data);
+  const branches = context.data?.branches ?? [];
+  // The address says the branch shown, written back in place (no history step) once the remembered
+  // view has had its turn — on a bare arrival it restores itself in the same pass, and a branch
+  // written then would replace the one it brings back.
+  const [arrived, setArrived] = useState(false);
+  useEffect(() => setArrived(true), []);
+  useEffect(() => {
+    if (!arrived || context.data === undefined || branch === sp.get('branch')) return;
+    const next = new URLSearchParams(sp);
+    if (branch === null) next.delete('branch');
+    else next.set('branch', branch);
+    setSp(next, { replace: true });
+  }, [arrived, context.data, branch, sp, setSp]);
+  const branchCanPlan = context.data?.branches.find((b) => b.id === branch)?.canPlan === true;
   const mayPlan = can('operationsCrew.plan');
   // Round 24b — «ألوان الأنواع» writes the catalog, under the catalog's own grant (no new one).
   const canColourTypes = can('operationsCatalog.manage');
 
-  const board = useOperationsCrewBoard(date);
+  const board = useOperationsCrewBranchBoard(date, branch, branch !== null);
   const day = date ?? (board.data?.date ?? '').slice(0, 10);
   // Round 32 — a past day is its RECORD: read only, for everyone (`isCrewRecord` — the server's
   // `past` once the read is in, and midnight passing on this screen). Every act below asks this.
@@ -394,13 +440,16 @@ export const CrewBoardPage = (): JSX.Element => {
     liveToday,
     board.data === undefined ? null : { board: board.data, arrivedAt: board.dataUpdatedAt },
   );
-  const canPlan = mayPlan && !isRecord;
+  // The branch's own plan rule too (§10.1 step 6): a branch the caller reads but does not plan is
+  // view only, as a reader without the grant is.
+  const canPlan = mayPlan && branchCanPlan && !isRecord;
   // The pool is read for the BOARD'S day, never for «no day». With no `?date=` the board is
   // TOMORROW (the server's planning default), but the roster asked without a date answers for
   // TODAY — and since Round 22 it says who is absent or on leave, a fact about one day: read for
   // today, it faded today's absentees on tomorrow's board and offered tomorrow's, whom the save
-  // then refused. So the default board's pool waits for the board to name its day.
-  const directory = useOperationsCrewDirectory(day === '' ? null : day, day !== '');
+  // then refused. So the default board's pool waits for the board to name its day — and is the
+  // board's branch's (§7.11).
+  const directory = useOperationsCrewBranchDirectory(day === '' ? null : day, branch);
   const standing = useOperationsStandingCrew();
   // EVERY active area, not one page: the save respells a new direction naming any of them.
   const areaNames = useActiveOperationsAreaNames();
@@ -429,13 +478,20 @@ export const CrewBoardPage = (): JSX.Element => {
   // said — `lostOnRecord` — not drawn, counted or sent).
   const rows = isRecord ? serverRows : history.now.rows;
   const standingKeys = history.now.standingKeys;
-  const [seen, setSeen] = useState<{ rows: readonly PlanRow[]; day: string | null } | null>(null);
+  // The branch too (DC-16): a draft of one branch is never rebased onto another's rows.
+  const [seen, setSeen] = useState<{
+    rows: readonly PlanRow[];
+    day: string | null;
+    branch: string | null;
+  } | null>(null);
   /** The last save's refusal, on the row and the box it names — until that box is changed. */
   const [refusal, setRefusal] = useState<(PlanRefusal & { message: string }) | null>(null);
   const answeredDay = board.data?.date ?? null;
+  const answeredBranch = board.data?.branchId ?? null;
   if (seen === null || seen.rows !== serverRows) {
-    setSeen({ rows: serverRows, day: answeredDay });
-    if (seen !== null && seen.day !== null && seen.day === answeredDay && !plan.isPending) {
+    setSeen({ rows: serverRows, day: answeredDay, branch: answeredBranch });
+    const sameBoard = seen?.day === answeredDay && seen?.branch === answeredBranch;
+    if (seen !== null && seen.day !== null && sameBoard && !plan.isPending) {
       const base = seen.rows;
       setHistory((current) =>
         rebaseHistory(
@@ -495,10 +551,20 @@ export const CrewBoardPage = (): JSX.Element => {
   }, [lostOnRecord]);
 
   // ── The people ───────────────────────────────────────────────────────────────────────────────
+  // `members` — the branch's pool, the only people offered. `seated` (DC-10) — the people on this
+  // branch's rows the pool leaves out (another branch's in HR, an ATM department, off the crew list):
+  // named on their chips, never offered.
   const members = useMemo(() => directory.data?.members ?? [], [directory.data]);
-  const byId = useMemo(() => new Map(members.map((m) => [m.employeeId, m])), [members]);
+  const byId = useMemo(
+    () => new Map([...members, ...(directory.data?.seated ?? [])].map((m) => [m.employeeId, m])),
+    [members, directory.data],
+  );
   const memberOf = (employeeId: string): OperationsCrewMemberDto | undefined =>
     byId.get(employeeId);
+  const poolById = useMemo(() => new Map(members.map((m) => [m.employeeId, m])), [members]);
+  /** Somebody in the branch's pool — what «الطاقم الثابت» may load (§7.12). */
+  const poolMemberOf = (employeeId: string): OperationsCrewMemberDto | undefined =>
+    poolById.get(employeeId);
   const shownMember = (employeeId: string): OperationsCrewMemberDto =>
     byId.get(employeeId) ?? unknownMember(employeeId, t('operations.crewPlan.unknownPerson'));
   const rosterReady = !directory.isPending && !directory.isError;
@@ -554,12 +620,20 @@ export const CrewBoardPage = (): JSX.Element => {
   const strip = shiftTypeStrip(shiftTypes, rows);
   /**
    * A row's name: its van's code — its plate when the code names nothing (Round 32 critic,
-   * `vanName`) — or «بدون سيارة (n)» by its place among `among` (the draft).
+   * `vanName`) — or «بدون سيارة (n)» by its place among `among` (the draft): the day-wide number the
+   * board gives (DC-11), every branch's rows counted, as «توزيع المحصنات» and the day board print it.
    */
+  const looseNumbers = useMemo(
+    () =>
+      board.data === undefined
+        ? undefined
+        : { saved: board.data.looseNumbers, total: board.data.looseTotal },
+    [board.data],
+  );
   const rowName = (row: PlanRow, among: readonly PlanRow[] = rows): string =>
     vanName(row) ??
     t('operations.crewPlan.looseRow', {
-      n: formatNumber(looseRowNumber(among, row.key) ?? 0, locale),
+      n: formatNumber(looseRowNumber(among, row.key, looseNumbers) ?? 0, locale),
     });
 
   // ── Picking up, dragging, dropping ───────────────────────────────────────────────────────────
@@ -644,7 +718,10 @@ export const CrewBoardPage = (): JSX.Element => {
   // «المعروض N من M»: at the bar's end from 1280; below it at the end of the totals' line, which
   // never wraps (Round 34 verifier and critic — there the bar's filters fill its first line) — on a
   // phone in figures only (`compact`).
-  const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) });
+  // The board per branch (§10.2, K-6): «الفرع» took the bar's room for the count below 1536 — there
+  // it stands at the end of the totals' line, which never wraps, as it does below 1280.
+  const barRoom = useMinWidth(1536);
+  const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) && barRoom });
   /** «صيانة»'s codes, read with the chip when Tab reaches it (Round 34 critic). */
   const workshopWordsId = useId();
   const [picker, setPicker] = useState<{ key: string; slot: CrewSlot } | null>(null);
@@ -1008,17 +1085,19 @@ export const CrewBoardPage = (): JSX.Element => {
     );
   };
 
-  const standingSources = useMemo(
-    () =>
-      (standing.data?.rows ?? []).map((row) => ({
+  // The branch's own standing crews only — whose van Fleet places in it (DC-12).
+  const standingSources = useMemo(() => {
+    const here = new Set(board.data?.standingVehicleIds ?? []);
+    return (standing.data?.rows ?? [])
+      .filter((row) => here.has(row.vehicleId))
+      .map((row) => ({
         vehicleId: row.vehicleId,
         captainEmployeeIds: row.captainEmployeeIds,
         specialist1EmployeeIds: row.specialist1EmployeeIds,
         specialist2EmployeeIds: row.specialist2EmployeeIds,
         direction: row.direction,
-      })),
-    [standing.data],
-  );
+      }));
+  }, [standing.data, board.data]);
   /**
    * «الطاقم الثابت»: fills EMPTY vans in the draft, and off again empties exactly those. Left off
    * his van, and named so the planner knows whose seat to fill (`standingForDay`): somebody away
@@ -1036,6 +1115,9 @@ export const CrewBoardPage = (): JSX.Element => {
    * direction it left behind all the same (the save would refuse it — a legacy hand-typed one, or
    * any while the areas' list failed); and shows what it filled, the filters going when they would
    * hide it (a van that took its direction left «بدون اتجاه» at the press).
+   *
+   * The branch's board (DC-12): its own standing crews only, judged against its own pool — somebody
+   * the pool does not hold (another branch's, an ATM department) is left off and counted.
    */
   const toggleStanding = (): void => {
     if (standingKeys !== null) {
@@ -1049,7 +1131,7 @@ export const CrewBoardPage = (): JSX.Element => {
       }));
       return;
     }
-    const day = standingForDay(standingSources, memberOf);
+    const day = standingForDay(standingSources, poolMemberOf, { notInPool: 'leave' });
     const load = loadStandingIntoPlan(rows, day.sources, areaNames.data ?? []);
     // One operation, however many vans it filled: one press of «تراجع» takes the whole load back —
     // its people and its directions together.
@@ -1062,6 +1144,13 @@ export const CrewBoardPage = (): JSX.Element => {
     if (hidesAnyOf(load.rows, load.filledKeys, isShown)) clearFilters();
     if (load.unavailable > 0) {
       toast.error(t('operations.crew.standing.unavailable', { count: load.unavailable }));
+    }
+    if (day.notInPool.length > 0) {
+      toast.error(
+        t('operations.crewPlan.standingNotInPool', {
+          count: formatNumber(day.notInPool.length, locale),
+        }),
+      );
     }
     if (load.directionsLeftBehind.length > 0) {
       // The vans and why on the second line: the toast cuts its first one to its width.
@@ -1229,11 +1318,12 @@ export const CrewBoardPage = (): JSX.Element => {
     );
 
   const save = async (): Promise<void> => {
-    if (!dirty || plan.isPending) return;
+    // A save names its branch (§7.6): there is none to save before one is shown.
+    if (!dirty || plan.isPending || branch === null) return;
     const sent = changes.changed;
     setRefusal(null);
     try {
-      await plan.mutateAsync(toPlan(day, changes));
+      await plan.mutateAsync({ ...toPlan(day, changes), branchId: branch });
       // Saved: nothing is left to take back (the read-back has started the draft afresh already).
       setHistory((current) => startHistory(current.now));
       toast.success(t('operations.crewPlan.saved', { count: formatNumber(pending, locale) }));
@@ -1326,6 +1416,13 @@ export const CrewBoardPage = (): JSX.Element => {
       const next = new URLSearchParams(sp);
       if (value === '') next.delete('date');
       else next.set('date', value);
+      setSp(next);
+    });
+  /** Another branch — through the leave dialog with work unsaved, as another day (DC-16). */
+  const setBranch = (value: string): void =>
+    guard.confirmLeave(() => {
+      const next = new URLSearchParams(sp);
+      next.set('branch', value);
       setSp(next);
     });
 
@@ -1553,6 +1650,54 @@ export const CrewBoardPage = (): JSX.Element => {
       </button>
     ) : null;
 
+  // The branch's tags, FIRST on the code's second line (§7.10): a van that is not a cash van (a row
+  // saved before the rule, DC-13), and a row with no branch (a company-wide reader's, DC-6).
+  const notCashVans = useMemo(
+    () => new Set((board.data?.rows ?? []).filter((r) => r.notCash).map((r) => r.vehicleId)),
+    [board.data],
+  );
+  const unattributedRows = useMemo(
+    () => new Set(board.data?.unattributedRowIds ?? []),
+    [board.data],
+  );
+  const branchTags = (row: PlanRow): JSX.Element | null => {
+    const notCash = row.vehicleId !== null && notCashVans.has(row.vehicleId);
+    const unattributed = row.crewId !== null && unattributedRows.has(row.crewId);
+    if (!notCash && !unattributed) return null;
+    return (
+      <>
+        {notCash && (
+          <span
+            role="img"
+            data-van-not-cash="true"
+            aria-label={t('operations.crewPlan.cash.tag')}
+            title={t('operations.crewPlan.cash.tag')}
+            className={cn(
+              VAN_TAG,
+              'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-400/70 dark:bg-amber-400/10 dark:text-amber-200',
+            )}
+          >
+            {t('operations.crewPlan.cash.tag')}
+          </span>
+        )}
+        {unattributed && (
+          <span
+            role="img"
+            data-row-unattributed="true"
+            aria-label={t('operations.crewPlan.unattributedTag')}
+            title={t('operations.crewPlan.unattributedTag')}
+            className={cn(
+              VAN_TAG,
+              'border-dashed border-slate-400 text-slate-700 dark:border-slate-500 dark:text-slate-200',
+            )}
+          >
+            {t('operations.crewPlan.unattributedTag')}
+          </span>
+        )}
+      </>
+    );
+  };
+
   const columns: Column<PlanRow>[] = [
     {
       key: 'vehicle',
@@ -1613,6 +1758,7 @@ export const CrewBoardPage = (): JSX.Element => {
                 vehicleCrew={planRowCard(row, memberOf)}
               />
               <span className="flex flex-wrap items-center gap-0.5" data-van-second-line="true">
+                {branchTags(row)}
                 {/* A refused van given here: «إزالة» takes the tag's line (one short line, the
                   column keeps its width) — what the planner can do now matters more than that the
                   van is off the roster. */}
@@ -1660,6 +1806,7 @@ export const CrewBoardPage = (): JSX.Element => {
                 refused={vanRefused}
                 onOpen={(from) => openVanPicker(row.key, from)}
               />
+              {branchTags(row)}
               {swapPill(row)}
             </span>
             {warn}
@@ -2101,6 +2248,31 @@ export const CrewBoardPage = (): JSX.Element => {
         {/* The day, the van, the person, the direction (Round 24) and the type — ONE line from 1280
             (Round 34 E), «المعروض N من M» at its end when the filters narrow, in room the line keeps. */}
         <div className={CREW_PLAN_BAR_LINE} data-crew-plan-bar="true">
+          {/* «الفرع» (§10.1) — the bar's first control: the branches the server offers, in its order
+              (by code); one offered is shown held, so the desk always sees which branch it plans. */}
+          <FilterWithIcon
+            icon={FILTER_ICON.branch}
+            tone="text-violet-600 dark:text-violet-300"
+            className="w-full shrink-0 sm:w-36"
+          >
+            <Select
+              density="tight"
+              data-crew-branch="true"
+              aria-label={t('operations.crewPlan.branch')}
+              title={t('operations.crewPlan.branch')}
+              value={branch ?? ''}
+              disabled={branches.length < 2}
+              onChange={(event) => setBranch(event.target.value)}
+              className={BRANCH_SELECT}
+            >
+              {branch === null && <option value="">{t('operations.crewPlan.branchSelect')}</option>}
+              {branches.map((offered) => (
+                <option key={offered.id} value={offered.id}>
+                  {localized(offered.name, locale)}
+                </option>
+              ))}
+            </Select>
+          </FilterWithIcon>
           {/* Any day, a past one too — it opens as its record (Round 32). */}
           <DayBox label={t('operations.crewPlan.day')} value={day} min="" onChange={setDay} />
           {/* «يفلتر ب كود عربيه»: the board's vans by code, and «بدون سيارة». */}
@@ -2194,103 +2366,135 @@ export const CrewBoardPage = (): JSX.Element => {
           )}
         </div>
 
-        <CrewRosterNotice rosterIsDerived={directory.data?.rosterIsDerived} />
+        {/* No branch shown (§10.1 step 4): why, in one line — and nothing more is asked or drawn. */}
+        {branch === null ? (
+          <p
+            className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            data-crew-branch-prompt="true"
+          >
+            {context.isPending ? (
+              <Spinner className="h-3.5 w-3.5" />
+            ) : context.isError ? (
+              <>
+                {errorMessage(context.error, locale)}{' '}
+                <button
+                  type="button"
+                  onClick={() => void context.refetch()}
+                  className="font-medium underline"
+                >
+                  {t('common.retry')}
+                </button>
+              </>
+            ) : branches.length === 0 ? (
+              t('operations.crewPlan.branchNone')
+            ) : (
+              t('operations.crewPlan.branchChoose')
+            )}
+          </p>
+        ) : (
+          <>
+            <CrewRosterNotice rosterIsDerived={directory.data?.rosterIsDerived} />
+            <CrewCashNotice board={board.data} />
 
-        {/* The table at the START, the pools at the END — in Arabic, the vans on the right and the
-            names on the left, as the legacy board. The pools come first in the markup so that on a
-            phone, where everything stacks, the names are met before fifty vans. */}
-        {/* Below 1360 nothing is pinned: the page scrolls, the pools above the table — beside it,
-            a 1280 laptop left the table 90px short and scrolling sideways. A height limit there
-            also squeezed the pools to nothing on a phone (a flex column shrinks a child allowed
-            `min-h-0` before it scrolls). From 1360 the grid takes the height left, and the table
-            and each pool scroll inside it. */}
-        <div className={CREW_PLAN_GRID} data-crew-plan-grid="true">
-          <div className={CREW_PLAN_POOLS}>
-            {PLAN_POOLS.map((pool) => {
-              const listing = listPool(members, pool, rows, queries[pool]);
-              const poolAccepts = (employeeId: string): boolean =>
-                seatOf(rows, employeeId) !== null;
-              return (
-                <CrewPlanPool
-                  key={pool}
-                  pool={pool}
-                  className={CREW_PLAN_POOL_HEIGHT}
-                  listed={listing.listed}
-                  total={listing.total}
-                  free={listing.free}
-                  ready={rosterReady}
-                  query={queries[pool]}
-                  onQueryChange={(next) => setQueries((current) => ({ ...current, [pool]: next }))}
-                  chips={{
-                    selected,
-                    dragging,
-                    canPlan,
-                    placedAt,
-                    onSelect: selectChip,
-                    onDragStart: startDrag,
-                    onDragEnd: endDrag,
-                  }}
-                  drop={{
-                    armed: canPlan && dragging !== null && poolAccepts(dragging),
-                    over:
-                      overDecision?.kind === 'free' &&
-                      overTarget?.kind === 'pool' &&
-                      overTarget.pool === pool,
-                  }}
-                  returnSelected={
-                    canPlan && selectedSeated && selected !== null ? (
-                      <ReturnPickedButton
-                        pool={pool}
-                        name={pickedName ?? ''}
-                        onReturn={() => free(selected)}
-                      />
-                    ) : null
-                  }
-                />
-              );
-            })}
-          </div>
+            {/* The table at the START, the pools at the END — in Arabic, the vans on the right and
+                the names on the left, as the legacy board. The pools come first in the markup so
+                that on a phone, where everything stacks, the names are met before fifty vans. */}
+            {/* Below 1360 nothing is pinned: the page scrolls, the pools above the table — beside
+                it, a 1280 laptop left the table 90px short and scrolling sideways. A height limit
+                there also squeezed the pools to nothing on a phone (a flex column shrinks a child
+                allowed `min-h-0` before it scrolls). From 1360 the grid takes the height left, and
+                the table and each pool scroll inside it. */}
+            <div className={CREW_PLAN_GRID} data-crew-plan-grid="true">
+              <div className={CREW_PLAN_POOLS}>
+                {PLAN_POOLS.map((pool) => {
+                  const listing = listPool(members, pool, rows, queries[pool]);
+                  const poolAccepts = (employeeId: string): boolean =>
+                    seatOf(rows, employeeId) !== null;
+                  return (
+                    <CrewPlanPool
+                      key={pool}
+                      pool={pool}
+                      className={CREW_PLAN_POOL_HEIGHT}
+                      listed={listing.listed}
+                      total={listing.total}
+                      free={listing.free}
+                      ready={rosterReady}
+                      query={queries[pool]}
+                      onQueryChange={(next) =>
+                        setQueries((current) => ({ ...current, [pool]: next }))
+                      }
+                      chips={{
+                        selected,
+                        dragging,
+                        canPlan,
+                        placedAt,
+                        onSelect: selectChip,
+                        onDragStart: startDrag,
+                        onDragEnd: endDrag,
+                      }}
+                      drop={{
+                        armed: canPlan && dragging !== null && poolAccepts(dragging),
+                        over:
+                          overDecision?.kind === 'free' &&
+                          overTarget?.kind === 'pool' &&
+                          overTarget.pool === pool,
+                      }}
+                      returnSelected={
+                        canPlan && selectedSeated && selected !== null ? (
+                          <ReturnPickedButton
+                            pool={pool}
+                            name={pickedName ?? ''}
+                            onReturn={() => free(selected)}
+                          />
+                        ) : null
+                      }
+                    />
+                  );
+                })}
+              </div>
 
-          <div className={CREW_PLAN_TABLE_SIDE}>
-            <div className={PLAN_TABLE} data-crew-plan-table="true">
-              <DataTable
-                columns={columns}
-                rows={shown as PlanRow[]}
-                rowKey={(row) => row.key}
-                loading={board.isPending}
-                error={board.error}
-                onRetry={() => void board.refetch()}
-                empty={
-                  rows.length === 0
-                    ? t('operations.crew.noVehicles')
-                    : t('operations.crewPlan.noneOfType')
-                }
-                // The row in its colour (Round 24b): its own, else its type's — a deep tint and a
-                // solid bar at its start edge («عاوز اللون فى الجدول يكون متشبع اكتر من كدا»).
-                rowClassName={(row) => {
-                  const { colour } = colourOfRow(row);
-                  return colour === null ? undefined : rowTint(colour);
-                }}
-                rowProps={(row) => {
-                  const { colour, source } = colourOfRow(row);
-                  const marks: Record<string, string> = { 'data-plan-row': row.key };
-                  // Where its colour comes from: picked on the row, or its type's — or (Round 34 C)
-                  // that «بدون لون» was picked on it, over its type's: drawn as a plain row.
-                  if (colour !== null) {
-                    marks['data-row-colour'] = colour;
-                    marks['data-row-colour-source'] = source ?? 'type';
-                  } else if (source === 'none') {
-                    marks['data-row-colour-source'] = 'none';
-                  }
-                  if (refusal?.key === row.key) marks['data-row-refused'] = refusal.field;
-                  return marks as HTMLAttributes<HTMLTableRowElement>;
-                }}
-                stickyHead
-                minColumnWidth={4}
-              />
+              <div className={CREW_PLAN_TABLE_SIDE}>
+                <div className={PLAN_TABLE} data-crew-plan-table="true">
+                  <DataTable
+                    columns={columns}
+                    rows={shown as PlanRow[]}
+                    rowKey={(row) => row.key}
+                    loading={board.isPending}
+                    error={board.error}
+                    onRetry={() => void board.refetch()}
+                    empty={
+                      rows.length === 0
+                        ? t('operations.crew.noVehicles')
+                        : t('operations.crewPlan.noneOfType')
+                    }
+                    // The row in its colour (Round 24b): its own, else its type's — a deep tint and a
+                    // solid bar at its start edge («عاوز اللون فى الجدول يكون متشبع اكتر من كدا»).
+                    rowClassName={(row) => {
+                      const { colour } = colourOfRow(row);
+                      return colour === null ? undefined : rowTint(colour);
+                    }}
+                    rowProps={(row) => {
+                      const { colour, source } = colourOfRow(row);
+                      const marks: Record<string, string> = { 'data-plan-row': row.key };
+                      // Where its colour comes from: picked on the row, or its type's — or (Round 34 C)
+                      // that «بدون لون» was picked on it, over its type's: drawn as a plain row.
+                      if (colour !== null) {
+                        marks['data-row-colour'] = colour;
+                        marks['data-row-colour-source'] = source ?? 'type';
+                      } else if (source === 'none') {
+                        marks['data-row-colour-source'] = 'none';
+                      }
+                      if (refusal?.key === row.key) marks['data-row-refused'] = refusal.field;
+                      return marks as HTMLAttributes<HTMLTableRowElement>;
+                    }}
+                    stickyHead
+                    minColumnWidth={4}
+                  />
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          </>
+        )}
       </div>
 
       {/* The slot's list — one for the board, started afresh for each slot pressed. */}

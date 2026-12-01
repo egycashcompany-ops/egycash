@@ -5,8 +5,9 @@ side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one
 (D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
 and its one re-run, which changed five and then five more of the implementing session's decisions
 (§3.2). The review is complete. The **Review log** at the end records what changed and why. Built so
-far: S0, S1 and S2 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2 with
-the build notes of §7.14 (what the text left open, filled in); S3–S7 are not built yet.
+far: S0, S1, S2 and S3 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2 with
+the build notes of §7.14 (what the text left open, filled in), S3 with those of §10.2.1 (among them
+one departure: «المعروض N من M» leaves the bar below 1536px, K-6); S4–S7 are not built yet.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -1701,6 +1702,63 @@ Excel (`:1224-1229`) keeps its stem; its rows are the branch's, since they are t
 (G-6). Words: App. A.1; messages for the four new codes in `apps/web/src/shared/lib/errors.ts` (the en
 block near `:140`, the ar block near `:297`).
 
+#### 10.2.1 As built (S3) — what the text above left open, and the one departure
+
+S3 is built as §10.1–§10.2 say, every line the table names kept as written. Where the text named a
+shape but not every part of it, the code does the following:
+
+- **The count «المعروض N من M» — the one departure (K-6).** The head spec's width case (§12.5) found
+  that the bar no longer holds it at 1280. The bar's boxes have fixed widths (their classes): at
+  1280–1365 «الفرع» 144px, the day 192, the van 144, the person 192, the direction 160, the type 160,
+  with 8px between — 1032px of the 1134 the shell leaves the bar's line at 1280 (the rail's 56px, the
+  page's 64px of sides, the bar's own 26px). The count beside them, measured in headless Chrome set in
+  Cairo 11.5px bold (a stand-in: the page uses the reader's system font, which sets it somewhat wider
+  or narrower), is 214px in Arabic, 192 in English and 223 with a three-figure count. Before S3 the
+  five boxes (880px) left it 246px at 1280; with «الفرع» they leave it 94, and since the bar does not
+  wrap from 1280 (`CREW_PLAN_BAR_LINE`), the board would scroll sideways. At 1440 it would miss by
+  1px (1295 of 1294). So the page asks `useMinWidth(1536)` as well
+  — `const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) && barRoom });` — and from 1280
+  to 1535 the count stands where it already stands below 1280: at the end of the totals' line, which
+  never wraps (the totals give way and scroll inside their box). From 1536 it is at the bar's end as
+  before. Round 34's rule holds at every width — no choice adds a line — and
+  `components/CrewPlanFrame.tsx` (`filteredCountAt`) and «الطاقم الثابت» are not changed. The head
+  spec's Round 34 verifier case pins the new line (App. C.2).
+- **The address.** The branch shown is written back with `replace` once the page has mounted: on a
+  bare arrival `useRememberedFilters` restores the remembered view in the same pass, and a branch
+  written then (the context's default) would replace the one it brings back. The write waits one
+  render (`arrived`), then rewrites a missing, stale or foreign `?branch=`.
+- **No branch shown** (`branch === null`): the toolbar and the bar are drawn and, in the grid's place,
+  one line — a spinner while the context loads, the server's words and «إعادة المحاولة» if it fails,
+  `branchNone` when it offers nothing, `branchChoose` otherwise. With no branch `branchCanPlan` is
+  false, so the toolbar shows the view-only mark (`ViewOnlyMark`, its line unchanged) and no act; the
+  line under the bar says why. The standing crew, the areas and the types are read as today: they
+  name no branch.
+- **The selector.** `shared/ui/form` `Select`, `density="tight"`, `data-crew-branch`, the branches in
+  the context's order (the server's, by code), each by its name in the page's language; the
+  placeholder option «اختر الفرع» only while no branch is shown; held (`disabled`) when fewer than two
+  are offered. Its text starts after the icon (`!ps-7`, as Fleet's period select) and it wears the
+  bar's box colours.
+- **The notices** (`components/CrewCashNotice.tsx`): each a line in `CrewRosterNotice`'s look, marked
+  `data-crew-cash-notice="none" | "saved" | "unattributed"`; `saved` counts the listed rows with
+  `notCash`, `unattributed` the board's `unattributedRowIds`; the link «فتح السيارات» for a holder of
+  `fleetVehicle.view`, «يعدّله قسم الحركة.» for anyone else.
+- **The tags** (`branchTags(row)`): «ليست نقل أموال» (`data-van-not-cash`, amber) on a row whose van is
+  in the board's `notCash` rows — the flag is the van's, so it follows the van on the draft — and
+  «بلا فرع» (`data-row-unattributed`, dashed slate) on a row whose saved id is in
+  `unattributedRowIds`, in the look of «إضافية»; on a van row first on `data-van-second-line`, on a
+  van-less row under its `VanPicker`, before `{swapPill(row)}`.
+- **`looseRowNumber` with numbers.** A row "added on screen" is any row without a van that the
+  board's `looseNumbers` does not number — a new row, or a saved van row whose van was taken off on
+  screen (`releaseVan`): it reads `looseTotal` plus its place among those rows, in the board's order.
+- **`standingForDay`** answers `notInPool` always (`[]` without the option); a person in two standing
+  seats counts once. The toast is `toast.error`, as the other kinds left off.
+- **The hooks.** `useOperationsCrewBranchBoard` is enabled only with a branch as well as `enabled`;
+  `useOperationsCrewBranchDirectory`'s key is `{ date, branchId }`, the date the board's day
+  (`'YYYY-MM-DD'`). `byId` reads `members` and `seated` (one map); `poolMemberOf` reads `members`.
+- **Tests beyond §12.5's list:** `operations-i18n.spec.ts` also asks the four new codes' words of
+  `errorMessage` in both languages; the head spec also renders a branch the context does not offer
+  (it opens on the default) and a caller the board reaches nowhere.
+
 ### 10.3 D12 — option (b): an ATM page assembled from the CIT pieces
 
 **Picked: (b).** `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` writes its own orchestration over
@@ -2560,7 +2618,7 @@ Documents (in the slice that makes the change true):
 | K-3 | CIT grants at `department`, `section` or `own` change from "the whole company" to the home branch — and, for a delegate, the branches their department copies sit in (`cashCrewPlansInBranch`, R-2). ATM's keys are new and follow the shared write rule, so no ATM grant changes meaning. | Check production scopes before deploy (§13.1 item 4, G-7). |
 | K-4 | A large spec update: 35 `POST /operations/crew-board` call sites across 4 API specs need a branch and cash fixtures, plus the web head spec's render helper (App. C). | Shared helpers in each spec; the unbranched reads keep their assertions. |
 | K-5 | Legacy cross-branch crews at deploy: today's and tomorrow's rows staffed across branches. | `seated` names them; moving them is refused with `OTHER_BRANCH`; Q11 answers 409 for a cross-branch race. |
-| K-6 | The CIT bar grows by one control; it fits one line from 1280 px today (`crew-board-head.spec.tsx:199-212`). | The selector is `sm:w-36`; with one branch it is a disabled label; the head spec rechecks the widths. |
+| K-6 | The CIT bar grows by one control; it fits one line from 1280 px today (`crew-board-head.spec.tsx:199-212`). | The selector is `sm:w-36`; with one branch it is a disabled label; the head spec rechecks the widths. **As built (S3):** the six boxes fit at 1280 (1032px of 1134), the count «المعروض N من M» beside them does not (214px more), so below 1536 it stands at the end of the totals' line (§10.2.1). |
 | K-7 | The ATM board under `AtmDisplayScope` at 125–140 % text (§10.15). | The staging check (§13.2 item 7, G-15). |
 | K-8 | The ATM leaders' pool is empty until roles are set (no row = specialist, D7). | The roles screen's «لم يُحدَّد» count; the release note says so (§14.5). |
 | K-9 | **Performance.** Sizes: CIT live van rows per day ≤ active cars (`ux_day_vehicle`: one live row per van and day), plus van-less rows, which no index bounds (the 500-row cap is per save); "a fleet is a few hundred cars" (`operations/fleet-boundary.ts:33`), walked a page of `MAX_PAGE_SIZE` at a time. ATM: at most two rows per ATM van per day (`ux_date_vehicle_slot`) plus van-less rows. A branched CIT read adds one cash-ids read and, on an install with no CIT crew department ticked, one department-names read, each once per request; the back-fill removes attribution reads. An organization-wide desk refetches board and pool on any branch's save, as today. | Memoize the cash ids and the department sets per request (§5.2, §5.4, §5.5); the day-size count (§13.1 item 6); target: the branched board within the unbranched board's time plus those two reads, measured on staging (§13.2 item 7). |
@@ -2792,6 +2850,9 @@ does not exist at `20418203`; a spec "unedited by this commit" may still be edit
 - **Tested by:** §12.5; App. C.2, with its untouched list green — among them
   `apps/web/src/modules/operations/lib/crew-vehicles.spec.ts`, whose van-cell regex the new tags
   keep to by going first on the second line (§7.10).
+- **As built:** §10.2.1 — the build notes, and the one departure (the count «المعروض N من M» at the
+  end of the totals' line below 1536px, K-6), with its extra pin edit in App. C.2. No file outside
+  this list changed.
 
 ### S4 — The ATM board and roles: contracts and API (D6–D9, D11)
 
@@ -3381,6 +3442,11 @@ leave green **unedited by this commit**. New spec files are in the slice lists (
   pin (`:931`, `direction: row.direction`) and every other case stay as written.
 - `apps/web/src/modules/operations/operations-i18n.spec.ts`: the A.1 keys added to its `CREW_PLAN_KEYS`
   list, read in both locales (`ALL_KEYS`, `:1009-1026`).
+- **As built (S3), one more edit:** `apps/web/src/modules/operations/components/crew-board-head.spec.tsx`,
+  the Round 34 verifier case "the board asks it once, by the toolbar's own width (1280)" — its pin
+  `'const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) });'` →
+  `'const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) && barRoom });'` (the count's
+  room in the bar, §10.2.1, K-6); its other lines stay.
 
 **Unedited by this commit, and green** — the three pins first, because each holds a downstream reader
 on the unbranched endpoints (DC-1):

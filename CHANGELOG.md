@@ -272,6 +272,21 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«لوحة التشغيلة» shows one branch at a time, chosen in «الفرع»**
+  (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). «الفرع» is the first box of the bar,
+  kept in the address (`?branch=`) and remembered like a filter; the day is not. It offers only the
+  branches the account reaches — a branch desk sees its own, an account with company-wide access
+  every branch (or the one the top bar names) — and holds the name when there is one. The board, its
+  pools and «حفظ» all name the branch shown, and the server checks each against the account's grants
+  (a branch outside them is refused, never widened). Another branch with work unsaved asks first, as
+  another day does; a draft never moves to another branch. Every crew row is filed under a branch
+  (back-filled at boot from its van, else its first crew member). «بدون سيارة (n)» keeps the day's
+  number, every branch counted, as «توزيع المحصنات» prints it. «الطاقم الثابت» loads only the
+  branch's standing crews and says how many of their people are not in the branch's crew. The two
+  dialogs that read the board, and every screen after it, still read the whole day. With «الفرع» in
+  the bar, «المعروض N من M» stands at the end of the totals' line up to 1535px wide (from 1536 at the
+  bar's end, as before), so a filter still adds no line.
+
 - **Crew boards — shared groundwork, no change to any screen**
   (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch
   page offers, with each board's plan rule passed in. Fleet's `vehicle-kinds.ts`: the one
@@ -346,6 +361,17 @@ its entry here in the same PR.
   the ZIP with the other attachments.
 
 ### Fixed
+
+- **«لوحة التشغيلة» offered every car and every crew department's staff**
+  (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). It now offers only cash vans (Fleet's
+  «التشغيل»: the setting when set, else Fleet's own classification) and only the branch's staff of
+  the departments ticked on «إدارات العمليات» — or, with none ticked, never anyone in a department
+  named for ATM. A row already saved on another car stays, tagged «ليست نقل أموال» and counted in a
+  notice until it is cleared or deleted; a branch with no cash van says where a vehicle's
+  «التشغيل» is set (a link to the vehicles for whoever may open them). An old row with no branch is
+  shown, tagged «بلا فرع», to company-wide accounts only, and is filed under the branch by its next
+  save. A save that gives a van not cash or of another branch, or seats somebody of another branch or
+  of ATM, is refused in words on its row.
 
 - **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on
   the recruitment screens (folder tiles, the ID card panel and its history, the hover preview, the

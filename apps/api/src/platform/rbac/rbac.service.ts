@@ -629,6 +629,7 @@ class RbacService {
             moduleId: def.moduleId,
             name: def.name,
             breakGlass: def.breakGlass === true,
+            serviceAccountOnly: def.serviceAccountOnly === true,
             pageId: def.pageId,
           },
         },
@@ -781,6 +782,8 @@ class RbacService {
       moduleId: doc.moduleId,
       name: doc.name,
       breakGlass: doc.breakGlass,
+      // `=== true` covers a row written before this field existed, until the boot sync fills it in.
+      serviceAccountOnly: doc.serviceAccountOnly === true,
       // `?? null` covers a registry row written before this field existed; the next boot's sync
       // fills it in, and until then the key groups under Other / Unassigned rather than vanishing.
       pageId: doc.pageId ?? null,

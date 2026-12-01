@@ -12,6 +12,7 @@ import {
   applyBulk,
   bulkIntent,
   grantableKeys,
+  grantRule,
   groupState,
   matchesSearch,
   rowEditability,
@@ -240,5 +241,57 @@ describe('bulk selection leaves unknown keys exactly where they were', () => {
     expect(bulkIntent(ROWS, new Set(['employee.view', 'employee.edit', 'employee.delete']), all)).toBe(
       false,
     );
+  });
+});
+
+// A branch server's link key (`serviceAccountOnly`) is held by no person, the Super Admin included.
+// The screen still offers it to whoever holds every other key organization-wide — the server lets
+// them — and no bulk control ever ticks or clears it.
+describe('a service account’s key', () => {
+  const AGENT = 'itFingerprint.agent';
+  const agent: PermissionDto = { ...definition(AGENT, 'it'), serviceAccountOnly: true };
+  const CATALOG: PermissionDto[] = [
+    definition('employee.view'),
+    definition('employee.edit'),
+    agent,
+  ];
+  const ORG = { 'employee.view': 'organization', 'employee.edit': 'organization' } as const;
+
+  it('is grantable by whoever holds every other key organization-wide', () => {
+    const canGrant = grantRule(CATALOG, ORG);
+    expect(canGrant(AGENT)).toBe(true);
+    expect(canGrant('employee.view')).toBe(true);
+  });
+
+  it('is not grantable by someone missing one other key', () => {
+    expect(grantRule(CATALOG, { 'employee.view': 'organization' })(AGENT)).toBe(false);
+  });
+
+  it('is not grantable by someone who holds every other key below organization scope', () => {
+    expect(
+      grantRule(CATALOG, { 'employee.view': 'organization', 'employee.edit': 'branch' })(AGENT),
+    ).toBe(false);
+  });
+
+  it('falls back to "a key they hold" when the catalog has not loaded', () => {
+    const canGrant = grantRule([], ORG);
+    expect(canGrant(AGENT)).toBe(false);
+    expect(canGrant('employee.view')).toBe(true);
+    expect(canGrant('employee.delete')).toBe(false);
+  });
+
+  it('is still grantable by an account that holds it', () => {
+    expect(grantRule(CATALOG, { [AGENT]: 'organization' })(AGENT)).toBe(true);
+  });
+
+  const ROWS: MatrixRow[] = [row('employee.view'), { key: AGENT, definition: agent }];
+
+  it('is never a bulk target, even for someone who may grant it', () => {
+    expect(grantableKeys(ROWS, all)).toEqual(['employee.view']);
+    expect(applyBulk([], ROWS, true, all)).toEqual(['employee.view']);
+  });
+
+  it('is not cleared by a bulk clear either: it comes off on its own row', () => {
+    expect(applyBulk(['employee.view', AGENT], ROWS, false, all)).toEqual([AGENT]);
   });
 });

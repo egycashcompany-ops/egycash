@@ -420,3 +420,45 @@ describe('the page layer reaches the DOM', () => {
     expect(markup).not.toContain('Employees');
   });
 });
+
+// A branch server's link key is held by no person, the Super Admin included. The server still lets
+// whoever holds every other key organization-wide put it in a role, so the editor must offer it to
+// them — and to nobody else.
+describe('a service account’s key in the editor', () => {
+  const AGENT = 'itFingerprint.agent';
+  const WITH_AGENT: PermissionDto[] = [
+    ...CATALOG,
+    { ...permission(AGENT, 'it', null), serviceAccountOnly: true },
+  ];
+  const open = (permissions: string[], locale: Locale = 'en'): string =>
+    render(
+      <RolePermissionMatrix
+        catalog={WITH_AGENT}
+        pages={PAGES}
+        selected={[]}
+        managed="none"
+        onToggle={() => undefined}
+        onBulkChange={() => undefined}
+      />,
+      { locale, permissions },
+    );
+
+  it('is drawn and tickable for an editor who holds every other key, and says who it is for', () => {
+    const markup = open(EVERYTHING);
+    const box = checkboxLabelled(markup, AGENT);
+    expect(box, 'the link key was not rendered').toBeDefined();
+    expect(box).not.toContain('disabled');
+    expect(markup).toContain('Service accounts only');
+    expect(markup).not.toContain('You do not hold this');
+  });
+
+  it('is not drawn for an editor missing any other key', () => {
+    expect(open(HELD)).not.toContain(AGENT);
+  });
+
+  it('names it in Arabic too', () => {
+    const markup = open(EVERYTHING, 'ar');
+    expect(markup).toContain('لحسابات الخدمة فقط');
+    expect(markup).not.toContain('systemAdmin.roles.serviceAccountOnly');
+  });
+});

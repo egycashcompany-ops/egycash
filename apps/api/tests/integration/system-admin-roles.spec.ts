@@ -1490,6 +1490,28 @@ describe('SA-4 — a service account’s key is never a person’s by default', 
   // role tracks the catalog, but not that key: no person holds it unless it is granted on purpose.
   const AGENT = 'itFingerprint.agent';
 
+  // This file's Super Admin starts with the platform and HR keys only; in production it is the
+  // boot sync that gives the role the rest of the catalog. Run that sync here, so this block does
+  // not depend on an earlier test having run it.
+  beforeAll(async () => {
+    await rbacService.syncPermissionRegistry([
+      ...platformPermissions,
+      ...getRegisteredModules().flatMap((m) => m.permissions),
+    ]);
+  });
+
+  /** An administrator holding `permissionKeys` at `scope`, signed in. */
+  const administrator = async (
+    email: string,
+    permissionKeys: string[],
+    scope: 'organization' | 'branch',
+  ): Promise<string> => {
+    const roleId = await seedRole(`Holds ${email}`, permissionKeys);
+    const id = await seedUser(email, scope === 'branch' ? { branchId: BRANCH_A } : {});
+    await rbacService.ensureAssignment(id, roleId, scope);
+    return tokenOf(email);
+  };
+
   it('the Super Admin role holds the whole catalog except the service-account-only keys', async () => {
     const role = await RoleModel.findById(superAdminRoleId).lean().exec();
     expect(role?.permissionKeys).toContain('itFingerprint.view');
@@ -1512,5 +1534,43 @@ describe('SA-4 — a service account’s key is never a person’s by default', 
     expect(res.status).toBe(422);
     expect(errorOf(res).message).toContain(AGENT);
     expect(errorOf(res).message).toContain('do not hold');
+  });
+
+  // The two edges of "the whole catalog, organization-wide". Each administrator first builds a role
+  // with a key they DO hold, so the refusal that follows is about the link key and nothing else.
+  it('holding every other key but one is not enough', async () => {
+    const keys = rbacService.superAdminPermissionKeys().filter((key) => key !== 'employee.view');
+    const token = await administrator('sa4-all-but-one@ecms.local', keys, 'organization');
+    const own = await postRole({ name: roleName(), permissionKeys: ['user.view'] }, token);
+    expect(own.status).toBe(201);
+    const res = await postRole({ name: roleName(), permissionKeys: [AGENT] }, token);
+    expect(res.status).toBe(422);
+    expect(errorOf(res).message).toContain(AGENT);
+  });
+
+  it('holding every other key at branch scope only is not enough', async () => {
+    const token = await administrator(
+      'sa4-branch-wide@ecms.local',
+      rbacService.superAdminPermissionKeys(),
+      'branch',
+    );
+    const own = await postRole({ name: roleName(), permissionKeys: ['user.view'] }, token);
+    expect(own.status).toBe(201);
+    const res = await postRole({ name: roleName(), permissionKeys: [AGENT] }, token);
+    expect(res.status).toBe(422);
+    expect(errorOf(res).message).toContain(AGENT);
+  });
+
+  it('the catalog marks it, so the role screens can offer it to a Super Admin and keep it out of bulk selection', async () => {
+    const res = await request(app)
+      .get('/api/v1/platform/permissions')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    const { permissions } = data<PermissionCatalogDto>(res);
+    expect(permissions.find((p) => p.key === AGENT)?.serviceAccountOnly).toBe(true);
+    expect(permissions.find((p) => p.key === 'itFingerprint.view')?.serviceAccountOnly).toBe(false);
+    expect(permissions.filter((p) => p.serviceAccountOnly === true).map((p) => p.key)).toEqual([
+      AGENT,
+    ]);
   });
 });

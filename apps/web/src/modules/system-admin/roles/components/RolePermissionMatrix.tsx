@@ -61,7 +61,6 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
-import { useCan } from '../../../../platform/rbac/Can';
 import { Badge, Button, Card, CardBody, Checkbox, SearchInput } from '../../../../shared/ui';
 import { ChevronIcon } from '../../../../shared/ui/icons';
 import { cn } from '../../../../shared/lib/cn';
@@ -78,6 +77,7 @@ import {
   visibleTree,
   type MatrixRow,
 } from '../lib/permission-selection';
+import { useCanGrant } from '../lib/useCanGrant';
 
 export { type MatrixRow } from '../lib/permission-selection';
 
@@ -101,7 +101,8 @@ export const RolePermissionMatrix = ({
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const can = useCan();
+  // What he may hand out: what he holds, and a service account's key for a whole-catalog holder.
+  const can = useCanGrant(catalog);
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -394,6 +395,13 @@ export const RolePermissionMatrix = ({
                                       <Badge size="sm" tone="danger">
                                         {t('systemAdmin.roles.breakGlass')}
                                       </Badge>
+                                    )}
+                                    {row.definition?.serviceAccountOnly === true && (
+                                      <span title={t('systemAdmin.roles.serviceAccountOnlyHint')}>
+                                        <Badge size="sm" tone="warning">
+                                          {t('systemAdmin.roles.serviceAccountOnly')}
+                                        </Badge>
+                                      </span>
                                     )}
                                     {/* Only ever a carried key its editor could not have granted:
                                         everything else he cannot grant was filtered out above. The

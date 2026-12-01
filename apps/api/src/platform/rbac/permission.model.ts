@@ -11,6 +11,8 @@ export interface PermissionDoc {
   moduleId: string;
   name: LocalizedString;
   breakGlass: boolean;
+  /** Held by service accounts only (`PermissionDef.serviceAccountOnly`), never by a person. */
+  serviceAccountOnly: boolean;
   /**
    * The administration surface this permission belongs to, or `null` when none administers it.
    *
@@ -29,6 +31,7 @@ const permissionSchema = new Schema<PermissionDoc>(
     moduleId: { type: String, required: true },
     name: { ar: { type: String, required: true }, en: { type: String, required: true } },
     breakGlass: { type: Boolean, default: false },
+    serviceAccountOnly: { type: Boolean, default: false },
     pageId: { type: String, default: null },
   },
   { strict: true, versionKey: false },

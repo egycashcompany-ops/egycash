@@ -20,10 +20,16 @@ import {
   setAccessToken,
   setIdleMinutes,
 } from '../../shared/lib/api-client';
+import { hasPendingSignOut, signInTurn } from './pending-sign-out';
+
+// Every answer that opens a session sets the refresh cookie, so each sign-in below is sent in its
+// turn with a sign-out still owed from an offline sign-out, and drops it (`pending-sign-out.ts`).
 
 /** Login by ANY enabled identifier — username, employee code, or email (auth design 4.3). */
 export const loginRequest = async (identifier: string, password: string): Promise<LoginResponse> => {
-  const response = await post<LoginResponse>('/auth/login', { identifier, password });
+  const response = await signInTurn(() =>
+    post<LoginResponse>('/auth/login', { identifier, password }),
+  );
   if (!response.totpRequired) {
     setAccessToken(response.accessToken);
     setIdleMinutes(response.idleMinutes);
@@ -35,7 +41,9 @@ export const totpChallengeRequest = async (
   challengeToken: string,
   code: string,
 ): Promise<LoginResponse> => {
-  const response = await post<LoginResponse>('/auth/totp/challenge', { challengeToken, code });
+  const response = await signInTurn(() =>
+    post<LoginResponse>('/auth/totp/challenge', { challengeToken, code }),
+  );
   if (!response.totpRequired) {
     setAccessToken(response.accessToken);
     setIdleMinutes(response.idleMinutes);
@@ -66,12 +74,14 @@ export const completePortalChallenge = async (
   phone: string,
   code: string,
 ): Promise<LoginResponse> => {
-  const response = await post<LoginResponse>('/auth/portal/verify', {
-    subjectType,
-    identifier,
-    phone,
-    code,
-  });
+  const response = await signInTurn(() =>
+    post<LoginResponse>('/auth/portal/verify', {
+      subjectType,
+      identifier,
+      phone,
+      code,
+    }),
+  );
   if (!response.totpRequired) {
     setAccessToken(response.accessToken);
     setIdleMinutes(response.idleMinutes);
@@ -91,7 +101,9 @@ export const passkeyAuthenticationOptionsRequest = (): Promise<PasskeyAuthentica
 
 /** The device's signed answer → a session, exactly as a password sign-in gives one. */
 export const passkeyAuthenticationVerifyRequest = async (response: unknown): Promise<LoginResponse> => {
-  const result = await post<LoginResponse>('/auth/passkeys/authentication/verify', { response });
+  const result = await signInTurn(() =>
+    post<LoginResponse>('/auth/passkeys/authentication/verify', { response }),
+  );
   if (!result.totpRequired) {
     setAccessToken(result.accessToken);
     setIdleMinutes(result.idleMinutes);
@@ -160,6 +172,9 @@ export const logoutRequest = async (): Promise<void> => {
  * together and rides out a dropped connection or a deploy before giving up.
  */
 export const bootstrapSession = async (): Promise<MeDto | null> => {
+  // A sign-out made without the network is still owed: the cookie is the session that was signed
+  // out, and it is never resumed (`pending-sign-out.ts`).
+  if (hasPendingSignOut()) return null;
   if ((await refreshAtBootstrap()) !== 'renewed') return null;
   try {
     return await fetchMe();

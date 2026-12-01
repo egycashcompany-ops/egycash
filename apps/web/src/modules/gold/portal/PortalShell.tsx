@@ -9,10 +9,7 @@
 // Nothing here is forked from the platform's layout — the theme and language toggles are the same
 // standalone components the login screen uses, and everything else is a handful of divs.
 import { NavLink, Outlet } from 'react-router-dom';
-import { useNavigate } from 'react-router-dom';
-import { useAppDispatch } from '../../../store';
-import { signedOut } from '../../../store/authSlice';
-import { logoutRequest } from '../../../platform/auth/api';
+import { useSignOut } from '../../../platform/auth/useSignOut';
 import { useT } from '../../../platform/localization/useT';
 import { useDocumentTitle } from '../../../shared/lib/useDocumentTitle';
 import { ThemeToggle } from '../../../platform/layout/ThemeToggle';
@@ -39,17 +36,11 @@ const TABS = [
 export const PortalShell = (): JSX.Element => {
   const t = useT();
   useDocumentTitle('EGYCASH');
-  const dispatch = useAppDispatch();
-  const navigate = useNavigate();
   const me = useGoldPortalMe();
-
-  const signOut = async (): Promise<void> => {
-    // The request is best-effort; the local session is dropped either way, so a network failure
-    // cannot strand somebody signed in on a shared machine.
-    await logoutRequest().catch(() => undefined);
-    dispatch(signedOut());
-    navigate('/portal/login', { replace: true });
-  };
+  // The platform's sign-out: the local session is dropped whatever the network does, so a failure
+  // cannot strand somebody signed in on a shared machine, and the session itself is still closed
+  // once the api answers again. It lands on the portal's own sign-in.
+  const { signOut, confirmation } = useSignOut('/portal/login');
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -112,6 +103,7 @@ export const PortalShell = (): JSX.Element => {
       <main className="mx-auto max-w-7xl px-5 py-6">
         <Outlet />
       </main>
+      {confirmation}
     </div>
   );
 };

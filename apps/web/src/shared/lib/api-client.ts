@@ -501,6 +501,14 @@ const tryRefresh = async (): Promise<boolean> => (await sharedRefresh(false)) ==
 export const renewSession = (): Promise<RenewOutcome> => sharedRefresh(true);
 
 /**
+ * A renewal no person asked for, made only to close the session it renews: the sign-out made
+ * without the network, completed later (`platform/auth/pending-sign-out.ts`, offline-mode design
+ * §3.8). The shared single flight and the cross-tab lock, as every renewal; `presence: false`, so
+ * it is not the person's activity (ADR-039).
+ */
+export const renewWithoutPresence = (): Promise<RenewOutcome> => sharedRefresh(false);
+
+/**
  * The first renewal of a page load: whether a session can be resumed from the refresh cookie.
  *
  * The same request and the same retries as `renewSession`, so a blip or an instance swap during a

@@ -28,6 +28,7 @@ import { buildSecurityEmployeesRouter } from './employees';
 import { buildSecurityLicenceLettersRouter } from './licence-letters';
 import {
   buildSecurityProfessionalLicencesRouter,
+  registerPractisingLicenceSeam,
   securityProfessionalLicenceService,
 } from './professional-licences';
 import { buildSecurityWeaponLicensesRouter, registerWeaponLicenceSeam } from './weapon-licenses';
@@ -35,6 +36,9 @@ import { buildSecurityWeaponLicensesRouter, registerWeaponLicenceSeam } from './
 // ADR-042 consequence 2 — registered at module load, as HR registers its directory seams, so a
 // contract generated before anybody opens a Security screen still prints the authoritative expiry.
 registerWeaponLicenceSeam();
+// SEC-4b — the same, for «مزاولة المهنة»: Operations' crew board reads the practising licence
+// through the platform rather than keeping its own two flags true.
+registerPractisingLicenceSeam();
 
 /**
  * The register's two keys. `viewSensitive` is the national-ID gate (Security Architecture §3):

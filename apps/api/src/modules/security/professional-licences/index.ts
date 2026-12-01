@@ -7,6 +7,7 @@ export {
   securityProfessionalLicenceService,
   toProfessionalLicenceDto,
 } from './licence.service';
+export { currentCycle, registerPractisingLicenceSeam } from './licence.seam';
 export {
   SecurityProfessionalLicenceModel,
   type SecurityProfessionalLicenceDoc,

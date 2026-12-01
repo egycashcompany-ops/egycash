@@ -5217,30 +5217,32 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
   });
 
   it('creates a roster row by upsert — the legacy screen had no create/edit split', async () => {
-    const res = await setRequirements(memberA, { isCaptain: true, hasLicense: true });
+    const res = await setRequirements(memberA, { isCaptain: true, isPriority: true });
     expect(res.status).toBe(200);
-    const dto = data<{ isCaptain: boolean; hasLicense: boolean; hasSignature: boolean }>(res);
+    const dto = data<{ isCaptain: boolean; isPriority: boolean; hasSignature: boolean }>(res);
     expect(dto.isCaptain).toBe(true);
-    expect(dto.hasLicense).toBe(true);
+    expect(dto.isPriority).toBe(true);
     // Unsent flags default to false rather than being absent.
     expect(dto.hasSignature).toBe(false);
   });
 
-  it('refuses «سلاح» — the Security register records it, not this endpoint (SEC-4b)', async () => {
-    // ADR-042: the flag left the input so a save cannot overwrite a fact this screen does not own.
+  it('refuses the three the Security register records, not this endpoint (SEC-4b)', async () => {
+    // The flags left the input so a save cannot overwrite a fact this screen does not own.
     // `tests/integration/operations-crew-armed.spec.ts` is where the read side is pinned.
-    const res = await setRequirements(memberA, { isCaptain: true, hasWeapon: true });
-    expect(res.status).toBe(400);
-    expect(JSON.stringify(res.body)).toContain('hasWeapon');
+    for (const flag of ['hasWeapon', 'hasLicense', 'hasTemporaryLicense'] as const) {
+      const res = await setRequirements(memberA, { isCaptain: true, [flag]: true });
+      expect(res.status, flag).toBe(400);
+      expect(JSON.stringify(res.body), flag).toContain(flag);
+    }
   });
 
   it('updates the same row on a second save, never creating a second one', async () => {
     const again = await setRequirements(memberA, { isCaptain: true, hasSignature: true });
     expect(again.status).toBe(200);
-    const dto = data<{ hasSignature: boolean; hasLicense: boolean }>(again);
+    const dto = data<{ hasSignature: boolean; isPriority: boolean }>(again);
     expect(dto.hasSignature).toBe(true);
     // A save replaces the row, exactly as the legacy checkbox line did.
-    expect(dto.hasLicense).toBe(false);
+    expect(dto.isPriority).toBe(false);
 
     const list = await request(app)
       .get('/api/v1/operations/crew-board/requirements')
@@ -5253,13 +5255,12 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
   });
 
   it('round-trips the legacy flags it still records, the four legacy never read included (Q25)', async () => {
-    // Eight, not nine: «سلاح» left for the Security register in SEC-4b (ADR-042).
+    // Six, not nine: «سلاح» left for the Security register in SEC-4b (ADR-042), and «مزاولة
+    // المهنة» and «مزاولة مؤقتة» left with it once SEC-2 gave the practising licence a register.
     const res = await setRequirements(memberB, {
       isCaptain: false,
       isSpecialist: true,
       hasSignature: true,
-      hasLicense: true,
-      hasTemporaryLicense: true,
       isOpsAdmin: true,
       isNewJoiner: true,
       isAssignedSpecialTask: true,
@@ -5271,8 +5272,6 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
     for (const flag of [
       'isSpecialist',
       'hasSignature',
-      'hasLicense',
-      'hasTemporaryLicense',
       'isOpsAdmin',
       'isNewJoiner',
       'isAssignedSpecialTask',

@@ -152,9 +152,15 @@ armed — the fail-closed direction for a flag about weapons.
 `tests/integration/operations-crew-armed.spec.ts` runs both modules in one process and is the only
 test that fails if that registration is ever dropped.
 
-`hasLicense` and `hasTemporaryLicense` — «مزاولة المهنة» and «مزاولة مؤقتة» — are the same story and
-are still recorded by hand. They wait for SEC-2, which is where this module gets a register for
-them to be read from.
+`hasLicense` and `hasTemporaryLicense` — «مزاولة المهنة» and «مزاولة مؤقتة» — were the same story,
+and SEC-4b's second half finished it once SEC-2 gave the practising licence a register of its own.
+They are read through `getPractisingLicenceFactsBatch` now, and the derivation is the one place
+where this half differs from the weapon's: the seam hands over the CYCLE — its stage, which licence
+was issued, the expiry — and Operations derives the two booleans, because «does he hold a practising
+licence» is Operations' question and not Security's. A packet at a police station is not a licence;
+an issued cycle past its expiry is not one either; and the two flags are two STAGES of one licence,
+so at most one is ever true — the legacy carried them as independent flags, which is how one person
+ended up ticked for both.
 
 ## Consequences
 

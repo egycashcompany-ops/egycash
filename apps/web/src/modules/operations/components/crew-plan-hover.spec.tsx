@@ -83,12 +83,12 @@ const AHMED: OperationsCrewMemberDto = {
   // «سلاح» is read from the Security register and sits on the member (SEC-4b, ADR-042); the copy
   // inside `requirements` is frozen and read by nothing, so it stays false here.
   hasWeapon: true,
-  requirements: requirements({
-    isCaptain: true,
-    isSpecialist: true,
-    hasLicense: true,
-    hasTemporaryLicense: true,
-  }),
+  // The owner's own BLUE card: a captain-specialist with a gun and a licence. «مؤقتة» and «مؤمنة»
+  // are two stages of one licence (SEC-4b), so the fixture holds one — the old one held both,
+  // which the register cannot produce.
+  hasLicense: true,
+  hasTemporaryLicense: false,
+  requirements: requirements({ isCaptain: true, isSpecialist: true }),
   assignedVehicleId: null,
 };
 
@@ -260,7 +260,9 @@ describe('C — an icon is named by a tip in the cards’ frame, not by the brow
         `aria-label="${t(`operations.crew.flag.${flag}`)} — ${t('operations.crewPlan.pools.captains')}"`,
       );
     }
-    expect(html.match(/data-flag-tip="/g)).toHaveLength(PLAN_FLAGS.length + 3);
+    // One tip per pool filter, plus one per chip the member in this render holds — AHMED holds
+    // two (a weapon licence and the full practising one; «مؤقتة» is its earlier stage, SEC-4b).
+    expect(html.match(/data-flag-tip="/g)).toHaveLength(PLAN_FLAGS.length + 2);
     expect(html).not.toContain('title=');
   });
 });
@@ -283,17 +285,17 @@ describe('D — a person’s card, «زى السواق فى الحركة»', () 
       [t('operations.crewPlan.card.seat'), '213 · قائد الطاقم'],
       [
         t('operations.crew.requirements.holds'),
-        ['hasWeapon', 'hasLicense', 'hasTemporaryLicense']
-          .map((flag) => t(`operations.crew.flag.${flag}`))
-          .join(' '),
+        // Not «مزاولة مؤقتة»: it and «مزاولة المهنة» are two stages of one licence (SEC-4b), so
+        // the register answers one of them, never both.
+        ['hasWeapon', 'hasLicense'].map((flag) => t(`operations.crew.flag.${flag}`)).join(' '),
       ],
     ]);
   });
 
   it('draws what he holds by the chips’ own icons — «قائد» and «أخصائي» are the role, not chips', () => {
     const html = render(<PlanMemberCardBody member={AHMED} mayReadCrew seat={null} />);
-    expect(html).toContain('data-plan-member-held="hasWeapon hasLicense hasTemporaryLicense"');
-    expect(html.match(/<svg/g)?.length).toBeGreaterThanOrEqual(4); // the head's person + 3 icons
+    expect(html).toContain('data-plan-member-held="hasWeapon hasLicense"');
+    expect(html.match(/<svg/g)?.length).toBeGreaterThanOrEqual(3); // the head's person + 2 icons
     const held = Object.fromEntries(facts(html))[t('operations.crew.requirements.holds')];
     expect(held).not.toContain(t('operations.crew.flag.isCaptain'));
     expect(held).not.toContain(t('operations.crew.flag.isSpecialist'));
@@ -329,6 +331,8 @@ describe('D — a person’s card, «زى السواق فى الحركة»', () 
       ...AHMED,
       phone: null,
       hasWeapon: false,
+      hasLicense: false,
+      hasTemporaryLicense: false,
       requirements: requirements({ isSpecialist: true }),
     };
     const html = render(<PlanMemberCardBody member={red} mayReadCrew={false} seat={null} />, {

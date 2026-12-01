@@ -47,7 +47,8 @@ let app: Express;
 // 154 → 155: «رخص مزاولة المهنة», the register they hang off (SEC-2).
 // 155 → 156: «مستندات الموظفين», the papers on a guard's file (SEC-4).
 // 156 → 157: «نموذج الأقارب», the packet's fifth paper (SEC-2b).
-const SEEDED_APPLICATIONS = 157;
+// 157 → 158: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
+const SEEDED_APPLICATIONS = 158;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -327,11 +328,11 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/licence-relatives');
     expect(routes).toContain('/security/licence-letters');
     expect(routes).toContain('/security/weapon-licenses');
-    // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
+    // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 19 (IT) + 12 (Gold Vault)
     //   + 18 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
     //   + 6 (Security Administration)
-    //   = 157 — HR 34 since the phone check-in's three screens (D13), Administration 12 since
-    //   «الرسائل التلقائية»; Administrative
+    //   = 158 — IT 19 since «شبكة أجهزة البصمة»; HR 34 since the phone check-in's three screens
+    //   (D13), Administration 12 since «الرسائل التلقائية»; Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since
     //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 6 since «نموذج الأقارب»

@@ -106,6 +106,32 @@ its entry here in the same PR.
     existing licences across. The field itself is removed in a later release, so a rollback needs
     no database rollback.
 
+- **IT › «شبكة أجهزة البصمة»: every branch's fingerprint machines on one page.** «dashboard on
+  ECMS that includes every fingerprint device on every branch server … with the ip and sync button
+  … copy fingerprint through branches … put this dashboard on IT module». Recorded in
+  `packages/contracts/src/modules/it-fingerprint-fleet.ts`.
+  - **The branch servers report, ECMS answers.** No branch server can be reached from the cloud,
+    so each one reports its machines every few seconds as its ECMS link account
+    (`POST /it/fingerprint-fleet/agent/report`), and a dashboard action is a command waiting for
+    that server's next report. The comm keys stay on the branch servers; ECMS never holds one.
+  - **The page** (`/it/fingerprint-machines`) shows the machines by branch, online or not and why,
+    with a 3D view of each terminal; one machine's page (`/it/fingerprint-machines/:machineKey`)
+    lists its people and the day's records, and enrols, renames and removes people on it.
+  - **Five grants on one page (`it.fingerprint-machines`):** `itFingerprint.view`, `.operate`
+    (sync, set the clock), `.manage` (people, admins, the machine itself), `.transfer` (copy a
+    person with their fingerprints to another branch, sealed by the platform's encryption and wiped
+    once delivered or after 24 hours) and `.agent`, for the branch servers' link accounts only.
+  - **Five collections** (`it_fp_servers`, `it_fp_machines`, `it_fp_commands`, `it_fp_transfers`,
+    `it_fp_records`) and a scheduled sweep (`it.fingerprintExpirySweep`, every 10 minutes) that
+    expires unclaimed commands and wipes transfer payloads past their time.
+  - **Safety rules.** Error reports never carry the agent routes' bodies (fingerprints, ids, names,
+    punches). A move refuses an export of another person, and a seal that fails ends that move.
+    The sweep closes a command a branch server took and never finished (2 hours) and a move still
+    open after 24 hours. A server's link account is replaced only once the old account is switched
+    off or loses `itFingerprint.agent`, only by a link account that reports for no other server,
+    and the change is audited.
+  - HR › Attendance › «أجهزة البصمة» (the punch devices) keeps its name; the IT page is
+    «شبكة أجهزة البصمة».
 - **Check-in and check-out from the employee's phone, inside the areas HR draws, beside the
   fingerprint device.** «عايز فوق عيد ميلادك اللى فى الـ Landing Page يبقى فى إمكانية الحضور
   بالبصمة». Recorded as decision D13 (attendance design §18).

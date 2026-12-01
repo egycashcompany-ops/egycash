@@ -54,6 +54,10 @@ describe('IT routes', () => {
         // the dashboard of its reports, inside the console on the view grant.
         'vehicle-checks',
         'vehicle-checks/new',
+        // Every branch's fingerprint machines, on `itFingerprint.view`.
+        'fingerprint-machines',
+        // …and one machine, its own page (full control of that machine).
+        'fingerprint-machines/:machineKey',
         'software',
         'spare-parts',
         'tickets',

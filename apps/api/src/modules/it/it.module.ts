@@ -49,6 +49,7 @@ import {
 import { buildItPeopleRouter, buildItTechniciansRouter } from './people';
 import { buildItDashboardRouter } from './dashboard';
 import { buildItVehicleChecksRouter, vehicleCheckFileAuthorizer } from './vehicle-checks';
+import { buildItFingerprintFleetRouter, itFingerprintFleetService } from './fingerprint-fleet';
 import { expirySweep } from './shared/expiry-sweeps';
 import { registerItSettings } from './it.settings';
 import {
@@ -324,6 +325,41 @@ const vehicleCheckPermissions = declarePermissions(
   'it.vehicle-checks',
 );
 
+// Fingerprint machines (2026-11-29, «dashboard on ECMS that includes every fingerprint device on every
+// branch server … put this dashboard on IT module»). Five powers, because they are five decisions:
+// reading the dashboard; syncing a machine; changing who is on it or an admin of it; moving a person's
+// fingerprints to another branch (biometric data leaves one branch for another — its own grant); and
+// `agent`, held ONLY by the branch servers' link accounts, which report the machines and take the
+// commands. A person never needs `agent`, and a link account needs nothing else here.
+const fingerprintPermissions = declarePermissions(
+  'it',
+  'itFingerprint',
+  { en: 'Fingerprint machines', ar: 'شبكة أجهزة البصمة' },
+  ['view'],
+  [
+    { action: 'operate', name: { en: 'Sync fingerprint machines', ar: 'مزامنة أجهزة البصمة' } },
+    {
+      action: 'manage',
+      name: {
+        en: 'Manage admins and people on fingerprint machines',
+        ar: 'إدارة المسؤولين والأشخاص على أجهزة البصمة',
+      },
+    },
+    {
+      action: 'transfer',
+      name: { en: 'Copy fingerprints to another branch', ar: 'نقل البصمات إلى فرع آخر' },
+    },
+    {
+      action: 'agent',
+      name: {
+        en: 'Branch server link (report machines, take commands)',
+        ar: 'ربط خادم الفرع (إرسال الأجهزة واستلام الأوامر)',
+      },
+    },
+  ],
+  'it.fingerprint-machines',
+);
+
 export const itPermissions: PermissionDef[] = [
   ...assetPermissions,
   ...mobileLinePermissions,
@@ -338,6 +374,7 @@ export const itPermissions: PermissionDef[] = [
   ...softwarePermissions,
   ...licensePermissions,
   ...vehicleCheckPermissions,
+  ...fingerprintPermissions,
 ];
 
 /**
@@ -437,6 +474,14 @@ export const itPages: PageDef[] = [
     route: '/it/vehicle-checks',
     sortOrder: 100,
   },
+  {
+    // Every branch's fingerprint machines, as their branch servers report them.
+    id: 'it.fingerprint-machines',
+    moduleId: 'it',
+    name: { en: 'Fingerprint machines', ar: 'شبكة أجهزة البصمة' },
+    route: '/it/fingerprint-machines',
+    sortOrder: 110,
+  },
 ];
 
 export const itModule: ModuleManifest = {
@@ -484,6 +529,8 @@ export const itModule: ModuleManifest = {
     // FR-21 — «فحص أجهزة السيارة»: the phone form's car list, filing a report and its photos; and
     // IT's dashboard over the reports — the figures, the list, one report, its photos, a delete.
     { prefix: '/it/vehicle-checks', router: buildItVehicleChecksRouter() },
+    // Fingerprint machines — the branch servers' reports and the dashboard over them.
+    { prefix: '/it/fingerprint-fleet', router: buildItFingerprintFleetRouter() },
   ],
   collections: [
     'it_assets',
@@ -498,6 +545,11 @@ export const itModule: ModuleManifest = {
     'it_consumable_movements',
     'it_consumable_memos',
     'it_vehicle_checks',
+    'it_fp_servers',
+    'it_fp_machines',
+    'it_fp_commands',
+    'it_fp_transfers',
+    'it_fp_records',
     'it_catalog_items',
     'it_locations',
     'it_vendors',
@@ -563,6 +615,19 @@ export const itModule: ModuleManifest = {
       ownerService: 'it',
       handler: async () => {
         await expirySweep();
+      },
+    },
+    {
+      // Fingerprint machines: a command no branch server picked up is dropped, and a sealed person
+      // (fingerprints on their way between branches) is wiped once past its 24 hours — also when no
+      // branch server reports at all, which is exactly when the report-time check never runs.
+      key: 'it.fingerprintExpirySweep',
+      description:
+        'Expire unclaimed fingerprint-machine commands and wipe transfer payloads past their TTL',
+      cron: '*/10 * * * *',
+      ownerService: 'it',
+      handler: async () => {
+        await itFingerprintFleetService.expire();
       },
     },
   ],

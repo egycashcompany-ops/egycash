@@ -27,6 +27,14 @@ export const getSettingDeclaration = (key: string): SettingDeclaration | undefin
 
 export const listSettingDeclarations = (): SettingDeclaration[] => [...registry.values()];
 
+/**
+ * Is `key` declared on this server? Never throws (docs/12-planning/atm-crew-board.md §16, S8): a
+ * module that reads ANOTHER module's setting by its contracts key asks this first, because that
+ * module may not be loaded — and then `settingsService.resolve` refuses the key
+ * (`SETTING_UNKNOWN_KEY`), which is an error, not a probe.
+ */
+export const isSettingDeclared = (key: string): boolean => registry.has(key);
+
 export const flagSettingKey = (flagKey: string): string => `flag.${flagKey}`;
 
 /** Called once at boot after all services declared their settings. */

@@ -88,7 +88,7 @@ import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIc
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   useActiveOperationsAreaNames,
-  useOperationsCrewDirectory,
+  useOperationsCrewList,
   useOperationsStandingCrew,
   useRemoveOperationsStandingCrew,
   useSetOperationsStandingCrew,
@@ -276,7 +276,8 @@ const StandingCrewBoard = (): JSX.Element => {
   const standing = useOperationsStandingCrew();
   // The pool is the Operations roster. The date it is asked for decides only the day's facts —
   // `availability` and `assignedVehicleId` — which this screen leaves out (`standingMember`).
-  const directory = useOperationsCrewDirectory(null);
+  // S8 (§16): the crew list WITHOUT ATM's staff — «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm».
+  const directory = useOperationsCrewList();
   // EVERY active area — the direction box offers the board's list.
   const areaNames = useActiveOperationsAreaNames();
   const putStanding = useSetOperationsStandingCrew();

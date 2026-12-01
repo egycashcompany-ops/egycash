@@ -19,15 +19,16 @@
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
-import { useOperationsCrewDirectory } from '../api/operations-queries';
+import { useOperationsCrewList } from '../api/operations-queries';
 import { CrewDepartmentsCard } from '../components/CrewDepartmentsCard';
 
 export const CrewDepartmentsPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
   // The roster «كشف الأطقم» reads (the same query, so one cache); refetched after a save, since the
-  // save stales the roster (`useSetOperationsSetting`).
-  const directory = useOperationsCrewDirectory(null, can('operationsCrew.view'));
+  // save stales the roster (`useSetOperationsSetting`). Without ATM's staff since S8 (§16): a
+  // department ticked here that ATM's card names adds nobody to the count.
+  const directory = useOperationsCrewList(can('operationsCrew.view'));
   // Only a DERIVED roster is "the people these departments make"; the unconfigured fallback is
   // somebody else's old list, and counting it here would read as the choice's result.
   const crewCount = directory.data?.rosterIsDerived === true ? directory.data.members.length : null;

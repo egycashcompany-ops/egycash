@@ -926,6 +926,8 @@ const CREW_PLAN_KEYS = [
     'refused.vehicle.otherBranch',
     'refused.otherBranch',
     'refused.atmCrew',
+    // S8 (§16): an ATM van refused by the save.
+    'refused.vehicle.atm',
   ].map((key) => `operations.crewPlan.${key}`),
   ...[...PLAN_POOLS, 'free', 'search', 'filters', 'noMatch', 'dropBack', 'returnPicked'].map(
     (key) => `operations.crewPlan.pools.${key}`,
@@ -1239,6 +1241,18 @@ describe('the branch board’s refusals have words of their own', () => {
     ['OPERATIONS_CREW_VEHICLE_OTHER_BRANCH', 422, 'السيارة تتبع فرعًا آخر.'],
     ['OPERATIONS_CREW_MEMBER_NOT_OFFERED', 422, 'أحد الأشخاص لا يُعيَّن على تشغيلة هذا الفرع.'],
     ['OPERATIONS_CREW_BRANCH_REQUIRED', 400, 'حدّث الصفحة واختر الفرع، ثم احفظ مرة أخرى.'],
+    // S8 (§16): an ATM van or person on any cash-transfer crew save — the board, the standing crew
+    // and «كشف الأطقم»'s flag write.
+    [
+      'OPERATIONS_CREW_VEHICLE_ATM',
+      422,
+      'السيارة من سيارات الصراف الآلي، ولا تُعيَّن على أطقم نقل الأموال.',
+    ],
+    [
+      'OPERATIONS_CREW_MEMBER_ATM',
+      422,
+      'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
+    ],
   ] as const)('%s', (code, status, ar) => {
     const failure = new ApiError(code, 'server words', status);
     expect(errorMessage(failure, 'ar')).toBe(ar);

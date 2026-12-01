@@ -74,6 +74,13 @@
 // The unbranched `board()` stays exactly as it was, for the two dialogs that read it, and every
 // reader after the board keeps reading the whole day (D2). One person, one row a day (Q11) and one
 // van, one row a day stay COMPANY-WIDE.
+//
+// S8 — NOTHING OF ATM (docs/12-planning/atm-crew-board.md §16). The owner, 2026-12-01: «انا اصلا عاوز
+// ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس». A branch's board never lists, offers
+// nor newly takes an ATM van (Fleet's «التشغيل» classified ATM, even when the cash setting names the
+// operation, `cash-vans.ts`) nor an ATM person (HR places him in ATM's staff list, the one the ATM
+// board offers, even when «إدارات العمليات» ticks his department, `crew-departments.ts`). The save
+// refuses them with their own codes (`OPERATIONS_CREW_VEHICLE_ATM`, `OPERATIONS_CREW_MEMBER_ATM`).
 import {
   ErrorCodes,
   OperationsEvents,
@@ -131,9 +138,9 @@ import { crewMembers, slotIds } from './crew-slots';
 import { crewAvailabilityOn } from './crew-requirements.service';
 import { CREW_SLOT_FIELD, crewRolesOf, refuseWrongSlots } from './crew-roles';
 import { directionResolver } from './crew-direction';
-import { cashOperationIds as readCashOperationIds, isCashVan } from './cash-vans';
+import { cashVanRule, isAtmVan, isCashVan } from './cash-vans';
 import { seesUnattributed } from './crew-branch';
-import { atmNamedDepartmentIds } from './crew-departments';
+import { atmStaffDepartmentIds, isAtmPerson } from './crew-departments';
 import {
   byCarForPicker,
   byVehicleCodeNaturally,
@@ -269,29 +276,36 @@ const onBranchBoard = (
   unattributed: boolean,
 ): boolean => (row.branchId == null ? unattributed : String(row.branchId) === branchId);
 
-/** The refusal of a van newly placed on a branch's board that is not its own or not cash (DC-8). */
+/**
+ * The refusal of a van newly placed on a branch's board that is an ATM van (S8), not its own or not
+ * cash (DC-8) — each with its detail code and its words.
+ */
+const VAN_NOT_OFFERED = {
+  OPERATIONS_CREW_VEHICLE_ATM: {
+    detail: 'ATM_VEHICLE',
+    words: (id: string) =>
+      `vehicle ${id} is an ATM vehicle (Fleet «التشغيل») — never on a cash crew`,
+  },
+  OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: {
+    detail: 'OTHER_BRANCH',
+    words: (id: string) => `vehicle ${id} belongs to another branch in Fleet`,
+  },
+  OPERATIONS_CREW_VEHICLE_NOT_CASH: {
+    detail: 'NOT_CASH',
+    words: (id: string) => `vehicle ${id} is not a cash-transfer vehicle (Fleet «التشغيل»)`,
+  },
+} as const;
 const vanNotOffered = (
-  code: 'OPERATIONS_CREW_VEHICLE_OTHER_BRANCH' | 'OPERATIONS_CREW_VEHICLE_NOT_CASH',
+  code: keyof typeof VAN_NOT_OFFERED,
   vehicleId: string,
   index: number,
 ): AppError =>
-  new AppError(
-    ErrorCodes[code],
-    422,
-    code === 'OPERATIONS_CREW_VEHICLE_OTHER_BRANCH'
-      ? `vehicle ${vehicleId} belongs to another branch in Fleet`
-      : `vehicle ${vehicleId} is not a cash-transfer vehicle (Fleet «التشغيل»)`,
-    {
-      details: [
-        {
-          field: 'vehicleId',
-          code: code === 'OPERATIONS_CREW_VEHICLE_OTHER_BRANCH' ? 'OTHER_BRANCH' : 'NOT_CASH',
-          message: vehicleId,
-        },
-        rowIndexDetail(index),
-      ],
-    },
-  );
+  new AppError(ErrorCodes[code], 422, VAN_NOT_OFFERED[code].words(vehicleId), {
+    details: [
+      { field: 'vehicleId', code: VAN_NOT_OFFERED[code].detail, message: vehicleId },
+      rowIndexDetail(index),
+    ],
+  });
 
 /** What only a branch board answers, beside today's fields (§7.13). */
 type BranchBoardFields = Omit<
@@ -411,10 +425,12 @@ class OperationsCrewService {
       fleetVehicleTypeNames(),
     ]);
     // ONE BRANCH (§7.5): which of the day's rows are this board's, and which vans are cash — the
-    // setting when it names any, else Fleet's own classification (D3, `cash-vans.ts`), read once.
+    // setting when it names any, else Fleet's own classification (D3, `cash-vans.ts`), less Fleet's
+    // ATM operations (S8) — read once, with the ATM ids beside them.
     // The listed vans' facts in one Fleet read, retired ones included: a saved row's van may have
     // been taken out of service since, and its row must still say whether it is cash.
-    const cash = branch === null ? null : await readCashOperationIds();
+    const rule = branch === null ? null : await cashVanRule();
+    const cash = rule === null ? null : rule.cash;
     const mine = (row: OperationsCrewAssignmentDoc): boolean =>
       branch === null || onBranchBoard(row, branch.branchId, branch.unattributed);
     const facts =
@@ -431,6 +447,10 @@ class OperationsCrewService {
       cash !== null && isCashVan(cash, facts.get(vehicleId)?.operationId ?? null);
     const inBranch = (vehicleId: string): boolean =>
       branch !== null && facts.get(vehicleId)?.branchId === branch.branchId;
+    // S8 — an ATM van is never on a branch's board: not a roster row, not a held van, not the
+    // standing crew's load, whatever row holds it (the owner: nothing has been entered on one).
+    const isAtm = (vehicleId: string): boolean =>
+      rule !== null && isAtmVan(rule.atm, facts.get(vehicleId)?.operationId ?? null);
 
     // An unconfigured setting names NO vehicle here — "no filter" elsewhere means "every vehicle",
     // which is neither a workshop figure for this board nor a group of the free list.
@@ -494,13 +514,15 @@ class OperationsCrewService {
             if (holder !== undefined) {
               return (
                 mine(holder) &&
+                !isAtm(vehicleId) &&
                 (isCash(vehicleId) || !isBlankRow(holder) || legsOn(legsByCrew, holder))
               );
             }
             return inBranch(vehicleId) && isCash(vehicleId);
           });
-    // Steps 5–6 — the off-roster vans and the rows without a van this branch's rows hold.
-    const listedOffRoster = offRoster.filter(mine);
+    // Steps 5–6 — the off-roster vans and the rows without a van this branch's rows hold; never an
+    // ATM van (S8).
+    const listedOffRoster = offRoster.filter((row) => mine(row) && !isAtm(String(row.vehicleId)));
 
     // ONE Fleet read for every van's code, ONE directory read for every driver's name — the van
     // cards' own shape (shipment.service.ts `vanCardsOf`), rather than a read per row. ONE workshop
@@ -536,8 +558,9 @@ class OperationsCrewService {
 
     // DC-12 — the standing crew's vans whose Fleet branch is this one: what «تحميل الطاقم الثابت»
     // loads here, and (step 10) what the «صيانة» figure counts of the standing crew.
+    // S8: never an ATM van's.
     const standingHere = [...standingIds].filter(
-      (vehicleId) => branch === null || inBranch(vehicleId),
+      (vehicleId) => branch === null || (inBranch(vehicleId) && !isAtm(vehicleId)),
     );
     const workshopCandidates = [
       ...listedDuty.map((duty) => String(duty.vehicleId)),
@@ -742,21 +765,22 @@ class OperationsCrewService {
           ]);
     // ONE BRANCH, CASH ONLY (DC-8): Fleet's facts for every van the save names — its branch and its
     // «التشغيل», deleted and inactive cars included — and which «التشغيل» items are cash (the setting
-    // when set, else Fleet's rule). Read before the transaction like the rest of Fleet's facts: they
-    // word a refusal, they guard nothing (`ux_day_vehicle` does).
+    // when set, else Fleet's rule, less Fleet's ATM ones) and which ATM (S8). Read before the
+    // transaction like the rest of Fleet's facts: they word a refusal, they guard nothing
+    // (`ux_day_vehicle` does).
     const payloadVans = [
       ...new Set(input.rows.flatMap((row) => (row.vehicleId === null ? [] : [row.vehicleId]))),
     ];
-    const [vanFacts, cash] =
+    const [vanFacts, vanRule] =
       payloadVans.length === 0
         ? [new Map<string, { branchId: string | null; operationId: string | null }>(), null]
-        : await Promise.all([fleetVehicleFactsByIds(payloadVans), readCashOperationIds()]);
+        : await Promise.all([fleetVehicleFactsByIds(payloadVans), cashVanRule()]);
 
     // Reference integrity for the normalized employee ids, through the directory seam (the fleet
     // driver-profile precedent): existence and not-exited. Attendance (Round 22) and the role a
-    // slot takes (Round 23) are asked separately, below. A new seat is also asked its HR branch and,
-    // while no CIT crew department is ticked, whether its HR department is named for ATM
-    // (docs/12-planning/atm-crew-board.md DC-9); no CIT department is checked.
+    // slot takes (Round 23) are asked separately, below. A new seat is also asked whether HR places
+    // it in ATM's staff list (S8, §16 — configured or not, whatever «إدارات العمليات» ticks) and its
+    // HR branch (docs/12-planning/atm-crew-board.md DC-9); no CIT department is checked.
     const people = [...new Set(input.rows.flatMap(rowCrew))];
     const placement = new Map<string, { branchId: string | null; departmentId: string | null }>();
     for (const employeeId of people) {
@@ -774,18 +798,10 @@ class OperationsCrewService {
         departmentId: employee.departmentId,
       });
     }
-    // DC-17 — the ATM name test, on an install with no CIT crew department ticked only: there the
-    // pool is whoever holds a requirements row, ATM staff included. Read once, and only then.
-    const atmNamed =
-      people.length === 0 ||
-      (
-        await settingsService.resolve<string[]>(
-          OperationsSettingKeys.CrewDepartmentIds,
-          ORG_SUBJECT,
-        )
-      ).length > 0
-        ? null
-        : new Set(await atmNamedDepartmentIds());
+    // S8 — ATM's staff list, the one the ATM board offers (`crew-departments.ts`), on every install:
+    // a department ticked on «إدارات العمليات» and on ATM's card is ATM's. Read once, when the save
+    // names anybody.
+    const atmStaff = people.length === 0 ? null : await atmStaffDepartmentIds();
 
     // Round 22: who of the save's people HR has away on the day — the pool's own answer
     // (`crewAvailabilityOn`), read once and outside the transaction: HR owns these facts.
@@ -937,12 +953,16 @@ class OperationsCrewService {
         // DC-8 (owner C1, D1) — a van NEWLY put on this branch's board, on the roster or not, is the
         // branch's in Fleet and runs as cash. A van a row already holds is not asked again. An id
         // Fleet holds no car for skips this and is answered below as it always was (`NOT_ACTIVE`).
+        // S8 — an ATM van (Fleet's «التشغيل»), first and whatever its branch: never on a cash crew.
         const facts = vanFacts.get(vehicleId);
         if (facts !== undefined) {
+          if (vanRule !== null && isAtmVan(vanRule.atm, facts.operationId)) {
+            throw vanNotOffered('OPERATIONS_CREW_VEHICLE_ATM', vehicleId, index);
+          }
           if (facts.branchId !== branchId) {
             throw vanNotOffered('OPERATIONS_CREW_VEHICLE_OTHER_BRANCH', vehicleId, index);
           }
-          if (cash === null || !isCashVan(cash, facts.operationId)) {
+          if (vanRule === null || !isCashVan(vanRule.cash, facts.operationId)) {
             throw vanNotOffered('OPERATIONS_CREW_VEHICLE_NOT_CASH', vehicleId, index);
           }
         }
@@ -1053,34 +1073,38 @@ class OperationsCrewService {
         }
       });
 
-      // C1, D4 (DC-9) — «القادة والاخصائيين نقل اموال بس»: somebody NEWLY put on this branch's board
-      // is placed in the branch by HR and, while no CIT crew department is ticked, not in a
-      // department named for ATM — the facts the branch's pool applies, so the pool and the save
-      // agree. Somebody ALREADY on that row stays, by the rule the absences use. Refused per ROW.
+      // C1, D4 (DC-9) — «القادة والاخصائيين نقل اموال بس», and S8 — «ميبقاش ف اوبشن ان نقل اموال
+      // تظهرلها اى حاجة منatm»: somebody NEWLY put on this branch's board is not of ATM's staff list
+      // (`OPERATIONS_CREW_MEMBER_ATM`, first) and is placed in the branch by HR — the facts the
+      // branch's pool applies, so the pool and the save agree. Somebody ALREADY on that row stays, by
+      // the rule the absences use. Refused per ROW.
       input.rows.forEach((row, index) => {
         const current = seatedOf[index];
         const already = new Set(current === undefined ? [] : crewMembers(current));
         for (const employeeId of rowCrew(row)) {
           if (already.has(employeeId)) continue;
           const placed = placement.get(employeeId);
-          const reason =
-            placed?.branchId !== branchId
-              ? 'OTHER_BRANCH'
-              : atmNamed !== null &&
-                  placed.departmentId !== null &&
-                  atmNamed.has(placed.departmentId)
-                ? 'ATM_CREW'
-                : null;
-          if (reason === null) continue;
+          if (atmStaff !== null && isAtmPerson(atmStaff, placed?.departmentId)) {
+            throw new AppError(
+              ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
+              422,
+              `employee ${employeeId} is of the ATM staff list and cannot be put on a cash crew`,
+              {
+                details: [
+                  { field: 'employeeId', code: 'ATM_CREW', message: employeeId },
+                  rowIndexDetail(index),
+                ],
+              },
+            );
+          }
+          if (placed?.branchId === branchId) continue;
           throw new AppError(
             ErrorCodes.OPERATIONS_CREW_MEMBER_NOT_OFFERED,
             422,
-            reason === 'OTHER_BRANCH'
-              ? `employee ${employeeId} belongs to another branch in HR and cannot be put on this branch's board`
-              : `employee ${employeeId} works in a department named for ATM and cannot be put on the cash crew board`,
+            `employee ${employeeId} belongs to another branch in HR and cannot be put on this branch's board`,
             {
               details: [
-                { field: 'employeeId', code: reason, message: employeeId },
+                { field: 'employeeId', code: 'OTHER_BRANCH', message: employeeId },
                 rowIndexDetail(index),
               ],
             },

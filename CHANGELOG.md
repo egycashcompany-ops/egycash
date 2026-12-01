@@ -568,13 +568,30 @@ its entry here in the same PR.
 - **«لوحة التشغيلة» offered every car and every crew department's staff**
   (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). It now offers only cash vans (Fleet's
   «التشغيل»: the setting when set, else Fleet's own classification) and only the branch's staff of
-  the departments ticked on «إدارات العمليات» — or, with none ticked, never anyone in a department
-  named for ATM. A row already saved on another car stays, tagged «ليست نقل أموال» and counted in a
+  the departments ticked on «إدارات العمليات» (or, with none ticked, whoever holds a requirements
+  row), never an ATM van nor anyone of ATM's staff (the next entry, S8). A row already saved on
+  another car stays, tagged «ليست نقل أموال» and counted in a
   notice until it is cleared or deleted; a branch with no cash van says where a vehicle's
   «التشغيل» is set (a link to the vehicles for whoever may open them). An old row with no branch is
   shown, tagged «بلا فرع», to company-wide accounts only, and is filed under the branch by its next
   save. A save that gives a van not cash or of another branch, or seats somebody of another branch or
   of ATM, is refused in words on its row.
+
+- **The cash-transfer crew screens could still show ATM's vans and people**
+  (`docs/12-planning/atm-crew-board.md` §16, slice S8). The owner: «كشف الطاقم والطاقم الثابت
+  متغيروش ليه ؟ انا اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس». On every
+  cash-transfer crew screen — «لوحة التشغيلة» (its rows, «بدون سيارة», the standing crew it loads, its
+  pool and its save), «الطاقم الثابت» (its rows, «إضافة سيارة», its people and its save) and «كشف
+  الأطقم» (its list and its flag write) — an ATM van is never listed, offered or accepted, and
+  neither is anyone of ATM's staff. An ATM van is one whose «التشغيل» Fleet classifies as ATM, even
+  when «تشغيل مركبات نقل الأموال» names that operation; ATM's staff are the people the ATM crew board
+  offers — the departments ticked on «موظفو الصراف الآلي — قائمة القائد», or with none ticked every
+  active department named for ATM — even when «إدارات العمليات» ticks the same department. So nothing
+  is offered on both boards. A save is refused in its own words (`OPERATIONS_CREW_VEHICLE_ATM`,
+  `OPERATIONS_CREW_MEMBER_ATM`). «إضافة سيارة» still offers every other vehicle, not only cash ones.
+  «إدارات العمليات» counts the crew list without ATM's staff. The dialogs and the screens after the
+  board («توزيع المحصنات», «تسليم المحصنات», the day board, the captain's app) are unchanged. Not
+  done: splitting «الطاقم الثابت» and «كشف الأطقم» by branch.
 
 - **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on
   the recruitment screens (folder tiles, the ID card panel and its history, the hover preview, the

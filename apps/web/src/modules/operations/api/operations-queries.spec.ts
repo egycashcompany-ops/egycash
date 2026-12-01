@@ -418,6 +418,19 @@ describe('crew board write fan-out (B3)', () => {
     expect(isStale(qc, __operationsKeys.dayBoard)).toBe(false);
   });
 
+  // S8 (docs/12-planning/atm-crew-board.md §16): the crew list without ATM's staff, which «كشف
+  // الأطقم», «الطاقم الثابت» and «إدارات العمليات» read, rides the pool's subtree — a plan, a flag
+  // write or a settings save stales it with the pool — under a key of its own beside the dialogs'.
+  it('stales the crew list without ATM with the pool, and keeps it apart from the dialogs’ read', async () => {
+    const qc = new QueryClient();
+    seedCrew(qc);
+    const list = listKey('operations', 'crewDirectory', { date: 'tomorrow', withoutAtm: true });
+    qc.setQueryData(list, { members: [] });
+    await qc.invalidateQueries({ queryKey: __operationsKeys.crewDirectory });
+    expect(qc.getQueryState(list)?.isInvalidated).toBe(true);
+    expect(list).not.toEqual(listKey('operations', 'crewDirectory', { date: 'tomorrow' }));
+  });
+
   it('keeps board, pool and roster on separate subtrees', () => {
     expect(__operationsKeys.crewBoard).toEqual(['operations', 'crewBoard']);
     expect(__operationsKeys.crewDirectory).toEqual(['operations', 'crewDirectory']);

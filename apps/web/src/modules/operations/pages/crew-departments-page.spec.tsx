@@ -135,7 +135,10 @@ const render = (
   qc.setQueryData(['organization', 'departments', 'reference-options', 'withInactive'], [CASH]);
   qc.setQueryData(['organization', 'branches', 'options', 'withInactive'], BRANCHES);
   if (roster !== null) {
-    qc.setQueryData(listKey('operations', 'crewDirectory', { date: 'tomorrow' }), roster);
+    qc.setQueryData(
+      listKey('operations', 'crewDirectory', { date: 'tomorrow', withoutAtm: true }),
+      roster,
+    );
   }
   const html = renderToStaticMarkup(
     <Provider store={store}>
@@ -189,7 +192,9 @@ describe('«إدارات العمليات» — the card is the page', () => {
     const { html, qc } = render(<CrewDepartmentsPage />, { permissions: ['setting.edit'] });
     expect(html).not.toContain('data-crew-departments-people');
     // The query exists (the hook ran) but was never sent: disabled, so no 403 to show.
-    const state = qc.getQueryState(listKey('operations', 'crewDirectory', { date: 'tomorrow' }));
+    const state = qc.getQueryState(
+      listKey('operations', 'crewDirectory', { date: 'tomorrow', withoutAtm: true }),
+    );
     expect(state?.fetchStatus ?? 'idle').toBe('idle');
     expect(state?.data).toBeUndefined();
   });
@@ -220,6 +225,19 @@ describe('«إدارات العمليات» — the card is the page', () => {
       route: CREW_DEPARTMENTS_ROUTE,
       screen: 'operations.crew.departments.title',
     });
+  });
+});
+
+// S8 (docs/12-planning/atm-crew-board.md §16): the people count reads «كشف الأطقم»'s own list — the
+// crew list without ATM's staff — so a department ticked here that ATM's card names adds nobody.
+describe('S8 — the count reads the crew list without ATM’s staff', () => {
+  it('asks the same list «كشف الأطقم» reads, one cache', () => {
+    const page = readFileSync(
+      fileURLToPath(new URL('./CrewDepartmentsPage.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(page).toContain("const directory = useOperationsCrewList(can('operationsCrew.view'));");
+    expect(page).not.toContain('useOperationsCrewDirectory(');
   });
 });
 

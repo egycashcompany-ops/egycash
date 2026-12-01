@@ -1,12 +1,16 @@
-// `atmNamedDepartmentIds` — the CIT board's one ATM fact (docs/12-planning/atm-crew-board.md DC-17,
-// §5.4): every HR unit, inactive ones included, whose NAME the pure `isAtmDepartmentName` reads as
-// ATM. Asked only on the unconfigured fallback, so a person left in a retired ATM department is
-// still kept off the cash board. And `resolveCrewDepartmentIds`, beside it, answers as before.
+// `atmStaffDepartmentIds` — the ONE fact about ATM the cash-transfer crew screens ask
+// (docs/12-planning/atm-crew-board.md §16, S8): which HR departments are ATM's people. The owner,
+// 2026-12-01: «انا اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس». It is the
+// SAME list the ATM board offers — `atm.maintenanceLeaderDepartmentIds` as saved, or none ticked,
+// every ACTIVE unit named for ATM — resolved by the pure `atmStaffDepartments` of `@ecms/contracts`,
+// read through `platform/settings` by its contracts key; with ATM not loaded the key is undeclared
+// (`isSettingDeclared`) and the name rule answers alone. And `resolveCrewDepartmentIds`, beside it,
+// answers as before.
 //
-// The units are invented; `departmentService.options` is mocked (`vi.mock` of the platform module
-// the file imports), and each call records whether it asked for the inactive units too.
+// The units are invented; `platform/organization` and `platform/settings` are mocked (`vi.mock` of
+// the platform modules the file imports), and each call is recorded.
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { type OrgUnitOptionDto } from '@ecms/contracts';
+import { AtmSettingKeys, type OrgUnitOptionDto } from '@ecms/contracts';
 
 const unit = (
   id: string,
@@ -25,7 +29,13 @@ const CASH_A = unit('64d000000000000000000a04', 'نقل الأموال', 'Cash T
 const CASH_B = unit('64d000000000000000000b04', 'نقل الأموال', 'Cash Transfer', 'c-cash');
 const TECH = unit('64d000000000000000000a05', 'فنيون', 'Treatment technicians');
 
-const calls = vi.hoisted(() => ({ asked: [] as boolean[] }));
+const calls = vi.hoisted(() => ({
+  asked: [] as boolean[],
+  declared: true,
+  atmTicked: [] as string[],
+  resolved: [] as { key: string; subject: unknown }[],
+  probed: [] as string[],
+}));
 vi.mock('../../../platform/organization', () => ({
   departmentService: {
     options: vi.fn(async (opts?: { includeInactive?: boolean }) => {
@@ -36,29 +46,67 @@ vi.mock('../../../platform/organization', () => ({
     }),
   },
 }));
+vi.mock('../../../platform/settings', () => ({
+  isSettingDeclared: vi.fn((key: string) => {
+    calls.probed.push(key);
+    return calls.declared;
+  }),
+  settingsService: {
+    resolve: vi.fn(async (key: string, subject: unknown) => {
+      calls.resolved.push({ key, subject });
+      return calls.atmTicked;
+    }),
+  },
+}));
 
-const { atmNamedDepartmentIds, resolveCrewDepartmentIds } = await import('./crew-departments');
+const { atmStaffDepartmentIds, resolveCrewDepartmentIds } = await import('./crew-departments');
 
 beforeEach(() => {
   calls.asked = [];
+  calls.declared = true;
+  calls.atmTicked = [];
+  calls.resolved = [];
+  calls.probed = [];
 });
 
-describe('atmNamedDepartmentIds — the departments named for ATM (DC-17)', () => {
-  it('names every unit read as ATM, in Arabic or in English, a retired one included', async () => {
-    const ids = await atmNamedDepartmentIds();
-    expect(new Set(ids)).toEqual(new Set([ATM_A.id, ATM_B.id, ATM_EN.id, ATM_RETIRED.id]));
+describe('atmStaffDepartmentIds — ATM’s own list, the one the ATM board offers (S8)', () => {
+  it('none ticked on ATM’s card: every ACTIVE unit named for ATM, in Arabic or in English', async () => {
+    const ids = await atmStaffDepartmentIds();
+    expect(new Set(ids)).toEqual(new Set([ATM_A.id, ATM_B.id, ATM_EN.id]));
+    // The ATM board's own reading: active units only, so a retired one is on neither side.
+    expect(ids.has(ATM_RETIRED.id)).toBe(false);
+    expect(calls.asked).toEqual([false]);
   });
 
-  it('leaves out «نقل الأموال» and «فنيون» (an English "Treatment" is no ATM word)', async () => {
-    const ids = await atmNamedDepartmentIds();
-    expect(ids).not.toContain(CASH_A.id);
-    expect(ids).not.toContain(CASH_B.id);
-    expect(ids).not.toContain(TECH.id);
+  it('leaves out «نقل الأموال» and «فنيون» on the name rule (an English "Treatment" is no ATM word)', async () => {
+    const ids = await atmStaffDepartmentIds();
+    for (const id of [CASH_A.id, CASH_B.id, TECH.id]) expect(ids.has(id)).toBe(false);
   });
 
-  it('reads the units once, the inactive ones included', async () => {
-    await atmNamedDepartmentIds();
-    expect(calls.asked).toEqual([true]);
+  it('ticked on ATM’s card: exactly the ticked units — whatever «إدارات العمليات» says', async () => {
+    calls.atmTicked = [ATM_A.id, CASH_B.id];
+    const ids = await atmStaffDepartmentIds();
+    expect(new Set(ids)).toEqual(new Set([ATM_A.id, CASH_B.id]));
+    expect(calls.resolved).toEqual([
+      {
+        key: AtmSettingKeys.MaintenanceLeaderDepartmentIds,
+        subject: { userId: null, branchId: null },
+      },
+    ]);
+  });
+
+  it('reads ATM’s setting by its contracts key, asked first whether it is declared', async () => {
+    await atmStaffDepartmentIds();
+    expect(calls.probed).toEqual([AtmSettingKeys.MaintenanceLeaderDepartmentIds]);
+    expect(calls.resolved).toHaveLength(1);
+  });
+
+  it('ATM not loaded (the key undeclared): the name rule alone, and the setting never read', async () => {
+    calls.declared = false;
+    calls.atmTicked = [CASH_A.id];
+    const ids = await atmStaffDepartmentIds();
+    expect(new Set(ids)).toEqual(new Set([ATM_A.id, ATM_B.id, ATM_EN.id]));
+    expect(calls.resolved).toEqual([]);
   });
 });
 

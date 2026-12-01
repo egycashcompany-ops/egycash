@@ -1057,14 +1057,14 @@ export type PlanRefusalField = 'type' | 'crew' | 'slot' | 'vehicle' | 'remove';
 /**
  * Why the save refused the van a row was given (Round 24) — and, on a branch's board
  * (docs/12-planning/atm-crew-board.md §7.6, DC-8), a van that is not a cash van or is another
- * branch's in Fleet.
+ * branch's in Fleet; and (S8, §16) an ATM van, never on a cash-transfer crew.
  */
-export type VehicleRefusal = 'notActive' | 'inWorkshop' | 'taken' | 'notCash' | 'otherBranch';
+export type VehicleRefusal =
+  'notActive' | 'inWorkshop' | 'taken' | 'notCash' | 'otherBranch' | 'atm';
 
 /**
  * Why the save refused a person: away that day (`crew`), or in a slot not his (`slot`) — and, on a
- * branch's board (DC-9, `crew`), another branch's in HR or, with no CIT crew department ticked, in a
- * department named for ATM.
+ * branch's board (DC-9, `crew`), another branch's in HR or (S8, §16) of ATM's staff list.
  */
 export type PersonRefusal = CrewAway | WrongSlot | 'otherBranch' | 'atmCrew';
 
@@ -1081,8 +1081,8 @@ export interface PlanRefusal {
 }
 
 /**
- * The server's refusals of a van given to a row — `ErrorCodes`' Round-24 codes, and the branch
- * board's two (a van not cash, a van of another branch).
+ * The server's refusals of a van given to a row — `ErrorCodes`' Round-24 codes, the branch board's
+ * two (a van not cash, a van of another branch), and S8's ATM van.
  */
 const VEHICLE_CODE: Record<string, VehicleRefusal> = {
   OPERATIONS_CREW_VEHICLE_NOT_ACTIVE: 'notActive',
@@ -1090,12 +1090,13 @@ const VEHICLE_CODE: Record<string, VehicleRefusal> = {
   OPERATIONS_CREW_VEHICLE_TAKEN: 'taken',
   OPERATIONS_CREW_VEHICLE_NOT_CASH: 'notCash',
   OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'otherBranch',
+  OPERATIONS_CREW_VEHICLE_ATM: 'atm',
 };
 
 /**
  * The server's words for why somebody may not go there — `OPERATIONS_CREW_MEMBER_ABSENT`'s detail
- * codes and `OPERATIONS_CREW_MEMBER_NOT_OFFERED`'s (both about the person on the row: `crew`), and
- * `OPERATIONS_CREW_MEMBER_WRONG_SLOT`'s.
+ * codes, `OPERATIONS_CREW_MEMBER_NOT_OFFERED`'s and `OPERATIONS_CREW_MEMBER_ATM`'s (all about the
+ * person on the row: `crew`), and `OPERATIONS_CREW_MEMBER_WRONG_SLOT`'s.
  */
 const PERSON_CODE: Record<PlanRefusalField, Record<string, PersonRefusal>> = {
   type: {},
@@ -1151,7 +1152,8 @@ export const planRefusal = (
       : failure?.code === 'OPERATIONS_UNKNOWN_SHIFT_TYPE'
         ? 'type'
         : failure?.code === 'OPERATIONS_CREW_MEMBER_ABSENT' ||
-            failure?.code === 'OPERATIONS_CREW_MEMBER_NOT_OFFERED'
+            failure?.code === 'OPERATIONS_CREW_MEMBER_NOT_OFFERED' ||
+            failure?.code === 'OPERATIONS_CREW_MEMBER_ATM'
           ? 'crew'
           : failure?.code === 'OPERATIONS_CREW_MEMBER_WRONG_SLOT'
             ? 'slot'

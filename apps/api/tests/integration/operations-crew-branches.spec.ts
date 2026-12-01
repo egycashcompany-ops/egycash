@@ -6,8 +6,9 @@
 //     selects inside the caller's reach (400 `OUT_OF_REACH` outside it, 403 where it reads but does
 //     not plan).
 //   · C1 «العربيات اللى ظاهره هناك نقل اموال بس والقادة والاخصائيين نقل اموال بس»: cash vans only
-//     (Fleet's «التشغيل»: the setting when set, else Fleet's own rule), the branch's people only, and —
-//     with no CIT crew department ticked — never anyone in a department named for ATM.
+//     (Fleet's «التشغيل»: the setting when set, else Fleet's own rule), the branch's people only, and
+//     never ATM's — since S8 (§16) by ATM's own list on every install, never an ATM van either
+//     (`operations-crew-atm-separation.spec.ts` covers S8 screen by screen).
 //   · D2: every row is filed under a branch (the boot back-fill for the rows before), while every
 //     reader after the board — the unbranched board and pool, «توزيع المحصنات», the day board, the
 //     captain's app, the legs — keeps reading the whole day.
@@ -50,6 +51,7 @@ import { settingsService } from '../../src/platform/settings';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { OperationsCrewAssignmentModel } from '../../src/modules/operations/crew/crew-assignment.model';
+import { OperationsCrewRequirementsModel } from '../../src/modules/operations/crew/crew-requirements.model';
 import { migrateCrewRowBranches } from '../../src/modules/operations/operations.migration';
 import { operationsDayService } from '../../src/modules/operations/days/day.service';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
@@ -505,8 +507,16 @@ beforeAll(async () => {
   atmEmpA = await mkEmployee('موظف صراف تجريبي ألفي', A, atmDeptA);
   atmEmpB = await mkEmployee('موظف صراف تجريبي بائي', B, atmDeptB);
   for (const captain of [capA1, capA2, capB1]) await flag(captain, { isCaptain: true });
-  for (const specialist of [specA1, specA2, specB1, atmEmpA, atmEmpB]) {
+  for (const specialist of [specA1, specA2, specB1]) {
     await flag(specialist, { isSpecialist: true });
+  }
+  // «كشف الأطقم» writes nothing for ATM staff since S8 (§16): their rows as if written before, so
+  // the unconfigured fallback would list them.
+  for (const specialist of [atmEmpA, atmEmpB]) {
+    await OperationsCrewRequirementsModel.create({
+      employeeId: oid(specialist),
+      isSpecialist: true,
+    });
   }
 
   const types = await request(app)
@@ -710,11 +720,14 @@ describe('B — the branch board’s content', () => {
     await setSetting(OperationsSettingKeys.CashTransferOperationIds, [cashOp]);
     try {
       expect(await branchBoard(D_BOARD, A)).toEqual(byRule);
-      // The setting wins over the rule: naming only the ATM item, A's cash van is its ATM van.
+      // S8 (§16): Fleet's ATM operation is never cash, even named by the setting — naming it beside
+      // the cash item answers the same, and naming it alone leaves A no cash van at all.
+      await setSetting(OperationsSettingKeys.CashTransferOperationIds, [cashOp, atmOp]);
+      expect(await branchBoard(D_BOARD, A)).toEqual(byRule);
       await setSetting(OperationsSettingKeys.CashTransferOperationIds, [atmOp]);
       const byAtm = await branchBoard(D_BOARD, A);
-      expect(byAtm.cash).toEqual({ vehicles: 1 });
-      expect(byAtm.rows.map((row) => row.vehicleId)).toEqual([vA3]);
+      expect(byAtm.cash).toEqual({ vehicles: 0 });
+      expect(byAtm.rows).toEqual([]);
     } finally {
       await setSetting(OperationsSettingKeys.CashTransferOperationIds, []);
     }
@@ -764,17 +777,20 @@ describe('B — the branch board’s content', () => {
   });
 
   it('10 — a row already saved on a non-cash van is listed, marked; emptied, it is not', async () => {
-    const rowId = await insertRow(D_NOTCASH, { vehicleId: vA3, branchId: A, captains: [capA2] });
+    const rowId = await insertRow(D_NOTCASH, { vehicleId: vA4, branchId: A, captains: [capA2] });
+    // S8 (§16): one on an ATM van is never listed at all, whatever it holds.
+    await insertRow(D_NOTCASH, { vehicleId: vA3, branchId: A, captains: [capA1] });
     const board = await branchBoard(D_NOTCASH, A);
-    expect(vanRow(board, vA3)).toMatchObject({ notCash: true, crew: { id: rowId } });
+    expect(vanRow(board, vA4)).toMatchObject({ notCash: true, crew: { id: rowId } });
+    expect(vanRow(board, vA3)).toBeUndefined();
     // Its own edit saves: the van is not asked again.
     const edited = await planned(D_NOTCASH, A, {
-      rows: [{ vehicleId: vA3, captainEmployeeIds: [capA2], direction: 'المعادي' }],
+      rows: [{ vehicleId: vA4, captainEmployeeIds: [capA2], direction: 'المعادي' }],
     });
-    expect(vanRow(edited, vA3)).toMatchObject({ notCash: true, crew: { direction: 'المعادي' } });
-    const emptied = await planned(D_NOTCASH, A, { rows: [{ vehicleId: vA3 }] });
-    expect(vanRow(emptied, vA3)).toBeUndefined();
-    expect(emptied.freeVehicles.map((car) => car.vehicleId)).not.toContain(vA3);
+    expect(vanRow(edited, vA4)).toMatchObject({ notCash: true, crew: { direction: 'المعادي' } });
+    const emptied = await planned(D_NOTCASH, A, { rows: [{ vehicleId: vA4 }] });
+    expect(vanRow(emptied, vA4)).toBeUndefined();
+    expect(emptied.freeVehicles.map((car) => car.vehicleId)).not.toContain(vA4);
   });
 
   it('11 — «بدون سيارة (n)» numbers the whole day, as «توزيع المحصنات» does', async () => {
@@ -817,7 +833,7 @@ describe('C — the save’s rules', () => {
     expect((await auditOf(rowId, 'create'))?.changes).toEqual(branchChange(A));
   });
 
-  it('13 — a van newly placed must be the branch’s and cash; a van Fleet does not know answers as before', async () => {
+  it('13 — a van newly placed must be the branch’s and cash, never ATM; a van Fleet does not know answers as before', async () => {
     const refusal = async (vehicleId: string, code: string, detail: string) => {
       const res = await plan(D_RULES, A, {
         rows: [{ vehicleId, captainEmployeeIds: [capA2] }],
@@ -833,7 +849,9 @@ describe('C — the save’s rules', () => {
     };
     await refusal(vB2, ErrorCodes.OPERATIONS_CREW_VEHICLE_OTHER_BRANCH, 'OTHER_BRANCH');
     await refusal(vB1, ErrorCodes.OPERATIONS_CREW_VEHICLE_OTHER_BRANCH, 'OTHER_BRANCH');
-    await refusal(vA3, ErrorCodes.OPERATIONS_CREW_VEHICLE_NOT_CASH, 'NOT_CASH');
+    // S8 (§16): an ATM van answers its own code — first, so B's ATM van too.
+    await refusal(vA3, ErrorCodes.OPERATIONS_CREW_VEHICLE_ATM, 'ATM_VEHICLE');
+    await refusal(vB3, ErrorCodes.OPERATIONS_CREW_VEHICLE_ATM, 'ATM_VEHICLE');
     await refusal(vA4, ErrorCodes.OPERATIONS_CREW_VEHICLE_NOT_CASH, 'NOT_CASH');
     // An id Fleet holds no car for skips the new check: today's NOT_ACTIVE (re-run R3).
     await refusal(
@@ -882,40 +900,51 @@ describe('C — the save’s rules', () => {
     expect((await stored(bLooseId))?.notes).toBe('ب');
   });
 
-  it('15 — a person newly placed must be the branch’s and, with no CIT department ticked, not ATM staff', async () => {
-    const refused = async (branchId: string, vehicleId: string, slot: string, person: string) => {
+  it('15 — a person newly placed must be the branch’s and never ATM staff, ticked or not', async () => {
+    const refused = async (
+      branchId: string,
+      vehicleId: string,
+      slot: string,
+      person: string,
+      code: string = ErrorCodes.OPERATIONS_CREW_MEMBER_NOT_OFFERED,
+    ) => {
       const res = await plan(D_PEOPLE, branchId, { rows: [{ vehicleId, [slot]: [person] }] });
       expect(res.status, JSON.stringify(res.body)).toBe(422);
-      expect(errorOf(res).code).toBe(ErrorCodes.OPERATIONS_CREW_MEMBER_NOT_OFFERED);
+      expect(errorOf(res).code).toBe(code);
       return errorOf(res).details;
     };
     expect(await refused(A, vA1, 'captainEmployeeIds', capB1)).toEqual([
       { field: 'employeeId', code: 'OTHER_BRANCH', message: capB1 },
       { field: 'rows', code: 'ROW_INDEX', message: '0' },
     ]);
-    expect(await refused(A, vA1, 'specialist1EmployeeIds', atmEmpA)).toEqual([
+    // S8 (§16): ATM's staff answer their own code, by ATM's list (here the name rule).
+    const atm = ErrorCodes.OPERATIONS_CREW_MEMBER_ATM;
+    expect(await refused(A, vA1, 'specialist1EmployeeIds', atmEmpA, atm)).toEqual([
       { field: 'employeeId', code: 'ATM_CREW', message: atmEmpA },
       { field: 'rows', code: 'ROW_INDEX', message: '0' },
     ]);
-    expect((await refused(B, vB1, 'specialist1EmployeeIds', atmEmpB))?.[0]?.code).toBe('ATM_CREW');
+    expect((await refused(B, vB1, 'specialist1EmployeeIds', atmEmpB, atm))?.[0]?.code).toBe(
+      'ATM_CREW',
+    );
 
-    // A's «الصراف الآلي» ticked on «إدارات العمليات»: the tick rules, nothing is excluded by name.
+    // A's «الصراف الآلي» ticked on «إدارات العمليات»: still ATM's — the tick no longer rules (S8).
     await setSetting(OperationsSettingKeys.CrewDepartmentIds, [cashDeptA, atmDeptA]);
     try {
-      const ticked = await planned(D_PEOPLE, A, {
-        rows: [{ vehicleId: vA1, captainEmployeeIds: [capA1], specialist1EmployeeIds: [atmEmpA] }],
-      });
-      expect(vanRow(ticked, vA1)?.crew?.specialist1EmployeeIds).toEqual([atmEmpA]);
+      expect(await refused(A, vA1, 'specialist1EmployeeIds', atmEmpA, atm)).toEqual([
+        { field: 'employeeId', code: 'ATM_CREW', message: atmEmpA },
+        { field: 'rows', code: 'ROW_INDEX', message: '0' },
+      ]);
     } finally {
       await setSetting(OperationsSettingKeys.CrewDepartmentIds, []);
     }
 
-    // Already on the row — the ATM employee, and B's captain written there before — they stay.
-    const rowId = vanRow(await branchBoard(D_PEOPLE, A), vA1)?.crew?.id as string;
-    await OperationsCrewAssignmentModel.updateOne(
-      { _id: rowId },
-      { $set: { captainEmployeeIds: [oid(capB1)] } },
-    ).exec();
+    // Already on the row — the ATM employee, and B's captain, written there before — they stay.
+    const rowId = await insertRow(D_PEOPLE, {
+      vehicleId: vA1,
+      branchId: A,
+      captains: [capB1],
+      specialists1: [atmEmpA],
+    });
     const kept = await planned(D_PEOPLE, A, {
       rows: [
         {
@@ -927,6 +956,7 @@ describe('C — the save’s rules', () => {
       ],
     });
     expect(vanRow(kept, vA1)?.crew).toMatchObject({
+      id: rowId,
       captainEmployeeIds: [capB1],
       specialist1EmployeeIds: [atmEmpA],
       notes: 'كما هم',

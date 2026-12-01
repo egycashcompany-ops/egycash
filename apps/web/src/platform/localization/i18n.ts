@@ -13260,7 +13260,7 @@ const en: Record<string, string> = {
     'Who normally crews each cash-transfer vehicle. Each day\u2019s board is seeded from this, and can still be changed for that day.',
   'operations.standingCrew.addVehicle': 'Add a vehicle',
   'operations.standingCrew.unfiltered':
-    'Every active vehicle is offered because no cash-transfer operation is chosen yet. To narrow the list, set “Cash-transfer vehicle operations” under Operations in System settings.',
+    'Every active vehicle except ATM vehicles is offered because no cash-transfer operation is chosen yet. To narrow the list, set “Cash-transfer vehicle operations” under Operations in System settings.',
   'operations.standingCrew.removeFailed': 'Could not remove this vehicle',
   'operations.standingCrew.saveFailed':
     'Could not save. Someone may already hold a standing place on another vehicle.',
@@ -13294,7 +13294,8 @@ const en: Record<string, string> = {
   'operations.standingCrew.picker.filtered': 'Not in the list yet',
   'operations.standingCrew.picker.search': 'Search by vehicle code',
   'operations.standingCrew.columns.actions': 'Remove',
-  'operations.standingCrew.picker.unfiltered': 'Every active vehicle — no operation chosen yet',
+  'operations.standingCrew.picker.unfiltered':
+    'Every active vehicle except ATM vehicles — no operation chosen yet',
   'operations.standingCrew.picker.none': 'No other vehicle can be added',
   'operations.standingCrew.undo.place': 'moving {{name}} to {{where}}',
   'operations.standingCrew.undo.moveCrew': 'moving {{name}} with his crew to {{where}}',
@@ -13826,7 +13827,10 @@ const en: Record<string, string> = {
   'operations.crewPlan.refused.otherBranch':
     "{{name}} belongs to another branch and cannot be assigned on this branch's crew board.",
   'operations.crewPlan.refused.atmCrew':
-    '{{name}} works in the ATM department and cannot be assigned on the cash-transfer crew board.',
+    '{{name}} is ATM staff and cannot be assigned on the cash-transfer crew board.',
+  // S8 (docs/12-planning/atm-crew-board.md §16): an ATM van, refused by the save.
+  'operations.crewPlan.refused.vehicle.atm':
+    'Vehicle {{code}} is an ATM vehicle and cannot be on the cash-transfer crew board.',
   // ── Operations B4 — the four secured screens
   'operations.nav.secured': 'Secured shipments',
   'operations.cards.secured': 'The open secured backlog — everything not yet delivered',
@@ -31366,7 +31370,7 @@ const ar: Record<string, string> = {
     'مَن يقود كل مركبة من مركبات نقل الأموال في المعتاد. تشغيلة كل يوم تنزل من هنا، ويظل تعديلها لذلك اليوم ممكنًا.',
   'operations.standingCrew.addVehicle': 'إضافة سيارة',
   'operations.standingCrew.unfiltered':
-    'كل المركبات النشطة معروضة لأنه لم يُحدَّد بعد تشغيل نقل الأموال. لتضييق القائمة، حدِّد «تشغيل مركبات نقل الأموال» في إعدادات النظام ضمن العمليات.',
+    'كل المركبات النشطة عدا سيارات الصراف الآلي معروضة لأنه لم يُحدَّد بعد تشغيل نقل الأموال. لتضييق القائمة، حدِّد «تشغيل مركبات نقل الأموال» في إعدادات النظام ضمن العمليات.',
   'operations.standingCrew.removeFailed': 'تعذّر إزالة هذه المركبة',
   'operations.standingCrew.saveFailed':
     'تعذّر الحفظ. قد يكون أحد الأفراد له مكان ثابت على مركبة أخرى.',
@@ -31399,7 +31403,8 @@ const ar: Record<string, string> = {
   'operations.standingCrew.picker.filtered': 'لم تُضف إلى القائمة بعد',
   'operations.standingCrew.picker.search': 'بحث بكود السيارة',
   'operations.standingCrew.columns.actions': 'إزالة',
-  'operations.standingCrew.picker.unfiltered': 'كل السيارات النشطة — لم يُحدَّد التشغيل بعد',
+  'operations.standingCrew.picker.unfiltered':
+    'كل السيارات النشطة عدا سيارات الصراف الآلي — لم يُحدَّد التشغيل بعد',
   'operations.standingCrew.picker.none': 'لا توجد سيارة أخرى يمكن إضافتها',
   'operations.standingCrew.undo.place': 'نقل {{name}} إلى {{where}}',
   'operations.standingCrew.undo.moveCrew': 'نقل {{name}} مع طاقمه إلى {{where}}',
@@ -31911,7 +31916,10 @@ const ar: Record<string, string> = {
   'operations.crewPlan.refused.otherBranch':
     '{{name}} يتبع فرعًا آخر، ولا يُعيَّن على تشغيلة هذا الفرع.',
   'operations.crewPlan.refused.atmCrew':
-    '{{name}} يعمل في إدارة الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال.',
+    '{{name}} من موظفي الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال.',
+  // S8 (§16): سيارة صراف آلي يرفضها الحفظ.
+  'operations.crewPlan.refused.vehicle.atm':
+    'السيارة {{code}} من سيارات الصراف الآلي، ولا تُعيَّن على تشغيلة نقل الأموال.',
   // ── العمليات B4 — شاشات المحصنات الأربع
   'operations.nav.secured': 'الشحنات المحصنة',
   'operations.cards.secured': 'سجل المحصنات المفتوح — كل ما لم يُسلَّم بعد',

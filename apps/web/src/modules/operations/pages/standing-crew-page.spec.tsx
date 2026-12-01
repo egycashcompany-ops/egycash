@@ -808,7 +808,7 @@ const renderPage = ({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   qc.setQueryData(listKey('operations', 'standingCrew', {}), STANDING_DTO);
-  qc.setQueryData(listKey('operations', 'crewDirectory', { date: 'tomorrow' }), {
+  qc.setQueryData(listKey('operations', 'crewDirectory', { date: 'tomorrow', withoutAtm: true }), {
     date: T0,
     members: [CAPTAIN],
     rosterIsDerived: true,
@@ -1119,5 +1119,26 @@ describe('Round 34 G — a reader without the grant: «للعرض فقط», not 
     }
     // A planner gets no mark.
     expect(renderPage()).not.toContain('data-crew-view-only');
+  });
+});
+
+// S8 (docs/12-planning/atm-crew-board.md §16) — «كشف الطاقم والطاقم الثابت متغيروش ليه ؟ انا اصلا عاوز
+// ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm». The server leaves ATM's vans out of the rows and
+// «إضافة سيارة», and ATM's staff out of the crew list; the screen reads that list, and says so.
+describe('S8 — nothing of ATM on «الطاقم الثابت»', () => {
+  it('its people are the crew list without ATM’s staff, not the dialogs’ pool', () => {
+    expect(PAGE).toContain('const directory = useOperationsCrewList();');
+    expect(PAGE).not.toContain('useOperationsCrewDirectory(');
+  });
+
+  it('the unfiltered «إضافة سيارة» says every vehicle but ATM’s is offered — in both languages', () => {
+    for (const key of ['unfiltered', 'picker.unfiltered']) {
+      expect(translate('ar', `operations.standingCrew.${key}`), key).toContain(
+        'عدا سيارات الصراف الآلي',
+      );
+      expect(translate('en', `operations.standingCrew.${key}`), key).toContain(
+        'except ATM vehicles',
+      );
+    }
   });
 });

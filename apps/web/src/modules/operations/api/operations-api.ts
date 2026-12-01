@@ -358,6 +358,15 @@ export const getCrewDirectory = (date: string | null): Promise<OperationsCrewDir
     `/operations/crew-board/directory${date === null ? '' : buildQuery({ date })}`,
   );
 
+/**
+ * S8 (docs/12-planning/atm-crew-board.md §16): the company's crew list WITHOUT ATM's staff — what
+ * «كشف الأطقم», «الطاقم الثابت» and «إدارات العمليات» read. The dialogs keep `getCrewDirectory`.
+ */
+export const getCrewList = (): Promise<OperationsCrewDirectoryDto> =>
+  get<OperationsCrewDirectoryDto>(
+    `/operations/crew-board/directory${buildQuery({ withoutAtm: true })}`,
+  );
+
 /** ONE branch's pool for the board's day (§7.11), and the people on its rows the pool leaves out. */
 export const getCrewBranchDirectory = (
   date: string,

@@ -248,7 +248,8 @@ export const ErrorCodes = {
    * 422 — the crew board per branch, cash only (docs/12-planning/atm-crew-board.md DC-8, owner C1):
    * a crew-board save NEWLY gave a row a van whose Fleet «التشغيل» is not a cash-transfer operation
    * (the setting `operations.cashTransferOperationIds` when it names any, else Fleet's own
-   * classification), or that has no «التشغيل» at all. A row that already holds its van keeps it.
+   * classification — less Fleet's ATM operations, S8), or that has no «التشغيل» at all. An ATM van
+   * answers `OPERATIONS_CREW_VEHICLE_ATM` instead. A row that already holds its van keeps it.
    * Details: `field` 'vehicleId' (`code` 'NOT_CASH', `message` the vehicle's id), then `field` 'rows'
    * (`code` 'ROW_INDEX', `message` the row's index in the save).
    */
@@ -260,13 +261,34 @@ export const ErrorCodes = {
    */
   OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'OPERATIONS_CREW_VEHICLE_OTHER_BRANCH',
   /**
-   * 422 — DC-9: a crew-board save NEWLY put on a row of branch X somebody its pool does not offer:
-   * HR places him in another branch (`code` 'OTHER_BRANCH'), or — while no CIT crew department is
-   * ticked on «إدارات العمليات» — his HR department is named for ATM (`code` 'ATM_CREW', DC-17).
-   * Somebody already on that row stays. Details: `field` 'employeeId' (`code` as above, `message` the
-   * employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index in the save).
+   * 422 — DC-9: a crew-board save NEWLY put on a row of branch X somebody HR places in another branch
+   * (`code` 'OTHER_BRANCH'). Somebody already on that row stays. Details: `field` 'employeeId' (`code`
+   * 'OTHER_BRANCH', `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message`
+   * the row's index in the save). Before S8 it also answered `code` 'ATM_CREW' (an ATM-named
+   * department, with no CIT crew department ticked); that refusal is `OPERATIONS_CREW_MEMBER_ATM` now.
    */
   OPERATIONS_CREW_MEMBER_NOT_OFFERED: 'OPERATIONS_CREW_MEMBER_NOT_OFFERED',
+  /**
+   * 422 — S8 (docs/12-planning/atm-crew-board.md §16), the owner: «ميبقاش ف اوبشن ان نقل اموال
+   * تظهرلها اى حاجة منatm والعكس». A cash-transfer crew save NEWLY put an ATM van on a crew — a van
+   * whose Fleet «التشغيل» Fleet classifies as ATM, even when `operations.cashTransferOperationIds`
+   * names that operation: the crew board's save (a row given it; checked before its branch and its
+   * cash) and the standing crew's (a vehicle added to it). A row or a standing crew that already
+   * holds its van is not asked again. Details: `field` 'vehicleId' (`code` 'ATM_VEHICLE', `message`
+   * the vehicle's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index in the save).
+   */
+  OPERATIONS_CREW_VEHICLE_ATM: 'OPERATIONS_CREW_VEHICLE_ATM',
+  /**
+   * 422 — S8 (§16): a cash-transfer crew save named somebody of ATM's staff list — HR places him in a
+   * department of `atm.maintenanceLeaderDepartmentIds` or, none ticked, in an active department named
+   * for ATM: the list the ATM board offers, whatever «إدارات العمليات» ticks. The crew board's save and
+   * the standing crew's, for somebody NEWLY put on a row (somebody already on that row stays):
+   * details `field` 'employeeId' (`code` 'ATM_CREW', `message` the employee's id), then `field` 'rows'
+   * (`code` 'ROW_INDEX', `message` the row's index in the save). «كشف الأطقم»'s flag write (`PUT
+   * /operations/crew-board/requirements/:employeeId`): one detail, `field` 'params.employeeId'
+   * (`code` 'ATM_CREW', `message` the employee's id).
+   */
+  OPERATIONS_CREW_MEMBER_ATM: 'OPERATIONS_CREW_MEMBER_ATM',
   /**
    * 400 — DC-1: a crew-board save named no branch (a tab opened before the board was split per
    * branch), and the caller plans no branch or several. The message, in the caller's language, asks

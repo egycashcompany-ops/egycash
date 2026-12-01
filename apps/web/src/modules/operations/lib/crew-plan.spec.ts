@@ -1322,6 +1322,51 @@ describe('planRefusal — the refused save, on the row it names', () => {
     }
   });
 
+  // S8 (docs/12-planning/atm-crew-board.md §16) — «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة
+  // منatm»: an ATM van and somebody of ATM's staff list answer codes of their own, marked like the rest.
+  it('places an ATM van on its row — the van named, in its own words', () => {
+    const rows = [van('1'), { ...vehiclelessRow(2), key: 'loose:c-2', vehicleId: 'v-9' }];
+    expect(
+      planRefusal(
+        {
+          code: 'OPERATIONS_CREW_VEHICLE_ATM',
+          details: [
+            { field: 'vehicleId', code: 'ATM_VEHICLE', message: 'v-9' },
+            { field: 'rows', code: 'ROW_INDEX', message: '1' },
+          ],
+        },
+        rows,
+      ),
+    ).toEqual({ key: 'loose:c-2', field: 'vehicle', vehicle: { vehicleId: 'v-9', reason: 'atm' } });
+    for (const locale of ['ar', 'en'] as const) {
+      const words = translate(locale, 'operations.crewPlan.refused.vehicle.atm', { code: '419' });
+      expect(words).toContain('419');
+      expect(words).not.toContain('operations.');
+    }
+    expect(translate('ar', 'operations.crewPlan.refused.vehicle.atm', { code: '419' })).toContain(
+      'الصراف الآلي',
+    );
+  });
+
+  it('places somebody of ATM’s staff list on his row (`OPERATIONS_CREW_MEMBER_ATM`)', () => {
+    const rows = [van('1'), van('2', { slots: slots(['e-9'], ['e-7']) })];
+    expect(
+      planRefusal(
+        {
+          code: 'OPERATIONS_CREW_MEMBER_ATM',
+          details: [
+            { field: 'employeeId', code: 'ATM_CREW', message: 'e-7' },
+            { field: 'rows', code: 'ROW_INDEX', message: '1' },
+          ],
+        },
+        rows,
+      ),
+    ).toEqual({ key: 'van:v-2', field: 'crew', person: { employeeId: 'e-7', reason: 'atmCrew' } });
+    expect(translate('ar', 'operations.crewPlan.refused.atmCrew', { name: 'N' })).toBe(
+      'N من موظفي الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال.',
+    );
+  });
+
   it('places somebody this branch’s board may not seat on his row — another branch’s, or ATM’s', () => {
     const rows = [van('1'), van('2', { slots: slots(['e-9'], ['e-7']) })];
     const refused = (code: string, employeeId: string) =>

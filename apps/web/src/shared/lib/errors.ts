@@ -145,6 +145,11 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_MEMBER_NOT_OFFERED:
       "One of the people cannot be assigned on this branch's crew board.",
     OPERATIONS_CREW_BRANCH_REQUIRED: 'Refresh the page, choose the branch, then save again.',
+    // S8 (docs/12-planning/atm-crew-board.md §16): an ATM van or person on any cash-transfer crew
+    // save — the board, the standing crew, «كشف الأطقم»'s flag write.
+    OPERATIONS_CREW_VEHICLE_ATM:
+      'The vehicle is an ATM vehicle and cannot be on a cash-transfer crew.',
+    OPERATIONS_CREW_MEMBER_ATM: 'The employee is ATM staff and cannot be on a cash-transfer crew.',
     OPERATIONS_CREW_VEHICLE_TAKEN:
       'The vehicle given to the marked row already has another crew on this day — choose another.',
     OPERATIONS_CREW_ROW_HAS_SHIPMENTS:
@@ -319,6 +324,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'السيارة تتبع فرعًا آخر.',
     OPERATIONS_CREW_MEMBER_NOT_OFFERED: 'أحد الأشخاص لا يُعيَّن على تشغيلة هذا الفرع.',
     OPERATIONS_CREW_BRANCH_REQUIRED: 'حدّث الصفحة واختر الفرع، ثم احفظ مرة أخرى.',
+    OPERATIONS_CREW_VEHICLE_ATM:
+      'السيارة من سيارات الصراف الآلي، ولا تُعيَّن على أطقم نقل الأموال.',
+    OPERATIONS_CREW_MEMBER_ATM: 'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
     OPERATIONS_CREW_VEHICLE_TAKEN:
       'السيارة المعطاة للصف المُعلَّم عليها طاقم آخر في هذا اليوم — اختر سيارة أخرى.',
     OPERATIONS_CREW_ROW_HAS_SHIPMENTS:

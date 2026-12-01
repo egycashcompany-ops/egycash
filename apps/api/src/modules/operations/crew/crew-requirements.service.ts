@@ -13,7 +13,16 @@
 // through the platform directory seam. That is the same check the crew service makes on a slot,
 // and the same the fleet driver profile makes — it is not an eligibility rule, it is the
 // difference between a reference and a dangling id.
+//
+// S8 — NOTHING OF ATM (docs/12-planning/atm-crew-board.md §16). The owner, 2026-12-01: «كشف الطاقم
+// والطاقم الثابت متغيروش ليه ؟ انا اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm».
+// Nobody of ATM's staff list (the one the ATM board offers, `crew-departments.ts`) is offered by a
+// branch's pool or by the crew list «كشف الأطقم», «الطاقم الثابت» and «إدارات العمليات» read
+// (`withoutAtm`), and «كشف الأطقم»'s flag write refuses him (`OPERATIONS_CREW_MEMBER_ATM`) — whatever
+// «إدارات العمليات» ticks. The company-wide pool without `withoutAtm` is today's, for the dialogs and
+// the screens after the board (G-4).
 import {
+  ErrorCodes,
   OperationsSettingKeys,
   attendanceBucket,
   crewAvailabilityFrom,
@@ -27,7 +36,7 @@ import {
   type SetOperationsCrewRequirements,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
-import { ConflictError, ValidationError } from '../../../shared/errors';
+import { AppError, ConflictError, ValidationError } from '../../../shared/errors';
 import { auditService } from '../../../platform/audit';
 import {
   approvedLeaveEmployeeIds,
@@ -46,7 +55,7 @@ import { crewMembers } from './crew-slots';
 import { armedEmployeeIds } from './armed';
 import { NO_PRACTISING_LICENCE, practisingFlagsFor } from './practising';
 import { operationsCrewRequirementsRepository } from './crew-requirements.repository';
-import { atmNamedDepartmentIds, resolveCrewDepartmentIds } from './crew-departments';
+import { atmStaffDepartmentIds, isAtmPerson, resolveCrewDepartmentIds } from './crew-departments';
 import { seesUnattributed } from './crew-branch';
 import { type OperationsCrewAssignmentDoc } from './crew-assignment.model';
 import { type AuthContext } from '../../../shared/types';
@@ -125,6 +134,16 @@ class OperationsCrewRequirementsService {
     if (employee.status === 'exited') {
       throw new ConflictError(`employee ${employeeId} has exited and cannot be operations crew`);
     }
+    // S8 — ATM's staff are not the cash crew's: «كشف الأطقم» records nothing about them, whatever
+    // «إدارات العمليات» ticks.
+    if (isAtmPerson(await atmStaffDepartmentIds(), employee.departmentId)) {
+      throw new AppError(
+        ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
+        422,
+        `employee ${employeeId} is of the ATM staff list and cannot be on the cash crew list`,
+        { details: [{ field: 'params.employeeId', code: 'ATM_CREW', message: employeeId }] },
+      );
+    }
 
     const existing = await operationsCrewRequirementsRepository.findByEmployee(employeeId);
     if (existing === null) {
@@ -172,7 +191,7 @@ class OperationsCrewRequirementsService {
    */
   async directory(
     date: Date | undefined,
-    query?: { search?: string },
+    query?: { search?: string; withoutAtm?: boolean },
   ): Promise<OperationsCrewDirectoryDto> {
     return (await this.pool(date, query, null)).directory;
   }
@@ -182,8 +201,7 @@ class OperationsCrewRequirementsService {
    * /operations/crew-board/directory?branchId=`, the caller's reach checked first. Today's crew list
    * (the configured departments, or the fallback), then:
    *   · the people HR places in the branch (X-5);
-   *   · on the fallback only, nobody in a department named for ATM (DC-17) — a ticked list is the
-   *     admin's and is not narrowed;
+   *   · nobody of ATM's staff list (S8, §16) — on the configured path and the fallback alike;
    *   · nobody holding a row of another branch's board that day (Q11 would refuse them).
    * And `seated`: the people on the branch's rows who are not in the pool, so their chips are named.
    */
@@ -199,10 +217,13 @@ class OperationsCrewRequirementsService {
     return { ...directory, branchId, seated };
   }
 
-  /** The pool of the company (`branch` null — exactly as before) or of one branch. */
+  /**
+   * The pool of the company (`branch` null — exactly as before, unless `withoutAtm`) or of one
+   * branch (never with ATM's staff, S8).
+   */
   private async pool(
     date: Date | undefined,
-    query: { search?: string } | undefined,
+    query: { search?: string; withoutAtm?: boolean } | undefined,
     branch: { branchId: string; unattributed: boolean } | null,
   ): Promise<{ directory: OperationsCrewDirectoryDto; seated: OperationsCrewMemberDto[] }> {
     const day = utcDay(date ?? new Date());
@@ -260,20 +281,19 @@ class OperationsCrewRequirementsService {
         ? []
         : assignments.filter((row) => !onBoard(row)).flatMap((row) => crewMembers(row)),
     );
-    // DC-17 — the ATM name test on the fallback only: a ticked list is the admin's.
-    const atmNamed =
-      branch === null || configuredIds.length > 0 ? null : new Set(await atmNamedDepartmentIds());
+    // S8 — ATM's staff list (the one the ATM board offers), taken away on the configured path and
+    // the fallback alike: a branch's pool always, the company's when asked (`withoutAtm`).
+    const atmStaff =
+      branch === null && query?.withoutAtm !== true ? null : await atmStaffDepartmentIds();
+    const notAtm = (employee: DirectoryEmployee): boolean =>
+      atmStaff === null || !isAtmPerson(atmStaff, employee.departmentId);
     const roster =
       branch === null
-        ? crewList
+        ? crewList.filter(notAtm)
         : crewList.filter(
             (employee) =>
               employee.branchId === branch.branchId &&
-              !(
-                atmNamed !== null &&
-                employee.departmentId !== null &&
-                atmNamed.has(employee.departmentId)
-              ) &&
+              notAtm(employee) &&
               !heldElsewhere.has(employee.employeeId),
           );
     const search = query?.search?.trim().toLowerCase() ?? '';

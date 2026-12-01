@@ -79,12 +79,20 @@ export const planCrew = async (req: Request, res: Response): Promise<void> => {
 /**
  * The board's pool for a day — who is on the roster, their flags, and who is already taken. With
  * `branchId`: that branch's pool, the branch checked first; without it: today's company-wide pool,
- * which four screens read (§7.2, DC-1).
+ * which the dialogs and the screens after the board read (§7.2, DC-1) — or, with `withoutAtm`, the
+ * same pool less ATM's staff list (S8, §16).
  */
 export const getCrewDirectory = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, OperationsCrewDirectoryQuery>(req);
   if (query.branchId === undefined) {
-    ok(res, await operationsCrewRequirementsService.directory(query.date));
+    // `withoutAtm` (S8): the crew list «كشف الأطقم», «الطاقم الثابت» and «إدارات العمليات» read —
+    // today's pool less ATM's staff list. Absent: today's pool, unchanged.
+    ok(
+      res,
+      await operationsCrewRequirementsService.directory(query.date, {
+        withoutAtm: query.withoutAtm === true,
+      }),
+    );
     return;
   }
   const ctx = authContext(req);

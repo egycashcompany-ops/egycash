@@ -11692,6 +11692,9 @@ const en: Record<string, string> = {
   'systemAdmin.roles.unknownKeyHint':
     'No module declares this permission any more. You can remove it; it cannot be added back.',
   'systemAdmin.roles.breakGlass': 'Break-glass',
+  'systemAdmin.roles.serviceAccountOnly': 'Service accounts only',
+  'systemAdmin.roles.serviceAccountOnlyHint':
+    'Held by a service account, such as a branch server’s link account, never by a person. Give it only in a role for those accounts; selecting a whole group never ticks it.',
   'systemAdmin.roles.notHeld': 'You do not hold this',
   'systemAdmin.roles.notHeldHint':
     'You can only grant permissions you hold yourself — the rest are shown but cannot be ticked.',
@@ -29634,6 +29637,9 @@ const ar: Record<string, string> = {
   'systemAdmin.roles.unknownKeyHint':
     'لم تعد أي وحدة تعرّف هذه الصلاحية. يمكنك إزالتها، ولا يمكن إعادة إضافتها.',
   'systemAdmin.roles.breakGlass': 'صلاحية استثنائية',
+  'systemAdmin.roles.serviceAccountOnly': 'لحسابات الخدمة فقط',
+  'systemAdmin.roles.serviceAccountOnlyHint':
+    'يملكها حساب خدمة، مثل حساب الربط الخاص بخادم الفرع، ولا يملكها شخص. امنحها في دور مخصص لهذه الحسابات فقط، ولا يحددها تحديد مجموعة كاملة.',
   'systemAdmin.roles.notHeld': 'لا تملكها',
   'systemAdmin.roles.notHeldHint':
     'لا يمكنك منح صلاحيات لا تملكها أنت — تظهر البقية لكن لا يمكن اختيارها.',

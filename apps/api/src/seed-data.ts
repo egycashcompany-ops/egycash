@@ -52,7 +52,7 @@ export const seedDevData = async (): Promise<{ adminId: string; hrId: string }> 
   const superAdminRole = await rbacService.ensureSystemRole(
     'super-admin',
     { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
-    rbacService.registeredPermissionKeys(),
+    rbacService.superAdminPermissionKeys(),
   );
   const platformAdminRole = await rbacService.ensureSystemRole(
     'platform-admin',

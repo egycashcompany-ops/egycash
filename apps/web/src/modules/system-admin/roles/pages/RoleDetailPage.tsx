@@ -47,6 +47,7 @@ import {
 import { listAssignments, revokeAssignment } from '../api/role-api';
 import { revokeAllAssignments } from '../lib/revoke-all';
 import { duplicateBlocker } from '../lib/role-duplication';
+import { useCanGrant } from '../lib/useCanGrant';
 
 const TABS = ['permissions', 'users'] as const;
 type Tab = (typeof TABS)[number];
@@ -74,6 +75,7 @@ export const RoleDetailPage = (): JSX.Element => {
   const { data: role, isLoading, isError, error, refetch } = useRole(id);
   const { data: catalog = [] } = usePermissionCatalog(can('permission.view'));
   const { data: pages = [] } = usePermissionPages(can('permission.view'));
+  const canGrant = useCanGrant(catalog);
   const assignments = useAssignments({ roleId: id, page, pageSize: DEFAULT_PAGE_SIZE }, id !== '');
   const revoke = useRevokeAssignment();
   const removeRole = useDeleteRole(id);
@@ -193,7 +195,7 @@ export const RoleDetailPage = (): JSX.Element => {
   const holderCount = assignments.data?.meta.totalItems ?? 0;
   // Whether this role can be copied AT ALL, and by THIS actor. Computed here rather than inside the
   // dialog so the answer is visible before the dialog opens — the server refuses either way.
-  const blocker = duplicateBlocker(role, catalog, can);
+  const blocker = duplicateBlocker(role, catalog, canGrant);
 
   return (
     <PageContainer>

@@ -285,6 +285,15 @@ its entry here in the same PR.
 
 ### Changed
 
+- **ATM — the Excel and PDF files of the four operation tables write times as `02-11-2026 09:23`.**
+  The owner (2026-12-01): «عند استخراج اكسيل وPDF المنتهي في التغذيات والصيانة بيخرج عربي ! عايزه
+  أنجليزي … وكمان 24 مش 12». Each open and close time in the files is day-month-year then the
+  24-hour clock, in Latin digits, on the Cairo clock, whatever the reader's language; the title's
+  day or days are written the same way («عن يوم 02-11-2026»). Each is led by an invisible
+  left-to-right mark: both files read right to left, and without it the cell was drawn «09:23
+  02-11-2026» and the title's day «2026-11-02». The screen keeps the reader's own format
+  (`apps/web/src/modules/atm/lib/operation-sheet.ts`).
+
 - **Operations — «مزاولة المهنة» and «مزاولة مؤقتة» are read from the licence register too**
   (security module SEC-4b, the second half). «سلاح» moved first; these two were the same story —
   flags on the crew board that somebody had to keep true — and they now come from the register that

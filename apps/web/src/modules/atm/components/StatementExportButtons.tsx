@@ -11,9 +11,7 @@
 // the app's own `.xlsx` writer (`shared/lib/xlsx-writer.ts`, a grid sheet: the title above the
 // table) and the printed page the company's report form under Fleet, which needed it first — the
 // IT registers reuse it the same way.
-import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useAppSelector } from '../../../store';
 import { saveBlob } from '../../../shared/lib/api-client';
 import { openPrintDocument } from '../../../shared/lib/print-window';
 import { buildXlsxBook } from '../../../shared/lib/xlsx-writer';
@@ -51,8 +49,7 @@ export const StatementExportButtons = <T,>({
   filterLine: string;
 }): JSX.Element => {
   const t = useT();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
-  const title = statementTitle(t, kind, range, locale);
+  const title = statementTitle(t, kind, range);
   const header = columns.map((column) => column.header);
 
   const excel = (): Promise<void> => {

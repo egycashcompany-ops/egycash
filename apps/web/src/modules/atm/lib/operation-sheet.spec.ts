@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { type AtmMaintenanceDto, type AtmReplenishmentDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
+import { cellValue } from '../../../shared/lib/column-filter';
 import { sortRows } from '../../../shared/lib/sort-rows';
 import {
   codeSortValue,
@@ -14,6 +15,8 @@ import {
   replenishmentColumns,
   statementFileName,
   statementFilterLine,
+  fileDateTime,
+  LTR_MARK,
   statementLines,
   statementSheet,
   scheduleSortValue,
@@ -130,6 +133,37 @@ describe('the columns, in the table’s order', () => {
     expect(replenishmentColumns(ar, 'ar', 'done').some((c) => c.copy === true)).toBe(false);
   });
 
+  it('the files write an open or close time as 02-11-2026 09:23 — Latin digits, 24 hours, the Cairo clock', () => {
+    // November: Cairo is UTC+2. 07:23 UTC is 09:23; 13:05 UTC is 15:05, never 3:05 PM.
+    expect(fileDateTime('2026-11-02T07:23:00.000Z')).toBe('02-11-2026 09:23');
+    expect(fileDateTime('2026-11-02T13:05:00.000Z')).toBe('02-11-2026 15:05');
+    // Midnight is 00, not 24; a UTC evening is already the next Cairo day.
+    expect(fileDateTime('2026-11-02T22:10:00.000Z')).toBe('03-11-2026 00:10');
+    // Summer time (UTC+3), whatever the reader's machine is set to.
+    expect(fileDateTime('2026-07-01T20:05:00.000Z')).toBe('01-07-2026 23:05');
+
+    const opened = '2026-11-02T07:23:00.000Z';
+    const closed = '2026-11-02T08:38:00.000Z';
+    const row = { ...maint('1', '101'), openedAt: opened, closedAt: closed };
+    const columns = maintenanceColumns(ar, 'ar', 'done');
+    const [line] = statementLines([row], columns, '');
+    const at = (key: string) => line?.[columns.findIndex((c) => c.key === key)];
+    // Each led by an invisible left-to-right mark, so a right-to-left page keeps its order.
+    expect(at('opened')).toBe(`${LTR_MARK}02-11-2026 09:23`);
+    expect(at('closed')).toBe(`${LTR_MARK}02-11-2026 10:38`);
+    expect(at('duration')).toBe('1h : 15m');
+    // The screen keeps the reader's own: Arabic digits, the 12-hour clock.
+    const screen = columns.find((c) => c.key === 'opened')?.text(row, '') ?? '';
+    expect(screen).toMatch(/[٠-٩]/);
+    expect(screen).not.toBe('02-11-2026 09:23');
+    // The same in the replenishment files, the open boards' too.
+    const repColumns = replenishmentColumns(ar, 'ar', 'open');
+    const [repLine] = statementLines([{ ...rep('1', '101'), openedAt: opened }], repColumns, '');
+    expect(repLine?.[repColumns.findIndex((c) => c.key === 'opened')]).toBe(
+      `${LTR_MARK}02-11-2026 09:23`,
+    );
+  });
+
   it('a missing value prints as the caller says — «—» on paper, a blank cell in a sheet', () => {
     const columns = maintenanceColumns(en, 'en', 'open');
     const [line] = statementLines([maint('1', '101')], columns, '');
@@ -199,14 +233,19 @@ describe('the order', () => {
 
 describe('the statement', () => {
   it('names one day, or the days from … to …, in the reader’s language', () => {
-    const day = statementTitle(ar, 'replenishment', { from: '2026-10-27', to: '2026-10-27' }, 'ar');
+    const day = statementTitle(ar, 'replenishment', { from: '2026-10-27', to: '2026-10-27' });
     expect(day.startsWith('بيان تغذية ماكينات الصراف الآلي عن يوم ')).toBe(true);
-    const range = statementTitle(ar, 'maintenance', { from: '2026-10-01', to: '2026-10-27' }, 'ar');
+    const range = statementTitle(ar, 'maintenance', { from: '2026-10-01', to: '2026-10-27' });
     expect(range.startsWith('بيان صيانة ماكينات الصراف الآلي عن الفترة من ')).toBe(true);
     expect(range).toContain(' إلى ');
-    expect(
-      statementTitle(en, 'replenishment', { from: '2026-10-27', to: '2026-10-27' }, 'en'),
-    ).toBe('ATM replenishment statement for 27 Oct 2026');
+    expect(statementTitle(en, 'replenishment', { from: '2026-10-27', to: '2026-10-27' })).toBe(
+      `ATM replenishment statement for ${LTR_MARK}27-10-2026`,
+    );
+    // The files' days in the files' own form, in Arabic too: Latin digits, day-month-year, each
+    // led by the mark that keeps it whole after Arabic words.
+    expect(day.endsWith(`عن يوم ${LTR_MARK}27-10-2026`)).toBe(true);
+    expect(range).toContain(`${LTR_MARK}01-10-2026`);
+    expect(range).toContain(`${LTR_MARK}27-10-2026`);
   });
 
   it('prints the filters in force under the title, and nothing when none is', () => {
@@ -244,6 +283,30 @@ describe('the statement', () => {
       }),
     ).toBe(`${translate('en', 'atm.common.machineId')}: “70, (Blank)”`);
     expect(statementFilterLine(ar, 'ar', { banks: [], areas: [], columns: [] })).toBe('');
+  });
+
+  it('names a time column’s picks as the files write them — never the screen’s Arabic 12-hour text', () => {
+    const columns = maintenanceColumns(ar, 'ar', 'done');
+    const row = {
+      ...maint('1', '101'),
+      openedAt: '2026-11-02T07:23:00.000Z',
+      closedAt: '2026-11-02T13:05:00.000Z',
+    };
+    // A pick as the filter keeps it: the screen's text, tidied (`cellValue`).
+    const screen = (key: string) =>
+      cellValue(columns.find((c) => c.key === key)?.text(row, '') ?? '');
+    const entries = columnFilterEntries(
+      columns,
+      { opened: [screen('opened')], closed: [screen('closed')], code: ['101'] },
+      [row],
+    );
+    expect(entries).toEqual([
+      { header: translate('ar', 'atm.common.machineId'), picked: ['101'] },
+      { header: translate('ar', 'atm.common.openTime'), picked: [`${LTR_MARK}02-11-2026 09:23`] },
+      { header: translate('ar', 'atm.common.closeTime'), picked: [`${LTR_MARK}02-11-2026 15:05`] },
+    ]);
+    // A pick no row carries any longer stays as it was picked.
+    expect(columnFilterEntries(columns, { opened: ['x'] }, [row])[0]?.picked).toEqual(['x']);
   });
 
   it('names the file by what it is and the day or days', () => {

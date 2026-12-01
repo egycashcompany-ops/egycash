@@ -499,24 +499,26 @@ describe('not online — the check-in needs the server', () => {
   const note = (html: string): string | undefined =>
     /<div[^>]*data-punch-offline="true"[^>]*>/.exec(html)?.[0];
 
-  it('says why, holds the button, and ties the two together for a screen reader', () => {
+  /** The card's punch button, if it draws one at all. */
+  const punchButton = (html: string): string | undefined =>
+    /<button[^>]*data-primary-action="true"[^>]*>/.exec(html)?.[0];
+
+  it('says why in place of the punch button, in either language', () => {
     for (const locale of ['ar', 'en'] as const) {
       const html = render(readyView(), locale, true);
       expect(html).toContain(translate(locale, 'platform.offline.punch'));
-      const tag = note(html) ?? '';
-      expect(tag).toContain('role="status"');
-      const button = primaryButton(html);
-      expect(button).toContain('disabled=""');
-      const describedBy = /aria-describedby="([^"]+)"/.exec(button)?.[1];
-      expect(describedBy).toBeDefined();
-      expect(tag).toContain(`id="${String(describedBy)}"`);
+      expect(note(html) ?? '').toContain('role="status"');
+      // No button at all, not a greyed one: nothing to tap, nothing to wonder about.
+      expect(punchButton(html)).toBeUndefined();
+      expect(html).not.toContain('<button');
     }
   });
 
-  it('holds the check-out the same way', () => {
+  it('offers no check-out either', () => {
     const html = render(readyView({ kind: 'out', checkIn: FROM_PHONE }), 'ar', true);
     expect(html).toContain(ar('platform.offline.punch'));
-    expect(primaryButton(html)).toContain('disabled=""');
+    expect(punchButton(html)).toBeUndefined();
+    expect(html).not.toContain('<button');
   });
 
   it('says why instead of a spinner that never ends, or an error, when nothing was read yet', () => {

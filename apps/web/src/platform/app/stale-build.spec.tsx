@@ -162,10 +162,97 @@ describe('no reload while not online', () => {
     expect(reload).not.toHaveBeenCalled();
     expect(storage.data.size, 'the cooldown is not spent on a refusal').toBe(0);
 
-    // Back online: the same failure is a stale tab again, and reloads once.
+    // Back online: the same failure is a stale tab again, and reloads once the api has answered.
+    vi.stubGlobal('fetch', async () => new Response('{"status":"ok"}'));
     connectivity.reportRequestOutcome({ reached: true });
     expect(staleBuild.reloadIntoNewBuild()).toBe(true);
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(staleBuild.reloadIntoNewBuild(), 'one reload per failure').toBe(true);
     expect(reload).toHaveBeenCalledTimes(1);
+    expect(storage.data.size, 'the reload made is the one recorded').toBe(1);
+  });
+
+  it('online by every word but the api’s, asks it first, and makes no reload when it is silent', async () => {
+    // Mobile data out of balance: the network stays «connected», `navigator.onLine` stays true and
+    // nothing has failed yet, so the store still reads `online` when a new screen's import fails.
+    vi.resetModules();
+    const storage = memoryStorage();
+    const reload = vi.fn();
+    vi.stubGlobal('window', { sessionStorage: storage, location: { reload } });
+    const fetch = vi.fn(async (_url: string): Promise<Response> => {
+      throw new TypeError('Failed to fetch');
+    });
+    vi.stubGlobal('fetch', fetch);
+    const connectivity = await import('../offline/connectivity');
+    const staleBuild = await import('./stale-build');
+    const calledOff = vi.fn(() => connectivity.connectivity.getSnapshot());
+    staleBuild.onReloadCalledOff(calledOff);
+
+    expect(connectivity.isOnline()).toBe(true);
+    // Under way, as far as its callers know: the boundary shows the updating notice meanwhile.
+    expect(staleBuild.reloadIntoNewBuild()).toBe(true);
+    await vi.waitFor(() => expect(calledOff).toHaveBeenCalledTimes(1));
+    // The api's own liveness path was asked, once.
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[0]).toMatch(/\/health\/live$/);
+    expect(reload).not.toHaveBeenCalled();
+    expect(storage.data.size, 'the cooldown is not spent on a refusal').toBe(0);
+    // The listener is told once the store has heard the silence: not online.
+    expect(calledOff).toHaveReturnedWith('unreachable');
+    // And the next failure is refused at once.
+    expect(staleBuild.reloadIntoNewBuild()).toBe(false);
+  });
+
+  it('a boundary showing the updating notice says «not saved» once the reload is called off', async () => {
+    vi.resetModules();
+    vi.stubGlobal('window', { sessionStorage: memoryStorage(), location: { reload: vi.fn() } });
+    vi.stubGlobal('fetch', async () => new Response('<html>Bad gateway</html>', { status: 502 }));
+    const { ErrorBoundary: Boundary } = await import('./ErrorBoundary');
+    const staleBuild = await import('./stale-build');
+
+    const boundary = new Boundary({ children: null });
+    boundary.state = Boundary.getDerivedStateFromError(CHROMIUM);
+    expect(boundary.state).toMatchObject({ staleBuild: true, notSaved: false });
+    // As React drives it, mounted: its setState merges.
+    boundary.setState = ((partial: object) => {
+      boundary.state = { ...boundary.state, ...partial };
+    }) as typeof boundary.setState;
+    boundary.componentDidMount();
+
+    expect(staleBuild.reloadIntoNewBuild()).toBe(true);
+    await vi.waitFor(() => expect(boundary.state.staleBuild).toBe(false));
+    expect(boundary.state.notSaved).toBe(true);
+    boundary.componentWillUnmount();
+  });
+
+  it('a screen not saved here loads only once the api answers, never on the browser’s word alone', async () => {
+    vi.resetModules();
+    const reload = vi.fn();
+    vi.stubGlobal('window', { sessionStorage: memoryStorage(), location: { reload } });
+    const connectivity = await import('../offline/connectivity');
+    const staleBuild = await import('./stale-build');
+
+    // Airplane mode off onto a wifi with no uplink: the browser says online, the api says nothing.
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await staleBuild.loadOnceTheApiAnswers()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    expect(connectivity.isOnline()).toBe(false);
+
+    // A captive portal answers every URL with its own page: still no answer.
+    vi.stubGlobal('fetch', async () => new Response('<html>Sign in</html>'));
+    expect(await staleBuild.loadOnceTheApiAnswers()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+
+    // The person left the screen while the api was asked: nothing to load.
+    vi.stubGlobal('fetch', async () => new Response('{"status":"ok"}'));
+    expect(await staleBuild.loadOnceTheApiAnswers(() => false)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+
+    expect(await staleBuild.loadOnceTheApiAnswers()).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(connectivity.isOnline()).toBe(true);
   });
 
   const render = (node: unknown, locale: 'ar' | 'en' = 'ar'): string => {
@@ -212,12 +299,26 @@ describe('no reload while not online', () => {
     expect(render(boundary.render())).toBe('<p>map failed</p>');
   });
 
-  it('loads the screen once the connection is back, and leaves on the phone’s back gesture', () => {
+  it('loads the screen once the connection is back and the api answers, and leaves on the phone’s back gesture', () => {
     const source = readFileSync(join(HERE, 'ErrorBoundary.tsx'), 'utf8');
-    expect(source).toMatch(/if \(online\) window\.location\.reload\(\);/);
+    expect(source).toMatch(
+      /if \(!online\) return undefined;\s*let left = false;\s*void loadOnceTheApiAnswers\(\(\) => !left\);/,
+    );
+    // Never a load on connectivity alone.
+    expect(source).not.toMatch(/if \(online\) window\.location\.reload\(\)/);
+    // The boundary hears a reload called off, and lets go of it.
+    expect(source).toMatch(/this\.stopListening = onReloadCalledOff\(this\.reloadCalledOff\);/);
     expect(source).toMatch(/window\.addEventListener\('popstate', onReset\)/);
     // Home in place, never by a load.
     expect(source).toMatch(/window\.history\.pushState\(null, '', import\.meta\.env\.BASE_URL\);\s*onReset\(\);/);
+  });
+
+  it('its «back home» button goes home in place, and nothing else: no load, which offline ends on /login', () => {
+    const source = readFileSync(join(HERE, 'ErrorBoundary.tsx'), 'utf8').replace(/\/\/[^\n]*/g, '');
+    expect(source).toMatch(/onClick=\{home\}[^>]*>\s*\{t\('common\.backHome'\)\}/);
+    const home = /const home = \(\): void => \{([\s\S]*?)\};/.exec(source)?.[1];
+    // Exactly these two calls: a history entry, and the boundary reset.
+    expect(home?.trim()).toMatch(/^window\.history\.pushState\(null, '', import\.meta\.env\.BASE_URL\);\s*onReset\(\);$/);
   });
 });
 

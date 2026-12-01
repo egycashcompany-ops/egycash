@@ -51,8 +51,18 @@ describe('the offline banner', () => {
     expect(translate('en', 'platform.offline.bannerPlain')).toBe('You are offline');
   });
 
-  it('follows the page’s connectivity, and draws nothing outside a browser', () => {
+  it('draws nothing outside a browser, which has no network to have lost', () => {
+    // Static markup reads the store's server snapshot, always `online`: this pins that answer,
+    // not that the banner follows the store, which the next test reads from the source.
     expect(render(<OfflineBanner />)).toBe('');
+  });
+
+  it('the shells’ banner draws the store’s state, never one of its own', () => {
+    const banner = read('./OfflineBanner.tsx');
+    const mounted = banner.slice(banner.indexOf('export const OfflineBanner ='));
+    expect(mounted).toMatch(
+      /const state = useConnectivity\(\);\s*return <OfflineBannerView state=\{state\} className=\{className\} \/>;/,
+    );
   });
 
   it('is mounted under the console’s top bar and in the phone frame’s header', () => {

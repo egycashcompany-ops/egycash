@@ -6,16 +6,22 @@
 // the page reloads itself into the current build (`stale-build.ts`) and says so meanwhile, rather
 // than showing a scary message for something the person did not do and cannot fix.
 //
-// While not online the same error means something else: a screen never opened on this phone, whose
-// chunk was never saved, asked for without a network. No reload then (a reload offline used to land
-// on `/login`); the screen says it is not saved on this phone, and loads itself once the connection
-// is back (offline-mode design §3.8).
+// Without a network the same error means something else: a screen never opened on this phone, whose
+// chunk was never saved, asked for with no network. No reload then (a reload offline used to land on
+// `/login`); the screen says it is not saved on this phone, and loads itself once the api answers
+// again (offline-mode design §3.8). While online the reload waits for the api's answer first, and
+// is called off when none comes: the network was gone before anything had noticed.
 import { Component, useEffect, type ReactNode } from 'react';
 import { useT } from '../localization/useT';
 import { Spinner } from '../../shared/ui/Spinner';
 import { WifiOffIcon } from '../../shared/ui/icons';
 import { isOnline, useConnectivity } from '../offline/connectivity';
-import { isStaleBuildError, reloadIntoNewBuild } from './stale-build';
+import {
+  isStaleBuildError,
+  loadOnceTheApiAnswers,
+  onReloadCalledOff,
+  reloadIntoNewBuild,
+} from './stale-build';
 import { AppVersion } from './AppVersion';
 
 interface Props {
@@ -26,7 +32,10 @@ interface Props {
 interface State {
   hasError: boolean;
   message: string | null;
-  /** The failure was a chunk of an older build, and a reload into the current one is under way. */
+  /**
+   * The failure was a chunk of an older build, and a reload into the current one is under way, or
+   * waits for the api's answer.
+   */
   staleBuild: boolean;
   /** The failure was a chunk asked for while not online: a screen never saved on this phone. */
   notSaved: boolean;
@@ -52,14 +61,20 @@ const UpdatingNotice = (): JSX.Element => {
  * A screen never opened on this phone, asked for without a network.
  *
  * React keeps a failed import for the life of the page, so only a load can bring the screen: it is
- * made as soon as the connection is back. Until then the person can leave for the welcome page, or
- * go back with the phone's own gesture, to screens that are saved.
+ * made once connectivity is `online` again and the api has answered a probe, never on the browser's
+ * `online` alone (`loadOnceTheApiAnswers`). Until then the person can leave for the welcome page,
+ * or go back with the phone's own gesture, to screens that are saved.
  */
 const PageNotSaved = ({ onReset }: { onReset: () => void }): JSX.Element => {
   const t = useT();
   const online = useConnectivity() === 'online';
   useEffect(() => {
-    if (online) window.location.reload();
+    if (!online) return undefined;
+    let left = false;
+    void loadOnceTheApiAnswers(() => !left);
+    return () => {
+      left = true;
+    };
   }, [online]);
   useEffect(() => {
     window.addEventListener('popstate', onReset);
@@ -151,6 +166,27 @@ export class ErrorBoundary extends Component<Props, State> {
       notSaved: chunk && !online,
     };
   }
+
+  private stopListening: (() => void) | null = null;
+
+  override componentDidMount(): void {
+    this.stopListening = onReloadCalledOff(this.reloadCalledOff);
+  }
+
+  override componentWillUnmount(): void {
+    this.stopListening?.();
+    this.stopListening = null;
+  }
+
+  /**
+   * The reload behind the updating notice was called off. The api did not answer, so the network
+   * is gone and this screen is not saved here; or the cooldown refused it, and the ordinary screen
+   * says the rest.
+   */
+  private readonly reloadCalledOff = (): void => {
+    if (!this.state.staleBuild) return;
+    this.setState({ staleBuild: false, notSaved: !isOnline() });
+  };
 
   override componentDidCatch(error: Error): void {
     // Refused means a reload already happened moments ago and the chunk is STILL missing — the

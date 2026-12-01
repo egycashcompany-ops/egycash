@@ -137,27 +137,79 @@ const reportOutcome = (reached: boolean): void => {
 const isNoAnswer = (error: unknown): boolean =>
   error instanceof TypeError || error instanceof SyntaxError;
 
+/**
+ * What a request that met no answer leaves the person to know (ADR-043, decision 2), read as it was
+ * to be sent, not when its failure is worded: by then the browser may report something else.
+ *
+ * - `notSent`: the browser reported no network as it was about to go. It never left: `OFFLINE`.
+ * - `outcomeUnknown`: a write that left and got no answer (the connection dropped, or a gateway's
+ *   page came back). The server may have done it, so the person is asked to check before
+ *   repeating it: with no `Idempotency-Key` store (API Standards §6) a repeated create is a second
+ *   record.
+ *
+ * Neither for anything else: a read that met no answer, or a `TypeError` that is a programming
+ * error, is today's `NETWORK` (`errors.ts`).
+ */
+export type Unanswered = 'notSent' | 'outcomeUnknown';
+
+const unanswered = new WeakMap<object, Unanswered>();
+
+/** What `errorMessage` asks of a failure: was it a request that met no answer, and which kind? */
+export const unansweredAs = (error: unknown): Unanswered | null =>
+  typeof error === 'object' && error !== null ? (unanswered.get(error) ?? null) : null;
+
+const browserReportsNoNetwork = (): boolean =>
+  typeof navigator !== 'undefined' && navigator.onLine === false;
+
+/** A request that only reads. Anything else may change something on the server. */
+const isRead = (method: string | undefined): boolean =>
+  ['GET', 'HEAD', 'OPTIONS'].includes((method ?? 'GET').toUpperCase());
+
+const markUnanswered = (
+  error: unknown,
+  noNetworkAtSend: boolean,
+  method: string | undefined,
+): void => {
+  if (typeof error !== 'object' || error === null) return;
+  if (noNetworkAtSend) unanswered.set(error, 'notSent');
+  else if (!isRead(method)) unanswered.set(error, 'outcomeUnknown');
+};
+
 /** `fetch`, with a network failure reported. A response is reported once its body is read. */
 const send = async (url: string, init: RequestInit): Promise<Response> => {
+  const noNetworkAtSend = browserReportsNoNetwork();
   try {
     return await fetch(url, init);
   } catch (error) {
-    if (isNoAnswer(error)) reportOutcome(false);
+    if (isNoAnswer(error)) {
+      reportOutcome(false);
+      markUnanswered(error, noNetworkAtSend, init.method);
+    }
     throw error;
   }
 };
 
-/** The JSON of an answer: read, the server answered; unreadable, it did not. */
-const readJson = async <B>(response: Response): Promise<B> => {
+/**
+ * The body of an answer: read, the server answered; unreadable, it did not. A response came, so
+ * the request had left: a write's outcome is then unknown.
+ */
+const readAnswer = async <B>(read: () => Promise<B>, method: string | undefined): Promise<B> => {
   try {
-    const body = (await response.json()) as B;
+    const body = await read();
     reportOutcome(true);
     return body;
   } catch (error) {
-    if (isNoAnswer(error)) reportOutcome(false);
+    if (isNoAnswer(error)) {
+      reportOutcome(false);
+      markUnanswered(error, false, method);
+    }
     throw error;
   }
 };
+
+/** The JSON of an answer (`readAnswer`). */
+const readJson = <B>(response: Response, method: string | undefined): Promise<B> =>
+  readAnswer(() => response.json() as Promise<B>, method);
 
 export class ApiError extends Error {
   constructor(
@@ -202,7 +254,7 @@ const rawEnvelope = async <T, M>(
     return { data: undefined as T, meta: undefined };
   }
 
-  const body = await readJson<ApiEnvelope<T, M>>(response);
+  const body = await readJson<ApiEnvelope<T, M>>(response, init.method);
   if (body.success) return { data: body.data, meta: body.meta };
   throw new ApiError(
     body.error.code,
@@ -479,7 +531,7 @@ const rawPage = async <T>(path: string, options: ReadOptions = {}): Promise<Pagi
     credentials: 'include',
     ...signalInit(options),
   });
-  const body = await readJson<ApiEnvelope<T[]>>(response);
+  const body = await readJson<ApiEnvelope<T[]>>(response, 'GET');
   if (!body.success) {
     throw new ApiError(
       body.error.code,
@@ -547,7 +599,7 @@ export const getText = async (path: string): Promise<string> => {
     });
   }
   if (!response.ok) throw new ApiError('FETCH_FAILED', 'text fetch failed', response.status);
-  return response.text();
+  return readAnswer(() => response.text(), 'GET');
 };
 
 /**
@@ -601,7 +653,7 @@ const rawUpload = async <T>(path: string, form: FormData): Promise<T> => {
     reportOutcome(true);
     return undefined as T;
   }
-  const body = await readJson<ApiEnvelope<T>>(response);
+  const body = await readJson<ApiEnvelope<T>>(response, 'POST');
   if (body.success) return body.data;
   throw new ApiError(
     body.error.code,
@@ -649,7 +701,7 @@ export const fetchBlob = async (path: string): Promise<Blob> => {
     });
   }
   if (!response.ok) throw new ApiError('EXPORT_FAILED', 'export failed', response.status);
-  return response.blob();
+  return readAnswer(() => response.blob(), 'GET');
 };
 
 /** Fetch a binary response (e.g. a CSV export) and trigger a browser download. */
@@ -686,15 +738,17 @@ export const postBinary = async (
     const message = await response
       .clone()
       .json()
-      .then((payload: ApiEnvelope<unknown>) =>
-        payload.success ? 'request failed' : payload.error.message,
-      )
+      .then((payload: ApiEnvelope<unknown>) => {
+        // The envelope: the api's own refusal, so it answered.
+        reportOutcome(true);
+        return payload.success ? 'request failed' : payload.error.message;
+      })
       .catch(() => 'request failed');
     throw new ApiError('DOCUMENT_FAILED', message, response.status);
   }
   return {
     contentType: response.headers.get('Content-Type') ?? '',
-    blob: await response.blob(),
+    blob: await readAnswer(() => response.blob(), 'POST'),
   };
 };
 
@@ -781,11 +835,15 @@ const rawUploadWithProgress = <T>(
         ),
       );
     };
+    // Read as it is sent, like `send`'s: whether the upload could leave at all.
+    const noNetworkAtSend = browserReportsNoNetwork();
     // A dropped connection reads as `fetch`'s own failure, so `errorMessage` words it the same way.
     xhr.onerror = (): void => {
       settle();
       reportOutcome(false);
-      reject(new TypeError('Network request failed'));
+      const error = new TypeError('Network request failed');
+      markUnanswered(error, noNetworkAtSend, 'POST');
+      reject(error);
     };
     xhr.onabort = (): void => {
       settle();

@@ -724,6 +724,22 @@ describe('request outcomes are reported', () => {
     expect(outcomes).toEqual([false, false, false]);
   });
 
+  it('a text, a file and a document are reached once their body is read', async () => {
+    // Paths outside the JSON envelope: their success is an answer too, and while connectivity is
+    // `unreachable` they are among the few requests still made.
+    vi.stubGlobal('fetch', async () => new Response('bytes', { status: 200 }));
+    await mod.getText('/documents/1/html');
+    await mod.fetchBlob('/files/1');
+    await mod.postBinary('/labels/sheet', { ids: ['a'] });
+    expect(outcomes).toEqual([true, true, true]);
+  });
+
+  it('a document refused in the envelope is the api speaking', async () => {
+    vi.stubGlobal('fetch', async () => errData(422, 'BUSINESS_RULE', 'no'));
+    await expect(mod.postBinary('/labels/sheet', {})).rejects.toBeInstanceOf(mod.ApiError);
+    expect(outcomes).toEqual([true]);
+  });
+
   it("a gateway's HTML page is not reached", async () => {
     vi.stubGlobal(
       'fetch',
@@ -762,6 +778,77 @@ describe('request outcomes are reported', () => {
   });
 });
 
+// ADR-043 decision 2: what a request that met no answer leaves the person to know, recorded as it
+// was to be sent. `errors.ts` words it; `errors.spec.ts` pins the words.
+describe('what is known of a request that met no answer', () => {
+  let mod: ApiClient;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    mod = await import('./api-client');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const failure = async (request: () => Promise<unknown>): Promise<unknown> =>
+    request().then(
+      () => {
+        throw new Error('expected the request to fail');
+      },
+      (error: unknown) => error,
+    );
+
+  it('never left: sent while the browser reported no network, a read or a write', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(mod.unansweredAs(await failure(() => mod.post('/approvals/1/approve', {})))).toBe(
+      'notSent',
+    );
+    expect(mod.unansweredAs(await failure(() => mod.get('/me')))).toBe('notSent');
+  });
+
+  it('a write that left and lost its answer may have been done, though the browser says offline by now', async () => {
+    const browser = { onLine: true };
+    vi.stubGlobal('navigator', browser);
+    vi.stubGlobal('fetch', async () => {
+      browser.onLine = false;
+      throw new TypeError('Failed to fetch');
+    });
+    for (const write of [
+      () => mod.post('/loans', {}),
+      () => mod.patch('/loans/1', {}),
+      () => mod.put('/loans/1', {}),
+      () => mod.del('/loans/1'),
+    ]) {
+      expect(mod.unansweredAs(await failure(write))).toBe('outcomeUnknown');
+      browser.onLine = true;
+    }
+  });
+
+  it('a write answered by a gateway’s page instead of the api may have been done too', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html>504</html>', { status: 504 }));
+    const error = await failure(() => mod.post('/loans', {}));
+    expect(error).toBeInstanceOf(SyntaxError);
+    expect(mod.unansweredAs(error)).toBe('outcomeUnknown');
+  });
+
+  it('nothing is known of a read that left, of a server refusal, or of an error that is no request', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(mod.unansweredAs(await failure(() => mod.get('/me')))).toBeNull();
+    vi.stubGlobal('fetch', async () => errData(403, 'FORBIDDEN', 'no'));
+    expect(mod.unansweredAs(await failure(() => mod.post('/loans', {})))).toBeNull();
+    expect(mod.unansweredAs(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBeNull();
+    expect(mod.unansweredAs('a string')).toBeNull();
+  });
+});
+
 describe('the liveness probe sits beside the api, under the same base path', () => {
   it.each([
     ['/api/v1', '/health/live'],
@@ -771,5 +858,28 @@ describe('the liveness probe sits beside the api, under the same base path', () 
   ])('%s → %s', async (base, health) => {
     const { healthLiveUrlOf } = await import('./api-client');
     expect(healthLiveUrlOf(base)).toBe(health);
+  });
+
+  describe('as the build sets its base URL', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+
+    /** The api client as a build with this `VITE_API_BASE_URL` loads it. */
+    const built = async (base: string | undefined): Promise<ApiClient> => {
+      vi.stubEnv('VITE_API_BASE_URL', base);
+      vi.resetModules();
+      return import('./api-client');
+    };
+
+    it('probes beside a sub-path deployment’s api', async () => {
+      expect((await built('/ecms/api/v1')).healthLiveUrl()).toBe('/ecms/health/live');
+      expect((await built('/ecms/api/v1/')).healthLiveUrl()).toBe('/ecms/health/live');
+    });
+
+    it('with no base URL set, probes the dev default’s own port', async () => {
+      expect((await built(undefined)).healthLiveUrl()).toBe('http://localhost:3000/health/live');
+    });
   });
 });

@@ -3,6 +3,8 @@
 // The machine is pinned as a table; the store, its inputs and the online manager it drives are
 // driven through `startConnectivity` with a fake window, document, probe and online manager. A
 // fresh copy of the module per test: its state is the page's, and a page has one.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ConnectivityModule from './connectivity';
 import type { Connectivity, ConnectivityEnv, ConnectivityInput } from './connectivity';
@@ -30,11 +32,12 @@ const fakeBrowser = (opts: { online?: boolean; answers?: boolean[] } = {}) => {
   let browserOnline = opts.online ?? true;
   const answers = [...(opts.answers ?? [])];
   const probe = vi.fn(async (): Promise<boolean> => answers.shift() ?? false);
-  const manager = { online: true };
+  const manager = { online: true, history: [] as boolean[] };
   const onlineManager: ConnectivityEnv['onlineManager'] = {
     setEventListener: (setup) => {
       setup((online) => {
         manager.online = online;
+        manager.history.push(online);
       });
     },
   };
@@ -165,19 +168,62 @@ describe('startConnectivity', () => {
     expect(browser.manager.online).toBe(true);
   });
 
-  it('a request that met no answer pauses the queries, and the api is probed at once', async () => {
-    const browser = fakeBrowser({ answers: [true] });
+  it('a request that met no answer asks the api at once, and pauses the queries only when it is silent too', async () => {
+    const browser = fakeBrowser({ answers: [false] });
     mod.startConnectivity(browser.env);
 
     mod.reportRequestOutcome({ reached: false });
-    expect(mod.connectivity.getSnapshot()).toBe('unreachable');
-    expect(browser.manager.online).toBe(false);
+    // Asked, not yet decided: the queries run on meanwhile.
     expect(browser.probe).toHaveBeenCalledTimes(1);
-
-    await flush();
-    // The probe answered: a blip, over.
     expect(mod.connectivity.getSnapshot()).toBe('online');
     expect(browser.manager.online).toBe(true);
+
+    await flush();
+    expect(mod.connectivity.getSnapshot()).toBe('unreachable');
+    expect(browser.manager.online).toBe(false);
+  });
+
+  it('one request that keeps getting no answer while the api answers never pauses the queries', async () => {
+    // A heavy report outruns the proxy's read timeout and gets its HTML 504, while /health/live
+    // answers. Taken as the network's, the reconnect refetched it, it failed again, and so on.
+    const browser = fakeBrowser({ answers: [true, true, true] });
+    mod.startConnectivity(browser.env);
+    for (let i = 0; i < 3; i += 1) {
+      mod.reportRequestOutcome({ reached: false });
+      await flush();
+      expect(mod.connectivity.getSnapshot()).toBe('online');
+    }
+    expect(browser.probe).toHaveBeenCalledTimes(3);
+    // The online manager never went offline, so no reconnect ever refetched anything.
+    expect(browser.manager.history).toEqual([true]);
+  });
+
+  it('a request answered while the probe was out outweighs the probe’s silence', async () => {
+    let release: (value: boolean) => void = () => undefined;
+    const browser = fakeBrowser();
+    browser.probe.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve;
+        }),
+    );
+    mod.startConnectivity(browser.env);
+    mod.reportRequestOutcome({ reached: false });
+    mod.reportRequestOutcome({ reached: true });
+    release(false);
+    await flush();
+    expect(mod.connectivity.getSnapshot()).toBe('online');
+    expect(browser.manager.history).toEqual([true]);
+  });
+
+  it('asks the api on request, whatever the state, and lets its answer decide', async () => {
+    const browser = fakeBrowser({ answers: [false, true] });
+    mod.startConnectivity(browser.env);
+    // Online by the browser's word, but the api is silent: a reload now would land on /login.
+    expect(await mod.askApi()).toBe(false);
+    expect(mod.connectivity.getSnapshot()).toBe('unreachable');
+    expect(await mod.askApi()).toBe(true);
+    expect(mod.connectivity.getSnapshot()).toBe('online');
   });
 
   it('probes every 30 s while not online, and stops once online', async () => {
@@ -264,7 +310,7 @@ describe('startConnectivity', () => {
     expect(mod.connectivity.getSnapshot()).toBe('unreachable');
   });
 
-  it('one probe at a time', async () => {
+  it('one probe at a time, its answer shared by everyone who asked meanwhile', async () => {
     let release: (value: boolean) => void = () => undefined;
     const browser = fakeBrowser();
     browser.probe.mockImplementation(
@@ -274,13 +320,15 @@ describe('startConnectivity', () => {
         }),
     );
     mod.startConnectivity(browser.env);
+    browser.goOffline();
     mod.reportRequestOutcome({ reached: false });
+    const asked = [mod.askApi(), mod.askApi()];
     browser.show();
     browser.show();
     await vi.advanceTimersByTimeAsync(mod.PROBE_EVERY_MS);
     expect(browser.probe).toHaveBeenCalledTimes(1);
     release(true);
-    await flush();
+    expect(await Promise.all(asked)).toEqual([true, true]);
     expect(mod.connectivity.getSnapshot()).toBe('online');
   });
 
@@ -317,6 +365,24 @@ describe('the probe: GET /health/live', () => {
     expect(init).toMatchObject({ cache: 'no-store', credentials: 'omit' });
   });
 
+  it('asks, unless told otherwise, the liveness path beside the build’s own api', async () => {
+    const fetch = vi.fn(
+      async (_url: string, _init?: RequestInit) => new Response('{"status":"ok"}'),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const { healthLiveUrl } = await import('../../shared/lib/api-client');
+    expect(await mod.probeHealth()).toBe(true);
+    expect(fetch.mock.calls[0]?.[0]).toBe(healthLiveUrl());
+    expect(healthLiveUrl()).toMatch(/\/health\/live$/);
+  });
+
+  it('reads a 200 that is not the api’s own (a captive portal, a maintenance page) as no answer', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html>Sign in to the wifi</html>'));
+    expect(await mod.probeHealth('/health/live')).toBe(false);
+    vi.stubGlobal('fetch', async () => new Response('{"status":"maintenance"}'));
+    expect(await mod.probeHealth('/health/live')).toBe(false);
+  });
+
   it('reads a gateway’s error page and a dropped connection as no answer', async () => {
     vi.stubGlobal('fetch', async () => new Response('<html>Bad gateway</html>', { status: 502 }));
     expect(await mod.probeHealth('/health/live')).toBe(false);
@@ -340,5 +406,25 @@ describe('the probe: GET /health/live', () => {
     const answer = mod.probeHealth('/health/live', 1_000);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await answer).toBe(false);
+  });
+});
+
+// Every pause, banner and refused reload above rests on two lines of main.tsx: the store started,
+// and the api client's request outcomes fed to it. Without the second `unreachable` is never
+// entered; started late, the first screen's queries go out before anything listens.
+describe('the wiring', () => {
+  const main = readFileSync(
+    fileURLToPath(new URL('../../main.tsx', import.meta.url)),
+    'utf8',
+  ).replace(/^\s*\/\/.*$/gm, '');
+
+  it('starts the store and hands it every request’s outcome, before anything is fetched or drawn', () => {
+    const start = main.indexOf('startConnectivity();');
+    const feed = main.indexOf('setOnRequestOutcome(reportRequestOutcome);');
+    expect(start).toBeGreaterThan(-1);
+    expect(feed).toBeGreaterThan(-1);
+    for (const later of ['setActiveBranch(readStoredBranch());', 'createRoot(']) {
+      expect(main.indexOf(later), later).toBeGreaterThan(Math.max(start, feed));
+    }
   });
 });

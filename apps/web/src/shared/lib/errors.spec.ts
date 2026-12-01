@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorCodes, PERMISSION_NAME_AR, PERMISSION_NAME_EN } from '@ecms/contracts';
-import { ApiError } from './api-client';
+import { ApiError, get, post } from './api-client';
 import { errorDiagnostic, errorMessage, hasError, validationDetails } from './errors';
 
 const read = (relative: string): string =>
@@ -264,35 +264,82 @@ describe('errorMessage', () => {
   });
 });
 
-// Offline-mode design §3.8, ADR-043: a mutation sent with no network rejects with fetch's own
-// `TypeError`, at once. Said as the action that needs a connection while the browser reports none,
-// and as today's network error while it reports one (the network is there, the request failed).
-describe('a request that could not leave: OFFLINE while the browser reports no network', () => {
+// Offline-mode design §3.8, ADR-043 decision 2: a request that met no answer says what is known of
+// it, as the api client recorded when it was to be sent — never what `navigator.onLine` says when
+// the toast is worded. A request that never left needs a connection (OFFLINE). A write that left
+// and lost its answer may have been done: «check before repeating», never «not done», because a
+// repeated create is a second record. Everything else keeps today's NETWORK.
+describe('a request that met no answer says what is known of it', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  const dropped = new TypeError('Failed to fetch');
+  /** The api client's request, through `fetch`, as it fails. */
+  const failing = async (request: () => Promise<unknown>): Promise<unknown> => {
+    let failure: unknown = null;
+    await request().catch((error: unknown) => {
+      failure = error;
+    });
+    return failure;
+  };
 
-  it('reads OFFLINE while navigator.onLine is false, in both languages', () => {
+  const dropped = (): Promise<Response> => Promise.reject(new TypeError('Failed to fetch'));
+
+  it('reads OFFLINE for a request sent while the browser reported no network, in both languages', async () => {
     vi.stubGlobal('navigator', { onLine: false });
-    expect(errorMessage(dropped, 'ar')).toBe('هذا الإجراء يحتاج إلى اتصال بالإنترنت.');
-    expect(errorMessage(dropped, 'en')).toBe('This action needs an internet connection.');
-    // The XHR upload's own failure reads the same way (`api-client.ts`, `rawUploadWithProgress`).
-    expect(errorMessage(new TypeError('Network request failed'), 'en')).toBe(
-      'This action needs an internet connection.',
+    vi.stubGlobal('fetch', dropped);
+    for (const request of [() => post('/approvals/a-1/approve', {}), () => get('/me')]) {
+      const error = await failing(request);
+      expect(error).toBeInstanceOf(TypeError);
+      expect(errorMessage(error, 'ar')).toBe('هذا الإجراء يحتاج إلى اتصال بالإنترنت.');
+      expect(errorMessage(error, 'en')).toBe('This action needs an internet connection.');
+    }
+  });
+
+  it('never reads OFFLINE for a write that left and lost its answer, though the browser now reports no network', async () => {
+    // Sent with a network; the signal drops before the reply, and the browser says so by the time
+    // the failure is worded.
+    const browser = { onLine: true };
+    vi.stubGlobal('navigator', browser);
+    vi.stubGlobal('fetch', () => {
+      browser.onLine = false;
+      return dropped();
+    });
+    const error = await failing(() => post('/purchase-requests', { item: 'x' }));
+    expect(errorMessage(error, 'en')).toBe(
+      'The connection was lost before the server answered, so this may already have been done. Please check before trying again.',
+    );
+    expect(errorMessage(error, 'ar')).toBe(
+      'انقطع الاتصال قبل وصول رد الخادم، وقد يكون الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.',
     );
   });
 
-  it('reads NETWORK while the browser reports a network', () => {
+  it('says the same of a write answered by a gateway’s page instead of the api', async () => {
     vi.stubGlobal('navigator', { onLine: true });
-    expect(errorMessage(dropped, 'ar')).toBe('خطأ في الشبكة — تحقق من اتصالك.');
-    expect(errorMessage(dropped, 'en')).toBe('Network error — please check your connection.');
+    vi.stubGlobal('fetch', async () => new Response('<html>504 Gateway Timeout</html>', { status: 504 }));
+    const error = await failing(() => post('/loans', {}));
+    expect(error).toBeInstanceOf(SyntaxError);
+    expect(errorMessage(error, 'en')).toMatch(/^The connection was lost before the server answered/);
   });
 
-  it('reads NETWORK where there is no navigator to ask', () => {
+  it('reads NETWORK for a read that met no answer while the browser reported a network', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', dropped);
+    const error = await failing(() => get('/me'));
+    expect(errorMessage(error, 'ar')).toBe('خطأ في الشبكة — تحقق من اتصالك.');
+    expect(errorMessage(error, 'en')).toBe('Network error — please check your connection.');
+  });
+
+  it('reads NETWORK for a TypeError that is no request at all, whatever the browser reports', () => {
+    // A programming error thrown in a mutationFn is not a request that could not leave.
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(errorMessage(new TypeError("Cannot read properties of undefined (reading 'id')"), 'en')).toBe(
+      'Network error — please check your connection.',
+    );
     vi.stubGlobal('navigator', undefined);
-    expect(errorMessage(dropped, 'en')).toBe('Network error — please check your connection.');
+    expect(errorMessage(new TypeError('Failed to fetch'), 'en')).toBe(
+      'Network error — please check your connection.',
+    );
   });
 
   it('leaves a server refusal its own words, offline or not', () => {

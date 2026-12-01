@@ -5,15 +5,20 @@
 // the person meant. And a query that fails as the connection drops raises no toast of its own: the
 // offline banner says it once for every screen. Driven through the REAL client, with TanStack's own
 // online manager switched as `platform/offline/connectivity.ts` switches it.
-import { onlineManager } from '@tanstack/react-query';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { store } from '../../store';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { QueryObserver, onlineManager } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '../ui/toast/toast-store';
-import { errorMessage } from './errors';
+import { post } from './api-client';
 import { queryClient } from './query-client';
 
-const offlineMessage = (): string =>
-  errorMessage(new TypeError('Failed to fetch'), store.getState().locale.locale);
+/** `actionNeedsConnection`, in whichever language the store speaks. */
+const OFFLINE_WORDS = [
+  'هذا الإجراء يحتاج إلى اتصال بالإنترنت.',
+  'This action needs an internet connection.',
+];
 
 afterEach(() => {
   onlineManager.setOnline(true);
@@ -29,29 +34,29 @@ describe('a mutation without a network fails at once (ADR-043)', () => {
 
   it('an approval tapped while offline is sent once, fails with OFFLINE, and is never replayed', async () => {
     vi.stubGlobal('navigator', { onLine: false });
+    const fetch = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    vi.stubGlobal('fetch', fetch);
     onlineManager.setOnline(false);
     const error = vi.spyOn(toast, 'error');
-    const send = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    const send = vi.fn(() => post('/approvals/a-1/approve', {}));
 
     const mutation = queryClient.getMutationCache().build(queryClient, { mutationFn: send });
     await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(TypeError);
 
     // Not paused: it ran, and its failure is the state it ends in.
     expect(send).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(mutation.state.isPaused).toBe(false);
     expect(mutation.state.status).toBe('error');
-    // The global notifier words it as the action that needs a connection.
+    // The global notifier words it as the action that needs a connection: it never left.
     expect(error).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledWith(offlineMessage());
-    expect([
-      'هذا الإجراء يحتاج إلى اتصال بالإنترنت.',
-      'This action needs an internet connection.',
-    ]).toContain(offlineMessage());
+    expect(OFFLINE_WORDS).toContain(error.mock.calls[0]?.[0]);
 
     // The connection returns: nothing is sent behind the person's back.
     onlineManager.setOnline(true);
     await queryClient.resumePausedMutations();
     expect(send).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('a mutation that declares its own onError still words it itself, as before', async () => {
@@ -98,5 +103,98 @@ describe('no query toast while not online', () => {
     const error = vi.spyOn(toast, 'error');
     await refetchFailing(false);
     expect(error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a query with nothing to show is never paused (offline-mode design §3.8)', () => {
+  // Mounted, as `QueryClientProvider` mounts it: that is what hears the reconnect.
+  beforeEach(() => {
+    queryClient.mount();
+  });
+  afterEach(() => {
+    queryClient.unmount();
+  });
+
+  // A paused first load reads as loaded and empty (`isLoading` and `isError` both false, no data):
+  // an ID card «with no national ID». Without data it fails instead, and shows its error.
+  it('fails a first load while not online, so the screen shows its error and its Retry', async () => {
+    onlineManager.setOnline(false);
+    const queryFn = vi.fn((): Promise<string> => Promise.reject(new TypeError('Failed to fetch')));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: ['spec', 'first-load'],
+      queryFn,
+      retry: false,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    await vi.waitFor(() => expect(observer.getCurrentResult().isError).toBe(true));
+    const result = observer.getCurrentResult();
+    expect(result.isPaused).toBe(false);
+    expect(result.data).toBeUndefined();
+    expect(queryFn).toHaveBeenCalledTimes(1);
+
+    // …and loads itself once the connection is back.
+    queryFn.mockImplementation(() => Promise.resolve('card'));
+    onlineManager.setOnline(true);
+    await vi.waitFor(() => expect(observer.getCurrentResult().data).toBe('card'));
+    unsubscribe();
+  });
+
+  it('pauses a refetch on the data it holds, and sends it on reconnect', async () => {
+    const key = ['spec', 'held'];
+    await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve('before') });
+    onlineManager.setOnline(false);
+    const queryFn = vi.fn(() => Promise.resolve('after'));
+    const refetch = queryClient.fetchQuery({ queryKey: key, queryFn, staleTime: 0 });
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryCache().find({ queryKey: key })?.state.fetchStatus).toBe('paused'),
+    );
+    expect(queryFn).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(key)).toBe('before');
+    onlineManager.setOnline(true);
+    expect(await refetch).toBe('after');
+  });
+
+  it('leaves a query its own network mode', () => {
+    const options = queryClient.defaultQueryOptions({
+      queryKey: ['spec', 'own-mode'],
+      networkMode: 'online',
+    });
+    expect(options.networkMode).toBe('online');
+    expect(queryClient.defaultQueryOptions({ queryKey: ['spec', 'nothing'] }).networkMode).toBe(
+      'always',
+    );
+  });
+});
+
+// ADR-043 decision 5: nothing defers a write, so no call site sets a network mode of its own. The
+// default here and the session bootstrap's (App.tsx) are the only two; a mutation given `'online'`
+// or `'offlineFirst'` would be paused offline and replayed on reconnect again.
+describe('no call site sets its own networkMode', () => {
+  const SRC = fileURLToPath(new URL('../../', import.meta.url));
+
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return sources(path);
+      return /\.(ts|tsx)$/.test(entry.name) && !/\.spec\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+
+  /** The code, its comments taken out. */
+  const code = (path: string): string =>
+    readFileSync(path, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/.*$/gm, '$1');
+
+  it('is set only in the query client and in the bootstrap query', () => {
+    const found = sources(SRC)
+      .filter((path) => /\bnetworkMode\b/.test(code(path)))
+      .map((path) => relative(SRC, path).split('\\').join('/'))
+      .sort();
+    expect(found).toEqual(['platform/app/App.tsx', 'shared/lib/query-client.ts']);
+    const app = code(join(SRC, 'platform/app/App.tsx'));
+    expect(app.match(/\bnetworkMode\b/g)).toHaveLength(1);
+    expect(app).toMatch(
+      /queryKey: \['platform', 'auth', 'bootstrap'\],[^}]*networkMode: 'always',/,
+    );
   });
 });

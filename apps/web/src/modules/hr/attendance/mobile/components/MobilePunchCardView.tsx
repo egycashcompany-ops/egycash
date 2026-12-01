@@ -213,11 +213,10 @@ const ProblemAlert = ({ problem }: { problem: PunchProblem | null }): JSX.Elemen
  * Not online: why no check-in can be made. Never queued for later — the time of a check-in is the
  * server's, taken as it arrives (`platform.offline.punch`).
  */
-const OfflineNote = ({ id }: { id?: string | undefined }): JSX.Element => {
+const OfflineNote = (): JSX.Element => {
   const t = useT();
   return (
     <div
-      id={id}
       role="status"
       data-punch-offline="true"
       className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-100"
@@ -411,16 +410,13 @@ const ReadyBody = ({
   const punching = view.busy === 'preparing' || view.busy === 'verifying';
   const locationId = useId();
   const opensId = useId();
-  const offlineId = useId();
-  // While the button is held, what holds it is read with it: the connection when there is none,
-  // else the location when that is not good yet, and the time it opens when a hold is the reason.
-  const describedBy = offline
-    ? offlineId
-    : view.canPunch
-      ? undefined
-      : [view.location.state === 'ok' ? null : locationId, view.opensAt === null ? null : opensId]
-          .filter((id): id is string => id !== null)
-          .join(' ') || undefined;
+  // While the button is held, what holds it is read with it: the location when that is not good
+  // yet, the time it opens when a hold is the reason.
+  const describedBy = view.canPunch
+    ? undefined
+    : [view.location.state === 'ok' ? null : locationId, view.opensAt === null ? null : opensId]
+        .filter((id): id is string => id !== null)
+        .join(' ') || undefined;
   return (
     <div className="space-y-3" data-punch-kind={view.kind}>
       <LocationBox
@@ -432,19 +428,23 @@ const ReadyBody = ({
         onRetry={onRetryLocation}
       />
       <ProblemAlert problem={view.problem} />
-      {offline && <OfflineNote id={offlineId} />}
-      <BigButton
-        tone={view.kind === 'in' ? 'emerald' : 'brand'}
-        icon={<FingerprintIcon className="h-6 w-6" />}
-        busy={punching}
-        disabled={!view.canPunch || offline}
-        onClick={onPunch}
-        describedBy={describedBy}
-      >
-        {punching && view.busy !== null
-          ? busyLabel(view.busy, t)
-          : t(view.kind === 'in' ? 'attendance.mobile.punch.in' : 'attendance.mobile.punch.out')}
-      </BigButton>
+      {/* Not online, the reason takes the button's place: no check-in is offered at all. */}
+      {offline ? (
+        <OfflineNote />
+      ) : (
+        <BigButton
+          tone={view.kind === 'in' ? 'emerald' : 'brand'}
+          icon={<FingerprintIcon className="h-6 w-6" />}
+          busy={punching}
+          disabled={!view.canPunch}
+          onClick={onPunch}
+          describedBy={describedBy}
+        >
+          {punching && view.busy !== null
+            ? busyLabel(view.busy, t)
+            : t(view.kind === 'in' ? 'attendance.mobile.punch.in' : 'attendance.mobile.punch.out')}
+        </BigButton>
+      )}
       <BusyLine busy={view.busy} />
       {view.opensAt !== null && (
         <p

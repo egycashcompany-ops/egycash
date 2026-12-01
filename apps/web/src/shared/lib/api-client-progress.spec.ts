@@ -205,4 +205,22 @@ describe('uploadWithProgress', () => {
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(outcomes).toEqual([true, true, false]);
   });
+
+  // ADR-043 decision 2: read as the upload is sent, like every `fetch` request.
+  it('an upload that could not leave never left; one dropped on its way may have been saved', async () => {
+    const browser = { onLine: false };
+    vi.stubGlobal('navigator', browser);
+    FakeXhr.answers.push({ network: true }, { network: true });
+    const notSent = await mod
+      .uploadWithProgress('/things/1/files', new FormData())
+      .catch((error: unknown) => error);
+    expect(notSent).toBeInstanceOf(TypeError);
+    expect(mod.unansweredAs(notSent)).toBe('notSent');
+
+    browser.onLine = true;
+    const dropped = await mod
+      .uploadWithProgress('/things/1/files', new FormData())
+      .catch((error: unknown) => error);
+    expect(mod.unansweredAs(dropped)).toBe('outcomeUnknown');
+  });
 });

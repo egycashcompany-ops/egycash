@@ -108,36 +108,42 @@ its entry here in the same PR.
 
 - **No network: an action fails at once and is never sent later, one banner says the connection
   is gone, and nothing reloads into the sign-in page.** Slice S1 of the offline-mode design
-  (`docs/12-planning/offline-mode-design.md` §7). It reaches every user; nothing is saved on the
-  phone yet.
-  - **Every action without a network fails there and then, and is never replayed (ADR-043).** The
-    393 `useMutation` calls ran under TanStack's default: paused when the browser went offline and
+  (`docs/12-planning/offline-mode-design.md` §7, ADR-043). It reaches every user; nothing is saved
+  on the phone yet.
+  - **Every action without a network fails there and then, and is never replayed.** The 393
+    `useMutation` calls ran under TanStack's default: paused when the browser went offline and
     sent when it came back, so an approval or a money action tapped in a dead spot went out
-    minutes later, after the person may have tapped it again. They now run with
-    `networkMode: 'always'` (`apps/web/src/shared/lib/query-client.ts`). The request fails at
-    once, and the message reads «هذا الإجراء يحتاج إلى اتصال بالإنترنت.» (`OFFLINE`) while the
-    browser reports no network, and the usual network error otherwise.
+    minutes later. They now run with `networkMode: 'always'`
+    (`apps/web/src/shared/lib/query-client.ts`). A request that never left reads «هذا الإجراء
+    يحتاج إلى اتصال بالإنترنت.» (`OFFLINE`). A write that left and lost its answer is never told
+    «not done», because it may have been: it reads «انقطع الاتصال قبل وصول رد الخادم، وقد يكون
+    الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.» (`OUTCOME_UNKNOWN`). A read keeps the
+    usual network error.
+  - **A write the page makes on its own fails without a toast.** The inbox's mark-read when a push
+    opens a notification has a mutation of its own: offline it fails, is not sent later, and the
+    notification stays unread until it is opened again online. The row's mark-read button, a tap,
+    keeps its toast.
   - **«أنت تعمل دون اتصال»: one banner, under the top bar and in the phone frame's header**,
     instead of a red toast from every screen. Connectivity
     (`apps/web/src/platform/offline/connectivity.ts`) follows the browser's online and offline
-    events, the outcome of every request, and a probe of `/health/live` (at once when the api stops
-    answering, then every 30 s while not online, and when the page comes back into view). It
-    drives TanStack's online manager, so screens keep what they show and refresh when the
-    connection returns.
-  - **No reload into `/login` offline.** A screen never opened on the phone has no saved chunk,
-    and its failed import was taken for an older build: the page reloaded, the session could not be
-    resumed without the server, and the person landed on the sign-in page. While not online the
-    page now says «هذه الصفحة غير محفوظة على هذا الهاتف.», offers the welcome page, and loads the
-    screen once the connection is back; the one automatic reload for a stale tab is kept for then.
-    A page opened with no network still reaches the sign-in page after the session bootstrap's
-    few seconds of retries, never a blank screen.
+    events, every request's outcome, and a probe of `/health/live`. One request's failure alone
+    never decides, so a single report timing out behind the proxy cannot pause every screen. It
+    drives TanStack's online manager: screens keep what they show and refresh when the connection
+    returns.
+  - **A first load is never paused.** A screen with nothing to show yet shows its error and its
+    retry, not an empty page, and loads itself once the connection is back.
+  - **No reload into `/login` offline.** A screen never opened on the phone has no saved chunk, and
+    its failed import was taken for an older build: the page reloaded and landed on the sign-in
+    page. While not online it now says «هذه الصفحة غير محفوظة على هذا الهاتف.», offers the welcome
+    page, and loads the screen once the api answers again. Every reload, a stale tab's included,
+    waits for the api's answer first. A page opened with no network still reaches the sign-in page
+    after the session bootstrap's retries, never a blank screen.
   - **The phone check-in card** says «تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل
-    يؤخذ من الخادم.» and offers no punch while not online. A check-in is never queued.
+    يؤخذ من الخادم.» in place of the punch button while not online. A check-in is never queued.
   - **Two tabs renewing the session together no longer sign the person out.** The refresh-token
-    rotation runs inside a Web Lock shared by every tab (`ecms-auth-refresh`), so tabs rotate one
-    after another instead of side by side, which the server reads as a stolen token replayed: on
-    2026-11-25 that revoked thirteen sessions at once. Browsers without Web Locks keep the per-tab
-    single flight.
+    rotation runs inside a Web Lock shared by every tab (`ecms-auth-refresh`). Side by side, the
+    server read the rotations as a stolen token replayed: on 2026-11-25 that revoked thirteen
+    sessions at once. Browsers without Web Locks keep the per-tab single flight.
   - **My Attendance no longer records a refused access on every visit by an ordinary employee.**
     The photo is read from the person's own `/hr/employees/me/photo` instead of
     `/hr/employees/:id/photo`, which needs `employee.view`.

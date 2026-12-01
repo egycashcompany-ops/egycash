@@ -3,14 +3,18 @@
 // else; a failed file never undoes the contract; a cancelled file is simply not added. A new
 // contract's «المستلم حتى الآن» rides in the create body itself (the server records it as the first
 // delivery), so no delivery call follows.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type FleetVehicleContractDto, type FleetVehicleContractFileDto } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import { ApiError, post } from '../../../shared/lib/api-client';
 import {
   saveContractWithFiles,
   type ContractSaveApi,
   type TrayItem,
 } from './vehicle-contract-save';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const fileDto = (fileId: string, fileName = `${fileId}.png`): FleetVehicleContractFileDto => ({
   fileId,
@@ -128,6 +132,31 @@ describe('a new contract', () => {
     expect(calls).toEqual(['create', 'upload p1.png', 'upload p2.png', 'upload p3.png']);
     expect(result.failed).toEqual(['p1.png']);
     expect(result.contract.id).toBe('c-1');
+  });
+
+  // A gateway's 504 page while the api still stores the file: it may be attached, so it is never
+  // named among the files to add again (ADR-044 decision 2).
+  it('a file whose upload met no answer once sent is named apart, as one that may be attached', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('<html><body>504 Gateway Time-out</body></html>', { status: 504 }),
+    );
+    const { api, calls } = fakeApi(['p1.png']);
+    const upload = api.upload;
+    api.upload = async (id, file, options) => {
+      if (file.name !== 'p2.png') return upload(id, file, options);
+      calls.push(`upload ${file.name}`);
+      return post<FleetVehicleContractFileDto>(`/fleet/vehicle-contracts/${id}/files`, {});
+    };
+    const result = await saveContractWithFiles(api, {
+      mode: 'create',
+      body: CREATE_BODY,
+      items: [pending('p1'), pending('p2'), pending('p3')],
+    });
+    expect(calls).toEqual(['create', 'upload p1.png', 'upload p2.png', 'upload p3.png']);
+    expect(result.failed).toEqual(['p1.png']);
+    expect(result.unknown).toEqual(['p2.png']);
   });
 
   it('a refused contract sends nothing else', async () => {

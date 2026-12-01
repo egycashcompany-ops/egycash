@@ -17,6 +17,7 @@ import {
   type MobilePunchRefusal,
 } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
+import { useConnectivity } from '../../../../../platform/offline/connectivity';
 import { useAppSelector } from '../../../../../store';
 import { errorMessage } from '../../../../../shared/lib/errors';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
@@ -68,6 +69,8 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   const userId = useAppSelector((state) => state.auth.me?.id ?? null);
   const query = useMyMobileAttendance(userId !== null);
   const afterWrite = useAfterMyAttendanceWrite();
+  // A check-in needs the server's clock: not online, the card says so and offers none (§3.10).
+  const online = useConnectivity() === 'online';
 
   const [phone, setPhone] = useState<boolean | null>(null);
   const [localKeyId, setLocalKeyId] = useState<string | null | undefined>(undefined);
@@ -209,7 +212,8 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   // ── The challenge, ready before the tap ───────────────────────────────────
 
   useEffect(() => {
-    if (!ready || !visible || kind === null || optionsInFlight.current) return;
+    // Not while not online: the ask would fail, and its failure would hold the next one back.
+    if (!ready || !visible || !online || kind === null || optionsInFlight.current) return;
     const held = options.current;
     const onServer = new Date(now.getTime() + serverOffsetMs);
     if (held !== null && held.kind === kind && !optionsExpired(held.options, onServer)) return;
@@ -229,7 +233,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       .finally(() => {
         optionsInFlight.current = false;
       });
-  }, [ready, visible, kind, now, serverOffsetMs]);
+  }, [ready, visible, online, kind, now, serverOffsetMs]);
 
   // A problem belongs to the state it was raised in: when the card becomes something else (a
   // refused punch found the phone unregistered), the new state says what to do, and the old
@@ -313,7 +317,8 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   };
 
   const punch = async (): Promise<void> => {
-    if (view.state !== 'ready' || !view.canPunch || fixResult === null || !fixResult.ok) return;
+    if (view.state !== 'ready' || !view.canPunch || !online) return;
+    if (fixResult === null || !fixResult.ok) return;
     const punchKind = view.kind;
     const { workDate } = view;
     // The freshest fix there is: the one the watch delivered last, checked fresh by `canPunch`.
@@ -389,6 +394,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       onAllowLocation={allowLocation}
       onRetryLocation={retryLocation}
       onRetryLoad={() => void refetch()}
+      offline={!online}
     />
   );
 };

@@ -1238,6 +1238,21 @@ export const useOperationsShiftTypes = (params: OperationsListParams, enabled = 
     enabled,
   });
 
+/**
+ * The same list as the server holds it NOW — what «ألوان الأنواع» reads again before it trusts a
+ * colour. A read somebody waits on (its swatch waits for it), so it runs at once while not online
+ * and fails there, rather than pausing on the list held (`shared/lib/query-client.ts`).
+ */
+export const useAskOperationsShiftTypes = (params: OperationsListParams) => {
+  const qc = useQueryClient();
+  return () =>
+    qc.fetchQuery({
+      queryKey: listKey(MODULE, 'shiftTypes', params),
+      queryFn: () => api.listOperationsShiftTypes(params),
+      staleTime: 0,
+    });
+};
+
 /** The form words its own refusal (a name already taken → 409), so the global notifier is quiet. */
 export const useCreateOperationsShiftType = () => {
   const qc = useQueryClient();

@@ -50,7 +50,7 @@ const FROM_DEVICE: MyPunchDto = {
 
 const noop = (): void => undefined;
 
-const render = (view: PunchCardView, locale: Locale = 'ar'): string => {
+const render = (view: PunchCardView, locale: Locale = 'ar', offline = false): string => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
@@ -68,6 +68,7 @@ const render = (view: PunchCardView, locale: Locale = 'ar'): string => {
         onAllowLocation={noop}
         onRetryLocation={noop}
         onRetryLoad={noop}
+        offline={offline}
       />
     </Provider>,
   );
@@ -489,6 +490,60 @@ describe('waiting and failing', () => {
 
   it('says the day could not be read, with a retry', () => {
     expect(render({ state: 'error', error: new Error('down') })).toContain(ar('common.retry'));
+  });
+});
+
+// Offline-mode design §3.10: a check-in takes its time from the server, so it is never made without
+// one and never queued for later. The card says why, and offers no punch.
+describe('not online — the check-in needs the server', () => {
+  const note = (html: string): string | undefined =>
+    /<div[^>]*data-punch-offline="true"[^>]*>/.exec(html)?.[0];
+
+  /** The card's punch button, if it draws one at all. */
+  const punchButton = (html: string): string | undefined =>
+    /<button[^>]*data-primary-action="true"[^>]*>/.exec(html)?.[0];
+
+  it('says why in place of the punch button, in either language', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render(readyView(), locale, true);
+      expect(html).toContain(translate(locale, 'platform.offline.punch'));
+      expect(note(html) ?? '').toContain('role="status"');
+      // No button at all, not a greyed one: nothing to tap, nothing to wonder about.
+      expect(punchButton(html)).toBeUndefined();
+      expect(html).not.toContain('<button');
+    }
+  });
+
+  it('offers no check-out either', () => {
+    const html = render(readyView({ kind: 'out', checkIn: FROM_PHONE }), 'ar', true);
+    expect(html).toContain(ar('platform.offline.punch'));
+    expect(punchButton(html)).toBeUndefined();
+    expect(html).not.toContain('<button');
+  });
+
+  it('says why instead of a spinner that never ends, or an error, when nothing was read yet', () => {
+    const loading = render({ state: 'loading' }, 'ar', true);
+    expect(loading).toContain(ar('platform.offline.punch'));
+    expect(loading).not.toContain(ar('common.loading'));
+    const failed = render({ state: 'error', error: new TypeError('Failed to fetch') }, 'ar', true);
+    expect(failed).toContain(ar('platform.offline.punch'));
+    expect(failed).not.toContain(ar('common.retry'));
+  });
+
+  it('adds nothing where no punch was on offer', () => {
+    const done = render(
+      { state: 'done', ...DAY, checkIn: FROM_PHONE, checkOut: FROM_DEVICE, next: null },
+      'ar',
+      true,
+    );
+    expect(note(done)).toBeUndefined();
+  });
+
+  it('says nothing of it while online', () => {
+    for (const view of [readyView(), { state: 'loading' } as const]) {
+      expect(note(render(view))).toBeUndefined();
+    }
+    expect(primaryButton(render(readyView()))).not.toContain('disabled=""');
   });
 });
 

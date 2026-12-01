@@ -536,6 +536,13 @@ const en: Record<string, string> = {
   'common.staleBuild.title': 'Updating to the latest version…',
   'common.staleBuild.body':
     'A new version of the system was published while this page was open. The page is reloading to load it — nothing you saved is affected.',
+  // Offline mode (docs/12-planning/offline-mode-design.md §3.14), slice S1: before any saved copy
+  // exists. `actionNeedsConnection` lives in shared/lib/errors.ts as `OFFLINE`: the global toast
+  // that says it runs outside React.
+  'platform.offline.bannerPlain': 'You are offline',
+  'platform.offline.pageNotSaved': 'This page is not saved on this device.',
+  'platform.offline.punch':
+    'Checking in needs an internet connection, because the time is taken from the server.',
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -7108,6 +7115,8 @@ const en: Record<string, string> = {
   'fleet.vehicleContracts.savedToast': 'The contract was saved',
   'fleet.vehicleContracts.savedWithoutFiles':
     'The contract was saved, but {{files}} could not be uploaded; add them from the contract’s page.',
+  'fleet.vehicleContracts.savedFilesUnknown':
+    'The contract was saved, but the connection was lost before the server answered for {{files}}, so they may already be attached; please check the contract’s page before adding them again.',
   'fleet.vehicleContracts.orderRefused':
     'The contract was saved, but its attachments changed meanwhile, so their order was not saved; arrange them on the contract’s page.',
   'fleet.vehicleContracts.refusedStale':
@@ -7138,6 +7147,8 @@ const en: Record<string, string> = {
   'fleet.vehicleContracts.files.refused':
     '“{{name}}” cannot be attached: only images or PDF files up to {{mb}} MB.',
   'fleet.vehicleContracts.files.uploadFailed': '“{{name}}” could not be uploaded.',
+  'fleet.vehicleContracts.files.uploadUnknown':
+    'The connection was lost before the server answered for “{{name}}”, so it may already be attached. Please check the attachments before uploading it again.',
   'fleet.vehicleContracts.files.removeBody':
     'The attachment “{{name}}” will be removed from the contract.',
   'fleet.vehicleContracts.files.removedToast': 'The attachment was removed',
@@ -18647,6 +18658,10 @@ const ar: Record<string, string> = {
   'common.staleBuild.title': 'جارٍ التحديث إلى أحدث إصدار…',
   'common.staleBuild.body':
     'نُشر إصدار جديد من النظام أثناء فتح هذه الصفحة، ويُعاد تحميلها الآن لتحميله. ولا يتأثر أي شيء حفظته.',
+  'platform.offline.bannerPlain': 'أنت تعمل دون اتصال',
+  'platform.offline.pageNotSaved': 'هذه الصفحة غير محفوظة على هذا الجهاز.',
+  'platform.offline.punch':
+    'تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل يؤخذ من الخادم.',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',
@@ -25094,6 +25109,8 @@ const ar: Record<string, string> = {
   'fleet.vehicleContracts.savedToast': 'تم حفظ العقد',
   'fleet.vehicleContracts.savedWithoutFiles':
     'حُفظ العقد، وتعذّر رفع {{files}}؛ يمكن إضافتها من صفحة العقد.',
+  'fleet.vehicleContracts.savedFilesUnknown':
+    'حُفظ العقد، وانقطع الاتصال قبل وصول رد الخادم بشأن {{files}}، وقد تكون قد أُرفقت؛ يُرجى مراجعة صفحة العقد قبل إضافتها مرة أخرى.',
   'fleet.vehicleContracts.orderRefused':
     'حُفظ العقد، وتغيّرت مرفقاته أثناء الحفظ فلم يُحفظ ترتيبها؛ رتّبها من صفحة العقد.',
   'fleet.vehicleContracts.refusedStale':
@@ -25121,6 +25138,8 @@ const ar: Record<string, string> = {
   'fleet.vehicleContracts.files.refused':
     'لا يمكن إرفاق «{{name}}»: المسموح صور أو ملفات PDF حتى {{mb}} م.ب.',
   'fleet.vehicleContracts.files.uploadFailed': 'تعذّر رفع «{{name}}».',
+  'fleet.vehicleContracts.files.uploadUnknown':
+    'انقطع الاتصال قبل وصول رد الخادم بشأن «{{name}}»، وقد يكون قد أُرفق. يُرجى مراجعة المرفقات قبل رفعه مرة أخرى.',
   'fleet.vehicleContracts.files.removeBody': 'سيُحذف المرفق «{{name}}» من العقد.',
   'fleet.vehicleContracts.files.removedToast': 'تم حذف المرفق',
   'fleet.vehicleContracts.size.kb': '{{n}} ك.ب',

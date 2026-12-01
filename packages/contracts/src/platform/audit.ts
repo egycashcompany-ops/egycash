@@ -58,6 +58,10 @@ export const AUDIT_ACTIONS = [
   'contractGenerated',
   // SEC-2a — one of the professional-licence packet's four letters was produced for somebody.
   'licenceLetterGenerated',
+  // SEC-2b — somebody printed a relatives form. Its own action, as the letters have theirs, and
+  // for a sharper reason: that sheet of paper carries the national IDs of a dozen people who do
+  // not work here, so «who put this on paper, and when» is a question the trail has to answer.
+  'relativesFormPrinted',
   'contractRendered',
   'contractSigned',
   'contractAmended',

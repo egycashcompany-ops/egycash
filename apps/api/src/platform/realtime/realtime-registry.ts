@@ -296,6 +296,11 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // at once. A filing on another desk has to change what «ما الناقص» says here — a stale answer
   // sends somebody to scan a paper that is already on the file.
   'security.securityEmployeeDocument': { permission: 'employeeDocument.view' },
+  // «نموذج الأقارب» (SEC-2b): the form's OWN key, never the employee register's — the topic is how
+  // a change reaches a screen, and a topic gated on a wider key would tell a reader who holds that
+  // wider key that this guard's family data just changed. The grant that opens the form is the
+  // grant that hears about it.
+  'security.securityLicenceRelatives': { permission: 'licenceRelatives.view' },
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },

@@ -11,6 +11,26 @@ its entry here in the same PR.
 
 ### Added
 
+- **«نموذج الأقارب» — the licence packet's fifth paper, typed and printed** (security module
+  SEC-2b). The police station asks for the applicant's family before it will issue a practice
+  licence; that paper used to be filled in by hand. It is now a form on «إدارة الأمن» and prints
+  in the company's own layout.
+  - **The applicant's own line is the employee record's.** His name, both addresses, his national
+    ID, his date and place of birth, his marital status and his job are read from the file and
+    cannot be typed here — so the paper can never carry a national ID that disagrees with it.
+  - **The deceased can be written in**, and no relative needs an identity-card number: nobody
+    holds the card of an uncle who died years ago, and a required box would be filled with a dash.
+  - **The identity numbers are hidden by default.** This form holds the numbers of people who do
+    not work for the company — a guard's brothers, his uncles, his sisters' husbands — so it has a
+    permission of its own: holding a guard's security file does not open it. A reader without the
+    sensitive-data grant sees the numbers masked, cannot type into them, and cannot print the
+    paper.
+  - **It is deleted when its purpose ends.** The form is kept while the licence it was filed for is
+    live, replaced whole by the next filing, and deleted within six months of the employee leaving
+    — by a job that runs nightly, not by a rule in a document.
+  - The audit trail records who filled a form in and who printed it, and how many people it names
+    — never the names or the numbers themselves.
+
 - **«مستندات الموظف» — the hiring papers on a guard's security file** (security module SEC-4).
   A new screen in «إدارة الأمن» that shows the documents the company already collects on hiring,
   so a security clerk chasing a licence packet can see what is missing without asking anybody.

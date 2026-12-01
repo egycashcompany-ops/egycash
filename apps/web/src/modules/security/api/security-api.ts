@@ -21,8 +21,10 @@ import {
   type SecurityLicenceLetterKind,
   type OrgUnitOptionDto,
   type Paginated,
+  type SaveSecurityLicenceRelatives,
   type SecurityEmployeeDocumentsDto,
   type SecurityEmployeeDto,
+  type SecurityLicenceRelativesDto,
   type SecurityWeaponLicenseDto,
   type UpdateSecurityWeaponLicense,
   type WeaponLicenseKind,
@@ -36,6 +38,7 @@ import {
   getText,
   patch,
   post,
+  put,
   upload,
 } from '../../../shared/lib/api-client';
 
@@ -210,3 +213,37 @@ export const uploadEmployeeDocument = (
   form: FormData,
 ): Promise<SecurityEmployeeDocumentsDto> =>
   upload<SecurityEmployeeDocumentsDto>(`/security/employee-documents/${employeeId}`, form);
+
+// ── «نموذج اقارب طالب الترخيص» (SEC-2b) ──────────────────────────────────────────────────────────
+//
+// One form per person, so both calls are addressed by employee id and there is no list endpoint:
+// a register of whose families the company holds is not a screen anybody asked for, and §4.1's
+// posture is that this data is reached one licence applicant at a time.
+//
+// The national IDs arrive MASKED unless the reader holds `licenceRelatives.viewSensitive`. The web
+// never unmasks anything — it prints what it was handed and the DTO says which it got.
+
+export const getLicenceRelatives = (employeeId: string): Promise<SecurityLicenceRelativesDto> =>
+  get<SecurityLicenceRelativesDto>(`/security/licence-relatives/${employeeId}`);
+
+export const saveLicenceRelatives = (
+  employeeId: string,
+  body: SaveSecurityLicenceRelatives,
+  licenceId?: string,
+): Promise<SecurityLicenceRelativesDto> =>
+  put<SecurityLicenceRelativesDto>(
+    `/security/licence-relatives/${employeeId}${buildQuery(
+      licenceId === undefined ? {} : { licenceId },
+    )}`,
+    body,
+  );
+
+/**
+ * The form as a printable page.
+ *
+ * Fetched rather than linked, as the licence letters are: the endpoint is authenticated and an
+ * `<a href>` carries no token. It also demands the sensitive key, so the button is hidden from a
+ * reader who holds neither — a refusal is not something a clerk should discover by pressing.
+ */
+export const getLicenceRelativesHtml = (employeeId: string): Promise<string> =>
+  getText(`/security/licence-relatives/${employeeId}/print`);

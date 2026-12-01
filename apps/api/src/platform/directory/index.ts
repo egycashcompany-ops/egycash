@@ -13,6 +13,7 @@
 import {
   type AttendanceDayStatus,
   type EducationLevel,
+  type MaritalStatus,
   type MilitaryStatus,
   type Paginated,
   type PractisingLicenceFacts,
@@ -377,6 +378,22 @@ export interface DirectoryIdentityFacts {
   educationLevel?: EducationLevel | null;
   /** الموقف التجنيدى — HR's `personal.military.status`. */
   militaryStatus?: MilitaryStatus | null;
+  /**
+   * THREE MORE, for the same reason and by the same rule (SEC-2b, design §4.1).
+   *
+   * The relatives form prints a man's place of birth, his marital status and where he lives NOW,
+   * beside the four facts above. All three are HR's and all three are already on the employee
+   * record, so the form reads them rather than asking a clerk to type them again — which would
+   * be a second copy that drifts, and the drift would surface as a police form disagreeing with
+   * the employee record about somebody's identity-card number.
+   *
+   * `currentAddress` is HR's `currentAddress` ALONE. `DirectoryEmployee.address` collapses the
+   * official and the current one into the string every register prints; this form has a cell for
+   * each, so it needs them apart.
+   */
+  placeOfBirth?: string | null;
+  currentAddress?: string | null;
+  maritalStatus?: MaritalStatus | null;
 }
 
 type IdentityFactsLookup = (employeeId: string) => Promise<DirectoryIdentityFacts | null>;

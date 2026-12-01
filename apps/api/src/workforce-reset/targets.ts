@@ -219,6 +219,16 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'purge',
     why: 'a request to licence specific people, with their national IDs on it',
   },
+  // Purged, and of everything this census classifies it is the one where purging is not merely the
+  // right answer but the only defensible one. The row is a guard's family — his brothers' and his
+  // sisters' husbands' national IDs — held under a purpose that is ONE licence for ONE employee
+  // (design §4.1). Reset the workforce and the employee is gone, so the purpose is gone, so the
+  // strangers' data has no justification left for a single day. Its own sweep says the same thing
+  // on a slower clock (`relatives.retention.ts`); this says it when the whole workforce goes.
+  security_licence_relatives: {
+    action: 'purge',
+    why: 'somebody’s family — the national IDs of people who never worked here',
+  },
 
   // ── Records in their own right, which merely name an employee. NOT TOUCHED AT ALL ──
   //

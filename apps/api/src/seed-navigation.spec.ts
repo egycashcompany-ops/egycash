@@ -92,8 +92,9 @@ describe('the seeded navigation catalog', () => {
     // 154 → 155: «رخص مزاولة المهنة», the register those letters hang off (SEC-2).
     // 155 → 156: «مستندات الموظفين», the papers on a guard's file — HR's own, read through the
     //   seam rather than copied (SEC-4).
-    // 156 → 157: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
-    expect(rows).toHaveLength(157);
+    // 156 → 157: «نموذج الأقارب», the fifth paper of the licence packet (SEC-2b).
+    // 157 → 158: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
+    expect(rows).toHaveLength(158);
   });
 
   /**

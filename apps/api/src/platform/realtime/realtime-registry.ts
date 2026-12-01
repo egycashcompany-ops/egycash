@@ -289,6 +289,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // clerk who may produce a letter but not read the log joins nothing — the same split the weapon
   // register's keys take above.
   'security.licenceLetter': { permission: 'securityLicenceLetter.view' },
+  // «رخص مزاولة المهنة» (SEC-2): a cycle opened, moved a step or corrected refreshes the register
+  // for whoever may read it. `view` and not the write keys, for the reason the two above give.
+  'security.professionalLicence': { permission: 'professionalLicence.view' },
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },

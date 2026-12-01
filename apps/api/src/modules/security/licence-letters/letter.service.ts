@@ -49,6 +49,7 @@ import { jobTitleRepository } from '../../../platform/organization';
 import { pdfDriverEnabled, renderPdfFromHtml } from '../../../platform/pdf';
 import { BusinessRuleError, ForbiddenError, ValidationError } from '../../../shared/errors';
 import { scopeSelector, type AuthContext } from '../../../shared/types';
+import { securityProfessionalLicenceService } from '../professional-licences';
 import { mayActForBranch } from '../shared/branch-scope';
 import { LICENCE_LETTER_PAPERS, renderLicenceLetterHtml } from './letter-papers';
 import { type SecurityLicenceLetterDoc, type SecurityLicenceLetterRow } from './letter.model';
@@ -244,6 +245,26 @@ class SecurityLicenceLetterService {
     // a deployment without chromium) the row is complete without a file and the print view is the
     // export path, exactly as a contract's is.
     await this.attachPdf(doc, ctx);
+
+    // THE PACKET ASSEMBLES ITSELF (SEC-2). Each person this letter names gets it filed against
+    // their live licence cycle, so a clerk who picks nine guards and presses «تحرير» finds the
+    // paper on all nine files without linking anything by hand. Somebody with no live cycle is
+    // skipped: a letter can be produced for anybody, and a cycle is not opened as a side effect
+    // of printing.
+    //
+    // AFTER the PDF, not before: `attachPdf` is what learns the file's id, and a link filed
+    // before it would carry a null forever — the letter row would have its PDF and the packet
+    // would not.
+    await Promise.all(
+      rows.map((row) =>
+        securityProfessionalLicenceService.attachLetter(String(row.employeeId), {
+          id: String(doc._id),
+          kind: input.kind,
+          fileId: doc.fileId === null ? null : String(doc.fileId),
+        }),
+      ),
+    );
+
     return (await securityLicenceLetterRepository.getById(
       String(doc._id),
       scopeSelector(ctx, LICENCE_LETTER_VIEW),

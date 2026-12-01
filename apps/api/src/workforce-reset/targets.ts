@@ -205,6 +205,12 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   // custody row — `weaponRef` names a weapon the company still owns, and the company's record of
   // owning it is not this row (ADR-042).
   security_weapon_licenses: { action: 'purge', why: 'somebody’s weapon licence' },
+  // Purged: a licence cycle IS the extraction of one person's practising licence — the five steps
+  // are where THEIR papers are, and there is nothing left to be at a step once they are gone.
+  security_professional_licenses: {
+    action: 'purge',
+    why: 'the extraction of somebody’s practising licence',
+  },
   // Purged for the same reason: a letter to a police station asks it to licence SPECIFIC people,
   // and with no workforce there is nothing it asks about. A batch sheet names several, which does
   // not make it a record in its own right — the station holds the paper that was filed, and this

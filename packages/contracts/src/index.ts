@@ -88,4 +88,5 @@ export * from './modules/administration-procurement.js';
 export * from './modules/compliance.js';
 export * from './modules/security.js';
 export * from './modules/security-licence-letters.js';
+export * from './modules/security-professional-licence.js';
 export * from './modules/security-weapon-license.js';

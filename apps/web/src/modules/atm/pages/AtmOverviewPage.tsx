@@ -24,6 +24,7 @@ import {
   ShieldIcon,
   TagIcon,
   TruckIcon,
+  UsersIcon,
   WrenchIcon,
 } from '../../../shared/ui/icons';
 
@@ -169,6 +170,14 @@ export const ATM_SHORTCUTS: Shortcut[] = [
     descKey: 'atm.cards.control',
     icon: TruckIcon,
     permission: 'atmControl.view',
+  },
+  /** One branch's day of ATM van crews (docs/12-planning/atm-crew-board.md §10.5) — no legacy screen. */
+  {
+    to: '/atm/crew-board',
+    titleKey: 'atm.nav.crewBoard',
+    descKey: 'atm.cards.crewBoard',
+    icon: UsersIcon,
+    permission: 'atmCrew.view',
   },
   /** The maintenance mailbox and the branches that work as one (2026-10-28) — no legacy screen. */
   {

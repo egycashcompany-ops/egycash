@@ -1282,6 +1282,14 @@ export const useOperationsShiftTypes = (params: OperationsListParams, enabled = 
     enabled,
   });
 
+/**
+ * The ATM crew board's read (docs/12-planning/atm-crew-board.md §11.3, DA-21): it carries the sectors,
+ * the types and the areas (its directions) in its own answer, so a write of any of them here stales
+ * it too — named by its key alone, as the realtime registry names it: Operations imports nothing of
+ * ATM (§10.3).
+ */
+const ATM_CREW_BOARD = featureKey('atm', 'crewBoard');
+
 /** The form words its own refusal (a name already taken → 409), so the global notifier is quiet. */
 export const useCreateOperationsShiftType = () => {
   const qc = useQueryClient();
@@ -1289,6 +1297,7 @@ export const useCreateOperationsShiftType = () => {
     mutationFn: (body: CreateOperationsShiftType) => api.createOperationsShiftType(body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
     },
     onError: formOwnsTheError,
   });
@@ -1302,6 +1311,7 @@ export const useUpdateOperationsShiftType = () => {
       api.updateOperationsShiftType(id, body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
     },
     onError: formOwnsTheError,
   });
@@ -1346,6 +1356,7 @@ export const useRecolourOperationsShiftType = () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes }),
         qc.invalidateQueries({ queryKey: operationsKeys.crewBoard }),
+        qc.invalidateQueries({ queryKey: ATM_CREW_BOARD }),
       ]);
     },
     onError: formOwnsTheError,
@@ -1360,7 +1371,10 @@ export const useOrderOperationsShiftTypes = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: OrderOperationsShiftTypes) => api.orderOperationsShiftTypes(body),
-    onSettled: () => qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
+      return qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
+    },
     onError: formOwnsTheError,
   });
 };
@@ -1388,6 +1402,7 @@ export const useCreateOperationsSector = () => {
     mutationFn: (body: CreateOperationsSector) => api.createOperationsSector(body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.sectors });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
     },
     onError: formOwnsTheError,
   });
@@ -1401,6 +1416,7 @@ export const useUpdateOperationsSector = () => {
       api.updateOperationsSector(id, body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.sectors });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
     },
     onError: formOwnsTheError,
   });
@@ -1414,7 +1430,10 @@ export const useOrderOperationsSectors = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: OrderOperationsSectors) => api.orderOperationsSectors(body),
-    onSettled: () => qc.invalidateQueries({ queryKey: operationsKeys.sectors }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
+      return qc.invalidateQueries({ queryKey: operationsKeys.sectors });
+    },
     onError: formOwnsTheError,
   });
 };
@@ -1425,6 +1444,7 @@ export const useCreateOperationsArea = () => {
     mutationFn: (body: CreateOperationsArea) => api.createOperationsArea(body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.areas });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
       // Branch rows do not reference an area by id, but the branch FORM suggests from this list,
       // so a new area must be offerable straight away.
       await qc.invalidateQueries({ queryKey: operationsKeys.branches });
@@ -1439,6 +1459,7 @@ export const useUpdateOperationsArea = () => {
       api.updateOperationsArea(id, body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.areas });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
       await qc.invalidateQueries({ queryKey: operationsKeys.branches });
     },
   });

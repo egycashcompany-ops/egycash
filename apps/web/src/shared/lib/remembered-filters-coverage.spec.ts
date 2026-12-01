@@ -93,6 +93,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/atm/pages/MailLogPage.tsx', ['from', 'to']],
   ['modules/atm/pages/RegisterPage.tsx', []],
   ['modules/atm/pages/ReplenishmentsPage.tsx', []],
+  // «لوحة تشغيلة الصراف الآلي» — «الفرع» (`branch`, docs/12-planning/atm-crew-board.md §10.1) is
+  // remembered; `date` is not: it resolves server-side to tomorrow — the day the board IS.
+  ['modules/atm/pages/AtmCrewBoardPage.tsx', ['date']],
   ['modules/fleet/pages/AccidentsPage.tsx', []],
   ['modules/fleet/pages/AttendancePage.tsx', ['date']],
   ['modules/fleet/pages/CatalogsPage.tsx', ['kind']],

@@ -376,6 +376,65 @@ const KEYS = [
   'systemAdmin.users.audit.atmBranchMove',
 ];
 
+/** «لوحة تشغيلة الصراف الآلي» — App. A.2's board keys and App. A.3 (S6). */
+const CREW_BOARD_KEYS = [
+  'atm.nav.crewBoard',
+  'atm.cards.crewBoard',
+  'atm.crew.title',
+  'atm.crew.branch',
+  'atm.crew.branchSelect',
+  'atm.crew.branchChoose',
+  'atm.crew.branchNone',
+  ...[
+    'vehicle',
+    'leader',
+    'specialist1',
+    'specialist2',
+    'sector',
+    'direction',
+    'time',
+    'type',
+    'actions',
+    'shift',
+  ].map((column) => `atm.crew.columns.${column}`),
+  'atm.crew.shift.morning',
+  'atm.crew.shift.evening',
+  'atm.crew.shift.both',
+  'atm.crew.shift.window.morning',
+  'atm.crew.shift.window.evening',
+  'atm.crew.shift.change',
+  'atm.crew.shift.eveningExists',
+  'atm.crew.shift.personClash',
+  'atm.crew.row.addEvening',
+  'atm.crew.row.removeEvening',
+  'atm.crew.row.removeBoth',
+  'atm.crew.sector.choose',
+  'atm.crew.sector.none',
+  'atm.crew.sector.archived',
+  'atm.crew.sector.empty',
+  'atm.crew.vehicles.title',
+  'atm.crew.vehicles.subtitle',
+  'atm.crew.vehicles.none',
+  'atm.crew.vehicles.search',
+  'atm.crew.vehicles.notAtm',
+  'atm.crew.noVans',
+  'atm.crew.people.notCrew',
+  'atm.crew.roster.none',
+  'atm.crew.roster.link',
+  'atm.crew.roster.emptyBranch',
+  'atm.crew.pools.emptyLeaders',
+  'atm.crew.pools.emptySpecialists',
+  'atm.crew.viewOnly',
+  'atm.crew.placedTwice',
+  'atm.crew.short.leader',
+  'atm.crew.undo.kind.addEvening',
+  'atm.crew.undo.kind.removeEvening',
+  'atm.crew.undo.kind.shift',
+  'atm.crew.undo.kind.sector',
+  'atm.crew.saved',
+  'atm.crew.fileStem',
+];
+
 describe('atm i18n catalog', () => {
   it.each(LOCALES)('every ATM key resolves in %s', (locale) => {
     const missing = KEYS.filter((key) => translate(locale, key) === key);
@@ -445,6 +504,64 @@ describe('atm i18n catalog', () => {
     expect(ATM_WORD_KEYS).toHaveLength(4);
     const missing = ATM_WORD_KEYS.filter((key) => translate(locale, key) === key);
     expect(missing).toEqual([]);
+  });
+
+  // «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md §12.7, S6): every key of App. A.3
+  // and A.2's board keys — the page words them by name, so a missing one reads as `atm.crew.…`.
+  it.each(LOCALES)('every ATM crew board key resolves in %s', (locale) => {
+    expect(CREW_BOARD_KEYS.filter((key) => translate(locale, key) === key)).toEqual([]);
+  });
+
+  // Each `ATM_CREW_*` refusal is said in the board's words (`atmPlanRefusal`, the save's toast).
+  it.each(LOCALES)('every ATM_CREW_* error code has its words in %s', (locale) => {
+    const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('ATM_CREW_'));
+    expect(codes).toHaveLength(8);
+    const missing = codes
+      .map((code) => `atm.crew.error.${code}`)
+      .filter((key) => translate(locale, key) === key);
+    expect(missing).toEqual([]);
+  });
+
+  // Every detail code of §8.1 and §8.7 steps 3–7, and OUT_OF_REACH, has its `atm.crew.refusal.*`
+  // (MIN_DATE is worded by `atm.crew.error.ATM_CREW_DAY_IN_PAST`).
+  it.each(LOCALES)('every refusal detail code has its words in %s', (locale) => {
+    const keys = [
+      ...['NOT_ACTIVE', 'NOT_ATM', 'OTHER_BRANCH', 'IN_WORKSHOP'].map(
+        (code) => `atm.crew.refusal.vehicle.${code}`,
+      ),
+      ...['NOT_CREW', 'EXITED', 'ABSENT', 'ON_LEAVE', 'WRONG_SLOT'].map(
+        (code) => `atm.crew.refusal.person.${code}`,
+      ),
+      ...[
+        'DUPLICATE_ROW_ID',
+        'SAME_PERSON_IN_ROW',
+        'VAN_SHIFT_TAKEN',
+        'PERSON_SHIFT_TAKEN',
+        'EVENING_ROW_COLOUR',
+        'UNKNOWN_ROW',
+        'TOO_SMALL',
+        'TOO_BIG',
+      ].map((code) => `atm.crew.refusal.plan.${code}`),
+      'atm.crew.refusal.OUT_OF_REACH',
+      'atm.crew.error.ATM_CREW_DAY_IN_PAST',
+    ];
+    expect(keys.filter((key) => translate(locale, key) === key)).toEqual([]);
+  });
+
+  // The words the board fills in by name — a placeholder the page does not send would show raw.
+  it.each(LOCALES)('the crew board’s words name what they say, in %s', (locale) => {
+    const filled = (key: string, params: Record<string, string>): string =>
+      translate(locale, key, params);
+    expect(filled('atm.crew.row.addEvening', { van: 'ATM-T01' })).toContain('ATM-T01');
+    expect(filled('atm.crew.placedTwice', { morning: 'ATM-T01', evening: 'ATM-T02' })).toMatch(
+      /ATM-T01.*ATM-T02/u,
+    );
+    expect(filled('atm.crew.shift.personClash', { name: 'N' })).toContain('N');
+    expect(filled('atm.crew.sector.archived', { name: 'S' })).toContain('S');
+    expect(filled('atm.crew.refusal.vehicle.IN_WORKSHOP', { code: 'ATM-T05' })).toContain(
+      'ATM-T05',
+    );
+    expect(filled('atm.crew.saved', { count: '3' })).toContain('3');
   });
 
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {

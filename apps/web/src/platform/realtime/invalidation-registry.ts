@@ -301,7 +301,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     // own once-a-minute re-read).
     ['operations', 'dayBoard', 'securedDistribution'],
   ],
-  'operations.area': [['operations', 'areas']],
+  // The ATM crew board reads the areas (its directions) in its own answer (DA-21).
+  'operations.area': [
+    ['operations', 'areas'],
+    ['atm', 'crewBoard'],
+  ],
   'operations.bank': [
     ['operations', 'banks'],
     ['operations', 'bankBranches'],
@@ -317,10 +321,17 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // Round 20 — «أنواع التشغيل»: a type renamed, recoloured, archived or dragged on another desk. The
   // crew board names a row's type from this list (the row holds only the id), so this one key is all
   // a change of the catalog moves.
-  'operations.shiftType': [['operations', 'shiftTypes']],
+  // The ATM crew board reads the types («النوع») in its own answer (DA-21).
+  'operations.shiftType': [
+    ['operations', 'shiftTypes'],
+    ['atm', 'crewBoard'],
+  ],
   // «القطاعات» (2026-12-01) — a sector renamed, archived or dragged on another desk: the reference
-  // tab's list. (The ATM crew board's own key joins this row with that board.)
-  'operations.sector': [['operations', 'sectors']],
+  // tab's list, and the ATM crew board, which reads them in its own answer (DA-21).
+  'operations.sector': [
+    ['operations', 'sectors'],
+    ['atm', 'crewBoard'],
+  ],
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   // The company ID card's keys ride here rather than on a topic of their own: a print, a receipt

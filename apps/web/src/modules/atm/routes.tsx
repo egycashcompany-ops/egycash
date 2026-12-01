@@ -38,6 +38,9 @@
 //   /atm/preparation                 atmPreparation.view      (bag QRs and cassette seals)
 //   /atm/control                     atmControl.view          (the handover, the crew lines)
 //
+// The crew board (docs/12-planning/atm-crew-board.md):
+//   /atm/crew-board            atmCrew.view            (one branch's day: vans, crews, morning/evening)
+//
 // The ATM settings (2026-10-28) — no legacy screen; the maintenance mailbox the reader polls and
 // the branches that work as one, both one fact for the whole company:
 //   /atm/settings              atmSettings.manage      (the mailbox, and October as Mohandessin)
@@ -65,6 +68,7 @@ import { CassetteLayoutsPage } from './pages/CassetteLayoutsPage';
 import { LayoutImportPage } from './pages/LayoutImportPage';
 import { PreparationPage } from './pages/PreparationPage';
 import { ControlPage } from './pages/ControlPage';
+import { AtmCrewBoardPage } from './pages/AtmCrewBoardPage';
 import { AtmSettingsPage } from './pages/AtmSettingsPage';
 import { AtmDisplayScope } from './components/AtmDisplayScope';
 
@@ -237,6 +241,14 @@ export default function AtmRoutes(): JSX.Element {
             element={
               <RequirePermission permission="atmControl.view">
                 <ControlPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="crew-board"
+            element={
+              <RequirePermission permission="atmCrew.view">
+                <AtmCrewBoardPage />
               </RequirePermission>
             }
           />

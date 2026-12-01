@@ -5,12 +5,13 @@ side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one
 (D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
 and its one re-run, which changed five and then five more of the implementing session's decisions
 (§3.2). The review is complete. The **Review log** at the end records what changed and why. Built so
-far: S0, S1, S2, S3 and S4 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2 with
+far: S0 to S6 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2 with
 the build notes of §7.14 (what the text left open, filled in), S3 with those of §10.2.1 (among them
 one departure: «المعروض N من M» leaves the bar below 1536px, K-6), S4 with those of §8.10 (what the
 text left open, filled in; no rule changed), S5 with those of §10.4.1 (one file and one dialog prop
-the text did not name, `lib/crew-swap-window.ts` and `fieldWords`; no rule changed); S6–S7 are not
-built yet.
+the text did not name, `lib/crew-swap-window.ts` and `fieldWords`; no rule changed), S6 with those of
+§10.16 (what the text left open, filled in; where the shared pieces had no place for a mark, what was
+drawn instead; the ATM module's steady-column rule on its table); S7 is not built yet.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -2190,6 +2191,93 @@ by hand at 90 / 100 / 125 / 140 % and bold, light and dark, at 1280 / 1440 / 192
 (§13.2); the copy-as-table handler copies the board's text as for any ATM table. G-15 if a size breaks
 the layout.
 
+### 10.16 As built (S6) — what the text above left open, and how the code fills it
+
+S6 is built as §10.3 and §10.5–§10.12 say: the page assembles the CIT pieces of §10.3 under
+`CrewPlanScopeProvider value="atm"`, passes `flagFilters={false}`, `capacity={1}`, the slot list's
+`offer` and `model={ATM_SWAP_MODEL}`, and copies the CIT board's branch selector, its `arrived`
+write-back and its K-6 count placement (`useMinWidth(1536)`, §10.2.1) as S3 built them — the ATM bar
+holds the same six boxes at the same widths. No rule changed. Where the text named a shape but not
+every part of it, or where a shared piece had no place for what the text asks, the code does the
+following:
+
+- **The ATM module's steady columns.** `apps/web/src/modules/atm/steady-tables.spec.tsx` (unedited)
+  asks every `DataTable` of `modules/atm` for `steadyColumns` — the owner's rule of 2026-11-03, «عرض
+  الأعمدة فى الجدول بيتغير لما بعمل فلتر !! عايزك تثبته .. فى كل الجداول». The board's table passes
+  `steadyColumns` and `filtered={filtering}` (its five filters and the type chips), as the module's
+  other tables do. The text did not name it; the module's rule covers the page.
+- **A free person's seat in the other shift, in the slot's list.** `atmSlotPickList` puts him under
+  «متاح» and hands his other-shift seat in the option's `seat`, but S5's `CrewSlotPicker` words a seat
+  only for the «في التشغيلة» part (`one.section === 'seated'`), so the list does not name it beside
+  his name (§10.10). The seat is named where the shared pieces do say it: on his pool chip and in his
+  person card, both seats («{{morning}} صباحي · {{evening}} مسائي», `atm.crew.placedTwice`).
+  `CrewSlotPicker` is S5's and is not edited; naming the seat there is an opt-in for a later change.
+- **DA-14's mark on a person.** `CrewPlanChip` / `CrewPlanSlot` carry no «not of the crew» mark (only
+  the role's ring, away and refused), so a person `inCrew: false` keeps his seat with an amber dashed
+  tag on the row's second line (`data-row-not-crew`, a person icon and how many), whose name and
+  tooltip say who and `atm.crew.people.notCrew`. A van no longer ATM carries its own tag there
+  (`data-van-not-atm`, ⚠, `atm.crew.vehicles.notAtm`).
+- **The row model's helpers beyond §10.7's table** (`lib/atm-crew-plan.ts`): `ATM_SLOT_OF` (CIT's
+  `captain` slot is ATM's `leader`), `ATM_SLOT_CAPACITY`, `atmMainKey` / `atmEveningKey`,
+  `isMainRow` / `isEveningRow`, `atmIsBlank` (no one, no field, «صباحي»), `isAtmContent` (the content
+  rule of `toAtmPlan`), `patchAtmRow` (an evening row takes no colour), `vehiclelessAtmRow`,
+  `isRemovableAtmRow`, `isShiftRefusal`, `atmReleaseVan` (the CIT board's «إزالة السيارة» for a van a
+  save refused: a row that took the van where it stands goes back to «بدون سيارة», with the blank main
+  row its evening added; a van's own row is left to «تراجع»), `atmShortWords` (the ⚠'s words),
+  `atmWrongSlotOf` (B2's one mark, `notSpecialist`), `atmRoleOfMember` / `citRoleOf` (the adapter's
+  role, and back), `atmFitsForSwap` (the model's `fits`).
+- **Signatures.** `placeAtm(rows, key, slot, id, from)` with `from` the seat a chip came from, or null;
+  the page carries it for a drag (`dragFromRef`) and for a chip picked up from a seat (`selectedFrom`),
+  so «ضع هنا» moves as a drag does. `atmResolveDrop(…, from)`: a pool frees only when the chip came
+  from a seat — a pool chip dropped on a pool stays — and a pool lights only for such a drag; the
+  ✕ and «إخراج» free that seat. `atmPlanRefusal(error, sent, people, vans)`: `sent` is `toAtmPlan`'s
+  `{ body, keys }` (the person a plan code names is `body.rows[i][slot]`), `people` names a person,
+  `vans` names a van by its id (step 4's id-only `NOT_ACTIVE`); it answers `{ key, box, employeeId?,
+  message: { key, vars } }` — the words' i18n key and what they name — with `key: null` for a refusal
+  of the whole save (stale, a past day, `OUT_OF_REACH`), said only. The toast's title is
+  `atm.crew.error.<code>` (for the two `…_REFUSED` codes their «تعذَّر الحفظ: راجع الصف المحدَّد», with
+  the refusal's words under it), else the error's words.
+- **The free vans per shift (§10.11).** Besides the roster vans and the server's free vans,
+  `atmVanChoices` offers an off-roster ATM van the board holds for the other shift only, and one whose
+  rows were deleted on screen (CIT's «released»), each with `vanKey` = its blank main row for a main
+  shift. `giveAtmVan` on an evening row and a van with no main row on screen adds that van's blank
+  «صباحي» row `van:<id>` above it (DA-3 on the draft); `toAtmPlan` does not send it.
+- **The bin** is held on a blank «صباحي» roster row (nothing to empty); emptying a «صباحي ومسائي» row
+  sets it back to «صباحي». Its label: «حذف الصف المسائي» on an evening row, «حذف الصف وصفه المسائي» on
+  an off-roster van's main row with an evening row, CIT's «حذف الصف» / «تفريغ الصف» otherwise.
+- **Names.** A row is named by its van's code (CIT's `vanName`), or «بدون سيارة (n)» by
+  `atmLooseNumber`; `VanPicker` reads «بدون سيارة» as on CIT, the number being in the row's name (its
+  labels, toasts, «تراجع»). An evening row is said with its shift («ATM-T01 — مسائي») where a van's two
+  rows could be confused: its slots' labels, the slot list's head, the drop refusals and «تراجع».
+  «إضافية» stands on the main row only.
+- **The shift chip** (§10.9): a tag on the row's second line, «صباحي» amber with the sun, «مسائي»
+  indigo with the moon, «صباحي ومسائي» sky with both (`SHIFT_CHIP_TONE`, `components/crew/atm-crew-
+  look.ts`); a button opening a `FloatingPanel` list on a main row and a row without a van while
+  planning, each choice with its window under it, «صباحي ومسائي» held with `atm.crew.shift.eveningExists`
+  as its words while the van has an evening row; the word alone on an evening row and on a record.
+- **The catalogs** come in the board's own answer (D5): the «النوع» list, the palette and «اللون»'s
+  list read `board.shiftTypes` (`catalogStateOf(board)`; «إعادة المحاولة» re-reads the board), «الاتجاه»
+  `board.directions` sorted in Arabic order, «القطاع» `board.sectors`. `SectorPicker` exports
+  `sectorName` (the English name in English when there is one) and `sectorChoices`. Excel names an
+  archived sector or type by its name alone.
+- **«صيانة N»** reads `workshopVehicleIds`, its codes from the board's rows and free vans. **The
+  no-van notice** shows when the branch has no ATM van at all: no van with `isAtmVan`, no free van and
+  no unidentified one.
+- **The pre-save check** (§8.1) is `atmCrewPlanIssues(body.rows)` on what `toAtmPlan` would send:
+  an issue (a clash a rebase under another desk's rows can bring) is said and marked through the same
+  `atmPlanRefusal` path as the server's `CUSTOM` details, and nothing is sent.
+- **The API client.** `useSaveAtmCrewPlan()` takes `{ body, asked }` — `asked` the address's day (null
+  for tomorrow) — writes the answer into `atmCrewBoardKey(asked, branchId)` and, on
+  `ATM_CREW_PLAN_STALE`, invalidates that key. The page starts its history afresh from the answer once
+  the save resolves. `atmCrewRolesKey(branchId)` is declared with the other keys; its hooks are S7's.
+- **The catalog invalidations** (DA-21): `operations-queries.ts` names the ATM board by its key alone
+  (`featureKey('atm', 'crewBoard')`; Operations imports nothing of ATM, §10.3); the two order hooks
+  fire it without awaiting it, so the reference tab still lets go of its order on the catalog's own
+  refresh.
+- **Tests beyond §12.7's list:** the row-model spec also covers `atmReleaseVan`, `atmChangeCount` and
+  `atmWrongSlotOf` / the swap model; the page spec renders the view-only reader (ATM's view-only words,
+  no acts) and an evening row without «اللون».
+
 ---
 
 ## 11. Permissions, navigation, realtime, audit, indexes
@@ -3091,6 +3179,10 @@ does not exist at `20418203`; a spec "unedited by this commit" may still be edit
 - **Depends on:** S1 (the sector hooks), S3 (`lib/crew-branch.ts`), S4 (the contracts and
   endpoints), S5 (the props and `ATM_WORDS`).
 - **Tested by:** §12.7 entries marked S6; App. C.5 row S6.
+- **As built:** §10.16 — the build notes: the module's steady-column rule on the board's table
+  (`atm/steady-tables.spec.tsx`, unedited and green), what was drawn where the shared pieces had no
+  place (the other-shift seat in the slot list, DA-14's person mark), the helpers and signatures the
+  table left open. No file outside this list changed.
 
 ### S7 — «القادة والأخصائيون»: web, and the documents
 
@@ -3632,7 +3724,7 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 
 | Slice | Edits | Unedited by this commit, and green |
 |---|---|---|
-| S6 | `apps/web/src/modules/atm/atm-i18n.spec.ts` (§12.7, S6 cases); `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`: COVERED gains `['modules/atm/pages/AtmCrewBoardPage.tsx', ['date']]` — the second element is what the page **excludes**; the page itself declares `const REMEMBERED_FILTERS = ['branch'] as const;` (§10.1 step 3, §10.5; re-run R1) | `apps/web/src/platform/realtime/realtime.spec.ts` (its rows landed in S1, S4 and this slice, §11.3) |
+| S6 | `apps/web/src/modules/atm/atm-i18n.spec.ts` (§12.7, S6 cases); `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`: COVERED gains `['modules/atm/pages/AtmCrewBoardPage.tsx', ['date']]` — the second element is what the page **excludes**; the page itself declares `const REMEMBERED_FILTERS = ['branch'] as const;` (§10.1 step 3, §10.5; re-run R1) | `apps/web/src/platform/realtime/realtime.spec.ts` (its rows landed in S1, S4 and this slice, §11.3); as built, `apps/web/src/modules/atm/steady-tables.spec.tsx`, which reads every ATM `DataTable` and finds the board's `steadyColumns` (§10.16) |
 | S7 | `apps/web/src/modules/atm/atm-i18n.spec.ts` (§12.7, S7 cases); `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`: COVERED gains `['modules/atm/pages/AtmCrewRolesPage.tsx', []]`, the page declaring `const REMEMBERED_FILTERS = ['branch', 'q'] as const;`; `apps/web/src/modules/atm/settings-leaders.spec.tsx:219-221` ("a save stales the pickers' names"): the invalidated keys `[['atm', 'leaders']]` → `[['atm', 'leaders'], ['atm', 'crewBoard'], ['atm', 'crewRoles']]`, in that order (§10.6; re-run R2) | the rest of `apps/web/src/modules/atm/settings-leaders.spec.tsx` (the card and its key list, `:352`; its hint keeps its key, App. A.4) |
 
 ---

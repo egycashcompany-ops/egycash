@@ -144,7 +144,7 @@ Nothing waits on an answer any more, so this is the whole remaining module.
 | 2 | ~~**SEC-3b**~~ ✅ — HR's field is frozen; re-run the backfill as part of the release | Shuts the drift window | done |
 | 3 | ~~**SEC-3w**~~ ✅ — the «رخص السلاح» screen | The first thing you actually see from SEC-3 | done |
 | 4 | ~~**SEC-4b (weapon half)**~~ ✅ — Operations' `hasWeapon` becomes a seam read | Deliverable the day SEC-3 deploys, because that seam already exists. It removed a flag that was lying on the board that crews the runs: **2 ticked rows against 254 licences** | done |
-| 5 | **SEC-2a** — the four letters | §3. The biggest piece of value that was never blocked | ~600 lines |
+| 5 | ~~**SEC-2a**~~ ✅ — the four letters, and the «أوراق الترخيص» screen | §3. The biggest piece of value that was never blocked | done |
 | 6 | **SEC-2** — the licence entity, its five states, the Files wiring | Unblocked by Q3 and Q6. The register the whole packet hangs off | ~550 lines |
 | 7 | **SEC-4b (licence half)** — `hasLicense` and `hasTemporaryLicense` become seam reads | Needs SEC-2's collection to read from | ~100 lines |
 | 8 | **SEC-4** — the attachments screen and the `employee-documents` seam | Needs a new platform seam, which is why it is not earlier | ~500 lines |
@@ -165,6 +165,13 @@ chips, the card and the roster's own columns — and each of them had fixtures w
 shape. Moving ONE fact out of a block that eleven others still live in costs what the readers of
 that block cost, not what the fact costs. The remaining `hasLicense`/`hasTemporaryLicense` half
 (#7) now has the accessor and the read-only column it needs, so its ~100 lines should hold.
+
+**SEC-2a came in at about its ~600-line estimate**, and the screen came with it rather than as a
+separate SEC-2aw: the register is a log with one filter and one action, so splitting it the way
+SEC-3/SEC-3w were split would have been two reviews of one small screen. The letters themselves
+were the predicted shape — four layouts, one table, two signature blocks — and the only thing the
+estimate did not carry is the collection: a letter has to be findable again, so
+`security_licence_letters` keeps each one as the snapshot it printed from.
 
 **Fourteen slices, and the shape of them matters more than the count.** Items 1–4 are the ADR-042
 release and the one screen it already earned: small, sequential, and they close an open window. Items

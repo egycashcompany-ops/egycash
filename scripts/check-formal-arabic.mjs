@@ -155,6 +155,10 @@ export const VERBATIM_PAPERS = [
   'packages/contracts/src/modules/fleet-custody-paper-defaults.ts',
   'apps/web/src/modules/atm/lib/papers/settlement-paper-wording.ts',
   'apps/api/src/modules/hr/contracts/hiring-templates/hiring-papers.ts',
+  // The owner's four police-station letters, word for word (SEC-2a). His «وبيــانهم كالآتــى» reads
+  // to the morphology as a بـ-prefixed verb and is not one, «مدرية أمن الجيزة» on document 4 is his
+  // typo, and neither is ours to correct: these are a record of his papers.
+  'apps/api/src/modules/security/licence-letters/letter-papers.ts',
 ];
 
 const SKIP_DIRS = new Set([

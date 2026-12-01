@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateSecurityWeaponLicense,
+  type GenerateSecurityLicenceLetter,
   type UpdateSecurityWeaponLicense,
 } from '@ecms/contracts';
 import { detailKey, listKey } from '../../../shared/lib/query-keys';
@@ -93,3 +94,29 @@ export const useUpdateWeaponLicence = () =>
 
 export const useDeleteWeaponLicence = () =>
   useWeaponLicenceMutation((id: string) => api.deleteWeaponLicence(id));
+
+// ── «أوراق ترخيص مزاولة المهنة» (SEC-2a) ────────────────────────────────────────────────────────
+
+const LICENCE_LETTERS = [MODULE, 'licenceLetters'] as const;
+
+export const useLicenceLetters = (params: api.LicenceLetterListParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'licenceLetters', params),
+    queryFn: () => api.listLicenceLetters(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/**
+ * Generating a letter adds a row to the register, so the register is invalidated — and nothing
+ * else is: a letter is written once and changes no employee, no licence and no count elsewhere.
+ */
+export const useGenerateLicenceLetter = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: GenerateSecurityLicenceLetter) => api.generateLicenceLetter(body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: LICENCE_LETTERS });
+    },
+  });
+};

@@ -54,6 +54,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // The security register (SEC-1b) — the same five as IT's employees register, and `page`, which
   // is excluded everywhere.
   ['modules/security/pages/SecurityEmployeesPage.tsx', []],
+  // The letters' log (SEC-2a): the kind and the page size. Nothing else to remember — a log of
+  // what has been filed has no search of its own, because its rows are found by the person.
+  ['modules/security/pages/SecurityLicenceLettersPage.tsx', []],
   ['modules/security/pages/SecurityWeaponLicensesPage.tsx', []],
   ['modules/atm/pages/DataEditPage.tsx', ['tab']],
   // `q`: the free-text search from before the column filters (banks, codes, name, areas — all

@@ -785,7 +785,7 @@ describe('the users list names placement and roles, and filters by them', () => 
     expect(lapsedRow?.roles?.map((r) => r.id) ?? []).not.toContain(roleId);
   });
 
-  it('lists the accounts NOT holding a role — the candidates for granting it', async () => {
+  it('lists the accounts with no live grant of a role — the candidates for granting it', async () => {
     const role = await rbacService.createRole(
       {
         name: { en: 'Grant candidates role', ar: 'دور مرشحي المنح' },
@@ -796,23 +796,48 @@ describe('the users list names placement and roles, and filters by them', () => 
     const roleId = String(role._id);
     const holder = await seedUser('cand-holder@ecms.local');
     await rbacService.ensureAssignment(holder, roleId, 'organization');
-    // A grant whose window has closed is not holding: that account is a candidate again.
+    // A grant whose window has closed, and one that has not opened yet: both are still on the
+    // role's holders tab, and a second grant at their scope would be refused — not candidates.
     const lapsed = await seedUser('cand-lapsed@ecms.local');
     await rbacService.ensureAssignment(lapsed, roleId, 'organization');
     await RoleAssignmentModel.updateOne(
       { userId: lapsed, roleId },
       { $set: { validTo: new Date(Date.now() - 86_400_000) } },
     ).exec();
+    const later = await seedUser('cand-later@ecms.local');
+    await rbacService.ensureAssignment(later, roleId, 'organization');
+    await RoleAssignmentModel.updateOne(
+      { userId: later, roleId },
+      { $set: { validFrom: new Date(Date.now() + 7 * 86_400_000) } },
+    ).exec();
+    // A REVOKED grant is gone: that account is a candidate again.
+    const revoked = await seedUser('cand-revoked@ecms.local');
+    await rbacService.ensureAssignment(revoked, roleId, 'organization');
+    await RoleAssignmentModel.updateOne(
+      { userId: revoked, roleId },
+      { $set: { isDeleted: true } },
+    ).exec();
     const never = await seedUser('cand-never@ecms.local');
 
     const res = await listUsers({ withoutRoleId: roleId, search: 'cand-', pageSize: '50' });
     expect(res.status).toBe(200);
     const ids = rowsOf(res).map((r) => r.id);
-    expect(ids).toContain(lapsed);
     expect(ids).toContain(never);
+    expect(ids).toContain(revoked);
     expect(ids).not.toContain(holder);
+    expect(ids).not.toContain(lapsed);
+    expect(ids).not.toContain(later);
     // The total is the candidates' count, not everybody's: the page meta agrees with the rows.
     expect(res.body.meta.totalItems).toBe(ids.length);
+
+    // Every account it offers can actually be granted the role: 201, never a duplicate.
+    for (const userId of [never, revoked]) {
+      const granted = await request(app)
+        .post('/api/v1/platform/role-assignments')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ userId, roleId, scope: 'organization' });
+      expect(granted.status).toBe(201);
+    }
 
     // Both directions at once: holders of one role who lack another.
     const other = await rbacService.createRole(
@@ -822,12 +847,13 @@ describe('the users list names placement and roles, and filters by them', () => 
       },
       adminId,
     );
-    await rbacService.ensureAssignment(never, String(other._id), 'organization');
+    const outsider = await seedUser('cand-outsider@ecms.local');
+    await rbacService.ensureAssignment(outsider, String(other._id), 'organization');
     await rbacService.ensureAssignment(holder, String(other._id), 'organization');
     const both = rowsOf(
       await listUsers({ roleId: String(other._id), withoutRoleId: roleId, pageSize: '50' }),
     ).map((r) => r.id);
-    expect(both).toEqual([never]);
+    expect(both).toEqual([outsider]);
   });
 
   it('refuses the without-role filter to a reader who may not see roles', async () => {

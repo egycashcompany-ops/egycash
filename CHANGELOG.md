@@ -13,14 +13,15 @@ its entry here in the same PR.
 
 - **Roles: grant a role to many accounts from the role's own page** (`/system/roles/:id`, «من يحمله»).
   «عايز لما أضغط على دور وأختار من يحمله .. أقدر أختار على طول المستخدمين منه واديلهم الدور».
-  - «منح الدور لمستخدمين» opens the role's candidates: the accounts that do not hold it right now
-    (`GET /platform/users?withoutRoleId=`, new — "holding" is the holders tab's own rule, so an
-    expired or revoked grant makes an account a candidate again; `role.view` gates it like
-    `roleId`). Search by name, code or email; filter by branch, account type (employee or system;
-    portal accounts never) and status (active, or not yet activated); tick across pages.
+  - «منح الدور لمستخدمين» opens the role's candidates: the accounts with no live grant of it
+    (`GET /platform/users?withoutRoleId=`, new; `role.view` gates it like `roleId`). A lapsed or
+    future-dated grant still counts — the holders tab lists it, a second grant at its scope is
+    refused, and it is renewed by moving its window — while a revoked one does not. Search by name,
+    code or email; filter by branch, account type (employee or system; portal accounts never) and
+    status (active, or not yet activated); tick across pages, show only the ticked ones, clear them.
   - One scope and one validity window for everyone ticked; a department grant may name the
-    company-wide department and reach every branch. An account the scope cannot reach (no branch for
-    a branch grant, …) is marked on its row and skipped.
+    company-wide department, and only then reach every branch. An account the scope cannot reach
+    (no branch for a branch grant, …) is marked on its row and skipped.
   - The grants go one at a time (`lib/grant-many.ts`), each authorized, audited and refused on its
     own as from the account page, with a running «x من y»; the dialog ends on what happened to every
     account, refusals named with their reason, and the holders list refreshes.

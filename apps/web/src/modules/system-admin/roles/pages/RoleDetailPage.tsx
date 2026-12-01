@@ -338,32 +338,32 @@ export const RoleDetailPage = (): JSX.Element => {
           <CardHeader
             title={t('systemAdmin.roles.users.title')}
             description={t('systemAdmin.roles.users.hint')}
-            actions={
-              can('role.assign') ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* «منح الدور لمستخدمين»: the candidates are listed by `GET /platform/users`,
-                      which needs `user.view`, and filtered by role, which needs `role.view` —
-                      the page itself already needs the second. */}
-                  {can('user.view') && (
-                    <Button size="sm" disabled={revokingAll} onClick={() => setGranting(true)}>
-                      {t('systemAdmin.roles.grantMany.open')}
-                    </Button>
-                  )}
-                  {holders.length > 0 && (
-                    <Button
-                      size="sm"
-                      variant="ghost-danger"
-                      disabled={revokingAll}
-                      onClick={() => setConfirmRevokeAll(true)}
-                    >
-                      {t('systemAdmin.roles.actions.revokeAll')}
-                    </Button>
-                  )}
-                </div>
-              ) : undefined
-            }
           />
           <CardBody>
+            {/* A toolbar at the top of the list, not the card header's actions slot: that slot does
+                not wrap, and two buttons there squeezed the title to nothing on a phone. */}
+            {can('role.assign') && (
+              <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+                {/* «منح الدور لمستخدمين»: the candidates come from `GET /platform/users`, which
+                    needs `user.view`, filtered by role, which needs `role.view` — the page itself
+                    already needs the second. */}
+                {can('user.view') && (
+                  <Button size="sm" disabled={revokingAll} onClick={() => setGranting(true)}>
+                    {t('systemAdmin.roles.grantMany.open')}
+                  </Button>
+                )}
+                {holders.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="ghost-danger"
+                    disabled={revokingAll}
+                    onClick={() => setConfirmRevokeAll(true)}
+                  >
+                    {t('systemAdmin.roles.actions.revokeAll')}
+                  </Button>
+                )}
+              </div>
+            )}
             <DataTable
               columns={columns}
               rows={holders}

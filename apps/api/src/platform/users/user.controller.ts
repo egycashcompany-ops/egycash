@@ -35,7 +35,7 @@ export const listUsers = async (req: Request, res: Response): Promise<void> => {
   const excludedIds =
     query.withoutRoleId === undefined
       ? undefined
-      : await rbacService.userIdsHoldingRoles([query.withoutRoleId]);
+      : await rbacService.userIdsWithLiveGrantOf(query.withoutRoleId);
   const page = await userService.list(
     query,
     scopeSelector(ctx, 'user.view'),

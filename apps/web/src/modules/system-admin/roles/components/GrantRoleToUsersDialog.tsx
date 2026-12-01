@@ -2,14 +2,18 @@
 //
 // The account-side dialog (`AssignRoleDialog`) answers "what may this person do"; this one answers
 // the question an administrator asks from the role: "who else should have it". So the list is the
-// role's CANDIDATES — accounts that do not hold it right now (`withoutRoleId`, the same "holding"
-// rule as the holders tab) — searched, filtered by branch, and ticked across pages.
+// role's CANDIDATES — accounts with no live grant of it (`withoutRoleId`: everyone the holders tab
+// does not list, a lapsed or future-dated grant counting as held, since it is renewed by moving its
+// window) — searched, filtered, and ticked across pages. What is ticked can be shown on its own and
+// cleared, so a tick hidden by a later filter is never granted unseen.
 //
 // What it deliberately shares with the account-side dialog, because the rules are the server's:
 //   • one scope and one validity window for the whole selection, with the hierarchical scopes
 //     resolving to EACH account's own unit — so an account with no branch cannot take a branch
 //     grant, and its row says so before the press (`missingPlacementFor`);
-//   • a department grant may name the company-wide department, and reach every branch;
+//   • a department grant may name the company-wide department, and that department may reach
+//     every branch — «كل الفروع» is offered only once a department is named, because without one
+//     the server stores the flag and the grant still reaches the home department alone;
 //   • nothing here can grant wider than the granter's own reach — the server refuses it.
 // The one thing left to the account page is ADDING branches to one holder's reach: a list of extra
 // branches means something per person, not for a crowd.
@@ -28,7 +32,9 @@ import {
 } from '@ecms/contracts';
 import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
+import { ApiError } from '../../../../shared/lib/api-client';
 import { errorMessage } from '../../../../shared/lib/errors';
+import { pluralKey } from '../../../../shared/lib/plural';
 import { fullName } from '../../../../shared/lib/format';
 import { featureKey } from '../../../../shared/lib/query-keys';
 import {
@@ -77,6 +83,12 @@ export const GrantRoleToUsersDialog = ({
   const [page, setPage] = useState(1);
   /** Ticked accounts, kept across pages and searches — the row is what the result names. */
   const [picked, setPicked] = useState<Map<string, UserListItemDto>>(new Map());
+  /**
+   * Show only what is ticked — the way back to a tick a later filter has hidden. The rows are the
+   * ticks as they stood when the view opened, so unticking one leaves its row in place (to tick
+   * again) instead of shifting the list under the pointer.
+   */
+  const [pickedView, setPickedView] = useState<UserListItemDto[] | null>(null);
 
   const [scope, setScope] = useState<DataScope>('own');
   const [catalogId, setCatalogId] = useState('');
@@ -111,8 +123,10 @@ export const GrantRoleToUsersDialog = ({
   const chosen = [...picked.values()];
   const grantable = chosen.filter((user) => lacks(user) === null);
   const unreachable = chosen.length - grantable.length;
+  const showingPicked = pickedView !== null;
+  const listed = pickedView ?? rows;
 
-  const pageable = rows.filter((user) => lacks(user) === null);
+  const pageable = listed.filter((user) => lacks(user) === null);
   const allOnPage = pageable.length > 0 && pageable.every((user) => picked.has(user.id));
   const someOnPage = pageable.some((user) => picked.has(user.id));
 
@@ -143,7 +157,7 @@ export const GrantRoleToUsersDialog = ({
     roleId: role.id,
     scope,
     ...(namesDepartment ? { departmentCatalogId: catalogId } : {}),
-    ...(scope === 'department' && everyBranch ? { allBranches: true } : {}),
+    ...(namesDepartment && everyBranch ? { allBranches: true } : {}),
     ...(validFrom === '' ? {} : { validFrom: new Date(validFrom) }),
     ...(validTo === '' ? {} : { validTo: new Date(validTo) }),
   });
@@ -155,7 +169,12 @@ export const GrantRoleToUsersDialog = ({
     const result = await grantToEach(
       grantable.map((user) => ({ userId: user.id })),
       (userId) => createAssignment(body(userId)),
-      (error) => errorMessage(error, locale),
+      // A grant that exists already can only be a race with another screen now (the list leaves
+      // out every live grant); it is named for what it is rather than as a bare «duplicate».
+      (error) =>
+        error instanceof ApiError && error.code === 'DUPLICATE'
+          ? t('systemAdmin.roles.grantMany.alreadyHolds')
+          : errorMessage(error, locale),
       (done, total) => setPhase({ step: 'granting', done, total }),
     );
     // The holders tab, the roles list's «unassigned», and the accounts' role columns all changed.
@@ -164,7 +183,8 @@ export const GrantRoleToUsersDialog = ({
     }
     setPhase({ step: 'done', result, skipped });
     if (result.granted.length > 0) {
-      toast.success(t('systemAdmin.roles.grantMany.granted', { count: result.granted.length }));
+      const count = result.granted.length;
+      toast.success(t(pluralKey('systemAdmin.roles.grantMany.granted', locale, count), { count }));
     }
   };
 
@@ -229,25 +249,16 @@ export const GrantRoleToUsersDialog = ({
       tall
       dismissOnOutsideClick={false}
       title={t('systemAdmin.roles.grantMany.title', { role: role.name[locale] })}
-      description={t('systemAdmin.roles.grantMany.hint')}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col text-sm">
-            <span className="text-slate-600 dark:text-slate-300">
-              {granting
-                ? t('systemAdmin.roles.grantMany.progress', {
-                    done: phase.done,
-                    total: phase.total,
-                  })
-                : t('systemAdmin.roles.grantMany.selected', { count: grantable.length })}
-            </span>
-            {/* Its own line: beside the count, «21» and «4 من المحدَّدين» read as one number. */}
-            {!granting && unreachable > 0 && (
-              <span className="text-xs text-amber-700 dark:text-amber-400">
-                {t('systemAdmin.roles.grantMany.unreachable', { count: unreachable })}
-              </span>
-            )}
-          </div>
+          <span className="text-sm text-slate-600 dark:text-slate-300">
+            {granting
+              ? t('systemAdmin.roles.grantMany.progress', {
+                  done: phase.done,
+                  total: phase.total,
+                })
+              : t('systemAdmin.roles.grantMany.selected', { count: grantable.length })}
+          </span>
           <div className="flex gap-2">
             <Button variant="ghost" size="sm" disabled={granting} onClick={onClose}>
               {t('common.cancel')}
@@ -265,6 +276,10 @@ export const GrantRoleToUsersDialog = ({
       }
     >
       <div className="space-y-5">
+        {/* In the body, not the header: on a phone a four-line header pushed the × off screen. */}
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {t('systemAdmin.roles.grantMany.hint')}
+        </p>
         {/* How the role is granted — once, for everyone ticked below. */}
         <fieldset
           disabled={granting}
@@ -295,13 +310,15 @@ export const GrantRoleToUsersDialog = ({
                   </option>
                 ))}
               </Select>
-              <div className="mt-2">
-                <Checkbox
-                  label={t('systemAdmin.assignments.reaches.all')}
-                  checked={everyBranch}
-                  onChange={(e) => setEveryBranch(e.target.checked)}
-                />
-              </div>
+              {namesDepartment && (
+                <div className="mt-2">
+                  <Checkbox
+                    label={t('systemAdmin.assignments.reaches.all')}
+                    checked={everyBranch}
+                    onChange={(e) => setEveryBranch(e.target.checked)}
+                  />
+                </div>
+              )}
             </Field>
           ) : (
             <div className="hidden lg:block" />
@@ -335,6 +352,7 @@ export const GrantRoleToUsersDialog = ({
               value={search}
               onChange={(value) => refilter(() => setSearch(value))}
               placeholder={t('systemAdmin.roles.grantMany.searchPlaceholder')}
+              ariaLabel={t('systemAdmin.roles.grantMany.searchPlaceholder')}
               className="min-w-56 flex-1"
             />
             <Select
@@ -379,33 +397,77 @@ export const GrantRoleToUsersDialog = ({
           </div>
 
           <div className="rounded-lg border border-slate-200 dark:border-slate-800">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
               <Checkbox
-                label={t('systemAdmin.roles.grantMany.selectPage')}
+                label={t(
+                  showingPicked
+                    ? 'systemAdmin.roles.grantMany.selectShown'
+                    : 'systemAdmin.roles.grantMany.selectPage',
+                )}
                 checked={allOnPage}
                 indeterminate={!allOnPage && someOnPage}
                 disabled={granting || pageable.length === 0}
                 onChange={togglePage}
               />
-              <Badge size="sm" tone="neutral">
-                {t('systemAdmin.roles.grantMany.candidates', {
-                  count: candidates.data?.meta.totalItems ?? 0,
-                })}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                {!showingPicked && candidates.data !== undefined && (
+                  <Badge size="sm" tone="neutral">
+                    {t(
+                      pluralKey(
+                        'systemAdmin.roles.grantMany.candidates',
+                        locale,
+                        candidates.data.meta.totalItems,
+                      ),
+                      { count: candidates.data.meta.totalItems },
+                    )}
+                  </Badge>
+                )}
+                {/* What is ticked, on its own — a tick hidden by a later filter stays in reach. */}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={granting || (chosen.length === 0 && !showingPicked)}
+                  aria-pressed={showingPicked}
+                  onClick={() => setPickedView(showingPicked ? null : chosen)}
+                >
+                  {t(
+                    showingPicked
+                      ? 'systemAdmin.roles.grantMany.showAll'
+                      : 'systemAdmin.roles.grantMany.showPicked',
+                    { count: chosen.length },
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={granting || chosen.length === 0}
+                  onClick={() => {
+                    setPicked(new Map());
+                    setPickedView(null);
+                  }}
+                >
+                  {t('systemAdmin.roles.grantMany.clear')}
+                </Button>
+              </div>
             </div>
-            {candidates.isLoading ? (
+            {!granting && unreachable > 0 && (
+              <p className="border-b border-slate-100 px-3 py-1.5 text-xs text-amber-700 dark:border-slate-800 dark:text-amber-400">
+                {t('systemAdmin.roles.grantMany.unreachable', { count: unreachable })}
+              </p>
+            )}
+            {!showingPicked && candidates.isLoading ? (
               <p className="px-3 py-6 text-center text-sm text-slate-500">{t('common.loading')}</p>
-            ) : candidates.isError ? (
+            ) : !showingPicked && candidates.isError ? (
               <p className="px-3 py-6 text-center text-sm text-red-600 dark:text-red-400">
                 {errorMessage(candidates.error, locale)}
               </p>
-            ) : rows.length === 0 ? (
+            ) : listed.length === 0 ? (
               <p className="px-3 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
                 {t('systemAdmin.roles.grantMany.none')}
               </p>
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {rows.map((user) => {
+                {listed.map((user) => {
                   const missing = lacks(user);
                   const where = [
                     user.organization.branchId === null
@@ -444,9 +506,11 @@ export const GrantRoleToUsersDialog = ({
               </ul>
             )}
           </div>
-          {candidates.data !== undefined && candidates.data.meta.totalPages > 1 && (
-            <Pagination meta={candidates.data.meta} onPageChange={setPage} />
-          )}
+          {!showingPicked &&
+            candidates.data !== undefined &&
+            candidates.data.meta.totalPages > 1 && (
+              <Pagination meta={candidates.data.meta} onPageChange={setPage} />
+            )}
         </div>
       </div>
     </Dialog>

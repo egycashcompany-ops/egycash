@@ -154,9 +154,11 @@ export const ListUsersQuerySchema = PaginationQuerySchema.extend({
    */
   roleId: listQuery(objectId()),
   /**
-   * Accounts NOT holding this role right now — the candidates for granting it («منح الدور»).
-   * "Holding" is exactly `roleId`'s rule: a grant not revoked whose window is open, so an account
-   * whose grant expired or was revoked is a candidate again. The same `role.view` gate applies.
+   * Accounts with NO live grant of this role — the candidates for granting it («منح الدور»).
+   * Wider than `roleId`'s "held right now": a grant whose window has lapsed or has not started yet
+   * still counts, because the role's holders tab lists it and a second grant at its scope would be
+   * refused as a duplicate — a lapsed grant is renewed by moving its window. A revoked grant does
+   * not count, so its account is a candidate again. The same `role.view` gate applies.
    */
   withoutRoleId: objectId().optional(),
   /**

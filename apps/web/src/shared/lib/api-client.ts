@@ -139,7 +139,7 @@ const isNoAnswer = (error: unknown): boolean =>
   error instanceof TypeError || error instanceof SyntaxError;
 
 /**
- * What a request that met no answer leaves the person to know (ADR-043, decision 2), read as it was
+ * What a request that met no answer leaves the person to know (ADR-044, decision 2), read as it was
  * to be sent, not when its failure is worded: by then the browser may report something else.
  *
  * - `notSent`: the browser reported no network as it was about to go. It never left: `OFFLINE`.
@@ -869,7 +869,7 @@ const rawUploadWithProgress = <T>(
       } catch (error) {
         // A gateway's page, not the envelope (its HTML 504 while the api still stores the file):
         // no answer, so the upload may have been saved. Recorded as `readAnswer` records a write's,
-        // and worded `OUTCOME_UNKNOWN`, never «failed» (ADR-043 decision 2).
+        // and worded `OUTCOME_UNKNOWN`, never «failed» (ADR-044 decision 2).
         reportOutcome(false);
         markUnanswered(error, false, 'POST');
         reject(error);

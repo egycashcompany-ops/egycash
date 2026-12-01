@@ -1,4 +1,4 @@
-// The session bootstrap runs whatever the connection (offline-mode design §3.8, ADR-043).
+// The session bootstrap runs whatever the connection (offline-mode design §3.8, ADR-044).
 //
 // Connectivity drives TanStack's online manager, and a page opened with no network is offline from
 // its first moment. Under the default network mode the bootstrap query would pause there, and

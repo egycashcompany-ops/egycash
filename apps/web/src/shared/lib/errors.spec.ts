@@ -264,7 +264,7 @@ describe('errorMessage', () => {
   });
 });
 
-// Offline-mode design §3.8, ADR-043 decision 2: a request that met no answer says what is known of
+// Offline-mode design §3.8, ADR-044 decision 2: a request that met no answer says what is known of
 // it, as the api client recorded when it was to be sent — never what `navigator.onLine` says when
 // the toast is worded. A request that never left needs a connection (OFFLINE). A write that left
 // and lost its answer may have been done: «check before repeating», never «not done», because a

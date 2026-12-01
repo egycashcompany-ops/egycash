@@ -1,17 +1,18 @@
-// A paper the page draws by itself says nothing when no answer came (ADR-043 decision 5).
+// A paper the page draws by itself says nothing when no answer came (ADR-044 decision 5).
 //
 // The contract's previews are sent by the page, not by a tap: after each edit (debounced), or as a
 // paper opens. Every mutation now fails at once without a network, so before each declared its own
 // `onError` the global toast raised «needs an internet connection» after every keystroke, with
-// nothing submitted. Now a preview that met no answer is quiet (the offline banner says it once),
-// the api's own refusal of one is still toasted, and a print, a tap, keeps the toast either way.
+// nothing submitted. Now a preview that met no answer while not online is quiet (the offline banner
+// says it once); one that met none while online, with no banner, is toasted as a network error; the
+// api's own refusal of one is still toasted, and a print, a tap, keeps the toast either way.
 //
 // The real hooks, through the real query client and api client: rendered once to get them (the
 // suite has no DOM), then called as the page calls them.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { queryClient } from '../../../shared/lib/query-client';
@@ -27,6 +28,21 @@ const OFFLINE_WORDS = [
   'هذا الإجراء يحتاج إلى اتصال بالإنترنت.',
   'This action needs an internet connection.',
 ];
+
+/** `NETWORK`, in whichever language the store speaks. */
+const NETWORK_WORDS = [
+  'خطأ في الشبكة — تحقق من اتصالك.',
+  'Network error — please check your connection.',
+];
+
+/** The browser reports a network, and a gateway answers with a page of its own (its HTML 504). */
+const gatewayPage = (): void => {
+  vi.stubGlobal('navigator', { onLine: true });
+  vi.stubGlobal(
+    'fetch',
+    async () => new Response('<html><body>504 Gateway Time-out</body></html>', { status: 504 }),
+  );
+};
 
 interface Hooks {
   preview: ReturnType<typeof usePreviewContract>;
@@ -83,6 +99,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   queryClient.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -98,6 +115,29 @@ describe('a preview the page draws by itself', () => {
       hooks.candidate.mutateAsync({ keys: ['contract'], print: false }),
     ).rejects.toBeInstanceOf(TypeError);
     expect(error).not.toHaveBeenCalled();
+  });
+
+  // `unreachable`: the browser reports a network, the api does not answer, and the banner is up.
+  it('raises no toast when no answer came while the page is not online, whatever the browser says', async () => {
+    gatewayPage();
+    onlineManager.setOnline(false);
+    const hooks = mountHooks();
+    await hooks.preview.mutateAsync({ overrides: [] }).catch(() => undefined);
+    await hooks.paper.mutateAsync('contract').catch(() => undefined);
+    await hooks.candidate.mutateAsync({ keys: ['contract'], print: false }).catch(() => undefined);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  // Online, no answer is one request's own (a heavy render past the proxy's timeout, a blip): no
+  // banner says it, and the page would keep an out-of-date paper with nothing saying why.
+  it('toasts no answer while online, as a network error: a preview changes nothing', async () => {
+    gatewayPage();
+    const hooks = mountHooks();
+    await hooks.preview.mutateAsync({ overrides: [] }).catch(() => undefined);
+    await hooks.paper.mutateAsync('contract').catch(() => undefined);
+    await hooks.candidate.mutateAsync({ keys: ['contract'], print: false }).catch(() => undefined);
+    expect(error).toHaveBeenCalledTimes(3);
+    for (const [words] of error.mock.calls) expect(NETWORK_WORDS).toContain(words);
   });
 
   it('still toasts the api’s own refusal of it', async () => {

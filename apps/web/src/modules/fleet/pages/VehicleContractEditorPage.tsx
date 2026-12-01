@@ -242,14 +242,23 @@ export const VehicleContractEditorPage = (): JSX.Element => {
         },
       );
       await invalidate();
+      const named = (names: string[]): string => names.map((name) => `«${name}»`).join('، ');
       if (result.failed.length > 0) {
         toast.warning(
-          t('fleet.vehicleContracts.savedWithoutFiles', {
-            files: result.failed.map((name) => `«${name}»`).join('، '),
-          }),
+          t('fleet.vehicleContracts.savedWithoutFiles', { files: named(result.failed) }),
         );
-      } else if (result.orderRefused) toast.warning(t('fleet.vehicleContracts.orderRefused'));
-      else toast.success(t('fleet.vehicleContracts.savedToast'));
+      }
+      // Never «could not be uploaded» for these: they may be attached, and a second upload would
+      // attach a second copy (ADR-044 decision 2).
+      if (result.unknown.length > 0) {
+        toast.warning(
+          t('fleet.vehicleContracts.savedFilesUnknown', { files: named(result.unknown) }),
+        );
+      }
+      if (result.failed.length === 0 && result.unknown.length === 0) {
+        if (result.orderRefused) toast.warning(t('fleet.vehicleContracts.orderRefused'));
+        else toast.success(t('fleet.vehicleContracts.savedToast'));
+      }
       navigate(`/fleet/vehicle-contracts/${encodeURIComponent(result.contract.id)}`);
     } catch (failure) {
       // The contract was refused, so nothing else went: the files wait in the tray, unsent.

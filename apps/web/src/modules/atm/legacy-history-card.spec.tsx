@@ -132,9 +132,16 @@ const store = (permissions: Record<string, string>) =>
 const cardWith = (
   sources: AtmLegacySourceDto[],
   permissions: Record<string, string> = { 'atmSettings.manage': 'organization' },
+  /** A read of the rows that failed after they were held (a refetch, or «تراجع»'s own read). */
+  failedSince?: unknown,
 ): string => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(atmLegacySourcesKey(), sources);
+  if (failedSince !== undefined) {
+    qc.getQueryCache()
+      .find({ queryKey: atmLegacySourcesKey() })
+      ?.setState({ status: 'error', error: failedSince as Error });
+  }
   const node: ReactNode = <LegacyHistoryCard />;
   return renderToStaticMarkup(
     <Provider store={store(permissions)}>
@@ -217,6 +224,19 @@ describe('the legacy history card', () => {
       t('atm.settings.legacy.runningElsewhere', { done: '٦٣٬٤٣١', total: '١٢٦٬١٠٢' }),
     );
     expect(actions('tanta')).toEqual(['resume', 'preview', 'undo']);
+  });
+
+  // While not online «تراجع» reads at once and fails there: the rows it was asked from stay.
+  it('keeps the rows it holds when a read of them fails, rather than an error panel', () => {
+    const html = cardWith(
+      [source({ copiedRows: 43_900 })],
+      undefined,
+      new TypeError('Failed to fetch'),
+    );
+    expect(rowOf(html, 'alex')).toContain(
+      t('atm.settings.legacy.row', { source: 'alex', branch: 'الاسكندرية' }),
+    );
+    expect(html).not.toContain(t('common.error.title'));
   });
 
   it('a source with no branch cannot be previewed', () => {

@@ -206,7 +206,8 @@ export const LegacyHistoryCard = (): JSX.Element => {
   const confirmUndo = async (entry: AtmLegacySourceDto): Promise<void> => {
     setChecking(entry.source);
     try {
-      // A read that fails leaves the rows on screen, as a refetch did; never one paused offline.
+      // A read that fails leaves the rows on screen (the card keeps the rows it holds, failed or
+      // not) and asks with them; never one paused offline.
       const now = await askSources().catch(() => sources.data);
       const fresh = now?.find((row) => row.source === entry.source);
       // Asked only if the source still offers it: copies held, and no run it would refuse for.
@@ -234,7 +235,9 @@ export const LegacyHistoryCard = (): JSX.Element => {
       <CardBody className="space-y-4">
         {sources.isLoading ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>
-        ) : sources.isError ? (
+        ) : sources.isError && sources.data === undefined ? (
+          // Only with nothing to show: a read that fails on the rows held (a refetch, «تراجع»'s own
+          // read) keeps them, said by the global toast or, while not online, by the banner.
           <ErrorState error={sources.error} onRetry={() => void sources.refetch()} />
         ) : (
           <ul className="space-y-2">

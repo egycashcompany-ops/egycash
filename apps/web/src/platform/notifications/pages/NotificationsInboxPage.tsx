@@ -47,7 +47,7 @@ export const NotificationsInboxPage = (): JSX.Element => {
   };
   const readOne = useMutation({ mutationFn: markNotificationRead, onSuccess: refresh });
   // The mark-read the page makes on its own, when a push opens a notification here: no tap, so its
-  // failure is not toasted (ADR-043 decision 5). Offline it fails like any write, is not sent
+  // failure is not toasted (ADR-044 decision 5). Offline it fails like any write, is not sent
   // later, and the notification stays unread until it is opened again online. The row's button
   // keeps `readOne`, and its toast.
   const readOnOpen = useMutation({

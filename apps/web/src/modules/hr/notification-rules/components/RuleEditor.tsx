@@ -111,8 +111,8 @@ export const RuleEditor = ({
 
   // The server's own verdict, not a second implementation of it. A form that decides for itself
   // what is valid is a form that eventually disagrees with the thing that actually saves.
-  // Sent by the form itself after each edit: one that met no answer is not toasted (ADR-043
-  // decision 5); the offline banner says it once.
+  // Sent by the form itself after each edit: one that met no answer while not online is not
+  // toasted, the offline banner says it once (ADR-044 decision 5); online, it is.
   const check = useMutation({ mutationFn: checkNotificationRule, onError: toastUnlessUnanswered });
   const checkRule = check.mutate;
   const resetCheck = check.reset;

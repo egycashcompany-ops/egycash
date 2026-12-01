@@ -1,6 +1,7 @@
-# ADR-042: Offline use on an enrolled phone: a locked, encrypted copy of one's own data for 72 hours from the last authenticated contact, and one closed send queue
+# ADR-043: Offline use on an enrolled phone: a locked, encrypted copy of one's own data for 72 hours from the last authenticated contact, and one closed send queue
 
-**Status:** Proposed; accepted once the three conditions below hold. · **Date:** 2026-11-30 ·
+**Status:** Proposed; accepted once the three conditions below hold (since 2026-12-01 only
+condition 2, the S0 results, is open). · **Date:** 2026-11-30 ·
 **Supersedes in part, once accepted:** [ADR-006](ADR-006-jwt-refresh-tokens.md)'s bound on
 revocation (its "Revocation" bullet and its 15-minute consequence), for data already on an enrolled
 phone; [ADR-035](ADR-035-passkey-sign-in.md) §6–§8, as applied to the local unlock only ·
@@ -14,7 +15,7 @@ phone; [ADR-035](ADR-035-passkey-sign-in.md) §6–§8, as applied to the local 
 [ADR-034](ADR-034-audited-reveal-of-a-sealed-value.md) (sealed values kept out),
 [ADR-036](ADR-036-passkey-switch-keeps-own-list-and-removal.md) (the passkey switch),
 [ADR-039](ADR-039-inactivity-window-is-a-setting.md) (kept unchanged),
-[ADR-043](ADR-043-mutations-fail-offline.md) (every other write fails offline),
+[ADR-044](ADR-044-mutations-fail-offline.md) (every other write fails offline),
 [security architecture](../06-security/security-architecture.md) §1, §3 and §6,
 [API Standards](../04-standards/api-standards.md) §6, the
 [offline-mode design](../12-planning/offline-mode-design.md)
@@ -28,6 +29,11 @@ phone; [ADR-035](ADR-035-passkey-sign-in.md) §6–§8, as applied to the local 
    the design's §3.3–§3.4 are revised while still Proposed and reviewed again;
 3. the design review (Full preset) has run on this record, and the offline-mode design has been
    brought in line with it.
+
+Where they stand on 2026-12-01: condition 1 is met, since the owner answered Q6 and confirmed both
+readings that day, each as recommended ("The owner's answers" below). Condition 3 is met: the
+review ran (the design's Review trail), and the design was brought in line with it in its v1.3.
+Condition 2 is open until S0's results on real phones are in.
 
 Section numbers (§) are the offline-mode design's unless another document is named. This record
 keeps the decisions, and the design the mechanisms that carry them out. Where the two differ, this
@@ -55,7 +61,7 @@ and 12) is how far "carry on working" goes in v1 (see "Not in v1").
 | OM4 | Personal data only, encrypted on the device, wiped at sign-out | decisions 3, 4, 10 |
 | OM5 | When the network returns, the app checks with the server and wipes the copy if the session was closed, the account stopped or permissions changed | decisions 7, 8 |
 | OM6 | Forms filled offline are sent automatically when the network returns | decision 12 |
-| OM7 | Never offline: the phone check-in, approvals, anything with money, anything that needs an immediate server answer | decision 12, ADR-043 |
+| OM7 | Never offline: the phone check-in, approvals, anything with money, anything that needs an immediate server answer | decision 12, ADR-044 |
 | OM8 | «72 ساعة» (72 hours) | decision 9 |
 | OM9 | «ولكل الموظفين» (every employee) | decision 1 |
 | OM10 | «مقفولة لحد التجربة» (kept closed until the trial): the switch ships off, and is turned on for everyone only once the phone QA has passed on one iPhone and one Android phone | decision 11 |
@@ -64,16 +70,17 @@ and 12) is how far "carry on working" goes in v1 (see "Not in v1").
 
 | Question | His answer | What it settles here |
 |---|---|---|
-| Q1: which closes keep the unsent forms | «موافق» (approved) | Decision 8's three cases keep the forms. The list he approved says a fourth phone «فيحل محل أقدم الهواتف» (replaces the oldest phone); decision 7 reads "the oldest" as the one least recently contacted, and that reading is put back to him (condition 1). |
-| Q2: the steps before queued forms are sent after a disconnection | «لمسة بصمة واحدة» ("one fingerprint touch") | Read as approving the recommended steps (decision 12, Consequences): one fingerprint touch for a passkey copy; for a PIN copy, the password, then the authenticator code where the account has one, then the PIN. He named only the fingerprint touch, so this reading is put back to him (condition 1). |
+| Q1: which closes keep the unsent forms | «موافق» (approved) | Decision 8's three cases keep the forms. The list he approved says a fourth phone «فيحل محل أقدم الهواتف» (replaces the oldest phone); decision 7 reads "the oldest" as the one least recently contacted. That reading was put back to him (condition 1), and he confirmed it on 2026-12-01: «اللي ما اتصلش من أطول مدة» (the one that has not been in contact for the longest time). |
+| Q2: the steps before queued forms are sent after a disconnection | «لمسة بصمة واحدة» ("one fingerprint touch") | Read as approving the recommended steps (decision 12, Consequences): one fingerprint touch for a passkey copy; for a PIN copy, the password, then the authenticator code where the account has one, then the PIN. He named only the fingerprint touch, so this reading was put back to him (condition 1), and he confirmed it on 2026-12-01: «موافق» (approved). |
 | Q5: the clock residual of the 72 hours | «مقبول» (accepted) | Decision 9 and its Consequence stand. |
+| Q6: the PIN residual, raised by this record's design review after he had answered §8 and put to him on 2026-12-01 | «موافق» (accepted), the same day | The PIN of decision 5 is built (S3b), and its residual in Consequences stands. |
 | Q3: may the latest payslip be read offline | Not put to him; the default (no) stands | Not in v1 (decision 3). Adding it later is its own reviewed change, made when he asks for it. |
 | Q4: may the IT car list be kept on the phones of those who file the vehicle check | Not put to him; the default (no) stands | Not in v1 (decisions 3 and 12), on the same terms as Q3. |
 
-**Still open:** Q6, the PIN residual (Consequences; recommended accept). This record's design review
-raised it after he had answered §8; it was put to him on 2026-12-01, with the two readings of
-condition 1, and his answers are pending. If he answers otherwise, no PIN is built (S3b), and
-phones without the passkey unlock get no offline mode.
+**Still open:** nothing with the owner. Q6, the PIN residual (Consequences), which this record's
+design review raised after he had answered §8, was put to him on 2026-12-01 with the two readings
+of condition 1, and he answered all three that day, each as recommended (above), so condition 1
+holds. This record stays Proposed only until condition 2, S0's results on real phones.
 
 **Today**, opening or reloading the app without a network shows the sign-in page: the bootstrap
 refresh ends `unavailable`, which the app reads as signed out (§2). Until the network returns, the
@@ -93,8 +100,8 @@ What constrains the answer:
   refresh cannot tell "stepped away" from "phone reported lost".
 - **The service worker caches no API response, on purpose**: a cached response is one user's data
   in a shared browser profile (`apps/web/public/sw.js:9-14`).
-- **No mechanism held a write for later safely.** Before slice S1 (ADR-043), TanStack Query paused
-  every mutation offline and replayed it on reconnect, approvals and money included. ADR-043 makes
+- **No mechanism held a write for later safely.** Before slice S1 (ADR-044), TanStack Query paused
+  every mutation offline and replayed it on reconnect, approvals and money included. ADR-044 makes
   every mutation fail at once offline; the one write this ADR lets wait is the self-service
   attendance regularization.
 
@@ -467,7 +474,8 @@ The design weighs each in §3.15, and the server-held escrow key in its Review t
 - A clock set back while the app is closed stretches that limit until the next contact; the owner
   accepted this (§8 Q5). No browser offers a clock the person cannot set, which is also why the
   phone check-in stays online.
-- The PIN, and its five-try limit, deter casual use only (§8 Q6, not yet answered). Anyone who can
+- The PIN, and its five-try limit, deter casual use only (§8 Q6; the owner accepted this on
+  2026-12-01). Anyone who can
   unlock the phone, colleagues on a shared phone included, can attach a computer's debugger to the
   installed app without root (Android's USB debugging, Safari's Web Inspector), reset the attempt
   count in the plain header and copy the wrapped key and its salt. Each guess costs about 1 s of

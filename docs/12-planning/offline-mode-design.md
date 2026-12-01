@@ -1,19 +1,21 @@
-# Offline mode — Design (v1.3, ACCEPTED as to §8 Q1–Q5 and OM10)
+# Offline mode — Design (v1.4, ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10)
 
-> **Status: ACCEPTED as to §8 Q1–Q5 and OM10; ADR-042 Proposed pending Q6, the two confirmations
-> and S0.** The owner answered §8 on 2026-12-01 (Q1, Q2 and Q5 as recommended; Q3 and Q4 were not
-> put to him, and their defaults stand) and set the rollout (OM10: the switch ships off). The
-> design review of the two ADRs (Review trail) then raised §8 Q6 (the PIN residual) and asked him
-> to confirm how two of his answers are read (Q1's "oldest phone", Q2's steps); both were put to
-> him on 2026-12-01, and the answers are pending.
-> [ADR-042](../03-decisions/ADR-042-offline-copy-on-an-enrolled-phone.md) stays Proposed until
-> those answers and slice S0's results are in (its acceptance conditions).
-> [ADR-043](../03-decisions/ADR-043-mutations-fail-offline.md) is Proposed (engineering-only) and
-> is accepted once that review is complete, without waiting for ADR-042. Each has its index row,
+> **Status: ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10; ADR-043 Proposed pending
+> S0; ADR-044 Accepted.** The owner answered §8 on 2026-12-01 (Q1, Q2 and Q5 as recommended; Q3
+> and Q4 were not put to him, and their defaults stand) and set the rollout (OM10: the switch ships
+> off). The design review of the two ADRs (Review trail) then raised §8 Q6 (the PIN residual) and
+> asked him to confirm how two of his answers are read (Q1's "oldest phone", Q2's steps); both were
+> put to him on 2026-12-01, and he answered the same day, each as recommended: Q6 «موافق»
+> (accepted), Q1's reading «اللي ما اتصلش من أطول مدة» (the phone least recently in contact with
+> the server), Q2's reading «موافق».
+> [ADR-043](../03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md) stays Proposed until
+> slice S0's results are in (its acceptance condition 2; conditions 1 and 3 hold).
+> [ADR-044](../03-decisions/ADR-044-mutations-fail-offline.md) (engineering-only) was accepted on
+> 2026-12-01, once that review was complete, without waiting for ADR-043. Each has its index row,
 > and where this design and an ADR differ, the ADR governs (§5). Slice S1 (§7) waits for neither
-> §8 nor ADR-042: it fixes risks that exist today. Its items 1–3 are built with this design and
-> merge once ADR-043 is accepted; item 4, the platform sign-out, is its own PR before S2. The other
-> slices follow §7.
+> §8 nor ADR-043: it fixes risks that exist today. Its items 1–3 are built with this design and
+> may merge, ADR-044 being accepted; item 4, the platform sign-out, is its own PR before S2. The
+> other slices follow §7.
 
 The installed app opens on a phone **without internet**, for the person who signed in on that
 phone before: it shows a locked, encrypted copy of their own data, marked with when it was last
@@ -50,13 +52,13 @@ and can neither read their attendance and leave nor file a correction until the 
 | **OM3** | Accepted: they see the last data saved, marked «آخر تحديث الساعة …». | A read-only copy. Every page drawn from it shows «آخر تحديث الساعة …» from the oldest query on the page; the day is added when it is not today, and the line turns amber after 24 hours (§3.6). | Attendance changes as reader scans arrive; a day whose scans have not synced must not read as absent. |
 | **OM4** | Accepted: personal data only, encrypted on the device, wiped at sign-out. | The copy holds only data that is the caller's **by construction** (§3.6), plus the leave-type catalog that labels it, encrypted on the device (HPKE, §3.5). One function wipes it (§3.8); the platform sign-out (S1 item 4) calls it, offline too. | A list scoped by permission (My Leave's request list for a manager) would put other people's data on a phone. |
 | **OM5** | Accepted: when the network returns the app checks with the server; if the session was closed, the account stopped or permissions changed, it closes and wipes the device copy. | A per-phone **offline grant** on the server answers wipe or keep before anything is unlocked (§3.8). A **deliberate sign-out** on the phone, a **decision about the phone or the account** (its session or copy removed by the person, an administrator's reset or force sign-out, a password change elsewhere) or a **stopped account** wipes the whole copy. Three cases keep the person's unsent forms, as the owner approved in §8 Q1 («موافق», 2026-12-01): a session closed **only by the inactivity rule**, or by the **stolen-cookie check** (which a reply lost on a weak network also sets off, §3.8), asks the person to sign in again and keeps the copy; **changed permissions** delete the cached reads at once and keep the unsent forms for the server to re-check. | The inactivity window (at most 1440 minutes) is always shorter than 72 hours, so read literally the rule would wipe the copy, unsent forms included, after any offline stretch longer than the window (30 minutes by default). |
-| **OM6** | Accepted: forms that will be synced are filled offline and sent automatically when the network returns. | One closed **send queue** («بانتظار الإرسال», §3.7). v1 holds the attendance regularization request. It is sent from the open app as soon as a session is live. After a short drop there is no step while the app stays open, and one unlock after a reload. After a drop longer than the inactivity window the person first confirms it is them: one fingerprint touch, or the password (then the authenticator code where the account has one) and then, for a PIN copy with forms waiting, the PIN — approved by the owner in §8 Q2 («لمسة بصمة واحدة», 2026-12-01). He named only the fingerprint touch, so this reading was put back to him the same day (§8, confirmation 2, pending). | ADR-039 is kept: offline use never moves the server's inactivity clock, so the session is closed when the person returns after the window, and something must reopen it. |
-| **OM7** | Accepted: never offline — the phone check-in (the time must be the server's; an offline punch would trust a phone clock the employee can change), approvals, anything with money, anything that needs an immediate server answer. | Every mutation fails at once offline (`networkMode: 'always'`, ADR-043); only the send queue defers a write, and its list of kinds is closed by a spec (§3.10). | Before S1, TanStack Query paused **every** mutation while offline and resent it on reconnect, approvals and money screens included (§2). |
+| **OM6** | Accepted: forms that will be synced are filled offline and sent automatically when the network returns. | One closed **send queue** («بانتظار الإرسال», §3.7). v1 holds the attendance regularization request. It is sent from the open app as soon as a session is live. After a short drop there is no step while the app stays open, and one unlock after a reload. After a drop longer than the inactivity window the person first confirms it is them: one fingerprint touch, or the password (then the authenticator code where the account has one) and then, for a PIN copy with forms waiting, the PIN — approved by the owner in §8 Q2 («لمسة بصمة واحدة», 2026-12-01). He named only the fingerprint touch, so this reading was put back to him the same day, and he confirmed it: «موافق» (§8, confirmation 2). | ADR-039 is kept: offline use never moves the server's inactivity clock, so the session is closed when the person returns after the window, and something must reopen it. |
+| **OM7** | Accepted: never offline — the phone check-in (the time must be the server's; an offline punch would trust a phone clock the employee can change), approvals, anything with money, anything that needs an immediate server answer. | Every mutation fails at once offline (`networkMode: 'always'`, ADR-044); only the send queue defers a write, and its list of kinds is closed by a spec (§3.10). | Before S1, TanStack Query paused **every** mutation while offline and resent it on reconnect, approvals and money screens included (§2). |
 | **OM8** | «72 ساعة» | Offline access ends **72 hours after the last authenticated contact with the server**, counted from the server's time at that contact; offline, the phone counts the time since then with its own clock, under the rules of §3.9. After that an online sign-in is required. Every authenticated contact (a sign-in, or an online open that resumes a live session) slides the window; an anonymous check does not. `OFFLINE_MAX_HOURS = 72` is a contracts constant, not a setting. | The owner fixed the number. A person who signs in at least once every 72 hours never meets the limit. |
 | **OM9** | «ولكل الموظفين» | Every account with an employee behind it and no external identity (ADR-017, ADR-027), with no role gating, in the installed app on a phone or tablet. The copy is the same set for an ordinary employee and an HR director. One organization switch, `auth.offline.enabled`, turns the mode on and is the emergency off; it ships off (OM10). | Because the copy is own-data only, no role carries more onto a phone than the person's own data, which is why the mode needs no role gating. The system super-admin (no employee), gold customers and applicants are out. |
 | **OM10** | «مقفولة لحد التجربة» (2026-12-01), on being told the mode needs trying on real iPhone and Android phones before everyone gets it, and that the build cannot be tried on a phone from here | `auth.offline.enabled` ships **off** (default `false`). The owner, or IT on his behalf, runs the phone QA script (§6) on one iPhone and one Android phone **on staging**, with the switch turned on there for the test. Production's switch stays off until that trial passes; then it is turned on for everyone on the settings page. Nothing is offered to anyone while it is off. | The mode depends on what each phone's browser supports (PRF, persistent storage, Web Locks), which only real phones show (S0's matrix). |
 
-Decided on security and engineering grounds, recorded in ADR-042 and ADR-043 (§5), with the options
+Decided on security and engineering grounds, recorded in ADR-043 and ADR-044 (§5), with the options
 weighed in §3.15:
 - No token is persisted (ADR-006 stands).
 - The service worker still caches no API response (`apps/web/public/sw.js:9-14` stands, and its
@@ -77,7 +79,7 @@ weighed in §3.15:
 | Inactivity | `auth.session.idleMinutes`, 10–1440, default 30, no off switch. The server revokes a stale session at its next renewal (`idle-timeout`, `AUTH_SESSION_IDLE`); only a person's renewal moves `lastUsedAt` (a refresh sent with `presence: false` rotates the token without counting as activity, ADR-039 decision 6). The web guard counts down and signs out locally, offline too; online its sign-out is a plain `POST /auth/logout`, recorded as `logout`. | `apps/api/src/platform/auth/auth.settings.ts:25`; `apps/api/src/platform/auth/auth.service.ts:845-884,949-955`; `apps/web/src/platform/auth/IdleSessionGuard.tsx:72-95` |
 | Why a session ended | A session already revoked answers `AUTH_SESSION_REVOKED` **whatever its reason**, checked before the inactivity rule; a concurrent rotation also answers `AUTH_SESSION_REVOKED`; rows are TTL-deleted at `expiresAt`. A refresh code therefore cannot tell «stepped away» from «phone reported lost». Nothing is pushed to devices. | `auth.service.ts:837-842,921-924`; `apps/api/src/platform/auth/session.model.ts:53`; `apps/api/src/platform/notifications/notification.socket.ts:23-49` |
 | Refresh across tabs | Serialized across tabs by S1's refresh lock, made with this design: `refreshOnce` runs each rotation inside `navigator.locks.request('ecms-auth-refresh')`, held for one request; a lock the browser refuses answers `unavailable` and sends nothing, and so does a wait for it longer than `REFRESH_LOCK_WAIT_MS` (15 s), while the rotation holding it is never cut short; without Web Locks each tab keeps its own single flight, as before. Before the lock, on 2026-11-25, every tab refreshed at once, the parallel rotations read as token reuse, and 13 sessions were revoked (recorded at `auth.service.ts:1027-1030`; the cross-tab race was the known limitation in `docs/12-planning/auth-account-lifecycle-design.md`'s review trail). A presented used token still has no grace window. | `api-client.ts` (`REFRESH_LOCK`, `refreshOnce`, `sharedRefresh`); `apps/web/src/shared/lib/api-client.spec.ts` («renewals take turns across tabs»); `auth.service.ts:800-833` |
-| Mutations offline | Before S1 (commit `fb475b7b`), no `networkMode` anywhere, so all 393 `useMutation` sites paused after the browser's `offline` event and fired on `online` — approvals and money screens included: an implicit default, held in memory and lost on reload. S1 (ADR-043, built with this design) runs every mutation with `networkMode: 'always'`, so one sent without a network fails at once and is never replayed (§3.8). | `apps/web/src/shared/lib/query-client.ts:15-33` at `fb475b7b`; `@tanstack/query-core` 5.101.2 `onlineManager.js`, `retryer.js:10-11,42-43` |
+| Mutations offline | Before S1 (commit `fb475b7b`), no `networkMode` anywhere, so all 393 `useMutation` sites paused after the browser's `offline` event and fired on `online` — approvals and money screens included: an implicit default, held in memory and lost on reload. S1 (ADR-044, built with this design) runs every mutation with `networkMode: 'always'`, so one sent without a network fails at once and is never replayed (§3.8). | `apps/web/src/shared/lib/query-client.ts:15-33` at `fb475b7b`; `@tanstack/query-core` 5.101.2 `onlineManager.js`, `retryer.js:10-11,42-43` |
 | A screen never opened online | Its lazy chunk is not cached. Before S1 the failed import was read as a stale deploy and the page reloaded — offline, into `/login`. S1 makes no reload until the api answers, and shows `pageNotSaved` instead (§3.8). | `apps/web/src/platform/app/stale-build.ts`; `apps/web/src/platform/app/ErrorBoundary.tsx`; `apps/web/src/main.tsx`; `App.tsx:25-71` |
 | Sign-out | Scattered: Topbar, the idle guard, `onAuthLost`, the login page (which clears the cache at sign-in), two portal shells. Offline, `/auth/logout` cannot be reached, so the server session and the cookie survive. Per-account `localStorage` keys survive sign-out. S1 item 4 makes the deliberate sign-out one platform step for every account (§3.8). | `apps/web/src/platform/layout/Topbar.tsx:41-51`; `IdleSessionGuard.tsx:88-92`; `main.tsx:21-24`; `apps/web/src/platform/auth/LoginPage.tsx:51-58`; `apps/web/src/platform/navigation/NavPrefs.tsx:12-22`; `apps/web/src/platform/auth/passkeys.ts:117` |
 | Browser storage | IndexedDB holds only the phone's attendance key (`ecms-attendance`, **one key a phone, not a person**). Drafts live in `sessionStorage` so they die with the tab. | `apps/web/src/modules/hr/attendance/mobile/lib/device-key.ts:1-31`; `apps/web/src/modules/it/mobile/vehicle-check-draft.ts:1-17`; `apps/web/src/modules/fleet/lib/draft-storage.ts:1-18` |
@@ -294,7 +296,7 @@ no name and no photo, because the plain header holds no personal data beyond the
     Then `KEK = HKDF-SHA256(results.first, salt = prfSalt, info = 'ecms-offline-kek-v1')`. The
     KEK unwraps the private key as **non-extractable**, into memory only. The assertion's signature
     is not checked, and the assertion never leaves the phone (ADR-035 §6, superseded in part by
-    ADR-042, §5.1).
+    ADR-043, §5.1).
   - PIN (S3b): `PBKDF2-SHA256(PIN, pinSalt, pbkdf2Iterations)` unwraps it. Failures:
     - the 3rd wrong PIN starts a 30-second wait (`pin.wait`);
     - the 4th warns that the next wrong PIN deletes the copy and its unsent forms (`unlock.lastTry`);
@@ -559,7 +561,7 @@ session and one check per reconnect. A phone that is not enrolled makes no new r
 It is named the **send queue** in code and «بانتظار الإرسال» on screen, because "outbox" already
 means ADR-008's server-side event tier (`docs/03-decisions/ADR-008-event-bus.md:17`).
 
-**The rule for a kind** (ADR-042). A kind may join the queue only when all five hold:
+**The rule for a kind** (ADR-043). A kind may join the queue only when all five hold:
 1. the record's employee is the caller's own employee, and the caller files it;
 2. it involves no money and no approval or decision;
 3. nothing the person must see before filing comes from the server (no preflight, balance or
@@ -650,7 +652,7 @@ or `queue.unlockToSend`. It lists the items, each with its date and state (`queu
 
 ### 3.8 Reconnect, revocation and wipe
 
-**Connectivity** (`apps/web/src/platform/offline/connectivity.ts`, S1, ADR-043 decision 4) is a
+**Connectivity** (`apps/web/src/platform/offline/connectivity.ts`, S1, ADR-044 decision 4) is a
 module store fed by a pure state machine, `nextConnectivity`, with three states. `offline` means
 the browser reports no network. `unreachable` means it reports one, but the api's `/health/live`
 probe got no answer (nothing within 10 s, or nothing that is the api's own `{status: 'ok'}`).
@@ -705,11 +707,13 @@ distinction only decides when to probe.
   network itself (`refreshAtBootstrap` ends `unavailable`), so a page opened offline is never left
   paused at `unknown` behind a blank `RequireAuth`. A read somebody awaits in a handler
   (`fetchQuery`; every caller in the app awaits it) runs with `networkMode: 'always'` too, set in
-  `query-client.ts` whatever the cache holds, and a refetch of its key already paused is cancelled
-  rather than joined: paused, its promise would neither settle nor fail, and the handler would
-  finish by itself once the api answered again. The two screens that awaited a `refetch()` a
+  `query-client.ts` whatever the cache holds, and a fetch of its key already under way, paused or
+  a refetch in flight on the data held (which runs in the default mode, so its retry can pause), is
+  cancelled rather than joined: paused, its promise would neither settle nor fail, and the handler
+  would finish by itself once the api answered again. The two screens that awaited a `refetch()` a
   person had asked for (the ATM legacy history's «تراجع», the crew board's type colours) read with
-  `fetchQuery` instead. No other call site sets `networkMode` (ADR-043 decision 5).
+  `fetchQuery` instead; a read of theirs that fails leaves the rows they hold on screen. No other
+  call site sets `networkMode` (ADR-044 decision 5).
 - **It replaces toasts.** The query cache's error toast is skipped while `onlineManager.isOnline()`
   is false; one banner says it instead (`OfflineBanner`, in `AppShell.tsx` and `PhoneShell.tsx`).
 - **No reload without the api's word.** `reloadIntoNewBuild()` (`stale-build.ts`) refuses while
@@ -724,7 +728,7 @@ distinction only decides when to probe.
   reloads only once connectivity is `online` **and** the api has answered a probe
   (`loadOnceTheApiAnswers`), because React keeps a failed lazy import for the life of the page. A
   boundary with a fallback of its own keeps it.
-- **What a failure with no answer says** (ADR-043 decision 2). The api client records, as each
+- **What a failure with no answer says** (ADR-044 decision 2). The api client records, as each
   request is sent, what a failure with no answer will mean (`unansweredAs` in `api-client.ts`),
   and `errors.ts` words it; `navigator.onLine` is never read when the error is worded, because by
   then the browser may report something else:
@@ -742,14 +746,16 @@ distinction only decides when to probe.
   React (§3.14).
 - **A write the page makes on its own** (not on a person's tap) declares its own `onError`, so the
   global toast never reports a failure the person did not cause; it is not retried, and runs again
-  the next time its effect does (ADR-043 decision 5). In S1 that is the inbox's mark-read when a
+  the next time its effect does (ADR-044 decision 5). In S1 that is the inbox's mark-read when a
   notification is opened from a push
   (`apps/web/src/platform/notifications/pages/NotificationsInboxPage.tsx`): the effect gets its own
   `useMutation` with `onError: () => undefined`, and the row's mark-read button keeps `readOne`
   and its toast. A notification opened from a push while offline stays unread until it is opened
   again online. A request the page sends by itself as somebody edits or opens a form, whose answer
   is only drawn, declares `onError: toastUnlessUnanswered` (`query-client.ts`): a failure that met
-  no answer is not toasted, and the api's own refusal still is. In S1 those are the HR contract
+  no answer while not online is not toasted, because the banner says it; one that met none while
+  online (a gateway's 504, a blip) has no banner, so it is toasted, worded `NETWORK` because it
+  changed nothing; and the api's own refusal still is. In S1 those are the HR contract
   previews (`contract-queries.ts`; a candidate's print, a tap, keeps the toast) and the
   notification rule's check (`RuleEditor.tsx`).
 
@@ -873,7 +879,7 @@ The check **never** moves `lastContactAt` or `expiresAt`: only an authenticated 
 bringing a phone online without signing in extends nothing.
 
 **What revokes a grant.** Only decisions about a phone or an account do, each where that
-decision is made (ADR-042 decision 8); no close of a session revokes a grant by itself, and
+decision is made (ADR-043 decision 8); no close of a session revokes a grant by itself, and
 `revokeSession` and `logout` carry no grant logic. Each revocation is audited as
 `offlineGrantRevoked` with the recorded reason. A revoked grant is never revived, so the first
 revocation's reason stays. Every hook records the reason its caller already passes (the reason
@@ -999,7 +1005,7 @@ The owner accepted this residual (§8 Q5, «مقبول», 2026-12-01).
 | Action | How it is kept online |
 |---|---|
 | The phone check-in | It needs a server challenge bound to the session and purpose, the WebAuthn assertion and the device signature (`apps/api/src/modules/hr/attendance/mobile/mobile-punch.service.ts:633-693`). It never goes through the queue: a spec forbids `apps/web/src/modules/hr/attendance/mobile/**` from importing `platform/offline/send-queue`. Offline, the card (`apps/web/src/modules/hr/attendance/mobile/components/MobilePunchCard.tsx`, drawn by `MobilePunchCardView.tsx`) shows `punch` (S1) and, from S4, `punchRegularize`, which opens the queueable regularization. |
-| Approvals and decisions, HR's direct regularization edit among them; anything with money (loans, adjustments, payroll, fuel and Fleet money, purchase requests, gold); the captain's stops; the security routes; leave requests; IT tickets; cancellations | `defaultOptions.mutations.networkMode = 'always'` in `apps/web/src/shared/lib/query-client.ts` (ADR-043): offline they fail at once with `actionNeedsConnection` and are never replayed. The kind registry is closed: `send-queue/kinds.spec.ts` pins the registered kinds to `['attendanceRegularization']`, so a new kind needs an edit to the spec and a review against the rule of §3.7. |
+| Approvals and decisions, HR's direct regularization edit among them; anything with money (loans, adjustments, payroll, fuel and Fleet money, purchase requests, gold); the captain's stops; the security routes; leave requests; IT tickets; cancellations | `defaultOptions.mutations.networkMode = 'always'` in `apps/web/src/shared/lib/query-client.ts` (ADR-044): offline they fail at once with `actionNeedsConnection` and are never replayed. The kind registry is closed: `send-queue/kinds.spec.ts` pins the registered kinds to `['attendanceRegularization']`, so a new kind needs an edit to the spec and a review against the rule of §3.7. |
 | Anything that needs an immediate server answer | Same two controls. |
 
 ### 3.11 Server changes
@@ -1305,7 +1311,7 @@ is needed.
 | What releases the copy key | A longer passcode, or Argon2id now | A passcode long enough to resist offline guessing (§4) would be typed at every open; a six-digit PIN is the phone's own habit and deters casual use. Argon2id needs a WebAssembly build and raises the cost of 10^6 guesses by a constant only; it is deferred until the matrix shows how slow the slowest phone is. |
 | How the server reaches the phone | Extend the session row, or keep sessions alive for 72 hours | A session is a credential: keeping one alive would keep a refresh cookie valid on the phone and supersede ADR-039. The session row is also TTL-deleted at `expiresAt`, so its reason does not outlive it. The grant is a record, never accepted as a sign-in or a session; its check secret is a bearer secret scoped to one grant. |
 | How the server reaches the phone | Let the anonymous check slide the 72 hours | A thief could keep the copy alive by going online. |
-| How the server reaches the phone | No cap on active grants | Each grant is a phone holding personal data. Three unrevoked, unexpired grants cover a phone, a tablet and a replacement; beyond that the least recently contacted is `replaced`, so a phone still in daily use is not the one emptied (its reading of the owner's "oldest phone" is put back to him, §8). |
+| How the server reaches the phone | No cap on active grants | Each grant is a phone holding personal data. Three unrevoked, unexpired grants cover a phone, a tablet and a replacement; beyond that the least recently contacted is `replaced`, so a phone still in daily use is not the one emptied (the owner confirmed this reading of his "oldest phone" on 2026-12-01, §8). |
 | How long | `OFFLINE_MAX_HOURS` as a setting | The owner fixed the number (OM8), and the residuals of §4 are sized on it; a setting would let an administrator change the exposure the owner accepted. |
 | How records are written | One symmetric data key, wrapped under the KEK | Simpler than a public-key write, but a record could then be written only while the copy is unlocked. Most online opens resume through the cookie with no unlock, so the copy would be refreshed only on the opens where the person unlocks it (§3.5). |
 | How records survive a deploy | Stamp each record with the build that wrote it | Every deploy would empty every copy until an online open with a session wrote it again, although most deploys change no registered shape. A shape version per entry, pinned beside its contract type, empties only what changed (§3.6). |
@@ -1318,8 +1324,8 @@ is needed.
 | Security closes | Lock and keep the queue on every close | The remaining wipes are deliberate decisions that the phone be emptied, or a stopped account that will not sign in again to send (OM5). Only the closes that are not a decision about the phone keep it (§3.8, §8 Q1 approved). |
 | Security closes | Revoke the grant whenever its session is revoked, with a sign-out marker (`logout { idle: true }`) for the inactivity countdown | It needs a change to the logout contract and a reason the client claims, only to spare the grant that the hook would otherwise revoke. The deliberate sign-out already reports its own wipe (§3.8), so only decisions about a phone or an account revoke a grant, each where it is made. |
 | The off switch | A reversible switch that only suspends the copies, with the wipe a separate step | The switch is the emergency off, for when the copies must leave the phones; a suspended copy would stay on them. Its cost, that it cannot be undone for the phones, is stated in §3.13. |
-| Wording a failure with no answer | Word every `TypeError` as `OFFLINE` while `navigator.onLine` is false | A write whose reply was lost as the signal dropped would read as not done, and repeating it can create a second record, because the `Idempotency-Key` store is not built. The api client records at send time whether the request left (§3.8, ADR-043). |
-| Leaving `online` | One request with no answer is enough | One route's failure, such as a gateway's 504 on a heavy report, would pause every query and show the banner; the reconnect would refetch that query, it would fail again, and the page would go round that loop. The probe decides instead (§3.8, ADR-043). |
+| Wording a failure with no answer | Word every `TypeError` as `OFFLINE` while `navigator.onLine` is false | A write whose reply was lost as the signal dropped would read as not done, and repeating it can create a second record, because the `Idempotency-Key` store is not built. The api client records at send time whether the request left (§3.8, ADR-044). |
+| Leaving `online` | One request with no answer is enough | One route's failure, such as a gateway's 504 on a heavy report, would pause every query and show the banner; the reconnect would refetch that query, it would fail again, and the page would go round that loop. The probe decides instead (§3.8, ADR-044). |
 
 ---
 
@@ -1328,17 +1334,17 @@ is needed.
 | Threat | Control | What remains |
 |---|---|---|
 | Lost or stolen phone kept offline | Own, minimal data; the unlock factor for every open; the idle and hidden lock; no token on the phone; the grant revocable by the person or an administrator, and a revoked grant answered `wipe` by the anonymous check before any unlock is offered | Up to 72 hours (longer with a clock set back, §3.9) of reading the person's own copy by someone who has their fingerprint or phone screen lock (PRF) or the app PIN |
-| Shared phone | One copy per phone; an account switch wipes it after a warning; the user-handle check binds the passkey to the account; a colleague's own passkey signs in, but only the bound one releases the copy key | Anyone who knows the phone's screen lock passes PRF user verification, as ADR-035 already accepts for passkeys. On a PIN copy, anyone who can unlock the phone can also attach a debugger and guess the PIN on a computer (next row, §8 Q6) |
+| Shared phone | One copy per phone; an account switch wipes it after a warning; the user-handle check binds the passkey to the account; a colleague's own passkey signs in, but only the bound one releases the copy key | Anyone who knows the phone's screen lock passes PRF user verification, as ADR-035 already accepts for passkeys. On a PIN copy, anyone who can unlock the phone can also attach a debugger and guess the PIN on a computer (next row; accepted by the owner, §8 Q6) |
 | Fired or suspended employee offline | The server revokes sessions and grants at once; the copy is own-data only | Read access to their own copy until contact or 72 hours; their queued forms are discarded |
 | Clock moved back, or kept slow | The high-water mark and the suspect rule while the app runs; a clock wrong at the last contact cancels out; the server's clock at every contact | A clock set back while the app is closed stretches the limit until the next contact (§3.9, §8 Q5) |
-| PIN guessed from copied files | PRF preferred; the PIN only where PRF is unavailable; trivial PINs refused; the password and TOTP step-up to set one (§3.3); PBKDF2 tuned in slice S0 | Anyone who can unlock the phone and attach a debugger, no root needed (Android's USB debugging, Safari's Web Inspector on the installed app), colleagues on a shared phone included, can reset the attempt count in the plain header and copy the wrapped key and its salt. Each guess costs about 1 s of the slowest phone's time, so the 10^6 PINs take about 11 days on one such phone and far less on a computer working in parallel: the small keyspace, not the cost, is the limit. The attempt counter is a casual deterrent only. Put to the owner as §8 Q6 (recommended: accept); S3b waits for his answer. Argon2id (CSP already allows `'wasm-unsafe-eval'`, `app.ts:166-178`) is a later upgrade. |
+| PIN guessed from copied files | PRF preferred; the PIN only where PRF is unavailable; trivial PINs refused; the password and TOTP step-up to set one (§3.3); PBKDF2 tuned in slice S0 | Anyone who can unlock the phone and attach a debugger, no root needed (Android's USB debugging, Safari's Web Inspector on the installed app), colleagues on a shared phone included, can reset the attempt count in the plain header and copy the wrapped key and its salt. Each guess costs about 1 s of the slowest phone's time, so the 10^6 PINs take about 11 days on one such phone and far less on a computer working in parallel: the small keyspace, not the cost, is the limit. The attempt counter is a casual deterrent only. The owner accepted this residual (§8 Q6, «موافق», 2026-12-01), so S3b may be built. Argon2id (CSP already allows `'wasm-unsafe-eval'`, `app.ts:166-178`) is a later upgrade. |
 | XSS | CSP `script-src 'self'` and the raw-HTML ban stay the control; keys are non-extractable; lock on idle and when hidden; nothing token-like stored | Script in an unlocked page reads what is decrypted. Because writes need only the public key, script on the origin can also, at any time and on a locked page, add queue items or forge records; queued items are then sent under the person's name after their next unlock |
 | Someone who can write the origin's storage | Out of model: they could rewrite the cached app code too | — |
 | Stale RBAC on the phone | Own data only; a fixed list of offline routes; every queued item re-authorized at send; `permissionsChanged` deletes the reads | Offline `<Can>` gates may show a button the server will refuse (a 403 shown to the person). `permissionVersion` rises on any change to a widely held role, and on a deploy whose start-up role syncs change one (§3.8), so such a change empties the reads of every holder's copy at their next contact, even when the copy's own data is unchanged |
 | Duplicate submission on replay | `clientRequestId` with a unique index, the repeat answered first | — |
 | Reconnect storm revoking sessions | Cross-tab Web Lock on every refresh; the mode requires Web Locks; no wipe decided from a refresh code; `refresh-reuse` keeps the grant | A reply lost on a weak network still revokes the session as reuse and raises an alert, as today; it costs a sign-in |
 | Offline sign-out leaving a live cookie | The platform's pending sign-out (S1 item 4): at the next online open, a refresh with `presence: false` and a logout, before the bootstrap, which never runs while it is pending; a new sign-in drops it. The wipe report, separately, revokes the grant (§3.8) | — |
-| Approvals or money replayed later | `networkMode: 'always'` (ADR-043); the closed registry; no `employeeId` in a queued body; the punch isolation spec | — |
+| Approvals or money replayed later | `networkMode: 'always'` (ADR-044); the closed registry; no `employeeId` in a queued body; the punch isolation spec | — |
 | The check endpoint as an oracle | Secret-bearing, hashed, constant-time; an unknown grant and a wrong secret answer the same `wipe`; rate-limited | — |
 | Storage evicted, app uninstalled | `persist()`; the waiting count is always shown; every read of the copy handles its absence (`evicted`); the copy is wiped 7 days after expiry; a wipe never relies on uninstall | Queued forms are lost with an evicted copy |
 
@@ -1346,12 +1352,12 @@ is needed.
 
 ## 5. ADRs
 
-ADR-042 and ADR-043 are written with this design, each with its row in
-`docs/03-decisions/README.md`; the rows of ADR-006 and ADR-035 note the part ADR-042 supersedes
+ADR-043 and ADR-044 are written with this design, each with its row in
+`docs/03-decisions/README.md`; the rows of ADR-006 and ADR-035 note the part ADR-043 supersedes
 "when accepted". ADRs are immutable once accepted (`docs/README.md:40`), so what this mode changes
-in an accepted ADR is superseded in part, never edited. Both new ADRs are still Proposed, so each
-can be revised until it is accepted; accepting it changes only its status and its index rows (S0,
-§7). Each decision lives in its ADR, and this design holds the mechanisms that carry it out. Where
+in an accepted ADR is superseded in part, never edited. ADR-044 was accepted on 2026-12-01 (§5.2).
+ADR-043 is still Proposed, so it can be revised until it is accepted; accepting it changes only its
+status and its index rows (S0, §7). Each decision lives in its ADR, and this design holds the mechanisms that carry it out. Where
 the two differ, the ADR governs.
 
 The ADRs this design relies on:
@@ -1369,28 +1375,30 @@ The ADRs this design relies on:
 | [ADR-036](../03-decisions/ADR-036-passkey-switch-keeps-own-list-and-removal.md) | With passkeys switched off, people can still see and remove their own | the switch governs sign-in and setup, not the local unlock |
 | [ADR-039](../03-decisions/ADR-039-inactivity-window-is-a-setting.md) | The inactivity sign-out window is a setting, from 10 to 1440 minutes | kept unchanged |
 
-### 5.1 ADR-042 — Offline use on an enrolled phone
+### 5.1 ADR-043 — Offline use on an enrolled phone
 
-[ADR-042](../03-decisions/ADR-042-offline-copy-on-an-enrolled-phone.md) decides who may use the
+[ADR-043](../03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md) decides who may use the
 copy and how it is turned on, the local unlock, what the copy holds and how it is encrypted, the
 grant and what revokes it, the 72 hours, the wipe, the switch, and the send queue with its replay
 mechanism. It supersedes in part ADR-006's bound on revocation and ADR-035 §6–§8 as applied to
 the local unlock, keeps ADR-039 unchanged, and lists the ADRs it is compatible with. It is Proposed,
 and is accepted under its three conditions: the owner's answer to §8 Q6 and his confirmation of
-how Q1 and Q2 are read; the "S0 results" (§7) showing the passkey unlock working for at least half
-of the staff; and this design brought in line with its design review (done in v1.3, Review trail).
+how Q1 and Q2 are read (given on 2026-12-01, each as recommended); the "S0 results" (§7) showing
+the passkey unlock working for at least half of the staff; and this design brought in line with its
+design review (done in v1.3, Review trail). Only the S0 results remain.
 
-### 5.2 ADR-043 — Every mutation fails at once when there is no network
+### 5.2 ADR-044 — Every mutation fails at once when there is no network
 
-[ADR-043](../03-decisions/ADR-043-mutations-fail-offline.md) decides that every mutation runs with
+[ADR-044](../03-decisions/ADR-044-mutations-fail-offline.md) decides that every mutation runs with
 `networkMode: 'always'` and is never paused or replayed; what a failure with no answer says
 (`OFFLINE` only for a request that never left, `OUTCOME_UNKNOWN` for a write that may have been
 done); that the session bootstrap query sets the same mode itself; that one connectivity store
 drives TanStack's `onlineManager`, with a query that holds data pausing on it, a query with nothing
 cached running `'always'`, and the query error toast skipped while not online in favour of one
 banner; and that nothing else defers a write. It is the control behind OM7, and engineering-only.
-It is Proposed, and is accepted once the design review of the two ADRs is complete, without waiting
-for ADR-042; S1 items 1–3 (§7), which carry it out, merge once it is accepted.
+It was accepted on 2026-12-01, once the design review of the two ADRs was complete with nothing open
+for it (Review trail), without waiting for ADR-043; S1 items 1–3 (§7), which carry it out, may
+therefore merge.
 
 ---
 
@@ -1568,8 +1576,9 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   kinds are exactly `['attendanceRegularization']`; the kind's schema has no `employeeId`.
 - `apps/web/src/shared/lib/query-client.spec.ts`: mutations run `networkMode: 'always'`; a query
   with nothing cached runs `'always'` and one that holds data keeps the default; a read awaited
-  with `fetchQuery` runs at once, held data or not, and never joins a paused refetch; no query toast
-  while `onlineManager` is offline; and the source guard of ADR-043 decision 5: `networkMode`
+  with `fetchQuery` runs at once, held data or not, and never joins a paused refetch or one in
+  flight on held data, and decides whether it fetches as TanStack does; no query toast
+  while `onlineManager` is offline; and the source guard of ADR-044 decision 5: `networkMode`
   appears only in `query-client.ts` and once in `App.tsx`, on the bootstrap query.
 - `apps/web/src/shared/lib/errors.spec.ts` (existing): a failure the api client recorded as
   `notSent` reads `OFFLINE`, one recorded as `outcomeUnknown` reads `OUTCOME_UNKNOWN`, and any
@@ -1597,8 +1606,13 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   notification opened from a push has its own mutation that raises no toast, and the row's
   mark-read button keeps the toast.
 - `apps/web/src/modules/hr/contracts/previews-quiet-offline.spec.tsx` (S1, new): the contract
-  previews raise no toast when no answer came and still toast the api's refusal, a candidate's
-  print keeps the toast, and the notification rule's check declares the same `onError`.
+  previews raise no toast when no answer came while not online, toast one that came while online
+  worded `NETWORK`, and still toast the api's refusal; a candidate's print keeps the toast, and the
+  notification rule's check declares the same `onError`.
+- `apps/web/src/modules/fleet/lib/vehicle-contract-save.spec.ts` (existing): a file whose upload
+  met no answer once sent is named apart from the failed ones, as one that may be attached.
+- `apps/web/src/modules/atm/legacy-history-card.spec.tsx` (existing): a failed read of the rows
+  held keeps them on screen.
 - `apps/web/src/platform/app/service-worker.spec.ts` (existing, S3a.3): the new shell is cached
   only once every asset it names under `BASE/assets/` is in `ASSET_CACHE`; one that fails keeps
   the previous shell, and the navigation still gets the new response; still no API response
@@ -1682,12 +1696,13 @@ so `reconnect.ts` does not change.
 ### S0 — Docs and the device matrix (no product code merged)
 
 - **Files.**
-  - `docs/03-decisions/ADR-042-offline-copy-on-an-enrolled-phone.md`, written with this design
+  - `docs/03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md`, written with this design
     and Proposed: its status set to Accepted at the end of S0, with its row in
     `docs/03-decisions/README.md`, and the rows of ADR-006 and ADR-035 no longer saying "when
     accepted".
-  - `docs/12-planning/offline-mode-design.md` (this document): the "S0 results" table, and any
-    change §8's answers call for, Q6 and the two confirmations included.
+  - `docs/12-planning/offline-mode-design.md` (this document): the "S0 results" table. §8's
+    answers, Q6 and the two confirmations included, were all as recommended and are recorded
+    (v1.4), so they call for no other change.
   - `docs/06-security/security-architecture.md`: §1, the local unlock is not a session; §3, the
     device copy and its data classes.
   - `docs/04-standards/api-standards.md`: the §6 note.
@@ -1723,22 +1738,22 @@ so `reconnect.ts` does not change.
   has one row per phone model, with its unlock (`PRF` or `PIN`) and the share of staff who carry
   it, as IT reports it.
 - **Done when**, in this order:
-  - the owner has answered Q6 of §8 and confirmed how his Q1 and Q2 answers are read (each
-    question states what changes on a no); Q1–Q5 were answered on 2026-12-01;
+  - the owner has answered Q6 of §8 and confirmed how his Q1 and Q2 answers are read (done,
+    2026-12-01, each as recommended, §8); Q1–Q5 were answered the same day;
   - the "S0 results" table records, for each phone model, its unlock and the share of staff who
     carry it;
   - if the passkey unlock works for fewer than half of the staff in that table, the author and the
-    second reviewer revise ADR-042 (still Proposed) and §3.3–§3.4, and both go back to design
+    second reviewer revise ADR-043 (still Proposed) and §3.3–§3.4, and both go back to design
     review;
   - if PRF fails only on passkeys made before S2, `method.readd` (§3.3) is added to S3a;
-  - the design-review skill has run on ADR-042 (done, Review trail), this design is in line with
-    it (v1.3), and ADR-042 is accepted.
+  - the design-review skill has run on ADR-043 (done, Review trail), this design is in line with
+    it (v1.3), and ADR-043 is accepted.
 
 ### S1 — Groundwork (ships to every user; no copy)
 
-Nothing in S1 waits for §8, ADR-042 or the matrix. Items 1–3 are built with this design, in one
-PR with one `CHANGELOG.md` entry, which merges once ADR-043 is accepted (§5.2). Item 4, the
-platform sign-out, is its own PR, and lands before S2.
+Nothing in S1 waits for §8, ADR-043 or the matrix. Items 1–3 are built with this design, in one
+PR with one `CHANGELOG.md` entry, which may merge: ADR-044 was accepted on 2026-12-01 (§5.2).
+Item 4, the platform sign-out, is its own PR, and lands before S2.
 
 1. **The photo call** (built). `apps/web/src/modules/hr/attendance/pages/MyAttendancePage.tsx`
    reads `useMyPhotoUrl()` (`apps/web/src/platform/home/home-api.ts:47`,
@@ -1750,8 +1765,8 @@ platform sign-out, is its own PR, and lands before S2.
    `unavailable`; without Web Locks each tab renews as before. `RenewOutcome` and every line
    `idle-session-wiring.spec.ts` pins are unchanged. `apps/web/src/shared/lib/api-client.spec.ts`
    («renewals take turns across tabs») shows two tabs refreshing together keeping the session.
-3. **Mutations fail offline; the connectivity state.** Its decision record is ADR-043 (Proposed,
-   §5.2), written with this design; the PR merges once ADR-043 is accepted.
+3. **Mutations fail offline; the connectivity state.** Its decision record is ADR-044 (Accepted
+   2026-12-01, §5.2), written with this design; the PR may merge, ADR-044 being accepted.
    - **Files:**
      - `apps/web/src/shared/lib/query-client.ts`: mutations `networkMode: 'always'`; a query with
        nothing cached `'always'` too, decided per query from what the cache holds; the query error
@@ -1773,15 +1788,21 @@ platform sign-out, is its own PR, and lands before S2.
        `common.backHome`, and a reload once online and the api has answered (§3.8).
      - `apps/web/src/platform/notifications/pages/NotificationsInboxPage.tsx`: the mark-read of a
        notification opened from a push gets its own `useMutation` with `onError: () => undefined`;
-       the row's mark-read button keeps `readOne` (ADR-043 decision 5, §3.8).
+       the row's mark-read button keeps `readOne` (ADR-044 decision 5, §3.8).
      - `apps/web/src/modules/hr/contracts/api/contract-queries.ts` and
        `apps/web/src/modules/hr/notification-rules/components/RuleEditor.tsx`: the previews and the
-       rule's check declare `onError: toastUnlessUnanswered` (ADR-043 decision 5, §3.8).
+       rule's check declare `onError: toastUnlessUnanswered` (ADR-044 decision 5, §3.8).
      - `apps/web/src/modules/atm/api/settings-queries.ts`,
        `apps/web/src/modules/atm/components/settings/LegacyHistoryCard.tsx`,
        `apps/web/src/modules/operations/api/operations-queries.ts` and
        `apps/web/src/modules/operations/pages/CrewBoardPage.tsx`: the two reads a person waits on
-       use `fetchQuery`, never a `refetch()` that pauses (§3.8).
+       use `fetchQuery`, never a `refetch()` that pauses (§3.8); the card keeps the rows it holds
+       when that read fails.
+     - `apps/web/src/modules/fleet/lib/vehicle-contract-save.ts`,
+       `apps/web/src/modules/fleet/pages/VehicleContractEditorPage.tsx` and
+       `apps/web/src/modules/fleet/components/VehicleContractFilesSection.tsx`: an upload that met
+       no answer once sent (a gateway's page) is said to be possibly attached, never «could not be
+       uploaded», which invites a second copy (ADR-044 decision 2).
      - `apps/web/src/platform/app/App.tsx`: the bootstrap query with `networkMode: 'always'`.
      - New `apps/web/src/platform/offline/OfflineBanner.tsx` (`bannerPlain`), mounted in
        `apps/web/src/platform/layout/AppShell.tsx` and `apps/web/src/shared/ui/PhoneShell.tsx`.
@@ -1812,7 +1833,7 @@ platform sign-out, is its own PR, and lands before S2.
      - a notification opened from a push in airplane mode raises no toast;
      - with connectivity driving `onlineManager`, a page opened in airplane mode still reaches
        `/login` after the bootstrap's three attempts (§2).
-4. **The platform sign-out, for every account** (its own PR, before S2). ADR-042 decision 10
+4. **The platform sign-out, for every account** (its own PR, before S2). ADR-043 decision 10
    relies on it, and does not decide it. A deliberate sign-out leaves no per-account `localStorage`
    key and, even when made without the network, no live session (§3.8).
    - **Files:**
@@ -2050,8 +2071,8 @@ from the matrix, on staging with the switch turned on there:
 
 ### S3b — The PIN
 
-Built last (see Order), and only once the owner has accepted §8 Q6, the PIN residual; on a no, S3b
-is not built and phones without the passkey unlock get no offline mode. Its PBKDF2 iteration count
+Built last (see Order), and only once the owner has accepted §8 Q6, the PIN residual: he accepted
+it on 2026-12-01 («موافق»), so S3b may be built. Its PBKDF2 iteration count
 is the one S0's matrix measured (`PIN_PBKDF2_ITERATIONS`). It is offered only where the
 fingerprint path is unavailable (§3.3), passkeys switched off included.
 
@@ -2088,7 +2109,7 @@ fingerprint path is unavailable (§3.3), passkeys switched off included.
    grant to expire, then 7 days for a phone that stays offline to wipe its expired copy at its
    first open (§3.9).
 3. Only then revert, if wanted, in reverse order: S3b, S4, S3a, S2. S1 stands alone. A full revert
-   also needs a new ADR superseding ADR-042, and S0's and S2's document edits reverted
+   also needs a new ADR superseding ADR-043, and S0's and S2's document edits reverted
    (security-architecture §1, §3 and §5, the api-standards §6 note, account-lifecycle and
    database-design). A revert of S3a puts `sw.js`'s shell rule back as it was.
 
@@ -2120,10 +2141,12 @@ is never reverted while the switch is on: an older API refuses `clientRequestId`
 rollout (OM10): «مقفولة لحد التجربة». Q3 and Q4 were not put to him: their defaults (no payslip and
 no car list offline) stand, and each stays deferred (§7) until he asks for it.
 
-**Put to him on 2026-12-01, answers pending.** The design review of ADR-042 and ADR-043 (Review
-trail) ran after he had answered, and raised three points: Q6, the PIN residual, which was not
-before him when he answered; and two confirmations of how his Q1 and Q2 answers are read. ADR-042
-is accepted only once he has answered them (its condition 1), and S3b waits for Q6.
+**Put to him on 2026-12-01, answered the same day.** The design review of ADR-043 and ADR-044
+(Review trail) ran after he had answered, and raised three points: Q6, the PIN residual, which was
+not before him when he answered; and two confirmations of how his Q1 and Q2 answers are read. He
+answered all three as recommended: Q6 «موافق» (accepted); Q1's reading «اللي ما اتصلش من أطول مدة»
+(the phone least recently in contact with the server); Q2's reading «موافق». ADR-043's condition 1
+is therefore met, and S3b, which waited for Q6, may be built.
 
 1. **"If the session was closed".** The phone's copy, and the unsent requests with it, are deleted
    in these cases:
@@ -2203,8 +2226,9 @@ is accepted only once he has answered them (its condition 1), and S3b waits for 
    محتاجًا إلى بصمته أو قفل شاشته أو رمزه، ولا يظهر إلا بياناته الشخصية، ويُطبّق الخادم ساعته عند أول
    اتصال. ولا يمكن لتطبيق ويب منع ذلك؛ وحده تطبيق هاتف مستقل يستطيع. التوصية: القبول. وإن لم يُقبل،
    لا يُبنى الاستخدام دون اتصال بهذا التصميم، ونعيد دراسته على أساس تطبيق هاتف مستقل. هل هذا مقبول؟»
-6. **The 6-digit app code** (put to him on 2026-12-01, answer pending). On phones that use the
-   6-digit app code because they cannot unlock with a fingerprint, anyone who can unlock the phone
+6. **The 6-digit app code** (put to him on 2026-12-01; answered «موافق», accepted, the same day,
+   as recommended, so S3b may be built). On phones that use the 6-digit app code because they
+   cannot unlock with a fingerprint, anyone who can unlock the phone
    itself, colleagues on a shared phone included, can connect it to a computer, get past the
    five-try limit, guess the code on the computer, and then read the saved copy, which holds only
    the employee's own data. The code stops casual looking; it does not protect against someone
@@ -2216,8 +2240,8 @@ is accepted only once he has answered them (its condition 1), and S3b waits for 
    يمنع الاطلاع العابر، ولا يحمي من شخص معه الهاتف مفتوحًا وحاسوب. وإن لم توافق، لا يُبنى رمز
    التطبيق، ولا تحصل الهواتف التي لا تدعم الفتح بالبصمة على الاستخدام دون اتصال. هل توافق؟»
 
-**Two confirmations** (put to him on 2026-12-01, answers pending; the recommendation for each is
-yes):
+**Two confirmations** (put to him on 2026-12-01; the recommendation for each was yes, and he
+confirmed both the same day):
 - **Q1, "the oldest phone".** The list he approved in Q1 says a fourth phone «فيحل محل أقدم
   الهواتف» (replaces the oldest phone). The design reads "the oldest" as the phone least recently
   in contact with the server, not the first one enrolled, so that the copy on a phone still in
@@ -2226,6 +2250,9 @@ yes):
   «التوصية: الموافقة. في السؤال الأول وافقتَ على أن تفعيل الاستخدام دون اتصال على هاتف رابع يحل محل
   أقدم الهواتف. نقترح أن يكون الأقدم هو الهاتف الذي لم يتصل بالخادم منذ أطول مدة، لا أول هاتف فُعّل
   عليه الاستخدام، حتى لا تُحذف نسخة هاتف ما زال الموظف يستخدمه كل يوم. هل توافق؟»
+  **Answered on 2026-12-01:** «اللي ما اتصلش من أطول مدة» (the one that has not been in contact
+  for the longest time), the reading recommended: the grant replaced is the one least recently
+  contacted, and nothing changes.
 - **Q2, "one fingerprint touch".** His answer, «لمسة بصمة واحدة», is read as approving the
   recommended steps before sending after a long disconnection: one fingerprint touch for a copy
   opened by fingerprint; for a copy opened by the app code, because the phone cannot unlock with a
@@ -2236,6 +2263,8 @@ yes):
   المقترحة قبل إرسال الطلبات بعد انقطاع طويل: لمسة بصمة واحدة لمن يفتح النسخة بالبصمة، أما من يستخدم
   رمز التطبيق لأن هاتفه لا يدعم الفتح بالبصمة فيُدخل كلمة المرور، ثم رمز المصادقة إن كان يستخدمه، ثم
   رمز التطبيق. هل هذا ما قصدته؟»
+  **Answered on 2026-12-01:** «موافق» (approved), as recommended: the steps of OM6 stand, and
+  nothing changes.
 
 ---
 
@@ -2311,7 +2340,7 @@ means a Nit recorded and not fixed.
 | A–C | 88 | 20 | 1 | 64 | 0 | 1 | 2 | 0 |
 | D–E | 68 | 15 | 0 | 52 | 0 | 0 | 1 | 0 |
 
-Stage E re-run (once, after the §7 rewrite): 54 findings, 16 duplicates merged, 0 dropped; 38 fixed (1 Blocker, 15 Majors, 22 Nits), 0 contested, 0 accepted, 0 declined, 0 open. Its main fixes: S1's photo call and refresh lock recorded as made with this design and ADR-042/043 as existing; the new setting's specs and labels; an optional `offlineEnabled`; the probe URL and transition table; `onBeforeLock`, `PendingSendsSheet`, `useSignOut`'s signature and `start.ts`; Q5's outcome on a no; S3a split into four PRs.
+Stage E re-run (once, after the §7 rewrite): 54 findings, 16 duplicates merged, 0 dropped; 38 fixed (1 Blocker, 15 Majors, 22 Nits), 0 contested, 0 accepted, 0 declined, 0 open. Its main fixes: S1's photo call and refresh lock recorded as made with this design and ADR-043/043 as existing; the new setting's specs and labels; an optional `offlineEnabled`; the probe URL and transition table; `onBeforeLock`, `PendingSendsSheet`, `useSignOut`'s signature and `start.ts`; Q5's outcome on a no; S3a split into four PRs.
 
 Dropped: AC:comprehension:13, under rule (b): ADR-035 §9 is already superseded by the merged
 ADR-036; §5.1 says so.
@@ -2319,7 +2348,7 @@ ADR-036; §5.1 says so.
 **Fixed, A–C** (the 23 Majors; 41 Nits also fixed):
 - The online idle sign-out reached the server as `logout` and would have wiped the copy:
   `logout { idle: true }` (§3.4, §3.11).
-- Fixes needed today were held behind §8 and both ADRs: S1 waits for neither, and ADR-043 is only
+- Fixes needed today were held behind §8 and both ADRs: S1 waits for neither, and ADR-044 is only
   `networkMode`.
 - The device usage report was unverified telemetry in the audit log: dropped.
 - One auth PR holding every web change, with the PIN built first: S3a (fingerprint) and S3b (PIN,
@@ -2410,11 +2439,11 @@ are ECMS vocabulary).
 v1.2 (2026-12-01): the owner's answers to §8 Q1, Q2 and Q5, and the rollout (OM10, the switch ships
 off), recorded in the header, OM5, OM6, OM10 and §8.
 
-v1.3 (2026-12-01): brought in line with ADR-042 and ADR-043 after their design review (below), as
-ADR-042's acceptance condition 3 requires; where the two differed, the ADRs governed. The main
+v1.3 (2026-12-01): brought in line with ADR-043 and ADR-044 after their design review (below), as
+ADR-043's acceptance condition 3 requires; where the two differed, the ADRs governed. The main
 changes:
-- Status: accepted as to §8 Q1–Q5 and OM10; ADR-042 Proposed until Q6, the two confirmations and
-  S0; ADR-043 Proposed until its review is complete. §5.1 and §5.2 now point to the ADRs instead of
+- Status: accepted as to §8 Q1–Q5 and OM10; ADR-043 Proposed until Q6, the two confirmations and
+  S0; ADR-044 Proposed until its review is complete. §5.1 and §5.2 now point to the ADRs instead of
   restating them.
 - Revocation: only decisions about a phone or an account revoke a grant (`revokeOwnSession`,
   `revokeAllSessionsForUser`, `changePassword`, the passkey store, `issue` and renew, `status()`,
@@ -2439,10 +2468,17 @@ changes:
   online and the api answers, and the inbox's mark-read from a push declares its own `onError`
   (§3.8, §3.14, §6, §7).
 
-### Review of ADR-042 and ADR-043 (2026-11-30, Full preset)
+v1.4 (2026-12-01): the owner's answers to §8 Q6 and the two confirmations (each as recommended), and ADR-044 accepted after its design review, recorded in the header, OM6, §3.15, §4, §5, §7 (S0, S1, S3b), §8 and the escalation list below.
 
-The design-review skill, Full preset, on the two draft ADRs written with this design: ADR-042
-(the offline copy and the send queue) and ADR-043 (mutations fail offline; the connectivity state).
+The two records were drafted as ADR-042 and ADR-043. Main took ADR-042 the same day (weapon
+licences), so they were renumbered before merging: the offline copy is ADR-043 and the
+mutation rule is ADR-044. Every reference in this design, the records and the code was
+updated with them; the review files in this trail keep their original numbers.
+
+### Review of ADR-043 and ADR-044 (2026-11-30, Full preset)
+
+The design-review skill, Full preset, on the two draft ADRs written with this design: ADR-043
+(the offline copy and the send queue) and ADR-044 (mutations fail offline; the connectivity state).
 Both were fixed directly, as drafts; this design is their companion document. Reviewers run, per
 stage:
 - A: `egm-zoom-out`;
@@ -2451,7 +2487,7 @@ stage:
 - D: `egm-zoom-out`, with Stage A's findings;
 - E: `egm-implementation-readiness`, `egm-codebase-details`, `egm-style`.
 
-Not run: none. Stage D–E's fixes changed both records materially (ADR-043's decisions 2 to 5 now
+Not run: none. Stage D–E's fixes changed both records materially (ADR-044's decisions 2 to 5 now
 describe the S1 code as built), so step 7 of the skill allows one re-run of Stage E.
 
 **Counts.**
@@ -2469,7 +2505,7 @@ words an error (the api client records `notSent` or `outcomeUnknown` as each req
 the `networkMode` source guard exists, in `query-client.spec.ts`. The rest of each was fixed
 (DE:zoom-out-D:3, DE:impl-readiness:15, DE:impl-readiness:17).
 
-**Fixed, A–C** (ADR-042):
+**Fixed, A–C** (ADR-043):
 - Revocation was moved off `revokeSession`: only decisions about a phone or an account revoke a
   grant, and `logout { idle: true }` was dropped.
 - The platform sign-out was made a step for every account.
@@ -2483,13 +2519,13 @@ the `networkMode` source guard exists, in `query-client.spec.ts`. The rest of ea
   is never reopened.
 - Arabic was glossed and terms defined.
 
-**Fixed, A–C** (ADR-043):
+**Fixed, A–C** (ADR-044):
 - The connectivity store and the bootstrap's mode were recorded.
 - `OFFLINE` is said only for a request that never left, and a write that lost its answer is never
   worded as not done.
 - The status became Proposed.
 
-**Fixed, D–E** (ADR-042):
+**Fixed, D–E** (ADR-043):
 - The owner's 2026-12-01 answers and OM10 were recorded. The switch now ships off, and its trial
   runs on staging.
 - Q3 and Q4 are defaults that stand. The acceptance gate names Q6 and the two readings put back to
@@ -2515,8 +2551,8 @@ the `networkMode` source guard exists, in `query-client.spec.ts`. The rest of ea
 - ADR-013 compatibility is explained, the vehicle-check precedent is qualified, the eviction edge
   is stated, and the Context no longer describes pre-S1 mutation pausing as today's behaviour.
 
-**Fixed, D–E** (ADR-043):
-- The status says what the record decides beyond OM7, and that S1 merges once ADR-043 is
+**Fixed, D–E** (ADR-044):
+- The status says what the record decides beyond OM7, and that S1 merges once ADR-044 is
   accepted.
 - The Context is pinned to the code before S1 (commit `fb475b7b`).
 - `OUTCOME_UNKNOWN` is quoted in both locales, with when it is recorded.
@@ -2529,7 +2565,7 @@ the `networkMode` source guard exists, in `query-client.spec.ts`. The rest of ea
 
 **Accepted, declined, open:** none.
 
-**Escalated to the owner**, answers pending:
+**Escalated to the owner**, answered on 2026-12-01 (Q6 «موافق»; Q1's reading «اللي ما اتصلش من أطول مدة»; Q2's reading «موافق»; each as recommended):
 - §8 Q6: the PIN residual (AC:design:4; recommended accept). It is not yet in §8, so it was not
   before him when he answered on 2026-12-01.
 - Q1's reading: «فيحل محل أقدم الهواتف» read as the phone least recently in contact with the
@@ -2538,8 +2574,11 @@ the `networkMode` source guard exists, in `query-client.spec.ts`. The rest of ea
   for a passkey copy and the password, authenticator code and PIN for a PIN copy
   (DE:zoom-out-D:1; recommended yes).
 
-ADR-042 stays Proposed until these are answered, S0's results are in, and this design matches it
-(its acceptance conditions). ADR-043 stays Proposed until this review is complete.
+ADR-043 stays Proposed until these are answered, S0's results are in, and this design matches it
+(its acceptance conditions). ADR-044 stays Proposed until this review is complete.
 
 Since that record, v1.3 has added Q6 and the two confirmations to §8, as questions put to the owner
 on 2026-12-01 with their answers pending, and has brought this design in line with both ADRs.
+v1.4 records his answers, given the same day (above): ADR-043's condition 1 is met, and with
+condition 3 met in v1.3 it stays Proposed only until S0's results are in. This review is complete
+with nothing open for ADR-044 (the counts above), which was accepted on 2026-12-01.

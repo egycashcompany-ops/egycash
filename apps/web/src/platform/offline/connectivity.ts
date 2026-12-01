@@ -21,7 +21,7 @@
 // one by one, a page opened already offline included, which never receives an `offline` event. A
 // query with nothing to show is not left waiting in silence: it fails and shows its error, and
 // loads itself on reconnect (`shared/lib/query-client.ts`). Mutations do not pause: they run with
-// `networkMode: 'always'` and fail at once (ADR-043, `shared/lib/query-client.ts`).
+// `networkMode: 'always'` and fail at once (ADR-044, `shared/lib/query-client.ts`).
 //
 // A module store, like `platform/realtime/realtime-status.ts`: no provider, read from React with
 // `useConnectivity()` and from anywhere else with `isOnline()`. The machine itself is the pure

@@ -1,4 +1,4 @@
-// No network, as the query client meets it (ADR-043, offline-mode design §3.8).
+// No network, as the query client meets it (ADR-044, offline-mode design §3.8).
 //
 // A mutation sent without a network fails at once and is never paused to be sent later: TanStack's
 // default held it and fired it on reconnect, which for an approval or a money action is later than
@@ -27,7 +27,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('a mutation without a network fails at once (ADR-043)', () => {
+describe('a mutation without a network fails at once (ADR-044)', () => {
   it('runs every mutation with networkMode always', () => {
     expect(queryClient.getDefaultOptions().mutations?.networkMode).toBe('always');
   });
@@ -203,6 +203,64 @@ describe('a query with nothing to show is never paused (offline-mode design §3.
     unsubscribe();
   });
 
+  // A screen's refetch still in flight on a weak signal runs in TanStack's default mode (it holds
+  // data): joined, the read would pause with it once the signal drops and its retry waits for it.
+  it('never joins a refetch still in flight on the key either: it cancels it, and runs its own', async () => {
+    const key = ['spec', 'in-flight-then-awaited'];
+    await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve('before') });
+    const stalls: ((error: Error) => void)[] = [];
+    const stalled = vi.fn(
+      () =>
+        new Promise<string>((_resolve, reject) => {
+          stalls.push(reject);
+        }),
+    );
+    // Mounted on stale data, the screen refetches at once; its request stalls.
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: stalled,
+      staleTime: 0,
+      retry: 1,
+      retryDelay: 0,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    expect(stalled).toHaveBeenCalledTimes(1);
+
+    const queryFn = vi.fn((): Promise<string> => Promise.reject(new TypeError('Failed to fetch')));
+    const read = queryClient.fetchQuery({ queryKey: key, queryFn, staleTime: 0, retry: false });
+    // The signal drops: the stalled request fails, and a retry of it waits for the connection.
+    onlineManager.setOnline(false);
+    for (const fail of stalls) fail(new TypeError('Failed to fetch'));
+
+    await expect(read).rejects.toBeInstanceOf(TypeError);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(key)).toBe('before');
+    unsubscribe();
+  });
+
+  // As TanStack reads it: a `staleTime` given as `undefined` is none (0), not the client's default.
+  it('decides whether the read fetches as TanStack does, a staleTime given as undefined included', async () => {
+    const key = ['spec', 'undefined-stale-time'];
+    await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve('before') });
+    onlineManager.setOnline(false);
+    const queryFn = vi.fn(() => Promise.resolve('after'));
+    const observer = new QueryObserver(queryClient, { queryKey: key, queryFn, staleTime: 0 });
+    const unsubscribe = observer.subscribe(() => undefined);
+    const background = observer.refetch();
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryCache().find({ queryKey: key })?.state.fetchStatus).toBe('paused'),
+    );
+
+    // A caller's options spread in, with no staleTime of their own.
+    const given = { staleTime: undefined } as unknown as { staleTime: number };
+    await expect(queryClient.fetchQuery({ queryKey: key, queryFn, ...given })).resolves.toBe(
+      'after',
+    );
+    expect((await background).data).toBe('after');
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
   it('hands back data fresh enough for the read without a request, a paused refetch left alone', async () => {
     const key = ['spec', 'fresh-enough'];
     await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve('before') });
@@ -237,7 +295,7 @@ describe('a query with nothing to show is never paused (offline-mode design §3.
   });
 });
 
-// ADR-043 decision 5: nothing defers a write, so no call site sets a network mode of its own. The
+// ADR-044 decision 5: nothing defers a write, so no call site sets a network mode of its own. The
 // default here and the session bootstrap's (App.tsx) are the only two; a mutation given `'online'`
 // or `'offlineFirst'` would be paused offline and replayed on reconnect again.
 describe('no call site sets its own networkMode', () => {

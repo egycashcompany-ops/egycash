@@ -1,4 +1,4 @@
-// The inbox's mark-read on opening a push says nothing when it fails (ADR-043 decision 5).
+// The inbox's mark-read on opening a push says nothing when it fails (ADR-044 decision 5).
 //
 // A notification opened from a push is marked read by the page itself, in an effect: nobody tapped
 // anything. Offline that write fails at once, like every mutation, and the global toast reported

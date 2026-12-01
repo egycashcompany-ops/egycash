@@ -213,7 +213,7 @@ describe('uploadWithProgress', () => {
     expect(outcomes).toEqual([true, true, false]);
   });
 
-  // ADR-043 decision 2: read as the upload is sent, like every `fetch` request.
+  // ADR-044 decision 2: read as the upload is sent, like every `fetch` request.
   it('an upload that could not leave never left; one dropped on its way may have been saved', async () => {
     const browser = { onLine: false };
     vi.stubGlobal('navigator', browser);
@@ -231,7 +231,7 @@ describe('uploadWithProgress', () => {
     expect(mod.unansweredAs(dropped)).toBe('outcomeUnknown');
   });
 
-  // ADR-043 decision 2, file uploads included: a gateway's page in place of the api's answer (the
+  // ADR-044 decision 2, file uploads included: a gateway's page in place of the api's answer (the
   // proxy's 504 while the api still stores a large file) is no answer, and the upload may have been
   // saved. It reads as the `fetch` upload's does, never «upload failed», which invites a second copy.
   it.each([

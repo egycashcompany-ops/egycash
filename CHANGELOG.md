@@ -298,7 +298,7 @@ its entry here in the same PR.
     for the practising-licence register.
 - **No network: an action fails at once and is never sent later, one banner says the connection
   is gone, and the app no longer reloads itself into the sign-in page.** Slice S1 of the
-  offline-mode design (`docs/12-planning/offline-mode-design.md` §7, ADR-043). It reaches every
+  offline-mode design (`docs/12-planning/offline-mode-design.md` §7, ADR-044). It reaches every
   user; nothing is saved on the phone yet.
   - **Every action without a network fails there and then, and is never replayed.** The 393
     `useMutation` calls ran under TanStack's default: paused when the browser went offline and

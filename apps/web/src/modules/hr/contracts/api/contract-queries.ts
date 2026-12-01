@@ -99,8 +99,8 @@ export const useCreateContract = () => {
 };
 
 // The previews below are drawn by the page itself, after each edit or as the paper opens: one that
-// met no answer is not toasted (the offline banner says it once), while a print, a tap, still is
-// (ADR-043 decision 5, `toastUnlessUnanswered`).
+// met no answer while not online is not toasted (the offline banner says it once), while a print, a
+// tap, still is (ADR-044 decision 5, `toastUnlessUnanswered`).
 export const usePreviewContract = () =>
   useMutation({
     mutationFn: (body: PreviewContract) => api.previewContract(body),
@@ -214,7 +214,7 @@ export const useRenderCandidate = (offerId: string) => {
   return useMutation({
     mutationFn: (body: RenderCandidatePapers) => api.renderCandidate(offerId, body),
     onSuccess: (out) => client.setQueryData(['hr', 'contracts', 'candidate', offerId], out.draft),
-    // The preview the page redraws by itself is quiet when no answer came; a print is a tap.
+    // The preview the page redraws by itself is quiet offline when no answer came; a print is a tap.
     onError: (error, body) => (body.print ? toastFailure(error) : toastUnlessUnanswered(error)),
   });
 };

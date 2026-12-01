@@ -1,14 +1,15 @@
-# ADR-043: Every mutation fails at once when there is no network, and one connectivity state decides when queries pause
+# ADR-044: Every mutation fails at once when there is no network, and one connectivity state decides when queries pause
 
-**Status:** Proposed. It is engineering-only and needs no answer from the owner. Decisions 1, 2
-and 5 carry out OM7, which he accepted. Decisions 3 and 4 are groundwork for ADR-042's offline
-pages, and they change what every user sees while not online (one banner in place of a toast per
-failed screen). It is accepted once the design review recorded in the
+**Status:** Accepted (accepted 2026-12-01 after its design review). It is engineering-only and
+needs no answer from the owner. Decisions 1, 2 and 5 carry out OM7, which he accepted. Decisions 3
+and 4 are groundwork for ADR-043's offline pages, and they change what every user sees while not
+online (one banner in place of a toast per failed screen). The design review recorded in the
 [offline-mode design](../12-planning/offline-mode-design.md)'s Review trail (Full preset, run with
-ADR-042's) is complete; it does not wait for ADR-042. Slice S1 of that design (§7), which carries
-it out, merges once it is accepted. · **Date:** 2026-11-30 ·
+ADR-043's) is complete, with nothing open for this record; its acceptance did not wait for
+ADR-043. Slice S1 of that design (§7), which carries it out, may therefore merge. ·
+**Date:** 2026-11-30 ·
 **Relates to:** [ADR-013](ADR-013-frontend-state.md) (TanStack Query for server state),
-[ADR-042](ADR-042-offline-copy-on-an-enrolled-phone.md) (the send queue, the one write that
+[ADR-043](ADR-043-offline-copy-on-an-enrolled-phone.md) (the send queue, the one write that
 waits), [API Standards](../04-standards/api-standards.md) §6 (an `Idempotency-Key` store, not
 built), the [offline-mode design](../12-planning/offline-mode-design.md) §1.2 (OM7), §2, §3.8 and
 §3.10
@@ -22,7 +23,7 @@ at commit `fb475b7b`), so TanStack Query's default applied to all 393 `useMutati
 the browser's `offline` event a mutation was paused, and it was sent when the `online` event came.
 Approvals and money screens were included. The pause was implicit, held in memory and lost on
 reload. A person could not tell whether what they tapped would still be sent, and when it was, it
-was sent later than they meant. That risk existed for every user, whatever ADR-042 decides.
+was sent later than they meant. That risk existed for every user, whatever ADR-043 decides.
 
 TanStack's own `onlineManager` starts as online and changes only on the window's `online` and
 `offline` events (`@tanstack/query-core` 5.101.2, `onlineManager.js`). A page opened already
@@ -86,13 +87,14 @@ answer. This ADR needs nothing else from that design.
      loaded and empty.
    - A read somebody awaits in a handler (`fetchQuery`, which every caller in the app awaits) also
      runs with `networkMode: 'always'`, set in `query-client.ts`, whatever the cache holds, and a
-     refetch of its key already paused is cancelled rather than joined. Paused, its promise would
-     neither settle nor fail, and the handler would finish by itself once the API answered again.
+     fetch of its key already under way (paused, or a refetch in flight on held data, whose retry
+     can pause) is cancelled rather than joined. Paused, its promise would neither settle nor fail,
+     and the handler would finish by itself once the API answered again.
    - The query cache's error toast is skipped while not online, and one banner says so instead
      (`apps/web/src/platform/offline/OfflineBanner.tsx`, in the app shell and the phone shell).
-5. **Nothing else defers a write.** The one write that may wait for the network is ADR-042's send
+5. **Nothing else defers a write.** The one write that may wait for the network is ADR-043's send
    queue, which is not a mutation retry: it has its own closed list of kinds, each held to that
-   ADR's rule for a kind. Until ADR-042 is accepted and its queue is built, nothing waits.
+   ADR's rule for a kind. Until ADR-043 is accepted and its queue is built, nothing waits.
    - No call site sets its own `networkMode`. A source guard in
      `apps/web/src/shared/lib/query-client.spec.ts` reads every source file under `apps/web/src`
      (specs excluded, comments stripped) and allows the word `networkMode` only in `query-client.ts`
@@ -106,7 +108,9 @@ answer. This ADR needs nothing else from that design.
      of its own, and the row's mark-read button keeps the toast.
    - A request the page sends by itself as somebody edits or opens a form, whose answer is only
      drawn, declares `onError: toastUnlessUnanswered` (`query-client.ts`): a failure that met no
-     answer is not toasted, and the API's own refusal still is. In S1 those are the HR contract
+     answer while not online is not toasted, because the banner says it; one met while online has
+     no banner, so it is toasted, worded `NETWORK` because it changed nothing; and the API's own
+     refusal still is. In S1 those are the HR contract
      previews (`apps/web/src/modules/hr/contracts/api/contract-queries.ts`; a candidate's print
      keeps the toast) and the notification rule's check
      (`apps/web/src/modules/hr/notification-rules/components/RuleEditor.tsx`).
@@ -118,7 +122,7 @@ answer. This ADR needs nothing else from that design.
   screen saying it is waiting for the network, and is lost if the page reloads.
 - **Opt in screen by screen** (`networkMode: 'always'` on the approval and money mutations only).
   The safe behaviour would then rest on each of 393 call sites, and a screen that forgets keeps
-  today's risk. A write that should wait is the exception, and ADR-042 makes it an explicit,
+  today's risk. A write that should wait is the exception, and ADR-043 makes it an explicit,
   reviewed one.
 - **`networkMode: 'offlineFirst'`.** It sends once, but pauses retries while offline and replays
   them on reconnect, so any mutation that sets `retry` would still be sent later. `'always'` never
@@ -155,7 +159,7 @@ answer. This ADR needs nothing else from that design.
   screen with nothing cached shows its error and its Retry rather than a page that reads as empty.
   A request that fails on its own costs one probe; only the probe's silence takes the app out of
   `online`.
-- With S1 alone, before ADR-042's copy exists, a page opened offline still reaches the sign-in page
+- With S1 alone, before ADR-043's copy exists, a page opened offline still reaches the sign-in page
   after the bootstrap's three attempts (§2).
 - A write the page makes on its own fails offline like any other, without a toast, and is not sent
   later: a notification opened from a push while offline stays unread until it is opened again
@@ -174,5 +178,5 @@ answer. This ADR needs nothing else from that design.
   - `apps/web/src/platform/offline/OfflineBanner.spec.tsx`: the banner;
   - `apps/web/src/platform/app/bootstrap.spec.ts`: the bootstrap query's mode.
 - It changes nothing on the server and needs no answer from the owner, so it ships in slice S1
-  without ADR-042. It supersedes no ADR. ADR-013 stands: `networkMode` and `onlineManager` are
+  without ADR-043. It supersedes no ADR. ADR-013 stands: `networkMode` and `onlineManager` are
   TanStack Query's own options.

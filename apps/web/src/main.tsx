@@ -27,7 +27,7 @@ setOnAuthLost(() => {
 // Whether this page is online (offline-mode design §3.8): the browser's own word, every request's
 // outcome, and a probe of `/health/live` while not online. It drives TanStack's online manager, so
 // queries pause on their data instead of failing, and started before anything is fetched, so a page
-// opened with no network pauses from its first query. Mutations never pause (ADR-043).
+// opened with no network pauses from its first query. Mutations never pause (ADR-044).
 startConnectivity();
 setOnRequestOutcome(reportRequestOutcome);
 

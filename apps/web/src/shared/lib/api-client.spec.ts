@@ -875,7 +875,7 @@ describe('request outcomes are reported', () => {
   });
 });
 
-// ADR-043 decision 2: what a request that met no answer leaves the person to know, recorded as it
+// ADR-044 decision 2: what a request that met no answer leaves the person to know, recorded as it
 // was to be sent. `errors.ts` words it; `errors.spec.ts` pins the words.
 describe('what is known of a request that met no answer', () => {
   let mod: ApiClient;

@@ -48,6 +48,31 @@ class SecurityProfessionalLicenceRepository extends BaseRepository<SecurityProfe
   }
 
   /**
+   * The cycles of MANY people at once — id → their cycles, newest first.
+   *
+   * One query per page instead of one per row, the posture every batch read in this codebase
+   * takes. Unscoped on purpose: the one consumer is the platform seam, which answers a fact about
+   * people the caller already named rather than opening a register (`licence.seam.ts` says why).
+   */
+  async listByEmployeesSystem(
+    employeeIds: readonly string[],
+  ): Promise<Map<string, SecurityProfessionalLicenceDoc[]>> {
+    const valid = employeeIds.filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return new Map();
+    const rows = await this.model
+      .find({ employeeId: { $in: valid.map(oid) }, isDeleted: false })
+      .sort({ createdAt: -1 })
+      .lean<SecurityProfessionalLicenceDoc[]>()
+      .exec();
+    const byEmployee = new Map<string, SecurityProfessionalLicenceDoc[]>();
+    for (const row of rows) {
+      const key = String(row.employeeId);
+      byEmployee.set(key, [...(byEmployee.get(key) ?? []), row]);
+    }
+    return byEmployee;
+  }
+
+  /**
    * Link one of SEC-2a's letters to a cycle.
    *
    * `$addToSet` on the letter id would not help — the subdocument carries a timestamp, so two

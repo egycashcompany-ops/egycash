@@ -68,11 +68,10 @@ const MAHMOUD: OperationsCrewMemberDto = {
   // «سلاح» is read from the Security register and sits on the member (SEC-4b, ADR-042); the copy
   // inside `requirements` is frozen and read by nothing, so it stays false here.
   hasWeapon: true,
-  requirements: requirements({
-    isCaptain: true,
-    hasSignature: true,
-    hasLicense: true,
-  }),
+  // He holds the full practising licence; «مزاولة مؤقتة» is its earlier stage, so never both.
+  hasLicense: true,
+  hasTemporaryLicense: false,
+  requirements: requirements({ isCaptain: true, hasSignature: true }),
   assignedVehicleId: null,
 };
 
@@ -191,8 +190,8 @@ describe('the member card — the Fleet driver card’s facts, then what they ho
 
   it('says a member with nothing saved carries nothing recorded — a row all off, or no row yet', () => {
     for (const member of [
-      { ...MAHMOUD, hasWeapon: false, requirements: null },
-      { ...MAHMOUD, hasWeapon: false, requirements: requirements({}) },
+      { ...MAHMOUD, hasWeapon: false, hasLicense: false, requirements: null },
+      { ...MAHMOUD, hasWeapon: false, hasLicense: false, requirements: requirements({}) },
     ]) {
       const said = Object.fromEntries(
         facts(render(<RosterMemberCardBody member={member} mayReadCrew />)),

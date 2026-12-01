@@ -113,6 +113,8 @@ const member = (
   branchId: null,
   // «سلاح» is a member-level fact now, read from the Security register (SEC-4b, ADR-042).
   hasWeapon: false,
+  hasLicense: false,
+  hasTemporaryLicense: false,
   requirements: null,
   assignedVehicleId: null,
   ...over,
@@ -126,8 +128,11 @@ const AYMAN = member('e-07', '0100007', 'ايمن اسماعيل عبد العظ
 const MAHMOUD = member('e-18', '0100018', 'محمود محمد محمود محمد اسد', {
   jobTitle: SENIOR,
   // He holds a weapon licence — said on the member, because the register answers it (SEC-4b).
+  // He holds a weapon licence and the full practising one — both said on the MEMBER, because the
+  // Security register answers them (SEC-4b).
   hasWeapon: true,
-  requirements: flags('e-18', { isCaptain: true, hasSignature: true, hasLicense: true }),
+  hasLicense: true,
+  requirements: flags('e-18', { isCaptain: true, hasSignature: true }),
 });
 const AHMED = member('e-35', '0100035', 'احمد سيد محمود محمود', {
   jobTitle: SENIOR,
@@ -307,20 +312,35 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
     expect(html).toContain(ar('operations.crew.requirements.readOnly'));
   });
 
-  it('draws «سلاح» as a MARK, not a switch — the register records it, this screen does not', () => {
-    // SEC-4b, ADR-042. The column stays where the legacy screen had it and still says green or
-    // grey; what changed is that there is nothing to press, so a planner cannot record against a
-    // register they are only reading. One mark per row, and no switch named «سلاح» anywhere.
+  it('draws the register’s THREE as MARKS, not switches — it records none of them', () => {
+    // SEC-4b: «سلاح» (ADR-042) and the two practising-licence stages (SEC-2). Each column stays
+    // where the legacy screen had it and still says green or grey; what changed is that there is
+    // nothing to press, so a planner cannot record against a register they are only reading.
     const html = render();
-    const weapon = ar('operations.crew.flag.hasWeapon');
-    expect(marks(html)).toHaveLength(ROSTER.members.length);
-    expect(switches(html).some((tag) => tag.includes(`aria-label="${weapon} —`))).toBe(false);
-    const mark = (name: string): string | undefined =>
-      marks(html).find((tag) => tag.includes(`aria-label="${weapon} — ${name}`));
-    // He holds a licence; she does not; and the note says where it is kept either way.
-    expect(mark(MAHMOUD.fullNameAr)).toContain('bg-emerald-500');
-    expect(mark(AYMAN.fullNameAr)).toContain('bg-slate-200');
-    expect(mark(MAHMOUD.fullNameAr)).toContain(ar('operations.crew.requirements.fromRegister'));
+    const readOnly = ['hasWeapon', 'hasLicense', 'hasTemporaryLicense'] as const;
+    // Three marks per row, and no switch named any of them anywhere.
+    expect(marks(html)).toHaveLength(ROSTER.members.length * readOnly.length);
+    for (const flag of readOnly) {
+      const label = ar(`operations.crew.flag.${flag}`);
+      expect(
+        switches(html).some((tag) => tag.includes(`aria-label="${label} —`)),
+        flag,
+      ).toBe(false);
+    }
+    const mark = (flag: string, name: string): string | undefined =>
+      marks(html).find((tag) =>
+        tag.includes(`aria-label="${ar(`operations.crew.flag.${flag}`)} — ${name}`),
+      );
+    // He holds a weapon licence and the full practising one; she holds neither.
+    expect(mark('hasWeapon', MAHMOUD.fullNameAr)).toContain('bg-emerald-500');
+    expect(mark('hasLicense', MAHMOUD.fullNameAr)).toContain('bg-emerald-500');
+    // «مؤقتة» is the earlier stage of the same licence, so never both.
+    expect(mark('hasTemporaryLicense', MAHMOUD.fullNameAr)).toContain('bg-slate-200');
+    expect(mark('hasWeapon', AYMAN.fullNameAr)).toContain('bg-slate-200');
+    // And the note says where they are kept.
+    expect(mark('hasLicense', MAHMOUD.fullNameAr)).toContain(
+      ar('operations.crew.requirements.fromRegister'),
+    );
   });
 
   it('narrows by the filters in the address — «الوظيفة» and «يحمل» — and the figures with them', () => {

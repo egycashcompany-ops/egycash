@@ -41,13 +41,17 @@ export const CREW_FLAGS = [
 export type CrewFlag = (typeof CREW_FLAGS)[number];
 
 /**
- * «سلاح» is shown and filtered like the rest, and recorded like none of them: the Security module
- * owns the weapon-licence register (SEC-4b, ADR-042) and the roster READS the answer
- * (`OperationsCrewMemberDto.hasWeapon`). So it has no cell to tick, no pending state and no place
- * in a save — which is what leaving it out of `REQUIREMENT_FLAGS` below says, in the one place
- * every screen derives its columns, filters and chips from.
+ * The three the Security module answers, and this screen only shows.
+ *
+ * «سلاح» came first (SEC-4b, ADR-042): that module owns the weapon-licence register and the roster
+ * READS it. «مزاولة المهنة» and «مزاولة مؤقتة» joined it once SEC-2 gave the practising licence a
+ * register of its own — they are two stages of one licence there, so at most one is ever true.
+ *
+ * None of them has a cell to tick, pending state or a place in a save, which is what leaving them
+ * out of `REQUIREMENT_FLAGS` below says, in the one place every screen derives its columns,
+ * filters and chips from.
  */
-export const READ_ONLY_FLAGS = ['hasWeapon'] as const;
+export const READ_ONLY_FLAGS = ['hasWeapon', 'hasLicense', 'hasTemporaryLicense'] as const;
 export type ReadOnlyFlag = (typeof READ_ONLY_FLAGS)[number];
 
 export const isReadOnlyFlag = (flag: CrewFlag): flag is ReadOnlyFlag =>
@@ -85,14 +89,19 @@ export const savedFlag = (member: OperationsCrewMemberDto, flag: RequirementFlag
 /**
  * Does this member hold this flag? EVERY screen that shows or filters one asks here.
  *
- * «سلاح» is answered by the Security register and sits on the member; the rest are Operations'
- * own ticks and sit in `requirements`, which is null for a member nobody has recorded anything
- * for. That difference is why this exists rather than ten `member.requirements?.` reads: in the
- * live data `requirements` is null for all but 14 people, against 254 weapon licences, so reading
- * «سلاح» from the old place would have shown almost nobody who carries a weapon as carrying one.
+ * The THREE the Security module answers sit on the member; the rest are Operations' own ticks and
+ * sit in `requirements`, which is null for a member nobody has recorded anything for. That
+ * difference is why this exists rather than ten `member.requirements?.` reads: in the live data
+ * `requirements` is null for all but 14 people, against 254 weapon licences, so reading «سلاح»
+ * from the old place would have shown almost nobody who carries a weapon as carrying one — and
+ * the two practising-licence flags have the same shape of problem.
  */
-export const memberHolds = (member: OperationsCrewMemberDto, flag: CrewFlag): boolean =>
-  flag === 'hasWeapon' ? member.hasWeapon : member.requirements?.[flag] === true;
+export const memberHolds = (member: OperationsCrewMemberDto, flag: CrewFlag): boolean => {
+  if (flag === 'hasWeapon') return member.hasWeapon;
+  if (flag === 'hasLicense') return member.hasLicense;
+  if (flag === 'hasTemporaryLicense') return member.hasTemporaryLicense;
+  return member.requirements?.[flag] === true;
+};
 
 /** What the cell SHOWS: the reader's waiting tick, or else what is saved. */
 export const shownFlag = (
@@ -176,8 +185,6 @@ export const toRowPayload = (
     isCaptain: flag('isCaptain'),
     isSpecialist: flag('isSpecialist'),
     hasSignature: flag('hasSignature'),
-    hasLicense: flag('hasLicense'),
-    hasTemporaryLicense: flag('hasTemporaryLicense'),
     isOpsAdmin: flag('isOpsAdmin'),
     isNewJoiner: flag('isNewJoiner'),
     isAssignedSpecialTask: flag('isAssignedSpecialTask'),
@@ -219,7 +226,7 @@ export interface RosterFilters {
   search: string;
   /** «الوظيفة» — job title ids (or `NO_JOB_TITLE`), any of them. */
   jobs: readonly string[];
-  /** «يحمل» — every one of these flags, «سلاح» among them. */
+  /** «يحمل» — every one of these flags, the three the register answers among them. */
   flags: readonly CrewFlag[];
 }
 
@@ -256,7 +263,7 @@ const byCode = (a: OperationsCrewMemberDto, b: OperationsCrewMemberDto): number 
  *
  * «يحمل» reads what is SAVED, not the ticks waiting: a member must not vanish from under the
  * reader's pointer the moment a box is unticked under a «قائد» filter, leaving no row to tick back.
- * «سلاح» has no ticks to wait for — the register answers it (`memberHolds`).
+ * The three the register answers have no ticks to wait for (`memberHolds`).
  */
 export const rosterRows = (
   members: readonly OperationsCrewMemberDto[],

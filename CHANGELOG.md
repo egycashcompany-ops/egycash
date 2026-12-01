@@ -167,6 +167,22 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Operations — «مزاولة المهنة» and «مزاولة مؤقتة» are read from the licence register too**
+  (security module SEC-4b, the second half). «سلاح» moved first; these two were the same story —
+  flags on the crew board that somebody had to keep true — and they now come from the register that
+  says where each guard's practising licence is.
+  - **A packet at a police station is not a licence.** The tick appears when the station issues one
+    and comes off by itself the day it lapses, which a checkbox never did.
+  - **They are two stages of one licence**, so at most one is ever ticked: «مؤقتة» is issued first
+    and «مؤمنة» replaces it. The legacy carried them as two independent flags, which is how one
+    person ended up ticked for both.
+  - An issued licence whose kind nobody wrote down counts as the **full** one — the station issued
+    something, and «he holds nothing» would be the false answer; the register's own screen shows the
+    gap for a clerk to fill.
+  - Both columns stay on «كشف طاقم العمليات» as marks rather than switches, with the note saying
+    where they are kept, and both remain pool filters on the board and the plan. The save no longer
+    accepts either.
+
 - **Operations — «سلاح» on the crew board is read from the weapon register, not ticked by hand**
   (ADR-042, the consumer side). The crew requirements carried their own `hasWeapon` checkbox,
   inherited from the legacy `selah`, and somebody had to keep it true. On the live data they had

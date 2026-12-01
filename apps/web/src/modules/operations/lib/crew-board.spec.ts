@@ -64,6 +64,8 @@ const member = (id: string, over: Partial<OperationsCrewMemberDto> = {}): Operat
   branchId: null,
   // «سلاح» is a member-level fact now, read from the Security register (SEC-4b, ADR-042).
   hasWeapon: false,
+  hasLicense: false,
+  hasTemporaryLicense: false,
   requirements: null,
   assignedVehicleId: null,
   ...over,

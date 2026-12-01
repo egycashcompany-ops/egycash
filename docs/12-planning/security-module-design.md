@@ -598,13 +598,13 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-3b** ✅ | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
 | **SEC-3c** | ADR-042 *contract*: `officer.weaponLicense` is removed from the model, the DTO and the import vocabulary | SEC-3b |
 | **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |
-| **SEC-4b** ◐ | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). **The weapon half is delivered**; the two licence flags need SEC-2's register to read from | SEC-3 (weapon), SEC-2 (licences) |
-| **SEC-4c** | Operations' frozen `hasWeapon` column is dropped — the consumer side's contract step, released with SEC-3c | SEC-4b |
+| **SEC-4b** ✅ | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). The weapon half came with SEC-3's register, the two practising-licence flags with SEC-2's — the seam hands over the CYCLE and Operations derives the booleans | SEC-3 (weapon), SEC-2 (licences) |
+| **SEC-4c** | Operations' three frozen columns are dropped — `hasWeapon`, `hasLicense`, `hasTemporaryLicense`; the consumer side's contract step, released with SEC-3c | SEC-4b |
 | **SEC-5** | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as an exit reason, and the one-year retention sweep | SEC-1 |
 | **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-3, SEC-3b, SEC-3w and SEC-4b's weapon half are delivered. **Nothing
+SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-3, SEC-3b, SEC-3w and SEC-4b are delivered. **Nothing
 waits on a question any more** — §9 is closed, so every remaining slice waits only on the one
 before it and on review.
 

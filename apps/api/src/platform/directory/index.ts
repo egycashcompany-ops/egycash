@@ -15,6 +15,7 @@ import {
   type EducationLevel,
   type MilitaryStatus,
   type Paginated,
+  type PractisingLicenceFacts,
   type WeaponLicenceFacts,
 } from '@ecms/contracts';
 import { type ScopeSelector } from '../../shared/types';
@@ -585,6 +586,69 @@ export const getWeaponLicenceFactsBatch = async (
   if (employeeIds.length === 0) return new Map();
   if (weaponLicenceBatchLookup !== null) return weaponLicenceBatchLookup([...employeeIds]);
   const single = weaponLicenceLookup;
+  if (single === null) return new Map();
+  const facts = await Promise.all(employeeIds.map((id) => single(id)));
+  return new Map(
+    employeeIds.flatMap((id, index) => {
+      const fact = facts[index];
+      return fact === null || fact === undefined ? [] : [[id, fact] as const];
+    }),
+  );
+};
+
+// ── The practising licence «مزاولة المهنة» (SEC-4b) ─────────────────────────────────────────────
+//
+// The weapon seam's twin, and registered the same way. Operations' crew board carries «مزاولة
+// المهنة» and «مزاولة مؤقتة» as flags somebody had to keep true; from SEC-4b they are read from
+// the Security module's register through here, so the board cannot disagree with it.
+//
+// The facts, never the booleans: Operations' two questions are derived from the stage, the kind
+// and the expiry (the contract's `PractisingLicenceFacts` says why).
+type PractisingLicenceLookup = (employeeId: string) => Promise<PractisingLicenceFacts | null>;
+type PractisingLicenceBatchLookup = (
+  employeeIds: readonly string[],
+) => Promise<Map<string, PractisingLicenceFacts>>;
+let practisingLicenceLookup: PractisingLicenceLookup | null = null;
+let practisingLicenceBatchLookup: PractisingLicenceBatchLookup | null = null;
+
+/**
+ * The practising-licence provider: the one-person lookup and, optionally, its batched twin. One
+ * registration sets BOTH (the last wins) — the posture every registration in this file takes, so
+ * a test installing a fake single lookup is never shadowed by the real batch one.
+ */
+export const registerPractisingLicenceLookup = (
+  lookup: PractisingLicenceLookup,
+  batch?: PractisingLicenceBatchLookup,
+): void => {
+  practisingLicenceLookup = lookup;
+  practisingLicenceBatchLookup = batch ?? null;
+};
+
+/**
+ * This employee's live practising-licence cycle, or null.
+ *
+ * NULL IS THREE ANSWERS AT ONCE, and every consumer must treat them the same way: Security is not
+ * deployed, it holds no cycle for this person, or the cycle it holds is over. All three mean
+ * «nothing to say», and a flag about who may legally guard money fails closed.
+ */
+export const getPractisingLicenceFacts = async (
+  employeeId: string,
+): Promise<PractisingLicenceFacts | null> =>
+  practisingLicenceLookup === null ? null : practisingLicenceLookup(employeeId);
+
+/**
+ * The live cycle for many people at once — id → facts, people with none omitted.
+ *
+ * Falls back to the single lookup, concurrently, when no batch provider is registered, and answers
+ * an EMPTY map when neither is: the same shape every batch read here takes, so a consumer never
+ * has to know which registration a deployment made.
+ */
+export const getPractisingLicenceFactsBatch = async (
+  employeeIds: readonly string[],
+): Promise<Map<string, PractisingLicenceFacts>> => {
+  if (employeeIds.length === 0) return new Map();
+  if (practisingLicenceBatchLookup !== null) return practisingLicenceBatchLookup([...employeeIds]);
+  const single = practisingLicenceLookup;
   if (single === null) return new Map();
   const facts = await Promise.all(employeeIds.map((id) => single(id)));
   return new Map(

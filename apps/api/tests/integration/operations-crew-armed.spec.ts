@@ -29,6 +29,10 @@ import {
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
+import {
+  getPractisingLicenceFacts,
+  getPractisingLicenceFactsBatch,
+} from '../../src/platform/directory';
 import { branchService, departmentService } from '../../src/platform/organization';
 import { settingsService } from '../../src/platform/settings';
 import { type AuthContext } from '../../src/shared/types';
@@ -45,10 +49,11 @@ const ACTOR = new Types.ObjectId().toString();
 let BRANCH = new Types.ObjectId();
 let DEPARTMENT = new Types.ObjectId();
 
-/** Three guards: one licensed, one whose licence lapsed, one with none. */
+/** Four guards: one licensed, one whose licence lapsed, one with none, one whose cycle expired. */
 const LICENSED = new Types.ObjectId();
 const LAPSED = new Types.ObjectId();
 const UNARMED = new Types.ObjectId();
+const EXPIRED = new Types.ObjectId();
 
 let replSet: MongoMemoryReplSet | null = null;
 let app: Express;
@@ -116,6 +121,66 @@ const fileLicence = (employeeId: Types.ObjectId, expiresAt: string | null) =>
       ...(expiresAt === null ? {} : { expiresAt }),
     });
 
+// ── The practising licence «مزاولة المهنة» (SEC-4b, the licence half) ───────────────────────────
+
+/** Walk a licence cycle to «صادرة», recording which licence the station issued. */
+const issueLicence = async (
+  employeeId: Types.ObjectId,
+  kind: 'secured' | 'temporary',
+  expiresAt: string | null,
+): Promise<void> => {
+  const opened = await request(app)
+    .post('/api/v1/security/professional-licences')
+    .set(...auth())
+    .send({ employeeId: employeeId.toString() });
+  expect(opened.status, JSON.stringify(opened.body)).toBe(201);
+  const id = data<{ id: string }>(opened).id;
+
+  for (const step of ['documentsGenerated', 'filedWithStation', 'underCriminalCheck', 'issued']) {
+    const at = await request(app)
+      .get(`/api/v1/security/professional-licences/${id}`)
+      .set(...auth());
+    const moved = await request(app)
+      .post(`/api/v1/security/professional-licences/${id}/move`)
+      .set(...auth())
+      .send({ status: step, version: data<{ version: number }>(at).version });
+    expect(moved.status, `${step}: ${JSON.stringify(moved.body)}`).toBe(200);
+  }
+
+  const at = await request(app)
+    .get(`/api/v1/security/professional-licences/${id}`)
+    .set(...auth());
+  const patched = await request(app)
+    .patch(`/api/v1/security/professional-licences/${id}`)
+    .set(...auth())
+    .send({
+      kind,
+      version: data<{ version: number }>(at).version,
+      ...(expiresAt === null ? {} : { expiresAt }),
+    });
+  expect(patched.status, JSON.stringify(patched.body)).toBe(200);
+};
+
+/** Open a cycle and leave it at the station — a packet in progress holds no licence. */
+const fileWithStation = async (employeeId: Types.ObjectId): Promise<void> => {
+  const opened = await request(app)
+    .post('/api/v1/security/professional-licences')
+    .set(...auth())
+    .send({ employeeId: employeeId.toString() });
+  expect(opened.status, JSON.stringify(opened.body)).toBe(201);
+  const id = data<{ id: string }>(opened).id;
+  for (const step of ['documentsGenerated', 'filedWithStation']) {
+    const at = await request(app)
+      .get(`/api/v1/security/professional-licences/${id}`)
+      .set(...auth());
+    const moved = await request(app)
+      .post(`/api/v1/security/professional-licences/${id}/move`)
+      .set(...auth())
+      .send({ status: step, version: data<{ version: number }>(at).version });
+    expect(moved.status, step).toBe(200);
+  }
+};
+
 beforeAll(async () => {
   let uri = process.env['MONGO_TEST_URI'];
   if (uri === undefined) {
@@ -150,6 +215,7 @@ beforeAll(async () => {
     employee(LICENSED, '0031', 'محمود محمد محمود'),
     employee(LAPSED, '0032', 'سامح فؤاد إبراهيم'),
     employee(UNARMED, '0033', 'كريم عادل سعيد'),
+    employee(EXPIRED, '0034', 'هاني صلاح عبد الله'),
   ]);
 
   const role = await rbacService.createRole(
@@ -160,6 +226,9 @@ beforeAll(async () => {
         'operationsCrew.plan',
         'weaponLicense.view',
         'weaponLicense.create',
+        'professionalLicence.view',
+        'professionalLicence.create',
+        'professionalLicence.edit',
       ],
     },
     ACTOR,
@@ -242,8 +311,6 @@ describe('PUT /operations/crew-board/requirements/:employeeId — the flag is fr
     isCaptain: true,
     isSpecialist: false,
     hasSignature: true,
-    hasLicense: false,
-    hasTemporaryLicense: false,
     isOpsAdmin: false,
     isNewJoiner: false,
     isAssignedSpecialTask: false,
@@ -287,11 +354,12 @@ describe('PUT /operations/crew-board/requirements/:employeeId — the flag is fr
       {
         $set: {
           employeeId: UNARMED,
+          // All three columns Operations used to record by hand (SEC-4b).
           hasWeapon: true,
+          hasLicense: true,
           isCaptain: false,
           isSpecialist: false,
           hasSignature: false,
-          hasLicense: false,
           hasTemporaryLicense: false,
           isOpsAdmin: false,
           isNewJoiner: false,
@@ -318,6 +386,65 @@ describe('PUT /operations/crew-board/requirements/:employeeId — the flag is fr
     // `false` from an input that no longer has the field would erase a value SEC-4c still has to
     // find. Operations shows the register's answer either way, which is `false` for this man.
     expect(stored?.hasWeapon).toBe(true);
+    expect(stored?.hasLicense).toBe(true);
     expect((await roster()).get(UNARMED.toString())?.hasWeapon).toBe(false);
+  });
+});
+
+describe('GET /operations/crew-board/directory — «مزاولة المهنة» comes from the same register', () => {
+  it('shows nobody licensed before a cycle is issued', async () => {
+    const before = await roster();
+    for (const id of [LICENSED, LAPSED, UNARMED, EXPIRED]) {
+      expect(before.get(id.toString())?.hasLicense, id.toString()).toBe(false);
+      expect(before.get(id.toString())?.hasTemporaryLicense, id.toString()).toBe(false);
+    }
+  });
+
+  it('ticks «مزاولة المهنة» when the station issues the full licence', async () => {
+    await issueLicence(LICENSED, 'secured', '2099-12-31');
+    const after = await roster();
+    expect(after.get(LICENSED.toString())).toMatchObject({
+      hasLicense: true,
+      hasTemporaryLicense: false,
+    });
+  });
+
+  it('ticks «مزاولة مؤقتة» for the temporary one, and never both', async () => {
+    await issueLicence(LAPSED, 'temporary', '2099-12-31');
+    const after = await roster();
+    expect(after.get(LAPSED.toString())).toMatchObject({
+      hasLicense: false,
+      hasTemporaryLicense: true,
+    });
+  });
+
+  it('ticks nothing while the packet is still at the station', async () => {
+    // A cycle at «مقدَّمة للقسم» is a packet a police station is holding, not a licence.
+    await fileWithStation(UNARMED);
+    const after = await roster();
+    expect(after.get(UNARMED.toString())).toMatchObject({
+      hasLicense: false,
+      hasTemporaryLicense: false,
+    });
+  });
+
+  it('takes the tick off by itself once the licence has lapsed', async () => {
+    // The whole point of reading the register: nobody has to come back and untick anything. This
+    // is also the only test that runs the expiry through a REAL stored Date — the register keeps a
+    // Date, the seam hands over a Cairo `ymd` string, and the comparison is made on that string.
+    await issueLicence(EXPIRED, 'secured', '2026-11-30');
+    const after = await roster();
+    expect(after.get(EXPIRED.toString())).toMatchObject({
+      hasLicense: false,
+      hasTemporaryLicense: false,
+    });
+  });
+
+  it('answers «nothing to say» for an id that is not an id, rather than throwing', async () => {
+    // A consumer calling the seam with a code, or with a trimmed id, must get the fail-closed
+    // answer and not an exception out of the driver — which is why the seam reads through the
+    // batch query and not through the one that builds an ObjectId unchecked.
+    await expect(getPractisingLicenceFacts('not-an-object-id')).resolves.toBeNull();
+    await expect(getPractisingLicenceFactsBatch(['not-an-object-id'])).resolves.toEqual(new Map());
   });
 });

@@ -66,6 +66,7 @@ import {
   type Lane,
 } from '../components/fp-signal';
 import { DataFlow } from '../components/fp-flow';
+import { cooldownText } from '../lib/fp-sync';
 import { MemoryChart } from '../components/fp-memory';
 import { BranchRows, MachinePanel } from '../components/fp-branches';
 
@@ -90,6 +91,16 @@ const branchKey = (b: ItFpMachineDto['branch'], serverId: string): string =>
   b.id ?? `server:${serverId}`;
 
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/**
+ * A refused action's toast: «not yet», with the seconds left, for a sync (or a clock set) that just
+ * ended on that machine; otherwise what went wrong.
+ */
+export const toastFailure = (e: unknown, t: T, locale: Locale): void => {
+  const wait = cooldownText(e, t, locale);
+  if (wait !== null) toast.warning(t('it.fp.cooldown.title'), wait);
+  else toast.error(t('it.fp.toast.failed'), errorText(e));
+};
 
 /** The five rendered terminal pictures, or null while rendering / without WebGL. */
 export const useThumbnails = (): Record<MachineLight, string> | null => {
@@ -221,7 +232,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
       await command.mutateAsync({ kind, machineKey: m.key });
       toast.success(t('it.fp.toast.queued'), t('it.fp.toast.queuedHint', { machine: m.name }));
     } catch (e) {
-      toast.error(t('it.fp.toast.failed'), errorText(e));
+      toastFailure(e, t, locale);
     }
   };
 
@@ -466,7 +477,9 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                   onSync={(m) => void run('sync', m)}
                   onClock={(m) => void run('set_time', m)}
                   onLink={setLinking}
+                  now={now}
                   t={t}
+                  locale={locale}
                 />
               </section>
             )}

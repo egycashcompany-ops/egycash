@@ -13,8 +13,17 @@ import { Input } from '../../../shared/ui/form';
 import { machineState, type MachineLight } from './terminal3d/machine-light';
 import { fpMachinePath, serverUtc, since, usePrefersReducedMotion } from './fp-board';
 import { clockText, scheduleText } from './fp-schedule';
-import { FpsButton, LINK_BUTTON, Led, MemoryBar, laneId, stopState, type Lane } from './fp-signal';
-import { SyncIcon } from './fp-ui';
+import {
+  FpsButton,
+  LINK_BUTTON,
+  Led,
+  MemoryBar,
+  SyncBar,
+  SyncButton,
+  laneId,
+  stopState,
+  type Lane,
+} from './fp-signal';
 import { type useT } from '../../../platform/localization/useT';
 
 type T = ReturnType<typeof useT>;
@@ -366,15 +375,15 @@ export const MachinePanel = ({
 
         <div className="flex flex-wrap gap-2">
           {canOperate && m.role !== 'enroll' && (
-            <FpsButton
+            <SyncButton
+              m={m}
               solid
-              icon={<SyncIcon className="h-4 w-4" />}
-              loading={syncing}
-              disabled={!st.online || syncing}
-              onClick={() => onSync(m)}
+              pressing={syncing}
+              disabled={!st.online}
+              onSync={() => onSync(m)}
             >
               {t('it.fp.panel.sync')}
-            </FpsButton>
+            </SyncButton>
           )}
           {canManage && (
             <Link to={`${fpMachinePath(m.key)}?tab=settings`} className={LINK_BUTTON}>
@@ -386,6 +395,9 @@ export const MachinePanel = ({
             {t('it.fp.panel.open')}
           </Link>
         </div>
+        {canOperate && m.role !== 'enroll' && (
+          <SyncBar m={m} pressing={syncing} now={now} t={t} locale={locale} />
+        )}
 
         <div className="fpr-facts">
           {fact(t('it.fp.fact.ip'), `${m.ip}:${String(m.port)}`, true)}

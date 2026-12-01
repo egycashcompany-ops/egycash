@@ -3,8 +3,10 @@
 // packages/contracts/src/modules/it-fingerprint-fleet.ts.
 import { Types, type FilterQuery } from 'mongoose';
 import {
+  ErrorCodes,
   IT_FP_AGENT,
   IT_FP_COMMAND_EXPIRE_MINUTES,
+  IT_FP_COOLDOWN_SECONDS,
   IT_FP_FINAL_STATUSES,
   IT_FP_PAYLOAD_TTL_HOURS,
   IT_FP_RECORDS_FRESH_SECONDS,
@@ -19,6 +21,7 @@ import {
   type ItFpMachineDetailDto,
   type ItFpRecordsDto,
   type ItFpServerDto,
+  type ItFpSyncRequestDto,
   type ItFpActivityQuery,
   type ItFpAgentAnswerDto,
   type ItFpAgentCommandDto,
@@ -41,7 +44,7 @@ import { cryptoService } from '../../../platform/crypto/crypto.service';
 import { rbacService } from '../../../platform/rbac';
 import { userService } from '../../../platform/users';
 import { branchRepository } from '../../../platform/organization/branches';
-import { BusinessRuleError, ConflictError, NotFoundError } from '../../../shared/errors';
+import { BusinessRuleError, ConflictError, NotFoundError, RateLimitedError } from '../../../shared/errors';
 import { keyReachesBranch, type AuthContext, type ScopeSelector } from '../../../shared/types';
 // HR's device registry, through its public surface (ADR-003).
 import { AttendanceDeviceModel, attendanceDeviceService } from '../../hr/attendance/devices';
@@ -75,6 +78,7 @@ const RECORDS_FRESH_MS = IT_FP_RECORDS_FRESH_SECONDS * 1000;
 const RECORDS_ASK_MS = 60_000;
 /** Kept copies of a machine's day of records. */
 const RECORDS_KEEP_MS = 7 * 24 * 3_600_000;
+const COOLDOWN_MS = IT_FP_COOLDOWN_SECONDS * 1000;
 
 const ensure = {
   servers: collectionReady(ItFpServerModel),
@@ -185,6 +189,7 @@ const toMachineDto = (
   s: ItFpServerDoc | undefined,
   names: Map<string, { ar: string; en: string }>,
   busy: number,
+  syncRequest: ItFpSyncRequestDto | null,
 ): ItFpMachineDto => ({
   key: m.key,
   serverId: m.serverId,
@@ -211,7 +216,31 @@ const toMachineDto = (
   admins: m.admins,
   lastReportAt: m.lastReportAt.toISOString(),
   busy,
+  syncRequest,
 });
+
+const toSyncRequest = (c: Pick<ItFpCommandDoc, '_id' | 'status' | 'message' | 'createdAt' | 'finishedAt'>): ItFpSyncRequestDto => ({
+  id: String(c._id),
+  status: c.status as ItFpCommandStatus,
+  message: c.message,
+  createdAt: c.createdAt.toISOString(),
+  finishedAt: c.finishedAt?.toISOString() ?? null,
+});
+
+/**
+ * Each machine's latest «Sync now» asked in the last two hours — open, or how it ended — so a page
+ * opened (or refreshed) in the middle of one shows where it is and keeps its button off. Two hours:
+ * a sync the branch server took and never finished is closed then (STUCK_MS).
+ */
+const latestSyncs = async (keys: string[], now: Date): Promise<Map<string, ItFpSyncRequestDto>> => {
+  if (keys.length === 0) return new Map();
+  const rows = await ItFpCommandModel.aggregate<{ _id: string; c: ItFpCommandDoc }>([
+    { $match: { machineKey: { $in: keys }, kind: 'sync', createdAt: { $gt: new Date(now.getTime() - STUCK_MS) } } },
+    { $sort: { machineKey: 1, createdAt: -1, _id: -1 } },
+    { $group: { _id: '$machineKey', c: { $first: '$$ROOT' } } },
+  ]).exec();
+  return new Map(rows.map((r) => [r._id, toSyncRequest(r.c)]));
+};
 
 /** What the branch server receives for a command's extras (the dashboard's machineName is its name). */
 const agentParams = (c: ItFpCommandDoc): ItFpCommandParams | null => {
@@ -795,9 +824,10 @@ class ItFingerprintFleetService {
         ]).exec()
       ).map((b) => [b._id, b.n]),
     );
+    const syncs = await latestSyncs(machines.map((m) => m.key), now);
     const byId = new Map(servers.map((s) => [s.serverId, s]));
     const online = (s: ItFpServerDoc | undefined) => isOnline(s, now.getTime());
-    const machineDtos: ItFpMachineDto[] = machines.map((m) => toMachineDto(m, byId.get(m.serverId), names, busy.get(m.key) ?? 0));
+    const machineDtos: ItFpMachineDto[] = machines.map((m) => toMachineDto(m, byId.get(m.serverId), names, busy.get(m.key) ?? 0, syncs.get(m.key) ?? null));
     return {
       servers: servers.map((s) => toServerDto(s, names, machines)),
       machines: machineDtos,
@@ -825,14 +855,15 @@ class ItFingerprintFleetService {
   async machine(key: string, scope: ScopeSelector, transfersAvailable: boolean): Promise<ItFpMachineDetailDto> {
     const m = await this.visibleMachine(key, scope);
     const now = new Date();
-    const [server, names, siblings, busy] = await Promise.all([
+    const [server, names, siblings, busy, syncs] = await Promise.all([
       ItFpServerModel.findOneAndUpdate({ serverId: m.serverId }, { $set: { watchedUntil: new Date(now.getTime() + WATCH_MS) } }, { new: true }).lean<ItFpServerDoc>().exec(),
       branchNames(),
       ItFpMachineModel.find({ serverId: m.serverId, isGone: false }).select({ key: 1, name: 1, serverId: 1 }).lean<Pick<ItFpMachineDoc, 'key' | 'name' | 'serverId'>[]>().exec(),
       ItFpCommandModel.countDocuments({ machineKey: m.key, status: { $in: OPEN_STATUSES } }).exec(),
+      latestSyncs([m.key], now),
     ]);
     if (server === null) throw new NotFoundError('machine not found');
-    return { machine: toMachineDto(m, server, names, busy), server: toServerDto(server, names, siblings), transfersAvailable };
+    return { machine: toMachineDto(m, server, names, busy, syncs.get(m.key) ?? null), server: toServerDto(server, names, siblings), transfersAvailable };
   }
 
   /**
@@ -962,7 +993,39 @@ class ItFingerprintFleetService {
     return s;
   }
 
-  async command(ctx: AuthContext, input: CreateItFpCommand, scope: ScopeSelector): Promise<ItFpCommandDto> {
+  /**
+   * «Sync now» and «Set clock» again, only `IT_FP_COOLDOWN_SECONDS` after the last one on this machine
+   * ended (done or failed: either way the branch server just spent its time on the machine). Refused
+   * with the seconds left; nothing is written.
+   */
+  private async coolDown(m: ItFpMachineDoc, kind: 'sync' | 'set_time', now: Date): Promise<void> {
+    const last = await ItFpCommandModel.findOne({
+      machineKey: m.key,
+      kind,
+      status: { $in: ['succeeded', 'failed'] },
+      finishedAt: { $gt: new Date(now.getTime() - COOLDOWN_MS) },
+      // Bounds the read to the machine's recent commands (ix_machine_recent): none older finishes now.
+      createdAt: { $gt: new Date(now.getTime() - STUCK_MS - COOLDOWN_MS) },
+    })
+      .sort({ finishedAt: -1 })
+      .select({ status: 1, finishedAt: 1 })
+      .lean<Pick<ItFpCommandDoc, 'status' | 'finishedAt'>>()
+      .exec();
+    if (last?.finishedAt == null) return;
+    const seconds = Math.max(1, Math.ceil((last.finishedAt.getTime() + COOLDOWN_MS - now.getTime()) / 1000));
+    const wait = `Try again in ${seconds} second${seconds === 1 ? '' : 's'}.`;
+    const what = kind === 'set_time' ? 'This machine’s clock was just set.' : last.status === 'failed' ? 'This machine’s sync just failed.' : 'This machine just synced.';
+    throw new RateLimitedError(seconds, `${what} ${wait}`, {
+      code: ErrorCodes.IT_FP_COOLDOWN,
+      details: [{ field: kind, code: last.status, message: String(seconds) }],
+    });
+  }
+
+  /**
+   * A dashboard action on one machine. `existing` = the same action was already on its way, and this
+   * is that one (the press is answered with it, nothing new is queued).
+   */
+  async command(ctx: AuthContext, input: CreateItFpCommand, scope: ScopeSelector): Promise<{ command: ItFpCommandDto; existing: boolean }> {
     await ensure.commands();
     const m = await this.visibleMachine(input.machineKey, scope);
     await this.onlineServer(m);
@@ -1005,16 +1068,18 @@ class ItFingerprintFleetService {
     }
     // The same action already on its way is the same request: answer with it. (Machine settings
     // differ each time, so they are never folded together.)
-    const same = input.kind === 'update_machine' ? null : await ItFpCommandModel.findOne({
+    const folds = input.kind !== 'update_machine';
+    const sameOpen: FilterQuery<ItFpCommandDoc> = {
       machineKey: m.key,
       kind: input.kind,
       userId: input.userId ?? null,
       status: { $in: OPEN_STATUSES },
-    })
-      .lean<ItFpCommandDoc>()
-      .exec();
+    };
+    const firstOpen = () => ItFpCommandModel.findOne(sameOpen).sort({ createdAt: 1, _id: 1 }).lean<ItFpCommandDoc>().exec();
+    const same = folds ? await firstOpen() : null;
     const names = await branchNames();
-    if (same !== null) return toCommandDto(same, names);
+    if (same !== null) return { command: toCommandDto(same, names), existing: true };
+    if (input.kind === 'sync' || input.kind === 'set_time') await this.coolDown(m, input.kind, new Date());
     const created = await ItFpCommandModel.create({
       kind: input.kind,
       machineKey: m.key,
@@ -1029,6 +1094,16 @@ class ItFingerprintFleetService {
       createdBy: new Types.ObjectId(ctx.userId),
       updatedBy: new Types.ObjectId(ctx.userId),
     });
+    // Two presses at the same moment both found nothing open, and both wrote one. The first written
+    // stays; the later one is taken back before its branch server picks it up, and its press is
+    // answered with the first — so the machine is asked once.
+    if (folds) {
+      const first = await firstOpen();
+      if (first !== null && String(first._id) !== String(created._id)) {
+        const undone = await ItFpCommandModel.deleteOne({ _id: created._id, status: 'waiting' }).exec();
+        if (undone.deletedCount === 1) return { command: toCommandDto(first, names), existing: true };
+      }
+    }
     await auditService.record({
       entityRef: commandRef(String(created._id)),
       action: 'create',
@@ -1039,7 +1114,7 @@ class ItFingerprintFleetService {
         ...(input.params === undefined ? [] : [{ field: 'params', old: null, new: JSON.stringify(input.params) }]),
       ],
     });
-    return toCommandDto(created.toObject() as ItFpCommandDoc, names);
+    return { command: toCommandDto(created.toObject() as ItFpCommandDoc, names), existing: false };
   }
 
   /**

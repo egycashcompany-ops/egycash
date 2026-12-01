@@ -41,10 +41,10 @@ import { machineState, stateLight } from '../components/terminal3d/machine-light
 import { ViewerBoundary } from '../components/terminal3d/ViewerBoundary';
 import { CopyText, FpStyles, HandPicker, Initial, Menu, Segmented, SyncIcon, panelId, tabId } from '../components/fp-ui';
 import { Heartbeat, attentionFor, serverUtc, since, useNow } from '../components/fp-board';
-import { FpsButton, IssueList, Led, Lineage, MemoryBar, Readout, SignalStyles, SignalTabs, stopState } from '../components/fp-signal';
+import { FpsButton, IssueList, Led, Lineage, MemoryBar, Readout, SignalStyles, SignalTabs, SyncAction, stopState } from '../components/fp-signal';
 import { LinkDialog } from '../components/FleetOverview';
 import { CLOCK_WARN_SECONDS, ScheduleDialog, clockText, scheduleText } from '../components/fp-schedule';
-import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine } from './FingerprintMachinesPage';
+import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine, toastFailure } from './FingerprintMachinesPage';
 
 const TerminalViewer = lazy(() => import('../components/terminal3d/TerminalViewer'));
 
@@ -94,7 +94,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
       toast.success(done ?? t('it.fp.toast.queued'), t('it.fp.toast.queuedHint', { machine: m?.name ?? '' }));
       return c;
     } catch (e) {
-      toast.error(t('it.fp.toast.failed'), errorText(e));
+      toastFailure(e, t, locale);
       return null;
     }
   };
@@ -186,16 +186,16 @@ export const FingerprintMachinePage = (): JSX.Element => {
                   <CopyText text={`${m.ip}:${m.port}`} label={t('it.fp.copyIp')} doneLabel={t('it.fp.copied')} />
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-start gap-2">
                 {canManage && (
                   <FpsButton icon={<FingerprintIcon className="h-4 w-4" />} disabled={!reachable} onClick={() => setTab('enrol')}>
                     {t('it.fp.m.action.enrol')}
                   </FpsButton>
                 )}
                 {can(IT_FP_OPERATE) && m.role !== 'enroll' && (
-                  <FpsButton solid icon={<SyncIcon className="h-4 w-4" />} loading={busy('sync')} disabled={!reachable} onClick={() => void ask({ kind: 'sync', machineKey: m.key })}>
+                  <SyncAction m={m} solid pressing={busy('sync')} disabled={!reachable} onSync={() => void ask({ kind: 'sync', machineKey: m.key })} now={now} t={t} locale={locale}>
                     {t('it.fp.syncNow')}
-                  </FpsButton>
+                  </SyncAction>
                 )}
                 {/* Every item needs a grant beyond reading: a reader only gets no empty menu. */}
                 {(can(IT_FP_OPERATE) || canManage) && (
@@ -231,7 +231,9 @@ export const FingerprintMachinePage = (): JSX.Element => {
                 onSync={() => void ask({ kind: 'sync', machineKey: m.key })}
                 onClock={setClock}
                 onLink={(sv) => setLinking(sv)}
+                now={now}
                 t={t}
+                locale={locale}
               />
             </div>
           )}

@@ -1484,3 +1484,33 @@ describe('a grant with a reach', () => {
     expect((await reachOf(target)).branchIds).toEqual([]);
   });
 });
+
+describe('SA-4 — a service account’s key is never a person’s by default', () => {
+  // `itFingerprint.agent` is what a branch server's link account reports with. The Super Admin
+  // role tracks the catalog, but not that key: no person holds it unless it is granted on purpose.
+  const AGENT = 'itFingerprint.agent';
+
+  it('the Super Admin role holds the whole catalog except the service-account-only keys', async () => {
+    const role = await RoleModel.findById(superAdminRoleId).lean().exec();
+    expect(role?.permissionKeys).toContain('itFingerprint.view');
+    expect(role?.permissionKeys).not.toContain(AGENT);
+    expect(rbacService.superAdminPermissionKeys()).not.toContain(AGENT);
+    expect(rbacService.registeredPermissionKeys()).toContain(AGENT);
+  });
+
+  it('a Super Admin still builds a link role carrying it and grants it to the link account', async () => {
+    const created = await postRole({ name: roleName(), permissionKeys: [AGENT, 'employee.view'] });
+    expect(created.status).toBe(201);
+    const roleId = data<RoleDto>(created).id;
+    const account = await seedUser('svc.link.sa4@ecms.local');
+    const granted = await postAssignment({ userId: account, roleId, scope: 'organization' });
+    expect(granted.status).toBe(201);
+  });
+
+  it('an administrator who does not hold the whole catalog cannot put it in a role, for that reason', async () => {
+    const res = await postRole({ name: roleName(), permissionKeys: [AGENT] }, granterToken);
+    expect(res.status).toBe(422);
+    expect(errorOf(res).message).toContain(AGENT);
+    expect(errorOf(res).message).toContain('do not hold');
+  });
+});

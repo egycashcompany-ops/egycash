@@ -2,7 +2,7 @@
 // reported; an action is queued here and carried out by the machine's branch server on its next
 // report (a few seconds while this page is open).
 import { useEffect, useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateItFpCommand,
   type CreateItFpMachine,
@@ -82,15 +82,21 @@ export const useActivity = (machineKey?: string) =>
   });
 
 /** A sync just asked for, written into what the pages hold, so its button is off and its bar shows at once. */
-const withSync = (m: ItFpMachineDto, c: ItFpCommandDto): ItFpMachineDto =>
+export const withSync = (m: ItFpMachineDto, c: ItFpCommandDto): ItFpMachineDto =>
   m.key !== c.machineKey || m.syncRequest?.id === c.id
     ? m
     : { ...m, busy: Math.max(m.busy, 1), syncRequest: { id: c.id, status: c.status, message: c.message, createdAt: c.createdAt, finishedAt: c.finishedAt } };
+
+// THE PAGES OWN THESE ERRORS: each press's catch toasts it (`toastFailure`: «not yet» with the seconds
+// left, in the reader's language). Declaring `onError` keeps the global notifier quiet
+// (shared/lib/query-client.ts), which would toast the server's English sentence beside it.
+const pageOwnsTheError = (): void => undefined;
 
 export const useFleetCommand = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: createCommand,
+    onError: pageOwnsTheError,
     onSuccess: (c) => {
       if (c.kind === 'sync') {
         qc.setQueryData<ItFpFleetDto>([...KEY, 'machines'], (f) => (f ? { ...f, machines: f.machines.map((m) => withSync(m, c)) } : f));
@@ -130,16 +136,21 @@ export const useMachine = (key: string) =>
  * what the page already knows (the network's or the machine's own reading); the machine itself is
  * read, since its reading carries the sync and how many actions are still open on it.
  */
-export const useSyncFollow = (key: string, open: boolean) =>
-  useQuery({
+export const syncFollowOptions = (key: string, open: boolean) =>
+  queryOptions({
     queryKey: [...KEY, 'machine', key],
     queryFn: () => getMachine(key),
     enabled: open,
+    // A reading cached a moment ago (the machine's page was open) may predate this sync: read it
+    // again as soon as the follow starts, so the 2-second rhythm starts from the sync itself.
+    staleTime: 0,
     refetchInterval: (q) => {
       const r = q.state.data?.machine.syncRequest;
       return syncOpen(r) ? 2_000 : false;
     },
   });
+
+export const useSyncFollow = (key: string, open: boolean) => useQuery(syncFollowOptions(key, open));
 
 /**
  * What a sync button and its bar show for one machine: its latest sync — the fresher of the page's
@@ -149,7 +160,9 @@ export const useMachineSync = (m: ItFpMachineDto, pressing: boolean): { request:
   const qc = useQueryClient();
   const follow = useSyncFollow(m.key, syncOpen(m.syncRequest));
   const followed = follow.data?.machine;
-  const request = laterSync(m.syncRequest, followed?.key === m.key ? followed.syncRequest : null);
+  // Which sync is the page's reading (patched at the press); the follow only brings it along.
+  const request =
+    m.syncRequest == null ? null : laterSync(m.syncRequest, followed?.key === m.key ? followed.syncRequest : null);
   // The sync ended under this button: the network's reading, and its count of what is still open on
   // the machine, are refreshed now rather than in up to five seconds, so the button comes back at once.
   const open = syncOpen(request);

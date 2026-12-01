@@ -79,6 +79,8 @@ const RECORDS_ASK_MS = 60_000;
 /** Kept copies of a machine's day of records. */
 const RECORDS_KEEP_MS = 7 * 24 * 3_600_000;
 const COOLDOWN_MS = IT_FP_COOLDOWN_SECONDS * 1000;
+/** The kinds that act on the machine itself, never on a person on it. */
+const MACHINE_ONLY_KINDS: readonly string[] = ['sync', 'set_time', 'update_machine', 'remove_machine'];
 
 const ensure = {
   servers: collectionReady(ItFpServerModel),
@@ -1014,7 +1016,15 @@ class ItFingerprintFleetService {
     if (last?.finishedAt == null) return;
     const seconds = Math.max(1, Math.ceil((last.finishedAt.getTime() + COOLDOWN_MS - now.getTime()) / 1000));
     const wait = `Try again in ${seconds} second${seconds === 1 ? '' : 's'}.`;
-    const what = kind === 'set_time' ? 'This machine’s clock was just set.' : last.status === 'failed' ? 'This machine’s sync just failed.' : 'This machine just synced.';
+    const failed = last.status === 'failed';
+    const what =
+      kind === 'set_time'
+        ? failed
+          ? 'Setting this machine’s clock just failed.'
+          : 'This machine’s clock was just set.'
+        : failed
+          ? 'This machine’s sync just failed.'
+          : 'This machine just synced.';
     throw new RateLimitedError(seconds, `${what} ${wait}`, {
       code: ErrorCodes.IT_FP_COOLDOWN,
       details: [{ field: kind, code: last.status, message: String(seconds) }],
@@ -1067,12 +1077,14 @@ class ItFingerprintFleetService {
       personName = person.name;
     }
     // The same action already on its way is the same request: answer with it. (Machine settings
-    // differ each time, so they are never folded together.)
+    // differ each time, so they are never folded together.) A machine's own action names nobody: a
+    // person ID sent with it is dropped, so it can neither slip past the fold nor be stored.
+    const userId = MACHINE_ONLY_KINDS.includes(input.kind) ? null : (input.userId ?? null);
     const folds = input.kind !== 'update_machine';
     const sameOpen: FilterQuery<ItFpCommandDoc> = {
       machineKey: m.key,
       kind: input.kind,
-      userId: input.userId ?? null,
+      userId,
       status: { $in: OPEN_STATUSES },
     };
     const firstOpen = () => ItFpCommandModel.findOne(sameOpen).sort({ createdAt: 1, _id: 1 }).lean<ItFpCommandDoc>().exec();
@@ -1086,7 +1098,7 @@ class ItFingerprintFleetService {
       serverId: m.serverId,
       branchId: m.branchId,
       machineName: m.name,
-      userId: input.userId ?? null,
+      userId,
       personName,
       params: input.params ?? null,
       status: 'waiting',
@@ -1110,7 +1122,7 @@ class ItFingerprintFleetService {
       changes: [
         { field: 'kind', old: null, new: input.kind },
         { field: 'machine', old: null, new: `${m.name} (${m.ip})` },
-        ...(input.userId === undefined ? [] : [{ field: 'personId', old: null, new: input.userId }]),
+        ...(userId === null ? [] : [{ field: 'personId', old: null, new: userId }]),
         ...(input.params === undefined ? [] : [{ field: 'params', old: null, new: JSON.stringify(input.params) }]),
       ],
     });

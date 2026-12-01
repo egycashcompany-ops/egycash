@@ -133,7 +133,8 @@ describe('«Sync now» and its bar', () => {
       );
       expect(off(done)).toBe(false);
       expect(stage(done)).toBe('done');
-      expect(done).toContain('aria-valuenow="100"');
+      // Ended: no longer a progress bar to a screen reader — the words say how it ended.
+      expect(done).not.toContain('role="progressbar"');
       const failed = render(
         locale,
         machine({
@@ -146,7 +147,7 @@ describe('«Sync now» and its bar', () => {
       );
       expect(stage(failed)).toBe('failed');
       expect(failed).toContain('Could not reach 10.0.0.21:4370');
-      expect(failed).not.toContain('aria-valuenow');
+      expect(failed).not.toContain('role="progressbar"');
       // Long after it ended, the line above the buttons says it; the bar is gone.
       const old = render(
         locale,
@@ -175,10 +176,18 @@ describe('the wiring, pinned', () => {
   });
 
   it('the side panel’s «Sync now» is the guarded button, with the bar under its actions', () => {
-    expect(panel).toContain(
-      '<SyncButton m={m} solid pressing={syncing} disabled={!st.online} onSync={() => onSync(m)}>',
+    expect(panel).toMatch(
+      /<SyncButton m=\{m\} solid pressing=\{syncing\} disabled=\{!st\.online\} onSync=\{\(\) => onSync\(m\)\} ?>/u,
     );
     expect(panel).toContain('<SyncBar m={m} pressing={syncing} now={now} t={t} locale={locale} />');
+  });
+
+  it('on the machine’s own page, «Try again» is guarded but leaves the bar to «Sync now»', () => {
+    expect(page).toMatch(/<IssueList items=\{issues\} showMachine=\{false\} syncBar=\{false\}/u);
+    const issues = signal.slice(signal.indexOf('export const IssueList'));
+    expect(issues).toMatch(
+      /syncBar \? \( <SyncAction [^]*?\) : \( <SyncButton m=\{m\} small pressing=\{busyKey === `sync:\$\{m\.key\}`\}/u,
+    );
   });
 
   it('«Try again» in «Things to fix» is the same guarded button, on both pages', () => {
@@ -196,6 +205,20 @@ describe('the wiring, pinned', () => {
     );
     expect(api).toContain('return syncOpen(r) ? 2_000 : false;');
     expect(api).toContain('const follow = useSyncFollow(m.key, syncOpen(m.syncRequest));');
+    // The cadence itself is run against TanStack's observer in api/fingerprint-fleet-follow.spec.ts.
+    expect(api).toContain(
+      'export const useSyncFollow = (key: string, open: boolean) => useQuery(syncFollowOptions(key, open));',
+    );
+  });
+
+  it('a refused press is toasted once, by the page — never also by the global notifier', () => {
+    const hook = api.slice(api.indexOf('export const useFleetCommand'));
+    expect(hook).toMatch(
+      /^export const useFleetCommand = \(\) => \{ const qc = useQueryClient\(\); return useMutation\(\{ mutationFn: createCommand, onError: pageOwnsTheError,/u,
+    );
+    // Every press on these pages catches its failure and toasts it itself.
+    expect(network.match(/command\.mutateAsync\(/gu)?.length).toBe(2);
+    expect(page.match(/command\.mutateAsync\(/gu)?.length).toBe(1);
   });
 
   it('a refused press says «not yet» with the seconds left, where Sync and Set clock are pressed', () => {

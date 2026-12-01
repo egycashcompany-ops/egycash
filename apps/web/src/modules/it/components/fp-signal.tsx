@@ -331,22 +331,22 @@ export const SyncProgress = ({
 }): JSX.Element => {
   const stage = syncStage(request);
   const line = syncLine(request, t, locale);
+  const open = stage === 'waiting' || stage === 'running';
   return (
     <div className={cn('fps-sync', className)} data-stage={stage}>
+      {/* While it runs, an indeterminate progress bar (no percentage exists); once it has ended,
+          only a picture of the end — the words under it say how it ended. */}
       <div
         className="fps-sync-bar"
-        role="progressbar"
-        aria-label={t('it.fp.syncing.label')}
-        aria-valuetext={line}
-        {...(stage === 'done'
-          ? { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 100 }
-          : {})}
+        {...(open
+          ? { role: 'progressbar', 'aria-label': t('it.fp.syncing.label'), 'aria-valuetext': line }
+          : { 'aria-hidden': true })}
       >
         <span />
       </div>
       <p
         className={cn(
-          'break-words text-[12px] leading-snug',
+          'min-w-0 break-words text-[12px] leading-snug [overflow-wrap:anywhere]',
           stage === 'done'
             ? 'fps-ok'
             : stage === 'failed'
@@ -1125,6 +1125,7 @@ export const IssueList = ({
   onClock,
   onLink,
   showMachine = true,
+  syncBar = true,
   now,
   t,
   locale,
@@ -1137,7 +1138,11 @@ export const IssueList = ({
   onClock: (m: ItFpMachineDto) => void;
   onLink: (s: ItFpServerDto) => void;
   showMachine?: boolean;
-  /** «Try again» shows its sync's bar under it, as «Sync now» does. */
+  /**
+   * «Try again» shows its sync's bar under it, as «Sync now» does — except on the machine's own page,
+   * where the bar under «Sync now» already says it (one bar, one announcement).
+   */
+  syncBar?: boolean;
   now: number;
   t: T;
   locale: Locale;
@@ -1156,18 +1161,24 @@ export const IssueList = ({
             {t('it.fp.m.setClock')}
           </FpsButton>
         ) : a.fix === 'sync' && m && canOperate && m.serverOnline && m.role !== 'enroll' ? (
-          <SyncAction
-            m={m}
-            small
-            pressing={busyKey === `sync:${m.key}`}
-            onSync={() => onSync(m)}
-            now={now}
-            t={t}
-            locale={locale}
-            barClassName="w-44 max-w-full"
-          >
-            {t('it.fp.att.retry')}
-          </SyncAction>
+          syncBar ? (
+            <SyncAction
+              m={m}
+              small
+              pressing={busyKey === `sync:${m.key}`}
+              onSync={() => onSync(m)}
+              now={now}
+              t={t}
+              locale={locale}
+              barClassName="w-44 max-w-full"
+            >
+              {t('it.fp.att.retry')}
+            </SyncAction>
+          ) : (
+            <SyncButton m={m} small pressing={busyKey === `sync:${m.key}`} onSync={() => onSync(m)}>
+              {t('it.fp.att.retry')}
+            </SyncButton>
+          )
         ) : a.fix === 'link' && a.server && canManage ? (
           <FpsButton
             small

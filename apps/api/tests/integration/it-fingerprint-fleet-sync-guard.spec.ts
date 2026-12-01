@@ -231,6 +231,17 @@ describe('«Sync now» pressed again while that sync is open', () => {
     expect(await allOf('sync', ONE)).toBe(1);
   });
 
+  it('a person ID sent with Sync gets nobody past the fold: the machine is still asked once', async () => {
+    const open = await ItFpCommandModel.findOne({ kind: 'sync', machineKey: ONE }).lean().exec();
+    const withPerson = await request(app)
+      .post('/api/v1/it/fingerprint-fleet/commands')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ kind: 'sync', machineKey: ONE, userId: '7' });
+    expect(withPerson.status, JSON.stringify(withPerson.body)).toBe(200);
+    expect(data<ItFpCommandDto>(withPerson).id).toBe(String(open?._id));
+    expect(await allOf('sync', ONE)).toBe(1);
+  });
+
   it('presses at the same moment give one command too, and only one press created it', async () => {
     const answers = await Promise.all([press('sync', TWO), press('sync', TWO), press('sync', TWO)]);
     for (const a of answers) expect([200, 201], JSON.stringify(a.body)).toContain(a.status);
@@ -325,6 +336,20 @@ describe('«Set clock» is guarded the same way, on its own', () => {
       /^This machine’s clock was just set\. Try again in \d+ seconds?\.$/,
     );
     expect(failure(refused).details?.[0]).toMatchObject({ field: 'set_time', code: 'succeeded' });
+  });
+
+  it('after a failed clock set, says it failed — never that the clock was set', async () => {
+    // The branch server's own failure, as its report would record it on the clock set just done.
+    await ItFpCommandModel.updateOne(
+      { kind: 'set_time', machineKey: TWO },
+      { $set: { status: 'failed', message: 'Could not reach 10.0.0.22:4370' } },
+    ).exec();
+    const refused = await press('set_time', TWO);
+    expect(refused.status).toBe(429);
+    expect(failure(refused).message).toMatch(
+      /^Setting this machine’s clock just failed\. Try again in \d+ seconds?\.$/,
+    );
+    expect(failure(refused).details?.[0]).toMatchObject({ field: 'set_time', code: 'failed' });
   });
 });
 

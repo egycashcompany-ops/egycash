@@ -225,6 +225,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
               <IssueList
                 items={issues}
                 showMachine={false}
+                syncBar={false}
                 canOperate={can(IT_FP_OPERATE)}
                 canManage={canManage}
                 busyKey={busyKey}

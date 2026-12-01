@@ -12,6 +12,7 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
+import { ATM_WORD_KEYS } from '../operations/components/crew-plan-scope';
 import { ATM_SHORTCUTS } from './pages/AtmOverviewPage';
 
 const LOCALES: Locale[] = ['en', 'ar'];
@@ -436,6 +437,14 @@ describe('atm i18n catalog', () => {
     ).not.toMatch(/\{\{/);
     expect(filled('layoutImportRunning', { source: 'S', banks: 'BRK' })).not.toMatch(/\{\{/);
     expect(filled('moveRunning', {})).not.toMatch(/\{\{/);
+  });
+
+  // The crew board's words on the shared crew pieces (docs/12-planning/atm-crew-board.md §10.4 P4):
+  // a key `ATM_WORDS` points to that the catalog lacks would reach the reader as `atm.crew.…`.
+  it.each(LOCALES)('every ATM_WORD_KEYS target resolves in %s', (locale) => {
+    expect(ATM_WORD_KEYS).toHaveLength(4);
+    const missing = ATM_WORD_KEYS.filter((key) => translate(locale, key) === key);
+    expect(missing).toEqual([]);
   });
 
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {

@@ -17170,6 +17170,13 @@ const en: Record<string, string> = {
     "The new system cannot read this source's database. Ask the administrator to grant read access, then try again.",
   'atm.settings.legacy.error.moveRunning':
     'A branch data move is running. Wait until it finishes, then try again.',
+  // ── The ATM crew board's words on the shared crew pieces (docs/12-planning/atm-crew-board.md
+  // §10.4 P4, App. A.3): the four keys `ATM_WORDS` says in the board's place. The rest of
+  // `atm.crew.*` arrives with the board's page.
+  'atm.crew.columns.leader': 'Leader',
+  'atm.crew.pools.emptyLeaders': 'No leaders — they are set on Leaders and specialists',
+  'atm.crew.pools.emptySpecialists': "No specialists in the branch's crew",
+  'atm.crew.viewOnly': 'You do not have permission to plan this board in this branch — view only',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.
@@ -34885,6 +34892,11 @@ const ar: Record<string, string> = {
     'لا يستطيع النظام الجديد قراءة قاعدة بيانات هذا المصدر. اطلب من المسؤول منح صلاحية القراءة، ثم أعد المحاولة.',
   'atm.settings.legacy.error.moveRunning':
     'يجري الآن نقل بيانات فرع. انتظر حتى ينتهي، ثم أعد المحاولة.',
+  // ── كلمات لوحة تشغيلة الصراف الآلي على أجزاء التشغيلة المشتركة (`ATM_WORDS`) ──
+  'atm.crew.columns.leader': 'القائد',
+  'atm.crew.pools.emptyLeaders': 'لا يوجد قادة — يُحدَّدون في «القادة والأخصائيون»',
+  'atm.crew.pools.emptySpecialists': 'لا يوجد أخصائيون في طاقم الفرع',
+  'atm.crew.viewOnly': 'لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.

@@ -8,7 +8,9 @@ and its one re-run, which changed five and then five more of the implementing se
 far: S0, S1, S2, S3 and S4 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2 with
 the build notes of §7.14 (what the text left open, filled in), S3 with those of §10.2.1 (among them
 one departure: «المعروض N من M» leaves the bar below 1536px, K-6), S4 with those of §8.10 (what the
-text left open, filled in; no rule changed); S5–S7 are not built yet.
+text left open, filled in; no rule changed), S5 with those of §10.4.1 (one file and one dialog prop
+the text did not name, `lib/crew-swap-window.ts` and `fieldWords`; no rule changed); S6–S7 are not
+built yet.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -1901,6 +1903,60 @@ The existing source pins on these files read text the props do not touch
 which P3 does not change. `lib/crew-plan.ts`, `lib/crew-drag.ts`, `lib/crew-undo.ts`,
 `CrewBoardPage.tsx` and `StandingCrewPage.tsx` are not edited for ATM.
 
+#### 10.4.1 As built (S5) — what the table left open, and how the code fills it
+
+S5 is built as the table says: every prop is optional and its default is today's behaviour, and no
+CIT page passes one (`CrewBoardPage.tsx` and `StandingCrewPage.tsx` are not edited). Where the text
+named a shape but not every part of it, the code does the following:
+
+- **P1–P3** as written. `flagFilters` also drops the icons' group (`role="group"` with
+  `operations.crewPlan.pools.filters`), not only the buttons. `offer` is read by
+  `useSlotPickerParts`, so the computer's panel and the phone's sheet draw the same list; `list` is
+  asked with the search as typed.
+- **P4.** `showsDayFacts(scope) = scope !== 'standing'`, `showsRequirementFlags(scope) = scope !==
+  'atm'`, `crewReadKey(scope)` as written; `ATM_WORDS` holds exactly the four keys of App. A.3 and
+  `ATM_WORD_KEYS` is its values. The four target keys sit in one block at the end of each catalog's
+  ATM keys in `i18n.ts`; S6 adds the rest of `atm.crew.*`.
+- **P5** as written: `usePlanMemberCard` asks `can(crewReadKey(scope))`, and `<CardHeld>` (with
+  «لا يحمل شيئًا مسجلًا» inside it) is drawn only when `showsRequirementFlags(scope)`.
+- **P6, the types.** `SwapField<R extends PlanRow = PlanRow>` is every key of `R` whose value is a
+  text or `null` (for CIT the type also admits the row's `vehicleId`, `vehicleCode` and `crewId`;
+  no model names them). `SwapModel<R> { capacity; fits(role: CrewRole, slot: CrewSlot); fields:
+  readonly SwapField<R>[] }` — `fits` takes CIT's role names, which ATM's people carry through
+  `atmCrewMember` (a leader is `captain`). `CIT_SWAP_MODEL = { capacity: CREW_SLOT_CAPACITY, fits:
+  fitsCrewSlot, fields: SWAP_FIELDS }`. A new `swapMisfit(model, role, slot)` answers what
+  `wrongSlotOf` answers on CIT (pinned for every role and slot); it replaces `wrongSlotOf` in
+  `planSwap`'s refusal and in the dialog's ring, so on ATM a specialist in the leader's slot is not
+  ringed (B2).
+- **P6, the thread.** `model?` is the last parameter of `swapItems`, `quickPick`, `planSwap` (after
+  `home`), `applySwap`, `replaySwap`, `swapChanged`, `applySwapStepsToDraft`, `swapArrivals`,
+  `swapReplacedValues` and `livePicks`; each is generic over `R`, so the ATM page keeps its row
+  type. `swapSlotChanges` reads no field and takes none; `applySwapToDraft` (Round 32, which no page
+  calls) is unchanged. `swapChanged` compares `sameRow` **and** the model's fields: `sameRow` does
+  not know `sectorId`, and without that a press that moved only the sector read as «no change» and
+  «تطبيق» stayed off. The ATM page has its own draft (§10.12), not CIT's `CrewDraft`, so its
+  `swapRows` replays with `replaySwap(a, b, steps, rules, ATM_SWAP_MODEL)` and tests
+  `swapChanged(…, ATM_SWAP_MODEL)`.
+- **One file the slice list did not name: `lib/crew-swap-window.ts`.** The window's reducer calls
+  `quickPick`, `livePicks`, `swapItems` and `planSwap`, so without the model a «الكل» never ticked
+  the sector and a press dropped its tick. The `quick` and `press` actions carry `model?` (as
+  `press` already carries `rules`); `swapArrowWhy` and `swapWindowCounts` take `model?` last;
+  `SwapWindowAction<R>`, `SwapWindow<R>` and `createSwapWindow<R>` are generic, each defaulting to
+  today. `lib/crew-swap-window.spec.ts` is unedited and green (App. C.4).
+- **One prop the table did not name: `fieldWords`.** The dialog words CIT's five fields itself (the
+  label from `operations.crewPlan.columns.*`, a type by its name from `shiftTypes`, a colour by its
+  name). A field it does not know — ATM's `sectorId` — would have read as a raw key with the
+  sector's id. `fieldWords?: Partial<Record<SwapField<R>, { label: string; text(value: string):
+  string }>>` lets the page name it; S6 passes `{ sectorId: { label: t('atm.crew.columns.sector'),
+  text: the sector's name (an archived one with «(موقوف)», §10.8) } }`. Left out (CIT), nothing
+  changes.
+- **The dialog's four label sites.** `CrewSwapDialog.tsx:246` is the field label (`fieldLabel`), not
+  a slot's: it is asked through `scopedKey` as well, and since no screen's words name its keys it
+  reads the same everywhere. The three slot sites (`:409, 559, 566`) read «القائد» on ATM.
+- **Tests beyond §12.8's list:** the props spec also draws the dialog with a model and
+  `fieldWords` (the sector by its name, never its id; no «ملاحظات»; the model's order), and the
+  model spec drives the window's `quick` / `press` actions and counts with the model.
+
 ### 10.5 ATM routes, navigation, overview
 
 `apps/web/src/modules/atm/routes.tsx` header lines (`:1-43`, the `//   /atm/<path>   <key>` format the
@@ -2075,8 +2131,8 @@ vans of the payload not held in the draft for S's van slot — group `other`, un
   `sameAtmDraft`; Ctrl/⌘Z by `isBoardUndoKey` (`:222+`); limit 200. Kinds: CIT's words where the act is
   the same (place, free, direction, time, type, colour, addRow, removeRow, clearRow, giveVan, dropVan,
   swap, move) plus `addEvening`, `removeEvening`, `shift`, `sector` (App. A.3).
-- **Swap** — `CrewSwapDialog` with `model={ATM_SWAP_MODEL}` (P6) and `rows` = the rows of the same shift
-  as the first row (DA-12); one undo step.
+- **Swap** — `CrewSwapDialog` with `model={ATM_SWAP_MODEL}` (P6), `fieldWords` naming «القطاع»
+  (§10.4.1) and `rows` = the rows of the same shift as the first row (DA-12); one undo step.
 - **Save** — «حفظ (n)» sends `toAtmPlan(day, branch, board.version, board.filedAs, rows)`; on success
   the answered board replaces the draft and history (CIT: the `seen` block, `CrewBoardPage.tsx:432-451`);
   a refusal is put on its row and box (`atmPlanRefusal`) and named in one toast; `ATM_CREW_PLAN_STALE`
@@ -2996,6 +3052,8 @@ does not exist at `20418203`; a spec "unedited by this commit" may still be edit
   - `apps/web/src/modules/operations/components/CrewPlanMemberCard.tsx`
   - `apps/web/src/modules/operations/components/CrewSwapDialog.tsx`
   - `apps/web/src/modules/operations/lib/crew-swap.ts`
+  - `apps/web/src/modules/operations/lib/crew-swap-window.ts` (as built: the window's `quick` and
+    `press` actions carry the model, §10.4.1)
   - `apps/web/src/platform/localization/i18n.ts` (`atm.crew.columns.leader`, `atm.crew.pools.emptyLeaders`, `atm.crew.pools.emptySpecialists`, `atm.crew.viewOnly`; ar + en)
   - `apps/web/src/modules/atm/atm-i18n.spec.ts` (the `ATM_WORD_KEYS` case)
   - `apps/web/src/modules/operations/components/crew-plan-atm-props.spec.tsx` (new)

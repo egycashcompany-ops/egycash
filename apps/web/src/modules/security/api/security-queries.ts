@@ -4,6 +4,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CloseSecurityEquipmentMovement,
+  type MoveSecurityIncident,
+  type OpenSecurityIncident,
+  type UpdateSecurityIncident,
   type CloseSecurityVisitorVisit,
   type CreateSecurityWeaponLicense,
   type OpenSecurityEquipmentMovement,
@@ -314,4 +317,45 @@ export const useReturnEquipmentMovement = () =>
     EQUIPMENT_MOVEMENTS,
     ({ id, body }: { id: string; body: CloseSecurityEquipmentMovement }) =>
       api.returnEquipmentMovement(id, body),
+  );
+
+// ── «المواقف الأمنية» (SEC-5b) ───────────────────────────────────────────────────────────────────
+
+const INCIDENTS = ['security', 'incidents'] as const;
+
+export const useSecurityIncidents = (params: api.SecurityIncidentListParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'incidents', params),
+    queryFn: () => api.listSecurityIncidents(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/**
+ * Every write invalidates the whole log.
+ *
+ * A step taken on another desk moves the open list and the period count at once, and a supervisor
+ * reading «ما لم يُغلق» has to see an incident arrive — which is what the log is for.
+ */
+const useIncidentMutation = <TInput>(mutationFn: (input: TInput) => Promise<unknown>) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: INCIDENTS });
+    },
+  });
+};
+
+export const useOpenSecurityIncident = () =>
+  useIncidentMutation((body: OpenSecurityIncident) => api.openSecurityIncident(body));
+
+export const useUpdateSecurityIncident = () =>
+  useIncidentMutation(({ id, body }: { id: string; body: UpdateSecurityIncident }) =>
+    api.updateSecurityIncident(id, body),
+  );
+
+export const useMoveSecurityIncident = () =>
+  useIncidentMutation(({ id, body }: { id: string; body: MoveSecurityIncident }) =>
+    api.moveSecurityIncident(id, body),
   );

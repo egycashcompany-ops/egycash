@@ -1614,6 +1614,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         permission: 'visitorVisit.view',
       },
       {
+        en: 'Security incidents',
+        ar: 'المواقف الأمنية',
+        route: '/security/incidents',
+        // `alert` — the one row in this category that somebody is meant to act on.
+        icon: 'alert',
+        permission: 'securityIncident.view',
+      },
+      {
         en: 'Equipment log',
         ar: 'حركة الأجهزة',
         route: '/security/equipment',

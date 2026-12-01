@@ -249,6 +249,15 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'keep',
     why: 'the company’s own property moving, and who authorised it',
   },
+  // KEPT, and of the three security logs this is the clearest: an incident exists because
+  // something HAPPENED. A theft, a break-in, an alarm at three in the morning — the row is the
+  // company's record of a security event, and the employee on it is whoever filed it. Deleting the
+  // record of a break-in to remove the guard who reported it would be destroying the one thing an
+  // incident log is for.
+  security_incidents: {
+    action: 'keep',
+    why: 'a security event that happened, named by whoever reported it',
+  },
 
   // ── Records in their own right, which merely name an employee. NOT TOUCHED AT ALL ──
   //

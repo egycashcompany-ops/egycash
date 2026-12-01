@@ -11,6 +11,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **«المواقف الأمنية» — the security incident log** (security module SEC-5b). The last of the
+  seven security reports had no source: the company counted its security incidents but had nowhere
+  to record one. This is that record, and the screen opens on what has not been settled, because
+  that is the only part anybody can act on.
+  - **Three states a supervisor can read**: «لم يُراجَع بعد» means nobody has looked, «تحت
+    المراجعة» means somebody is on it, and closing one asks how it ended — a closed incident with
+    no account of its ending is no use a year later.
+  - **An incident can be reopened**, and it returns to «تحت المراجعة» rather than to «لم يُراجَع»:
+    somebody has already looked at it.
+  - **The date is when it happened, not when it was typed.** A break-in at three in the morning
+    written up at nine belongs to the night it happened, so the period count is right even when the
+    paperwork is late.
+  - **A kind that is not on the list is kept by its description** until one is added, so nothing is
+    lost while the vocabulary is still being settled — and an incident filed that way has to say
+    what happened.
+  - Filing and closing are separate permissions: a guard on a gate can file one at any hour without
+    being able to close it.
+
 - **The gate logs — «حركة الزوار» and «حركة الأجهزة»** (security module SEC-5). Two new screens in
   «إدارة الأمن» for what a guard on a gate writes down, each opening on the question it exists to
   answer.

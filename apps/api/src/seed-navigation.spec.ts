@@ -95,7 +95,8 @@ describe('the seeded navigation catalog', () => {
     // 156 → 157: «نموذج الأقارب», the fifth paper of the licence packet (SEC-2b).
     // 157 → 158: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
     // 158 → 160: the two gate logs, «حركة الزوار» and «حركة الأجهزة» (SEC-5).
-    expect(rows).toHaveLength(160);
+    // 160 → 161: «المواقف الأمنية», the seventh report's source (SEC-5b).
+    expect(rows).toHaveLength(161);
   });
 
   /**

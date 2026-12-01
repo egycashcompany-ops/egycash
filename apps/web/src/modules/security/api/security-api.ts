@@ -22,6 +22,12 @@ import {
   type OrgUnitOptionDto,
   type Paginated,
   type CloseSecurityEquipmentMovement,
+  type MoveSecurityIncident,
+  type OpenSecurityIncident,
+  type SecurityIncidentDto,
+  type SecurityIncidentKind,
+  type SecurityIncidentStatus,
+  type UpdateSecurityIncident,
   type CloseSecurityVisitorVisit,
   type EquipmentDirection,
   type EquipmentExitReason,
@@ -334,3 +340,41 @@ export const returnEquipmentMovement = (
   body: CloseSecurityEquipmentMovement,
 ): Promise<SecurityEquipmentMovementDto> =>
   post<SecurityEquipmentMovementDto>(`/security/equipment-movements/${id}/return`, body);
+
+// ── «المواقف الأمنية» (SEC-5b) ───────────────────────────────────────────────────────────────────
+//
+// The log that gave the seventh report a source (§9 Q2). The period filter reads WHEN IT HAPPENED,
+// not when it was filed, which is why `from`/`to` are Cairo days over `occurredAt`.
+
+export interface SecurityIncidentListParams {
+  page: number;
+  pageSize: number;
+  search?: string | undefined;
+  branchId?: string | undefined;
+  kind?: SecurityIncidentKind | undefined;
+  status?: SecurityIncidentStatus | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  sortBy?: 'serial' | 'occurredAt' | 'status' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+}
+
+export const listSecurityIncidents = (
+  params: SecurityIncidentListParams,
+): Promise<Paginated<SecurityIncidentDto>> =>
+  getPage<SecurityIncidentDto>(`/security/incidents${buildQuery({ ...params })}`);
+
+export const openSecurityIncident = (body: OpenSecurityIncident): Promise<SecurityIncidentDto> =>
+  post<SecurityIncidentDto>('/security/incidents', body);
+
+export const updateSecurityIncident = (
+  id: string,
+  body: UpdateSecurityIncident,
+): Promise<SecurityIncidentDto> => patch<SecurityIncidentDto>(`/security/incidents/${id}`, body);
+
+/** One step along the three states — the server checks it against the transition map. */
+export const moveSecurityIncident = (
+  id: string,
+  body: MoveSecurityIncident,
+): Promise<SecurityIncidentDto> =>
+  post<SecurityIncidentDto>(`/security/incidents/${id}/move`, body);

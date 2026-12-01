@@ -1,0 +1,94 @@
+// «المواقف الأمنية» reads (SEC-5b, design §3.5, §8).
+//
+// Branch-scoped on the denormalized branch, as every register in this module is. The period filter
+// reads `occurredAt` and not `createdAt`: the report counts incidents, so an incident written up
+// the next morning belongs to the night it happened.
+import { Types, type FilterQuery } from 'mongoose';
+import { ymdToUtcDate, type Paginated } from '@ecms/contracts';
+import { BaseRepository } from '../../../shared/base/base.repository';
+import { type ScopeSelector } from '../../../shared/types';
+import { SecurityIncidentModel, type SecurityIncidentDoc } from './incident.model';
+
+/**
+ * A Cairo-day window as instants, inclusive at both ends.
+ *
+ * `to` becomes the START of the day after, so an incident at 23:40 on the last day of the period is
+ * inside it — a window that stopped at midnight would drop the evening of every closing day, which
+ * is exactly when incidents happen.
+ */
+const window = (from?: string, to?: string): Record<string, Date> | undefined => {
+  if (from === undefined && to === undefined) return undefined;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  return {
+    ...(from === undefined ? {} : { $gte: ymdToUtcDate(from) }),
+    ...(to === undefined ? {} : { $lt: new Date(ymdToUtcDate(to).getTime() + DAY_MS) }),
+  };
+};
+
+class SecurityIncidentRepository extends BaseRepository<SecurityIncidentDoc> {
+  constructor() {
+    super(SecurityIncidentModel, { branchField: 'branchId' });
+  }
+
+  private filterOf(query: {
+    search?: string | undefined;
+    branchId?: string | undefined;
+    kind?: string | undefined;
+    status?: string | undefined;
+    from?: string | undefined;
+    to?: string | undefined;
+  }): FilterQuery<SecurityIncidentDoc> {
+    const when = window(query.from, query.to);
+    return {
+      ...(query.branchId === undefined ? {} : { branchId: new Types.ObjectId(query.branchId) }),
+      ...(query.kind === undefined ? {} : { kind: query.kind }),
+      ...(query.status === undefined ? {} : { status: query.status }),
+      ...(when === undefined ? {} : { occurredAt: when }),
+      ...(query.search === undefined || query.search === ''
+        ? {}
+        : { description: { $regex: query.search, $options: 'i' } }),
+    } as FilterQuery<SecurityIncidentDoc>;
+  }
+
+  async listPage(
+    query: {
+      page: number;
+      pageSize: number;
+      search?: string | undefined;
+      branchId?: string | undefined;
+      kind?: string | undefined;
+      status?: string | undefined;
+      from?: string | undefined;
+      to?: string | undefined;
+      sortBy?: string | undefined;
+      sortDir?: 'asc' | 'desc' | undefined;
+    },
+    scope: ScopeSelector,
+  ): Promise<Paginated<SecurityIncidentDoc>> {
+    return this.list({
+      filter: this.filterOf(query),
+      page: query.page,
+      pageSize: query.pageSize,
+      scope,
+      ...(query.sortBy === undefined ? {} : { sortBy: query.sortBy }),
+      ...(query.sortDir === undefined ? {} : { sortDir: query.sortDir }),
+      sortableFields: ['serial', 'occurredAt', 'status', 'createdAt'],
+    });
+  }
+
+  /** «إجمالى عدد المواقف الأمنية» over a period — the seventh report (§8). */
+  async countOverPeriod(
+    from: string | undefined,
+    to: string | undefined,
+    scope: ScopeSelector,
+  ): Promise<number> {
+    return this.model.countDocuments(this.baseFilter(scope, this.filterOf({ from, to }))).exec();
+  }
+
+  /** How many are open or under review — what a supervisor's screen leads with. */
+  async countUnsettled(scope: ScopeSelector): Promise<number> {
+    return this.model.countDocuments(this.baseFilter(scope, { status: { $ne: 'closed' } })).exec();
+  }
+}
+
+export const securityIncidentRepository = new SecurityIncidentRepository();

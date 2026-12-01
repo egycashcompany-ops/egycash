@@ -2,8 +2,9 @@
 //
 // PER BRANCH AND PER YEAR, because that is what the owner's sheets print: a branch's visitor book
 // starts at 1 each January, and «م» on a day's page is the number a guard reads back over the
-// phone. One series per `visitor:<branch>:<year>` and `equipment:<branch>:<year>`, built on the
-// shared counter factory rather than a third hand-rolled one.
+// phone. One series per `visitor:<branch>:<year>`, `equipment:<branch>:<year>` and
+// `incident:<branch>:<year>`, built on the shared counter factory rather than a third hand-rolled
+// one.
 //
 // A BRANCHLESS ROW gets the series `:none:` rather than a branch's. A visit recorded by somebody
 // whose grant reaches the whole company and who named no branch is rare and real; sharing a series
@@ -42,12 +43,15 @@ const ensureIndexes = async (): Promise<void> => {
 };
 
 /** The series key for one branch's year — `:none:` for a row with no branch. */
-export const serialKey = (series: 'visitor' | 'equipment', branchId: string | null, year: number) =>
-  `${series}:${branchId ?? 'none'}:${String(year)}`;
+export const serialKey = (
+  series: 'visitor' | 'equipment' | 'incident',
+  branchId: string | null,
+  year: number,
+) => `${series}:${branchId ?? 'none'}:${String(year)}`;
 
 /** The next «م» for this series, this branch, this year. */
 export const nextSerial = async (
-  series: 'visitor' | 'equipment',
+  series: 'visitor' | 'equipment' | 'incident',
   branchId: string | null,
   year: number,
 ): Promise<number> => {

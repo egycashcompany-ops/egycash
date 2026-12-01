@@ -7,7 +7,7 @@
 //   • the administrators survive, and everybody else goes;
 //   • a dry run deletes nothing at all;
 //   • employee-scoped rows go;
-//   • the eight untouchable collections are not modified — not one field;
+//   • the untouchable collections are not modified — not one field;
 //   • the audit trail survives an account being deleted;
 //   • with no administrator, the reset refuses rather than emptying the account table.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -244,6 +244,16 @@ describe('a dry run', () => {
       'it_consumable_movements',
       // Who holds each mobile line — cars as well as people; the line itself says it is out.
       'it_mobile_line_assignments',
+      // The equipment gate log (SEC-5): the company's own property moving, and who authorised it.
+      // A machine still outside the building has to stay readable however long it has been out.
+      'security_equipment_movements',
+      // The incident log (SEC-5b): a security event that HAPPENED, named by whoever reported it.
+      // Deleting the record of a break-in to remove the guard who filed it would destroy the one
+      // thing an incident log is for.
+      'security_incidents',
+      // The visitor gate log (SEC-5): a visitor's visit, which names the guard on the gate. Its own
+      // sweep deletes a row a year after the visit, so `keep` here is «not the reset's business».
+      'security_visitor_visits',
     ]);
   }, 240_000);
 });
@@ -271,7 +281,7 @@ describe('the reset itself', () => {
    * here, byte for byte — the receipt still says who signed for the metal, the violation still says
    * who was driving. Not deleted, and not "tidied" by clearing the reference either.
    */
-  it('leaves the eight untouchable collections exactly as they were', async () => {
+  it('leaves every untouchable collection exactly as it was', async () => {
     const gold = await db().collection('gold_receiving_receipts').findOne({});
     expect(gold).not.toBeNull();
     expect(String(gold?.teamLeaderEmployeeId)).toBe(String(EMPLOYEE));
@@ -361,8 +371,8 @@ describe('the recruitment pipeline', () => {
     const report = await runReset({ write: false, includeRecruitment: true });
     expect(report.untouched.map((u) => u.collection)).not.toContain('hr_job_offers');
     expect(report.recruitment.map((r) => r.collection)).toContain('hr_job_offers');
-    // The other fourteen are still off limits.
-    expect(report.untouched).toHaveLength(14);
+    // The other seventeen are still off limits.
+    expect(report.untouched).toHaveLength(17);
   }, 240_000);
 });
 

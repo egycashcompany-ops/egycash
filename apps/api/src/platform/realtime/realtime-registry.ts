@@ -306,6 +306,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // to come off the other's list at once, or two guards disagree about who is in the building.
   'security.securityVisitorVisit': { permission: 'visitorVisit.view' },
   'security.securityEquipmentMovement': { permission: 'equipmentMovement.view' },
+  // «المواقف الأمنية» (SEC-5b): a supervisor watching the open list has to see an incident arrive,
+  // which is the whole point of a log somebody is meant to act on.
+  'security.securityIncident': { permission: 'securityIncident.view' },
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },

@@ -33,8 +33,12 @@ reviewed slices, each extending one module manifest ([Development Workflow](../0
 - **Attendance, shifts and guard rostering.** Who is on the gate tonight is Attendance's and
   Operations' question. This module records what passed the gate, not who staffed it.
 - **CCTV, access-control hardware, alarm panels.** No device integration.
-- **Incident management.** The owner's report list names «المواقف الأمنية» with no page behind it
-  (§9 Q2). Until that is settled, no incident entity is designed.
+- ~~**Incident management.**~~ **Settled and built.** This read «the owner's report list names
+  «المواقف الأمنية» with no page behind it (§9 Q2); until that is settled, no incident entity is
+  designed» — and §9 Q2 settled it on 2026-11-30: a security INCIDENT, not a guard post. SEC-5b
+  built `security_incidents` (§3.5) with its own screen. What remains a non-goal is INCIDENT
+  WORKFLOW: no assignment, no escalation, no SLA. A log with three states and a resolution is what
+  the report needed, and what the department asked for.
 - **Physical key and safe-combination custody.** Those live with the ATM register and its own
   secrecy rules; nothing here reads or stores a combination.
 - **Vehicle gate movement.** A company vehicle leaving the yard is Fleet's trip, not an equipment
@@ -370,6 +374,23 @@ a standing figure — the other six all count things that accumulate or expire.
 Deliberately NOT a gate-log row with a third direction, and not an attachment on a visit: an
 incident may involve nobody who passed the gate at all.
 
+**What SEC-5b added that this table did not name.** A `serial`, numbered per branch per year like
+the gate logs' «م», so an incident has a handle somebody can read back over the phone. A
+**transition map** rather than three free-standing values: `open → underReview → closed`, with a
+reopen that lands on `underReview` and never on `open`, because somebody HAS looked and losing that
+is losing the only thing the middle state exists to say. A **resolution required on closing**,
+refused as a 400 with the field named rather than left as a rule in prose. A **minimum description
+on `other`**, because the escape hatch this section deliberately kept is only worth keeping if the
+row says what happened — a bare «other» is «something happened», which is the one thing an incident
+log must not contain. And the **period filter reads `occurredAt`, not `createdAt`**: the report
+counts incidents, so one typed up the next morning belongs to the night it happened, and the
+window's upper bound is the start of the day AFTER the closing day, so the evening of a closing day
+is inside it.
+
+Its events are **reliable**, unlike the gate logs' best-effort three (§6): an incident is the one
+thing in this module somebody has to be TOLD about, so the publish is not swallowed — a theft filed
+at three in the morning that nobody hears about is the failure this log exists to prevent.
+
 ---
 
 ## 4. The professional-licence packet
@@ -554,8 +575,9 @@ recorded on both halves because night-shift handover means they are not always t
 | `security.professionalLicense.issued` | reliable | Notifications, dashboard |
 | `security.professionalLicense.expiring` | reliable | Notifications |
 | `security.weaponLicense.issued` / `.expiring` | reliable | Notifications |
-| `security.visitor.entered` / `.exited` | best-effort | Dashboard counters |
-| `security.equipment.moved` | best-effort | Dashboard counters |
+| `security.visitor.entered` / `.exited` ✅ | best-effort | Dashboard counters |
+| `security.equipment.moved` ✅ | best-effort | Dashboard counters |
+| `security.incident.filed` / `.closed` ✅ | **reliable** | Notifications, dashboard — somebody has to be told (§3.5) |
 
 ---
 
@@ -576,6 +598,7 @@ now and appears in the menu with SEC-3w.
 | `security.weapon-licenses` ✅🖥 | `/security/weapon-licenses` |
 | `security.visitors` ✅🖥 | `/security/visitors` |
 | `security.equipment` ✅🖥 | `/security/equipment` |
+| `security.incidents` ✅🖥 | `/security/incidents` |
 | `security.dashboard` | `/security/dashboard` |
 
 Permissions, by resource — ✅ declared today:
@@ -590,6 +613,7 @@ Permissions, by resource — ✅ declared today:
 | `weaponLicense` ✅ | `view`, `create`, `edit`, `delete`, `export` |
 | `visitorVisit` ✅ | `view`, `create`, `edit`, `export` |
 | `equipmentMovement` ✅ | `view`, `create`, `edit`, `export` |
+| `securityIncident` ✅ | `view`, `create`, `edit`, `export`. `create` apart from `edit` on purpose: a guard files, a supervisor closes |
 | `securityReport` | `view`, `export`, `print` |
 
 **`securityEmployee.viewSensitive` is the national-ID gate.** Masked by default everywhere, as
@@ -675,10 +699,10 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-4b** ✅ | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). The weapon half came with SEC-3's register, the two practising-licence flags with SEC-2's — the seam hands over the CYCLE and Operations derives the booleans | SEC-3 (weapon), SEC-2 (licences) |
 | **SEC-4c** | Operations' three frozen columns are dropped — `hasWeapon`, `hasLicense`, `hasTemporaryLicense`; the consumer side's contract step, released with SEC-3c | SEC-4b |
 | **SEC-5** ✅ | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as a query over the open movements, and the one-year retention sweep on the visitor log | SEC-1 |
-| **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
+| **SEC-5b** ✅ | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source, with the three states, the period count over `occurredAt`, and `other` carrying its description until the vocabulary is confirmed | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-2b, SEC-3, SEC-3b, SEC-3w, SEC-4, SEC-4b and SEC-5 are
+SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-2b, SEC-3, SEC-3b, SEC-3w, SEC-4, SEC-4b, SEC-5 and SEC-5b are
 delivered. **Nothing
 waits on a question any more** — §9 is closed, so every remaining slice waits only on the one
 before it and on review.

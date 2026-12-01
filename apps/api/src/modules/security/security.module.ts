@@ -30,6 +30,7 @@ import {
   buildSecurityVisitorVisitsRouter,
   sweepExpiredVisitorVisits,
 } from './gate-log';
+import { buildSecurityIncidentsRouter } from './incidents';
 import {
   buildSecurityLicenceRelativesRouter,
   sweepExpiredRelativesForms,
@@ -242,6 +243,24 @@ const equipmentMovementPermissions = declarePermissions(
   'security.equipment',
 );
 
+/**
+ * «المواقف الأمنية» — the security incident log (SEC-5b, design §3.5, §9 Q2).
+ *
+ * `create` APART FROM `edit`, and this log has more reason for it than the others: the person who
+ * FILES an incident is often a guard on a gate at three in the morning, and the person who moves
+ * it to «تحت المراجعة» and closes it with a resolution is a supervisor in daylight. One `manage`
+ * would have let every guard close their own incidents, which is the one thing a log of incidents
+ * must not allow.
+ */
+const incidentPermissions = declarePermissions(
+  'security',
+  'securityIncident',
+  { en: 'security incidents', ar: 'المواقف الأمنية' },
+  ['view', 'create', 'edit', 'export'],
+  [],
+  'security.incidents',
+);
+
 export const securityPermissions: PermissionDef[] = [
   ...employeePermissions,
   ...weaponLicensePermissions,
@@ -251,6 +270,7 @@ export const securityPermissions: PermissionDef[] = [
   ...licenceRelativesPermissions,
   ...visitorVisitPermissions,
   ...equipmentMovementPermissions,
+  ...incidentPermissions,
 ];
 
 export const securityPages: PageDef[] = [
@@ -304,6 +324,13 @@ export const securityPages: PageDef[] = [
     sortOrder: 45,
   },
   {
+    id: 'security.incidents',
+    moduleId: 'security',
+    name: { en: 'Security incidents', ar: 'المواقف الأمنية' },
+    route: '/security/incidents',
+    sortOrder: 50,
+  },
+  {
     id: 'security.weapon-licenses',
     moduleId: 'security',
     name: { en: 'Weapon licences', ar: 'رخص السلاح' },
@@ -335,6 +362,7 @@ export const securityModule: ModuleManifest = {
       router: buildSecurityProfessionalLicencesRouter(),
     },
     { prefix: '/security/weapon-licenses', router: buildSecurityWeaponLicensesRouter() },
+    { prefix: '/security/incidents', router: buildSecurityIncidentsRouter() },
     { prefix: '/security/visitor-visits', router: buildSecurityVisitorVisitsRouter() },
     {
       prefix: '/security/equipment-movements',
@@ -344,6 +372,7 @@ export const securityModule: ModuleManifest = {
   collections: [
     'security_counters',
     'security_equipment_movements',
+    'security_incidents',
     'security_licence_letters',
     'security_licence_relatives',
     'security_professional_licenses',

@@ -1,7 +1,7 @@
 // Security Administration route subtree «إدارة الأمن», lazy-loaded as one chunk from App.tsx —
 // the route-based code splitting every module uses.
 //
-// Eight screens:
+// Nine screens:
 //   /security/employees              securityEmployee.view        (SEC-1b)
 //   /security/professional-licences  professionalLicence.view     (SEC-2)
 //   /security/attachments            employeeDocument.view        (SEC-4)
@@ -10,6 +10,7 @@
 //   /security/weapon-licenses        weaponLicense.view           (SEC-3w)
 //   /security/visitors               visitorVisit.view            (SEC-5)
 //   /security/equipment              equipmentMovement.view       (SEC-5)
+//   /security/incidents              securityIncident.view        (SEC-5b)
 //
 // `/security` lands on the employees register: it is the head of the security file, and every
 // other screen is about somebody on it. SEC-2 onwards add the licence entity itself, the
@@ -21,6 +22,7 @@ import { AppShell } from '../../platform/layout/AppShell';
 import { SecurityAttachmentsPage } from './pages/SecurityAttachmentsPage';
 import { SecurityEmployeesPage } from './pages/SecurityEmployeesPage';
 import { SecurityEquipmentPage } from './pages/SecurityEquipmentPage';
+import { SecurityIncidentsPage } from './pages/SecurityIncidentsPage';
 import { SecurityLicenceLettersPage } from './pages/SecurityLicenceLettersPage';
 import { SecurityProfessionalLicencesPage } from './pages/SecurityProfessionalLicencesPage';
 import { SecurityRelativesPage } from './pages/SecurityRelativesPage';
@@ -93,6 +95,14 @@ export default function SecurityRoutes(): JSX.Element {
           element={
             <RequirePermission permission="equipmentMovement.view">
               <SecurityEquipmentPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="incidents"
+          element={
+            <RequirePermission permission="securityIncident.view">
+              <SecurityIncidentsPage />
             </RequirePermission>
           }
         />

@@ -756,6 +756,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // inside» list and the held-cards list at once — three reads of one collection under one key.
   'security.securityVisitorVisit': [['security', 'visitorVisits']],
   'security.securityEquipmentMovement': [['security', 'equipmentMovements']],
+  'security.securityIncident': [['security', 'incidents']],
 
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],

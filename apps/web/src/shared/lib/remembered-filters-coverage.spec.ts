@@ -59,6 +59,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // it again on every visit they log.
   ['modules/security/pages/SecurityVisitorsPage.tsx', []],
   ['modules/security/pages/SecurityEquipmentPage.tsx', []],
+  // «المواقف الأمنية» (SEC-5b): the period is a filter a supervisor reads a month with, so it is
+  // remembered like the rest.
+  ['modules/security/pages/SecurityIncidentsPage.tsx', []],
   // The letters' log (SEC-2a): the kind and the page size. Nothing else to remember — a log of
   // what has been filed has no search of its own, because its rows are found by the person.
   ['modules/security/pages/SecurityLicenceLettersPage.tsx', []],

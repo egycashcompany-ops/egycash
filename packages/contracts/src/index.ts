@@ -90,6 +90,7 @@ export * from './modules/compliance.js';
 export * from './modules/security.js';
 export * from './modules/security-employee-documents.js';
 export * from './modules/security-gate-log.js';
+export * from './modules/security-incidents.js';
 export * from './modules/security-licence-letters.js';
 export * from './modules/security-licence-relatives.js';
 export * from './modules/security-professional-licence.js';

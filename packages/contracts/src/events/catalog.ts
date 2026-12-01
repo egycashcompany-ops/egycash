@@ -250,6 +250,11 @@ import {
   type SecurityEventName,
 } from '../modules/security-gate-log.js';
 import {
+  SecurityIncidentEvents,
+  SecurityIncidentEventPayloadV1,
+  type SecurityIncidentEventName,
+} from '../modules/security-incidents.js';
+import {
   OperationsEvents,
   type OperationsEventName,
   OperationsCrewAssignmentChangedPayloadV1,
@@ -976,6 +981,9 @@ export const EVENT_LABEL_OVERRIDES: Readonly<Record<string, LocalizedString>> = 
   [SecurityEvents.VisitorEntered]: { en: 'Visitor entered', ar: 'دخول زائر' },
   [SecurityEvents.VisitorExited]: { en: 'Visitor left', ar: 'خروج زائر' },
   [SecurityEvents.EquipmentMoved]: { en: 'Equipment moved through the gate', ar: 'حركة جهاز' },
+  // SEC-5b. «موقف أمنى» is the owner's own word for it, so the labels use his.
+  [SecurityIncidentEvents.Filed]: { en: 'Security incident filed', ar: 'تسجيل موقف أمنى' },
+  [SecurityIncidentEvents.Closed]: { en: 'Security incident closed', ar: 'إغلاق موقف أمنى' },
 };
 
 /** `refreshReuseDetected` → `refresh reuse detected`; the last-resort label for both languages. */
@@ -1528,11 +1536,15 @@ export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {
 // dashboard's counters react to them, and a visitor at a gate is not held up because a counter
 // could not be nudged.
 export const SECURITY_EVENT_PAYLOAD_SCHEMAS: Readonly<
-  Record<SecurityEventName, z.ZodTypeAny | null>
+  Record<SecurityEventName | SecurityIncidentEventName, z.ZodTypeAny | null>
 > = {
   [SecurityEvents.VisitorEntered]: SecurityVisitorEventPayloadV1,
   [SecurityEvents.VisitorExited]: SecurityVisitorEventPayloadV1,
   [SecurityEvents.EquipmentMoved]: SecurityEquipmentEventPayloadV1,
+  // SEC-5b — RELIABLE, unlike the three above. An incident is the one thing in this module
+  // somebody has to be told about, so its publish is not swallowed.
+  [SecurityIncidentEvents.Filed]: SecurityIncidentEventPayloadV1,
+  [SecurityIncidentEvents.Closed]: SecurityIncidentEventPayloadV1,
 };
 
 export const SECURITY_EVENT_SOURCE: EventCatalogSource = {

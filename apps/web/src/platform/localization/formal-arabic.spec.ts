@@ -100,10 +100,11 @@ describe('his printed papers — the one exemption, held narrow', () => {
       .replace(/\/\*[^]*?\*\//gu, ' ')
       .replace(/(^|[^:'"`\\])\/\/[^\n]*/gu, '$1');
 
-  it('exempts exactly his papers’ wording and his default names — the five files exist', () => {
+  it('exempts exactly his papers’ wording and his default names — the six files exist', () => {
     expect([...VERBATIM_PAPERS].sort()).toEqual([
       'apps/api/src/modules/hr/contracts/hiring-templates/hiring-papers.ts',
       'apps/api/src/modules/security/licence-letters/letter-papers.ts',
+      'apps/api/src/modules/security/licence-relatives/relatives-paper.ts',
       'apps/web/src/modules/atm/lib/papers/settlement-paper-wording.ts',
       'apps/web/src/modules/fleet/lib/custody-paper-wording.ts',
       'packages/contracts/src/modules/fleet-custody-paper-defaults.ts',

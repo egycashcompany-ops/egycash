@@ -436,6 +436,31 @@ Consequences the design takes on:
    «every letter about this man» is one query and a nine-name sheet answers for all nine. SEC-2's
    licence rows point at these ids rather than re-rendering anything.
 
+**What SEC-2b delivered, and the three things this section did not anticipate.**
+
+1. **The applicant's seven cells are READ, not collected.** The table above lists them among «what
+   it collects», and HR holds every one: his four-part name and both addresses, his national ID,
+   his date and place of birth, his marital status, his job. So the form reads them at print time
+   and the collection stores only the relatives. Re-typing them would be a second copy that drifts
+   — the mistake D2 refused for the documents — and here the drift would surface as a police form
+   carrying a national ID that disagrees with the employee record. It cost three more optional
+   facts on `DirectoryIdentityFacts` (`placeOfBirth`, `maritalStatus`, `currentAddress`), which is
+   the pattern that shape already describes for «facts a formal document prints».
+2. **«تاريخ وجهة الميلاد» is ONE field.** His form gives the date and the place one cell, and for a
+   relative — especially a dead one — «مواليد ١٩٥٨ القليوبية» is often the whole of what a family
+   knows. A split date would make a clerk type a precision the paper does not ask for, and a
+   `YYYY-MM-DD` there would be a guess formatted to look like a fact.
+3. **A masked national ID is READ-ONLY on the screen.** Point 3 says masked by default; what it
+   does not say is that a mask in an editable box is a save waiting to write «290*******4567» over
+   a real number. The box is disabled for a reader without the key, the save drops every ID field
+   for them, and the print button is absent — otherwise the paper is the way round the mask.
+
+Retention is a declared scheduled task (`security.relativesRetention`, daily) over
+`relatives.retention.ts`, and the other two halves of point 4 need no clock: a refile OVERWRITES
+through the collection's partial unique index, so a superseded form never exists to delete. The
+workforce reset purges the collection outright — of everything that census classifies, this is the
+row where purging is the only defensible answer.
+
 **What SEC-2a settled that this section did not say.**
 
 - **The letter is a SNAPSHOT.** The four facts are frozen onto the row when it is generated, and
@@ -536,6 +561,7 @@ now and appears in the menu with SEC-3w.
 | `security.employees` ✅🖥 | `/security/employees` |
 | `security.attachments` ✅🖥 | `/security/attachments` |
 | `security.professional-licences` ✅🖥 | `/security/professional-licences` |
+| `security.licence-relatives` ✅🖥 | `/security/licence-relatives` |
 | `security.licence-letters` ✅🖥 | `/security/licence-letters` |
 | `security.weapon-licenses` ✅🖥 | `/security/weapon-licenses` |
 | `security.visitors` | `/security/visitors` |
@@ -550,6 +576,7 @@ Permissions, by resource — ✅ declared today:
 | `employeeDocument` ✅ | `view`, `upload` — and deliberately no `replace` or `delete`: §2.2 |
 | `professionalLicence` ✅ | `view`, `create`, `edit`, `export`. No `delete` (a cycle that was filed at a station is a thing that happened) and no `print` — printing is `securityLicenceLetter.generate` |
 | `securityLicenceLetter` ✅ | `view`, `generate` |
+| `licenceRelatives` ✅ | `view`, `edit`, `viewSensitive`. A grant of its OWN, never the employee register's — §4.1 point 2. No `delete`: a form is replaced by the next filing and swept six months after the employee leaves |
 | `weaponLicense` ✅ | `view`, `create`, `edit`, `delete`, `export` |
 | `visitorVisit` | `view`, `create`, `edit`, `export` |
 | `equipmentMovement` | `view`, `create`, `edit`, `export` |
@@ -629,7 +656,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-1b** ✅ | The «بيانات الموظف الرئيسية» screen over SEC-1's endpoint, its route, its navigation row and its bilingual strings | SEC-1 |
 | **SEC-2a** ✅ | The packet's four letters (§4 documents 1–4): the owner's layouts verbatim, the `security-licence-documents` Files category, batch and single as one template, `security_licence_letters` keeping each letter as the SNAPSHOT it was printed from, and the «أوراق الترخيص» screen. It waited on nothing, as this row said — those letters print four facts SEC-1 already answers, and no licence state | SEC-1 |
 | **SEC-2** ✅ | Professional licences: `security_professional_licenses`, one row per cycle, the five steps with their transition map, the «فتح ملف» on appointment (§5.1), the Files wiring to SEC-2a's output, and the «رخص مزاولة المهنة» screen | SEC-2a, Q3, Q6 |
-| **SEC-2b** | The relatives form (§4.1): its own collection, its own grant, its structured entry and its rendered output | SEC-2, Q7 |
+| **SEC-2b** ✅ | The relatives form (§4.1): its own collection, its own grant, its structured entry, his layout rendered verbatim, and the retention sweep that enforces its six months | SEC-2, Q7 |
 | **SEC-3** ✅ | Weapon licences: `security_weapon_licenses`, the register's API, [ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md), the `registerWeaponLicenceLookup` seam, HR's contract variable switched to it, and the re-runnable backfill. API only — the screen is SEC-3w | SEC-1, D1's ADR |
 | **SEC-3w** ✅ | The «رخص السلاح» screen over SEC-3's endpoints: the register with the renewal queue as its default sort, the file/correct dialog that shows only the half that applies, the withdraw confirmation, the route, the navigation row and its bilingual strings | SEC-3 |
 | **SEC-3b** ✅ | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
@@ -641,7 +668,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-3, SEC-3b, SEC-3w, SEC-4 and SEC-4b are delivered. **Nothing
+SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-2b, SEC-3, SEC-3b, SEC-3w, SEC-4 and SEC-4b are delivered. **Nothing
 waits on a question any more** — §9 is closed, so every remaining slice waits only on the one
 before it and on review.
 

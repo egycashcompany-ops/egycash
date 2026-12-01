@@ -1606,6 +1606,30 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'shield',
         permission: 'weaponLicense.view',
       },
+      {
+        en: 'Visitor log',
+        ar: 'حركة الزوار',
+        route: '/security/visitors',
+        icon: 'users',
+        permission: 'visitorVisit.view',
+      },
+      {
+        en: 'Security incidents',
+        ar: 'المواقف الأمنية',
+        route: '/security/incidents',
+        // `alert` — the one row in this category that somebody is meant to act on.
+        icon: 'alert',
+        permission: 'securityIncident.view',
+      },
+      {
+        en: 'Equipment log',
+        ar: 'حركة الأجهزة',
+        route: '/security/equipment',
+        // `box` — what goes through the gate in somebody's hands, as against the `badge` and the
+        // `shield` above, which are the papers the department keeps.
+        icon: 'box',
+        permission: 'equipmentMovement.view',
+      },
     ],
   },
 ];

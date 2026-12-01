@@ -752,6 +752,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // «نموذج الأقارب» (SEC-2b): the feature, as above — the change names the employee, and one
   // person's form is the only thing under that key anybody has open.
   'security.securityLicenceRelatives': [['security', 'licenceRelatives']],
+  // The gate logs (SEC-5): the whole feature, because a single exit changes the sheet, the «who is
+  // inside» list and the held-cards list at once — three reads of one collection under one key.
+  'security.securityVisitorVisit': [['security', 'visitorVisits']],
+  'security.securityEquipmentMovement': [['security', 'equipmentMovements']],
+  'security.securityIncident': [['security', 'incidents']],
 
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],

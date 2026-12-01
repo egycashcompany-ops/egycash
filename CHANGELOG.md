@@ -11,6 +11,43 @@ its entry here in the same PR.
 
 ### Added
 
+- **«المواقف الأمنية» — the security incident log** (security module SEC-5b). The last of the
+  seven security reports had no source: the company counted its security incidents but had nowhere
+  to record one. This is that record, and the screen opens on what has not been settled, because
+  that is the only part anybody can act on.
+  - **Three states a supervisor can read**: «لم يُراجَع بعد» means nobody has looked, «تحت
+    المراجعة» means somebody is on it, and closing one asks how it ended — a closed incident with
+    no account of its ending is no use a year later.
+  - **An incident can be reopened**, and it returns to «تحت المراجعة» rather than to «لم يُراجَع»:
+    somebody has already looked at it.
+  - **The date is when it happened, not when it was typed.** A break-in at three in the morning
+    written up at nine belongs to the night it happened, so the period count is right even when the
+    paperwork is late.
+  - **A kind that is not on the list is kept by its description** until one is added, so nothing is
+    lost while the vocabulary is still being settled — and an incident filed that way has to say
+    what happened.
+  - Filing and closing are separate permissions: a guard on a gate can file one at any hour without
+    being able to close it.
+
+- **The gate logs — «حركة الزوار» and «حركة الأجهزة»** (security module SEC-5). Two new screens in
+  «إدارة الأمن» for what a guard on a gate writes down, each opening on the question it exists to
+  answer.
+  - **«من بالداخل الآن»** is the visitor log's first view. A visit is one row: it opens when
+    somebody walks in and closes when they walk out, so a visitor who has been logged out cannot
+    still show as inside.
+  - **«البطاقات غير المستلمة»** lists whose card has not been collected. The card is a tick on the
+    row — the company stores no photograph or number of a visitor's identity card anywhere.
+  - **«تحت الإصلاح»** is the equipment log's first view, and it keeps itself current: a machine
+    appears on it the moment a guard logs it out for repair and comes off the moment it is logged
+    back. Nobody sets a status, so nobody can forget to.
+  - A guard types a name, a reason and a tick. The running number «م» — which restarts each year in
+    each branch — the date, the times and the branch are filled in for them.
+  - The guard who let somebody in and the guard who saw them out are both recorded, because a
+    night-shift handover means they are not always the same person.
+  - **Visitor rows are deleted a year after the visit**, by a job that runs nightly. The equipment
+    log is kept: a machine that left fourteen months ago and has not come back still has to show
+    as outside the building.
+
 - **«نموذج الأقارب» — the licence packet's fifth paper, typed and printed** (security module
   SEC-2b). The police station asks for the applicant's family before it will issue a practice
   licence; that paper used to be filled in by hand. It is now a form on «إدارة الأمن» and prints

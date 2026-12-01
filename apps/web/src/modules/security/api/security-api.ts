@@ -21,10 +21,25 @@ import {
   type SecurityLicenceLetterKind,
   type OrgUnitOptionDto,
   type Paginated,
+  type CloseSecurityEquipmentMovement,
+  type MoveSecurityIncident,
+  type OpenSecurityIncident,
+  type SecurityIncidentDto,
+  type SecurityIncidentKind,
+  type SecurityIncidentStatus,
+  type UpdateSecurityIncident,
+  type CloseSecurityVisitorVisit,
+  type EquipmentDirection,
+  type EquipmentExitReason,
+  type OpenSecurityEquipmentMovement,
+  type OpenSecurityVisitorVisit,
   type SaveSecurityLicenceRelatives,
   type SecurityEmployeeDocumentsDto,
   type SecurityEmployeeDto,
+  type SecurityEquipmentMovementDto,
   type SecurityLicenceRelativesDto,
+  type SecurityVisitorVisitDto,
+  type UpdateSecurityVisitorVisit,
   type SecurityWeaponLicenseDto,
   type UpdateSecurityWeaponLicense,
   type WeaponLicenseKind,
@@ -247,3 +262,119 @@ export const saveLicenceRelatives = (
  */
 export const getLicenceRelativesHtml = (employeeId: string): Promise<string> =>
   getText(`/security/licence-relatives/${employeeId}/print`);
+
+// ── The gate logs (SEC-5) ────────────────────────────────────────────────────────────────────────
+//
+// One row per movement, opened and closed — so the exit is a POST to the row that was opened, not
+// a second create. `inside` and `out` are the two filters the owner's decisions turned into
+// queries: «من بالداخل الآن» and «تحت الإصلاح» (§9 Q4, Q5).
+
+export interface VisitorVisitListParams {
+  page: number;
+  pageSize: number;
+  search?: string | undefined;
+  branchId?: string | undefined;
+  departmentId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  inside?: boolean | undefined;
+  cardHeld?: boolean | undefined;
+  sortBy?: 'serial' | 'enteredAt' | 'visitorName' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+}
+
+export const listVisitorVisits = (
+  params: VisitorVisitListParams,
+): Promise<Paginated<SecurityVisitorVisitDto>> =>
+  getPage<SecurityVisitorVisitDto>(`/security/visitor-visits${buildQuery({ ...params })}`);
+
+export const openVisitorVisit = (
+  body: OpenSecurityVisitorVisit,
+): Promise<SecurityVisitorVisitDto> =>
+  post<SecurityVisitorVisitDto>('/security/visitor-visits', body);
+
+/** The second write of the one row — the visitor went out (§5.4). */
+export const exitVisitorVisit = (
+  id: string,
+  body: CloseSecurityVisitorVisit,
+): Promise<SecurityVisitorVisitDto> =>
+  post<SecurityVisitorVisitDto>(`/security/visitor-visits/${id}/exit`, body);
+
+export const updateVisitorVisit = (
+  id: string,
+  body: UpdateSecurityVisitorVisit,
+): Promise<SecurityVisitorVisitDto> =>
+  patch<SecurityVisitorVisitDto>(`/security/visitor-visits/${id}`, body);
+
+export interface EquipmentMovementListParams {
+  page: number;
+  pageSize: number;
+  search?: string | undefined;
+  branchId?: string | undefined;
+  departmentId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  direction?: EquipmentDirection | undefined;
+  exitReason?: EquipmentExitReason | undefined;
+  /** With `exitReason: 'repair'`, this IS «تحت الإصلاح» (§9 Q5). */
+  out?: boolean | undefined;
+  sortBy?: 'serial' | 'movedAt' | 'equipmentName' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+}
+
+export const listEquipmentMovements = (
+  params: EquipmentMovementListParams,
+): Promise<Paginated<SecurityEquipmentMovementDto>> =>
+  getPage<SecurityEquipmentMovementDto>(
+    `/security/equipment-movements${buildQuery({ ...params })}`,
+  );
+
+export const openEquipmentMovement = (
+  body: OpenSecurityEquipmentMovement,
+): Promise<SecurityEquipmentMovementDto> =>
+  post<SecurityEquipmentMovementDto>('/security/equipment-movements', body);
+
+/** The machine came back — the same row, closed. */
+export const returnEquipmentMovement = (
+  id: string,
+  body: CloseSecurityEquipmentMovement,
+): Promise<SecurityEquipmentMovementDto> =>
+  post<SecurityEquipmentMovementDto>(`/security/equipment-movements/${id}/return`, body);
+
+// ── «المواقف الأمنية» (SEC-5b) ───────────────────────────────────────────────────────────────────
+//
+// The log that gave the seventh report a source (§9 Q2). The period filter reads WHEN IT HAPPENED,
+// not when it was filed, which is why `from`/`to` are Cairo days over `occurredAt`.
+
+export interface SecurityIncidentListParams {
+  page: number;
+  pageSize: number;
+  search?: string | undefined;
+  branchId?: string | undefined;
+  kind?: SecurityIncidentKind | undefined;
+  status?: SecurityIncidentStatus | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  sortBy?: 'serial' | 'occurredAt' | 'status' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+}
+
+export const listSecurityIncidents = (
+  params: SecurityIncidentListParams,
+): Promise<Paginated<SecurityIncidentDto>> =>
+  getPage<SecurityIncidentDto>(`/security/incidents${buildQuery({ ...params })}`);
+
+export const openSecurityIncident = (body: OpenSecurityIncident): Promise<SecurityIncidentDto> =>
+  post<SecurityIncidentDto>('/security/incidents', body);
+
+export const updateSecurityIncident = (
+  id: string,
+  body: UpdateSecurityIncident,
+): Promise<SecurityIncidentDto> => patch<SecurityIncidentDto>(`/security/incidents/${id}`, body);
+
+/** One step along the three states — the server checks it against the transition map. */
+export const moveSecurityIncident = (
+  id: string,
+  body: MoveSecurityIncident,
+): Promise<SecurityIncidentDto> =>
+  post<SecurityIncidentDto>(`/security/incidents/${id}/move`, body);

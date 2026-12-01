@@ -3,8 +3,16 @@
 // organization catalogues are cached for five minutes, as every other module caches them.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  type CloseSecurityEquipmentMovement,
+  type MoveSecurityIncident,
+  type OpenSecurityIncident,
+  type UpdateSecurityIncident,
+  type CloseSecurityVisitorVisit,
   type CreateSecurityWeaponLicense,
+  type OpenSecurityEquipmentMovement,
+  type OpenSecurityVisitorVisit,
   type SaveSecurityLicenceRelatives,
+  type UpdateSecurityVisitorVisit,
   type GenerateSecurityLicenceLetter,
   type MoveSecurityProfessionalLicence,
   type OpenSecurityProfessionalLicence,
@@ -242,3 +250,112 @@ export const useSaveLicenceRelatives = (employeeId: string) => {
     },
   });
 };
+
+// ── The gate logs (SEC-5) ────────────────────────────────────────────────────────────────────────
+
+const VISITOR_VISITS = ['security', 'visitorVisits'] as const;
+const EQUIPMENT_MOVEMENTS = ['security', 'equipmentMovements'] as const;
+
+export const useVisitorVisits = (params: api.VisitorVisitListParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'visitorVisits', params),
+    queryFn: () => api.listVisitorVisits(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/**
+ * Every write invalidates the whole feature, not one row.
+ *
+ * One exit changes three reads of the same collection — the day's sheet, «من بالداخل الآن», and
+ * «البطاقات المحتجزة» — and a guard watching the «inside» list at the gate has to see the name
+ * come off it. The server's realtime topic does the same for the OTHER desk.
+ */
+const useGateMutation = <TInput>(
+  key: readonly string[],
+  mutationFn: (input: TInput) => Promise<unknown>,
+) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+};
+
+export const useOpenVisitorVisit = () =>
+  useGateMutation(VISITOR_VISITS, (body: OpenSecurityVisitorVisit) => api.openVisitorVisit(body));
+
+export const useExitVisitorVisit = () =>
+  useGateMutation(VISITOR_VISITS, ({ id, body }: { id: string; body: CloseSecurityVisitorVisit }) =>
+    api.exitVisitorVisit(id, body),
+  );
+
+export const useUpdateVisitorVisit = () =>
+  useGateMutation(
+    VISITOR_VISITS,
+    ({ id, body }: { id: string; body: UpdateSecurityVisitorVisit }) =>
+      api.updateVisitorVisit(id, body),
+  );
+
+export const useEquipmentMovements = (params: api.EquipmentMovementListParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'equipmentMovements', params),
+    queryFn: () => api.listEquipmentMovements(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+export const useOpenEquipmentMovement = () =>
+  useGateMutation(EQUIPMENT_MOVEMENTS, (body: OpenSecurityEquipmentMovement) =>
+    api.openEquipmentMovement(body),
+  );
+
+export const useReturnEquipmentMovement = () =>
+  useGateMutation(
+    EQUIPMENT_MOVEMENTS,
+    ({ id, body }: { id: string; body: CloseSecurityEquipmentMovement }) =>
+      api.returnEquipmentMovement(id, body),
+  );
+
+// ── «المواقف الأمنية» (SEC-5b) ───────────────────────────────────────────────────────────────────
+
+const INCIDENTS = ['security', 'incidents'] as const;
+
+export const useSecurityIncidents = (params: api.SecurityIncidentListParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'incidents', params),
+    queryFn: () => api.listSecurityIncidents(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/**
+ * Every write invalidates the whole log.
+ *
+ * A step taken on another desk moves the open list and the period count at once, and a supervisor
+ * reading «ما لم يُغلق» has to see an incident arrive — which is what the log is for.
+ */
+const useIncidentMutation = <TInput>(mutationFn: (input: TInput) => Promise<unknown>) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: INCIDENTS });
+    },
+  });
+};
+
+export const useOpenSecurityIncident = () =>
+  useIncidentMutation((body: OpenSecurityIncident) => api.openSecurityIncident(body));
+
+export const useUpdateSecurityIncident = () =>
+  useIncidentMutation(({ id, body }: { id: string; body: UpdateSecurityIncident }) =>
+    api.updateSecurityIncident(id, body),
+  );
+
+export const useMoveSecurityIncident = () =>
+  useIncidentMutation(({ id, body }: { id: string; body: MoveSecurityIncident }) =>
+    api.moveSecurityIncident(id, body),
+  );

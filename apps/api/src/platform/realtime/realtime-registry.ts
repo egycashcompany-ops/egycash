@@ -301,6 +301,14 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // wider key that this guard's family data just changed. The grant that opens the form is the
   // grant that hears about it.
   'security.securityLicenceRelatives': { permission: 'licenceRelatives.view' },
+  // The gate logs (SEC-5). «من بالداخل الآن» is the question a guard asks most and the one most
+  // likely to be open on a second screen at the same gate — a visitor logged out at one desk has
+  // to come off the other's list at once, or two guards disagree about who is in the building.
+  'security.securityVisitorVisit': { permission: 'visitorVisit.view' },
+  'security.securityEquipmentMovement': { permission: 'equipmentMovement.view' },
+  // «المواقف الأمنية» (SEC-5b): a supervisor watching the open list has to see an incident arrive,
+  // which is the whole point of a log somebody is meant to act on.
+  'security.securityIncident': { permission: 'securityIncident.view' },
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },

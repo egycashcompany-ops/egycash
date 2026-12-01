@@ -154,6 +154,12 @@ export const ListUsersQuerySchema = PaginationQuerySchema.extend({
    */
   roleId: listQuery(objectId()),
   /**
+   * Accounts NOT holding this role right now — the candidates for granting it («منح الدور»).
+   * "Holding" is exactly `roleId`'s rule: a grant not revoked whose window is open, so an account
+   * whose grant expired or was revoked is a candidate again. The same `role.view` gate applies.
+   */
+  withoutRoleId: objectId().optional(),
+  /**
    * The account's placement, ORed within each list. A department is one record PER BRANCH, so a
    * company department chosen on the screen arrives as every branch copy of it — hence the 500.
    * Job titles and roles are picked one by one, so they keep the default cap.

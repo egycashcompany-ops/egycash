@@ -102,10 +102,7 @@ const tokenOf = async (email: string): Promise<string> => {
 // ── HTTP helpers ────────────────────────────────────────────────────────────
 
 const createUser = (body: Record<string, unknown>, token = adminToken): request.Test =>
-  request(app)
-    .post('/api/v1/platform/users')
-    .set('Authorization', `Bearer ${token}`)
-    .send(body);
+  request(app).post('/api/v1/platform/users').set('Authorization', `Bearer ${token}`).send(body);
 
 const patchUser = (id: string, body: Record<string, unknown>, token = adminToken): request.Test =>
   request(app)
@@ -122,7 +119,10 @@ const getUser = async (id: string, token = adminToken): Promise<UserDto> => {
 };
 
 const unlock = (id: string, token = adminToken): request.Test =>
-  request(app).post(`/api/v1/platform/users/${id}/unlock`).set('Authorization', `Bearer ${token}`).send({});
+  request(app)
+    .post(`/api/v1/platform/users/${id}/unlock`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({});
 
 const linkEmployee = (employeeId: string, userId: string, token = adminToken): request.Test =>
   request(app)
@@ -341,7 +341,10 @@ describe('an account is created only when it can be signed into', () => {
     await expect(
       userService.create(
         {
-          ...(names() as { firstName: { ar: string; en: string }; lastName: { ar: string; en: string } }),
+          ...(names() as {
+            firstName: { ar: string; en: string };
+            lastName: { ar: string; en: string };
+          }),
           locale: 'en',
           organization: { branchId: null, departmentId: null, sectionId: null, jobTitleId: null },
         },
@@ -376,7 +379,11 @@ describe('an account is created only when it can be signed into', () => {
 
 describe('editing an account', () => {
   const mkAccount = async (over: Record<string, unknown> = {}): Promise<UserDto> => {
-    const res = await createUser({ ...names(), email: `edit-${String(nameSeq)}@ecms.local`, ...over });
+    const res = await createUser({
+      ...names(),
+      email: `edit-${String(nameSeq)}@ecms.local`,
+      ...over,
+    });
     expect(res.status).toBe(201);
     return data<UserDto>(res);
   };
@@ -418,8 +425,12 @@ describe('editing an account', () => {
   it('refuses a duplicate email or username on update', async () => {
     const taken = await mkAccount({ username: 'taken.name' });
     const other = await mkAccount();
-    expect((await patchUser(other.id, { email: taken.email, version: other.version })).status).toBe(409);
-    expect((await patchUser(other.id, { username: 'taken.name', version: other.version })).status).toBe(409);
+    expect((await patchUser(other.id, { email: taken.email, version: other.version })).status).toBe(
+      409,
+    );
+    expect(
+      (await patchUser(other.id, { username: 'taken.name', version: other.version })).status,
+    ).toBe(409);
   });
 
   it('rejects an attempt to set employeeId — the link is not this endpoint’s to write', async () => {
@@ -506,12 +517,16 @@ describe('the administrative unlock', () => {
 
 describe('every new surface is authorized server-side', () => {
   it('refuses creation without user.create', async () => {
-    expect((await createUser({ ...names(), username: 'nope.create' }, readerToken)).status).toBe(403);
+    expect((await createUser({ ...names(), username: 'nope.create' }, readerToken)).status).toBe(
+      403,
+    );
   });
 
   it('refuses an edit and an unlock without user.edit', async () => {
     const user = data<UserDto>(await createUser({ ...names(), email: 'ro@ecms.local' }));
-    expect((await patchUser(user.id, { locale: 'ar', version: user.version }, readerToken)).status).toBe(403);
+    expect(
+      (await patchUser(user.id, { locale: 'ar', version: user.version }, readerToken)).status,
+    ).toBe(403);
     expect((await unlock(user.id, readerToken)).status).toBe(403);
   });
 
@@ -531,7 +546,9 @@ describe('every new surface is authorized server-side', () => {
         organization: { branchId: BRANCH_A, departmentId: null, sectionId: null, jobTitleId: null },
       }),
     );
-    expect((await patchUser(user.id, { locale: 'ar', version: user.version }, branchToken)).status).toBe(404);
+    expect(
+      (await patchUser(user.id, { locale: 'ar', version: user.version }, branchToken)).status,
+    ).toBe(404);
     expect((await unlock(user.id, branchToken)).status).toBe(404);
   });
 
@@ -543,7 +560,9 @@ describe('every new surface is authorized server-side', () => {
         organization: { branchId: BRANCH_B, departmentId: null, sectionId: null, jobTitleId: null },
       }),
     );
-    expect((await patchUser(user.id, { locale: 'ar', version: user.version }, branchToken)).status).toBe(200);
+    expect(
+      (await patchUser(user.id, { locale: 'ar', version: user.version }, branchToken)).status,
+    ).toBe(200);
   });
 });
 
@@ -635,7 +654,8 @@ describe('the protections that were already there still hold', () => {
       (await request(app).post('/api/v1/platform/users/64b1f0dddddddddddddddd01/unlock')).status,
     ).toBe(401);
     expect(
-      (await request(app).post('/api/v1/hr/employees/64b1f0dddddddddddddddd01/user-link').send({})).status,
+      (await request(app).post('/api/v1/hr/employees/64b1f0dddddddddddddddd01/user-link').send({}))
+        .status,
     ).toBe(401);
   });
 
@@ -654,7 +674,9 @@ describe('the protections that were already there still hold', () => {
 
     expect((await createUser({ ...names(), username: 'hronly.try' }, hrOnly)).status).toBe(403);
     const user = data<UserDto>(await createUser({ ...names(), email: 'target@ecms.local' }));
-    expect((await patchUser(user.id, { locale: 'ar', version: user.version }, hrOnly)).status).toBe(403);
+    expect((await patchUser(user.id, { locale: 'ar', version: user.version }, hrOnly)).status).toBe(
+      403,
+    );
     expect((await unlock(user.id, hrOnly)).status).toBe(403);
     const employee = await employeeWithoutLogin();
     expect((await linkEmployee(employee.id, user.id, hrOnly)).status).toBe(403);
@@ -696,13 +718,18 @@ describe('the users list names placement and roles, and filters by them', () => 
     expect(res.status).toBe(200);
     const row = rowsOf(res).find((r) => r.id === employee.userId);
     expect(row, 'the employee’s account is found by its code').toBeDefined();
-    expect(row?.department).toEqual({ id: DEPARTMENT_ID, name: { ar: 'العمليات', en: 'Operations' } });
+    expect(row?.department).toEqual({
+      id: DEPARTMENT_ID,
+      name: { ar: 'العمليات', en: 'Operations' },
+    });
     expect(row?.jobTitle).toEqual({ id: JOB_TITLE_ID, name: { ar: 'صراف', en: 'Cashier' } });
     expect(row?.roles?.map((r) => r.key)).toContain('employee-self-service');
   });
 
   it('names nothing for an account placed nowhere', async () => {
-    const user = data<UserDto>(await createUser({ ...names(), email: 'placed-nowhere@ecms.local' }));
+    const user = data<UserDto>(
+      await createUser({ ...names(), email: 'placed-nowhere@ecms.local' }),
+    );
     const row = rowsOf(await listUsers({ search: 'placed-nowhere' })).find((r) => r.id === user.id);
     expect(row?.department).toBeNull();
     expect(row?.jobTitle).toBeNull();
@@ -711,7 +738,9 @@ describe('the users list names placement and roles, and filters by them', () => 
 
   it('filters by department and by job title', async () => {
     const employee = await registerEmployee();
-    const outside = data<UserDto>(await createUser({ ...names(), email: 'no-placement@ecms.local' }));
+    const outside = data<UserDto>(
+      await createUser({ ...names(), email: 'no-placement@ecms.local' }),
+    );
 
     const byDepartment = rowsOf(await listUsers({ departmentId: DEPARTMENT_ID }));
     expect(byDepartment.map((r) => r.id)).toContain(employee.userId);
@@ -750,8 +779,67 @@ describe('the users list names placement and roles, and filters by them', () => 
     });
 
     // The lapsed grant names no role on its row either.
-    const lapsedRow = rowsOf(await listUsers({ search: 'role-lapsed' })).find((r) => r.id === lapsed);
+    const lapsedRow = rowsOf(await listUsers({ search: 'role-lapsed' })).find(
+      (r) => r.id === lapsed,
+    );
     expect(lapsedRow?.roles?.map((r) => r.id) ?? []).not.toContain(roleId);
+  });
+
+  it('lists the accounts NOT holding a role — the candidates for granting it', async () => {
+    const role = await rbacService.createRole(
+      {
+        name: { en: 'Grant candidates role', ar: 'دور مرشحي المنح' },
+        permissionKeys: ['user.view'],
+      },
+      adminId,
+    );
+    const roleId = String(role._id);
+    const holder = await seedUser('cand-holder@ecms.local');
+    await rbacService.ensureAssignment(holder, roleId, 'organization');
+    // A grant whose window has closed is not holding: that account is a candidate again.
+    const lapsed = await seedUser('cand-lapsed@ecms.local');
+    await rbacService.ensureAssignment(lapsed, roleId, 'organization');
+    await RoleAssignmentModel.updateOne(
+      { userId: lapsed, roleId },
+      { $set: { validTo: new Date(Date.now() - 86_400_000) } },
+    ).exec();
+    const never = await seedUser('cand-never@ecms.local');
+
+    const res = await listUsers({ withoutRoleId: roleId, search: 'cand-', pageSize: '50' });
+    expect(res.status).toBe(200);
+    const ids = rowsOf(res).map((r) => r.id);
+    expect(ids).toContain(lapsed);
+    expect(ids).toContain(never);
+    expect(ids).not.toContain(holder);
+    // The total is the candidates' count, not everybody's: the page meta agrees with the rows.
+    expect(res.body.meta.totalItems).toBe(ids.length);
+
+    // Both directions at once: holders of one role who lack another.
+    const other = await rbacService.createRole(
+      {
+        name: { en: 'Other candidates role', ar: 'دور آخر للمرشحين' },
+        permissionKeys: ['user.view'],
+      },
+      adminId,
+    );
+    await rbacService.ensureAssignment(never, String(other._id), 'organization');
+    await rbacService.ensureAssignment(holder, String(other._id), 'organization');
+    const both = rowsOf(
+      await listUsers({ roleId: String(other._id), withoutRoleId: roleId, pageSize: '50' }),
+    ).map((r) => r.id);
+    expect(both).toEqual([never]);
+  });
+
+  it('refuses the without-role filter to a reader who may not see roles', async () => {
+    const role = await rbacService.createRole(
+      {
+        name: { en: 'Unseen candidates role', ar: 'دور مرشحين غير مرئي' },
+        permissionKeys: ['user.view'],
+      },
+      adminId,
+    );
+    expect((await listUsers({ withoutRoleId: String(role._id) }, readerToken)).status).toBe(403);
+    expect((await listUsers({ withoutRoleId: 'not-an-id' })).status).toBe(400);
   });
 
   it('leaves roles out for a reader who may not see roles, and refuses that reader a role filter', async () => {

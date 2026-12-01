@@ -35,6 +35,7 @@ import { ManagedRoleBadge } from '../components/ManagedRoleBadge';
 import { RoleFormDialog } from '../components/RoleFormDialog';
 import { RolePermissionMatrix } from '../components/RolePermissionMatrix';
 import { AssignmentScopeBadge } from '../components/AssignmentScopeBadge';
+import { GrantRoleToUsersDialog } from '../components/GrantRoleToUsersDialog';
 import {
   useAssignments,
   useDeleteRole,
@@ -64,6 +65,7 @@ export const RoleDetailPage = (): JSX.Element => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [revokingAll, setRevokingAll] = useState(false);
   const [revoking, setRevoking] = useState<RoleAssignmentDto | null>(null);
+  const [granting, setGranting] = useState(false);
 
   const tabParam = sp.get('tab');
   const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : 'permissions';
@@ -337,15 +339,27 @@ export const RoleDetailPage = (): JSX.Element => {
             title={t('systemAdmin.roles.users.title')}
             description={t('systemAdmin.roles.users.hint')}
             actions={
-              can('role.assign') && holders.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost-danger"
-                  disabled={revokingAll}
-                  onClick={() => setConfirmRevokeAll(true)}
-                >
-                  {t('systemAdmin.roles.actions.revokeAll')}
-                </Button>
+              can('role.assign') ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* «منح الدور لمستخدمين»: the candidates are listed by `GET /platform/users`,
+                      which needs `user.view`, and filtered by role, which needs `role.view` —
+                      the page itself already needs the second. */}
+                  {can('user.view') && (
+                    <Button size="sm" disabled={revokingAll} onClick={() => setGranting(true)}>
+                      {t('systemAdmin.roles.grantMany.open')}
+                    </Button>
+                  )}
+                  {holders.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost-danger"
+                      disabled={revokingAll}
+                      onClick={() => setConfirmRevokeAll(true)}
+                    >
+                      {t('systemAdmin.roles.actions.revokeAll')}
+                    </Button>
+                  )}
+                </div>
               ) : undefined
             }
           />
@@ -368,6 +382,8 @@ export const RoleDetailPage = (): JSX.Element => {
           </CardBody>
         </Card>
       )}
+
+      {granting && <GrantRoleToUsersDialog role={role} onClose={() => setGranting(false)} />}
 
       <Dialog
         open={confirmRevokeAll}

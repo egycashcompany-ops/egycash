@@ -555,10 +555,32 @@ has to survive what a clerk does.
   illegal move (422) and by the screen to offer only the legal ones — so a screen can never offer a
   step the server would refuse.
 
-### 5.3 Expiry
+### 5.3 Expiry ✅
 
 A scheduled sweep, the same shape as IT's `expirySweep`: licences inside the warning window raise
 a notification and appear on the module dashboard. Nothing auto-renews.
+
+Delivered with SEC-6, and three details were settled in the building:
+
+- **Two facts per register, not one.** A licence entering its window and a licence that has run out
+  are different things to be told — a guard standing a post on a lapsed weapon licence is what this
+  module exists to prevent — so the sweep publishes `.expiring` and `.expired` separately rather
+  than making every subscriber work out which it was handed from a date.
+- **The window is a setting, at organization scope**: `security.weaponLicence.warnDays` and
+  `security.practisingLicence.warnDays`, sixty days each by default, because a police-station
+  extraction is a packet, a criminal-record check and a wait. Branch scope was refused: two
+  branches with different windows would produce two renewal queues that disagree about the same
+  licence. **A window of 0 switches off the EARLY warning only** — «انتهت» always fires.
+- **Idempotency is a mark whose key embeds the day being announced**
+  (`security_sweep_marks`, the IT and Fleet shape). A renewal is a new date, so it re-arms the
+  announcement by itself and nobody has to remember to clear a flag. The sweep writes nothing else:
+  it changes no business state and files no audit row, because nothing was decided and nobody
+  decided it.
+
+One rule is shared with the dashboard rather than written twice: `warnWindowEnd` is the single
+definition of «inside the window», so the figure on the screen and the licences the sweep announces
+cannot disagree — which, counted in instants on one side and Cairo days on the other, they would
+have, by up to a day, with nothing to say which was right.
 
 ### 5.4 Gate movement
 
@@ -573,11 +595,23 @@ recorded on both halves because night-shift handover means they are not always t
 | Event | Tier | Consumers |
 |---|---|---|
 | `security.professionalLicense.issued` | reliable | Notifications, dashboard |
-| `security.professionalLicense.expiring` | reliable | Notifications |
-| `security.weaponLicense.issued` / `.expiring` | reliable | Notifications |
+| `security.professionalLicence.expiring` / `.expired` ✅ | reliable | Notifications — the renewal queue (§5.3) |
+| `security.weaponLicense.expiring` / `.expired` ✅ | reliable | Notifications — the same, for «رخص السلاح» |
+| `security.weaponLicense.issued` | reliable | Notifications |
 | `security.visitor.entered` / `.exited` ✅ | best-effort | Dashboard counters |
 | `security.equipment.moved` ✅ | best-effort | Dashboard counters |
 | `security.incident.filed` / `.closed` ✅ | **reliable** | Notifications, dashboard — somebody has to be told (§3.5) |
+
+The two expiry pairs carry ONE payload: the licence, its holder's code and branch, the expiry as a
+Cairo day, and `daysLeft` — negative once it has lapsed, so a subscriber can separate the two facts
+with a filter rather than by parsing a date. The holder travels with the event for the reason IT's
+licence events carry the product name: a subscriber rendering «رخصة فلان بتنتهى» would otherwise
+need this module's read permissions to name the person.
+
+The spelling of each name follows its own register — `weaponLicense` as its collection and
+permission are spelled, `professionalLicence` as its own are. Two spellings of one word is not a
+thing to be proud of; renaming either would break a grant or a published event name, and a
+catalogue that disagrees with the code is worse than a catalogue that is inconsistent with itself.
 
 ---
 
@@ -599,7 +633,7 @@ now and appears in the menu with SEC-3w.
 | `security.visitors` ✅🖥 | `/security/visitors` |
 | `security.equipment` ✅🖥 | `/security/equipment` |
 | `security.incidents` ✅🖥 | `/security/incidents` |
-| `security.dashboard` | `/security/dashboard` |
+| `security.dashboard` ✅🖥 | `/security/dashboard` — first in the module's order, and where `/security` lands |
 
 Permissions, by resource — ✅ declared today:
 
@@ -614,7 +648,7 @@ Permissions, by resource — ✅ declared today:
 | `visitorVisit` ✅ | `view`, `create`, `edit`, `export` |
 | `equipmentMovement` ✅ | `view`, `create`, `edit`, `export` |
 | `securityIncident` ✅ | `view`, `create`, `edit`, `export`. `create` apart from `edit` on purpose: a guard files, a supervisor closes |
-| `securityReport` | `view`, `export`, `print` |
+| `securityReport` ✅ | `view`, `export`. **No `print`**: printing the seven is the browser printing the screen the `view` key already opened, so a third key would gate nothing — and this module's real printing surface, the licence letters, is `securityLicenceLetter.generate`, which gates a REQUEST MADE IN THE COMPANY'S NAME rather than a sheet of totals. A grant of its own all the same, never the registers' `view`: a report is a number without the rows behind it, and a company must be able to let somebody read «كم رخصة» without opening the licence register |
 
 **`securityEmployee.viewSensitive` is the national-ID gate.** Masked by default everywhere, as
 [Security Architecture](../06-security/security-architecture.md) §3 requires; the licence letters
@@ -624,10 +658,11 @@ Data scopes: everything is branch-scoped by default. The gate logs are meaningle
 
 ---
 
-## 8. Reports
+## 8. Reports ✅
 
 The owner's seven, and where each comes from. **All seven have a source** as of 2026-11-30 —
-§9's answers closed the last two.
+§9's answers closed the last two. Delivered with SEC-6, as one endpoint
+(`GET /security/reports`) and one screen.
 
 | Report | Query |
 |---|---|
@@ -637,7 +672,36 @@ The owner's seven, and where each comes from. **All seven have a source** as of 
 | إجمالى عدد رخص مزاولة المهنة المؤمنة | `kind: 'secured'` |
 | إجمالى عدد المواقف الأمنية | `security_incidents` (§3.5) over a period |
 | إجمالى عدد الزائرين | `security_visitor_visits` over a period |
-| إجمالى موقف المعدات (دخول – خروج – تحت الإصلاح) | `security_equipment_movements`; «تحت الإصلاح» is `direction: 'out'` + `reason: 'repair'` + no closing row (§3.4) |
+| إجمالى موقف المعدات (دخول – خروج – تحت الإصلاح) | `security_equipment_movements`; «تحت الإصلاح» is `direction: 'out'` + `exitReason: 'repair'` + `returnedAt: null` (§3.4) |
+
+**Nothing is stored and nothing is aggregated nightly.** Every figure is counted at read time from
+the register that owns it, so the dashboard cannot disagree with the screen behind it — which is
+the mistake a nightly totals table would make, silently, and which nobody reading either number
+could detect. The cost is ten counts per load, each answered off an index.
+
+**Four of them take no date and three do, and they are kept apart on the DTO and on the screen.**
+«كم رخصة سلاح عندنا» is true today; «كم زائر» is meaningless without a period. One grid under one
+date picker would make the licence totals move as a reader scrolled through months, which is the
+quickest way to make somebody stop believing a dashboard.
+
+Two rules inside the figures are worth stating, because both change a number:
+
+- **A live practising licence is `issued` AND not lapsed.** A packet still at a police station holds
+  no licence, and a licence whose date has passed holds none either, so counting rows by `kind`
+  alone would report both as live — the figure the department would then act on.
+- **An issued licence with no `kind` recorded counts as «مؤمنة».** The station issued something, and
+  «he holds nothing» is the false answer; it is the same reading the crew board takes (§2.3). A
+  figure that silently dropped the bucket would under-count the department's own licences.
+
+The dashboard adds four figures that are not reports — the two renewal queues (§5.3), «من بالداخل
+الآن» and «مواقف لم تُغلق» — and leads with them, because they are the only things on the screen
+that are somebody's job today. Every tile links to the register it was counted from, carrying the
+same period and branch: a number nobody can open is a number nobody can check.
+
+The branch filter **narrows and cannot widen**. One scope selector is built from
+`securityReport.view` and handed to all ten counts, and the chosen branch is ANDed with it — so a
+reader who asks for a branch their key does not reach gets an empty figure rather than somebody
+else's, and a figure a reader may not see is absent rather than zero.
 
 ---
 
@@ -700,12 +764,19 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-4c** | Operations' three frozen columns are dropped — `hasWeapon`, `hasLicense`, `hasTemporaryLicense`; the consumer side's contract step, released with SEC-3c | SEC-4b |
 | **SEC-5** ✅ | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as a query over the open movements, and the one-year retention sweep on the visitor log | SEC-1 |
 | **SEC-5b** ✅ | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source, with the three states, the period count over `occurredAt`, and `other` carrying its description until the vocabulary is confirmed | SEC-1 |
-| **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
+| **SEC-6** ✅ | The dashboard and the seven reports (§8): one endpoint for ten counts, the two licence warning windows as settings, the expiry sweep with its mark collection (§5.3), and «لوحة المتابعة والتقارير» leading the module's navigation | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-2b, SEC-3, SEC-3b, SEC-3w, SEC-4, SEC-4b, SEC-5 and SEC-5b are
-delivered. **Nothing
-waits on a question any more** — §9 is closed, so every remaining slice waits only on the one
-before it and on review.
+Every slice except **SEC-3c** and **SEC-4c** is delivered. **Nothing waits on a question any
+more** — §9 is closed.
+
+What the two remaining slices wait on is not review and not each other: it is
+**[ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md)'s backfill, which
+has not been run on production.** Counted against the live database on 2026-12-01: 254 employee
+records still carry `officer.weaponLicense`, and `security_weapon_licenses` holds **nothing**.
+SEC-3c removes the field the backfill READS, so shipping it would strand those 254 licences and
+remove the recovery path with them. SEC-4c is released with SEC-3c by the ADR, so it waits on the
+same thing. Until the backfill runs, «سلاح» on the crew board reads false for everybody (SEC-4b is
+live and reads the empty register), and the dashboard's weapon figures count an empty one.
 
 The order, the owner's decision queue and the ADR-042 release sequence are in
 [security-module-delivery-plan](security-module-delivery-plan.md) rather than here: this table says

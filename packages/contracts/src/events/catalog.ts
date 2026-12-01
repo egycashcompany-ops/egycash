@@ -255,6 +255,11 @@ import {
   type SecurityIncidentEventName,
 } from '../modules/security-incidents.js';
 import {
+  SecurityLicenceEvents,
+  SecurityLicenceExpiryPayloadV1,
+  type SecurityLicenceEventName,
+} from '../modules/security-reports.js';
+import {
   OperationsEvents,
   type OperationsEventName,
   OperationsCrewAssignmentChangedPayloadV1,
@@ -984,6 +989,26 @@ export const EVENT_LABEL_OVERRIDES: Readonly<Record<string, LocalizedString>> = 
   // SEC-5b. «موقف أمنى» is the owner's own word for it, so the labels use his.
   [SecurityIncidentEvents.Filed]: { en: 'Security incident filed', ar: 'تسجيل موقف أمنى' },
   [SecurityIncidentEvents.Closed]: { en: 'Security incident closed', ar: 'إغلاق موقف أمنى' },
+  // SEC-6 (§5.3). Written out rather than composed, because the two facts have to read as
+  // DIFFERENT in a notification list: «قاربت على الانتهاء» is a reminder a clerk schedules around,
+  // «انتهت» is a guard who may not stand a post today, and a composed label would have given both
+  // the same word.
+  [SecurityLicenceEvents.WeaponLicenceExpiring]: {
+    en: 'Weapon licence expiring',
+    ar: 'رخصة سلاح قاربت على الانتهاء',
+  },
+  [SecurityLicenceEvents.WeaponLicenceExpired]: {
+    en: 'Weapon licence expired',
+    ar: 'انتهاء رخصة سلاح',
+  },
+  [SecurityLicenceEvents.PractisingLicenceExpiring]: {
+    en: 'Practising licence expiring',
+    ar: 'رخصة مزاولة مهنة قاربت على الانتهاء',
+  },
+  [SecurityLicenceEvents.PractisingLicenceExpired]: {
+    en: 'Practising licence expired',
+    ar: 'انتهاء رخصة مزاولة مهنة',
+  },
 };
 
 /** `refreshReuseDetected` → `refresh reuse detected`; the last-resort label for both languages. */
@@ -1536,7 +1561,10 @@ export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {
 // dashboard's counters react to them, and a visitor at a gate is not held up because a counter
 // could not be nudged.
 export const SECURITY_EVENT_PAYLOAD_SCHEMAS: Readonly<
-  Record<SecurityEventName | SecurityIncidentEventName, z.ZodTypeAny | null>
+  Record<
+    SecurityEventName | SecurityIncidentEventName | SecurityLicenceEventName,
+    z.ZodTypeAny | null
+  >
 > = {
   [SecurityEvents.VisitorEntered]: SecurityVisitorEventPayloadV1,
   [SecurityEvents.VisitorExited]: SecurityVisitorEventPayloadV1,
@@ -1545,6 +1573,13 @@ export const SECURITY_EVENT_PAYLOAD_SCHEMAS: Readonly<
   // somebody has to be told about, so its publish is not swallowed.
   [SecurityIncidentEvents.Filed]: SecurityIncidentEventPayloadV1,
   [SecurityIncidentEvents.Closed]: SecurityIncidentEventPayloadV1,
+  // SEC-6 — one payload for all four: the licence, its holder and the days left. RELIABLE like the
+  // incidents, and for a related reason: a renewal queue that silently dropped an announcement
+  // would be a licence nobody renews.
+  [SecurityLicenceEvents.WeaponLicenceExpiring]: SecurityLicenceExpiryPayloadV1,
+  [SecurityLicenceEvents.WeaponLicenceExpired]: SecurityLicenceExpiryPayloadV1,
+  [SecurityLicenceEvents.PractisingLicenceExpiring]: SecurityLicenceExpiryPayloadV1,
+  [SecurityLicenceEvents.PractisingLicenceExpired]: SecurityLicenceExpiryPayloadV1,
 };
 
 export const SECURITY_EVENT_SOURCE: EventCatalogSource = {

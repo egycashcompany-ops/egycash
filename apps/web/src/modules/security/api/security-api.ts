@@ -38,6 +38,7 @@ import {
   type SecurityEmployeeDto,
   type SecurityEquipmentMovementDto,
   type SecurityLicenceRelativesDto,
+  type SecurityReportsDto,
   type SecurityVisitorVisitDto,
   type UpdateSecurityVisitorVisit,
   type SecurityWeaponLicenseDto,
@@ -378,3 +379,20 @@ export const moveSecurityIncident = (
   body: MoveSecurityIncident,
 ): Promise<SecurityIncidentDto> =>
   post<SecurityIncidentDto>(`/security/incidents/${id}/move`, body);
+
+// ── «التقارير ولوحة المتابعة» (SEC-6) ────────────────────────────────────────────────────────────
+//
+// ONE CALL FOR THE WHOLE SCREEN. The owner's seven reports plus what the dashboard adds to them
+// are ten counts over five collections, read together under one period and one scope — seven
+// endpoints would be seven round trips to draw one page, and seven chances for the scope to be
+// built differently on one of them.
+
+export interface SecurityReportsParams {
+  /** Cairo day. Both ends optional: a reader who names neither gets everything. */
+  from?: string | undefined;
+  to?: string | undefined;
+  branchId?: string | undefined;
+}
+
+export const getSecurityReports = (params: SecurityReportsParams): Promise<SecurityReportsDto> =>
+  get<SecurityReportsDto>(`/security/reports${buildQuery({ ...params })}`);

@@ -81,13 +81,24 @@ class SecurityIncidentRepository extends BaseRepository<SecurityIncidentDoc> {
     from: string | undefined,
     to: string | undefined,
     scope: ScopeSelector,
+    branchId?: string,
   ): Promise<number> {
-    return this.model.countDocuments(this.baseFilter(scope, this.filterOf({ from, to }))).exec();
+    return this.model
+      .countDocuments(this.baseFilter(scope, this.filterOf({ from, to, branchId })))
+      .exec();
   }
 
   /** How many are open or under review — what a supervisor's screen leads with. */
-  async countUnsettled(scope: ScopeSelector): Promise<number> {
-    return this.model.countDocuments(this.baseFilter(scope, { status: { $ne: 'closed' } })).exec();
+  async countUnsettled(scope: ScopeSelector, branchId?: string): Promise<number> {
+    return this.model
+      .countDocuments(
+        this.baseFilter(scope, {
+          // The register's own `branchId` filter, which the scope beside it can only narrow.
+          ...(branchId === undefined ? {} : { branchId: new Types.ObjectId(branchId) }),
+          status: { $ne: 'closed' },
+        }),
+      )
+      .exec();
   }
 }
 

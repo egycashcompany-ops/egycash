@@ -11,6 +11,27 @@ its entry here in the same PR.
 
 ### Added
 
+- **«لوحة المتابعة والتقارير» — the security dashboard and the owner's seven reports** (security
+  module SEC-6). «إدارة الأمن» now opens on a screen that answers whether anything needs doing
+  today, with the seven totals the department was asked for underneath it.
+  - **It leads with what is somebody's job today**: licences that are about to run out or have run
+    out already, who is inside the building now, and incidents nobody has settled.
+  - **The seven totals are the ones on the owner's own sheet** — the two weapon-licence counts, the
+    two practice-licence counts, the incidents, the visitors, and the equipment's three figures.
+  - **The figures that take no date do not move when the dates are changed.** How many weapon
+    licences the company holds is true today; how many visitors came is a question about a period.
+    They sit in separate blocks for that reason.
+  - **«تحت الإصلاح» is counted now, not over the period, and the screen says so.** A machine that
+    left in March and is still in a workshop is under repair today, whatever month is on the screen.
+  - **Every number opens the register it was counted from**, under the same dates and branch — so
+    anybody can see the rows behind a figure instead of taking it on trust. Nothing on this screen
+    is stored or totalled overnight: it is counted the moment the page opens.
+  - **A licence that is about to expire now raises a notification**, once, and again when it
+    actually lapses. A renewal silences both by itself. How far ahead the warning starts is a
+    setting, sixty days by default, and setting it to zero keeps the «it has expired» warning.
+  - Reading the reports is its own permission: a manager can be given the totals without being
+    given the licence register, and a branch manager sees their branch.
+
 - **«المواقف الأمنية» — the security incident log** (security module SEC-5b). The last of the
   seven security reports had no source: the company counted its security incidents but had nowhere
   to record one. This is that record, and the screen opens on what has not been settled, because

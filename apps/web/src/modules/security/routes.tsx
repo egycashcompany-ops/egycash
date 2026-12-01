@@ -1,7 +1,8 @@
 // Security Administration route subtree «إدارة الأمن», lazy-loaded as one chunk from App.tsx —
 // the route-based code splitting every module uses.
 //
-// Nine screens:
+// Ten screens:
+//   /security/dashboard              securityReport.view          (SEC-6)
 //   /security/employees              securityEmployee.view        (SEC-1b)
 //   /security/professional-licences  professionalLicence.view     (SEC-2)
 //   /security/attachments            employeeDocument.view        (SEC-4)
@@ -12,14 +13,18 @@
 //   /security/equipment              equipmentMovement.view       (SEC-5)
 //   /security/incidents              securityIncident.view        (SEC-5b)
 //
-// `/security` lands on the employees register: it is the head of the security file, and every
-// other screen is about somebody on it. SEC-2 onwards add the licence entity itself, the
-// attachments and the gate logs beside these.
+// `/security` LANDS ON THE DASHBOARD now that SEC-6 has shipped one. It used to land on the
+// employees register — the head of the security file, which every other screen is about — and the
+// dashboard earns the landing for a different reason: it is the screen that answers «هل فيه حاجة
+// محتاجة متابعة النهاردة؟», and every figure on it opens the register the figure came from. A
+// reader who may not read reports still reaches their own screens from the sidebar, exactly as a
+// reader without `securityEmployee.view` did before.
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { AppShell } from '../../platform/layout/AppShell';
 import { SecurityAttachmentsPage } from './pages/SecurityAttachmentsPage';
+import { SecurityDashboardPage } from './pages/SecurityDashboardPage';
 import { SecurityEmployeesPage } from './pages/SecurityEmployeesPage';
 import { SecurityEquipmentPage } from './pages/SecurityEquipmentPage';
 import { SecurityIncidentsPage } from './pages/SecurityIncidentsPage';
@@ -33,7 +38,15 @@ export default function SecurityRoutes(): JSX.Element {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<Navigate to="employees" replace />} />
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route
+          path="dashboard"
+          element={
+            <RequirePermission permission="securityReport.view">
+              <SecurityDashboardPage />
+            </RequirePermission>
+          }
+        />
         <Route
           path="employees"
           element={

@@ -1,7 +1,7 @@
 // IT › Fingerprint machines — the dashboard's calls. Every figure is what the branch servers last
 // reported; an action is queued here and carried out by the machine's branch server on its next
 // report (a few seconds while this page is open).
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateItFpCommand,
@@ -151,6 +151,31 @@ export const syncFollowOptions = (key: string, open: boolean) =>
   });
 
 export const useSyncFollow = (key: string, open: boolean) => useQuery(syncFollowOptions(key, open));
+
+/**
+ * The presses still on their way to the API, each by `kind:machineKey`. A page sends all of them
+ * through one mutation, whose own `variables` name only the latest: a second press (another machine,
+ * «Set clock») would turn the first one's button back on before its answer is in.
+ */
+export const usePresses = (): {
+  pressing: (key: string) => boolean;
+  press: <R>(key: string, send: () => Promise<R>) => Promise<R>;
+} => {
+  const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
+  const press = useCallback(async <R,>(key: string, send: () => Promise<R>): Promise<R> => {
+    setHeld((s) => new Set(s).add(key));
+    try {
+      return await send();
+    } finally {
+      setHeld((s) => {
+        const next = new Set(s);
+        next.delete(key);
+        return next;
+      });
+    }
+  }, []);
+  return { pressing: (key) => held.has(key), press };
+};
 
 /**
  * What a sync button and its bar show for one machine: its latest sync — the fresher of the page's

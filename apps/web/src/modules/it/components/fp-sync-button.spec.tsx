@@ -186,14 +186,14 @@ describe('the wiring, pinned', () => {
     expect(page).toMatch(/<IssueList items=\{issues\} showMachine=\{false\} syncBar=\{false\}/u);
     const issues = signal.slice(signal.indexOf('export const IssueList'));
     expect(issues).toMatch(
-      /syncBar \? \( <SyncAction [^]*?\) : \( <SyncButton m=\{m\} small pressing=\{busyKey === `sync:\$\{m\.key\}`\}/u,
+      /syncBar \? \( <SyncAction [^]*?\) : \( <SyncButton m=\{m\} small pressing=\{pressing\(`sync:\$\{m\.key\}`\)\}/u,
     );
   });
 
   it('«Try again» in «Things to fix» is the same guarded button, on both pages', () => {
     const issues = signal.slice(signal.indexOf('export const IssueList'));
     expect(issues).toContain(
-      '<SyncAction m={m} small pressing={busyKey === `sync:${m.key}`} onSync={() => onSync(m)}',
+      '<SyncAction m={m} small pressing={pressing(`sync:${m.key}`)} onSync={() => onSync(m)}',
     );
     for (const p of [page, network])
       expect(p).toMatch(/<IssueList [^]*?now=\{now\} t=\{t\} locale=\{locale\} \/>/u);
@@ -209,6 +209,22 @@ describe('the wiring, pinned', () => {
     expect(api).toContain(
       'export const useSyncFollow = (key: string, open: boolean) => useQuery(syncFollowOptions(key, open));',
     );
+  });
+
+  it('each press is held by its own machine and kind, not by the page’s one mutation', () => {
+    // A second press (another machine, «Set clock») must not turn the first one's button back on.
+    expect(network).toMatch(
+      /await presses\.press\(`\$\{kind\}:\$\{m\.key\}`, \(\) => command\.mutateAsync\(\{ kind, machineKey: m\.key \}\),? \);/u,
+    );
+    expect(network).toContain('syncing={m !== null && presses.pressing(`sync:${m.key}`)}');
+    expect(page).toContain(
+      'const c = await presses.press(`${body.kind}:${body.machineKey}`, () => command.mutateAsync(body));',
+    );
+    expect(page).toContain('const busy = (kind: string) => presses.pressing(`${kind}:${m.key}`);');
+    for (const p of [network, page]) {
+      expect(p).toContain('pressing={presses.pressing}');
+      expect(p).not.toMatch(/command\.variables/u);
+    }
   });
 
   it('a refused press is toasted once, by the page — never also by the global notifier', () => {

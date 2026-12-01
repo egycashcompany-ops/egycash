@@ -1120,7 +1120,7 @@ export const IssueList = ({
   items,
   canOperate,
   canManage,
-  busyKey,
+  pressing,
   onSync,
   onClock,
   onLink,
@@ -1133,7 +1133,8 @@ export const IssueList = ({
   items: Attention[];
   canOperate: boolean;
   canManage: boolean;
-  busyKey: string | null;
+  /** A press on its way to the API, by `kind:machineKey` (`usePresses`). */
+  pressing: (key: string) => boolean;
   onSync: (m: ItFpMachineDto) => void;
   onClock: (m: ItFpMachineDto) => void;
   onLink: (s: ItFpServerDto) => void;
@@ -1155,7 +1156,7 @@ export const IssueList = ({
           <FpsButton
             small
             icon={<HistoryIcon className="h-4 w-4" />}
-            loading={busyKey === `set_time:${m.key}`}
+            loading={pressing(`set_time:${m.key}`)}
             onClick={() => onClock(m)}
           >
             {t('it.fp.m.setClock')}
@@ -1165,7 +1166,7 @@ export const IssueList = ({
             <SyncAction
               m={m}
               small
-              pressing={busyKey === `sync:${m.key}`}
+              pressing={pressing(`sync:${m.key}`)}
               onSync={() => onSync(m)}
               now={now}
               t={t}
@@ -1175,7 +1176,7 @@ export const IssueList = ({
               {t('it.fp.att.retry')}
             </SyncAction>
           ) : (
-            <SyncButton m={m} small pressing={busyKey === `sync:${m.key}`} onSync={() => onSync(m)}>
+            <SyncButton m={m} small pressing={pressing(`sync:${m.key}`)} onSync={() => onSync(m)}>
               {t('it.fp.att.retry')}
             </SyncButton>
           )

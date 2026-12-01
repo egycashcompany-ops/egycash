@@ -45,6 +45,7 @@ import { FpsButton, IssueList, Led, Lineage, MemoryBar, Readout, SignalStyles, S
 import { LinkDialog } from '../components/FleetOverview';
 import { CLOCK_WARN_SECONDS, ScheduleDialog, clockText, scheduleText } from '../components/fp-schedule';
 import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine, toastFailure } from './FingerprintMachinesPage';
+import { deleteFingerBody, deleteFingerConfirm, deleteFingerDone, deleteFingerOutcome, type FingerChoice } from '../lib/fp-delete-finger';
 
 const TerminalViewer = lazy(() => import('../components/terminal3d/TerminalViewer'));
 
@@ -78,6 +79,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
   const [tab, setTab] = useState<Tab>(!managerTab && (asked === 'enrol' || asked === 'records' || asked === 'activity' || asked === 'settings') ? asked : 'people');
   const [enrolFor, setEnrolFor] = useState<{ id: string; name: string | null } | null>(null);
   const [pending, setPending] = useState<Pending>(null);
+  const [delFinger, setDelFinger] = useState<{ id: string; name: string | null } | null>(null);
   const [moveFrom, setMoveFrom] = useState<ItFpPersonHitDto | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [copyIn, setCopyIn] = useState(false);
@@ -343,6 +345,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
                     setTab('enrol');
                   }}
                   onAsk={setPending}
+                  onDeleteFinger={setDelFinger}
                   onMove={setMoveFrom}
                   {...(canMove ? { onCopyIn: () => setCopyIn(true) } : {})}
                 />
@@ -358,6 +361,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
 
       <DeleteMachineDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} m={m} t={t} onAsk={ask} />
       <PersonDialog m={m} pending={pending} onClose={() => setPending(null)} t={t} onAsk={ask} busy={command.isPending} />
+      {delFinger !== null && <DeleteFingerDialog m={m} person={delFinger} reachable={reachable} onClose={() => setDelFinger(null)} t={t} locale={locale} onAsk={ask} />}
       <MoveDialog open={moveFrom !== null} onClose={() => setMoveFrom(null)} from={moveFrom} machines={fleet.data?.machines ?? []} locale={locale} t={t} />
       {/* «copy a user from another branch … easily»: anyone, from any branch, straight onto this machine. */}
       <MoveDialog open={copyIn} onClose={() => setCopyIn(false)} from={null} to={m} machines={fleet.data?.machines ?? []} locale={locale} t={t} />
@@ -432,6 +436,7 @@ const PeopleTab = ({
   reachable,
   onEnrol,
   onAsk,
+  onDeleteFinger,
   onMove,
   onCopyIn,
 }: {
@@ -443,6 +448,8 @@ const PeopleTab = ({
   reachable: boolean;
   onEnrol: (p: { id: string; name: string | null }) => void;
   onAsk: (p: Pending) => void;
+  /** «حذف بصمة»: a fingerprint off the machine, the person kept — an admin's too. */
+  onDeleteFinger: (p: { id: string; name: string | null }) => void;
   onMove: (p: ItFpPersonHitDto) => void;
   /** Copy someone from another branch onto this machine (when moving between branches is possible). */
   onCopyIn?: () => void;
@@ -516,8 +523,11 @@ const PeopleTab = ({
                                 ]
                               : []),
                             ...(canMove ? [{ label: t('it.fp.action.move'), icon: <SwapIcon />, onSelect: () => onMove(p) }] : []),
+                            ...(canManage
+                              ? [{ label: t('it.fp.action.deleteFinger'), icon: <FingerprintIcon />, danger: true, separated: true, disabled: !reachable, onSelect: () => onDeleteFinger(p) }]
+                              : []),
                             ...(canManage && !p.admin
-                              ? [{ label: t('it.fp.action.delete'), icon: <TrashIcon />, danger: true, separated: true, disabled: !reachable, onSelect: () => onAsk({ kind: 'delete_person', person: p }) }]
+                              ? [{ label: t('it.fp.action.delete'), icon: <TrashIcon />, danger: true, disabled: !reachable, onSelect: () => onAsk({ kind: 'delete_person', person: p }) }]
                               : []),
                           ]}
                         >
@@ -588,6 +598,143 @@ const PersonDialog = ({ m, pending, onClose, t, onAsk, busy }: { m: ItFpMachineD
         </p>
       ) : null}
     </Dialog>
+  );
+};
+
+/**
+ * «حذف بصمة»: one finger (the same picker as «تسجيل بصمة») or all of them, confirmed in words, then
+ * followed until the branch server answers — «Deleted N, M left», or its own message as it says it
+ * (an older branch server: «doesn't know how to delete_finger. Update it»).
+ */
+export const DeleteFingerDialog = ({
+  m,
+  person,
+  reachable,
+  onClose,
+  t,
+  locale,
+  onAsk,
+}: {
+  m: ItFpMachineDto;
+  person: { id: string; name: string | null };
+  reachable: boolean;
+  onClose: () => void;
+  t: T;
+  locale: Locale;
+  onAsk: Ask;
+}): JSX.Element => {
+  const [choice, setChoice] = useState<FingerChoice | null>(null);
+  const [sent, setSent] = useState<ItFpCommandDto | null>(null);
+  const [busy, setBusy] = useState(false);
+  const activity = useActivity(m.key);
+  // The command as the activity last read it (every 2 s while it is open), else as it was sent.
+  const c = sent === null ? null : (activity.data?.commands.find((x) => x.id === sent.id) ?? sent);
+  const open = c !== null && ['waiting', 'sent', 'queued', 'running'].includes(c.status);
+  const who = person.name ?? t('it.fp.idOf', { id: person.id });
+  const go = async () => {
+    if (choice === null) return;
+    setBusy(true);
+    try {
+      const made = await onAsk(deleteFingerBody(m.key, person.id, choice));
+      if (made) setSent(made);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={t('it.fp.m.delFinger.title', { name: who })}
+      footer={
+        c === null ? (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              {t('it.fp.cancel')}
+            </Button>
+            <Button variant="danger" loading={busy} disabled={choice === null || !reachable} onClick={() => void go()}>
+              {t('it.fp.m.delFinger.button')}
+            </Button>
+          </>
+        ) : (
+          <>
+            {!open && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSent(null);
+                  setChoice(null);
+                }}
+              >
+                {t('it.fp.m.delFinger.another')}
+              </Button>
+            )}
+            <Button variant={open ? 'secondary' : 'primary'} onClick={onClose}>
+              {t('it.fp.close')}
+            </Button>
+          </>
+        )
+      }
+    >
+      {c === null ? (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">{t('it.fp.m.delFinger.pick')}</p>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-5 dark:border-slate-800 dark:bg-slate-800/40">
+            <HandPicker selected={typeof choice === 'number' ? choice : null} onSelect={setChoice} t={t} />
+            <div className="mt-4 flex justify-center">
+              <Button size="sm" variant={choice === 'all' ? 'danger' : 'secondary'} aria-pressed={choice === 'all'} onClick={() => setChoice('all')}>
+                {t('it.fp.m.delFinger.all')}
+              </Button>
+            </div>
+          </div>
+          <p
+            role="status"
+            className={cn(
+              'rounded-lg px-3 py-2 text-sm',
+              choice === null ? 'text-amber-700 dark:text-amber-300' : 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200',
+            )}
+          >
+            {choice === null ? t('it.fp.m.delFinger.pickFirst') : deleteFingerConfirm(choice, person, m.name, t)}
+          </p>
+        </div>
+      ) : (
+        <DeleteFingerProgress c={c} who={who} t={t} locale={locale} />
+      )}
+    </Dialog>
+  );
+};
+
+/** Where one «حذف بصمة» is, once sent: waiting, deleting, «Deleted N, M left», or the branch server's refusal. */
+export const DeleteFingerProgress = ({ c, who, t, locale }: { c: ItFpCommandDto; who: string; t: T; locale: Locale }): JSX.Element => {
+  const open = ['waiting', 'sent', 'queued', 'running'].includes(c.status);
+  const outcome = deleteFingerOutcome(c);
+  return (
+    <div className="py-4 text-center" aria-live="polite" data-outcome={open ? 'open' : c.status}>
+      <div
+        className={cn(
+          'mx-auto grid h-16 w-16 place-items-center rounded-full',
+          c.status === 'succeeded'
+            ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300'
+            : open
+              ? 'bg-brand-100 text-brand-600 dark:bg-brand-950 dark:text-brand-300'
+              : 'bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300',
+        )}
+      >
+        {c.status === 'succeeded' ? <CheckIcon className="h-8 w-8" /> : <FingerprintIcon className={cn('h-8 w-8', open && 'animate-pulse motion-reduce:animate-none')} />}
+      </div>
+      <p className="mt-3 text-base font-semibold text-slate-900 dark:text-slate-100">{who}</p>
+      {open ? (
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t(c.status === 'running' ? 'it.fp.m.delFinger.working' : 'it.fp.m.delFinger.waiting')}</p>
+      ) : c.status === 'succeeded' ? (
+        <p className="mt-1 text-sm font-medium text-emerald-700 dark:text-emerald-300">{outcome === null ? t('it.fp.status.succeeded') : deleteFingerDone(outcome, t, locale)}</p>
+      ) : (
+        <div className="mt-1 space-y-1">
+          <p className="text-sm font-medium text-red-700 dark:text-red-300">{t('it.fp.m.delFinger.failedTitle')}</p>
+          {/* The branch server's own words, as it says them. */}
+          <p className="break-words text-sm text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{c.message ?? t(`it.fp.status.${c.status}`)}</p>
+        </div>
+      )}
+    </div>
   );
 };
 

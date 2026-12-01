@@ -28,9 +28,9 @@ export const IT_FP_VIEW = 'itFingerprint.view';
 /** Sync a machine now, set its clock. */
 export const IT_FP_OPERATE = 'itFingerprint.operate';
 /**
- * Change what is on a machine and the machine itself: add / rename / delete a person, register a
- * fingerprint, make / unmake an admin, change the machine's name, address or on/off, add a machine
- * to a branch server, file a new branch server under its ECMS branch.
+ * Change what is on a machine and the machine itself: add / rename / delete a person, register or
+ * delete a fingerprint, make / unmake an admin, change the machine's name, address or on/off, add a
+ * machine to a branch server, file a new branch server under its ECMS branch.
  */
 export const IT_FP_MANAGE = 'itFingerprint.manage';
 /** Copy a person (with fingerprints) to a machine at another branch. Moves biometric data. */
@@ -51,6 +51,12 @@ export const IT_FP_COMMAND_KINDS = [
   // The machine page (one machine, full control):
   'add_person',
   'enroll_finger',
+  // A person's fingerprint off a machine, the person kept (branch server 1.1.3+): `params.finger`
+  // 0–9 for one finger, none for all of them. The branch server keeps a backup and answers
+  // `{ fingers: [deleted], left: [still there], backup }`; it refuses a finger with no fingerprint,
+  // and an admin's last fingerprint when that admin has no PIN or card. An older branch server
+  // answers «doesn't know how to delete_finger. Update it», shown as it is.
+  'delete_finger',
   'rename_person',
   'set_time',
   'update_machine',
@@ -70,6 +76,7 @@ export const IT_FP_DIRECT_KINDS = [
   'delete_person',
   'add_person',
   'enroll_finger',
+  'delete_finger',
   'rename_person',
   'set_time',
   'update_machine',
@@ -569,6 +576,7 @@ export const itFpKindLabel: Record<ItFpCommandKind, { en: string; ar: string }> 
   import_person: { en: 'Copy from another branch', ar: 'نسخ من فرع آخر' },
   add_person: { en: 'Add person', ar: 'إضافة شخص' },
   enroll_finger: { en: 'Register fingerprint', ar: 'تسجيل بصمة' },
+  delete_finger: { en: 'Delete fingerprint', ar: 'حذف بصمة' },
   rename_person: { en: 'Rename', ar: 'تغيير الاسم' },
   set_time: { en: 'Set clock', ar: 'ضبط الساعة' },
   update_machine: { en: 'Machine settings', ar: 'إعدادات الجهاز' },

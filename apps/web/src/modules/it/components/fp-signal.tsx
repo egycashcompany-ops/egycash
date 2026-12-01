@@ -41,6 +41,7 @@ import {
 } from '../../../shared/ui/icons';
 import { useMachineSync, usePeopleSearch } from '../api/fingerprint-fleet-api';
 import { syncLine, syncOpen, syncShown, syncStage } from '../lib/fp-sync';
+import { commandNote } from '../lib/fp-delete-finger';
 import { machineState, type MachineLight } from './terminal3d/machine-light';
 import { SyncIcon, panelId, tabId } from './fp-ui';
 import { scheduleText } from './fp-schedule';
@@ -1496,7 +1497,7 @@ export const SignalLog = ({
         machineKey: c.machineKey,
         machine: c.machineName as string | null,
         status: c.status as string,
-        message: c.message,
+        message: commandNote(c, t, locale),
         by: c.requestedBy.name,
       })),
   ]

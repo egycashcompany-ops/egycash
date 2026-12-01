@@ -81,6 +81,26 @@ const RECORDS_KEEP_MS = 7 * 24 * 3_600_000;
 const COOLDOWN_MS = IT_FP_COOLDOWN_SECONDS * 1000;
 /** The kinds that act on the machine itself, never on a person on it. */
 const MACHINE_ONLY_KINDS: readonly string[] = ['sync', 'set_time', 'update_machine', 'remove_machine'];
+/** The kinds that name one finger (`params.finger`): a different finger is a different request. */
+const FINGER_KINDS: readonly string[] = ['enroll_finger', 'delete_finger'];
+
+/**
+ * What a «delete fingerprint» outcome keeps: the finger numbers deleted and left, and the branch
+ * server's word for its backup when that is a short name. Fingerprints are never stored on a
+ * command, so anything else it sends (a backup's content, should one ever come) is dropped.
+ */
+export const deleteFingerResult = (raw: Record<string, unknown>): Record<string, unknown> => {
+  const fingers = (v: unknown): number[] | undefined =>
+    Array.isArray(v) && v.length <= 10 && v.every((f) => Number.isInteger(f) && (f as number) >= 0 && (f as number) <= 9) ? (v as number[]) : undefined;
+  const backup = raw['backup'];
+  const kept: Record<string, unknown> = {};
+  const deleted = fingers(raw['fingers']);
+  const left = fingers(raw['left']);
+  if (deleted !== undefined) kept['fingers'] = deleted;
+  if (left !== undefined) kept['left'] = left;
+  if (typeof backup === 'boolean' || (typeof backup === 'string' && backup.length <= 200)) kept['backup'] = backup;
+  return kept;
+};
 
 const ensure = {
   servers: collectionReady(ItFpServerModel),
@@ -601,8 +621,10 @@ class ItFingerprintFleetService {
     const cmd = await ItFpCommandModel.findOne({ _id: new Types.ObjectId(r.commandId), serverId }).lean<ItFpCommandDoc>().exec();
     if (cmd === null || isFinal(cmd.status)) return;
     const final = isFinal(r.status);
-    // Fingerprints are never stored on a command: an export's payload goes into its transfer, sealed.
-    const { payload, ...result } = r.result ?? {};
+    // Fingerprints are never stored on a command: an export's payload goes into its transfer, sealed,
+    // and a deleted fingerprint's outcome keeps only which fingers went and which are left.
+    const { payload, ...rest } = r.result ?? {};
+    const result = cmd.kind === 'delete_finger' ? deleteFingerResult(rest) : rest;
     await ItFpCommandModel.updateOne(
       { _id: cmd._id },
       {
@@ -1061,6 +1083,12 @@ class ItFingerprintFleetService {
       const person = m.people.find((x) => x.id === input.userId) ?? m.admins.find((x) => x.id === input.userId);
       if (person === undefined) throw new BusinessRuleError(`ID ${input.userId} is not on ${m.name} (as of its last sync).`);
       personName = p.name ?? null;
+    } else if (input.kind === 'delete_finger') {
+      // On the machine as of its last sync, as for deleting the person. An admin may lose a
+      // fingerprint too: the branch server refuses the last one of an admin with no PIN or card.
+      const person = m.people.find((x) => x.id === input.userId) ?? m.admins.find((x) => x.id === input.userId);
+      if (person === undefined) throw new BusinessRuleError(`ID ${input.userId} is not on ${m.name} (as of its last sync).`);
+      personName = person.name;
     } else if (input.kind === 'update_machine') {
       const ip = p.ip ?? m.ip;
       const port = p.port ?? m.port;
@@ -1080,11 +1108,15 @@ class ItFingerprintFleetService {
     // differ each time, so they are never folded together.) A machine's own action names nobody: a
     // person ID sent with it is dropped, so it can neither slip past the fold nor be stored.
     const userId = MACHINE_ONLY_KINDS.includes(input.kind) ? null : (input.userId ?? null);
+    // Deleting finger 3 and then finger 6 are two requests (none = all of them, a third); the other
+    // kinds carry no finger, and one sent with them is not stored.
+    const finger = FINGER_KINDS.includes(input.kind) ? (input.params?.finger ?? null) : undefined;
     const folds = input.kind !== 'update_machine';
     const sameOpen: FilterQuery<ItFpCommandDoc> = {
       machineKey: m.key,
       kind: input.kind,
       userId,
+      ...(finger === undefined ? {} : { 'params.finger': finger }),
       status: { $in: OPEN_STATUSES },
     };
     const firstOpen = () => ItFpCommandModel.findOne(sameOpen).sort({ createdAt: 1, _id: 1 }).lean<ItFpCommandDoc>().exec();
@@ -1100,7 +1132,8 @@ class ItFingerprintFleetService {
       machineName: m.name,
       userId,
       personName,
-      params: input.params ?? null,
+      // A fingerprint's deletion carries its finger only (none: all of them).
+      params: input.kind === 'delete_finger' ? (finger == null ? null : { finger }) : (input.params ?? null),
       status: 'waiting',
       requestedByName: actorName(ctx),
       createdBy: new Types.ObjectId(ctx.userId),

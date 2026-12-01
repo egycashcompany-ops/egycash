@@ -68,6 +68,7 @@ import {
 } from '../components/fp-signal';
 import { DataFlow } from '../components/fp-flow';
 import { cooldownText } from '../lib/fp-sync';
+import { commandNote } from '../lib/fp-delete-finger';
 import { MemoryChart } from '../components/fp-memory';
 import { BranchRows, MachinePanel } from '../components/fp-branches';
 
@@ -853,7 +854,7 @@ export const ActivityList = ({
         at: c.createdAt,
         title: `${t(`it.fp.kind.${c.kind}`)} · ${c.machineName}${c.userId ? ` · ${c.personName ?? ''} (${t('it.fp.idOf', { id: c.userId })})` : ''}`,
         status: c.status as string,
-        message: c.message,
+        message: commandNote(c, t, locale),
         by: c.requestedBy.name,
       })),
   ]

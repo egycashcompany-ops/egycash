@@ -1557,6 +1557,13 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         permission: 'securityEmployee.view',
       },
       {
+        en: 'Licence letters',
+        ar: 'أوراق الترخيص',
+        route: '/security/licence-letters',
+        icon: 'file',
+        permission: 'securityLicenceLetter.view',
+      },
+      {
         en: 'Weapon licences',
         ar: 'رخص السلاح',
         route: '/security/weapon-licenses',

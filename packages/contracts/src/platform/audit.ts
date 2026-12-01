@@ -56,6 +56,8 @@ export const AUDIT_ACTIONS = [
   'purge',
   'alertRaised',
   'contractGenerated',
+  // SEC-2a — one of the professional-licence packet's four letters was produced for somebody.
+  'licenceLetterGenerated',
   'contractRendered',
   'contractSigned',
   'contractAmended',

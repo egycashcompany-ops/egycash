@@ -38,7 +38,8 @@ import {
 } from '../../../platform/directory';
 import { publishAuditedChange } from '../../../platform/realtime';
 import { BusinessRuleError, ForbiddenError, ValidationError } from '../../../shared/errors';
-import { keyReachesBranch, scopeSelector, type AuthContext } from '../../../shared/types';
+import { scopeSelector, type AuthContext } from '../../../shared/types';
+import { mayActForBranch } from '../shared/branch-scope';
 import { diffChanges } from '../../../shared/utils/diff';
 import { registerSearchPattern } from '../../../shared/utils/register-search';
 import { type SecurityWeaponLicenseDoc } from './weapon-license.model';
@@ -110,22 +111,8 @@ export const halvesOf = (
         renewed: flagOrNull(input.renewed),
       };
 
-/**
- * May this caller write a licence for somebody HR places in this branch?
- *
- * `keyReachesBranch` is the platform's own rule — the grant must reach the branch AS A WHOLE, the
- * test IT's places apply to a write. Delegated rather than recomputed from a scope selector: that
- * selector carries the caller's HOME branch whatever their scope, so comparing against it would
- * quietly let an `own`-scoped grant write for everybody in their own branch.
- *
- * A branchless employee — HR has placed them nowhere — is reachable only by an organization-wide
- * grant. The alternative would be letting any branch's clerk write them, which is the open
- * direction, and this module's posture is the closed one.
- */
-const mayWriteForBranch = (ctx: AuthContext, grant: string, branchId: string | null): boolean => {
-  if (branchId === null) return ctx.permissions[grant] === 'organization';
-  return keyReachesBranch(ctx, grant, branchId);
-};
+/** The module's own rule, shared with the licence letters — see `shared/branch-scope.ts`. */
+const mayWriteForBranch = mayActForBranch;
 
 /**
  * The holder, as every write needs them: the person, their code and their branch.

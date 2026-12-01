@@ -740,6 +740,9 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // here now because the server can already broadcast the topic, and a topic nobody maps is a
   // refresh that silently does not happen the day the screen ships.
   'security.weaponLicense': [['security', 'weaponLicenses']],
+  // «أوراق الترخيص» (SEC-2a): a letter produced on another desk adds a row to the log, and the log
+  // is the only thing it changes — no employee, no licence, no count elsewhere.
+  'security.licenceLetter': [['security', 'licenceLetters']],
 
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],

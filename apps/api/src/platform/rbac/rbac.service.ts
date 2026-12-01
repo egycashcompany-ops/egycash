@@ -1588,6 +1588,16 @@ class RbacService {
     return byUser;
   }
 
+  /**
+   * Accounts with ANY live grant of this role — revoked ones aside, whatever the validity window:
+   * one that has lapsed and one that has not started yet included. That is what the role's holders
+   * tab lists and what the one-grant-per-(user, role, scope) index counts, so it is the set a grant
+   * screen must leave out: a lapsed grant is renewed by moving its window, not by a second grant.
+   */
+  async userIdsWithLiveGrantOf(roleId: string): Promise<string[]> {
+    return roleAssignmentRepository.distinctUserIdsForRole(roleId);
+  }
+
   /** Accounts holding any of these roles right now — the System Users list's role filter. */
   async userIdsHoldingRoles(roleIds: readonly string[]): Promise<string[]> {
     return roleAssignmentRepository.distinctUserIdsInForceForRoles(

@@ -435,6 +435,27 @@ const CREW_BOARD_KEYS = [
   'atm.crew.fileStem',
 ];
 
+/** «القادة والأخصائيون» — App. A.2's roles keys and App. A.4's `atm.crewRoles.*` (S7). */
+const CREW_ROLES_KEYS = [
+  'atm.nav.crewRoles',
+  'atm.cards.crewRoles',
+  'atm.crewRoles.title',
+  ...['serial', 'code', 'name', 'jobTitle', 'role'].map(
+    (column) => `atm.crewRoles.columns.${column}`,
+  ),
+  'atm.crewRoles.role.leader',
+  'atm.crewRoles.role.specialist',
+  'atm.crewRoles.unset',
+  'atm.crewRoles.search',
+  'atm.crewRoles.counts',
+  'atm.crewRoles.rule',
+  'atm.crewRoles.saved.leader',
+  'atm.crewRoles.saved.specialist',
+  'atm.crewRoles.failed',
+  'atm.crewRoles.empty',
+  'atm.crewRoles.noMatch',
+];
+
 describe('atm i18n catalog', () => {
   it.each(LOCALES)('every ATM key resolves in %s', (locale) => {
     const missing = KEYS.filter((key) => translate(locale, key) === key);
@@ -562,6 +583,36 @@ describe('atm i18n catalog', () => {
       'ATM-T05',
     );
     expect(filled('atm.crew.saved', { count: '3' })).toContain('3');
+  });
+
+  // «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §12.7, S7): A.2's roles keys and A.4's
+  // `atm.crewRoles.*` — the screen words them by name, so a missing one reads as `atm.crewRoles.…`.
+  it.each(LOCALES)('every roles screen key resolves in %s', (locale) => {
+    expect(CREW_ROLES_KEYS.filter((key) => translate(locale, key) === key)).toEqual([]);
+  });
+
+  // The words the roles screen fills in by name — a placeholder it does not send would show raw.
+  it.each(LOCALES)('the roles screen’s words name what they say, in %s', (locale) => {
+    const filled = (key: string, params: Record<string, string>): string =>
+      translate(locale, key, params);
+    expect(filled('atm.crewRoles.counts', { leaders: '4', specialists: '7', unset: '2' })).toMatch(
+      /4.*7.*2/u,
+    );
+    expect(filled('atm.crewRoles.saved.leader', { name: 'N' })).toContain('N');
+    expect(filled('atm.crewRoles.saved.specialist', { name: 'N' })).toContain('N');
+    expect(filled('atm.crewRoles.failed', { name: 'N' })).toContain('N');
+    expect(filled('atm.crewRoles.noMatch', { term: 'T' })).toContain('T');
+  });
+
+  // App. A.4's two changed values (R-5, §8.4): the card's ticks now choose the crew board's people
+  // too, so its hint names both screens, and the system settings' description names the board.
+  it.each(LOCALES)('the leader list’s words name the crew screens, in %s', (locale) => {
+    const hint = translate(locale, 'atm.settings.leaders.hint');
+    expect(hint).toContain(translate(locale, 'atm.nav.crewBoard'));
+    expect(hint.toLowerCase()).toContain(translate(locale, 'atm.nav.crewRoles').toLowerCase());
+    expect(
+      translate(locale, 'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds'),
+    ).toContain(translate(locale, 'atm.nav.crewBoard'));
   });
 
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {

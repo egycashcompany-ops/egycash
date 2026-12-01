@@ -11,6 +11,28 @@ its entry here in the same PR.
 
 ### Added
 
+- **«لوحة تشغيلة الصراف الآلي» — the ATM crew board — and «القادة والأخصائيون»**
+  (`docs/12-planning/atm-crew-board.md`, slices S4 to S7). `/atm/crew-board` shows one branch and
+  one day, «الفرع» first in the bar as on «لوحة التشغيلة», and the day tomorrow unless one is
+  chosen. It offers only the branch's ATM vans (Fleet's «التشغيل») and only its ATM staff — the
+  people of «موظفو الصراف الآلي — قائمة القائد», the same list the leader pickers offer, each in
+  their branch. The columns are «السيارة», «القائد», «أخصائي 1», «أخصائي 2», «القطاع» (from the new
+  «القطاعات» list) before «الاتجاه», then «التوقيت», «النوع» and «اللون»; there are no notes. Each
+  van opens as its «صباحي» row, and «+» beside the bin adds its «مسائي» row under it, in the night
+  tone and taking no colour; a row may instead work «صباحي ومسائي». One person per slot: a specialist
+  may sit in the leader's slot, a leader never in a specialist's. A person may work a morning row
+  and an evening row, never two rows of one shift. The pools keep their search only. Carried from
+  «لوحة التشغيلة»: a past day as a record, the counts, a row without a van, Excel (with a «الوردية»
+  column), «تراجع», «تبديل», the save with its version, live updates between desks and the absence
+  warnings. Not carried: «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and
+  the «محصنات» counts. `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
+  one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», so the
+  leaders' pool is empty until roles are set there. The card «موظفو الصراف الآلي — قائمة القائد» now
+  says its ticks choose the crew board's people too, and its save refreshes both screens. New keys
+  `atmCrew.view` / `atmCrew.plan` (super-admin only) and two navigation rows; collections
+  `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles`. Run `db:sync-indexes` (the boot also
+  builds their indexes).
+
 - **«القطاعات» — a new list on «البيانات المرجعية», its last tab**
   (`docs/12-planning/atm-crew-board.md`, slice S1): `/operations/sectors`, `operations_sectors`,
   read by the ATM crew board. Built as «أنواع التشغيل» without the colour: a name and an English

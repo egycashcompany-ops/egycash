@@ -4,14 +4,17 @@
 side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one for the ATM board
 (D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
 and its one re-run, which changed five and then five more of the implementing session's decisions
-(§3.2). The review is complete. The **Review log** at the end records what changed and why. Built so
-far: S0 to S6 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2 with
-the build notes of §7.14 (what the text left open, filled in), S3 with those of §10.2.1 (among them
-one departure: «المعروض N من M» leaves the bar below 1536px, K-6), S4 with those of §8.10 (what the
-text left open, filled in; no rule changed), S5 with those of §10.4.1 (one file and one dialog prop
-the text did not name, `lib/crew-swap-window.ts` and `fieldWords`; no rule changed), S6 with those of
-§10.16 (what the text left open, filled in; where the shared pieces had no place for a mark, what was
-drawn instead; the ATM module's steady-column rule on its table); S7 is not built yet.
+(§3.2). The review is complete. The **Review log** at the end records what changed and why. **Every
+slice is built:** S0 to S7 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2
+with the build notes of §7.14 (what the text left open, filled in), S3 with those of §10.2.1 (among
+them one departure: «المعروض N من M» leaves the bar below 1536px, K-6), S4 with those of §8.10 (what
+the text left open, filled in; no rule changed), S5 with those of §10.4.1 (one file and one dialog
+prop the text did not name, `lib/crew-swap-window.ts` and `fieldWords`; no rule changed), S6 with
+those of §10.16 (what the text left open, filled in; where the shared pieces had no place for a mark,
+what was drawn instead; the ATM module's steady-column rule on its table), S7 with those of §10.17
+(what the text left open, filled in — among them one key A.4 did not list, «م»'s; no rule changed).
+What is left is the release work of §13.1–§13.2: the data checks, the deploy and the by-hand check of
+§10.15 in a browser.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -2278,6 +2281,61 @@ following:
   `atmWrongSlotOf` / the swap model; the page spec renders the view-only reader (ATM's view-only words,
   no acts) and an evening row without «اللون».
 
+### 10.17 As built (S7) — what the text above left open, and how the code fills it
+
+S7 is built as §10.5, §10.6, §10.13 and §10.14 say: `AtmCrewRolesPage` asks the context first, picks
+the branch with `pickBoardBranch` and writes it back with the board's `arrived` pattern, declares
+`const REMEMBERED_FILTERS = ['branch', 'q'] as const;`, and reads `useAtmCrewRoles(branch)`; its route
+and card follow the board's, and the card's save stales `['atm','leaders']`, `['atm','crewBoard']`,
+`['atm','crewRoles']` in that order. No rule changed. Where the text named a shape but not every part
+of it, the code does the following:
+
+- **«م» has a key.** §10.13 lists the column «م» and App. A.4 no key for it, so the screen adds
+  `atm.crewRoles.columns.serial` («م» / «No.»), now in App. A.4; the number is the row's place among
+  the rows shown.
+- **The view-only words.** The page sits under `CrewPlanScopeProvider value="atm"`, so the shared
+  `ViewOnlyMark` says `atm.crew.viewOnly` («لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط»),
+  not CIT's words about its own permission; it is the header's action once the roles have answered
+  and the caller may not set them. `canPlan` is the grant (`atmCrew.plan`), the context's
+  `canPlan` for the branch (§10.1 step 6) and the answer's own `canPlan` (DA-23 without the past
+  day), all three; when it is false every option is disabled.
+- **The layout.** `PageHeader` with the title and that mark, then one bar in the board's look
+  (`CREW_PLAN_BAR`): «الفرع» (`data-crew-branch`, the board's control), the search, the counts and the
+  rule line. The table is the board's (`CREW_PLAN_TABLE`) and, as every ATM table, passes
+  `steadyColumns` and `filtered` (the search) — `atm/steady-tables.spec.tsx`, the owner's rule of
+  2026-11-03 (§10.16).
+- **The counts** are the whole branch's, not the rows the search leaves (K-8: the rollout counts who
+  is not set yet), and they are disjoint: «القادة» and «الأخصائيون» count recorded roles only, «لم
+  يُحدَّد» everyone with none, so the three add up to the list. **The search** matches the name or
+  the code, each folded (`foldIncludes`); a search that finds nobody says `atm.crewRoles.noMatch`, an
+  empty list `atm.crewRoles.empty`. The two pure reads are exported from the page
+  (`crewRoleCounts`, `crewRolesShown`) for its spec; S7's list names no library file.
+- **The press.** A press on the role already recorded sends nothing; a press on «أخصائي» of a person
+  not set yet records it. Each press is its own `mutateAsync`, so its toast is its own
+  (`atm.crewRoles.saved.leader` / `.specialist`, or `atm.crewRoles.failed` with the reason under it);
+  while it is on its way that person's two options wait (`aria-busy` on the group, `aria-disabled` on
+  each and a spinner — not `disabled`, so a keyboard keeps its focus), so two presses of one person
+  never race. The group is a radio group: the checked option is the tab stop, and an arrow moves the
+  choice, and the focus, to the other role, which presses it. The reason: `NOT_CREW` →
+  `atm.crew.refusal.person.NOT_CREW`, `OUT_OF_REACH` → `atm.crew.refusal.OUT_OF_REACH`, otherwise
+  the error's own words (`errorMessage`).
+- **The hook** (`useSetAtmCrewRole`): `onMutate` cancels a read of the branch's roles on its way and
+  writes the pressed role (`roleRecorded: true`) on that person; `onSuccess` writes the answered
+  person and marks `['atm','crewBoard']` stale — the board's pools read the role, as the
+  `atm.crewRole` realtime row does (§11.3); `onError` puts back that one person as he was, so another
+  person's press still on its way keeps its own, and is declared so the global toast stays silent.
+- **No leave dialog.** Nothing waits to be saved on this screen, so «الفرع» changes the branch in one
+  step (§10.1 step 7 is the boards'); the search writes the address with `replace`.
+- **The notices** are the two of §10.8 item 4 that are about the crew, read from the roles' answer:
+  `peopleSource === 'none'` → `atm.crew.roster.none`, configured with nobody → `atm.crew.roster.emptyBranch`,
+  each with the `/atm/settings` link for `atmSettings.manage` holders; the board's van notice does not
+  apply here. No branch shown → `branchChoose` / `branchNone`, and no table.
+- **Tests beyond §12.7's list:** the page spec drives the hook over a mocked `crew-api` (the role
+  shown before the answer; the answer kept; the board staled; a refusal puts that person back and no
+  other); the navigation spec also pins the two routes' place (after Control, before the settings),
+  the cards' order and icons; the i18n spec checks the placeholders and that App. A.4's two changed
+  values name the screens.
+
 ---
 
 ## 11. Permissions, navigation, realtime, audit, indexes
@@ -3206,6 +3264,9 @@ does not exist at `20418203`; a spec "unedited by this commit" may still be edit
 - **Depends on:** S4 (the roles endpoints), S6 (the context hook, `crew-api.ts`, `crew-queries.ts`,
   the selector wiring).
 - **Tested by:** §12.7 entries marked S7; App. C.5 row S7.
+- **As built:** §10.17 — the build notes: the key App. A.4 did not list («م»'s), the view-only words
+  through the ATM scope, the counts and the search, the press and its hook (optimistic, one person
+  rolled back, the board staled). No file outside this list changed.
 
 ### Files more than one slice edits
 
@@ -3358,6 +3419,7 @@ and the away words — `operations.crewPlan.away.*`, `.drop.absent` / `.drop.onL
 |---|---|---|
 | `atm.crewRoles.title` | القادة والأخصائيون | Leaders and specialists |
 | `atm.crewRoles.columns.code` / `name` / `jobTitle` / `role` | الكود / الاسم / الوظيفة / الدور | Code / Name / Job title / Role |
+| `atm.crewRoles.columns.serial` (as built, S7: the «م» column of §10.13, §10.17) | م | No. |
 | `atm.crewRoles.role.leader` / `specialist` | قائد / أخصائي | Leader / Specialist |
 | `atm.crewRoles.unset` | لم يُحدَّد بعد | Not set yet |
 | `atm.crewRoles.search` | بحث بالاسم أو الكود | Search by name or code |

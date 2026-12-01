@@ -12,8 +12,19 @@
 // The save declares `onError`, which opts it out of the global toast (`shared/lib/query-client.ts`):
 // the page alone words a refusal — on its row and box, and in one toast (§10.12). A stale draft
 // (`ATM_CREW_PLAN_STALE`) re-reads the board, so the page rebases the draft under the new answer.
+//
+// «القادة والأخصائيون» (§10.13, DA-13): a press saves at once, one person at a time. The screen shows
+// the new role before the answer (optimistic) and puts that one person back as he was on a refusal,
+// which the screen alone words; the board's pools read the role, so a saved one stales the board.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ErrorCodes, type AtmCrewBoardDto, type SaveAtmCrewPlan } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  type AtmCrewBoardDto,
+  type AtmCrewRolePersonDto,
+  type AtmCrewRolesDto,
+  type SaveAtmCrewPlan,
+  type SetAtmCrewRole,
+} from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { featureKey, listKey } from '../../../shared/lib/query-keys';
 import * as api from './crew-api';
@@ -31,7 +42,7 @@ export const atmCrewContextKey = (): readonly unknown[] => listKey(MODULE, 'crew
 /** One branch's day; no date → the server's tomorrow, the board's default (DA-1). */
 export const atmCrewBoardKey = (date: string | null, branchId: string | null): readonly unknown[] =>
   listKey(MODULE, 'crewBoard', { date: date ?? 'tomorrow', branchId });
-/** «القادة والأخصائيون» of one branch (the screen's hooks come with it, S7). */
+/** «القادة والأخصائيون» of one branch. */
 export const atmCrewRolesKey = (branchId: string | null): readonly unknown[] =>
   listKey(MODULE, 'crewRoles', { branchId });
 
@@ -73,6 +84,70 @@ export const useSaveAtmCrewPlan = () => {
     onError: (failure, { body, asked }) => {
       if (failure instanceof ApiError && failure.code === ErrorCodes.ATM_CREW_PLAN_STALE) {
         void client.invalidateQueries({ queryKey: atmCrewBoardKey(asked, body.branchId) });
+      }
+      reportedByCaller();
+    },
+  });
+};
+
+/** «القادة والأخصائيون» of ONE branch — asked only with a branch the context offered. */
+export const useAtmCrewRoles = (branchId: string | null) =>
+  useQuery({
+    queryKey: atmCrewRolesKey(branchId),
+    queryFn: () => api.getAtmCrewRoles(branchId ?? ''),
+    enabled: branchId !== null,
+  });
+
+/** One person of the cached list, with what changed. */
+const patchRolePerson =
+  (employeeId: string, patch: Pick<AtmCrewRolePersonDto, 'role' | 'roleRecorded'>) =>
+  (current: AtmCrewRolesDto | undefined): AtmCrewRolesDto | undefined =>
+    current === undefined
+      ? undefined
+      : {
+          ...current,
+          people: current.people.map((person) =>
+            person.employeeId === employeeId ? { ...person, ...patch } : person,
+          ),
+        };
+
+/**
+ * One press of «قائد» / «أخصائي» (B3): the role shows at once; the answer is kept; a refusal puts
+ * the person back as he was — that person only, so another press still on its way keeps its own.
+ */
+export const useSetAtmCrewRole = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, body }: { employeeId: string; body: SetAtmCrewRole }) =>
+      api.setAtmCrewRole(employeeId, body),
+    onMutate: async ({ employeeId, body }) => {
+      const key = atmCrewRolesKey(body.branchId);
+      // A read on its way would land the role as it was over the one just pressed.
+      await client.cancelQueries({ queryKey: key });
+      const before = client
+        .getQueryData<AtmCrewRolesDto>(key)
+        ?.people.find((person) => person.employeeId === employeeId);
+      client.setQueryData<AtmCrewRolesDto>(
+        key,
+        patchRolePerson(employeeId, { role: body.role, roleRecorded: true }),
+      );
+      return { before };
+    },
+    onSuccess: (person, { employeeId, body }) => {
+      client.setQueryData<AtmCrewRolesDto>(
+        atmCrewRolesKey(body.branchId),
+        patchRolePerson(employeeId, { role: person.role, roleRecorded: person.roleRecorded }),
+      );
+      // The board's pools and its slot lists read the role (D7).
+      void client.invalidateQueries({ queryKey: atmCrewKeys.board });
+    },
+    onError: (_failure, { employeeId, body }, pressed) => {
+      const before = pressed?.before;
+      if (before !== undefined) {
+        client.setQueryData<AtmCrewRolesDto>(
+          atmCrewRolesKey(body.branchId),
+          patchRolePerson(employeeId, { role: before.role, roleRecorded: before.roleRecorded }),
+        );
       }
       reportedByCaller();
     },

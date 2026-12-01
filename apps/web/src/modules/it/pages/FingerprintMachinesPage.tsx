@@ -33,16 +33,41 @@ import { Field, Input, Select } from '../../../shared/ui/form';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { PlusIcon, SwapIcon } from '../../../shared/ui/icons';
+import { HistoryIcon, PlusIcon, SwapIcon } from '../../../shared/ui/icons';
+import { SideLayer } from '../../../shared/ui/SideLayer';
 import { cn } from '../../../shared/lib/cn';
 import { formatDateTime, formatNumber } from '../../../shared/lib/format';
-import { useActivity, useAddMachine, useFleet, useFleetCommand, useFleetTransfer, usePeopleSearch } from '../api/fingerprint-fleet-api';
-import { machineState, stateLight, type MachineLight } from '../components/terminal3d/machine-light';
+import {
+  useActivity,
+  useAddMachine,
+  useFleet,
+  useFleetCommand,
+  useFleetTransfer,
+  usePeopleSearch,
+} from '../api/fingerprint-fleet-api';
+import {
+  machineState,
+  stateLight,
+  type MachineLight,
+} from '../components/terminal3d/machine-light';
 import { FpStyles, FpTabs, panelId, tabId } from '../components/fp-ui';
 import { LinkDialog } from '../components/FleetOverview';
 import { ScheduleDialog } from '../components/fp-schedule';
-import { attentionFor, since, useNow } from '../components/fp-board';
-import { Finder, FleetPanel, FpsButton, IssueList, Led, NetworkMap, SignalLog, SignalStyles, type Lane } from '../components/fp-signal';
+import { attentionFor, since, useNow, usePrefersReducedMotion } from '../components/fp-board';
+import {
+  Finder,
+  FleetNumbers,
+  FpsButton,
+  IssueList,
+  Led,
+  SignalLog,
+  SignalStyles,
+  laneId,
+  type Lane,
+} from '../components/fp-signal';
+import { DataFlow } from '../components/fp-flow';
+import { MemoryChart } from '../components/fp-memory';
+import { BranchRows, MachinePanel } from '../components/fp-branches';
 
 // ── The page ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -52,12 +77,17 @@ type StatusFilter = 'all' | 'online' | 'offline';
 const NO_MACHINES: ItFpMachineDto[] = [];
 const NO_SERVERS: ItFpServerDto[] = [];
 
-export const machinePath = (key: string): string => `/it/fingerprint-machines/${encodeURIComponent(key)}`;
+export const machinePath = (key: string): string =>
+  `/it/fingerprint-machines/${encodeURIComponent(key)}`;
 
-export const branchLabel = (b: ItFpMachineDto['branch'], fallback: string, locale: Locale): string =>
-  b.name === null ? fallback : b.name[locale] || b.name.en || b.name.ar;
+export const branchLabel = (
+  b: ItFpMachineDto['branch'],
+  fallback: string,
+  locale: Locale,
+): string => (b.name === null ? fallback : b.name[locale] || b.name.en || b.name.ar);
 
-const branchKey = (b: ItFpMachineDto['branch'], serverId: string): string => b.id ?? `server:${serverId}`;
+const branchKey = (b: ItFpMachineDto['branch'], serverId: string): string =>
+  b.id ?? `server:${serverId}`;
 
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -81,13 +111,15 @@ export const useThumbnails = (): Record<MachineLight, string> | null => {
 export const offlineLine = (m: ItFpMachineDto, t: T, locale: Locale): string | null => {
   const s = machineState(m);
   if (s.online) return null;
-  if (s.reason === 'server') return t('it.fp.reason.server', { at: formatDateTime(m.lastReportAt, locale) });
+  if (s.reason === 'server')
+    return t('it.fp.reason.server', { at: formatDateTime(m.lastReportAt, locale) });
   return t(`it.fp.reason.${s.reason}`);
 };
 
 export const FingerprintMachinesPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const reduceMotion = usePrefersReducedMotion();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const fleet = useFleet();
   const activity = useActivity();
@@ -96,6 +128,15 @@ export const FingerprintMachinesPage = (): JSX.Element => {
   const now = useNow(5000);
   const [params, setParams] = useSearchParams();
   const [addOpen, setAddOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  // The machine opened in the side panel (by key, so it stays live as reports arrive).
+  const [opened, setOpened] = useState<string | null>(null);
+  // The branch server whose «+ Add machine» was pressed (null: pick it in the dialog).
+  const [addTo, setAddTo] = useState<string | null>(null);
+  const openAdd = (serverId: string | null) => {
+    setAddTo(serverId);
+    setAddOpen(true);
+  };
   const [moveOpen, setMoveOpen] = useState(false);
   const [copyFrom, setCopyFrom] = useState<ItFpPersonHitDto | null>(null);
   const [linking, setLinking] = useState<ItFpServerDto | null>(null);
@@ -104,7 +145,12 @@ export const FingerprintMachinesPage = (): JSX.Element => {
   const fmt = (n: number) => formatNumber(n, locale);
 
   const branchFilter = params.get('branch') ?? '';
-  const statusFilter: StatusFilter = params.get('status') === 'online' ? 'online' : params.get('status') === 'offline' ? 'offline' : 'all';
+  const statusFilter: StatusFilter =
+    params.get('status') === 'online'
+      ? 'online'
+      : params.get('status') === 'offline'
+        ? 'offline'
+        : 'all';
   const setFilter = (key: 'branch' | 'status', value: string) => {
     const next = new URLSearchParams(params);
     if (value === '' || value === 'all') next.delete(key);
@@ -131,22 +177,45 @@ export const FingerprintMachinesPage = (): JSX.Element => {
       map.set(key, fresh);
       return fresh;
     };
-    for (const s of servers) lane(branchKey(s.branch, s.serverId), branchLabel(s.branch, s.name, locale)).servers.push(s);
-    for (const m of machines) lane(branchKey(m.branch, m.serverId), branchLabel(m.branch, m.serverName, locale)).machines.push(m);
-    for (const l of map.values()) l.machines.sort((a, b) => Number(machineState(b).online) - Number(machineState(a).online) || a.name.localeCompare(b.name));
+    for (const s of servers)
+      lane(branchKey(s.branch, s.serverId), branchLabel(s.branch, s.name, locale)).servers.push(s);
+    for (const m of machines)
+      lane(
+        branchKey(m.branch, m.serverId),
+        branchLabel(m.branch, m.serverName, locale),
+      ).machines.push(m);
+    for (const l of map.values())
+      l.machines.sort(
+        (a, b) =>
+          Number(machineState(b).online) - Number(machineState(a).online) ||
+          a.name.localeCompare(b.name),
+      );
     // Branches that answer first; a silent one sinks to the bottom, where it is still seen.
-    return [...map.values()].sort((a, b) => Number(b.servers.some((s) => s.online)) - Number(a.servers.some((s) => s.online)) || a.label.localeCompare(b.label));
+    return [...map.values()].sort(
+      (a, b) =>
+        Number(b.servers.some((s) => s.online)) - Number(a.servers.some((s) => s.online)) ||
+        a.label.localeCompare(b.label),
+    );
   }, [machines, servers, locale]);
 
-  const matches = (m: ItFpMachineDto) => statusFilter === 'all' || machineState(m).online === (statusFilter === 'online');
+  const matches = (m: ItFpMachineDto) =>
+    statusFilter === 'all' || machineState(m).online === (statusFilter === 'online');
   const shownLanes = lanes
     .filter((l) => branchFilter === '' || l.key === branchFilter)
     .map((l) => ({ ...l, machines: l.machines.filter(matches) }))
     .filter((l) => l.machines.length > 0 || statusFilter === 'all');
-  const countIn = (f: StatusFilter) => machines.filter((m) => f === 'all' || machineState(m).online === (f === 'online')).length;
+  const countIn = (f: StatusFilter) =>
+    machines.filter((m) => f === 'all' || machineState(m).online === (f === 'online')).length;
   const lanesLive = lanes.filter((l) => l.servers.some((s) => s.online)).length;
 
-  const busyKey = command.isPending && command.variables ? `${command.variables.kind}:${command.variables.machineKey}` : null;
+  // Requests still on their way to a machine: shown on the log button.
+  const openCount = (activity.data?.commands ?? []).filter((c) =>
+    ['waiting', 'sent', 'queued', 'running'].includes(c.status),
+  ).length;
+  const busyKey =
+    command.isPending && command.variables
+      ? `${command.variables.kind}:${command.variables.machineKey}`
+      : null;
   const run = async (kind: 'sync' | 'set_time', m: ItFpMachineDto) => {
     try {
       await command.mutateAsync({ kind, machineKey: m.key });
@@ -172,43 +241,125 @@ export const FingerprintMachinesPage = (): JSX.Element => {
       <FpStyles />
       <SignalStyles />
       <div className="fps">
-        <div className="fps-console shadow-card lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr]">
-          {/* ── The rail: where we are, one search for everything, and the two things you add ── */}
-          <header className="order-1 lg:order-none lg:col-span-2">
-            <div className="fps-rail">
-              <div className="min-w-0 flex-1 basis-60">
+        <div className="fps-console shadow-card">
+          {/* ── 1. The hero: where we are, whether everything answers, one search, the two things you add ── */}
+          <header className="fps-hero">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0">
                 <p className="fps-crumb">
-                  <Link to="/it">{t('it.module.title')}</Link> <span aria-hidden>/</span> {t('it.fp.title')}
+                  <Link to="/it">{t('it.module.title')}</Link> <span aria-hidden>/</span>{' '}
+                  {t('it.fp.title')}
                 </p>
                 <h1 className="fps-title mt-1">{t('it.fp.sig.network')}</h1>
               </div>
-              <Finder machines={machines} canCopy={canMove} onCopy={setCopyFrom} onFound={setFound} t={t} locale={locale} />
-              {(canMove || canManage) && (
-                <div className="flex flex-wrap gap-2">
-                  {canMove && (
-                    <FpsButton icon={<SwapIcon className="h-4 w-4" />} onClick={() => setMoveOpen(true)}>
-                      {t('it.fp.move.open')}
-                    </FpsButton>
+              <div className="flex flex-wrap gap-2">
+                <FpsButton
+                  icon={<HistoryIcon className="h-4 w-4" />}
+                  onClick={() => setLogOpen(true)}
+                >
+                  {t('it.fp.log.open')}
+                  {openCount > 0 && (
+                    <span className="fps-mono ms-1 rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                      {fmt(openCount)}
+                    </span>
                   )}
-                  {canManage && (
-                    <FpsButton solid icon={<PlusIcon className="h-4 w-4" />} onClick={() => setAddOpen(true)}>
-                      {t('it.fp.addMachine.open')}
-                    </FpsButton>
-                  )}
-                </div>
-              )}
+                </FpsButton>
+                {canMove && (
+                  <FpsButton
+                    icon={<SwapIcon className="h-4 w-4" />}
+                    onClick={() => setMoveOpen(true)}
+                  >
+                    {t('it.fp.move.open')}
+                  </FpsButton>
+                )}
+                {canManage && (
+                  <FpsButton
+                    solid
+                    icon={<PlusIcon className="h-4 w-4" />}
+                    onClick={() => openAdd(null)}
+                  >
+                    {t('it.fp.addMachine.open')}
+                  </FpsButton>
+                )}
+              </div>
             </div>
+            <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+              <div className="min-w-0">
+                <p className="fps-headline" role="status">
+                  <Led
+                    s={
+                      machines.length === 0
+                        ? 'idle'
+                        : issues.length === 0
+                          ? 'live'
+                          : online.length === 0
+                            ? 'down'
+                            : 'busy'
+                    }
+                    ping
+                  />
+                  <span>
+                    {loading
+                      ? '…'
+                      : machines.length === 0
+                        ? t('it.fp.sig.noneYet')
+                        : issues.length === 0
+                          ? t('it.fp.hero.allGood')
+                          : t('it.fp.hero.issues', { n: fmt(issues.length) })}
+                  </span>
+                </p>
+                <p className="fps-dim mt-1.5 text-[13.5px]">
+                  {loading
+                    ? '…'
+                    : t('it.fp.sig.answering', {
+                        live: fmt(online.length),
+                        total: fmt(machines.length),
+                      })}
+                  {fleet.data && (
+                    <span className="fps-faint">
+                      {' '}
+                      ·{' '}
+                      {t('it.fp.sig.updated', {
+                        ago: since(fleet.data.generatedAt, now, t, locale) ?? '',
+                      })}
+                    </span>
+                  )}
+                </p>
+              </div>
+              <Finder
+                machines={machines}
+                canCopy={canMove}
+                onCopy={setCopyFrom}
+                onFound={setFound}
+                t={t}
+                locale={locale}
+              />
+            </div>
+          </header>
+          <FleetNumbers
+            live={online.length}
+            total={machines.length}
+            lanesLive={lanesLive}
+            lanes={lanes.length}
+            people={totals?.people ?? 0}
+            admins={totals?.admins ?? 0}
+            t={t}
+            locale={locale}
+          />
+
+          {/* ── 2. The network: ECMS on top, a line down to every branch, every machine in its branch ── */}
+          <section aria-labelledby="fps-net-title">
             <div className="fps-ticker">
-              <span className="flex items-center gap-2.5">
-                <Led s={machines.length === 0 ? 'idle' : online.length > 0 ? 'live' : 'down'} ping />
-                <span className="fps-label" style={{ color: 'var(--i)' }}>
-                  {t('it.fp.sig.live')}
-                </span>
-              </span>
-              <span className="fps-dim text-[13px]">{loading ? '…' : t('it.fp.sig.answering', { live: fmt(online.length), total: fmt(machines.length) })}</span>
-              {fleet.data && <span className="fps-faint text-[12.5px]">{t('it.fp.sig.updated', { ago: since(fleet.data.generatedAt, now, t, locale) ?? '' })}</span>}
-              <div className="flex flex-wrap items-center gap-2 lg:ms-auto">
-                <select className="fps-select" value={branchFilter} onChange={(e) => setFilter('branch', e.target.value)} aria-label={t('it.fp.filter.branch')}>
+              <h2 id="fps-net-title" className="fps-label">
+                {t('it.fp.board.title')}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
+                <select
+                  className="fps-select"
+                  value={branchFilter}
+                  onChange={(e) => setFilter('branch', e.target.value)}
+                  aria-label={t('it.fp.filter.branch')}
+                >
                   <option value="">{t('it.fp.filter.allBranches')}</option>
                   {lanes.map((l) => (
                     <option key={l.key} value={l.key}>
@@ -218,7 +369,12 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                 </select>
                 <div className="fps-seg" role="group" aria-label={t('it.fp.filter.status')}>
                   {(['all', 'online', 'offline'] as const).map((f) => (
-                    <button key={f} type="button" aria-pressed={statusFilter === f} onClick={() => setFilter('status', f)}>
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={statusFilter === f}
+                      onClick={() => setFilter('status', f)}
+                    >
                       {t(`it.fp.filter.${f}`)}
                       <span className="fps-mono opacity-70">{fmt(countIn(f))}</span>
                     </button>
@@ -226,10 +382,6 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                 </div>
               </div>
             </div>
-          </header>
-
-          {/* ── The network: ECMS on top, a line down to every branch, every machine in its branch ── */}
-          <section className="order-3 min-h-[16rem] lg:order-none lg:col-start-1 lg:row-start-2" aria-label={t('it.fp.board.title')}>
             {loading ? (
               <div className="space-y-4 p-6" aria-hidden>
                 <span className="fps-skel block h-12 w-56" />
@@ -239,89 +391,123 @@ export const FingerprintMachinesPage = (): JSX.Element => {
               </div>
             ) : shownLanes.length === 0 ? (
               <div className="grid place-items-center gap-3 px-6 py-16 text-center">
-                <p className="text-[15px] font-semibold">{machines.length === 0 ? t('it.fp.empty') : t('it.fp.list.none')}</p>
+                <p className="max-w-xl text-[15px] font-semibold">
+                  {machines.length === 0 && servers.length === 0
+                    ? t('it.fp.empty')
+                    : t('it.fp.list.none')}
+                </p>
                 {machines.length > 0 ? (
-                  <FpsButton small onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+                  <FpsButton
+                    small
+                    onClick={() => setParams(new URLSearchParams(), { replace: true })}
+                  >
                     {t('it.fp.list.clear')}
                   </FpsButton>
                 ) : (
                   canManage && (
-                    <FpsButton small solid icon={<PlusIcon className="h-4 w-4" />} onClick={() => setAddOpen(true)}>
+                    <FpsButton
+                      small
+                      solid
+                      icon={<PlusIcon className="h-4 w-4" />}
+                      onClick={() => openAdd(null)}
+                    >
                       {t('it.fp.addMachine.open')}
                     </FpsButton>
                   )
                 )}
               </div>
             ) : (
-              <NetworkMap
-                lanes={shownLanes}
-                live={online.length}
-                total={machines.length}
-                thumbs={thumbs}
-                lightOf={stateLight}
-                why={why}
-                found={found}
-                now={now}
-                canOperate={canOperate}
-                canManage={canManage}
-                syncingKey={busyKey}
-                onSync={(m) => void run('sync', m)}
-                onSchedule={setScheduling}
-                onLink={setLinking}
-                t={t}
-                locale={locale}
-              />
-            )}
-          </section>
-
-          {/* ── The status column: the whole network, and only what needs doing ── */}
-          <aside className="order-2 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-2" aria-label={t('it.fp.sig.status')}>
-            <div className="lg:sticky lg:top-4">
-              {loading ? (
-                <div className="space-y-4 p-6" aria-hidden>
-                  <span className="fps-skel block h-7 w-48" />
-                  <span className="fps-skel block h-24 w-full" />
-                  <span className="fps-skel block h-24 w-full" />
-                </div>
-              ) : (
-                <FleetPanel
-                  machines={machines}
-                  live={online.length}
-                  lanesLive={lanesLive}
-                  lanes={lanes.length}
-                  people={totals?.people ?? 0}
-                  admins={totals?.admins ?? 0}
-                  issues={issues.length}
-                  issueList={
-                    <IssueList
-                      items={issues}
-                      canOperate={canOperate}
-                      canManage={canManage}
-                      busyKey={busyKey}
-                      onSync={(m) => void run('sync', m)}
-                      onClock={(m) => void run('set_time', m)}
-                      onLink={setLinking}
-                      t={t}
-                    />
-                  }
+              <>
+                <DataFlow
+                  lanes={shownLanes}
+                  onBranch={(key) => {
+                    // To the branch's block, and the keyboard with it: the next Tab is that branch's.
+                    const block = document.getElementById(laneId(key));
+                    block?.scrollIntoView({
+                      behavior: reduceMotion ? 'auto' : 'smooth',
+                      block: 'start',
+                    });
+                    block?.focus({ preventScroll: true });
+                  }}
                   t={t}
                   locale={locale}
                 />
-              )}
-            </div>
-          </aside>
-
-          {/* ── The log: what was asked of the machines, and how it went ── */}
-          <section className="order-4 lg:order-none lg:col-start-1 lg:row-start-3" aria-labelledby="fps-log-title">
-            <h2 id="fps-log-title" className="fps-label px-5 pb-1 pt-4">
-              {t('it.fp.sig.log')}
-            </h2>
-            <SignalLog commands={activity.data?.commands ?? []} transfers={activity.data?.transfers ?? []} t={t} locale={locale} />
+                <BranchRows
+                  lanes={shownLanes}
+                  thumbs={thumbs}
+                  lightOf={stateLight}
+                  found={found}
+                  now={now}
+                  canManage={canManage}
+                  onOpen={(m) => setOpened(m.key)}
+                  onAdd={(s) => openAdd(s.serverId)}
+                  onLink={setLinking}
+                  onSchedule={setScheduling}
+                  t={t}
+                  locale={locale}
+                />
+              </>
+            )}
           </section>
+
+          {/* ── 3. What to fix (only when there is something), beside how full the machines are.
+                 The log opens from the hero. ── */}
+          <div className={cn('grid gap-px bg-[var(--l)]', issues.length > 0 && 'lg:grid-cols-2')}>
+            {issues.length > 0 && (
+              <section className="fps-sec bg-[var(--s)]" aria-labelledby="fps-needs-title">
+                <h2 id="fps-needs-title" className="fps-label mb-2">
+                  {t('it.fp.sig.needs')} <span className="fps-mono">· {fmt(issues.length)}</span>
+                </h2>
+                <IssueList
+                  items={issues}
+                  canOperate={canOperate}
+                  canManage={canManage}
+                  busyKey={busyKey}
+                  onSync={(m) => void run('sync', m)}
+                  onClock={(m) => void run('set_time', m)}
+                  onLink={setLinking}
+                  t={t}
+                />
+              </section>
+            )}
+            <section className="bg-[var(--s)]" aria-label={t('it.fp.mem.title')}>
+              <MemoryChart
+                machines={machines}
+                onOpen={(m) => setOpened(m.key)}
+                t={t}
+                locale={locale}
+              />
+            </section>
+          </div>
         </div>
       </div>
 
-      <AddMachineDialog open={addOpen} onClose={() => setAddOpen(false)} servers={servers} locale={locale} t={t} />
+      <SideLayer
+        open={logOpen}
+        onClose={() => setLogOpen(false)}
+        title={t('it.fp.log.open')}
+        description={t('it.fp.log.hint')}
+        side={locale === 'ar' ? 'left' : 'right'}
+        width="lg"
+      >
+        <div className="fps -mx-1">
+          <SignalLog
+            commands={activity.data?.commands ?? []}
+            transfers={activity.data?.transfers ?? []}
+            limit={100}
+            t={t}
+            locale={locale}
+          />
+        </div>
+      </SideLayer>
+      <AddMachineDialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        servers={servers}
+        initialServerId={addTo}
+        locale={locale}
+        t={t}
+      />
       <MoveDialog
         open={moveOpen || copyFrom !== null}
         onClose={() => {
@@ -335,26 +521,94 @@ export const FingerprintMachinesPage = (): JSX.Element => {
       />
       <LinkDialog server={linking} onClose={() => setLinking(null)} t={t} locale={locale} />
       <ScheduleDialog server={scheduling} onClose={() => setScheduling(null)} t={t} />
+      {(() => {
+        const m = opened === null ? null : (machines.find((x) => x.key === opened) ?? null);
+        return (
+          <MachinePanel
+            m={m}
+            thumb={m && thumbs ? thumbs[stateLight(m)] : null}
+            why={m ? why(m) : null}
+            now={now}
+            canOperate={canOperate}
+            canManage={canManage}
+            syncing={m !== null && busyKey === `sync:${m.key}`}
+            onSync={(x) => void run('sync', x)}
+            onRename={async (x, name) => {
+              try {
+                await command.mutateAsync({
+                  kind: 'update_machine',
+                  machineKey: x.key,
+                  params: { machineName: name },
+                });
+                toast.success(
+                  t('it.fp.panel.renamed'),
+                  t('it.fp.toast.queuedHint', { machine: x.name }),
+                );
+              } catch (e) {
+                toast.error(t('it.fp.toast.failed'), errorText(e));
+                throw e;
+              }
+            }}
+            onClose={() => setOpened(null)}
+            t={t}
+            locale={locale}
+          />
+        );
+      })()}
     </PageContainer>
   );
 };
 
 // ── Adding a machine ─────────────────────────────────────────────────────────────────────────────
 
-const AddMachineDialog = ({ open, onClose, servers, locale, t }: { open: boolean; onClose: () => void; servers: ItFpServerDto[]; locale: Locale; t: T }): JSX.Element => {
-  const [tab, setTab] = useState<'new' | 'existing'>('new');
+const AddMachineDialog = ({
+  open,
+  onClose,
+  servers,
+  initialServerId,
+  locale,
+  t,
+}: {
+  open: boolean;
+  onClose: () => void;
+  servers: ItFpServerDto[];
+  /** Opened from a branch's «+ Add machine»: that branch's server is already picked. */
+  initialServerId: string | null;
+  locale: Locale;
+  t: T;
+}): JSX.Element => {
   const add = useAddMachine();
   const online = servers.filter((s) => s.online);
+  // Adding to a branch server that already answers is the everyday case, so it opens first whenever
+  // one does; «a new branch server» (the Setup steps) is the other tab.
+  const [tab, setTab] = useState<'new' | 'existing'>(online.length > 0 ? 'existing' : 'new');
   const [serverId, setServerId] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setServerId(initialServerId ?? (online.length === 1 ? (online[0]?.serverId ?? '') : ''));
+    setTab(online.length > 0 ? 'existing' : 'new');
+    // Only when it opens: a report arriving while it is open must not undo the person's choice.
+  }, [open, initialServerId]);
   const [name, setName] = useState('');
   const [ip, setIp] = useState('');
   const [port, setPort] = useState('4370');
   const [role, setRole] = useState<'attendance' | 'enroll'>('attendance');
   const [keyFrom, setKeyFrom] = useState('');
   const server = online.find((s) => s.serverId === serverId) ?? null;
-  const ipOk = /^(\d{1,3})(\.\d{1,3}){3}$/.test(ip.trim()) && ip.trim().split('.').every((n) => Number(n) <= 255);
+  const ipOk =
+    /^(\d{1,3})(\.\d{1,3}){3}$/.test(ip.trim()) &&
+    ip
+      .trim()
+      .split('.')
+      .every((n) => Number(n) <= 255);
   const portN = Number(port);
-  const ready = server !== null && name.trim().length > 0 && ipOk && Number.isInteger(portN) && portN >= 1 && portN <= 65535;
+  const ready =
+    server !== null &&
+    name.trim().length > 0 &&
+    ipOk &&
+    Number.isInteger(portN) &&
+    portN >= 1 &&
+    portN <= 65535;
 
   const close = () => {
     setName('');
@@ -367,8 +621,18 @@ const AddMachineDialog = ({ open, onClose, servers, locale, t }: { open: boolean
   const submit = async () => {
     if (!ready) return;
     try {
-      await add.mutateAsync({ serverId: server.serverId, name: name.trim(), ip: ip.trim(), port: portN, role, commKeyFrom: keyFrom ? Number(keyFrom) : null });
-      toast.success(t('it.fp.addMachine.sent', { server: server.name }), t('it.fp.addMachine.sentHint'));
+      await add.mutateAsync({
+        serverId: server.serverId,
+        name: name.trim(),
+        ip: ip.trim(),
+        port: portN,
+        role,
+        commKeyFrom: keyFrom ? Number(keyFrom) : null,
+      });
+      toast.success(
+        t('it.fp.addMachine.sent', { server: server.name }),
+        t('it.fp.addMachine.sentHint'),
+      );
       close();
     } catch (e) {
       toast.error(t('it.fp.toast.failed'), errorText(e));
@@ -405,64 +669,123 @@ const AddMachineDialog = ({ open, onClose, servers, locale, t }: { open: boolean
         value={tab}
         onChange={setTab}
         items={[
-          { id: 'new', label: t('it.fp.addMachine.tabNew') },
           { id: 'existing', label: t('it.fp.addMachine.tabExisting') },
+          { id: 'new', label: t('it.fp.addMachine.tabNew') },
         ]}
       />
       <div role="tabpanel" id={panelId('fp-add', tab)} aria-labelledby={tabId('fp-add', tab)}>
-      {tab === 'new' ? (
-        <ol className="fp-fade mt-5 space-y-5">
-          {([1, 2, 3, 4] as const).map((n) => (
-            <li key={n} className="flex gap-4">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">{n}</span>
-              <div className="min-w-0 pt-1">
-                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t(`it.fp.addMachine.step${n}`)}</p>
-                <p className="mt-0.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{t(`it.fp.addMachine.step${n}Body`)}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      ) : online.length === 0 ? (
-        <p className="fp-fade mt-5 text-sm text-slate-600 dark:text-slate-300">{t('it.fp.addMachine.noServers')}</p>
-      ) : (
-        <div className="fp-fade mt-5 grid gap-4 sm:grid-cols-2">
-          <Field label={t('it.fp.addMachine.server')} htmlFor="fp-add-server" className="sm:col-span-2">
-            <Select id="fp-add-server" value={serverId} onChange={(e) => { setServerId(e.target.value); setKeyFrom(''); }}>
-              <option value="">{t('it.fp.addMachine.pickServer')}</option>
-              {online.map((s) => (
-                <option key={s.serverId} value={s.serverId}>
-                  {s.name} · {branchLabel(s.branch, t('it.fp.servers.unfiled'), locale)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={t('it.fp.addMachine.name')} htmlFor="fp-add-name">
-            <Input id="fp-add-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="K40 Pro - Back door" />
-          </Field>
-          <Field label={t('it.fp.addMachine.role')} htmlFor="fp-add-role">
-            <Select id="fp-add-role" value={role} onChange={(e) => setRole(e.target.value === 'enroll' ? 'enroll' : 'attendance')}>
-              <option value="attendance">{t('it.fp.role.attendance')}</option>
-              <option value="enroll">{t('it.fp.role.enroll')}</option>
-            </Select>
-          </Field>
-          <Field label={t('it.fp.addMachine.ip')} htmlFor="fp-add-ip" hint={t('it.fp.addMachine.ipHint')} error={ip && !ipOk ? t('it.fp.addMachine.ipBad') : undefined}>
-            <Input id="fp-add-ip" dir="ltr" inputMode="decimal" value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.1.50" />
-          </Field>
-          <Field label={t('it.fp.addMachine.port')} htmlFor="fp-add-port">
-            <Input id="fp-add-port" dir="ltr" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} />
-          </Field>
-          <Field label={t('it.fp.addMachine.commKey')} htmlFor="fp-add-key" hint={t('it.fp.addMachine.commKeyHint')} className="sm:col-span-2">
-            <Select id="fp-add-key" value={keyFrom} onChange={(e) => setKeyFrom(e.target.value)} disabled={server === null}>
-              <option value="">{t('it.fp.addMachine.commKeyNone')}</option>
-              {(server?.machineChoices ?? []).map((c) => (
-                <option key={c.configId} value={c.configId}>
-                  {t('it.fp.addMachine.commKeySame', { name: c.name })}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-      )}
+        {tab === 'new' ? (
+          <ol className="fp-fade mt-5 space-y-5">
+            {([1, 2, 3, 4] as const).map((n) => (
+              <li key={n} className="flex gap-4">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
+                  {n}
+                </span>
+                <div className="min-w-0 pt-1">
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    {t(`it.fp.addMachine.step${n}`)}
+                  </p>
+                  <p className="mt-0.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    {t(`it.fp.addMachine.step${n}Body`)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : online.length === 0 ? (
+          <p className="fp-fade mt-5 text-sm text-slate-600 dark:text-slate-300">
+            {t('it.fp.addMachine.noServers')}
+          </p>
+        ) : (
+          <div className="fp-fade mt-5 grid gap-4 sm:grid-cols-2">
+            <Field
+              label={t('it.fp.addMachine.server')}
+              htmlFor="fp-add-server"
+              className="sm:col-span-2"
+            >
+              <Select
+                id="fp-add-server"
+                value={serverId}
+                onChange={(e) => {
+                  setServerId(e.target.value);
+                  setKeyFrom('');
+                }}
+              >
+                <option value="">{t('it.fp.addMachine.pickServer')}</option>
+                {online.map((s) => (
+                  <option key={s.serverId} value={s.serverId}>
+                    {((b) => (b === s.name ? b : `${s.name} · ${b}`))(
+                      branchLabel(s.branch, t('it.fp.servers.unfiled'), locale),
+                    )}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('it.fp.addMachine.name')} htmlFor="fp-add-name">
+              <Input
+                id="fp-add-name"
+                value={name}
+                maxLength={60}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="K40 Pro - Back door"
+              />
+            </Field>
+            <Field label={t('it.fp.addMachine.role')} htmlFor="fp-add-role">
+              <Select
+                id="fp-add-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value === 'enroll' ? 'enroll' : 'attendance')}
+              >
+                <option value="attendance">{t('it.fp.role.attendance')}</option>
+                <option value="enroll">{t('it.fp.role.enroll')}</option>
+              </Select>
+            </Field>
+            <Field
+              label={t('it.fp.addMachine.ip')}
+              htmlFor="fp-add-ip"
+              hint={t('it.fp.addMachine.ipHint')}
+              error={ip && !ipOk ? t('it.fp.addMachine.ipBad') : undefined}
+            >
+              <Input
+                id="fp-add-ip"
+                dir="ltr"
+                inputMode="decimal"
+                value={ip}
+                onChange={(e) => setIp(e.target.value)}
+                placeholder="192.168.1.50"
+              />
+            </Field>
+            <Field label={t('it.fp.addMachine.port')} htmlFor="fp-add-port">
+              <Input
+                id="fp-add-port"
+                dir="ltr"
+                inputMode="numeric"
+                value={port}
+                onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))}
+              />
+            </Field>
+            <Field
+              label={t('it.fp.addMachine.commKey')}
+              htmlFor="fp-add-key"
+              hint={t('it.fp.addMachine.commKeyHint')}
+              className="sm:col-span-2"
+            >
+              <Select
+                id="fp-add-key"
+                value={keyFrom}
+                onChange={(e) => setKeyFrom(e.target.value)}
+                disabled={server === null}
+              >
+                <option value="">{t('it.fp.addMachine.commKeyNone')}</option>
+                {(server?.machineChoices ?? []).map((c) => (
+                  <option key={c.configId} value={c.configId}>
+                    {t('it.fp.addMachine.commKeySame', { name: c.name })}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        )}
       </div>
     </Dialog>
   );
@@ -501,7 +824,11 @@ export const ActivityList = ({
     ...transfers.map((tr) => ({
       id: `t-${tr.id}`,
       at: tr.createdAt,
-      title: t('it.fp.activity.transfer', { name: tr.personName ?? t('it.fp.idOf', { id: tr.userId }), from: tr.from.machineName, to: tr.to.machineName }),
+      title: t('it.fp.activity.transfer', {
+        name: tr.personName ?? t('it.fp.idOf', { id: tr.userId }),
+        from: tr.from.machineName,
+        to: tr.to.machineName,
+      }),
       status: tr.status as string,
       message: tr.message,
       by: tr.requestedBy.name,
@@ -519,20 +846,38 @@ export const ActivityList = ({
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, limit);
-  if (rows.length === 0) return <p className="px-5 py-4 text-sm text-slate-500">{t('it.fp.activity.none')}</p>;
+  if (rows.length === 0)
+    return <p className="px-5 py-4 text-sm text-slate-500">{t('it.fp.activity.none')}</p>;
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
       {rows.map((r) => (
-        <li key={r.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 py-3">
+        <li
+          key={r.id}
+          className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 py-3"
+        >
           <div className="min-w-0">
             <p className="text-sm text-slate-800 dark:text-slate-100">{r.title}</p>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {formatDateTime(r.at, locale)}
               {r.by ? ` · ${r.by}` : ''}
             </p>
-            {r.message && <p className={cn('mt-0.5 text-xs', r.status === 'failed' ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300')}>{r.message}</p>}
+            {r.message && (
+              <p
+                className={cn(
+                  'mt-0.5 text-xs',
+                  r.status === 'failed'
+                    ? 'text-red-600 dark:text-red-400'
+                    : 'text-slate-600 dark:text-slate-300',
+                )}
+              >
+                {r.message}
+              </p>
+            )}
           </div>
-          <StatusBadge tone={STATUS_TONE[r.status] ?? 'neutral'} label={t(`it.fp.status.${r.status}`)} />
+          <StatusBadge
+            tone={STATUS_TONE[r.status] ?? 'neutral'}
+            label={t(`it.fp.status.${r.status}`)}
+          />
         </li>
       ))}
     </ul>
@@ -575,17 +920,35 @@ export const MoveDialog = ({
     setToKey('');
     onClose();
   };
-  const targets = into !== null ? [into] : machines.filter((m) => from !== null && m.key !== from.machineKey && m.enabled);
+  const targets =
+    into !== null
+      ? [into]
+      : machines.filter((m) => from !== null && m.key !== from.machineKey && m.enabled);
   const target = into ?? targets.find((m) => m.key === toKey) ?? null;
   // Copying into a machine: the people already on it are not offered.
   const found = (hits.data ?? []).filter((h) => into === null || h.machineKey !== into.key);
-  const mismatch = target !== null && from !== null && target.fpVersion !== null && from.fpVersion !== null && target.fpVersion !== from.fpVersion;
+  const mismatch =
+    target !== null &&
+    from !== null &&
+    target.fpVersion !== null &&
+    from.fpVersion !== null &&
+    target.fpVersion !== from.fpVersion;
 
   const submit = async () => {
     if (from === null || target === null) return;
     try {
-      await transfer.mutateAsync({ fromMachineKey: from.machineKey, toMachineKey: target.key, userId: from.id });
-      toast.success(t('it.fp.move.started'), t('it.fp.move.startedHint', { name: from.name ?? t('it.fp.idOf', { id: from.id }), machine: target.name }));
+      await transfer.mutateAsync({
+        fromMachineKey: from.machineKey,
+        toMachineKey: target.key,
+        userId: from.id,
+      });
+      toast.success(
+        t('it.fp.move.started'),
+        t('it.fp.move.startedHint', {
+          name: from.name ?? t('it.fp.idOf', { id: from.id }),
+          machine: target.name,
+        }),
+      );
       close();
     } catch (e) {
       toast.error(t('it.fp.toast.failed'), errorText(e));
@@ -598,14 +961,20 @@ export const MoveDialog = ({
       onClose={close}
       size="lg"
       tall
-      title={into !== null ? t('it.fp.move.intoTitle', { machine: into.name }) : t('it.fp.move.title')}
+      title={
+        into !== null ? t('it.fp.move.intoTitle', { machine: into.name }) : t('it.fp.move.title')
+      }
       description={t('it.fp.move.description')}
       footer={
         <>
           <Button variant="secondary" onClick={close}>
             {t('it.fp.cancel')}
           </Button>
-          <Button loading={transfer.isPending} disabled={from === null || target === null || mismatch || !target.serverOnline} onClick={() => void submit()}>
+          <Button
+            loading={transfer.isPending}
+            disabled={from === null || target === null || mismatch || !target.serverOnline}
+            onClick={() => void submit()}
+          >
             <SwapIcon className="h-4 w-4" />
             {t('it.fp.move.submit')}
           </Button>
@@ -614,12 +983,17 @@ export const MoveDialog = ({
     >
       <div className="space-y-5">
         <section>
-          <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('it.fp.move.step1')}</h4>
+          <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+            {t('it.fp.move.step1')}
+          </h4>
           {from !== null ? (
             <div className="flex items-center justify-between rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 dark:border-brand-800 dark:bg-brand-950/50">
               <div className="min-w-0 text-sm">
                 <div className="font-medium text-slate-800 dark:text-slate-100">
-                  {from.name ?? t('it.fp.noName')} <span className="font-figures text-xs text-slate-500" dir="ltr">ID {from.id}</span>
+                  {from.name ?? t('it.fp.noName')}{' '}
+                  <span className="font-figures text-xs text-slate-500" dir="ltr">
+                    ID {from.id}
+                  </span>
                 </div>
                 <div className="text-xs text-slate-500">
                   {from.machineName} · {branchLabel(from.branch, from.serverName, locale)}
@@ -633,13 +1007,23 @@ export const MoveDialog = ({
             </div>
           ) : (
             <>
-              <SearchInput value={search} onChange={setSearch} placeholder={t('it.fp.move.searchPlaceholder')} />
+              <SearchInput
+                value={search}
+                onChange={setSearch}
+                placeholder={t('it.fp.move.searchPlaceholder')}
+              />
               <ul className="mt-2 max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                 {found.map((h) => (
                   <li key={`${h.machineKey}/${h.id}`}>
-                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => setPicked(h)}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start hover:bg-slate-50 dark:hover:bg-slate-800"
+                      onClick={() => setPicked(h)}
+                    >
                       <span className="min-w-0">
-                        <span className="block truncate text-sm text-slate-800 dark:text-slate-100">{h.name ?? t('it.fp.noName')}</span>
+                        <span className="block truncate text-sm text-slate-800 dark:text-slate-100">
+                          {h.name ?? t('it.fp.noName')}
+                        </span>
                         <span className="block text-xs text-slate-500">
                           {h.machineName} · {branchLabel(h.branch, h.serverName, locale)}
                         </span>
@@ -650,18 +1034,25 @@ export const MoveDialog = ({
                     </button>
                   </li>
                 ))}
-                {search.trim().length >= 2 && hits.data !== undefined && found.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">{t('it.fp.people.none')}</li>}
-                {search.trim().length < 2 && <li className="px-3 py-2 text-sm text-slate-500">{t('it.fp.move.searchHint')}</li>}
+                {search.trim().length >= 2 && hits.data !== undefined && found.length === 0 && (
+                  <li className="px-3 py-2 text-sm text-slate-500">{t('it.fp.people.none')}</li>
+                )}
+                {search.trim().length < 2 && (
+                  <li className="px-3 py-2 text-sm text-slate-500">{t('it.fp.move.searchHint')}</li>
+                )}
               </ul>
             </>
           )}
         </section>
 
         <section>
-          <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('it.fp.move.step2')}</h4>
+          <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+            {t('it.fp.move.step2')}
+          </h4>
           <div className="grid gap-2 sm:grid-cols-2">
             {targets.map((m) => {
-              const differs = from?.fpVersion != null && m.fpVersion != null && m.fpVersion !== from.fpVersion;
+              const differs =
+                from?.fpVersion != null && m.fpVersion != null && m.fpVersion !== from.fpVersion;
               return (
                 <button
                   key={m.key}
@@ -671,23 +1062,37 @@ export const MoveDialog = ({
                   onClick={() => setToKey(m.key)}
                   className={cn(
                     'rounded-lg border px-3 py-2 text-start transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                    target?.key === m.key ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500 dark:bg-brand-950/50' : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800',
+                    target?.key === m.key
+                      ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500 dark:bg-brand-950/50'
+                      : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800',
                   )}
                 >
-                  <div className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{m.name}</div>
+                  <div className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                    {m.name}
+                  </div>
                   <div className="text-xs text-slate-500">
                     {branchLabel(m.branch, m.serverName, locale)} · <span dir="ltr">{m.ip}</span>
                   </div>
-                  {differs && <div className="mt-1 text-xs text-red-600">{t('it.fp.move.otherAlgorithm', { v: m.fpVersion ?? '?' })}</div>}
-                  {!m.serverOnline && <div className="mt-1 text-xs text-red-600">{t('it.fp.state.offline')}</div>}
+                  {differs && (
+                    <div className="mt-1 text-xs text-red-600">
+                      {t('it.fp.move.otherAlgorithm', { v: m.fpVersion ?? '?' })}
+                    </div>
+                  )}
+                  {!m.serverOnline && (
+                    <div className="mt-1 text-xs text-red-600">{t('it.fp.state.offline')}</div>
+                  )}
                 </button>
               );
             })}
-            {from === null && into === null && <p className="text-sm text-slate-500">{t('it.fp.move.pickPersonFirst')}</p>}
+            {from === null && into === null && (
+              <p className="text-sm text-slate-500">{t('it.fp.move.pickPersonFirst')}</p>
+            )}
           </div>
         </section>
 
-        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">{t('it.fp.move.safety')}</p>
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+          {t('it.fp.move.safety')}
+        </p>
       </div>
     </Dialog>
   );

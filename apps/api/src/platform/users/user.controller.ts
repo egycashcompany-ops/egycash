@@ -27,12 +27,21 @@ export const listUsers = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { query } = validated<never, ListUsersQuery>(req);
   const seesRoles = hasPermission(ctx, 'role.view');
-  if (query.roleId !== undefined && !seesRoles) {
+  if ((query.roleId !== undefined || query.withoutRoleId !== undefined) && !seesRoles) {
     throw new ForbiddenError('Filtering accounts by role needs role.view');
   }
   const holderIds =
     query.roleId === undefined ? undefined : await rbacService.userIdsHoldingRoles(query.roleId);
-  const page = await userService.list(query, scopeSelector(ctx, 'user.view'), holderIds);
+  const excludedIds =
+    query.withoutRoleId === undefined
+      ? undefined
+      : await rbacService.userIdsWithLiveGrantOf(query.withoutRoleId);
+  const page = await userService.list(
+    query,
+    scopeSelector(ctx, 'user.view'),
+    holderIds,
+    excludedIds,
+  );
   const rolesByUser = seesRoles
     ? await rbacService.rolesInForceFor(page.items.map((doc) => String(doc._id)))
     : null;

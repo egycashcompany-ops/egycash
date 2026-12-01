@@ -1,0 +1,380 @@
+// Security Administration — HTTP surface.
+//
+// `/security/employees` (SEC-1b) is READ-ONLY and stays so: a person is changed in HR, never from
+// the security screens (security-module-design §0). `/security/weapon-licenses` (SEC-3w) is the
+// department's OWN register, so it reads and writes — four separate keys, because the company may
+// well let more people read the register than file in it.
+//
+// The organization catalogues (branches, departments, job titles) are the PLATFORM's reference
+// routes, readable by any authenticated user, which is why they are called directly rather than
+// mirrored behind a security-owned endpoint.
+import {
+  type CreateSecurityWeaponLicense,
+  type GenerateSecurityLicenceLetter,
+  type MoveSecurityProfessionalLicence,
+  type OpenSecurityProfessionalLicence,
+  type ProfessionalLicenceKind,
+  type ProfessionalLicenceStatus,
+  type SecurityProfessionalLicenceDto,
+  type UpdateSecurityProfessionalLicence,
+  type SecurityLicenceLetterDto,
+  type SecurityLicenceLetterKind,
+  type OrgUnitOptionDto,
+  type Paginated,
+  type CloseSecurityEquipmentMovement,
+  type MoveSecurityIncident,
+  type OpenSecurityIncident,
+  type SecurityIncidentDto,
+  type SecurityIncidentKind,
+  type SecurityIncidentStatus,
+  type UpdateSecurityIncident,
+  type CloseSecurityVisitorVisit,
+  type EquipmentDirection,
+  type EquipmentExitReason,
+  type OpenSecurityEquipmentMovement,
+  type OpenSecurityVisitorVisit,
+  type SaveSecurityLicenceRelatives,
+  type SecurityEmployeeDocumentsDto,
+  type SecurityEmployeeDto,
+  type SecurityEquipmentMovementDto,
+  type SecurityLicenceRelativesDto,
+  type SecurityVisitorVisitDto,
+  type UpdateSecurityVisitorVisit,
+  type SecurityWeaponLicenseDto,
+  type UpdateSecurityWeaponLicense,
+  type WeaponLicenseKind,
+  type WeaponLicenseOwnership,
+} from '@ecms/contracts';
+import {
+  buildQuery,
+  del,
+  get,
+  getPage,
+  getText,
+  patch,
+  post,
+  put,
+  upload,
+} from '../../../shared/lib/api-client';
+
+export interface SecurityEmployeeListParams {
+  page: number;
+  pageSize: number;
+  sortBy: 'name' | 'code';
+  sortDir: 'asc' | 'desc';
+  search?: string | undefined;
+  status: 'employed' | 'exited' | 'all';
+  branchId?: string | undefined;
+}
+
+export const listSecurityEmployees = (
+  params: SecurityEmployeeListParams,
+): Promise<Paginated<SecurityEmployeeDto>> =>
+  getPage<SecurityEmployeeDto>(`/security/employees${buildQuery({ ...params })}`);
+
+export const getSecurityEmployee = (employeeId: string): Promise<SecurityEmployeeDto> =>
+  get<SecurityEmployeeDto>(`/security/employees/${employeeId}`);
+
+export const listBranchOptions = (): Promise<OrgUnitOptionDto[]> =>
+  get<OrgUnitOptionDto[]>('/platform/branches/options');
+
+export const listDepartmentOptions = (): Promise<OrgUnitOptionDto[]> =>
+  get<OrgUnitOptionDto[]>('/platform/departments/options');
+
+export const listJobTitleOptions = (): Promise<OrgUnitOptionDto[]> =>
+  get<OrgUnitOptionDto[]>('/platform/job-titles/options');
+
+// ── «رخص السلاح» (SEC-3w) ────────────────────────────────────────────────────
+
+export interface WeaponLicenceListParams {
+  page: number;
+  pageSize: number;
+  sortBy: 'expiresAt' | 'createdAt';
+  sortDir: 'asc' | 'desc';
+  search?: string | undefined;
+  ownership?: WeaponLicenseOwnership | undefined;
+  kind?: WeaponLicenseKind | undefined;
+  branchId?: string | undefined;
+  /** The renewal queue: licences lapsing on or before this day. */
+  expiringBefore?: string | undefined;
+}
+
+export const listWeaponLicences = (
+  params: WeaponLicenceListParams,
+): Promise<Paginated<SecurityWeaponLicenseDto>> =>
+  getPage<SecurityWeaponLicenseDto>(`/security/weapon-licenses${buildQuery({ ...params })}`);
+
+/** One holder's licences — the weapon section of their security file. */
+export const listEmployeeWeaponLicences = (
+  employeeId: string,
+): Promise<SecurityWeaponLicenseDto[]> =>
+  get<SecurityWeaponLicenseDto[]>(`/security/weapon-licenses/by-employee/${employeeId}`);
+
+export const createWeaponLicence = (
+  body: CreateSecurityWeaponLicense,
+): Promise<SecurityWeaponLicenseDto> =>
+  post<SecurityWeaponLicenseDto>('/security/weapon-licenses', body);
+
+export const updateWeaponLicence = (
+  id: string,
+  body: UpdateSecurityWeaponLicense,
+): Promise<SecurityWeaponLicenseDto> =>
+  patch<SecurityWeaponLicenseDto>(`/security/weapon-licenses/${id}`, body);
+
+export const deleteWeaponLicence = (id: string): Promise<void> =>
+  del<void>(`/security/weapon-licenses/${id}`);
+
+// ── «أوراق ترخيص مزاولة المهنة» (SEC-2a) ────────────────────────────────────────────────────────
+//
+// Generating one needs TWO grants — the letter's own `generate` and
+// `securityEmployee.viewSensitive`, because the paper prints the national ID in full. The web does
+// not police that (the server does); it hides the button from a reader who holds neither, so the
+// refusal is not something a clerk discovers by pressing it.
+
+export interface LicenceLetterListParams {
+  page: number;
+  pageSize: number;
+  kind?: SecurityLicenceLetterKind | undefined;
+  employeeId?: string | undefined;
+}
+
+export const listLicenceLetters = (
+  params: LicenceLetterListParams,
+): Promise<Paginated<SecurityLicenceLetterDto>> =>
+  getPage<SecurityLicenceLetterDto>(`/security/licence-letters${buildQuery({ ...params })}`);
+
+export const generateLicenceLetter = (
+  body: GenerateSecurityLicenceLetter,
+): Promise<SecurityLicenceLetterDto> =>
+  post<SecurityLicenceLetterDto>('/security/licence-letters', body);
+
+/**
+ * The letter as a printable page.
+ *
+ * Fetched rather than linked: the endpoint is authenticated, and an `<a href>` carries no token.
+ * The caller opens the tab first and writes this into it (`openPrintWindow` + `writePrintWindow`),
+ * so the browser does not take the popup for one nobody asked for.
+ */
+export const getLicenceLetterHtml = (id: string): Promise<string> =>
+  getText(`/security/licence-letters/${id}/print`);
+
+// ── «رخص مزاولة المهنة» (SEC-2) ──────────────────────────────────────────────────────────────────
+
+export interface ProfessionalLicenceListParams {
+  page: number;
+  pageSize: number;
+  sortBy?: 'code' | 'expiresAt' | 'status' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+  search?: string | undefined;
+  status?: ProfessionalLicenceStatus | undefined;
+  kind?: ProfessionalLicenceKind | undefined;
+  branchId?: string | undefined;
+  /** The renewal queue: cycles lapsing on or before this Cairo day. */
+  expiringBefore?: string | undefined;
+}
+
+export const listProfessionalLicences = (
+  params: ProfessionalLicenceListParams,
+): Promise<Paginated<SecurityProfessionalLicenceDto>> =>
+  getPage<SecurityProfessionalLicenceDto>(
+    `/security/professional-licences${buildQuery({ ...params })}`,
+  );
+
+/** One person's cycles, newest first — their file, and the history behind it. */
+export const listEmployeeProfessionalLicences = (
+  employeeId: string,
+): Promise<SecurityProfessionalLicenceDto[]> =>
+  get<SecurityProfessionalLicenceDto[]>(
+    `/security/professional-licences/by-employee/${employeeId}`,
+  );
+
+export const openProfessionalLicence = (
+  body: OpenSecurityProfessionalLicence,
+): Promise<SecurityProfessionalLicenceDto> =>
+  post<SecurityProfessionalLicenceDto>('/security/professional-licences', body);
+
+export const updateProfessionalLicence = (
+  id: string,
+  body: UpdateSecurityProfessionalLicence,
+): Promise<SecurityProfessionalLicenceDto> =>
+  patch<SecurityProfessionalLicenceDto>(`/security/professional-licences/${id}`, body);
+
+/** One step along the chain — the server checks it against the transition map. */
+export const moveProfessionalLicence = (
+  id: string,
+  body: MoveSecurityProfessionalLicence,
+): Promise<SecurityProfessionalLicenceDto> =>
+  post<SecurityProfessionalLicenceDto>(`/security/professional-licences/${id}/move`, body);
+
+// ── «مستندات الموظف» (SEC-4) ─────────────────────────────────────────────────────────────────────
+//
+// HR's hiring documents, read through the platform seam — there is no security-side store, which
+// is the owner's decision D2 and the whole reason this surface is two calls and no list endpoint.
+// A paper belongs to a PERSON, so both are addressed by employee id; the type key in the form says
+// which paper.
+
+export const getEmployeeDocuments = (employeeId: string): Promise<SecurityEmployeeDocumentsDto> =>
+  get<SecurityEmployeeDocumentsDto>(`/security/employee-documents/${employeeId}`);
+
+/**
+ * File one missing paper.
+ *
+ * `FormData` and not JSON: the bytes travel with it. The server answers with the whole set as it
+ * now stands, so the screen redraws from the response rather than refetching — and never holds a
+ * stale `completed`, which decides whether the button is there at all.
+ */
+export const uploadEmployeeDocument = (
+  employeeId: string,
+  form: FormData,
+): Promise<SecurityEmployeeDocumentsDto> =>
+  upload<SecurityEmployeeDocumentsDto>(`/security/employee-documents/${employeeId}`, form);
+
+// ── «نموذج اقارب طالب الترخيص» (SEC-2b) ──────────────────────────────────────────────────────────
+//
+// One form per person, so both calls are addressed by employee id and there is no list endpoint:
+// a register of whose families the company holds is not a screen anybody asked for, and §4.1's
+// posture is that this data is reached one licence applicant at a time.
+//
+// The national IDs arrive MASKED unless the reader holds `licenceRelatives.viewSensitive`. The web
+// never unmasks anything — it prints what it was handed and the DTO says which it got.
+
+export const getLicenceRelatives = (employeeId: string): Promise<SecurityLicenceRelativesDto> =>
+  get<SecurityLicenceRelativesDto>(`/security/licence-relatives/${employeeId}`);
+
+export const saveLicenceRelatives = (
+  employeeId: string,
+  body: SaveSecurityLicenceRelatives,
+  licenceId?: string,
+): Promise<SecurityLicenceRelativesDto> =>
+  put<SecurityLicenceRelativesDto>(
+    `/security/licence-relatives/${employeeId}${buildQuery(
+      licenceId === undefined ? {} : { licenceId },
+    )}`,
+    body,
+  );
+
+/**
+ * The form as a printable page.
+ *
+ * Fetched rather than linked, as the licence letters are: the endpoint is authenticated and an
+ * `<a href>` carries no token. It also demands the sensitive key, so the button is hidden from a
+ * reader who holds neither — a refusal is not something a clerk should discover by pressing.
+ */
+export const getLicenceRelativesHtml = (employeeId: string): Promise<string> =>
+  getText(`/security/licence-relatives/${employeeId}/print`);
+
+// ── The gate logs (SEC-5) ────────────────────────────────────────────────────────────────────────
+//
+// One row per movement, opened and closed — so the exit is a POST to the row that was opened, not
+// a second create. `inside` and `out` are the two filters the owner's decisions turned into
+// queries: «من بالداخل الآن» and «تحت الإصلاح» (§9 Q4, Q5).
+
+export interface VisitorVisitListParams {
+  page: number;
+  pageSize: number;
+  search?: string | undefined;
+  branchId?: string | undefined;
+  departmentId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  inside?: boolean | undefined;
+  cardHeld?: boolean | undefined;
+  sortBy?: 'serial' | 'enteredAt' | 'visitorName' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+}
+
+export const listVisitorVisits = (
+  params: VisitorVisitListParams,
+): Promise<Paginated<SecurityVisitorVisitDto>> =>
+  getPage<SecurityVisitorVisitDto>(`/security/visitor-visits${buildQuery({ ...params })}`);
+
+export const openVisitorVisit = (
+  body: OpenSecurityVisitorVisit,
+): Promise<SecurityVisitorVisitDto> =>
+  post<SecurityVisitorVisitDto>('/security/visitor-visits', body);
+
+/** The second write of the one row — the visitor went out (§5.4). */
+export const exitVisitorVisit = (
+  id: string,
+  body: CloseSecurityVisitorVisit,
+): Promise<SecurityVisitorVisitDto> =>
+  post<SecurityVisitorVisitDto>(`/security/visitor-visits/${id}/exit`, body);
+
+export const updateVisitorVisit = (
+  id: string,
+  body: UpdateSecurityVisitorVisit,
+): Promise<SecurityVisitorVisitDto> =>
+  patch<SecurityVisitorVisitDto>(`/security/visitor-visits/${id}`, body);
+
+export interface EquipmentMovementListParams {
+  page: number;
+  pageSize: number;
+  search?: string | undefined;
+  branchId?: string | undefined;
+  departmentId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  direction?: EquipmentDirection | undefined;
+  exitReason?: EquipmentExitReason | undefined;
+  /** With `exitReason: 'repair'`, this IS «تحت الإصلاح» (§9 Q5). */
+  out?: boolean | undefined;
+  sortBy?: 'serial' | 'movedAt' | 'equipmentName' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+}
+
+export const listEquipmentMovements = (
+  params: EquipmentMovementListParams,
+): Promise<Paginated<SecurityEquipmentMovementDto>> =>
+  getPage<SecurityEquipmentMovementDto>(
+    `/security/equipment-movements${buildQuery({ ...params })}`,
+  );
+
+export const openEquipmentMovement = (
+  body: OpenSecurityEquipmentMovement,
+): Promise<SecurityEquipmentMovementDto> =>
+  post<SecurityEquipmentMovementDto>('/security/equipment-movements', body);
+
+/** The machine came back — the same row, closed. */
+export const returnEquipmentMovement = (
+  id: string,
+  body: CloseSecurityEquipmentMovement,
+): Promise<SecurityEquipmentMovementDto> =>
+  post<SecurityEquipmentMovementDto>(`/security/equipment-movements/${id}/return`, body);
+
+// ── «المواقف الأمنية» (SEC-5b) ───────────────────────────────────────────────────────────────────
+//
+// The log that gave the seventh report a source (§9 Q2). The period filter reads WHEN IT HAPPENED,
+// not when it was filed, which is why `from`/`to` are Cairo days over `occurredAt`.
+
+export interface SecurityIncidentListParams {
+  page: number;
+  pageSize: number;
+  search?: string | undefined;
+  branchId?: string | undefined;
+  kind?: SecurityIncidentKind | undefined;
+  status?: SecurityIncidentStatus | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  sortBy?: 'serial' | 'occurredAt' | 'status' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+}
+
+export const listSecurityIncidents = (
+  params: SecurityIncidentListParams,
+): Promise<Paginated<SecurityIncidentDto>> =>
+  getPage<SecurityIncidentDto>(`/security/incidents${buildQuery({ ...params })}`);
+
+export const openSecurityIncident = (body: OpenSecurityIncident): Promise<SecurityIncidentDto> =>
+  post<SecurityIncidentDto>('/security/incidents', body);
+
+export const updateSecurityIncident = (
+  id: string,
+  body: UpdateSecurityIncident,
+): Promise<SecurityIncidentDto> => patch<SecurityIncidentDto>(`/security/incidents/${id}`, body);
+
+/** One step along the three states — the server checks it against the transition map. */
+export const moveSecurityIncident = (
+  id: string,
+  body: MoveSecurityIncident,
+): Promise<SecurityIncidentDto> =>
+  post<SecurityIncidentDto>(`/security/incidents/${id}/move`, body);

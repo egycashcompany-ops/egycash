@@ -200,6 +200,64 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   },
   fleet_duty_assignments: { action: 'purge', why: 'a day’s duty roster, made of specific people' },
   fleet_fixed_crews: { action: 'purge', why: 'a fixed crew IS the pairing of two drivers' },
+  // Purged, like the driver profile and the employment contract: a weapon licence is extracted FOR
+  // a person and has no subject without them. Nothing survives it the way an ASSET survives its
+  // custody row — `weaponRef` names a weapon the company still owns, and the company's record of
+  // owning it is not this row (ADR-042).
+  security_weapon_licenses: { action: 'purge', why: 'somebody’s weapon licence' },
+  // Purged: a licence cycle IS the extraction of one person's practising licence — the five steps
+  // are where THEIR papers are, and there is nothing left to be at a step once they are gone.
+  security_professional_licenses: {
+    action: 'purge',
+    why: 'the extraction of somebody’s practising licence',
+  },
+  // Purged for the same reason: a letter to a police station asks it to licence SPECIFIC people,
+  // and with no workforce there is nothing it asks about. A batch sheet names several, which does
+  // not make it a record in its own right — the station holds the paper that was filed, and this
+  // row is our copy of a request about people who are gone.
+  security_licence_letters: {
+    action: 'purge',
+    why: 'a request to licence specific people, with their national IDs on it',
+  },
+  // Purged, and of everything this census classifies it is the one where purging is not merely the
+  // right answer but the only defensible one. The row is a guard's family — his brothers' and his
+  // sisters' husbands' national IDs — held under a purpose that is ONE licence for ONE employee
+  // (design §4.1). Reset the workforce and the employee is gone, so the purpose is gone, so the
+  // strangers' data has no justification left for a single day. Its own sweep says the same thing
+  // on a slower clock (`relatives.retention.ts`); this says it when the whole workforce goes.
+  security_licence_relatives: {
+    action: 'purge',
+    why: 'somebody’s family — the national IDs of people who never worked here',
+  },
+  // KEPT, both gate logs, and the distinction is the one this table is built on. A visit exists
+  // because a VISITOR came; a movement exists because a MACHINE moved. The employee each names is
+  // the guard who was on the gate, the officer who authorised the exit, the person who signed for
+  // the equipment — a record in its own right that happens to name an employee, which is exactly
+  // the `keep` case. Purging them would be deleting the record of who came through the door to
+  // remove the guard who wrote it down.
+  //
+  // The visitor log has its own clock and does not need this one: a row is swept a year after the
+  // visit (`gate-log.retention.ts`, §9 Q7), so `keep` here is «not the reset's business», never
+  // «kept for ever». The equipment log is deliberately not swept — «تحت الإصلاح» is read off its
+  // open rows, and a machine still outside the building has to stay readable however long it has
+  // been out.
+  security_visitor_visits: {
+    action: 'keep',
+    why: 'a visitor’s visit, which names the guard who was on the gate',
+  },
+  security_equipment_movements: {
+    action: 'keep',
+    why: 'the company’s own property moving, and who authorised it',
+  },
+  // KEPT, and of the three security logs this is the clearest: an incident exists because
+  // something HAPPENED. A theft, a break-in, an alarm at three in the morning — the row is the
+  // company's record of a security event, and the employee on it is whoever filed it. Deleting the
+  // record of a break-in to remove the guard who reported it would be destroying the one thing an
+  // incident log is for.
+  security_incidents: {
+    action: 'keep',
+    why: 'a security event that happened, named by whoever reported it',
+  },
 
   // ── Records in their own right, which merely name an employee. NOT TOUCHED AT ALL ──
   //

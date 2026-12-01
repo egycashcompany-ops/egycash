@@ -133,6 +133,31 @@ describe('a blank cell changes nothing', () => {
     expect(desired['insurance.insuranceNumber']).toBeUndefined();
   });
 
+  /**
+   * «رخصة السلاح» LEFT THIS FILE (SEC-3b, ADR-042). The workbook's two licence columns are still
+   * read — `weapon-licences.ts` files them in the Security register after the run — but they are
+   * no longer a change to the employee document, so a filled cell must offer no path here at all.
+   * Without this, the importer would keep writing the frozen copy that SEC-3c is about to remove.
+   */
+  it('offers no employee path for the weapon licence, filled or blank', () => {
+    const filled = desiredFrom(
+      blankRow({
+        officer: {
+          reserveOfficer: false,
+          rank: null,
+          weaponLicenseType: 'company',
+          weaponLicenseExpiry: new Date('2027-06-30T00:00:00.000Z'),
+          professionPractice: false,
+          retirementDate: null,
+        },
+      }),
+      placement,
+    );
+    expect(filled['officer.weaponLicense']).toBeUndefined();
+    // The rest of the officer block still travels, so this is the licence leaving and not the block.
+    expect(filled['officer.reserveOfficer']).toBe(false);
+  });
+
   /** A half-filled address is worse than either address, so it takes both cells or neither. */
   it('needs both the address line and the governorate before it writes an address', () => {
     expect(desiredFrom(blankRow({ addressLine: 'شارع ٩' }), placement)['personal.currentAddress']).toBeUndefined();

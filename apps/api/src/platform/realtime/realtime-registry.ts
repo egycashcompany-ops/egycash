@@ -276,6 +276,40 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'compliance.folder': { permission: 'complianceFile.manage' },
   'compliance.document': { permission: 'complianceFile.manage' },
 
+  // ── Security Administration ────────────────────────────────────────────────
+  // «رخص السلاح» (SEC-3, ADR-042): a licence filed, corrected or withdrawn refreshes the register
+  // for whoever may read it. Its audit row announces itself with no branch — the organization-wide
+  // room only — so the service also sends one `update` WITH the licence's branch
+  // (`signalLicence`), which reaches a branch-scoped reader's room too; a licence filed under no
+  // branch reaches the organization-wide room alone. The three write keys read nothing back, so a
+  // clerk who may file but not view joins no room.
+  'security.weaponLicense': { permission: 'weaponLicense.view' },
+  // «أوراق الترخيص» (SEC-2a): a letter produced adds a row to the log, and whoever is watching it
+  // should see it without reloading. `view` and not `generate`: the room is for readers, and a
+  // clerk who may produce a letter but not read the log joins nothing — the same split the weapon
+  // register's keys take above.
+  'security.licenceLetter': { permission: 'securityLicenceLetter.view' },
+  // «رخص مزاولة المهنة» (SEC-2): a cycle opened, moved a step or corrected refreshes the register
+  // for whoever may read it. `view` and not the write keys, for the reason the two above give.
+  'security.professionalLicence': { permission: 'professionalLicence.view' },
+  // «مستندات الموظف» (SEC-4): the papers are HR's and two clerks can have one guard's folder open
+  // at once. A filing on another desk has to change what «ما الناقص» says here — a stale answer
+  // sends somebody to scan a paper that is already on the file.
+  'security.securityEmployeeDocument': { permission: 'employeeDocument.view' },
+  // «نموذج الأقارب» (SEC-2b): the form's OWN key, never the employee register's — the topic is how
+  // a change reaches a screen, and a topic gated on a wider key would tell a reader who holds that
+  // wider key that this guard's family data just changed. The grant that opens the form is the
+  // grant that hears about it.
+  'security.securityLicenceRelatives': { permission: 'licenceRelatives.view' },
+  // The gate logs (SEC-5). «من بالداخل الآن» is the question a guard asks most and the one most
+  // likely to be open on a second screen at the same gate — a visitor logged out at one desk has
+  // to come off the other's list at once, or two guards disagree about who is in the building.
+  'security.securityVisitorVisit': { permission: 'visitorVisit.view' },
+  'security.securityEquipmentMovement': { permission: 'equipmentMovement.view' },
+  // «المواقف الأمنية» (SEC-5b): a supervisor watching the open list has to see an incident arrive,
+  // which is the whole point of a log somebody is meant to act on.
+  'security.securityIncident': { permission: 'securityIncident.view' },
+
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },
   'automation.variable': { permission: 'variable.view' },
@@ -376,4 +410,17 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // in ECMS); the card refetches itself, and the done pages read them on their next load.
   'atm.legacyImport':
     'one audit row per legacy history run (the branch-move shape); the settings card refetches itself and the copied rows are read on the next load',
+  // «شبكة أجهزة البصمة» (IT): a command, a copy between branches, a machine and a branch server
+  // change on the branch servers' own schedule — each one reports every few seconds — and the
+  // network's page and a machine's page poll the API on that rhythm already
+  // (`fingerprint-fleet-api.ts`: the network every 5 seconds, a machine every 4). A topic would
+  // refresh nothing the next poll does not.
+  'it.fingerprintCommand':
+    'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  'it.fingerprintTransfer':
+    'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  'it.fingerprintMachine':
+    'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  'it.fingerprintServer':
+    'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
 };

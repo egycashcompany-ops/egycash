@@ -58,7 +58,7 @@ import {
 import { ApiError } from '../../../shared/lib/api-client';
 import { foldIncludes } from '../../../shared/lib/fold';
 import { CREW_SLOTS, SLOT_POSITIONS, type BoardRow, type CrewSlot } from './crew-board';
-import { REQUIREMENT_FLAGS, type RequirementFlag } from './requirements';
+import { CREW_FLAGS, memberHolds, type CrewFlag } from './requirements';
 import { loadStandingCrew, wroteDirection, type StandingCrewSource } from './standing-load';
 
 export { CREW_SLOTS, type CrewSlot };
@@ -580,17 +580,21 @@ export const planPoolOf = (member: OperationsCrewMemberDto): PlanPool =>
  * records («على حسب الحاجات اللى انا مسجلها فى متطلبات الطاقم»), in the order that screen lists them,
  * but «قائد» and «أخصائي» — the chip's COLOUR already says those two.
  *
- * Derived from `REQUIREMENT_FLAGS` rather than listed again: a flag added to the requirements screen
- * then fails the type check here (`FLAG_PATH` has no drawing for it) instead of silently never
- * showing on a chip — as «موظف عمليات» once did.
+ * Derived from `CREW_FLAGS` rather than listed again: a flag added to the requirements screen then
+ * fails the type check here (`FLAG_PATH` has no drawing for it) instead of silently never showing
+ * on a chip — as «موظف عمليات» once did.
+ *
+ * The SHOWN set, not the hand-recorded one: «سلاح» is read from the Security register now (SEC-4b)
+ * and still belongs on a chip — a planner looking at a crew wants to see who is armed whoever
+ * records it.
  */
-export type PlanFlag = Exclude<RequirementFlag, 'isCaptain' | 'isSpecialist'>;
-export const PLAN_FLAGS: readonly PlanFlag[] = REQUIREMENT_FLAGS.filter(
+export type PlanFlag = Exclude<CrewFlag, 'isCaptain' | 'isSpecialist'>;
+export const PLAN_FLAGS: readonly PlanFlag[] = CREW_FLAGS.filter(
   (flag): flag is PlanFlag => flag !== 'isCaptain' && flag !== 'isSpecialist',
 );
 
 export const flagsOf = (member: OperationsCrewMemberDto): PlanFlag[] =>
-  PLAN_FLAGS.filter((flag) => member.requirements?.[flag] === true);
+  PLAN_FLAGS.filter((flag) => memberHolds(member, flag));
 
 /** One pool's narrowing: a search over the name and the code (folded), and icon filters (AND). */
 export interface PlanPoolQuery {
@@ -666,7 +670,9 @@ export const countFree = (
 /** The pools' search: the name or the code (folded), and the icons (AND). */
 export const matchesPoolQuery = (member: OperationsCrewMemberDto, query: PlanPoolQuery): boolean =>
   (foldIncludes(member.fullNameAr, query.search) || foldIncludes(member.code, query.search)) &&
-  query.flags.every((flag) => member.requirements?.[flag] === true);
+  // Through `memberHolds`: «سلاح» is the Security register's answer and not a tick of
+  // Operations' own (SEC-4b), and a member with no requirements row can still hold a licence.
+  query.flags.every((flag) => memberHolds(member, flag));
 
 /**
  * One pool as listed: its members that match the search and the icons, in `POOL_TAILS`' order —

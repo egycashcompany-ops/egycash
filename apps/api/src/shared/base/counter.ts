@@ -37,10 +37,18 @@ export interface Counter {
    */
   ensure(key: string, floor?: number): Promise<void>;
   /**
-   * The next number, inside the caller's transaction. Two at once conflict on this one document and
-   * the transaction is retried, so the numbers come out distinct and consecutive.
+   * The next number.
+   *
+   * WITH A SESSION — inside the caller's transaction. Two at once conflict on this one document and
+   * the transaction is retried, so the numbers come out distinct and consecutive, and a refused
+   * write gives its number back. That is what a figure anything is reconciled against needs.
+   *
+   * WITHOUT ONE — the `$inc` is still atomic, so the numbers are still distinct; what is lost is
+   * only the giving back, so a refused write leaves a GAP. Right for a running number that is a
+   * readable handle rather than an accounting figure (the gate logs' «م»), and wrong for a document
+   * series. The caller says which it has by passing a session or not.
    */
-  next(key: string, session: ClientSession): Promise<number>;
+  next(key: string, session?: ClientSession | undefined): Promise<number>;
   /** The number the next save would take — a preview only: somebody may save first. */
   peek(key: string, floor?: number): Promise<number>;
 }
@@ -83,7 +91,9 @@ export const defineCounter = (modelName: string, collection: string): Counter =>
       const counter = await CounterModel.findOneAndUpdate(
         { key },
         { $inc: { seq: 1 } },
-        { new: true, session },
+        // `?? null`: `exactOptionalPropertyTypes` makes mongoose's `session` take a session or
+        // null, never undefined — and null is what "no transaction" means to the driver.
+        { new: true, session: session ?? null },
       )
         .lean<CounterDoc>()
         .exec();

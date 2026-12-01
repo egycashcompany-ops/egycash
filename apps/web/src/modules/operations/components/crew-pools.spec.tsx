@@ -51,7 +51,17 @@ const member = (
   jobTitle: null,
   phone: null,
   branchId: null,
-  requirements: req === null ? null : requirements(req),
+  // The three the Security register answers now sit on the MEMBER (SEC-4b): «سلاح», «مزاولة
+  // المهنة» and «مزاولة مؤقتة». A fixture that asks for one as a requirement still lands where the
+  // screens read it, and the frozen copies inside `requirements` stay false so a screen that went
+  // back to reading them there would fail rather than pass by accident.
+  hasWeapon: req?.hasWeapon === true,
+  hasLicense: req?.hasLicense === true,
+  hasTemporaryLicense: req?.hasTemporaryLicense === true,
+  requirements:
+    req === null
+      ? null
+      : requirements({ ...req, hasWeapon: false, hasLicense: false, hasTemporaryLicense: false }),
   assignedVehicleId: null,
 });
 

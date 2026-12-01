@@ -87,7 +87,16 @@ const person = (
   jobTitle: null,
   phone: null,
   branchId: null,
-  requirements: requirements(over),
+  // The three the Security register answers sit on the MEMBER (SEC-4b).
+  hasWeapon: over.hasWeapon === true,
+  hasLicense: over.hasLicense === true,
+  hasTemporaryLicense: over.hasTemporaryLicense === true,
+  requirements: requirements({
+    ...over,
+    hasWeapon: false,
+    hasLicense: false,
+    hasTemporaryLicense: false,
+  }),
   assignedVehicleId: null,
   availability,
 });

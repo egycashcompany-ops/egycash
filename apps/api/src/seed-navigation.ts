@@ -1064,6 +1064,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'vehicle',
         permission: 'itVehicleCheck.create',
       },
+      {
+        // «شبكة أجهزة البصمة» — every branch's fingerprint machines, as their branch servers report them
+        // (2026-11-29, «put this dashboard on IT module»). Last in the IT list, after the vehicle
+        // checks' pair, on the read grant; the fingerprint glyph, which no other row wears.
+        en: 'Fingerprint machines',
+        ar: 'شبكة أجهزة البصمة',
+        route: '/it/fingerprint-machines',
+        icon: 'fingerprint',
+        permission: 'itFingerprint.view',
+      },
     ],
   },
   {
@@ -1530,6 +1540,95 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/compliance/files',
         icon: 'folder',
         permission: 'complianceFile.view',
+      },
+    ],
+  },
+  {
+    // Security Administration — the department «إدارة الأمن» (docs/12-planning/
+    // security-module-design.md). «بيانات الموظفين» is the head of a guard's security file, read
+    // whole from HR; the rest are the department's own work — the licence it extracts, the four
+    // letters the packet needs, the weapons it keeps, and the papers on the file. Only SHIPPED
+    // pages appear here, which is why the gate logs and the dashboard are
+    // not. After Compliance and Risks (31) for the same reason it
+    // came after Administrative Affairs: a category's order is a whole number, and an
+    // administrator reorders tiles in the Application Categories screen.
+    en: 'Security Administration',
+    ar: 'إدارة الأمن',
+    // A badge — the licence the department exists to extract and keep. Not the shield: that is
+    // Compliance's, for what it keeps the company inside of. (`lock` is not in the nav icon set;
+    // `app-icon.tsx` is the list, and an unknown name silently falls back to a building.)
+    icon: 'badge',
+    sortOrder: 32,
+    apps: [
+      {
+        en: 'Employee records',
+        ar: 'بيانات الموظفين',
+        route: '/security/employees',
+        icon: 'users',
+        permission: 'securityEmployee.view',
+      },
+      {
+        en: 'Practice licences',
+        ar: 'رخص مزاولة المهنة',
+        route: '/security/professional-licences',
+        icon: 'badge',
+        permission: 'professionalLicence.view',
+      },
+      {
+        en: 'Employee documents',
+        ar: 'مستندات الموظفين',
+        route: '/security/attachments',
+        // `folder` and not `file`: the letters row below is a FILE the department produces, this
+        // row is the folder of papers it collects. Both names are in `app-icon.tsx`.
+        icon: 'folder',
+        permission: 'employeeDocument.view',
+      },
+      {
+        en: 'Relatives form',
+        ar: 'نموذج الأقارب',
+        route: '/security/licence-relatives',
+        // `clipboard` and not `file`: it is a form somebody fills, beside the letters the
+        // department produces. Both names are in `app-icon.tsx`.
+        icon: 'clipboard',
+        permission: 'licenceRelatives.view',
+      },
+      {
+        en: 'Licence letters',
+        ar: 'أوراق الترخيص',
+        route: '/security/licence-letters',
+        icon: 'file',
+        permission: 'securityLicenceLetter.view',
+      },
+      {
+        en: 'Weapon licences',
+        ar: 'رخص السلاح',
+        route: '/security/weapon-licenses',
+        icon: 'shield',
+        permission: 'weaponLicense.view',
+      },
+      {
+        en: 'Visitor log',
+        ar: 'حركة الزوار',
+        route: '/security/visitors',
+        icon: 'users',
+        permission: 'visitorVisit.view',
+      },
+      {
+        en: 'Security incidents',
+        ar: 'المواقف الأمنية',
+        route: '/security/incidents',
+        // `alert` — the one row in this category that somebody is meant to act on.
+        icon: 'alert',
+        permission: 'securityIncident.view',
+      },
+      {
+        en: 'Equipment log',
+        ar: 'حركة الأجهزة',
+        route: '/security/equipment',
+        // `box` — what goes through the gate in somebody's hands, as against the `badge` and the
+        // `shield` above, which are the papers the department keeps.
+        icon: 'box',
+        permission: 'equipmentMovement.view',
       },
     ],
   },

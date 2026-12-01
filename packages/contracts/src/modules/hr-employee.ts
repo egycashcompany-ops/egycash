@@ -354,7 +354,14 @@ export interface EmployeeInsuranceDto {
 // workforce carries any of it — so the whole block is null for everybody else rather than a row of
 // empty fields on every employee.
 
-/** `رخصة السلاح` — who the weapon licence is held by/for. */
+/**
+ * `رخصة السلاح` — FROZEN (SEC-3b, ADR-042), removed in SEC-3c.
+ *
+ * The authoritative store is `security_weapon_licenses`; these types describe the old copy on the
+ * employee document, which is read for display and by the migration and written by nothing.
+ * `motorcycle` is in the enum because one row in the live data carries it — a data-entry slip the
+ * owner confirmed on 2026-11-30 — and the value leaves with the field.
+ */
 export const WEAPON_LICENSE_TYPES = ['personal', 'company', 'motorcycle'] as const;
 export const WeaponLicenseTypeSchema = z.enum(WEAPON_LICENSE_TYPES);
 export type WeaponLicenseType = z.infer<typeof WeaponLicenseTypeSchema>;
@@ -368,6 +375,19 @@ export const WeaponLicenseSchema = z
   .strict();
 export type WeaponLicense = z.infer<typeof WeaponLicenseSchema>;
 
+/**
+ * THE OFFICER BLOCK AS HR MAY WRITE IT — and `weaponLicense` is no longer in it (SEC-3b, ADR-042).
+ *
+ * The weapon licence moved to the Security module's own register in SEC-3, and this is the step
+ * that stops HR accepting writes to the old copy. The schema is `.strict()`, so a client still
+ * sending the field gets a 400 naming it rather than a write that quietly disagrees with the
+ * register.
+ *
+ * The FIELD itself is still on the employee document and still on `EmployeeOfficerDto` below:
+ * frozen, not removed. SEC-3c removes it. Until then the backfill can still read it, a rollback to
+ * SEC-3 needs no database rollback, and HR's officer card shows the stored value read-only with a
+ * pointer to the register — which is the honest thing to show somebody who remembers typing it.
+ */
 export const EmployeeOfficerSchema = z
   .object({
     /** `ظابط احتياط` — a reserve officer. */
@@ -375,7 +395,6 @@ export const EmployeeOfficerSchema = z
     /** `الرتبة` — the military rank as recorded, e.g. `عميد`, `عقيد`. Free text: the rank
      *  vocabulary is the armed forces', not ours, and a closed enum here would reject reality. */
     rank: z.string().trim().min(1).max(80).nullish(),
-    weaponLicense: WeaponLicenseSchema.nullish(),
     /** `مزاولة المهنة` — the profession-practice licence has been issued. */
     professionPractice: z.boolean().default(false),
     /** `تاريخ الاحالة للمعاش للظباط` — referral to pension. */
@@ -397,6 +416,7 @@ export interface WeaponLicenseDto {
 export interface EmployeeOfficerDto {
   reserveOfficer: boolean;
   rank: string | null;
+  /** READ-ONLY from SEC-3b: the frozen copy, shown with a pointer to the Security register. */
   weaponLicense: WeaponLicenseDto | null;
   professionPractice: boolean;
   retirementDate: string | null;

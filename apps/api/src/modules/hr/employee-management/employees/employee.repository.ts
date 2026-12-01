@@ -50,6 +50,15 @@ export const DIRECTORY_FIELDS =
   'code status branchId departmentId hiredAt employment.jobTitleId personal.fullNameAr ' +
   'personal.contact.primaryPhone personal.officialAddress personal.currentAddress';
 
+/**
+ * What `DirectoryIdentityFacts` reads — the five fields a formal document prints, and nothing
+ * more. Projected for the same reason `DIRECTORY_FIELDS` is: Security's register asks for a page
+ * of these at a time, and whole employee records would be megabytes decoded to print five values.
+ */
+export const IDENTITY_FACT_FIELDS =
+  'sectionId personal.nationalId personal.birthDate personal.education.level ' +
+  'personal.military.status';
+
 class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   constructor() {
     super(EmployeeModel, {
@@ -186,6 +195,23 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /** Employee by CODE (auth design 4.3 — the employee-code login identifier). */
+  /**
+   * Several people by CODE, projected to what a migration needs: the id, the code and the branch.
+   *
+   * The workforce import's weapon-licence pass (SEC-3b) reads this once per run rather than once
+   * per row. Any state, like `findByCodeSystem`: a person the file names is a person the file
+   * names, whether or not they are serving.
+   */
+  async findPlacementByCodesSystem(codes: readonly string[]): Promise<EmployeeDoc[]> {
+    const distinct = [...new Set(codes)].filter((code) => code !== '');
+    if (distinct.length === 0) return [];
+    return this.model
+      .find({ code: { $in: distinct } })
+      .select('code branchId status')
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
   async findByCodeSystem(code: string): Promise<EmployeeDoc | null> {
     return this.model.findOne({ code, isDeleted: false }).lean<EmployeeDoc>().exec();
   }
@@ -389,11 +415,49 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       .exec();
   }
 
+  /**
+   * The same people as `findDirectoryByIdsSystem`, carrying the identity facts instead — what a
+   * police letter or an identity page prints (`DirectoryIdentityFacts`). Separate from the
+   * directory read because the two answer different questions and only one of them carries a raw
+   * national ID: a roster that never needs it should never decode it.
+   */
+  async findIdentityFactsByIdsSystem(ids: string[]): Promise<EmployeeDoc[]> {
+    const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return [];
+    return this.model
+      .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
+      .select(IDENTITY_FACT_FIELDS)
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
   async findByIdsSystem(ids: string[]): Promise<EmployeeDoc[]> {
     const valid = ids.filter((id) => Types.ObjectId.isValid(id));
     if (valid.length === 0) return [];
     return this.model
       .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  /**
+   * EVERYBODY WITH A WEAPON LICENCE ON THEIR EMPLOYEE RECORD — the source side of the ADR-042
+   * backfill, and that one caller's only read.
+   *
+   * It exists because the field is LEAVING this record (SEC-3 expand, SEC-3b migrate, SEC-3c
+   * contract) and the one-off copy has to read it from here while it is still here. A projected
+   * read, like the two above, so the migration does not decode the whole employee collection to
+   * copy four values per holder.
+   *
+   * Exited employees INCLUDED: a licence somebody held is a fact the security register records,
+   * and leaving the leavers behind would silently lose rows the old field still carries. Whether a
+   * NEW licence may be filed for a leaver is a different question, and the service answers it (no).
+   */
+  async findWeaponLicenceHoldersSystem(): Promise<EmployeeDoc[]> {
+    return this.model
+      .find({ isDeleted: false, 'officer.weaponLicense': { $ne: null } })
+      .select('code branchId status officer.weaponLicense')
+      .sort({ code: 1 })
       .lean<EmployeeDoc[]>()
       .exec();
   }

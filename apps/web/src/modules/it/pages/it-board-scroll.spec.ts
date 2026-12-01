@@ -66,6 +66,9 @@ const NOT_BOARDS = [
   'MaintenanceOrderDetailPage.tsx',
   'TicketDetailPage.tsx',
   'ItEmployeeHistoryPage.tsx',
+  // «شبكة أجهزة البصمة»: the network's dashboard (machine tiles by branch) and one machine's record.
+  'FingerprintMachinesPage.tsx',
+  'FingerprintMachinePage.tsx',
   // A settings page: two settings cards above a table of three to five priorities — pinned, the
   // cards would leave that table no room on a laptop (measured), and there is nothing to scroll.
   'HelpDeskSettingsPage.tsx',

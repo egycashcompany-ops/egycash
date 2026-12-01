@@ -734,6 +734,30 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['organization', 'job-titles'],
     ['organization', 'org-chart'],
   ],
+  // ── Security Administration ────────────────────────────────────────────────
+  // «رخص السلاح» (SEC-3): a licence filed, corrected or withdrawn on another desk refetches the
+  // register and the holder's own licence list. The SCREEN lands in a later slice — the mapping is
+  // here now because the server can already broadcast the topic, and a topic nobody maps is a
+  // refresh that silently does not happen the day the screen ships.
+  'security.weaponLicense': [['security', 'weaponLicenses']],
+  // «أوراق الترخيص» (SEC-2a): a letter produced on another desk adds a row to the log, and the log
+  // is the only thing it changes — no employee, no licence, no count elsewhere.
+  'security.licenceLetter': [['security', 'licenceLetters']],
+  // «رخص مزاولة المهنة» (SEC-2): a step taken on another desk refetches the register and the
+  // holder's own cycles — «فين رخصة فلان؟» must not answer with yesterday's step.
+  'security.professionalLicence': [['security', 'professionalLicences']],
+  // «مستندات الموظف» (SEC-4): the FEATURE, not one person's key — the id on the change is the
+  // employee, and `['security','employeeDocuments']` covers every folder anybody has open.
+  'security.securityEmployeeDocument': [['security', 'employeeDocuments']],
+  // «نموذج الأقارب» (SEC-2b): the feature, as above — the change names the employee, and one
+  // person's form is the only thing under that key anybody has open.
+  'security.securityLicenceRelatives': [['security', 'licenceRelatives']],
+  // The gate logs (SEC-5): the whole feature, because a single exit changes the sheet, the «who is
+  // inside» list and the held-cards list at once — three reads of one collection under one key.
+  'security.securityVisitorVisit': [['security', 'visitorVisits']],
+  'security.securityEquipmentMovement': [['security', 'equipmentMovements']],
+  'security.securityIncident': [['security', 'incidents']],
+
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],
   'platform.applicationSection': [['me', 'applications']],

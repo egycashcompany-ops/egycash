@@ -12,6 +12,7 @@
 // from a temporary one, which is the distinction the flag exists to make.
 import { type OperationsCrewMemberDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { memberHolds } from '../lib/requirements';
 
 /** The carried credentials, in the order the legacy pool listed them. */
 const CARRIED = [
@@ -24,34 +25,34 @@ const CARRIED = [
 ] as const;
 
 export const CrewFlagIcons = ({
-  requirements,
+  member,
 }: {
-  requirements: OperationsCrewMemberDto['requirements'];
+  /**
+   * The whole member, not its `requirements` block: «سلاح» is read from the Security register and
+   * sits beside the block (SEC-4b, ADR-042). Taking the block alone would have hidden the weapon
+   * of everybody Operations has no row for — which in the live data is almost everybody who
+   * carries one.
+   */
+  member: OperationsCrewMemberDto;
 }): JSX.Element => {
   const t = useT();
 
-  // No row on the roster at all — which is a DIFFERENT fact from "carries nothing", and the one
-  // that explains an empty card to a planner wondering where the icons went.
-  if (requirements === null) {
-    return (
-      <span
-        className="text-slate-300 dark:text-slate-600"
-        title={t('operations.crew.flag.none')}
-        aria-label={t('operations.crew.flag.none')}
-        role="img"
-      >
-        —
-      </span>
-    );
-  }
-
-  const carried = CARRIED.filter(([flag]) => requirements[flag] === true);
+  const carried = CARRIED.filter(([flag]) => memberHolds(member, flag));
   if (carried.length === 0) {
+    // Nothing to draw, and two different reasons for it: no row on the roster at all is a
+    // DIFFERENT fact from "carries nothing", and the one that explains an empty card to a planner
+    // wondering where the icons went. The register having no licence for them is not a third:
+    // whatever Operations has recorded, an unarmed member shows no weapon.
+    const nothingRecorded = member.requirements === null;
     return (
       <span
         className="text-slate-300 dark:text-slate-600"
-        title={t('operations.crew.flag.carriesNothing')}
-        aria-label={t('operations.crew.flag.carriesNothing')}
+        title={t(
+          nothingRecorded ? 'operations.crew.flag.none' : 'operations.crew.flag.carriesNothing',
+        )}
+        aria-label={t(
+          nothingRecorded ? 'operations.crew.flag.none' : 'operations.crew.flag.carriesNothing',
+        )}
         role="img"
       >
         —

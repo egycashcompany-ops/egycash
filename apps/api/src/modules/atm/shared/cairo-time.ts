@@ -73,29 +73,47 @@ export const cairoDayRange = (dateString: string): { start: Date; end: Date } =>
   return { start, end };
 };
 
+/** The Cairo calendar day `delta` days from `dateString`, over month and year ends. */
+const cairoDayPlus = (dateString: string, delta: number): string => {
+  const [y, m, d] = dateString.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+};
+
 /**
- * The shift window an operation's open time falls into — the exact selector of the legacy leader
- * cascade (contad_app.js:854-868 for replenishment, :2019-2032 for maintenance):
+ * The shift window an operation's open time falls into — the selector of the leader cascade
+ * (contad_app.js:854-868 for replenishment, :2019-2032 for maintenance):
  *
  *   day shift    06:00 ≤ t < 16:00  →  [06:00, 16:00) of that Cairo day
- *   night shift  otherwise          →  [16:00 of that day, 06:00 of the next)
+ *   night shift  16:00 ≤ t          →  [16:00 of that day, 06:00 of the next)
+ *   night shift  t < 06:00         →  [16:00 of the DAY BEFORE, 06:00 of that day)
  *
  * The legacy computed this over its stored clock strings; over honest instants the same wall-
  * clock rule selects the same rows.
+ *
+ * THE WINDOW ALWAYS CONTAINS ITS OWN OPEN TIME, and the third line is what buys that. The legacy
+ * built the night window from the open time's own calendar date whatever the hour
+ * (contad_app.js:815-817, :2008-2010), so a row opened at 03:00 selected [16:00 that day, 06:00
+ * the next) — a window ending nineteen hours before it began to apply, and containing no row at
+ * all, least of all its own. The port preserved that verbatim, and `cairo-time.spec.ts` pinned it
+ * as a quirk.
+ *
+ * It is not a quirk, it is a dead cascade: between midnight and 06:00 Cairo — a quarter of the
+ * day, and the half of the night shift the ATM crews actually work — ticking «الوردية» on a
+ * leader edit wrote the leader onto nothing, not even the row the supervisor had open, because
+ * `AtmMaintenanceService.update` leaves the edited row to the cascade. A night shift runs from
+ * 16:00 into the next morning; 03:00 belongs to the shift that started at 16:00 yesterday, which
+ * is the only reading under which the window holds the row it was computed from.
  */
 export const cairoShiftWindow = (openedAt: Date): { start: Date; end: Date } => {
   const day = cairoDateString(openedAt);
   const shiftOneStart = cairoWallClockUtc(day, 6);
   const shiftTwoStart = cairoWallClockUtc(day, 16);
-  if (
-    openedAt.getTime() >= shiftOneStart.getTime() &&
-    openedAt.getTime() < shiftTwoStart.getTime()
-  ) {
+  if (openedAt.getTime() < shiftOneStart.getTime()) {
+    // Before 06:00: the night shift that STARTED at 16:00 yesterday and runs into this morning.
+    return { start: cairoWallClockUtc(cairoDayPlus(day, -1), 16), end: shiftOneStart };
+  }
+  if (openedAt.getTime() < shiftTwoStart.getTime()) {
     return { start: shiftOneStart, end: shiftTwoStart };
   }
-  // Night shift: legacy anchors the window to the open time's OWN calendar day (16:00 that day →
-  // 06:00 next), even for an open time before 06:00 — preserved verbatim (:815-817, :2008-2010).
-  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  const nextDay = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-  return { start: shiftTwoStart, end: cairoWallClockUtc(nextDay, 6) };
+  return { start: shiftTwoStart, end: cairoWallClockUtc(cairoDayPlus(day, 1), 6) };
 };

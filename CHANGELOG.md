@@ -11,6 +11,164 @@ its entry here in the same PR.
 
 ### Added
 
+- **«المواقف الأمنية» — the security incident log** (security module SEC-5b). The last of the
+  seven security reports had no source: the company counted its security incidents but had nowhere
+  to record one. This is that record, and the screen opens on what has not been settled, because
+  that is the only part anybody can act on.
+  - **Three states a supervisor can read**: «لم يُراجَع بعد» means nobody has looked, «تحت
+    المراجعة» means somebody is on it, and closing one asks how it ended — a closed incident with
+    no account of its ending is no use a year later.
+  - **An incident can be reopened**, and it returns to «تحت المراجعة» rather than to «لم يُراجَع»:
+    somebody has already looked at it.
+  - **The date is when it happened, not when it was typed.** A break-in at three in the morning
+    written up at nine belongs to the night it happened, so the period count is right even when the
+    paperwork is late.
+  - **A kind that is not on the list is kept by its description** until one is added, so nothing is
+    lost while the vocabulary is still being settled — and an incident filed that way has to say
+    what happened.
+  - Filing and closing are separate permissions: a guard on a gate can file one at any hour without
+    being able to close it.
+
+- **The gate logs — «حركة الزوار» and «حركة الأجهزة»** (security module SEC-5). Two new screens in
+  «إدارة الأمن» for what a guard on a gate writes down, each opening on the question it exists to
+  answer.
+  - **«من بالداخل الآن»** is the visitor log's first view. A visit is one row: it opens when
+    somebody walks in and closes when they walk out, so a visitor who has been logged out cannot
+    still show as inside.
+  - **«البطاقات غير المستلمة»** lists whose card has not been collected. The card is a tick on the
+    row — the company stores no photograph or number of a visitor's identity card anywhere.
+  - **«تحت الإصلاح»** is the equipment log's first view, and it keeps itself current: a machine
+    appears on it the moment a guard logs it out for repair and comes off the moment it is logged
+    back. Nobody sets a status, so nobody can forget to.
+  - A guard types a name, a reason and a tick. The running number «م» — which restarts each year in
+    each branch — the date, the times and the branch are filled in for them.
+  - The guard who let somebody in and the guard who saw them out are both recorded, because a
+    night-shift handover means they are not always the same person.
+  - **Visitor rows are deleted a year after the visit**, by a job that runs nightly. The equipment
+    log is kept: a machine that left fourteen months ago and has not come back still has to show
+    as outside the building.
+
+- **«نموذج الأقارب» — the licence packet's fifth paper, typed and printed** (security module
+  SEC-2b). The police station asks for the applicant's family before it will issue a practice
+  licence; that paper used to be filled in by hand. It is now a form on «إدارة الأمن» and prints
+  in the company's own layout.
+  - **The applicant's own line is the employee record's.** His name, both addresses, his national
+    ID, his date and place of birth, his marital status and his job are read from the file and
+    cannot be typed here — so the paper can never carry a national ID that disagrees with it.
+  - **The deceased can be written in**, and no relative needs an identity-card number: nobody
+    holds the card of an uncle who died years ago, and a required box would be filled with a dash.
+  - **The identity numbers are hidden by default.** This form holds the numbers of people who do
+    not work for the company — a guard's brothers, his uncles, his sisters' husbands — so it has a
+    permission of its own: holding a guard's security file does not open it. A reader without the
+    sensitive-data grant sees the numbers masked, cannot type into them, and cannot print the
+    paper.
+  - **It is deleted when its purpose ends.** The form is kept while the licence it was filed for is
+    live, replaced whole by the next filing, and deleted within six months of the employee leaving
+    — by a job that runs nightly, not by a rule in a document.
+  - The audit trail records who filled a form in and who printed it, and how many people it names
+    — never the names or the numbers themselves.
+
+- **«مستندات الموظف» — the hiring papers on a guard's security file** (security module SEC-4).
+  A new screen in «إدارة الأمن» that shows the documents the company already collects on hiring,
+  so a security clerk chasing a licence packet can see what is missing without asking anybody.
+  - **The papers are kept once.** These are the same documents the HR screen shows, not a second
+    copy — a document filed here is filed there, and a department that kept its own copy would
+    end up holding the stale one.
+  - **It answers «ما الناقص», not «ما الموجود».** There is a row for every paper the person's job
+    calls for, whether or not anything has been filed against it, and the required ones still
+    outstanding are counted at the top.
+  - **A clerk may file a missing paper and nothing else.** Replacing or removing a paper already on
+    the file stays with HR, which keeps every version of it.
+  - A person the company registered directly, rather than through recruitment, has no document file
+    yet; the screen says so, and filing the first paper opens one.
+
+- **Security — «رخص مزاولة المهنة»: the register that says where each guard's licence is** (security
+  module SEC-2). «موقف إستخراج الرخصة» was free text on the owner's sheet; it is now five steps with
+  somebody holding each one, so «فين رخصة فلان؟» gets an answer that names where it is stuck:
+  **لم يبدأ ← المستندات جاهزة ← مقدَّمة للقسم ← تحت الفحص الجنائى ← صادرة، ومرفوضة**.
+  - **The file opens itself when somebody is appointed.** «بعد تعيين الموظف على طول» — a guard hired
+    today has an empty cycle waiting, with no weapon licence assumed and nobody pressing anything.
+  - **The chain is enforced.** A licence moves one step at a time, is refused only from the two
+    stages the police station holds, and can be walked back ONE step as a correction — a tick made
+    by mistake is taken back rather than leaving a wrong row forever. A refusal and a correction
+    both have to say why.
+  - **«منتهية» is never stored.** An expired licence is its expiry against today, so the badge
+    cannot be stale; a renewed licence is still «صادرة» with a later date, because «مُجدَّدة» would
+    mean «issued, and not for the first time», which is history.
+  - **«مؤقتة» then «مؤمنة» are two stages of one licence**, so the kind moves on the row — the
+    register is what shows somebody sitting on a temporary licence too long.
+  - **One live cycle per person**, and a refused attempt stays beside the one that replaced it: the
+    next extraction is a new cycle, not the old one going round again.
+  - **The packet assembles itself.** Each of «أوراق الترخيص»'s letters files itself against the live
+    cycle of everybody it names, so the papers for one extraction are reachable together.
+  - The register opens on **what lapses first**, counts how many cycles sit at each stage, and
+    narrows by stage, by licence and by expiry date.
+
+- **Security — «أوراق الترخيص»: the professional-licence packet's four letters, produced from the
+  employee record** (security module SEC-2a). The department assembles the same packet for every
+  guard it licenses, and the four letters print the same four facts per person — الاسم، الرقم
+  القومى، العنوان، الوظيفة — under a different letterhead each time. They are now produced from
+  what HR already holds, in the owner's own layouts.
+  - **The company's two requests** to مأمور قسم شرطة العجوزة — one naming several guards on a
+    sheet, one naming a single guard with the company's signature blocks under it — and **the
+    station's own two**, its referral to قطاع الأمن الوطنى and its criminal-record check, which the
+    company prepares on the station's behalf as it does today.
+  - **A letter is kept as it was printed.** The four facts are frozen onto it when it is produced,
+    so a letter filed last month still says what it said even after the man moves house. «طباعة»
+    reprints that paper, not a fresh one.
+  - **A fact that is not on file prints as a dotted line**, as the owner's blank papers do, and the
+    screen says which rows are incomplete — so a clerk fixes it before the station asks.
+  - **Producing one needs the national-ID grant**, not just the letter's own: the paper prints
+    fourteen unmasked digits for everybody it names. A clerk who may read the register but not that
+    column cannot produce a letter.
+  - A sheet naming nine guards is **findable from any of the nine**, and the «أوراق الترخيص» page
+    is a log of what has been filed — with no edit and no delete, because a letter carried to a
+    police station is a thing that happened.
+
+- **Security — «رخص السلاح»: the weapon-licence register is the department's own** (ADR-042).
+  The licence left the employee record, where it had been one field on HR's officer card, and
+  became a register the security department keeps: `security_weapon_licenses`, its own screen, its
+  own grants, and a renewal queue that sorts by what expires first.
+  - **Two halves, as the department's sheet has them.** «عهدة الشركة» carries «مؤمنة/مؤقتة» and an
+    issue and a renewal date; «شخصى» carries «إعفاء ق م» and «تم التجديد». A field of the wrong half
+    is refused, and the form shows only the half that applies.
+  - **The expiry belongs to BOTH halves**, which the owner's sheet does not say: 123 of the 192
+    personal licences on file carry one. Reading the sheet literally would have discarded those
+    dates on the first save.
+  - «مؤقتة» then «مؤمنة» are **two stages of one licence**, so the kind moves on the row rather than
+    a second licence being filed — and the register is what shows somebody who has been sitting on
+    a temporary licence too long.
+  - **HR's field is frozen** and its card now points at the register. An HR officer editing
+    somebody's rank no longer writes over their licence, and a re-runnable backfill copied all 254
+    existing licences across. The field itself is removed in a later release, so a rollback needs
+    no database rollback.
+
+- **IT › «شبكة أجهزة البصمة»: every branch's fingerprint machines on one page.** «dashboard on
+  ECMS that includes every fingerprint device on every branch server … with the ip and sync button
+  … copy fingerprint through branches … put this dashboard on IT module». Recorded in
+  `packages/contracts/src/modules/it-fingerprint-fleet.ts`.
+  - **The branch servers report, ECMS answers.** No branch server can be reached from the cloud,
+    so each one reports its machines every few seconds as its ECMS link account
+    (`POST /it/fingerprint-fleet/agent/report`), and a dashboard action is a command waiting for
+    that server's next report. The comm keys stay on the branch servers; ECMS never holds one.
+  - **The page** (`/it/fingerprint-machines`) shows the machines by branch, online or not and why,
+    with a 3D view of each terminal; one machine's page (`/it/fingerprint-machines/:machineKey`)
+    lists its people and the day's records, and enrols, renames and removes people on it.
+  - **Five grants on one page (`it.fingerprint-machines`):** `itFingerprint.view`, `.operate`
+    (sync, set the clock), `.manage` (people, admins, the machine itself), `.transfer` (copy a
+    person with their fingerprints to another branch, sealed by the platform's encryption and wiped
+    once delivered or after 24 hours) and `.agent`, for the branch servers' link accounts only.
+  - **Five collections** (`it_fp_servers`, `it_fp_machines`, `it_fp_commands`, `it_fp_transfers`,
+    `it_fp_records`) and a scheduled sweep (`it.fingerprintExpirySweep`, every 10 minutes) that
+    expires unclaimed commands and wipes transfer payloads past their time.
+  - **Safety rules.** Error reports never carry the agent routes' bodies (fingerprints, ids, names,
+    punches). A move refuses an export of another person, and a seal that fails ends that move.
+    The sweep closes a command a branch server took and never finished (2 hours) and a move still
+    open after 24 hours. A server's link account is replaced only once the old account is switched
+    off or loses `itFingerprint.agent`, only by a link account that reports for no other server,
+    and the change is audited.
+  - HR › Attendance › «أجهزة البصمة» (the punch devices) keeps its name; the IT page is
+    «شبكة أجهزة البصمة».
 - **Check-in and check-out from the employee's phone, inside the areas HR draws, beside the
   fingerprint device.** «عايز فوق عيد ميلادك اللى فى الـ Landing Page يبقى فى إمكانية الحضور
   بالبصمة». Recorded as decision D13 (attendance design §18).
@@ -106,6 +264,38 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Operations — «مزاولة المهنة» and «مزاولة مؤقتة» are read from the licence register too**
+  (security module SEC-4b, the second half). «سلاح» moved first; these two were the same story —
+  flags on the crew board that somebody had to keep true — and they now come from the register that
+  says where each guard's practising licence is.
+  - **A packet at a police station is not a licence.** The tick appears when the station issues one
+    and comes off by itself the day it lapses, which a checkbox never did.
+  - **They are two stages of one licence**, so at most one is ever ticked: «مؤقتة» is issued first
+    and «مؤمنة» replaces it. The legacy carried them as two independent flags, which is how one
+    person ended up ticked for both.
+  - An issued licence whose kind nobody wrote down counts as the **full** one — the station issued
+    something, and «he holds nothing» would be the false answer; the register's own screen shows the
+    gap for a clerk to fill.
+  - Both columns stay on «كشف طاقم العمليات» as marks rather than switches, with the note saying
+    where they are kept, and both remain pool filters on the board and the plan. The save no longer
+    accepts either.
+
+- **Operations — «سلاح» on the crew board is read from the weapon register, not ticked by hand**
+  (ADR-042, the consumer side). The crew requirements carried their own `hasWeapon` checkbox,
+  inherited from the legacy `selah`, and somebody had to keep it true. On the live data they had
+  not: **2 ticked rows against 254 real licences**, on the board that crews the cash runs.
+  - The board and «كشف طاقم العمليات» now answer it from the register, one read for the whole
+    roster. **A licence past its expiry takes the tick off by itself**, which a checkbox never did,
+    and a licence with no expiry on file still counts as held — 69 of the 192 personal licences are
+    exactly that, and «he holds one, no date recorded» is a truer answer than «he holds none».
+  - The column stays where the legacy screen had it and still reads green or grey, as a **mark
+    rather than a switch**, with a note saying where it is kept; it is still one of the pool
+    filters. The save no longer accepts the flag at all.
+  - It is answered for **everybody on the roster**, including the members Operations has no
+    requirements row for — which is almost everybody who carries a weapon: 14 rows against 254
+    licences.
+  - «مزاولة المهنة» and «مزاولة مؤقتة» are the same story and are still recorded by hand. They wait
+    for the practising-licence register.
 - **No network: an action fails at once and is never sent later, one banner says the connection
   is gone, and the app no longer reloads itself into the sign-in page.** Slice S1 of the
   offline-mode design (`docs/12-planning/offline-mode-design.md` §7, ADR-043). It reaches every

@@ -244,6 +244,17 @@ import {
   ItLicenseSeatsExceededPayloadV1,
 } from '../modules/it.js';
 import {
+  SecurityEvents,
+  SecurityEquipmentEventPayloadV1,
+  SecurityVisitorEventPayloadV1,
+  type SecurityEventName,
+} from '../modules/security-gate-log.js';
+import {
+  SecurityIncidentEvents,
+  SecurityIncidentEventPayloadV1,
+  type SecurityIncidentEventName,
+} from '../modules/security-incidents.js';
+import {
   OperationsEvents,
   type OperationsEventName,
   OperationsCrewAssignmentChangedPayloadV1,
@@ -670,6 +681,7 @@ export const EVENT_MODULE_NAMES: Readonly<Record<string, LocalizedString>> = {
   it: { en: 'IT', ar: 'تقنية المعلومات' },
   operations: { en: 'Operations', ar: 'العمليات' },
   administration: { en: 'Administrative Affairs', ar: 'الشئون الإدارية' },
+  security: { en: 'Security Administration', ar: 'إدارة الأمن' },
 };
 
 export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
@@ -962,6 +974,16 @@ export const EVENT_LABEL_OVERRIDES: Readonly<Record<string, LocalizedString>> = 
     ar: 'اكتمال التعرّف الضوئي على ملف',
   },
   [PlatformEvents.AuditAlertRaised]: { en: 'Security alert raised', ar: 'رفع تنبيه أمني' },
+  // The gate logs (SEC-5), written out rather than composed. `exited` is already in the action
+  // lexicon as «إنهاء خدمة» — HR's end of employment — and composing that with «زائر» would read
+  // as having terminated a visitor's employment. Overriding all three keeps them consistent with
+  // each other and leaves HR's word alone, which is what this escape hatch is for.
+  [SecurityEvents.VisitorEntered]: { en: 'Visitor entered', ar: 'دخول زائر' },
+  [SecurityEvents.VisitorExited]: { en: 'Visitor left', ar: 'خروج زائر' },
+  [SecurityEvents.EquipmentMoved]: { en: 'Equipment moved through the gate', ar: 'حركة جهاز' },
+  // SEC-5b. «موقف أمنى» is the owner's own word for it, so the labels use his.
+  [SecurityIncidentEvents.Filed]: { en: 'Security incident filed', ar: 'تسجيل موقف أمنى' },
+  [SecurityIncidentEvents.Closed]: { en: 'Security incident closed', ar: 'إغلاق موقف أمنى' },
 };
 
 /** `refreshReuseDetected` → `refresh reuse detected`; the last-resort label for both languages. */
@@ -1510,6 +1532,26 @@ export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {
   schemas: ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS,
 };
 
+// Security Administration (SEC-5, design §6): the gate logs' three names. Best-effort — the
+// dashboard's counters react to them, and a visitor at a gate is not held up because a counter
+// could not be nudged.
+export const SECURITY_EVENT_PAYLOAD_SCHEMAS: Readonly<
+  Record<SecurityEventName | SecurityIncidentEventName, z.ZodTypeAny | null>
+> = {
+  [SecurityEvents.VisitorEntered]: SecurityVisitorEventPayloadV1,
+  [SecurityEvents.VisitorExited]: SecurityVisitorEventPayloadV1,
+  [SecurityEvents.EquipmentMoved]: SecurityEquipmentEventPayloadV1,
+  // SEC-5b — RELIABLE, unlike the three above. An incident is the one thing in this module
+  // somebody has to be told about, so its publish is not swallowed.
+  [SecurityIncidentEvents.Filed]: SecurityIncidentEventPayloadV1,
+  [SecurityIncidentEvents.Closed]: SecurityIncidentEventPayloadV1,
+};
+
+export const SECURITY_EVENT_SOURCE: EventCatalogSource = {
+  moduleId: 'security',
+  schemas: SECURITY_EVENT_PAYLOAD_SCHEMAS,
+};
+
 // ── The catalogue ───────────────────────────────────────────────────────────
 
 export const EVENT_CATALOG: readonly EventCatalogEntry[] = buildEventCatalog(
@@ -1519,6 +1561,7 @@ export const EVENT_CATALOG: readonly EventCatalogEntry[] = buildEventCatalog(
   IT_EVENT_SOURCE,
   OPERATIONS_EVENT_SOURCE,
   ADMINISTRATION_EVENT_SOURCE,
+  SECURITY_EVENT_SOURCE,
 );
 
 const CATALOG_BY_NAME: ReadonlyMap<string, EventCatalogEntry> = new Map(

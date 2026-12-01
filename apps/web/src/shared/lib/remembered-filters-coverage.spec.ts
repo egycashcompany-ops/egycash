@@ -51,6 +51,23 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
+  // The security register (SEC-1b) — the same five as IT's employees register, and `page`, which
+  // is excluded everywhere.
+  ['modules/security/pages/SecurityEmployeesPage.tsx', []],
+  // The two gate logs (SEC-5). `view` is the question the book is being read with — «من بالداخل
+  // الآن», «تحت الإصلاح» — and a guard who set it at the start of a shift should not have to set
+  // it again on every visit they log.
+  ['modules/security/pages/SecurityVisitorsPage.tsx', []],
+  ['modules/security/pages/SecurityEquipmentPage.tsx', []],
+  // «المواقف الأمنية» (SEC-5b): the period is a filter a supervisor reads a month with, so it is
+  // remembered like the rest.
+  ['modules/security/pages/SecurityIncidentsPage.tsx', []],
+  // The letters' log (SEC-2a): the kind and the page size. Nothing else to remember — a log of
+  // what has been filed has no search of its own, because its rows are found by the person.
+  ['modules/security/pages/SecurityLicenceLettersPage.tsx', []],
+  // The practising-licence register (SEC-2) — the same shape as the weapon register beside it.
+  ['modules/security/pages/SecurityProfessionalLicencesPage.tsx', []],
+  ['modules/security/pages/SecurityWeaponLicensesPage.tsx', []],
   ['modules/atm/pages/DataEditPage.tsx', ['tab']],
   // `q`: the free-text search from before the column filters (banks, codes, name, areas — all
   // remembered), only ever deleted so an old link or remembered view sheds it.
@@ -423,6 +440,11 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/it/pages/AssetDetailPage.tsx'],
   ['modules/it/pages/AssetScanPage.tsx'],
   ['modules/it/pages/AssetsImportPage.tsx'],
+  // «شبكة أجهزة البصمة»: the network's dashboard — machine tiles by branch, no list table — and one
+  // machine's record, whose `?tab` opens a tab and whose searches narrow that machine's own people
+  // and records in memory.
+  ['modules/it/pages/FingerprintMachinePage.tsx'],
+  ['modules/it/pages/FingerprintMachinesPage.tsx'],
   ['modules/it/pages/ItEmployeeHistoryPage.tsx'],
   ['modules/it/pages/LicenseDetailPage.tsx'],
   ['modules/it/pages/MaintenanceOrderDetailPage.tsx'],
@@ -432,6 +454,13 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   // memory and is not a filter of a stored list.
   ['modules/operations/pages/CrewDepartmentsPage.tsx'],
   // P-ORG-3: `?dept` is which department is open, not a filter; the tile search is local.
+  // A FORM for one person — the detector does not flag it and there is nothing to explain: the one
+  // query param is whose form is open, and the page's own header says why that is not a filter.
+  ['modules/security/pages/SecurityRelativesPage.tsx'],
+  [
+    'modules/security/pages/SecurityAttachmentsPage.tsx',
+    'a per-person file, not a list: the one query param is WHOSE documents are open \u2014 the subject, which is why a row on the security register can link straight to it \u2014 and the search box beside it is component state for picking that person, so there is no filter to remember',
+  ],
   ['modules/organization/org-chart/pages/OrgChartPage.tsx'],
   ['modules/operations/pages/OperationsOverviewPage.tsx'],
   ['modules/organization/application-categories/pages/ApplicationCategoryDetailPage.tsx'],

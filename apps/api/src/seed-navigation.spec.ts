@@ -86,7 +86,17 @@ describe('the seeded navigation catalog', () => {
     // 147 → 148: «الرسائل التلقائية» joined Administration, right after System Settings.
     // 148 → 151: the phone check-in's three HR screens (D13) — «مناطق الحضور», «موبايلات
     //   الحضور» and «محاولات الحضور المرفوضة» — after the shift assignments.
-    expect(rows).toHaveLength(151);
+    // 151 → 152: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
+    // 152 → 153: «رخص السلاح», the department's own register (SEC-3w).
+    // 153 → 154: «أوراق الترخيص», the professional-licence packet's letters (SEC-2a).
+    // 154 → 155: «رخص مزاولة المهنة», the register those letters hang off (SEC-2).
+    // 155 → 156: «مستندات الموظفين», the papers on a guard's file — HR's own, read through the
+    //   seam rather than copied (SEC-4).
+    // 156 → 157: «نموذج الأقارب», the fifth paper of the licence packet (SEC-2b).
+    // 157 → 158: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
+    // 158 → 160: the two gate logs, «حركة الزوار» and «حركة الأجهزة» (SEC-5).
+    // 160 → 161: «المواقف الأمنية», the seventh report's source (SEC-5b).
+    expect(rows).toHaveLength(161);
   });
 
   /**

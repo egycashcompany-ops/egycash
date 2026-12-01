@@ -35,6 +35,28 @@ describe('isSecretBodyUrl', () => {
     expect(isSecretBodyUrl('http://localhost:4000/api/v1//atm/mailbox')).toBe(true);
     expect(isSecretBodyUrl('http://localhost:4000/api/v1/atm/mail-tickets')).toBe(false);
   });
+
+  // «شبكة أجهزة البصمة»: the branch servers' reports carry fingerprint templates on their way to
+  // being sealed, and the people and records uploads carry the employees' ids, names and punches.
+  it('matches every route of the branch servers, however its path is spelled, and only those', () => {
+    for (const route of ['report', 'people', 'records']) {
+      const url = `http://localhost:4000/api/v1/it/fingerprint-fleet/agent/${route}`;
+      expect(isSecretBodyUrl(url)).toBe(true);
+    }
+    expect(isSecretBodyUrl('http://localhost:4000/API/V1/IT/Fingerprint-Fleet/Agent/report')).toBe(
+      true,
+    );
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/it//fingerprint-fleet/agent/people')).toBe(
+      true,
+    );
+    // The dashboard's own routes carry no templates: their bodies stay as any other route's.
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/it/fingerprint-fleet/machines')).toBe(
+      false,
+    );
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/it/fingerprint-fleet/commands')).toBe(
+      false,
+    );
+  });
 });
 
 describe('scrubSentryEvent', () => {

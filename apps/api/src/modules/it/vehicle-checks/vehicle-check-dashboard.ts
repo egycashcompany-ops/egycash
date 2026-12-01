@@ -22,7 +22,7 @@ import {
 } from '@ecms/contracts';
 import { type ScopeSelector } from '../../../shared/types';
 import { type ItVehicleOnBoard } from '../fleet-boundary';
-import { registerSearchPattern } from '../shared/register-search';
+import { registerSearchPattern } from '../../../shared/utils/register-search';
 import { type ItVehicleCheckDoc } from './vehicle-check.model';
 
 /** The days the period figures cover, `YYYY-MM-DD`, both ends included. */

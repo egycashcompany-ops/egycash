@@ -124,7 +124,7 @@ becomes a rule — [§9 of the design](security-module-design.md) keeps the ques
 | Q7 | Gate log **one year**; the relatives form dies with the licence it was filed for, and within **six months** of the employee leaving | SEC-5, SEC-2b |
 | Q8 | `motorcycle` is **a data-entry slip** — one row in 254, not copied, value removed with the field | done (SEC-3), SEC-3c |
 | Q9 | A **personal** licence carries an expiry too — both halves do | done (SEC-3) |
-| Q10 | Operations' three crew flags **read this module** instead of storing the same facts | SEC-4b |
+| Q10 | Operations' three crew flags **read this module** instead of storing the same facts | weapon half done (SEC-4b); the two licence flags wait for SEC-2 |
 
 **Q9 and Q10 were not asked by the owner and were not in the design.** Both came out of reading the
 live data and the existing code while building SEC-3, and both would have shipped as defects — Q9 as
@@ -143,7 +143,7 @@ Nothing waits on an answer any more, so this is the whole remaining module.
 | 1 | **Release SEC-3** — merge, deploy, backfill dry run, `--write` | §2. The drift window opens when it deploys, so everything after it is measured from here | — |
 | 2 | ~~**SEC-3b**~~ ✅ — HR's field is frozen; re-run the backfill as part of the release | Shuts the drift window | done |
 | 3 | ~~**SEC-3w**~~ ✅ — the «رخص السلاح» screen | The first thing you actually see from SEC-3 | done |
-| 4 | **SEC-4b (weapon half)** — Operations' `hasWeapon` becomes a seam read | Deliverable the day SEC-3 deploys, because that seam already exists. Tiny, and it removes a flag that can lie on the board that crews the runs | ~120 lines |
+| 4 | ~~**SEC-4b (weapon half)**~~ ✅ — Operations' `hasWeapon` becomes a seam read | Deliverable the day SEC-3 deploys, because that seam already exists. It removed a flag that was lying on the board that crews the runs: **2 ticked rows against 254 licences** | done |
 | 5 | **SEC-2a** — the four letters | §3. The biggest piece of value that was never blocked | ~600 lines |
 | 6 | **SEC-2** — the licence entity, its five states, the Files wiring | Unblocked by Q3 and Q6. The register the whole packet hangs off | ~550 lines |
 | 7 | **SEC-4b (licence half)** — `hasLicense` and `hasTemporaryLicense` become seam reads | Needs SEC-2's collection to read from | ~100 lines |
@@ -152,12 +152,21 @@ Nothing waits on an answer any more, so this is the whole remaining module.
 | 10 | **SEC-5** — the gate logs | Unblocked by Q4 and Q5. Visitors and equipment, the tick, the exit reason, and the one-year sweep | ~700 lines |
 | 11 | **SEC-5b** — `security_incidents` | Unblocked by Q2. The seventh report's source | ~350 lines |
 | 12 | **SEC-3c** — remove `officer.weaponLicense` and its `motorcycle` value | Last of the ADR-042 three. No hurry once the field is frozen, and a removal is cheapest when nothing has changed around it | ~100 lines |
+| 12b | **SEC-4c** — drop Operations' frozen `hasWeapon` column | The consumer side's contract step, and the same reasoning as #12: frozen in SEC-4b, removed once nothing has changed around it. Goes with #12 in one release | ~40 lines |
 | 13 | **SEC-6** — the dashboard and the seven reports | Needs every collection above. All seven have a source now | ~600 lines |
 
 Sizes are the diff I expect, for the <500-line review guideline — a template-heavy slice like SEC-2a
 runs over it the way `hiring-papers.ts` does, and that is reviewed as data, not logic.
 
-**Thirteen slices, and the shape of them matters more than the count.** Items 1–4 are the ADR-042
+**SEC-4b came in at roughly three times its ~120-line estimate**, and the overrun is worth naming
+because it is the kind that repeats: the server half was indeed ~120 lines, and the web half was
+not. «سلاح» was read from `member.requirements` in five separate places — two pool filters, the
+chips, the card and the roster's own columns — and each of them had fixtures written around the old
+shape. Moving ONE fact out of a block that eleven others still live in costs what the readers of
+that block cost, not what the fact costs. The remaining `hasLicense`/`hasTemporaryLicense` half
+(#7) now has the accessor and the read-only column it needs, so its ~100 lines should hold.
+
+**Fourteen slices, and the shape of them matters more than the count.** Items 1–4 are the ADR-042
 release and the one screen it already earned: small, sequential, and they close an open window. Items
 5–11 are the department's actual paperwork, each one a register somebody uses. Items 12–13 are the
 tidy-up and the view over everything.

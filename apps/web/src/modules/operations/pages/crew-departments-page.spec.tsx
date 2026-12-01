@@ -89,6 +89,8 @@ const member = (n: number): OperationsCrewDirectoryDto['members'][number] => ({
   jobTitle: null,
   phone: null,
   branchId: null,
+  // «سلاح» is a member-level fact now, read from the Security register (SEC-4b, ADR-042).
+  hasWeapon: false,
   requirements: null,
   assignedVehicleId: null,
 });

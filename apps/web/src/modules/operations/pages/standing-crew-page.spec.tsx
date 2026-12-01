@@ -113,12 +113,15 @@ const CAPTAIN: OperationsCrewMemberDto = {
   jobTitle: null,
   phone: null,
   branchId: null,
+  // «سلاح» is read from the Security register and sits on the member (SEC-4b, ADR-042); the copy
+  // inside `requirements` is frozen and read by nothing, so it stays false here.
+  hasWeapon: true,
   requirements: {
     id: 'r',
     employeeId: 'e-cap',
     isCaptain: true,
     isSpecialist: false,
-    hasWeapon: true,
+    hasWeapon: false,
     hasSignature: false,
     hasLicense: false,
     hasTemporaryLicense: false,

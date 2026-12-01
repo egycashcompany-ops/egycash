@@ -60,7 +60,7 @@ export const CrewMemberCard = ({
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
           <span className="tabular-nums">{member.code}</span>
           {/* Who carries what — weapon, signature, licence, temporary licence. Indicators only. */}
-          <CrewFlagIcons requirements={req} />
+          <CrewFlagIcons member={member} />
           {req?.isNewJoiner === true && (
             <Badge tone="info" size="sm">
               {t('operations.crew.flag.isNewJoiner')}

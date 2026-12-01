@@ -380,6 +380,8 @@ describe('Round 27 — the roster without the day’s facts', () => {
     jobTitle: null,
     phone: null,
     branchId: null,
+    // «سلاح» is read from the Security register and sits on the member (SEC-4b, ADR-042).
+    hasWeapon: false,
     requirements: null,
     assignedVehicleId: 'v-today',
     availability: 'absent',

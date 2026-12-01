@@ -119,6 +119,43 @@ of the run (`workforce-import/weapon-licences.ts`), which plans through the **sa
 disagree about what «motorcycle» is, or about whether a holder who already has a licence gets a
 second one.
 
+### The second place the same fact lived: Operations' `hasWeapon` (SEC-4b)
+
+HR's `officer.weaponLicense` was not the only copy. Operations' crew requirements carried
+`hasWeapon` as a checkbox on every member — inherited from the legacy `selah` — and somebody had
+to keep it true. In the live data they had not: **2 ticked rows against 254 real licences.** The
+board that crews the cash runs was telling a planner that almost nobody was armed.
+
+So from SEC-4b the fact is **read, not recorded**:
+
+- `OperationsCrewMemberDto.hasWeapon` is answered by `getWeaponLicenceFactsBatch` — one read for
+  the whole roster — and a licence past its expiry does not arm its holder, so a tick comes off by
+  itself the day a licence lapses. A licence with **no expiry on file** does arm its holder: the
+  register cannot say it lapsed, and 69 of the 192 personal licences are exactly that.
+- The flag **leaves the input**: `SetOperationsCrewRequirements` no longer takes it, so a save
+  cannot overwrite a fact the screen does not own. «كشف طاقم العمليات» keeps the column where the
+  legacy screen had it and still shows green or grey — as a mark rather than a switch, with a note
+  saying where it is kept. It is still one of the board's pool filters.
+- It sits on the **member**, not inside the `requirements` block, because that block is `null` for
+  a member nobody has ticked anything for: 14 rows against 254 licences. Inside the block the flag
+  would have been invisible for almost everybody who actually carries a weapon.
+- The stored column is **frozen, not dropped** — the same expand/migrate/contract discipline as
+  HR's field, so a rollback to SEC-4 needs no database rollback. SEC-4c removes it. The honest
+  limit of that: a requirements row **created** while SEC-4b is deployed takes the column's default
+  of `false`, because the input no longer carries a value to put there. A rollback would therefore
+  show those rows as unarmed until somebody ticked them — the same drift this ADR names for HR's
+  field, in the same direction, and the reason the two contract steps ship together.
+
+Operations does not import Security, and does not need to: the platform's seam answers an empty
+map when no register is registered, so a deployment without the Security module shows nobody as
+armed — the fail-closed direction for a flag about weapons.
+`tests/integration/operations-crew-armed.spec.ts` runs both modules in one process and is the only
+test that fails if that registration is ever dropped.
+
+`hasLicense` and `hasTemporaryLicense` — «مزاولة المهنة» and «مزاولة مؤقتة» — are the same story and
+are still recorded by hand. They wait for SEC-2, which is where this module gets a register for
+them to be read from.
+
 ## Consequences
 
 **Good.** The department's register can finally express what the department actually records.
@@ -127,7 +164,9 @@ platform and is indifferent to which module stores it — the same inversion tha
 validate a driver without importing HR.
 
 **Costs.** Three slices instead of one, a drift window inside two of them, and a backfill that has
-to be run as part of the release rather than forgotten. `employee.weaponLicenseExpiry` keeps its
+to be run as part of the release rather than forgotten. The consumer side adds two more
+(SEC-4b and SEC-4c) and one read per roster on the crew board, which is a batch read and not a
+query per member. `employee.weaponLicenseExpiry` keeps its
 name as a contract-template variable — the name is in templates the company has already written,
 and renaming it would break them for no gain.
 

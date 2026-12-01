@@ -51,7 +51,12 @@ const member = (
   jobTitle: null,
   phone: null,
   branchId: null,
-  requirements: req === null ? null : requirements(req),
+  // «سلاح» sits on the MEMBER now, read from the Security register (SEC-4b, ADR-042). A fixture
+  // that asks for it as a requirement still lands where the screens read it — and the frozen copy
+  // inside `requirements` is deliberately left false, so a screen that went back to reading it
+  // there would fail here rather than pass by accident.
+  hasWeapon: req?.hasWeapon === true,
+  requirements: req === null ? null : requirements({ ...req, hasWeapon: false }),
   assignedVehicleId: null,
 });
 

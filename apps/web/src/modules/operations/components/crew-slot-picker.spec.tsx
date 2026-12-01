@@ -87,7 +87,9 @@ const person = (
   jobTitle: null,
   phone: null,
   branchId: null,
-  requirements: requirements(over),
+  // «سلاح» sits on the MEMBER, read from the Security register (SEC-4b, ADR-042).
+  hasWeapon: over.hasWeapon === true,
+  requirements: requirements({ ...over, hasWeapon: false }),
   assignedVehicleId: null,
   availability,
 });

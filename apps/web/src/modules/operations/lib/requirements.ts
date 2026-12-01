@@ -25,7 +25,8 @@ import {
 } from '@ecms/contracts';
 import { foldIncludes } from '../../../shared/lib/fold';
 
-export const REQUIREMENT_FLAGS = [
+/** Every flag the screens SHOW, in the order the legacy screen showed them. */
+export const CREW_FLAGS = [
   'isCaptain',
   'isSpecialist',
   'hasWeapon',
@@ -37,10 +38,33 @@ export const REQUIREMENT_FLAGS = [
   'isAssignedSpecialTask',
   'isPriority',
 ] as const;
-export type RequirementFlag = (typeof REQUIREMENT_FLAGS)[number];
+export type CrewFlag = (typeof CREW_FLAGS)[number];
+
+/**
+ * «سلاح» is shown and filtered like the rest, and recorded like none of them: the Security module
+ * owns the weapon-licence register (SEC-4b, ADR-042) and the roster READS the answer
+ * (`OperationsCrewMemberDto.hasWeapon`). So it has no cell to tick, no pending state and no place
+ * in a save — which is what leaving it out of `REQUIREMENT_FLAGS` below says, in the one place
+ * every screen derives its columns, filters and chips from.
+ */
+export const READ_ONLY_FLAGS = ['hasWeapon'] as const;
+export type ReadOnlyFlag = (typeof READ_ONLY_FLAGS)[number];
+
+export const isReadOnlyFlag = (flag: CrewFlag): flag is ReadOnlyFlag =>
+  (READ_ONLY_FLAGS as readonly string[]).includes(flag);
+
+/** The flags «متطلبات الطاقم» still records by hand — the ones a tick saves. */
+export type RequirementFlag = Exclude<CrewFlag, ReadOnlyFlag>;
+export const REQUIREMENT_FLAGS: readonly RequirementFlag[] = CREW_FLAGS.filter(
+  (flag): flag is RequirementFlag => !isReadOnlyFlag(flag),
+);
+
+/** A flag name off a URL or a remembered view — any of the shown ones, the read-only included. */
+export const isCrewFlag = (value: string): value is CrewFlag =>
+  (CREW_FLAGS as readonly string[]).includes(value);
 
 export const isRequirementFlag = (value: string): value is RequirementFlag =>
-  (REQUIREMENT_FLAGS as readonly string[]).includes(value);
+  isCrewFlag(value) && !isReadOnlyFlag(value);
 
 /** A row's flags, partly — the ticks one member has waiting. */
 export type FlagChanges = Partial<Record<RequirementFlag, boolean>>;
@@ -57,6 +81,18 @@ export const NO_PENDING: PendingFlags = {};
 /** What the server has for this cell. A member with no row yet carries nothing recorded. */
 export const savedFlag = (member: OperationsCrewMemberDto, flag: RequirementFlag): boolean =>
   member.requirements?.[flag] === true;
+
+/**
+ * Does this member hold this flag? EVERY screen that shows or filters one asks here.
+ *
+ * «سلاح» is answered by the Security register and sits on the member; the rest are Operations'
+ * own ticks and sit in `requirements`, which is null for a member nobody has recorded anything
+ * for. That difference is why this exists rather than ten `member.requirements?.` reads: in the
+ * live data `requirements` is null for all but 14 people, against 254 weapon licences, so reading
+ * «سلاح» from the old place would have shown almost nobody who carries a weapon as carrying one.
+ */
+export const memberHolds = (member: OperationsCrewMemberDto, flag: CrewFlag): boolean =>
+  flag === 'hasWeapon' ? member.hasWeapon : member.requirements?.[flag] === true;
 
 /** What the cell SHOWS: the reader's waiting tick, or else what is saved. */
 export const shownFlag = (
@@ -139,7 +175,6 @@ export const toRowPayload = (
   return {
     isCaptain: flag('isCaptain'),
     isSpecialist: flag('isSpecialist'),
-    hasWeapon: flag('hasWeapon'),
     hasSignature: flag('hasSignature'),
     hasLicense: flag('hasLicense'),
     hasTemporaryLicense: flag('hasTemporaryLicense'),
@@ -184,8 +219,8 @@ export interface RosterFilters {
   search: string;
   /** «الوظيفة» — job title ids (or `NO_JOB_TITLE`), any of them. */
   jobs: readonly string[];
-  /** «يحمل» — every one of these flags. */
-  flags: readonly RequirementFlag[];
+  /** «يحمل» — every one of these flags, «سلاح» among them. */
+  flags: readonly CrewFlag[];
 }
 
 export const hasRosterFilter = (filters: RosterFilters): boolean =>
@@ -221,6 +256,7 @@ const byCode = (a: OperationsCrewMemberDto, b: OperationsCrewMemberDto): number 
  *
  * «يحمل» reads what is SAVED, not the ticks waiting: a member must not vanish from under the
  * reader's pointer the moment a box is unticked under a «قائد» filter, leaving no row to tick back.
+ * «سلاح» has no ticks to wait for — the register answers it (`memberHolds`).
  */
 export const rosterRows = (
   members: readonly OperationsCrewMemberDto[],
@@ -232,17 +268,18 @@ export const rosterRows = (
         matchesNameOrCode(member, filters.search) &&
         (filters.jobs.length === 0 ||
           filters.jobs.includes(member.jobTitle?.id ?? NO_JOB_TITLE)) &&
-        filters.flags.every((flag) => savedFlag(member, flag)),
+        filters.flags.every((flag) => memberHolds(member, flag)),
     )
     .sort(byCode);
 
 /**
  * What a member's card says they hold — the flags SAVED for them, in the table's order. What is on
  * file, as «يحمل» reads it: a tick still waiting for «حفظ» is on the row, ringed, and is not
- * something the member holds yet. A member with no row holds nothing recorded.
+ * something the member holds yet. A member with no row holds nothing recorded — except the one
+ * the register answers, which is true of somebody whether Operations has a row for them or not.
  */
-export const heldFlags = (member: OperationsCrewMemberDto): RequirementFlag[] =>
-  REQUIREMENT_FLAGS.filter((flag) => savedFlag(member, flag));
+export const heldFlags = (member: OperationsCrewMemberDto): CrewFlag[] =>
+  CREW_FLAGS.filter((flag) => memberHolds(member, flag));
 
 /** «الوظيفة»'s list: the titles on the roster, each once, by name — and whether any member has none. */
 export const jobTitleChoices = (

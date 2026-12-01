@@ -62,6 +62,8 @@ const member = (id: string, over: Partial<OperationsCrewMemberDto> = {}): Operat
   jobTitle: null,
   phone: null,
   branchId: null,
+  // «سلاح» is a member-level fact now, read from the Security register (SEC-4b, ADR-042).
+  hasWeapon: false,
   requirements: null,
   assignedVehicleId: null,
   ...over,
@@ -73,6 +75,8 @@ const flags = (over: Record<string, boolean>) =>
     employeeId: 'e',
     isCaptain: false,
     isSpecialist: false,
+    // The frozen copy (SEC-4b): left false on purpose. «سلاح» is a member-level fact read from
+    // the Security register, so a filter that went back to reading it here would fail below.
     hasWeapon: false,
     hasSignature: false,
     hasLicense: false,
@@ -307,8 +311,8 @@ describe('availablePool', () => {
 
 describe('filterPool — the legacy icon filters', () => {
   const members = [
-    member('e1', { requirements: flags({ hasWeapon: true, isCaptain: true }) }),
-    member('e2', { requirements: flags({ hasWeapon: true }) }),
+    member('e1', { hasWeapon: true, requirements: flags({ isCaptain: true }) }),
+    member('e2', { hasWeapon: true, requirements: flags({}) }),
     member('e3', { requirements: null }),
   ];
 
@@ -339,8 +343,8 @@ describe('filterPool — the legacy icon filters', () => {
 describe('splitPool — the two legacy pools, captains and specialists', () => {
   const members = [
     member('c1', { requirements: flags({ isCaptain: true }) }),
-    member('s1', { requirements: flags({ hasWeapon: true }) }),
-    member('c2', { requirements: flags({ isCaptain: true, hasWeapon: true }) }),
+    member('s1', { hasWeapon: true, requirements: flags({}) }),
+    member('c2', { hasWeapon: true, requirements: flags({ isCaptain: true }) }),
     member('n1', { requirements: null }),
   ];
 

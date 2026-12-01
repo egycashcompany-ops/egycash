@@ -11,6 +11,46 @@ its entry here in the same PR.
 
 ### Added
 
+- **Offline use on an enrolled phone: the copy's storage, with nothing shown** (slice S3a.2 of the
+  offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.9, ADR-043). Nothing
+  changes for anyone and nothing is offered: there is no screen and no offer, and nothing writes a
+  copy unless one exists, which none can yet. Everything new is in
+  `apps/web/src/platform/offline/`, beside HR's registration.
+  - **The copy's encryption** (`copy-crypto.ts`, pure WebCrypto, no new dependency). The copy key
+    is an ECDH P-256 pair whose private half is wrapped (`pkcs8`, AES-GCM-256) under a key derived
+    from the passkey's PRF result, and is held only as a non-extractable key. Each record is sealed
+    with HPKE (RFC 9180, base mode: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM), bound to
+    its grant and its record key, so a record moved anywhere else does not open; writing needs
+    only the public half. Every HPKE step is checked against RFC 9180's published base-mode
+    vectors for DHKEM(P-256, HKDF-SHA256), HKDF-SHA256: the copy's own AES-256-GCM, and the
+    appendix's AES-128-GCM.
+  - **The copy's database** (`copy-store.ts`): `ecms-offline` at version 1, through the shared
+    IndexedDB helper, with a plain header (no name, no API response) and the sealed records. Only
+    enrolment creates it; with no copy on the phone, nothing is made and no record is written.
+  - **What it may hold** (`allow-list.ts`, and HR's `apps/web/src/modules/hr/offline.ts`, which
+    `App.tsx` registers at start-up): exact keys only, the person's own data by construction —
+    their account, the sidebar's applications, their summary card, their attendance for the
+    current and previous Cairo month, their own regularizations, their leave balances and the
+    leave-type catalog. Never another employee's data, payslips, loans, the full profile, the
+    leave request list, notifications or the IT car list. Each entry carries a shape version,
+    pinned beside a complete fixture of its contract type.
+  - **Keeping it** (`persist.ts`, `prefetch.ts`): an allowed, successful query is written 2 s after
+    its last success, into this account's own copy only; after an unlock, only records at a
+    version this build declares are restored, and kept until the copy locks. The prefetch makes
+    the nine reads the offline pages make, for the months of the moment it starts, and asks for
+    nothing without a copy; it writes what it fetched before deleting the months that left the
+    window, and deletes nothing when the Cairo day turns before what replaces them is written, so
+    the copy is never left without the current month. Nothing calls either yet.
+  - The 72-hour and clock rules (`clock.ts`), who may be offered the mode (`eligibility.ts`), and
+    the request functions of the five grant routes (`grant-api.ts`), all unused for now.
+  - My Attendance, My Leave, the welcome card and the sidebar take each of those reads' key and
+    fetch from one shared value, which the prefetch uses too; they read exactly as before.
+  - Specs: `copy-crypto`, `copy-store`, `clock`, `eligibility`, `allow-list`, `persist` (the
+    never-stored list is checked on the raw database: no token, no PRF result, no key, and no
+    response in plain text), `prefetch`, `grant-api`, `test-fakes` and `offline-guards` (only
+    `idb.ts` names IndexedDB, only `platform/offline` names the copy's database, the platform
+    imports no module, and only specs import the test fakes).
+
 - **Offline use on an enrolled phone: the server's grants** (slice S2 of the offline-mode design,
   `docs/12-planning/offline-mode-design.md` §3.8–§3.13, ADR-043). The server side only: nothing is
   offered to anyone yet. The switch, «السماح بالاستخدام دون اتصال على هواتف الموظفين»

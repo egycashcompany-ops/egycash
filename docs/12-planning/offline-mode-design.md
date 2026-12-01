@@ -137,7 +137,8 @@ lazy loader, the same `import()` that `App.tsx` lazy-loads, so Vite emits one ch
 export interface OfflineRead {
   id: string; // pinned by allow-list.spec.ts
   shapeVersion: number; // raised with any change to the entry's contract type (§3.6)
-  matches: (queryKey: QueryKey, me: MeDto) => boolean; // an exact predicate, never a prefix
+  // an exact predicate, never a prefix; as built (S3a.2), asked about a moment, `now`
+  matches: (queryKey: QueryKey, me: MeDto, now: number) => boolean;
   prefetch: (client: QueryClient, me: MeDto) => Promise<void>;
 }
 export const ME_SHAPE_VERSION: number; // the platform's version for the `me` record
@@ -168,6 +169,19 @@ version fails CI; specs are exempt from the
 import guard (§6). `platform/offline` is the only code that touches the `ecms-offline` database,
 and a source-guard spec says so.
 
+*As built (S3a.2).* Each `modules/<module>/offline.ts` exports `registerOffline()`, the name the pin
+spec calls, and `App.tsx` calls HR's beside `registerRecruitmentNavProviders()`. A read's predicate
+takes the moment it is asked about (`now`), because HR's attendance months move with the Cairo day
+(§3.6): the persister asks about the time of the write, the prefetch about the moment it starts
+(a read's `prefetch` is given that moment and fetches the keys of it, never of a clock read after
+its chunk has loaded) and its sweep about the time it runs, and hydration about the time the
+record was written. A key two reads claim is claimed by
+neither, so an ambiguous key is never written. A read registered again under its id replaces the
+earlier one. The fetches the prefetches make are the screens' own: the hooks of the nine keys
+take their key and fetch from one `…Query()` value beside them (`queryOptions`), in
+`attendance-queries.ts`, `leave-queries.ts`, `home-api.ts` and `me-applications-queries.ts`, so
+the copy is written under the very key the screen reads.
+
 **Start-up.** Every offline trigger that is not a screen's starts in one place, `startOffline()`
 (`apps/web/src/platform/offline/start.ts`), called once from `main.tsx` after
 `startConnectivity()`. From S3a.3 it starts the `BroadcastChannel('ecms-offline')` listener (lock
@@ -197,7 +211,9 @@ The offer depends on three conditions:
 
 When all three hold, the offer is shown. When the first and third hold but the app is not installed
 (for example on iOS in a Safari tab), the card shows `offer.installFirst` instead, because a Home
-Screen app keeps its own storage. Otherwise nothing is shown.
+Screen app keeps its own storage. Otherwise nothing is shown. *As built (S3a.2):* `installFirst` is
+answered on a touch device only (`pointer: coarse`); a desktop browser, installed or not, is
+offered nothing, since the mode is for phones and the string asks for the Home Screen.
 
 The server enforces the first condition itself when it issues a grant, and again at every contact
 (§3.8: the switch off, a stopped account, lost eligibility). It cannot see the second or third,
@@ -448,6 +464,19 @@ copy would be refreshed only on the opens where the person unlocks it, and never
 - HPKE is built in `copy-crypto.ts` on WebCrypto, with no new dependency, and checked against RFC
   9180's published DHKEM(P-256) test vectors (`copy-crypto.spec.ts`). WebCrypto is in Node 22 too,
   so the round-trip specs run in the node-only test suite (`apps/web/vitest.config.ts:1-16`).
+- *As built (S3a.2).* RFC 9180's text prints the DHKEM(P-256, HKDF-SHA256), HKDF-SHA256 base-mode
+  vector with AES-128-GCM only (Appendix A.3), but the JSON its Appendix A publishes the vectors in
+  ([TestVectors]: `test-vectors.json` at commit `5f503c5` of `cfrg/draft-irtf-cfrg-hpke`) also holds
+  the copy's own suite, AES-256-GCM (`mode 0, kem_id 16, kdf_id 1, aead_id 2`). The spec checks
+  both, every intermediate value (the key pairs, `enc`, the shared secret, the key schedule, the
+  first ciphertext and its opening); the AES-256-GCM vector runs with `COPY_AEAD` itself, so it
+  pins what A.3 cannot, the AEAD's id in the suite id and the 32-byte key. The AEAD is a parameter
+  of `copy-crypto.ts`'s HPKE so that A.3 runs through the same KEM, KDF and key schedule. Both
+  vectors are copied byte for byte from that JSON; A.3's also agree with the appendix as printed
+  in the CFRG draft's source (the RFC Editor's site could not be reached). The sealed bytes are
+  the UTF-8 JSON `{"shape":<n>,"value":<record>}`, so a `shape` changed in the clear does not
+  open, while the associated data stays the string above. A query record's `value` is the read
+  that wrote it, the phone's time of the write and TanStack's dehydrated query (§3.6).
 
 **Never stored:**
 - the access token, or anything else token-like (the refresh cookie is unreadable anyway);
@@ -481,6 +510,11 @@ signed-in `me`; a spec pins the registered set. Entries 1–2 are the platform's
 | 5 | `['hr','attendanceMyRegularizations','list',{page:1,pageSize:25}]` | `/hr/attendance/regularizations/me` | The controller drops every employee filter (`apps/api/src/modules/hr/attendance/regularizations/regularization.controller.ts:50-58`) |
 | 6 | `['hr','leave','balances',<employeeId>,'current']` when `employeeId === me.employeeId`, and `['hr','leaveTypes','list',{}]` | `/hr/employees/:id/leave-balances`, `/hr/leave-types` | Own balances; the types are a catalog needed to label them (`apps/web/src/modules/hr/leave-management/api/leave-queries.ts:22,64`) |
 
+*As built (S3a.2).* Each key of rows 4 and 6 is a read of its own, because each holds its own
+contract type and so its own shape version: `platform.myApplications` (row 2), `hr.mySummary`,
+`hr.myAttendancePeriod`, `hr.myAttendanceSummary`, `hr.myRegularizations`, `hr.myLeaveBalances` and
+`hr.leaveTypes`, each at version 1, and `ME_SHAPE_VERSION` 1.
+
 **Persisting** (`persist.ts`) uses TanStack's own `dehydrate`/`hydrate` from
 `@tanstack/react-query` 5.101.2 on the one `QueryClient` (ADR-013: TanStack Query is the only cache
 of server state). `@tanstack/query-persist-client-core` is not used: its persister writes the whole
@@ -495,6 +529,28 @@ and the version check.
   `queryClient.clear()`, `LoginPage.tsx:56`) never overwrites a key it has not fetched again. `me`
   is written at every bootstrap and sign-in, stamped with `ME_SHAPE_VERSION`. When a prefetch
   finishes, records whose key is no longer allowed (a month that has left the window) are deleted.
+  *As built (S3a.2):* nothing is written unless, at the write, a session is live, `me.offlineEnabled`
+  is true, the phone holds a copy whose `header.userId` is `me.id` (another account never writes
+  into it), the copy is not `expired` (its reads are rebuilt only once the flag is cleared, §3.8
+  step 3b), and the query is not a `gcTime: 0` one; with no copy, no database is made. The sweep
+  reads each key back from its record key, so it needs no unlock. It deletes nothing before what
+  replaces it is written: once every prefetch has succeeded, the prefetch writes, at one moment
+  (`writeQueryRecordNow`, without the persister's 2 s, which a page closed or a session ended
+  within them would never reach; the persister then writes the same data again), the record of
+  each key that succeeded during its run and that the allow-list claims at its start or at that
+  moment, under the conditions above but for the `me` it was run for, as `persistMe` writes the
+  `me` it is given, and sweeps at that same moment only once every one of them is written. The
+  reads fetch the keys of the prefetch's start, so when the Cairo day turns during the run, in
+  either order against a read's chunk loading, the `thisMonth` it fetched is no longer allowed,
+  is not written, and nothing is swept; a key worked out from a clock read after the day turned
+  is claimed at the end, is written, and is what replaces yesterday's month. So nothing is deleted
+  when a prefetch fails, when a record is not written (the copy expired or went meanwhile, a write
+  failed, the Cairo day turned after the months were worked out): the record it would have
+  replaced stays until a prefetch succeeds, so the copy is never left without the current
+  month. Every write of a query record, the persister's and the prefetch's, goes through one chain
+  per key, so two writes of a key never land out of order. The header holds its own fields and
+  nothing else: `createCopy` refuses any other field, and a `publicKeyJwk` that is not exactly
+  `{ kty: 'EC', crv: 'P-256', x, y }`.
 - **Reading.** After an unlock, each record whose `shape` is a version the running build declares
   for its entry is hydrated, with `defaultOptions.queries.gcTime: Infinity`, so a restored query
   with no observer is never garbage-collected while the copy is unlocked; the lock's
@@ -504,7 +560,15 @@ and the version check.
   record. A page whose record was not hydrated shows `notSaved` in place of that data until an
   online open with a session rewrites it. If `me`'s version is not declared, the unlock screen
   shows `afterUpdate` and the copy stays locked until such an open. A deploy that raises no
-  version leaves the copy usable.
+  version leaves the copy usable. *As built (S3a.2):* a record's entry is the read whose id it
+  sealed, and that read must still claim the record's key for the copy's `me` as of the time it was
+  written, so yesterday's `thisMonth` opens offline today under its own key; a record whose read is
+  gone, or that does not open (moved to another key, another grant, another copy key), is left
+  stored and not hydrated; so is one in an envelope this build cannot read (another envelope
+  version, written by a newer build while this shell was kept), one record at a time, so it never
+  fails the whole unlock. A missing `me` record, or one of another account, shows nothing
+  (`notSaved`); a `me` in an envelope this build cannot read is treated as an undeclared version
+  (`afterUpdate`). `hydrateCopy` answers which records were hydrated, for S3a.3's unlock.
 
 **Keeping it fresh.** After each move to `signedIn` with a copy, and at most every 15 minutes
 while online and visible (`start.ts`, §3.1), `prefetch.ts` runs every registered prefetch. That
@@ -512,6 +576,10 @@ includes both months via `periodRange('thisMonth')` and `periodRange('lastMonth'
 (`apps/web/src/modules/hr/attendance/components/period.ts:70-80`), so the copy holds pages the
 person did not open that day. `thisMonth` ends **today**, so its key changes daily. Offline, My
 Attendance therefore offers only the periods present in the cache, under their cached keys.
+*As built (S3a.2):* every prefetch is a request even when the cache holds the key fresh
+(`fetchForCopy`, `staleTime: 0`), so a copy made after the screen was read still gets its record;
+and the prefetch asks for nothing unless the phone holds an unexpired copy of `me`'s account and
+`me.offlineEnabled` is true.
 
 **Offline routes:** `/` (the platform's), and `/attendance`, `/attendance/me`, `/leave`,
 `/employees/me` (registered by HR). Every other route renders `OfflineRouteBlocked`
@@ -1585,14 +1653,18 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
 - `apps/web/src/shared/lib/idb.spec.ts`: `inTransaction` settles when the transaction completes;
   `versionchange` closes the connection; `deleteDatabase` answers `blocked`; `requestPersist()`
   returns the browser's answer; `idbAvailable()`.
-- `copy-store.spec.ts`: the header and the records round-trip; deleting the database.
+- `copy-store.spec.ts`: the header and the records round-trip; deleting the database. *As built
+  (S3a.2), also:* a header with a field besides its own, or a key with more than the public half,
+  is refused; a row this build cannot read reads as null, row by row, for hydration.
 - `copy-crypto.spec.ts`, on real Node WebCrypto:
   - RFC 9180's published DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM base-mode test
-    vectors;
+    vectors (as built, S3a.2: the entry of the vectors' JSON, run with `COPY_AEAD`, and Appendix
+    A.3's AES-128-GCM vector besides, §3.5);
   - envelope round trip, with `info` `ecms-offline-v1`;
   - associated-data binding: another record key or another grant fails;
   - a wrong PIN fails;
-  - the PRF KEK is deterministic;
+  - the PRF KEK is deterministic (as built, S3a.2: and is HKDF-SHA256 of the PRF result under
+    `ecms-offline-kek-v1`, checked against a KEK derived independently);
   - the unwrapped key is non-extractable.
 - `apps/web/src/modules/hr/attendance/mobile/lib/device-key.spec.ts`: the punch key survives a
   round trip through `idb.ts`; two concurrent makes keep the first.
@@ -1600,7 +1672,9 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   `offline`); `unwrapKey` without a status change; a lock dropping the key.
 - `clock.spec.ts`: expired, back by more than 5 minutes, forward then back, a clock wrong at the
   last contact cancelling out, a time-zone change that is not a jump, and each answer, check or
-  renew, setting `highWaterDeviceAt = lastContactDeviceAt`.
+  renew, setting `highWaterDeviceAt = lastContactDeviceAt`. *As built (S3a.2), also:* back by more
+  than 5 minutes before the contact with the high water below it, so the contact's own bound
+  decides.
 - `eligibility.spec.ts`: each of the three conditions alone; `installFirst`; nothing offered.
 - `allow-list.spec.ts`:
   - imports every `apps/web/src/modules/*/offline.ts` and pins the registered set;
@@ -1611,13 +1685,34 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   - the HR `me`-less variants fail;
   - balances pass for the own employee only;
   - every excluded key of §3.6 fails.
+  - *As built (S3a.2):* the fixtures are complete at every depth (`Complete<Dto>`, a deep
+    `Required`), the hash is of the fixture's shape (field names and JSON kinds, not values); the
+    months turn at midnight in Cairo; a key two reads claim is claimed by none; every route
+    loads the very module App.tsx lazy-loads for it; and App.tsx imports each module's
+    `registerOffline()` eagerly and calls it at the top level.
+- `grant-api.spec.ts` (as built, S3a.2): each of the five grant routes sends its method, path and
+  body through the api client, the check with no session.
 - `persist.spec.ts`: only allowed successful queries are written, one record per key, stamped with
   their entry's shape version; a cache emptied at sign-in never overwrites a key it has not
   fetched; a record with an undeclared shape version is not hydrated, and the others are; an
   undeclared `me` version keeps the copy locked with `afterUpdate`; a hydrated query with no
-  observer survives past 5 minutes while unlocked, and the lock removes it.
+  observer survives past 5 minutes while unlocked, and the lock removes it. *As built (S3a.2),
+  also:* nothing written without a copy (and no database made), into another account's or an
+  expired copy, with no session or offline use off, or for a `gcTime: 0` query; a record moved to
+  another key or grant does not open; an allowed query whose refetch failed before its write is
+  not written, and a record whose query had not succeeded, or that another read id now claims,
+  is not hydrated; a record, or `me`, in an envelope this build cannot read leaves the unlock
+  `opened` (that record not hydrated) or `afterUpdate`; and the never-stored list of §3.5 (no
+  token, PRF output or KEK, and no response in plain text), asserted on the raw IndexedDB
+  contents.
 - `prefetch.spec.ts`: every registered prefetch runs, both months included; records whose key left
-  the window are deleted.
+  the window are deleted. *As built (S3a.2), also:* nothing is asked for without a copy of the
+  account's; a failed prefetch deletes nothing; what replaces a month is written before it is
+  deleted, with no persister running; nothing is deleted when a fetched record is not written
+  (the copy expired meanwhile, a write failed) or the Cairo day turns during the prefetch, after
+  the reads worked their months out or before (they fetch the months of the prefetch's moment);
+  and a key a read worked out from a clock read after the day turned is written before the day
+  before's is deleted.
 - `warm-chunks.spec.ts`: every registered `load()` and the document's script and `modulepreload`
   URLs are fetched; `header.chunksBuild` is set only when every fetch answered.
 - `start.spec.ts`: each trigger of §3.1's start-up calls its module; and, read as source,
@@ -1725,8 +1820,13 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx` (both existing): the new
   setting (§3.13).
 
-**Guards** (`apps/web/src/platform/offline/offline-guards.spec.ts`, new). It reads the source tree
-of `apps/web/src`, `*.spec.*` files excluded, and strips comments before it matches:
+**Guards** (`apps/web/src/platform/offline/offline-guards.spec.ts`, new; as built, S3a.2 creates it
+with the first three guards below and a fourth, that `test-fakes.ts` is imported by specs only; S4
+adds the punch isolation guard). It reads the source tree
+of `apps/web/src`, `*.spec.*` files excluded, and strips comments before it matches (as built,
+S3a.2: the comments are found with TypeScript's own parser, so a `/*` or `//` inside a string, a
+template, a regular expression or JSX text never hides the code after it; the spec checks its
+stripper on samples of each):
 - `/\bindexedDB\b/` matches only in `apps/web/src/shared/lib/idb.ts`;
 - the string `ecms-offline` appears only under `apps/web/src/platform/offline/`;
 - no file under `apps/web/src/platform/offline/` imports a path containing `/modules/`;
@@ -2065,7 +2165,8 @@ is available (§3.3).
       `ME_SHAPE_VERSION`, and `isAllowed(queryKey, me)`;
     - `persist.ts`: the cache subscription that writes records stamped with their shape version,
       and hydration by declared version, with `gcTime: Infinity`, after an unlock (§3.6);
-    - `prefetch.ts`: runs every registered prefetch;
+    - `prefetch.ts`: runs every registered prefetch (as built: writes what it fetched, then
+      sweeps the keys that left the window, §3.6);
     - `clock.ts`: the rules of §3.9;
     - `eligibility.ts`: the three conditions of §3.2, from its injected environment, answering
       `offer`, `installFirst` or `none`;
@@ -2074,8 +2175,16 @@ is available (§3.3).
       only by specs.
   - New `apps/web/src/modules/hr/offline.ts`: HR's reads, prefetch and routes with their loaders
     (§3.1); `apps/web/src/platform/app/App.tsx` calls it at start-up.
+  - *As built:* `apps/web/src/modules/hr/attendance/api/attendance-queries.ts`,
+    `apps/web/src/modules/hr/leave-management/api/leave-queries.ts`,
+    `apps/web/src/platform/home/home-api.ts` and
+    `apps/web/src/platform/navigation/me-applications-queries.ts`: each hook of an allow-listed key
+    takes its key and fetch from a `…Query()` value beside it, which the prefetch uses too (§3.1);
+    the hooks are otherwise unchanged.
 - **Tests:** new `copy-crypto.spec.ts`, `copy-store.spec.ts`, `clock.spec.ts`,
-  `eligibility.spec.ts`, `allow-list.spec.ts`, `persist.spec.ts` and `prefetch.spec.ts` (§6).
+  `eligibility.spec.ts`, `allow-list.spec.ts`, `persist.spec.ts` and `prefetch.spec.ts` (§6). *As
+  built, also:* new `grant-api.spec.ts`, `test-fakes.spec.ts` (the fakes' own behaviour), and
+  `offline-guards.spec.ts` with its first four guards (§6, Guards).
 
 **S3a.3 — Unlock and lock.**
 - **Files:**
@@ -2135,8 +2244,8 @@ is available (§3.3).
   - `apps/web/src/platform/localization/i18n.ts`.
 - **Unchanged:** the gold portal (`apps/web/src/modules/gold/portal/PortalLoginPage.tsx`) passes no
   `prf`.
-- **Tests:** new `reconnect.spec.ts`, `wipe.spec.ts` and `offline-guards.spec.ts`; `start.spec.ts`
-  (the S3a.4 triggers); `apps/web/src/platform/auth/passkeys.spec.tsx` (§6).
+- **Tests:** new `reconnect.spec.ts` and `wipe.spec.ts`; `offline-guards.spec.ts` (made in S3a.2);
+  `start.spec.ts` (the S3a.4 triggers); `apps/web/src/platform/auth/passkeys.spec.tsx` (§6).
 
 **Contracts:** none beyond S2.
 

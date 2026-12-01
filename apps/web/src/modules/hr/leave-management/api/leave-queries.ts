@@ -1,6 +1,6 @@
 // TanStack Query hooks for the Leave app (ADR-013). Every request mutation invalidates the
 // whole leave subtree — balances, queues and lists all shift together on lifecycle changes.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type AdjustLeaveBalance,
   type CancelLeaveRequest,
@@ -18,8 +18,11 @@ const MODULE = 'hr';
 const FEATURE = 'leave';
 const ROOT = [MODULE, FEATURE] as const;
 
-export const useLeaveTypes = () =>
-  useQuery({ queryKey: listKey(MODULE, `${FEATURE}Types`, {}), queryFn: api.listLeaveTypes, staleTime: 60_000 });
+/** The leave-type catalog, its key and fetch as one value: the offline prefetch reads it too. */
+export const leaveTypesQuery = () =>
+  queryOptions({ queryKey: listKey(MODULE, `${FEATURE}Types`, {}), queryFn: api.listLeaveTypes });
+
+export const useLeaveTypes = () => useQuery({ ...leaveTypesQuery(), staleTime: 60_000 });
 
 export const useLeaveRequests = (params: LeaveListParams) =>
   useQuery({
@@ -59,10 +62,16 @@ export const useWorkCalendar = (from: string, to: string) =>
     staleTime: 5 * 60_000,
   });
 
-export const useEmployeeLeaveBalances = (employeeId: string, year?: number) =>
-  useQuery({
+/** One employee's balances, shared with the offline prefetch (the caller's own, current year). */
+export const employeeLeaveBalancesQuery = (employeeId: string, year?: number) =>
+  queryOptions({
     queryKey: [...ROOT, 'balances', employeeId, year ?? 'current'],
     queryFn: () => api.employeeLeaveBalances(employeeId, year),
+  });
+
+export const useEmployeeLeaveBalances = (employeeId: string, year?: number) =>
+  useQuery({
+    ...employeeLeaveBalancesQuery(employeeId, year),
     enabled: employeeId !== '',
   });
 

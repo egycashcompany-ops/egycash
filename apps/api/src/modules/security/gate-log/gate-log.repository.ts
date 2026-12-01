@@ -17,6 +17,15 @@ import {
 
 const oid = (id: string): Types.ObjectId => new Types.ObjectId(id);
 
+/**
+ * The dashboard's branch filter, ANDed with whatever the reader's scope already allows (SEC-6).
+ *
+ * It can only ever NARROW: `baseFilter` applies the scope beside it, so a reader asking for a
+ * branch their key does not reach gets an empty intersection rather than somebody else's figures.
+ */
+const branchFilter = (branchId: string | undefined): Record<string, unknown> =>
+  branchId === undefined ? {} : { branchId: oid(branchId) };
+
 /** A Cairo-day window, inclusive at both ends — `visitDate` and `movementDate` are `YYYY-MM-DD`. */
 const dayWindow = (from?: string, to?: string): Record<string, string> | undefined => {
   if (from === undefined && to === undefined) return undefined;
@@ -83,9 +92,29 @@ class SecurityVisitorVisitRepository extends BaseRepository<SecurityVisitorVisit
     return rows.map((row) => row._id);
   }
 
+  /** «إجمالى عدد الزائرين» over a period — the sixth report (§8). */
+  async countOverPeriod(
+    from: string | undefined,
+    to: string | undefined,
+    scope: ScopeSelector,
+    branchId?: string,
+  ): Promise<number> {
+    const when = dayWindow(from, to);
+    return this.model
+      .countDocuments(
+        this.baseFilter(scope, {
+          ...branchFilter(branchId),
+          ...(when === undefined ? {} : { visitDate: when }),
+        }),
+      )
+      .exec();
+  }
+
   /** How many are inside right now, per branch — the dashboard's figure (§8). */
-  async countInside(scope: ScopeSelector): Promise<number> {
-    return this.model.countDocuments(this.baseFilter(scope, { exitedAt: null })).exec();
+  async countInside(scope: ScopeSelector, branchId?: string): Promise<number> {
+    return this.model
+      .countDocuments(this.baseFilter(scope, { ...branchFilter(branchId), exitedAt: null }))
+      .exec();
   }
 }
 
@@ -140,11 +169,44 @@ class SecurityEquipmentMovementRepository extends BaseRepository<SecurityEquipme
     });
   }
 
+  /**
+   * «دخول» and «خروج» over a period, in ONE aggregation — two thirds of the seventh report (§8).
+   *
+   * Counted by the direction the movement OPENED in, which is what the owner's sheet counts: a
+   * machine that went out in March and came back in April is one exit in March, not an exit and an
+   * arrival. Its coming back is the closing of that row, not a movement of its own.
+   */
+  async countByDirectionOverPeriod(
+    from: string | undefined,
+    to: string | undefined,
+    scope: ScopeSelector,
+    branchId?: string,
+  ): Promise<Record<string, number>> {
+    const when = dayWindow(from, to);
+    const rows = await this.model
+      .aggregate<{ _id: string; count: number }>([
+        {
+          $match: this.baseFilter(scope, {
+            ...branchFilter(branchId),
+            ...(when === undefined ? {} : { movementDate: when }),
+          }),
+        },
+        { $group: { _id: '$direction', count: { $sum: 1 } } },
+      ])
+      .exec();
+    return Object.fromEntries(rows.map((row) => [String(row._id), row.count]));
+  }
+
   /** «تحت الإصلاح» as one number, for the dashboard (§8). */
-  async countUnderRepair(scope: ScopeSelector): Promise<number> {
+  async countUnderRepair(scope: ScopeSelector, branchId?: string): Promise<number> {
     return this.model
       .countDocuments(
-        this.baseFilter(scope, { direction: 'out', returnedAt: null, exitReason: 'repair' }),
+        this.baseFilter(scope, {
+          ...branchFilter(branchId),
+          direction: 'out',
+          returnedAt: null,
+          exitReason: 'repair',
+        }),
       )
       .exec();
   }

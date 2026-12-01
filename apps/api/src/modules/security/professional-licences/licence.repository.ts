@@ -1,3 +1,4 @@
+import { ymdToUtcDate } from '@ecms/contracts';
 import { Types, type FilterQuery } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
@@ -7,6 +8,15 @@ import {
 } from './licence.model';
 
 const oid = (id: string): Types.ObjectId => new Types.ObjectId(id);
+
+/**
+ * The dashboard's branch filter, ANDed with whatever the reader's scope already allows (SEC-6).
+ *
+ * It can only ever NARROW: `baseFilter` applies the scope beside it, so a reader asking for a
+ * branch their key does not reach gets an empty intersection rather than somebody else's figures.
+ */
+const branchFilter = (branchId: string | undefined): Record<string, unknown> =>
+  branchId === undefined ? {} : { branchId: oid(branchId) };
 
 class SecurityProfessionalLicenceRepository extends BaseRepository<SecurityProfessionalLicenceDoc> {
   constructor() {
@@ -90,6 +100,70 @@ class SecurityProfessionalLicenceRepository extends BaseRepository<SecurityProfe
   /** How many cycles sit in each stage — the dashboard's row, and SEC-6's. */
   async countByStage(scope?: ScopeSelector): Promise<Record<string, number>> {
     return this.countByStatus({}, scope);
+  }
+
+  /**
+   * «رخص مزاولة المهنة المؤقتة / المؤمنة» — the two figures the owner's sheet counts (SEC-6, §8).
+   *
+   * ISSUED AND NOT LAPSED, which is the whole subtlety. A cycle at «مقدَّمة للقسم» holds no
+   * licence, and one whose date has passed holds no licence either — so counting rows by `kind`
+   * alone would report a packet at a police station and a licence that ran out last year as live
+   * ones, which is the number the department would act on. The same rule the crew board's flags
+   * use (`practising.ts`), asked of the whole register at once.
+   */
+  async countLiveByKind(
+    today: string,
+    scope?: ScopeSelector,
+    branchId?: string,
+  ): Promise<Record<string, number>> {
+    const rows = await this.model
+      .aggregate<{ _id: string | null; count: number }>([
+        {
+          $match: this.baseFilter(scope, {
+            ...branchFilter(branchId),
+            status: 'issued',
+            $or: [{ expiresAt: null }, { expiresAt: { $gte: ymdToUtcDate(today) } }],
+          }),
+        },
+        { $group: { _id: '$kind', count: { $sum: 1 } } },
+      ])
+      .exec();
+    return Object.fromEntries(rows.map((row) => [String(row._id), row.count]));
+  }
+
+  /**
+   * Issued licences already lapsed or inside the warning window — the renewal queue (§5.3).
+   *
+   * Only `issued` rows: a cycle still being extracted is not a licence that is expiring, it is a
+   * licence that does not exist yet, and putting it in a renewal queue would tell a clerk to renew
+   * something nobody has.
+   */
+  async countExpiring(cutoff: Date, scope?: ScopeSelector, branchId?: string): Promise<number> {
+    return this.model
+      .countDocuments(
+        this.baseFilter(scope, {
+          ...branchFilter(branchId),
+          status: 'issued',
+          expiresAt: { $ne: null, $lte: cutoff },
+        }),
+      )
+      .exec();
+  }
+
+  /**
+   * The expiry sweep's page — the same window as the count above, as rows (§5.3).
+   *
+   * UNSCOPED, and `System` says so, for the reason the weapon register's twin gives: a sweep reads
+   * on nobody's behalf, so there is no branch to narrow to. `issued` for the reason the count
+   * gives: a packet still at a police station is not a licence that is running out.
+   */
+  async findExpiringSystem(cutoff: Date, limit: number): Promise<SecurityProfessionalLicenceDoc[]> {
+    return this.model
+      .find({ isDeleted: false, status: 'issued', expiresAt: { $ne: null, $lte: cutoff } })
+      .sort({ expiresAt: 1 })
+      .limit(limit)
+      .lean<SecurityProfessionalLicenceDoc[]>()
+      .exec();
   }
 }
 

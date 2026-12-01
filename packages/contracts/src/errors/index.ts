@@ -233,6 +233,35 @@ export const ErrorCodes = {
    */
   OPERATIONS_CREW_VEHICLE_TAKEN: 'OPERATIONS_CREW_VEHICLE_TAKEN',
   /**
+   * 422 — the crew board per branch, cash only (docs/12-planning/atm-crew-board.md DC-8, owner C1):
+   * a crew-board save NEWLY gave a row a van whose Fleet «التشغيل» is not a cash-transfer operation
+   * (the setting `operations.cashTransferOperationIds` when it names any, else Fleet's own
+   * classification), or that has no «التشغيل» at all. A row that already holds its van keeps it.
+   * Details: `field` 'vehicleId' (`code` 'NOT_CASH', `message` the vehicle's id), then `field` 'rows'
+   * (`code` 'ROW_INDEX', `message` the row's index in the save).
+   */
+  OPERATIONS_CREW_VEHICLE_NOT_CASH: 'OPERATIONS_CREW_VEHICLE_NOT_CASH',
+  /**
+   * 422 — DC-8: a crew-board save NEWLY gave a row of branch X a van whose Fleet branch is not X. A
+   * row that already holds its van keeps it. Details: `field` 'vehicleId' (`code` 'OTHER_BRANCH',
+   * `message` the vehicle's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index).
+   */
+  OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'OPERATIONS_CREW_VEHICLE_OTHER_BRANCH',
+  /**
+   * 422 — DC-9: a crew-board save NEWLY put on a row of branch X somebody its pool does not offer:
+   * HR places him in another branch (`code` 'OTHER_BRANCH'), or — while no CIT crew department is
+   * ticked on «إدارات العمليات» — his HR department is named for ATM (`code` 'ATM_CREW', DC-17).
+   * Somebody already on that row stays. Details: `field` 'employeeId' (`code` as above, `message` the
+   * employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index in the save).
+   */
+  OPERATIONS_CREW_MEMBER_NOT_OFFERED: 'OPERATIONS_CREW_MEMBER_NOT_OFFERED',
+  /**
+   * 400 — DC-1: a crew-board save named no branch (a tab opened before the board was split per
+   * branch), and the caller plans no branch or several. The message, in the caller's language, asks
+   * to refresh the page and choose the branch. Details: `field` 'body.branchId' (`code` 'REQUIRED').
+   */
+  OPERATIONS_CREW_BRANCH_REQUIRED: 'OPERATIONS_CREW_BRANCH_REQUIRED',
+  /**
    * 409 — Round 24: a crew-board save would REMOVE a row that holds محصنات — live shipment legs
    * (placed on it on «توزيع المحصنات», delivered or not): removing it would strand them on a row
    * nobody sees. Take them off on «توزيع المحصنات», or give the row a van instead (it keeps its id

@@ -429,6 +429,16 @@ beforeAll(async () => {
     .send({ name: { ar: 'مصفحة عمليات', en: 'Ops Armored' }, maintenanceIntervalKm: 10_000 });
   expect(typeRes.status).toBe(201);
   const typeId = data<FleetVehicleTypeDto>(typeRes).id;
+  // The fixture's «التشغيل» item, a «نقل أموال» — every van the factory makes runs it, so each is a
+  // cash van of the fixture branch, the only vans the crew board per branch offers and saves
+  // (docs/12-planning/atm-crew-board.md D3, App. C.1).
+  // Its own name: the standing-crew case below adds «نقل أموال» itself.
+  const fixtureCashOperation = await request(app)
+    .post('/api/v1/fleet/catalog-items')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ kind: 'operation', name: { ar: 'نقل أموال الاختبار', en: 'Fixture cash transfer' } });
+  expect(fixtureCashOperation.status, JSON.stringify(fixtureCashOperation.body)).toBe(201);
+  const fixtureCashOperationId = data<{ id: string }>(fixtureCashOperation).id;
 
   mkVehicle = async (n: number): Promise<string> => {
     const res = await request(app)
@@ -443,6 +453,7 @@ beforeAll(async () => {
         joinedAt: '2024-01-01T00:00:00.000Z',
         licenseExpiresAt: '2027-01-01T00:00:00.000Z',
         branchId,
+        operationId: fixtureCashOperationId,
       });
     expect(res.status).toBe(201);
     return data<FleetVehicleDto>(res).id;
@@ -1074,7 +1085,7 @@ describe('crew board — the tashghela workflow on the Fleet boundary (OP-3)', (
     request(app)
       .post('/api/v1/operations/crew-board')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ date, rows });
+      .send({ date, branchId, rows });
 
   it('defaults to TOMORROW when no date is given — the verbatim legacy behaviour (:2239)', async () => {
     const res = await board();
@@ -1186,7 +1197,7 @@ describe('crew board — the tashghela workflow on the Fleet boundary (OP-3)', (
     const removed = await request(app)
       .post('/api/v1/operations/crew-board')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ date: PLAN_DATE, rows: [], removeCrewAssignmentIds: [row?.crew?.id] });
+      .send({ date: PLAN_DATE, branchId, rows: [], removeCrewAssignmentIds: [row?.crew?.id] });
     expect(removed.status, JSON.stringify(removed.body)).toBe(200);
     const after = data<OperationsCrewBoardDto>(removed);
     expect(after.rows.map((r) => r.vehicleId)).not.toContain(offRosterVehicleId);
@@ -1465,6 +1476,7 @@ describe('crew board — the tashghela workflow on the Fleet boundary (OP-3)', (
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           date: CREATE_CREW_DATE,
+          branchId,
           rows: [{ vehicleId: vehicleAId, captainEmployeeIds: [bookCaptainId] }],
         });
       expect(plan.status).toBe(200);
@@ -1556,7 +1568,7 @@ describe('crew board — the tashghela workflow on the Fleet boundary (OP-3)', (
     const plan = await request(app)
       .post('/api/v1/operations/crew-board')
       .set('Authorization', `Bearer ${viewerToken}`)
-      .send({ date: PLAN_DATE, rows: [{ vehicleId: vehicleAId }] });
+      .send({ date: PLAN_DATE, branchId, rows: [{ vehicleId: vehicleAId }] });
     expect(plan.status).toBe(403);
   });
 });
@@ -2099,6 +2111,7 @@ describe('secured (محصنة) workflow — the four legacy screens (OP-4)', () 
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: DELIVERY_DATE,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [captainId], shiftTypeId: securedTypeId },
         ],
@@ -2506,6 +2519,7 @@ describe('secured (محصنة) workflow — the four legacy screens (OP-4)', () 
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           date: HANDOVER_DATE,
+          branchId,
           rows: [
             {
               vehicleId: vehicleAId,
@@ -2646,6 +2660,7 @@ describe('assignment & sequencing — the captain\'s ordered day (OP-5)', () => 
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: ORDER_DATE,
+        branchId,
         rows: [
           {
             vehicleId: vehicleAId,
@@ -2901,6 +2916,7 @@ describe('captain mobile read model — NEW capability, no legacy counterpart (O
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: MOBILE_DATE,
+        branchId,
         rows: [
           {
             vehicleId: vehicleAId,
@@ -2947,6 +2963,7 @@ describe('captain mobile read model — NEW capability, no legacy counterpart (O
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: PLANNED_ONLY_DATE,
+        branchId,
         rows: [{ vehicleId: vehicleAId, captainEmployeeIds: [captainId], direction: 'بنها' }],
       });
     expect(plannedCrew.status).toBe(200);
@@ -3033,6 +3050,7 @@ describe('captain mobile read model — NEW capability, no legacy counterpart (O
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: CO_CAPTAIN_DATE,
+        branchId,
         rows: [
           {
             vehicleId: vehicleAId,
@@ -3129,6 +3147,7 @@ describe('captain mobile read model — NEW capability, no legacy counterpart (O
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: DELIVERY,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [captainId], shiftTypeId: securedTypeId },
         ],
@@ -3298,6 +3317,7 @@ describe('captain mobile EXECUTION — sequential workflow (OP-7, NEW capability
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: EXEC_DATE,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [execCaptainId] },
           { vehicleId: vehicleBId, captainEmployeeIds: [rivalCaptainId] },
@@ -3311,6 +3331,7 @@ describe('captain mobile EXECUTION — sequential workflow (OP-7, NEW capability
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: NO_STOPS_DATE,
+        branchId,
         rows: [{ vehicleId: vehicleAId, captainEmployeeIds: [execCaptainId] }],
       });
     expect(idlePlan.status).toBe(200);
@@ -3492,6 +3513,7 @@ describe('captain mobile EXECUTION — sequential workflow (OP-7, NEW capability
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: EXEC_DATE,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [rivalCaptainId] },
           { vehicleId: vehicleBId, captainEmployeeIds: [execCaptainId] },
@@ -3508,6 +3530,7 @@ describe('captain mobile EXECUTION — sequential workflow (OP-7, NEW capability
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: EXEC_DATE,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [execCaptainId] },
           { vehicleId: vehicleBId, captainEmployeeIds: [rivalCaptainId] },
@@ -3763,6 +3786,7 @@ describe('the daily operations board — legacy /main_ops (B2)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: BOARD_DATE,
+        branchId,
         rows: [
           {
             vehicleId: vehicleAId,
@@ -4040,6 +4064,7 @@ describe('the daily operations board — legacy /main_ops (B2)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: PICKUP_DATE,
+        branchId,
         rows: [{ vehicleId: vehicleBId, captainEmployeeIds: [pickupCaptainId] }],
       });
     expect(plan.status).toBe(200);
@@ -4283,6 +4308,7 @@ describe('the daily operations board — legacy /main_ops (B2)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: GONE_DATE,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [captainId] },
           { vehicleId: vehicleBId, captainEmployeeIds: [vanBCaptainId] },
@@ -4389,6 +4415,7 @@ describe('the daily operations board — legacy /main_ops (B2)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: DELIVERY_BOARD_DATE,
+        branchId,
         rows: [{ vehicleId: vehicleAId, captainEmployeeIds: [deliveringCaptainId] }],
       });
     expect(plan.status).toBe(200);
@@ -5328,7 +5355,11 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
     const plan = await request(app)
       .post('/api/v1/operations/crew-board')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ date: ROSTER_DATE, rows: [{ vehicleId: vehicleAId, captainEmployeeIds: [memberA] }] });
+      .send({
+        date: ROSTER_DATE,
+        branchId,
+        rows: [{ vehicleId: vehicleAId, captainEmployeeIds: [memberA] }],
+      });
     expect(plan.status).toBe(200);
 
     const dto = data<{ members: { employeeId: string; assignedVehicleId: string | null }[] }>(
@@ -5360,7 +5391,7 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
       request(app)
         .post('/api/v1/operations/crew-board')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ date: shift(242), rows });
+        .send({ date: shift(242), branchId, rows });
 
     // No weapon, no signature, no licence — and a specialist's slot takes him: those flags still
     // gate nothing. But nobody ticked «قائد» is no captain, and the captain's slot refuses him.
@@ -5385,7 +5416,7 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
       request(app)
         .post('/api/v1/operations/crew-board')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ date: shift(243), rows });
+        .send({ date: shift(243), branchId, rows });
     expect(
       (await plan([{ vehicleId: vehicleAId, specialist2EmployeeIds: [stranger] }])).status,
     ).toBe(200);
@@ -5543,6 +5574,7 @@ describe('operations reports — legacy /ops_report (B5)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: REPORT_DAY,
+        branchId,
         rows: [
           {
             vehicleId: vehicleAId,
@@ -5832,6 +5864,7 @@ describe('crew attendance — NO legacy counterpart, read-only and non-gating (B
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: ATT_DATE,
+        branchId,
         rows: [{ vehicleId: vehicleAId, captainEmployeeIds: [attendanceMember] }],
       });
     // The whole point of the surface: it informs, it does not refuse.
@@ -6078,6 +6111,7 @@ describe('«تقرير البنوك» (the vault roll-up) and operational areas 
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: VAULT_DATE,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [captainId], shiftTypeId: securedTypeId },
         ],
@@ -6873,6 +6907,7 @@ describe('the deleted shipments and restore — «اقدر اجيب منه ال�
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: DELETED_DATE,
+        branchId,
         rows: [{ vehicleId: vehicleAId, captainEmployeeIds: [captainId] }],
       });
     expect(plan.status, JSON.stringify(plan.body)).toBe(200);
@@ -7070,6 +7105,7 @@ describe('Round 8 — the secured screen, its stages, and the vault receive queu
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [captainId], shiftTypeId: securedTypeId },
         ],
@@ -7735,6 +7771,7 @@ describe('Round 10 — the pickup ✓, the vault lock, the cancelled receipt and
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date,
+        branchId,
         rows: [
           {
             vehicleId: vehicleAId,
@@ -9869,6 +9906,7 @@ describe('Round 21b — a seal still in the vault is not received on another م�
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: R21B_OUT,
+        branchId,
         rows: [
           { vehicleId: vehicleAId, captainEmployeeIds: [captainId], shiftTypeId: securedTypeId },
         ],

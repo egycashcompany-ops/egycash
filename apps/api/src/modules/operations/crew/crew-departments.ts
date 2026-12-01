@@ -15,7 +15,12 @@
 // Two reads of the options, because the option DTO carries no status: the inactive units are the
 // POPULATION (a saved id of a unit deactivated since still says which department was meant), the
 // active ones are what the department widens to.
-import { expandOrgUnitSelection } from '@ecms/contracts';
+//
+// And the one ATM fact the CIT board asks (docs/12-planning/atm-crew-board.md DC-17, §5.4):
+// `atmNamedDepartmentIds`, asked ONLY while no crew department is ticked — the fallback roster is
+// whoever already holds a requirements row, ATM staff included, and owner C1 asked for «القادة
+// والاخصائيين نقل اموال بس». A ticked list is not narrowed: the admin's tick rules.
+import { expandOrgUnitSelection, isAtmDepartmentName } from '@ecms/contracts';
 import { departmentService } from '../../../platform/organization';
 
 /** The saved ids, widened to their departments in every active branch; `[]` for none saved. */
@@ -27,3 +32,14 @@ export const resolveCrewDepartmentIds = async (configured: readonly string[]): P
   ]);
   return expandOrgUnitSelection(configured, population, active);
 };
+
+/**
+ * DC-17 — every HR unit whose NAME `isAtmDepartmentName` reads as ATM («الصراف الآلي», ATM …),
+ * INACTIVE ones included, so a person left in a retired ATM department is still left off the cash
+ * board. By name, with no ATM setting read and nothing of ATM imported (R-4). Its own read — the
+ * fallback reads no department at all (`resolveCrewDepartmentIds` answers `[]` before any read).
+ */
+export const atmNamedDepartmentIds = async (): Promise<string[]> =>
+  (await departmentService.options({ includeInactive: true }))
+    .filter((unit) => isAtmDepartmentName(unit.name))
+    .map((unit) => unit.id);

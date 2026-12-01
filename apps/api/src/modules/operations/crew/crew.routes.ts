@@ -17,6 +17,7 @@ import { asyncHandler, validate } from '../../../platform/web';
 import {
   getCrewBoard,
   getCrewAttendance,
+  getCrewContext,
   getCrewDirectory,
   listCrewRequirements,
   planCrew,
@@ -40,6 +41,15 @@ export const buildOperationsCrewRouter = (): Router => {
     authorize('operationsCrew.plan'),
     validate({ body: PlanOperationsCrewSchema }),
     asyncHandler(planCrew),
+  );
+
+  // The branches the board may be read for, and where it opens (docs/12-planning/atm-crew-board.md
+  // §7.3) — the board's own grant; what each branch offers is decided from the caller's grants.
+  router.get(
+    '/context',
+    authenticate,
+    authorize('operationsCrew.view'),
+    asyncHandler(getCrewContext),
   );
 
   // The pool the board drags from. Read behind `operationsCrew.view` — seeing who is available is

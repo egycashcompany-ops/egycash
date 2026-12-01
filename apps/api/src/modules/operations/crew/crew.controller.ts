@@ -3,6 +3,7 @@ import { type Request, type Response } from 'express';
 import {
   type ListOperationsCrewRequirementsQuery,
   type OperationsCrewBoardQuery,
+  type OperationsCrewContextDto,
   type OperationsCrewAttendanceQuery,
   type OperationsCrewDirectoryQuery,
   type PlanOperationsCrew,
@@ -10,28 +11,88 @@ import {
 } from '@ecms/contracts';
 import { ok, okPage, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
+import { branchChoices } from '../../../shared/base/branch-scope';
 import { operationsCrewService } from './crew.service';
 import {
-  operationsCrewRequirementsService,
-  toRequirementsDto,
-} from './crew-requirements.service';
+  cashCrewPlansInBranch,
+  crewActiveBranches,
+  crewReadableBranches,
+  requireCrewPlannable,
+  requireCrewReadable,
+  resolvePlanBranch,
+} from './crew-branch';
+import { operationsCrewRequirementsService, toRequirementsDto } from './crew-requirements.service';
 
+/**
+ * The branches the board may be read for, and where the page opens (docs/12-planning/atm-crew-board.md
+ * §7.3): decided here from the caller's grants and the top bar's branch — a branch the browser
+ * sends later is only ever checked against this.
+ */
+export const getCrewContext = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const [readable, active] = await Promise.all([crewReadableBranches(ctx), crewActiveBranches()]);
+  const choices = branchChoices(ctx, readable, (id) => cashCrewPlansInBranch(ctx, id));
+  const names = new Map(active.map((branch) => [branch.id, branch.name]));
+  const dto: OperationsCrewContextDto = {
+    branches: choices.branches.flatMap((branch) => {
+      const name = names.get(branch.id);
+      return name === undefined ? [] : [{ id: branch.id, name, canPlan: branch.canPlan }];
+    }),
+    defaultBranchId: choices.defaultBranchId,
+  };
+  ok(res, dto);
+};
+
+/**
+ * With `branchId`: that branch's board, the branch checked against the caller's reach first (400
+ * `OUT_OF_REACH`). Without it: today's company-wide board, unchanged — «تعيين طاقم التسليم» and the
+ * shipment form read it (§7.2, DC-1).
+ */
 export const getCrewBoard = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, OperationsCrewBoardQuery>(req);
-  ok(res, await operationsCrewService.board(query.date));
+  if (query.branchId === undefined) {
+    ok(res, await operationsCrewService.board(query.date));
+    return;
+  }
+  const ctx = authContext(req);
+  await requireCrewReadable(ctx, query.branchId, 'query.branchId');
+  ok(res, await operationsCrewService.boardForBranch(query.date, query.branchId, ctx));
 };
 
 export const planCrew = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<PlanOperationsCrew>(req);
-  const { changedCount } = await operationsCrewService.plan(body, authContext(req).userId);
-  // A write answers with the refreshed board in the same round-trip (the roster convention).
-  ok(res, { ...(await operationsCrewService.board(body.date)), changedCount });
+  const ctx = authContext(req);
+  // «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية» — the branch the body names (or, from
+  // a tab opened before the board was split, the caller's one plannable branch) must be one the
+  // caller reads (400) and plans (403) before anything is read for the save (DC-1, DC-5).
+  const branchId = await resolvePlanBranch(ctx, body.branchId);
+  await requireCrewPlannable(ctx, branchId);
+  const { changedCount } = await operationsCrewService.plan({ ...body, branchId }, ctx);
+  // A write answers with the refreshed board in the same round-trip (the roster convention) — the
+  // branch's, which extends the company board's shape, so a tab opened before reads it too.
+  ok(res, {
+    ...(await operationsCrewService.boardForBranch(body.date, branchId, ctx)),
+    changedCount,
+  });
 };
 
-/** The board's pool for a day — who is on the roster, their flags, and who is already taken. */
+/**
+ * The board's pool for a day — who is on the roster, their flags, and who is already taken. With
+ * `branchId`: that branch's pool, the branch checked first; without it: today's company-wide pool,
+ * which four screens read (§7.2, DC-1).
+ */
 export const getCrewDirectory = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, OperationsCrewDirectoryQuery>(req);
-  ok(res, await operationsCrewRequirementsService.directory(query.date));
+  if (query.branchId === undefined) {
+    ok(res, await operationsCrewRequirementsService.directory(query.date));
+    return;
+  }
+  const ctx = authContext(req);
+  await requireCrewReadable(ctx, query.branchId, 'query.branchId');
+  ok(
+    res,
+    await operationsCrewRequirementsService.directoryForBranch(query.date, query.branchId, ctx),
+  );
 };
 
 export const getCrewAttendance = async (req: Request, res: Response): Promise<void> => {
@@ -45,11 +106,9 @@ export const listCrewRequirements = async (req: Request, res: Response): Promise
 };
 
 export const setCrewRequirements = async (req: Request, res: Response): Promise<void> => {
-  const { body, params } = validated<
-    SetOperationsCrewRequirements,
-    never,
-    { employeeId: string }
-  >(req);
+  const { body, params } = validated<SetOperationsCrewRequirements, never, { employeeId: string }>(
+    req,
+  );
   const doc = await operationsCrewRequirementsService.set(
     params.employeeId,
     body,
@@ -57,4 +116,3 @@ export const setCrewRequirements = async (req: Request, res: Response): Promise<
   );
   ok(res, toRequirementsDto(doc));
 };
-

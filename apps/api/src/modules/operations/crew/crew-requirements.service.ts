@@ -21,6 +21,7 @@ import {
   type OperationsCrewAttendanceDayDto,
   type OperationsCrewAttendanceDto,
   type OperationsCrewAvailability,
+  type OperationsCrewBranchDirectoryDto,
   type OperationsCrewDirectoryDto,
   type OperationsCrewMemberDto,
   type SetOperationsCrewRequirements,
@@ -32,7 +33,9 @@ import {
   approvedLeaveEmployeeIds,
   getDirectoryAttendanceDay,
   getDirectoryEmployee,
+  getDirectoryEmployees,
   listDirectoryEmployeesByDepartment,
+  type DirectoryEmployee,
 } from '../../../platform/directory';
 import { jobTitleRepository } from '../../../platform/organization';
 import { settingsService } from '../../../platform/settings';
@@ -43,7 +46,10 @@ import { crewMembers } from './crew-slots';
 import { armedEmployeeIds } from './armed';
 import { NO_PRACTISING_LICENCE, practisingFlagsFor } from './practising';
 import { operationsCrewRequirementsRepository } from './crew-requirements.repository';
-import { resolveCrewDepartmentIds } from './crew-departments';
+import { atmNamedDepartmentIds, resolveCrewDepartmentIds } from './crew-departments';
+import { seesUnattributed } from './crew-branch';
+import { type OperationsCrewAssignmentDoc } from './crew-assignment.model';
+import { type AuthContext } from '../../../shared/types';
 import { type OperationsCrewRequirementsDoc } from './crew-requirements.model';
 
 // `attendanceBucket` and `crewAvailabilityFrom` — HR's day statuses bucketed, and whether a member
@@ -164,15 +170,50 @@ class OperationsCrewRequirementsService {
    * Exited employees are dropped rather than shown greyed: legacy's pool query filtered on
    * `work_status: 1` (contad_app.js:2296), so someone who has left simply is not offered.
    */
-  async directory(date: Date | undefined, query?: { search?: string }): Promise<OperationsCrewDirectoryDto> {
+  async directory(
+    date: Date | undefined,
+    query?: { search?: string },
+  ): Promise<OperationsCrewDirectoryDto> {
+    return (await this.pool(date, query, null)).directory;
+  }
+
+  /**
+   * ONE BRANCH's pool (docs/12-planning/atm-crew-board.md §7.11, DC-10) — `GET
+   * /operations/crew-board/directory?branchId=`, the caller's reach checked first. Today's crew list
+   * (the configured departments, or the fallback), then:
+   *   · the people HR places in the branch (X-5);
+   *   · on the fallback only, nobody in a department named for ATM (DC-17) — a ticked list is the
+   *     admin's and is not narrowed;
+   *   · nobody holding a row of another branch's board that day (Q11 would refuse them).
+   * And `seated`: the people on the branch's rows who are not in the pool, so their chips are named.
+   */
+  async directoryForBranch(
+    date: Date | undefined,
+    branchId: string,
+    ctx: AuthContext,
+  ): Promise<OperationsCrewBranchDirectoryDto> {
+    const { directory, seated } = await this.pool(date, undefined, {
+      branchId,
+      unattributed: seesUnattributed(ctx),
+    });
+    return { ...directory, branchId, seated };
+  }
+
+  /** The pool of the company (`branch` null — exactly as before) or of one branch. */
+  private async pool(
+    date: Date | undefined,
+    query: { search?: string } | undefined,
+    branch: { branchId: string; unattributed: boolean } | null,
+  ): Promise<{ directory: OperationsCrewDirectoryDto; seated: OperationsCrewMemberDto[] }> {
     const day = utcDay(date ?? new Date());
     const rows = await operationsCrewRequirementsRepository.findAll();
 
     // Who is already crewed that day — one read, then a map, rather than a query per member.
     const dayDoc = await operationsDayService.findByDate(day);
     const taken = new Map<string, string>();
+    let assignments: OperationsCrewAssignmentDoc[] = [];
     if (dayDoc !== null) {
-      const assignments = await operationsCrewAssignmentRepository.findForDay(dayDoc._id);
+      assignments = await operationsCrewAssignmentRepository.findForDay(dayDoc._id);
       for (const [employeeId, vehicleId] of operationsCrewAssignmentRepository.takenCrew(
         assignments,
       )) {
@@ -199,7 +240,7 @@ class OperationsCrewRequirementsService {
     const departmentIds = await resolveCrewDepartmentIds(configuredIds);
     const byEmployee = new Map(rows.map((row) => [String(row.employeeId), row]));
 
-    const roster =
+    const crewList =
       configuredIds.length > 0
         ? await listDirectoryEmployeesByDepartment(departmentIds)
         : // UNCONFIGURED: fall back to whoever already holds a row — the behaviour before this
@@ -208,12 +249,58 @@ class OperationsCrewRequirementsService {
             await Promise.all(rows.map((row) => getDirectoryEmployee(String(row.employeeId))))
           ).filter((employee): employee is NonNullable<typeof employee> => employee !== null);
 
+    // ONE BRANCH (§7.11). Whose rows are this board's: filed under the branch, or — for an
+    // organization-wide reader — under none (DC-6). The people on any OTHER row of the day are
+    // left out, and the people on this board's rows who are not offered are named (`seated`).
+    const onBoard = (row: OperationsCrewAssignmentDoc): boolean =>
+      branch !== null &&
+      (row.branchId == null ? branch.unattributed : String(row.branchId) === branch.branchId);
+    const heldElsewhere = new Set(
+      branch === null
+        ? []
+        : assignments.filter((row) => !onBoard(row)).flatMap((row) => crewMembers(row)),
+    );
+    // DC-17 — the ATM name test on the fallback only: a ticked list is the admin's.
+    const atmNamed =
+      branch === null || configuredIds.length > 0 ? null : new Set(await atmNamedDepartmentIds());
+    const roster =
+      branch === null
+        ? crewList
+        : crewList.filter(
+            (employee) =>
+              employee.branchId === branch.branchId &&
+              !(
+                atmNamed !== null &&
+                employee.departmentId !== null &&
+                atmNamed.has(employee.departmentId)
+              ) &&
+              !heldElsewhere.has(employee.employeeId),
+          );
+    const search = query?.search?.trim().toLowerCase() ?? '';
+    const offered = roster.filter(
+      (employee) =>
+        // Somebody who has left is not offered, whichever way they were found.
+        employee.status !== 'exited' &&
+        (search === '' ||
+          employee.fullNameAr.toLowerCase().includes(search) ||
+          employee.code.toLowerCase().includes(search)),
+    );
+    const offeredIds = new Set(offered.map((employee) => employee.employeeId));
+    const seatedIds =
+      branch === null
+        ? []
+        : [...new Set(assignments.filter(onBoard).flatMap((row) => crewMembers(row)))].filter(
+            (employeeId) => !offeredIds.has(employeeId),
+          );
+    const seatedPeople: DirectoryEmployee[] =
+      seatedIds.length === 0 ? [] : [...(await getDirectoryEmployees(seatedIds)).values()];
+
     // «الوظيفة» (Round 19): the seats travel with the roster as ids; their names are the
     // organization catalogue's, read once for the whole roster rather than once per member. A seat
     // the catalogue no longer has is shown as none, never as an id.
     const jobTitleIds = [
       ...new Set(
-        roster
+        [...roster, ...seatedPeople]
           .map((employee) => employee.jobTitleId ?? null)
           .filter((id): id is string => id !== null),
       ),
@@ -229,32 +316,25 @@ class OperationsCrewRequirementsService {
       return id == null || name === undefined ? null : { id, name };
     };
 
-    const search = query?.search?.trim().toLowerCase() ?? '';
-    const offered = roster.filter(
-      (employee) =>
-        // Somebody who has left is not offered, whichever way they were found.
-        employee.status !== 'exited' &&
-        (search === '' ||
-          employee.fullNameAr.toLowerCase().includes(search) ||
-          employee.code.toLowerCase().includes(search)),
-    );
+    // Everybody the answer names — the offered, and a branch board's seated outsiders, each read
+    // once together with them below.
+    const named = [...offered, ...seatedPeople];
     // Round 22: who is away that day — read once for everyone offered (`crewAvailabilityOn`).
     const away = await crewAvailabilityOn(
-      offered.map((employee) => employee.employeeId),
+      named.map((employee) => employee.employeeId),
       day,
     );
     // «سلاح» (SEC-4b): read from the Security register through the platform seam, once for
     // the whole roster. Operations stopped recording it by hand, so a licence that lapsed
     // yesterday takes the tick off the board by itself.
-    const armed = await armedEmployeeIds(offered.map((employee) => employee.employeeId));
+    const armed = await armedEmployeeIds(named.map((employee) => employee.employeeId));
     // «مزاولة المهنة» / «مزاولة مؤقتة» (SEC-4b): the other two flags Operations used to keep by
     // hand, read from the same module's practising-licence register, once for the whole roster.
-    const practising = await practisingFlagsFor(offered.map((employee) => employee.employeeId));
+    const practising = await practisingFlagsFor(named.map((employee) => employee.employeeId));
 
-    const members: OperationsCrewMemberDto[] = [];
-    for (const employee of offered) {
+    const toMember = (employee: DirectoryEmployee): OperationsCrewMemberDto => {
       const row = byEmployee.get(employee.employeeId);
-      members.push({
+      return {
         employeeId: employee.employeeId,
         code: employee.code,
         fullNameAr: employee.fullNameAr,
@@ -274,18 +354,20 @@ class OperationsCrewRequirementsService {
         // leave itself. Who sees what is deferred by the owner («موضوع مين يشوف ايه ومين يعمل ايه دا
         // مش دلوقتي»), so this is the least the board needs to fade a name and refuse a drop.
         availability: away.get(employee.employeeId) ?? null,
-      });
-    }
+      };
+    };
 
     // Captains first, then by code — the legacy pool sorted by `employee_id` (:2296) and grouped
     // captains visually. Ordering is a server fact so every client shows the same pool.
-    members.sort(
-      (a, b) =>
-        Number(b.requirements?.isCaptain ?? false) - Number(a.requirements?.isCaptain ?? false) ||
-        a.code.localeCompare(b.code),
-    );
+    const byCaptainThenCode = (a: OperationsCrewMemberDto, b: OperationsCrewMemberDto): number =>
+      Number(b.requirements?.isCaptain ?? false) - Number(a.requirements?.isCaptain ?? false) ||
+      a.code.localeCompare(b.code);
+    const members = offered.map(toMember).sort(byCaptainThenCode);
 
-    return { date: day.toISOString(), members, rosterIsDerived: configuredIds.length > 0 };
+    return {
+      directory: { date: day.toISOString(), members, rosterIsDerived: configuredIds.length > 0 },
+      seated: seatedPeople.map(toMember).sort(byCaptainThenCode),
+    };
   }
 
   /**

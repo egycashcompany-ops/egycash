@@ -35,8 +35,9 @@ import {
 import { ErrorCodes } from '../errors/index.js';
 
 const oid = (n: number): string => n.toString(16).padStart(24, '0');
+// The board sends the branch it plans with every save (docs/12-planning/atm-crew-board.md §7.13).
 const plan = (body: Record<string, unknown>) =>
-  PlanOperationsCrewSchema.safeParse({ date: '2026-08-18', ...body });
+  PlanOperationsCrewSchema.safeParse({ date: '2026-08-18', branchId: oid(0xb1), ...body });
 
 describe('the shift-type catalog («أنواع التشغيل»)', () => {
   it('takes a name, an optional English name and a colour of the palette', () => {

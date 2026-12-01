@@ -16,6 +16,7 @@ import { type AttendanceDayStatus } from './hr-attendance.js';
 import {
   LocalizedStringSchema,
   PaginationQuerySchema,
+  type LocalizedString,
   asciiDigits,
   booleanQuery,
   isYmd,
@@ -2083,8 +2084,30 @@ export interface OperationsCrewDirectoryDto {
   rosterIsDerived: boolean;
 }
 
+/**
+ * The pool of ONE branch's board (docs/12-planning/atm-crew-board.md §7.11, DC-10) — `GET
+ * /operations/crew-board/directory?branchId=`. `members` is today's crew list (the configured
+ * departments, or the fallback without the departments named for ATM, DC-17) narrowed to the people
+ * HR places in the branch, less anyone holding a row of another branch's board that day.
+ */
+export interface OperationsCrewBranchDirectoryDto extends OperationsCrewDirectoryDto {
+  /** The branch the pool was read for — the one the request named, checked against the reach. */
+  branchId: string;
+  /**
+   * The people on this branch's rows of the day who are NOT in `members` (another branch's in HR, an
+   * ATM department, no longer of the crew list), in the member shape: their chips are named, and
+   * they are never offered.
+   */
+  seated: OperationsCrewMemberDto[];
+}
+
+/**
+ * `branchId` (§7.2, DC-1): the branch board's pool. ABSENT means today's company-wide pool,
+ * unchanged — the four screens that read it name no branch (G-4). A branch outside the caller's
+ * reach is refused (400 `OUT_OF_REACH`, field `query.branchId`), never widened.
+ */
 export const OperationsCrewDirectoryQuerySchema = z
-  .object({ date: z.coerce.date().optional() })
+  .object({ date: z.coerce.date().optional(), branchId: objectId().optional() })
   .strict();
 export type OperationsCrewDirectoryQuery = z.infer<typeof OperationsCrewDirectoryQuerySchema>;
 
@@ -2451,6 +2474,16 @@ export interface OperationsCrewBoardRowDto {
   uncoded: OperationsUncodedVehicleDto | null;
 }
 
+/**
+ * A van row of ONE branch's board (docs/12-planning/atm-crew-board.md §7.5, DC-13): today's row, and
+ * whether its van is NOT a cash van. Only a row already saved holds one — a non-cash van is never
+ * offered and never newly placed — and it is listed while it holds anything (people, a field, a
+ * leg) so the desk can clear it: nothing silently disappears.
+ */
+export interface OperationsCrewBranchBoardRowDto extends OperationsCrewBoardRowDto {
+  notCash: boolean;
+}
+
 /** Round 20 — a van Fleet's workshop holds on the board's day («صيانة» on the legacy strip). */
 export interface OperationsCrewBoardWorkshopVehicleDto {
   vehicleId: string;
@@ -2564,6 +2597,57 @@ export interface OperationsCrewBoardDto {
    * their plate both name nothing. They are put right in «الحركة» → «السيارات».
    */
   unidentifiedVehicles: number;
+}
+
+/**
+ * ONE branch's board (docs/12-planning/atm-crew-board.md §7.5, §7.13) — `GET
+ * /operations/crew-board?branchId=` and every save's answer. Today's shape, so a tab opened before
+ * the branch existed still reads it, narrowed to the branch and to cash vans (D1–D3):
+ *   · `rows` — the Fleet roster's vans whose crew row is this branch's, or (with no row) whose Fleet
+ *     branch is this one and which are cash; then the off-roster vans this branch's rows hold;
+ *   · `vehiclelessRows` — this branch's rows without a van;
+ *   · `freeVehicles` — this branch's active CASH cars with no crew that day (groups `roster`,
+ *     `cashTransfer`, `uncoded`; `standing` and `other` stay empty here);
+ *   · `workshopVehicles` — this branch's listed vans, its standing crew's vans and its cash vans.
+ * A row of the day with no branch (an old row nothing could attribute, G-2) is listed only for an
+ * organization-wide reader, on whichever branch board he opens (`unattributedRowIds`).
+ */
+export interface OperationsCrewBranchBoardDto extends Omit<OperationsCrewBoardDto, 'rows'> {
+  /** The branch the board was read for — the one the request named, checked against the reach. */
+  branchId: string;
+  rows: OperationsCrewBranchBoardRowDto[];
+  /**
+   * `vehicles` — how many active cash cars Fleet holds in the branch (DC-14): none, and the board
+   * says so and points at the «التشغيل» field.
+   */
+  cash: { vehicles: number };
+  /**
+   * The standing crew's vans whose Fleet branch is this one — what «تحميل الطاقم الثابت» loads on
+   * this board (DC-12).
+   */
+  standingVehicleIds: string[];
+  /**
+   * «بدون سيارة (n)» — each listed row without a van → its number among ALL the day's live rows
+   * without a van, every branch's, in the order they were added: the number «توزيع المحصنات» and
+   * the day board print (DC-11, G-3).
+   */
+  looseNumbers: Record<string, number>;
+  /** How many live rows without a van the day holds, every branch's (the last number given). */
+  looseTotal: number;
+  /** The listed rows (van or none) that carry no branch — filed under this one by their next save. */
+  unattributedRowIds: string[];
+}
+
+/**
+ * `GET /operations/crew-board/context` (§7.3): the branches the board may be read for, and where the
+ * page opens. Decided on the server from the caller's grants and the top bar's branch; a branch the
+ * browser sends is only ever checked against this.
+ */
+export interface OperationsCrewContextDto {
+  /** The branches the board may be read for (DC-3), by code — named as the top bar names them. */
+  branches: { id: string; name: LocalizedString; canPlan: boolean }[];
+  /** Where the page opens when the address names no offered branch (`branchChoices`, §7.1). */
+  defaultBranchId: string | null;
 }
 
 const crewEmployeeSlots = [
@@ -2766,6 +2850,13 @@ export type PlanOperationsCrewRow = z.infer<typeof PlanOperationsCrewRowSchema>;
 export const PlanOperationsCrewSchema = z
   .object({
     date: z.coerce.date(),
+    /**
+     * The branch whose board is saved (docs/12-planning/atm-crew-board.md §7.2, DC-1) — the board
+     * page always sends it. Checked on the server: outside the caller's read reach → 400
+     * `OUT_OF_REACH` (`body.branchId`), readable but not plannable → 403. ABSENT (a tab opened before
+     * the deploy) → the caller's one plannable branch, else 400 `OPERATIONS_CREW_BRANCH_REQUIRED`.
+     */
+    branchId: objectId().optional(),
     rows: z.array(PlanOperationsCrewRowSchema).max(500),
     removeCrewAssignmentIds: z.array(objectId()).max(500).optional(),
   })
@@ -2846,9 +2937,15 @@ export const PlanOperationsCrewSchema = z
   });
 export type PlanOperationsCrew = z.infer<typeof PlanOperationsCrewSchema>;
 
-/** No `date` → the board answers for TOMORROW (verbatim legacy behaviour, contad_app.js:2239). */
+/**
+ * No `date` → the board answers for TOMORROW (verbatim legacy behaviour, contad_app.js:2239).
+ * `branchId` (docs/12-planning/atm-crew-board.md §7.2, DC-1) → ONE branch's board
+ * (`OperationsCrewBranchBoardDto`), checked against the caller's reach (400 `OUT_OF_REACH`, field
+ * `query.branchId`). ABSENT → today's company-wide board, unchanged: the two dialogs that read it
+ * («تعيين طاقم التسليم», the shipment form) name no branch (G-4).
+ */
 export const OperationsCrewBoardQuerySchema = z
-  .object({ date: z.coerce.date().optional() })
+  .object({ date: z.coerce.date().optional(), branchId: objectId().optional() })
   .strict();
 export type OperationsCrewBoardQuery = z.infer<typeof OperationsCrewBoardQuerySchema>;
 
@@ -2859,12 +2956,16 @@ export const OperationsSettingKeys = {
    *
    * This is configuration, not a constant, because the catalog is named by the administrator and
    * is deliberately never seeded (fleet.seed.ts:40-43) — the code cannot know what this house
-   * called it. Matching the Arabic text "نقل أموال" would be exactly legacy bug H5, which the
-   * frozen fleet design records as misspelled, "never matches real data", and explicitly not
-   * carried; a mis-set catalog name must not silently empty the standing-crew picker.
+   * called it.
    *
-   * DEFAULT EMPTY, meaning NO FILTER — every vehicle is offered. An unconfigured install shows
-   * more than it should rather than less, because a filter nobody set up must not hide the fleet.
+   * READ BY THE CREW BOARD as the cash vans when non-empty; when empty the board falls back to
+   * Fleet's own classification (`fleet/vehicles/vehicle-kinds.ts`, the substring rule Fleet's
+   * dashboard already counts cash vans with) and shows a notice when it finds none
+   * (docs/12-planning/atm-crew-board.md §5.2, X-1, owner C1 and Q-class). Legacy bug H5 was an
+   * exact match on a misspelled word that never matched real data; Fleet's rule is not that.
+   *
+   * The standing crew's «إضافة سيارة» still reads EMPTY as NO FILTER — every vehicle is offered —
+   * because a filter nobody set up must not hide the fleet there (F-2).
    */
   CashTransferOperationIds: 'operations.cashTransferOperationIds',
   /**

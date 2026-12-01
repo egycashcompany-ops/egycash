@@ -419,17 +419,32 @@ export const statementFilterLine = (
  * Pure: the column filters that narrow the table, in the table's column order, each under its
  * header with its picks — what the statement's filter line names. A filter for a column the table
  * lacks is left out.
+ *
+ * A pick is the screen's text of a cell. A column the files write otherwise (`fileText` — an open
+ * or close time) names its picks as the files write them, read off `rows` (the rows the filter
+ * chose among): the filter line sits in the printed statement, under times written
+ * `02-11-2026 09:23`, and must not say «٢٠٢٦/١١/٠٢، ٩:٢٣ ص» (review, 2026-12-01).
  */
-export const columnFilterEntries = (
-  columns: readonly { key: string; header: string }[],
+export const columnFilterEntries = <T>(
+  columns: readonly {
+    key: string;
+    header: string;
+    text?: (row: T, empty: string) => string;
+    fileText?: (row: T, empty: string) => string;
+  }[],
   values: ColumnFilterValues,
+  rows: readonly T[] = [],
 ): { header: string; picked: readonly string[] }[] => {
   const pickedByKey = new Map(
     activeColumnFilters(values).map((entry) => [entry.key, entry.picked]),
   );
   return columns.flatMap((column) => {
     const picked = pickedByKey.get(column.key);
-    return picked === undefined ? [] : [{ header: column.header, picked }];
+    if (picked === undefined) return [];
+    const { text, fileText } = column;
+    if (text === undefined || fileText === undefined) return [{ header: column.header, picked }];
+    const asFiled = new Map(rows.map((row) => [text(row, ''), fileText(row, '')]));
+    return [{ header: column.header, picked: picked.map((value) => asFiled.get(value) ?? value) }];
   });
 };
 

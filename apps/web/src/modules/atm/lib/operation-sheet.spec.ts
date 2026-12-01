@@ -284,6 +284,28 @@ describe('the statement', () => {
     expect(statementFilterLine(ar, 'ar', { banks: [], areas: [], columns: [] })).toBe('');
   });
 
+  it('names a time column’s picks as the files write them — never the screen’s Arabic 12-hour text', () => {
+    const columns = maintenanceColumns(ar, 'ar', 'done');
+    const row = {
+      ...maint('1', '101'),
+      openedAt: '2026-11-02T07:23:00.000Z',
+      closedAt: '2026-11-02T13:05:00.000Z',
+    };
+    const screen = (key: string) => columns.find((c) => c.key === key)?.text(row, '') ?? '';
+    const entries = columnFilterEntries(
+      columns,
+      { opened: [screen('opened')], closed: [screen('closed')], code: ['101'] },
+      [row],
+    );
+    expect(entries).toEqual([
+      { header: translate('ar', 'atm.common.machineId'), picked: ['101'] },
+      { header: translate('ar', 'atm.common.openTime'), picked: [`${LTR_MARK}02-11-2026 09:23`] },
+      { header: translate('ar', 'atm.common.closeTime'), picked: [`${LTR_MARK}02-11-2026 15:05`] },
+    ]);
+    // A pick no row carries any longer stays as it was picked.
+    expect(columnFilterEntries(columns, { opened: ['x'] }, [row])[0]?.picked).toEqual(['x']);
+  });
+
   it('names the file by what it is and the day or days', () => {
     expect(statementFileName(ar, 'replenishment', { from: '2026-10-27', to: '2026-10-27' })).toBe(
       'بيان-تغذية-الماكينات-2026-10-27.xlsx',

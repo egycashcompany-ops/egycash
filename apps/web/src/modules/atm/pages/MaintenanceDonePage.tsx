@@ -138,7 +138,7 @@ export const MaintenanceDonePage = (): JSX.Element => {
                     filterLine={statementFilterLine(t, locale, {
                       banks: [],
                       areas: [],
-                      columns: columnFilterEntries(sheetColumns, columnFilters.values),
+                      columns: columnFilterEntries(sheetColumns, columnFilters.values, items),
                     })}
                   />
                 )

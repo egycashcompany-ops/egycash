@@ -102,10 +102,10 @@ describe('the words under the bar, in both languages', () => {
         minute: '2-digit',
       }).format(new Date('2026-12-01T09:05:00.000Z'));
       expect(done).toBe(t('it.fp.syncing.done', { time }));
-      // The branch server's words are shown as they are.
+      // The branch server's words are shown as they are, isolated in their own direction.
       expect(
         syncLine(sync({ status: 'failed', message: 'Could not reach 10.0.0.21:4370' }), t, locale),
-      ).toContain('Could not reach 10.0.0.21:4370');
+      ).toContain('\u2068Could not reach 10.0.0.21:4370\u2069');
       expect(syncLine(sync({ status: 'expired' }), t, locale)).toBe(
         t('it.fp.syncing.failedPlain', { status: t('it.fp.status.expired') }),
       );

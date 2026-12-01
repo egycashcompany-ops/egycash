@@ -84,9 +84,11 @@ export const syncLine = (r: ItFpSyncRequestDto, t: T, locale: Locale): string =>
   if (stage === 'running') return t('it.fp.syncing.running');
   if (stage === 'done')
     return t('it.fp.syncing.done', { time: clock(r.finishedAt ?? r.createdAt, locale) });
+  // The branch server's words are its own language (English): isolated, so an Arabic line keeps
+  // their order and punctuation where they belong (U+2068 … U+2069).
   const message = r.message?.trim();
   return message
-    ? t('it.fp.syncing.failed', { message })
+    ? t('it.fp.syncing.failed', { message: `\u2068${message}\u2069` })
     : t('it.fp.syncing.failedPlain', { status: t(`it.fp.status.${r.status}`) });
 };
 

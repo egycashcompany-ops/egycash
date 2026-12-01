@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateSecurityWeaponLicense,
+  type SaveSecurityLicenceRelatives,
   type GenerateSecurityLicenceLetter,
   type MoveSecurityProfessionalLicence,
   type OpenSecurityProfessionalLicence,
@@ -204,6 +205,40 @@ export const useUploadEmployeeDocument = (employeeId: string) => {
     mutationFn: (form: FormData) => api.uploadEmployeeDocument(employeeId, form),
     onSuccess: (set) => {
       qc.setQueryData(employeeDocumentsKey(employeeId), set);
+    },
+  });
+};
+
+// ── «نموذج اقارب طالب الترخيص» (SEC-2b) ──────────────────────────────────────────────────────────
+
+export const licenceRelativesKey = (employeeId: string) =>
+  detailKey(MODULE, 'licenceRelatives', employeeId);
+
+export const useLicenceRelatives = (employeeId: string, enabled = true) =>
+  useQuery({
+    queryKey: licenceRelativesKey(employeeId),
+    queryFn: () => api.getLicenceRelatives(employeeId),
+    enabled: enabled && employeeId !== '',
+    // A 403 means this reader holds the employee register but not the form's own grant (§4.1
+    // point 2), and a retry answers the same. Worth SHOWING rather than hiding behind attempts.
+    retry: false,
+  });
+
+/**
+ * Saving writes the response back into the cache.
+ *
+ * The server answers with the whole form as it now stands — MASKED, whatever the writer holds —
+ * so a `setQueryData` here would hand a sensitive-key reader masked numbers and make the screen
+ * look as though it had lost them. An invalidation instead: the refetch asks with this reader's
+ * own grants and gets what they are allowed to see.
+ */
+export const useSaveLicenceRelatives = (employeeId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ body, licenceId }: { body: SaveSecurityLicenceRelatives; licenceId?: string }) =>
+      api.saveLicenceRelatives(employeeId, body, licenceId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: licenceRelativesKey(employeeId) });
     },
   });
 };

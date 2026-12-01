@@ -159,6 +159,10 @@ export const VERBATIM_PAPERS = [
   // to the morphology as a بـ-prefixed verb and is not one, «مدرية أمن الجيزة» on document 4 is his
   // typo, and neither is ours to correct: these are a record of his papers.
   'apps/api/src/modules/security/licence-letters/letter-papers.ts',
+  // His relatives form, word for word (SEC-2b). There is a lot to leave alone here: «رباعيآ» for
+  // «رباعياً», «عملة» for «عمله», «المقربما فيه» for «المقر بما فيه», «مزاولة المهنه» in the
+  // title. His paper, his spelling — only the decorative tatweel padding is dropped.
+  'apps/api/src/modules/security/licence-relatives/relatives-paper.ts',
 ];
 
 const SKIP_DIRS = new Set([

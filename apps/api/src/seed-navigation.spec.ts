@@ -92,7 +92,8 @@ describe('the seeded navigation catalog', () => {
     // 154 → 155: «رخص مزاولة المهنة», the register those letters hang off (SEC-2).
     // 155 → 156: «مستندات الموظفين», the papers on a guard's file — HR's own, read through the
     //   seam rather than copied (SEC-4).
-    expect(rows).toHaveLength(156);
+    // 156 → 157: «نموذج الأقارب», the fifth paper of the licence packet (SEC-2b).
+    expect(rows).toHaveLength(157);
   });
 
   /**

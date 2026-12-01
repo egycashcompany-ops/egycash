@@ -1574,6 +1574,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         permission: 'employeeDocument.view',
       },
       {
+        en: 'Relatives form',
+        ar: 'نموذج الأقارب',
+        route: '/security/licence-relatives',
+        // `clipboard` and not `file`: it is a form somebody fills, beside the letters the
+        // department produces. Both names are in `app-icon.tsx`.
+        icon: 'clipboard',
+        permission: 'licenceRelatives.view',
+      },
+      {
         en: 'Licence letters',
         ar: 'أوراق الترخيص',
         route: '/security/licence-letters',

@@ -749,6 +749,9 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // «مستندات الموظف» (SEC-4): the FEATURE, not one person's key — the id on the change is the
   // employee, and `['security','employeeDocuments']` covers every folder anybody has open.
   'security.securityEmployeeDocument': [['security', 'employeeDocuments']],
+  // «نموذج الأقارب» (SEC-2b): the feature, as above — the change names the employee, and one
+  // person's form is the only thing under that key anybody has open.
+  'security.securityLicenceRelatives': [['security', 'licenceRelatives']],
 
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],

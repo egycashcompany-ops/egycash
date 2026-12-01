@@ -5,7 +5,11 @@
 // OP-6 adds the SELF lookup — "which employee is this login?" — which the captain-mobile read
 // surface uses so a captain's identity comes from the token, never from a client-supplied id.
 import { Types } from 'mongoose';
-import { type EducationLevel, type MilitaryStatus } from '@ecms/contracts';
+import {
+  type EducationLevel,
+  type MaritalStatus,
+  type MilitaryStatus,
+} from '@ecms/contracts';
 import {
   type DirectoryEmployee,
   type DirectoryEmployeeListing,
@@ -28,6 +32,20 @@ import { EmployeeModel, type EmployeeDoc } from './employee-management/employees
 import { matchEmployeesByName } from './employee-management/employees/employee-name-match';
 import { LeaveRequestModel } from './leave-management/leave-requests/leave-request.model';
 import { AttendanceDayModel } from './attendance/day-records/day-record.model';
+
+/**
+ * «line1، city» — the one way an address becomes a line on this seam.
+ *
+ * Shared by the lookup's `address` and, from SEC-2b, the identity facts' `currentAddress`. One
+ * helper rather than two spellings of the same join: a register printing «المهندسين، الجيزة» and
+ * a police form printing «المهندسين الجيزة» for the same man is the drift this avoids.
+ */
+const joinAddress = (
+  address: { line1?: string | null; city?: string | null } | null | undefined,
+): string | null =>
+  address == null
+    ? null
+    : [address.line1, address.city].filter((part) => part != null && part !== '').join('، ') || null;
 
 /**
  * ONE employee, as the platform sees them — the shape every registration below hands back.
@@ -81,11 +99,7 @@ const toDirectoryEmployee = (employee: {
     // The same two parts the drivers registry has always printed, joined the same way. Joined
     // HERE rather than on the screen so the one seam answers with the one string — the registry
     // and the sheet exported from it were already sharing a helper to avoid exactly that drift.
-    address:
-      address == null
-        ? null
-        : [address.line1, address.city].filter((part) => part != null && part !== '').join('، ') ||
-          null,
+    address: joinAddress(address),
   };
 };
 
@@ -102,6 +116,9 @@ const toIdentityFacts = (employee: {
   personal: {
     nationalId?: string | null;
     birthDate?: Date | null;
+    placeOfBirth?: string | null;
+    maritalStatus?: MaritalStatus | null;
+    currentAddress?: { line1?: string | null; city?: string | null } | null;
     education?: { level?: EducationLevel } | null;
     military?: { status?: MilitaryStatus } | null;
   };
@@ -111,6 +128,12 @@ const toIdentityFacts = (employee: {
   birthDate: employee.personal.birthDate ?? null,
   educationLevel: employee.personal.education?.level ?? null,
   militaryStatus: employee.personal.military?.status ?? null,
+  // SEC-2b — the three the relatives form prints. `currentAddress` is joined the same way
+  // `toDirectoryEmployee` joins an address, but from the CURRENT one alone: that function picks
+  // the official address first and this form has a cell for each.
+  placeOfBirth: employee.personal.placeOfBirth ?? null,
+  currentAddress: joinAddress(employee.personal.currentAddress),
+  maritalStatus: employee.personal.maritalStatus ?? null,
 });
 
 /**

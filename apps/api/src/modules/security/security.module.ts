@@ -25,6 +25,10 @@
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildSecurityEmployeeDocumentsRouter } from './employee-documents';
+import {
+  buildSecurityLicenceRelativesRouter,
+  sweepExpiredRelativesForms,
+} from './licence-relatives';
 import { buildSecurityEmployeesRouter } from './employees';
 import { buildSecurityLicenceLettersRouter } from './licence-letters';
 import {
@@ -164,12 +168,48 @@ const employeeDocumentPermissions = declarePermissions(
   'security.attachments',
 );
 
+/**
+ * «نموذج اقارب طالب الترخيص» — the relatives form (SEC-2b, design §4.1).
+ *
+ * A GRANT OF ITS OWN, which is §4.1 point 2 and the sharpest permission decision in the module.
+ * Every other key here opens facts about people who work for the company. This one opens the
+ * national IDs of a guard's brothers, his uncles and his sisters' husbands — people who do not
+ * work here, never will, and have no way of asking what is held about them. A clerk who may read
+ * a guard's security file has no reason to read that, so `securityEmployee.view` must not be the
+ * key that opens it.
+ *
+ * `viewSensitive` IS A THIRD KEY and not a flavour of `view`: masked is the default here as it is
+ * on the employee register (point 3), and the print route demands this key as well, because the
+ * sheet carries every number in full.
+ *
+ * No `delete`. A form is replaced by the next filing and swept six months after the employee
+ * leaves (`relatives.retention.ts`); a clerk deleting one by hand would be deleting the record of
+ * a licence application that was really made.
+ */
+const licenceRelativesPermissions = declarePermissions(
+  'security',
+  'licenceRelatives',
+  { en: 'licence applicant relatives form', ar: 'نموذج أقارب طالب الترخيص' },
+  ['view', 'edit'],
+  [
+    {
+      action: 'viewSensitive',
+      name: {
+        en: 'View relatives’ national IDs in full, and print the form',
+        ar: 'عرض الأرقام القومية للأقارب كاملة وطباعة النموذج',
+      },
+    },
+  ],
+  'security.licence-relatives',
+);
+
 export const securityPermissions: PermissionDef[] = [
   ...employeePermissions,
   ...weaponLicensePermissions,
   ...licenceLetterPermissions,
   ...professionalLicencePermissions,
   ...employeeDocumentPermissions,
+  ...licenceRelativesPermissions,
 ];
 
 export const securityPages: PageDef[] = [
@@ -193,6 +233,13 @@ export const securityPages: PageDef[] = [
     name: { en: 'Employee documents', ar: 'مستندات الموظفين' },
     route: '/security/attachments',
     sortOrder: 18,
+  },
+  {
+    id: 'security.licence-relatives',
+    moduleId: 'security',
+    name: { en: 'Relatives form', ar: 'نموذج الأقارب' },
+    route: '/security/licence-relatives',
+    sortOrder: 17,
   },
   {
     id: 'security.licence-letters',
@@ -225,6 +272,10 @@ export const securityModule: ModuleManifest = {
     },
     { prefix: '/security/licence-letters', router: buildSecurityLicenceLettersRouter() },
     {
+      prefix: '/security/licence-relatives',
+      router: buildSecurityLicenceRelativesRouter(),
+    },
+    {
       prefix: '/security/professional-licences',
       router: buildSecurityProfessionalLicencesRouter(),
     },
@@ -232,8 +283,34 @@ export const securityModule: ModuleManifest = {
   ],
   collections: [
     'security_licence_letters',
+    'security_licence_relatives',
     'security_professional_licenses',
     'security_weapon_licenses',
+  ],
+  scheduledTasks: [
+    {
+      /**
+       * The relatives form's retention, run (design §4.1 point 4, D7).
+       *
+       * «A retention rule nobody runs is a sentence in a document» — so it runs. Daily and not
+       * hourly: the rule is measured in months, and a form going six months and two hours past its
+       * purpose is not the failure this guards against. 03:10 Cairo, when nothing else is reading
+       * this collection.
+       *
+       * The other two halves of the rule need no clock: a renewal's filing OVERWRITES (the unique
+       * index on the model), and a form lives exactly as long as the cycle it was filed for. What
+       * is left is the one rule that depends on a date, which is the one below.
+       */
+      key: 'security.relativesRetention',
+      description: 'Delete a relatives form six months after its employee left (design §4.1)',
+      cron: '10 1 * * *',
+      ownerService: 'security',
+      // The sweep logs its own counts; the declaration's handler answers nothing, as the platform's
+      // scheduled tasks do.
+      handler: async () => {
+        await sweepExpiredRelativesForms();
+      },
+    },
   ],
   eventSubscriptions: [
     {

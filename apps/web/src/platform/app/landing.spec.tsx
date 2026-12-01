@@ -128,8 +128,12 @@ describe('a new session never lands by the previous person’s menu', () => {
   });
 
   it('clears it when the top-bar button signs somebody out, as the idle sign-out already did', () => {
+    // The button is the platform's sign-out (`useSignOut`, offline-mode design §3.4), so the
+    // clearing is held where that sign-out lives.
     const topbar = code('platform/layout/Topbar.tsx');
-    const signOut = topbar.slice(topbar.indexOf('const signOut ='), topbar.indexOf('return ('));
+    expect(topbar).toContain("useSignOut('/login')");
+    const hook = code('platform/auth/useSignOut.ts');
+    const signOut = hook.slice(hook.indexOf('const signOut ='), hook.indexOf('return { signOut'));
     expect(signOut).toMatch(/dispatch\(signedOut\(\)\);\s*queryClient\.clear\(\);/);
   });
 });

@@ -73,15 +73,15 @@ weighed in §3.15:
 
 | What | Today | Where |
 |---|---|---|
-| Opening with no network | The bootstrap refresh is tried 3 times over about 4 s and ends `unavailable`. `bootstrapSession` returns `null` for that exactly as for `signedOut`, the app dispatches `signedOut`, and `RequireAuth` redirects to `/login` after a blank screen. | `apps/web/src/shared/lib/api-client.ts` (`REFRESH_RETRY_DELAYS_MS`, `refreshWithRetry`, `refreshAtBootstrap`); `apps/web/src/platform/auth/api.ts:162-169`; `apps/web/src/platform/app/App.tsx:89-102`; `apps/web/src/platform/router/RequireAuth.tsx:13-17` |
+| Opening with no network | The bootstrap refresh is tried 3 times over about 4 s and ends `unavailable`. `bootstrapSession` returns `null` for that exactly as for `signedOut`, the app dispatches `signedOut`, and `RequireAuth` redirects to `/login` after a blank screen. | `apps/web/src/shared/lib/api-client.ts` (`REFRESH_RETRY_DELAYS_MS`, `refreshWithRetry`, `refreshAtBootstrap`); `apps/web/src/platform/auth/api.ts` (`bootstrapSession`); `apps/web/src/platform/app/App.tsx:89-102`; `apps/web/src/platform/router/RequireAuth.tsx:13-17` |
 | Service worker | Caches the HTML shell (network first, re-cached at every successful navigation) and hashed `/assets/` (cache first, only once fetched), and deliberately **no API response**: «A cached API response is one user's data sitting in a shared browser profile». Pinned by specs. | `apps/web/public/sw.js:9-23,40-42,67-83`; `apps/web/src/platform/app/service-worker.spec.ts:167-178`; `apps/web/src/platform/app/installable.spec.ts:117-123,184-219` |
 | Tokens | Access JWT (15 min) in memory only; refresh token in `ecms_refresh`, httpOnly, Secure, SameSite=Strict, path `${BASE_PATH}/api/v1/auth`, 7-day sliding. JS can neither read nor clear it. | `api-client.ts:1-25`; `apps/api/src/platform/auth/auth.controller.ts:33-51`; `apps/api/src/infrastructure/config/env.ts:136-137` |
-| Inactivity | `auth.session.idleMinutes`, 10–1440, default 30, no off switch. The server revokes a stale session at its next renewal (`idle-timeout`, `AUTH_SESSION_IDLE`); only a person's renewal moves `lastUsedAt` (a refresh sent with `presence: false` rotates the token without counting as activity, ADR-039 decision 6). The web guard counts down and signs out locally, offline too; online its sign-out is a plain `POST /auth/logout`, recorded as `logout`. | `apps/api/src/platform/auth/auth.settings.ts:25`; `apps/api/src/platform/auth/auth.service.ts:845-884,949-955`; `apps/web/src/platform/auth/IdleSessionGuard.tsx:72-95` |
+| Inactivity | `auth.session.idleMinutes`, 10–1440, default 30, no off switch. The server revokes a stale session at its next renewal (`idle-timeout`, `AUTH_SESSION_IDLE`); only a person's renewal moves `lastUsedAt` (a refresh sent with `presence: false` rotates the token without counting as activity, ADR-039 decision 6). The web guard counts down and signs out locally, offline too; online its sign-out is a plain `POST /auth/logout`, recorded as `logout`. | `apps/api/src/platform/auth/auth.settings.ts:25`; `apps/api/src/platform/auth/auth.service.ts:845-884,949-955`; `apps/web/src/platform/auth/IdleSessionGuard.tsx` (`endSession`) |
 | Why a session ended | A session already revoked answers `AUTH_SESSION_REVOKED` **whatever its reason**, checked before the inactivity rule; a concurrent rotation also answers `AUTH_SESSION_REVOKED`; rows are TTL-deleted at `expiresAt`. A refresh code therefore cannot tell «stepped away» from «phone reported lost». Nothing is pushed to devices. | `auth.service.ts:837-842,921-924`; `apps/api/src/platform/auth/session.model.ts:53`; `apps/api/src/platform/notifications/notification.socket.ts:23-49` |
 | Refresh across tabs | Serialized across tabs by S1's refresh lock, made with this design: `refreshOnce` runs each rotation inside `navigator.locks.request('ecms-auth-refresh')`, held for one request; a lock the browser refuses answers `unavailable` and sends nothing, and so does a wait for it longer than `REFRESH_LOCK_WAIT_MS` (15 s), while the rotation holding it is never cut short; without Web Locks each tab keeps its own single flight, as before. Before the lock, on 2026-11-25, every tab refreshed at once, the parallel rotations read as token reuse, and 13 sessions were revoked (recorded at `auth.service.ts:1027-1030`; the cross-tab race was the known limitation in `docs/12-planning/auth-account-lifecycle-design.md`'s review trail). A presented used token still has no grace window. | `api-client.ts` (`REFRESH_LOCK`, `refreshOnce`, `sharedRefresh`); `apps/web/src/shared/lib/api-client.spec.ts` («renewals take turns across tabs»); `auth.service.ts:800-833` |
 | Mutations offline | Before S1 (commit `fb475b7b`), no `networkMode` anywhere, so all 393 `useMutation` sites paused after the browser's `offline` event and fired on `online` — approvals and money screens included: an implicit default, held in memory and lost on reload. S1 (ADR-044, built with this design) runs every mutation with `networkMode: 'always'`, so one sent without a network fails at once and is never replayed (§3.8). | `apps/web/src/shared/lib/query-client.ts:15-33` at `fb475b7b`; `@tanstack/query-core` 5.101.2 `onlineManager.js`, `retryer.js:10-11,42-43` |
 | A screen never opened online | Its lazy chunk is not cached. Before S1 the failed import was read as a stale deploy and the page reloaded — offline, into `/login`. S1 makes no reload until the api answers, and shows `pageNotSaved` instead (§3.8). | `apps/web/src/platform/app/stale-build.ts`; `apps/web/src/platform/app/ErrorBoundary.tsx`; `apps/web/src/main.tsx`; `App.tsx:25-71` |
-| Sign-out | Scattered: Topbar, the idle guard, `onAuthLost`, the login page (which clears the cache at sign-in), two portal shells. Offline, `/auth/logout` cannot be reached, so the server session and the cookie survive. Per-account `localStorage` keys survive sign-out. S1 item 4 makes the deliberate sign-out one platform step for every account (§3.8). | `apps/web/src/platform/layout/Topbar.tsx:41-51`; `IdleSessionGuard.tsx:88-92`; `main.tsx:21-24`; `apps/web/src/platform/auth/LoginPage.tsx:51-58`; `apps/web/src/platform/navigation/NavPrefs.tsx:12-22`; `apps/web/src/platform/auth/passkeys.ts:117` |
+| Sign-out | Scattered: Topbar, the idle guard, `onAuthLost`, the login page (which clears the cache at sign-in), two portal shells. Offline, `/auth/logout` cannot be reached, so the server session and the cookie survive. Per-account `localStorage` keys survive sign-out. S1 item 4 makes the deliberate sign-out one platform step for every account (§3.8). | As at `edd83b12`, before S1 item 4: `apps/web/src/platform/layout/Topbar.tsx:41-51`; `IdleSessionGuard.tsx:88-92`; `main.tsx:21-24`; `apps/web/src/platform/auth/LoginPage.tsx:51-58`; `apps/web/src/platform/navigation/NavPrefs.tsx:12-22`; `apps/web/src/platform/auth/passkeys.ts:117` |
 | Browser storage | IndexedDB holds only the phone's attendance key (`ecms-attendance`, **one key a phone, not a person**). Drafts live in `sessionStorage` so they die with the tab. | `apps/web/src/modules/hr/attendance/mobile/lib/device-key.ts:1-31`; `apps/web/src/modules/it/mobile/vehicle-check-draft.ts:1-17`; `apps/web/src/modules/fleet/lib/draft-storage.ts:1-18` |
 | Idempotency | API Standards §6 promises an `Idempotency-Key` store with a 24-hour replay; it is not built. The one client request id is the IT vehicle check's (`clientRequestId`, a unique index, a repeat answered before the car is judged). | `docs/04-standards/api-standards.md:87-90`; `apps/api/src/modules/it/vehicle-checks/vehicle-check.service.ts:115-119` |
 | Regularization | Every ESS employee may file one. The same dialog and route serve HR's direct edit (D7), which names another `employeeId` and is approved in the same call. The duplicate guard is a non-atomic `findOne` over a non-unique index; the schema is `.strict()` with no client id. | `apps/api/src/modules/hr/ess-grants.spec.ts:42`; `apps/api/src/modules/hr/attendance/regularizations/regularization.service.ts:81-162`; `apps/api/src/modules/hr/attendance/regularizations/regularization.model.ts:57`; `packages/contracts/src/modules/hr-attendance.ts:1339-1352`; `apps/web/src/modules/hr/attendance/components/RegularizationDialog.tsx:13-22,40` |
@@ -208,8 +208,10 @@ which only shape the offer.
 **Where it is offered.** A card on the welcome page under the punch card
 (`apps/web/src/platform/home/WelcomePage.tsx:430`). It is shown per account on this phone;
 `offer.notNow` hides it for 30 days in `ecms.offlineOffer.<userId>`, after which it shows once more,
-as the passkey offer does (`passkeys.ts:113-142`). A section `security.title` in
-`apps/web/src/platform/account/SecurityPage.tsx` turns it on and off.
+as the passkey offer does (`passkeys.ts:113-142`). Unlike the passkey offer's, which ADR-035
+decision 5 holds for thirty days on that browser, the offline offer's «not now» also ends at a
+deliberate sign-out, which forgets the account on the phone (S1 item 4). A section
+`security.title` in `apps/web/src/platform/account/SecurityPage.tsx` turns it on and off.
 
 1. **Choose the method.**
    - `method.passkey` when passkeys are switched on (`GET /auth/passkeys` meta `enabled`) and
@@ -358,22 +360,24 @@ Locking, in this order:
 While `offline`, `RequireAuth` mounts `OfflineIdleLock` instead of `IdleSessionGuard` and
 `PresenceHeartbeat`.
 
-**`IdleSessionGuard` (S1 item 4).** Its one exit, `endSession`, serves both the countdown and the
-warning's «Sign out now» (`auth.idle.signOutNow`, `IdleSessionGuard.tsx:157-159,191-198`). The two
-are split:
+**`IdleSessionGuard` (S1 item 4).** Its one exit, `endSession`, served both the countdown (the
+tick's `expired` branch) and the warning's «Sign out now» (`auth.idle.signOutNow`;
+`IdleSessionGuard.tsx:157-159,191-198` as at `edd83b12`, before S1 item 4). The two are split:
 - The countdown's `endSession` stays as it is: a plain `logoutRequest()`, recorded as `logout`, and
   no wipe. No close of a session revokes a grant by itself (§3.8), so the server needs no marker
   telling an idle sign-out from a deliberate one.
 - «Sign out now» calls `useSignOut` instead (`apps/web/src/platform/auth/useSignOut.ts`, the
   platform sign-out of §3.8, which the Topbar uses too):
-  `useSignOut(signInPath: string): { signOut: () => Promise<void>; confirmation: JSX.Element | null }`.
+  `useSignOut(signInPath: string): { signOut: () => Promise<boolean>; confirmation: JSX.Element | null }`.
   `signOut` ends the session (`logoutRequest()`, or the pending sign-out when the server cannot be
-  reached), clears the per-account `localStorage` keys, dispatches `signedOut`, clears the cache
-  and goes to `signInPath`. Each caller renders `confirmation`, which stays null until S3a.4 makes
-  it the `signOutOffline` dialog (§3.8). The Topbar passes `'/login'`; the guard passes its
-  `signedOutPath` with `?reason=idle` removed, so a portal's people land on the portal's own
-  sign-in. A deliberate sign-out from the warning therefore, from S3a, wipes the copy like the
-  Topbar's (§3.8).
+  reached), clears the account's `localStorage` keys (S1 item 4), dispatches `signedOut`, clears
+  the cache and goes to `signInPath`. It resolves whether that call signed the page out: `false`
+  while an earlier tap's sign-out is under way, and, from S3a, when the person cancels the
+  confirmation, so the guard hands its countdown back. Each caller renders `confirmation`, which
+  stays null until S3a.4 makes it the `signOutOffline` dialog (§3.8). The Topbar passes `'/login'`;
+  the guard passes its `signedOutPath` with `?reason=idle` removed, so a portal's people land on
+  the portal's own sign-in. A deliberate sign-out from the warning therefore, from S3a, wipes the
+  copy like the Topbar's (§3.8).
 
 Otherwise the guard signs out as today, and it never touches IndexedDB itself: the wipe is
 `useSignOut`'s. Its one `flushSync` with its one `dispatch(signedOut())` stays, so
@@ -782,24 +786,57 @@ with the outcome broadcast. It runs at every app open with a copy or a pending w
 returning to `online`, and on a successful sign-in.
 
 **A sign-out made without the network** (the platform sign-out, S1 item 4, for every account,
-with or without a copy). When `/auth/logout` cannot be reached, `useSignOut` signs the page out all
-the same and leaves a pending sign-out, `localStorage['ecms.pendingSignOut']`, which holds no grant
-data and nothing personal. It is completed through the phone's own cookie: a refresh with
-`presence: false` (a renewal that does not count as the person's activity, ADR-039 decision 6),
-and if renewed, `POST /auth/logout`, which revokes the session and clears the cookie. It runs
-before the bootstrap at every app open, and again when connectivity returns to `online`.
+with or without a copy). When `/auth/logout` cannot be reached (the page is not online, so it is
+not tried, or it failed: no answer, a `5xx`, or a `401` for a token the silent refresh could not
+renew or for no token at all), `useSignOut` signs the page out all the same and leaves a pending
+sign-out, `localStorage['ecms.pendingSignOut']`, which holds no grant data and nothing personal
+(`apps/web/src/platform/auth/pending-sign-out.ts`). A logout refused as `AUTH_SESSION_REVOKED`
+leaves none: the session its token names is already closed (signed out in another tab, for one),
+and by then the jar's cookie may be another person's sign-in, which a completion would log out.
+The pending sign-out is completed through the phone's own cookie: a refresh with `presence: false`
+(a renewal that does not count as the person's activity, ADR-039 decision 6), and if renewed,
+`POST /auth/logout`, which revokes the session and clears the cookie. It runs before the bootstrap
+at every app open, and again when connectivity returns to `online`, once across tabs: under the
+Web Lock `ecms-pending-sign-out` (in the tab's own queue without Web Locks), and the mark is read
+again once the lock is held. A sign-out that left it while the page was online tries it once more
+at once (`useSignOut`): a logout refused while the api still answers changes no connectivity, so
+no return to `online` would come on that page.
 - While it is pending the bootstrap does not run: the status is `signedOut`, so the next person on
   a shared phone is never resumed into the previous session, whatever the completion's own refresh
-  answered.
+  answered. `main.tsx` sets it before the first render, so the sign-in page shows at once, offline
+  too, and `bootstrapSession` itself returns `null` while one is pending.
 - A successful sign-in drops it first: the new sign-in replaced the cookie, so refreshing and
-  logging out would end the new person's session.
-- It is cleared once the logout has answered, or the sign-in has dropped it.
+  logging out would end the new person's session. It is dropped where each answer that opens a
+  session lands (`apps/web/src/platform/auth/api.ts`: the password, the TOTP code, the passkey and
+  a portal's code), before the passkey offer, and each such sign-in is sent in its turn with a
+  completion, under the same lock: a refresh answered after the sign-in's would put the old
+  session's cookie back, and the logout after it would clear the new one. A sign-in that only asked
+  for the TOTP code, or was refused, replaced nothing, and leaves it.
+- It is cleared once the logout has answered, a refused refresh or the logout's own `401` included
+  (the session is already closed), or the sign-in has dropped it. No answer, or a `5xx`, leaves it
+  for the next trigger. A logout done whose answer was lost is completed by the next refresh, which
+  is refused as revoked (never read as reuse).
+- Every other tab of the browser signs out as soon as it is left, offline too: the `storage` event
+  of `ecms.pendingSignOut` (`startPendingSignOut`), so none goes on showing the account. The tab
+  that completes it signs out once more. A sign-out that closed the session at once leaves no mark,
+  so it announces itself the same way: `ecms.signedOut`, written and removed at once
+  (`announceSignOut`). A tab signed out by either drops its token too.
+- It is left only for the session behind the cookie. Each sign-in that opens a session marks itself
+  the browser's latest (`localStorage['ecms.latestSignIn']`, a random value, nothing personal, kept
+  across sign-outs), where it drops the mark; a page holds the latest it found when it loaded, or
+  the one it made since. A page that no longer holds it shows a session another sign-in has
+  replaced in the jar (a tab that missed that session's sign-out, asleep in the background):
+  `useSignOut` there signs only that page out, and leaves no mark and announces nothing
+  (`holdsLatestSignIn`). A completion would log the later sign-in's person out, and the tabs that
+  show their session are not the ones signing out.
 
-**At an app open, App's bootstrap is step 1** (S3a). Its query is enabled only once the pending
-sign-out, if any, has completed (S1 item 4) and step 0 has settled. On `null`, App drops any token
-the renewal left (`setAccessToken(null)`): a renewal whose `GET /auth/me` then failed also returns
-`null` (`api.ts:162-169`). With a copy, the status becomes `locked` when not online, and step 2 runs
-otherwise. Without a copy, `null` is today's `signedOut`.
+**At an app open, App's bootstrap is step 1** (S3a). Its query runs only when no sign-out is
+pending (S1 item 4: with one pending the page starts `signedOut`, and the query never runs on that
+load) and once step 0 has settled. On `null`, App drops any token the renewal left
+(`setAccessToken(null)`): a renewal whose `GET /auth/me` then failed also returns `null`
+(`bootstrapSession` in `apps/web/src/platform/auth/api.ts`). With a copy, the status becomes
+`locked` when not online, and step 2 runs otherwise. Without a copy, `null` is today's
+`signedOut`.
 
 0. **A wipe the phone made itself is reported first.** Every wipe decided on the phone without the
    server (a deliberate sign-out, an account switch, the PIN limit, an open more than 7 days after
@@ -913,10 +950,10 @@ runs first. The phone is never told the recorded reason; it is told only `closed
 - Drop the in-memory key and call `queryClient.clear()`.
 - When the wipe was decided on the phone, write the wipe report of step 0 (`{grantId, checkSecret}`).
 - **Never** touch `ecms-attendance`, the service-worker caches, `ecms.theme` or `ecms.locale`.
-  The account's `localStorage` keys (`ecms.nav.recent.<userId>`, `ecms.passkeyOffer.<userId>`,
-  `ecms.offlineOffer.<userId>`, `ecms.session.lastActivityAt`) are the platform sign-out's to
-  clear (S1 item 4), not the wipe's. Active-branch and filter memories hold no personal data and
-  stay.
+  The account's `localStorage` keys (`ecms.nav.recent.<userId>`, `ecms.offlineOffer.<userId>`,
+  `ecms.session.lastActivityAt`) are the platform sign-out's to clear (S1 item 4), not the wipe's.
+  Active-branch and filter memories hold no personal data and stay, and so do the two account keys
+  the sign-out keeps on purpose (S1 item 4).
 
 It is called from:
 - the deliberate sign-out, `useSignOut` (§3.4: the Topbar, and «Sign out now» in the inactivity
@@ -1556,11 +1593,15 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   `endSession`, with the guard's `signedOutPath` less `?reason=idle`; the Topbar uses
   `useSignOut('/login')`; both render its `confirmation`.
 - `apps/web/src/platform/auth/useSignOut.spec.ts` (S1 item 4): the per-account keys
-  (`ecms.nav.recent.<userId>`, `ecms.passkeyOffer.<userId>`, `ecms.offlineOffer.<userId>`,
-  `ecms.session.lastActivityAt`) are cleared, and theme and locale stay; a logout that cannot reach
-  the server leaves the pending sign-out, which is completed (a refresh with `presence: false`,
-  then logout) before the next bootstrap, which does not run while it is pending; a successful
-  sign-in drops it, so the new person's session survives.
+  (`ecms.nav.recent.<userId>`, `ecms.offlineOffer.<userId>`, `ecms.session.lastActivityAt`) are
+  cleared, and theme, locale, the passkey offer's «not now» and an ATM zone draft stay; a logout
+  that cannot reach the server leaves the pending sign-out, and one refused as revoked leaves
+  none; the pending sign-out is completed (a refresh with `presence: false`, then logout) by the
+  app open and by the return to `online` on their own, never by a word while online, before the
+  next bootstrap, which does not run while it is pending; another tab signs out at every
+  deliberate sign-out, left pending or not; a successful sign-in drops it, and a tab whose session
+  such a sign-in replaced leaves none and signs no other tab out, so the new person's session
+  survives.
 - `prf.spec.ts`:
   - the salt is a `Uint8Array`;
   - a user-handle mismatch is refused;
@@ -1835,28 +1876,54 @@ Item 4, the platform sign-out, is its own PR, and lands before S2.
        `/login` after the bootstrap's three attempts (§2).
 4. **The platform sign-out, for every account** (its own PR, before S2). ADR-043 decision 10
    relies on it, and does not decide it. A deliberate sign-out leaves no per-account `localStorage`
-   key and, even when made without the network, no live session (§3.8).
+   key but two it keeps on purpose and, even when made without the network, no live session
+   (§3.8). The two: the passkey offer's «not now» (`ecms.passkeyOffer.<userId>`), which ADR-035
+   decision 5 holds for thirty days on that browser, and an unsaved ATM zone draft
+   (`ecms.atmMap.zoneDraft.<userId>.<branchId>`), which only its own author is offered back
+   (`docs/12-planning/atm-map-zones.md` DM-29) and which a sign-out must not lose.
    - **Files:**
      - New `apps/web/src/platform/auth/useSignOut.ts`: the Topbar's sign-out, extracted, with the
-       signature of §3.4. It clears `ecms.nav.recent.<userId>`, `ecms.passkeyOffer.<userId>`,
-       `ecms.offlineOffer.<userId>` and `ecms.session.lastActivityAt`, and when `/auth/logout`
-       cannot be reached it leaves the pending sign-out (`ecms.pendingSignOut`, §3.8).
+       signature of §3.4. It clears `ecms.nav.recent.<userId>`, `ecms.offlineOffer.<userId>` and
+       `ecms.session.lastActivityAt`, and when `/auth/logout` cannot be reached it leaves the
+       pending sign-out (`ecms.pendingSignOut`, §3.8), tried once more at once when the page is
+       online. Either way it signs the other tabs out, unless a later sign-in has replaced this
+       page's session (§3.8).
+     - New `apps/web/src/platform/auth/pending-sign-out.ts`: the pending sign-out (§3.8): its key,
+       its completion under the `ecms-pending-sign-out` lock, `signInTurn` for the answers that
+       open a session, the latest sign-in (`holdsLatestSignIn`), `announceSignOut`, and
+       `startPendingSignOut`, called from `main.tsx`, which also signs the page out when another
+       tab signs out.
+     - `apps/web/src/shared/lib/api-client.ts`: `renewWithoutPresence()`, the completion's refresh:
+       the shared single flight and the `ecms-auth-refresh` lock, with `presence: false`.
      - `apps/web/src/platform/layout/Topbar.tsx`: `useSignOut('/login')`, rendering its
        `confirmation`.
      - `apps/web/src/platform/auth/IdleSessionGuard.tsx`: «Sign out now» calls `useSignOut` with
        the guard's `signedOutPath` less `?reason=idle`, and the guard renders its
-       `confirmation`; the countdown's `endSession` is unchanged (§3.4).
-     - `apps/web/src/platform/app/App.tsx` and `apps/web/src/main.tsx`: the pending sign-out
-       completed before the bootstrap, which does not run while it is pending, and again on the
-       return to `online`; a successful sign-in (`apps/web/src/platform/auth/LoginPage.tsx`) drops
-       it.
+       `confirmation`; the countdown's `endSession` is unchanged (§3.4). The tick stops once a
+       sign-out is under way, and starts again if the person cancels it.
+     - `apps/web/src/modules/gold/portal/PortalShell.tsx` and
+       `apps/web/src/modules/hr/recruitment/applicant-portal/ApplicantPortalShell.tsx`: each
+       portal's button calls `useSignOut` with the portal's own sign-in, since the sign-out is for
+       every account.
+     - `apps/web/src/main.tsx`: the pending sign-out completed before the bootstrap, which does not
+       run while it is pending, and again on the return to `online`.
+       `apps/web/src/platform/app/App.tsx` is unchanged: the page starts `signedOut` while one is
+       pending, so the bootstrap query, enabled on `unknown`, never runs.
+     - `apps/web/src/platform/auth/api.ts`: a successful sign-in drops it where its answer lands
+       (`signInTurn`), so `apps/web/src/platform/auth/LoginPage.tsx` is unchanged, and the
+       portals' sign-ins drop it too; `bootstrapSession` returns `null` while one is pending.
+     - `apps/web/src/platform/navigation/NavPrefs.tsx` exports `recentKeyOf`, the name of its
+       per-account key.
    - **Contracts:** none. **Server:** none; `POST /auth/logout` is unchanged.
    - **Tests:** new `apps/web/src/platform/auth/useSignOut.spec.ts` and
-     `apps/web/src/platform/auth/sign-out-wiring.spec.ts` (§6). `idle-session-wiring.spec.ts`
-     stays unedited.
+     `apps/web/src/platform/auth/sign-out-wiring.spec.ts` (§6);
+     `apps/web/src/platform/app/landing.spec.tsx` holds the Topbar's cache clear in
+     `useSignOut.ts`. `idle-session-wiring.spec.ts` stays unedited.
    - **Done when:** a sign-out in airplane mode, followed by an online open, leaves no live session
-     on the server and no per-account key on the phone; and a sign-out in airplane mode followed by
-     someone else's sign-in as the network returns leaves their session live.
+     on the server and no per-account key on the phone but the two kept on purpose; and a sign-out
+     in airplane mode followed by someone else's sign-in as the network returns leaves their
+     session live, and so does a sign-out made in a tab that still showed the account they
+     replaced; a sign-out in one tab, online or not, signs every other tab out.
 
 ### S2 — Server grants
 

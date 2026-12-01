@@ -390,6 +390,38 @@ its entry here in the same PR.
     The photo is read from the person's own `/hr/employees/me/photo` instead of
     `/hr/employees/:id/photo`, which needs `employee.view`.
 
+- **Signing out ends the session even without the network, and forgets the account on the
+  device.** Slice S1 item 4 of the offline-mode design (`docs/12-planning/offline-mode-design.md`
+  §3.8), for every account: the top bar's «تسجيل الخروج», «تسجيل الخروج الآن» in the inactivity
+  warning and both portals' buttons are now one sign-out
+  (`apps/web/src/platform/auth/useSignOut.ts`).
+  - **A sign-out in airplane mode no longer leaves a live session behind.** The logout could not
+    reach the server, so the refresh cookie stayed valid, and the next person to open the app on a
+    shared phone was resumed into the previous person's session. The page now signs out all the
+    same and remembers that a sign-out is owed (`ecms.pendingSignOut`, which holds nothing about
+    the account). The next time the app opens, or the connection returns, the session is closed
+    through the phone's own cookie: one renewal that does not count as activity, then the logout.
+    Nothing resumes it meanwhile, and the sign-in page shows at once, offline too
+    (`apps/web/src/platform/auth/pending-sign-out.ts`). A logout that failed while the server still
+    answers (during a deploy) is tried once more at once.
+  - **Every other tab signs out with it.** A sign-out in one tab, with or without the network, now
+    signs out every other tab of the browser. Before, the other tabs kept the account's menu and
+    lists on screen until their next renewal was refused.
+  - **A colleague who signs in on the same phone keeps their session.** Their sign-in replaces the
+    cookie, so it cancels the owed sign-out, and the two are sent one after the other, across tabs
+    too (the `ecms-pending-sign-out` Web Lock): a sign-out finishing as the network returns can
+    neither end the new session nor put the old cookie back. A sign-out tapped in a tab still
+    showing the previous account signs out only that tab, and owes nothing that would end their
+    session.
+  - **The account's own keys go with it**: its recent pages and the shared last-activity record.
+    The theme, the language, the active branch and the filters stay, and so do two of the
+    account's keys on purpose: the passkey offer's «ليس الآن», which holds for thirty days on that
+    browser (ADR-035), and an unsaved ATM zone draft, offered back only to its own author.
+  - **The portals clear what they showed.** The gold portal's and the applicant portal's sign-out
+    left the signed-out person's data in memory; they now clear it, as the staff sign-out does.
+  - «تسجيل الخروج الآن» is the person's own sign-out, and lands on the sign-in page without the
+    inactivity notice. The countdown's own sign-out is unchanged.
+
 - **Attendance: what the phone adds to the day's counting — with the reader and the phone both
   used, the first check-in counts.** «لو بصم على الموبايل وبصم على البصمة احسب الاولى». A phone
   punch is one more scan, read by the rules every scan follows: the first check-in, the first

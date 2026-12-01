@@ -306,8 +306,10 @@ What constrains the answer:
       the copy when the phone holds the signed-in account's. The inactivity countdown's sign-out and
       a lost session never wipe. Sign-out itself is the platform's step for every account, a
       prerequisite built as its own item of slice S1 and not decided here: once it is built, a
-      sign-out leaves no per-account `localStorage` key and no live session, even when it is made
-      without the network (§2). The copy's wipe is called from it.
+      sign-out leaves no live session, even when it is made without the network, and no
+      per-account `localStorage` key but two it keeps on purpose, the passkey offer's «not now»
+      (ADR-035 decision 5) and an unsaved ATM zone draft for its own author (§2; the design's S1
+      item 4). The copy's wipe is called from it.
     - A wipe that the phone decides without the server (a deliberate sign-out, an account switch,
       the fifth wrong PIN, an open more than 7 days after expiry) leaves a report holding the grant
       id and its check secret, and nothing personal. The phone sends it as `check { wiped: true }`,

@@ -43,7 +43,8 @@ let app: Express;
 // 148 → 151: the phone check-in's three HR screens (D13), after the shift assignments.
 // 151 → 152: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
 // 152 → 153: «رخص السلاح», the department's own register (SEC-3w).
-const SEEDED_APPLICATIONS = 153;
+// 153 → 154: «أوراق الترخيص», the licence packet's letters (SEC-2a).
+const SEEDED_APPLICATIONS = 154;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -316,13 +317,14 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/administration/purchase-requests');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');
-    // Security Administration's two pages.
+    // Security Administration's three pages.
     expect(routes).toContain('/security/employees');
+    expect(routes).toContain('/security/licence-letters');
     expect(routes).toContain('/security/weapon-licenses');
     // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
     //   + 18 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
-    //   + 2 (Security Administration)
-    //   = 153 — HR 34 since the phone check-in's three screens (D13), Administration 12 since
+    //   + 3 (Security Administration)
+    //   = 154 — HR 34 since the phone check-in's three screens (D13), Administration 12 since
     //   «الرسائل التلقائية»; Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since

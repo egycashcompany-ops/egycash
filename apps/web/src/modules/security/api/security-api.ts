@@ -10,6 +10,9 @@
 // mirrored behind a security-owned endpoint.
 import {
   type CreateSecurityWeaponLicense,
+  type GenerateSecurityLicenceLetter,
+  type SecurityLicenceLetterDto,
+  type SecurityLicenceLetterKind,
   type OrgUnitOptionDto,
   type Paginated,
   type SecurityEmployeeDto,
@@ -18,7 +21,15 @@ import {
   type WeaponLicenseKind,
   type WeaponLicenseOwnership,
 } from '@ecms/contracts';
-import { buildQuery, del, get, getPage, patch, post } from '../../../shared/lib/api-client';
+import {
+  buildQuery,
+  del,
+  get,
+  getPage,
+  getText,
+  patch,
+  post,
+} from '../../../shared/lib/api-client';
 
 export interface SecurityEmployeeListParams {
   page: number;
@@ -86,3 +97,37 @@ export const updateWeaponLicence = (
 
 export const deleteWeaponLicence = (id: string): Promise<void> =>
   del<void>(`/security/weapon-licenses/${id}`);
+
+// ── «أوراق ترخيص مزاولة المهنة» (SEC-2a) ────────────────────────────────────────────────────────
+//
+// Generating one needs TWO grants — the letter's own `generate` and
+// `securityEmployee.viewSensitive`, because the paper prints the national ID in full. The web does
+// not police that (the server does); it hides the button from a reader who holds neither, so the
+// refusal is not something a clerk discovers by pressing it.
+
+export interface LicenceLetterListParams {
+  page: number;
+  pageSize: number;
+  kind?: SecurityLicenceLetterKind | undefined;
+  employeeId?: string | undefined;
+}
+
+export const listLicenceLetters = (
+  params: LicenceLetterListParams,
+): Promise<Paginated<SecurityLicenceLetterDto>> =>
+  getPage<SecurityLicenceLetterDto>(`/security/licence-letters${buildQuery({ ...params })}`);
+
+export const generateLicenceLetter = (
+  body: GenerateSecurityLicenceLetter,
+): Promise<SecurityLicenceLetterDto> =>
+  post<SecurityLicenceLetterDto>('/security/licence-letters', body);
+
+/**
+ * The letter as a printable page.
+ *
+ * Fetched rather than linked: the endpoint is authenticated, and an `<a href>` carries no token.
+ * The caller opens the tab first and writes this into it (`openPrintWindow` + `writePrintWindow`),
+ * so the browser does not take the popup for one nobody asked for.
+ */
+export const getLicenceLetterHtml = (id: string): Promise<string> =>
+  getText(`/security/licence-letters/${id}/print`);

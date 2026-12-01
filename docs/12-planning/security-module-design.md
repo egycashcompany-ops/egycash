@@ -377,9 +377,30 @@ Consequences the design takes on:
    named signatories, which are data on a template and not prose of ours.
 4. **Documents 3 and 4 are the police station's letters, prepared by us.** That is how the packet
    works today. It is worth recording explicitly so nobody later "fixes" them as a mistake.
-5. **A batch is a first-class thing.** Nine employees on one letter means a
-   `security_licence_batches` row (or a `batchId` on the licence) so the generated PDF is
-   reachable from every employee it names. Deferred to slice 2 unless the owner wants it first.
+5. **A batch is a first-class thing.** Nine employees on one letter means the generated PDF has
+   to be reachable from every employee it names. **Built in SEC-2a without a batch entity: the
+   LETTER ROW is the batch.** `security_licence_letters` keeps `employeeIds` flat and indexed, so
+   «every letter about this man» is one query and a nine-name sheet answers for all nine. SEC-2's
+   licence rows point at these ids rather than re-rendering anything.
+
+**What SEC-2a settled that this section did not say.**
+
+- **The letter is a SNAPSHOT.** The four facts are frozen onto the row when it is generated, and
+  nothing re-reads the directory to redraw an old letter. A letter asks a police station about a
+  man at an address; if he moves next month, the paper they hold still says what it said. The
+  stored render is kept for the same reason, and it is the export path wherever no PDF driver is
+  configured — the posture `contract-pdf.ts` already takes.
+- **Generating one needs the national-ID grant.** A letter prints fourteen unmasked digits per
+  row, so `/security/licence-letters` demands `securityEmployee.viewSensitive` on top of its own
+  `generate`, chained as `/operations/crew-board/attendance` chains HR's `attendance.view`.
+  Otherwise producing a letter would be the way to read a column the register itself masks.
+- **The signatories' NAMES are not in the repository.** His documents 2, 3 and 4 carry six typed
+  names — two company officers and three from the station. The ranks and roles are the letter's
+  structure and are reproduced; the names print as a line to sign, which is what every one of his
+  fourteen hiring papers does.
+- **A missing fact does not refuse the letter.** It prints as a dotted line, as his blank papers
+  do, and the response names every gap (`incomplete`) so the clerk fixes it before the station
+  does. A refusal would leave them with nothing and no list of what to fix.
 
 ---
 
@@ -534,7 +555,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 |---|---|---|
 | **SEC-1** ✅ | Module skeleton, manifest, permissions, page, the `/security/employees` register read through the directory seam (§2.1 extension + its batched twin). API only — the module owns no collection yet, and `collections: []` in the manifest says so | — |
 | **SEC-1b** ✅ | The «بيانات الموظف الرئيسية» screen over SEC-1's endpoint, its route, its navigation row and its bilingual strings | SEC-1 |
-| **SEC-2a** | The packet's four letters (§4 documents 1–4), print-only: the owner's layouts verbatim, the `security-licence-documents` Files category, batch and single as one template. **Waits on nothing** — those letters print four facts SEC-1 already answers, and no licence state | SEC-1 |
+| **SEC-2a** ✅ | The packet's four letters (§4 documents 1–4): the owner's layouts verbatim, the `security-licence-documents` Files category, batch and single as one template, `security_licence_letters` keeping each letter as the SNAPSHOT it was printed from, and the «أوراق الترخيص» screen. It waited on nothing, as this row said — those letters print four facts SEC-1 already answers, and no licence state | SEC-1 |
 | **SEC-2** | Professional licences: the entity, the lifecycle and its states, the Files wiring to SEC-2a's output | SEC-2a, Q3, Q6 |
 | **SEC-2b** | The relatives form (§4.1): its own collection, its own grant, its structured entry and its rendered output | SEC-2, Q7 |
 | **SEC-3** ✅ | Weapon licences: `security_weapon_licenses`, the register's API, [ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md), the `registerWeaponLicenceLookup` seam, HR's contract variable switched to it, and the re-runnable backfill. API only — the screen is SEC-3w | SEC-1, D1's ADR |
@@ -542,13 +563,15 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-3b** ✅ | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
 | **SEC-3c** | ADR-042 *contract*: `officer.weaponLicense` is removed from the model, the DTO and the import vocabulary | SEC-3b |
 | **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |
-| **SEC-4b** | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). `hasWeapon` alone is deliverable from SEC-3; the two licence flags need SEC-2 | SEC-3 (weapon), SEC-2 (licences) |
+| **SEC-4b** ◐ | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). **The weapon half is delivered**; the two licence flags need SEC-2's register to read from | SEC-3 (weapon), SEC-2 (licences) |
+| **SEC-4c** | Operations' frozen `hasWeapon` column is dropped — the consumer side's contract step, released with SEC-3c | SEC-4b |
 | **SEC-5** | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as an exit reason, and the one-year retention sweep | SEC-1 |
 | **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-3, SEC-3b and SEC-3w are delivered. **Nothing waits on a question any more** — §9 is closed, so
-every remaining slice waits only on the one before it and on review.
+SEC-1, SEC-1b, SEC-2a, SEC-3, SEC-3b, SEC-3w and SEC-4b's weapon half are delivered. **Nothing
+waits on a question any more** — §9 is closed, so every remaining slice waits only on the one
+before it and on review.
 
 The order, the owner's decision queue and the ADR-042 release sequence are in
 [security-module-delivery-plan](security-module-delivery-plan.md) rather than here: this table says

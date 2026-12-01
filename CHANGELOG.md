@@ -11,6 +11,27 @@ its entry here in the same PR.
 
 ### Added
 
+- **Security — «أوراق الترخيص»: the professional-licence packet's four letters, produced from the
+  employee record** (security module SEC-2a). The department assembles the same packet for every
+  guard it licenses, and the four letters print the same four facts per person — الاسم، الرقم
+  القومى، العنوان، الوظيفة — under a different letterhead each time. They are now produced from
+  what HR already holds, in the owner's own layouts.
+  - **The company's two requests** to مأمور قسم شرطة العجوزة — one naming several guards on a
+    sheet, one naming a single guard with the company's signature blocks under it — and **the
+    station's own two**, its referral to قطاع الأمن الوطنى and its criminal-record check, which the
+    company prepares on the station's behalf as it does today.
+  - **A letter is kept as it was printed.** The four facts are frozen onto it when it is produced,
+    so a letter filed last month still says what it said even after the man moves house. «طباعة»
+    reprints that paper, not a fresh one.
+  - **A fact that is not on file prints as a dotted line**, as the owner's blank papers do, and the
+    screen says which rows are incomplete — so a clerk fixes it before the station asks.
+  - **Producing one needs the national-ID grant**, not just the letter's own: the paper prints
+    fourteen unmasked digits for everybody it names. A clerk who may read the register but not that
+    column cannot produce a letter.
+  - A sheet naming nine guards is **findable from any of the nine**, and the «أوراق الترخيص» page
+    is a log of what has been filed — with no edit and no delete, because a letter carried to a
+    police station is a thing that happened.
+
 - **Security — «رخص السلاح»: the weapon-licence register is the department's own** (ADR-042).
   The licence left the employee record, where it had been one field on HR's officer card, and
   became a register the security department keeps: `security_weapon_licenses`, its own screen, its

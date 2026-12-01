@@ -205,6 +205,14 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   // custody row — `weaponRef` names a weapon the company still owns, and the company's record of
   // owning it is not this row (ADR-042).
   security_weapon_licenses: { action: 'purge', why: 'somebody’s weapon licence' },
+  // Purged for the same reason: a letter to a police station asks it to licence SPECIFIC people,
+  // and with no workforce there is nothing it asks about. A batch sheet names several, which does
+  // not make it a record in its own right — the station holds the paper that was filed, and this
+  // row is our copy of a request about people who are gone.
+  security_licence_letters: {
+    action: 'purge',
+    why: 'a request to licence specific people, with their national IDs on it',
+  },
 
   // ── Records in their own right, which merely name an employee. NOT TOUCHED AT ALL ──
   //

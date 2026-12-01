@@ -82,8 +82,10 @@ describe('the Arabic the product speaks is formal Arabic', () => {
 // and not corrected; the ATM settlement papers (the Note, «بيان التغذية», «سيلزات») print the bank
 // master's words the same way (docs/12-planning/atm-settlements-phase1.md §8.1), and the hiring
 // papers («مستندات التعيين» — his contract, forms and job description cards) are his Word files
-// copied into templates. What keeps that
-// exemption from quietly growing is pinned here: exactly those four files; every other file of
+// copied into templates. The fifth is the security department's packet (SEC-2a): his four letters
+// to قسم شرطة العجوزة, where «وبيــانهم كالآتــى» reads to the morphology as a بـ-prefixed verb and
+// is not one, and «مدرية أمن الجيزة» on the criminal-record letter is his typo. What keeps that
+// exemption from quietly growing is pinned here: exactly those five files; every other file of
 // either paper engine carries no Arabic letter at all (the tatweel is built from its code point,
 // and it is not a letter; the custody letters print Latin digits since 2026-11-23); and the rule
 // itself is untouched — his words written anywhere else are still caught.
@@ -98,9 +100,10 @@ describe('his printed papers — the one exemption, held narrow', () => {
       .replace(/\/\*[^]*?\*\//gu, ' ')
       .replace(/(^|[^:'"`\\])\/\/[^\n]*/gu, '$1');
 
-  it('exempts exactly his papers’ wording and his default names — the four files exist', () => {
+  it('exempts exactly his papers’ wording and his default names — the five files exist', () => {
     expect([...VERBATIM_PAPERS].sort()).toEqual([
       'apps/api/src/modules/hr/contracts/hiring-templates/hiring-papers.ts',
+      'apps/api/src/modules/security/licence-letters/letter-papers.ts',
       'apps/web/src/modules/atm/lib/papers/settlement-paper-wording.ts',
       'apps/web/src/modules/fleet/lib/custody-paper-wording.ts',
       'packages/contracts/src/modules/fleet-custody-paper-defaults.ts',

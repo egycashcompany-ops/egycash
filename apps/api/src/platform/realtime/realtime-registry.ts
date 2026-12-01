@@ -284,6 +284,11 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // branch reaches the organization-wide room alone. The three write keys read nothing back, so a
   // clerk who may file but not view joins no room.
   'security.weaponLicense': { permission: 'weaponLicense.view' },
+  // «أوراق الترخيص» (SEC-2a): a letter produced adds a row to the log, and whoever is watching it
+  // should see it without reloading. `view` and not `generate`: the room is for readers, and a
+  // clerk who may produce a letter but not read the log joins nothing — the same split the weapon
+  // register's keys take above.
+  'security.licenceLetter': { permission: 'securityLicenceLetter.view' },
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },

@@ -36,6 +36,31 @@ import { translate } from '../../platform/localization/i18n';
 const LOCALES: Locale[] = ['en', 'ar'];
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Every module the API registers, read from its manifests (`export const xModule: ModuleManifest =
+ * { id: '…'`), plus the platform's own keys and the role matrix's bucket for keys nobody declares.
+ * The role matrix heads each module's permissions with `systemAdmin.roles.module.<id>`; read from
+ * the manifests, a module added to the API cannot ship with its heading shown as a raw key.
+ */
+const API_MODULES = resolve(HERE, '../../../../api/src/modules');
+const PERMISSION_MODULES: string[] = [
+  'platform',
+  'unknown',
+  ...readdirSync(API_MODULES, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const manifest = join(API_MODULES, entry.name, `${entry.name}.module.ts`);
+      let text = '';
+      try {
+        text = readFileSync(manifest, 'utf8');
+      } catch {
+        return [];
+      }
+      const id = /:\s*ModuleManifest\s*=\s*\{\s*id:\s*'([a-zA-Z-]+)'/.exec(text)?.[1];
+      return id === undefined ? [] : [id];
+    }),
+];
+
 /** Rendered through TEMPLATE keys, so the source scan below cannot see them. */
 const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[] = [
   { name: 'lifecycle status', prefix: 'systemAdmin.users.status', values: USER_STATUSES },
@@ -47,6 +72,8 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
     values: ['overview', 'roles', 'permissions', 'security', 'activity'],
   },
   { name: 'role tab', prefix: 'systemAdmin.roles.tabs', values: ['permissions', 'users'] },
+  // The role matrix's module headings, one per module the API registers (read above).
+  { name: 'permission module', prefix: 'systemAdmin.roles.module', values: PERMISSION_MODULES },
   { name: 'role management', prefix: 'systemAdmin.roles.managed', values: ROLE_MANAGEMENT },
   // The reach of a grant. Driven by the contracts enum, so a new scope cannot ship unlabelled.
   { name: 'assignment scope', prefix: 'systemAdmin.assignments.scopes', values: DATA_SCOPES },
@@ -172,6 +199,12 @@ describe('an approval decision is an audited act of its own', () => {
 });
 
 describe('System Administration vocabularies are translated in every locale', () => {
+  it('reads every module the API registers (the manifest scan itself must not silently match nothing)', () => {
+    expect(PERMISSION_MODULES).toEqual(
+      expect.arrayContaining(['platform', 'hr', 'fleet', 'it', 'operations', 'security']),
+    );
+  });
+
   for (const locale of LOCALES) {
     for (const vocabulary of VOCABULARIES) {
       it(`${vocabulary.name} — ${locale}`, () => {

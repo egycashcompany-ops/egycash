@@ -230,6 +230,13 @@ export interface PermissionDto {
   name: { ar: string; en: string };
   breakGlass: boolean;
   /**
+   * Held by service accounts only (`PermissionDef.serviceAccountOnly`) — a branch server's link
+   * account, never a person. The role screens offer it to whoever holds every other key
+   * organization-wide, as the server allows, and never tick it in a bulk selection. Absent means
+   * false.
+   */
+  serviceAccountOnly?: boolean;
+  /**
    * The administration surface this permission belongs to (P7-A), or `null` when none administers
    * it. Purely organizational — the role matrix groups on it; nothing authorizes on it.
    */

@@ -10774,6 +10774,8 @@ const en: Record<string, string> = {
   'it.mobileLines.errors.simSerial': 'A SIM serial is 18 to 22 digits.',
   'it.mobileLines.handOver.title': 'Hand over a line',
   'it.mobileLines.handOver.to': 'Hand it to',
+  'it.mobileLines.handOver.printOptional':
+    'Print the receipt now, or record the hand-over and print it later from the line’s row in Mobile lines or from its history. Upload the signed copy once the employee signs it.',
   'it.mobileLines.handOver.vehicleCode': 'Car code',
   'it.mobileLines.handOver.vehiclePlate': 'Plate number',
   'it.mobileLines.handOver.vehicleHint':
@@ -10781,6 +10783,8 @@ const en: Record<string, string> = {
   'it.mobileLines.handedOver':
     'Line handed over. Upload the acknowledgment once the employee signs it.',
   'it.mobileLines.handedOverToCar': 'Line handed over to the car.',
+  'it.mobileLines.handedOverUnprinted':
+    'Line handed over without a printed receipt. Print it from the line’s row in Mobile lines or from its history, then upload the signed copy.',
   'it.mobileLines.returned': 'Return recorded: the line is back in stock.',
   'it.mobileLines.statusAt': 'Date',
   'it.mobileLines.suspendHint':
@@ -11690,6 +11694,9 @@ const en: Record<string, string> = {
   'systemAdmin.roles.unknownKeyHint':
     'No module declares this permission any more. You can remove it; it cannot be added back.',
   'systemAdmin.roles.breakGlass': 'Break-glass',
+  'systemAdmin.roles.serviceAccountOnly': 'Service accounts only',
+  'systemAdmin.roles.serviceAccountOnlyHint':
+    'Held by a service account, such as a branch server’s link account, never by a person. Give it only in a role for those accounts; selecting a whole group never ticks it.',
   'systemAdmin.roles.notHeld': 'You do not hold this',
   'systemAdmin.roles.notHeldHint':
     'You can only grant permissions you hold yourself — the rest are shown but cannot be ticked.',
@@ -11707,6 +11714,7 @@ const en: Record<string, string> = {
   'systemAdmin.roles.module.operations': 'Operations',
   'systemAdmin.roles.module.administration': 'Administrative Affairs',
   'systemAdmin.roles.module.compliance': 'Compliance and Risks',
+  'systemAdmin.roles.module.security': 'Security Administration',
   'systemAdmin.roles.module.unknown': 'Unknown module',
   'systemAdmin.roles.title': 'Roles',
   'systemAdmin.roles.subtitle':
@@ -28742,12 +28750,16 @@ const ar: Record<string, string> = {
   'it.mobileLines.errors.simSerial': 'مسلسل الشريحة من 18 إلى 22 رقمًا.',
   'it.mobileLines.handOver.title': 'تسليم خط',
   'it.mobileLines.handOver.to': 'التسليم إلى',
+  'it.mobileLines.handOver.printOptional':
+    'اطبع إيصال الاستلام الآن، أو سجّل التسليم واطبعه لاحقًا من سطر الخط في «خطوط المحمول» أو من سجله، ثم ارفع صورة الإيصال بعد توقيع الموظف عليه.',
   'it.mobileLines.handOver.vehicleCode': 'كود السيارة',
   'it.mobileLines.handOver.vehiclePlate': 'رقم اللوحة',
   'it.mobileLines.handOver.vehicleHint':
     'السيارة كما يذكرها كشف الشبكة: كودها أو رقم لوحتها أو كلاهما. ولا يُطبع إقرار لسيارة لأنها لا توقّع.',
   'it.mobileLines.handedOver': 'تم تسليم الخط. ارفع صورة الإقرار بعد توقيع الموظف عليه.',
   'it.mobileLines.handedOverToCar': 'تم تسليم الخط إلى السيارة.',
+  'it.mobileLines.handedOverUnprinted':
+    'تم تسليم الخط دون طباعة الإيصال. اطبعه من سطر الخط في «خطوط المحمول» أو من سجله، ثم ارفع صورته بعد توقيع الموظف عليه.',
   'it.mobileLines.returned': 'تم تسجيل الاسترجاع، وعاد الخط إلى المخزن.',
   'it.mobileLines.statusAt': 'التاريخ',
   'it.mobileLines.suspendHint': 'الخط الموقوف متوقف على الشبكة، ولا يُسلَّم حتى يُعاد تفعيله.',
@@ -29633,6 +29645,9 @@ const ar: Record<string, string> = {
   'systemAdmin.roles.unknownKeyHint':
     'لم تعد أي وحدة تعرّف هذه الصلاحية. يمكنك إزالتها، ولا يمكن إعادة إضافتها.',
   'systemAdmin.roles.breakGlass': 'صلاحية استثنائية',
+  'systemAdmin.roles.serviceAccountOnly': 'لحسابات الخدمة فقط',
+  'systemAdmin.roles.serviceAccountOnlyHint':
+    'يملكها حساب خدمة، مثل حساب الربط الخاص بخادم الفرع، ولا يملكها شخص. امنحها في دور مخصص لهذه الحسابات فقط، ولا يحددها تحديد مجموعة كاملة.',
   'systemAdmin.roles.notHeld': 'لا تملكها',
   'systemAdmin.roles.notHeldHint':
     'لا يمكنك منح صلاحيات لا تملكها أنت — تظهر البقية لكن لا يمكن اختيارها.',
@@ -29651,6 +29666,7 @@ const ar: Record<string, string> = {
   'systemAdmin.roles.module.operations': 'العمليات',
   'systemAdmin.roles.module.administration': 'الشئون الإدارية',
   'systemAdmin.roles.module.compliance': 'الالتزام والمخاطر',
+  'systemAdmin.roles.module.security': 'إدارة الأمن',
   'systemAdmin.roles.module.unknown': 'موديول غير معروف',
   'systemAdmin.roles.title': 'الأدوار',
   'systemAdmin.roles.subtitle':

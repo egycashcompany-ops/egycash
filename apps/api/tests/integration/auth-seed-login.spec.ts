@@ -47,7 +47,8 @@ let app: Express;
 // 154 → 155: «رخص مزاولة المهنة», the register they hang off (SEC-2).
 // 155 → 156: «مستندات الموظفين», the papers on a guard's file (SEC-4).
 // 156 → 157: «نموذج الأقارب», the packet's fifth paper (SEC-2b).
-const SEEDED_APPLICATIONS = 157;
+// 157 → 159: the two gate logs (SEC-5).
+const SEEDED_APPLICATIONS = 159;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -320,22 +321,24 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/administration/purchase-requests');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');
-    // Security Administration's six pages.
+    // Security Administration's eight pages.
     expect(routes).toContain('/security/employees');
     expect(routes).toContain('/security/professional-licences');
     expect(routes).toContain('/security/attachments');
     expect(routes).toContain('/security/licence-relatives');
     expect(routes).toContain('/security/licence-letters');
     expect(routes).toContain('/security/weapon-licenses');
+    expect(routes).toContain('/security/visitors');
+    expect(routes).toContain('/security/equipment');
     // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
     //   + 18 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
-    //   + 6 (Security Administration)
-    //   = 157 — HR 34 since the phone check-in's three screens (D13), Administration 12 since
+    //   + 8 (Security Administration)
+    //   = 159 — HR 34 since the phone check-in's three screens (D13), Administration 12 since
     //   «الرسائل التلقائية»; Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since
-    //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 6 since «نموذج الأقارب»
-    //   (SEC-2b). Re-counted from `seed-navigation.ts`, because an
+    //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 8 since the two gate logs
+    //   (SEC-5). Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had
     //   drifted by fourteen rows and nothing added it up, which is the exact failure the note
     //   above it was written about. A breakdown that does not sum to the constant is worse than

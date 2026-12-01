@@ -229,6 +229,26 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'purge',
     why: 'somebody’s family — the national IDs of people who never worked here',
   },
+  // KEPT, both gate logs, and the distinction is the one this table is built on. A visit exists
+  // because a VISITOR came; a movement exists because a MACHINE moved. The employee each names is
+  // the guard who was on the gate, the officer who authorised the exit, the person who signed for
+  // the equipment — a record in its own right that happens to name an employee, which is exactly
+  // the `keep` case. Purging them would be deleting the record of who came through the door to
+  // remove the guard who wrote it down.
+  //
+  // The visitor log has its own clock and does not need this one: a row is swept a year after the
+  // visit (`gate-log.retention.ts`, §9 Q7), so `keep` here is «not the reset's business», never
+  // «kept for ever». The equipment log is deliberately not swept — «تحت الإصلاح» is read off its
+  // open rows, and a machine still outside the building has to stay readable however long it has
+  // been out.
+  security_visitor_visits: {
+    action: 'keep',
+    why: 'a visitor’s visit, which names the guard who was on the gate',
+  },
+  security_equipment_movements: {
+    action: 'keep',
+    why: 'the company’s own property moving, and who authorised it',
+  },
 
   // ── Records in their own right, which merely name an employee. NOT TOUCHED AT ALL ──
   //

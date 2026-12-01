@@ -166,6 +166,18 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     action: 'leave',
     why: 'the candidate the offer was made to, who is not the employee being purged',
   },
+  // The gate logs (SEC-5). Neither name belongs to an employee at all: a visitor is a member of
+  // the public who came once, and «الجهاز» is a machine. The employee ids on those rows — the
+  // guard, the authorizing officer — carry no name copy, so purging an employee already removes
+  // them from these sheets without anything being rewritten.
+  'security_visitor_visits.visitorName': {
+    action: 'leave',
+    why: 'a visitor, who never worked here — the row’s employee ids are the guards, and they copy no name',
+  },
+  'security_equipment_movements.equipmentName': {
+    action: 'leave',
+    why: 'a machine, not a person',
+  },
   // An approval trail's deciders sit inside arrays, which a scrub cannot address one person at a
   // time; the gap is recorded (RK-34), the cost of the snapshot an archived round prints.
   'administration_purchase_requests.approvalSteps.deciderName': {

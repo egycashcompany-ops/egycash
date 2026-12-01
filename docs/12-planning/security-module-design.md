@@ -340,6 +340,16 @@ the two directions this sheet already has, exactly as §5.4 writes one row and c
 back. The report therefore cannot go stale: there is no state for anybody to forget to update, and
 no way for a machine to be "under repair" while the gate log says it never left.
 
+**Two things SEC-5 added that this table did not name.** `returnedAt` — the field §5.4's «closes it
+on the way back» implies and the list above left out, so the row can be closed rather than answered
+by a second row; it is the other half of «تحت الإصلاح» (`returnedAt: null` AND
+`exitReason: 'repair'`, on a partial index over exactly those rows). And **the equipment log is
+deliberately NOT swept**, where the visitor log is: sweeping it would make a machine that left
+fourteen months ago vanish from the one report the log feeds — the log would be saying it never
+left — and its rows are the company's record of its own property rather than a stranger's name. The
+asymmetry is written where somebody would look for it, in `gate-log.retention.ts` and in the
+workforce-reset census.
+
 ### 3.5 `security_incidents` — «المواقف الأمنية»
 
 **A new entity** (owner, 2026-11-30, resolving §9 Q2): «موقف أمنى» is a security *incident*, not a
@@ -564,8 +574,8 @@ now and appears in the menu with SEC-3w.
 | `security.licence-relatives` ✅🖥 | `/security/licence-relatives` |
 | `security.licence-letters` ✅🖥 | `/security/licence-letters` |
 | `security.weapon-licenses` ✅🖥 | `/security/weapon-licenses` |
-| `security.visitors` | `/security/visitors` |
-| `security.equipment` | `/security/equipment` |
+| `security.visitors` ✅🖥 | `/security/visitors` |
+| `security.equipment` ✅🖥 | `/security/equipment` |
 | `security.dashboard` | `/security/dashboard` |
 
 Permissions, by resource — ✅ declared today:
@@ -578,8 +588,8 @@ Permissions, by resource — ✅ declared today:
 | `securityLicenceLetter` ✅ | `view`, `generate` |
 | `licenceRelatives` ✅ | `view`, `edit`, `viewSensitive`. A grant of its OWN, never the employee register's — §4.1 point 2. No `delete`: a form is replaced by the next filing and swept six months after the employee leaves |
 | `weaponLicense` ✅ | `view`, `create`, `edit`, `delete`, `export` |
-| `visitorVisit` | `view`, `create`, `edit`, `export` |
-| `equipmentMovement` | `view`, `create`, `edit`, `export` |
+| `visitorVisit` ✅ | `view`, `create`, `edit`, `export` |
+| `equipmentMovement` ✅ | `view`, `create`, `edit`, `export` |
 | `securityReport` | `view`, `export`, `print` |
 
 **`securityEmployee.viewSensitive` is the national-ID gate.** Masked by default everywhere, as
@@ -664,11 +674,12 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-4** ✅ | The attachments screen and the `employee-documents` seam (§2.2) — HR's hiring documents, read and filed through the platform's first write-through seam; no second store | SEC-1, D2 |
 | **SEC-4b** ✅ | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). The weapon half came with SEC-3's register, the two practising-licence flags with SEC-2's — the seam hands over the CYCLE and Operations derives the booleans | SEC-3 (weapon), SEC-2 (licences) |
 | **SEC-4c** | Operations' three frozen columns are dropped — `hasWeapon`, `hasLicense`, `hasTemporaryLicense`; the consumer side's contract step, released with SEC-3c | SEC-4b |
-| **SEC-5** | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as an exit reason, and the one-year retention sweep | SEC-1 |
+| **SEC-5** ✅ | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as a query over the open movements, and the one-year retention sweep on the visitor log | SEC-1 |
 | **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-2b, SEC-3, SEC-3b, SEC-3w, SEC-4 and SEC-4b are delivered. **Nothing
+SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-2b, SEC-3, SEC-3b, SEC-3w, SEC-4, SEC-4b and SEC-5 are
+delivered. **Nothing
 waits on a question any more** — §9 is closed, so every remaining slice waits only on the one
 before it and on review.
 

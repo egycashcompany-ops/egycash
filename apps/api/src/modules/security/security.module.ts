@@ -26,6 +26,11 @@ import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/cont
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildSecurityEmployeeDocumentsRouter } from './employee-documents';
 import {
+  buildSecurityEquipmentMovementsRouter,
+  buildSecurityVisitorVisitsRouter,
+  sweepExpiredVisitorVisits,
+} from './gate-log';
+import {
   buildSecurityLicenceRelativesRouter,
   sweepExpiredRelativesForms,
 } from './licence-relatives';
@@ -203,6 +208,40 @@ const licenceRelativesPermissions = declarePermissions(
   'security.licence-relatives',
 );
 
+/**
+ * The gate logs — «حركة الزوار» and «حركة الأجهزة» (SEC-5, design §3.3, §3.4).
+ *
+ * FOUR KEYS EACH, not one `manage`: the company may well let every guard on every gate write the
+ * book while only a supervisor reads a year of it across branches. A gate needs `create`; «من
+ * بالداخل الآن» needs `view`; correcting a misheard name needs `edit`; a month's sheet for a
+ * meeting needs `export`.
+ *
+ * TWO RESOURCES AND NOT ONE, because they are two of the owner's sheets and two different jobs.
+ * A clerk who logs equipment at a loading bay has no business reading the names of everybody who
+ * visited the branch, and a receptionist logging visitors has no business in the equipment book.
+ *
+ * Nothing sensitive to gate: a visit holds a name a guard was told, and «رفع البطاقة» is a tick
+ * (§9 Q4). There is no national ID anywhere in either sheet — which is the whole reason that
+ * decision was worth taking.
+ */
+const visitorVisitPermissions = declarePermissions(
+  'security',
+  'visitorVisit',
+  { en: 'visitor gate log', ar: 'حركة الزوار' },
+  ['view', 'create', 'edit', 'export'],
+  [],
+  'security.visitors',
+);
+
+const equipmentMovementPermissions = declarePermissions(
+  'security',
+  'equipmentMovement',
+  { en: 'equipment gate log', ar: 'حركة الأجهزة' },
+  ['view', 'create', 'edit', 'export'],
+  [],
+  'security.equipment',
+);
+
 export const securityPermissions: PermissionDef[] = [
   ...employeePermissions,
   ...weaponLicensePermissions,
@@ -210,6 +249,8 @@ export const securityPermissions: PermissionDef[] = [
   ...professionalLicencePermissions,
   ...employeeDocumentPermissions,
   ...licenceRelativesPermissions,
+  ...visitorVisitPermissions,
+  ...equipmentMovementPermissions,
 ];
 
 export const securityPages: PageDef[] = [
@@ -249,6 +290,20 @@ export const securityPages: PageDef[] = [
     sortOrder: 20,
   },
   {
+    id: 'security.visitors',
+    moduleId: 'security',
+    name: { en: 'Visitor log', ar: 'حركة الزوار' },
+    route: '/security/visitors',
+    sortOrder: 40,
+  },
+  {
+    id: 'security.equipment',
+    moduleId: 'security',
+    name: { en: 'Equipment log', ar: 'حركة الأجهزة' },
+    route: '/security/equipment',
+    sortOrder: 45,
+  },
+  {
     id: 'security.weapon-licenses',
     moduleId: 'security',
     name: { en: 'Weapon licences', ar: 'رخص السلاح' },
@@ -280,11 +335,19 @@ export const securityModule: ModuleManifest = {
       router: buildSecurityProfessionalLicencesRouter(),
     },
     { prefix: '/security/weapon-licenses', router: buildSecurityWeaponLicensesRouter() },
+    { prefix: '/security/visitor-visits', router: buildSecurityVisitorVisitsRouter() },
+    {
+      prefix: '/security/equipment-movements',
+      router: buildSecurityEquipmentMovementsRouter(),
+    },
   ],
   collections: [
+    'security_counters',
+    'security_equipment_movements',
     'security_licence_letters',
     'security_licence_relatives',
     'security_professional_licenses',
+    'security_visitor_visits',
     'security_weapon_licenses',
   ],
   scheduledTasks: [
@@ -309,6 +372,27 @@ export const securityModule: ModuleManifest = {
       // scheduled tasks do.
       handler: async () => {
         await sweepExpiredRelativesForms();
+      },
+    },
+    {
+      /**
+       * The visitor log's year (design §3.3; owner's §9 Q7).
+       *
+       * The only collection in this module that grows without bound AND carries the name of
+       * somebody who does not work here. Daily, at a quiet hour, in bounded batches — the first
+       * run after a legacy import may face every row at once, and the rows are a day apart in age
+       * so the order they go in does not matter.
+       *
+       * The EQUIPMENT log is deliberately not swept: «تحت الإصلاح» is read off the open movements
+       * (§9 Q5), so deleting old ones would make a machine that left last year vanish from the one
+       * report the log feeds. `gate-log.retention.ts` says so where somebody would look for it.
+       */
+      key: 'security.visitorLogRetention',
+      description: 'Delete visitor gate-log rows a year after the visit (design §3.3)',
+      cron: '40 1 * * *',
+      ownerService: 'security',
+      handler: async () => {
+        await sweepExpiredVisitorVisits();
       },
     },
   ],

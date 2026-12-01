@@ -1596,6 +1596,22 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'shield',
         permission: 'weaponLicense.view',
       },
+      {
+        en: 'Visitor log',
+        ar: 'حركة الزوار',
+        route: '/security/visitors',
+        icon: 'users',
+        permission: 'visitorVisit.view',
+      },
+      {
+        en: 'Equipment log',
+        ar: 'حركة الأجهزة',
+        route: '/security/equipment',
+        // `box` — what goes through the gate in somebody's hands, as against the `badge` and the
+        // `shield` above, which are the papers the department keeps.
+        icon: 'box',
+        permission: 'equipmentMovement.view',
+      },
     ],
   },
 ];

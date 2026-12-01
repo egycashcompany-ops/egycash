@@ -11,6 +11,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **The gate logs — «حركة الزوار» and «حركة الأجهزة»** (security module SEC-5). Two new screens in
+  «إدارة الأمن» for what a guard on a gate writes down, each opening on the question it exists to
+  answer.
+  - **«من بالداخل الآن»** is the visitor log's first view. A visit is one row: it opens when
+    somebody walks in and closes when they walk out, so a visitor who has been logged out cannot
+    still show as inside.
+  - **«البطاقات غير المستلمة»** lists whose card has not been collected. The card is a tick on the
+    row — the company stores no photograph or number of a visitor's identity card anywhere.
+  - **«تحت الإصلاح»** is the equipment log's first view, and it keeps itself current: a machine
+    appears on it the moment a guard logs it out for repair and comes off the moment it is logged
+    back. Nobody sets a status, so nobody can forget to.
+  - A guard types a name, a reason and a tick. The running number «م» — which restarts each year in
+    each branch — the date, the times and the branch are filled in for them.
+  - The guard who let somebody in and the guard who saw them out are both recorded, because a
+    night-shift handover means they are not always the same person.
+  - **Visitor rows are deleted a year after the visit**, by a job that runs nightly. The equipment
+    log is kept: a machine that left fourteen months ago and has not come back still has to show
+    as outside the building.
+
 - **«نموذج الأقارب» — the licence packet's fifth paper, typed and printed** (security module
   SEC-2b). The police station asks for the applicant's family before it will issue a practice
   licence; that paper used to be filled in by hand. It is now a form on «إدارة الأمن» and prints

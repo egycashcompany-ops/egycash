@@ -64,6 +64,7 @@ import { HrApplicantDocumentEvents } from '../modules/hr-applicant-documents.js'
 import { OperationsEvents } from '../modules/operations.js';
 import { ItEvents } from '../modules/it.js';
 import { AdministrationEvents } from '../modules/administration.js';
+import { SecurityEvents } from '../modules/security-gate-log.js';
 
 const HR_EVENT_CONSTANTS = [
   HrEvents,
@@ -115,6 +116,7 @@ const IT_EVENT_CONSTANTS = Object.values(ItEvents);
 // purchase request's submission first (P2.3), its approval and rejection with the decision (P2.4),
 // and each later act's with that act.
 const ADMINISTRATION_EVENT_CONSTANTS = Object.values(AdministrationEvents);
+const SECURITY_EVENT_CONSTANTS = Object.values(SecurityEvents);
 // Promoted to stable by the slices that added their emit sites (FL-2..FL-6). All 22 are
 // stable — FLEET_PLANNED below derives to empty, which is the point: nothing fleet remains
 // declared-but-unpublished.
@@ -215,6 +217,7 @@ describe('coverage', () => {
       ...IT_EVENT_CONSTANTS,
       ...OPERATIONS_EVENT_CONSTANTS,
       ...ADMINISTRATION_EVENT_CONSTANTS,
+      ...SECURITY_EVENT_CONSTANTS,
     ]);
     for (const name of eventCatalogNames()) {
       expect(declared.has(name), `${name} is catalogued but declared nowhere`).toBe(true);

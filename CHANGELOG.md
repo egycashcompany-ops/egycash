@@ -11,6 +11,20 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مستندات الموظف» — the hiring papers on a guard's security file** (security module SEC-4).
+  A new screen in «إدارة الأمن» that shows the documents the company already collects on hiring,
+  so a security clerk chasing a licence packet can see what is missing without asking anybody.
+  - **The papers are kept once.** These are the same documents the HR screen shows, not a second
+    copy — a document filed here is filed there, and a department that kept its own copy would
+    end up holding the stale one.
+  - **It answers «ما الناقص», not «ما الموجود».** There is a row for every paper the person's job
+    calls for, whether or not anything has been filed against it, and the required ones still
+    outstanding are counted at the top.
+  - **A clerk may file a missing paper and nothing else.** Replacing or removing a paper already on
+    the file stays with HR, which keeps every version of it.
+  - A person the company registered directly, rather than through recruitment, has no document file
+    yet; the screen says so, and filing the first paper opens one.
+
 - **Security — «رخص مزاولة المهنة»: the register that says where each guard's licence is** (security
   module SEC-2). «موقف إستخراج الرخصة» was free text on the owner's sheet; it is now five steps with
   somebody holding each one, so «فين رخصة فلان؟» gets an answer that names where it is stuck:

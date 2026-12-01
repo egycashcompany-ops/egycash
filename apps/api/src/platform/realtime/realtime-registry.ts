@@ -292,6 +292,10 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // «رخص مزاولة المهنة» (SEC-2): a cycle opened, moved a step or corrected refreshes the register
   // for whoever may read it. `view` and not the write keys, for the reason the two above give.
   'security.professionalLicence': { permission: 'professionalLicence.view' },
+  // «مستندات الموظف» (SEC-4): the papers are HR's and two clerks can have one guard's folder open
+  // at once. A filing on another desk has to change what «ما الناقص» says here — a stale answer
+  // sends somebody to scan a paper that is already on the file.
+  'security.securityEmployeeDocument': { permission: 'employeeDocument.view' },
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': { permission: 'workflow.view' },

@@ -173,3 +173,37 @@ export const useMoveProfessionalLicence = () =>
   useLicenceMutation(({ id, body }: { id: string; body: MoveSecurityProfessionalLicence }) =>
     api.moveProfessionalLicence(id, body),
   );
+
+// ── «مستندات الموظف» (SEC-4) ─────────────────────────────────────────────────────────────────────
+
+export const employeeDocumentsKey = (employeeId: string) =>
+  detailKey(MODULE, 'employeeDocuments', employeeId);
+
+export const useEmployeeDocuments = (employeeId: string, enabled = true) =>
+  useQuery({
+    queryKey: employeeDocumentsKey(employeeId),
+    queryFn: () => api.getEmployeeDocuments(employeeId),
+    enabled: enabled && employeeId !== '',
+    // A 503 means this deployment has no module that owns hiring documents, and a 403 means the
+    // caller's grant does not reach the branch. Neither improves on a retry, and both are worth
+    // SHOWING rather than hiding behind three failed attempts.
+    retry: false,
+  });
+
+/**
+ * Filing a paper writes the set back into the cache from the response.
+ *
+ * `setQueryData` and not an invalidation: the endpoint answers with the whole set as it now stands,
+ * so a refetch would ask for what we are already holding — and in the window before it landed the
+ * screen would show the paper as still missing, which is the one thing a clerk watching the row is
+ * looking at.
+ */
+export const useUploadEmployeeDocument = (employeeId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (form: FormData) => api.uploadEmployeeDocument(employeeId, form),
+    onSuccess: (set) => {
+      qc.setQueryData(employeeDocumentsKey(employeeId), set);
+    },
+  });
+};

@@ -106,19 +106,54 @@ The owner's decision (§10 D2) is that the attachments screen shows **the same d
 collects** («مستندات التعيين»), not a second copy. Those live in `hr_hiring_documents`, which
 Security may not import.
 
-**Proposed:** a new platform seam, `platform/directory/employee-documents`, following the exact
-inversion `directory` and `auth/identity-seams` already use — HR registers closures at boot;
-Security consumes them; neither imports the other.
+**Delivered (SEC-4)** as `platform/directory/employee-documents`, following the exact inversion
+`directory` and `auth/identity-seams` already use — HR registers closures at boot; Security
+consumes them; neither imports the other. Two things came out differently from this sketch, and
+both are worth reading before the next seam is written.
 
 ```
 registerEmployeeDocumentsProvider({
-  list:   (employeeId)                   => Promise<EmployeeDocumentItem[]>,
-  upload: (employeeId, typeKey, file)    => Promise<EmployeeDocumentItem>,
+  list:   (employeeId)                       => Promise<EmployeeDocumentSet>,
+  upload: ({ ctx, employeeId, typeKey, … })  => Promise<EmployeeDocumentSet>,
 })
 ```
 
-Fail-closed, like every other lookup on that seam: unregistered means an empty list and a refused
-upload, never an invented success.
+**It hands over the SET, not the uploaded items.** A list of what was filed can only answer «ما
+الموجود»; the question a clerk chasing a packet has is «ما الناقص», which needs a row for every
+type the employee's job collects whether or not anything is on it. So the set carries one item per
+applicable type with `file: null` for the outstanding ones, plus `setId` (null when HR has never
+opened a set — true of everybody registered directly rather than through recruitment) and
+`completed` (which decides whether a write is possible at all). The write answers with the set too,
+so the screen never holds a stale `completed`.
+
+**It is this platform's FIRST write-through seam.** Every registration that existed before it is a
+read, a question (`registerFileEntityAuthorizer`), a job handler, or a route-prefix declaration.
+Three properties are what make it sound rather than novel, and a second write seam should keep all
+three: the closure is handed the CALLER'S `AuthContext`, exactly as a file authorizer is; every
+invariant stays inside it, on the owning module's side; and the owning module's refusals cross
+with their statuses intact — a 409 for a slot already filled, a 422 for a set HR has closed, a 400
+for an unknown type key. A seam that flattened those into a 500 would be the failure worth fearing,
+so it does not catch them. `tests/integration/security-employee-documents.spec.ts` runs both
+modules in one process and pins each one.
+
+**Filing is narrower than HR's own screen, on purpose.** A consumer may put a paper into an EMPTY
+slot and nothing else: there is no `replace` and no `delete` on the seam or in the grant. The
+papers are HR's, HR versions and removes them, and no owner decision authorises a second
+department overwriting them — «صوّر الناقص» is what the screen is for. If that changes it needs a
+permission of its own, not a wider closure.
+
+Fail-closed, like every other lookup on that seam, but `null` rather than an empty set: «no papers
+on file» and «we cannot ask» are different answers, and only one of them is safe to draw on this
+screen. The consumer turns `null` into a 503 and the screen says so, rather than showing an empty
+table that reads as «he owes none». `employee-documents.spec.ts` pins that half, which the
+integration spec cannot reach.
+
+**What SEC-4 deliberately did NOT do.** `hr:hiringDocuments` is not claimed by an ADR-023 file
+authorizer, so the PDFs themselves keep the rule they have always had: private visibility, reached
+by a holder of `file.download`. Claiming the type would tighten that — and should be considered —
+but it is HR's entity type, it would change who can read files already filed, and every HR phase so
+far avoided exactly that by minting new types instead. It is a follow-up for HR to take, not
+something to fold into a Security slice.
 
 **Authorization is layered, not shared.** The Security route is gated by Security's own grant
 (`security.employeeDocument.view` / `.upload`); HR's service still enforces its own invariants
@@ -499,8 +534,9 @@ now and appears in the menu with SEC-3w.
 | Page | Route |
 |---|---|
 | `security.employees` ✅🖥 | `/security/employees` |
-| `security.attachments` | `/security/attachments` |
-| `security.professional-licenses` | `/security/professional-licenses` |
+| `security.attachments` ✅🖥 | `/security/attachments` |
+| `security.professional-licences` ✅🖥 | `/security/professional-licences` |
+| `security.licence-letters` ✅🖥 | `/security/licence-letters` |
 | `security.weapon-licenses` ✅🖥 | `/security/weapon-licenses` |
 | `security.visitors` | `/security/visitors` |
 | `security.equipment` | `/security/equipment` |
@@ -511,8 +547,9 @@ Permissions, by resource — ✅ declared today:
 | Resource | Actions |
 |---|---|
 | `securityEmployee` ✅ | `view`, `viewSensitive` (unmasked national ID), `export` |
-| `employeeDocument` | `view`, `upload` |
-| `professionalLicense` | `view`, `create`, `edit`, `delete`, `print`, `export` |
+| `employeeDocument` ✅ | `view`, `upload` — and deliberately no `replace` or `delete`: §2.2 |
+| `professionalLicence` ✅ | `view`, `create`, `edit`, `export`. No `delete` (a cycle that was filed at a station is a thing that happened) and no `print` — printing is `securityLicenceLetter.generate` |
+| `securityLicenceLetter` ✅ | `view`, `generate` |
 | `weaponLicense` ✅ | `view`, `create`, `edit`, `delete`, `export` |
 | `visitorVisit` | `view`, `create`, `edit`, `export` |
 | `equipmentMovement` | `view`, `create`, `edit`, `export` |
@@ -597,14 +634,14 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-3w** ✅ | The «رخص السلاح» screen over SEC-3's endpoints: the register with the renewal queue as its default sort, the file/correct dialog that shows only the half that applies, the withdraw confirmation, the route, the navigation row and its bilingual strings | SEC-3 |
 | **SEC-3b** ✅ | ADR-042 *migrate*: HR's officer card stops accepting the field, `workforce-import` writes the new collection, the backfill is re-run | SEC-3 |
 | **SEC-3c** | ADR-042 *contract*: `officer.weaponLicense` is removed from the model, the DTO and the import vocabulary | SEC-3b |
-| **SEC-4** | The attachments screen and the `employee-documents` seam | SEC-1, D2 |
+| **SEC-4** ✅ | The attachments screen and the `employee-documents` seam (§2.2) — HR's hiring documents, read and filed through the platform's first write-through seam; no second store | SEC-1, D2 |
 | **SEC-4b** ✅ | Operations' three crew flags switch from stored booleans to seam reads (§2.3, D5). The weapon half came with SEC-3's register, the two practising-licence flags with SEC-2's — the seam hands over the CYCLE and Operations derives the booleans | SEC-3 (weapon), SEC-2 (licences) |
 | **SEC-4c** | Operations' three frozen columns are dropped — `hasWeapon`, `hasLicense`, `hasTemporaryLicense`; the consumer side's contract step, released with SEC-3c | SEC-4b |
 | **SEC-5** | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as an exit reason, and the one-year retention sweep | SEC-1 |
 | **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-3, SEC-3b, SEC-3w and SEC-4b are delivered. **Nothing
+SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-3, SEC-3b, SEC-3w, SEC-4 and SEC-4b are delivered. **Nothing
 waits on a question any more** — §9 is closed, so every remaining slice waits only on the one
 before it and on review.
 

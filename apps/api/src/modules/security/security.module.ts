@@ -24,6 +24,7 @@
 // seven reports the owner's sheet names.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
+import { buildSecurityEmployeeDocumentsRouter } from './employee-documents';
 import { buildSecurityEmployeesRouter } from './employees';
 import { buildSecurityLicenceLettersRouter } from './licence-letters';
 import {
@@ -135,11 +136,40 @@ const professionalLicencePermissions = declarePermissions(
   'security.professional-licences',
 );
 
+/**
+ * «مستندات الموظف» — HR's hiring documents, on the security file (SEC-4, design §2.2, D2).
+ *
+ * TWO ACTIONS AND NO MORE, and the shape is the decision. `view` opens the screen; `upload` files
+ * a paper into a slot that is EMPTY. There is deliberately no `replace` and no `delete`: the
+ * papers are HR's, HR versions and removes them, and no owner decision authorises a second
+ * department overwriting them. «صوّر الناقص» is what this screen is for.
+ *
+ * No `viewSensitive` either — the screen prints no national ID. It lists paper NAMES and leaves
+ * the bytes to the platform's file route, which applies its own rule to them.
+ */
+const employeeDocumentPermissions = declarePermissions(
+  'security',
+  'employeeDocument',
+  { en: 'employee hiring documents', ar: 'مستندات الموظف' },
+  ['view'],
+  [
+    {
+      action: 'upload',
+      name: {
+        en: 'File a missing hiring document from the security file',
+        ar: 'رفع مستند ناقص من الملف الأمنى',
+      },
+    },
+  ],
+  'security.attachments',
+);
+
 export const securityPermissions: PermissionDef[] = [
   ...employeePermissions,
   ...weaponLicensePermissions,
   ...licenceLetterPermissions,
   ...professionalLicencePermissions,
+  ...employeeDocumentPermissions,
 ];
 
 export const securityPages: PageDef[] = [
@@ -156,6 +186,13 @@ export const securityPages: PageDef[] = [
     name: { en: 'Practice licences', ar: 'رخص مزاولة المهنة' },
     route: '/security/professional-licences',
     sortOrder: 15,
+  },
+  {
+    id: 'security.attachments',
+    moduleId: 'security',
+    name: { en: 'Employee documents', ar: 'مستندات الموظفين' },
+    route: '/security/attachments',
+    sortOrder: 18,
   },
   {
     id: 'security.licence-letters',
@@ -182,6 +219,10 @@ export const securityModule: ModuleManifest = {
   pages: securityPages,
   routes: [
     { prefix: '/security/employees', router: buildSecurityEmployeesRouter() },
+    {
+      prefix: '/security/employee-documents',
+      router: buildSecurityEmployeeDocumentsRouter(),
+    },
     { prefix: '/security/licence-letters', router: buildSecurityLicenceLettersRouter() },
     {
       prefix: '/security/professional-licences',

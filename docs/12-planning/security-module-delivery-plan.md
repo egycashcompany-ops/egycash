@@ -147,7 +147,7 @@ Nothing waits on an answer any more, so this is the whole remaining module.
 | 5 | ~~**SEC-2a**~~ ✅ — the four letters, and the «أوراق الترخيص» screen | §3. The biggest piece of value that was never blocked | done |
 | 6 | ~~**SEC-2**~~ ✅ — the licence entity, its five states, the Files wiring, and the «رخص مزاولة المهنة» screen | Unblocked by Q3 and Q6. The register the whole packet hangs off | done |
 | 7 | ~~**SEC-4b (licence half)**~~ ✅ — `hasLicense` and `hasTemporaryLicense` become seam reads | Needed SEC-2's collection to read from, and came in at about its estimate once the weapon half's accessor and read-only column existed | done |
-| 8 | **SEC-4** — the attachments screen and the `employee-documents` seam | Needs a new platform seam, which is why it is not earlier | ~500 lines |
+| 8 | ~~**SEC-4**~~ ✅ — the attachments screen and the `employee-documents` seam | Needed a new platform seam, which is why it was not earlier — and it turned out to be the platform's FIRST write-through seam, which is the part of the estimate that was wrong rather than the line count | done |
 | 9 | **SEC-2b** — the relatives form | Unblocked by Q7. Its own collection, its own grant, masking by default, and the retention sweep that deletes it with its licence | ~650 lines |
 | 10 | **SEC-5** — the gate logs | Unblocked by Q4 and Q5. Visitors and equipment, the tick, the exit reason, and the one-year sweep | ~700 lines |
 | 11 | **SEC-5b** — `security_incidents` | Unblocked by Q2. The seventh report's source | ~350 lines |

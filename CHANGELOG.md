@@ -339,6 +339,23 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The phone's attendance key is kept through one shared IndexedDB helper, where it always was.**
+  Slice S3a.1 of the offline-mode design (`docs/12-planning/offline-mode-design.md` §3.5); nothing
+  changes for anyone, and nothing new is offered.
+  - **A registered phone keeps its key and is not registered again.** The key is read from and
+    written to the same place as before: the database `ecms-attendance` at version 1, the store
+    `device-keys`, the slot `phone`, the same record, with no upgrade. Making a key still asks the
+    browser to keep the site's storage, and every failure reads as it did.
+  - **One door to IndexedDB** (`apps/web/src/shared/lib/idb.ts`): opening a database with its
+    upgrade, one transaction settled when the browser's is, deleting a database (answered
+    `blocked` at once while another tab holds it), asking for persistent storage with the
+    browser's answer, and whether the browser has IndexedDB at all. A connection opened through it
+    closes itself when another tab upgrades or deletes the database. The offline copy is to be
+    kept through it in the next slice.
+  - Specs on the dev dependency `fake-indexeddb`: `idb.spec.ts`, and `device-key.spec.ts`, which
+    reads back a key written as the code before the move wrote it, and pins where a key made now is
+    kept.
+
 - **ATM — the Excel and PDF files of the four operation tables write times as `02-11-2026 09:23`.**
   The owner (2026-12-01): «عند استخراج اكسيل وPDF المنتهي في التغذيات والصيانة بيخرج عربي ! عايزه
   أنجليزي … وكمان 24 مش 12». Each open and close time in the files is day-month-year then the

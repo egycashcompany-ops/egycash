@@ -82,7 +82,7 @@ weighed in §3.15:
 | Mutations offline | Before S1 (commit `fb475b7b`), no `networkMode` anywhere, so all 393 `useMutation` sites paused after the browser's `offline` event and fired on `online` — approvals and money screens included: an implicit default, held in memory and lost on reload. S1 (ADR-044, built with this design) runs every mutation with `networkMode: 'always'`, so one sent without a network fails at once and is never replayed (§3.8). | `apps/web/src/shared/lib/query-client.ts:15-33` at `fb475b7b`; `@tanstack/query-core` 5.101.2 `onlineManager.js`, `retryer.js:10-11,42-43` |
 | A screen never opened online | Its lazy chunk is not cached. Before S1 the failed import was read as a stale deploy and the page reloaded — offline, into `/login`. S1 makes no reload until the api answers, and shows `pageNotSaved` instead (§3.8). | `apps/web/src/platform/app/stale-build.ts`; `apps/web/src/platform/app/ErrorBoundary.tsx`; `apps/web/src/main.tsx`; `App.tsx:25-71` |
 | Sign-out | Scattered: Topbar, the idle guard, `onAuthLost`, the login page (which clears the cache at sign-in), two portal shells. Offline, `/auth/logout` cannot be reached, so the server session and the cookie survive. Per-account `localStorage` keys survive sign-out. S1 item 4 makes the deliberate sign-out one platform step for every account (§3.8). | As at `edd83b12`, before S1 item 4: `apps/web/src/platform/layout/Topbar.tsx:41-51`; `IdleSessionGuard.tsx:88-92`; `main.tsx:21-24`; `apps/web/src/platform/auth/LoginPage.tsx:51-58`; `apps/web/src/platform/navigation/NavPrefs.tsx:12-22`; `apps/web/src/platform/auth/passkeys.ts:117` |
-| Browser storage | IndexedDB holds only the phone's attendance key (`ecms-attendance`, **one key a phone, not a person**). Drafts live in `sessionStorage` so they die with the tab. | `apps/web/src/modules/hr/attendance/mobile/lib/device-key.ts:1-31`; `apps/web/src/modules/it/mobile/vehicle-check-draft.ts:1-17`; `apps/web/src/modules/fleet/lib/draft-storage.ts:1-18` |
+| Browser storage | IndexedDB holds only the phone's attendance key (`ecms-attendance`, **one key a phone, not a person**), reached through `apps/web/src/shared/lib/idb.ts` since S3a.1. Drafts live in `sessionStorage` so they die with the tab. | `apps/web/src/modules/hr/attendance/mobile/lib/device-key.ts:1-43`; `apps/web/src/modules/it/mobile/vehicle-check-draft.ts:1-17`; `apps/web/src/modules/fleet/lib/draft-storage.ts:1-18` |
 | Idempotency | API Standards §6 promises an `Idempotency-Key` store with a 24-hour replay; it is not built. The one client request id is the IT vehicle check's (`clientRequestId`, a unique index, a repeat answered before the car is judged). | `docs/04-standards/api-standards.md:87-90`; `apps/api/src/modules/it/vehicle-checks/vehicle-check.service.ts:115-119` |
 | Regularization | Every ESS employee may file one. The same dialog and route serve HR's direct edit (D7), which names another `employeeId` and is approved in the same call. The duplicate guard is a non-atomic `findOne` over a non-unique index; the schema is `.strict()` with no client id. | `apps/api/src/modules/hr/ess-grants.spec.ts:42`; `apps/api/src/modules/hr/attendance/regularizations/regularization.service.ts:81-162`; `apps/api/src/modules/hr/attendance/regularizations/regularization.model.ts:57`; `packages/contracts/src/modules/hr-attendance.ts:1339-1352`; `apps/web/src/modules/hr/attendance/components/RegularizationDialog.tsx:13-22,40` |
 | My Attendance's photo | Fixed with this design (S1). The page read the photo from `/hr/employees/:id/photo`, which needs `employee.view`, so an ordinary employee got a 403 and an audited `permissionDenied` on every visit. It now reads `useMyPhotoUrl()` (`/hr/employees/me/photo`), and a spec pins that. | `apps/web/src/modules/hr/attendance/pages/MyAttendancePage.tsx:53-60`; `apps/web/src/modules/hr/attendance/attendance-routes.spec.ts:155-158`; `apps/api/src/modules/hr/employee-management/employees/employee.routes.ts:316-322`; `apps/api/src/platform/rbac/rbac.middleware.ts:32-38` |
@@ -388,20 +388,30 @@ leaves `signedIn` or `offline`.
 
 **One IndexedDB database, `ecms-offline`, schema v1, with two stores.** It is never Cache Storage,
 never `localStorage`, and never `ecms-attendance`. It is opened through a small shared helper,
-`apps/web/src/shared/lib/idb.ts`, extracted from
-`apps/web/src/modules/hr/attendance/mobile/lib/device-key.ts:66-104,142-161,188-196`:
+`apps/web/src/shared/lib/idb.ts`, extracted in S3a.1 from
+`apps/web/src/modules/hr/attendance/mobile/lib/device-key.ts` (`openDb`, `inStore`, `keepFirst`
+and `askToPersist`, at lines 66-104,142-161,188-196 as at `3c6654b0`, before S3a.1):
 - `openDatabase(name, version, upgrade): Promise<IDBDatabase>`, closing on `versionchange`;
 - `inTransaction<T>(db, stores, mode, run: (tx: IDBTransaction) => T): Promise<T>`, settled when the
   transaction completes, so a read and a conditional write can share one transaction (as
   `keepFirst` does);
 - `deleteDatabase(name): Promise<'deleted' | 'blocked'>`;
-- `requestPersist(): Promise<boolean>`, which returns the answer that `askToPersist()` drops today;
-- `idbAvailable(): boolean`, the `typeof indexedDB` test `device-key.ts:68` makes today, for
-  eligibility (§3.2).
+- `requestPersist(): Promise<boolean>`, which returns the answer that `askToPersist()` dropped;
+- `idbAvailable(): boolean`, the `typeof indexedDB` test `openDb` made (`device-key.ts:68` as at
+  `3c6654b0`), for eligibility (§3.2).
+- *(As built in S3a.1, beyond the list above.)* `IdbError`, with `failure`: `unavailable`, `open`,
+  `refused` or `aborted`. A browser error the helper has to hand passes as it is: an open's or a
+  delete's, an aborted transaction's, and that of the request `run` returned. Otherwise the
+  rejection is an `IdbError`, a failed request that `run` did not return included (`refused`: the
+  transaction's own `error` is set only at its abort, after the promise has settled), so a caller
+  that needs a request's own `DOMException` returns that request or reads `.error` in its own
+  handler. `device-key.ts` turns `IdbError` back into the messages it had, so its errors are
+  unchanged. `upgrade` is `(db, oldVersion) => void`; what it throws aborts the upgrade and rejects
+  the open.
 
 `device-key.ts` then uses it too, so the phone's punch key moves onto it. That extraction is its own
 PR, S3a.1, with a storage round-trip spec of `device-key.ts` (§6), because a regression
-there loses the key and forces the phone to be registered again (`device-key.ts:20-23`). `idb.ts` is
+there loses the key and forces the phone to be registered again (`device-key.ts:24-27`). `idb.ts` is
 the only file that calls `indexedDB` (§6, guards).
 
 - **`header`**: one row, in plain text. It holds the account id, the grant id and its check secret,

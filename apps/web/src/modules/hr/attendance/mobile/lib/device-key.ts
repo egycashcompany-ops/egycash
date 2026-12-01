@@ -7,7 +7,11 @@
 // from it.
 //
 // Where it lives. IndexedDB stores a CryptoKey as itself (structured clone), not as bytes, which is
-// the only way a non-extractable key survives a reload.
+// the only way a non-extractable key survives a reload. It is reached through `shared/lib/idb.ts`
+// (offline-mode design §3.5, S3a.1), and what every registered phone already holds is fixed: the
+// database `ecms-attendance` at version 1, its store `device-keys` with keys given out of line, and
+// the record in the slot `phone`. A change to any of them, or an upgrade that makes the store again,
+// loses every phone's key (`device-key.spec.ts` pins them against a record written before the move).
 //
 // ONE KEY A PHONE, NOT A PERSON. The key names the phone, whoever signs in on it: one slot for the
 // browser (`phone`), made the first time a registration needs it and reused by every registration
@@ -26,6 +30,13 @@
 // handlers only.
 import { bufferToBase64URLString } from '@simplewebauthn/browser';
 import { type DevicePublicKey } from '@ecms/contracts';
+import {
+  IdbError,
+  inTransaction,
+  openDatabase,
+  requestPersist,
+  type IdbFailure,
+} from '../../../../../shared/lib/idb';
 
 const DB_NAME = 'ecms-attendance';
 const DB_VERSION = 1;
@@ -63,43 +74,44 @@ const SLOT = 'phone';
 
 // ── Storage ─────────────────────────────────────────────────────────────────
 
-const openDb = (): Promise<IDBDatabase> =>
-  new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('This browser offers no storage for an attendance key.'));
-      return;
-    }
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      // A newer version opened in another tab after an update must not wait on this connection.
-      db.onversionchange = () => db.close();
-      resolve(db);
-    };
-    request.onerror = () => reject(request.error ?? new Error('Opening the key storage failed.'));
-  });
+/**
+ * The helper's `IdbError`s, in the words this file has always used for them. A browser error the
+ * helper hands on (a `DOMException`: an open's, an abort's, a read's whose request `run` returns)
+ * passes unchanged; a failed `get` or `put` inside `keepFirst`, whose `run` returns no request,
+ * arrives as `refused`, as it did before the helper.
+ */
+const STORAGE_FAILURES: Record<IdbFailure, string> = {
+  unavailable: 'This browser offers no storage for an attendance key.',
+  open: 'Opening the key storage failed.',
+  refused: 'The key storage refused the request.',
+  aborted: 'The key storage request was aborted.',
+};
 
-/** One request in its own transaction, settled when the transaction is (so a write is durable). */
+const inOurWords = (error: unknown): unknown =>
+  error instanceof IdbError ? new Error(STORAGE_FAILURES[error.failure]) : error;
+
+/** Version 1's one store, made with the database; an existing store is never touched. */
+const createStore = (db: IDBDatabase): void => {
+  if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+};
+
+/**
+ * One transaction on the key store, in a connection of its own that is closed after; settled when
+ * the transaction is (so a write is durable).
+ */
 const inStore = async <T>(
   mode: IDBTransactionMode,
-  run: (store: IDBObjectStore) => IDBRequest<T>,
+  run: (store: IDBObjectStore) => T,
 ): Promise<T> => {
-  const db = await openDb();
   try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const request = run(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onerror = () =>
-        reject(tx.error ?? request.error ?? new Error('The key storage refused the request.'));
-      tx.onabort = () => reject(tx.error ?? new Error('The key storage request was aborted.'));
-    });
-  } finally {
-    db.close();
+    const db = await openDatabase(DB_NAME, DB_VERSION, createStore);
+    try {
+      return await inTransaction(db, STORE, mode, (tx) => run(tx.objectStore(STORE)));
+    } finally {
+      db.close();
+    }
+  } catch (error) {
+    throw inOurWords(error);
   }
 };
 
@@ -131,7 +143,8 @@ const isStoredDeviceKey = (value: unknown): value is StoredDeviceKey => {
 };
 
 const readRecord = async (): Promise<StoredDeviceKey | null> => {
-  const value = await inStore<unknown>('readonly', (store) => store.get(SLOT));
+  const read = await inStore('readonly', (store) => store.get(SLOT));
+  const value: unknown = read.result;
   return isStoredDeviceKey(value) ? value : null;
 };
 
@@ -140,24 +153,16 @@ const readRecord = async (): Promise<StoredDeviceKey | null> => {
  * slot holds afterwards: of two tabs making a key at the same moment, both end up with the first.
  */
 const keepFirst = async (record: StoredDeviceKey): Promise<StoredDeviceKey> => {
-  const db = await openDb();
-  try {
-    return await new Promise<StoredDeviceKey>((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      const store = tx.objectStore(STORE);
-      let kept = record;
-      const read = store.get(SLOT);
-      read.onsuccess = () => {
-        if (isStoredDeviceKey(read.result)) kept = read.result;
-        else store.put(record, SLOT);
-      };
-      tx.oncomplete = () => resolve(kept);
-      tx.onerror = () => reject(tx.error ?? new Error('The key storage refused the request.'));
-      tx.onabort = () => reject(tx.error ?? new Error('The key storage request was aborted.'));
-    });
-  } finally {
-    db.close();
-  }
+  const held = await inStore('readwrite', (store) => {
+    const outcome = { kept: record };
+    const read = store.get(SLOT);
+    read.onsuccess = () => {
+      if (isStoredDeviceKey(read.result)) outcome.kept = read.result;
+      else store.put(record, SLOT);
+    };
+    return outcome;
+  });
+  return held.kept;
 };
 
 // ── Crypto ──────────────────────────────────────────────────────────────────
@@ -178,21 +183,6 @@ const toDevicePublicKey = (jwk: JsonWebKey): DevicePublicKey => {
   const candidate = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
   if (!isPublicKey(candidate)) throw new Error('The browser exported an unexpected public key.');
   return { kty: candidate.kty, crv: candidate.crv, x: candidate.x, y: candidate.y };
-};
-
-/**
- * Ask the browser to keep this site's storage through cleanup. Never awaited: Firefox answers with
- * a prompt, and the key is usable whatever the answer — it only decides how safe it is from
- * eviction.
- */
-const askToPersist = (): void => {
-  try {
-    const storage = typeof navigator === 'undefined' ? undefined : navigator.storage;
-    if (typeof storage?.persist !== 'function') return;
-    storage.persist().catch(() => undefined);
-  } catch {
-    // Not offered here: the key is kept all the same, only less firmly.
-  }
 };
 
 // ── The four calls ──────────────────────────────────────────────────────────
@@ -225,7 +215,10 @@ export const ensureDeviceKey = async (): Promise<DeviceKeyInfo> => {
     keyPair,
     createdAt: new Date().toISOString(),
   });
-  askToPersist();
+  // Ask the browser to keep this site's storage through cleanup. Never awaited: Firefox answers
+  // with a prompt, and the key is usable whatever the answer — it only decides how safe it is from
+  // eviction.
+  void requestPersist();
   return { keyId: kept.keyId, publicKey: kept.publicKey };
 };
 

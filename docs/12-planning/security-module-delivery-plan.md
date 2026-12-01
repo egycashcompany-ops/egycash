@@ -225,6 +225,20 @@ everything about the contract slices follows from that:
 which is a decision for the owner, not a slice to be scheduled. **Nothing else in the module is
 blocked.**
 
+**Asked and answered: «سيبه دلوقتي» (owner, 2026-12-01.)** The three options put to him were to run
+it himself and send the dry run's report, to have it done through the Atlas connection with the
+counts reported before anything was written, or to leave production alone for now. He chose the
+third, so this is a deliberate hold and not an oversight:
+
+- nothing is lost — the 254 licences are still in `hr_employees`, which is exactly why SEC-3c must
+  not ship before the backfill runs;
+- «سلاح» on the crew board reads false for everybody meanwhile, and that is understood rather than
+  undiscovered;
+- whoever picks this up next should re-ask rather than assume, because the answer was «for now».
+
+The next reader needs no new investigation: the counts above are the whole picture, and the dry run
+is the next step whenever the answer changes.
+
 ---
 
 ## 6. Side item: the four presentation decks

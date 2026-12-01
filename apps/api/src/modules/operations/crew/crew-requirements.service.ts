@@ -15,7 +15,8 @@
 // difference between a reference and a dangling id.
 import {
   OperationsSettingKeys,
-  type AttendanceDayStatus,
+  attendanceBucket,
+  crewAvailabilityFrom,
   type ListOperationsCrewRequirementsQuery,
   type OperationsCrewAttendanceDayDto,
   type OperationsCrewAttendanceDto,
@@ -45,59 +46,11 @@ import { operationsCrewRequirementsRepository } from './crew-requirements.reposi
 import { resolveCrewDepartmentIds } from './crew-departments';
 import { type OperationsCrewRequirementsDoc } from './crew-requirements.model';
 
-/**
- * HR's ten day statuses → the five buckets a planner reads. Exported so the summary and any later
- * consumer bucket identically; `incomplete` and an absent record both land in `unknown` because
- * neither is an answer.
- */
-export const attendanceBucket = (
-  status: AttendanceDayStatus | undefined,
-): 'present' | 'absent' | 'onLeave' | 'notScheduled' | 'unknown' => {
-  switch (status) {
-    case 'present':
-    case 'late':
-    case 'earlyLeave':
-    case 'lateAndEarly':
-      return 'present';
-    case 'absent':
-      return 'absent';
-    case 'onLeave':
-      return 'onLeave';
-    // `noSchedule` sits with these deliberately. An employee with no shift and no default pattern
-    // derives it where they used to derive `dayOff`, and the board's question — can I count on
-    // this person today — has the same answer either way. Letting it fall through to `default`
-    // would quietly move every unscheduled employee into `unknown`.
-    case 'weekend':
-    case 'holiday':
-    case 'dayOff':
-    case 'noSchedule':
-      return 'notScheduled';
-    default:
-      return 'unknown';
-  }
-};
-
-/**
- * ROUND 22 — is this member AWAY on the day? «وعاوز لو القائد غايب يظهر تحت الكل بقى فى الاخر يبقى
- * باللون الباهت ومقدرش احطه على العربيه و كذلك الاخصائيين».
- *
- * HR's day record answers when HR has one, bucketed exactly as the attendance page counts it, so
- * the two screens cannot call one person two things. When HR has NOT computed the day — the nightly
- * sweep computes yesterday, so that is every future day, the board's own tomorrow included — the
- * only fact HR already holds about it is an approved or active leave, and that answers 'onLeave'.
- * Nothing else is «away»: a weekend, «incomplete» and no record are null, because an unknown is not
- * an absence and must never keep somebody off a van.
- */
-export const crewAvailabilityFrom = (
-  record: { status: AttendanceDayStatus } | undefined,
-  onApprovedLeave: boolean,
-): OperationsCrewAvailability | null => {
-  if (record !== undefined) {
-    const bucket = attendanceBucket(record.status);
-    return bucket === 'absent' || bucket === 'onLeave' ? bucket : null;
-  }
-  return onApprovedLeave ? 'onLeave' : null;
-};
+// `attendanceBucket` and `crewAvailabilityFrom` — HR's day statuses bucketed, and whether a member
+// is away — moved unchanged to `@ecms/contracts` (operations.ts, beside `OperationsCrewAvailability`)
+// so the ATM crew board decides alike (docs/12-planning/atm-crew-board.md §8.3, DA-17). Re-exported
+// here, so their callers and `attendance-bucket.spec.ts` read them where they always did.
+export { attendanceBucket, crewAvailabilityFrom } from '@ecms/contracts';
 
 /**
  * Who of these people is away on the day — only the away ones are keys. ONE attendance read and ONE

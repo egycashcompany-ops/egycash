@@ -4,8 +4,8 @@
 side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one for the ATM board
 (D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
 and its one re-run, which changed five and then five more of the implementing session's decisions
-(§3.2). The review is complete. The **Review log** at the end records what changed and why. Nothing
-here is built or tested.
+(§3.2). The review is complete. The **Review log** at the end records what changed and why. Built so
+far: S0 (§15), as written here; S1–S7 are not built yet.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -635,7 +635,8 @@ export interface FleetKindVehicle {
 export const fleetOperationIdsOfKind: (kind: FleetKind) => Promise<string[]>;
 /** THE walker: every active, non-deleted car, in code order, a full page at a time
  *  (`fleetVehicleRepository.listVehicles`); `operationIds` / `branchIds` narrow it in the query
- *  (`ix_operation`); an empty `operationIds` answers []. */
+ *  (`ix_operation`); an empty `operationIds` (or `branchIds`, which `$in: []` answers alike)
+ *  answers [] without a read. */
 export const fleetKindActiveVehicles: (filter?: {
   operationIds?: readonly string[]; branchIds?: readonly string[];
 }) => Promise<FleetKindVehicle[]>;
@@ -644,8 +645,9 @@ export const fleetKindActiveVehicles: (filter?: {
 export const fleetVehicleFactsByIds: (ids: readonly string[]) => Promise<Map<string, FleetKindVehicle>>;
 ```
 
-`operations/fleet-boundary.ts` (read-only by contract, `:6-8`) re-exports the three, and its own two
-vehicle reads become wrappers over them, with their answers unchanged:
+`operations/fleet-boundary.ts` (read-only by contract, `:6-8`) re-exports the three (and the types
+`FleetKind`, `FleetKindVehicle`), and its own two vehicle reads become wrappers over them, with their
+answers unchanged:
 - `fleetActiveVehicles()` (`:35-59`) = `fleetKindActiveVehicles()` mapped to `FleetVehicleOption`
   (`:21-26`), which gains `branchId` and `operationId`;
 - `fleetActiveVehiclesByIds(ids)` (`:76-85`) = `fleetVehicleFactsByIds(ids)` kept where `active`,
@@ -2646,7 +2648,8 @@ does not exist at `20418203`; a spec "unedited by this commit" may still be edit
   - `packages/contracts/src/modules/operations-vehicle-codes.ts`
   - `apps/api/src/modules/operations/crew/uncoded-vehicles.ts`
   - `docs/12-planning/fleet-module-design.md` (§9.4)
-  - `docs/12-planning/cross-module-dependency-audit.md` (§1.1, Operations → Fleet's new file)
+  - `docs/12-planning/cross-module-dependency-audit.md` (§1.1, Operations → Fleet's new file: the
+    existing `operations` → `fleet` row names it, since the edge and its boundary file are the same)
   - `CHANGELOG.md`
 - **Depends on:** —
 - **Tested by:** §12.2 rows S0 (`branch-choices.spec.ts`, `vehicle-kinds.spec.ts`); unedited by this

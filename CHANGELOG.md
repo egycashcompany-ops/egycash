@@ -264,6 +264,13 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Crew boards — shared groundwork, no change to any screen**
+  (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch
+  page offers, with each board's plan rule passed in. Fleet's `vehicle-kinds.ts`: the one
+  active-vehicle walker and facts reader; Operations' two vehicle reads are wrappers over it, with
+  their answers unchanged. The ATM department-name test, the attendance decision and the
+  uncoded-car helpers move to `@ecms/contracts`, re-exported where they were.
+
 - **Operations — «مزاولة المهنة» and «مزاولة مؤقتة» are read from the licence register too**
   (security module SEC-4b, the second half). «سلاح» moved first; these two were the same story —
   flags on the crew board that somebody had to keep true — and they now come from the register that

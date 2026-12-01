@@ -36,7 +36,7 @@ reached three ways, a single grep is a hypothesis, not a result.
 
 | from | to | via | what it takes |
 |---|---|---|---|
-| `operations` | `fleet` | **`operations/fleet-boundary.ts`** | duty assignments by date, vehicle codes — read-only |
+| `operations` | `fleet` | **`operations/fleet-boundary.ts`** | duty assignments by date, vehicle codes, and Fleet's `vehicles/vehicle-kinds.ts` (cars by «التشغيل», the active-car walker, car facts; `docs/12-planning/atm-crew-board.md` §5.1) — read-only |
 | `gold` | `fleet` | **`gold/fleet-boundary.ts`** | one fact: which vehicle carried a shipment — read-only |
 | `hr` | `automation` | *(no boundary file)* | `matchesFilters`, `validateTrigger` — pure functions |
 

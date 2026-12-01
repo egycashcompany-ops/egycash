@@ -6,13 +6,26 @@
 // READ-ONLY by contract: Operations resolves duty rows and vehicle codes through these exports
 // and never writes a Fleet collection. Anything Operations needs beyond a read goes through a
 // Fleet-owned service, never around it.
-import { MAX_PAGE_SIZE, type LocalizedString } from '@ecms/contracts';
+//
+// Which car runs as cash, and the walk of Fleet's active cars, are Fleet's own answers, exported once
+// for both crew boards by `fleet/vehicles/vehicle-kinds.ts` (docs/12-planning/atm-crew-board.md
+// §5.1). This file re-exports them, and its two vehicle reads below are wrappers over them, with
+// their answers unchanged.
+import { type LocalizedString } from '@ecms/contracts';
 import { fleetVehicleService } from '../fleet/vehicles/vehicle.service';
 import { fleetVehicleRepository } from '../fleet/vehicles/vehicle.repository';
 import { fleetVehicleTypeRepository } from '../fleet/vehicle-types/vehicle-type.repository';
+import { fleetKindActiveVehicles, fleetVehicleFactsByIds } from '../fleet/vehicles/vehicle-kinds';
 
 export { fleetDutyAssignmentRepository } from '../fleet/roster/duty-assignment.repository';
 export { fleetVehicleRepository };
+export {
+  fleetKindActiveVehicles,
+  fleetOperationIdsOfKind,
+  fleetVehicleFactsByIds,
+  type FleetKind,
+  type FleetKindVehicle,
+} from '../fleet/vehicles/vehicle-kinds';
 
 /**
  * One car of the fleet as Operations offers it: its id and its code — and (Round 32) its plate and
@@ -23,40 +36,29 @@ export interface FleetVehicleOption {
   vehicleCode: string;
   plateNumber: string;
   typeId: string;
+  /** Fleet's branch for the car — none on a row older than the rule. */
+  branchId: string | null;
+  /** «التشغيل» — none on a car nobody classified. */
+  operationId: string | null;
 }
 
 /**
  * Round 24 — «مكان بدون سيارة دا لما ادوس عليه يجيب كل السيارات اللى مش عليها طاقم»: EVERY ACTIVE car
  * of the fleet — Fleet's own status `active` and not deleted, so never one out of service or
  * disposed (vehicle-status.ts: Fleet's three statuses). Walks Fleet's own registry list a full page
- * at a time with no scope (the crew board is organization-wide, as the roster is), the shape
- * `it/fleet-boundary.ts` reads the same list in. A fleet is a few hundred cars: a page or three.
+ * at a time with no scope (the crew board is organization-wide, as the roster is) — Fleet's one
+ * walker (`fleetKindActiveVehicles`), mapped to the board's names. A fleet is a few hundred cars: a
+ * page or three.
  */
-export const fleetActiveVehicles = async (): Promise<FleetVehicleOption[]> => {
-  const cars: FleetVehicleOption[] = [];
-  let page = 1;
-  let totalPages = 1;
-  do {
-    const result = await fleetVehicleRepository.listVehicles({
-      filter: { status: 'active' },
-      page,
-      pageSize: MAX_PAGE_SIZE,
-      sortBy: 'code',
-      sortDir: 'asc',
-    });
-    for (const vehicle of result.items) {
-      cars.push({
-        vehicleId: String(vehicle._id),
-        vehicleCode: vehicle.code,
-        plateNumber: vehicle.plateNumber,
-        typeId: String(vehicle.typeId),
-      });
-    }
-    totalPages = result.meta.totalPages;
-    page += 1;
-  } while (page <= totalPages);
-  return cars;
-};
+export const fleetActiveVehicles = async (): Promise<FleetVehicleOption[]> =>
+  (await fleetKindActiveVehicles()).map((car) => ({
+    vehicleId: car.vehicleId,
+    vehicleCode: car.code,
+    plateNumber: car.plateNumber,
+    typeId: car.typeId,
+    branchId: car.branchId,
+    operationId: car.operationId,
+  }));
 
 /**
  * Round 32 — the makes' names by id: Fleet's vehicle types («النوع»), every live one, archived
@@ -71,16 +73,15 @@ export const fleetVehicleTypeNames = async (): Promise<Map<string, LocalizedStri
 /**
  * Round 24 — of these cars, the ones Fleet holds as ACTIVE (status `active`, not deleted), with
  * their codes: what the crew-board save asks of a van the roster does not have that day. A car
- * missing, deleted, out of service or disposed is simply absent from the answer.
+ * missing, deleted, out of service or disposed is simply absent from the answer. Fleet's facts
+ * reader (`fleetVehicleFactsByIds`), kept where `active`.
  */
 export const fleetActiveVehiclesByIds = async (
   vehicleIds: readonly string[],
 ): Promise<Map<string, string>> => {
-  const cars = await fleetVehicleRepository.findByIdsSystem(vehicleIds);
+  const cars = await fleetVehicleFactsByIds(vehicleIds);
   return new Map(
-    cars
-      .filter((car) => !car.isDeleted && car.status === 'active')
-      .map((car) => [String(car._id), car.code] as const),
+    [...cars.values()].filter((car) => car.active).map((car) => [car.vehicleId, car.code] as const),
   );
 };
 

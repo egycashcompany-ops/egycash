@@ -8,31 +8,14 @@
 // every active department whose name IS the ATM department's — the legacy rule itself, read the way
 // an Arabic typist writes it: «الصراف الآلي», «الصراف الالى», «الصرافات الآلية», «إدارة الصراف
 // الآلي», or ATM in English.
-import { type AtmLeaderOptionDto, type LocalizedString } from '@ecms/contracts';
+//
+// The name test itself, `isAtmDepartmentName`, lives in `@ecms/contracts` (atm-departments.ts) since
+// the CIT crew board's fallback asks it too (docs/12-planning/atm-crew-board.md §5.5); it is
+// re-exported here unchanged, so this module's callers read it where they always did.
+import { type AtmLeaderOptionDto } from '@ecms/contracts';
 import { type DirectoryEmployee } from '../../../platform/directory';
 
-/** Diacritics and tatweel dropped, the hamza forms, final ya and ta marbuta folded. */
-const foldArabic = (value: string): string =>
-  value
-    .toLowerCase()
-    .replace(/[ً-ْٰـ]/g, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-/** «صراف آلي», «الصراف الآلي», «الصرافات الآلية» — folded. */
-const ARABIC_ATM = /صراف(?:ات)?\s+(?:ال)?الي/;
-/** «ATM», «ATMs», «Automated Teller …» — a whole word, so «Treatment» is not one. */
-const ENGLISH_ATM = /\bATMs?\b|\bautomated\s+teller/i;
-
-/** Is this department the ATM department, by its name — in either language? */
-export const isAtmDepartmentName = (name: LocalizedString): boolean =>
-  ARABIC_ATM.test(foldArabic(name.ar)) ||
-  ARABIC_ATM.test(foldArabic(name.en)) ||
-  ENGLISH_ATM.test(name.en) ||
-  ENGLISH_ATM.test(name.ar);
+export { isAtmDepartmentName } from '@ecms/contracts';
 
 /**
  * The pickers' names: working employees only (an exited one is excluded the way operations

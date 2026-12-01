@@ -15,6 +15,14 @@
 // down) fails again after the reload, and reloading on every failure would spin forever. So one
 // automatic reload per tab within the cooldown, recorded where the reload cannot erase it; after
 // that the ordinary error screen, whose button leaves the next attempt to the person.
+//
+// NEVER WHILE NOT ONLINE (offline-mode design §3.8). A screen never opened on this phone has no
+// chunk in the cache, so without a network its import fails exactly as an older build's does. A
+// reload then fetched nothing new: it loaded the cached shell, whose session bootstrap could not
+// reach the server, and landed on `/login`. While not online the page stays as it is, the error
+// boundary says the screen is not saved on this phone (`platform.offline.pageNotSaved`), and the
+// one automatic reload is kept for a time it can help.
+import { isOnline } from '../offline/connectivity';
 
 /** What each browser says when a lazily-loaded chunk cannot be fetched or evaluated. */
 const STALE_CHUNK_MESSAGES = [
@@ -74,10 +82,12 @@ const sessionStore = (): Storage | null => {
  *
  * Asked twice for one failure — by the `vite:preloadError` listener and by the error boundary
  * the same failure then reaches — so it is idempotent within a page: one reload, and the second
- * caller learns that one is already happening.
+ * caller learns that one is already happening. Refused while not online, before the cooldown is
+ * consulted, so the refusal does not spend it.
  */
 export const reloadIntoNewBuild = (): boolean => {
   if (reloading) return true;
+  if (!isOnline()) return false;
   if (!mayReloadForNewBuild(sessionStore(), Date.now())) return false;
   reloading = true;
   window.location.reload();

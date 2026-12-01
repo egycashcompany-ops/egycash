@@ -536,6 +536,13 @@ const en: Record<string, string> = {
   'common.staleBuild.title': 'Updating to the latest version…',
   'common.staleBuild.body':
     'A new version of the system was published while this page was open. The page is reloading to load it — nothing you saved is affected.',
+  // Offline mode (docs/12-planning/offline-mode-design.md §3.14), slice S1: before any saved copy
+  // exists. `actionNeedsConnection` lives in shared/lib/errors.ts as `OFFLINE`: the global toast
+  // that says it runs outside React.
+  'platform.offline.bannerPlain': 'You are offline',
+  'platform.offline.pageNotSaved': 'This page is not saved on this phone.',
+  'platform.offline.punch':
+    'Checking in needs an internet connection, because the time is taken from the server.',
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -17846,6 +17853,10 @@ const ar: Record<string, string> = {
   'common.staleBuild.title': 'جارٍ التحديث إلى أحدث إصدار…',
   'common.staleBuild.body':
     'نُشر إصدار جديد من النظام أثناء فتح هذه الصفحة، ويُعاد تحميلها الآن لتحميله. ولا يتأثر أي شيء حفظته.',
+  'platform.offline.bannerPlain': 'أنت تعمل دون اتصال',
+  'platform.offline.pageNotSaved': 'هذه الصفحة غير محفوظة على هذا الهاتف.',
+  'platform.offline.punch':
+    'تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل يؤخذ من الخادم.',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',

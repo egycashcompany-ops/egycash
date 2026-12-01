@@ -19,6 +19,7 @@ import {
   FingerprintIcon,
   PhoneIcon,
   PinIcon,
+  WifiOffIcon,
 } from '../../../../../shared/ui/icons';
 import { cn } from '../../../../../shared/lib/cn';
 import {
@@ -41,6 +42,11 @@ export interface MobilePunchCardViewProps {
   onAllowLocation: () => void;
   onRetryLocation: () => void;
   onRetryLoad: () => void;
+  /**
+   * The page is not online (`platform/offline/connectivity.ts`). A check-in takes its time from the
+   * server, so none is offered without it: the card says why instead (offline-mode design §3.10).
+   */
+  offline?: boolean | undefined;
   className?: string | undefined;
 }
 
@@ -199,6 +205,25 @@ const ProblemAlert = ({ problem }: { problem: PunchProblem | null }): JSX.Elemen
           ? t(`attendance.mobile.refusal.${problem.reason}`)
           : problem.text}
       </p>
+    </div>
+  );
+};
+
+/**
+ * Not online: why no check-in can be made. Never queued for later — the time of a check-in is the
+ * server's, taken as it arrives (`platform.offline.punch`).
+ */
+const OfflineNote = ({ id }: { id?: string | undefined }): JSX.Element => {
+  const t = useT();
+  return (
+    <div
+      id={id}
+      role="status"
+      data-punch-offline="true"
+      className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-100"
+    >
+      <WifiOffIcon className="mt-0.5 h-4 w-4 shrink-0" />
+      <p>{t('platform.offline.punch')}</p>
     </div>
   );
 };
@@ -370,12 +395,14 @@ const LocationBox = ({
 const ReadyBody = ({
   view,
   locale,
+  offline,
   onPunch,
   onAllowLocation,
   onRetryLocation,
 }: {
   view: Extract<PunchCardView, { state: 'ready' }>;
   locale: Locale;
+  offline: boolean;
   onPunch: () => void;
   onAllowLocation: () => void;
   onRetryLocation: () => void;
@@ -384,13 +411,16 @@ const ReadyBody = ({
   const punching = view.busy === 'preparing' || view.busy === 'verifying';
   const locationId = useId();
   const opensId = useId();
-  // While the button is held, what holds it is read with it: the location when that is not good
-  // yet, the time it opens when a hold is the reason.
-  const describedBy = view.canPunch
-    ? undefined
-    : [view.location.state === 'ok' ? null : locationId, view.opensAt === null ? null : opensId]
-        .filter((id): id is string => id !== null)
-        .join(' ') || undefined;
+  const offlineId = useId();
+  // While the button is held, what holds it is read with it: the connection when there is none,
+  // else the location when that is not good yet, and the time it opens when a hold is the reason.
+  const describedBy = offline
+    ? offlineId
+    : view.canPunch
+      ? undefined
+      : [view.location.state === 'ok' ? null : locationId, view.opensAt === null ? null : opensId]
+          .filter((id): id is string => id !== null)
+          .join(' ') || undefined;
   return (
     <div className="space-y-3" data-punch-kind={view.kind}>
       <LocationBox
@@ -402,11 +432,12 @@ const ReadyBody = ({
         onRetry={onRetryLocation}
       />
       <ProblemAlert problem={view.problem} />
+      {offline && <OfflineNote id={offlineId} />}
       <BigButton
         tone={view.kind === 'in' ? 'emerald' : 'brand'}
         icon={<FingerprintIcon className="h-6 w-6" />}
         busy={punching}
-        disabled={!view.canPunch}
+        disabled={!view.canPunch || offline}
         onClick={onPunch}
         describedBy={describedBy}
       >
@@ -526,6 +557,7 @@ const Body = ({
         <ReadyBody
           view={view}
           locale={locale}
+          offline={props.offline === true}
           onPunch={props.onPunch}
           onAllowLocation={props.onAllowLocation}
           onRetryLocation={props.onRetryLocation}
@@ -617,7 +649,7 @@ const Body = ({
 // ── The card ─────────────────────────────────────────────────────────────────
 
 export const MobilePunchCardView = (props: MobilePunchCardViewProps): JSX.Element => {
-  const { view, onRetryLoad, className } = props;
+  const { view, onRetryLoad, offline = false, className } = props;
   const locale = useAppSelector((state) => state.locale.locale);
   const t = useT();
 
@@ -628,7 +660,12 @@ export const MobilePunchCardView = (props: MobilePunchCardViewProps): JSX.Elemen
           workDate={view.state === 'loading' || view.state === 'error' ? null : view.workDate}
           locale={locale}
         />
-        {view.state === 'loading' ? (
+        {(view.state === 'loading' || view.state === 'error') && offline ? (
+          // Nothing read yet and no network to read it: the reason, not a spinner that never ends.
+          <div className="mt-4">
+            <OfflineNote />
+          </div>
+        ) : view.state === 'loading' ? (
           <LoadingState />
         ) : view.state === 'error' ? (
           <ErrorState error={view.error} onRetry={onRetryLoad} />

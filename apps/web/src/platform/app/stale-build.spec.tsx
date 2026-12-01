@@ -7,13 +7,14 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { authSlice } from '../../store/authSlice';
 import { localeSlice } from '../../store/localeSlice';
 import { translate } from '../localization/i18n';
+import { reportRequestOutcome } from '../offline/connectivity';
 import { ErrorBoundary } from './ErrorBoundary';
 import { isStaleBuildError, mayReloadForNewBuild, STALE_BUILD_RELOAD_COOLDOWN_MS } from './stale-build';
 
@@ -136,6 +137,87 @@ describe('the error boundary', () => {
     // the CURRENT build is the broken one, and the person needs the button, not a spinner.
     const source = readFileSync(join(HERE, 'ErrorBoundary.tsx'), 'utf8');
     expect(source).toMatch(/isStaleBuildError\(error\) && !reloadIntoNewBuild\(\)\) this\.setState\(\{ staleBuild: false \}\)/);
+  });
+});
+
+// Offline-mode design §3.8. Without a network, a screen never opened on this phone fails to import
+// exactly as an older build's chunk does — and the reload that cures a stale tab loaded the cached
+// shell instead, whose bootstrap could not reach the server, and landed on /login.
+describe('no reload while not online', () => {
+  afterEach(() => {
+    reportRequestOutcome({ reached: true });
+    vi.unstubAllGlobals();
+  });
+
+  it('leaves the page where it is, and the one automatic reload unspent, until the api answers', async () => {
+    vi.resetModules();
+    const storage = memoryStorage();
+    const reload = vi.fn();
+    vi.stubGlobal('window', { sessionStorage: storage, location: { reload } });
+    const connectivity = await import('../offline/connectivity');
+    const staleBuild = await import('./stale-build');
+
+    connectivity.reportRequestOutcome({ reached: false });
+    expect(staleBuild.reloadIntoNewBuild()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    expect(storage.data.size, 'the cooldown is not spent on a refusal').toBe(0);
+
+    // Back online: the same failure is a stale tab again, and reloads once.
+    connectivity.reportRequestOutcome({ reached: true });
+    expect(staleBuild.reloadIntoNewBuild()).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  const render = (node: unknown, locale: 'ar' | 'en' = 'ar'): string => {
+    const store = configureStore({
+      reducer: { locale: localeSlice.reducer, auth: authSlice.reducer },
+      preloadedState: {
+        locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
+        auth: { me: null, status: 'signedIn' as const },
+      },
+    });
+    return renderToStaticMarkup(<Provider store={store}>{node as JSX.Element}</Provider>);
+  };
+
+  it('says the screen is not saved on this phone — not that it is updating, not that it crashed', () => {
+    reportRequestOutcome({ reached: false });
+    for (const locale of ['ar', 'en'] as const) {
+      const boundary = new ErrorBoundary({ children: null });
+      boundary.state = ErrorBoundary.getDerivedStateFromError(CHROMIUM);
+      expect(boundary.state).toMatchObject({ staleBuild: false, notSaved: true });
+      const html = render(boundary.render(), locale);
+      expect(html).toContain(translate(locale, 'platform.offline.pageNotSaved'));
+      expect(html).toContain('data-page-not-saved="true"');
+      // The way out is in place, to the welcome page — never a reload.
+      expect(html).toContain(translate(locale, 'common.backHome'));
+      expect(html).not.toContain(translate(locale, 'common.staleBuild.title'));
+      expect(html).not.toContain(translate(locale, 'common.errorBoundary.title'));
+      expect(html).not.toContain(translate(locale, 'common.errorBoundary.reload'));
+      expect(html).not.toContain('Failed to fetch dynamically imported module');
+    }
+  });
+
+  it('keeps the ordinary error screen for any other crash while offline', () => {
+    reportRequestOutcome({ reached: false });
+    const boundary = new ErrorBoundary({ children: null });
+    boundary.state = ErrorBoundary.getDerivedStateFromError(new TypeError('x is undefined'));
+    expect(boundary.state).toMatchObject({ staleBuild: false, notSaved: false });
+    expect(render(boundary.render())).toContain(translate('ar', 'common.errorBoundary.title'));
+  });
+
+  it('leaves a boundary with a fallback of its own to say it', () => {
+    reportRequestOutcome({ reached: false });
+    const boundary = new ErrorBoundary({ children: null, fallback: <p>map failed</p> });
+    boundary.state = ErrorBoundary.getDerivedStateFromError(CHROMIUM);
+    expect(render(boundary.render())).toBe('<p>map failed</p>');
+  });
+
+  it('loads the screen once the connection is back, and leaves on the phone’s back gesture', () => {
+    const source = readFileSync(join(HERE, 'ErrorBoundary.tsx'), 'utf8');
+    expect(source).toMatch(/if \(online\) window\.location\.reload\(\);/);
+    expect(source).toMatch(/window\.addEventListener\('popstate', onReset\)/);
+    // Home in place, never by a load.
+    expect(source).toMatch(/window\.history\.pushState\(null, '', import\.meta\.env\.BASE_URL\);\s*onReset\(\);/);
   });
 });
 

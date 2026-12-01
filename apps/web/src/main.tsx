@@ -5,7 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { store } from './store';
 import { signedOut } from './store/authSlice';
 import { queryClient } from './shared/lib/query-client';
-import { setActiveBranch, setOnAuthLost } from './shared/lib/api-client';
+import { setActiveBranch, setOnAuthLost, setOnRequestOutcome } from './shared/lib/api-client';
 import { ThemeProvider } from './platform/theme/ThemeProvider';
 import { PreferenceSync } from './platform/preferences/PreferenceSync';
 import { ErrorBoundary } from './platform/app/ErrorBoundary';
@@ -13,6 +13,7 @@ import { Toaster } from './shared/ui/toast/Toaster';
 import { App } from './platform/app/App';
 import { readStoredBranch } from './platform/layout/BranchSwitcher';
 import { reloadIntoNewBuild } from './platform/app/stale-build';
+import { reportRequestOutcome, startConnectivity } from './platform/offline/connectivity';
 import './styles.css';
 
 // Organized sign-out on definitive auth loss (failed silent refresh): one state flip —
@@ -22,6 +23,13 @@ setOnAuthLost(() => {
   store.dispatch(signedOut());
   queryClient.clear();
 });
+
+// Whether this page is online (offline-mode design §3.8): the browser's own word, every request's
+// outcome, and a probe of `/health/live` while not online. It drives TanStack's online manager, so
+// queries pause on their data instead of failing, and started before anything is fetched, so a page
+// opened with no network pauses from its first query. Mutations never pause (ADR-043).
+startConnectivity();
+setOnRequestOutcome(reportRequestOutcome);
 
 // The command bar's branch narrowing, restored before anything is fetched — otherwise the session
 // bootstrap and the first screen would both answer unnarrowed and then quietly change under the

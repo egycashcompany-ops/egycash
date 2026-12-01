@@ -43,6 +43,19 @@ export const originOf = (baseUrl: string, documentOrigin: string): string => {
 export const apiOrigin = (): string => originOf(BASE_URL, window.location.origin);
 
 /**
+ * The api's liveness probe, `GET <base path>/health/live`, from the api base URL.
+ *
+ * The api serves it beside `/api/v1` under the same base path (`apps/api/src/app.ts`), so
+ * `/ecms/api/v1` probes `/ecms/health/live`, `/api/v1` probes `/health/live`, and the dev default
+ * probes the api's own port. The service worker never touches either path, so a probe that answers
+ * is the server answering, never a cache.
+ */
+export const healthLiveUrlOf = (baseUrl: string): string =>
+  `${baseUrl.replace(/\/api\/v1\/?$/, '')}/health/live`;
+
+export const healthLiveUrl = (): string => healthLiveUrlOf(BASE_URL);
+
+/**
  * The branch the command bar's switcher has narrowed to, sent on every request.
  *
  * A header rather than a query parameter because it applies to EVERY call the application makes,
@@ -92,6 +105,60 @@ export const setOnAuthLost = (handler: (() => void) | null): void => {
   onAuthLost = handler;
 };
 
+/**
+ * Whether a request reached the server, for the connectivity store (`platform/offline/
+ * connectivity.ts`), which main.tsx registers here as it registers `onAuthLost`, so this module
+ * stays free of store imports.
+ *
+ * - `reached: true` for any answer read, an error code included: a refusal is the server speaking.
+ * - `reached: false` for no answer: the network failed (`TypeError`), or what came back is not the
+ *   api's (a gateway's HTML page, read as JSON: `SyntaxError`).
+ * - Nothing for a request this page aborted: it says nothing about the network.
+ */
+export interface RequestOutcome {
+  reached: boolean;
+}
+
+let onRequestOutcome: ((outcome: RequestOutcome) => void) | null = null;
+
+export const setOnRequestOutcome = (handler: ((outcome: RequestOutcome) => void) | null): void => {
+  onRequestOutcome = handler;
+};
+
+const reportOutcome = (reached: boolean): void => {
+  try {
+    onRequestOutcome?.({ reached });
+  } catch {
+    // The listener's failure is never the request's.
+  }
+};
+
+/** No answer at all: the network failed, or the answer was a page that is not the api's. */
+const isNoAnswer = (error: unknown): boolean =>
+  error instanceof TypeError || error instanceof SyntaxError;
+
+/** `fetch`, with a network failure reported. A response is reported once its body is read. */
+const send = async (url: string, init: RequestInit): Promise<Response> => {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    if (isNoAnswer(error)) reportOutcome(false);
+    throw error;
+  }
+};
+
+/** The JSON of an answer: read, the server answered; unreadable, it did not. */
+const readJson = async <B>(response: Response): Promise<B> => {
+  try {
+    const body = (await response.json()) as B;
+    reportOutcome(true);
+    return body;
+  } catch (error) {
+    if (isNoAnswer(error)) reportOutcome(false);
+    throw error;
+  }
+};
+
 export class ApiError extends Error {
   constructor(
     readonly code: string,
@@ -125,14 +192,17 @@ const rawEnvelope = async <T, M>(
   if (accessToken !== null) headers.set('Authorization', `Bearer ${accessToken}`);
   if (activeBranch !== null) headers.set('X-Active-Branch', activeBranch);
 
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await send(`${BASE_URL}${path}`, {
     ...init,
     headers,
     credentials: 'include', // the refresh cookie rides only on /auth paths
   });
-  if (response.status === 204) return { data: undefined as T, meta: undefined };
+  if (response.status === 204) {
+    reportOutcome(true);
+    return { data: undefined as T, meta: undefined };
+  }
 
-  const body = (await response.json()) as ApiEnvelope<T, M>;
+  const body = await readJson<ApiEnvelope<T, M>>(response);
   if (body.success) return { data: body.data, meta: body.meta };
   throw new ApiError(
     body.error.code,
@@ -187,11 +257,15 @@ const outcomeOfFailure = (error: unknown): RenewOutcome =>
     : 'unavailable';
 
 /**
- * One renewal. `presence` says whether a PERSON is behind it (`RefreshSessionSchema`): only those
- * move the server's inactivity clock. A request that met an expired access token says `false`, so
- * a badge polling an abandoned screen renews the token without keeping the session alive.
+ * One rotation of the refresh token: the request, and what its answer leaves behind. `presence`
+ * says whether a PERSON is behind it (`RefreshSessionSchema`): only those move the server's
+ * inactivity clock. A request that met an expired access token says `false`, so a badge polling an
+ * abandoned screen renews the token without keeping the session alive.
+ *
+ * It never rejects: whatever goes wrong is an outcome. `refreshOnce` relies on that to hand the
+ * cross-tab lock back.
  */
-const refreshOnce = async (presence: boolean): Promise<RenewOutcome> => {
+const rotateOnce = async (presence: boolean): Promise<RenewOutcome> => {
   try {
     const data = await rawRequest<{ accessToken: string; idleMinutes?: number }>('/auth/refresh', {
       method: 'POST',
@@ -204,6 +278,49 @@ const refreshOnce = async (presence: boolean): Promise<RenewOutcome> => {
     const outcome = outcomeOfFailure(error);
     if (outcome === 'signedOut') setAccessToken(null);
     return outcome;
+  }
+};
+
+/**
+ * The Web Lock every tab of this origin renews under. The name is part of the contract between
+ * builds: a tab still on the last deploy and one on the new must queue on the same lock.
+ */
+const REFRESH_LOCK = 'ecms-auth-refresh';
+
+/** The browser's lock manager, or null where Web Locks are absent (an older browser, the tests). */
+const webLocks = (): Pick<LockManager, 'request'> | null => {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  return typeof locks?.request === 'function' ? locks : null;
+};
+
+/**
+ * One renewal, one tab at a time across the whole browser.
+ *
+ * The tabs share one cookie jar, but each has its own access token and its own single flight
+ * (below). Two tabs whose tokens ran out together therefore rotated the same refresh token side by
+ * side, and the server cannot tell the loser from a stolen cookie replayed: it revokes the session
+ * (`refresh-reuse`, auth.service.ts). On 2026-11-25 every open tab did that at once and thirteen
+ * sessions were revoked. Under the lock a tab that waited sends the cookie the tab before it has
+ * already rotated, and gets a token of its own: rotations one after another, never two at once.
+ *
+ * - **Held for one request**, never across the pauses between retries, so a tab riding out an
+ *   outage does not keep the others waiting for its next try.
+ * - **Never left held.** The browser hands the lock back when the callback settles, and the
+ *   callback cannot reject (`rotateOnce`); it also hands it back when the holding tab is closed or
+ *   reloaded, so no tab waits on one that went away.
+ * - **A lock refused is `unavailable`.** The browser refuses one to a document that is no longer
+ *   active (a tab being torn down) or to a context that may not use locks. Nothing is sent, the
+ *   person stays signed in, and the next renewal asks again: a rotation outside the lock, while
+ *   other tabs queue on it, is the race this closes.
+ * - **Where Web Locks are absent**, the renewal runs per tab exactly as it did before.
+ */
+const refreshOnce = async (presence: boolean): Promise<RenewOutcome> => {
+  const locks = webLocks();
+  if (locks === null) return rotateOnce(presence);
+  try {
+    return await locks.request(REFRESH_LOCK, () => rotateOnce(presence));
+  } catch {
+    return 'unavailable';
   }
 };
 
@@ -233,7 +350,8 @@ const refreshWithRetry = async (presence: boolean): Promise<RenewOutcome> => {
 // the rest are rejected and the session can be revoked as token reuse. All concurrent callers
 // therefore share ONE in-flight refresh (its retries included); the slot is released the moment it
 // settles (no lock outlives the request), and a refused refresh reports auth loss exactly once —
-// from the shared promise, never from each waiter.
+// from the shared promise, never from each waiter. That is within one tab; between tabs, the Web
+// Lock in `refreshOnce` keeps the rotations apart.
 //
 // A PERSON'S RENEWAL IS NEVER LOST IN A REQUEST'S. If a renewal a request started is in flight when
 // the guard asks for one because somebody is there, the guard waits for it and then renews again,
@@ -356,12 +474,12 @@ const rawPage = async <T>(path: string, options: ReadOptions = {}): Promise<Pagi
   const headers = new Headers({ 'Content-Type': 'application/json' });
   if (accessToken !== null) headers.set('Authorization', `Bearer ${accessToken}`);
   if (activeBranch !== null) headers.set('X-Active-Branch', activeBranch);
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await send(`${BASE_URL}${path}`, {
     headers,
     credentials: 'include',
     ...signalInit(options),
   });
-  const body = (await response.json()) as ApiEnvelope<T[]>;
+  const body = await readJson<ApiEnvelope<T[]>>(response);
   if (!body.success) {
     throw new ApiError(
       body.error.code,
@@ -418,12 +536,12 @@ export const getText = async (path: string): Promise<string> => {
     if (accessToken !== null) h.set('Authorization', `Bearer ${accessToken}`);
     return h;
   };
-  let response = await fetch(`${BASE_URL}${path}`, {
+  let response = await send(`${BASE_URL}${path}`, {
     headers: authHeaders(),
     credentials: 'include',
   });
   if (response.status === 401 && (await tryRefresh())) {
-    response = await fetch(`${BASE_URL}${path}`, {
+    response = await send(`${BASE_URL}${path}`, {
       headers: authHeaders(),
       credentials: 'include',
     });
@@ -473,14 +591,17 @@ const rawUpload = async <T>(path: string, form: FormData): Promise<T> => {
   if (accessToken !== null) headers.set('Authorization', `Bearer ${accessToken}`);
   if (activeBranch !== null) headers.set('X-Active-Branch', activeBranch);
   // No Content-Type: the browser sets the multipart boundary itself.
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await send(`${BASE_URL}${path}`, {
     method: 'POST',
     headers,
     body: form,
     credentials: 'include',
   });
-  if (response.status === 204) return undefined as T;
-  const body = (await response.json()) as ApiEnvelope<T>;
+  if (response.status === 204) {
+    reportOutcome(true);
+    return undefined as T;
+  }
+  const body = await readJson<ApiEnvelope<T>>(response);
   if (body.success) return body.data;
   throw new ApiError(
     body.error.code,
@@ -517,12 +638,12 @@ export const fetchBlob = async (path: string): Promise<Blob> => {
     if (accessToken !== null) h.set('Authorization', `Bearer ${accessToken}`);
     return h;
   };
-  let response = await fetch(`${BASE_URL}${path}`, {
+  let response = await send(`${BASE_URL}${path}`, {
     headers: authHeaders(),
     credentials: 'include',
   });
   if (response.status === 401 && (await tryRefresh())) {
-    response = await fetch(`${BASE_URL}${path}`, {
+    response = await send(`${BASE_URL}${path}`, {
       headers: authHeaders(),
       credentials: 'include',
     });
@@ -556,9 +677,9 @@ export const postBinary = async (
     if (activeBranch !== null) headers.set('X-Active-Branch', activeBranch);
     return { method: 'POST', headers, body: JSON.stringify(body), credentials: 'include' };
   };
-  let response = await fetch(`${BASE_URL}${path}`, request());
+  let response = await send(`${BASE_URL}${path}`, request());
   if (response.status === 401 && (await tryRefresh())) {
-    response = await fetch(`${BASE_URL}${path}`, request());
+    response = await send(`${BASE_URL}${path}`, request());
   }
   if (!response.ok) {
     // The error path still speaks the JSON envelope, so the real message survives.
@@ -631,6 +752,7 @@ const rawUploadWithProgress = <T>(
     xhr.onload = (): void => {
       settle();
       if (xhr.status === 204) {
+        reportOutcome(true);
         resolve(undefined as T);
         return;
       }
@@ -639,9 +761,11 @@ const rawUploadWithProgress = <T>(
         body = JSON.parse(xhr.responseText) as ApiEnvelope<T>;
       } catch {
         // A gateway's HTML page, not the envelope: no answer about the file.
+        reportOutcome(false);
         reject(new ApiError('UPLOAD_FAILED', 'upload failed', xhr.status));
         return;
       }
+      reportOutcome(true);
       if (body.success) {
         onProgress?.(100);
         resolve(body.data);
@@ -660,6 +784,7 @@ const rawUploadWithProgress = <T>(
     // A dropped connection reads as `fetch`'s own failure, so `errorMessage` words it the same way.
     xhr.onerror = (): void => {
       settle();
+      reportOutcome(false);
       reject(new TypeError('Network request failed'));
     };
     xhr.onabort = (): void => {

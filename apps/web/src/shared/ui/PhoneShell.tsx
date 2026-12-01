@@ -16,6 +16,7 @@
 import { type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AppVersion } from '../../platform/app/AppVersion';
+import { OfflineBanner } from '../../platform/offline/OfflineBanner';
 import { cn } from '../lib/cn';
 import { ChevronStartIcon } from './icons';
 
@@ -78,6 +79,8 @@ export const PhoneShell = ({
           )}
         </div>
       </div>
+      {/* Not online: in the sticky header, so it stays in view as the page scrolls. */}
+      <OfflineBanner />
     </header>
     <main className="mx-auto max-w-2xl px-4 py-4">{children}</main>
     {/* No top bar or user menu here, so the build being run is said at the foot of the page. */}

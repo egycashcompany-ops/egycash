@@ -5,9 +5,16 @@
 // One error is not a crash: a chunk of an OLDER build that a deploy has since removed. For that
 // the page reloads itself into the current build (`stale-build.ts`) and says so meanwhile, rather
 // than showing a scary message for something the person did not do and cannot fix.
-import { Component, type ReactNode } from 'react';
+//
+// While not online the same error means something else: a screen never opened on this phone, whose
+// chunk was never saved, asked for without a network. No reload then (a reload offline used to land
+// on `/login`); the screen says it is not saved on this phone, and loads itself once the connection
+// is back (offline-mode design §3.8).
+import { Component, useEffect, type ReactNode } from 'react';
 import { useT } from '../localization/useT';
 import { Spinner } from '../../shared/ui/Spinner';
+import { WifiOffIcon } from '../../shared/ui/icons';
+import { isOnline, useConnectivity } from '../offline/connectivity';
 import { isStaleBuildError, reloadIntoNewBuild } from './stale-build';
 import { AppVersion } from './AppVersion';
 
@@ -21,6 +28,8 @@ interface State {
   message: string | null;
   /** The failure was a chunk of an older build, and a reload into the current one is under way. */
   staleBuild: boolean;
+  /** The failure was a chunk asked for while not online: a screen never saved on this phone. */
+  notSaved: boolean;
 }
 
 /** Shown for the moment between noticing an older build and the page reloading into the new one. */
@@ -35,6 +44,54 @@ const UpdatingNotice = (): JSX.Element => {
         </h1>
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('common.staleBuild.body')}</p>
       </div>
+    </div>
+  );
+};
+
+/**
+ * A screen never opened on this phone, asked for without a network.
+ *
+ * React keeps a failed import for the life of the page, so only a load can bring the screen: it is
+ * made as soon as the connection is back. Until then the person can leave for the welcome page, or
+ * go back with the phone's own gesture, to screens that are saved.
+ */
+const PageNotSaved = ({ onReset }: { onReset: () => void }): JSX.Element => {
+  const t = useT();
+  const online = useConnectivity() === 'online';
+  useEffect(() => {
+    if (online) window.location.reload();
+  }, [online]);
+  useEffect(() => {
+    window.addEventListener('popstate', onReset);
+    return () => window.removeEventListener('popstate', onReset);
+  }, [onReset]);
+  const home = (): void => {
+    // In place, never a load: a load without a network is the one that ended on `/login`.
+    window.history.pushState(null, '', import.meta.env.BASE_URL);
+    onReset();
+  };
+  return (
+    <div
+      data-page-not-saved="true"
+      className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 p-6 text-center dark:bg-slate-950"
+    >
+      <WifiOffIcon className="h-8 w-8 text-slate-400 dark:text-slate-500" />
+      <div className="max-w-md">
+        <h1 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
+          {t('platform.offline.pageNotSaved')}
+        </h1>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          {t('platform.offline.bannerPlain')}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={home}
+        className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+      >
+        {t('common.backHome')}
+      </button>
+      <AppVersion />
     </div>
   );
 };
@@ -79,13 +136,20 @@ const DefaultFallback = ({ message, onReset }: { message: string | null; onReset
 };
 
 export class ErrorBoundary extends Component<Props, State> {
-  override state: State = { hasError: false, message: null, staleBuild: false };
+  override state: State = { hasError: false, message: null, staleBuild: false, notSaved: false };
 
   static getDerivedStateFromError(error: Error): State {
     // Assumed to be on its way to a reload from the first render, so the error screen never
     // flashes up in front of it; `componentDidCatch` withdraws the assumption if the reload is
-    // refused.
-    return { hasError: true, message: error.message, staleBuild: isStaleBuildError(error) };
+    // refused. Not while not online: no reload is made then (`stale-build.ts`).
+    const chunk = isStaleBuildError(error);
+    const online = isOnline();
+    return {
+      hasError: true,
+      message: error.message,
+      staleBuild: chunk && online,
+      notSaved: chunk && !online,
+    };
   }
 
   override componentDidCatch(error: Error): void {
@@ -95,11 +159,15 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private readonly reset = (): void =>
-    this.setState({ hasError: false, message: null, staleBuild: false });
+    this.setState({ hasError: false, message: null, staleBuild: false, notSaved: false });
 
   override render(): ReactNode {
     if (!this.state.hasError) return this.props.children;
     if (this.state.staleBuild) return <UpdatingNotice />;
-    return this.props.fallback ?? <DefaultFallback message={this.state.message} onReset={this.reset} />;
+    // A boundary with a fallback of its own (a map in a dialog) keeps it, offline too.
+    const { fallback } = this.props;
+    if (fallback !== undefined && fallback !== null) return fallback;
+    if (this.state.notSaved) return <PageNotSaved onReset={this.reset} />;
+    return <DefaultFallback message={this.state.message} onReset={this.reset} />;
   }
 }

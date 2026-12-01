@@ -417,3 +417,359 @@ describe('a renewal says whether a person is behind it', () => {
     expect(bodies).toEqual([{ presence: true }]);
   });
 });
+
+// Across tabs (offline-mode design §3.8, slice S1). The tabs of one browser share one cookie jar,
+// and each has its own module — its own token, its own single flight. On 2026-11-25 every open tab
+// refreshed at once, the parallel rotations read as token reuse, and thirteen sessions were
+// revoked. Every renewal now takes the `ecms-auth-refresh` Web Lock first, so a tab that waited
+// sends the cookie the tab before it already rotated.
+describe('renewals take turns across tabs', () => {
+  /**
+   * The Web Locks of one browser, as far as the client uses them: an exclusive lock granted in the
+   * order it was asked for and handed back when the callback settles, resolved or rejected. Shared
+   * by every "tab" of a test, as the real one is shared by every tab of an origin.
+   */
+  const fakeLocks = () => {
+    const requested: string[] = [];
+    let queue: Promise<unknown> = Promise.resolve();
+    let held = 0;
+    let mostHeld = 0;
+    const request = (name: string, callback: (lock: unknown) => unknown): Promise<unknown> => {
+      requested.push(name);
+      const granted = queue.then(async () => {
+        held += 1;
+        mostHeld = Math.max(mostHeld, held);
+        try {
+          return await callback({ name, mode: 'exclusive' });
+        } finally {
+          held -= 1;
+        }
+      });
+      queue = granted.catch(() => undefined);
+      return granted;
+    };
+    return { locks: { request }, requested, held: () => held, mostHeld: () => mostHeld };
+  };
+
+  interface SharedSession {
+    /** The cookie each refresh carried, in the order the server answered them. */
+    presented: string[];
+    /** How many locks were held as each refresh left: 1 under the lock, 0 without one. */
+    heldAtSend: number[];
+    rotations: number;
+    revoked: boolean;
+    mostAtOnce: number;
+  }
+
+  /**
+   * ONE session on the server and ONE cookie jar in the browser, shared by every tab. A refresh
+   * leaves with the cookie the jar holds at that moment, and its answer rotates it. A cookie that
+   * was already rotated away is reuse, and revokes the session (auth.service.ts, no grace window).
+   */
+  const serveSharedSession = (
+    opts: { heldNow?: () => number; dropFirstRefresh?: boolean } = {},
+  ): SharedSession => {
+    const session: SharedSession = {
+      presented: [],
+      heldAtSend: [],
+      rotations: 0,
+      revoked: false,
+      mostAtOnce: 0,
+    };
+    let jar = 'cookie-0';
+    let current = 'cookie-0';
+    let inFlight = 0;
+    let drop = opts.dropFirstRefresh === true;
+    const server = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (!String(input).includes('/auth/refresh')) {
+        if (session.revoked) return errData(401, 'AUTH_SESSION_REVOKED', 'Session revoked');
+        const auth = authOf(init);
+        return auth !== null && auth.startsWith('Bearer token-')
+          ? okData({ value: 42 })
+          : errData(401, 'AUTH_TOKEN_EXPIRED', 'Access token expired');
+      }
+      session.heldAtSend.push(opts.heldNow?.() ?? 0);
+      if (drop) {
+        drop = false;
+        await settle(10);
+        // The connection dropped before the server saw the request: fetch rejects.
+        throw new TypeError('Failed to fetch');
+      }
+      const cookie = jar;
+      inFlight += 1;
+      session.mostAtOnce = Math.max(session.mostAtOnce, inFlight);
+      await settle(20);
+      inFlight -= 1;
+      session.presented.push(cookie);
+      if (session.revoked || cookie !== current) {
+        session.revoked = true;
+        return errData(401, 'AUTH_SESSION_REVOKED', 'Session revoked');
+      }
+      session.rotations += 1;
+      current = `cookie-${session.rotations}`;
+      jar = current; // the Set-Cookie lands with the answer
+      return okData({ accessToken: `token-${session.rotations}`, idleMinutes: 30 });
+    };
+    vi.stubGlobal('fetch', server);
+    return session;
+  };
+
+  /** A tab: a fresh copy of the module (its own token and single flight) in the same browser. */
+  const openTab = async (): Promise<ApiClient> => {
+    vi.resetModules();
+    return import('./api-client');
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('runs the refresh inside the ecms-auth-refresh lock when the browser has Web Locks', async () => {
+    const fake = fakeLocks();
+    vi.stubGlobal('navigator', { locks: fake.locks });
+    const session = serveSharedSession({ heldNow: fake.held });
+    const tab = await openTab();
+    tab.setAccessToken('stale');
+
+    const results = await Promise.all(Array.from({ length: 5 }, () => tab.api('/things')));
+    expect(results).toEqual(Array.from({ length: 5 }, () => ({ value: 42 })));
+    // The tab's own single flight still comes first: five requests, one renewal, one lock.
+    expect(fake.requested).toEqual(['ecms-auth-refresh']);
+
+    // The guard's renewal and the page load's take the same lock.
+    await expect(tab.renewSession()).resolves.toBe('renewed');
+    await expect(tab.refreshAtBootstrap()).resolves.toBe('renewed');
+    expect(fake.requested).toEqual(['ecms-auth-refresh', 'ecms-auth-refresh', 'ecms-auth-refresh']);
+    // Every refresh left while the lock was held, and the lock was handed back each time.
+    expect(session.heldAtSend).toEqual([1, 1, 1]);
+    expect(fake.held()).toBe(0);
+    expect(session.revoked).toBe(false);
+  });
+
+  it.each([
+    ['a navigator without Web Locks', {}],
+    ['no navigator at all', undefined],
+  ])('falls back to the per-tab single flight with %s', async (_case, navigatorStub) => {
+    vi.stubGlobal('navigator', navigatorStub);
+    const session = serveSharedSession();
+    const tab = await openTab();
+    tab.setAccessToken('stale');
+
+    const results = await Promise.all(Array.from({ length: 5 }, () => tab.api('/things')));
+    expect(results).toEqual(Array.from({ length: 5 }, () => ({ value: 42 })));
+    expect(session.presented).toEqual(['cookie-0']);
+    expect(session.heldAtSend).toEqual([0]);
+    await expect(tab.renewSession()).resolves.toBe('renewed');
+    expect(session.presented).toEqual(['cookie-0', 'cookie-1']);
+  });
+
+  it('two tabs refreshing together take turns, and both keep the session', async () => {
+    const fake = fakeLocks();
+    vi.stubGlobal('navigator', { locks: fake.locks });
+    const session = serveSharedSession({ heldNow: fake.held });
+    const tabA = await openTab();
+    const tabB = await openTab();
+    tabA.setAccessToken('stale-a');
+    tabB.setAccessToken('stale-b');
+    const lostA = vi.fn();
+    const lostB = vi.fn();
+    tabA.setOnAuthLost(lostA);
+    tabB.setOnAuthLost(lostB);
+
+    const results = await Promise.all([
+      tabA.api('/things'),
+      tabB.api('/things'),
+      tabA.api('/things'),
+      tabB.api('/things'),
+    ]);
+
+    expect(results).toEqual(Array.from({ length: 4 }, () => ({ value: 42 })));
+    // One renewal per tab, one after the other: the tab that waited sent the cookie the first one
+    // had already rotated, so nothing reads as reuse.
+    expect(session.mostAtOnce).toBe(1);
+    expect(fake.mostHeld()).toBe(1);
+    expect(session.presented).toEqual(['cookie-0', 'cookie-1']);
+    expect(session.revoked).toBe(false);
+    // Each tab holds a token of its own.
+    expect(new Set([tabA.getAccessToken(), tabB.getAccessToken()])).toEqual(
+      new Set(['token-1', 'token-2']),
+    );
+    expect(lostA).not.toHaveBeenCalled();
+    expect(lostB).not.toHaveBeenCalled();
+  });
+
+  it('without Web Locks the same two tabs still race, as before: the case the lock is for', async () => {
+    // The control for the test above: the fake server does catch a parallel rotation.
+    vi.stubGlobal('navigator', {});
+    const session = serveSharedSession();
+    const tabA = await openTab();
+    const tabB = await openTab();
+    tabA.setAccessToken('stale-a');
+    tabB.setAccessToken('stale-b');
+
+    await Promise.allSettled([tabA.api('/things'), tabB.api('/things')]);
+
+    expect(session.mostAtOnce).toBe(2);
+    expect(session.presented).toEqual(['cookie-0', 'cookie-0']);
+    expect(session.revoked).toBe(true);
+  });
+
+  it('a refresh that fails inside the lock hands it back: the waiting tab goes on, then the retry', async () => {
+    const fake = fakeLocks();
+    vi.stubGlobal('navigator', { locks: fake.locks });
+    const session = serveSharedSession({ heldNow: fake.held, dropFirstRefresh: true });
+    const tabA = await openTab();
+    const tabB = await openTab();
+    tabA.setAccessToken('stale-a');
+    tabB.setAccessToken('stale-b');
+
+    vi.useFakeTimers();
+    const pending = Promise.all([tabA.api('/things'), tabB.api('/things')]);
+    await vi.runAllTimersAsync();
+    const results = await pending;
+    vi.useRealTimers();
+
+    expect(results).toEqual([{ value: 42 }, { value: 42 }]);
+    // Three turns at the lock, one at a time: the refresh that died, the other tab's, and the
+    // first tab's retry, which sent the cookie the other tab had rotated meanwhile.
+    expect(fake.requested).toHaveLength(3);
+    expect(session.heldAtSend).toEqual([1, 1, 1]);
+    expect(fake.mostHeld()).toBe(1);
+    expect(fake.held()).toBe(0);
+    expect(session.presented).toEqual(['cookie-0', 'cookie-1']);
+    expect(session.revoked).toBe(false);
+  });
+
+  it('a lock the browser refuses (a tab being torn down) sends nothing and signs nobody out', async () => {
+    const refused = vi.fn(() =>
+      Promise.reject(new DOMException('The document is not fully active.', 'InvalidStateError')),
+    );
+    vi.stubGlobal('navigator', { locks: { request: refused } });
+    const session = serveSharedSession();
+    const tab = await openTab();
+    tab.setAccessToken('live');
+    const authLost = vi.fn();
+    tab.setOnAuthLost(authLost);
+
+    vi.useFakeTimers();
+    const pending = tab.renewSession();
+    await vi.runAllTimersAsync();
+    const outcome = await pending;
+    vi.useRealTimers();
+
+    expect(outcome).toBe('unavailable');
+    expect(refused).toHaveBeenCalledTimes(1 + tab.REFRESH_RETRY_DELAYS_MS.length);
+    expect(session.heldAtSend).toEqual([]); // no refresh ever left
+    expect(authLost).not.toHaveBeenCalled();
+    expect(tab.getAccessToken()).toBe('live');
+  });
+
+  it('the bootstrap renewal under the lock still never raises auth loss', async () => {
+    const fake = fakeLocks();
+    vi.stubGlobal('navigator', { locks: fake.locks });
+    vi.stubGlobal('fetch', async () => errData(401, 'AUTH_REFRESH_MISSING', 'No refresh cookie'));
+    const tab = await openTab();
+    const authLost = vi.fn();
+    tab.setOnAuthLost(authLost);
+
+    await expect(tab.refreshAtBootstrap()).resolves.toBe('signedOut');
+    expect(fake.requested).toEqual(['ecms-auth-refresh']);
+    expect(fake.held()).toBe(0);
+    expect(authLost).not.toHaveBeenCalled();
+  });
+});
+
+// Offline-mode design §3.8: the api client tells connectivity whether each request reached the
+// server, through a handler main.tsx registers (it imports no store). An answer read is `reached`,
+// an error code included; no answer — a dropped connection, a gateway's HTML page — is not.
+describe('request outcomes are reported', () => {
+  let mod: ApiClient;
+  let outcomes: boolean[];
+
+  beforeEach(async () => {
+    vi.resetModules();
+    mod = await import('./api-client');
+    outcomes = [];
+    mod.setOnRequestOutcome(({ reached }) => outcomes.push(reached));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('an answer read is reached — a refusal is the server speaking too', async () => {
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) =>
+      String(input).includes('/refused') ? errData(403, 'FORBIDDEN', 'no') : okData({ value: 1 }),
+    );
+    await mod.get('/things');
+    await expect(mod.post('/refused', {})).rejects.toBeInstanceOf(mod.ApiError);
+    await mod.getPage('/rows');
+    expect(outcomes).toEqual([true, true, true]);
+  });
+
+  it('a 204 is reached', async () => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 204 }));
+    await mod.del('/things/1');
+    expect(outcomes).toEqual([true]);
+  });
+
+  it('a dropped connection is not reached, and the request still fails with its own TypeError', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await expect(mod.post('/approvals/1/approve', {})).rejects.toBeInstanceOf(TypeError);
+    await expect(mod.getPage('/rows')).rejects.toBeInstanceOf(TypeError);
+    await expect(mod.fetchBlob('/files/1')).rejects.toBeInstanceOf(TypeError);
+    expect(outcomes).toEqual([false, false, false]);
+  });
+
+  it("a gateway's HTML page is not reached", async () => {
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('<html>502 Bad Gateway</html>', { status: 502 }),
+    );
+    await expect(mod.get('/things')).rejects.toBeInstanceOf(SyntaxError);
+    expect(outcomes).toEqual([false]);
+  });
+
+  it('a request the page aborted says nothing about the network', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new DOMException('The operation was aborted.', 'AbortError');
+    });
+    await expect(mod.get('/things')).rejects.toThrow('aborted');
+    expect(outcomes).toEqual([]);
+  });
+
+  it('the bootstrap renewal reports too: a page opened offline learns it from its first request', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const outcome = mod.refreshAtBootstrap();
+    await vi.runAllTimersAsync();
+    await expect(outcome).resolves.toBe('unavailable');
+    expect(outcomes).toEqual([false, false, false]);
+    vi.useRealTimers();
+  });
+
+  it('a throwing handler never fails the request', async () => {
+    mod.setOnRequestOutcome(() => {
+      throw new Error('listener bug');
+    });
+    vi.stubGlobal('fetch', async () => okData({ value: 1 }));
+    await expect(mod.get<{ value: number }>('/things')).resolves.toEqual({ value: 1 });
+  });
+});
+
+describe('the liveness probe sits beside the api, under the same base path', () => {
+  it.each([
+    ['/api/v1', '/health/live'],
+    ['/ecms/api/v1', '/ecms/health/live'],
+    ['/ecms/api/v1/', '/ecms/health/live'],
+    ['http://localhost:3000/api/v1', 'http://localhost:3000/health/live'],
+  ])('%s → %s', async (base, health) => {
+    const { healthLiveUrlOf } = await import('./api-client');
+    expect(healthLiveUrlOf(base)).toBe(health);
+  });
+});

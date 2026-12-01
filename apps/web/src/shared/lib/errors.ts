@@ -220,6 +220,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     UNAUTHENTICATED: 'Your session has ended — please sign in again.',
     AUTH_SESSION_REVOKED: 'This session was signed out — please sign in again.',
     NETWORK: 'Network error — please check your connection.',
+    // ADR-043: an action sent with no network fails at once and is never sent later; this says
+    // which (offline-mode design §3.14, `actionNeedsConnection`). Held here, not in i18n.ts, because
+    // the global toast that words it runs outside React.
+    OFFLINE: 'This action needs an internet connection.',
     UNKNOWN: 'Something went wrong. Please try again.',
   },
   ar: {
@@ -353,6 +357,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     UNAUTHENTICATED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',
     AUTH_SESSION_REVOKED: 'تم إنهاء هذه الجلسة — يُرجى تسجيل الدخول مجددًا.',
     NETWORK: 'خطأ في الشبكة — تحقق من اتصالك.',
+    OFFLINE: 'هذا الإجراء يحتاج إلى اتصال بالإنترنت.',
     UNKNOWN: 'حدث خطأ ما. يُرجى المحاولة مجددًا.',
   },
 };
@@ -431,6 +436,13 @@ const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
   return words.replace('{area}', held.message);
 };
 
+/**
+ * The browser reports no network. A `TypeError` is then the request that could not leave, which is
+ * `OFFLINE` — never `NETWORK`, which is said when a network is there and the request still failed.
+ */
+const browserOffline = (): boolean =>
+  typeof navigator !== 'undefined' && navigator.onLine === false;
+
 export const errorMessage = (error: unknown, locale: Locale): string => {
   const table = FRIENDLY[locale];
   if (error instanceof ApiError) {
@@ -440,7 +452,9 @@ export const errorMessage = (error: unknown, locale: Locale): string => {
     if (held !== null) return held;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
-  if (error instanceof TypeError) return table.NETWORK ?? 'Network error';
+  if (error instanceof TypeError) {
+    return (browserOffline() ? table.OFFLINE : table.NETWORK) ?? 'Network error';
+  }
   if (error instanceof Error && error.message !== '') return error.message;
   return table.UNKNOWN ?? 'Error';
 };

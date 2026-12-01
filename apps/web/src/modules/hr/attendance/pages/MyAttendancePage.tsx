@@ -24,8 +24,7 @@ import {
   useMyAttendanceSummary,
   useMyRegularizations,
 } from '../api/attendance-queries';
-import { useMyEmployeeSummary } from '../../../../platform/home/home-api';
-import { useEmployeePhotoUrl } from '../../employee-management/employees/api/employee-photo';
+import { useMyEmployeeSummary, useMyPhotoUrl } from '../../../../platform/home/home-api';
 
 // No page size any more: `/days/employee-period` answers one entry per calendar DATE rather than a
 // page of stored rows, so there is no page to size and no tail to lose.
@@ -51,12 +50,14 @@ export const MyAttendancePage = (): JSX.Element => {
   const days = useMyAttendancePeriod(dayFilters);
   const summary = useMyAttendanceSummary({ from: period.from, to: period.to });
   const regularizations = useMyRegularizations({ page: 1, pageSize: 25 });
-  // The caller's own card — the photo, the code and where they sit. The welcome page's endpoint,
-  // own-scope like everything else here, and it answers null rather than failing for a login with
-  // no employee file.
+  // The caller's own card — the photo, the code and where they sit. The welcome page's endpoints,
+  // own-scope like everything else here, and the card answers null rather than failing for a login
+  // with no employee file. The photo too comes from `/me/photo`: `/:id/photo` asks for
+  // `employee.view`, which an employee does not hold, so every visit was a 403 and an audited
+  // `permissionDenied`.
   const card = useMyEmployeeSummary();
   const profile = card.data ?? null;
-  const photo = useEmployeePhotoUrl(employeeId ?? '', profile?.photoFileId ?? null);
+  const photo = useMyPhotoUrl();
 
   if (employeeId === null) {
     return (

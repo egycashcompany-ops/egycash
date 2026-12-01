@@ -13,7 +13,7 @@
 // `!== undefined` form returning to the shared state components.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorCodes, PERMISSION_NAME_AR, PERMISSION_NAME_EN } from '@ecms/contracts';
 import { ApiError } from './api-client';
 import { errorDiagnostic, errorMessage, hasError, validationDetails } from './errors';
@@ -261,6 +261,45 @@ describe('errorMessage', () => {
     expect(
       errorMessage(new ApiError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, server, 422), 'ar'),
     ).toContain('النوع');
+  });
+});
+
+// Offline-mode design §3.8, ADR-043: a mutation sent with no network rejects with fetch's own
+// `TypeError`, at once. Said as the action that needs a connection while the browser reports none,
+// and as today's network error while it reports one (the network is there, the request failed).
+describe('a request that could not leave: OFFLINE while the browser reports no network', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const dropped = new TypeError('Failed to fetch');
+
+  it('reads OFFLINE while navigator.onLine is false, in both languages', () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(errorMessage(dropped, 'ar')).toBe('هذا الإجراء يحتاج إلى اتصال بالإنترنت.');
+    expect(errorMessage(dropped, 'en')).toBe('This action needs an internet connection.');
+    // The XHR upload's own failure reads the same way (`api-client.ts`, `rawUploadWithProgress`).
+    expect(errorMessage(new TypeError('Network request failed'), 'en')).toBe(
+      'This action needs an internet connection.',
+    );
+  });
+
+  it('reads NETWORK while the browser reports a network', () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    expect(errorMessage(dropped, 'ar')).toBe('خطأ في الشبكة — تحقق من اتصالك.');
+    expect(errorMessage(dropped, 'en')).toBe('Network error — please check your connection.');
+  });
+
+  it('reads NETWORK where there is no navigator to ask', () => {
+    vi.stubGlobal('navigator', undefined);
+    expect(errorMessage(dropped, 'en')).toBe('Network error — please check your connection.');
+  });
+
+  it('leaves a server refusal its own words, offline or not', () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(errorMessage(new ApiError('FORBIDDEN', 'no', 403), 'en')).toBe(
+      'You do not have permission to do that.',
+    );
   });
 });
 

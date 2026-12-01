@@ -179,4 +179,30 @@ describe('uploadWithProgress', () => {
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(FakeXhr.sent).toEqual([]);
   });
+
+  // Offline-mode design §3.8: the upload tells connectivity whether it reached the server, as every
+  // `fetch` request does — an answer read (a refusal included) is reached, a dropped connection is
+  // not, and a cancel says nothing.
+  it('reports whether it reached the server', async () => {
+    const outcomes: boolean[] = [];
+    mod.setOnRequestOutcome(({ reached }) => outcomes.push(reached));
+    FakeXhr.answers.push(ok({ fileId: 'f-1' }), failure(422, 'FILE_TYPE_NOT_ALLOWED'), {
+      network: true,
+    });
+    await mod.uploadWithProgress('/things/1/files', new FormData());
+    await expect(mod.uploadWithProgress('/things/1/files', new FormData())).rejects.toMatchObject({
+      code: 'FILE_TYPE_NOT_ALLOWED',
+    });
+    await expect(mod.uploadWithProgress('/things/1/files', new FormData())).rejects.toBeInstanceOf(
+      TypeError,
+    );
+    const controller = new AbortController();
+    FakeXhr.answers.push({ hang: true });
+    const pending = mod.uploadWithProgress('/things/1/files', new FormData(), {
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(outcomes).toEqual([true, true, false]);
+  });
 });

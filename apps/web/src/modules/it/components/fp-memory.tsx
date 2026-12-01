@@ -94,11 +94,13 @@ export const MemoryChart = ({
       const k = m.capacity;
       return k
         ? {
-            u: a.u + k.users,
+            // A counter whose cap the machine does not report (0) adds nothing: its use alone would
+            // fill a ring no machine fills.
+            u: a.u + (k.usersCap > 0 ? k.users : 0),
             uc: a.uc + k.usersCap,
-            f: a.f + k.fingers,
+            f: a.f + (k.fingersCap > 0 ? k.fingers : 0),
             fc: a.fc + k.fingersCap,
-            r: a.r + k.records,
+            r: a.r + (k.recordsCap > 0 ? k.records : 0),
             rc: a.rc + k.recordsCap,
           }
         : a;

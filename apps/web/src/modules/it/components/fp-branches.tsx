@@ -78,7 +78,13 @@ export const BranchRows = ({
         const report = lane.servers.reduce((a, s) => (s.lastReportAt > a ? s.lastReportAt : a), '');
         const ago = since(report, now, t, locale) ?? '';
         return (
-          <section key={lane.key} id={laneId(lane.key)} className="fpr-row" aria-label={lane.label}>
+          <section
+            key={lane.key}
+            id={laneId(lane.key)}
+            tabIndex={-1}
+            className="fpr-row outline-none"
+            aria-label={lane.label}
+          >
             <div className="fpr-head">
               <span className="flex min-w-0 items-center gap-2.5">
                 <span
@@ -96,22 +102,27 @@ export const BranchRows = ({
                 <span className="fps-mono fps-faint text-[12px]">v{server.version}</span>
               )}
               <span className="flex flex-wrap items-center gap-2 sm:ms-auto">
-                {canManage && server?.online && server.schedule != null && (
-                  <button
-                    type="button"
-                    className={LINK_BUTTON}
-                    onClick={() => onSchedule(server)}
-                    title={scheduleText(server.schedule, t)}
-                  >
-                    <CalendarIcon className="h-4 w-4" />
-                    <span className="fps-mono" dir="ltr">
-                      {server.schedule.times.join(' · ')}
+                {server?.schedule != null &&
+                  (canManage && server.online ? (
+                    <button
+                      type="button"
+                      className={LINK_BUTTON}
+                      onClick={() => onSchedule(server)}
+                      aria-label={`${t('it.fp.sched.edit')}: ${lane.label}`}
+                      title={t('it.fp.sched.edit')}
+                    >
+                      <CalendarIcon className="h-4 w-4" />
+                      <span>{scheduleText(server.schedule, t)}</span>
+                    </button>
+                  ) : (
+                    <span className="fps-dim inline-flex items-center gap-1.5 text-[12.5px]">
+                      <CalendarIcon className="h-4 w-4" />
+                      {scheduleText(server.schedule, t)}
                     </span>
-                  </button>
-                )}
+                  ))}
                 {canManage &&
                   lane.servers
-                    .filter((s) => s.branch.id === null)
+                    .filter((s) => s.branch.id === null || s.branchSource === 'machines')
                     .map((s) => (
                       <FpsButton
                         key={s.serverId}
@@ -283,7 +294,10 @@ export const MachinePanel = ({
   const st = machineState(m);
   const fmt = (n: number) => formatNumber(n, locale);
   const synced = serverUtc(m.lastSync?.at);
-  const working = syncing || m.busy > 0;
+  const busy = !syncing && m.busy > 0;
+  const lastSync = m.lastSync;
+  const SYNC_STATES = ['succeeded', 'partial', 'queued', 'running', 'failed'];
+  const failed = !syncing && !busy && lastSync?.status === 'failed';
   const branch = m.branch.name === null ? m.serverName : m.branch.name[locale] || m.branch.name.en;
   const fact = (label: string, value: string, ltr = false, tone?: 'bad') => (
     <div>
@@ -327,20 +341,25 @@ export const MachinePanel = ({
             <p className={cn('text-[15px] font-semibold', st.online ? 'fps-ok' : 'fps-bad')}>
               {st.online ? t('it.fp.state.online') : (why ?? t('it.fp.state.offline'))}
             </p>
-            <p className="fps-dim mt-1 text-[13px]">
+            <p className={cn('mt-1 text-[13px]', failed ? 'fps-bad' : 'fps-dim')}>
               {m.role === 'enroll'
                 ? t('it.fp.role.enroll')
-                : working
+                : syncing
                   ? t('it.fp.tile.syncing')
-                  : synced
-                    ? t('it.fp.tile.synced', {
-                        time: new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        }).format(new Date(synced)),
-                        ago: since(synced, now, t, locale) ?? '',
-                      })
-                    : t('it.fp.tile.neverSynced')}
+                  : busy
+                    ? t('it.fp.state.busy')
+                    : synced && lastSync && lastSync.status !== 'succeeded'
+                      ? // The last sync did not go through: say how it ended, as the machine's page does.
+                        `${SYNC_STATES.includes(lastSync.status) ? t(`it.fp.sync.${lastSync.status}`) : lastSync.status} · ${since(synced, now, t, locale) ?? ''}`
+                      : synced
+                        ? t('it.fp.tile.synced', {
+                            time: new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            }).format(new Date(synced)),
+                            ago: since(synced, now, t, locale) ?? '',
+                          })
+                        : t('it.fp.tile.neverSynced')}
             </p>
           </div>
         </div>
@@ -350,8 +369,8 @@ export const MachinePanel = ({
             <FpsButton
               solid
               icon={<SyncIcon className="h-4 w-4" />}
-              loading={working}
-              disabled={!st.online || working}
+              loading={syncing}
+              disabled={!st.online || syncing}
               onClick={() => onSync(m)}
             >
               {t('it.fp.panel.sync')}

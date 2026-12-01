@@ -53,7 +53,7 @@ import {
 import { FpStyles, FpTabs, panelId, tabId } from '../components/fp-ui';
 import { LinkDialog } from '../components/FleetOverview';
 import { ScheduleDialog } from '../components/fp-schedule';
-import { attentionFor, since, useNow } from '../components/fp-board';
+import { attentionFor, since, useNow, usePrefersReducedMotion } from '../components/fp-board';
 import {
   Finder,
   FleetNumbers,
@@ -119,6 +119,7 @@ export const offlineLine = (m: ItFpMachineDto, t: T, locale: Locale): string | n
 export const FingerprintMachinesPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const reduceMotion = usePrefersReducedMotion();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const fleet = useFleet();
   const activity = useActivity();
@@ -419,11 +420,15 @@ export const FingerprintMachinesPage = (): JSX.Element => {
               <>
                 <DataFlow
                   lanes={shownLanes}
-                  onBranch={(key) =>
-                    document
-                      .getElementById(laneId(key))
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }
+                  onBranch={(key) => {
+                    // To the branch's block, and the keyboard with it: the next Tab is that branch's.
+                    const block = document.getElementById(laneId(key));
+                    block?.scrollIntoView({
+                      behavior: reduceMotion ? 'auto' : 'smooth',
+                      block: 'start',
+                    });
+                    block?.focus({ preventScroll: true });
+                  }}
                   t={t}
                   locale={locale}
                 />

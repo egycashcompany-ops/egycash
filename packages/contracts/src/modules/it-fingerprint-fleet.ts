@@ -309,7 +309,7 @@ export interface ItFpBranchRefDto {
 }
 
 /** Where a server's ECMS branch came from: picked on the dashboard, its name, or its link account. */
-export type ItFpBranchSource = 'manual' | 'name' | 'account' | null;
+export type ItFpBranchSource = 'manual' | 'name' | 'account' | 'machines' | null;
 
 export interface ItFpServerDto {
   serverId: string;

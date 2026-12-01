@@ -47,6 +47,18 @@ export const useNow = (ms: number): number => {
 };
 
 /** How long ago, in words («3 s ago», «5 min ago»). */
+/**
+ * A branch server's own time stamp («2026-12-01 09:31:02», as its database keeps them: UTC with no zone
+ * written) as a real instant. Read as it stands, a browser in Cairo would place it two hours late.
+ * Machine clock times (a scan's «punched at») are NOT this: they are the machine's wall clock.
+ */
+export const serverUtc = (at: string | null | undefined): string | null => {
+  if (!at) return null;
+  if (/[zZ]|[+-]\d\d:?\d\d$/.test(at)) return at;
+  const d = new Date(`${at.replace(' ', 'T')}Z`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
 export const since = (iso: string | null, now: number, t: T, locale: Locale): string | null => {
   if (!iso) return null;
   const at = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T')).getTime();

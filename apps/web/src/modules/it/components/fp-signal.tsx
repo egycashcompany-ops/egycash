@@ -12,24 +12,69 @@
 // Colours are ECMS's slate + brand, light and dark; colour on the map only ever means state.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { type ItFpCommandDto, type ItFpMachineDto, type ItFpPersonHitDto, type ItFpServerDto, type ItFpTransferDto, type Locale } from '@ecms/contracts';
+import {
+  type ItFpCommandDto,
+  type ItFpMachineDto,
+  type ItFpPersonHitDto,
+  type ItFpServerDto,
+  type ItFpTransferDto,
+  type Locale,
+} from '@ecms/contracts';
 import { Button } from '../../../shared/ui/Button';
 import { cn } from '../../../shared/lib/cn';
 import { formatDateTime, formatNumber } from '../../../shared/lib/format';
-import { MARK_BAND_PATH, MARK_HEIGHT, MARK_RIBBON_PATH, MARK_WIDTH } from '../../../shared/ui/brand-mark-paths';
-import { CalendarIcon, CogIcon, HistoryIcon, LinkIcon, SearchIcon, UsersIcon } from '../../../shared/ui/icons';
+import {
+  MARK_BAND_PATH,
+  MARK_HEIGHT,
+  MARK_RIBBON_PATH,
+  MARK_WIDTH,
+} from '../../../shared/ui/brand-mark-paths';
+import {
+  CalendarIcon,
+  CogIcon,
+  HistoryIcon,
+  LinkIcon,
+  PlusIcon,
+  SearchIcon,
+  UsersIcon,
+} from '../../../shared/ui/icons';
 import { usePeopleSearch } from '../api/fingerprint-fleet-api';
 import { machineState, type MachineLight } from './terminal3d/machine-light';
 import { SyncIcon, panelId, tabId } from './fp-ui';
 import { scheduleText } from './fp-schedule';
-import { CountUp, fpMachinePath, since, usePrefersReducedMotion, type Attention } from './fp-board';
+import {
+  CountUp,
+  fpMachinePath,
+  serverUtc,
+  since,
+  usePrefersReducedMotion,
+  type Attention,
+} from './fp-board';
+// The fonts ECMS's own Fleet screens use, served with the app (no outside request): Cairo draws the
+// Arabic, Azeret Mono the figures (a plain zero, Arabic-Indic digits through Cairo).
+import '@fontsource/cairo/400.css';
+import '@fontsource/cairo/500.css';
+import '@fontsource/cairo/600.css';
+import '@fontsource/cairo/700.css';
+import '@fontsource/azeret-mono/400.css';
+import '@fontsource/azeret-mono/500.css';
+import '@fontsource/azeret-mono/600.css';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
 // ── The look ─────────────────────────────────────────────────────────────────────────────────────
 
 const CSS = `
-.fps{--s:#fff;--s2:#f8fafc;--i:#0f172a;--i2:#475569;--i3:#64748b;--l:#e2e8f0;--l2:#f1f5f9;--ok:#047857;--wa:#b45309;--bad:#b91c1c;--idle:#94a3b8;--bus:#cbd5e1;--hub:#0f172a;--mono:ui-monospace,"Cascadia Mono","SF Mono","JetBrains Mono",Menlo,Consolas,monospace;color:var(--i)}
+.fps{--s:#fff;--s2:#f8fafc;--i:#0f172a;--i2:#475569;--i3:#64748b;--l:#e2e8f0;--l2:#f1f5f9;--ok:#047857;--wa:#b45309;--bad:#b91c1c;--idle:#94a3b8;--bus:#cbd5e1;--hub:#0f172a;--mono:"Azeret Mono",Cairo,ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;color:var(--i)}
+/* Arabic: Cairo for the words; figures keep Azeret Mono (its Arabic-Indic digits come from Cairo);
+   the small print one step larger, labels without the Latin small caps, lines with room for the script. */
+[dir=rtl] .fps{font-family:Cairo,"Noto Sans Arabic",system-ui,sans-serif}
+[dir=rtl] .fps .fps-label{font-size:12.5px;font-weight:700;letter-spacing:0;text-transform:none}
+[dir=rtl] .fps [class*="text-[11"],[dir=rtl] .fps [class*="text-[12px]"],[dir=rtl] .fps [class*="text-[12.5px]"]{font-size:13px}
+[dir=rtl] .fps [class*="text-[13px]"],[dir=rtl] .fps [class*="text-[13.5px]"]{font-size:14px}
+[dir=rtl] .fps p,[dir=rtl] .fps h1,[dir=rtl] .fps h2,[dir=rtl] .fps h3{line-height:1.6}
+[dir=rtl] .fps .fps-big{letter-spacing:0;font-weight:700}
+[dir=rtl] .fps .fps-big,[dir=rtl] .fps .fps-headline,[dir=rtl] .fps .fps-title{line-height:1.35}
 .dark .fps{--s:#0f172a;--s2:#131c2e;--i:#f1f5f9;--i2:#cbd5e1;--i3:#94a3b8;--l:#1e293b;--l2:rgba(148,163,184,.08);--ok:#34d399;--wa:#fbbf24;--bad:#f87171;--idle:#64748b;--bus:#334155;--hub:#1e293b}
 .fps-console{display:grid;gap:1px;background:var(--l);border:1px solid var(--l);border-radius:.5rem;overflow:hidden}
 .fps-console>*{background:var(--s);min-width:0}
@@ -84,6 +129,17 @@ const CSS = `
 .fps-select{height:2.15rem;border-radius:.5rem;border:1px solid var(--l);background-color:var(--s);padding-block:0;padding-inline:.8rem 2.2rem;font-size:12.5px;font-weight:500;color:var(--i)}
 [dir=rtl] .fps-select{background-position:left .6rem center}
 
+/* hero: the page's first word — is everything answering, and the four numbers that say so */
+.fps-hero{padding:1.25rem 1.25rem 1.35rem;background:color-mix(in srgb,rgb(var(--brand-500)) 6%,var(--s));border-top:3px solid rgb(var(--brand-600))}
+.dark .fps-hero{background:color-mix(in srgb,rgb(var(--brand-500)) 9%,var(--s));border-top-color:rgb(var(--brand-500))}
+.fps-headline{display:flex;align-items:center;gap:.75rem;font-size:1.35rem;font-weight:700;line-height:1.25;letter-spacing:-.01em}
+@media (min-width:640px){.fps-headline{font-size:1.6rem}}
+[dir=rtl] .fps-headline{letter-spacing:0}
+.fps-headline .fps-led{width:12px;height:12px}
+.fps-cells[data-hero]{--cols:2}
+@media (min-width:768px){.fps-cells[data-hero]{--cols:4}}
+.fps-cells[data-hero]>*{padding:1rem 1.25rem}
+
 /* the map: ECMS on top, one line down to every branch, each branch holding all its machines */
 .fps-net{padding:1.25rem 1.25rem 1.5rem}
 .fps-core{position:relative;display:inline-flex;align-items:center;gap:.75rem;padding:.55rem 1rem .55rem .7rem;border-radius:.75rem;background:var(--hub);color:#fff}
@@ -99,6 +155,10 @@ const CSS = `
 .fps-branch{position:relative;border:1px solid var(--l);border-radius:.75rem;background:var(--s)}
 .fps-branch::before{content:"";position:absolute;top:1.8rem;inset-inline-start:-5.5px;width:9px;height:9px;margin-top:-5.5px;border-radius:50%;background:var(--tr);box-shadow:0 0 0 3px var(--s)}
 .fps-bhead{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem;min-height:3.45rem;padding:.5rem 1rem}
+/* under the data-flow drawing, the branch blocks stand on their own: no ECMS chip, no tree lines */
+.fps-net[data-flat] .fps-rows{margin:0}
+.fps-net[data-flat] .fps-row{padding-inline-start:0;scroll-margin-top:1rem}
+.fps-net[data-flat] .fps-row::before,.fps-net[data-flat] .fps-row::after,.fps-net[data-flat] .fps-branch::before{display:none}
 .fps-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:.6rem;padding:.7rem;border-top:1px solid var(--l);background:var(--s2);border-radius:0 0 .75rem .75rem}
 .fps-tile{position:relative;display:flex;align-items:center;gap:.7rem;min-width:0;padding:.55rem;border:1px solid var(--l);border-radius:.6rem;background:var(--s);transition:border-color .15s,box-shadow .15s,opacity .2s}
 .fps-tile:hover{border-color:rgb(var(--brand-300));box-shadow:0 1px 3px rgba(15,23,42,.08)}
@@ -173,7 +233,14 @@ export const LINK_BUTTON =
 
 /** A machine's state, as the map colours it: answering, working, turned off, or not reachable. */
 export type StopState = 'live' | 'busy' | 'idle' | 'down';
-export const stopState = (light: MachineLight): StopState => (light === 'live' || light === 'online' ? 'live' : light === 'busy' ? 'busy' : light === 'off' ? 'idle' : 'down');
+export const stopState = (light: MachineLight): StopState =>
+  light === 'live' || light === 'online'
+    ? 'live'
+    : light === 'busy'
+      ? 'busy'
+      : light === 'off'
+        ? 'idle'
+        : 'down';
 
 /** ECMS's Button, in the few shapes these pages use. An icon-only one needs `label`. */
 export const FpsButton = ({
@@ -198,23 +265,65 @@ export const FpsButton = ({
   className?: string;
 }): JSX.Element =>
   children === undefined ? (
-    <Button variant={solid ? 'primary' : 'secondary'} size="icon" loading={loading} disabled={disabled} onClick={onClick} aria-label={label} title={label} className={cn('shrink-0', className)}>
+    <Button
+      variant={solid ? 'primary' : 'secondary'}
+      size="icon"
+      loading={loading}
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={cn('shrink-0', className)}
+    >
       {loading ? null : icon}
     </Button>
   ) : (
-    <Button variant={solid ? 'primary' : 'secondary'} size={small ? 'sm' : 'md'} leftIcon={icon} loading={loading} disabled={disabled} onClick={onClick} className={cn('shrink-0 whitespace-nowrap', className)}>
+    <Button
+      variant={solid ? 'primary' : 'secondary'}
+      size={small ? 'sm' : 'md'}
+      leftIcon={icon}
+      loading={loading}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn('shrink-0 whitespace-nowrap', className)}
+    >
       {children}
     </Button>
   );
 
-export const Led = ({ s, ping = false }: { s: StopState; ping?: boolean }): JSX.Element => <span className={cn('fps-led', ping && s === 'live' && 'fps-led-ping')} data-s={s} aria-hidden />;
+export const Led = ({ s, ping = false }: { s: StopState; ping?: boolean }): JSX.Element => (
+  <span className={cn('fps-led', ping && s === 'live' && 'fps-led-ping')} data-s={s} aria-hidden />
+);
 
 /** One readout: a small label over its value, with an optional note and action. */
-export const Readout = ({ label, children, note, tone, action, ltr = false }: { label: string; children: ReactNode; note?: string | null; tone?: 'ok' | 'wa' | 'bad' | null; action?: ReactNode; ltr?: boolean }): JSX.Element => (
+export const Readout = ({
+  label,
+  children,
+  note,
+  tone,
+  action,
+  ltr = false,
+}: {
+  label: string;
+  children: ReactNode;
+  note?: string | null;
+  tone?: 'ok' | 'wa' | 'bad' | null;
+  action?: ReactNode;
+  ltr?: boolean;
+}): JSX.Element => (
   <div className="flex items-start justify-between gap-3">
     <div className="min-w-0">
       <p className="fps-label">{label}</p>
-      <p dir={ltr ? 'ltr' : undefined} className={cn('mt-1.5 truncate text-[14.5px] font-semibold', ltr && 'fps-mono text-start text-[13px]', tone === 'ok' && 'fps-ok', tone === 'wa' && 'fps-wa', tone === 'bad' && 'fps-bad')}>
+      <p
+        dir={ltr ? 'ltr' : undefined}
+        className={cn(
+          'mt-1.5 truncate text-[14.5px] font-semibold',
+          ltr && 'fps-mono text-start text-[13px]',
+          tone === 'ok' && 'fps-ok',
+          tone === 'wa' && 'fps-wa',
+          tone === 'bad' && 'fps-bad',
+        )}
+      >
         {children}
       </p>
       {note && <p className="fps-faint mt-0.5 truncate text-[11.5px]">{note}</p>}
@@ -224,7 +333,17 @@ export const Readout = ({ label, children, note, tone, action, ltr = false }: { 
 );
 
 /** A memory bar: what it holds, «used / room», and the bar — amber past 75 %, red past 90 %. */
-export const MemoryBar = ({ label, used, cap, locale }: { label: string; used: number; cap: number; locale: Locale }): JSX.Element => {
+export const MemoryBar = ({
+  label,
+  used,
+  cap,
+  locale,
+}: {
+  label: string;
+  used: number;
+  cap: number;
+  locale: Locale;
+}): JSX.Element => {
   const pct = cap > 0 ? Math.min(100, (used / cap) * 100) : 0;
   return (
     <div>
@@ -234,7 +353,12 @@ export const MemoryBar = ({ label, used, cap, locale }: { label: string; used: n
           {formatNumber(used, locale)} / {formatNumber(cap, locale)}
         </span>
       </div>
-      <div className="fps-bar mt-1.5" data-s={pct >= 90 ? 'down' : pct >= 75 ? 'busy' : 'live'} role="img" aria-label={`${label}: ${formatNumber(Math.round(pct), locale)}%`}>
+      <div
+        className="fps-bar mt-1.5"
+        data-s={pct >= 90 ? 'down' : pct >= 75 ? 'busy' : 'live'}
+        role="img"
+        aria-label={`${label}: ${formatNumber(Math.round(pct), locale)}%`}
+      >
         <span style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
     </div>
@@ -250,23 +374,51 @@ export interface Lane {
   machines: ItFpMachineDto[];
 }
 
+/** The id of a branch's block, so the data-flow drawing can bring it into view. */
+export const laneId = (key: string): string => `fps-lane-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+
 /** The newest report of a branch's servers. */
-const lastReport = (lane: Lane): string => lane.servers.reduce((a, s) => (s.lastReportAt > a ? s.lastReportAt : a), '');
+const lastReport = (lane: Lane): string =>
+  lane.servers.reduce((a, s) => (s.lastReportAt > a ? s.lastReportAt : a), '');
 
 /** The server a branch is read from: an online one first, then the one heard from last. */
 const mainServer = (lane: Lane): ItFpServerDto | undefined =>
-  [...lane.servers].sort((a, b) => Number(b.online) - Number(a.online) || b.lastReportAt.localeCompare(a.lastReportAt))[0];
+  [...lane.servers].sort(
+    (a, b) => Number(b.online) - Number(a.online) || b.lastReportAt.localeCompare(a.lastReportAt),
+  )[0];
 
 /** ECMS, at the top of the network: its mark in white, and how many machines answer. */
-const CoreNode = ({ live, total, t, locale }: { live: number; total: number; t: T; locale: Locale }): JSX.Element => (
-  <div className="fps-core" role="img" aria-label={t('it.fp.sig.core', { live: formatNumber(live, locale), total: formatNumber(total, locale) })}>
+const CoreNode = ({
+  live,
+  total,
+  t,
+  locale,
+}: {
+  live: number;
+  total: number;
+  t: T;
+  locale: Locale;
+}): JSX.Element => (
+  <div
+    className="fps-core"
+    role="img"
+    aria-label={t('it.fp.sig.core', {
+      live: formatNumber(live, locale),
+      total: formatNumber(total, locale),
+    })}
+  >
     <svg viewBox={`0 0 ${String(MARK_WIDTH)} ${String(MARK_HEIGHT)}`} aria-hidden>
       <path d={MARK_RIBBON_PATH} fill="currentColor" />
       <path d={MARK_BAND_PATH} fill="currentColor" />
     </svg>
     <span className="leading-tight">
       <span className="block text-[13px] font-bold tracking-wide">ECMS</span>
-      <span className="block text-[12px] text-white/70">{t('it.fp.sig.answering', { live: formatNumber(live, locale), total: formatNumber(total, locale) })}</span>
+      <span className="block text-[12px] text-white/70">
+        {t('it.fp.sig.answering', {
+          live: formatNumber(live, locale),
+          total: formatNumber(total, locale),
+        })}
+      </span>
     </span>
   </div>
 );
@@ -300,14 +452,40 @@ const MachineTile = ({
 }): JSX.Element => {
   const s = stopState(light);
   const online = machineState(m).online;
+  // The last sync, in the branch server's own time, and «syncing now» while one is asked for.
+  const synced = serverUtc(m.lastSync?.at);
+  const syncLine = synced
+    ? t('it.fp.tile.synced', {
+        time: new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(synced)),
+        ago: since(synced, now, t, locale) ?? '',
+      })
+    : t('it.fp.tile.neverSynced');
+  const working = syncing || m.busy > 0;
+  const line = online
+    ? m.role === 'enroll'
+      ? t('it.fp.role.enroll')
+      : working
+        ? t('it.fp.tile.syncing')
+        : syncLine
+    : (why ?? t('it.fp.state.offline'));
   const scan = since(m.lastScanAt, now, t, locale);
-  const line = online ? (m.role === 'enroll' ? t('it.fp.role.enroll') : scan ? t('it.fp.board.lastScan', { ago: scan }) : t('it.fp.m.vitals.noScans')) : (why ?? t('it.fp.state.offline'));
   return (
     <div className="fps-tile" data-state={s} data-found={found ? 'true' : undefined}>
       {/* One click opens the machine, as before — the whole tile is its link. */}
-      <Link to={fpMachinePath(m.key)} className="absolute inset-0 z-[1] rounded-[inherit]" aria-label={`${t('it.fp.openMachine')}: ${m.name} — ${line}`} />
+      <Link
+        to={fpMachinePath(m.key)}
+        className="absolute inset-0 z-[1] rounded-[inherit]"
+        aria-label={`${t('it.fp.openMachine')}: ${m.name} — ${line}`}
+      />
       <span className="fps-thumb">
-        {thumb ? <img src={thumb} alt="" draggable={false} /> : <span className="fps-skel h-8 w-6" aria-hidden />}
+        {thumb ? (
+          <img src={thumb} alt="" draggable={false} />
+        ) : (
+          <span className="fps-skel h-8 w-6" aria-hidden />
+        )}
         <Led s={s} />
       </span>
       <span className="min-w-0 flex-1" aria-hidden>
@@ -320,17 +498,41 @@ const MachineTile = ({
           <UsersIcon className="h-3.5 w-3.5 shrink-0" />
           <span className="fps-mono">{formatNumber(m.people, locale)}</span>
         </span>
-        <span className={cn('mt-0.5 block truncate text-[12px]', s === 'down' ? 'fps-bad font-medium' : 'fps-dim')}>{line}</span>
+        <span
+          className={cn(
+            'mt-0.5 block truncate text-[12px]',
+            s === 'down'
+              ? 'fps-bad font-medium'
+              : working && online
+                ? 'fps-wa font-medium'
+                : 'fps-dim',
+          )}
+          title={scan ? t('it.fp.board.lastScan', { ago: scan }) : undefined}
+        >
+          {line}
+        </span>
       </span>
       {(canSync || canSettings) && (
         <span className="fps-acts">
           {canSync && m.role !== 'enroll' && (
-            <button type="button" className="fps-ib" disabled={!online || syncing} onClick={onSync} aria-label={t('it.fp.syncMachine', { name: m.name })} title={t('it.fp.syncMachine', { name: m.name })}>
-              {syncing ? <span className="fps-spin" aria-hidden /> : <SyncIcon />}
+            <button
+              type="button"
+              className="fps-ib"
+              disabled={!online || working}
+              onClick={onSync}
+              aria-label={t('it.fp.syncMachine', { name: m.name })}
+              title={t('it.fp.syncMachine', { name: m.name })}
+            >
+              {working ? <span className="fps-spin" aria-hidden /> : <SyncIcon />}
             </button>
           )}
           {canSettings && (
-            <Link to={`${fpMachinePath(m.key)}?tab=settings`} className="fps-ib" aria-label={`${t('it.fp.m.tab.settings')}: ${m.name}`} title={t('it.fp.m.tab.settings')}>
+            <Link
+              to={`${fpMachinePath(m.key)}?tab=settings`}
+              className="fps-ib"
+              aria-label={`${t('it.fp.m.tab.settings')}: ${m.name}`}
+              title={t('it.fp.m.tab.settings')}
+            >
               <CogIcon />
             </Link>
           )}
@@ -355,6 +557,8 @@ export const NetworkMap = ({
   onSync,
   onSchedule,
   onLink,
+  onAdd,
+  flat = false,
   t,
   locale,
 }: {
@@ -373,13 +577,21 @@ export const NetworkMap = ({
   onSync: (m: ItFpMachineDto) => void;
   onSchedule: (s: ItFpServerDto) => void;
   onLink: (s: ItFpServerDto) => void;
+  /** «+ Add machine» on a branch whose server answers: the machine joins that server. */
+  onAdd?: (s: ItFpServerDto) => void;
+  /** Drawn under the data-flow picture: no ECMS chip and no tree lines, just the branch blocks. */
+  flat?: boolean;
   t: T;
   locale: Locale;
 }): JSX.Element => {
   const reduce = usePrefersReducedMotion();
   return (
-    <div className="fps-net" data-finding={found !== null ? '' : undefined}>
-      <CoreNode live={live} total={total} t={t} locale={locale} />
+    <div
+      className="fps-net"
+      data-finding={found !== null ? '' : undefined}
+      data-flat={flat ? '' : undefined}
+    >
+      {!flat && <CoreNode live={live} total={total} t={t} locale={locale} />}
       <div className="fps-rows">
         {lanes.map((lane) => {
           const alive = lane.servers.some((s) => s.online);
@@ -387,20 +599,36 @@ export const NetworkMap = ({
           const report = lastReport(lane);
           const ago = since(report, now, t, locale) ?? '';
           return (
-            <section key={lane.key} className="fps-row" data-state={alive ? 'live' : 'down'} aria-label={lane.label}>
+            <section
+              key={lane.key}
+              id={laneId(lane.key)}
+
+              className="fps-row"
+              data-state={alive ? 'live' : 'down'}
+              aria-label={lane.label}
+            >
               <div className="fps-branch">
                 <div className="fps-bhead">
                   <span className="flex min-w-0 items-center gap-2.5">
                     {/* Blinks once each time a report arrives: the branch is seen to be alive. */}
-                    <span key={report} className={cn('fps-led', alive && !reduce && 'fps-led-once')} data-s={alive ? 'live' : 'down'} aria-hidden />
+                    <span
+                      key={report}
+                      className={cn('fps-led', alive && !reduce && 'fps-led-once')}
+                      data-s={alive ? 'live' : 'down'}
+                      aria-hidden
+                    />
                     <h3 className="truncate text-[15px] font-semibold">{lane.label}</h3>
                   </span>
-                  <span className={cn('text-[12.5px] font-medium', alive ? 'fps-ok' : 'fps-bad')}>{alive ? t('it.fp.net.reported', { ago }) : t('it.fp.net.silent', { ago })}</span>
+                  <span className={cn('text-[12.5px] font-medium', alive ? 'fps-ok' : 'fps-bad')}>
+                    {alive ? t('it.fp.net.reported', { ago }) : t('it.fp.net.silent', { ago })}
+                  </span>
                   {server && (
                     <span className="fps-faint text-[12px]">
-                      {server.name !== lane.label && `${t('it.fp.board.server', { name: server.name })} · `}
+                      {server.name !== lane.label &&
+                        `${t('it.fp.board.server', { name: server.name })} · `}
                       {server.version && <span className="fps-mono">v{server.version}</span>}
-                      {lane.servers.length > 1 && ` · ${t('it.fp.sig.servers', { n: lane.servers.length })}`}
+                      {lane.servers.length > 1 &&
+                        ` · ${t('it.fp.sig.servers', { n: lane.servers.length })}`}
                     </span>
                   )}
                   {server && (
@@ -411,7 +639,12 @@ export const NetworkMap = ({
                         {scheduleText(server.schedule, t)}
                       </span>
                       {canManage && server.online && server.schedule != null && (
-                        <button type="button" onClick={() => onSchedule(server)} className="shrink-0 font-medium text-brand-600 hover:underline dark:text-brand-400" aria-label={`${t('it.fp.sched.edit')}: ${lane.label}`}>
+                        <button
+                          type="button"
+                          onClick={() => onSchedule(server)}
+                          className="shrink-0 font-medium text-brand-600 hover:underline dark:text-brand-400"
+                          aria-label={`${t('it.fp.sched.edit')}: ${lane.label}`}
+                        >
                           {t('it.fp.board.change')}
                         </button>
                       )}
@@ -421,10 +654,24 @@ export const NetworkMap = ({
                     lane.servers
                       .filter((s) => s.branch.id === null)
                       .map((s) => (
-                        <FpsButton key={s.serverId} small icon={<LinkIcon className="h-4 w-4" />} onClick={() => onLink(s)}>
+                        <FpsButton
+                          key={s.serverId}
+                          small
+                          icon={<LinkIcon className="h-4 w-4" />}
+                          onClick={() => onLink(s)}
+                        >
                           {t('it.fp.net.link')}
                         </FpsButton>
                       ))}
+                  {canManage && onAdd && server?.online && (
+                    <FpsButton
+                      small
+                      icon={<PlusIcon className="h-4 w-4" />}
+                      onClick={() => onAdd(server)}
+                    >
+                      {t('it.fp.addMachine.open')}
+                    </FpsButton>
+                  )}
                 </div>
                 <div className="fps-tiles">
                   {lane.machines.map((m) => (
@@ -444,7 +691,9 @@ export const NetworkMap = ({
                       locale={locale}
                     />
                   ))}
-                  {lane.machines.length === 0 && <p className="fps-faint px-1 py-2 text-[13px]">{t('it.fp.board.noMachines')}</p>}
+                  {lane.machines.length === 0 && (
+                    <p className="fps-faint px-1 py-2 text-[13px]">{t('it.fp.board.noMachines')}</p>
+                  )}
                 </div>
               </div>
             </section>
@@ -463,7 +712,8 @@ interface Person {
   hits: ItFpPersonHitDto[];
 }
 
-const branchOf = (b: ItFpPersonHitDto['branch'], fallback: string, locale: Locale): string => (b.name === null ? fallback : b.name[locale] || b.name.en);
+const branchOf = (b: ItFpPersonHitDto['branch'], fallback: string, locale: Locale): string =>
+  b.name === null ? fallback : b.name[locale] || b.name.en;
 
 /**
  * «Find a person or a machine». Machines whose name or IP match light up on the map as you type;
@@ -506,7 +756,15 @@ export const Finder = ({
   }, [hits.data, query]);
 
   const machineHits = useMemo(
-    () => (query === '' ? [] : machines.filter((m) => m.name.toLowerCase().includes(query) || m.ip.includes(query) || (m.serial ?? '').toLowerCase().includes(query))),
+    () =>
+      query === ''
+        ? []
+        : machines.filter(
+            (m) =>
+              m.name.toLowerCase().includes(query) ||
+              m.ip.includes(query) ||
+              (m.serial ?? '').toLowerCase().includes(query),
+          ),
     [machines, query],
   );
 
@@ -515,14 +773,29 @@ export const Finder = ({
       onFound(null);
       return;
     }
-    onFound(new Set<string>(hover ? hover.hits.map((h) => h.machineKey) : [...machineHits.map((m) => m.key), ...people.flatMap((p) => p.hits.map((h) => h.machineKey))]));
+    onFound(
+      new Set<string>(
+        hover
+          ? hover.hits.map((h) => h.machineKey)
+          : [
+              ...machineHits.map((m) => m.key),
+              ...people.flatMap((p) => p.hits.map((h) => h.machineKey)),
+            ],
+      ),
+    );
   }, [query, hover, machineHits, people, onFound]);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       const el = document.activeElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable)) return;
+      if (
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLTextAreaElement ||
+        el instanceof HTMLSelectElement ||
+        (el instanceof HTMLElement && el.isContentEditable)
+      )
+        return;
       e.preventDefault();
       input.current?.focus();
     };
@@ -551,7 +824,10 @@ export const Finder = ({
       <label htmlFor="fps-find" className="sr-only">
         {t('it.fp.sig.find')}
       </label>
-      <SearchIcon className="fps-faint pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2" aria-hidden />
+      <SearchIcon
+        className="fps-faint pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+        aria-hidden
+      />
       <input
         ref={input}
         id="fps-find"
@@ -580,12 +856,21 @@ export const Finder = ({
           /
         </span>
       ) : (
-        <button type="button" className="fps-kbd" onClick={clear} aria-label={t('it.fp.list.clear')}>
+        <button
+          type="button"
+          className="fps-kbd"
+          onClick={clear}
+          aria-label={t('it.fp.list.clear')}
+        >
           esc
         </button>
       )}
       <div id="fps-find-status" role="status" aria-live="polite" className="sr-only">
-        {query.length >= 2 && hits.data ? t('it.fp.find.count', { n: people.length }) : query !== '' ? t('it.fp.sig.machinesFound', { n: machineHits.length }) : ''}
+        {query.length >= 2 && hits.data
+          ? t('it.fp.find.count', { n: people.length })
+          : query !== ''
+            ? t('it.fp.sig.machinesFound', { n: machineHits.length })
+            : ''}
       </div>
       {showDrop && (
         <ul id="fps-find-list" className="fps-drop" onMouseLeave={() => setHover(null)}>
@@ -594,11 +879,21 @@ export const Finder = ({
               <span className="fps-skel block h-4 w-40" />
             </li>
           )}
-          {!hits.isLoading && people.length === 0 && <li className="fps-dim px-4 py-3 text-[13px]">{t('it.fp.find.none')}</li>}
+          {!hits.isLoading && people.length === 0 && (
+            <li className="fps-dim px-4 py-3 text-[13px]">{t('it.fp.find.none')}</li>
+          )}
           {people.map((p) => (
-            <li key={`${p.id}|${p.name ?? ''}`} className="px-4 py-3" onMouseEnter={() => setHover(p)} onFocus={() => setHover(p)}>
+            <li
+              key={`${p.id}|${p.name ?? ''}`}
+              className="px-4 py-3"
+              onMouseEnter={() => setHover(p)}
+              onFocus={() => setHover(p)}
+            >
               <div className="flex items-center gap-3">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-[12px] font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300" aria-hidden>
+                <span
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-[12px] font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300"
+                  aria-hidden
+                >
                   {(p.name ?? '?').trim().charAt(0).toUpperCase() || '?'}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -608,7 +903,9 @@ export const Finder = ({
                       ID {p.id}
                     </span>
                   </p>
-                  <p className="fps-faint text-[11.5px]">{t('it.fp.sig.onMachines', { n: p.hits.length })}</p>
+                  <p className="fps-faint text-[11.5px]">
+                    {t('it.fp.sig.onMachines', { n: p.hits.length })}
+                  </p>
                 </div>
                 {canCopy && p.hits[0] && (
                   <FpsButton small onClick={() => onCopy(p.hits[0] as ItFpPersonHitDto)}>
@@ -661,15 +958,29 @@ export const IssueList = ({
       const m = a.machine;
       const fix =
         a.fix === 'clock' && m && canOperate ? (
-          <FpsButton small icon={<HistoryIcon className="h-4 w-4" />} loading={busyKey === `set_time:${m.key}`} onClick={() => onClock(m)}>
+          <FpsButton
+            small
+            icon={<HistoryIcon className="h-4 w-4" />}
+            loading={busyKey === `set_time:${m.key}`}
+            onClick={() => onClock(m)}
+          >
             {t('it.fp.m.setClock')}
           </FpsButton>
         ) : a.fix === 'sync' && m && canOperate && m.serverOnline && m.role !== 'enroll' ? (
-          <FpsButton small icon={<SyncIcon className="h-4 w-4" />} loading={busyKey === `sync:${m.key}`} onClick={() => onSync(m)}>
+          <FpsButton
+            small
+            icon={<SyncIcon className="h-4 w-4" />}
+            loading={busyKey === `sync:${m.key}`}
+            onClick={() => onSync(m)}
+          >
             {t('it.fp.att.retry')}
           </FpsButton>
         ) : a.fix === 'link' && a.server && canManage ? (
-          <FpsButton small icon={<LinkIcon className="h-4 w-4" />} onClick={() => onLink(a.server as ItFpServerDto)}>
+          <FpsButton
+            small
+            icon={<LinkIcon className="h-4 w-4" />}
+            onClick={() => onLink(a.server as ItFpServerDto)}
+          >
             {t('it.fp.net.link')}
           </FpsButton>
         ) : m && showMachine ? (
@@ -691,7 +1002,18 @@ export const IssueList = ({
                 )}
               </p>
             )}
-            <p className={cn('text-[12.5px] leading-snug', showMachine ? 'fps-dim' : a.tone === 'danger' ? 'fps-bad font-medium' : 'fps-wa font-medium')}>{a.detail}</p>
+            <p
+              className={cn(
+                'text-[12.5px] leading-snug',
+                showMachine
+                  ? 'fps-dim'
+                  : a.tone === 'danger'
+                    ? 'fps-bad font-medium'
+                    : 'fps-wa font-medium',
+              )}
+            >
+              {a.detail}
+            </p>
           </div>
           {fix}
         </li>
@@ -710,6 +1032,7 @@ export const FleetPanel = ({
   admins,
   issues,
   issueList,
+  summary = true,
   t,
   locale,
 }: {
@@ -721,26 +1044,84 @@ export const FleetPanel = ({
   admins: number;
   issues: number;
   issueList: ReactNode;
+  /** false when the page's hero already says the state and the four numbers. */
+  summary?: boolean;
   t: T;
   locale: Locale;
 }): JSX.Element => {
   const fmt = (n: number) => formatNumber(n, locale);
   const total = machines.length;
   const mem = machines.reduce(
-    (a, m) => (m.capacity ? { u: a.u + m.capacity.users, uc: a.uc + m.capacity.usersCap, f: a.f + m.capacity.fingers, fc: a.fc + m.capacity.fingersCap, r: a.r + m.capacity.records, rc: a.rc + m.capacity.recordsCap } : a),
+    (a, m) =>
+      m.capacity
+        ? {
+            u: a.u + m.capacity.users,
+            uc: a.uc + m.capacity.usersCap,
+            f: a.f + m.capacity.fingers,
+            fc: a.fc + m.capacity.fingersCap,
+            r: a.r + m.capacity.records,
+            rc: a.rc + m.capacity.recordsCap,
+          }
+        : a,
     { u: 0, uc: 0, f: 0, fc: 0, r: 0, rc: 0 },
   );
+  if (!summary) {
+    return (
+      <div>
+        <div className="fps-sec">
+          <p className="fps-label mb-2">
+            {t('it.fp.sig.needs')}
+            {issues > 0 && (
+              <>
+                {' · '}
+                <span className="fps-mono">{fmt(issues)}</span>
+              </>
+            )}
+          </p>
+          {issues > 0 ? (
+            issueList
+          ) : (
+            <p className="fps-dim text-[14px]">
+              {total === 0 ? t('it.fp.empty') : t('it.fp.sig.noNeeds')}
+            </p>
+          )}
+        </div>
+        {mem.uc > 0 && (
+          <div className="fps-sec space-y-3.5">
+            <p className="fps-label">{t('it.fp.sig.memory')}</p>
+            <MemoryBar label={t('it.fp.cap.users')} used={mem.u} cap={mem.uc} locale={locale} />
+            <MemoryBar label={t('it.fp.cap.fingers')} used={mem.f} cap={mem.fc} locale={locale} />
+            <MemoryBar label={t('it.fp.cap.records')} used={mem.r} cap={mem.rc} locale={locale} />
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div>
       <div className="fps-sec">
         <p className="fps-label">{t('it.fp.sig.status')}</p>
-        <p className="mt-1.5 text-[20px] font-semibold leading-tight">{total === 0 ? t('it.fp.empty') : issues === 0 ? t('it.fp.hero.allGood') : t('it.fp.hero.issues', { n: fmt(issues) })}</p>
+        <p className="mt-1.5 text-[20px] font-semibold leading-tight">
+          {total === 0
+            ? t('it.fp.empty')
+            : issues === 0
+              ? t('it.fp.hero.allGood')
+              : t('it.fp.hero.issues', { n: fmt(issues) })}
+        </p>
       </div>
       <div className="fps-cells">
         <div>
           <p className="fps-label">{t('it.fp.sig.machinesLive')}</p>
           <p className="fps-big mt-2" dir="ltr">
-            <span className={live === total && total > 0 ? 'fps-ok' : live === 0 && total > 0 ? 'fps-bad' : undefined}>
+            <span
+              className={
+                live === total && total > 0
+                  ? 'fps-ok'
+                  : live === 0 && total > 0
+                    ? 'fps-bad'
+                    : undefined
+              }
+            >
               <CountUp value={live} format={fmt} />
             </span>
             <span className="fps-faint text-[1rem]">/{fmt(total)}</span>
@@ -786,6 +1167,69 @@ export const FleetPanel = ({
   );
 };
 
+/** The four numbers under the hero's headline: machines and branches answering, people, admins. */
+export const FleetNumbers = ({
+  live,
+  total,
+  lanesLive,
+  lanes,
+  people,
+  admins,
+  t,
+  locale,
+}: {
+  live: number;
+  total: number;
+  lanesLive: number;
+  lanes: number;
+  people: number;
+  admins: number;
+  t: T;
+  locale: Locale;
+}): JSX.Element => {
+  const fmt = (n: number) => formatNumber(n, locale);
+  return (
+    <div className="fps-cells" data-hero="">
+      <div>
+        <p className="fps-label">{t('it.fp.sig.machinesLive')}</p>
+        <p className="fps-big mt-2" dir="ltr">
+          <span
+            className={
+              live === total && total > 0
+                ? 'fps-ok'
+                : live === 0 && total > 0
+                  ? 'fps-bad'
+                  : undefined
+            }
+          >
+            <CountUp value={live} format={fmt} />
+          </span>
+          <span className="fps-faint text-[1rem]">/{fmt(total)}</span>
+        </p>
+      </div>
+      <div>
+        <p className="fps-label">{t('it.fp.sig.branchesLive')}</p>
+        <p className="fps-big mt-2" dir="ltr">
+          <CountUp value={lanesLive} format={fmt} />
+          <span className="fps-faint text-[1rem]">/{fmt(lanes)}</span>
+        </p>
+      </div>
+      <div>
+        <p className="fps-label">{t('it.fp.sig.people')}</p>
+        <p className="fps-big mt-2">
+          <CountUp value={people} format={fmt} />
+        </p>
+      </div>
+      <div>
+        <p className="fps-label">{t('it.fp.sig.admins')}</p>
+        <p className="fps-big mt-2">
+          <CountUp value={admins} format={fmt} />
+        </p>
+      </div>
+    </div>
+  );
+};
+
 // ── The log ──────────────────────────────────────────────────────────────────────────────────────
 
 const LOG_STATE: Record<string, StopState> = {
@@ -801,16 +1245,37 @@ const clockOf = (iso: string, locale: Locale): string => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const today = new Date().toDateString() === d.toDateString();
-  return today ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(d) : formatDateTime(iso, locale);
+  return today
+    ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(d)
+    : formatDateTime(iso, locale);
 };
 
 /** What was asked of the machines and how it went — newest first; a machine's name opens it. */
-export const SignalLog = ({ commands, transfers, limit = 8, t, locale }: { commands: ItFpCommandDto[]; transfers: ItFpTransferDto[]; limit?: number; t: T; locale: Locale }): JSX.Element => {
+export const SignalLog = ({
+  commands,
+  transfers,
+  limit = 8,
+  t,
+  locale,
+}: {
+  commands: ItFpCommandDto[];
+  transfers: ItFpTransferDto[];
+  limit?: number;
+  t: T;
+  locale: Locale;
+}): JSX.Element => {
   const rows = [
     ...transfers.map((tr) => ({
       id: `t-${tr.id}`,
       at: tr.createdAt,
-      what: t('it.fp.activity.transfer', { name: tr.personName ?? t('it.fp.idOf', { id: tr.userId }), from: tr.from.machineName, to: tr.to.machineName }),
+      what: t('it.fp.activity.transfer', {
+        name: tr.personName ?? t('it.fp.idOf', { id: tr.userId }),
+        from: tr.from.machineName,
+        to: tr.to.machineName,
+      }),
       machineKey: tr.to.machineKey,
       machine: null as string | null,
       status: tr.status as string,
@@ -832,7 +1297,8 @@ export const SignalLog = ({ commands, transfers, limit = 8, t, locale }: { comma
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, limit);
-  if (rows.length === 0) return <p className="fps-dim px-5 py-4 text-[13px]">{t('it.fp.activity.none')}</p>;
+  if (rows.length === 0)
+    return <p className="fps-dim px-5 py-4 text-[13px]">{t('it.fp.activity.none')}</p>;
   return (
     <ul className="fps-log">
       {rows.map((r) => (
@@ -858,7 +1324,12 @@ export const SignalLog = ({ commands, transfers, limit = 8, t, locale }: { comma
               )}
             </p>
             {(r.message || r.by) && (
-              <p className={cn('truncate text-[11.5px]', r.status === 'failed' ? 'fps-bad' : 'fps-faint')}>
+              <p
+                className={cn(
+                  'truncate text-[11.5px]',
+                  r.status === 'failed' ? 'fps-bad' : 'fps-faint',
+                )}
+              >
                 {r.message ?? ''}
                 {r.message && r.by ? ' · ' : ''}
                 {r.by ?? ''}
@@ -878,7 +1349,13 @@ export const SignalLog = ({ commands, transfers, limit = 8, t, locale }: { comma
 // ── A machine page's trail and tabs ──────────────────────────────────────────────────────────────
 
 /** ECMS ── branch ── this machine, drawn as the line it is on the map, each step a way back. */
-export const Lineage = ({ steps, label }: { steps: { label: string; to?: string; wire?: StopState }[]; label: string }): JSX.Element => (
+export const Lineage = ({
+  steps,
+  label,
+}: {
+  steps: { label: string; to?: string; wire?: StopState }[];
+  label: string;
+}): JSX.Element => (
   <nav aria-label={label}>
     <ol className="fps-lineage">
       {steps.map((s, i) => (
@@ -908,8 +1385,16 @@ export const SignalTabs = <K extends string>({
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = items.findIndex((x) => x.id === value);
     const rtl = document.documentElement.dir === 'rtl';
-    const step = e.key === 'ArrowRight' ? (rtl ? -1 : 1) : e.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0;
-    const to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : step !== 0 ? (i + step + items.length) % items.length : -1;
+    const step =
+      e.key === 'ArrowRight' ? (rtl ? -1 : 1) : e.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0;
+    const to =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? items.length - 1
+          : step !== 0
+            ? (i + step + items.length) % items.length
+            : -1;
     const next = items[to];
     if (to < 0 || next === undefined) return;
     e.preventDefault();
@@ -933,7 +1418,9 @@ export const SignalTabs = <K extends string>({
             onClick={() => onChange(x.id)}
           >
             {x.label}
-            {x.count !== undefined && <span className="fps-mono fps-faint text-[11px]">{x.count}</span>}
+            {x.count !== undefined && (
+              <span className="fps-mono fps-faint text-[11px]">{x.count}</span>
+            )}
           </button>
         );
       })}

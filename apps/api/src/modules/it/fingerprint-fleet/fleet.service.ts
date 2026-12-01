@@ -115,6 +115,15 @@ export const visibleBranches = (scope: ScopeSelector): string[] | null => {
 const branchFilter = <T>(field: string, visible: string[] | null): FilterQuery<T> =>
   (visible === null ? {} : { [field]: { $in: visible.filter(Types.ObjectId.isValid).map((b) => new Types.ObjectId(b)) } }) as FilterQuery<T>;
 
+/** The branch most often given (ties: the first one seen); null when none is. */
+export const mostCommonBranch = (branchIds: (string | null)[]): string | null => {
+  const count = new Map<string, number>();
+  for (const b of branchIds) if (b !== null) count.set(b, (count.get(b) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [b, n] of count) if (best === null || n > (count.get(best) ?? 0)) best = b;
+  return best;
+};
+
 const canSee = (branchId: Types.ObjectId | null, visible: string[] | null): boolean =>
   visible === null || (branchId !== null && visible.includes(String(branchId)));
 
@@ -362,13 +371,30 @@ class ItFingerprintFleetService {
     }
   }
 
+  /** The branch most of a server's attendance machines are registered under in HR (null when none is). */
+  private async branchOfMachines(report: ItFpAgentReport): Promise<Types.ObjectId | null> {
+    const codes = report.machines
+      .filter((m) => m.key.startsWith(`${report.serverId}:`) && m.role === 'attendance' && m.deviceCode !== null)
+      .map((m) => normalizeDeviceCode(m.deviceCode as string));
+    if (!codes.length) return null;
+    const devices = await AttendanceDeviceModel.find({ code: { $in: codes }, isDeleted: false })
+      .select({ branchId: 1 })
+      .lean<{ branchId: Types.ObjectId | null }[]>()
+      .exec();
+    const best = mostCommonBranch(devices.map((d) => (d.branchId == null ? null : String(d.branchId))));
+    return best === null ? null : new Types.ObjectId(best);
+  }
+
   async report(ctx: AuthContext, report: ItFpAgentReport): Promise<ItFpAgentAnswerDto> {
     await Promise.all([ensure.servers(), ensure.machines(), ensure.commands(), ensure.transfers()]);
     const now = new Date();
     const previous = await this.claimServer(ctx, report.serverId);
     // The server's ECMS branch: picked on the dashboard, else the branch of the same name, else the
-    // link account's own branch.
+    // link account's own branch, else the branch HR registered its own machines under (so a server
+    // and its machines are never split into two blocks just because nobody filed the server yet).
     const named = previous?.branchOverride == null ? branchNamed(await branchNames(), report.serverName) : null;
+    const byMachines =
+      previous?.branchOverride == null && named === null && oid(ctx.branchId) === null ? await this.branchOfMachines(report) : null;
     const [serverBranch, branchSource]: [Types.ObjectId | null, ItFpBranchSource] =
       previous?.branchOverride != null
         ? [previous.branchOverride, 'manual']
@@ -376,7 +402,9 @@ class ItFingerprintFleetService {
           ? [named, 'name']
           : oid(ctx.branchId) !== null
             ? [oid(ctx.branchId), 'account']
-            : [null, null];
+            : byMachines !== null
+              ? [byMachines, 'machines']
+              : [null, null];
     const server = await ItFpServerModel.findOneAndUpdate(
       { serverId: report.serverId },
       {
@@ -1035,8 +1063,16 @@ class ItFingerprintFleetService {
 
   private async visibleServer(serverId: string, scope: ScopeSelector): Promise<ItFpServerDoc> {
     const s = await ItFpServerModel.findOne({ serverId }).lean<ItFpServerDoc>().exec();
-    if (s === null || !canSee(s.branchId, visibleBranches(scope))) throw new NotFoundError('branch server not found');
-    return s;
+    if (s === null) throw new NotFoundError('branch server not found');
+    const visible = visibleBranches(scope);
+    if (canSee(s.branchId, visible)) return s;
+    // A server not filed under any branch yet is reachable by whoever can see one of its machines (the
+    // list shows it to them the same way), so they can file it with «Link to branch».
+    if (s.branchId === null && visible !== null && visible.length > 0) {
+      const mine = await ItFpMachineModel.exists({ serverId, isGone: false, branchId: { $in: visible.map((b) => new Types.ObjectId(b)) } });
+      if (mine !== null) return s;
+    }
+    throw new NotFoundError('branch server not found');
   }
 
   /** «adding machine»: a machine joins a branch server that already reports. The comm key stays there. */

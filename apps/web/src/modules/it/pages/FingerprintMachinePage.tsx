@@ -40,7 +40,7 @@ import { useActivity, useFleet, useFleetCommand, useForgetMachine, useMachine, u
 import { machineState, stateLight } from '../components/terminal3d/machine-light';
 import { ViewerBoundary } from '../components/terminal3d/ViewerBoundary';
 import { CopyText, FpStyles, HandPicker, Initial, Menu, Segmented, SyncIcon, panelId, tabId } from '../components/fp-ui';
-import { Heartbeat, attentionFor, since, useNow } from '../components/fp-board';
+import { Heartbeat, attentionFor, serverUtc, since, useNow } from '../components/fp-board';
 import { FpsButton, IssueList, Led, Lineage, MemoryBar, Readout, SignalStyles, SignalTabs, stopState } from '../components/fp-signal';
 import { LinkDialog } from '../components/FleetOverview';
 import { CLOCK_WARN_SECONDS, ScheduleDialog, clockText, scheduleText } from '../components/fp-schedule';
@@ -267,7 +267,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
                 {clockText(m.clock, t, locale)}
               </Readout>
               <Readout label={t('it.fp.fact.lastSync')} tone={m.lastSync?.status === 'failed' ? 'bad' : null} note={m.lastSync?.message ?? null}>
-                {m.lastSync ? `${t(`it.fp.sync.${m.lastSync.status}`)} · ${since(m.lastSync.at, now, t, locale) ?? ''}` : t('it.fp.m.vitals.never')}
+                {m.lastSync ? `${t(`it.fp.sync.${m.lastSync.status}`)} · ${since(serverUtc(m.lastSync.at), now, t, locale) ?? ''}` : t('it.fp.m.vitals.never')}
               </Readout>
               <Readout label={t('it.fp.fact.lastScan')} note={m.lastScanAt ? formatDateTime(m.lastScanAt, locale) : null}>
                 {m.lastScanAt ? (since(m.lastScanAt, now, t, locale) ?? '') : t('it.fp.m.vitals.noScans')}

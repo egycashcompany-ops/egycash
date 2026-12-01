@@ -50,7 +50,8 @@ let app: Express;
 // 157 → 158: «شبكة أجهزة البصمة», every branch’s fingerprint machines, last in IT.
 // 158 → 160: the two gate logs (SEC-5).
 // 160 → 161: «المواقف الأمنية» (SEC-5b).
-const SEEDED_APPLICATIONS = 161;
+// 161 → 163: ATM's crew board and «القادة والأخصائيون» (atm-crew-board.md §11.1).
+const SEEDED_APPLICATIONS = 163;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -314,6 +315,9 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/atm/register/report');
     // The machine map and its zones (docs/12-planning/atm-map-zones.md §7.3).
     expect(routes).toContain('/atm/map');
+    // The crew board and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §11.1).
+    expect(routes).toContain('/atm/crew-board');
+    expect(routes).toContain('/atm/crew-roles');
     // P-HR-REQ — the request to hire, beside the offer it may end in.
     expect(routes).toContain('/job-requisitions');
     // Administrative Affairs' Phase 1 screens (P1a.W, P1b.W) and its purchase requests (P2.W1).
@@ -334,9 +338,10 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/equipment');
     expect(routes).toContain('/security/incidents');
     // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 19 (IT) + 12 (Gold Vault)
-    //   + 18 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
+    //   + 20 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
     //   + 9 (Security Administration)
-    //   = 161 — IT 19 since «شبكة أجهزة البصمة»; HR 34 since the phone check-in’s three screens
+    //   = 163 — ATM 20 since its crew board and «القادة والأخصائيون» (atm-crew-board.md §11.1);
+    //   IT 19 since «شبكة أجهزة البصمة»; HR 34 since the phone check-in’s three screens
     //   (D13), Administration 12 since «الرسائل التلقائية»; Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since

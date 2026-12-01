@@ -1,0 +1,325 @@
+// «لوحة تشغيلة الصراف الآلي» — the pure rules and the wire (docs/12-planning/atm-crew-board.md §8.1,
+// §12.1, App. B.5), pinned:
+//   · B1 «القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس»: one person per slot, an id on
+//     the wire, never an array;
+//   · B2 «وممكن احط اخصائى مكان القائد لكن العكس لا»: the leader's slot takes either role, a
+//     specialist's slot a specialist only; a person with no role recorded is a specialist (D7);
+//   · Q-shifts: morning and evening may repeat a person, «صباحي ومسائي» works both shifts — so it
+//     clashes with each — and one van holds at most one main row and one evening row (D6);
+//   · A2 «الملاحظات هنشيلها»: no `notes` key anywhere;
+//   · A3 / DA-10: an evening row wears its night tone, never a row colour.
+// Every id is invented.
+import { describe, expect, it } from 'vitest';
+import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
+import {
+  ATM_CREW_ROLES,
+  ATM_CREW_SHIFTS,
+  ATM_CREW_SHIFT_WINDOWS,
+  ATM_CREW_SLOTS,
+  ATM_CREW_VAN_SLOTS,
+  AtmCrewBoardQuerySchema,
+  AtmCrewRolesQuerySchema,
+  CrewDate,
+  SaveAtmCrewPlanSchema,
+  SaveAtmCrewRowSchema,
+  SetAtmCrewRoleSchema,
+  atmCrewPlanIssues,
+  atmCrewRoleOf,
+  atmCrewSlotFits,
+  atmShiftCovers,
+  atmShiftsClash,
+  atmVanSlotOf,
+  type AtmCrewShift,
+  type SaveAtmCrewRow,
+} from './atm-crew.js';
+
+const BRANCH = '64e000000000000000000001';
+const LINKED = '64e000000000000000000002';
+const VAN_1 = '64e0000000000000000000a1';
+const VAN_2 = '64e0000000000000000000b2';
+const P1 = '64e0000000000000000000c1';
+const P2 = '64e0000000000000000000c2';
+const P3 = '64e0000000000000000000c3';
+const ROW_1 = '64e0000000000000000000d1';
+
+const row = (over: Partial<SaveAtmCrewRow> = {}): SaveAtmCrewRow => ({
+  vehicleId: null,
+  shift: 'morning',
+  sectorId: null,
+  direction: null,
+  plannedTime: null,
+  shiftTypeId: null,
+  rowColour: null,
+  leaderEmployeeId: null,
+  specialist1EmployeeId: null,
+  specialist2EmployeeId: null,
+  ...over,
+});
+
+const plan = (rows: unknown[], over: Record<string, unknown> = {}) => ({
+  branchId: BRANCH,
+  date: '2026-12-02',
+  version: 0,
+  filedAs: [BRANCH],
+  rows,
+  ...over,
+});
+
+describe('the vocabularies', () => {
+  it('names three shifts, two roles, three slots and two van slots', () => {
+    expect(ATM_CREW_SHIFTS).toEqual(['morning', 'evening', 'both']);
+    expect(ATM_CREW_ROLES).toEqual(['leader', 'specialist']);
+    expect(ATM_CREW_SLOTS).toEqual(['leader', 'specialist1', 'specialist2']);
+    expect(ATM_CREW_VAN_SLOTS).toEqual(['main', 'evening']);
+  });
+
+  it('gives the two words the ATM windows 06:00–16:00 and 16:00–06:00 (D10)', () => {
+    expect(ATM_CREW_SHIFT_WINDOWS).toEqual({
+      morning: ['06:00', '16:00'],
+      evening: ['16:00', '06:00'],
+    });
+  });
+});
+
+describe('roles and slots (B2, D7)', () => {
+  it('lets the leader’s slot take either role, and a specialist’s slot a specialist only', () => {
+    expect(atmCrewSlotFits('leader', 'leader')).toBe(true);
+    expect(atmCrewSlotFits('specialist', 'leader')).toBe(true);
+    expect(atmCrewSlotFits('specialist', 'specialist1')).toBe(true);
+    expect(atmCrewSlotFits('specialist', 'specialist2')).toBe(true);
+    expect(atmCrewSlotFits('leader', 'specialist1')).toBe(false);
+    expect(atmCrewSlotFits('leader', 'specialist2')).toBe(false);
+  });
+
+  it('reads a person with no role recorded as a specialist', () => {
+    expect(atmCrewRoleOf(undefined)).toBe('specialist');
+    expect(atmCrewRoleOf(null)).toBe('specialist');
+    expect(atmCrewRoleOf('leader')).toBe('leader');
+  });
+});
+
+describe('shifts (Q-shifts, D6)', () => {
+  it('works «صباحي ومسائي» in both shifts', () => {
+    expect(atmShiftCovers('morning')).toEqual(['morning']);
+    expect(atmShiftCovers('evening')).toEqual(['evening']);
+    expect(atmShiftCovers('both')).toEqual(['morning', 'evening']);
+  });
+
+  it('clashes two shifts that share a covered one — the 3×3 table', () => {
+    const table: [AtmCrewShift, AtmCrewShift, boolean][] = [
+      ['morning', 'morning', true],
+      ['morning', 'evening', false],
+      ['morning', 'both', true],
+      ['evening', 'morning', false],
+      ['evening', 'evening', true],
+      ['evening', 'both', true],
+      ['both', 'morning', true],
+      ['both', 'evening', true],
+      ['both', 'both', true],
+    ];
+    for (const [a, b, clash] of table) expect(atmShiftsClash(a, b), `${a}×${b}`).toBe(clash);
+  });
+
+  it('puts a morning and a «صباحي ومسائي» row in the van’s main slot, an evening row in its own', () => {
+    expect(atmVanSlotOf('morning')).toBe('main');
+    expect(atmVanSlotOf('both')).toBe('main');
+    expect(atmVanSlotOf('evening')).toBe('evening');
+  });
+});
+
+describe('CrewDate — a day that exists', () => {
+  it('takes a real calendar day and refuses one that is not', () => {
+    expect(CrewDate.safeParse('2026-12-02').success).toBe(true);
+    expect(CrewDate.safeParse('2026-02-30').success).toBe(false);
+    expect(CrewDate.safeParse('2026-2-3').success).toBe(false);
+    expect(CrewDate.safeParse('2026-12-02T00:00:00Z').success).toBe(false);
+  });
+});
+
+describe('atmCrewPlanIssues — every issue, the later row named', () => {
+  it('names a saved row listed twice', () => {
+    expect(atmCrewPlanIssues([row({ id: ROW_1 }), row({ id: ROW_1 })])).toEqual([
+      { path: ['rows', 1, 'id'], code: 'DUPLICATE_ROW_ID' },
+    ]);
+  });
+
+  it('names one person in two slots of a row, at the later slot', () => {
+    expect(atmCrewPlanIssues([row({ leaderEmployeeId: P1, specialist2EmployeeId: P1 })])).toEqual([
+      { path: ['rows', 0, 'specialist2EmployeeId'], code: 'SAME_PERSON_IN_ROW' },
+    ]);
+  });
+
+  it('names a van’s second main row, and «صباحي ومسائي» beside its evening row', () => {
+    expect(
+      atmCrewPlanIssues([row({ vehicleId: VAN_1 }), row({ vehicleId: VAN_1, shift: 'both' })]),
+    ).toEqual([{ path: ['rows', 1, 'shift'], code: 'VAN_SHIFT_TAKEN' }]);
+    expect(
+      atmCrewPlanIssues([
+        row({ vehicleId: VAN_1, shift: 'both' }),
+        row({ vehicleId: VAN_1, shift: 'evening' }),
+      ]),
+    ).toEqual([{ path: ['rows', 1, 'shift'], code: 'VAN_SHIFT_TAKEN' }]);
+  });
+
+  it('takes a morning and an evening row on one van', () => {
+    expect(
+      atmCrewPlanIssues([row({ vehicleId: VAN_1 }), row({ vehicleId: VAN_1, shift: 'evening' })]),
+    ).toEqual([]);
+  });
+
+  it('takes the same person morning and evening, and refuses him morning and «صباحي ومسائي»', () => {
+    expect(
+      atmCrewPlanIssues([
+        row({ vehicleId: VAN_1, leaderEmployeeId: P1 }),
+        row({ vehicleId: VAN_2, shift: 'evening', leaderEmployeeId: P1 }),
+      ]),
+    ).toEqual([]);
+    expect(
+      atmCrewPlanIssues([
+        row({ vehicleId: VAN_1, leaderEmployeeId: P1 }),
+        row({ vehicleId: VAN_2, shift: 'both', specialist1EmployeeId: P1 }),
+      ]),
+    ).toEqual([{ path: ['rows', 1, 'specialist1EmployeeId'], code: 'PERSON_SHIFT_TAKEN' }]);
+  });
+
+  it('takes two van-less rows of one person in different shifts', () => {
+    expect(
+      atmCrewPlanIssues([
+        row({ specialist1EmployeeId: P2 }),
+        row({ shift: 'evening', specialist1EmployeeId: P2 }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('refuses a row colour on an evening row (DA-10), and takes one on a morning row', () => {
+    expect(atmCrewPlanIssues([row({ shift: 'evening', rowColour: 'sky' })])).toEqual([
+      { path: ['rows', 0, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
+    ]);
+    expect(atmCrewPlanIssues([row({ rowColour: 'sky' })])).toEqual([]);
+    expect(atmCrewPlanIssues([row({ shift: 'evening', rowColour: 'none' })])).toEqual([
+      { path: ['rows', 0, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
+    ]);
+  });
+
+  it('reports every issue at once, in the table’s order', () => {
+    expect(
+      atmCrewPlanIssues([
+        row({ id: ROW_1, vehicleId: VAN_1, leaderEmployeeId: P1 }),
+        row({
+          id: ROW_1,
+          vehicleId: VAN_1,
+          leaderEmployeeId: P2,
+          specialist1EmployeeId: P2,
+          specialist2EmployeeId: P1,
+        }),
+        row({ shift: 'evening', rowColour: 'gold', leaderEmployeeId: P3 }),
+      ]),
+    ).toEqual([
+      { path: ['rows', 1, 'id'], code: 'DUPLICATE_ROW_ID' },
+      { path: ['rows', 1, 'specialist1EmployeeId'], code: 'SAME_PERSON_IN_ROW' },
+      { path: ['rows', 1, 'shift'], code: 'VAN_SHIFT_TAKEN' },
+      { path: ['rows', 1, 'specialist2EmployeeId'], code: 'PERSON_SHIFT_TAKEN' },
+      { path: ['rows', 2, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
+    ]);
+  });
+});
+
+describe('SaveAtmCrewPlanSchema — the wire of a save', () => {
+  it('takes a whole day of one branch', () => {
+    const parsed = SaveAtmCrewPlanSchema.safeParse(
+      plan([
+        row({ vehicleId: VAN_1, leaderEmployeeId: P1, direction: '  المعادي   حلوان ' }),
+        row({ vehicleId: VAN_1, shift: 'evening', leaderEmployeeId: P1 }),
+      ]),
+    );
+    expect(parsed.success, JSON.stringify(parsed)).toBe(true);
+    // The direction is tidied as the CIT board tidies it.
+    expect(parsed.data?.rows[0]?.direction).toBe('المعادي حلوان');
+  });
+
+  it('is strict: a `notes` key is refused (A2), on the row and on the plan', () => {
+    expect(SaveAtmCrewRowSchema.safeParse({ ...row(), notes: 'x' }).success).toBe(false);
+    expect(SaveAtmCrewPlanSchema.safeParse(plan([{ ...row(), notes: 'x' }])).success).toBe(false);
+    expect(SaveAtmCrewPlanSchema.safeParse({ ...plan([]), notes: 'x' }).success).toBe(false);
+  });
+
+  it('takes one id per slot, never a list (B1)', () => {
+    expect(SaveAtmCrewRowSchema.safeParse(row({ leaderEmployeeId: P1 })).success).toBe(true);
+    expect(SaveAtmCrewRowSchema.safeParse({ ...row(), leaderEmployeeId: [P1] }).success).toBe(
+      false,
+    );
+    expect(SaveAtmCrewRowSchema.safeParse({ ...row(), specialist1EmployeeIds: [P1] }).success).toBe(
+      false,
+    );
+  });
+
+  it('caps the rows at 500 and asks a real day', () => {
+    expect(
+      SaveAtmCrewPlanSchema.safeParse(plan(Array.from({ length: 500 }, () => row()))).success,
+    ).toBe(true);
+    expect(
+      SaveAtmCrewPlanSchema.safeParse(plan(Array.from({ length: 501 }, () => row()))).success,
+    ).toBe(false);
+    expect(SaveAtmCrewPlanSchema.safeParse(plan([], { date: '2026-02-30' })).success).toBe(false);
+  });
+
+  it('asks the board’s `filedAs` back: one to ATM_BRANCH_LINKS_MAX + 1 ids', () => {
+    const withoutFiledAs: Record<string, unknown> = { ...plan([]) };
+    delete withoutFiledAs.filedAs;
+    expect(SaveAtmCrewPlanSchema.safeParse(withoutFiledAs).success).toBe(false);
+    expect(SaveAtmCrewPlanSchema.safeParse(plan([], { filedAs: [] })).success).toBe(false);
+    expect(SaveAtmCrewPlanSchema.safeParse(plan([], { filedAs: [BRANCH, LINKED] })).success).toBe(
+      true,
+    );
+    const many = Array.from(
+      { length: ATM_BRANCH_LINKS_MAX + 2 },
+      (_, i) => `64e0${String(i).padStart(20, '0')}`,
+    );
+    expect(SaveAtmCrewPlanSchema.safeParse(plan([], { filedAs: many.slice(0, -1) })).success).toBe(
+      true,
+    );
+    expect(SaveAtmCrewPlanSchema.safeParse(plan([], { filedAs: many })).success).toBe(false);
+  });
+
+  it('surfaces each plan issue as a zod custom issue whose message is the code', () => {
+    const parsed = SaveAtmCrewPlanSchema.safeParse(
+      plan([
+        row({ vehicleId: VAN_1 }),
+        row({ vehicleId: VAN_1, leaderEmployeeId: P1, specialist1EmployeeId: P1 }),
+        row({ shift: 'evening', rowColour: 'sky' }),
+      ]),
+    );
+    expect(parsed.success).toBe(false);
+    expect(
+      parsed.error?.issues.map((issue) => ({
+        code: issue.code,
+        path: issue.path,
+        message: issue.message,
+      })),
+    ).toEqual([
+      { code: 'custom', path: ['rows', 1, 'specialist1EmployeeId'], message: 'SAME_PERSON_IN_ROW' },
+      { code: 'custom', path: ['rows', 1, 'shift'], message: 'VAN_SHIFT_TAKEN' },
+      { code: 'custom', path: ['rows', 2, 'rowColour'], message: 'EVENING_ROW_COLOUR' },
+    ]);
+  });
+});
+
+describe('the reads ask their branch (§8.5)', () => {
+  it('refuses a board or a roles read without `branchId`', () => {
+    expect(AtmCrewBoardQuerySchema.safeParse({ date: '2026-12-02' }).success).toBe(false);
+    expect(AtmCrewBoardQuerySchema.safeParse({ branchId: BRANCH }).success).toBe(true);
+    expect(
+      AtmCrewBoardQuerySchema.safeParse({ branchId: BRANCH, date: '2026-02-30' }).success,
+    ).toBe(false);
+    expect(AtmCrewRolesQuerySchema.safeParse({}).success).toBe(false);
+    expect(AtmCrewRolesQuerySchema.safeParse({ branchId: BRANCH }).success).toBe(true);
+  });
+
+  it('takes a role for a branch, leader or specialist only', () => {
+    expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'leader' }).success).toBe(true);
+    expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'captain' }).success).toBe(
+      false,
+    );
+    expect(SetAtmCrewRoleSchema.safeParse({ role: 'leader' }).success).toBe(false);
+  });
+});

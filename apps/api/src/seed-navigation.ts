@@ -1321,6 +1321,22 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'truck',
         permission: 'atmControl.view',
       },
+      // The ATM crew board and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §11.1), both
+      // behind the board's view key — the roles screen is a route of the board's page.
+      {
+        en: 'ATM Crew Board',
+        ar: 'لوحة تشغيلة الصراف الآلي',
+        route: '/atm/crew-board',
+        icon: 'users',
+        permission: 'atmCrew.view',
+      },
+      {
+        en: 'Leaders and Specialists',
+        ar: 'القادة والأخصائيون',
+        route: '/atm/crew-roles',
+        icon: 'badge',
+        permission: 'atmCrew.view',
+      },
       // The maintenance mailbox and the branches that work together (the owner, 2026-10-28),
       // behind the page's one key — organization scope is the services' check, not the row's.
       {

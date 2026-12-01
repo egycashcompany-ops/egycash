@@ -551,6 +551,35 @@ export const ErrorCodes = {
   /** DS-16: mark prepared with values missing (422); details name bags or slots, never values. */
   ATM_PREPARATION_INCOMPLETE: 'ATM_PREPARATION_INCOMPLETE',
 
+  // ── ATM crew board «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md §8.8) ───────
+  /**
+   * 409 — another desk saved this branch's day since the draft was read (the day head's version
+   * moved), or a branch link changed which branches' rows the board holds (the `filedAs` sent back
+   * is not the current one, §8.7 step 1). Nothing written.
+   */
+  ATM_CREW_PLAN_STALE: 'ATM_CREW_PLAN_STALE',
+  /** 422 — a day before today (Cairo) is its record, view only; detail `MIN_DATE`, message today. */
+  ATM_CREW_DAY_IN_PAST: 'ATM_CREW_DAY_IN_PAST',
+  /**
+   * 422 — a van newly placed is not one this board may take; one detail per row
+   * `{ field: 'body.rows.i.vehicleId', code: 'NOT_ACTIVE' | 'NOT_ATM' | 'OTHER_BRANCH' |
+   * 'IN_WORKSHOP', message: <vehicle code> }` (an id Fleet does not know: `NOT_ACTIVE`, message the id).
+   */
+  ATM_CREW_VEHICLE_REFUSED: 'ATM_CREW_VEHICLE_REFUSED',
+  /** 409 — another branch's row holds the van in that slot (its main or its evening row). */
+  ATM_CREW_VEHICLE_TAKEN: 'ATM_CREW_VEHICLE_TAKEN',
+  /**
+   * 422 — a person newly placed is not one this slot may take: `{ field: 'body.rows.i.<slot>',
+   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'WRONG_SLOT', message: <employee id> }`.
+   */
+  ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
+  /** 409 — another branch's row seats the person in that shift. */
+  ATM_CREW_PERSON_TAKEN: 'ATM_CREW_PERSON_TAKEN',
+  /** 422 — a sector newly chosen is not a live, active sector of «القطاعات». */
+  ATM_CREW_UNKNOWN_SECTOR: 'ATM_CREW_UNKNOWN_SECTOR',
+  /** 422 — a type newly chosen is not a live, active type of «أنواع التشغيل». */
+  ATM_CREW_UNKNOWN_SHIFT_TYPE: 'ATM_CREW_UNKNOWN_SHIFT_TYPE',
+
   // ── ATM settings: moving a linked source's data (atm-settings.ts) ─────────────────────────────
   /**
    * The move refused (409) before the run wrote anything: its preview carries blockers — another

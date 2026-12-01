@@ -5,9 +5,10 @@ side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one
 (D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
 and its one re-run, which changed five and then five more of the implementing session's decisions
 (§3.2). The review is complete. The **Review log** at the end records what changed and why. Built so
-far: S0, S1, S2 and S3 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2 with
+far: S0, S1, S2, S3 and S4 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2 with
 the build notes of §7.14 (what the text left open, filled in), S3 with those of §10.2.1 (among them
-one departure: «المعروض N من M» leaves the bar below 1536px, K-6); S4–S7 are not built yet.
+one departure: «المعروض N من M» leaves the bar below 1536px, K-6), S4 with those of §8.10 (what the
+text left open, filled in; no rule changed); S5–S7 are not built yet.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -1572,6 +1573,73 @@ writes and the CAS; `BaseRepository` with `{}` scope — the service applies the
 `crew.routes.ts`, `crew-snapshot.ts` (the audited snapshot), `crew-plan-checks.ts` (pure steps 3–6 and
 9, unit-tested), `crew-signals.ts`.
 
+### 8.10 As built (S4) — what the text above left open, and how the code fills it
+
+S4 is built as §8.1–§8.9, §9.1 and §11 say. Where they named a shape but not every field, or a
+function by a different signature, the code does the following (no rule changed):
+
+- **Signatures.** `requireAtmCrewReadable(ctx, branchId, field)` and `requireAtmCrewPlannable(ctx,
+  branchId)` answer `{ branchId, name, links }`: the branch resolved through the links, its name, and
+  the links as read — once per request, then handed to `atmCrewReadableBranches(ctx, links?)` and
+  `atmCrewPeople(branchId, seatedIds, links?)`, which read the stored links themselves only when
+  given none. The plan rule is `atmCrewPlans(ctx, b)` = `keyReachesBranch(ctx, 'atmCrew.plan', b)`.
+  The branch check of the board read and of the save runs in the service, as §8.6 step 1 and §8.7
+  step 1 list it; the controllers are thin (ADR-003). The contracts add what the text used without
+  naming: `ATM_CREW_SLOT_FIELDS` / `ATM_CREW_SLOT_FIELD` / `AtmCrewSlotField` (the three slot
+  fields of the wire) and `AtmCrewPlanResultDto` (the board plus `changedCount`).
+- **Ids.** `objectId()` takes capitals, so the save lowercases every id it is sent (the rows' ids,
+  vans, sectors, types, slots and `filedAs`) before it compares them with stored ones; the role PUT
+  lowercases the employee id.
+- **Details the text left open.** `ATM_CREW_UNKNOWN_SECTOR` / `ATM_CREW_UNKNOWN_SHIFT_TYPE`: `{ field:
+  'body.rows.i.sectorId' | 'body.rows.i.shiftTypeId', code: 'NOT_ACTIVE', message: <its id> }` (not
+  live, or archived). `ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`: `code: 'TAKEN'`, `message`
+  the van's code / the employee id. `UNKNOWN_ROW`: `message` the id. The role PUT's refusal:
+  `{ field: 'params.employeeId', code: 'NOT_CREW', message: <employee id> }`.
+- **Step 4's order** is the table's: `NOT_ACTIVE` (or an id Fleet does not know, named by the id),
+  then `NOT_ATM`, `OTHER_BRANCH` (Fleet branch not in `filedAs`), `IN_WORKSHOP` (off the day's whole
+  Fleet roster only). **Step 5's:** HR knows nobody by the id → `NOT_CREW`; HR's status `exited` →
+  `EXITED` (read through HR's own lookup, so a person who has left is named so even though the crew
+  list no longer holds him); not of the branch's crew → `NOT_CREW`; then `ABSENT`, `ON_LEAVE`,
+  `WRONG_SLOT`. A person moved to another slot of his own row is newly placed in it.
+- **"A row with no van, no person and no field is skipped":** the fields are sector, direction, time,
+  type and colour; a shift alone is not content. A new row with a van is created even when blank
+  (the web does not send a blank roster van's main row, §10.7).
+- **The no-op test** compares a row's facts (van, shift, sector, direction, time, type, colour, the
+  three slots) as JSON; an unchanged row is neither written nor audited. The audited snapshot is
+  `branchId`, `date`, then those facts (§11.3). Every save moves the day head by one, one that
+  changes nothing included (§8.2: "every later save").
+- **Step 9 asks every row of the plan**, as the CIT board's Q11 asks the day's end state, not only
+  what is newly placed: a seat kept from before that another branch's row seats in a clashing shift
+  is refused too, naming it. Its van half keys on the van slot, the index's own key, so it only words
+  what `ux_date_vehicle_slot` refuses: another branch's «صباحي ومسائي» row and this board's evening
+  row on one van are not refused across branches (within one plan `atmCrewPlanIssues` refuses them).
+  Recorded with G-20.
+- **Step 10.** Deletes, then updates, then creates, each in the save's transaction; an E11000 answers
+  409 `ATM_CREW_VEHICLE_TAKEN` naming the row whose write met it. Two kept rows swapping their vans in
+  one save (X: V→W, Y: W→V) would meet the index the same way; the web never sends that (a van's row
+  is keyed by its van, §10.7, and only a van-less row takes a van).
+- **The board's read.** It reads this board's rows only (`liveForBranchDay`), not other branches':
+  a free van another branch's row holds (a van moved between branches in Fleet since) is offered, and
+  the save refuses it (step 9, the index). The roster vans are the branch's ATM vans Fleet rosters that
+  day; a held van outside them (off the roster, or no longer an ATM van of the branch) reads `onRoster`
+  and its drivers from Fleet's whole roster of the day. Fleet's facts are read only for held vans not
+  among the branch's ATM vans. `freeVans` keep Fleet's code order (the web groups them, §10.11);
+  `workshopVehicleIds` follow the order the board shows the vans, then the free ones.
+- **The role PUT.** A role already recorded as sent writes nothing, audits nothing and sends no signal;
+  it answers the person. Otherwise one upsert by employee (`findOneAndUpdate` with `upsert`), audited
+  `create` (changes `employeeId`, `role`) or `update` (changes `role`), then `signalCrewBoard(branch,
+  null)`. `signalCrewBoard` reads the day head's id after the commit (one read) to name it.
+- **Routes.** The save's per-user limit is named `atm-crew-board-save` (30 a minute, the zone save's).
+- **Checks.** The permission matrix regenerates unchanged (it reads the contracts' catalog, which
+  holds no ATM key); `check-page-registry` counts the new page and both keys. The new lint block was
+  checked to refuse a Fleet and an Operations import elsewhere under `modules/atm` (a probe file, not
+  committed).
+- **Test notes.** `crew-board.spec.ts` also mocks `platform/organization` (`branchService.options()`,
+  for the branch's name and reach); `crew-plan-checks.spec.ts` covers steps 3 and 9 besides 4–6;
+  `atm-crew-roles.spec.ts` adds one persona (views at organization, plans B) for the PUT's 403 of
+  the write rule, which the route's guard alone does not reach; `atm-crew-board.spec.ts` clears the
+  save's rate-limit counter before each case.
+
 ---
 
 ## 9. «القادة والأخصائيون» — the roles screen (B3, D9)
@@ -2227,7 +2295,7 @@ imports, as `apps/api/src/modules/atm/shared/branch-scope.spec.ts:17` mocks `pla
 | `apps/api/src/modules/atm/crew/crew-people.spec.ts` | S4 | `vi.mock` of `platform/directory` (`listDirectoryEmployeesByDepartment`, `getDirectoryEmployees`), `platform/organization` (`jobTitleRepository`), `../leaders/leaders.service` (`atmLeadersService.source()`), `../crew-roles/crew-role.repository` and `loadAtmBranchLinks` | the leader list's source: configured ids raw (only A's copy ticked → B's ATM people absent), name fallback in every branch, `none`; `branchesFiledAs` with a link; exited dropped; seated outsiders `inCrew: false`; sort |
 | `apps/api/src/modules/atm/crew/crew-availability.spec.ts` | S4 | `vi.mock` of `platform/directory` (`getDirectoryAttendanceDay`, `approvedLeaveEmployeeIds`); `crewAvailabilityFrom` itself is pure | one attendance and one leave read for the list; the pure decision |
 | `apps/api/src/modules/atm/operations-boundary.spec.ts` | S4 | the file's source text (`readFileSync`), nothing imported | source pin: imports only the areas, sectors and shift-types folders, `operations/operations.mappers.ts` and `crew/crew-direction.ts` |
-| `apps/api/src/modules/atm/crew/crew-board.spec.ts` | S4 | `vi.mock` of the board's own seams: `../fleet-boundary`, `../operations-boundary`, `./crew-assignment.repository` (`liveForBranchDay` and `dayVersion`), `./crew-people`, `./crew-availability` and `loadAtmBranchLinks` | roster vans first, off-roster after in creation order, `isAtmVan`, `freeVans` excludes roster and held vans, `unidentifiedVehicles`, `today` / `past`; rows filed under a linked source read on the target's board (`liveForBranchDay` asked for `filedAs`), the source's day head ignored (`dayVersion` asked for the board branch alone); `filedAs` answered, target first |
+| `apps/api/src/modules/atm/crew/crew-board.spec.ts` | S4 | `vi.mock` of the board's own seams: `../fleet-boundary`, `../operations-boundary`, `./crew-assignment.repository` (`liveForBranchDay` and `dayVersion`), `./crew-people`, `./crew-availability` and `loadAtmBranchLinks`; as built, also `platform/organization` (`branchService.options()`: the branch's name and the reach, §8.10) | roster vans first, off-roster after in creation order, `isAtmVan`, `freeVans` excludes roster and held vans, `unidentifiedVehicles`, `today` / `past`; rows filed under a linked source read on the target's board (`liveForBranchDay` asked for `filedAs`), the source's day head ignored (`dayVersion` asked for the board branch alone); `filedAs` answered, target first |
 
 ### 12.3 API integration — CIT: `apps/api/tests/integration/operations-crew-branches.spec.ts` (new, 24 cases)
 
@@ -2649,7 +2717,7 @@ Documents (in the slice that makes the change true):
 | G-17 | Should «القطاع» be required on a crewed row, or a sector filter be added to the bar? Not asked. | Optional; no filter. | Owner |
 | G-18 | The same person on a CIT row and an ATM row of the same day: neither board checks the other (R-12). | New seats are disjoint while the two boards' departments do not overlap (R-12, §13.1 item 3); a CIT seat held from before (before this work, or before HR moved the person into an ATM department) can double-book. Not built. | Owner |
 | G-19 | Retired in revision 3 (Review log): the CIT board no longer reads ATM's departments (DC-17), so a tick on the ATM card cannot take anyone off a CIT board. | — | — |
-| G-20 | ATM's cross-branch person check (DA-18) is a read inside the save's transaction; two branches' concurrent saves each pass it. | Best-effort: a new seat is offered only to the board's own people and a linked source's rows are read on the target's board, so a clash needs a seat kept from before — kept across an HR move (DA-14), or filed under a branch while a link pointed elsewhere (a link removed or re-pointed since). A per-date claims collection unique on (date, employee, shift) would guard it; not built. | Owner |
+| G-20 | ATM's cross-branch person check (DA-18) is a read inside the save's transaction; two branches' concurrent saves each pass it. | Best-effort: a new seat is offered only to the board's own people and a linked source's rows are read on the target's board, so a clash needs a seat kept from before — kept across an HR move (DA-14), or filed under a branch while a link pointed elsewhere (a link removed or re-pointed since). A per-date claims collection unique on (date, employee, shift) would guard it; not built. As built (S4, §8.10): the cross-branch van check keys on the van slot as `ux_date_vehicle_slot` does, so another branch's «صباحي ومسائي» row and an evening row on one van are not refused across branches (one plan refuses them). | Owner |
 | G-21 | The branch move «نقل البيانات» (`ATM_BRANCH_MOVE_COLLECTIONS`, `packages/contracts/src/modules/atm-settings.ts:313-331`, 17 collections pinned at `atm-settings.spec.ts:356-357`) does not carry `atm_crew_assignments` or `atm_crew_days`, and its preview does not count crew rows. | The rows stay readable on the target's board through `branchesFiledAs` (§8.6), and a save of the target's board keeps them filed where they are: only a new row is filed under the target (§8.7; re-run Z2). The move is the one way filed rows change branch, as everywhere in ATM (`atm/branch-links/link-context.ts:10-21`). Adding the crew collections to the move, with blockers for a clash on (date, van, slot) or on the day head, is F-6. | Follow-up |
 
 ### 14.3 Questions for the owner (one batch)
@@ -2913,6 +2981,8 @@ does not exist at `20418203`; a spec "unedited by this commit" may still be edit
   unedited by this commit and green: `apps/web/src/platform/realtime/realtime.spec.ts`,
   `apps/api/src/platform/realtime/realtime-registry.spec.ts` (literal pairs, §11.3),
   `apps/api/src/sync-indexes.models.spec.ts` (the deploy CLI's model loader, not the boot).
+- **As built:** §8.10 — the build notes (signatures, the details the text left open, step 9 over the
+  plan's end state, the role PUT's no-op). No file outside this list changed.
 
 ### S5 — Opt-in props on the shared crew pieces (no change to existing behaviour)
 
@@ -3407,7 +3477,7 @@ leave green **unedited by this commit**. New spec files are in the slice lists (
 | S0 | — | `apps/api/src/modules/atm/leaders/leader-list.spec.ts`, `apps/api/src/modules/operations/crew/attendance-bucket.spec.ts` (through the re-exports); `apps/api/tests/integration/operations-crew-plan.spec.ts`, `apps/api/tests/integration/operations-crew-round32.spec.ts` (through the wrappers and the moved uncoded-car helpers); `apps/api/src/shared/base/branch-scope.spec.ts`; `manageActsInBranch` is not changed |
 | S1 | `apps/api/src/modules/operations/operations.module.spec.ts` (`:1-7, 48-79`: route prefixes 13 → 14, collections 13 → 14, the header line) | every crew spec; `apps/api/src/platform/realtime/realtime-registry.spec.ts` (it derives the topics from the source's literal `{ moduleId, entityType }` pairs and pins `EXPECTED_DYNAMIC_SITES = 16`, `:65, 76-115`; the sector audit is a literal pair, §11.3) |
 | S2 | **`apps/api/tests/integration/operations-crew-plan.spec.ts`:** the `save()` helper (`:259-263`) sends the fixture branch; every van its `mkVehicle(code)` (`:224`) creates gets the spec's **fixture cash operation** — one Fleet `operation` catalog item «نقل أموال», created in the spec's `beforeAll` and passed as `operationId`; assertions on the POST answer read the branched board. **Round 24** (`:2146-2197`) narrows the cash setting to its own R24 item (`setCashOperations([operationId])`, `:2179`), so after S2 its van-placing saves (`:2245-2535`, e.g. `:2357`, `:2376`, `:2400`, `:2439`) would answer `NOT_CASH` before the check each is written for (7e runs before the active and workshop checks): those saves run with the fixture cash operation added to the setting (`setCashOperations([r24, fixtureCash])` before each save, `[r24]` again before each unbranched `board()` read), so the free-car group cases (`:2199-2243`) and every unbranched assertion stay as written. The R24 item's id is today a `const operationId` local to the `beforeAll` (`:2155`, declared at `:2174`): it is hoisted to the describe scope (`let r24: string`, assigned there) so the saves can name it. The `NOT_ACTIVE` loop (`:2385-2394`) stays as written, its random `new Types.ObjectId()` included: an id Fleet does not know skips 7e (§7.6; re-run R3), and `parkedCar` and `goneCar` are in Fleet's facts under the fixture branch with the fixture cash operation. **`apps/api/tests/integration/operations.spec.ts`** (29 posts; its factory `mkVehicle(n)`, `:433`; its fixture item is named «نقل أموال الاختبار», because its standing-crew case adds an item named «نقل أموال» itself and Fleet refuses a second live item of one name), **`apps/api/tests/integration/operations-distribution.spec.ts`** (4; `mkVehicle(code)`, `:246`), **`apps/api/tests/integration/operations-crew-round32.spec.ts`** (1; `mkVehicle(code, plateNumber, type)`, `:111`): a `branchId` in each POST body, and each spec's own factory passes its fixture cash operation. 35 `POST /operations/crew-board` call sites in all — 29 + 4 + 1, and the crew-plan spec's one `save()` helper — counted at `20418203`. The fixture vans and employees already share the fixture branch, and every persona is granted at organization scope, so DC-8, DC-9 and K-3 change no persona. | `apps/api/tests/integration/operations-crew-departments.spec.ts`, `apps/api/tests/integration/operations-crew-armed.spec.ts` (the unbranched pool), `apps/api/tests/integration/operations-screens.spec.ts`, `apps/api/tests/integration/operations-navigation.spec.ts`, `apps/api/tests/integration/fleet.spec.ts`, `apps/api/tests/integration/auth-seed-login.spec.ts`, `apps/api/src/modules/operations/operations.module.spec.ts`, `apps/api/src/seed-navigation-operations.spec.ts`, `apps/api/src/platform/realtime/realtime-registry.spec.ts` |
-| S4 | `apps/api/src/modules/atm/atm.module.spec.ts` (§11.1); `apps/api/src/modules/atm/atm-indexes.spec.ts` (`describe('atmIndexedModels')`, `:42-90`, gains "lists the crew board's three collections with their rows allowed in the log": `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles` → `rowsInLog: true`, so `ux_date_vehicle_slot`, `ux_branch_date` and `ux_employee` are pinned as built at boot, re-run R9); `apps/api/src/seed-navigation.spec.ts:99` (navigation rows 161 → 163, with a line in its history, `:68-98`); `apps/api/tests/integration/auth-seed-login.spec.ts` — `SEEDED_APPLICATIONS` (`:53`, navigation rows 161 → 163, with a history line, `:48-52`) and its per-module breakdown (`:336-347`: ATM 18 → 20, total 161 → 163); `apps/api/src/workforce-reset/targets.spec.ts` (the purge list, `:95-113`, gains `atm_crew_assignments` and `atm_crew_roles`) | every Operations spec; `apps/api/src/sync-indexes.models.spec.ts` (the deploy CLI's loader only); `apps/api/src/platform/realtime/realtime-registry.spec.ts` (the three ATM pairs are literal, §11.3); `apps/api/src/modules/atm/leaders/leader-list.spec.ts` |
+| S4 | `apps/api/src/modules/atm/atm.module.spec.ts` (§11.1); `apps/api/src/modules/atm/atm-indexes.spec.ts` (`describe('atmIndexedModels')`, `:42-90`, gains "lists the crew board's three collections with their rows allowed in the log": `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles` → `rowsInLog: true`, so `ux_date_vehicle_slot`, `ux_branch_date` and `ux_employee` are pinned as built at boot, re-run R9); `apps/api/src/seed-navigation.spec.ts:99` (navigation rows 161 → 163, with a line in its history, `:68-98`); `apps/api/tests/integration/auth-seed-login.spec.ts` — `SEEDED_APPLICATIONS` (`:53`, navigation rows 161 → 163, with a history line, `:48-52`) and its per-module breakdown (`:336-347`: ATM 18 → 20, total 161 → 163), and (as built) two route pins beside the map's, `/atm/crew-board` and `/atm/crew-roles`; `apps/api/src/workforce-reset/targets.spec.ts` (the purge list, `:95-113`, gains `atm_crew_assignments` and `atm_crew_roles`) | every Operations spec; `apps/api/src/sync-indexes.models.spec.ts` (the deploy CLI's loader only); `apps/api/src/platform/realtime/realtime-registry.spec.ts` (the three ATM pairs are literal, §11.3); `apps/api/src/modules/atm/leaders/leader-list.spec.ts` |
 
 ### C.2 Web — CIT (S3)
 

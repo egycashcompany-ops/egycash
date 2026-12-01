@@ -38,6 +38,8 @@ reached three ways, a single grep is a hypothesis, not a result.
 |---|---|---|---|
 | `operations` | `fleet` | **`operations/fleet-boundary.ts`** | duty assignments by date, vehicle codes, and Fleet's `vehicles/vehicle-kinds.ts` (cars by «التشغيل», the active-car walker, car facts; `docs/12-planning/atm-crew-board.md` §5.1) — read-only |
 | `gold` | `fleet` | **`gold/fleet-boundary.ts`** | one fact: which vehicle carried a shipment — read-only |
+| `atm` | `fleet` | **`atm/fleet-boundary.ts`** | the crew board's ATM vans through Fleet's `vehicles/vehicle-kinds.ts`, the day's roster, the workshop and the vehicle types (`docs/12-planning/atm-crew-board.md` §5.3) — read functions only, no repository; lint-fenced |
+| `atm` | `operations` | **`atm/operations-boundary.ts`** | the crew board's catalogs: «المناطق», «القطاعات», «أنواع التشغيل» and the CIT direction rule (`atm-crew-board.md` §8.3) — read functions only; lint-fenced, its imports pinned by `operations-boundary.spec.ts` |
 | `hr` | `automation` | *(no boundary file)* | `matchesFilters`, `validateTrigger` — pure functions |
 
 **The boundary file is the pattern worth naming.** Each consumer owns a file whose entire job is to

@@ -83,6 +83,7 @@ export * from './modules/atm-map-geometry.js';
 export * from './modules/atm-settlements.js';
 export * from './modules/atm-settings.js';
 export * from './modules/atm-departments.js';
+export * from './modules/atm-crew.js';
 export * from './modules/administration.js';
 export * from './modules/administration-catalog.js';
 export * from './modules/administration-warehouses.js';

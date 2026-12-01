@@ -219,6 +219,18 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'atm.routeAssignment': [['atm', 'controlDay']],
   // /atm/settings' mailbox card (`settings-queries.ts`): another administrator's save refreshes it.
   'atm.mailboxConfig': [['atm', 'mailbox']],
+  // The crew board and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §11.3): a row's save
+  // refreshes the board; a role's, the roles screen and the board (its pools read the role); the
+  // branch signal after either, both — it is the one branch-scoped desks hear.
+  'atm.crewAssignment': [['atm', 'crewBoard']],
+  'atm.crewRole': [
+    ['atm', 'crewRoles'],
+    ['atm', 'crewBoard'],
+  ],
+  'atm.crewBoard': [
+    ['atm', 'crewBoard'],
+    ['atm', 'crewRoles'],
+  ],
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': goldStockSweep,

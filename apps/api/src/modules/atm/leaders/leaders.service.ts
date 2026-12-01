@@ -26,7 +26,7 @@ import { isAtmDepartmentName, toLeaderOptions } from './leader-list';
 
 const ORG_SUBJECT = { userId: null, branchId: null };
 
-interface LeaderSource {
+export interface LeaderSource {
   configuredIds: string[];
   /** Every active department, org-wide. */
   departments: OrgUnitOptionDto[];
@@ -36,8 +36,13 @@ interface LeaderSource {
 }
 
 class AtmLeadersService {
-  /** The ticked departments, or — none ticked — the ATM department(s) found by name. */
-  private async source(): Promise<LeaderSource> {
+  /**
+   * The ticked departments, or — none ticked — the ATM department(s) found by name. Public since the
+   * ATM crew board and «القادة والأخصائيون» read the same list (docs/12-planning/atm-crew-board.md
+   * §5.5, R-5): "who staffs the ATM department is one fact about the company" (atm.settings.ts), so
+   * the leader pickers and the crew board offer one population, read one way.
+   */
+  async source(): Promise<LeaderSource> {
     const configuredIds = await settingsService.resolve<string[]>(
       AtmSettingKeys.MaintenanceLeaderDepartmentIds,
       ORG_SUBJECT,

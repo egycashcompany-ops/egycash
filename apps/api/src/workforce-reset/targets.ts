@@ -183,6 +183,10 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   operations_crew_requirements: { action: 'purge', why: 'somebody’s place in a crew requirement' },
   operations_standing_crews: { action: 'purge', why: 'a standing crew made of specific people' },
   operations_shipment_assignments: { action: 'purge', why: 'a shipment captained by somebody' },
+  // The ATM crew board (docs/12-planning/atm-crew-board.md §11.1), beside their CIT twins: a crew row
+  // is made of specific people, and a role is an attribute row about one person.
+  atm_crew_assignments: { action: 'purge', why: 'an ATM crew made of specific people' },
+  atm_crew_roles: { action: 'purge', why: 'somebody’s role on the ATM crews' },
   it_asset_assignments: {
     action: 'purge',
     why: 'an asset held by somebody, or by a department on somebody’s signature — the ASSET survives',

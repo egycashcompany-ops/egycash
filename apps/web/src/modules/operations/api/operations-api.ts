@@ -20,6 +20,7 @@ import {
   type CreateOperationsBank,
   type CreateOperationsBankBranch,
   type CreateOperationsCurrency,
+  type CreateOperationsSector,
   type CreateOperationsShipment,
   type CreateOperationsShiftType,
   type DispatchSecuredShipments,
@@ -41,6 +42,7 @@ import {
   type OperationsDeletedShipmentsDto,
   type OperationsExecutionResultDto,
   type OperationsMobileDayDto,
+  type OperationsSectorDto,
   type OperationsShipmentDto,
   type OperationsShipmentHistoryDto,
   type OperationsShipmentType,
@@ -56,6 +58,7 @@ import {
   type OperationsVaultHeldReportDto,
   type OperationsVaultQueueDto,
   type OrderOperationsCurrencies,
+  type OrderOperationsSectors,
   type OrderOperationsShiftTypes,
   type Paginated,
   type PlanOperationsCrew,
@@ -67,6 +70,7 @@ import {
   type UpdateOperationsBank,
   type UpdateOperationsBankBranch,
   type UpdateOperationsCurrency,
+  type UpdateOperationsSector,
   type UpdateOperationsShipment,
   type UpdateOperationsShiftType,
   type ConfirmOperationsDelivery,
@@ -573,6 +577,30 @@ export const updateOperationsShiftType = (
 /** The types' dragged order, as the currencies' (`orderCurrencies`): the ids in order; 204. */
 export const orderOperationsShiftTypes = (body: OrderOperationsShiftTypes): Promise<void> =>
   put<void>('/operations/shift-types/order', body);
+
+/**
+ * «القطاعات» (2026-12-01) — the ATM crew board's «القطاع» as reference data: «قبل الاتجاه هيكون فيه
+ * القطاع هيجى من البيانات المرجعيه برضو». The shift types' four calls without the colour, every one
+ * under `operationsCatalog.manage`. Listed in the catalog's dragged order when no `sortBy` is asked
+ * for, archived sectors included unless `isActive` filters them out. No DELETE.
+ */
+export const listOperationsSectors = (
+  params: OperationsListParams,
+): Promise<Paginated<OperationsSectorDto>> =>
+  getPage<OperationsSectorDto>(`/operations/sectors${buildQuery(params)}`);
+
+export const createOperationsSector = (
+  body: CreateOperationsSector,
+): Promise<OperationsSectorDto> => post<OperationsSectorDto>('/operations/sectors', body);
+
+export const updateOperationsSector = (
+  id: string,
+  body: UpdateOperationsSector,
+): Promise<OperationsSectorDto> => patch<OperationsSectorDto>(`/operations/sectors/${id}`, body);
+
+/** The sectors' dragged order, as the shift types': the ids in order; 204. */
+export const orderOperationsSectors = (body: OrderOperationsSectors): Promise<void> =>
+  put<void>('/operations/sectors/order', body);
 
 /**
  * «تقرير البنوك» (Round 14) — the legacy `/vault1_reports`, the vault roll-up that shipped as «تجميع

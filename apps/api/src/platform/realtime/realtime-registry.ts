@@ -76,6 +76,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // «أنواع التشغيل» (Round 20) — a catalog of the same reference screen, on the same grant as its
   // siblings; the crew board reads the list on open and on its own save.
   'operations.shiftType': { permission: 'operationsCatalog.manage' },
+  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع», a catalog of the same reference screen
+  // on the same grant; the ATM board reads it inside its own payload.
+  'operations.sector': { permission: 'operationsCatalog.manage' },
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   'hr.employee': { permission: 'employee.view' },

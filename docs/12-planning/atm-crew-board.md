@@ -5,7 +5,8 @@ side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one
 (D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
 and its one re-run, which changed five and then five more of the implementing session's decisions
 (§3.2). The review is complete. The **Review log** at the end records what changed and why. Built so
-far: S0 (§15), as written here; S1–S7 are not built yet.
+far: S0 and S1 (§15), as written here — S1 with the kind cards' layout for six (§6.3); S2–S7 are
+not built yet.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -860,9 +861,9 @@ duplicate from the first boot (production `autoIndex` is off).
 | `operations/pages/CatalogsPage.tsx:129-135` | `OPERATIONS_CATALOG_KINDS` = `banks, branches, currencies, areas, shiftTypes, sectors` — «القطاعات» last, so every bookmarked tab keeps its place (X-14; `catalogs-page.spec.ts:30-32`) |
 | `operations/pages/CatalogsPage.tsx` | `sectorColumns` cloned from `shiftTypeColumns` (`:675-790`) without the colour column; `useDragOrder` over `useOperationsSectors(SECTOR_LIST)` with `useOrderOperationsSectors()`; the table block beside `kind === 'shiftTypes'` (`:1042-1056`); `SectorDialog` beside `ShiftTypeDialog` (`:1117`); the count from the whole list (`:813`); the add label (`:870`); the order hint (`:887`) |
 | `operations/components/CatalogDialogs.tsx` | `SectorDialog` (name, nameEn; 409 → `operations.catalogs.sector.nameTaken`) |
-| `operations/components/CatalogKindCards.tsx:20-41` | `KIND_LOOK.sectors` (the `layers` icon path; the tab's words) |
+| `operations/components/CatalogKindCards.tsx:20-41` | `KIND_LOOK.sectors` (the `layers` icon path; the tab's words). **Built:** the path is `PLAN_ICON.layers` (`operations/components/crew-plan-icons.tsx`), the tone teal. **Six cards, as built (S1):** the row was `md:grid-cols-5` (`:99`), so a sixth card would wrap alone onto a second line — it is `md:grid-cols-6`; and the icon stays above the name up to `xl` (it was `lg`, `:127`): in Cairo bold 13px «أنواع التشغيل» is 80px, and a sixth card at 1024 beside the rail (141px) would leave it 65px beside the icon — cut, which is what Round 34's verifier fixed; above the icon it has 117px at 1024 and 86px at 768, and beside it 107px at 1280 |
 | `operations/lib/catalog-filters.ts:30` | `CatalogKind` + `'sectors'`; not in `CATALOG_SEARCHABLE` (`:33`): a dragged list takes no search |
-| `operations/api/operations-api.ts`, `operations-queries.ts` | `listOperationsSectors`, `createOperationsSector`, `updateOperationsSector`, `orderOperationsSectors`; `operationsKeys.sectors = featureKey(MODULE, 'sectors')` beside `shiftTypes` (`:106`); hooks beside `useOperationsShiftTypes` (`:1234-1290`) invalidating `['operations','sectors']` (and `['atm','crewBoard']` once S6 lands); `SECTOR_LIST = { page: 1, pageSize: MAX_PAGE_SIZE }` |
+| `operations/api/operations-api.ts`, `operations-queries.ts` | `listOperationsSectors`, `createOperationsSector`, `updateOperationsSector`, `orderOperationsSectors`; `operationsKeys.sectors = featureKey(MODULE, 'sectors')` beside `shiftTypes` (`:106`); hooks beside `useOperationsShiftTypes` (`:1234-1290`) invalidating `['operations','sectors']` (and `['atm','crewBoard']` once S6 lands); `SECTOR_LIST = { page: 1, pageSize: MAX_PAGE_SIZE }`, exported from `operations-queries.ts` (built) |
 | `platform/realtime/invalidation-registry.ts` | `'operations.sector': [['operations','sectors']]` (S1); S6 adds `['atm','crewBoard']` to it and to `'operations.shiftType'` (`:308`) and `'operations.area'` (`:292`) (DA-21) |
 
 ---
@@ -2323,7 +2324,9 @@ The web suite runs in the `node` environment (`apps/web/vitest.config.ts:14`); a
 
 New `apps/web/src/modules/operations/pages/catalogs-sectors.spec.tsx` (cloned from
 `catalogs-shift-types.spec.tsx` beside it): whole list, drag order, archive/restore, no colour column, no
-search box.
+search box. As built it also renders the tab without the catalog grant (no add, grip, drag, arrows or
+archive) and the form (`SectorDialog`: the two names, no colour; a 409 `DUPLICATE` →
+`operations.catalogs.sector.nameTaken` on the name's box).
 
 ### 12.7 Web — ATM (S6, S7; the module's style: library specs in `lib/`, page specs at the module root)
 
@@ -3379,7 +3382,11 @@ Six kinds, «القطاعات» last (X-14):
   - `:206` `kindStep(KINDS, 'areas', 'End', 'ltr')` → `.toBe('sectors')`.
 - `apps/web/src/modules/operations/pages/catalogs-layout.spec.tsx` — the title "is a tablist of the five
   kinds" (`:258`) becomes six; its body (`:259-268`) reads `OPERATIONS_CATALOG_KINDS` and needs no other
-  edit.
+  edit. **As built (S1)**, two more edits follow the six-card row of §6.3: the tablist case also pins
+  `md:grid-cols-${OPERATIONS_CATALOG_KINDS.length}`, and the tablet case (`:306-324`, "from md to lg
+  the icon sits above the name") reads "from md to xl", its class pins `lg:flex-row` / `lg:items-center`
+  becoming `xl:flex-row` / `xl:items-center` (and `lg:flex-row` absent), its comment the six cards'
+  widths.
 - `apps/web/src/modules/operations/operations-i18n.spec.ts` — a `SECTOR_KEYS` list joins `ALL_KEYS`
   (`:1009-1026`); the tab-label case (`:1039-1046`) reads `OPERATIONS_CATALOG_KINDS` and needs no edit.
 

@@ -586,6 +586,66 @@ export const OrderOperationsShiftTypesSchema = z
   .strict();
 export type OrderOperationsShiftTypes = z.infer<typeof OrderOperationsShiftTypesSchema>;
 
+// ── Sectors «القطاعات» (2026-12-01 — the ATM crew board's «القطاع») ────────────────────────────
+//
+// «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — a catalog on the reference screen,
+// its last tab, built as «أنواع التشغيل»: dragged order, archived never deleted, audited, no
+// events, no seed (the values are the owner's). Read by the ATM crew board inside its own payload
+// (docs/12-planning/atm-crew-board.md §6). Not the ATM map's zones, which are «قطاع» there too.
+
+export interface OperationsSectorDto {
+  id: string;
+  /** The Arabic name the board shows. Unique among the live sectors. */
+  name: string;
+  /** The English name, or null — the shift types' rule: optional, the board reads Arabic. */
+  nameEn: string | null;
+  /**
+   * The sector's place in the catalog's ARRANGED order — 0 first — or null while nobody has
+   * arranged the list (`PUT /operations/sectors/order`). THE ORDER THE LIST ANSWERS IN when no
+   * `sortBy` is asked for: `sortOrder` ascending (null after every placed one), then the Arabic name.
+   */
+  sortOrder: number | null;
+  /** An archived sector is offered for no new row; a row that already carries it keeps it. */
+  isActive: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const sectorCore = {
+  name: z.string().trim().min(1).max(60),
+  nameEn: z.string().trim().min(1).max(60).nullable().default(null),
+  /** Optional, as the shift types': left out on create, a new sector joins the END of an arranged list. */
+  sortOrder: z.number().int().min(0).nullable().optional(),
+};
+/** `POST /operations/sectors` (`operationsCatalog.manage`) → 201. A taken name → 409. */
+export const CreateOperationsSectorSchema = z.object(sectorCore).strict();
+export type CreateOperationsSector = z.infer<typeof CreateOperationsSectorSchema>;
+/** `PATCH /operations/sectors/:id` (`operationsCatalog.manage`). No DELETE: `isActive: false`. */
+export const UpdateOperationsSectorSchema = z
+  .object(sectorCore)
+  .partial()
+  .extend({ isActive: z.boolean().optional(), version: z.number().int().min(0) })
+  .strict();
+export type UpdateOperationsSector = z.infer<typeof UpdateOperationsSectorSchema>;
+
+/**
+ * `PUT /operations/sectors/order` (`operationsCatalog.manage`) → 204 — the dragged order, the shift
+ * types' `PUT /operations/shift-types/order` exactly: the ids named first, in the order given, every
+ * sector not named after them in its old place; an id that is not a sector → 409, nothing written;
+ * versions untouched; audited as one `update` with the field `order` (old → new, names).
+ */
+export const OrderOperationsSectorsSchema = z
+  .object({
+    ids: z
+      .array(objectId())
+      .min(1)
+      .max(1000)
+      .refine((ids) => new Set(ids).size === ids.length, { message: 'A sector is listed twice' }),
+  })
+  .strict();
+export type OrderOperationsSectors = z.infer<typeof OrderOperationsSectorsSchema>;
+
 // ── Cash shipments (OP-2) ───────────────────────────────────────────────────────────────────────
 //
 // The legacy `transactions` document normalized per the approved SPLIT (design §15): this entity

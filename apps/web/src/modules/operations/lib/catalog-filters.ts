@@ -21,13 +21,14 @@
 // rather than a list that fails; and one that names no bank on the list reads as none once the
 // list is in (`withKnownBank`), rather than a bank box showing a raw id.
 //
-// ONLY THE BIG LISTS. Banks, branches and areas take the search. Currencies and «أنواع التشغيل» are
-// small lists dragged into order (Round 8, Round 20): a filter over a dragged list would hide the
-// rows a drop lands between, so they keep their drag and have no search (`CATALOG_SEARCHABLE`).
+// ONLY THE BIG LISTS. Banks, branches and areas take the search. Currencies, «أنواع التشغيل» and
+// «القطاعات» are small lists dragged into order (Round 8, Round 20, 2026-12-01): a filter over a
+// dragged list would hide the rows a drop lands between, so they keep their drag and have no search
+// (`CATALOG_SEARCHABLE`).
 import { asciiDigits, objectId } from '@ecms/contracts';
 
 /** The kinds, in the screen's order — `OPERATIONS_CATALOG_KINDS` (pages/CatalogsPage.tsx). */
-export type CatalogKind = 'banks' | 'branches' | 'currencies' | 'areas' | 'shiftTypes';
+export type CatalogKind = 'banks' | 'branches' | 'currencies' | 'areas' | 'shiftTypes' | 'sectors';
 
 /** The kinds that take the search and the status filter: the lists that grow. */
 export const CATALOG_SEARCHABLE: readonly CatalogKind[] = ['banks', 'branches', 'areas'];

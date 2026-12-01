@@ -18,6 +18,7 @@ import {
   type OperationsBankDto,
   type OperationsCurrencyDto,
   type OperationsLocation,
+  type OperationsSectorDto,
   type OperationsShiftTypeColour,
   type OperationsShiftTypeDto,
 } from '@ecms/contracts';
@@ -54,11 +55,13 @@ import {
   useCreateOperationsBank,
   useCreateOperationsBankBranch,
   useCreateOperationsCurrency,
+  useCreateOperationsSector,
   useCreateOperationsShiftType,
   useUpdateOperationsArea,
   useUpdateOperationsBank,
   useUpdateOperationsBankBranch,
   useUpdateOperationsCurrency,
+  useUpdateOperationsSector,
   useUpdateOperationsShiftType,
 } from '../api/operations-queries';
 
@@ -908,6 +911,103 @@ export const ShiftTypeDialog = ({
               <ShiftTypeTag type={preview} locale={locale} size="md" />
             </div>
           </div>
+        </Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {t('common.save')}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+};
+
+/**
+ * «القطاعات» — one sector of the ATM crew board's «القطاع» (2026-12-01): «قبل الاتجاه هيكون فيه القطاع
+ * هيجى من البيانات المرجعيه برضو». The shift type's form without the colour: an Arabic name and an
+ * optional English one. Archiving is not here: the tab's own button says it in one click
+ * (`isActive`), as the server takes it. A name another sector holds (409) is said on its own box.
+ */
+export const SectorDialog = ({
+  open,
+  sector,
+  onClose,
+}: {
+  open: boolean;
+  sector: OperationsSectorDto | null;
+  onClose: () => void;
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
+  const create = useCreateOperationsSector();
+  const update = useUpdateOperationsSector();
+
+  const [name, setName] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  /** A name another sector holds (409) — said on the name's own box. */
+  const [taken, setTaken] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(sector?.name ?? '');
+    setNameEn(sector?.nameEn ?? '');
+    setTaken(false);
+  }, [open, sector]);
+
+  const submit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault();
+    const core = { name: name.trim(), nameEn: orNull(nameEn) };
+    try {
+      if (sector === null) await create.mutateAsync(core);
+      else
+        await update.mutateAsync({
+          id: sector.id,
+          body: { ...core, version: sector.version },
+        });
+      toast.success(t('operations.catalogs.saved'));
+      onClose();
+    } catch (failure) {
+      // The catalog's unique name (a live sector's Arabic name) — the one 409 that is about a field.
+      if (failure instanceof ApiError && failure.code === 'DUPLICATE') {
+        setTaken(true);
+        toast.error(t('operations.catalogs.sector.nameTaken'));
+        return;
+      }
+      toast.error(errorMessage(failure, locale));
+    }
+  };
+
+  const busy = create.isPending || update.isPending;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t(
+        sector === null ? 'operations.catalogs.sector.add' : 'operations.catalogs.sector.edit',
+      )}
+    >
+      <form onSubmit={submit} className="space-y-4" data-sector-form="true">
+        <Field
+          label={t('operations.catalogs.sector.name')}
+          required
+          error={taken ? t('operations.catalogs.sector.nameTaken') : undefined}
+        >
+          <Input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setTaken(false);
+            }}
+            required
+            maxLength={60}
+            error={taken}
+          />
+        </Field>
+        <Field label={t('operations.catalogs.sector.nameEn')}>
+          <Input value={nameEn} onChange={(e) => setNameEn(e.target.value)} maxLength={60} />
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>

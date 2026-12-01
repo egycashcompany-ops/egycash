@@ -14108,6 +14108,27 @@ const en: Record<string, string> = {
   'operations.catalogs.shiftType.colours.cyan': 'Cyan',
   'operations.catalogs.shiftType.colours.pink': 'Pink',
   'operations.catalogs.shiftType.colours.olive': 'Olive',
+  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع» as reference data. "Sectors", never
+  // "Zones": the ATM map's polygons are the zones.
+  'operations.catalogs.tab.sectors': 'Sectors',
+  'operations.catalogs.sector.add': 'Add a sector',
+  'operations.catalogs.sector.edit': 'Edit the sector',
+  'operations.catalogs.sector.empty': 'No sectors yet',
+  'operations.catalogs.sector.name': 'Name (Arabic)',
+  'operations.catalogs.sector.nameEn': 'Name (English)',
+  'operations.catalogs.sector.nameTaken': 'Another sector has this name.',
+  'operations.catalogs.sector.dragToOrder': 'Drag the row to change its order',
+  'operations.catalogs.sector.moveUp': 'Move up',
+  'operations.catalogs.sector.moveDown': 'Move down',
+  'operations.catalogs.sector.orderSaved': 'The order was saved',
+  'operations.catalogs.sector.orderHint':
+    'Drag the rows into the order in which the ATM crew board lists the sectors.',
+  'operations.catalogs.sector.archive': 'Archive',
+  'operations.catalogs.sector.restore': 'Restore',
+  'operations.catalogs.sector.archived':
+    'The sector was archived — the rows that hold it keep it, and it is not offered for a new row.',
+  'operations.catalogs.sector.restored':
+    'The sector was restored — the ATM crew board offers it again.',
   'operations.nav.captainReport': 'Captain report',
   'operations.cards.captainReport': "The period's completed shipments, by captain",
   'operations.nav.bankReport': 'Bank report',
@@ -31860,6 +31881,26 @@ const ar: Record<string, string> = {
   'operations.catalogs.shiftType.colours.cyan': 'سماوي فاتح',
   'operations.catalogs.shiftType.colours.pink': 'وردي فاتح',
   'operations.catalogs.shiftType.colours.olive': 'زيتوني',
+  // «القطاعات» (2026-12-01) — «القطاع» في لوحة تشغيلة الصراف الآلي كبيانات مرجعية.
+  'operations.catalogs.tab.sectors': 'القطاعات',
+  'operations.catalogs.sector.add': 'إضافة قطاع',
+  'operations.catalogs.sector.edit': 'تعديل قطاع',
+  'operations.catalogs.sector.empty': 'لا توجد قطاعات بعد',
+  'operations.catalogs.sector.name': 'الاسم (عربي)',
+  'operations.catalogs.sector.nameEn': 'الاسم (إنجليزي)',
+  'operations.catalogs.sector.nameTaken': 'يوجد قطاع آخر بهذا الاسم.',
+  'operations.catalogs.sector.dragToOrder': 'اسحب الصف لتغيير ترتيبه',
+  'operations.catalogs.sector.moveUp': 'نقل لأعلى',
+  'operations.catalogs.sector.moveDown': 'نقل لأسفل',
+  'operations.catalogs.sector.orderSaved': 'تم حفظ الترتيب',
+  'operations.catalogs.sector.orderHint':
+    'اسحب الصفوف بالترتيب الذي تعرض به لوحة تشغيلة الصراف الآلي القطاعات.',
+  'operations.catalogs.sector.archive': 'إيقاف',
+  'operations.catalogs.sector.restore': 'تفعيل',
+  'operations.catalogs.sector.archived':
+    'تم إيقاف القطاع — تحتفظ به الصفوف التي تحمله، ولا يُختار لصف جديد.',
+  'operations.catalogs.sector.restored':
+    'تم تفعيل القطاع — يُعرض في لوحة تشغيلة الصراف الآلي من جديد.',
   'operations.nav.captainReport': 'تقرير القادة',
   'operations.cards.captainReport': 'الشحنات المكتملة خلال الفترة، حسب القائد',
   'operations.nav.bankReport': 'تقرير البنوك',

@@ -11,6 +11,14 @@ its entry here in the same PR.
 
 ### Added
 
+- **«القطاعات» — a new list on «البيانات المرجعية», its last tab**
+  (`docs/12-planning/atm-crew-board.md`, slice S1): `/operations/sectors`, `operations_sectors`,
+  read by the ATM crew board. Built as «أنواع التشغيل» without the colour: a name and an English
+  name, dragged into order, archived and restored but never deleted, and no seed — the sectors are
+  the owner's to add. Read and written under `operationsCatalog.manage` only. It goes after «أنواع
+  التشغيل», so every bookmarked tab keeps its place. Run `db:sync-indexes` (the boot also builds the
+  unique name).
+
 - **«المواقف الأمنية» — the security incident log** (security module SEC-5b). The last of the
   seven security reports had no source: the company counted its security incidents but had nowhere
   to record one. This is that record, and the screen opens on what has not been settled, because

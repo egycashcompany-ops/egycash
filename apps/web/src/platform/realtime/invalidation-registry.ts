@@ -306,6 +306,9 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // crew board names a row's type from this list (the row holds only the id), so this one key is all
   // a change of the catalog moves.
   'operations.shiftType': [['operations', 'shiftTypes']],
+  // «القطاعات» (2026-12-01) — a sector renamed, archived or dragged on another desk: the reference
+  // tab's list. (The ATM crew board's own key joins this row with that board.)
+  'operations.sector': [['operations', 'sectors']],
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   // The company ID card's keys ride here rather than on a topic of their own: a print, a receipt

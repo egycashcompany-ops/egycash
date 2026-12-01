@@ -18,6 +18,7 @@ import { buildOperationsBankBranchesRouter } from './bank-branches/bank-branch.r
 import { buildOperationsCurrenciesRouter } from './currencies/currency.routes';
 import { buildOperationsAreasRouter } from './areas/area.routes';
 import { buildOperationsShiftTypesRouter } from './shift-types/shift-type.routes';
+import { buildOperationsSectorsRouter } from './sectors/sector.routes';
 import { buildOperationsShipmentsRouter } from './shipments/shipment.routes';
 import { buildOperationsDaysRouter } from './days/day.routes';
 import { buildOperationsCrewRouter } from './crew/crew.routes';
@@ -234,7 +235,13 @@ export const operationsModule: ModuleManifest = {
   // for its writes and read by the crew board's own `operationsCrew.view`. The legacy nine are seeded
   // on boot, once. The crew row gains a type, a colour, and rows WITHOUT A VAN (`ux_day_vehicle`
   // becomes partial on a present van — rebuilt on boot by the index-drift repair).
-  version: '0.15.0',
+  //
+  // «القطاعات» (2026-12-01, docs/12-planning/atm-crew-board.md §6) — the ATM crew board's «القطاع»,
+  // «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — adds no permission or page, one
+  // prefix and one collection: `/operations/sectors`, `operations_sectors`, built as «أنواع التشغيل»
+  // without the colour and the seed, read and written under the EXISTING catalog grant. Its
+  // `ux_name` is built at boot (`seedOperations`), as production runs with `autoIndex` off.
+  version: '0.16.0',
   requiresPlatform: '^2.2',
   permissions: operationsPermissions,
   pages: operationsPages,
@@ -245,6 +252,7 @@ export const operationsModule: ModuleManifest = {
     { prefix: '/operations/currencies', router: buildOperationsCurrenciesRouter() },
     { prefix: '/operations/areas', router: buildOperationsAreasRouter() },
     { prefix: '/operations/shift-types', router: buildOperationsShiftTypesRouter() },
+    { prefix: '/operations/sectors', router: buildOperationsSectorsRouter() },
     { prefix: '/operations/days', router: buildOperationsDaysRouter() },
     { prefix: '/operations/crew-board', router: buildOperationsCrewRouter() },
     { prefix: '/operations/standing-crew', router: buildOperationsStandingCrewRouter() },
@@ -260,6 +268,7 @@ export const operationsModule: ModuleManifest = {
     'operations_currencies',
     'operations_areas',
     'operations_shift_types',
+    'operations_sectors',
     'operations_days',
     'operations_crew_assignments',
     'operations_crew_requirements',

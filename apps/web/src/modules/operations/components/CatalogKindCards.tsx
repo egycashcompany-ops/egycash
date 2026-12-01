@@ -15,6 +15,7 @@ import { BoardIcon, NUM } from '../../fleet/components/FuelCardBoard';
 import { FILTER_ICON } from '../../fleet/components/FilterWithIcon';
 import { kindStep, type CatalogKind } from '../lib/catalog-filters';
 import { SHIPMENT_PATH } from './shipment-icons';
+import { PLAN_ICON } from './crew-plan-icons';
 
 /** Each kind's picture and colour — the boards' tones, one a kind. */
 const KIND_LOOK: Record<CatalogKind, { icon: readonly string[]; tone: string }> = {
@@ -37,6 +38,11 @@ const KIND_LOOK: Record<CatalogKind, { icon: readonly string[]; tone: string }> 
   shiftTypes: {
     icon: FILTER_ICON.make,
     tone: 'bg-rose-500/15 text-rose-600 dark:text-rose-300',
+  },
+  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع»: layers, from the crew board's drawings.
+  sectors: {
+    icon: PLAN_ICON.layers,
+    tone: 'bg-teal-500/15 text-teal-600 dark:text-teal-300',
   },
 };
 
@@ -94,9 +100,9 @@ export const CatalogKindCards = ({
       aria-label={t('operations.catalogs.kinds')}
       data-catalog-kinds="true"
       // A phone and a small tablet: one row that scrolls inside itself (no overhang past the
-      // page's gutter — it would give the board's frame a sideways scroll). From `md` the five
-      // share the row evenly.
-      className="flex shrink-0 gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-5 md:gap-3 md:overflow-visible md:pb-0"
+      // page's gutter — it would give the board's frame a sideways scroll). From `md` the six
+      // share the row evenly («القطاعات», the sixth, 2026-12-01).
+      className="flex shrink-0 gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-6 md:gap-3 md:overflow-visible md:pb-0"
     >
       {kinds.map((kind) => {
         const selected = kind === current;
@@ -121,10 +127,13 @@ export const CatalogKindCards = ({
             onKeyDown={onKeyDown}
             className={cn(
               'group relative flex w-44 shrink-0 items-center gap-3 overflow-hidden rounded-xl border p-3 text-start transition md:w-auto',
-              // Round 34 verifier — from `md` to `lg` the five share the row at 134–170px each: the
+              // Round 34 verifier — from `md` to `lg` the five shared the row at 134–170px each: the
               // icon BESIDE the name left «أنواع التشغيل» 56px at 768 and cut it. There the icon
-              // sits ABOVE the name, which gets the card's whole width; from `lg` beside it again.
-              'md:flex-col md:items-start md:gap-2 lg:flex-row lg:items-center lg:gap-3',
+              // sits ABOVE the name, which gets the card's whole width.
+              // «القطاعات» (2026-12-01) makes six: at 1024 (the rail) a card is 141px, and the icon
+              // beside the name would leave «أنواع التشغيل» (80px in Cairo bold 13px) 65px — so the
+              // icon stays above it up to `xl` (183px cards at 1280, 107px for the name beside it).
+              'md:flex-col md:items-start md:gap-2 xl:flex-row xl:items-center xl:gap-3',
               // Inset: the scrolling row would clip a ring drawn outside the card.
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/70',
               selected

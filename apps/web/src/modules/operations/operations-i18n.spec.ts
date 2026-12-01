@@ -948,6 +948,32 @@ const SHIFT_TYPE_KEYS = [
 ];
 
 /**
+ * «القطاعات» (2026-12-01, docs/12-planning/atm-crew-board.md App. A.4) — the ATM crew board's
+ * «القطاع» on the reference screen: «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو».
+ * Its form, its drag order, archive and restore — no colour.
+ */
+const SECTOR_KEYS = [
+  'operations.catalogs.tab.sectors',
+  ...[
+    'add',
+    'edit',
+    'empty',
+    'name',
+    'nameEn',
+    'nameTaken',
+    'dragToOrder',
+    'moveUp',
+    'moveDown',
+    'orderSaved',
+    'orderHint',
+    'archive',
+    'restore',
+    'archived',
+    'restored',
+  ].map((key) => `operations.catalogs.sector.${key}`),
+];
+
+/**
  * Round 26 — «توزيع المحصنات»: the filters' shorter words beside the titles, and the van's card
  * («لما اقف على العربية يطلع كارت بقى بالقادة والاخصائيين اللى على العربيه والسواقيين»).
  */
@@ -1023,6 +1049,7 @@ const ALL_KEYS = [
   ...DISPATCH_DASHBOARD_KEYS,
   ...CREW_PLAN_KEYS,
   ...SHIFT_TYPE_KEYS,
+  ...SECTOR_KEYS,
 ];
 
 describe('operations i18n catalogs (B1–B6)', () => {

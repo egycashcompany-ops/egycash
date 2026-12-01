@@ -1567,6 +1567,13 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         permission: 'securityEmployee.view',
       },
       {
+        en: 'Practice licences',
+        ar: 'رخص مزاولة المهنة',
+        route: '/security/professional-licences',
+        icon: 'badge',
+        permission: 'professionalLicence.view',
+      },
+      {
         en: 'Licence letters',
         ar: 'أوراق الترخيص',
         route: '/security/licence-letters',

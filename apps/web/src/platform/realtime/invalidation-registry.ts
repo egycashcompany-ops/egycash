@@ -743,6 +743,9 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // «أوراق الترخيص» (SEC-2a): a letter produced on another desk adds a row to the log, and the log
   // is the only thing it changes — no employee, no licence, no count elsewhere.
   'security.licenceLetter': [['security', 'licenceLetters']],
+  // «رخص مزاولة المهنة» (SEC-2): a step taken on another desk refetches the register and the
+  // holder's own cycles — «فين رخصة فلان؟» must not answer with yesterday's step.
+  'security.professionalLicence': [['security', 'professionalLicences']],
 
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],

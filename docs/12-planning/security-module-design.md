@@ -161,7 +161,25 @@ Four collections. There is deliberately no `security_employees`.
 
 ### 3.1 `security_professional_licenses` — professional-practice licence
 
-One row per employee per licence cycle.
+**Built in SEC-2.** What follows is what shipped, with two names corrected against the table below.
+
+One row per employee per licence cycle. A cycle opens when somebody is appointed (§5.1), runs the
+five steps, and ENDS when the licence is issued or refused — the next extraction is a new row, and
+that is what keeps a refused attempt readable beside the one that replaced it. The service refuses
+a second cycle while one is still running, because two live cycles would give «فين رخصة فلان؟» two
+answers.
+
+Two names differ from the table below, and both were deliberate:
+
+- **`status`, not `extractionStatus`.** The platform's `BaseRepository.countByStatus` — what the
+  register's stage counts and SEC-6's reports are built on — reads a field called `status`. A
+  second name for the same idea would have meant hand-written aggregations for this one collection.
+- **`policeStation` is nullable.** The table has it as a plain string, but a cycle opens before
+  anybody has been to a station: it is filled in when the packet is filed.
+
+`documents` LINKS SEC-2a's letters rather than copying them, and the letters file themselves — the
+letter service attaches each one to the live cycle of everybody it names, after its PDF is stored,
+so the packet assembles itself as a clerk produces it.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -429,6 +447,23 @@ notStarted → documentsGenerated → filedWithStation → underCriminalCheck �
 is still `issued`, with a later expiry: «مُجدَّدة» would mean "issued, and not for the first time",
 which is history and belongs in the renewal trail, not in a status column.
 
+**What SEC-2 added to this diagram.** The arrows above are what a licence does; the register also
+has to survive what a clerk does.
+
+- **One step back from each stage is a CORRECTION**, and it is allowed. A clerk who ticked «مقدَّمة
+  للقسم» by mistake must be able to take it back, or the register collects one row per slip. One
+  step and no further: jumping back three would be rewriting history.
+- **A refusal and a correction must say WHY.** Both are what somebody asks about later, and
+  «مرفوضة» with no reason is a dead end on a register whose purpose is saying where a licence is
+  stuck. The server demands it (400), and the dialog shows the box before anything is pressed.
+- **A refusal comes only from the two stages the STATION holds.** It is the station that refuses,
+  so a licence cannot be refused before it was filed.
+- **`issued` and `rejected` do not walk forward again.** They end the cycle; the next extraction is
+  a new row.
+- The map is one object, `PROFESSIONAL_LICENCE_TRANSITIONS`, read by the server to refuse an
+  illegal move (422) and by the screen to offer only the legal ones — so a screen can never offer a
+  step the server would refuse.
+
 ### 5.3 Expiry
 
 A scheduled sweep, the same shape as IT's `expirySweep`: licences inside the warning window raise
@@ -556,7 +591,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-1** ✅ | Module skeleton, manifest, permissions, page, the `/security/employees` register read through the directory seam (§2.1 extension + its batched twin). API only — the module owns no collection yet, and `collections: []` in the manifest says so | — |
 | **SEC-1b** ✅ | The «بيانات الموظف الرئيسية» screen over SEC-1's endpoint, its route, its navigation row and its bilingual strings | SEC-1 |
 | **SEC-2a** ✅ | The packet's four letters (§4 documents 1–4): the owner's layouts verbatim, the `security-licence-documents` Files category, batch and single as one template, `security_licence_letters` keeping each letter as the SNAPSHOT it was printed from, and the «أوراق الترخيص» screen. It waited on nothing, as this row said — those letters print four facts SEC-1 already answers, and no licence state | SEC-1 |
-| **SEC-2** | Professional licences: the entity, the lifecycle and its states, the Files wiring to SEC-2a's output | SEC-2a, Q3, Q6 |
+| **SEC-2** ✅ | Professional licences: `security_professional_licenses`, one row per cycle, the five steps with their transition map, the «فتح ملف» on appointment (§5.1), the Files wiring to SEC-2a's output, and the «رخص مزاولة المهنة» screen | SEC-2a, Q3, Q6 |
 | **SEC-2b** | The relatives form (§4.1): its own collection, its own grant, its structured entry and its rendered output | SEC-2, Q7 |
 | **SEC-3** ✅ | Weapon licences: `security_weapon_licenses`, the register's API, [ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md), the `registerWeaponLicenceLookup` seam, HR's contract variable switched to it, and the re-runnable backfill. API only — the screen is SEC-3w | SEC-1, D1's ADR |
 | **SEC-3w** ✅ | The «رخص السلاح» screen over SEC-3's endpoints: the register with the renewal queue as its default sort, the file/correct dialog that shows only the half that applies, the withdraw confirmation, the route, the navigation row and its bilingual strings | SEC-3 |
@@ -569,7 +604,7 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-5b** | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source | SEC-1 |
 | **SEC-6** | Dashboard and the seven reports | SEC-2…SEC-5b |
 
-SEC-1, SEC-1b, SEC-2a, SEC-3, SEC-3b, SEC-3w and SEC-4b's weapon half are delivered. **Nothing
+SEC-1, SEC-1b, SEC-2, SEC-2a, SEC-3, SEC-3b, SEC-3w and SEC-4b's weapon half are delivered. **Nothing
 waits on a question any more** — §9 is closed, so every remaining slice waits only on the one
 before it and on review.
 

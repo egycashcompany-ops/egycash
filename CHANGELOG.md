@@ -11,6 +11,28 @@ its entry here in the same PR.
 
 ### Added
 
+- **Security — «رخص مزاولة المهنة»: the register that says where each guard's licence is** (security
+  module SEC-2). «موقف إستخراج الرخصة» was free text on the owner's sheet; it is now five steps with
+  somebody holding each one, so «فين رخصة فلان؟» gets an answer that names where it is stuck:
+  **لم يبدأ ← المستندات جاهزة ← مقدَّمة للقسم ← تحت الفحص الجنائى ← صادرة، ومرفوضة**.
+  - **The file opens itself when somebody is appointed.** «بعد تعيين الموظف على طول» — a guard hired
+    today has an empty cycle waiting, with no weapon licence assumed and nobody pressing anything.
+  - **The chain is enforced.** A licence moves one step at a time, is refused only from the two
+    stages the police station holds, and can be walked back ONE step as a correction — a tick made
+    by mistake is taken back rather than leaving a wrong row forever. A refusal and a correction
+    both have to say why.
+  - **«منتهية» is never stored.** An expired licence is its expiry against today, so the badge
+    cannot be stale; a renewed licence is still «صادرة» with a later date, because «مُجدَّدة» would
+    mean «issued, and not for the first time», which is history.
+  - **«مؤقتة» then «مؤمنة» are two stages of one licence**, so the kind moves on the row — the
+    register is what shows somebody sitting on a temporary licence too long.
+  - **One live cycle per person**, and a refused attempt stays beside the one that replaced it: the
+    next extraction is a new cycle, not the old one going round again.
+  - **The packet assembles itself.** Each of «أوراق الترخيص»'s letters files itself against the live
+    cycle of everybody it names, so the papers for one extraction are reachable together.
+  - The register opens on **what lapses first**, counts how many cycles sit at each stage, and
+    narrows by stage, by licence and by expiry date.
+
 - **Security — «أوراق الترخيص»: the professional-licence packet's four letters, produced from the
   employee record** (security module SEC-2a). The department assembles the same packet for every
   guard it licenses, and the four letters print the same four facts per person — الاسم، الرقم

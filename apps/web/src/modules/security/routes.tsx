@@ -1,10 +1,11 @@
 // Security Administration route subtree «إدارة الأمن», lazy-loaded as one chunk from App.tsx —
 // the route-based code splitting every module uses.
 //
-// Three screens:
-//   /security/employees         securityEmployee.view        (SEC-1b)
-//   /security/licence-letters   securityLicenceLetter.view   (SEC-2a)
-//   /security/weapon-licenses   weaponLicense.view           (SEC-3w)
+// Four screens:
+//   /security/employees              securityEmployee.view        (SEC-1b)
+//   /security/professional-licences  professionalLicence.view     (SEC-2)
+//   /security/licence-letters        securityLicenceLetter.view   (SEC-2a)
+//   /security/weapon-licenses        weaponLicense.view           (SEC-3w)
 //
 // `/security` lands on the employees register: it is the head of the security file, and every
 // other screen is about somebody on it. SEC-2 onwards add the licence entity itself, the
@@ -15,6 +16,7 @@ import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { AppShell } from '../../platform/layout/AppShell';
 import { SecurityEmployeesPage } from './pages/SecurityEmployeesPage';
 import { SecurityLicenceLettersPage } from './pages/SecurityLicenceLettersPage';
+import { SecurityProfessionalLicencesPage } from './pages/SecurityProfessionalLicencesPage';
 import { SecurityWeaponLicensesPage } from './pages/SecurityWeaponLicensesPage';
 
 export default function SecurityRoutes(): JSX.Element {
@@ -27,6 +29,14 @@ export default function SecurityRoutes(): JSX.Element {
           element={
             <RequirePermission permission="securityEmployee.view">
               <SecurityEmployeesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="professional-licences"
+          element={
+            <RequirePermission permission="professionalLicence.view">
+              <SecurityProfessionalLicencesPage />
             </RequirePermission>
           }
         />

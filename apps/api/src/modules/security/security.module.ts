@@ -15,12 +15,21 @@
 // module PRINTS. It needed no licence entity, because documents 1-4 print four facts SEC-1 already
 // answers (delivery plan §3) — so the letters ship while Q3's vocabulary is still being settled.
 //
-// Still to come: SEC-2 the licence entity and its five states, SEC-4 the attachments screen,
-// SEC-5 the gate logs, SEC-6 the dashboard and the seven reports the owner's sheet names.
+// SEC-2 is the register those letters hang off: `security_professional_licenses`, one row per
+// licence CYCLE, walking the five steps the owner gave «موقف إستخراج الرخصة» (§9 Q3). It opens
+// itself when somebody is appointed — the one event this module subscribes to — and SEC-2a's
+// letters file themselves against the cycle they were produced for.
+//
+// Still to come: SEC-4 the attachments screen, SEC-5 the gate logs, SEC-6 the dashboard and the
+// seven reports the owner's sheet names.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildSecurityEmployeesRouter } from './employees';
 import { buildSecurityLicenceLettersRouter } from './licence-letters';
+import {
+  buildSecurityProfessionalLicencesRouter,
+  securityProfessionalLicenceService,
+} from './professional-licences';
 import { buildSecurityWeaponLicensesRouter, registerWeaponLicenceSeam } from './weapon-licenses';
 
 // ADR-042 consequence 2 — registered at module load, as HR registers its directory seams, so a
@@ -103,10 +112,30 @@ const licenceLetterPermissions = declarePermissions(
   'security.licence-letters',
 );
 
+/**
+ * «رخص مزاولة المهنة» — three keys (SEC-2).
+ *
+ * `view` reads the register; `create` OPENS a cycle for somebody; `edit` moves one along its chain
+ * and corrects its dates. Opening is its own key because it is the decision to start extracting a
+ * licence for a guard, and the company may want fewer people making it than keeping dates current.
+ *
+ * No `delete`: a cycle that was filed at a police station is a thing that happened, and the
+ * register is how «فين رخصة فلان؟» is answered — including for the attempt that was refused.
+ */
+const professionalLicencePermissions = declarePermissions(
+  'security',
+  'professionalLicence',
+  { en: 'professional practice licences', ar: 'رخص مزاولة المهنة' },
+  ['view', 'create', 'edit', 'export'],
+  [],
+  'security.professional-licences',
+);
+
 export const securityPermissions: PermissionDef[] = [
   ...employeePermissions,
   ...weaponLicensePermissions,
   ...licenceLetterPermissions,
+  ...professionalLicencePermissions,
 ];
 
 export const securityPages: PageDef[] = [
@@ -116,6 +145,13 @@ export const securityPages: PageDef[] = [
     name: { en: 'Employee records', ar: 'بيانات الموظفين' },
     route: '/security/employees',
     sortOrder: 10,
+  },
+  {
+    id: 'security.professional-licences',
+    moduleId: 'security',
+    name: { en: 'Practice licences', ar: 'رخص مزاولة المهنة' },
+    route: '/security/professional-licences',
+    sortOrder: 15,
   },
   {
     id: 'security.licence-letters',
@@ -136,15 +172,39 @@ export const securityPages: PageDef[] = [
 export const securityModule: ModuleManifest = {
   id: 'security',
   name: { en: 'Security Administration', ar: 'إدارة الأمن' },
-  version: '0.3.0',
+  version: '0.4.0',
   requiresPlatform: '^2.2',
   permissions: securityPermissions,
   pages: securityPages,
   routes: [
     { prefix: '/security/employees', router: buildSecurityEmployeesRouter() },
     { prefix: '/security/licence-letters', router: buildSecurityLicenceLettersRouter() },
+    {
+      prefix: '/security/professional-licences',
+      router: buildSecurityProfessionalLicencesRouter(),
+    },
     { prefix: '/security/weapon-licenses', router: buildSecurityWeaponLicensesRouter() },
   ],
-  collections: ['security_licence_letters', 'security_weapon_licenses'],
-  eventSubscriptions: [],
+  collections: [
+    'security_licence_letters',
+    'security_professional_licenses',
+    'security_weapon_licenses',
+  ],
+  eventSubscriptions: [
+    {
+      // §5.1 — «بعد تعيين الموظف على طول». The security file opens itself: an empty licence cycle
+      // in `notStarted`, and nothing else. No weapon licence is assumed, because most employees
+      // have none. Event-driven, with no HR import (the Fleet and IT precedent), and the handler
+      // never throws — an employee must not fail to be created because this module could not open
+      // a folder for them.
+      event: 'hr.employee.created',
+      handlerId: 'security.openLicenceFileOnHire',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { employeeId?: string };
+        if (typeof payload.employeeId === 'string') {
+          await securityProfessionalLicenceService.openOnHire(payload.employeeId);
+        }
+      },
+    },
+  ],
 };

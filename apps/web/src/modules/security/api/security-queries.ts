@@ -5,6 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateSecurityWeaponLicense,
   type GenerateSecurityLicenceLetter,
+  type MoveSecurityProfessionalLicence,
+  type OpenSecurityProfessionalLicence,
+  type UpdateSecurityProfessionalLicence,
   type UpdateSecurityWeaponLicense,
 } from '@ecms/contracts';
 import { detailKey, listKey } from '../../../shared/lib/query-keys';
@@ -120,3 +123,53 @@ export const useGenerateLicenceLetter = () => {
     },
   });
 };
+
+// ── «رخص مزاولة المهنة» (SEC-2) ──────────────────────────────────────────────────────────────────
+
+/** The key prefix the realtime invalidation registry names for `security.professionalLicence`. */
+const PROFESSIONAL_LICENCES = [MODULE, 'professionalLicences'] as const;
+
+export const useProfessionalLicences = (
+  params: api.ProfessionalLicenceListParams,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'professionalLicences', params),
+    queryFn: () => api.listProfessionalLicences(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+export const useEmployeeProfessionalLicences = (employeeId: string, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'professionalLicences', { employeeId }),
+    queryFn: () => api.listEmployeeProfessionalLicences(employeeId),
+    enabled: enabled && employeeId !== '',
+  });
+
+/**
+ * Every write invalidates the whole register, not one row: a step taken moves the stage counts and
+ * the renewal queue, and the register is a page the server cut.
+ */
+const useLicenceMutation = <TInput>(mutationFn: (input: TInput) => Promise<unknown>) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: PROFESSIONAL_LICENCES });
+    },
+  });
+};
+
+export const useOpenProfessionalLicence = () =>
+  useLicenceMutation((body: OpenSecurityProfessionalLicence) => api.openProfessionalLicence(body));
+
+export const useUpdateProfessionalLicence = () =>
+  useLicenceMutation(({ id, body }: { id: string; body: UpdateSecurityProfessionalLicence }) =>
+    api.updateProfessionalLicence(id, body),
+  );
+
+export const useMoveProfessionalLicence = () =>
+  useLicenceMutation(({ id, body }: { id: string; body: MoveSecurityProfessionalLicence }) =>
+    api.moveProfessionalLicence(id, body),
+  );

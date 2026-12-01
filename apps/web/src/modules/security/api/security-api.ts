@@ -11,6 +11,12 @@
 import {
   type CreateSecurityWeaponLicense,
   type GenerateSecurityLicenceLetter,
+  type MoveSecurityProfessionalLicence,
+  type OpenSecurityProfessionalLicence,
+  type ProfessionalLicenceKind,
+  type ProfessionalLicenceStatus,
+  type SecurityProfessionalLicenceDto,
+  type UpdateSecurityProfessionalLicence,
   type SecurityLicenceLetterDto,
   type SecurityLicenceLetterKind,
   type OrgUnitOptionDto,
@@ -131,3 +137,51 @@ export const generateLicenceLetter = (
  */
 export const getLicenceLetterHtml = (id: string): Promise<string> =>
   getText(`/security/licence-letters/${id}/print`);
+
+// ── «رخص مزاولة المهنة» (SEC-2) ──────────────────────────────────────────────────────────────────
+
+export interface ProfessionalLicenceListParams {
+  page: number;
+  pageSize: number;
+  sortBy?: 'code' | 'expiresAt' | 'status' | undefined;
+  sortDir?: 'asc' | 'desc' | undefined;
+  search?: string | undefined;
+  status?: ProfessionalLicenceStatus | undefined;
+  kind?: ProfessionalLicenceKind | undefined;
+  branchId?: string | undefined;
+  /** The renewal queue: cycles lapsing on or before this Cairo day. */
+  expiringBefore?: string | undefined;
+}
+
+export const listProfessionalLicences = (
+  params: ProfessionalLicenceListParams,
+): Promise<Paginated<SecurityProfessionalLicenceDto>> =>
+  getPage<SecurityProfessionalLicenceDto>(
+    `/security/professional-licences${buildQuery({ ...params })}`,
+  );
+
+/** One person's cycles, newest first — their file, and the history behind it. */
+export const listEmployeeProfessionalLicences = (
+  employeeId: string,
+): Promise<SecurityProfessionalLicenceDto[]> =>
+  get<SecurityProfessionalLicenceDto[]>(
+    `/security/professional-licences/by-employee/${employeeId}`,
+  );
+
+export const openProfessionalLicence = (
+  body: OpenSecurityProfessionalLicence,
+): Promise<SecurityProfessionalLicenceDto> =>
+  post<SecurityProfessionalLicenceDto>('/security/professional-licences', body);
+
+export const updateProfessionalLicence = (
+  id: string,
+  body: UpdateSecurityProfessionalLicence,
+): Promise<SecurityProfessionalLicenceDto> =>
+  patch<SecurityProfessionalLicenceDto>(`/security/professional-licences/${id}`, body);
+
+/** One step along the chain — the server checks it against the transition map. */
+export const moveProfessionalLicence = (
+  id: string,
+  body: MoveSecurityProfessionalLicence,
+): Promise<SecurityProfessionalLicenceDto> =>
+  post<SecurityProfessionalLicenceDto>(`/security/professional-licences/${id}/move`, body);

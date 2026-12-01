@@ -51,10 +51,15 @@ describe('Security routes', () => {
   const paths = declaredPaths();
 
   it('declares the screens that have shipped, and only those', () => {
-    // SEC-1b: «بيانات الموظفين». SEC-2a: «أوراق الترخيص». SEC-3w: «رخص السلاح». A screen reaches
-    // navigation only when it ships (the owner's rule), so a new path here is a new row in
-    // `seed-navigation.ts` too.
-    expect(paths.sort()).toEqual(['employees', 'licence-letters', 'weapon-licenses']);
+    // SEC-1b: «بيانات الموظفين». SEC-2: «رخص مزاولة المهنة». SEC-2a: «أوراق الترخيص». SEC-3w:
+    // «رخص السلاح». A screen reaches navigation only when it ships (the owner's rule), so a new
+    // path here is a new row in `seed-navigation.ts` too.
+    expect(paths.sort()).toEqual([
+      'employees',
+      'licence-letters',
+      'professional-licences',
+      'weapon-licenses',
+    ]);
   });
 
   it('gates every declared route with a permission', () => {

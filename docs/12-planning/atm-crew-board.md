@@ -1,15 +1,17 @@
 # Crew boards per branch: the cash-only CIT board, the ATM crew board, Sectors, and Leaders and Specialists — implementation spec
 
-**Status:** design for implementation, revision 2 (2026-12-01). Revision 1 joined two sections written
+**Status:** design for implementation, revision 3 (2026-12-01). Revision 1 joined two sections written
 side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one for the ATM board
-(D5–D12). Revision 2 applies the review of stages A–C; the **Review log** at the end records what
-changed and why. Nothing here is built or tested.
+(D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
+and its one re-run, which changed five and then five more of the implementing session's decisions
+(§3.2). The review is complete. The **Review log** at the end records what changed and why. Nothing
+here is built or tested.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
-**Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board,
-its roles screen, one settings card; this manifest grows and no second one is added,
-`apps/api/src/modules/atm/atm.module.ts:1-10`), one Fleet read file, two pure contract files and one
-shared predicate.
+**Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
+and its roles screen; this manifest grows and no second one is added,
+`apps/api/src/modules/atm/atm.module.ts:1-10`), one Fleet read file, two new pure contract files and
+one shared function (`branchChoices`). No setting is added.
 **Code anchors:** every claim about existing code cites `file:line` or a symbol on branch
 `claude/atm-operations-ecms-442l5r` at `20418203` (= main; the next commit adds only this document).
 No value from real data appears here. Names, codes and ids in tests and fixtures are invented
@@ -42,7 +44,7 @@ tests.
 >   kind, activity and workshop; a person's existence, HR branch, department and absence. Those checks
 >   are hints for the refusal's wording, not guards. ATM's check that another branch has not seated the
 >   same person in the same shift (DA-18) is best-effort (G-20).
-> - UI strings are ar + en, in formal Arabic (`scripts/check-formal-arabic.mjs:50-70`). `PageHeader`
+> - UI strings are ar + en, in formal Arabic (`scripts/check-formal-arabic.mjs:50-58`). `PageHeader`
 >   has no subtitle. The owner's word «شفت» is written «وردية» on screen, the word ATM already uses for
 >   its two windows («الوردية», `packages/contracts/src/modules/atm.ts:1008-1021`).
 > - `/home/user/ATM` and `/home/user/Automation` are read-only and are not touched.
@@ -59,7 +61,7 @@ tests.
 6. «القطاعات» — the Sectors list
 7. The CIT board per branch, cash only
 8. The ATM board — data model and API
-9. «القادة والأخصائيون» and the crew-departments card
+9. «القادة والأخصائيون» — the roles screen
 10. Web
 11. Permissions, navigation, realtime, audit, indexes
 12. Tests
@@ -78,16 +80,19 @@ tests.
 | A1–A5, B1–B3, C1 | the owner's numbered requests | §3.1 |
 | Q-scope, Q-sector, Q-shifts, Q-when, Q-class | the owner's answers (2026-12-01) | §3.1 |
 | D1–D12 | the binding decisions | §3.2 |
-| X-1…X-13 | where the code disagrees with a decision, and the smallest correction | §4.1 |
+| X-1…X-14 | where the code disagrees with a decision, and the smallest correction | §4.1 |
 | R-1…R-13 | resolutions between the two joined sections | §4.2 |
 | DC-1…DC-17 | CIT designer decisions | §4.3 |
 | DA-1…DA-24 | ATM designer decisions | §4.4 |
 | T1–T20 | today's steps of the CIT save, `plan()` | §7.6 |
+| T-1…T-7 | the stage D–E triage's items (not save steps): T-1…T-5 change the implementing session's decisions, T-6 and T-7 are declined Nits | Review log; §3.2's table |
+| items 47–50; #1…#46 | the review's merged findings (stages A–C; stages D–E) | Review log |
+| re-run Z1…Z6, re-run R1…R10 | the re-run's verified findings (zoom-out; implementation readiness), always written with «re-run» — not the resolutions R-1…R-13, nor stage D–E's reviewer items («zoom-out Z6», «readiness R8») | Review log; §3.2's second table |
 | P1–P6 | opt-in props on the shared web pieces | §10.4 |
 | S0–S7 | implementation slices (commits of one pull request) | §15 |
 | K-1…K-12 | risks | §14.1 |
-| G-1…G-20 | gaps: questions the code and the owner have not answered | §14.2 |
-| F-1…F-5 | follow-ups, not in this work | §14.4 |
+| G-1…G-21 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3) | §14.2 |
+| F-1…F-6 | follow-ups, not in this work | §14.4 |
 | D-M1…D-M8, DM-n | decisions of the ATM map spec | `docs/12-planning/atm-map-zones.md` §2 |
 | PC-12 | the decision that wrote the branch-scope rule once in `shared/base` | `docs/12-planning/administration-module-decisions-and-phases.md:97` |
 | ADR-n | an architecture decision record | `docs/03-decisions/ADR-n-*.md` |
@@ -103,7 +108,7 @@ Arabic terms appear in «» everywhere in this document. A route is given where 
 | «لوحة التشغيلة» | the CIT board (cash-in-transit crew board) | `/operations/crew-board`, `CrewBoardPage.tsx` |
 | «لوحة تشغيلة الصراف الآلي» | the ATM board (ATM crew board) | `/atm/crew-board` (new) |
 | «القادة والأخصائيون» | the roles screen | `/atm/crew-roles` (new) |
-| «موظفو الصراف الآلي — طاقم لوحة التشغيلة» | the crew-departments card | `/atm/settings` (new card) |
+| «موظفو الصراف الآلي — قائمة القائد» | the ATM staff card (exists): the departments the maintenance leader pickers and, from this work, the ATM board and the roles screen draw from | `/atm/settings`; setting `atm.maintenanceLeaderDepartmentIds` |
 | «البيانات المرجعية» | reference data | `/operations/catalogs` |
 | «المناطق» | areas; the CIT direction list | `operations_areas` |
 | «القطاعات» / «القطاع» | sectors / sector (the new list; not the ATM map's zones, R-13) | `operations_sectors` (new) |
@@ -143,7 +148,7 @@ Arabic terms appear in «» everywhere in this document. A route is given where 
 | top bar | The command bar's branch switcher; it can only narrow an organization-wide grant (`shared/types/index.ts:219-231`, `BranchSwitcher.tsx:20-41`). |
 | branch copy, widening | ADR-031: one company department is one record per branch. Two units are copies of one department when they share a catalog entry or, never linked, the same folded name (`orgUnitGroupKeys`; `crew-departments.ts:9-11`). **Widening** a saved list of unit ids adds every active copy of the same departments (`expandOrgUnitSelection`, `packages/contracts/src/platform/org-unit-groups.ts:110`). **Raw** ids are the units as saved, one branch each. |
 | ATM branch link | An ATM-only setting (`atm.branchLinks`): a linked **source** branch works as its **target** — on `/atm` routes a caller placed in the source is read as placed in the target, and rows filed under either are the target's (`atm/branch-links/link-context.ts:1-22`; `branchesFiledAs`, `linkedBranchOf`, `atm/shared/atm-context.ts:125-138`). The owner asked for it so two branches that work as one see each other's work. CIT has no links. |
-| work branch | The one branch an ATM page works in when the request names none (`resolveWorkBranch`, `shared/base/branch-scope.ts:107-125`); blocked → 422 `ATM_WORK_BRANCH_REQUIRED` (`CHOOSE_BRANCH` / `NO_BRANCH`). |
+| work branch | The one branch an ATM page works in when the request names none (`resolveWorkBranch`, `shared/base/branch-scope.ts:107-125`); blocked → 422 `ATM_WORK_BRANCH_REQUIRED` (`CHOOSE_BRANCH` / `NO_BRANCH`). The crew board and the roles screen do not use it: their reads require `branchId` (§8.5). |
 | uncoded / unidentified car | Uncoded: its Fleet code names nothing («0», «00»), so it is named by plate and type (`uncodedOf`). Unidentified: code and plate both name nothing; left off the free-car list and counted (`isUnidentified`; Round 32). |
 | free-car groups | The free-car list's groups, in order: `roster`, `cashTransfer` (the cash setting's operations), `standing`, `other`, `uncoded` (`OPERATIONS_CREW_FREE_VEHICLE_GROUPS`, `operations.ts:2342-2361`). |
 | Layer 3 | `shared/`, the layer below platform and modules (`docs/02-architecture/module-structure.md:13, 122`). |
@@ -164,9 +169,13 @@ Arabic terms appear in «» everywhere in this document. A route is given where 
 
 1. **The CIT board per branch, cash only** (`/operations/crew-board`, D1–D4): one branch at a time,
    chosen in a «الفرع» selector; only cash vans (Fleet «التشغيل», X-1) on its rows, on its free-car
-   list and in the save; only the branch's cash staff in its pools and in the save, ATM crew left out.
-2. **«القطاعات»** (D5): a new tab of «البيانات المرجعية» (`/operations/catalogs`) beside «المناطق»,
-   built as «أنواع التشغيل»: name, English name, dragged order, archive/restore, no delete, no seed.
+   list and in the save; only the branch's staff of the CIT crew departments in its pools, and, on an
+   install that ticks none, ATM-named departments left out (DC-17). The save asks a new seat its HR
+   branch and, on an install that ticks none, whether its department is named for ATM; it checks no
+   CIT department (DC-9).
+2. **«القطاعات»** (D5): a new tab of «البيانات المرجعية» (`/operations/catalogs`), the last one
+   (X-14), built as «أنواع التشغيل»: name, English name, dragged order, archive/restore, no delete,
+   no seed.
 3. **«لوحة تشغيلة الصراف الآلي»** (`/atm/crew-board`, D6–D12): one branch, one day. Each ATM van of
    the branch opens as a morning row; «+» beside its bin adds the evening row under it, in a night
    tone; a row may instead be «صباحي ومسائي». Columns «السيارة · القائد · أخصائي 1 · أخصائي 2 ·
@@ -174,8 +183,10 @@ Arabic terms appear in «» everywhere in this document. A route is given where 
    leader never takes a specialist's slot. Pools with their search only. No notes.
 4. **«القادة والأخصائيون»** (`/atm/crew-roles`, D9): every ATM person of the branch with «قائد» /
    «أخصائي», a search, the branch selector.
-5. **«موظفو الصراف الآلي — طاقم لوحة التشغيلة»** (D8): a card on `/atm/settings` naming the HR
-   departments the ATM crew comes from (`atm.crewDepartmentIds`).
+5. **The ATM crew list** (D8, R-5): the ATM board and the roles screen offer the people the
+   maintenance leader pickers already offer — the existing setting
+   `atm.maintenanceLeaderDepartmentIds`, ticked on `/atm/settings` «موظفو الصراف الآلي — قائمة القائد»,
+   read as the leader list reads it — each in their branch. No setting, card or endpoint is added.
 
 ### 1.3 The CIT board today (what changes against)
 
@@ -186,14 +197,15 @@ Arabic terms appear in «» everywhere in this document. A route is given where 
 | Repository | Organization-wide: no scope fields. | `crew/crew-assignment.repository.ts:12-14` |
 | Board read | `board(date)` takes no caller. Rows: every Fleet roster row of the day, whatever its operation; the off-roster vans a crew row holds; the van-less rows. | `crew/crew.controller.ts:19-22`; `crew/crew.service.ts:276-417` |
 | Free-car list | Every active car with no crew that day. The cash setting only groups the list; it removes no car. | `crew.service.ts:293-307, 327-332, 436-472`; contract `operations.ts:2342-2361` |
-| Pool | `directory(date)` takes no caller: the HR employees of `operations.crewDepartmentIds`, widened to every branch copy; none ticked → whoever holds a requirements row. Nothing leaves ATM staff out. | `crew/crew-requirements.service.ts:213-336` (`:246-256`); `crew/crew-departments.ts:22-29` |
+| Pool | `directory(date)` takes no caller: the HR employees of `operations.crewDepartmentIds`, widened to every branch copy; none ticked → whoever holds a requirements row. Nothing leaves ATM staff out of that fallback. | `crew/crew-requirements.service.ts:213-336` (`:240-256`); `crew/crew-departments.ts:22-29` |
 | Save | `plan(input, by)`, steps T1–T20 (§7.6): no branch or department is checked ("no department or other flag is checked", `crew.service.ts:532-534`); an off-roster van must be active and not in the workshop. | `crew.service.ts:496-1035` |
 | Realtime | Crew audits carry no branch and the chokepoint forwards none, so only organization-wide holders of `operationsCrew.view` get a live signal. | `crew.service.ts:1007-1014`; `platform/audit/audit.service.ts:180-186`; `platform/realtime/realtime-publisher.ts:27-37, 62-66`; `realtime-rooms.ts:29-34` |
 
 C1 in the code: a roster row is listed whatever its van's operation (`crew.service.ts:382-398`); the
 free-car list offers every active car (`fleetActiveVehicles`, `operations/fleet-boundary.ts:35-59`);
 the save takes any active off-roster van (T2, T11); the pool takes every employee of a ticked
-department, ATM staff included (`crew-requirements.service.ts:246-256`).
+department, and, with none ticked, anyone who ever got a requirements row, ATM staff included
+(`crew-requirements.service.ts:246-256`).
 
 ### 1.4 Non-goals (v1) — the one list
 
@@ -210,7 +222,8 @@ department, ATM staff included (`crew-requirements.service.ts:246-256`).
   unbranched board and pool (G-4, K-12).
 - **CIT realtime for branch-scoped desks** (R-7, F-5), **the attendance page per branch** (F-3).
 - **ATM extras not asked:** a sector → areas link (G-11); a sector filter or a required sector (G-17);
-  any reader of the ATM plan downstream (G-14).
+  any reader of the ATM plan downstream (G-14); the crew collections in the branch move «نقل
+  البيانات» (G-21; the board reads a linked source's rows without moving them, §8.6).
 - **Cross-board double booking** (R-12, G-18).
 - `/home/user/ATM` and `/home/user/Automation` are not touched.
 
@@ -227,18 +240,17 @@ flowchart TB
     ATMW["ATM board page<br/>/atm/crew-board"]
     ROLW["Roles screen<br/>/atm/crew-roles"]
     CATW["«القطاعات» tab<br/>/operations/catalogs"]
-    CARDW["Crew-departments card<br/>/atm/settings"]
     PIECES["CIT board pieces<br/>opt-in props P1–P6"]
     CITW --> PIECES
     ATMW -.->|"documented web exception, §10.3"| PIECES
   end
   subgraph CON["@ecms/contracts — pure"]
-    ATMDEP["atm-departments.ts<br/>isAtmDepartmentName · atmCrewDepartmentSource"]
+    ATMDEP["atm-departments.ts<br/>isAtmDepartmentName"]
     AVAIL["crewAvailabilityFrom · attendanceBucket"]
     ATMRULES["atm-crew.ts<br/>slot, shift and plan rules"]
   end
   subgraph OPS["module operations"]
-    CITAPI["crew/ — board, pool, save<br/>operations_crew_assignments (+ branchId)"]
+    CITAPI["crew/ — board, pool, save<br/>operations_crew_assignments (+ branchId)<br/>crew-branch.ts: cashCrewPlansInBranch"]
     SEC["sectors/<br/>operations_sectors (new)"]
     OCAT["areas · shift types"]
     OFB["fleet-boundary.ts"]
@@ -246,7 +258,7 @@ flowchart TB
   subgraph ATMM["module atm"]
     ATMAPI["crew/ — board, save<br/>atm_crew_assignments · atm_crew_days"]
     ROLAPI["crew-roles/<br/>atm_crew_roles"]
-    LEAD["leaders/ — the card's endpoints"]
+    LEAD["leaders/ — the leader list's department source, reused"]
     AFB["fleet-boundary.ts"]
     AOB["operations-boundary.ts<br/>catalogs, read-only"]
   end
@@ -257,24 +269,23 @@ flowchart TB
     SET["platform/settings"]
     DIR["platform/directory — HR"]
     RT["platform/audit + realtime"]
-    BS["shared/base/branch-scope.ts<br/>crewActsInBranch · branchChoices"]
+    BS["shared/base/branch-scope.ts<br/>keyReachesBranch (shared/types) · branchChoices"]
   end
   CITW --> CITAPI
   CATW --> SEC
   ATMW --> ATMAPI
   ROLW --> ROLAPI
-  CARDW --> LEAD
   CITAPI --> OFB --> VK
   ATMAPI --> AFB --> VK
   ATMAPI --> AOB
   AOB --> SEC
   AOB --> OCAT
-  CITAPI -->|"AtmSettingKeys.CrewDepartmentIds (contract key)"| SET
-  ATMAPI --> SET
+  CITAPI -->|"Operations' own keys only"| SET
+  ATMAPI --> LEAD
+  ROLAPI --> LEAD
   LEAD --> SET
+  LEAD --> ATMDEP
   CITAPI --> ATMDEP
-  ATMAPI --> ATMDEP
-  ROLAPI --> ATMDEP
   CITAPI --> AVAIL
   ATMAPI --> AVAIL
   ATMAPI --> ATMRULES
@@ -290,9 +301,11 @@ flowchart TB
 
 - **Module crossings (§2.3):** Operations → Fleet and ATM → Fleet go through one Fleet file,
   `vehicle-kinds.ts`, each by its own boundary file. ATM → Operations is one read-only boundary over
-  the catalogs (areas, sectors, shift types). **Operations imports nothing of ATM:** it reads ATM's
-  crew-department setting by its contract key through `platform/settings`, and the ATM-department
-  rule is a pure function in contracts (R-4).
+  the catalogs (areas, sectors, shift types). **Operations imports nothing of ATM and reads no ATM
+  setting:** its one ATM fact, whether an HR department is named for ATM, is a pure function in
+  contracts, asked only of the unconfigured fallback (R-4, DC-17).
+- **One "who is ATM in HR":** the ATM board and the roles screen read the leader list's own
+  department source (`atm/leaders/leaders.service.ts:40-56`) over the existing setting (R-5).
 - **New collections:** `operations_sectors`; `atm_crew_assignments`, `atm_crew_days` (the plan's
   version head), `atm_crew_roles`. `operations_crew_assignments` gains `branchId`, back-filled at boot
   (DC-6).
@@ -306,10 +319,10 @@ sequenceDiagram
   participant H as Fleet · HR · settings
   participant D as Collections
   participant R as Audit + realtime
-  W->>S: branchId, date, rows (ATM also sends version)
-  S->>S: branch rule: 400 OUT_OF_REACH, then 403 (crewActsInBranch)
-  S->>H: van facts and kinds, people (HR branch, department, absence), ATM crew set — read before the transaction, hints
-  S->>D: one transaction. CIT: T6–T19 over this branch's rows, ux_day_vehicle. ATM: day-head CAS on version (409 stale), other branches' rows (best-effort), deletes → updates → creates, ux_date_vehicle_slot
+  W->>S: branchId, date, rows (ATM also sends version and filedAs)
+  S->>S: branch rule: 400 OUT_OF_REACH, then 403 (CIT cashCrewPlansInBranch, ATM keyReachesBranch). ATM: filedAs as the board answered it, else 409 stale
+  S->>H: van facts and kinds, people (HR branch, department, absence), crew departments — read before the transaction, hints
+  S->>D: one transaction. CIT: T6–T19 over this branch's rows, ux_day_vehicle. ATM: the board branch's day-head CAS on version (409 stale), rows of every branch filed as it, other branches' rows (best-effort), deletes → updates → creates, ux_date_vehicle_slot
   S->>R: after commit — audit per row (CIT operations.crewAssignment, ATM atm.crewAssignment), and ATM signals atm.crewBoard with branchId
   S-->>W: the branch's board and changedCount
   R-->>W: CIT: organization-wide desks refetch. ATM: every desk of the branch refetches ['atm','crewBoard']
@@ -320,15 +333,16 @@ sequenceDiagram
 | Edge | File | Takes | Fence |
 |---|---|---|---|
 | Operations → Fleet | `operations/fleet-boundary.ts` (exists) | re-exports Fleet's `vehicle-kinds.ts` (§5.1); its two vehicle reads become wrappers over it | unchanged |
-| ATM → Fleet | `atm/fleet-boundary.ts` (new) | §5.3, read functions only | ATM block |
-| ATM → Operations | `atm/operations-boundary.ts` (new) | areas (names and the direction store rule), sectors, shift types (§8.3) | ATM block |
-| Operations → ATM | none | the setting `atm.crewDepartmentIds` by its contract key (`platform/settings`) and the pure resolver in contracts | — |
+| ATM → Fleet | `atm/fleet-boundary.ts` (new) | §5.3, read functions only | the new ATM lint block |
+| ATM → Operations | `atm/operations-boundary.ts` (new) | areas (names and the direction store rule), sectors, shift types (§8.3) | the new ATM lint block |
+| Operations → ATM | none | nothing of ATM's: the pure name test `isAtmDepartmentName` comes from contracts, and no ATM setting is read (R-4) | — |
 
-`eslint.config.js`, after the IT block (`:184-214`), one block: `files:
+**The new ATM lint block** — `eslint.config.js`, after the IT block (`:184-214`), one block: `files:
 ['apps/api/src/modules/atm/**/*.ts']`, ignoring the two ATM boundary files, patterns `**/fleet`,
-`**/fleet/**`, `**/operations`, `**/operations/**`, and the platform-automation barrel pattern
-(`**/platform/automation/*`, ADR-018) restated, because flat config replaces a rule's options (the IT
-block's own warning, `:194-197`). No file under `modules/atm`
+`**/fleet/**`, `**/operations`, `**/operations/**`, and the platform-automation barrel group, both
+patterns, `['**/platform/automation/*', '**/platform/automation/*/**']` with its ADR-018 message,
+copied verbatim from the IT block (`:199-203`; the base block's own, `:97-102`), because flat config
+replaces a rule's options (the IT block's own warning, `:194-197`). No file under `modules/atm`
 imports Fleet or Operations today (grep). The comment at `atm/atm-indexes.ts:1-3` ("ATM imports no
 other module") is updated to name the two boundaries. The cross-module audit's edge table
 (`docs/12-planning/cross-module-dependency-audit.md` §1.1) gains the rows above (S0, S4).
@@ -337,11 +351,15 @@ other module") is updated to name the two boundaries. The cross-module audit's e
 
 | Question | Options | Chosen, and why |
 |---|---|---|
-| How Operations learns the ATM crew departments (D4 needs D8's set) | (a) an `operations/atm-boundary.ts` re-exporting an ATM function — a two-way module edge (ATM → Operations and back), a lint block, a cycle pin; deleting ATM breaks Operations' compile (`docs/02-architecture/module-structure.md:15`). (b) A query contract ATM registers with the platform (`module-structure.md:84-89`) — a new platform seam for one list of ids. (c) The setting read by its contract key through `platform/settings`, and the rule as a pure function in `@ecms/contracts`. | **(c).** The settings registry already is the platform seam; the only shared logic is pure. Without ATM loaded the key is not declared and reads as `[]` (§5.4), so Operations still compiles and runs. |
+| How the CIT board leaves ATM staff out (D4) | (a) An `operations/atm-boundary.ts` re-exporting an ATM function — a two-way module edge, a lint block, a cycle pin; deleting ATM breaks Operations' compile (`docs/02-architecture/module-structure.md:15`). (b) A query contract ATM registers with the platform (`module-structure.md:84-89`) — a new platform seam for one list of ids. (c) ATM's setting read by its contract key through `platform/settings`, ATM-not-loaded detected by catching `SETTING_UNKNOWN_KEY` (`platform/settings/settings.service.ts:117-121`) — revision 2's choice, the first module reading another module's setting. (d) No ATM read: the configured CIT crew departments already name the cash staff; only the unconfigured fallback, which can hold anyone who ever got a requirements row, drops ATM-named departments by a pure name test in `@ecms/contracts`. | **(d)** (R-4, DC-17). The owner's «القادة والاخصائيين نقل اموال بس» (C1) is met by the ticked «نقل الأموال» departments on the configured path; the fallback is where a leak is possible. No cross-module setting read, no exception used as a probe. |
+| Who is ATM in HR (D8) | (a) A second setting `atm.crewDepartmentIds` with a card variant, read widened (revision 2). (b) The existing `atm.maintenanceLeaderDepartmentIds`, read as the leader list reads it. | **(b)** (R-5). The setting's own comment: "who staffs the ATM department is one fact about the company" (`atm/atm.settings.ts:41-42`); the owner names one population (A4). One setting, one reading, no card, no widened save cap. Owner question 13 (§14.3). |
+| Who may plan a branch (D1) | (a) A crew-only rule `crewActsInBranch` in `shared/base`, an exception to that file's write rule, used by both boards (revision 2). (b) CIT's compatibility rule in Operations (`cashCrewPlansInBranch`), ATM on the shared write rule `keyReachesBranch`. | **(b)** (R-2). Only CIT needs compatibility: today every `operationsCrew.plan` holder plans the whole company (X-3). `atmCrew.*` are new keys with no grants, and ATM settlements write with `keyReachesBranch` alone (`docs/12-planning/atm-settlements-phase1.md:1027-1031`). Layer 3 takes no business rule (`module-structure.md:120-122`). |
+| ATM rows under branch links (D8) | (a) Add the crew collections to «نقل البيانات» (`ATM_BRANCH_MOVE_COLLECTIONS`, `packages/contracts/src/modules/atm-settings.ts:313-331`), with clash blockers on (date, van, slot) and on the day head. (b) Read rows through `branchesFiledAs`, as the register does (`atm/register/register.service.ts:240-247`). | **(b)** (X-9, §8.6). The read path exists; the move stays as it is in v1 (G-21). |
 | How ATM reads «المناطق», «القطاعات», «أنواع التشغيل» (D5) | (a) A read-only boundary file, lint-fenced — the repo's accepted form (`cross-module-dependency-audit.md:35-51`). (b) A platform query contract per catalog. (c) Copying the lists into ATM — two copies of the owner's data. | **(a).** Three small reads; (b) adds a platform seam the docs sanction but no module uses for a catalog yet; (c) invents data. The boundary takes catalogs only: absence/leave and the uncoded-car helpers come from `platform/directory` and contracts (§8.3). |
 | How ATM reads Fleet (D8) | A boundary file over Fleet's `vehicle-kinds.ts` (the IT shape, `apps/api/src/modules/it/fleet-boundary.ts:1-17`), or a platform seam. | The boundary file, as IT, Operations and Gold do (`cross-module-dependency-audit.md` §1.1). |
 | Legacy CIT rows without a branch (D2) | (a) Attribute every read (van's branch, else first member's). (b) An idempotent boot back-fill with the same rule. | **(b)** (DC-6). D2's "attributed at read time" is a designer decision, not the owner's (§3.2); the boot back-fill is the module's own pattern (`migrateCrewSlotsToArrays`, `operations.migration.ts:64-152`) and leaves one rule on every read. |
 | The ATM web page (D12) | (a) One engine with a board adapter. (b) An ATM page assembled from the CIT pieces. | **(b)** (§10.3). |
+| How the work merges (§13.2) | (a) One pull request, S0–S7 as its commits. (b) Two pull requests merged back to back, S0–S3 then S4–S7, so CIT and ATM roll back apart. | **(a).** The owner asked for both boards now and to merge when CI is green (§3.1); a revert of the squash commit is the rollback; a CIT-only rollback, if ever needed, is a targeted revert pull request of the CIT hunks — not a revert of the S2–S3 files, which share files with S0, S1 and S4–S7 (§15, "Files more than one slice edits"). |
 
 ---
 
@@ -369,14 +387,14 @@ other module") is updated to name the two boundaries. The cross-module audit's e
 | # | Words | What it decides |
 |---|---|---|
 | Q-scope | «نقل الاموال و ATM كل فرع لوحده» | Both boards show one branch. |
-| Q-sector | «قايمة في البيانات المرجعية» | «القطاعات» is a new list on «البيانات المرجعية» (`/operations/catalogs`), beside «المناطق», and not the ATM map's zones. |
+| Q-sector | «قايمة في البيانات المرجعية» | «القطاعات» is a new list on «البيانات المرجعية» (`/operations/catalogs`), and not the ATM map's zones. Where its tab sits is D5's wording, not the owner's (X-14). |
 | Q-shifts | «ممكن نعمل اوبشن لو هو هو الطاقم اللى هيكون صباحى ومسائى نعمل حاجه يبقى ان دا صباحى ومسائى لاكن لو هو عاوز يعمل صفين ل صباحى ومسائى وممكن حد يتكرر الصبح وبليل عادى خليه يتكرر ف صفيين» | Morning row by default; «+» adds the evening row in another colour; the same person may be on both; a row may instead be «صباحي ومسائي». |
 | Q-when | «الاتنين مع بعض دلوقتي» | The CIT split ships now, in this same work. |
 | Q-class | «مش الحركة فى داتا بتاعت العربيات كلها واقدر افلتر نقل اموال ولا ATM هى دى الداتا اللى انت تعرف منها» | A van is cash or ATM by Fleet's «التشغيل» field, read with Fleet's own classification (`operationKind`, `apps/api/src/modules/fleet/dashboard/dashboard-kinds.ts:22-34`). |
 
 **Approvals, 2026-12-01.** «انطلق» (after the first requests: go). «كمّل، ولما الـ CI يخضر أدمجه»
 (continue, and merge once CI is green): the approval to build this scope and merge the pull request
-when its checks pass.
+when its checks pass. Implementation starts after this review's fixes (§15).
 
 **Standing rules recorded with the requests** (English in the record): "CIT board behaviour unchanged
 except C1 fixes (if leaks found). No changes in ATM legacy repo or Automation. No invented data; GAP
@@ -387,6 +405,30 @@ when unclear. Formal Arabic UI."
 D1–D12 were decided by the implementing session from the owner's words above, inside the scope the
 owner approved. They are not the owner's words. Where this spec departs from one, §4.1 says why;
 DC-6 replaces D2's read-time attribution with a boot back-fill (§2.4; Review log).
+
+**Decisions changed by the review of stages D–E (2026-12-01).** Each was the implementing session's
+own decision (revision 2), and each is changed by the implementing session, for the reason given.
+No owner word is changed.
+
+| Decision | Revision 2 | Revision 3 | Why | Where |
+|---|---|---|---|---|
+| D1 — who may plan a branch (R-2) | One crew-only rule `crewActsInBranch` in `shared/base/branch-scope.ts`, an exception to that file's "finer grants read, and never write" (`:4-8`), used by both boards and the ATM role PUT. | No new rule in `shared/base`. CIT keeps its compatibility rule as `cashCrewPlansInBranch(ctx, branchId)` in `operations/crew/crew-branch.ts`, built from `keyReachesBranch` and `reachOfKey` (`shared/types/index.ts:145, 205-209`). ATM's save, context and role PUT use `keyReachesBranch(ctx, 'atmCrew.plan', b)`. `branchChoices` takes a `canPlan(branchId)` predicate. | Only CIT needs compatibility (today every holder plans the company, X-3). `atmCrew.*` are new keys with no grants, so no planner loses anything; ATM settlements already write this way (`docs/12-planning/atm-settlements-phase1.md:1027-1031`); Layer 3 takes no business rule (`docs/02-architecture/module-structure.md:120-122`). | §7.1, §8.5, App. B.1 |
+| D8 — who is ATM in HR (R-5) | A second setting `atm.crewDepartmentIds`, its card variant and endpoints, read widened to every branch copy. | One setting: the existing `atm.maintenanceLeaderDepartmentIds`, read exactly as the leader list reads it (none ticked → every active department named for ATM; ticked → exactly those units). The ATM crew pool is the people the leader pickers already offer, each in their branch. | `atm.settings.ts:41-42`: "who staffs the ATM department is one fact about the company"; the owner names one population («القادة والاخصائيين اللى متعينين من الhr انهم ATM», A4). It removes a setting, a card variant, two endpoints and the widened save's cap. Owner question 13 (§14.3), default applied. | §5.5, §8.4 |
+| D4 — CIT people (DC-17) | The CIT pool and save exclude ATM's crew set, read from ATM's setting by its contract key, `SETTING_UNKNOWN_KEY` caught as the ATM-not-loaded probe. | No cross-module setting read. The configured path is not narrowed: the ticked «إدارات العمليات» departments already name the cash staff. The unconfigured fallback (anyone who ever got a requirements row) drops employees whose HR department is named for ATM, by the pure `isAtmDepartmentName` from contracts. | The owner's «القادة والاخصائيين نقل اموال بس» (C1) and the standing rule "C1 fixes (if leaks found)": the fallback is where a leak is possible; an admin's explicit tick rules the configured path, and §13.1 item 3 checks it. | §5.4, §7.11 |
+| D8 — branch links on the board's rows (X-9) | `filedAs` applied to people and vans only; rows and the day head read by the board's `branchId` alone. | The rows are read through `branchesFiledAs(links, branchId)`, as the register reads its rows (`atm/register/register.service.ts:240-247`). A save replaces the day's rows of every branch filed as the board's and writes them under the board's branch (the re-run withdrew the re-filing and added a `filedAs` check: next table). The version is the board branch's own day head; a head filed under a linked source is ignored. The branch move «نقل البيانات» does not carry the crew collections in v1 (G-21). | ATM's own rule: rows filed under a source before its link "are the target's until they are moved" (`atm/shared/atm-context.ts:129-138`). Without it, a link saved after a branch planned would hide that branch's plans and make the target's saves refuse rows nobody can see. | §8.2, §8.6, §8.7 |
+| D1 — ATM reads (§8.5) | `GET /atm/crew-board` and `GET /atm/crew-roles` without `branchId` fell back to the work branch (`readBranch`), a second default rule beside the context's. | Both require `branchId` (400 when missing), as the writes do. The page sends the context's `defaultBranchId` or the address's branch. | One default rule (`branchChoices`, which since the re-run opens as `resolveWorkBranch` does: next table); the endpoints are new and have no caller that omits it. | §8.5, §12.4 case 3 |
+
+**Decisions changed by the re-run (2026-12-01).** The one re-run of the zoom-out and readiness
+reviewers (Review log) changed five more of the implementing session's own decisions, each for the
+reason given. No owner word is changed.
+
+| Decision | Before the re-run | Now | Why | Where |
+|---|---|---|---|---|
+| D8 — what an ATM save replaces under branch links (re-run Z1) | A save replaced the live rows of every branch in `filedAs`, guarded only by the board branch's day head. | The board answers its `filedAs`, and the save sends it back. If it differs, as a set, from the current `branchesFiledAs(links, b)`, the save answers 409 `ATM_CREW_PLAN_STALE` and writes nothing (§8.7 step 1). | A link save is a settings write (`atm/branch-links/branch-links.service.ts:56-60`). It moves no day head and sends no crew signal: `platform.setting` invalidates only `['platform','settings']` (`apps/web/src/platform/realtime/invalidation-registry.ts:764`). So a draft read before a link change would still pass the CAS and soft-delete linked rows it never saw. A tab still open on a source that has since been linked, with a version that happens to match, would delete the target's rows. | §8.2, §8.5, §8.6, §8.7, §8.8, §10.7, §10.12, §12.4 case 4, App. A.3 |
+| D8 — where a kept ATM row is filed (re-run Z2) | Every row a save wrote was filed under the board's branch, so a kept row filed under a linked source was re-filed under the target and audited. | A kept row keeps its `branchId`. Only a new row is filed under the board's branch. A row filed under a linked source stays there, and the board reads it through `filedAs` (§8.6). | ATM moves filed rows only through «نقل البيانات»: "MOVED, once, by an administrator after a preview" (`atm/branch-links/link-context.ts:10-21`). The register keeps an edited entry where it is filed: "The entry stays where it is filed" (`atm/register/register.service.ts:985-988`). Re-filing was a second, implicit move, and it wrote and audited every source row of the day on any save. | §8.2, §8.7, G-21, §12.4 case 4 |
+| D1 — where a one-branch page opens (re-run Z3) | `branchChoices`: the top bar's branch, else the home branch, else the only one, else none. | No home step: the top bar's branch when offered, else the only one, else none. | `resolveWorkBranch` (`shared/base/branch-scope.ts:101-124`) and the map's `resolveZoneEditBranch` (`atm/map/map-scope.ts:47-61`) have no home step, and the file's header promises "the ONE branch a page works in — written once here" (`:1-2`). An organization-wide caller placed in a branch is asked to choose on settlements and the map, so the crew pages ask too. | §7.1, App. B.2, §12.2, §12.4 case 3 |
+| D1 — the remembered branch on the web (re-run R1) | One shared constant, `BOARD_REMEMBERED`, in `operations/lib/crew-branch.ts`. | Each page declares its own literal: `const REMEMBERED_FILTERS = ['branch'] as const;` on both boards and `['branch', 'q']` on the roles screen. In the census, COVERED names the params a page excludes: `['date']` for the two boards and `[]` for the roles screen. | The census reads that literal from each page's own source and fails a page that declares none (`apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:541-547, 575-582`). It checks `read ⊆ remembered ∪ excluded ∪ {page}`. The per-page literal is the established form (`RequirementsPage.tsx:123`, pinned at `requirements-page.spec.tsx:509-510`). | §10.1, §10.2, §10.5, App. C.2, App. C.5 |
+| D3 — a van id Fleet does not know (re-run R3) | Unstated. The new check 7e asked for the Fleet branch first, so such an id would have answered `OTHER_BRANCH`. | An id absent from `vanFacts` skips 7e and falls through to today's `NOT_ACTIVE` (`crew.service.ts:682-695`). ATM's step 4 answers the same. | Today's answer is kept, and Round 24 pins it (`apps/api/tests/integration/operations-crew-plan.spec.ts:2385-2394`, a fresh `Types.ObjectId()`). | §7.6, §8.7, §12.3 case 13, App. C.1 |
 
 ```text
 D1 Per-branch boards (owner). Both /operations/crew-board (CIT) and the new ATM board show ONE branch.
@@ -462,14 +504,14 @@ D12 Web strategy: no copy of the 2,400-line CIT page. Either (a) one board engin
 
 | D | Applied as | Where |
 |---|---|---|
-| D1 | An in-page «الفرع» selector on both boards and the roles screen, options from the server, narrowed by the top bar (R-1). Operations gains a server-side reach check from shared tools. | §7.1, §8.5, §10.1 |
+| D1 | An in-page «الفرع» selector on both boards and the roles screen, options from the server, narrowed by the top bar (R-1). Operations gains a server-side reach check from shared tools; CIT plans with `cashCrewPlansInBranch`, ATM with `keyReachesBranch` (R-2, changed above). A page opens on the top bar's branch, else the only one, and each page declares the branch it remembers (both changed by the re-run, above). | §7.1, §8.5, §10.1 |
 | D2 | `branchId` on CIT rows, back-filled at boot (DC-6); opt-in `branchId` on the reads (X-2). | §7.4–§7.9, §7.12 |
 | D3 | As written (X-1 for the contract comment). | §5.1–§5.2, §7.10 |
-| D4 | As written, with X-4, X-5 and R-5 (the ATM set is widened before it is excluded). | §5.4, §7.11 |
-| D5 | `operations_sectors`, `/operations/sectors`. | §6, §8.3 |
+| D4 | Changed above: the ATM exclusion applies to the unconfigured fallback only, by department name (DC-17); with X-4 and X-5. | §5.4, §7.11 |
+| D5 | `operations_sectors`, `/operations/sectors`; the tab is the last one (X-14). | §6, §8.3 |
 | D6 | Plus a day head `atm_crew_days` (X-6) and a derived `vanSlot` (X-7). | §8.1–§8.2 |
 | D7 | `atmCrewSlotFits`. | §8.1 |
-| D8 | Plus ATM branch links (X-9); the crew departments widened (R-5). | §5.3, §5.5, §8.6 |
+| D8 | Changed above: the existing `atm.maintenanceLeaderDepartmentIds`, read as the leader list reads it, instead of a new setting and card (R-5); ATM branch links for people, vans and the board's rows (X-9), the board's `filedAs` sent back by the save, and a kept row left where it is filed (changed by the re-run). | §5.3, §5.5, §8.4, §8.6, §8.7 |
 | D9 | One row per person (X-10). | §9 |
 | D10 | As written; what the tint overrides: DA-10. | §10.9 |
 | D11 | As written. Not carried: the one list of §1.4. | §10.8, §11 |
@@ -487,34 +529,35 @@ Each row is the rule and where it is built; the evidence is in the section it po
 |---|---|---|---|---|
 | X-1 | D3 "else Fleet's own name rule" | The contract calls a name match on this setting "legacy bug H5" and empty "NO FILTER" (`packages/contracts/src/modules/operations.ts:2738-2749`). | D3 stands **for the board only**: Q-class chose Fleet's rule. The contract comment is rewritten; the standing crew's «إضافة سيارة» keeps "empty = no filter" (F-2). | §5.2 |
 | X-2 | D2 "downstream readers keep reading every row of the day" | Two downstream dialogs read the board endpoint and six screens read the pool endpoint. | `branchId` is opt-in on both reads; without it the answer is today's. | §7.2, G-4, K-12 |
-| X-3 | D1 names only branch- and organization-scoped grants | Scopes are also `own`, `section`, `department` (`packages/contracts/src/common/index.ts:111`); today every holder plans the whole company (`rbac.middleware.ts:25-44`). | Plan with `crewActsInBranch`; CIT reads `own` → home. | §7.1, R-2 |
-| X-4 | D4 "unconfigured fallback unchanged" | The fallback is company-wide (`crew-requirements.service.ts:249-256`). | The fallback's source is unchanged; the branch filter and the ATM exclusion apply to it too. | §7.11 |
+| X-3 | D1 names only branch- and organization-scoped grants | Scopes are also `own`, `section`, `department` (`packages/contracts/src/common/index.ts:111`); today every holder plans the whole company (`rbac.middleware.ts:25-44`). | CIT plans with `cashCrewPlansInBranch` (Operations) and reads `own` → home; ATM plans with the shared write rule `keyReachesBranch`. | §7.1, R-2 |
+| X-4 | D4 "unconfigured fallback unchanged" | The fallback is company-wide and can hold anyone who ever got a requirements row (`crew-requirements.service.ts:249-256`). | The fallback's source is unchanged; the branch filter applies to it, and so does the ATM-name exclusion, which applies to the fallback only (DC-17). | §7.11 |
 | X-5 | D4 "restricted to the selected branch" | The save reads a person through the directory seam, which answers `branchId` and `departmentId` (`apps/api/src/platform/directory/index.ts:24-31`). | Pool and save both filter on the employee's HR branch. | §5.4 |
 | X-6 | D6/D11 "save with version" over `atm_crew_assignments` alone | D6's person rule spans rows, so no unique index holds it (write skew). | A day head `atm_crew_days` whose `version` every save moves by compare-and-set. | §8.2 |
 | X-7 | D6 "either one 'both' row, or at most one 'morning' and one 'evening'" | A unique index on (date, vehicle, shift) lets `morning` and `both` coexist. | A derived `vanSlot` (`main` / `evening`) under a unique partial index. | §8.2 |
 | X-8 | D5/D8/D12 "ATM reads Fleet and Operations" | "ATM imports no other module" (`apps/api/src/modules/atm/atm-indexes.ts:1-3`), true today. | Two boundary files of read functions and one lint block. | §2.3 |
-| X-9 | D8 "people of the selected branch" | ATM branch links make a source work as its target (`atm/branch-links/link-context.ts:1-22`). | "Of the branch" = filed as the branch (`branchesFiledAs`). | §5.5 |
+| X-9 | D8 "people of the selected branch" | ATM branch links make a source work as its target, and rows filed under the source before its link are the target's until moved (`atm/branch-links/link-context.ts:1-22`; `branchesFiledAs`, `atm/shared/atm-context.ts:129-138`). | "Of the branch" = filed as the branch (`branchesFiledAs`), for people, vans and the board's rows; the day head is the board branch's own (§8.2); the board answers its `filedAs` and the save sends it back (§8.7 step 1); a kept row stays filed where it is. | §5.5, §8.6, §8.7 |
 | X-10 | D9 `atm_crew_roles (employeeId, role, branchId)` | A role is a fact about the person, and HR may move the person. | One row per employee; `branchId` records where it was set. | §8.2 |
 | X-11 | D11 "swap" carried | `crew-swap.ts` hard-codes CIT's capacity, slot rule and fields (`apps/web/src/modules/operations/lib/crew-swap.ts:45, 60-66, 265, 303`). | A `SwapModel` parameter (P6); ATM swaps only within one shift. | §10.4, §10.12 |
 | X-12 | D5 "ATM readers need only the ATM key" + realtime | Catalog topics are joined only by `operationsCatalog.manage` holders (`platform/realtime/realtime-registry.ts:72-78`). | Accepted: catalog edits reach an ATM board live only for holders of both keys. | §11.3 |
 | X-13 | D11 "realtime" on a branch-scoped board | Audit signals carry no branch (`platform/audit/audit.service.ts:35-41, 180-186`). | A branch signal topic `atm.crewBoard`. | §11.3 |
+| X-14 | D5 "beside «المناطق»" | A new catalog kind goes LAST, "so every bookmarked tab keeps its place" (`apps/web/src/modules/operations/pages/catalogs-page.spec.ts:30-32`, «أنواع التشغيل»'s own precedent). | «القطاعات» is the last tab, after «أنواع التشغيل». | §6.3, App. C.3 |
 
 ### 4.2 Resolutions (R-n)
 
 | # | Point | Resolution | Where |
 |---|---|---|---|
 | R-1 | Where the branch is chosen (D1, D9) | One rule for the three screens: the in-page «الفرع» selector, `?branch=`, remembered, its options from the server and narrowed by the top bar. The ATM map keeps `branch` among its remembered filters (`apps/web/src/modules/atm/pages/MachineMapPage.tsx:164-165, 224-236, 270-281`). The map's zone save is filed under the top-bar branch (DM-12) to stop a tab saving one branch's draft over another; here the branch is in the address and the body, and the ATM version is per (branch, date), so a draft lands only on the branch and version it read. | §7.3, §8.5, §10.1 |
-| R-2 | Who may plan a branch | **Plan:** both boards and the ATM role PUT use `crewActsInBranch` (`shared/base/branch-scope.ts`, new): the key reaches the whole branch; **or** one of its delegated department copies sits in that branch (a delegate keeps planning the branches the copies sit in); **or** a finer grant with no reach list (department, section, own) acts at home. It is documented there as the crew boards' exception to that file's rule that finer grants "read, and never write" (`branch-scope.ts:6-8`; ATM's header, `atm/shared/branch-scope.ts:7-9`). **Read:** different on purpose for `own` only — CIT reads `own` → home (X-3), because today's `own` holders plan the whole company; ATM reads `own` → nothing (as the map's DM-10), because `atmCrew.*` are new keys with no holder. The context's shape and default are one pure shared function, `branchChoices`. | §7.1, §8.5 |
+| R-2 | Who may plan a branch | **CIT** plans with `cashCrewPlansInBranch(ctx, branchId)` (`operations/crew/crew-branch.ts`, new; App. B.1): `operationsCrew.plan` reaches the whole branch (`keyReachesBranch`); **or** one of its delegated department copies sits in that branch (`reachOfKey(ctx, key).departments`; a delegate keeps planning the branches the copies sit in); **or** a finer grant with no reach list (department, section, own) acts at home (ATM's `manageActsInBranch` clause, `atm/shared/atm-context.ts:157-169`). It is CIT's compatibility with today, where every holder plans the whole company (X-3, K-3), and only CIT's save and context use it. **ATM** plans with the shared write rule, `keyReachesBranch(ctx, 'atmCrew.plan', b)`, as ATM settlements write (`docs/12-planning/atm-settlements-phase1.md:1027-1031`): `atmCrew.*` are new keys with no grants, so no planner loses anything. The shared rule that finer grants "read, and never write" (`shared/base/branch-scope.ts:4-8`; ATM's header, `atm/shared/branch-scope.ts:7-9`) is unchanged. **Read:** different on purpose for `own` only — CIT reads `own` → home (X-3), because today's `own` holders plan the whole company; ATM reads `own` → nothing (as the map's DM-10). The context's shape and default are one pure shared function, `branchChoices(ctx, readable, canPlan)`, which takes each board's plan rule as a predicate. | §7.1, §8.5 |
 | R-3 | The Fleet export | One Fleet file, `apps/api/src/modules/fleet/vehicles/vehicle-kinds.ts`: the operation ids of a kind, the **one** active-vehicle walker (optional operation and branch filters) and the **one** facts reader. Operations' `fleetActiveVehicles` and `fleetActiveVehiclesByIds` become wrappers over them. The cash setting's interplay with Fleet's rule stays in Operations (`crew/cash-vans.ts`). | §5.1–§5.3 |
-| R-4 | How Operations reads the ATM crew departments (D4 needs D8's set) | **No module import.** Operations reads `AtmSettingKeys.CrewDepartmentIds` through `platform/settings` as a contract key, and the department rule is a pure function in `@ecms/contracts` (`atm-departments.ts`, beside `expandOrgUnitSelection`). ATM's only Operations crossing is the catalogs boundary. | §2.3, §2.4, §5.4 |
-| R-5 | Raw or widened ATM crew departments | **Widened, one reading everywhere:** the ATM board, the roles screen, the card and the CIT exclusion read `atm.crewDepartmentIds` widened to every branch copy by one pure function (`atmCrewDepartmentSource`). The maintenance leader list (`atm.maintenanceLeaderDepartmentIds`) keeps its raw reading, unchanged. | §5.4, §5.5, §8.4 |
+| R-4 | How the CIT board leaves ATM staff out (D4) | **No module import and no ATM setting read.** On the configured path the departments ticked on «إدارات العمليات» already name the cash staff, so nothing is excluded there. The unconfigured fallback drops employees whose HR department is named for ATM, by the pure `isAtmDepartmentName`, moved to `packages/contracts/src/modules/atm-departments.ts` (DC-17). ATM's only Operations crossing is the catalogs boundary. | §2.3, §2.4, §5.4 |
+| R-5 | Which HR departments are ATM staff (D8) | **One setting, one reading.** The ATM board and the roles screen read the existing `atm.maintenanceLeaderDepartmentIds` exactly as the leader list reads it (`AtmLeadersService.source()`, `atm/leaders/leaders.service.ts:40-56`): none ticked → every active department named for ATM, in every branch; ticked → exactly the ticked units, raw. So the ATM crew pool is the people the leader pickers already offer, filed per branch (§5.5). No second setting and no card. Owner question 13 (§14.3). | §5.5, §8.4 |
 | R-6 | Which existing specs change | Per slice, listed in Appendix C. The ATM slices (S4, S6, S7) edit none of the CIT web specs; the catalog-tab case of `operations-i18n.spec.ts` belongs to S1. | App. C |
 | R-7 | Live updates for branch-scoped desks | CIT is unchanged (a branch-scoped CIT holder gets no live signal today either, G-5); ATM's board is new and carries a branch signal. The same pattern on CIT is F-5, for the owner. | §7.8, §11.3 |
 | R-8 | Operations manifest version, navigation counts | One bump, `0.15.0 → 0.16.0`, by S1; S2 adds a route inside an existing prefix. Only ATM adds navigation rows (161 → 163). | §6.2, §11.1 |
 | R-9 | D2 lists the standing crew as "not split" | Consistent with D2's own exception: the board loads only the branch's standing crews (DC-12); the standing crew screen is unchanged (F-1). | §7.12 |
 | R-10 | «بدون سيارة (n)» numbering | CIT: day-wide (DC-11). ATM: within its own (branch, date) board (DA-24). | §7.5, §10.7 |
 | R-11 | The Excel file name | One gap for both boards (G-6). | §14.2 |
-| R-12 | The same person on a CIT row and an ATM row the same day | New seats are disjoint: CIT refuses ATM-department people (DC-9, widened by R-5) and ATM offers only them. A CIT seat held from before can double-book (G-18). | §14.2 |
+| R-12 | The same person on a CIT row and an ATM row the same day | New seats are disjoint while the two boards' departments do not overlap: on an install with no CIT crew department ticked, the CIT save refuses ATM-named departments (DC-9) and ATM offers only the leader list's departments; on a configured install the two cards' ticks decide, and §13.1 item 3 checks the overlap. A CIT seat held from before can double-book (G-18). | §14.2 |
 | R-13 | The word «القطاع» | The ATM map names its zones «قطاع / القطاعات» (D-M1, `docs/12-planning/atm-map-zones.md:83`); the owner chose a separate list (Q-sector). English keeps them apart ("Zones" on the map, "Sectors" here), and the catalog's order hint names the ATM board as its reader. | App. A.4 |
 
 ### 4.3 CIT designer decisions (DC-n) — the narrowest choice that keeps D1–D4 true
@@ -524,27 +567,27 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | DC-1 | `branchId` is an optional query parameter on `GET /operations/crew-board` and `GET /operations/crew-board/directory`; absent means today's answer — the governing rule's named exception (K-12). The board page always sends it on the POST; a POST without it (a tab opened before the deploy) is filed under the caller's one plannable branch, else 400 `OPERATIONS_CREW_BRANCH_REQUIRED`. A new `GET /operations/crew-board/context` lists the branches. The board's save is branch-checked; `PUT /requirements/:employeeId` («كشف الأطقم») stays company-wide (D2). | Q-scope, Rule | X-2; §7.2. |
 | DC-2 | «الفرع» is the first control of the board's filter bar, kept as `?branch=` and remembered with `useRememberedFilters`; its options come from the server's context, which follows the top bar's narrowing. | Q-scope, D1 | The ATM map and register do the same (R-1). |
 | DC-3 | Read reach is `crewReadableBranches(ctx)`: `organization` → every active branch, or the top bar's only; `branch` / `department` → the key's reach lists, else home; `section` → home; `own` → home (X-3). | D1 | Built from `scopeSelector` + `branchScopeBranches` (§7.1). |
-| DC-4 | Plan reach is `crewActsInBranch(ctx, 'operationsCrew.plan', X)` (R-2). A save needs read and plan reach. | D1 | §7.1. |
+| DC-4 | Plan reach is `cashCrewPlansInBranch(ctx, X)` (R-2). A save needs read and plan reach. | D1 | §7.1. |
 | DC-5 | A branch outside read reach (query or body) → 400 `{ field: 'query.branchId' \| 'body.branchId', code: 'OUT_OF_REACH' }`. Readable but not plannable → 403. | D1 | The shared `narrowToBranch` answer (`shared/base/branch-scope.ts:65-80`; the map's DM-11). |
 | DC-6 | A row's branch is its stored `branchId`. An idempotent boot back-fill sets it where the field is absent: the van's Fleet branch (deleted and inactive vans included), else the HR branch of the first crew member in `crewMembers` order (`crew/crew-slots.ts:32-41`), else `null` — **unattributed**. An unattributed row is shown only to an organization-wide holder of `operationsCrew.view`, on whichever branch board they open, tagged «بلا فرع»; their save files it under that branch. | D2 | Nothing silently disappears: an unattributed row can still carry «محصنات», which downstream shows (G-2). One rule on every read (§2.4); history is attributed at back-fill time (K-11). |
 | DC-7 | One van, one live row a day stays company-wide (`ux_day_vehicle`, `crew/crew-assignment.model.ts:142-149`). A van held by another branch's row is never offered and never released by this branch's save, even when that row is blank: 409 `OPERATIONS_CREW_VEHICLE_TAKEN`. | D2 | A branch never writes another branch's row. |
 | DC-8 | A newly placed van (`takesVan`, T10), on the Fleet roster or not, must have Fleet branch = X (422 `OPERATIONS_CREW_VEHICLE_OTHER_BRANCH`) and be cash (422 `OPERATIONS_CREW_VEHICLE_NOT_CASH`). A van a row already holds is not asked again. | C1, D1, D3 | Round 24's "a van already held stays" shape. |
-| DC-9 | A newly placed person must have HR branch = X and not be in an ATM crew department (DC-17): 422 `OPERATIONS_CREW_MEMBER_NOT_OFFERED`, detail `code` `OTHER_BRANCH` or `ATM_CREW`. Someone already on that row stays (`seatedOf`, T12). There is still no check that a person sits in the CIT crew departments; the comment at `crew.service.ts:532-534` is amended, not reversed. | C1, D4 | It enforces the two facts this work adds. A general department gate was never asked and would refuse every specialist without a requirements row on an unconfigured install (`packages/contracts/src/modules/operations-crew-plan.spec.ts:207-211`). |
-| DC-10 | The branch pool = (configured crew list, or the fallback) ∩ HR branch X − ATM crew departments. Leave out anyone holding a row of another branch's board that day (Q11 would refuse them). A new `seated` list names the people on X's rows who are not in the pool, so their chips have names; they are never offered. | C1, D4 | Without `seated` their chips would read «شخص غير معروف» (`apps/web/src/modules/operations/pages/CrewBoardPage.tsx:502-503`). |
+| DC-9 | A newly placed person must have HR branch = X (`OTHER_BRANCH`) and, on an install with no CIT crew department ticked, an HR department not named for ATM (`ATM_CREW`, DC-17): 422 `OPERATIONS_CREW_MEMBER_NOT_OFFERED`, detail `code` `OTHER_BRANCH` or `ATM_CREW`. Someone already on that row stays (`seatedOf`, T12). There is still no check that a person sits in the CIT crew departments; the comment at `crew.service.ts:532-534` is amended, not reversed. | C1, D4 | It enforces the facts the pool applies (DC-10), so the pool and the save agree. A general department gate was never asked and would refuse every specialist without a requirements row on an unconfigured install (`packages/contracts/src/modules/operations-crew-plan.spec.ts:207-211`). |
+| DC-10 | The branch pool = (the configured crew list, or the fallback minus the ATM-named departments, DC-17) ∩ HR branch X. Leave out anyone holding a row of another branch's board that day (Q11 would refuse them). A new `seated` list names the people on X's rows who are not in the pool, so their chips have names; they are never offered. | C1, D4 | Without `seated` their chips would read «شخص غير معروف» (`apps/web/src/modules/operations/pages/CrewBoardPage.tsx:502-503`). |
 | DC-11 | «بدون سيارة (n)» uses the day-wide number (all branches, in creation order), the number secured distribution and the day board print (`looseNumbersOf`, `operations/shipments/shipment.service.ts:838-853`). The answer carries `looseNumbers` and `looseTotal`. | Rule | Today the number is the row's place among the day's rows (`apps/web/src/modules/operations/lib/crew-plan.ts:1161-1164`), which equals downstream only while the board shows the whole day (G-3). |
 | DC-12 | On the board, «الطاقم الثابت» loads only standing crews whose van's Fleet branch is X (`standingVehicleIds`). Standing members not in X's pool are left off, counted and shown in a toast. The standing crew screen is unchanged. | D2 | Otherwise every other branch's standing crew would count as «ظلّ في القائمة» (`apps/web/src/platform/localization/i18n.ts:30978-30979`). |
 | DC-13 | A row already saved on a non-cash van is listed with `notCash: true`, an amber tag under the van code, and one notice. Such a row that is blank and carries no leg is not listed: there is nothing to clear. | C1, D3 | "Nothing silently disappears." |
 | DC-14 | When X has no active cash van, the board shows a notice pointing at the «التشغيل» field (a link to `/fleet/vehicles` for a holder of `fleetVehicle.view`). | D3 | Covers an unset setting and a Fleet catalog in which Fleet's rule finds no cash item. |
 | DC-15 | The audit of a created row includes `branchId`; an update that files an unattributed row records `branchId: null → X`. Realtime is unchanged (R-7). | — | An audited field change is audited. |
 | DC-16 | Changing the branch with unsaved work goes through the leave dialog, as changing the day does (`CrewBoardPage.tsx:1324-1330`). A draft starts again on a new (day, branch) and is never rebased across branches. | D1 | A draft of A must never land on B's rows. |
-| DC-17 | The ATM set the pool and the save exclude is `resolveAtmCrewDepartmentIds()` (`operations/crew/crew-departments.ts`, §5.4): ATM's setting read by its contract key, widened by the contracts resolver — the same set the ATM board reads. | C1, D4 | R-4, R-5. |
+| DC-17 | The ATM test on CIT is by department name, on the unconfigured fallback only: `atmNamedDepartmentIds()` (new, `operations/crew/crew-departments.ts` beside `resolveCrewDepartmentIds`) = every unit, inactive ones included, whose name `isAtmDepartmentName` (`packages/contracts/src/modules/atm-departments.ts`) reads as ATM; the names come from its own read of `departmentService.options({ includeInactive: true })`, made only on the fallback — `resolveCrewDepartmentIds` makes that call only when a crew department is ticked, and answers `[]` before any read when none is (`crew/crew-departments.ts:22-29`). A configured CIT crew list is not narrowed: the admin's tick on «إدارات العمليات» rules, and §13.1 item 3 checks what is ticked. | C1, D4 | R-4. The owner's «القادة والاخصائيين نقل اموال بس» is met by the ticked departments when they are ticked; the fallback is where ATM staff can leak. No ATM setting is read. |
 
 ### 4.4 ATM designer decisions (DA-n) — the owner and D5–D12 did not fix these
 
 | # | Decision | Owner source | Why |
 |---|---|---|---|
 | DA-1 | The day is a Cairo calendar string `date: 'YYYY-MM-DD'`; default tomorrow on the Cairo calendar; past = `date < today(Cairo)`. | — | ATM keys days as strings (`atm/settlements/plans/plan.model.ts:27, 51`); the CIT board defaults to tomorrow (`operations/crew/crew.service.ts:179-182`) and locks a past day (T1). |
-| DA-2 | The save body and the role PUT carry `branchId`, which is the branch written: resolved through the links, then 400 `OUT_OF_REACH` outside `atmCrew.view` reach, then 403 unless `crewActsInBranch(ctx, 'atmCrew.plan', b)` for a branch `b` filed as it. | Q-scope | CIT's DC-5, so both boards answer alike. `BRANCH_MISMATCH` (`atm/settlements/shared/settlement-context.ts:99-106`) is not used: no second source of the branch exists to mismatch. |
+| DA-2 | The board read, the roles read, the save body and the role PUT all carry `branchId` (a read without one → 400). The branch is resolved through the links, then 400 `OUT_OF_REACH` outside `atmCrew.view` reach; a write then needs `keyReachesBranch(ctx, 'atmCrew.plan', b)` for the resolved branch `b` (403 otherwise, R-2). The module's refiner has already moved every reach a caller holds in a linked source to its target (`actAsLinkedBranch`, `atm/branch-links/link-context.ts:42-67`). | Q-scope | CIT's DC-5, so both boards answer alike. `BRANCH_MISMATCH` (`atm/settlements/shared/settlement-context.ts:99-106`) is not used: no second source of the branch exists to mismatch. |
 | DA-3 | Row keys `van:<id>` (the van's main row), `van:<id>:evening`, `loose:<id>`, `new:<n>`. Every van of the board draws a main row: its saved main row, else a blank «صباحي» row — also an off-roster van whose only saved row is its evening row. The evening row is always drawn directly under its van's main row. | A3 | CIT's key scheme (`lib/crew-plan.ts:99-104`) plus one form; "directly under". |
 | DA-4 | A chip dragged from a seat moves (it leaves that seat). A chip taken from a pool or a slot's list is placed, and leaves only a seat that would clash with the target's shift. | Q-shifts | The only reading under which «ممكن حد يتكرر الصبح وبليل» is reachable by hand and a move is still a move. |
 | DA-5 | A drop on a filled slot is refused («الخانة ممتلئة»), never displaces. | B1 | CIT's rule (`crew-plan.ts:220-236`); with one per slot it is the common case. |
@@ -560,12 +603,12 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | DA-15 | Excel adds «الوردية» after «السيارة». | A3 | On paper the two rows of one van are otherwise indistinguishable (the tone does not export). |
 | DA-16 | A row holding anybody but missing its leader or a specialist shows ⚠; the save never refuses a short crew. | B1 | CIT's mark (`crew-plan.ts:146-149, 436-444`) with one-per-slot counts. |
 | DA-17 | Absent / on leave: the pool fades the person, a drop refuses them, the save refuses them only where newly placed; a seat held before the absence stays. | — | CIT's rule (T14; `crew-requirements.service.ts:81-125`), through the same pure decision (`crewAvailabilityFrom`, §8.3). |
-| DA-18 | The person-per-shift rule and the van-per-slot rule hold company-wide for the date across ATM boards. The van half is guarded by `ux_date_vehicle_slot`; the person half is a read inside the save's transaction that another branch's concurrent save does not serialize with, so it is best-effort (G-20). | D6 | One person, one van, whatever ATM board planned them. A new seat is of the board's branch and HR places a person in one branch, so a cross-branch clash needs a branch link or a seat kept from before. Across the two boards: R-12. |
-| DA-19 | `atm.crewDepartmentIds` holds department ids read as company departments, widened to every branch copy (R-5); the card lists each department with its branch. It stays a separate setting from the maintenance leader list (§8.4). | D8 | One reading on both boards; the owner's fix on CIT (`crew-departments.ts:3-13`). |
+| DA-18 | The person-per-shift rule and the van-per-slot rule hold company-wide for the date across ATM boards. The van half is guarded by `ux_date_vehicle_slot` (step 10's E11000 → 409); step 9's van read only words the refusal. The person half is a read inside the save's transaction that another branch's concurrent save does not serialize with, so it is best-effort (G-20). | D6 | One person, one van, whatever ATM board planned them. A new seat is offered only to the board's own people (HR branch filed as the board's), and rows filed under a linked source are read on the target's board (§8.6), so two boards meet on one person only through a seat kept from before: a seat kept across an HR move (DA-14), or a row filed under a branch while a link pointed elsewhere (a link removed or re-pointed since). Across the two boards: R-12. |
+| DA-19 | The ATM crew departments are `atm.maintenanceLeaderDepartmentIds`, read raw as the leader list reads it (R-5): a ticked unit is one branch's copy, so a branch whose copy is not ticked has no ATM crew, and its board and roles screen say so (`atm.crew.roster.emptyBranch`, K-10). None ticked → every active department named for ATM, which covers every branch. | D8 | One setting and one reading for "who is ATM in HR" (`atm/atm.settings.ts:41-42`). |
 | DA-20 | Audit topics `atm.crewAssignment`, `atm.crewRole`; branch signal `atm.crewBoard`. | — | X-13. |
 | DA-21 | No new realtime topic for catalogs; three web rows add `['atm','crewBoard']`. | — | X-12. |
 | DA-22 | «الفرع» is the first control of the ATM board's filter bar and of the roles screen's toolbar, `?branch=`, remembered, options from `GET /atm/crew-board/context` (R-1). | Q-scope, D1, D9 | One rule on the two boards. |
-| DA-23 | `canPlan` on the board, the context and the roles screen = `!past` (board only) `&& crewActsInBranch(ctx, 'atmCrew.plan', branch)` (R-2). | D1 | The same plan rule as CIT. |
+| DA-23 | `canPlan` on the board, the context and the roles screen = `!past` (board only) `&& keyReachesBranch(ctx, 'atmCrew.plan', branch)` (R-2). | D1 | The rule the save applies, so a screen never offers a plan the save refuses. |
 | DA-24 | The ATM board numbers its van-less rows «بدون سيارة (n)» within its own (branch, date) board, in creation order, then the rows added on screen. | — | Nothing downstream reads the ATM plan (R-10, G-14). |
 
 ---
@@ -664,10 +707,10 @@ CIT board, never on ATM's.
 ### 5.4 CIT people — the branch's cash staff
 
 ```
-pool(X) = (configured crew list | fallback)            crew-requirements.service.ts:246-256 (X-4)
-        ∩ { HR branchId === X }                       X-5
-        − { departmentId ∈ resolveAtmCrewDepartmentIds() }   DC-17 (R-5)
-        − { holds a live row another branch owns today }     DC-10
+pool(X) = ( configured crew list                         crew-requirements.service.ts:249-251
+          | fallback − { departmentId ∈ atmNamedDepartmentIds() } )   :252-256 (X-4); DC-17
+        ∩ { HR branchId === X }                                      X-5
+        − { holds a live row another branch owns today }             DC-10
 ```
 
 - **X-5.** Pool and save filter on the employee's HR branch (`DirectoryEmployee.branchId`). HR keeps
@@ -682,47 +725,50 @@ pool(X) = (configured crew list | fallback)            crew-requirements.service
   `crew-departments.ts:9-11`). **Widening** a saved list adds every active copy of its departments —
   today's branches and a branch that adds the department later (`expandOrgUnitSelection`); **raw** ids
   are the units as saved. Operations widens its own setting this way since the owner's report quoted at
-  `crew-departments.ts:3-13`, and the ATM crew set is read the same way (R-5).
-- **The ATM set** — `resolveAtmCrewDepartmentIds()`, new in `operations/crew/crew-departments.ts`
-  beside `resolveCrewDepartmentIds` (R-4, no ATM import):
-  1. `settingsService.resolve(AtmSettingKeys.CrewDepartmentIds, ORG_SUBJECT)` — the key is a contract
-     constant. ATM declares it (§8.4); when ATM is not loaded the key is undeclared and `resolve` throws
-     `SETTING_UNKNOWN_KEY` (`platform/settings/settings.service.ts:117-121`), which this read alone
-     catches and answers as `[]`, i.e. the name rule.
-  2. The two department reads `resolveCrewDepartmentIds` already makes (active, and with inactive).
-  3. `atmCrewDepartmentSource(configured, population, active).effectiveIds` (contracts, §5.5).
-  Read once per request, only when the pool is branched or the save names a new seat.
-- The save asks the same two facts of a new seat (DC-9). Nothing else about people changes: absence
+  `crew-departments.ts:3-13`. The ATM crew list does not widen (R-5).
+- **The ATM test — on the fallback only** (DC-17, R-4). The configured path (`:249-251`) is not
+  narrowed: the departments ticked on «إدارات العمليات» are the cash staff the owner asked for, and an
+  admin's tick rules. The unconfigured fallback (`:252-256`, whoever already holds a requirements row)
+  drops every employee whose `DirectoryEmployee.departmentId` (`platform/directory/index.ts:24-31`; the
+  seam carries the id, not the name) is in `atmNamedDepartmentIds()`, new in
+  `operations/crew/crew-departments.ts` beside `resolveCrewDepartmentIds`:
+  `(await departmentService.options({ includeInactive: true })).filter((u) => isAtmDepartmentName(u.name)).map((u) => u.id)`
+  — `OrgUnitOptionDto.name` is `{ ar, en }` (`packages/contracts/src/platform/organization.ts:402-405`),
+  the shape `isAtmDepartmentName` takes. Inactive units are included, so a person left in a retired ATM
+  department is still dropped. Its own read (on the fallback `resolveCrewDepartmentIds` reads
+  nothing, `crew-departments.ts:22-23`), once per request, only on the fallback, when the pool is
+  branched or the save names a new seat. Operations imports nothing from ATM and reads no ATM setting.
+- The save asks the same facts of a new seat (DC-9). Nothing else about people changes: absence
   and leave (T14), the role-slot rule (`crew/crew-roles.ts:63-94`), the requirement flags, the CIT
   pools' flag filters (`components/CrewPlanPools.tsx:188-205`; A5 is ATM only), «إدارات العمليات» and
   its card.
 
-### 5.5 ATM people — `atm.crewDepartmentIds` or the name rule, widened, per branch
+### 5.5 ATM people — the leader list's departments, per branch (R-5)
 
-- **The rule, pure — `packages/contracts/src/modules/atm-departments.ts` (new)**, exported from
-  `packages/contracts/src/index.ts` beside the other ATM files (`:79-84`):
-  - `isAtmDepartmentName(name)`, moved from `atm/leaders/leader-list.ts:31-35` with its folding
-    (`foldArabic`, `ARABIC_ATM`, `ENGLISH_ATM`); `leader-list.ts` re-exports it, so its callers and
-    spec do not change.
-  - `atmDepartmentSource(configured, active) → { source: 'configured' | 'byName' | 'none';
-    effectiveIds }`: the configured ids as given; none configured → every active department named for
-    ATM; none named → `none`. This is the leader list's rule today (`AtmLeadersService.source()`,
-    `atm/leaders/leaders.service.ts:40-56`), which now calls it with
-    `atm.maintenanceLeaderDepartmentIds` and answers exactly as before.
-  - `atmCrewDepartmentSource(configured, population, active)`: the same, with the configured ids
-    widened by `expandOrgUnitSelection` (R-5). The name fallback already covers every branch.
-- **ATM's read — `atm/crew/crew-departments.ts` (new)** `atmCrewDepartments()`: the setting at the
-  organization subject, the two department reads, `atmCrewDepartmentSource`. The board, the roles
-  screen and the card call it; once per request.
+- **The departments: the leader list's own source.** `AtmLeadersService.source()`
+  (`atm/leaders/leaders.service.ts:40-56`) reads `atm.maintenanceLeaderDepartmentIds` at the
+  organization subject: ticked → those unit ids as saved, `source: 'configured'`; none ticked → every
+  active department `isAtmDepartmentName` reads as ATM, in every branch, `'byName'`; none named →
+  `'none'`. S4 removes its `private` and changes nothing else, so the leader pickers, the card and
+  `GET/PUT /atm/leaders/departments` answer exactly as before. The ATM board's people are the leader
+  pickers' people (`options()`, `:59-62`), filed per branch; once per request.
+- **The name test, pure — `packages/contracts/src/modules/atm-departments.ts` (new)**, exported from
+  `packages/contracts/src/index.ts` beside the other ATM files (`:79-84`): `isAtmDepartmentName(name)`,
+  moved from `atm/leaders/leader-list.ts:31-35` with its folding (`foldArabic`, `ARABIC_ATM`,
+  `ENGLISH_ATM`, `:15-28`); `leader-list.ts` re-exports it, so the import at `leaders.service.ts:25`
+  and `leader-list.spec.ts` need no change. It moves because Operations' fallback needs it (DC-17); nothing
+  else moves.
 - **ATM branch links.** The setting `atm.branchLinks` pairs a source branch with a target: the owner
   asked that «فرع أكتوبر» work with «المهندسين» as one (`atm/branch-links/link-context.ts:3-5`). On `/atm`
   routes a caller placed in the source is read as placed in the target, and rows filed under either are
   the target's until moved (`link-context.ts:10-21`), so the target's ATM board offers the source's
-  people and vans too. CIT has no links.
+  people and vans, and shows the crew rows filed under the source (§8.6). CIT has no links.
 - **People of the branch** (X-9): `filedAs = branchesFiledAs(await loadAtmBranchLinks(), branch)`; the
-  HR employees of the effective departments whose `branchId ∈ filedAs` and who have not exited
-  (`listDirectoryEmployeesByDepartment`, `platform/directory/index.ts:473-478`). The derivation lives
-  once in `atm/crew/crew-people.ts`; the board and the roles screen both call it (§8.6 step 8).
+  HR employees of the leader list's `effectiveIds` whose `branchId ∈ filedAs` and who have not exited
+  (`listDirectoryEmployeesByDepartment`, `platform/directory/index.ts:473-478`). With ticked units,
+  which are raw, a branch whose ATM department copy is not ticked has nobody (DA-19, K-10). The
+  derivation lives once in `atm/crew/crew-people.ts`; the board and the roles screen both call it
+  (§8.6 step 8).
 
 ### 5.6 Leader or specialist — the two boards decide differently
 
@@ -739,9 +785,9 @@ maintenance is closed and when a replenishment or maintenance is edited (`AtmLea
 `GET /atm/leaders/options`; drawn from `atm.maintenanceLeaderDepartmentIds`, `atm/atm.settings.ts:31-44`).
 (3) ATM Control's route leader: a free-text name on a control route (`AtmControlRouteDto.leaderName`,
 `packages/contracts/src/modules/atm-settlements.ts:1453-1464`). (4) CIT's captain, «قائد» on the CIT
-board (`isCaptain`). Populations: (1) and (2) are both drawn from ATM-named departments by default, so
-they hold the same people until the owner ticks the two cards differently; (3) is free text; (4) is
-Operations' crew list. This work links none of them (G-14).
+board (`isCaptain`). Populations: (1) and (2) are drawn from one setting, so they are the same people
+(R-5); (3) is free text; (4) is Operations' crew list. The board writes nothing (2) or (3) reads
+(G-14).
 
 ---
 
@@ -755,7 +801,7 @@ colour, the seed and the «محصنة» lookup.
 ```ts
 // ── Sectors «القطاعات» (2026-12-01 — the ATM crew board's «القطاع») ──
 // «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — a catalog on the reference screen,
-// beside «المناطق», built as «أنواع التشغيل»: dragged order, archived never deleted, audited, no
+// its last tab, built as «أنواع التشغيل»: dragged order, archived never deleted, audited, no
 // events, no seed (the values are the owner's). Read by the ATM crew board inside its own payload.
 export interface OperationsSectorDto {
   id: string; name: string; nameEn: string | null; sortOrder: number | null;
@@ -809,7 +855,7 @@ duplicate from the first boot (production `autoIndex` is off).
 
 | File | Change |
 |---|---|
-| `operations/pages/CatalogsPage.tsx:129-135` | `OPERATIONS_CATALOG_KINDS` = `banks, branches, currencies, areas, sectors, shiftTypes` («القطاعات» right after «المناطق») |
+| `operations/pages/CatalogsPage.tsx:129-135` | `OPERATIONS_CATALOG_KINDS` = `banks, branches, currencies, areas, shiftTypes, sectors` — «القطاعات» last, so every bookmarked tab keeps its place (X-14; `catalogs-page.spec.ts:30-32`) |
 | `operations/pages/CatalogsPage.tsx` | `sectorColumns` cloned from `shiftTypeColumns` (`:675-790`) without the colour column; `useDragOrder` over `useOperationsSectors(SECTOR_LIST)` with `useOrderOperationsSectors()`; the table block beside `kind === 'shiftTypes'` (`:1042-1056`); `SectorDialog` beside `ShiftTypeDialog` (`:1117`); the count from the whole list (`:813`); the add label (`:870`); the order hint (`:887`) |
 | `operations/components/CatalogDialogs.tsx` | `SectorDialog` (name, nameEn; 409 → `operations.catalogs.sector.nameTaken`) |
 | `operations/components/CatalogKindCards.tsx:20-41` | `KIND_LOOK.sectors` (the `layers` icon path; the tab's words) |
@@ -839,24 +885,18 @@ true only for a whole branch: `keyCoversUnit`, `:157-181`), `narrowToBranch` (`b
 Operations calls none of them, and reads every setting at the organization subject
 (`crew.service.ts:127`).
 
-**S0 additions to `apps/api/src/shared/base/branch-scope.ts`** (each with its CHANGELOG line). Pure
-functions of the request's grants, like `keyReachesBranch` — the standard PC-12 set for `shared/base`.
+**S0 addition to `apps/api/src/shared/base/branch-scope.ts`** (its CHANGELOG line, §13.3). A pure
+function of the request's grants, like `resolveWorkBranch` beside it — the standard PC-12 set for
+`shared/base`. The file's write rule (`:4-8`) and ATM's header (`atm/shared/branch-scope.ts:7-9`) are
+not changed, and no plan rule is added to `shared/` (R-2).
 
-- `crewActsInBranch(ctx, key, branchId): boolean` — **the crew boards' plan rule** (R-2), used by the
-  CIT save, the ATM save and the ATM role PUT, and by nothing else. True when the key is held and:
-  1. it reaches the whole branch (`keyReachesBranch`); or
-  2. one of its department copies (`reachOfKey(ctx, key).departments`) sits in `branchId` — a delegate
-     holding copies in A and B plans A and B; or
-  3. it is held at `department`, `section` or `own` with no reach list, and `branchId` is the branch the
-     caller is placed in (ATM's "act at home" clause, `manageActsInBranch`).
-
-  Its doc comment names it as the crew boards' exception to the file header's "those scopes read, and
-  never write" (`branch-scope.ts:6-8`), and ATM's header (`atm/shared/branch-scope.ts:7-9`) gains the
-  same one-line note. `manageActsInBranch` is not changed. Body: Appendix B.1.
-- `branchChoices(ctx, readable, planKey) → { branches: { id; canPlan }[]; defaultBranchId }` — what a
-  one-branch page offers: `canPlan = crewActsInBranch(ctx, planKey, id)`; the default is the top bar's
-  branch when offered, else the home branch when offered, else the only one, else null. `readable`
-  comes from the module (it decides `own`, R-2). Body: Appendix B.2.
+- `branchChoices(ctx, readable, canPlan) → { branches: { id; canPlan }[]; defaultBranchId }` — what a
+  one-branch page offers. `canPlan: (branchId: string) => boolean` is the board's own plan rule (CIT:
+  `cashCrewPlansInBranch`; ATM: `keyReachesBranch` on `atmCrew.plan`); the default is the top bar's
+  branch when offered, else the only one, else null — `resolveWorkBranch`'s order (`:107-124`), with
+  no home step, so an organization-wide caller placed in a branch is asked to choose, as on
+  settlements and the map (re-run Z3, §3.2). `readable` comes from the module (it decides `own`,
+  R-2). Body: Appendix B.2.
 
 **The crew branch rule — `apps/api/src/modules/operations/crew/crew-branch.ts` (new).** Built only
 from `shared/` and `platform/`. Its one data read, the active branches, follows the Administration
@@ -864,10 +904,11 @@ precedent (`administration/shared/branch-scope.ts:19-20`, `branchService.options
 
 | Function | Does |
 |---|---|
+| `cashCrewPlansInBranch(ctx, branchId)` | CIT's plan rule (R-2, DC-4; App. B.1), from `keyReachesBranch` and `reachOfKey` (`shared/types/index.ts:205-209, 145`). True when `operationsCrew.plan` is held and: (1) it reaches the whole branch; or (2) one of its delegated department copies (`reachOfKey(ctx, key).departments`) sits in `branchId` — a delegate holding copies in A and B plans A and B; or (3) it is held at `department`, `section` or `own` with no reach list and `branchId` is the caller's home branch (the act-at-home clause of ATM's `manageActsInBranch`, `atm/shared/atm-context.ts:157-169`, which is not changed). Only CIT's save and context call it. |
 | `crewActiveBranches()` | the company's active branches, by code — the top bar's own list |
 | `crewReadableBranches(ctx)` | DC-3: the branches the board may be read for, in code order; `[]` = none (Appendix B.4) |
 | `requireCrewReadable(ctx, branchId, field)` | DC-5: 400 `OUT_OF_REACH` under `query.branchId` or `body.branchId` |
-| `requireCrewPlannable(ctx, branchId)` | read reach (400), then `crewActsInBranch(ctx, 'operationsCrew.plan', b)` (403) |
+| `requireCrewPlannable(ctx, branchId)` | read reach (400), then `cashCrewPlansInBranch(ctx, b)` (403) |
 | `resolvePlanBranch(ctx, sent)` | DC-1: `sent`, or — absent — the caller's one plannable branch, else 400 `OPERATIONS_CREW_BRANCH_REQUIRED` (§7.2) |
 | `seesUnattributed(ctx)` | DC-6: `ctx.permissions['operationsCrew.view'] === 'organization'` |
 
@@ -909,8 +950,8 @@ export interface OperationsCrewContextDto {
 }
 ```
 
-`getCrewContext = branchChoices(ctx, await crewReadableBranches(ctx), 'operationsCrew.plan')` plus the
-names from `crewActiveBranches()`. An organization-wide holder whose top bar names a branch is offered
+`getCrewContext = branchChoices(ctx, await crewReadableBranches(ctx), (id) => cashCrewPlansInBranch(ctx, id))`
+plus the names from `crewActiveBranches()`. An organization-wide holder whose top bar names a branch is offered
 only that branch: the platform's narrowing (`shared/types/index.ts:228-230`), as the map does
 (`atm/map/map.service.ts:157-184`).
 
@@ -1008,13 +1049,13 @@ today's lines unchanged. The `branch` path:
 |---|---|
 | controller | `resolvePlanBranch`, then `requireCrewPlannable(ctx, X)`: 400 or 403 (DC-1, DC-5). |
 | after T2 | `vanFacts = fleetVehicleFactsByIds(every payload van)`, `cash = cashOperationIds()` — Fleet's facts, before the transaction, hints for 7e. |
-| in T3 | Keep each employee's `branchId` and `departmentId`. Read `atmDepartments = resolveAtmCrewDepartmentIds()` once, only when the save names anyone (DC-17). Amend the comment at `:532-534`: "a new seat is also asked its HR branch and whether HR has it in an ATM crew department (DC-9); no CIT department is checked". |
+| in T3 | Keep each employee's `branchId` and `departmentId`. Only when the save names anyone: read `OperationsSettingKeys.CrewDepartmentIds` (Operations' own setting, `ORG_SUBJECT` as at `:127`) and, only when it is empty, `atmNamed = atmNamedDepartmentIds()` (DC-17), once. Amend the comment at `:532-534`: "a new seat is also asked its HR branch and, while no CIT crew department is ticked, whether its HR department is named for ATM (DC-9); no CIT department is checked". |
 | T7 | `liveRow`: a row that is not `mine` → `NotFoundError('crew row … is not a live row of this branch's board')`. Covers id-addressed edits, row R takes van V and removals (`removable` goes through `liveRow`). |
 | T9 | A roster van named with no id: its holder counts only when `mine(holder)`; otherwise `undefined`, so `takesVan` is true. |
 | T11 (`blankHolders`) | Only `mine` holders are released. Another branch's holder, blank or not → 409 `OPERATIONS_CREW_VEHICLE_TAKEN` (DC-7). |
-| T11 (7e), for every `takesVan` row, before the active and workshop checks | Fleet branch ≠ X → 422 `OPERATIONS_CREW_VEHICLE_OTHER_BRANCH` `{ field: 'vehicleId', code: 'OTHER_BRANCH', message: id }` + `ROW_INDEX`. Not cash → 422 `OPERATIONS_CREW_VEHICLE_NOT_CASH` `{ field: 'vehicleId', code: 'NOT_CASH' }` + `ROW_INDEX`. |
+| T11 (7e), for every `takesVan` row whose van Fleet knows (`vanFacts.has(id)`), before the active and workshop checks | Fleet branch ≠ X → 422 `OPERATIONS_CREW_VEHICLE_OTHER_BRANCH` `{ field: 'vehicleId', code: 'OTHER_BRANCH', message: id }` + `ROW_INDEX`. Not cash → 422 `OPERATIONS_CREW_VEHICLE_NOT_CASH` `{ field: 'vehicleId', code: 'NOT_CASH' }` + `ROW_INDEX`. An id absent from `vanFacts` (Fleet holds no car with that id; deleted and inactive cars are in the facts, §5.1) skips 7e and falls through to today's checks: off the roster it answers 422 `OPERATIONS_CREW_VEHICLE_NOT_ACTIVE` `NOT_ACTIVE`, message the id (`crew.service.ts:682-695`), as today (re-run R3). |
 | T13 | Unchanged: it runs over every branch's rows (D2). |
-| after T14, the same `seatedOf` rule | A new seat whose HR branch ≠ X → 422 `OPERATIONS_CREW_MEMBER_NOT_OFFERED` `{ field: 'employeeId', code: 'OTHER_BRANCH', message: id }` + `ROW_INDEX`; a new seat whose `departmentId ∈ atmDepartments` → the same code, `code: 'ATM_CREW'`. |
+| after T14, the same `seatedOf` rule | A new seat whose HR branch ≠ X → 422 `OPERATIONS_CREW_MEMBER_NOT_OFFERED` `{ field: 'employeeId', code: 'OTHER_BRANCH', message: id }` + `ROW_INDEX`; with no CIT crew department ticked, a new seat whose `departmentId ∈ atmNamed` → the same code, `code: 'ATM_CREW'`. |
 | T19 | `set.branchId = X` on create, and on any write to an unattributed row (a real edit, or row R takes van V). A no-op edit (`:984`) stays unwritten. |
 | T20 | Create: `diffChanges({}, { branchId: X, ...snapshot(doc) })`. An update that filed an unattributed row: `branchId` `null → X` in its diff (DC-15). Events (`:1018-1033`) unchanged; nobody subscribes (`operations.module.ts:276`). |
 | controller | Answers `{ ...(await boardForBranch(input.date, X, ctx)), changedCount }` (today's shape, `crew.controller.ts:24-29`). |
@@ -1026,7 +1067,7 @@ today's lines unchanged. The `branch` path:
 | One van, one live row a day | company-wide | `ux_day_vehicle` (unchanged) + 409 `TAKEN` for another branch's holder (DC-7) |
 | A van newly placed on X is X's in Fleet and cash | per branch | T11 (7e), a hint read before the transaction |
 | One person, one row a day (Q11) | company-wide | contract refinement (`operations.ts:2706-2725`), T13, `takenCrew` (unchanged) |
-| A person newly placed on X is X's in HR and not ATM crew | per branch | after T14, a hint read before the transaction |
+| A person newly placed on X is X's in HR and, with no CIT crew department ticked, not in an ATM-named department | per branch | after T14, a hint read before the transaction |
 | X's save touches only X's rows (+ unattributed rows, for an organization-wide holder) | per branch | T7, T9, T11 |
 
 ### 7.8 Version, rebase, realtime
@@ -1085,15 +1126,22 @@ between the bar and the grid", stays true for its record day):
   `fleetVehicle.view` gets a link «فتح السيارات» → `/fleet/vehicles` (`apps/web/src/modules/fleet/routes.tsx:111-113`);
   everyone else reads «يعدّله قسم الحركة.»
 - **Rows already saved on a non-cash van** (`n` rows with `notCash`): `cash.saved`. Each such van cell
-  carries the tag «ليست نقل أموال», under the code, beside the «إضافية» off-roster tag
-  (`CrewBoardPage.tsx:1632-1645`).
-- **Unattributed rows** (organization-wide holders only): `unattributed`; each such row carries «بلا فرع».
+  carries the tag «ليست نقل أموال» under the code: **first** on the code's second line
+  (`data-van-second-line`, `CrewBoardPage.tsx:1615`), before the comment and `{releasable ? (` that
+  hold «إزالة» / «إضافية» (`:1616-1645`). That is the one place the pinned regex of
+  `apps/web/src/modules/operations/lib/crew-vehicles.spec.ts:156-158` leaves open (its lazy
+  `[\s\S]*?` before `\{releasable`); after the off-roster branch it allows only `<NoCodeTag>` and
+  `{swapPill(row)}`. So that spec stays unedited.
+- **Unattributed rows** (organization-wide holders only): `unattributed`; each such row carries «بلا فرع»
+  — on a van row first on the same second line, beside «ليست نقل أموال»; on a van-less row under its
+  `VanPicker`, before `{swapPill(row)}` (`:1655-1664`).
 
 ### 7.11 Cash-only people — `directory(date, { branchId: X })` (`crew-requirements.service.ts:213-336`)
 
 1. The crew list is today's: configured (`:249-251`) or the fallback (`:252-256`).
 2. **Branch:** keep `employee.branchId === X` (X-5).
-3. **ATM:** drop `employee.departmentId ∈ resolveAtmCrewDepartmentIds()` (DC-17).
+3. **ATM, on the fallback only:** when no CIT crew department is ticked, drop
+   `employee.departmentId ∈ atmNamedDepartmentIds()` (DC-17). A configured list is not narrowed.
 4. **Held elsewhere:** drop anyone holding a row of the day that is not `mine` (§7.5 step 2; DC-10).
 5. Everything after is as today: exited, availability, weapon and licences, `assignedVehicleId`,
    order (`:279-333`); `rosterIsDerived` unchanged (`:335`).
@@ -1140,8 +1188,13 @@ Exported from `packages/contracts/src/index.ts` beside the other ATM files (`:79
 `operations.ts` the palette/colour schema, the direction tidier and two DTO types
 (`OperationsCrewRowColourSchema` `:2211`, `normalizeOperationsDirection` `:2485`,
 `OPERATIONS_DIRECTION_MAX_LENGTH` `:2477`, `OperationsShiftTypeDto` `:521`, `OperationsSectorDto` §6.1)
-and `OperationsUncodedVehicleDto` (`operations-vehicle-codes.ts:81`). It is the first ATM contracts
-file to import an Operations one: the contract-level face of the web exception in §10.3.
+and `OperationsUncodedVehicleDto` (`operations-vehicle-codes.ts:81`), and from `atm-settings.ts`
+`ATM_BRANCH_LINKS_MAX` (`:195`, the `filedAs` cap, §8.7). It is the first ATM contracts
+file to import an Operations one: the contract-level face of the web exception in §10.3. "Pure" means
+no I/O: it also declares the board's wire — `AtmCrewBoardQuerySchema`, `SaveAtmCrewRowSchema`,
+`SaveAtmCrewPlanSchema`, `SetAtmCrewRoleSchema`, `AtmCrewRolesQuerySchema`, and the DTOs
+`AtmCrewContextDto`, `AtmCrewRowDto`, `AtmCrewVanDto`, `AtmCrewFreeVanDto`, `AtmCrewPersonDto`,
+`AtmCrewBoardDto`, `AtmCrewRolePersonDto`, `AtmCrewRolesDto` (§8.5–§8.7, §9.1).
 
 ```ts
 export const ATM_CREW_SHIFTS = ['morning', 'evening', 'both'] as const;   // «صباحي» «مسائي» «صباحي ومسائي»
@@ -1150,7 +1203,8 @@ export const ATM_CREW_SLOTS = ['leader', 'specialist1', 'specialist2'] as const;
 export const ATM_CREW_VAN_SLOTS = ['main', 'evening'] as const;
 /** D10 — what the two words mean, Cairo wall clock (atm.ts:1008-1011; atm/shared/cairo-time.ts:107-120). */
 export const ATM_CREW_SHIFT_WINDOWS = { morning: ['06:00', '16:00'], evening: ['16:00', '06:00'] } as const;
-/** A day that exists ('2026-02-30' refused): the pattern, then a Date.UTC round-trip of the parts. */
+/** A day that exists ('2026-02-30' refused): `isYmd`, the pattern and a Date.UTC round-trip
+ *  (`packages/contracts/src/common/cairo-date.ts:66-89`), as `administration-procurement.ts:453` uses it. */
 export const CrewDate: z.ZodType<string>;
 
 export const atmCrewRoleOf: (recorded: AtmCrewRole | null | undefined) => AtmCrewRole;  // no row → 'specialist'
@@ -1158,8 +1212,9 @@ export const atmCrewSlotFits: (role: AtmCrewRole, slot: AtmCrewSlot) => boolean;
 export const atmShiftCovers: (shift: AtmCrewShift) => readonly ('morning' | 'evening')[]; // 'both' works both
 export const atmShiftsClash: (a: AtmCrewShift, b: AtmCrewShift) => boolean;          // share a covered shift
 export const atmVanSlotOf: (shift: AtmCrewShift) => AtmCrewVanSlot;                  // morning, both → 'main'
-export const atmCrewPlanIssues: (rows: readonly SaveAtmCrewRow[]) =>
-  { index: number; field: string; code: AtmCrewPlanIssueCode; message?: string }[];
+export const atmCrewPlanIssues: (rows: readonly SaveAtmCrewRow[]) => AtmCrewPlanIssue[];
+  // AtmCrewPlanIssue = { path: ['rows', number, string]; code: AtmCrewPlanIssueCode }
+export const atmCrewPlanIssuesToZod: (body: { rows: readonly SaveAtmCrewRow[] }, ctx: z.RefinementCtx) => void;
 ```
 
 Bodies: Appendix B.5.
@@ -1170,16 +1225,20 @@ Bodies: Appendix B.5.
 - **Person rule (D6):** a person may not sit in two rows that clash, nor in two slots of one row.
   Morning and evening rows may hold the same person (Q-shifts).
 
-`atmCrewPlanIssues` — the plan schema's `superRefine` and the web's pre-save check run this one
-function, every issue reported, in this order. Field paths are written as the API reports them
-(`body.` + the zod path, `apps/api/src/infrastructure/http/validate.ts:18`):
+`atmCrewPlanIssues` — the plan schema's `superRefine` (through `atmCrewPlanIssuesToZod`) and the
+web's pre-save check run this one function, every issue reported, in this order. It returns zod paths
+(`['rows', i, field]`); the validation edge prefixes `body.` and reports a `superRefine` issue's code
+as `CUSTOM` (`apps/api/src/infrastructure/http/validate.ts:16-21`), so **the plan code travels in
+`message`**, ATM's convention (`apps/web/src/modules/atm/lib/map-errors.ts:4-7`). The person a slot
+issue names is the one the browser sent in that row's slot (`atmPlanRefusal` reads it from the row
+`keys[i]` names). As the API reports them:
 
-| code | field | when |
+| `message` (the code) | `field` | when |
 |---|---|---|
-| `DUPLICATE_ROW_ID` | `body.rows.i.id` | two rows name the same saved row |
-| `SAME_PERSON_IN_ROW` | `body.rows.i.<slot>` | one person in two slots of a row |
-| `VAN_SHIFT_TAKEN` | `body.rows.i.shift` | the van rule, between rows of the payload |
-| `PERSON_SHIFT_TAKEN` | `body.rows.i.<slot>` (message: employeeId) | the person rule, between rows of the payload (the later row is named) |
+| `DUPLICATE_ROW_ID` | `body.rows.i.id` | two rows name the same saved row (the later row is named) |
+| `SAME_PERSON_IN_ROW` | `body.rows.i.<slot>` | one person in two slots of a row (the later slot is named) |
+| `VAN_SHIFT_TAKEN` | `body.rows.i.shift` | the van rule, between rows of the payload (the later row is named) |
+| `PERSON_SHIFT_TAKEN` | `body.rows.i.<slot>` | the person rule, between rows of the payload (the later row is named) |
 | `EVENING_ROW_COLOUR` | `body.rows.i.rowColour` | an evening row with a `rowColour` other than null (DA-10) |
 
 ### 8.2 Data model — three collections
@@ -1193,7 +1252,7 @@ manifest's `collections` (§11.1).
 
 | Field | Type | Meaning |
 |---|---|---|
-| `branchId` | ObjectId, required, immutable | the branch the plan is filed under (after links) |
+| `branchId` | ObjectId, required | the branch the row is filed under: a row a save **creates** is filed under the board's branch (after links); a saved row keeps its `branchId` on every update, so a row filed under a linked source before its link stays filed there and shows on the target's board through `filedAs` (§8.6). Only «نقل البيانات» would move it (G-21), as the register keeps an edited entry where it is filed (`atm/register/register.service.ts:985-988`; re-run Z2) |
 | `date` | String `^\d{4}-\d{2}-\d{2}$`, required | the Cairo day (DA-1) |
 | `vehicleId` | ObjectId \| null | null — a van-less row |
 | `shift` | `'morning' \| 'evening' \| 'both'`, default `'morning'` | A3 |
@@ -1211,12 +1270,16 @@ No `notes` (A2). `__v` is the row's version for audit diffs; the save is guarded
 // D6's van half (X-7): one main and one evening row per van and date, company-wide (DA-18).
 { date: 1, vehicleId: 1, vanSlot: 1 }  unique, name 'ux_date_vehicle_slot',
   partialFilterExpression: { isDeleted: false, vehicleId: { $type: 'objectId' } }
-{ branchId: 1, date: 1 }               name 'ix_branch_date'   // the board's read and the save's
+{ branchId: 1, date: 1 }               name 'ix_branch_date'   // the board's read and the save's ($in over filedAs)
 { date: 1 }                            name 'ix_date'          // the company-wide person and van checks
 ```
 
 **`atm_crew_days`** — `atm/crew/crew-day.model.ts` (new, X-6): `branchId`, `date`, `version` (≥ 0) +
-base fields; `{ branchId: 1, date: 1 }` unique `ux_branch_date`. An absent document is version 0; the
+base fields; `{ branchId: 1, date: 1 }` unique `ux_branch_date`. Only the board branch's head is read
+and moved: a head filed under a linked source before its link is ignored (its rows are read through
+`filedAs`, §8.6, and the board's version is the target's). A link change moves no head and sends no
+signal (`atm/branch-links/branch-links.service.ts:56-60` is a settings write), so the version
+alone cannot see it: the save's `filedAs` check does (§8.7 step 1). An absent document is version 0; the
 first save of a day creates it with version 1 (a duplicate key → 409 stale); every later save
 `findOneAndUpdate({ branchId, date, version: expected, isDeleted: false }, { $inc: { version: 1, __v: 1 } })`
 inside the save's transaction — `null` → 409 `ATM_CREW_PLAN_STALE`. The zone-set shape exactly
@@ -1242,8 +1305,12 @@ export const shiftTypesByIds: (ids: readonly string[]) => Promise<{ id: string; 
 export { directionResolver } from '../operations/crew/crew-direction';    // the CIT rule exactly; imports contracts, shared/errors and the area repository only
 ```
 
-A source spec pins the file's imports to the areas, sectors and shift-types folders and
-`crew/crew-direction.ts`. Two things ATM needs that are **not** catalogs do not cross:
+`sectorsInOrder` and `shiftTypesInOrder` answer DTOs through Operations' own mappers
+(`toShiftTypeDto`, `operations/operations.mappers.ts:85`, which the shift-type controller imports at
+`shift-types/shift-type.controller.ts:11`; `toSectorDto` beside it, §6.2), so no mapping is copied. A
+source spec pins the file's imports to the areas, sectors and shift-types folders,
+`operations/operations.mappers.ts` and `crew/crew-direction.ts`. Two things ATM needs that are **not**
+catalogs do not cross:
 
 - **Absence and leave** — `atm/crew/crew-availability.ts` (new) `atmCrewAvailabilityOn(ids, day)`:
   one `getDirectoryAttendanceDay` and one `approvedLeaveEmployeeIds` read (`platform/directory`), then
@@ -1256,22 +1323,24 @@ A source spec pins the file's imports to the areas, sectors and shift-types fold
   beside `vehicleCodeNamesNothing` (`:36`), whose only import they need; `uncoded-vehicles.ts`
   re-exports them, so its callers do not change.
 
-### 8.4 Settings — `atm.crewDepartmentIds` (D8)
+### 8.4 Settings — none added; the leader list's setting is the crew list (D8, R-5)
 
-`packages/contracts/src/modules/atm.ts` `AtmSettingKeys` (`:1357+`) gains
-`CrewDepartmentIds: 'atm.crewDepartmentIds'` (doc comment: "HR department ids whose working employees
-are the ATM crew board's leaders and specialists. A department ticked in one branch counts in every
-branch that has it. Empty means the name rule — every active department named for ATM."). `atm.settings.ts`
-declares it beside `MaintenanceLeaderDepartmentIds` (`:31-44`): `z.array(objectId()).max(50)`, default
-`[]`, `allowedScopes: ['organization']`. The web settings catalog links it to `/atm/settings`
-(`MANAGED_ELSEWHERE`, `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:131-153`).
-The source is `atmCrewDepartments()` (§5.5).
+The ATM crew departments are the existing `atm.maintenanceLeaderDepartmentIds` (`atm/atm.settings.ts:31-44`),
+ticked on `/atm/settings` «موظفو الصراف الآلي — قائمة القائد», read through the leader list's own source
+(§5.5). No key is added to `AtmSettingKeys` or declared in `atm.settings.ts`, so the settings
+registry, the system settings screen and its spec (`SettingsPage.spec.tsx`) are unchanged; no card,
+endpoint or `MANAGED_ELSEWHERE` row is added (`settings-catalog.ts:132` already sends the key to
+`/atm/settings`). Three existing descriptions are made true for the new reader — the setting's own
+(`atm.settings.ts:33-38`, S4), the card's hint and the system settings description (App. A.4, S7):
+they now also name the ATM crew board.
 
-**Why a second setting.** `atm.maintenanceLeaderDepartmentIds` feeds the maintenance leader pickers
-(the maintenance close and the replenishment and maintenance edit dialogs,
-`atm/leaders/leaders.service.ts:1-8`); `atm.crewDepartmentIds` is the crew list of the replenishment
-crews. Different purposes, so the owner may narrow one without the other. Both share one name fallback
-(`atmDepartmentSource`, §5.5). The leader list keeps its raw reading; the crew list is widened (R-5).
+**Why one setting.** `atm.maintenanceLeaderDepartmentIds` already answers "who is ATM in HR": its own
+comment says "who staffs the ATM department is one fact about the company, not a per-branch opinion"
+(`atm.settings.ts:41-42`), its card is «موظفو الصراف الآلي», and the owner names one population
+(«القادة والاخصائيين اللى متعينين من الhr انهم ATM», A4). A second setting would be a second answer
+to the same question, read differently. Whether the leader pickers and the crew board should ever
+differ is owner question 13 (§14.3); the default is that they do not, and a second setting, if the
+owner says otherwise, is a later and separate change.
 
 ### 8.5 The branch (D1, R-1, R-2) — `apps/api/src/modules/atm/crew/crew-branch.ts` (new)
 
@@ -1279,33 +1348,41 @@ crews. Different purposes, so the owner may narrow one without the other. Both s
 |---|---|
 | `atmCrewReadableBranches(ctx)` | the branches the board may be read for, as ATM files them (X-9), in the top bar's order; `own` → `[]` (R-2). Body: Appendix B.6 |
 | `requireAtmCrewReadable(ctx, branchId, field)` | the branch resolved through the links (`resolveLinkedBranchId`, `atm-context.ts:141-142`), then 400 `OUT_OF_REACH` outside the list |
-| `requireAtmCrewPlannable(ctx, branchId)` | …then 403 unless `crewActsInBranch(ctx, 'atmCrew.plan', b)` for some `b` in `branchesFiledAs(links, branchId)` (DA-2, DA-23) |
+| `requireAtmCrewPlannable(ctx, branchId)` | …then 403 unless `keyReachesBranch(ctx, 'atmCrew.plan', b)` for the resolved branch `b` (DA-2, DA-23). The refiner has already moved every reach held in a linked source to its target (`actAsLinkedBranch`, `atm/branch-links/link-context.ts:42-67`), so the target is the one branch asked |
 
 - **`GET /atm/crew-board/context`** (`atmCrew.view`) answers `AtmCrewContextDto { branches: { id; name;
-  canPlan }[]; defaultBranchId }` = `branchChoices(ctx, await atmCrewReadableBranches(ctx), 'atmCrew.plan')`
-  + names (§7.1). The board and the roles screen both read it. The module's refiner has already moved a
-  caller placed in a linked source to its target on `/atm` (`atm.module.ts:347-350`), so `ctx.branchId`
-  and the default are the target.
-- **Reads** (`GET /atm/crew-board`, `GET /atm/crew-roles`): `branchId` present →
-  `requireAtmCrewReadable(…, 'query.branchId')`; absent → the work branch
-  (`readBranch`, `atm/settlements/shared/settlement-context.ts:85-97`), 422 `ATM_WORK_BRANCH_REQUIRED`
-  (`CHOOSE_BRANCH` / `NO_BRANCH`) when blocked. The page always sends one.
+  canPlan }[]; defaultBranchId }` = `branchChoices(ctx, await atmCrewReadableBranches(ctx), (id) =>
+  keyReachesBranch(ctx, 'atmCrew.plan', id))` + names (§7.1). The board and the roles screen both read
+  it. The module's refiner has already moved a caller placed in a linked source to its target on `/atm`
+  (`atm.module.ts:347-350`), so `ctx.branchId` and the default are the target.
+- **Reads** (`GET /atm/crew-board`, `GET /atm/crew-roles`): `branchId` **required**, as on the writes;
+  missing → 400 `VALIDATION_FAILED` `{ field: 'query.branchId', code: 'INVALID_TYPE' }` (zod's
+  "Required", reported by `validate.ts:16-21`); present → `requireAtmCrewReadable(…, 'query.branchId')`.
+  There is no second default rule on the server: the page sends the address's branch or the context's
+  `defaultBranchId` (§10.1). These endpoints are new and have no caller that omits it.
 - **Writes** (`POST /atm/crew-board`, `PUT /atm/crew-roles/:employeeId`): `body.branchId` required;
   `requireAtmCrewPlannable(ctx, body.branchId)` → 400 `OUT_OF_REACH` (`body.branchId`), then 403 (DA-2).
-- `filedAs = branchesFiledAs(links, branchId)` (X-9) for people and vans.
+- `filedAs = branchesFiledAs(links, branchId)` (X-9) for people, vans, the board's rows and the save's
+  replacement set; the day head is the resolved branch's alone (§8.2). The board answers `filedAs`
+  and the save sends it back, so a draft read before a link change is refused as stale (§8.7
+  step 1; re-run Z1).
 
 ### 8.6 `GET /atm/crew-board?date=&branchId=` — `atmCrew.view`
 
-`AtmCrewBoardQuerySchema = z.object({ date: CrewDate.optional(), branchId: objectId().optional() }).strict()`.
+`AtmCrewBoardQuerySchema = z.object({ date: CrewDate.optional(), branchId: objectId() }).strict()` —
+`branchId` required (§8.5).
 
 `crew/crew.service.ts` `board(query, ctx, now)`:
 
-1. The branch (§8.5); `date = query.date ?? addDays(cairoDateString(now), 1)` (`addDays`,
-   `settlement-context.ts:118`); `today = cairoDateString(now)` (`atm/shared/cairo-time.ts:36`);
-   `past = date < today`.
-2. In parallel: the day head's `version` (0 if none); the live rows of `(branchId, date)`;
-   `atmOperationIds()`; the links; sectors, shift types, area names (§8.3); `vehicleTypeNames()`;
-   `atmCrewDepartments()` (§5.5).
+1. The branch (§8.5), resolved through the links; `filedAs = branchesFiledAs(links, branchId)`,
+   answered as the board's `filedAs`; `date = query.date ?? addDays(cairoDateString(now), 1)` (`addDays`, `settlement-context.ts:118`);
+   `today = cairoDateString(now)` (`atm/shared/cairo-time.ts:36`); `past = date < today`.
+2. In parallel: the day head's `version` for `(branchId, date)` — the board branch's own; a head
+   filed under a linked source is ignored (0 if none); the live rows of `branchId ∈ filedAs` and
+   `date` (`ix_branch_date`), so rows filed under a linked source before its link show on its
+   target's board, as the register reads its rows (`atm/register/register.service.ts:240-247`);
+   `atmOperationIds()`; sectors, shift types, area names (§8.3); `vehicleTypeNames()`; the leader
+   list's source (`atmLeadersService.source()`, §5.5).
 3. `vans = atmVans(filedAs, operationIds)`: the branch's active ATM vans (D8). `duty = dutyRowsOn(day)`
    kept for vans in `vans` only → the Fleet roster vans.
 4. **`vans`** of the payload, in Fleet code order: every roster van with its saved `main` and `evening`
@@ -1316,14 +1393,14 @@ crews. Different purposes, so the owner may narrow one without the other. Both s
 6. **`freeVans`**: `vans` minus the roster vans minus every van a saved row holds, each with
    `inWorkshop`. The web works out per shift what the draft still frees (§10.11).
 7. **`workshopVehicleIds`**: `vansInWorkshop(every van of steps 4 and 6, day)`.
-8. **`people`** (`crew/crew-people.ts`, §5.5): the effective crew departments' employees, not exited,
+8. **`people`** (`crew/crew-people.ts`, §5.5): the leader list's effective departments' employees, not exited,
    `branchId ∈ filedAs` → `inCrew: true`; plus every person seated on a row of steps 4–5 who is not
    among them → `inCrew: false` (DA-14), read with `getDirectoryEmployees`. For all: the role
    (`atm_crew_roles` by employeeId; `atmCrewRoleOf`), `roleRecorded`, the job title
    (`jobTitleRepository.findByIdsSystem`, the CIT read `crew-requirements.service.ts:261-277`),
    `availability = atmCrewAvailabilityOn(ids, day)` (DA-17). Sorted: leaders first, then Arabic name,
    then code.
-9. `canPlan = !past && crewActsInBranch(ctx, 'atmCrew.plan', b)` for a `b` filed as the branch (DA-23).
+9. `canPlan = !past && keyReachesBranch(ctx, 'atmCrew.plan', branchId)` (DA-23).
 
 ```ts
 export interface AtmCrewRowDto {
@@ -1351,8 +1428,9 @@ export interface AtmCrewPersonDto {
   availability: 'absent' | 'onLeave' | null;
 }
 export interface AtmCrewBoardDto {
-  date: string; today: string /* ISO midnight UTC of Cairo today — isCrewRecord's shape */; past: boolean;
+  date: string; today: string /* ISO midnight UTC of Cairo today — what isCrewRecord reads */; past: boolean;
   branch: { id: string; name: LocalizedString }; canPlan: boolean; version: number;
+  filedAs: string[];   // branchesFiledAs(links, branch.id): the target first, then its linked sources; the save sends it back (§8.7 step 1)
   vans: AtmCrewVanDto[]; vehiclelessRows: AtmCrewRowDto[]; freeVans: AtmCrewFreeVanDto[];
   workshopVehicleIds: string[]; unidentifiedVehicles: number;
   people: AtmCrewPersonDto[]; peopleSource: AtmLeaderDepartmentsSource;  // 'configured' | 'byName' | 'none'
@@ -1360,8 +1438,11 @@ export interface AtmCrewBoardDto {
 }
 ```
 
-`date` is `'YYYY-MM-DD'` and `today` an ISO instant: the pair `isCrewRecord` takes, which slices
-`today` to 10 characters (`apps/web/src/modules/operations/lib/crew-record.ts:22-38`), as on CIT.
+`today` (an ISO instant) and `past` are the pair `isCrewRecord` reads from a board
+(`Pick<OperationsCrewBoardDto, 'today' | 'past'>`, slicing `today` to 10 characters;
+`apps/web/src/modules/operations/lib/crew-record.ts:22-38`); the day itself is passed to it
+separately. `date` is `'YYYY-MM-DD'` because ATM keys days as strings (DA-1); CIT's `date` is an
+instant (`crew.service.ts:470`).
 `unidentifiedVehicles` counts free ATM vans whose code and plate both name nothing (`isUnidentified`),
 left out of `freeVans`: CIT's Round 32 rule. An empty `vans` is shown on the page (§10.8).
 
@@ -1370,7 +1451,7 @@ left out of `freeVans`: CIT's Round 32 rule. An empty `vans` is shown on the pag
 ```ts
 const slot = () => objectId().nullable();
 export const SaveAtmCrewRowSchema = z.object({
-  id: objectId().optional(),                   // a saved row of this branch and date; absent → new
+  id: objectId().optional(),                   // a saved row of this board and date; absent → new
   vehicleId: objectId().nullable(),
   shift: z.enum(ATM_CREW_SHIFTS),
   sectorId: objectId().nullable(),
@@ -1382,35 +1463,44 @@ export const SaveAtmCrewRowSchema = z.object({
 }).strict();
 export const SaveAtmCrewPlanSchema = z.object({
   branchId: objectId(), date: CrewDate, version: z.number().int().min(0),
+  filedAs: z.array(objectId()).min(1).max(ATM_BRANCH_LINKS_MAX + 1),   // the board's, sent back (step 1)
   rows: z.array(SaveAtmCrewRowSchema).max(500),
 }).strict().superRefine(atmCrewPlanIssuesToZod);     // §8.1
 ```
 
-**Whole-day semantics:** the rows are the branch's plan for the date. A saved live row of
-`(branchId, date)` not named by any `id` is deleted (soft). A row with no van, no person and no field
-is skipped. The web never sends a blank «صباحي» main row of a roster van, nor of a van whose evening
-row holds it (§10.7). `rows ≤ 500` is the CIT cap (`operations.ts:2651`); an ATM day holds at most two
-rows per ATM van plus its van-less rows (K-9).
+`ATM_BRANCH_LINKS_MAX` (100, `packages/contracts/src/modules/atm-settings.ts:195`) caps the links,
+so a target has at most that many sources plus itself.
+
+**Whole-day semantics:** the rows are the board's plan for the date. The board's saved rows are the
+live rows of `branchId ∈ filedAs` and `date` (§8.6 step 2). A saved row not named by any `id` is
+deleted (soft). A row the save creates is filed under the board's `branchId`; a named row keeps its
+own `branchId`, so a row filed under a linked source stays filed there (§8.2; re-run Z2), and an
+update never writes `branchId`. A row with no van, no person and no field is skipped. The web never
+sends a blank «صباحي» main row of a roster van, nor of a van whose evening row holds it (§10.7).
+`rows ≤ 500` is the CIT cap (`operations.ts:2651`); an ATM day holds at most two rows per ATM van
+plus its van-less rows (K-9).
 
 `plan(input, ctx, now)` — every refusal writes nothing:
 
 | Step | Check | Answer |
 |---|---|---|
-| 1 | §8.5 write rule on `body.branchId` | 400 `OUT_OF_REACH` / 403 |
+| 1 | §8.5 write rule on `body.branchId`; then `body.filedAs` equals, as a set (lowercased, as `branchesFiledAs` answers), the current `branchesFiledAs(links, b)` for the resolved branch `b`, the links read once for the request (re-run Z1) | 400 `OUT_OF_REACH` / 403; a different `filedAs` → 409 `ATM_CREW_PLAN_STALE` (a link saved, changed or removed since the draft was read, or a tab still on a source that has since been linked) |
 | 2 | `date < today(Cairo)` | 422 `ATM_CREW_DAY_IN_PAST` `{ field: 'body.date', code: 'MIN_DATE', message: today }` |
-| 3 | every `id` names a live row of `(branchId, date)` | 400 `{ field: 'body.rows.i.id', code: 'UNKNOWN_ROW' }` |
-| 4 | newly placed vans (a new row with a van, or a van other than the saved row's): `vanFacts` + the ATM ids + `filedAs` + workshop on the day | 422 `ATM_CREW_VEHICLE_REFUSED`, one detail per row `{ field: 'body.rows.i.vehicleId', code: 'NOT_ACTIVE' \| 'NOT_ATM' \| 'OTHER_BRANCH' \| 'IN_WORKSHOP', message: vehicleCode }`; `IN_WORKSHOP` only for a van not on the day's Fleet roster (CIT's rule, T11) |
+| 3 | every `id` names a live row of `branchId ∈ filedAs` and `date` | 400 `{ field: 'body.rows.i.id', code: 'UNKNOWN_ROW' }` |
+| 4 | newly placed vans (a new row with a van, or a van other than the saved row's): `vanFacts` + the ATM ids + `filedAs` + workshop on the day | 422 `ATM_CREW_VEHICLE_REFUSED`, one detail per row `{ field: 'body.rows.i.vehicleId', code: 'NOT_ACTIVE' \| 'NOT_ATM' \| 'OTHER_BRANCH' \| 'IN_WORKSHOP', message: vehicleCode }`; `IN_WORKSHOP` only for a van not on the day's Fleet roster (CIT's rule, T11); an id absent from `vanFacts` (Fleet holds no car with that id) → `NOT_ACTIVE`, message the id, as on CIT (§7.6; re-run R3) |
 | 5 | newly placed people (a person in a slot the saved row did not hold them in, or any person of a new row): in `people` with `inCrew`, not exited, not away, role fits the slot | 422 `ATM_CREW_PERSON_REFUSED` `{ field: 'body.rows.i.<slot>', code: 'NOT_CREW' \| 'EXITED' \| 'ABSENT' \| 'ON_LEAVE' \| 'WRONG_SLOT', message: employeeId }` |
 | 6 | newly chosen `sectorId` / `shiftTypeId` live and active (a kept archived one stays) | 422 `ATM_CREW_UNKNOWN_SECTOR` / `ATM_CREW_UNKNOWN_SHIFT_TYPE` `{ field: 'body.rows.i.sectorId' \| 'body.rows.i.shiftTypeId' }` |
 | 7 | direction: `directionResolver()` with the saved row's text as `kept` | 400 `TOO_SMALL` / `TOO_BIG` (the CIT rule) |
-| 8 | transaction (`unitOfWork`, `platform/kernel/unit-of-work.ts:5`): the day-head CAS (§8.2) | 409 `ATM_CREW_PLAN_STALE` |
-| 9 | inside it: other branches' live ATM rows of the date — a van slot or a person shift taken. Best-effort for the person half (DA-18, G-20) | 409 `ATM_CREW_VEHICLE_TAKEN` `{ field: 'body.rows.i.vehicleId', message: vehicleCode }` / 409 `ATM_CREW_PERSON_TAKEN` `{ field: 'body.rows.i.<slot>', message: employeeId }` |
-| 10 | writes: soft-delete the unnamed rows first, then updates (only when the snapshot differs), then creates — so a van moving between two rows of this branch never meets its old row in `ux_date_vehicle_slot`; an E11000 left after that is a concurrent other-branch save | 409 `ATM_CREW_VEHICLE_TAKEN` |
+| 8 | transaction (`unitOfWork`, `platform/kernel/unit-of-work.ts:5`): the CAS on the board branch's day head, `(branchId, date)` (§8.2) | 409 `ATM_CREW_PLAN_STALE` |
+| 9 | inside it: other branches' live ATM rows of the date (`branchId ∉ filedAs`) — a van slot or a person shift taken. The van half only words the refusal (step 10's index decides); the person half is best-effort (DA-18, G-20) | 409 `ATM_CREW_VEHICLE_TAKEN` `{ field: 'body.rows.i.vehicleId', message: vehicleCode }` / 409 `ATM_CREW_PERSON_TAKEN` `{ field: 'body.rows.i.<slot>', message: employeeId }` |
+| 10 | writes: soft-delete the unnamed rows first, then updates (only when the snapshot differs; an update never writes `branchId`, re-run Z2), then creates, each filed under the board's `branchId` — so a van moving between two rows of this board never meets its old row in `ux_date_vehicle_slot`; an E11000 left after that is a concurrent other-branch save | 409 `ATM_CREW_VEHICLE_TAKEN` |
 
 Steps 4–7 read Fleet and HR facts before the transaction: hints for the refusal's wording (the
-governing rule). After commit: `auditService.recordMany` — one row per created, updated or deleted
-crew row (§11.3) — then `signalCrewBoard(branchId, date)`. Answer: `{ ...board, changedCount }` with
-`board: AtmCrewBoardDto` (CIT's shape, `crew.controller.ts:24-29`).
+governing rule). Step 1's links are a setting, also read before the transaction: a link saved in the
+instant between that read and the commit is not caught (links change rarely, by an administrator,
+`PUT /atm/branch-links`). After commit: `auditService.recordMany` — one row per created, updated or
+deleted crew row (§11.3) — then `signalCrewBoard(branchId, date)`. Answer:
+`{ ...board, changedCount }` with `board: AtmCrewBoardDto` (CIT's shape, `crew.controller.ts:24-29`).
 
 `signalCrewBoard(branchId: string, date: string | null): Promise<void>` (`atm/crew/crew-signals.ts`):
 a plan save sends its date; a role save sends `null` (every date of the branch).
@@ -1419,7 +1509,7 @@ a plan save sends its date; a role save sends `null` (every date of the branch).
 
 | Code | HTTP | Detail codes |
 |---|---|---|
-| `ATM_CREW_PLAN_STALE` | 409 | — (another desk saved this branch's day since the draft was read) |
+| `ATM_CREW_PLAN_STALE` | 409 | — (another desk saved this branch's day since the draft was read, or a branch link changed which branches' rows the board holds: §8.7 step 1) |
 | `ATM_CREW_DAY_IN_PAST` | 422 | `MIN_DATE` |
 | `ATM_CREW_VEHICLE_REFUSED` | 422 | `NOT_ACTIVE`, `NOT_ATM`, `OTHER_BRANCH`, `IN_WORKSHOP` |
 | `ATM_CREW_VEHICLE_TAKEN` | 409 | — (another branch's row holds the van in that slot; the field names the row) |
@@ -1428,8 +1518,9 @@ a plan save sends its date; a role save sends `null` (every date of the branch).
 | `ATM_CREW_UNKNOWN_SECTOR` | 422 | — |
 | `ATM_CREW_UNKNOWN_SHIFT_TYPE` | 422 | — |
 
-Reused: `ATM_WORK_BRANCH_REQUIRED` (422, reads without a branch), `VALIDATION` (400: `OUT_OF_REACH`,
-`UNKNOWN_ROW`, the five codes of §8.1, `TOO_SMALL`, `TOO_BIG`, zod's own), 403.
+Reused: `VALIDATION_FAILED` (400: `OUT_OF_REACH`, `UNKNOWN_ROW`, the five codes of §8.1 — reported as
+`CUSTOM` with the code in `message`, `TOO_SMALL`, `TOO_BIG`, and zod's own, a read without `branchId`
+included), 403. `ATM_WORK_BRANCH_REQUIRED` is not used: the reads require `branchId` (§8.5).
 
 ### 8.9 Routes and folder — `apps/api/src/modules/atm/crew/`, mounted at `/atm/crew-board`
 
@@ -1440,21 +1531,22 @@ Reused: `ATM_WORK_BRANCH_REQUIRED` (422, reads without a branch), `VALIDATION` (
 | `POST /` | `authenticate`, `authorize('atmCrew.plan')`, `rateLimit` 30/min per user (the zone save's limit, `atm/map/map.routes.ts:46-68`) | body `SaveAtmCrewPlanSchema` | `plan` |
 
 Files: `crew-assignment.model.ts`, `crew-day.model.ts`, `crew-assignment.repository.ts`
-(`liveForBranchDay`, `liveForDate`, the writes; `BaseRepository` with `{}` scope — the service applies
-the branch), `crew-branch.ts` (§8.5), `crew-departments.ts` and `crew-people.ts` (§5.5),
-`crew-availability.ts` (§8.3), `crew.service.ts`, `crew.controller.ts` (thin, ADR-003),
+(`liveForBranchDay`, `liveForDate`, `dayVersion` — the day head's version, 0 when absent — the
+writes and the CAS; `BaseRepository` with `{}` scope — the service applies the branch;
+`liveForBranchDay` takes the `filedAs` list), `crew-branch.ts` (§8.5), `crew-people.ts`
+(§5.5), `crew-availability.ts` (§8.3), `crew.service.ts`, `crew.controller.ts` (thin, ADR-003),
 `crew.routes.ts`, `crew-snapshot.ts` (the audited snapshot), `crew-plan-checks.ts` (pure steps 3–6 and
 9, unit-tested), `crew-signals.ts`.
 
 ---
 
-## 9. «القادة والأخصائيون» and the crew-departments card (B3, D9, D8)
+## 9. «القادة والأخصائيون» — the roles screen (B3, D9)
 
 ### 9.1 API — `apps/api/src/modules/atm/crew-roles/` (new), mounted at `/atm/crew-roles`
 
 | Method & path | Guard | Body / query | Answer |
 |---|---|---|---|
-| `GET /` | `authenticate`, `authorize('atmCrew.view')` | query `{ branchId? }` (§8.5 read rule) | `AtmCrewRolesDto { branch, canPlan, peopleSource, people: AtmCrewRolePersonDto[] }` — every `inCrew` person of §8.6 step 8 (no availability): `employeeId, code, fullNameAr, jobTitle, role, roleRecorded`. `canPlan` as DA-23, without the past-day term. |
+| `GET /` | `authenticate`, `authorize('atmCrew.view')` | query `AtmCrewRolesQuerySchema = z.object({ branchId: objectId() }).strict()` — required (§8.5 read rule) | `AtmCrewRolesDto { branch, canPlan, peopleSource, people: AtmCrewRolePersonDto[] }` — every `inCrew` person of §8.6 step 8 (no availability): `employeeId, code, fullNameAr, jobTitle, role, roleRecorded`. `canPlan` as DA-23, without the past-day term. |
 | `PUT /:employeeId` | `authenticate`, `authorize('atmCrew.plan')` | `SetAtmCrewRoleSchema = z.object({ branchId: objectId(), role: z.enum(ATM_CREW_ROLES) }).strict()` | the person's `AtmCrewRolePersonDto` |
 
 `PUT`: the §8.5 write rule on `body.branchId` (400 `OUT_OF_REACH`, 403); the employee must be an
@@ -1468,17 +1560,12 @@ Files: `crew-role.model.ts`, `crew-role.repository.ts` (`findByEmployees`, `upse
 `crew-roles.service.ts`, `crew-roles.controller.ts`, `crew-roles.routes.ts`. People come from
 `crew/crew-people.ts` (§5.5).
 
-### 9.2 The card's endpoints — on the existing leaders router (`atm/leaders/leaders.routes.ts:36-48`)
+### 9.2 Where the people come from — the existing card, unchanged
 
-`GET /atm/leaders/crew-departments` and `PUT /atm/leaders/crew-departments`, the `/departments` pair's
-twins, under `assertAtmSettingsManager` (organization scope, `atm/shared/settings-authority.ts`),
-answering `AtmLeaderDepartmentsDto` (`packages/contracts/src/modules/atm-settings.ts:789-796`) and taking
-`SaveAtmLeaderDepartments`, saved through `settingsService.set` (audited `platform.setting`); a
-department not active is a 400 at its index unless already stored (`leaders.service.ts:113-144`).
-`AtmLeadersService` gains `crewDepartments(ctx)` / `saveCrewDepartments(input, ctx)` over
-`atmCrewDepartments()` (§5.5): a row is `selected` when it is in the widened set, so ticking one
-branch's copy shows every copy of that department ticked, and leaving a department out means unticking
-it in every branch (App. A.4, `widened`). No new prefix.
+The roles screen lists the people of §5.5: the leader list's departments (`atm.maintenanceLeaderDepartmentIds`),
+ticked on the existing card «موظفو الصراف الآلي — قائمة القائد». The card, its endpoints
+`GET/PUT /atm/leaders/departments` (`atm/leaders/leaders.routes.ts:36-48`) and their answers are not
+changed; only the card's hint gains the crew board's name (App. A.4). No new prefix, endpoint or card.
 
 ---
 
@@ -1487,22 +1574,35 @@ it in every branch (App. A.4, `widened`). No new prefix.
 ### 10.1 «الفرع» — one selector rule on the three screens (D1, D9, R-1)
 
 `apps/web/src/modules/operations/lib/crew-branch.ts` (new, pure): `pickBoardBranch(param, context)` —
-the address's branch when offered, else `context.defaultBranchId`, else `null` — and
-`BOARD_REMEMBERED = ['branch'] as const`. The ATM pages import it (§10.3 lists it).
+the address's branch when offered, else `context.defaultBranchId`, else `null`. The ATM pages import
+it (§10.3 lists it). It exports no list of remembered params: the census reads each page's own
+literal (step 3).
 
 1. The page asks for its context first (`useOperationsCrewContext()` / `useAtmCrewContext()`); until it
    answers, nothing else is asked (the ATM map's rule, `docs/12-planning/atm-map-zones.md` §8.3).
 2. `branch = pickBoardBranch(sp.get('branch'), context.data)`. When it differs from the address, the
    address is rewritten with `replace`, as the map does (`MachineMapPage.tsx:270-281`); the remembered
    filter then stores the branch actually shown.
-3. `useRememberedFilters([sp, setSp], BOARD_REMEMBERED)`. The date is never remembered (the day is the
+3. Each page declares its own literal at module level — `const REMEMBERED_FILTERS = ['branch'] as
+   const;` on both boards, `const REMEMBERED_FILTERS = ['branch', 'q'] as const;` on the roles
+   screen — and calls `useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);`. The census reads that
+   literal from the page's own source and fails a page that declares none
+   (`apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:541-547, 575-582`); the form is
+   `RequirementsPage.tsx:123, 171`'s (re-run R1). The date is never remembered (the day is the
    board). A URL that already carries a query wins (`apps/web/src/shared/lib/useRememberedFilters.ts:21-27`).
 4. **One branch offered:** the selector shows its name, disabled, so the desk always sees which branch
    it plans. **Several:** a select listing them by code. **None** (`branches: []`): one line
    (`branchNone`) and nothing more is asked. **`branch === null`** with several offered: the selector
-   reads «اختر الفرع», and the table, pools and acts are not drawn.
+   reads «اختر الفرع» (its placeholder, `branchSelect`), the line `branchChoose` says why, and the
+   table, pools and acts are not drawn.
 5. Every read sends `branchId`; the board, the pool and the save use the same `branch`.
-6. `mayPlan = can(planKey) && branches.find((b) => b.id === branch)?.canPlan === true`.
+6. The page's one plan gate also asks the branch:
+   `const branchCanPlan = context.data?.branches.find((b) => b.id === branch)?.canPlan === true;`,
+   joined to the gate the page already has. On CIT the grant line stays verbatim,
+   `const mayPlan = can('operationsCrew.plan');` (`CrewBoardPage.tsx:383`), and only the gate changes:
+   `const canPlan = mayPlan && branchCanPlan && !isRecord;` (`:397`). So
+   `crew-round32.spec.tsx:323-328` keeps its two `mayPlan` and its "no
+   `can('operationsCrew.plan') &&`", and only its `:324` expectation changes (App. C.2).
 7. Changing the branch with unsaved work goes through the leave dialog. Both pages hold
    `useUnsavedGuard` (`apps/web/src/modules/atm/lib/useUnsavedGuard.ts:97-104`; on CIT as `guard`,
    `CrewBoardPage.tsx:483`), and `setBranch` asks `guard.confirmLeave` as `setDay` does
@@ -1522,8 +1622,9 @@ the address's branch when offered, else `context.defaultBranchId`, else `null` �
 - `operations-queries.ts:654-666`: `useOperationsCrewContext()` (key `listKey(MODULE, 'crewContext', {})`,
   `staleTime` 5 minutes); `useOperationsCrewBranchBoard(date, branchId, enabled)` (key
   `listKey(MODULE, 'crewBoard', { date: date ?? 'tomorrow', branchId })`);
-  `useOperationsCrewBranchDirectory(date, branchId, enabled)` (key `listKey(MODULE, 'crewDirectory',
-  { date: date ?? 'tomorrow', branchId })`). The two existing hooks and keys are unchanged, so every
+  `useOperationsCrewBranchDirectory(date, branchId)` (enabled when both are non-null — the page
+  never asks the branched pool without the board's day; key `listKey(MODULE, 'crewDirectory',
+  { date, branchId })`). The two existing hooks and keys are unchanged, so every
   spec that seeds them stays valid. `usePlanOperationsCrew` (`:695-707`) is unchanged: it invalidates by
   prefix.
 
@@ -1545,19 +1646,21 @@ the address's branch when offered, else `context.defaultBranchId`, else `null` �
 
 | Where | Change |
 |---|---|
-| `:381-383` | After `useSearchParams`: `useRememberedFilters([sp, setSp], BOARD_REMEMBERED)`; read the context; `const branch = pickBoardBranch(sp.get('branch'), context.data)`; write a differing branch back with `replace`; `mayPlan` also asks the branch's `canPlan`. |
+| module level | `const REMEMBERED_FILTERS = ['branch'] as const;` (§10.1 step 3). |
+| `:381-383` | After `useSearchParams`: `useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);`; read the context (`const context = useOperationsCrewContext();`); `const branch = pickBoardBranch(sp.get('branch'), context.data);`; write a differing branch back with `replace`; `const branchCanPlan = …` (§10.1 step 6). `const mayPlan = can('operationsCrew.plan');` (`:383`) stays verbatim. |
 | `:387` | `useOperationsCrewBranchBoard(date, branch, branch !== null)` |
 | `:388` | `const day = date ?? (board.data?.date ?? '').slice(0, 10);` — kept verbatim (pinned by `crew-slot-picker.spec.tsx:618`). |
-| `:403` | `useOperationsCrewBranchDirectory(day === '' ? null : day, branch, day !== '' && branch !== null)` |
-| `:432-451` | `seen` gains `branch`; the rebase runs only when `seen.day === answeredDay && seen.branch === board.data?.branchId` (DC-16). |
+| `:397` | `const canPlan = mayPlan && branchCanPlan && !isRecord;` (§10.1 step 6; `crew-round32.spec.tsx:324`, App. C.2). |
+| `:403` | `const directory = useOperationsCrewBranchDirectory(day === '' ? null : day, branch);` (one line under the 100-column print width, so `crew-slot-picker.spec.tsx:619-622` can pin it, App. C.2). |
+| `:432-451` | `seen` gains `branch` (`useState<{ rows: readonly PlanRow[]; day: string \| null; branch: string \| null } \| null>`); `const answeredBranch = board.data?.branchId ?? null;` beside `answeredDay`; `setSeen({ rows: serverRows, day: answeredDay, branch: answeredBranch });`; then `const sameBoard = seen?.day === answeredDay && seen?.branch === answeredBranch;` and the rebase line becomes `if (seen !== null && seen.day !== null && sameBoard && !plan.isPending) {` (DC-16). Each line fits the print width; `crew-drag.spec.ts:407-411` pins the last two (App. C.2). |
 | `:498-503` | `byId` over `members` + `directory.data?.seated`; `poolMemberOf` over `members` only, for `standingForDay`; `listPool` (`:2211`) keeps `members`. |
 | `:559-562` | `rowName` passes `{ saved: board.data.looseNumbers, total: board.data.looseTotal }` to `looseRowNumber`. |
-| `:1011-1021`, `:1052` | Filter `standingSources` by `board.data.standingVehicleIds`; `standingForDay(…, poolMemberOf, { notInPool: 'leave' })` plus the new toast. |
+| `:1011-1021`, `:1052` | Filter `standingSources` by `board.data.standingVehicleIds` inside its `useMemo` (its row mapping, pinned at `crew-plan.spec.ts:931`, unchanged); in `toggleStanding` the call becomes `standingForDay(standingSources, poolMemberOf, { notInPool: 'leave' })` (pinned at `crew-plan.spec.ts:921` and `crew-slot-picker.spec.tsx:604`, App. C.2), plus the new toast. |
 | `:1236` | `plan.mutateAsync({ ...toPlan(day, changes), branchId: branch })` |
 | `:1280-1300` | Refusal words `refused.vehicle.notCash`, `refused.vehicle.otherBranch`, `refused.otherBranch`, `refused.atmCrew`, each with name or code. |
 | `:1324-1330` | `setBranch`, the `guard.confirmLeave` shape of `setDay`. |
 | `:2103-2105` | Insert «الفرع» as the bar's first control. The `<DayBox …/>` line stays verbatim (pinned by `crew-round32.spec.tsx:365`). |
-| `:1632-1645` | The «ليست نقل أموال» tag for `notCash` vans and «بلا فرع» for `unattributedRowIds`. |
+| `:1615`, `:1655-1664` | The «ليست نقل أموال» tag for `notCash` vans and «بلا فرع» for `unattributedRowIds`: on a van row **first** in `data-van-second-line`, before `{releasable ? (`; on a van-less row under its `VanPicker` (§7.10). `crew-vehicles.spec.ts:156-158` stays unedited. |
 | `:2197` | After `CrewRosterNotice`: `<CrewCashNotice …/>` (new `components/CrewCashNotice.tsx`, the three notices of §7.10). |
 | no branch | When `branch === null`: the toolbar, the bar with the selector, and a one-line prompt; no grid. |
 
@@ -1616,12 +1719,22 @@ carries these pieces.
 
 | # | Piece | Prop / change | Default | ATM passes |
 |---|---|---|---|---|
-| P1 | `components/CrewPlanPools.tsx` `CrewPlanPool` (`:89-125`) | `flagFilters?: boolean` — when false the icon row (`:188-205`) is not rendered and `narrowed` (`:128`) reads the search only | `true` | `false` (A5) |
+| P1 | `components/CrewPlanPools.tsx` `CrewPlanPool` (`:89-125`) | `flagFilters?: boolean` — when false the icon row (`:188-205`) is not rendered and `narrowed` (`:128`) reads the search only; the empty line (`:228`) asks its key through `scopedKey(scope, …)` | `true` | `false` (A5) |
 | P2 | `components/CrewPlanSlot.tsx` | `capacity?: number` replacing `CREW_SLOT_CAPACITY` at `:99`; the slot word asked through `scopedKey` (`:97`) | `CREW_SLOT_CAPACITY` | `1` (B1) |
-| P3 | `components/CrewSlotPicker.tsx` `SlotPickerProps` (`:128-148`) / `useSlotPickerParts` | `offer?: { list: (search: string) => { options: PickOption[]; free: number }; roles: readonly CrewRole[] }` replacing the `slotPickList(...)` call (`:189`) and `slotRoles(...)` (`:241`) | CIT's two | `atmSlotPickList`, `atmSlotRoles` (§10.10) |
+| P3 | `components/CrewSlotPicker.tsx` `SlotPickerProps` (`:128-148`) / `useSlotPickerParts` | `offer?: { list: (search: string) => { options: PickOption[]; free: number }; roles: readonly CrewRole[] }` replacing the `slotPickList(...)` call (`:189`) and `slotRoles(...)` (`:241`); the empty line (`:404`) asks its key through `scopedKey(scope, …)` | CIT's two | `atmSlotPickList`, `atmSlotRoles` (§10.10) |
 | P4 | `components/crew-plan-scope.tsx` | `CrewPlanScope = 'board' \| 'standing' \| 'atm'`; `ATM_WORDS` (App. A.3) in `scopedKey`; `showsDayFacts('atm') = true` (the day's facts — attendance, the van's drivers — today `scope === 'board'` only, `crew-plan-scope.tsx:23-24`); `showsRequirementFlags(scope) = scope !== 'atm'`; `crewReadKey(scope)` = `'atmCrew.view'` on atm, else `'operationsCrew.view'`; `ATM_WORD_KEYS`, read by `apps/web/src/modules/atm/atm-i18n.spec.ts` | `'board'` | `CrewPlanScopeProvider value="atm"` |
 | P5 | `components/CrewPlanMemberCard.tsx` | `can(crewReadKey(scope))` at `:210`; `<CardHeld>` (`:135`) only when `showsRequirementFlags(scope)` | as today | — (via P4) |
-| P6 | `lib/crew-swap.ts` + `components/CrewSwapDialog.tsx` | `SwapModel { capacity; fits(role, slot); fields: readonly SwapField[] }`, threaded through `swapRows` / `replaySwap`; `CIT_SWAP_MODEL = { CREW_SLOT_CAPACITY, fitsCrewSlot, SWAP_FIELDS }` replaces, in `crew-swap.ts`, the slot rule and capacity at `:265, 303` and `SWAP_FIELDS` at `:100, 337, 579, 620`; `SwapField` widened to the keys of the row type it is given (`R extends PlanRow`); the dialog takes `model?` and draws `model.fields` (`CrewSwapDialog.tsx:575`) | `CIT_SWAP_MODEL` | `ATM_SWAP_MODEL` (§10.7) |
+| P6 | `lib/crew-swap.ts` + `components/CrewSwapDialog.tsx` | `SwapModel { capacity; fits(role, slot); fields: readonly SwapField[] }`, threaded through `swapRows` / `replaySwap`; `CIT_SWAP_MODEL = { CREW_SLOT_CAPACITY, fitsCrewSlot, SWAP_FIELDS }` replaces, in `crew-swap.ts`, the slot rule and capacity at `:265, 303` and `SWAP_FIELDS` at `:100, 337, 579, 620`; `SwapField` widened to the keys of the row type it is given (`R extends PlanRow`); the dialog takes `model?` and draws `model.fields` (`CrewSwapDialog.tsx:575`); its four slot labels (`:246, 409, 559, 566`) ask `operations.crewPlan.columns.<slot>` through `scopedKey(scope, …)` | `CIT_SWAP_MODEL` | `ATM_SWAP_MODEL` (§10.7) |
+
+**The `scopedKey` call sites.** Three pieces call a key ATM must say differently straight through
+`t()`, so `ATM_WORDS` would never reach them: the pool's empty line (`CrewPlanPools.tsx:228`), the
+slot list's empty line (`CrewSlotPicker.tsx:404`), both ``t(`operations.crewPlan.pools.empty.${…}`)``,
+and the swap dialog's slot labels (`CrewSwapDialog.tsx:246, 409, 559, 566`,
+``t(`operations.crewPlan.columns.${…}`)``). S5 moves exactly these onto `t(scopedKey(scope, …))`, as
+`CrewPlanPools.tsx:221` already does for `pools.dropBack`. For `board` and `standing` the key is the
+same (`STANDING_WORDS` names none of them, `crew-plan-scope.tsx:30-38`), so CIT reads as today; on
+ATM the CIT words «قائد الطاقم» and «لا يوجد أحد مُعلَّم «قائد»» (`i18n.ts:31252, 31357`) become
+ATM's (App. A.3).
 
 The existing source pins on these files read text the props do not touch
 (`crew-slot-picker.spec.tsx:472-476`, `crew-plan-hover.spec.tsx:388`, `crew-drag.spec.ts:358`,
@@ -1646,21 +1759,27 @@ around `AtmCrewBoardPage` / `AtmCrewRolesPage`, after `control`. `ATM_SHORTCUTS`
 `{ to: '/atm/crew-board', titleKey: 'atm.nav.crewBoard', descKey: 'atm.cards.crewBoard', icon: UsersIcon, permission: 'atmCrew.view' }`
 and `{ to: '/atm/crew-roles', titleKey: 'atm.nav.crewRoles', descKey: 'atm.cards.crewRoles', icon: BadgeIcon, permission: 'atmCrew.view' }`.
 Navigation rows: §11.1. Census (`shared/lib/remembered-filters-coverage.spec.ts`): `AtmCrewBoardPage` and
-`AtmCrewRolesPage` in COVERED — the board with `['branch']` (`date` excluded: "resolves server-side to
-tomorrow — the day the board IS", CrewBoardPage's reason, `:281-284`), the roles screen with
-`['branch', 'q']` (R-1).
+`AtmCrewRolesPage` in COVERED. A COVERED tuple's second element is the params the page **excludes**
+(`:45`); what it remembers is the page's own `REMEMBERED_FILTERS` (§10.1 step 3), and the census
+asks `read ⊆ remembered ∪ excluded ∪ {page}` (`:575-582`). So:
+`['modules/atm/pages/AtmCrewBoardPage.tsx', ['date']]` — the page remembers `['branch']`; `date` is
+excluded because it "resolves server-side to tomorrow — the day the board IS", CrewBoardPage's reason
+(`:281-284`) — and `['modules/atm/pages/AtmCrewRolesPage.tsx', []]`, the page remembering
+`['branch', 'q']` (R-1; re-run R1).
 
 ### 10.6 ATM API client — `apps/web/src/modules/atm/api/crew-api.ts`, `crew-queries.ts` (new)
 
 Keys by the platform factory (`['atm', feature, kind, params]`, `api/settlements-queries.ts:1-5`):
 `atmCrewKeys.context`, `atmCrewKeys.board = featureKey('atm','crewBoard')`,
-`atmCrewBoardKey(date, branchId)`, `atmCrewKeys.roles`, `atmCrewRolesKey(branchId)`; the card's
-`['atm','leaders',{kind:'crew'}]`. Hooks: `useAtmCrewContext()` (5 minutes stale);
-`useAtmCrewBoard(date | null, branchId | null)` (enabled when `branchId !== null`);
-`useSaveAtmCrewPlan()` (on success `setQueryData` with the answered board; `onError` declared so the
-page alone words refusals; `ATM_CREW_PLAN_STALE` refetches the board); `useAtmCrewRoles(branchId)`;
-`useSetAtmCrewRole()` (optimistic, rolled back on error); `useAtmCrewDepartments()` /
-`useSaveAtmCrewDepartments()` (stale `['atm','crewBoard']`, `['atm','crewRoles']`).
+`atmCrewBoardKey(date, branchId)`, `atmCrewKeys.roles`, `atmCrewRolesKey(branchId)`. Hooks, S6:
+`useAtmCrewContext()` (5 minutes stale); `useAtmCrewBoard(date | null, branchId | null)` (enabled when
+`branchId !== null`); `useSaveAtmCrewPlan()` (on success `setQueryData` with the answered board;
+`onError` declared so the page alone words refusals; `ATM_CREW_PLAN_STALE` refetches the board).
+Hooks, S7 (with the roles screen that uses them): `useAtmCrewRoles(branchId)`; `useSetAtmCrewRole()`
+(optimistic, rolled back on error). The existing card's save, `useSaveAtmLeaderDepartments`
+(`api/settings-queries.ts:178-188`), also marks `['atm','crewBoard']` and `['atm','crewRoles']` stale,
+after its `['atm','leaders']` (S7): its ticks are now the board's people (R-5). The card's spec pins
+the invalidated keys exactly (`settings-leaders.spec.tsx:219-221`), so S7 edits it (App. C.5).
 
 ### 10.7 The row model — `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (new, pure, spec'd)
 
@@ -1689,7 +1808,7 @@ export interface AtmPlanRow extends PlanRow {   // PlanRow: crew-plan.ts:98-143
 | `atmSameRow(a, b)` | CIT `sameRow` (`:882-890`) + `shift` + `sectorId` |
 | `atmChangeCount(rows, original)` | «حفظ (n)»: rows differing + saved rows gone |
 | `rebaseAtmDraft(draft, base, next)` | CIT `rebaseDraft` (`:941-964`) with `atmSameRow`; untouched → `next` |
-| `toAtmPlan(day, branchId, version, rows)` → `{ body: SaveAtmCrewPlan; keys: string[] }` | every row that is content, in drawn order (`keys[i]` = the row of `rows[i]`, for refusals): a person, any field, an evening row, `shift !== 'morning'`, or an off-roster van with no evening row (the van is its content). Not sent: a blank «صباحي» main row of a roster van, or of a van whose evening row holds it; a blank van-less row |
+| `toAtmPlan(day, branchId, version, filedAs, rows)` → `{ body: SaveAtmCrewPlan; keys: string[] }` | `filedAs` sent back exactly as the board answered it (§8.7 step 1); every row that is content, in drawn order (`keys[i]` = the row of `rows[i]`, for refusals): a person, any field, an evening row, `shift !== 'morning'`, or an off-roster van with no evening row (the van is its content). Not sent: a blank «صباحي» main row of a roster van, or of a van whose evening row holds it; a blank van-less row |
 | `atmPlanRefusal(error, keys, people, vans)` | a server detail `body.rows.i.<field>` → `{ key, box, message }` (App. A.3) |
 | `atmCrewMember(person)` → `OperationsCrewMemberDto` | the one adapter: requirements `{ isCaptain: role === 'leader', isSpecialist: role === 'specialist', every other flag false }`, `hasWeapon/hasLicense/hasTemporaryLicense: false`, `assignedVehicleId: null`, `availability` — so every chip, pool and card reads green leader / red specialist (`CrewPlanChip.tsx:3-5`) |
 | `atmRowShortfall(row)` | DA-16 |
@@ -1712,10 +1831,12 @@ its pieces:
    new filter (G-17).
 4. **Notices**:
    - no ATM vans in the branch → `atm.crew.noVans`, naming Fleet's «التشغيل» (A4, D8);
-   - `peopleSource === 'none'` → the crew-list notice with a link to `/atm/settings` for
-     `atmSettings.manage` holders (the `CrewRosterNotice` pattern, `CrewRosterNotice.tsx:38-50`);
+   - `peopleSource === 'none'` → `atm.crew.roster.none` with a link to `/atm/settings` («موظفو
+     الصراف الآلي — قائمة القائد») for `atmSettings.manage` holders (the `CrewRosterNotice` pattern,
+     `CrewRosterNotice.tsx:38-50`);
    - `peopleSource === 'configured'` and no `inCrew` person in the branch → `atm.crew.roster.emptyBranch`,
-     with the same link (R-5, K-10);
+     with the same link: the branch's ATM department copy is not ticked on that card, and the notice
+     says so instead of an empty board (R-5, DA-19, K-10);
    - no branch chosen / none in reach → `atm.crew.branchChoose` / `branchNone`.
 5. **Grid** `CREW_PLAN_GRID`: the two pools (P1 `flagFilters={false}`), then the table (`DataTable`,
    `stickyHead`), rows in `orderAtmRows` order.
@@ -1740,10 +1861,11 @@ No «ملاحظات» anywhere: table, Excel, swap fields, undo words (A2).
   shows its own shift («صباحي» or «صباحي ومسائي»). An off-roster van whose only saved row is its
   evening row draws that blank morning row above it (DA-3).
 - **«+»** sits in the actions line right after the bin (`data-row-add-evening`), shown per DA-9, label
-  «إضافة صف مسائي — <van>»; press → `addEvening` (one undo step «إضافة صف مسائي للسيارة …»). The new row
+  `atm.crew.row.addEvening` «إضافة صف مسائي — {{van}}» (the van's code, `vanName`); press → `addEvening` (one undo step «إضافة صف مسائي للسيارة …»). The new row
   is drawn directly under, blank, «مسائي».
 - **Evening row**: the hatched night tone `EVENING_ROW` (`atm/components/crew/atm-crew-look.ts`; the
-  classes in Appendix B.7), with CIT's row bar (`ROW_BAR`, `shift-type-look.tsx:141-142`) in indigo,
+  classes in Appendix B.7), drawn with CIT's row bar: the row's class is `cn(EVENING_ROW, ROW_BAR)`, as
+  `rowTint` combines a tint with the bar (`ROW_BAR`, `shift-type-look.tsx:142-143`; `rowTint`, `:172-173`), in indigo,
   `data-row-shift="evening"`, a «مسائي» chip with `MoonIcon`; no colour picker; its bin deletes it (the
   main row stays). On evening rows only, the tone replaces the type's colour and any hand-picked
   colour (DA-10); the type still shows in its «النوع» cell.
@@ -1796,11 +1918,15 @@ vans of the payload not held in the draft for S's van slot — group `other`, un
   swap, move) plus `addEvening`, `removeEvening`, `shift`, `sector` (App. A.3).
 - **Swap** — `CrewSwapDialog` with `model={ATM_SWAP_MODEL}` (P6) and `rows` = the rows of the same shift
   as the first row (DA-12); one undo step.
-- **Save** — «حفظ (n)» sends `toAtmPlan(day, branch, board.version, rows)`; on success the answered board
-  replaces the draft and history (CIT: the `seen` block, `CrewBoardPage.tsx:432-451`); a refusal is put
-  on its row and box (`atmPlanRefusal`) and named in one toast; `ATM_CREW_PLAN_STALE` refetches, the
-  draft is rebased under the new answer, and the toast shows `atm.crew.error.ATM_CREW_PLAN_STALE`;
-  pressing «حفظ» again sends the rebased draft with the new version. `useUnsavedGuard` guards leaving and
+- **Save** — «حفظ (n)» sends `toAtmPlan(day, branch, board.version, board.filedAs, rows)`; on success
+  the answered board replaces the draft and history (CIT: the `seen` block, `CrewBoardPage.tsx:432-451`);
+  a refusal is put on its row and box (`atmPlanRefusal`) and named in one toast; `ATM_CREW_PLAN_STALE`
+  refetches, the draft is rebased under the new answer, and the toast shows
+  `atm.crew.error.ATM_CREW_PLAN_STALE`; pressing «حفظ» again sends the rebased draft with the new
+  version and `filedAs`. After a link change the rebased draft shows the rows of a branch the link
+  added, so the desk sees them before saving again; an untouched row of a branch it removed goes, and
+  a changed one stays at the end for the save to name (`UNKNOWN_ROW`) — CIT's `rebaseDraft` rule
+  (`lib/crew-plan.ts:923-938`). `useUnsavedGuard` guards leaving and
   a branch change (§10.1).
 - **Realtime rebase** — a new server answer of the same (day, branch) while not saving → `rebaseHistory`
   with `rebaseAtmDraft` (CIT's `seen` pattern, `CrewBoardPage.tsx:432-451`); the next save carries the
@@ -1826,13 +1952,12 @@ vans of the payload not held in the draft for S's van slot — group `other`, un
 - `canPlan === false` → the control is disabled and `ViewOnlyMark` states why.
 - `peopleSource === 'none'`, or configured with nobody in the branch → the notices of §10.8 item 4.
 
-### 10.14 The settings card — `LeaderDepartmentsCard` gains `variant?: 'leaders' | 'crew'`
+### 10.14 `/atm/settings` — no new card (R-5)
 
-`apps/web/src/modules/atm/components/settings/LeaderDepartmentsCard.tsx` (`:1-40`): `variant` (default
-`'leaders'`, today's card) picks the hooks (§10.6) and the words: the crew variant reads its own
-`atm.settings.crewDepartments.*` keys where the leaders card's words name the leader list, and shares
-the rest (App. A.4). `AtmSettingsPage.tsx:28` mounts `<LeaderDepartmentsCard variant="crew" />` right
-after the leaders card.
+`LeaderDepartmentsCard.tsx` and `AtmSettingsPage.tsx` are not edited. The card's hint
+`atm.settings.leaders.hint` and the system settings description of the key gain the crew board's
+name (App. A.4), because its ticks now choose the ATM board's people too; the card's save also marks
+the crew board stale (§10.6).
 
 ### 10.15 `AtmDisplayScope` — the layout risk
 
@@ -1892,8 +2017,17 @@ const crewPermissions = declarePermissions('atm', 'atmCrew',
 { en: 'Leaders and Specialists', ar: 'القادة والأخصائيون', route: '/atm/crew-roles', icon: 'badge', permission: 'atmCrew.view' },
 ```
 
-  Row-count pins 161 → 163 (App. C). CIT adds no row (R-8). The settlement-row pin
-  (`seed-navigation.spec.ts:246-260`) is untouched: the new rows come after the four it reads.
+  Navigation-row pins 161 → 163, and the per-module breakdown ATM 18 → 20 (App. C.1). CIT adds no
+  row (R-8). The settlement-row pin (`seed-navigation.spec.ts:246-260`) is untouched: the new rows
+  come after the four it reads.
+- **Workforce reset** — `apps/api/src/workforce-reset/targets.ts` walks every registered schema for a
+  path matching `/employeeid/i` (`:23`) and refuses to start on a collection it has no instruction for
+  (`employeeTargets`, `:345-352`), and `targets.spec.ts:50-52` asserts the repository satisfies it.
+  S4 classifies the two collections that name people, in the purge block beside their CIT twins
+  (`:182-183`): `atm_crew_assignments: { action: 'purge', why: 'an ATM crew made of specific people' }`,
+  as `operations_crew_assignments` (`:182`); `atm_crew_roles: { action: 'purge', why: 'somebody’s role
+  on the ATM crews' }`, as the per-employee attribute row `operations_crew_requirements` (`:183`).
+  `atm_crew_days` names nobody, so the walk never finds it.
 
 ### 11.2 Operations — what changes
 
@@ -1917,12 +2051,28 @@ const crewPermissions = declarePermissions('atm', 'atmCrew',
 | `atm.crewRole` (audit: create / update) | role PUT | `atmCrew.view` |
 | `atm.crewBoard` (signal only, with `branchId`; `entityId` = the day head's id, or the branch id for a role save; no audit row) | `signalCrewBoard(branchId, date \| null)` after every ATM plan save and role save — `atm/crew/crew-signals.ts` with its literal `{ moduleId: 'atm', entityType: 'crewBoard' }` pair (the settlements precedent, `apps/api/src/modules/atm/settlements/shared/day-signals.ts:1-31`) | `atmCrew.view` |
 
-Web (`apps/web/src/platform/realtime/invalidation-registry.ts`, ATM block `:138-221`):
-`'atm.crewAssignment': [['atm','crewBoard']]`, `'atm.crewRole': [['atm','crewRoles'], ['atm','crewBoard']]`,
-`'atm.crewBoard': [['atm','crewBoard'], ['atm','crewRoles']]`; `'operations.sector': [['operations','sectors'],
-['atm','crewBoard']]`, and `['atm','crewBoard']` added to `'operations.shiftType'` (`:308`) and
-`'operations.area'` (`:292`) (DA-21). The registry spec fails until each topic is classified
-(`realtime-registry.ts:5-9`). Catalog edits reach an ATM board live only for holders of both keys (X-12).
+Web (`apps/web/src/platform/realtime/invalidation-registry.ts`, ATM block `:138-221`), **in the same
+slice as the API topic each row maps**, because `apps/web/src/platform/realtime/realtime.spec.ts:166-193`
+reads the API registry's source and fails on any server topic the web does not map, and on any web
+topic the server does not know:
+- S1: `'operations.sector': [['operations','sectors']]`.
+- S4: `'atm.crewAssignment': [['atm','crewBoard']]`, `'atm.crewRole': [['atm','crewRoles'], ['atm','crewBoard']]`,
+  `'atm.crewBoard': [['atm','crewBoard'], ['atm','crewRoles']]` — keys nothing reads until S6 and S7, which
+  is harmless.
+- S6: `['atm','crewBoard']` added to `'operations.sector'`, `'operations.shiftType'` (`:308`) and
+  `'operations.area'` (`:292`) (DA-21).
+
+The API registry spec fails until each topic is classified (`realtime-registry.ts:5-9`). It has no
+topic list to edit: it derives the audited entities from the source's literal `{ moduleId: '…',
+entityType: '…' }` pairs (`LITERAL_PAIR`, `apps/api/src/platform/realtime/realtime-registry.spec.ts:76-115`)
+and pins the sites whose `entityType` is a variable (`EXPECTED_DYNAMIC_SITES = 16`, `:65`). So the
+spec is not edited (App. C.1), and **every audit and signal reference this work adds is written as a
+literal pair**, never through a variable: `{ moduleId: 'operations', entityType: 'sector' }`
+(§6.2; the shift types' `entityRef`, `shift-types/shift-type.service.ts:21-25`, is the form),
+`{ moduleId: 'atm', entityType: 'crewAssignment' }`, `{ moduleId: 'atm', entityType: 'crewRole' }`
+and `{ moduleId: 'atm', entityType: 'crewBoard' }` (re-run R5). A variable `entityType` would add a
+dynamic site and turn the count red. Catalog edits reach an ATM board live only for holders of both
+keys (X-12).
 
 ### 11.4 Indexes
 
@@ -1949,43 +2099,51 @@ Appendix C.
 - `packages/contracts/src/modules/atm-crew.spec.ts` (new): `atmCrewSlotFits` (leader→leader ✓,
   specialist→leader ✓, specialist→specialist1/2 ✓, leader→specialist1/2 ✗); `atmCrewRoleOf(undefined) =
   'specialist'`; `atmShiftCovers`, `atmShiftsClash` (the 3×3 table), `atmVanSlotOf`; `CrewDate`
-  (`2026-02-30` refused); `atmCrewPlanIssues`: each of the five codes alone, all together (all reported,
-  the later row named), morning + evening same person ✓, both + morning same person ✗, both + evening
-  same van ✗, morning + evening same van ✓, two van-less rows same person different shifts ✓;
-  `SaveAtmCrewPlanSchema`: strict (a `notes` key is refused), single-id slots, `rows ≤ 500`, calendar
-  date, the evening colour rule.
-- `packages/contracts/src/modules/atm-departments.spec.ts` (new): `atmDepartmentSource` configured
-  (raw) / byName / none; `atmCrewDepartmentSource`: a configured copy widened to the same department in
-  another branch and in a branch added later, an inactive configured unit kept, byName unchanged.
-  `isAtmDepartmentName`'s cases stay in the leader-list spec (re-export).
+  (`2026-02-30` refused, `2026-2-3` refused); `atmCrewPlanIssues`: each of the five codes alone with its
+  path, all together (all reported, the later row named), morning + evening same person ✓, both +
+  morning same person ✗, both + evening same van ✗, morning + evening same van ✓, two van-less rows
+  same person different shifts ✓; `SaveAtmCrewPlanSchema`: strict (a `notes` key is refused),
+  single-id slots, `rows ≤ 500`, calendar date, `filedAs` required (1 to `ATM_BRANCH_LINKS_MAX + 1`
+  ids), the evening colour rule, and each plan issue surfacing
+  as a zod `custom` issue whose `message` is the code; `AtmCrewBoardQuerySchema` and
+  `AtmCrewRolesQuerySchema` refuse a missing `branchId`.
+- `isAtmDepartmentName`'s cases stay in `apps/api/src/modules/atm/leaders/leader-list.spec.ts`
+  through the re-export; `atm-departments.ts` has no spec of its own.
 - `crewAvailabilityFrom`, `attendanceBucket`, `uncodedOf`, `isUnidentified`: their existing specs stay
   green through the re-exports (App. C).
-- Sector schemas (operations contract spec): trim, max 60, unique ids in order, strict.
+- Sector schemas, a new block in `packages/contracts/src/modules/operations-crew-plan.spec.ts` after
+  the shift-type catalog's (`:38-71`): trim, max 60, unique ids in order, strict.
 
-### 12.2 API unit (pure, no database)
+### 12.2 API unit (`npm run test:unit -w apps/api`, `vitest run src`): pure functions, `vi.mock` seams, one in-memory Mongo
 
-| Spec | Covers |
-|---|---|
-| `apps/api/src/shared/base/crew-acts-in-branch.spec.ts` | whole branch ✓; a delegate with copies in A and B → A ✓, B ✓, C ✗; department / section / own with no reach list, placed in A → A ✓, B ✗; a `branch` grant reaching A, placed in B → A ✓, B ✗; key not held → ✗, also on a synthetic context whose union reach names A |
-| `apps/api/src/shared/base/branch-choices.spec.ts` | default: top bar when offered → home when offered → the only one → null; `canPlan` per branch; `[]` |
-| `apps/api/src/modules/fleet/vehicles/vehicle-kinds.spec.ts` | §5.1, the over-inclusion cases included |
-| `apps/api/src/modules/operations/crew/crew-departments.spec.ts` (new) | `resolveAtmCrewDepartmentIds`: configured → widened; empty → byName; key undeclared (`SETTING_UNKNOWN_KEY`) → byName |
-| `apps/api/src/modules/operations/crew/crew-branch.spec.ts` | `crewReadableBranches`: organization → all active, with `activeBranchId` that one; branch → home, with a reach list the list; department home-only → home; department copies by delegation → their branches; section → home; own → home, own unplaced → `[]`. `resolvePlanBranch`: sent → sent; absent with one plannable branch → it; none or several → 400 `OPERATIONS_CREW_BRANCH_REQUIRED`, message in `ctx.locale` |
-| `apps/api/src/modules/operations/crew/cash-vans.spec.ts` | setting wins when non-empty; else Fleet ids; `operationId: null` never cash |
-| `apps/api/src/modules/atm/crew/crew-branch.spec.ts` | `own` → `[]`; a linked source offered as its target only; a sent source id resolves to the target before the reach check; plan passes when a branch filed as the board's is plannable |
-| `apps/api/src/modules/atm/crew/crew-plan-checks.spec.ts` | "newly placed" for vans and people (moved between rows, kept, new row); each detail code of steps 4–6; a kept archived sector/type; a kept leader in a specialist slot; a kept away person |
-| `apps/api/src/modules/atm/crew/crew-people.spec.ts` | configured ids widened, name fallback, `branchesFiledAs` with a link, exited dropped, seated outsiders `inCrew: false`, sort |
-| `apps/api/src/modules/atm/crew/crew-availability.spec.ts` | one attendance and one leave read for the list; the pure decision |
-| `apps/api/src/modules/atm/operations-boundary.spec.ts` | source pin: imports only the areas, sectors, shift-types folders and `crew/crew-direction.ts` |
-| `apps/api/src/modules/atm/crew/crew-board.spec.ts` | roster vans first, off-roster after in creation order, `isAtmVan`, `freeVans` excludes roster and held vans, `unidentifiedVehicles`, `today` / `past` |
-| `apps/api/src/modules/operations/sectors/sector-order.spec.ts` | §6.2 |
+`test:unit` runs every spec under `src` (`apps/api/package.json:17`). Each spec below names how it
+reaches its subject (re-run R8): a **pure** function; a **`vi.mock`** of the module the subject
+imports, as `apps/api/src/modules/atm/shared/branch-scope.spec.ts:17` mocks `platform/organization`
+(or `vi.spyOn` on a repository, as `operations/shift-types/shift-type-order.spec.ts` does); or an
+**in-memory Mongo**, as `apps/api/src/modules/fleet/violations/violation-period.spec.ts:19` starts
+`mongodb-memory-server`. What needs the real app (routes, transactions, the boot) is in §12.3–§12.4.
+
+| Spec (all new) | Slice | Seam | Covers |
+|---|---|---|---|
+| `apps/api/src/shared/base/branch-choices.spec.ts` | S0 | pure: `branchChoices` takes the readable list and the predicate | default: top bar when offered → the only one → null; with several readable, the caller's home branch is not the default (no home step, as `resolveWorkBranch`; re-run Z3); `canPlan` per branch is the predicate's answer; `[]` |
+| `apps/api/src/modules/fleet/vehicles/vehicle-kinds.spec.ts` | S0 | in-memory Mongo over `FleetVehicleModel` (`fleet/vehicles/vehicle.model.ts:110`) and `FleetCatalogItemModel` (`fleet/catalogs/catalog-item.model.ts:77`), the `violation-period.spec.ts:19` form | §5.1, the over-inclusion cases included |
+| `apps/api/src/modules/operations/sectors/sector-order.spec.ts` | S1 | `vi.spyOn` on the sector repository and `auditService`, as its twin `shift-type-order.spec.ts` ("pinned without a database") | §6.2 |
+| `apps/api/src/modules/operations/crew/crew-departments.spec.ts` | S2 | `vi.mock('../../../platform/organization')` for `departmentService.options` | `atmNamedDepartmentIds`: an ATM name in Arabic and in English, an inactive ATM-named unit included, «نقل الأموال» and «فنيون» not; `resolveCrewDepartmentIds` answers as before |
+| `apps/api/src/modules/operations/crew/crew-branch.spec.ts` | S2 | pure for `cashCrewPlansInBranch` (a synthetic `AuthContext`); `vi.mock('../../../platform/organization')` for the active branches that `crewReadableBranches` and `resolvePlanBranch` read (`branchService.options()`) | `cashCrewPlansInBranch`: whole branch ✓; a delegate with copies in A and B → A ✓, B ✓, C ✗; department / section / own with no reach list, placed in A → A ✓, B ✗; a `branch` grant reaching A, placed in B → A ✓, B ✗; key not held → ✗, also on a synthetic context whose union reach names A. `crewReadableBranches`: organization → all active, with `activeBranchId` that one; branch → home, with a reach list the list; department home-only → home; department copies by delegation → their branches; section → home; own → home, own placed in an inactive branch → `[]`, own unplaced → `[]`. `resolvePlanBranch`: sent → sent; absent with one plannable branch → it; none or several → 400 `OPERATIONS_CREW_BRANCH_REQUIRED`, message in `ctx.locale` |
+| `apps/api/src/modules/operations/crew/cash-vans.spec.ts` | S2 | `vi.mock` of `../../../platform/settings` (`settingsService.resolve`) and `../fleet-boundary` (`fleetOperationIdsOfKind`) | setting wins when non-empty; else Fleet ids; `operationId: null` never cash |
+| `apps/api/src/modules/atm/crew/crew-branch.spec.ts` | S4 | `vi.mock` of `platform/organization` (`branchService.options`) and of `loadAtmBranchLinks` in `../shared/atm-context` (the rest of that file — `linkedBranchOf`, `resolveLinkedBranchId` over the mocked loader — real) | `own` → `[]`; a linked source offered as its target only; a sent source id resolves to the target before the reach check; plan = `keyReachesBranch` on the resolved branch — a department-scoped planner placed in A, and a delegate holding department copies in A, are refused A |
+| `apps/api/src/modules/atm/crew/crew-plan-checks.spec.ts` | S4 | pure: `crew-plan-checks.ts` (steps 3–6 and 9 over facts passed in) | "newly placed" for vans and people (moved between rows, kept, new row); each detail code of steps 4–6; a kept archived sector/type; a kept leader in a specialist slot; a kept away person |
+| `apps/api/src/modules/atm/crew/crew-people.spec.ts` | S4 | `vi.mock` of `platform/directory` (`listDirectoryEmployeesByDepartment`, `getDirectoryEmployees`), `platform/organization` (`jobTitleRepository`), `../leaders/leaders.service` (`atmLeadersService.source()`), `../crew-roles/crew-role.repository` and `loadAtmBranchLinks` | the leader list's source: configured ids raw (only A's copy ticked → B's ATM people absent), name fallback in every branch, `none`; `branchesFiledAs` with a link; exited dropped; seated outsiders `inCrew: false`; sort |
+| `apps/api/src/modules/atm/crew/crew-availability.spec.ts` | S4 | `vi.mock` of `platform/directory` (`getDirectoryAttendanceDay`, `approvedLeaveEmployeeIds`); `crewAvailabilityFrom` itself is pure | one attendance and one leave read for the list; the pure decision |
+| `apps/api/src/modules/atm/operations-boundary.spec.ts` | S4 | the file's source text (`readFileSync`), nothing imported | source pin: imports only the areas, sectors and shift-types folders, `operations/operations.mappers.ts` and `crew/crew-direction.ts` |
+| `apps/api/src/modules/atm/crew/crew-board.spec.ts` | S4 | `vi.mock` of the board's own seams: `../fleet-boundary`, `../operations-boundary`, `./crew-assignment.repository` (`liveForBranchDay` and `dayVersion`), `./crew-people`, `./crew-availability` and `loadAtmBranchLinks` | roster vans first, off-roster after in creation order, `isAtmVan`, `freeVans` excludes roster and held vans, `unidentifiedVehicles`, `today` / `past`; rows filed under a linked source read on the target's board (`liveForBranchDay` asked for `filedAs`), the source's day head ignored (`dayVersion` asked for the board branch alone); `filedAs` answered, target first |
 
 ### 12.3 API integration — CIT: `apps/api/tests/integration/operations-crew-branches.spec.ts` (new, 24 cases)
 
 **Fixture.** Two branches A and B. In each: a cash operation item, a cash van with a Fleet roster row,
 a cash van off the roster, an ATM van, a van with no operation; crew-department employees; one employee
-in an «الصراف الآلي» department in A, and one in B's copy of it while only A's is configured on ATM
-(R-5). Personas through `rbacService.ensureAssignment(userId, roleId, scope)` (the
+in an «الصراف الآلي» department in A and one in B's copy of it, each holding a requirements row (so the
+unconfigured fallback would list them, DC-17). Personas through `rbacService.ensureAssignment(userId, roleId, scope)` (the
 `operations-crew-plan.spec.ts:165` precedent): an organization-wide planner; a branch-A planner; a
 planner reaching A and B by delegated department copies; a department-scoped planner placed in A (no
 reach list); a branch-A viewer without plan; an own-scoped viewer in A.
@@ -2023,18 +2181,21 @@ reach list); a branch-A viewer without plan; an own-scoped viewer in A.
     audit holds `branchId`.
 13. A newly places B's van → 422 `OPERATIONS_CREW_VEHICLE_OTHER_BRANCH` with `ROW_INDEX`; A's ATM van →
     422 `…_NOT_CASH`; the no-operation van → `…_NOT_CASH`; an already-saved non-cash row edited
-    (direction) → 200, still `notCash`.
+    (direction) → 200, still `notCash`; a van id Fleet does not know (`new Types.ObjectId()`) →
+    422 `…_VEHICLE_NOT_ACTIVE` `NOT_ACTIVE`, message the id, as today (7e skipped; re-run R3).
 14. A van held by a B row (seeded) named by A → 409 `…_VEHICLE_TAKEN`, also when that B row is blank,
     and the B row is untouched. A names a B row's id → 404. A removes a B row → 404, the row still live.
-15. A newly places a B employee → 422 `…_MEMBER_NOT_OFFERED` / `OTHER_BRANCH`. A places A's ATM employee
-    → `ATM_CREW`. B places B's ATM-department employee (B's copy, not configured on ATM) → `ATM_CREW`
-    (R-5). Both already on the row and the row saved with another change → 200.
+15. A newly places a B employee → 422 `…_MEMBER_NOT_OFFERED` / `OTHER_BRANCH`. With no CIT crew
+    department ticked: A places A's ATM employee → `ATM_CREW`; B places B's → `ATM_CREW` (by name,
+    DC-17). With A's «الصراف الآلي» department ticked on «إدارات العمليات»: A places that employee → 200
+    (the tick rules). Both already on the row and the row saved with another change → 200.
 16. Q11: a person on a B row placed by A → 409 (unchanged rule). Absent, on-leave and wrong-slot
     refusals answer as before on a branched save.
 17. An unattributed row edited by the organization-wide planner on A → `branchId` A, audit
     `branchId: null → A`. A row saved with no change → not written (`updatedAt` unchanged).
-18. The pool `?branchId=A` → A's crew-department people only; the ATM employee absent; a person holding
-    a B row today absent; a B person seated on an A row in `seated`, not in `members`.
+18. The pool `?branchId=A`: configured with the cash department → its A people only; unconfigured →
+    A's requirements-row holders without the ATM employee; in both, a person holding a B row today
+    absent and a B person seated on an A row in `seated`, not in `members`.
 
 **D. Downstream unchanged** (after the saves above)
 19. Secured distribution `GET` lists A's and B's «محصنة» rows, and places on both.
@@ -2051,40 +2212,62 @@ reach list); a branch-A viewer without plan; an own-scoped viewer in A.
 24. A second run writes nothing; `updatedAt` unchanged; a row a save stamped between the read and the
     write keeps the save's branch.
 
-### 12.4 API integration — ATM and Sectors: `atm-crew-board.spec.ts`, `atm-crew-roles.spec.ts`, `operations-sectors.spec.ts` (new, 23 cases)
+### 12.4 API integration — ATM and Sectors (new, 23 cases)
 
-**Fixtures:** branches A, B; a link L→A; Fleet operation items «ATM» and «نقل أموال»; vans
-`ATM-T01..T04` (A), `ATM-T05` (B), `CIT-T01` (A, cash), one inactive, one in the workshop; HR
-departments «الصراف الآلي» in A and B (copies of one department); invented employees; a Fleet duty row
-for two A vans on day D.
+Cases 1–19 in `apps/api/tests/integration/atm-crew-board.spec.ts` and 20–21 in
+`apps/api/tests/integration/atm-crew-roles.spec.ts` (S4); cases 22–23 in
+`apps/api/tests/integration/operations-sectors.spec.ts` (S1).
+
+**Fixtures:** branches A, B, L; a link L→A; Fleet operation items «ATM» and «نقل أموال»; vans
+`ATM-T01..T04` (A), `ATM-T05` (B), `ATM-T06` (L), `CIT-T01` (A, cash), one inactive, one in the
+workshop; HR departments «الصراف الآلي» in A, B and L (copies of one department); invented employees;
+a Fleet duty row for two A vans on day D; crew rows and a day head seeded under L for day D before
+the link is saved.
 
 **AuthZ per branch (R-1, R-2)**
 1. Unauthenticated → 401 on GET, POST, roles and context; no key → 403; `atmCrew.view` only → GET 200,
    POST 403, PUT role 403.
 2. Branch-scoped A user: `GET /context` → A only; GET `?branchId=B` → 400 `OUT_OF_REACH`; POST body
    `branchId: B` → 400 `OUT_OF_REACH` (`body.branchId`); never sees B's vans or people.
-3. Organization user, several branches: `GET /context` → both, `defaultBranchId: null`; with the
-   top-bar header → that branch only; GET with no `branchId` and no header → 422
-   `ATM_WORK_BRANCH_REQUIRED` `CHOOSE_BRANCH`; with `?branchId=A` → A.
-4. A user placed in L: the context offers A (not L); they read and write A; L's employees are A's
-   people.
+3. Organization user, several branches: `GET /context` → both, `defaultBranchId: null` — also when
+   the user is placed in A (no home step, re-run Z3); with the top-bar header → that branch only;
+   `GET /atm/crew-board` and `GET /atm/crew-roles` with no `branchId` → 400 `VALIDATION_FAILED` (`query.branchId`), with the top-bar header too; with
+   `?branchId=A` → A.
+4. A user placed in L: the context offers A (not L); they read and write A; L's employees and vans
+   are A's. The rows seeded under L show on A's board (`?branchId=A`, and `?branchId=L` resolves to
+   A); the board answers `filedAs: [A, L]`; A's `version` is A's head, L's head ignored. A's save
+   of day D, sending `filedAs: [A, L]`, keeps a named L row filed under L (its `branchId` unchanged
+   in the collection; with no other change, no write and no audit row), files a new row under A, and
+   deletes an unnamed L row (re-run Z2). **A link changed since the read** (re-run Z1): with the link
+   removed, A's board answers `filedAs: [A]`; the link is saved again; a save of that draft with
+   `filedAs: [A]` and A's current version → 409 `ATM_CREW_PLAN_STALE`, and every L row of day D is
+   still live. **A tab still on L**: with the link removed, L's board is read (`filedAs: [L]`, L's
+   own version); the link is saved; a save with `branchId: L`, `filedAs: [L]` and that version
+   (resolved to A) → 409 `ATM_CREW_PLAN_STALE`, and A's rows are untouched — also when A's version
+   equals the one sent.
 5. View at organization, plan at branch B only → context A `canPlan: false`; GET A `canPlan: false`;
    POST A → 403.
-6. A department-scoped planner placed in A → POST A 200; a delegate with department copies in A and B
-   → POST A 200 and POST B 200; an own-scoped viewer → context `branches: []`.
+6. A planner whose `atmCrew.plan` reaches A at branch scope → POST A 200, POST B 400 `OUT_OF_REACH`;
+   a department-scoped planner placed in A with no reach list → POST A 403; a delegate holding
+   department copies in A and B at department scope → POST A 403 and POST B 403 (a copy is not the
+   whole branch, `keyCoversUnit`, `shared/types/index.ts:157-181`; R-2); an own-scoped viewer →
+   context `branches: []`.
 
 **Board contents (A4, D8)**
 7. Only ATM vans of A on the rows and in `freeVans` (never `CIT-T01`, never B's); the inactive van
    absent; the workshop van `inWorkshop`.
-8. People only of A's ATM departments; a configured `atm.crewDepartmentIds` replaces the name rule;
-   configuring only B's copy still offers A's people (widened, R-5); `peopleSource` per case.
+8. People only of A's ATM departments; a configured `atm.maintenanceLeaderDepartmentIds` replaces the
+   name rule; ticking only B's copy leaves A with no `inCrew` person (raw, R-5) — the condition of
+   `atm.crew.roster.emptyBranch`; the leader pickers (`GET /atm/leaders/options`) offer the same people
+   the board offers across A and B; `peopleSource` per case.
 9. Roles and `roleRecorded` read; an absent person `availability: 'absent'`.
 10. A past day `past: true, canPlan: false`; the default date = Cairo tomorrow.
 
 **D6 rules (POST)**
-11. Morning + evening rows on one van ✓; a second main row on a van → 400 `VAN_SHIFT_TAKEN`; both +
-    evening → 400; the same person morning + evening ✓; morning + both → 400 `PERSON_SHIFT_TAKEN`; two
-    slots one row → 400 `SAME_PERSON_IN_ROW`; evening with `rowColour` → 400.
+11. Morning + evening rows on one van ✓; a second main row on a van → 400 with a detail
+    `{ field: 'body.rows.1.shift', code: 'CUSTOM', message: 'VAN_SHIFT_TAKEN' }`; both + evening → 400;
+    the same person morning + evening ✓; morning + both → 400 `PERSON_SHIFT_TAKEN` (in `message`); two
+    slots one row → 400 `SAME_PERSON_IN_ROW`; evening with `rowColour` → 400 `EVENING_ROW_COLOUR`.
 12. Another branch's row holds the van for the same slot / the person for the same shift → 409
     `ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`; nothing written.
 13. Whole day: an unnamed saved row is deleted; a blank van-less row is skipped; an unknown `id` → 400
@@ -2103,73 +2286,111 @@ for two A vans on day D.
     characters → 400 `TOO_BIG`; blank symbols → 400 `TOO_SMALL`.
 19. Past day → 422 `ATM_CREW_DAY_IN_PAST`.
 
-**Roles and the card**
+**Roles and the leader list**
 20. GET lists A's crew with roles; PUT leader/specialist upserts, audits, returns the person; PUT for a
     B person with `branchId: A` → 422 `NOT_CREW`; PUT with `branchId: B` from an A user → 400
     `OUT_OF_REACH`; view-only → 403; a role change leaves saved rows untouched.
-21. Crew-departments card: `GET/PUT /atm/leaders/crew-departments` needs `atmSettings.manage` at
-    organization (403 otherwise); a ticked copy marks every copy `selected`; a retired department 400 at
-    its index; `[]` returns to the name rule; the leaders card's `/departments` pair answers as before.
+21. The leader list is the crew list: a department ticked on the existing card
+    (`PUT /atm/leaders/departments`) adds its people to the roles screen and the board of its branch;
+    `[]` returns both to the name rule; `GET /atm/leaders/departments` and `/options` answer exactly as
+    before this work.
 
 **Sectors** (`operations-sectors.spec.ts`)
 22. Create, patch, order, archive under `operationsCatalog.manage`; duplicate name 409; audit
     `operations.sector`.
 23. GET without the key → 403 (also for an `operationsCrew.view` holder); no DELETE route (404).
 
+The web suite runs in the `node` environment (`apps/web/vitest.config.ts:14`); a render case uses
+`renderToStaticMarkup`, as `apps/web/src/modules/operations/components/crew-pools.spec.tsx:9` does.
+
 ### 12.5 Web — CIT (S3)
 
-- New `operations/lib/crew-branch.spec.ts` (`pickBoardBranch`: offered param; stale param → default;
-  none → null).
-- `operations/lib/crew-plan.spec.ts`, cases added: `planRefusal` for the three new codes;
-  `looseRowNumber` with numbers; `standingForDay` with `notInPool: 'leave'`.
-- `operations/components/crew-board-head.spec.tsx`, cases added: the selector is first in `BAR`, before
-  `<DayBox`; the notices render only when their fields call for them; the bar's widths at 1280 px with one
-  more control.
+- New `apps/web/src/modules/operations/lib/crew-branch.spec.ts` (`pickBoardBranch`: offered param;
+  stale param → default; none → null).
+- `apps/web/src/modules/operations/lib/crew-plan.spec.ts`, cases added: `planRefusal` for the three new
+  codes; `looseRowNumber` with numbers; `standingForDay` with `notInPool: 'leave'`. Its one pin on the
+  page's `toggleStanding` (`:921`) takes the new call (App. C.2).
+- The other existing pins S3's page changes move are each rewritten to the new line, listed with
+  their new values in App. C.2: `crew-drag.spec.ts:407-411`, `crew-round32.spec.tsx:324`,
+  `crew-slot-picker.spec.tsx:604, 619-622`.
+- `apps/web/src/modules/operations/components/crew-board-head.spec.tsx`, cases added: the selector is
+  first in `BAR`, before `<DayBox`; the notices render only when their fields call for them; the bar's
+  widths at 1280 px with one more control.
 
 ### 12.6 Web — catalog (S1)
 
-New `pages/catalogs-sectors.spec.tsx` (cloned from `catalogs-shift-types.spec.tsx`): whole list, drag
-order, archive/restore, no colour column, no search box.
+New `apps/web/src/modules/operations/pages/catalogs-sectors.spec.tsx` (cloned from
+`catalogs-shift-types.spec.tsx` beside it): whole list, drag order, archive/restore, no colour column, no
+search box.
 
-### 12.7 Web — ATM (S6, S7; node environment, the module's style)
+### 12.7 Web — ATM (S6, S7; the module's style: library specs in `lib/`, page specs at the module root)
 
-- `atm/lib/atm-crew-plan.spec.ts`: every function of §10.7 — keys and drawn order (an off-roster van with
+All new, under `apps/web/src/modules/atm/`:
+
+- `lib/atm-crew-plan.spec.ts` (S6): every function of §10.7 — keys and drawn order (an off-roster van with
   only an evening row draws a blank main row above it); DA-4 (seat → move; pool → place; a morning
   person also on evening ✓; a morning person onto another morning row moves them); full slot refused;
   `setShift` refusals; DA-8 bin cases; DA-9; `atmVanChoices` per shift; `giveAtmVan` three cases;
-  `toAtmPlan` content rule and `keys`; `rebaseAtmDraft` (untouched → next; touched kept; another desk's
-  evening row added); `atmPlanRefusal` for every detail code; `atmCrewMember` role colours;
-  `atmLooseNumber`.
-- `atm/lib/atm-crew-drag.spec.ts`: the B2 table through `atmResolveDrop`; away; DA-6 row routing.
-- `atm/lib/atm-crew-picker.spec.ts`: sections; the leader list offers leaders then specialists; the
+  `toAtmPlan` content rule, `keys`, and `filedAs` sent back as the board answered it; `rebaseAtmDraft` (untouched → next; touched kept; another desk's
+  evening row added); `atmPlanRefusal` for every detail code — a server detail with `code` and one with
+  `code: 'CUSTOM'` and the plan code in `message`, the person named from the row's slot;
+  `atmCrewMember` role colours; `atmLooseNumber`; `atmRowShortfall` with its words.
+- `lib/atm-crew-drag.spec.ts` (S6): the B2 table through `atmResolveDrop`; away; DA-6 row routing.
+- `lib/atm-crew-picker.spec.ts` (S6): sections; the leader list offers leaders then specialists; the
   specialist list never a leader.
-- `atm/lib/atm-crew-export.spec.ts`: the ten columns; no notes; «الوردية» values; «—».
-- `atm/pages/atm-crew-board-page.spec.tsx` (source + render where the suite renders): imports the shared
-  pieces of §10.3 and defines none of them; passes `flagFilters={false}`, `capacity={1}`, `offer=`,
-  `model={ATM_SWAP_MODEL}`, `CrewPlanScopeProvider value="atm"`; «الفرع» first in the bar; no `notes`
-  anywhere; D11's column order; «+» after the bin; `data-row-shift`; the four notices of §10.8 item 4;
-  none of the acts of §1.4.
-- `atm/pages/atm-crew-roles-page.spec.tsx`: the branch selector, the toggle, the unset badge, view-only
-  disabled, search.
-- `atm/components/settings/leader-departments-card.spec.tsx`: the `crew` variant's hooks and words.
-- `atm/atm-crew-navigation.spec.ts` (the `settlements-navigation.spec.ts` join): both routes behind
+- `lib/atm-crew-export.spec.ts` (S6): the ten columns; no notes; «الوردية» values; «—».
+- `atm-crew-board-page.spec.tsx` (S6; source + `renderToStaticMarkup`, as `control-page.spec.tsx`):
+  imports the shared pieces of §10.3 and defines none of them; passes `flagFilters={false}`,
+  `capacity={1}`, `offer=`, `model={ATM_SWAP_MODEL}`, `CrewPlanScopeProvider value="atm"`; «الفرع» first
+  in the bar; no `notes` anywhere; D11's column order; «+» after the bin with `{{van}}` in its label;
+  `data-row-shift`; the evening row's class includes `ROW_BAR`; the four notices of §10.8 item 4; none
+  of the acts of §1.4; every read sends `branchId`; `const REMEMBERED_FILTERS = ['branch'] as const;`
+  declared in the page itself (§10.1 step 3).
+- `atm-crew-roles-page.spec.tsx` (S7): the branch selector, the toggle, the unset badge, view-only
+  disabled, search; `const REMEMBERED_FILTERS = ['branch', 'q'] as const;` declared in the page.
+- `atm-crew-navigation.spec.ts` (S7; the `settlements-navigation.spec.ts` join): both routes behind
   `atmCrew.view` alone, header lines, `ATM_SHORTCUTS` cards, navigation rows asking the same key.
-- `atm/atm-i18n.spec.ts`, cases added: every key of App. A.2–A.4 in both locales; every `ATM_CREW_*`
-  error code has `atm.crew.error.<code>`; every detail code its `atm.crew.refusal.*`; every
-  `ATM_WORD_KEYS` target exists.
+- `atm-i18n.spec.ts` (exists), cases added: S5 — every `ATM_WORD_KEYS` target exists; S6 — every key of
+  App. A.3 and A.2's board keys in both locales, every `ATM_CREW_*` error code has
+  `atm.crew.error.<code>`, every detail code of §8.1 and §8.7 steps 3–7 plus `OUT_OF_REACH` has its
+  `atm.crew.refusal.*` (`MIN_DATE` is worded by `atm.crew.error.ATM_CREW_DAY_IN_PAST`); S7 — A.2's
+  roles keys and A.4's `atm.crewRoles.*` keys in both locales.
 
 ### 12.8 Web — shared pieces (S5): one case per opt-in prop
 
+Two new spec files, so no existing piece spec is edited (App. C.4):
+`apps/web/src/modules/operations/components/crew-plan-atm-props.spec.tsx` (render cases, P1–P5 and the
+`scopedKey` call sites) and `apps/web/src/modules/operations/lib/crew-swap-model.spec.ts` (P6).
+
 P1 `flagFilters={false}` renders no `data-pool-flag` and the search narrows alone; P2 `capacity={1}`
 offers no «+» beside a seated chip; P3 an injected `offer` is the list drawn; P4 `scopedKey('atm', …)`
-maps the four keys, `showsDayFacts('atm')`, `crewReadKey`; P5 no `CardHeld` on atm; P6 `CIT_SWAP_MODEL`
-gives today's results on the existing fixtures, a capacity-1 model refuses a second person, a `sectorId`
-field crosses.
+maps the four keys of `ATM_WORDS`, `showsDayFacts('atm')`, `crewReadKey`; P5 no `CardHeld` on atm; the
+call sites under `CrewPlanScopeProvider value="atm"`: the leaders pool's empty line reads
+`atm.crew.pools.emptyLeaders`, the slot list's empty line for the leader slot the same, and the swap
+dialog's leader label `atm.crew.columns.leader` — each reading CIT's words under the default scope; P6
+`CIT_SWAP_MODEL` gives today's results on the existing fixtures, a capacity-1 model refuses a second
+person, a `sectorId` field crosses.
 
 ### 12.9 Gates (the pull request, and each slice's commit)
 
-`npm run lint` (the ATM boundary block), `typecheck`, `test` (all workspaces), `check:page-registry`,
-`check:formal-arabic`, the integration suite with mongod.
+The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passes:
+
+| Job | Step | Command (`ci.yml` line) |
+|---|---|---|
+| static | secrets | `node scripts/check-secrets.mjs` (`:35`) |
+| static | contracts build | `npm run build -w packages/contracts` (`:41`) |
+| static | lint, incl. the new ATM lint block (§2.3) | `npm run lint` (`:44`) |
+| static | typecheck | `npm run typecheck --workspaces --if-present` (`:47`) |
+| static | permission matrix | `node scripts/gen-permission-matrix.mjs --check` (`:50`) |
+| static | flag expiry | `node scripts/check-flag-expiry.mjs` (`:53`) |
+| static | page registry | `node scripts/check-page-registry.mjs` (`:56`) |
+| static | automation templates | `node scripts/automation-templates.mjs` (`:59`) |
+| static | formal Arabic | `node scripts/check-formal-arabic.mjs` (`:62`; not an npm script) |
+| static | build | `npm run build` (`:65`) |
+| static | dependency audit | `node scripts/dependency-audit.mjs` (`:72`) |
+| test — contracts and web | tests | `npm run test -w packages/contracts` (`:98`), `npm run test -w apps/web` (`:101`) |
+| test — api unit | tests | `npm run test:unit -w apps/api` (`:135`) |
+| test — api integration | tests, four shards | `npm run test:integration -w apps/api -- --shard=N/4` (`:175`) |
 
 ---
 
@@ -2188,9 +2409,11 @@ field crosses.
    (`fleet/dashboard/now.service.ts:756-775`).
 2. **Unclassified cars (G-1).** How many active cars have `operationId = null`, or Fleet `branchId =
    null`? They appear on no board.
-3. **Departments (R-12, F-4, G-19, K-10).** Which departments are ticked on `/operations/crew-departments`
-   and on `/atm/settings` («موظفو الصراف الآلي»)? Do they overlap? Is every branch's ATM department a
-   copy of one company department (ADR-031), so that widening reaches it? Does the cash department hold
+3. **Departments (R-12, F-4, K-10).** Which departments are ticked on `/operations/crew-departments`
+   («إدارات العمليات»), and on `/atm/settings` «موظفو الصراف الآلي — قائمة القائد»? Do they overlap? With
+   none ticked on «إدارات العمليات», how many requirements-row holders sit in ATM-named departments (the
+   fallback drops them, DC-17)? If the ATM card ticks departments, is each branch's ATM department copy
+   ticked, so that every branch's board has a crew (raw ids, K-10)? Does the cash department hold
    drivers or other sections?
 4. **Grant scopes (G-7).** Which scopes production grants for `operationsCrew.view` / `.plan`
    (department, section and own holders move from "the whole company" to "home branch", X-3, K-3).
@@ -2203,7 +2426,12 @@ field crosses.
 
 1. **One pull request.** S0–S7 are commits of one pull request, merged once: a merge to `develop`
    deploys staging (`docs/09-guides/development-workflow.md:58`), and the release pull request takes it
-   to production. A CIT tab opened before the deploy keeps saving (§7.2).
+   to production. A CIT tab opened before the deploy keeps saving (§7.2). Kept as one pull request,
+   not two (§2.4): the owner asked for both boards now and to merge when CI is green (§3.1); a revert
+   of the squash commit is the rollback; a CIT-only rollback, if ever needed, is a targeted revert
+   pull request of the CIT hunks. It is not a revert of the S2–S3 files: they share files with S0, S1
+   and S4–S7 (§15, "Files more than one slice edits"), and the squash merge leaves no S2 or S3 commit
+   on `develop` to revert (`docs/09-guides/development-workflow.md:45`).
 2. **Boot:** `migrateCrewRowBranches` fills `branchId` on the existing CIT rows (§7.4) and logs how many
    it filed and how many it left unattributed.
 3. **Indexes:** `node apps/api/dist/sync-indexes.cli.js` (report), then `--apply` (or
@@ -2213,11 +2441,17 @@ field crosses.
 4. **Grants:** super-admin gets `atmCrew.view` / `atmCrew.plan` at boot (`atm.seed.ts:30-41`). An
    administrator grants them to the ATM desks' roles — `view` to whoever reads the board, `plan` to
    whoever plans it and sets roles — at branch scope for a branch desk, organization for HQ; never `own`
-   (it reads nothing, R-2). `operationsCatalog.manage` (existing) maintains «القطاعات». CIT grants are
+   (it reads nothing, R-2). Grant `plan` at branch or organization scope only: a department-,
+   section- or own-scoped `atmCrew.plan` plans no branch, because `keyReachesBranch` asks for the
+   whole branch (`keyCoversUnit`, `shared/types/index.ts:157-181, 205-209`), whereas the same grant
+   shape on CIT plans its holder's home branch (`cashCrewPlansInBranch`, K-3; re-run Z6).
+   `operationsCatalog.manage` (existing) maintains «القطاعات». CIT grants are
    unchanged; their scopes now matter (§13.1 item 4).
-5. **Settings:** on `/atm/settings`, card «موظفو الصراف الآلي — طاقم لوحة التشغيلة»: tick the ATM crew
-   department (in any branch: it counts in every branch that has it), or leave the name rule if the
-   department is named «الصراف الآلي». The card shows how many people the board will offer.
+5. **Settings:** nothing new. On `/atm/settings`, the existing card «موظفو الصراف الآلي — قائمة القائد»
+   now also chooses the ATM board's and «القادة والأخصائيون»'s people, each in their branch (R-5). Leave
+   the name rule if each branch's ATM department is named «الصراف الآلي»; if departments are ticked,
+   tick each branch's copy — a branch whose copy is not ticked has no crew, and its board says so
+   (K-10). The card shows how many people the list offers.
 6. **Data prerequisites:** Fleet: every ATM van's «التشغيل» names an item read as ATM, its branch is
    right, and it is `active`; every cash van's item is read as cash (or the setting names it).
    «القطاعات»: entered on «البيانات المرجعية» (no seed). Roles: set on «القادة والأخصائيون»; until then
@@ -2227,44 +2461,50 @@ field crosses.
    (§10.15); the CIT bar at 1280 px with the selector (K-6); the branched CIT board's response time
    against the unbranched one (K-9).
 8. **Rollback:** revert the merge and redeploy. The old code ignores what the new code wrote:
-   `branchId` on CIT rows is not in its schema, and the three ATM collections, `operations_sectors` and
-   the `atm.crewDepartmentIds` value have no reader. The old permission sync deletes the `atmCrew.*`
+   `branchId` on CIT rows is not in its schema, and the three ATM collections and `operations_sectors`
+   have no reader; the ATM card's setting is the one it always was. The old permission sync deletes the `atmCrew.*`
    keys (`platform/rbac/rbac.service.ts:627`), so the two ATM navigation rows the new seed added reach
    nobody; a lasting rollback retires them (`retireApplications`, `apps/api/src/seed-navigation.ts:1733`).
 
 ### 13.3 CHANGELOG and documents
 
-`CHANGELOG.md` `[Unreleased]` (`CHANGELOG.md:10-12`), one entry per slice:
+`CHANGELOG.md` `[Unreleased]` (`CHANGELOG.md:10-12`). **The rule:** an entry is written in the commit
+that makes it true for a user, so the mapping is S0 → the first entry, S1 → the second, **S3** → the
+two CIT entries (the board a user sees changes only when S3 lands; S2's API changes are announced
+with it), **S7** → the ATM entry (the last ATM commit). S2, S4, S5 and S6 add no entry, and their file
+lists name no `CHANGELOG.md` (§15).
 
-> **Changed** — `crewActsInBranch` (shared): the crew boards' plan rule — the whole branch, a delegated
-> department copy in it, or a finer grant at home; `branchChoices` (shared): what a one-branch page
-> offers. Fleet's `vehicle-kinds.ts`: the one active-vehicle walker and facts reader. The ATM-department
-> rule, the attendance decision and the uncoded-car helpers move to `@ecms/contracts`. (S0)
+> **Changed** — `branchChoices` (shared): what a one-branch page offers, with each board's plan rule
+> passed in. Fleet's `vehicle-kinds.ts`: the one active-vehicle walker and facts reader. The ATM
+> department-name test, the attendance decision and the uncoded-car helpers move to `@ecms/contracts`,
+> re-exported where they were. (S0)
 >
-> **Added** — «القطاعات», a new list on «البيانات المرجعية» beside «المناطق» (`/operations/sectors`,
+> **Added** — «القطاعات», a new list on «البيانات المرجعية», its last tab (`/operations/sectors`,
 > `operations_sectors`), read by the ATM crew board. Run `db:sync-indexes`. (S1)
 >
 > **Changed** — «لوحة التشغيلة» shows one branch at a time, chosen in «الفرع»; a branch desk sees only
 > its branches. Every crew row is filed under a branch (back-filled at boot from its van, else its first
 > crew member). The two dialogs that read the board, and every screen after it, still read the whole
-> day. (S2–S3)
+> day. (S3)
 >
 > **Fixed** — «لوحة التشغيلة» offered every car and every crew department's staff: it now offers only
 > cash vans (Fleet's «التشغيل»: the setting when set, else Fleet's own classification) and only the
-> branch's cash staff, never ATM crew; a row already saved on another car stays, marked. (S2–S3)
+> branch's staff of the departments ticked on «إدارات العمليات» — or, with none ticked, never anyone
+> in a department named for ATM; a row already saved on another car stays, marked. (S3)
 >
 > **Added** — «لوحة تشغيلة الصراف الآلي» (`/atm/crew-board`): one branch and one day; only ATM vans and
-> only ATM staff; «القطاع» before «الاتجاه»; no notes; each van opens as its morning row and «+» adds its
+> only ATM staff — the people of «موظفو الصراف الآلي — قائمة القائد», the same list the leader pickers
+> offer; «القطاع» before «الاتجاه»; no notes; each van opens as its morning row and «+» adds its
 > evening row under it, or a row works «صباحي ومسائي»; one person per slot — a specialist may lead, a
 > leader may not take a specialist's slot; the pools keep their search only. «القادة والأخصائيون»
 > (`/atm/crew-roles`). New keys `atmCrew.view` / `atmCrew.plan` (super-admin only); collections
-> `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles`; run `db:sync-indexes`. (S4–S7)
+> `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles`; run `db:sync-indexes`. (S7, for S4–S7)
 
 Documents (in the slice that makes the change true):
-- `docs/12-planning/atm-operations-port.md`: a section «6h. The crew board, its roles, and the crew
-  departments (2026-12-01)» after §6g (`:865-897`), in the §6e style (`:789-829`): the owner's words,
-  where people and vans come from, who reads and writes what, the board's rules, the roles screen, the
-  card, and what was not carried (§1.4). (S7)
+- `docs/12-planning/atm-operations-port.md`: a section «6h. The crew board and its roles (2026-12-01)»
+  after §6g (`:865-897`), in the §6e style (`:789-829`): the owner's words, where people and vans come
+  from (the leader list's departments, R-5), who reads and writes what, the board's rules, the roles
+  screen, and what was not carried (§1.4). (S7)
 - `docs/12-planning/fleet-module-design.md` §9.4: one line naming `vehicles/vehicle-kinds.ts`. (S0)
 - `docs/12-planning/cross-module-dependency-audit.md` §1.1: the rows of §2.3 (S0 for Operations →
   Fleet's new file; S4 for ATM → Fleet and ATM → Operations).
@@ -2279,14 +2519,14 @@ Documents (in the slice that makes the change true):
 |---|---|---|
 | K-1 | **The production classification is unknown, and Fleet's rule is a substring test.** If the setting is empty and no «التشغيل» item contains «نقل» / cash, every CIT board shows no van; if none contains «ATM», every ATM board does. An item such as «نقل موظفين» reads as cash and its vans reach the CIT board. | The zero-van notices (DC-14, §10.8); the deploy gate of §13.1 item 1; the over-inclusion cases of §5.1; the Fleet dashboard's counts use the same rule and preview the result. |
 | K-2 | Vans with `operationId: null`, or Fleet `branchId: null`, leave both boards' free-car lists. | Intended by C1, A4 and D1. Count them before deploy (G-1). |
-| K-3 | CIT grants at `department`, `section` or `own` change from "the whole company" to the home branch — and, for a delegate, the branches their department copies sit in (`crewActsInBranch`). | Check production scopes before deploy (§13.1 item 4, G-7). |
-| K-4 | A large spec update: 35 POST sites across 4 API specs need a branch and cash fixtures, plus the web head spec's render helper (App. C). | Shared helpers in each spec; the unbranched reads keep their assertions. |
+| K-3 | CIT grants at `department`, `section` or `own` change from "the whole company" to the home branch — and, for a delegate, the branches their department copies sit in (`cashCrewPlansInBranch`, R-2). ATM's keys are new and follow the shared write rule, so no ATM grant changes meaning. | Check production scopes before deploy (§13.1 item 4, G-7). |
+| K-4 | A large spec update: 35 `POST /operations/crew-board` call sites across 4 API specs need a branch and cash fixtures, plus the web head spec's render helper (App. C). | Shared helpers in each spec; the unbranched reads keep their assertions. |
 | K-5 | Legacy cross-branch crews at deploy: today's and tomorrow's rows staffed across branches. | `seated` names them; moving them is refused with `OTHER_BRANCH`; Q11 answers 409 for a cross-branch race. |
 | K-6 | The CIT bar grows by one control; it fits one line from 1280 px today (`crew-board-head.spec.tsx:199-212`). | The selector is `sm:w-36`; with one branch it is a disabled label; the head spec rechecks the widths. |
 | K-7 | The ATM board under `AtmDisplayScope` at 125–140 % text (§10.15). | The staging check (§13.2 item 7, G-15). |
 | K-8 | The ATM leaders' pool is empty until roles are set (no row = specialist, D7). | The roles screen's «لم يُحدَّد» count; the release note says so (§14.5). |
-| K-9 | **Performance.** Sizes: CIT live van rows per day ≤ active cars (`ux_day_vehicle`: one live row per van and day), plus van-less rows, which no index bounds (the 500-row cap is per save); "a fleet is a few hundred cars" (`operations/fleet-boundary.ts:33`), walked a page of `MAX_PAGE_SIZE` at a time. ATM: at most two rows per ATM van per day (`ux_date_vehicle_slot`) plus van-less rows. A branched CIT read adds one cash-ids read and one ATM-department read, each once per request; the back-fill removes attribution reads. An organization-wide desk refetches board and pool on any branch's save, as today. | Memoize the cash ids and the department sets per request (§5.2, §5.4, §5.5); the day-size count (§13.1 item 6); target: the branched board within the unbranched board's time plus those two reads, measured on staging (§13.2 item 7). |
-| K-10 | **ATM crew configured, nobody in a branch:** a branch with no copy of the ticked department gets an empty ATM board and roles screen. | Widening covers every copy (R-5); the notice `atm.crew.roster.emptyBranch` links `/atm/settings` (§10.8); §13.1 item 3. |
+| K-9 | **Performance.** Sizes: CIT live van rows per day ≤ active cars (`ux_day_vehicle`: one live row per van and day), plus van-less rows, which no index bounds (the 500-row cap is per save); "a fleet is a few hundred cars" (`operations/fleet-boundary.ts:33`), walked a page of `MAX_PAGE_SIZE` at a time. ATM: at most two rows per ATM van per day (`ux_date_vehicle_slot`) plus van-less rows. A branched CIT read adds one cash-ids read and, on an install with no CIT crew department ticked, one department-names read, each once per request; the back-fill removes attribution reads. An organization-wide desk refetches board and pool on any branch's save, as today. | Memoize the cash ids and the department sets per request (§5.2, §5.4, §5.5); the day-size count (§13.1 item 6); target: the branched board within the unbranched board's time plus those two reads, measured on staging (§13.2 item 7). |
+| K-10 | **ATM departments ticked, a branch's copy not ticked:** the leader list's setting is read raw (R-5), so a branch whose ATM department copy is not ticked gets an empty ATM board and roles screen. | The notice `atm.crew.roster.emptyBranch` names the card «موظفو الصراف الآلي — قائمة القائد» and links `/atm/settings` (§10.8); §13.1 item 3; §13.2 item 5. With none ticked, the name rule covers every branch. |
 | K-11 | **History is attributed at back-fill time:** a past CIT row is filed under its van's Fleet branch (else its first member's HR branch) as of the deploy, not as of its day, so a van moved between branches files its old rows under its new branch. | Past days are read-only records and nothing downstream reads `branchId`; the back-fill logs its counts (§13.2 item 2). Accepted. |
 | K-12 | **Security — the unbranched reads.** Any `operationsCrew.view` holder, branch-scoped included, reads every branch's crews by leaving out `branchId`: the board, and the pool with each member's phone and branch (`crew-requirements.service.ts:311-312`; `crew.routes.ts:30-53`). Today's exposure, kept because D2 leaves the two dialogs and four screens that read them unchanged. | Named in the governing rule; owner question 1 (G-4). |
 
@@ -2311,9 +2551,10 @@ Documents (in the slice that makes the change true):
 | G-15 | A text size or width at which the ATM board's layout breaks (§10.15). | Found by the staging check. | Manual check |
 | G-16 | The `operationsCatalog.manage` label still says «إدارة البنوك والفروع والعملات» (`operations.module.ts:59-62`). | Unchanged. | Housekeeping |
 | G-17 | Should «القطاع» be required on a crewed row, or a sector filter be added to the bar? Not asked. | Optional; no filter. | Owner |
-| G-18 | The same person on a CIT row and an ATM row of the same day: neither board checks the other (R-12). | New seats are disjoint by construction; a CIT seat held from before (before this work, or before HR moved the person into an ATM department) can double-book. Not built. | Owner |
-| G-19 | The widened set (R-5) takes every copy of whatever department is ticked for ATM out of every CIT board. If a department that is not ATM's (a shared «فنيون», say) is ticked on the ATM card, its staff leave every CIT board. | The rule as stated (D4: "excluding anyone in the ATM crew departments"). The card lists each department with its branch, and §13.1 item 3 checks the overlap. | Data check, then owner |
-| G-20 | ATM's cross-branch person check (DA-18) is a read inside the save's transaction; two branches' concurrent saves each pass it. | Best-effort: new seats are of the board's branch and HR places a person in one branch, so a clash needs a branch link or a seat kept from before. A per-date claims collection unique on (date, employee, shift) would guard it; not built. | Owner |
+| G-18 | The same person on a CIT row and an ATM row of the same day: neither board checks the other (R-12). | New seats are disjoint while the two boards' departments do not overlap (R-12, §13.1 item 3); a CIT seat held from before (before this work, or before HR moved the person into an ATM department) can double-book. Not built. | Owner |
+| G-19 | Retired in revision 3 (Review log): the CIT board no longer reads ATM's departments (DC-17), so a tick on the ATM card cannot take anyone off a CIT board. | — | — |
+| G-20 | ATM's cross-branch person check (DA-18) is a read inside the save's transaction; two branches' concurrent saves each pass it. | Best-effort: a new seat is offered only to the board's own people and a linked source's rows are read on the target's board, so a clash needs a seat kept from before — kept across an HR move (DA-14), or filed under a branch while a link pointed elsewhere (a link removed or re-pointed since). A per-date claims collection unique on (date, employee, shift) would guard it; not built. | Owner |
+| G-21 | The branch move «نقل البيانات» (`ATM_BRANCH_MOVE_COLLECTIONS`, `packages/contracts/src/modules/atm-settings.ts:313-331`, 17 collections pinned at `atm-settings.spec.ts:356-357`) does not carry `atm_crew_assignments` or `atm_crew_days`, and its preview does not count crew rows. | The rows stay readable on the target's board through `branchesFiledAs` (§8.6), and a save of the target's board keeps them filed where they are: only a new row is filed under the target (§8.7; re-run Z2). The move is the one way filed rows change branch, as everywhere in ATM (`atm/branch-links/link-context.ts:10-21`). Adding the crew collections to the move, with blockers for a clash on (date, van, slot) or on the day head, is F-6. | Follow-up |
 
 ### 14.3 Questions for the owner (one batch)
 
@@ -2338,15 +2579,23 @@ Documents (in the slice that makes the change true):
 11. **G-18 / G-20** — Must the system stop the same person being on a CIT row and an ATM row on the same
     day, or on two branches' ATM boards in the same shift?
 12. **F-5** — Should CIT branch desks get live updates as the ATM desks will?
+13. **R-5 (not blocking; the default is applied)** — «هل الموظفين اللي بيظهروا في قائمة القائد في
+    الصيانة هما نفسهم اللي يظهروا في لوحة طواقم الـATM؟» (Are the employees the maintenance leader
+    list offers the same people the ATM crew board should offer?) **Default: yes** — one setting,
+    `atm.maintenanceLeaderDepartmentIds`, feeds both (§8.4). If no, a second setting is a later,
+    separate change.
 
-Data checks before the owner sees counts: G-1, G-7, G-19 (§13.1).
+Data checks before the owner sees counts: G-1, G-7 (§13.1).
 
 ### 14.4 Follow-ups (recorded, not in this work)
 
 - **F-1.** Split «الطاقم الثابت» and «كشف الأطقم» per branch (D2).
 - **F-2.** Apply D3's cash rule to the standing crew's «إضافة سيارة» list (`standing-crew.service.ts:207-216`).
 - **F-3.** Narrow the CIT attendance page per branch.
-- **F-4.** Warn on «إدارات العمليات» when a ticked department is also an ATM crew department.
+- **F-4.** Warn on «إدارات العمليات» when a ticked department is named for ATM
+  (`isAtmDepartmentName`): the configured path is not narrowed (DC-17).
+- **F-6.** Carry `atm_crew_assignments` and `atm_crew_days` in the branch move «نقل البيانات», and
+  count them in its preview (G-21).
 - **F-5.** A CIT branch signal (`operations.crewBoard`, the `atm.crewBoard` pattern) so branch desks
   get live updates (R-7).
 
@@ -2354,143 +2603,341 @@ Data checks before the owner sees counts: G-1, G-7, G-19 (§13.1).
 
 Not carried in v1 on the ATM board: the list of §1.4 (colours stay editable on «البيانات المرجعية» →
 «أنواع التشغيل»). The Excel has a «الوردية» column. The leaders' pool starts empty until roles are set on
-«القادة والأخصائيون». On the CIT board, a desk planning more than one branch now picks the branch in
-«الفرع»; rows saved before on a non-cash van stay, marked, until cleared.
+«القادة والأخصائيون». The ATM board offers the people of «موظفو الصراف الآلي — قائمة القائد», the same
+people the leader pickers offer (question 13 of §14.3). On the CIT board, a desk planning more than
+one branch now picks the branch in «الفرع»; rows saved before on a non-cash van stay, marked, until
+cleared.
 
 ---
 
 ## 15. Implementation slices, in order
 
-This document is reviewed first (`.claude/skills/design-review`; Review log). The work ships as **one
-pull request**: the slices are its commits, in this order, so the history bisects. Each commit adds its
-own CHANGELOG entry, passes the gates of §12.9, and leaves every existing spec green except those it
-lists in Appendix C. Nothing deploys between commits (§13.2 item 1).
+**Gate.** The review is complete (Review log; `.claude/skills/design-review`): stages A–E and the one
+re-run of the zoom-out and readiness stages. Revision 3 applies every verified finding, and no
+finding is open. Implementation may start. The owner has approved the work («انطلق») and the merge
+on green CI («كمّل، ولما الـ CI يخضر أدمجه», §3.1).
 
-### S0 — Shared prerequisites (no behaviour change)
+The work ships as **one pull request** (§13.2 item 1): the slices are its commits, in this order, so
+the history bisects on the pull request's branch before the merge. The merge squashes them into one
+commit on `develop` (`docs/09-guides/development-workflow.md:45`), so after the merge there is
+nothing left to bisect. Each commit passes the gates of §12.9 and leaves every existing spec green
+except those its own list names (Appendix C gives each edit). Nothing deploys between commits.
+CHANGELOG entries follow §13.3's mapping. Every slice uses one template — **Does / Files / Depends
+on / Tested by** — and lists each file once, by its full repository path, "(new)" on every file that
+does not exist at `20418203`; a spec "unedited by this commit" may still be edited by another slice.
 
-- **Does:** adds `crewActsInBranch` and `branchChoices`; adds Fleet's `vehicle-kinds.ts` and makes
-  Operations' two vehicle reads wrappers over it; moves the ATM-department rule, the attendance decision
-  and the uncoded-car helpers to contracts, re-exported where they were; declares `atm.crewDepartmentIds`.
-- **Files:** `apps/api/src/shared/base/branch-scope.ts` + `crew-acts-in-branch.spec.ts` +
-  `branch-choices.spec.ts`; `apps/api/src/modules/atm/shared/branch-scope.ts` (the header's one-line
-  note); `apps/api/src/modules/fleet/vehicles/vehicle-kinds.ts` + spec;
-  `apps/api/src/modules/operations/fleet-boundary.ts` (re-exports, wrappers);
-  `packages/contracts/src/modules/atm-departments.ts` + spec + `src/index.ts` export;
-  `apps/api/src/modules/atm/leaders/leader-list.ts` (re-export) and `leaders.service.ts` (`source()` over
-  `atmDepartmentSource`); `packages/contracts/src/modules/operations.ts` (`attendanceBucket`,
-  `crewAvailabilityFrom`) and `operations/crew/crew-requirements.service.ts` (re-export);
-  `packages/contracts/src/modules/operations-vehicle-codes.ts` (`uncodedOf`, `isUnidentified`) and
-  `operations/crew/uncoded-vehicles.ts` (re-export); `packages/contracts/src/modules/atm.ts`
-  (`AtmSettingKeys.CrewDepartmentIds`); `apps/api/src/modules/atm/atm.settings.ts`;
-  `apps/web/src/platform/localization/i18n.ts` (the two `systemAdmin.settings.*.atm.crewDepartmentIds`
-  keys); `docs/12-planning/fleet-module-design.md` §9.4; `cross-module-dependency-audit.md` §1.1;
-  `CHANGELOG.md`.
-- **Tested by:** the new unit specs; the leader-list, attendance-bucket, standing-crew and crew-board
-  specs unchanged and green.
+### S0 — Shared prerequisites (no change to existing behaviour)
+
+- **Does:** adds `branchChoices` to `shared/base` (§7.1); adds Fleet's `vehicle-kinds.ts` and makes
+  Operations' two vehicle reads wrappers over it (§5.1); moves `isAtmDepartmentName` to contracts
+  (§5.5), `attendanceBucket` / `crewAvailabilityFrom` and `uncodedOf` / `isUnidentified` /
+  `NamedVehicle` to contracts (§8.3), each re-exported where it was.
+- **Files:**
+  - `apps/api/src/shared/base/branch-scope.ts`
+  - `apps/api/src/shared/base/branch-choices.spec.ts` (new)
+  - `apps/api/src/modules/fleet/vehicles/vehicle-kinds.ts` (new)
+  - `apps/api/src/modules/fleet/vehicles/vehicle-kinds.spec.ts` (new)
+  - `apps/api/src/modules/operations/fleet-boundary.ts`
+  - `packages/contracts/src/modules/atm-departments.ts` (new)
+  - `packages/contracts/src/index.ts`
+  - `apps/api/src/modules/atm/leaders/leader-list.ts`
+  - `packages/contracts/src/modules/operations.ts`
+  - `apps/api/src/modules/operations/crew/crew-requirements.service.ts`
+  - `packages/contracts/src/modules/operations-vehicle-codes.ts`
+  - `apps/api/src/modules/operations/crew/uncoded-vehicles.ts`
+  - `docs/12-planning/fleet-module-design.md` (§9.4)
+  - `docs/12-planning/cross-module-dependency-audit.md` (§1.1, Operations → Fleet's new file)
+  - `CHANGELOG.md`
+- **Depends on:** —
+- **Tested by:** §12.2 rows S0 (`branch-choices.spec.ts`, `vehicle-kinds.spec.ts`); unedited by this
+  commit and green: `apps/api/src/modules/atm/leaders/leader-list.spec.ts`,
+  `apps/api/src/modules/operations/crew/attendance-bucket.spec.ts`,
+  `apps/api/tests/integration/operations-crew-round32.spec.ts` (the uncoded cars) and
+  `apps/api/tests/integration/operations-crew-plan.spec.ts` (the board and save, the only callers of
+  the two wrapped vehicle reads, `crew.service.ts:293, 528`).
 
 ### S1 — «القطاعات» (D5)
 
-- **Files:** `packages/contracts/src/modules/operations.ts` (§6.1) + spec;
-  `apps/api/src/modules/operations/sectors/*` (§6.2); `operations.mappers.ts`; `operations.module.ts`
-  (prefix, collection, comment, `0.16.0`) + `operations.module.spec.ts`; `operations.seed.ts`
-  (`createIndexes` line); `platform/realtime/realtime-registry.ts` + spec;
-  `apps/api/tests/integration/operations-sectors.spec.ts` (new); web `pages/CatalogsPage.tsx`,
-  `components/CatalogDialogs.tsx`, `components/CatalogKindCards.tsx`, `lib/catalog-filters.ts`,
-  `api/operations-api.ts`, `api/operations-queries.ts`, `platform/realtime/invalidation-registry.ts`,
-  `i18n.ts` (App. A.4, catalog part); the web specs of §12.6 and App. C; `CHANGELOG.md`.
-- **Tested by:** `operations-sectors.spec.ts`, `sector-order.spec.ts`, the catalog web specs.
+- **Does:** the new catalog (§6): contracts, the API folder, the manifest (prefix, collection,
+  `0.16.0`), the index line in the seed, the realtime topic with its web row (§11.3), the web tab,
+  last (X-14).
+- **Files:**
+  - `packages/contracts/src/modules/operations.ts` (§6.1)
+  - `packages/contracts/src/modules/operations-crew-plan.spec.ts` (the sector block, §12.1)
+  - `apps/api/src/modules/operations/sectors/sector.model.ts` (new)
+  - `apps/api/src/modules/operations/sectors/sector.repository.ts` (new)
+  - `apps/api/src/modules/operations/sectors/sector.service.ts` (new)
+  - `apps/api/src/modules/operations/sectors/sector.controller.ts` (new)
+  - `apps/api/src/modules/operations/sectors/sector.routes.ts` (new)
+  - `apps/api/src/modules/operations/sectors/sector-order.spec.ts` (new)
+  - `apps/api/src/modules/operations/operations.mappers.ts` (`toSectorDto`)
+  - `apps/api/src/modules/operations/operations.module.ts`
+  - `apps/api/src/modules/operations/operations.module.spec.ts`
+  - `apps/api/src/modules/operations/operations.seed.ts`
+  - `apps/api/src/platform/realtime/realtime-registry.ts`
+  - `apps/api/tests/integration/operations-sectors.spec.ts` (new)
+  - `apps/web/src/modules/operations/pages/CatalogsPage.tsx`
+  - `apps/web/src/modules/operations/components/CatalogDialogs.tsx`
+  - `apps/web/src/modules/operations/components/CatalogKindCards.tsx`
+  - `apps/web/src/modules/operations/lib/catalog-filters.ts`
+  - `apps/web/src/modules/operations/api/operations-api.ts`
+  - `apps/web/src/modules/operations/api/operations-queries.ts`
+  - `apps/web/src/platform/realtime/invalidation-registry.ts` (`operations.sector`)
+  - `apps/web/src/platform/localization/i18n.ts` (App. A.4, the catalog keys)
+  - `apps/web/src/modules/operations/pages/catalogs-sectors.spec.tsx` (new)
+  - `apps/web/src/modules/operations/pages/catalogs-page.spec.ts`
+  - `apps/web/src/modules/operations/lib/catalog-filters.spec.ts` (`KINDS` gains `'sectors'` last, and the four `kindStep` cases that took `'shiftTypes'` as the last kind follow it: `:195`, `:201`, `:206` expect `'sectors'`; `:196` wraps from `'sectors'` to `'banks'`. App. C.3 gives each line)
+  - `apps/web/src/modules/operations/pages/catalogs-layout.spec.tsx`
+  - `apps/web/src/modules/operations/operations-i18n.spec.ts`
+  - `CHANGELOG.md`
+- **Depends on:** —
+- **Tested by:** §12.4 cases 22–23; §12.2 row S1 (`sector-order.spec.ts`); §12.6; the sector block
+  of §12.1; App. C.0, C.1 and C.3 rows S1; unedited by this commit and green:
+  `apps/web/src/platform/realtime/realtime.spec.ts`,
+  `apps/api/src/platform/realtime/realtime-registry.spec.ts` (it derives the topics from the
+  source's literal pairs, §11.3).
 
 ### S2 — The CIT board per branch, cash only: contracts and API (D1–D4)
 
-- **Files:** `packages/contracts/src/modules/operations.ts` (§7.13) + `operations-crew-plan.spec.ts:35-36`;
-  `packages/contracts/src/errors/index.ts`; `crew/crew-branch.ts` (new) + spec; `crew/cash-vans.ts`
-  (new) + spec; `crew/crew-departments.ts` (`resolveAtmCrewDepartmentIds`) + spec;
-  `crew/crew-assignment.model.ts`; `operations/operations.migration.ts` (`migrateCrewRowBranches`);
-  `crew/crew.service.ts`; `crew/crew-requirements.service.ts`; `crew/crew.controller.ts`;
-  `crew/crew.routes.ts`; `tests/integration/operations-crew-branches.spec.ts` (new) and the specs of
-  App. C; `CHANGELOG.md` (Changed + Fixed).
-- **Tested by:** §12.3 A–E, the updated integration specs, the unit specs.
+- **Does:** §7: the branched reads, the context, the plan rule, the cash and people rules, `branchId`
+  on CIT rows and its boot back-fill, the save's additions, the new codes.
+- **Files:**
+  - `packages/contracts/src/modules/operations.ts` (§7.13)
+  - `packages/contracts/src/modules/operations-crew-plan.spec.ts` (the plan helper, `:35-36`)
+  - `packages/contracts/src/errors/index.ts` (the four CIT codes)
+  - `apps/api/src/modules/operations/crew/crew-branch.ts` (new)
+  - `apps/api/src/modules/operations/crew/crew-branch.spec.ts` (new)
+  - `apps/api/src/modules/operations/crew/cash-vans.ts` (new)
+  - `apps/api/src/modules/operations/crew/cash-vans.spec.ts` (new)
+  - `apps/api/src/modules/operations/crew/crew-departments.ts` (`atmNamedDepartmentIds`)
+  - `apps/api/src/modules/operations/crew/crew-departments.spec.ts` (new)
+  - `apps/api/src/modules/operations/crew/crew-assignment.model.ts`
+  - `apps/api/src/modules/operations/operations.migration.ts` (`migrateCrewRowBranches`)
+  - `apps/api/src/modules/operations/crew/crew.service.ts`
+  - `apps/api/src/modules/operations/crew/crew-requirements.service.ts`
+  - `apps/api/src/modules/operations/crew/crew.controller.ts`
+  - `apps/api/src/modules/operations/crew/crew.routes.ts`
+  - `apps/api/tests/integration/operations-crew-branches.spec.ts` (new)
+  - `apps/api/tests/integration/operations-crew-plan.spec.ts`
+  - `apps/api/tests/integration/operations.spec.ts`
+  - `apps/api/tests/integration/operations-distribution.spec.ts`
+  - `apps/api/tests/integration/operations-crew-round32.spec.ts`
+- **Depends on:** S0 (`branchChoices`; `vehicle-kinds.ts` through `operations/fleet-boundary.ts`;
+  `isAtmDepartmentName` in contracts).
+- **Tested by:** §12.3 cases 1–24; §12.2 rows S2 (`crew-departments.spec.ts`, `crew-branch.spec.ts`,
+  `cash-vans.spec.ts`); App. C.0 and C.1 rows S2, with C.1's untouched list green.
 
 ### S3 — The CIT board per branch: web
 
-- **Files:** `apps/web/src/modules/operations/api/operations-api.ts`, `api/operations-queries.ts`;
-  `lib/crew-branch.ts` (new) + spec; `lib/crew-plan.ts`; `components/CrewCashNotice.tsx` (new);
-  `pages/CrewBoardPage.tsx`; `platform/localization/i18n.ts` (App. A.1); `shared/lib/errors.ts`; the
-  specs of §12.5 and App. C.
-- **Tested by:** §12.5, with App. C's untouched list green.
+- **Does:** §10.1–§10.2: the selector, the branched hooks and keys, the page's changes, the notices,
+  the new refusal words.
+- **Files:**
+  - `apps/web/src/modules/operations/api/operations-api.ts`
+  - `apps/web/src/modules/operations/api/operations-queries.ts`
+  - `apps/web/src/modules/operations/lib/crew-branch.ts` (new)
+  - `apps/web/src/modules/operations/lib/crew-branch.spec.ts` (new)
+  - `apps/web/src/modules/operations/lib/crew-plan.ts`
+  - `apps/web/src/modules/operations/lib/crew-plan.spec.ts` (the §12.5 cases; `:921` now expects `standingForDay(standingSources, poolMemberOf, { notInPool: 'leave' })`)
+  - `apps/web/src/modules/operations/components/CrewCashNotice.tsx` (new)
+  - `apps/web/src/modules/operations/pages/CrewBoardPage.tsx`
+  - `apps/web/src/platform/localization/i18n.ts` (App. A.1)
+  - `apps/web/src/shared/lib/errors.ts` (App. A.1, the four codes)
+  - `apps/web/src/modules/operations/components/crew-board-head.spec.tsx`
+  - `apps/web/src/modules/operations/components/crew-slot-picker.spec.tsx` (`:604` expects the same new `standingForDay` call; `:619-622` the branched pool line, App. C.2)
+  - `apps/web/src/modules/operations/lib/crew-drag.spec.ts` (`:409-411` expects `if (seen !== null && seen.day !== null && sameBoard && !plan.isPending) {`, and one line more pins `const sameBoard = seen?.day === answeredDay && seen?.branch === answeredBranch;`)
+  - `apps/web/src/modules/operations/components/crew-round32.spec.tsx` (`:324` expects `const canPlan = mayPlan && branchCanPlan && !isRecord;`; `:323` and `:327-328` stay as written)
+  - `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` (`CrewBoardPage` from EXCLUDED to COVERED as `['modules/operations/pages/CrewBoardPage.tsx', ['date']]`)
+  - `apps/web/src/modules/operations/operations-i18n.spec.ts`
+  - `CHANGELOG.md` (the two CIT entries)
+- **Depends on:** S2 (the DTOs, codes and endpoints).
+- **Tested by:** §12.5; App. C.2, with its untouched list green — among them
+  `apps/web/src/modules/operations/lib/crew-vehicles.spec.ts`, whose van-cell regex the new tags
+  keep to by going first on the second line (§7.10).
 
 ### S4 — The ATM board and roles: contracts and API (D6–D9, D11)
 
-- **Files:** `packages/contracts/src/modules/atm-crew.ts` (new) + spec + `src/index.ts` export;
-  `packages/contracts/src/errors/index.ts` (the ATM block); `apps/api/src/modules/atm/fleet-boundary.ts`,
-  `atm/operations-boundary.ts` (new) + spec; `eslint.config.js` (the ATM block); `atm/atm-indexes.ts`
-  (comment + three models); `atm/crew/*` (§8.9); `atm/crew-roles/*` (§9.1); `atm/leaders/leaders.service.ts`
-  + `leaders.routes.ts` (§9.2); `atm/atm.module.ts` + `atm.module.spec.ts`;
-  `platform/realtime/realtime-registry.ts` + spec; `apps/api/src/seed-navigation.ts` +
-  `seed-navigation.spec.ts` + `tests/integration/auth-seed-login.spec.ts`;
-  `tests/integration/atm-crew-board.spec.ts`, `atm-crew-roles.spec.ts` (new);
-  `cross-module-dependency-audit.md` §1.1 (ATM → Fleet, ATM → Operations).
-- **Depends on:** S0 (rules, Fleet export, department rule, setting), S1 (sector repository and DTO).
-- **Tested by:** §12.4, the unit specs of §12.2.
+- **Does:** §8, §9.1 and §11: the pure rules and the wire, the two boundaries and their lint block,
+  the three collections, the board, save, context and roles endpoints, the leader list's source made
+  public, permissions, page, routes, navigation rows, realtime topics with their web rows, the
+  workforce-reset classification.
+- **Files:**
+  - `packages/contracts/src/modules/atm-crew.ts` (new)
+  - `packages/contracts/src/modules/atm-crew.spec.ts` (new)
+  - `packages/contracts/src/index.ts`
+  - `packages/contracts/src/errors/index.ts` (the ATM block, §8.8)
+  - `apps/api/src/modules/atm/fleet-boundary.ts` (new)
+  - `apps/api/src/modules/atm/operations-boundary.ts` (new)
+  - `apps/api/src/modules/atm/operations-boundary.spec.ts` (new)
+  - `eslint.config.js` (the new ATM lint block, §2.3)
+  - `apps/api/src/modules/atm/atm-indexes.ts` (the comment and three models)
+  - `apps/api/src/modules/atm/atm-indexes.spec.ts` (one case: `atm_crew_assignments`, `atm_crew_days` and `atm_crew_roles` listed with `rowsInLog: true`)
+  - `apps/api/src/modules/atm/crew/crew-assignment.model.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-day.model.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-assignment.repository.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-branch.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-branch.spec.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-people.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-people.spec.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-availability.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-availability.spec.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew.service.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-board.spec.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew.controller.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew.routes.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-snapshot.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-plan-checks.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-plan-checks.spec.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew-signals.ts` (new)
+  - `apps/api/src/modules/atm/crew-roles/crew-role.model.ts` (new)
+  - `apps/api/src/modules/atm/crew-roles/crew-role.repository.ts` (new)
+  - `apps/api/src/modules/atm/crew-roles/crew-roles.service.ts` (new)
+  - `apps/api/src/modules/atm/crew-roles/crew-roles.controller.ts` (new)
+  - `apps/api/src/modules/atm/crew-roles/crew-roles.routes.ts` (new)
+  - `apps/api/src/modules/atm/leaders/leaders.service.ts` (`source()` public, §5.5)
+  - `apps/api/src/modules/atm/atm.settings.ts` (the leader setting's description names the crew board, §8.4)
+  - `apps/api/src/modules/atm/atm.module.ts`
+  - `apps/api/src/modules/atm/atm.module.spec.ts`
+  - `apps/api/src/platform/realtime/realtime-registry.ts`
+  - `apps/web/src/platform/realtime/invalidation-registry.ts` (the three ATM rows, §11.3)
+  - `apps/api/src/seed-navigation.ts`
+  - `apps/api/src/seed-navigation.spec.ts`
+  - `apps/api/tests/integration/auth-seed-login.spec.ts`
+  - `apps/api/src/workforce-reset/targets.ts`
+  - `apps/api/src/workforce-reset/targets.spec.ts`
+  - `apps/api/tests/integration/atm-crew-board.spec.ts` (new)
+  - `apps/api/tests/integration/atm-crew-roles.spec.ts` (new)
+  - `docs/12-planning/cross-module-dependency-audit.md` (§1.1, ATM → Fleet and ATM → Operations)
+- **Depends on:** S0 (`branchChoices`, `vehicle-kinds.ts`, `crewAvailabilityFrom` and `uncodedOf` in
+  contracts), S1 (the sector repository, `toSectorDto`, `OperationsSectorDto`).
+- **Tested by:** §12.4 cases 1–21; §12.1 (`atm-crew.spec.ts`); §12.2 rows S4; App. C.1 row S4;
+  unedited by this commit and green: `apps/web/src/platform/realtime/realtime.spec.ts`,
+  `apps/api/src/platform/realtime/realtime-registry.spec.ts` (literal pairs, §11.3),
+  `apps/api/src/sync-indexes.models.spec.ts` (the deploy CLI's model loader, not the boot).
 
-### S5 — Opt-in props on the shared crew pieces (no behaviour change)
+### S5 — Opt-in props on the shared crew pieces (no change to existing behaviour)
 
-- **Files:** `apps/web/src/modules/operations/components/CrewPlanPools.tsx`, `CrewPlanSlot.tsx`,
-  `CrewSlotPicker.tsx`, `crew-plan-scope.tsx`, `CrewPlanMemberCard.tsx`, `CrewSwapDialog.tsx`;
-  `lib/crew-swap.ts`; the four `atm.crew.*` keys `ATM_WORDS` names (`i18n.ts`) and their case in
-  `apps/web/src/modules/atm/atm-i18n.spec.ts`; the new prop cases (§12.8).
-- **Tested by:** every CIT spec unedited and green, plus one case per prop.
+- **Does:** §10.4: P1–P6 and the `scopedKey` call sites, each defaulting to today's behaviour; the
+  four `atm.crew.*` keys `ATM_WORDS` points to.
+- **Files:**
+  - `apps/web/src/modules/operations/components/CrewPlanPools.tsx`
+  - `apps/web/src/modules/operations/components/CrewPlanSlot.tsx`
+  - `apps/web/src/modules/operations/components/CrewSlotPicker.tsx`
+  - `apps/web/src/modules/operations/components/crew-plan-scope.tsx`
+  - `apps/web/src/modules/operations/components/CrewPlanMemberCard.tsx`
+  - `apps/web/src/modules/operations/components/CrewSwapDialog.tsx`
+  - `apps/web/src/modules/operations/lib/crew-swap.ts`
+  - `apps/web/src/platform/localization/i18n.ts` (`atm.crew.columns.leader`, `atm.crew.pools.emptyLeaders`, `atm.crew.pools.emptySpecialists`, `atm.crew.viewOnly`; ar + en)
+  - `apps/web/src/modules/atm/atm-i18n.spec.ts` (the `ATM_WORD_KEYS` case)
+  - `apps/web/src/modules/operations/components/crew-plan-atm-props.spec.tsx` (new)
+  - `apps/web/src/modules/operations/lib/crew-swap-model.spec.ts` (new)
+- **Depends on:** —
+- **Tested by:** §12.8; App. C.4's unedited list, green; `apps/web/src/modules/atm/atm-i18n.spec.ts`
+  edited (the `ATM_WORD_KEYS` case).
 
 ### S6 — The ATM board: web
 
-- **Files:** `apps/web/src/modules/atm/lib/atm-crew-plan.ts`, `atm-crew-drag.ts`, `atm-crew-picker.ts`,
-  `atm-crew-export.ts` + specs; `atm/components/crew/*` (`SectorPicker`, `atm-crew-look.ts`);
-  `atm/pages/AtmCrewBoardPage.tsx` + spec; `atm/routes.tsx` (route + header line);
-  `atm/pages/AtmOverviewPage.tsx` (card); `atm/api/crew-api.ts`, `crew-queries.ts`;
-  `platform/realtime/invalidation-registry.ts` (the ATM rows and the three `['atm','crewBoard']`
-  additions) + spec; `operations/api/operations-queries.ts` (the sector, type and area hooks also
-  invalidate `['atm','crewBoard']`); `i18n.ts` (App. A.2 board part, A.3);
-  `shared/lib/remembered-filters-coverage.spec.ts` (board entry).
-- **Depends on:** S4 contracts, S5 props, S3's `lib/crew-branch.ts`.
+- **Does:** §10.3, §10.5–§10.12: the row model and its libraries, the page, its route and card, the
+  API client, the catalog invalidations.
+- **Files:**
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.spec.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-drag.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-drag.spec.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-picker.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-picker.spec.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-export.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-export.spec.ts` (new)
+  - `apps/web/src/modules/atm/components/crew/SectorPicker.tsx` (new)
+  - `apps/web/src/modules/atm/components/crew/atm-crew-look.ts` (new)
+  - `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` (new)
+  - `apps/web/src/modules/atm/atm-crew-board-page.spec.tsx` (new)
+  - `apps/web/src/modules/atm/routes.tsx` (the board's route and header line)
+  - `apps/web/src/modules/atm/pages/AtmOverviewPage.tsx` (the board's card)
+  - `apps/web/src/modules/atm/api/crew-api.ts` (new)
+  - `apps/web/src/modules/atm/api/crew-queries.ts` (new)
+  - `apps/web/src/platform/realtime/invalidation-registry.ts` (`['atm','crewBoard']` on the three catalog rows)
+  - `apps/web/src/modules/operations/api/operations-queries.ts` (the sector, type and area hooks also invalidate `['atm','crewBoard']`)
+  - `apps/web/src/platform/localization/i18n.ts` (App. A.2's board keys; App. A.3 without the four keys S5 added)
+  - `apps/web/src/modules/atm/atm-i18n.spec.ts` (the S6 cases)
+  - `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` (the board's entry, `['modules/atm/pages/AtmCrewBoardPage.tsx', ['date']]`)
+- **Depends on:** S1 (the sector hooks), S3 (`lib/crew-branch.ts`), S4 (the contracts and
+  endpoints), S5 (the props and `ATM_WORDS`).
+- **Tested by:** §12.7 entries marked S6; App. C.5 row S6.
 
-### S7 — «القادة والأخصائيون» and the crew-departments card: web
+### S7 — «القادة والأخصائيون»: web, and the documents
 
-- **Files:** `apps/web/src/modules/atm/pages/AtmCrewRolesPage.tsx` + spec; `atm/routes.tsx` (route +
-  header line); `atm/pages/AtmOverviewPage.tsx` (card);
-  `atm/components/settings/LeaderDepartmentsCard.tsx` (variant) + spec; `atm/pages/AtmSettingsPage.tsx`;
-  `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts` (`MANAGED_ELSEWHERE` row);
-  `i18n.ts` (App. A.2 roles part, A.4 ATM part); `atm/atm-crew-navigation.spec.ts`;
-  `shared/lib/remembered-filters-coverage.spec.ts` (roles entry); `docs/12-planning/atm-operations-port.md`
-  §6h; `CHANGELOG.md` (the ATM entry, for S4–S7).
-- **Depends on:** S4, S6 (the context hook and the selector wiring).
+- **Does:** §10.13 and §10.14: the roles page, its route and card, its hooks; the existing card's
+  words and its save's invalidation; the port document's §6h; the ATM CHANGELOG entry.
+- **Files:**
+  - `apps/web/src/modules/atm/pages/AtmCrewRolesPage.tsx` (new)
+  - `apps/web/src/modules/atm/atm-crew-roles-page.spec.tsx` (new)
+  - `apps/web/src/modules/atm/routes.tsx` (the roles route and header line)
+  - `apps/web/src/modules/atm/pages/AtmOverviewPage.tsx` (the roles card)
+  - `apps/web/src/modules/atm/api/crew-api.ts` (the roles calls)
+  - `apps/web/src/modules/atm/api/crew-queries.ts` (`useAtmCrewRoles`, `useSetAtmCrewRole`)
+  - `apps/web/src/modules/atm/api/settings-queries.ts` (`useSaveAtmLeaderDepartments` also stales the crew keys)
+  - `apps/web/src/modules/atm/settings-leaders.spec.tsx` (`:219-221` expects `[['atm', 'leaders'], ['atm', 'crewBoard'], ['atm', 'crewRoles']]`)
+  - `apps/web/src/platform/localization/i18n.ts` (App. A.2's roles keys; App. A.4's roles keys and its two changed values)
+  - `apps/web/src/modules/atm/atm-i18n.spec.ts` (the S7 cases)
+  - `apps/web/src/modules/atm/atm-crew-navigation.spec.ts` (new)
+  - `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` (the roles entry, `['modules/atm/pages/AtmCrewRolesPage.tsx', []]`)
+  - `docs/12-planning/atm-operations-port.md` (§6h)
+  - `CHANGELOG.md` (the ATM entry, for S4–S7)
+- **Depends on:** S4 (the roles endpoints), S6 (the context hook, `crew-api.ts`, `crew-queries.ts`,
+  the selector wiring).
+- **Tested by:** §12.7 entries marked S7; App. C.5 row S7.
 
-### Who owns which shared file
+### Files more than one slice edits
 
-| File | Edited by | Others |
-|---|---|---|
-| `fleet/vehicles/vehicle-kinds.ts` | S0 | S2 and S4 import it unchanged |
-| `shared/base/branch-scope.ts` | S0 | S2 and S4 call it |
-| `packages/contracts/src/modules/atm-departments.ts` | S0 | S2 (Operations), S4 and S7 (ATM) call it |
-| `operations/operations.migration.ts` | S2 | — |
-| `eslint.config.js` | S4 (the ATM block) | — |
-| `operations/operations.module.ts` (version) | S1 | S2 makes no manifest change |
-| `CrewPlanPools`, `CrewPlanSlot`, `CrewSlotPicker`, `crew-plan-scope`, `CrewPlanMemberCard`, `crew-swap`, `CrewSwapDialog` | S5 only | S3 does not touch them |
-| `CrewBoardPage.tsx`, `lib/crew-plan.ts` | S3 only | ATM never edits them |
-| `invalidation-registry.ts` | S1 (`operations.sector`), S6 (ATM rows) | — |
-| `seed-navigation.ts` | S4 | — |
+| File | Slices, and each one's part |
+|---|---|
+| `packages/contracts/src/modules/operations.ts` | S0 (`attendanceBucket`, `crewAvailabilityFrom`), S1 (§6.1), S2 (§7.13) |
+| `packages/contracts/src/modules/operations-crew-plan.spec.ts` | S1 (the sector block), S2 (the plan helper's `branchId`) |
+| `packages/contracts/src/errors/index.ts` | S2 (the CIT codes), S4 (the ATM block) |
+| `packages/contracts/src/index.ts` | S0 (`atm-departments.ts`), S4 (`atm-crew.ts`) |
+| `apps/api/src/modules/operations/crew/crew-requirements.service.ts` | S0 (the re-exports), S2 (the branched pool) |
+| `apps/api/src/platform/realtime/realtime-registry.ts` | S1 (`operations.sector`), S4 (the three ATM topics); its spec is edited by neither (§11.3) |
+| `apps/web/src/platform/realtime/invalidation-registry.ts` | S1 (`operations.sector`), S4 (the three ATM rows), S6 (`['atm','crewBoard']` on three catalog rows) |
+| `apps/web/src/modules/operations/api/operations-api.ts` | S1 (the sector calls), S3 (the branched calls) |
+| `apps/web/src/modules/operations/api/operations-queries.ts` | S1 (the sector hooks), S3 (the branched hooks), S6 (the crew-board invalidation) |
+| `apps/web/src/platform/localization/i18n.ts` | S1 (A.4 catalog), S3 (A.1), S5 (the four `ATM_WORDS` keys), S6 (A.2 board, A.3 less S5's four), S7 (A.2 roles, A.4 roles and the two changed values) |
+| `apps/web/src/modules/operations/operations-i18n.spec.ts` | S1 (the tab label), S3 (A.1) |
+| `apps/web/src/modules/atm/atm-i18n.spec.ts` | S5, S6, S7 (§12.7) |
+| `apps/web/src/modules/atm/routes.tsx`, `apps/web/src/modules/atm/pages/AtmOverviewPage.tsx` | S6 (the board), S7 (the roles screen) |
+| `apps/web/src/modules/atm/api/crew-api.ts`, `apps/web/src/modules/atm/api/crew-queries.ts` | S6 (new: context, board, save), S7 (roles) |
+| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` | S3 (`CrewBoardPage`), S6 (the board), S7 (the roles screen) |
+| `docs/12-planning/cross-module-dependency-audit.md` | S0 (Operations → Fleet), S4 (ATM → Fleet, ATM → Operations) |
+| `CHANGELOG.md` | S0, S1, S3, S7 (§13.3) |
+
+**Files with one owner** (others only import or call them): `fleet/vehicles/vehicle-kinds.ts` (S0;
+S2 and S4 import it), `shared/base/branch-scope.ts` (S0; S2 and S4 call `branchChoices`),
+`packages/contracts/src/modules/atm-departments.ts` (S0; S2 calls it, and ATM through the
+`leader-list.ts` re-export), `operations/operations.migration.ts` (S2), `eslint.config.js` (S4),
+`operations/operations.module.ts` (S1; S2 makes no manifest change), `seed-navigation.ts` (S4), the
+shared crew pieces of S5 (S5 only; S3 does not touch them), `CrewBoardPage.tsx` and
+`lib/crew-plan.ts` (S3 only; ATM never edits them).
 
 ---
 
 ## Appendix A. i18n keys (`apps/web/src/platform/localization/i18n.ts`, ar + en)
 
-Each English string carries the whole meaning of the Arabic. The formal-Arabic guard runs on all of
-them; none uses بـ/هـ/اتـ prefixes or ما…ش.
+Each English string carries the meaning of its Arabic. The formal-Arabic guard
+(`scripts/check-formal-arabic.mjs:50-58`) runs on all of them: none uses the colloquial verb prefixes
+بي/هي/هت (present and future), the اتـ passive or the ما…ش negation. The preposition بـ («بحث بكود»,
+«بلا فرع») is formal Arabic and is not what the guard looks for.
+
+**Key notation.** A.1 gives keys relative to `operations.crewPlan.`; A.2–A.4 give them in full. In a
+cell `a.b.c / d / e.f`, each part after a slash names a sibling key: it replaces as many trailing
+segments of the first key as it has segments (`atm.crew.vehicles.title` / `subtitle` →
+`atm.crew.vehicles.subtitle`; `atm.crew.roster.none` / `roster.link` → `atm.crew.roster.link`). The
+values follow in the same order.
 
 ### A.1 CIT — `operations.crewPlan.*` and the error messages
 
 | Key | ar | en |
 |---|---|---|
 | `branch` | الفرع | Branch |
+| `branchSelect` | اختر الفرع | Choose the branch |
 | `branchChoose` | اختر فرعًا لعرض تشغيلته. | Choose a branch to see its crew board. |
 | `branchNone` | لا يصل حسابك إلى أي فرع في لوحة التشغيلة. | Your account reaches no branch on the crew board. |
 | `cash.none` | لا توجد في هذا الفرع سيارة تشغيلها «نقل الأموال». يُحدَّد تشغيل كل سيارة في حقل «التشغيل» على شاشة السيارات في «الحركة». | This branch has no vehicle whose operation is cash transfer. Each vehicle's operation is set in its "Operation" field on the Fleet vehicles screen. |
@@ -2503,9 +2950,9 @@ them; none uses بـ/هـ/اتـ prefixes or ما…ش.
 | `refused.vehicle.notCash` | السيارة {{code}} ليست من سيارات نقل الأموال. | Vehicle {{code}} is not a cash-transfer vehicle. |
 | `refused.vehicle.otherBranch` | السيارة {{code}} تتبع فرعًا آخر. | Vehicle {{code}} belongs to another branch. |
 | `refused.otherBranch` | {{name}} يتبع فرعًا آخر، ولا يُعيَّن على تشغيلة هذا الفرع. | {{name}} belongs to another branch and cannot be assigned on this branch's crew board. |
-| `refused.atmCrew` | {{name}} من طاقم الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال. | {{name}} is ATM crew and cannot be assigned on the cash-transfer crew board. |
+| `refused.atmCrew` | {{name}} يعمل في إدارة الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال. | {{name}} works in the ATM department and cannot be assigned on the cash-transfer crew board. |
 
-`apps/web/src/shared/lib/errors.ts` (en near `:140`, ar near `:297`):
+`apps/web/src/shared/lib/errors.ts`, after `OPERATIONS_CREW_VEHICLE_IN_WORKSHOP` (en `:138`, ar `:295`):
 
 | Code | ar | en |
 |---|---|---|
@@ -2514,45 +2961,45 @@ them; none uses بـ/هـ/اتـ prefixes or ما…ش.
 | `OPERATIONS_CREW_MEMBER_NOT_OFFERED` | أحد الأشخاص لا يُعيَّن على تشغيلة هذا الفرع. | One of the people cannot be assigned on this branch's crew board. |
 | `OPERATIONS_CREW_BRANCH_REQUIRED` | حدّث الصفحة واختر الفرع، ثم احفظ مرة أخرى. | Refresh the page, choose the branch, then save again. |
 
-### A.2 ATM — navigation, overview, settings catalog
+### A.2 ATM — navigation and overview
 
-| Key | ar | en |
-|---|---|---|
-| `atm.nav.crewBoard` | لوحة تشغيلة الصراف الآلي | ATM crew board |
-| `atm.cards.crewBoard` | أطقم سيارات الصراف الآلي لكل يوم: القائد والأخصائيان والقطاع والاتجاه، صباحًا ومساءً. | Each day's ATM van crews: leader, specialists, sector and direction, morning and evening. |
-| `atm.nav.crewRoles` | القادة والأخصائيون | Leaders and specialists |
-| `atm.cards.crewRoles` | تحديد من يعمل قائدًا ومن يعمل أخصائيًا في أطقم الصراف الآلي. | Set who leads and who is a specialist on the ATM crews. |
-| `systemAdmin.settings.keys.atm.crewDepartmentIds` | إدارات طاقم لوحة تشغيلة الصراف الآلي | ATM crew board departments |
-| `systemAdmin.settings.descriptions.atm.crewDepartmentIds` | الإدارات التي يُعرض موظفوها قادةً وأخصائيين في لوحة تشغيلة الصراف الآلي، كلٌّ في فرعه. تُحدَّد من «إعدادات الصراف الآلي». | The departments whose staff the ATM crew board offers as leaders and specialists, each in their branch. Set on ATM settings. |
+| Key | ar | en | Slice |
+|---|---|---|---|
+| `atm.nav.crewBoard` | لوحة تشغيلة الصراف الآلي | ATM crew board | S6 |
+| `atm.cards.crewBoard` | أطقم سيارات الصراف الآلي لكل يوم: القائد والأخصائيان والقطاع والاتجاه، صباحًا ومساءً. | Each day's ATM van crews: leader, specialists, sector and direction, morning and evening. | S6 |
+| `atm.nav.crewRoles` | القادة والأخصائيون | Leaders and specialists | S7 |
+| `atm.cards.crewRoles` | تحديد من يعمل قائدًا ومن يعمل أخصائيًا في أطقم الصراف الآلي. | Set who leads and who is a specialist on the ATM crews. | S7 |
+
+No setting key is added, so `systemAdmin.settings.keys.*` gains nothing (§8.4).
 
 ### A.3 ATM board — `atm.crew.*`
 
 | Key | ar | en |
 |---|---|---|
 | `atm.crew.title` | لوحة تشغيلة الصراف الآلي | ATM crew board |
-| `atm.crew.branch` / `branchChoose` / `branchNone` | الفرع / اختر فرعًا لعرض تشغيلته. / لا يصل حسابك إلى أي فرع في لوحة تشغيلة الصراف الآلي. | Branch / Choose a branch to see its crew board. / Your account reaches no branch on the ATM crew board. |
-| `atm.crew.columns.vehicle` / `leader` / `specialist1` / `specialist2` / `sector` / `direction` / `time` / `type` / `actions` / `shift` | السيارة / القائد / أخصائي 1 / أخصائي 2 / القطاع / الاتجاه / التوقيت / النوع / اللون / الوردية | Vehicle / Leader / Specialist 1 / Specialist 2 / Sector / Direction / Time / Type / Colour / Shift |
+| `atm.crew.branch` / `branchSelect` / `branchChoose` / `branchNone` | الفرع / اختر الفرع / اختر فرعًا لعرض تشغيلته. / لا يصل حسابك إلى أي فرع في لوحة تشغيلة الصراف الآلي. | Branch / Choose the branch / Choose a branch to see its crew board. / Your account reaches no branch on the ATM crew board. |
+| `atm.crew.columns.vehicle` / `leader` / `specialist1` / `specialist2` / `sector` / `direction` / `time` / `type` / `actions` / `shift` | السيارة / القائد / أخصائي 1 / أخصائي 2 / القطاع / الاتجاه / التوقيت / النوع / اللون / الوردية | Vehicle / Leader / Specialist 1 / Specialist 2 / Sector / Direction / Time / Type / Colour / Shift (`actions` reads «اللون» as CIT's `operations.crewPlan.columns.actions` does, `i18n.ts:13481`) |
 | `atm.crew.shift.morning` / `evening` / `both` | صباحي / مسائي / صباحي ومسائي | Morning / Evening / Morning and evening |
 | `atm.crew.shift.window.morning` / `evening` | من 06:00 إلى 16:00 / من 16:00 إلى 06:00 من اليوم التالي | From 06:00 to 16:00 / From 16:00 to 06:00 the next day |
 | `atm.crew.shift.change` | تغيير الوردية | Change the shift |
 | `atm.crew.shift.eveningExists` | احذف الصف المسائي أولًا لجعل الصف صباحيًا ومسائيًا | Delete the evening row first to make this row morning and evening |
 | `atm.crew.shift.personClash` | {{name}} معيَّن على صف آخر في الوردية نفسها — أخرجه منه أولًا | {{name}} is on another row in the same shift — take them off it first |
-| `atm.crew.row.addEvening` / `removeEvening` / `removeBoth` | إضافة صف مسائي / حذف الصف المسائي / حذف الصف وصفه المسائي | Add an evening row / Delete the evening row / Delete the row and its evening row |
+| `atm.crew.row.addEvening` / `removeEvening` / `removeBoth` | إضافة صف مسائي — {{van}} / حذف الصف المسائي / حذف الصف وصفه المسائي | Add an evening row — {{van}} / Delete the evening row / Delete the row and its evening row |
 | `atm.crew.sector.choose` / `none` / `archived` | اختر القطاع / بدون قطاع / {{name}} (موقوف) | Choose the sector / No sector / {{name}} (archived) |
 | `atm.crew.sector.empty` | لا توجد قطاعات بعد — تُضاف من «البيانات المرجعية» ← «القطاعات» | No sectors yet — add them on Reference data → Sectors |
 | `atm.crew.vehicles.title` / `subtitle` / `none` / `search` | سيارات الصراف الآلي / سيارات الفرع التي لا طاقم عليها في هذه الوردية / لا توجد سيارة صراف آلي أخرى متاحة في هذا الفرع / بحث بكود السيارة أو لوحتها | ATM vehicles / The branch's vehicles with no crew in this shift / No other ATM vehicle is free in this branch / Search by vehicle code or plate |
 | `atm.crew.vehicles.notAtm` | لم تعد سيارة صراف آلي في هذا الفرع | No longer an ATM vehicle of this branch |
 | `atm.crew.noVans` | لا توجد سيارات صراف آلي في هذا الفرع. يُحدَّد ذلك في «الحركة» من حقل «التشغيل» لكل سيارة. | This branch has no ATM vehicles. This is set in Fleet, in each vehicle's "Operation" field. |
 | `atm.crew.people.notCrew` | ليس من طاقم الصراف الآلي في هذا الفرع | Not ATM crew in this branch |
-| `atm.crew.roster.none` / `roster.link` | لا توجد إدارة لطاقم الصراف الآلي: لم تُحدَّد إدارة في «إعدادات الصراف الآلي»، ولا توجد إدارة باسم «الصراف الآلي». / إعدادات الصراف الآلي | There is no ATM crew department: none is ticked on ATM settings, and no department is named for ATM. / ATM settings |
-| `atm.crew.roster.emptyBranch` | لا يوجد في هذا الفرع موظفون في إدارات طاقم الصراف الآلي المحددة في «إعدادات الصراف الآلي». | This branch has no employees in the ATM crew departments ticked on ATM settings. |
+| `atm.crew.roster.none` / `roster.link` | لا توجد إدارة لطاقم الصراف الآلي: لم تُحدَّد إدارة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي»، ولا توجد إدارة باسم «الصراف الآلي». / إعدادات الصراف الآلي | There is no ATM crew department: none is ticked in "ATM employees — the leader list" on ATM settings, and no department is named for ATM. / ATM settings |
+| `atm.crew.roster.emptyBranch` | لا يوجد في هذا الفرع موظفون في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع. | This branch has no employees in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch's ATM department there. |
 | `atm.crew.pools.emptyLeaders` / `emptySpecialists` | لا يوجد قادة — يُحدَّدون في «القادة والأخصائيون» / لا يوجد أخصائيون في طاقم الفرع | No leaders — they are set on Leaders and specialists / No specialists in the branch's crew |
-| `atm.crew.viewOnly` | لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط | You cannot plan this board in this branch — view only |
+| `atm.crew.viewOnly` | لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط | You do not have permission to plan this board in this branch — view only |
 | `atm.crew.placedTwice` | {{morning}} صباحي · {{evening}} مسائي | {{morning}} morning · {{evening}} evening |
-| `atm.crew.short` | ينقص الصف: {{what}} | The row is missing: {{what}} |
+| `atm.crew.short.leader` | لا يوجد قائد بعد | No leader yet |
 | `atm.crew.undo.kind.addEvening` / `removeEvening` / `shift` / `sector` | إضافة صف مسائي للسيارة {{row}} / حذف الصف المسائي للسيارة {{row}} / تغيير وردية الصف {{row}} / تغيير قطاع الصف {{row}} | Add an evening row for vehicle {{row}} / Delete the evening row of vehicle {{row}} / Change the shift of row {{row}} / Change the sector of row {{row}} |
-| `atm.crew.saved` | تم حفظ لوحة الفرع ({{count}} تغيير) | The branch's board was saved ({{count}} changes) |
-| `atm.crew.error.ATM_CREW_PLAN_STALE` | حُفظت اللوحة من مكتب آخر في أثناء عملك، فعُرضت تغييراته مع تغييراتك. راجعها ثم احفظ مرة أخرى. | Another desk saved the board while you worked; its changes are now shown with yours. Review them, then save again. |
+| `atm.crew.saved` | تم حفظ تشغيلة الصراف الآلي ({{count}}) | ATM crew plan saved ({{count}}) |
+| `atm.crew.error.ATM_CREW_PLAN_STALE` | تغيّرت اللوحة في أثناء عملك: حفظها مكتب آخر، أو تغيّر ربط الفروع. عُرضت تغييراتها مع تغييراتك؛ راجعها ثم احفظ مرة أخرى. | The board changed while you worked: another desk saved it, or the branch links changed. Its changes are now shown with yours; review them, then save again. |
 | `atm.crew.error.ATM_CREW_DAY_IN_PAST` | هذا يوم مضى — لوحته للعرض فقط | This day has passed — its board is view only |
 | `atm.crew.error.ATM_CREW_VEHICLE_TAKEN` | السيارة {{code}} معيَّنة في الوردية نفسها في فرع آخر | Vehicle {{code}} is assigned in the same shift in another branch |
 | `atm.crew.error.ATM_CREW_PERSON_TAKEN` | {{name}} معيَّن في الوردية نفسها في فرع آخر | {{name}} is assigned in the same shift in another branch |
@@ -2566,15 +3013,26 @@ them; none uses بـ/هـ/اتـ prefixes or ما…ش.
 | `atm.crew.refusal.plan.UNKNOWN_ROW` | الصف لم يعد في لوحة هذا الفرع — حدّث الصفحة | The row is no longer on this branch's board — refresh the page |
 | `atm.crew.refusal.plan.TOO_SMALL` | يجب أن يحتوي الاتجاه على حرف أو رقم واحد على الأقل | A direction must contain at least one letter or digit |
 | `atm.crew.refusal.plan.TOO_BIG` | الاتجاه المكتوب يدويًا 80 حرفًا على الأكثر | A direction typed by hand is at most 80 characters |
+| `atm.crew.refusal.OUT_OF_REACH` | هذا الفرع خارج صلاحيتك — حدّث الصفحة واختر فرعًا | This branch is outside your access — refresh the page and choose a branch |
 | `atm.crew.fileStem` | atm-crew-board | atm-crew-board |
 
-`ATM_WORDS` (P4) — the shared pieces' keys in ATM's words: `operations.crewPlan.columns.captain` →
-`atm.crew.columns.leader`; `operations.crewPlan.pools.empty.captains` → `atm.crew.pools.emptyLeaders`;
-`operations.crewPlan.pools.empty.specialists` → `atm.crew.pools.emptySpecialists`;
-`operations.crewPlan.viewOnly` → `atm.crew.viewOnly`. Every other shared key («في التشغيلة», «ضع هنا»,
-«متاح», «قائد» / «أخصائي», the away words) reads correctly on ATM as it is.
+`ATM_WORDS` (P4) — the shared pieces' keys in ATM's words, asked through `scopedKey` at the call sites
+of §10.4: `operations.crewPlan.columns.captain` («قائد الطاقم», `i18n.ts:31252`) →
+`atm.crew.columns.leader`; `operations.crewPlan.pools.empty.captains` («لا يوجد أحد مُعلَّم «قائد»»,
+`:31357`) → `atm.crew.pools.emptyLeaders`; `operations.crewPlan.pools.empty.specialists` («لا يوجد
+أخصائيون في الكشف», `:31358`) → `atm.crew.pools.emptySpecialists`; `operations.crewPlan.viewOnly` →
+`atm.crew.viewOnly`. S5 adds these four target keys; S6 adds the rest of A.3.
 
-### A.4 Roles screen, settings card, catalog
+The shared keys the ATM page shows unchanged, because none names CIT's captain, its roster or its
+permission: `operations.crewPlan.columns.specialist1` / `.specialist2` («أخصائي 1» / «أخصائي 2»),
+`operations.crewPlan.card.seat` («في التشغيلة»), `operations.crewPlan.placeHere` («ضع هنا»),
+`operations.crewPlan.picker.free` («متاح») and `.picker.section.*`, `operations.crewPlan.pools.noMatch`,
+and the away words — `operations.crewPlan.away.*`, `.drop.absent` / `.drop.onLeave` («غائب»,
+«إجازة», «غائب في هذا اليوم» …). The ⚠ tip joins `atm.crew.short.leader` with CIT's
+`operations.crewPlan.short.specialists1` / `.specialists2` («ينقصها أخصائي» / «ينقصها أخصائيان») by
+« · », as CIT's `shortText` does (`CrewBoardPage.tsx:1512-1525`).
+
+### A.4 Roles screen (S7), the card's changed words (S7), catalog (S1)
 
 | Key | ar | en |
 |---|---|---|
@@ -2588,13 +3046,6 @@ them; none uses بـ/هـ/اتـ prefixes or ما…ش.
 | `atm.crewRoles.saved.leader` / `saved.specialist` | تم: {{name}} قائدًا / تم: {{name}} أخصائيًا | Done: {{name}} is a leader / Done: {{name}} is a specialist |
 | `atm.crewRoles.failed` | تعذَّر حفظ دور {{name}} | Could not save the role of {{name}} |
 | `atm.crewRoles.empty` / `noMatch` | لا يوجد موظفون في طاقم الصراف الآلي لهذا الفرع / لا توجد نتائج لـ «{{term}}» | No employees in this branch's ATM crew / No results for "{{term}}" |
-| `atm.settings.crewDepartments.title` | موظفو الصراف الآلي — طاقم لوحة التشغيلة | ATM employees — the crew board |
-| `atm.settings.crewDepartments.hint` | يظهر موظفو الإدارات المحددة هنا قادةً وأخصائيين في لوحة تشغيلة الصراف الآلي وفي «القادة والأخصائيون»، كلٌّ في فرعه. | The employees of the departments ticked here are offered as leaders and specialists on the ATM crew board and on Leaders and specialists, each in their branch. |
-| `atm.settings.crewDepartments.byName` | لم تُحدَّد أي إدارة، لذلك تُستخدم كل إدارة باسم الصراف الآلي في كل فرع. | No department is ticked, so every department named for ATM is used, in every branch. |
-| `atm.settings.crewDepartments.noneFound` | لم تُحدَّد أي إدارة ولا توجد إدارة باسم الصراف الآلي، لذلك لا طاقم في لوحة تشغيلة الصراف الآلي. حدّد إدارة طاقم الصراف الآلي. | No department is ticked and none is named for ATM, so the ATM crew board has no crew. Tick the department of the ATM crew. |
-| `atm.settings.crewDepartments.count` | عدد الموظفين في طاقم لوحة التشغيلة الآن: {{count}} | Employees on the crew board now: {{count}} |
-| `atm.settings.crewDepartments.saved` | تم حفظ إدارات طاقم لوحة التشغيلة. | The departments of the crew board were saved. |
-| `atm.settings.crewDepartments.widened` | الإدارة المحددة في فرع تُحسب في كل فرع توجد فيه؛ ولاستبعادها ألغِ تحديدها في كل الفروع. | A department ticked in one branch counts in every branch that has it; to leave it out, untick it in every branch. |
 | `operations.catalogs.tab.sectors` | القطاعات | Sectors |
 | `operations.catalogs.sector.add` / `edit` / `empty` / `name` / `nameEn` / `nameTaken` | إضافة قطاع / تعديل قطاع / لا توجد قطاعات بعد / الاسم (عربي) / الاسم (إنجليزي) / يوجد قطاع آخر بهذا الاسم. | Add a sector / Edit the sector / No sectors yet / Name (Arabic) / Name (English) / Another sector has this name. |
 | `operations.catalogs.sector.dragToOrder` / `moveUp` / `moveDown` / `orderSaved` | اسحب الصف لتغيير ترتيبه / نقل لأعلى / نقل لأسفل / تم حفظ الترتيب | Drag the row to change its order / Move up / Move down / The order was saved |
@@ -2603,28 +3054,41 @@ them; none uses بـ/هـ/اتـ prefixes or ما…ش.
 | `operations.catalogs.sector.archived` | تم إيقاف القطاع — تحتفظ به الصفوف التي تحمله، ولا يُختار لصف جديد. | The sector was archived — the rows that hold it keep it, and it is not offered for a new row. |
 | `operations.catalogs.sector.restored` | تم تفعيل القطاع — يُعرض في لوحة تشغيلة الصراف الآلي من جديد. | The sector was restored — the ATM crew board offers it again. |
 
-The crew variant of the card shares the leaders card's other keys, whose words name no list:
-`atm.settings.leaders.employees`, `.matchesName`, `.stale`, `.unknown`, `.none`, `.reset`,
-`.emptyWarning` (`i18n.ts:16478-16509` en, `:34163-34193` ar). English for the catalog uses "Sector /
-Sectors", never "Zone", which the ATM map uses for its polygons (D-M1; R-13).
+**Two existing values change (S7)**, because the card's ticks now choose the ATM board's people too
+(R-5, §8.4); every other `atm.settings.leaders.*` key and the card keep their words
+(`i18n.ts:16478-16509` en, `:34163-34193` ar):
+
+| Key | ar (new value) | en (new value) |
+|---|---|---|
+| `atm.settings.leaders.hint` (`:16479-16480`, `:34164-34165`) | يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وقادةً وأخصائيين في لوحة تشغيلة الصراف الآلي وفي «القادة والأخصائيون»، كلٌّ في فرعه. | The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and as leaders and specialists on the ATM crew board and on Leaders and specialists, each in their branch. |
+| `systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds` (`:12154-12155`, `:29991-29992`) | يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وفي لوحة تشغيلة الصراف الآلي. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها. | Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and on the ATM crew board. When none is chosen, the department named ATM is used. |
+
+English for the catalog uses "Sector / Sectors", never "Zone", which the ATM map uses for its polygons
+(D-M1; R-13).
 
 ---
 
 ## Appendix B. Code bodies
 
-### B.1 `crewActsInBranch` — `apps/api/src/shared/base/branch-scope.ts`
+### B.1 `cashCrewPlansInBranch` — `apps/api/src/modules/operations/crew/crew-branch.ts`
 
 ```ts
+import { keyReachesBranch, reachOfKey, type AuthContext } from '../../../shared/types';
+
+const PLAN_KEY = 'operationsCrew.plan';
+
 /**
- * The crew boards' plan rule (docs/12-planning/atm-crew-board.md R-2) — an exception to this file's
- * write rule, used by the CIT and ATM crew saves and the ATM role PUT only. A finer grant plans the
- * branches its delegated department copies sit in, and a home-only finer grant plans its home branch.
+ * CIT's plan rule (docs/12-planning/atm-crew-board.md R-2). Operations' own, because only CIT needs it:
+ * before this work every `operationsCrew.plan` holder planned the whole company (X-3). The shared write
+ * rule (`keyReachesBranch`; shared/base/branch-scope.ts:4-8) is unchanged. For this key only, a
+ * delegated department copy plans the branch it sits in, and a finer grant with no reach list plans its
+ * holder's home branch (the clause of ATM's `manageActsInBranch`, atm/shared/atm-context.ts:157-169).
  */
-export const crewActsInBranch = (ctx: AuthContext, key: string, branchId: string): boolean => {
-  const scope = ctx.permissions[key];
+export const cashCrewPlansInBranch = (ctx: AuthContext, branchId: string): boolean => {
+  const scope = ctx.permissions[PLAN_KEY];
   if (scope === undefined) return false;
-  if (keyReachesBranch(ctx, key, branchId)) return true;
-  const reach = reachOfKey(ctx, key);
+  if (keyReachesBranch(ctx, PLAN_KEY, branchId)) return true;
+  const reach = reachOfKey(ctx, PLAN_KEY);
   if (reach.departments.some((copy) => copy.branchId === branchId)) return true;
   return (
     (scope === 'department' || scope === 'section' || scope === 'own') &&
@@ -2636,22 +3100,54 @@ export const crewActsInBranch = (ctx: AuthContext, key: string, branchId: string
 };
 ```
 
+`keyReachesBranch(ctx, permissionKey, branchId): boolean` and `reachOfKey(ctx, permissionKey):
+UnitReach` (`{ branchIds: string[]; departments: { id; branchId }[] }`) are `shared/types/index.ts:205-209`
+and `:145-146` (`UnitReach`, `:22-35`). ATM's plan rule is `keyReachesBranch(ctx, 'atmCrew.plan', b)`
+itself; it has no body of its own.
+
 ### B.2 `branchChoices` — `apps/api/src/shared/base/branch-scope.ts`
 
+In the file's own idiom (`ctx.activeBranchId ?? null` and no `!` assertion, as `resolveWorkBranch`
+writes them, `:114, 119-121`), and in `resolveWorkBranch`'s order — the top bar's branch, else the
+only candidate — with no home step (re-run Z3, §3.2):
+
 ```ts
-export const branchChoices = (ctx: AuthContext, readable: readonly string[], planKey: string):
-  { branches: { id: string; canPlan: boolean }[]; defaultBranchId: string | null } => ({
-  branches: readable.map((id) => ({ id, canPlan: crewActsInBranch(ctx, planKey, id) })),
-  defaultBranchId:
-    ctx.activeBranchId != null && readable.includes(ctx.activeBranchId) ? ctx.activeBranchId
-    : ctx.branchId !== null && readable.includes(ctx.branchId) ? ctx.branchId
-    : readable.length === 1 ? readable[0]! : null,
-});
+/**
+ * What a one-branch page offers: the readable branches, each with whether the page's own plan rule
+ * passes there, and where the page opens — the top bar's branch when offered, else the only one,
+ * else none (resolveWorkBranch's order; an organization-wide caller placed in a branch chooses).
+ */
+export const branchChoices = (
+  ctx: AuthContext,
+  readable: readonly string[],
+  canPlan: (branchId: string) => boolean,
+): { branches: { id: string; canPlan: boolean }[]; defaultBranchId: string | null } => {
+  const active = ctx.activeBranchId ?? null;
+  const only = readable[0];
+  const defaultBranchId =
+    active !== null && readable.includes(active)
+      ? active
+      : readable.length === 1 && only !== undefined
+        ? only
+        : null;
+  return { branches: readable.map((id) => ({ id, canPlan: canPlan(id) })), defaultBranchId };
+};
 ```
 
 ### B.3 `cashOperationIds` — `apps/api/src/modules/operations/crew/cash-vans.ts`
 
+`ORG_SUBJECT` is a private constant in each service, not an export (`crew/crew.service.ts:127`,
+`crew/crew-requirements.service.ts:128`, `standing-crew/standing-crew.service.ts:68`), so this file
+declares its own:
+
 ```ts
+import { OperationsSettingKeys } from '@ecms/contracts';
+import { settingsService } from '../../../platform/settings';
+import { fleetOperationIdsOfKind } from '../fleet-boundary';
+
+/** Organization scope, as every crew read of a setting (crew.service.ts:127). */
+const ORG_SUBJECT = { userId: null, branchId: null };
+
 /** D3 — the setting when it names anything; else Fleet's own classification. */
 export const cashOperationIds = async (): Promise<ReadonlySet<string>> => {
   const configured = await settingsService.resolve<string[]>(
@@ -2664,12 +3160,15 @@ export const isCashVan = (ids: ReadonlySet<string>, operationId: string | null):
 
 ### B.4 `crewReadableBranches` — `apps/api/src/modules/operations/crew/crew-branch.ts`
 
+Every path, `own` included, is filtered through the active branches, so `getCrewContext` can name
+every branch it offers (`crewActiveBranches()`, §7.3):
+
 ```ts
 export const crewReadableBranches = async (ctx: AuthContext): Promise<string[]> => {
   const s = scopeSelector(ctx, 'operationsCrew.view');      // organization + top bar → that branch
-  if (s.scope === 'own') return ctx.branchId === null ? [] : [ctx.branchId];  // X-3
-  const covered = branchScopeBranches(s);                   // branch/department/section → reach or home
   const all = (await crewActiveBranches()).map((b) => b.id);
+  if (s.scope === 'own') return all.filter((id) => id === ctx.branchId);   // X-3: home, if active
+  const covered = branchScopeBranches(s);                   // branch/department/section → reach or home
   return covered === 'all' ? all : all.filter((id) => covered.includes(id));
 };
 ```
@@ -2677,7 +3176,10 @@ export const crewReadableBranches = async (ctx: AuthContext): Promise<string[]> 
 ### B.5 The pure ATM rules — `packages/contracts/src/modules/atm-crew.ts`
 
 ```ts
-export const CrewDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay);
+import { z } from 'zod';
+import { isYmd } from '../common/index.js';   // cairo-date.ts:89, re-exported by common/index.ts:4
+
+export const CrewDate = z.string().refine(isYmd, { message: 'must be a real YYYY-MM-DD date' });
 export const atmCrewRoleOf = (recorded: AtmCrewRole | null | undefined): AtmCrewRole => recorded ?? 'specialist';
 export const atmCrewSlotFits = (role: AtmCrewRole, slot: AtmCrewSlot): boolean =>
   slot === 'leader' || role === 'specialist';
@@ -2686,7 +3188,73 @@ export const atmShiftCovers = (shift: AtmCrewShift): readonly ('morning' | 'even
 export const atmShiftsClash = (a: AtmCrewShift, b: AtmCrewShift): boolean =>
   atmShiftCovers(a).some((s) => atmShiftCovers(b).includes(s));
 export const atmVanSlotOf = (shift: AtmCrewShift): AtmCrewVanSlot => (shift === 'evening' ? 'evening' : 'main');
+
+export type AtmCrewPlanIssueCode =
+  | 'DUPLICATE_ROW_ID' | 'SAME_PERSON_IN_ROW' | 'VAN_SHIFT_TAKEN' | 'PERSON_SHIFT_TAKEN' | 'EVENING_ROW_COLOUR';
+export interface AtmCrewPlanIssue { path: ['rows', number, string]; code: AtmCrewPlanIssueCode }
+const SLOT_FIELDS = ['leaderEmployeeId', 'specialist1EmployeeId', 'specialist2EmployeeId'] as const;
+
+/** §8.1 — every issue, in the table's order; a clash names the LATER row (or slot). */
+export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanIssue[] => {
+  const issues: AtmCrewPlanIssue[] = [];
+  const add = (i: number, field: string, code: AtmCrewPlanIssueCode): void => {
+    issues.push({ path: ['rows', i, field], code });
+  };
+  const ids = new Set<string>();
+  rows.forEach((row, i) => {
+    if (row.id === undefined) return;
+    if (ids.has(row.id)) add(i, 'id', 'DUPLICATE_ROW_ID');
+    ids.add(row.id);
+  });
+  rows.forEach((row, i) => {
+    const inRow = new Set<string>();
+    for (const field of SLOT_FIELDS) {
+      const person = row[field];
+      if (person === null) continue;
+      if (inRow.has(person)) add(i, field, 'SAME_PERSON_IN_ROW');
+      inRow.add(person);
+    }
+  });
+  rows.forEach((row, i) => {
+    if (row.vehicleId === null) return;
+    const earlier = rows.slice(0, i);
+    if (earlier.some((r) => r.vehicleId === row.vehicleId && atmShiftsClash(r.shift, row.shift))) {
+      add(i, 'shift', 'VAN_SHIFT_TAKEN');
+    }
+  });
+  rows.forEach((row, i) => {
+    const earlier = rows.slice(0, i).filter((r) => atmShiftsClash(r.shift, row.shift));
+    for (const field of SLOT_FIELDS) {
+      const person = row[field];
+      if (person !== null && earlier.some((r) => SLOT_FIELDS.some((f) => r[f] === person))) {
+        add(i, field, 'PERSON_SHIFT_TAKEN');
+      }
+    }
+  });
+  rows.forEach((row, i) => {
+    if (row.shift === 'evening' && row.rowColour !== null) add(i, 'rowColour', 'EVENING_ROW_COLOUR');
+  });
+  return issues;
+};
+
+/**
+ * The plan schema's `superRefine`. The validation edge reports a custom issue's code as `CUSTOM`
+ * (apps/api/src/infrastructure/http/validate.ts:16-21), so the plan code travels in `message` — ATM's
+ * convention (apps/web/src/modules/atm/lib/map-errors.ts:4-7); the field is `body.` + the path.
+ */
+export const atmCrewPlanIssuesToZod = (
+  body: { rows: readonly SaveAtmCrewRow[] },
+  ctx: z.RefinementCtx,
+): void => {
+  for (const issue of atmCrewPlanIssues(body.rows)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: issue.path, message: issue.code });
+  }
+};
 ```
+
+The van rule is `atmShiftsClash` between two rows of one van: morning–morning, evening–evening,
+both–morning and both–evening clash; morning–evening does not (D6). The person rule is the same test
+between rows sharing a person, so morning and evening may repeat a person (Q-shifts).
 
 ### B.6 `atmCrewReadableBranches` — `apps/api/src/modules/atm/crew/crew-branch.ts`
 
@@ -2702,9 +3270,14 @@ export const atmCrewReadableBranches = async (ctx: AuthContext): Promise<string[
 
 ### B.7 `EVENING_ROW` — `apps/web/src/modules/atm/components/crew/atm-crew-look.ts`
 
+The evening row's class is `cn(EVENING_ROW, ROW_BAR)`: `EVENING_ROW` sets the cells' tone and the
+bar's colour; the bar itself is CIT's `ROW_BAR` (`operations/components/shift-type-look.tsx:142-143`),
+combined the way `rowTint` combines a palette tint with it (`:172-173`).
+
 ```ts
-// The night tone of an evening row (DA-10): hatched, so it is told from every palette tint without
-// relying on colour; the row bar is CIT's ROW_BAR (shift-type-look.tsx:141-142) in indigo.
+// The night tone of an evening row (DA-10): hatched, so it is distinguishable from every palette tint
+// without relying on colour. The bar is CIT's ROW_BAR (shift-type-look.tsx:142-143), drawn in indigo
+// through `--row-bar`; the row's class is cn(EVENING_ROW, ROW_BAR).
 export const EVENING_ROW =
   '[&>td]:!bg-[repeating-linear-gradient(135deg,rgb(30_27_75/0.10)_0_6px,rgb(30_27_75/0.04)_6px_12px)] ' +
   'dark:[&>td]:!bg-[repeating-linear-gradient(135deg,rgb(165_180_252/0.10)_0_6px,rgb(165_180_252/0.04)_6px_12px)] ' +
@@ -2715,74 +3288,240 @@ export const EVENING_ROW =
 
 ## Appendix C. Existing specs each slice edits
 
+Each row names the existing specs a slice **edits**, and, separately, the existing specs it must
+leave green **unedited by this commit**. New spec files are in the slice lists (§15) and in §12.
+
+### C.0 Contracts
+
+| Slice | Edits | Unedited by this commit, and green |
+|---|---|---|
+| S0 | — | `packages/contracts/src/modules/operations.spec.ts`, `packages/contracts/src/modules/operations-vehicle-codes.spec.ts` (the moved functions keep their specs in the API, C.1 row S0) |
+| S1 | `packages/contracts/src/modules/operations-crew-plan.spec.ts`: a sector block after the shift-type catalog's (`:38-71`, §12.1) | the rest of that spec |
+| S2 | `packages/contracts/src/modules/operations-crew-plan.spec.ts:35-36`: the `plan` helper sends `branchId`, as the page does | the rest of that spec; `packages/contracts/src/modules/operations.spec.ts` |
+| S4 | — | `packages/contracts/src/modules/atm.spec.ts`; `packages/contracts/src/modules/atm-settings.spec.ts` (its 17-collection move pin, `:356-357`, stays: G-21) |
+
 ### C.1 API
 
-| Slice | Edits | Untouched by that slice, and green |
+| Slice | Edits | Unedited by this commit, and green |
 |---|---|---|
-| S0 | none: `leader-list.spec.ts`, `attendance-bucket.spec.ts`, the standing-crew and crew-board specs stay green through the re-exports and wrappers; `manageActsInBranch` is not changed | everything else |
-| S1 | `operations.module.spec.ts` (`:1-7, 48-79`: 14 route prefixes, 14 collections, the header line); `realtime-registry.spec.ts` (`operations.sector`) | every crew spec |
-| S2 | `tests/integration/operations-crew-plan.spec.ts`: `save()` (`:259-263`) sends the fixture branch; vans get a cash operation (one helper: a Fleet `operation` item «نقل أموال», passed as `operationId` by `mkVehicle`); assertions on the POST answer read the branched board; the unbranched `board()` assertions, including the groups test at `:2198-2215`, stay as written. `tests/integration/operations.spec.ts` (29 posts), `operations-distribution.spec.ts` (4), `operations-crew-round32.spec.ts` (1): a `branchId` in the body and cash vans. 35 POST sites in all (29 + 4 + 1 + the one helper), counted at `20418203`. | `operations-crew-departments.spec.ts`, `operations-crew-armed.spec.ts` (unbranched pool), `operations-screens.spec.ts`, `operations-navigation.spec.ts`, `fleet.spec.ts`, `auth-seed-login.spec.ts`, `operations.module.spec.ts`, `seed-navigation-operations.spec.ts`, the realtime registry spec |
-| S4 | `atm.module.spec.ts` (§11.1); `seed-navigation.spec.ts:99` and `tests/integration/auth-seed-login.spec.ts:53` (161 → 163, with a line in the spec's history, `seed-navigation.spec.ts:68-98`); `realtime-registry.spec.ts` (three ATM topics); `sync-indexes.models.spec.ts` unchanged and green | every Operations spec |
+| S0 | — | `apps/api/src/modules/atm/leaders/leader-list.spec.ts`, `apps/api/src/modules/operations/crew/attendance-bucket.spec.ts` (through the re-exports); `apps/api/tests/integration/operations-crew-plan.spec.ts`, `apps/api/tests/integration/operations-crew-round32.spec.ts` (through the wrappers and the moved uncoded-car helpers); `apps/api/src/shared/base/branch-scope.spec.ts`; `manageActsInBranch` is not changed |
+| S1 | `apps/api/src/modules/operations/operations.module.spec.ts` (`:1-7, 48-79`: route prefixes 13 → 14, collections 13 → 14, the header line) | every crew spec; `apps/api/src/platform/realtime/realtime-registry.spec.ts` (it derives the topics from the source's literal `{ moduleId, entityType }` pairs and pins `EXPECTED_DYNAMIC_SITES = 16`, `:65, 76-115`; the sector audit is a literal pair, §11.3) |
+| S2 | **`apps/api/tests/integration/operations-crew-plan.spec.ts`:** the `save()` helper (`:259-263`) sends the fixture branch; every van its `mkVehicle(code)` (`:224`) creates gets the spec's **fixture cash operation** — one Fleet `operation` catalog item «نقل أموال», created in the spec's `beforeAll` and passed as `operationId`; assertions on the POST answer read the branched board. **Round 24** (`:2146-2197`) narrows the cash setting to its own R24 item (`setCashOperations([operationId])`, `:2179`), so after S2 its van-placing saves (`:2245-2535`, e.g. `:2357`, `:2376`, `:2400`, `:2439`) would answer `NOT_CASH` before the check each is written for (7e runs before the active and workshop checks): those saves run with the fixture cash operation added to the setting (`setCashOperations([r24, fixtureCash])` before each save, `[r24]` again before each unbranched `board()` read), so the free-car group cases (`:2199-2243`) and every unbranched assertion stay as written. The R24 item's id is today a `const operationId` local to the `beforeAll` (`:2155`, declared at `:2174`): it is hoisted to the describe scope (`let r24: string`, assigned there) so the saves can name it. The `NOT_ACTIVE` loop (`:2385-2394`) stays as written, its random `new Types.ObjectId()` included: an id Fleet does not know skips 7e (§7.6; re-run R3), and `parkedCar` and `goneCar` are in Fleet's facts under the fixture branch with the fixture cash operation. **`apps/api/tests/integration/operations.spec.ts`** (29 posts; its factory `mkVehicle(n)`, `:433`), **`apps/api/tests/integration/operations-distribution.spec.ts`** (4; `mkVehicle(code)`, `:246`), **`apps/api/tests/integration/operations-crew-round32.spec.ts`** (1; `mkVehicle(code, plateNumber, type)`, `:111`): a `branchId` in each POST body, and each spec's own factory passes its fixture cash operation. 35 `POST /operations/crew-board` call sites in all — 29 + 4 + 1, and the crew-plan spec's one `save()` helper — counted at `20418203`. The fixture vans and employees already share the fixture branch, and every persona is granted at organization scope, so DC-8, DC-9 and K-3 change no persona. | `apps/api/tests/integration/operations-crew-departments.spec.ts`, `apps/api/tests/integration/operations-crew-armed.spec.ts` (the unbranched pool), `apps/api/tests/integration/operations-screens.spec.ts`, `apps/api/tests/integration/operations-navigation.spec.ts`, `apps/api/tests/integration/fleet.spec.ts`, `apps/api/tests/integration/auth-seed-login.spec.ts`, `apps/api/src/modules/operations/operations.module.spec.ts`, `apps/api/src/seed-navigation-operations.spec.ts`, `apps/api/src/platform/realtime/realtime-registry.spec.ts` |
+| S4 | `apps/api/src/modules/atm/atm.module.spec.ts` (§11.1); `apps/api/src/modules/atm/atm-indexes.spec.ts` (`describe('atmIndexedModels')`, `:42-90`, gains "lists the crew board's three collections with their rows allowed in the log": `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles` → `rowsInLog: true`, so `ux_date_vehicle_slot`, `ux_branch_date` and `ux_employee` are pinned as built at boot, re-run R9); `apps/api/src/seed-navigation.spec.ts:99` (navigation rows 161 → 163, with a line in its history, `:68-98`); `apps/api/tests/integration/auth-seed-login.spec.ts` — `SEEDED_APPLICATIONS` (`:53`, navigation rows 161 → 163, with a history line, `:48-52`) and its per-module breakdown (`:336-347`: ATM 18 → 20, total 161 → 163); `apps/api/src/workforce-reset/targets.spec.ts` (the purge list, `:95-113`, gains `atm_crew_assignments` and `atm_crew_roles`) | every Operations spec; `apps/api/src/sync-indexes.models.spec.ts` (the deploy CLI's loader only); `apps/api/src/platform/realtime/realtime-registry.spec.ts` (the three ATM pairs are literal, §11.3); `apps/api/src/modules/atm/leaders/leader-list.spec.ts` |
 
 ### C.2 Web — CIT (S3)
 
-**Need an update:**
-- `operations/components/crew-board-head.spec.tsx:646-699`: `renderBoard` seeds the context and the
-  branched keys; `boardOn` gains the branched fields (`cash.vehicles > 0`, so no notice renders).
-- `operations/components/crew-slot-picker.spec.tsx:619-624`: it pins the directory call string;
-  rewritten to the branched call, with the same "never `date`, the board's own day" meaning.
-- `shared/lib/remembered-filters-coverage.spec.ts:281-284`: `CrewBoardPage` moves from EXCLUDED to
-  COVERED, `['date']` named as the excluded param with the same reason.
-- `operations/lib/crew-plan.spec.ts`: additions only (§12.5); the existing cases stay as written.
-- `operations/operations-i18n.spec.ts`: the new keys in both locales, and the formal-Arabic script.
+**Edited:**
+- `apps/web/src/modules/operations/components/crew-board-head.spec.tsx:646-699`: `renderBoard` seeds the
+  context and the branched keys; `boardOn` gains the branched fields (`cash.vehicles > 0`, so no notice
+  renders).
+- `apps/web/src/modules/operations/components/crew-slot-picker.spec.tsx`, two pins, each with its new
+  value:
+  - `:604` (the standing load, `toggleStanding`): `'standingForDay(standingSources, memberOf)'` →
+    `"standingForDay(standingSources, poolMemberOf, { notInPool: 'leave' })"`;
+  - `:619-622` (the pool's day): `"useOperationsCrewDirectory(day === '' ? null : day, day !== '')"` →
+    `"useOperationsCrewBranchDirectory(day === '' ? null : day, branch)"`, and the order check reads
+    `page.indexOf('useOperationsCrewBranchDirectory(')`; `:620`'s `not.toContain('useOperationsCrewDirectory(date)')`
+    stays, with the same "never `date`, the board's own day" meaning.
+- `apps/web/src/modules/operations/lib/crew-drag.spec.ts:407-411` (the page rebases on a same-board
+  answer): `'if (seen !== null && seen.day !== null && seen.day === answeredDay && !plan.isPending) {'`
+  → `'if (seen !== null && seen.day !== null && sameBoard && !plan.isPending) {'`, plus
+  `expect(page).toContain('const sameBoard = seen?.day === answeredDay && seen?.branch === answeredBranch;');`
+  and a title naming the branch ("…starts again on a new day, a new branch or its own save"). The
+  `rebaseHistory` pin below it stays.
+- `apps/web/src/modules/operations/components/crew-round32.spec.tsx:324`:
+  `'const canPlan = mayPlan && !isRecord;'` → `'const canPlan = mayPlan && branchCanPlan && !isRecord;'`.
+  `:323` (`const mayPlan = can('operationsCrew.plan');`), `:327` (two `mayPlan`) and `:328` (no
+  `can('operationsCrew.plan') &&`) stay as written (§10.1 step 6).
+- `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:281-284`: `CrewBoardPage` moves from
+  EXCLUDED to COVERED as `['modules/operations/pages/CrewBoardPage.tsx', ['date']]`, the reason kept
+  as its comment. The page declares `const REMEMBERED_FILTERS = ['branch'] as const;` (§10.1 step 3).
+- `apps/web/src/modules/operations/lib/crew-plan.spec.ts`: the §12.5 cases added, and one pin
+  rewritten — `:921` (`toggleStanding`): `'standingForDay(standingSources, memberOf)'` →
+  `"standingForDay(standingSources, poolMemberOf, { notInPool: 'leave' })"`. Its `standingSources`
+  pin (`:931`, `direction: row.direction`) and every other case stay as written.
+- `apps/web/src/modules/operations/operations-i18n.spec.ts`: the A.1 keys added to its `CREW_PLAN_KEYS`
+  list, read in both locales (`ALL_KEYS`, `:1009-1026`).
 
-**Must stay untouched and green:** `pages/secured-dispatch.spec.tsx:673`,
-`pages/secured-distribution.spec.tsx:1828`, `pages/requirements-page.spec.tsx:510-511`,
-`pages/crew-departments-page.spec.tsx`, `pages/standing-crew-page.spec.tsx`,
-`components/crew-departments-ui.spec.tsx`, `components/crew-round32.spec.tsx`,
-`components/crew-plan-hover.spec.tsx` (flag filters on the CIT pool), `components/crew-pools.spec.tsx`,
-`components/crew-swap-dialog.spec.tsx`, `components/crew-plan-controls.spec.tsx`,
-`components/type-colours.spec.tsx`, `lib/crew-vehicles.spec.ts`, `lib/crew-swap*.spec.ts`,
-`lib/crew-undo.spec.ts`, `lib/crew-drag.spec.ts`, `lib/crew-plan-filter.spec.ts`,
-`lib/standing-load.spec.ts`, `lib/secured-distribution.spec.ts`, `lib/van-load-sheet.spec.ts`,
-`pages/day-board-filters.spec.ts`, `operations-navigation.spec.ts`.
+**Unedited by this commit, and green** — the three pins first, because each holds a downstream reader
+on the unbranched endpoints (DC-1):
+- `apps/web/src/modules/operations/pages/secured-dispatch.spec.tsx:673` — the delivery-crew dialog's
+  `useOperationsCrewBoard(day, crewOn)`;
+- `apps/web/src/modules/operations/pages/secured-distribution.spec.tsx:1828` — the distribution
+  screen's `useOperationsCrewDirectory(day, mayReadDirectory)`;
+- `apps/web/src/modules/operations/pages/requirements-page.spec.tsx:510-511` — «كشف الأطقم»'s
+  remembered filters and `useOperationsCrewDirectory(null)`;
+- and `apps/web/src/modules/operations/`: `pages/crew-departments-page.spec.tsx`,
+  `pages/standing-crew-page.spec.tsx`, `pages/day-board-filters.spec.ts`,
+  `components/crew-departments-ui.spec.tsx`,
+  `components/crew-plan-hover.spec.tsx` (flag filters on the CIT pool), `components/crew-pools.spec.tsx`,
+  `components/crew-swap-dialog.spec.tsx`, `components/crew-plan-controls.spec.tsx`,
+  `components/type-colours.spec.tsx`, `lib/type-colours.spec.ts`, `lib/crew-vehicles.spec.ts` (its
+  van-cell regex, `:156-158`: the new tags go first on the second line, §7.10),
+  `lib/crew-swap.spec.ts`, `lib/crew-swap-window.spec.ts`, `lib/crew-undo.spec.ts`,
+  `lib/crew-plan-filter.spec.ts`, `lib/standing-load.spec.ts`,
+  `lib/secured-distribution.spec.ts`, `lib/van-load-sheet.spec.ts`, `operations-navigation.spec.ts`.
 
 ### C.3 Web — catalog (S1)
 
-`pages/catalogs-page.spec.ts:33-38`, `lib/catalog-filters.spec.ts:29`, `pages/catalogs-layout.spec.tsx:264-271`
-updated to the six kinds; `operations-i18n.spec.ts` (`:1038-1044` covers the tab label of every kind).
+Six kinds, «القطاعات» last (X-14):
+- `apps/web/src/modules/operations/pages/catalogs-page.spec.ts:33-38` — `OPERATIONS_CATALOG_KINDS`
+  gains `'sectors'` after `'shiftTypes'`, and the title and comment (`:26-31`) say so: "LAST, so every
+  bookmarked tab keeps its place" (`:30-32`) is the precedent followed.
+- `apps/web/src/modules/operations/lib/catalog-filters.spec.ts:29` — `KINDS` gains `'sectors'` last,
+  and the four `kindStep` cases that took `'shiftTypes'` as the last kind follow it (re-run R2):
+  - `:195` `kindStep(KINDS, 'banks', 'ArrowRight', 'rtl')` → `.toBe('sectors')`;
+  - `:196` the wrap from the last: `kindStep(KINDS, 'sectors', 'ArrowLeft', 'rtl')` → `.toBe('banks')`;
+  - `:201` `kindStep(KINDS, 'banks', 'ArrowLeft', 'ltr')` → `.toBe('sectors')`;
+  - `:206` `kindStep(KINDS, 'areas', 'End', 'ltr')` → `.toBe('sectors')`.
+- `apps/web/src/modules/operations/pages/catalogs-layout.spec.tsx` — the title "is a tablist of the five
+  kinds" (`:258`) becomes six; its body (`:259-268`) reads `OPERATIONS_CATALOG_KINDS` and needs no other
+  edit.
+- `apps/web/src/modules/operations/operations-i18n.spec.ts` — a `SECTOR_KEYS` list joins `ALL_KEYS`
+  (`:1009-1026`); the tab-label case (`:1039-1046`) reads `OPERATIONS_CATALOG_KINDS` and needs no edit.
 
 ### C.4 Web — shared pieces (S5)
 
-Unedited and green: `crew-plan-hover.spec.tsx` (flags rendered by default, `:236-266`),
-`crew-slot-picker.spec.tsx`, `crew-swap.spec.ts`, `crew-swap-window.spec.ts`, `crew-swap-dialog.spec.tsx`,
-`crew-plan.spec.ts`, `crew-drag.spec.ts`, `crew-undo.spec.ts`, `crew-board-head.spec.tsx`,
-`standing-crew-page.spec.tsx`, `type-colours.spec*`, `operations-i18n.spec.ts` — unedited by S5; S3
-edits some of them for D1–D4 (C.2, R-6). `atm/atm-i18n.spec.ts` gains the `ATM_WORD_KEYS` case.
+Unedited by this commit, and green: in `apps/web/src/modules/operations/`,
+`components/crew-plan-hover.spec.tsx` (flags rendered by default, `:236-266`),
+`components/crew-slot-picker.spec.tsx`, `components/crew-swap-dialog.spec.tsx`,
+`components/crew-board-head.spec.tsx`, `components/type-colours.spec.tsx`, `lib/crew-swap.spec.ts`,
+`lib/crew-swap-window.spec.ts`, `lib/crew-plan.spec.ts`, `lib/crew-drag.spec.ts`, `lib/crew-undo.spec.ts`,
+`lib/type-colours.spec.ts`, `pages/standing-crew-page.spec.tsx`, `operations-i18n.spec.ts`. S3 edits
+some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8). Edited:
+`apps/web/src/modules/atm/atm-i18n.spec.ts` (the `ATM_WORD_KEYS` case).
 
 ### C.5 Web — ATM (S6, S7)
 
-`atm/atm-i18n.spec.ts` (cases of §12.7); `shared/lib/remembered-filters-coverage.spec.ts` (the two ATM
-entries, COVERED, §10.5); the `platform/realtime` registry spec (the new web rows).
+| Slice | Edits | Unedited by this commit, and green |
+|---|---|---|
+| S6 | `apps/web/src/modules/atm/atm-i18n.spec.ts` (§12.7, S6 cases); `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`: COVERED gains `['modules/atm/pages/AtmCrewBoardPage.tsx', ['date']]` — the second element is what the page **excludes**; the page itself declares `const REMEMBERED_FILTERS = ['branch'] as const;` (§10.1 step 3, §10.5; re-run R1) | `apps/web/src/platform/realtime/realtime.spec.ts` (its rows landed in S1, S4 and this slice, §11.3) |
+| S7 | `apps/web/src/modules/atm/atm-i18n.spec.ts` (§12.7, S7 cases); `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`: COVERED gains `['modules/atm/pages/AtmCrewRolesPage.tsx', []]`, the page declaring `const REMEMBERED_FILTERS = ['branch', 'q'] as const;`; `apps/web/src/modules/atm/settings-leaders.spec.tsx:219-221` ("a save stales the pickers' names"): the invalidated keys `[['atm', 'leaders']]` → `[['atm', 'leaders'], ['atm', 'crewBoard'], ['atm', 'crewRoles']]`, in that order (§10.6; re-run R2) | the rest of `apps/web/src/modules/atm/settings-leaders.spec.tsx` (the card and its key list, `:352`; its hint keeps its key, App. A.4) |
 
 ---
 
 ## Review log
 
-### Review 1 — 2026-12-01
+### Review — 2026-12-01
 
-- **Preset:** Full (`design-review` skill). **Stages run:** A–C — egm-zoom-out, egm-comprehension,
-  egm-design, egm-structural, egm-style.
-- **Outcome:** 75 reviewer items merged into 50. 46 kept and fixed in revision 2. Drops 48–50 kept:
-  - 48 — `PUT /requirements/:employeeId` stays company-wide: D2 keeps «كشف الأطقم» unsplit. DC-1's
-    "every write is branch-checked" was overstated and now names the board's save only.
-  - 49 — the setting's description in the settings UI (`operations.settings.ts:10-11`) stays true:
-    the standing crew still reads empty as no filter (X-1).
-  - 50 — `AtmCrewBoardDto` pairs a `'YYYY-MM-DD'` date with an ISO `today` on purpose: the shape
-    `isCrewRecord` takes (`lib/crew-record.ts:22-38`), as on CIT (§8.6).
-- **Reversed:** 47 — the reviewer asked for a boot back-fill instead of read-time attribution; the
-  verifier dropped it as an owner decision, but D2 was the author's own decision, not the owner's.
-  Adopted: `migrateCrewRowBranches` (DC-6, §7.4, K-11).
+- **Date:** 2026-12-01. **Preset:** Full (`.claude/skills/design-review`). **Reviewers:** every
+  reviewer ran as its own subagent type, with no fallback; the verifier of each pass was a `Plan`
+  agent (read-only), given the drop rules (a)–(d) of the skill's step 5.
+- **Stages A–C** (revision 1 → revision 2) — egm-zoom-out, egm-comprehension, egm-design,
+  egm-structural, egm-style.
+  - 75 reviewer items merged into 50 findings. **46 fixed** in revision 2.
+  - Items 48–50 dropped by the verifier; the drops stand (48 also narrows DC-1's wording):
+    - 48 — `PUT /requirements/:employeeId` stays company-wide: D2 keeps «كشف الأطقم» unsplit. DC-1's
+      "every write is branch-checked" was overstated and now names the board's save only.
+    - 49 — the setting's description in the settings UI (`operations.settings.ts:10-11`) stays true:
+      the standing crew still reads empty as no filter (X-1).
+    - 50 — `AtmCrewBoardDto` carries `today`, an ISO instant, and `past`: the pair `isCrewRecord`
+      reads from a board (`lib/crew-record.ts:22-38`). Its `date` is `'YYYY-MM-DD'` because ATM keys
+      days as strings (DA-1); CIT's `date` is an instant (`crew.service.ts:470`; §8.6).
+  - **Reversed:** 47 — the reviewer asked for a boot back-fill instead of read-time attribution; the
+    stage A–C verifier dropped it under (a) as an owner decision, but D2 is the implementing
+    session's decision, not the owner's (§3.2). Adopted: `migrateCrewRowBranches` (DC-6, §7.4, K-11).
+- **Stages D–E** (revision 2 → revision 3) — stage D: egm-zoom-out (the whole document, with stage A's
+  findings); stage E: egm-implementation-readiness, egm-codebase-details, egm-style (§15 to the end).
+  - 63 reviewer items (zoom-out 8, readiness 16, codebase 21, style 18) merged into 46 findings.
+  - **Dropped, 2, both under (d)** — the claim contradicts the current code:
+    - #15 (readiness R8, the S2 fixtures): the fixture vans and employees already share the fixture
+      branch and every persona is granted at organization scope
+      (`apps/api/tests/integration/operations-crew-plan.spec.ts:165, 171-200, 224-237`), so DC-8,
+      DC-9 and K-3 change no persona (now said in App. C.1).
+    - #23 (readiness R16, unchecked anchors): the anchors are correct (`i18n.ts:16478-16508`,
+      `:34163-34192`; `errors.ts:138, 295`).
+  - **Sub-claims dropped inside kept findings:** #31's half on drop 49, under (c) — it repeats drop
+    49, already settled above; #40's `columns.actions` point, under (d) — CIT labels that column
+    «اللون» too (`i18n.ts:13481, 31259`).
+  - **Kept 44** (3 Blocker, 16 Major, 25 Nit): **42 fixed, 2 Nits declined.**
+    - Declined #34 (T-6; zoom-out Z6, two pull requests): one pull request stays — the owner asked for both
+      boards now and to merge when CI is green (§3.1); a revert of the squash commit is the rollback;
+      a CIT-only rollback, if ever needed, is a targeted revert pull request of the CIT hunks (§2.4,
+      §13.2 item 1; restated by re-run R4, below — not a revert of the S2–S3 files).
+    - Declined #33 (T-7; zoom-out Z5, steering by line numbers): this is an implementation document for the
+      next session, and anchors pinned at `20418203` are deliberate (the header's "Code anchors"). Its
+      two cheap parts are fixed: the POST count names its noun (K-4, App. C.1), and B.7 points at
+      `ROW_BAR`'s real lines and says the row's class is `cn(EVENING_ROW, ROW_BAR)`.
+  - **Five of the implementing session's decisions changed** (the D–E triage's T-1…T-5), each
+    recorded with its reason in §3.2's table and carried through every section, table, appendix,
+    test case, i18n list and slice:
+    - T-1 → "D1 — who may plan a branch": no rule added to `shared/base`; CIT's
+      `cashCrewPlansInBranch`, ATM's `keyReachesBranch`; `branchChoices` takes a predicate (R-2, DC-4,
+      DA-2, DA-23, K-3, §7.1, §8.5, App. B.1–B.2, §12.2, §12.3 case 4, §12.4 case 6).
+    - T-2 → "D8 — who is ATM in HR": one setting, `atm.maintenanceLeaderDepartmentIds`, read as the
+      leader list reads it (R-5, DA-19, §5.5, §8.4, §9.2, §10.14, App. A.4, K-10).
+    - T-3 → "D4 — CIT people": no cross-module setting read; the ATM-name exclusion on the fallback only
+      (R-4, DC-9, DC-10, DC-17, §5.4, §7.6, §7.11, §12.3 cases 15 and 18).
+    - T-4 → "D8 — branch links on the board's rows": rows read through `branchesFiledAs`, the version
+      the board branch's own head; the move does not carry the crew collections (X-9, DA-18, §8.2, §8.6–§8.7,
+      G-20, G-21, F-6, §12.4 case 4).
+    - T-5 → "D1 — ATM reads": `branchId` required on the reads (DA-2, §8.5, §8.8, §12.4 case 3).
+  - **Owner question added:** §14.3 question 13 — one ATM-staff setting for the leader pickers and
+    the crew board. Not blocking; the default, one setting, is applied.
+  - **Where each kept finding was fixed:** #1 §11.3, S4; #2 and #19 — no setting is added (R-5), so
+    `SettingsPage.spec.tsx` and `settings-catalog.ts` are untouched, and S0 says "no change to existing
+    behaviour"; #3 §11.1 (workforce reset), S4, App. C.1; #4 R-2; #5 and #6 R-5, §8.4; #7 DC-17; #8
+    X-9, G-21; #9 §10.4, §12.8, App. A.3; #10 §15 (one path per file, "(new)", no globs); #11 §12.8;
+    #12 §15 (one template; hooks per slice, §10.6); #13 §13.3; #14 §8.3, §12.2; #16 §8.1, B.5; #17
+    §8.1, B.5, §12.4 case 11, §12.7; #18 §15 ("Files more than one slice edits"); #20 App. A.1
+    (`branchSelect`), A.3 (`{{van}}`, `short.leader`, `refusal.OUT_OF_REACH`), §10.1, §10.9; #21 S5,
+    S6; #22 "Renumbering" below; #24 App. C.1 row S2; #25 §12.9; #26 §11.1, App. C.1 row S4; #27 X-14,
+    §6.3, App. C.3; #28 B.3; #29 B.4; #30 §10.9, B.7; #31 §8.6 and drop 50 above; #32 App. C.0; #35
+    §8.5, §12.4 case 3; #36 DA-18, G-20; #37 §15's Gate; #38 App. A's preamble and `atm.crew.viewOnly`;
+    #39 `atm.crew.saved`; #40 App. A's key notation; #41 App. A.1 (exact `errors.ts` lines) and A.3
+    (the unchanged shared keys named); #42 App. C (edited and unedited columns, nouns and starting
+    values); #43 App. C, §15 ("unedited by this commit"); #44 B.2; #45 and #46 this log.
+- **Re-run** (the skill's step 7, the one permitted; on revision 3) — reviewers egm-zoom-out (the
+  whole document) and egm-implementation-readiness (§15 to the end); the verifier applied the drop
+  rules (a)–(d), and none dropped anything (a 0, b 0, c 0, d 0).
+  - 16 reviewer items (zoom-out 6, readiness 10), no duplicates: **16 findings — 3 Blocker, 1 Major,
+    12 Nit. Dropped: 0.** Written «re-run Z1…Z6» (zoom-out) and «re-run R1…R10» (readiness).
+  - **Sub-claims refuted inside kept findings, 2:** re-run Z6's "§13.2 only says never `own`" — it
+    already named branch scope for a branch desk and organization for HQ; re-run R8's "`test:unit`
+    runs `src` with no database" — specs under `src` start an in-memory Mongo
+    (`apps/api/src/modules/fleet/violations/violation-period.spec.ts:19`).
+  - **Verifier's verdict before the fixes:** not ready until re-run R1–R3 and Z1 are fixed.
+  - **All 16 fixed** in revision 3; after the fixes the design is **ready to implement**. **No open
+    findings.**
+  - **Five more of the implementing session's decisions changed** (re-run Z1, Z2, Z3, R1, R3), each
+    recorded with its reason in §3.2's second table.
+  - **Where each was fixed:**
+    - re-run Z1 (Major, `filedAs` on the board and the save): §2.2, X-9, §8.1, §8.2, §8.5, §8.6 (the
+      DTO), §8.7 (the schema, step 1, the window left), §8.8, §10.7 (`toAtmPlan`), §10.12, §12.1,
+      §12.2 (`crew-board.spec.ts`), §12.4 case 4 (both cases), App. A.3 (`ATM_CREW_PLAN_STALE`'s
+      words).
+    - re-run Z2 (a kept row keeps its `branchId`): §8.2, §8.7 (whole-day semantics, step 10), G-21,
+      §12.4 case 4.
+    - re-run Z3 (no home step in `branchChoices`): §7.1, App. B.2, §12.2 (`branch-choices.spec.ts`),
+      §12.4 case 3.
+    - re-run Z4 (DC-17's own read): DC-17, §5.4.
+    - re-run Z5 (§1.2 says what the save checks): §1.2 item 1.
+    - re-run Z6 (finer `atmCrew.plan` grants plan nothing): §13.2 item 4.
+    - re-run R1 (Blocker, the census): §10.1 (no `BOARD_REMEMBERED`; each page's own
+      `REMEMBERED_FILTERS`), §10.2, §10.5 (COVERED names the excluded params: `['date']`, `[]`),
+      §12.7, S3, S6 and S7 Files, App. C.2, App. C.5.
+    - re-run R2 (Blocker, pinned specs): §7.10 and §10.2 (the tags go first on the van's second
+      line, so `crew-vehicles.spec.ts:156-158` stays unedited), §10.1 step 6 (`mayPlan` kept
+      verbatim, `branchCanPlan` joins `canPlan`), §10.2 (each changed line, within the print width),
+      §10.6, §12.5, S1, S3 and S7 Files, App. C.2 (`crew-drag.spec.ts:407-411`,
+      `crew-plan.spec.ts:921`, `crew-slot-picker.spec.tsx:604, 619-622`,
+      `crew-round32.spec.tsx:324`), App. C.3 (`catalog-filters.spec.ts:195, 196, 201, 206`), App.
+      C.5 (`settings-leaders.spec.tsx:219-221`).
+    - re-run R3 (Blocker, a van Fleet does not know): §7.6 (7e), §8.7 step 4 (ATM answers the same),
+      §12.3 case 13, App. C.1 row S2 (`:2179`, the R24 id hoisted from `beforeAll`, the `NOT_ACTIVE`
+      loop kept).
+    - re-run R4 (bisect and the CIT-only rollback): §2.4, §13.2 item 1, §15's opening, the #34 line
+      above.
+    - re-run R5 (the registry spec reads literal pairs): §11.3, S1 and S4 Files and Tested by, App.
+      C.1 rows S1 and S4, "Files more than one slice edits".
+    - re-run R6: S5's Tested by. Re-run R7: §12.2's header. Re-run R8: §12.2's title and its Seam
+      column. Re-run R9: S4 Files, App. C.1 row S4 (`atm-indexes.spec.ts`). Re-run R10: §2.3 (both
+      automation patterns, verbatim).
+  - **Owner question 13** (§14.3 — one ATM-staff setting for the leader pickers and the crew board):
+    applied with its default (one setting, `atm.maintenanceLeaderDepartmentIds`) and reported to the
+    owner.
+- **Status: the review is complete** — stages A–E and the re-run; §15's Gate is open.
 
 ### Moved here from revision 1's body
 
@@ -2790,23 +3529,71 @@ entries, COVERED, §10.5); the `platform/realtime` registry spec (the new web ro
   Old G-5 ("ATM's set must return every branch copy"; closed by R-5). GAP-A1 ("a branch selector on the
   ATM page too?"; closed by R-1). GAP-A10 («القطاع» names the map's zones and the new list; known and
   chosen, R-13 covers it).
-- **The two drafts' positions (D.3's columns):** R-1 — CIT: an in-page selector; ATM: the top bar.
-  R-2 — CIT: `keyActsInBranch` (ATM's act-at-home rule promoted); ATM: `keyReachesBranch`. R-3 — CIT:
-  `fleet/catalogs/operation-kinds.ts`; ATM: `vehicle-kinds.ts` with an `override`. R-4 — CIT: an
-  `operations/atm-boundary.ts`; ATM: "Operations cannot import ATM". R-5 — CIT: ATM must return every
-  branch copy; ATM: raw ids. R-6 — the two drafts listed spec edits as a whole; now per slice. R-7 —
-  CIT: no signal; ATM: a branch signal. R-8 — CIT: no manifest change; ATM: one bump. R-9 — D2's
-  "standing crew not split" against DC-12. R-10 — CIT: day-wide numbering; ATM: not stated. R-11 —
-  both: the Excel name. R-12 — neither checked the other board. R-13 — neither raised the word.
-- **Renumbering:** revision 1's D-C1…D-C16 kept the CIT draft's DC-1…DC-16 and D-A1…D-A21 the ATM
-  draft's DA-1…DA-21; revision 2 writes them DC-n and DA-n again (see below).
-- **Superseded in revision 2:** the promoted `keyActsInBranch` (now `crewActsInBranch`, R-2);
-  `operations/atm-boundary.ts`, its lint block, `atm/leaders/leader-source.ts` and its cycle pin, and
-  old risk K-5 (the two-way module edge) (now R-4); raw ATM crew ids (old D-A19 and R-5; now widened);
-  `attributeDayRows` and the read-time attribution (now the back-fill, DC-6); `cash.rule` in the board
-  answer (no reader); the deploy groups S0 / S1 / S2+S3 / S5 / S4+S6+S7 (now one pull request, §13.2);
-  ATM's `crewAvailabilityOn` and uncoded-car imports from Operations (now contracts and
-  `platform/directory`, §8.3).
+- **The two drafts' positions** (revision 1's §D.3 columns, now §4.2): R-1 — the CIT draft used an
+  in-page selector, the ATM draft the top bar. R-2 — CIT: `keyActsInBranch` (ATM's act-at-home rule
+  promoted); ATM: `keyReachesBranch`. R-3 — CIT: `fleet/catalogs/operation-kinds.ts`; ATM:
+  `vehicle-kinds.ts` with an `override`. R-4 — CIT: an `operations/atm-boundary.ts`; ATM: "Operations
+  cannot import ATM". R-5 — CIT: ATM must return every branch copy; ATM: raw ids. R-6 — the two drafts
+  listed spec edits as a whole; now per slice. R-7 — CIT: no signal; ATM: a branch signal. R-8 — CIT:
+  no manifest change; ATM: one bump. R-9 — D2's "standing crew not split" against DC-12. R-10 — CIT:
+  day-wide numbering; ATM: not stated. R-11 — both drafts left the Excel file name without the
+  branch. R-12 — neither draft checked the other board for the same person. R-13 — neither draft
+  raised the two meanings of «القطاع».
+- **Renumbering:** revision 1 had D-C1…D-C17 and D-A1…D-A24. D-C1…D-C16 kept the CIT draft's
+  DC-1…DC-16 and D-C17 came from R-5; D-A1…D-A21 kept the ATM draft's DA-1…DA-21 and D-A22…D-A24 came
+  from R-1, R-2 and R-10. Revision 2 writes them DC-n and DA-n again (see below).
+- **Superseded in revision 2:** the promoted `keyActsInBranch` (then `crewActsInBranch`, R-2; itself
+  superseded in revision 3, below); `operations/atm-boundary.ts`, its lint block,
+  `atm/leaders/leader-source.ts` and its cycle pin, and old risk K-5 (the two-way module edge) (now
+  R-4); raw ATM crew ids (old D-A19 and R-5; widened in revision 2, raw again in revision 3 as the
+  leader list's reading); `attributeDayRows` and the read-time attribution (now the back-fill, DC-6);
+  `cash.rule` in the board answer (no reader); the deploy groups S0 / S1 / S2+S3 / S5 / S4+S6+S7 (now
+  one pull request, §13.2); ATM's `crewAvailabilityOn` and uncoded-car imports from Operations (now
+  contracts and `platform/directory`, §8.3).
+
+### Superseded in revision 3 (stages D–E and the re-run)
+
+Every symbol below is gone from the design; it is named only where the record of the change needs it
+(§2.4's alternatives, §3.2's tables, this log).
+
+- **T-1:** `crewActsInBranch` and its spec `crew-acts-in-branch.spec.ts`, its note on the two
+  headers (`shared/base/branch-scope.ts`, `atm/shared/branch-scope.ts`), and `branchChoices`' `planKey`
+  argument → CIT's `cashCrewPlansInBranch` in `operations/crew/crew-branch.ts`, ATM's
+  `keyReachesBranch`, and a `canPlan` predicate.
+- **T-2:** the setting `atm.crewDepartmentIds` (`AtmSettingKeys.CrewDepartmentIds`) and its
+  declaration; the card variant `'crew'` of `LeaderDepartmentsCard` and its mount on
+  `AtmSettingsPage.tsx`; `GET/PUT /atm/leaders/crew-departments` and `crewDepartments` /
+  `saveCrewDepartments`; `useAtmCrewDepartments` / `useSaveAtmCrewDepartments`;
+  `atm/crew/crew-departments.ts` and `atmCrewDepartments()`; the contracts functions
+  `atmDepartmentSource` and `atmCrewDepartmentSource` and their spec; the `MANAGED_ELSEWHERE` row; the
+  `SettingsPage.spec.tsx` edit; the i18n keys `systemAdmin.settings.keys.atm.crewDepartmentIds`,
+  `systemAdmin.settings.descriptions.atm.crewDepartmentIds` and `atm.settings.crewDepartments.*`
+  (with `widened`) → the leader list's own source over `atm.maintenanceLeaderDepartmentIds`.
+- **T-3:** `resolveAtmCrewDepartmentIds()`, the `SETTING_UNKNOWN_KEY` probe and G-19 →
+  `atmNamedDepartmentIds()` on the unconfigured fallback.
+- **T-5:** the ATM reads' fallback to the work branch (`readBranch`) and `ATM_WORK_BRANCH_REQUIRED` on
+  them → `branchId` required.
+- **Also replaced:** `atm.crew.short` with `{{what}}` → `atm.crew.short.leader` and CIT's two
+  specialist words; `isCalendarDay` (never defined) → `isYmd`.
+- **Re-run:** `BOARD_REMEMBERED` (re-run R1) → each page's own `const REMEMBERED_FILTERS = [...] as
+  const;`; `branchChoices`' home step (re-run Z3) → none; the re-filing of a kept ATM row under the
+  board's branch (re-run Z2) → a kept row keeps its `branchId`; `useOperationsCrewBranchDirectory`'s
+  `enabled` argument (re-run R2) → enabled when the day and the branch are both known; "a revert of
+  the S2–S3 files" (re-run R4) → a targeted revert pull request of the CIT hunks.
+
+### ID changes (revision 2 → revision 3)
+
+- New: X-14 (the tab goes last), G-21 (the branch move and the crew collections), F-6 (its
+  follow-up). §14.3 question 13 is new.
+- Retired: G-19 (the CIT board no longer reads ATM's departments; its row is kept in §14.2, marked
+  retired). No ID was renumbered.
+- Reworded under the same ID: R-2, R-4, R-5, R-12; X-3, X-4, X-9; DC-4, DC-9, DC-10, DC-17; DA-2,
+  DA-18, DA-19, DA-23; K-3, K-9, K-10; G-18, G-20; F-4.
+- §9 is now the roles screen only (§9.2 points at the existing card); §10.14 records that the settings
+  page gains no card; Appendix C gains C.0 (contracts).
+- The re-run added no ID and renumbered none: its findings are named «re-run Z1…Z6, R1…R10» (ID
+  legend). Reworded under the same ID by the re-run: X-9, DC-17, G-21; §3.2 gains its second
+  table, and §12.2 a Seam column.
 
 ### ID and section renames (revision 1 → revision 2)
 

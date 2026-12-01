@@ -11712,6 +11712,7 @@ const en: Record<string, string> = {
   'systemAdmin.roles.module.operations': 'Operations',
   'systemAdmin.roles.module.administration': 'Administrative Affairs',
   'systemAdmin.roles.module.compliance': 'Compliance and Risks',
+  'systemAdmin.roles.module.security': 'Security Administration',
   'systemAdmin.roles.module.unknown': 'Unknown module',
   'systemAdmin.roles.title': 'Roles',
   'systemAdmin.roles.subtitle':
@@ -29658,6 +29659,7 @@ const ar: Record<string, string> = {
   'systemAdmin.roles.module.operations': 'العمليات',
   'systemAdmin.roles.module.administration': 'الشئون الإدارية',
   'systemAdmin.roles.module.compliance': 'الالتزام والمخاطر',
+  'systemAdmin.roles.module.security': 'إدارة الأمن',
   'systemAdmin.roles.module.unknown': 'موديول غير معروف',
   'systemAdmin.roles.title': 'الأدوار',
   'systemAdmin.roles.subtitle':

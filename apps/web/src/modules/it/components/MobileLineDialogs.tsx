@@ -405,7 +405,8 @@ export const MobileLineFormDialog = ({
 // hand-over writes the acknowledgment every time; the one question left is whose number it carries:
 // the paper printed for exactly what is recorded (F-14), or — nothing printed, or the employee or
 // the date changed after printing — the server's next number, and the paper prints later from the
-// line's row, its history or the employee's page.
+// line's row or its history. Not «صفحة الموظف»: that page is the devices' (`itAsset.view`), and the
+// lines are kept apart from them (2026-11-17).
 //
 // A tracker SIM goes to a CAR, written as the network's sheet names it — its code and/or its plate
 // — and a car signs nothing, so that hand-over prints nothing.
@@ -453,8 +454,8 @@ export const HandOverMobileLineDialog = ({
   }, [open]);
 
   const when = assignedAt === '' ? {} : { assignedAt: new Date(assignedAt) };
-  // What the paper says, as the server will be asked to record it. Any edit after printing
-  // changes this and takes «تسليم» away until the paper matches again.
+  // What the paper says, as the server will be asked to record it. An edit after printing changes
+  // this: the printed paper no longer counts as this hand-over's, and its number is not sent.
   const preview: PreviewItMobileLineReceipt = { lineId: line.id, employeeId, ...when };
   const payloadKey = JSON.stringify(preview);
   const toRecord = handOverPaper(printedFor, payloadKey, printedNumber);

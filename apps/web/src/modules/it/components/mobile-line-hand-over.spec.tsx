@@ -74,6 +74,12 @@ const LINE: ItMobileLineDto = {
   updatedAt: '2026-10-07T09:00:00.000Z',
 };
 
+/** The footer's buttons by their own labels (tags stripped) — not a word found anywhere on the page. */
+const buttonLabels = (markup: string): string[] =>
+  [...markup.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map((match) =>
+    (match[1] ?? '').replace(/<[^>]+>/gu, '').trim(),
+  );
+
 const render = (locale: Locale): string => {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } },
@@ -101,8 +107,9 @@ describe('«تسليم خط» says the receipt can wait', () => {
   for (const locale of ['ar', 'en'] as Locale[]) {
     it(`offers «تسليم» and «طباعة الإيصال» side by side, and says the print is optional — ${locale}`, () => {
       const markup = render(locale);
-      expect(markup).toContain(translate(locale, 'it.custody.receipt.handOver'));
-      expect(markup).toContain(translate(locale, 'it.custody.receipt.print'));
+      // The buttons themselves: «تسليم» is also inside the title «تسليم خط», which proves nothing.
+      expect(buttonLabels(markup)).toContain(translate(locale, 'it.custody.receipt.handOver'));
+      expect(buttonLabels(markup)).toContain(translate(locale, 'it.custody.receipt.print'));
       expect(markup).toContain('data-receipt-state="optional"');
       expect(markup).toContain(translate(locale, 'it.mobileLines.handOver.printOptional'));
       // Not the old rule, which told the reader to print before anything could be recorded.
@@ -122,6 +129,11 @@ describe('«تسليم خط» says the receipt can wait', () => {
         expect(text, `${key} — ${locale}`).toContain(translate(locale, 'it.nav.mobileLines'));
         expect(text, `${key} — ${locale}`).not.toContain(
           locale === 'ar' ? 'عهدة الأصول' : 'Asset custody',
+        );
+        // The employee's page is the devices' (`itAsset.view`): a keeper of the lines alone
+        // cannot open it, so it is not offered as a place to print a line's paper.
+        expect(text, `${key} — ${locale}`).not.toContain(
+          locale === 'ar' ? 'صفحة الموظف' : 'employee’s page',
         );
       }
     }
@@ -150,6 +162,15 @@ describe('the wiring, pinned', () => {
   });
 
   it('says, after a hand-over with nothing printed, where the paper prints from', () => {
-    expect(handOver).toContain("t('it.mobileLines.handedOverUnprinted')");
+    expect(handOver).toContain(
+      "!toEmployee ? t('it.mobileLines.handedOverToCar') : formNumber === null ? t('it.mobileLines.handedOverUnprinted') : t('it.mobileLines.handedOver'),",
+    );
+  });
+
+  it('after a change since printing, says the hand-over still records — on a new paper', () => {
+    expect(handOver).toContain(
+      ": changedSincePrint ? t('it.custody.receipt.changedSincePrintHandOver') : t('it.mobileLines.handOver.printOptional')",
+    );
+    expect(handOver).not.toContain("t('it.custody.receipt.changedSincePrint')");
   });
 });

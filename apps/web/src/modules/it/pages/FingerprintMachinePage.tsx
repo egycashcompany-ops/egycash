@@ -679,7 +679,9 @@ export const DeleteFingerDialog = ({
       {c === null ? (
         <div className="space-y-4">
           <p className="text-sm text-slate-600 dark:text-slate-300">{t('it.fp.m.delFinger.pick')}</p>
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-5 dark:border-slate-800 dark:bg-slate-800/40">
+          {/* Both hands side by side, smaller than on the Register tab, so the sentence that says what
+              goes stays in sight above the Delete button. */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-5 dark:border-slate-800 dark:bg-slate-800/40 [&_figure]:max-w-[140px] sm:[&_figure]:max-w-[170px]">
             <HandPicker selected={typeof choice === 'number' ? choice : null} onSelect={setChoice} t={t} />
             <div className="mt-4 flex justify-center">
               <Button size="sm" variant={choice === 'all' ? 'danger' : 'secondary'} aria-pressed={choice === 'all'} onClick={() => setChoice('all')}>
@@ -731,7 +733,9 @@ export const DeleteFingerProgress = ({ c, who, t, locale }: { c: ItFpCommandDto;
         <div className="mt-1 space-y-1">
           <p className="text-sm font-medium text-red-700 dark:text-red-300">{t('it.fp.m.delFinger.failedTitle')}</p>
           {/* The branch server's own words, as it says them. */}
-          <p className="break-words text-sm text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{c.message ?? t(`it.fp.status.${c.status}`)}</p>
+          <p dir="auto" className="break-words text-sm text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">
+            {c.message ?? t(`it.fp.status.${c.status}`)}
+          </p>
         </div>
       )}
     </div>

@@ -33,6 +33,7 @@ import { startOdometerFixGoLive } from './modules/fleet/go-live/odometer-fix';
 import { startDriversExtraGoLive } from './modules/fleet/go-live/drivers-extra';
 import { startFuelCardsGoLive } from './modules/fleet/go-live/fuel-cards';
 import { startFuelCardPhotosGoLive } from './modules/fleet/go-live/fuel-card-photos';
+import { startFuelCardThumbsToFilesGoLive } from './modules/fleet/go-live/fuel-card-thumbs-to-files';
 import { startReadingsFixGoLive } from './modules/fleet/go-live/readings-fix';
 import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealership-backfill';
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
@@ -109,6 +110,10 @@ const main = async (): Promise<void> => {
   // The owner's two fuel-card sheets, after the cars they go on.
   startFuelCardsGoLive();
   startFuelCardPhotosGoLive();
+  // The go-live photos' thumbnails, from the committed folder into Files, before the folder goes.
+  // HERE ONLY, not in the worker: the app serves them, and a store local to a container is not
+  // shared between the two services (ADR-020) — see the step's header.
+  startFuelCardThumbsToFilesGoLive();
   // «الرقم اللى بعد التاريخ دا بتاع الصيانه الرقم التانى بتاعت القراءة اللى النهارده» — cars 219,
   // 295, 248 and 249 brought into line with the owner's readings of 11 October (see the file).
   startReadingsFixGoLive();

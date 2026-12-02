@@ -168,6 +168,14 @@ describe('the distribution read and save', () => {
     );
   });
 
+  it('§17 — an optional branch, an id (the server checks it against the crew reach)', () => {
+    expect(OperationsSecuredDistributionQuerySchema.parse({ branchId: oid(7) }).branchId).toBe(
+      oid(7),
+    );
+    expect(OperationsSecuredDistributionQuerySchema.safeParse({ branchId: 'A' }).success).toBe(false);
+    expect(OperationsSecuredDistributionQuerySchema.safeParse({ branchId: '' }).success).toBe(false);
+  });
+
   const change = (over: Record<string, unknown> = {}) => ({
     shipmentId: oid(1),
     crewAssignmentId: oid(2),

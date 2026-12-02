@@ -541,13 +541,19 @@ export const dispatchSecured = (body: DispatchSecuredShipments): Promise<unknown
 /**
  * One read for both screens — the day's vans and its محصنات, each with its delivery leg as it stands
  * and the vans its area points at. `date` null → the server's today (Cairo); never an empty `date=`
- * (a 400).
+ * (a 400). §17 — `branchId`: «توزيع المحصنات»'s «الفرع», that branch's vans only (the server checks
+ * it against the crew reach); null → no branch named («تسليم المحصنات», a reader the screen does
+ * not split).
  */
 export const getSecuredDistribution = (
   date: string | null,
+  branchId: string | null = null,
 ): Promise<OperationsSecuredDistributionDto> =>
   get<OperationsSecuredDistributionDto>(
-    `/operations/secured/distribution${buildQuery(date === null || date === '' ? {} : { date })}`,
+    `/operations/secured/distribution${buildQuery({
+      ...(date === null || date === '' ? {} : { date }),
+      ...(branchId === null || branchId === '' ? {} : { branchId }),
+    })}`,
   );
 
 /** «حفظ» — every change of the screen in ONE request, all or nothing (`distributionSaveBody`). */

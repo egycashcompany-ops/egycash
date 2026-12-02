@@ -1,14 +1,9 @@
 // The crew-picking screens per branch (docs/12-planning/atm-crew-board.md §17) — their pure parts:
-// what a dialog's pick becomes when «الفرع» changes, which crews a branch board answers, and which
-// vans «توزيع المحصنات» lists for one branch. The owner, 2026-12-02: «يتقسموا بالفرع في نفس الشغل ده».
+// what a dialog's pick becomes when «الفرع» changes, what «توزيع المحصنات» takes back on a branch
+// change, and how another branch's van (the server marks it, CP-5) takes shipments. The owner,
+// 2026-12-02: «يتقسموا بالفرع في نفس الشغل ده».
 import { describe, expect, it } from 'vitest';
-import { type OperationsCrewBoardDto } from '@ecms/contracts';
-import {
-  branchCrewIds,
-  keepPlacementsOn,
-  pickAfterBranchChange,
-  vansOfBranch,
-} from './distribution-branch';
+import { keepPlacementsOn, pickAfterBranchChange } from './distribution-branch';
 import { dropRefusalToast, resolveShipmentDrop } from './distribution-drag';
 import { proposeByDirection, takesShipments, type DistributionDraft } from './secured-distribution';
 
@@ -22,53 +17,9 @@ describe('pickAfterBranchChange — a crew picked on the branch left is cleared,
   });
 });
 
-const board = (vanCrews: (string | null)[], loose: string[]) =>
-  ({
-    rows: vanCrews.map((id, index) => ({
-      vehicleId: `v-${String(index)}`,
-      crew: id === null ? null : { id },
-    })),
-    vehiclelessRows: loose.map((id) => ({ id })),
-  }) as unknown as Pick<OperationsCrewBoardDto, 'rows' | 'vehiclelessRows'>;
-
-describe('branchCrewIds — the crew rows one branch’s board answers', () => {
-  it('its van rows’ crews and its rows without a van; a roster van with no crew is none', () => {
-    expect([...(branchCrewIds(board(['ca-1', null, 'ca-2'], ['cl-1'])) ?? [])].sort()).toEqual(
-      ['ca-1', 'ca-2', 'cl-1'].sort(),
-    );
-  });
-
-  it('none while the board is not read', () => {
-    expect(branchCrewIds(undefined)).toBeNull();
-  });
-});
-
 const van = (crewAssignmentId: string) => ({
   crewAssignmentId,
   captains: [{ employeeId: 'e', code: null, fullNameAr: 'قائد' }],
-});
-const row = (id: string, placedCrewAssignmentId: string | null) => ({ id, placedCrewAssignmentId });
-
-describe('vansOfBranch — one branch’s vans, and another branch’s only for what is saved on it', () => {
-  const vans = [van('a-1'), van('b-1'), van('b-2'), van('none')];
-
-  it('lists the branch’s vans in the read’s order', () => {
-    expect(vansOfBranch(vans, [], new Set(['a-1'])).map((v) => v.crewAssignmentId)).toEqual([
-      'a-1',
-    ]);
-  });
-
-  it('keeps another branch’s van (or one filed under none) that carries a saved shipment, marked', () => {
-    const listed = vansOfBranch(vans, [row('s-1', 'b-2'), row('s-2', null)], new Set(['a-1']));
-    expect(listed.map((v) => [v.crewAssignmentId, v.otherBranch === true])).toEqual([
-      ['a-1', false],
-      ['b-2', true],
-    ]);
-  });
-
-  it('a reader the screen does not split for (no crew grant, G-25) sees every van, none marked', () => {
-    expect(vansOfBranch(vans, [row('s-1', 'b-2')], null)).toEqual(vans);
-  });
 });
 
 describe('keepPlacementsOn — a branch change takes back the moves onto the vans no longer listed', () => {

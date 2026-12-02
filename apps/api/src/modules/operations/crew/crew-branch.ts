@@ -122,3 +122,14 @@ export const resolvePlanBranch = async (
  */
 export const seesUnattributed = (ctx: AuthContext): boolean =>
   ctx.permissions[VIEW_KEY] === 'organization';
+
+/**
+ * Is this row ON the branch's board — filed under it, or (for an organization-wide reader) filed
+ * under none? `== null`: a `.lean()` row the back-fill has not reached has no field at all. The
+ * board's rule, and «توزيع المحصنات»'s read per branch (§17, CP-3).
+ */
+export const onBranchBoard = (
+  row: { branchId?: unknown },
+  branchId: string,
+  unattributed: boolean,
+): boolean => (row.branchId == null ? unattributed : String(row.branchId) === branchId);

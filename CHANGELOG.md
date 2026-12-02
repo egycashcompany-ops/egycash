@@ -388,7 +388,8 @@ its entry here in the same PR.
   (`docs/12-planning/atm-crew-board.md` §17, slice S9; the owner's answer «يتقسموا بالفرع في نفس
   الشغل ده»). «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع المحصنات»'s
   vans each open with «الفرع», chosen as on «لوحة التشغيلة» (the top bar's branch when offered, else
-  the only one, else the account chooses), and offer only that branch's crews and people. Another
+  the only one, else the account chooses), and offer only that branch's crews and people — on
+  «توزيع المحصنات» too the server sends only that branch's vans (`?branchId=`). Another
   branch clears the crew picked on the one left, and says so. A crew already saved from another
   branch keeps its names: the dialogs say it, and «توزيع المحصنات» keeps that van, marked «من فرع
   آخر», for what is saved on it — it takes no new one. The saves refuse a crew outside the

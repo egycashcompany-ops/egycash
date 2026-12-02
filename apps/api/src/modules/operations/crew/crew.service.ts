@@ -139,7 +139,7 @@ import { crewAvailabilityOn } from './crew-requirements.service';
 import { CREW_SLOT_FIELD, crewRolesOf, refuseWrongSlots } from './crew-roles';
 import { directionResolver } from './crew-direction';
 import { cashVanRule, isAtmVan, isCashVan } from './cash-vans';
-import { seesUnattributed } from './crew-branch';
+import { onBranchBoard, seesUnattributed } from './crew-branch';
 import { atmStaffDepartmentIds, isAtmPerson } from './crew-departments';
 import {
   byCarForPicker,
@@ -269,16 +269,6 @@ type BoardScope =
   | { kind: 'branch'; branchId: string; unattributed: boolean }
   // §17 — the company read for a caller who is not organization-wide: its rows of his branches only.
   | { kind: 'within'; branchIds: ReadonlySet<string> };
-
-/**
- * Is this row ON the branch's board — filed under it, or (for an organization-wide reader) filed
- * under none? `== null`: a `.lean()` row the back-fill has not reached has no field at all.
- */
-const onBranchBoard = (
-  row: Pick<OperationsCrewAssignmentDoc, 'branchId'>,
-  branchId: string,
-  unattributed: boolean,
-): boolean => (row.branchId == null ? unattributed : String(row.branchId) === branchId);
 
 /**
  * The refusal of a van newly placed on a branch's board that is an ATM van (S8), not its own or not

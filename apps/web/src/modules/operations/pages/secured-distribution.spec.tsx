@@ -270,16 +270,33 @@ const storeFor = (permissions: string[]) =>
 const GIZA_BRANCH = { id: 'b-giza', name: { ar: 'فرع الجيزة', en: 'Giza' }, canPlan: true };
 const TANTA_BRANCH = { id: 'b-tanta', name: { ar: 'فرع طنطا', en: 'Tanta' }, canPlan: true };
 
-/** The branched board's answer listing these crew rows — all the read's vans unless told. */
-const branchBoardOf = (crews: readonly OperationsSecuredDistributionCrewDto[]) => ({
-  rows: crews
-    .filter((crew) => crew.vehicleId !== null)
-    .map((crew) => ({ vehicleId: crew.vehicleId, crew: { id: crew.crewAssignmentId } })),
-  vehiclelessRows: crews
-    .filter((crew) => crew.vehicleId === null)
-    .map((crew) => ({ id: crew.crewAssignmentId })),
-  branchId: 'b-giza',
-});
+/**
+ * §17 (CP-3) — the server's read for one branch: the branch's own vans (all the read's unless told),
+ * then another branch's a listed shipment is saved on, marked; no shipment points at a van it does
+ * not list (`distribution-reach.ts`).
+ */
+const branchAnswerOf = (
+  data: OperationsSecuredDistributionDto,
+  own: readonly OperationsSecuredDistributionCrewDto[],
+): OperationsSecuredDistributionDto => {
+  const mine = new Set(own.map((crew) => crew.crewAssignmentId));
+  const carrying = new Set(data.shipments.flatMap((row) => row.placedCrewAssignmentId ?? []));
+  const crews = [
+    ...data.crews.filter((crew) => mine.has(crew.crewAssignmentId)),
+    ...data.crews
+      .filter((crew) => !mine.has(crew.crewAssignmentId) && carrying.has(crew.crewAssignmentId))
+      .map((crew) => ({ ...crew, otherBranch: true as const })),
+  ];
+  const listed = new Set(crews.map((crew) => crew.crewAssignmentId));
+  return {
+    ...data,
+    crews,
+    shipments: data.shipments.map((row) => ({
+      ...row,
+      directionCrewAssignmentIds: row.directionCrewAssignmentIds.filter((id) => listed.has(id)),
+    })),
+  };
+};
 
 const render = ({
   path,
@@ -292,6 +309,7 @@ const render = ({
   branches = [GIZA_BRANCH],
   defaultBranchId = 'b-giza',
   branchCrews,
+  branchFailed = false,
 }: {
   path: '/operations/secured/distribution' | '/operations/vault/handover';
   permissions: string[];
@@ -307,8 +325,10 @@ const render = ({
   /** §17 — what the crew board's context offers a reader of the crew board, and its default. */
   branches?: (typeof GIZA_BRANCH)[];
   defaultBranchId?: string | null;
-  /** §17 — the crew rows the default branch's board answers; every van of the read when left out. */
+  /** §17 — the crew rows the server answers as the default branch's; every van of the read when left out. */
   branchCrews?: readonly OperationsSecuredDistributionCrewDto[];
+  /** §17 — the default branch's read failed (its first load, nothing kept). */
+  branchFailed?: boolean;
 }): string => {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } },
@@ -351,27 +371,34 @@ const render = ({
       updatedAt === undefined ? undefined : { updatedAt },
     );
   }
-  // §17 — «الفرع»: the context and, for its default branch, the branch's board of the screen's day.
+  // §17 — «الفرع»: the context and, for its default branch, the server's read for that branch (the
+  // page reads it, not a branch board: CP-3).
   qc.setQueryData(listKey('operations', 'crewContext', {}), { branches, defaultBranchId });
-  if (defaultBranchId !== null) {
+  if (data !== null && defaultBranchId !== null && !branchFailed) {
     qc.setQueryData(
-      listKey('operations', 'crewBoard', {
-        date: data?.date.slice(0, 10) ?? date ?? TODAY,
-        branchId: defaultBranchId,
-      }),
-      branchBoardOf(branchCrews ?? data?.crews ?? []),
+      __securedDistributionKey(date, defaultBranchId),
+      branchAnswerOf(data, branchCrews ?? data.crews),
+      updatedAt === undefined ? undefined : { updatedAt },
     );
   }
-  if (refused) {
+  const failOn = (key: readonly unknown[], error: ApiError): void => {
     qc.setDefaultOptions({ queries: { ...qc.getDefaultOptions().queries, retryOnMount: false } });
-    const query = qc.getQueryCache().build(qc, { queryKey: [...__securedDistributionKey(null)] });
+    const query = qc.getQueryCache().build(qc, { queryKey: [...key] });
     query.setState({
       ...query.state,
       status: 'error',
-      error: new ApiError(HISTORY_TOO_LARGE, 'too many', 422),
+      error,
       errorUpdatedAt: 2,
       fetchStatus: 'idle',
     });
+  };
+  if (refused) {
+    const tooMany = new ApiError(HISTORY_TOO_LARGE, 'too many', 422);
+    failOn(__securedDistributionKey(null), tooMany);
+    if (defaultBranchId !== null) failOn(__securedDistributionKey(null, defaultBranchId), tooMany);
+  }
+  if (branchFailed && defaultBranchId !== null) {
+    failOn(__securedDistributionKey(date, defaultBranchId), new ApiError('INTERNAL', 'down', 500));
   }
   return renderToStaticMarkup(
     <Provider store={storeFor(permissions)}>
@@ -947,7 +974,7 @@ describe('«توزيع المحصنات» — «الفرع»: one branch’s van
     expect(html).not.toContain('data-crew-pick-branch-prompt');
   });
 
-  it('lists only the branch board’s vans — another branch’s with nothing saved on it is not drawn', () => {
+  it('lists only the vans the server answers for the branch — another branch’s with nothing saved on it is not drawn', () => {
     const html = render({
       path: '/operations/secured/distribution',
       permissions: DESK,
@@ -1009,7 +1036,34 @@ describe('«توزيع المحصنات» — «الفرع»: one branch’s van
     const page = read('./SecuredDistributionPage.tsx');
     expect(page).toContain('(state) => keepPlacementsOn(state, listedIds),');
     expect(page).toContain("toast.info(t('operations.distribution.branchCleared'))");
-    expect(page).toContain('const branchVans = branchCrewIds(branchBoard.data);');
+  });
+
+  it('reads the branch’s vans from the server (CP-3) — no branch board, no filter of its own', () => {
+    const page = read('./SecuredDistributionPage.tsx');
+    expect(page).toContain(
+      'useOperationsSecuredDistribution(\n    date,\n    !split || !pick.context.isPending,\n    false,\n    split ? pick.branch : null,\n  );',
+    );
+    for (const gone of ['useOperationsCrewBranchBoard', 'branchCrewIds', 'vansOfBranch']) {
+      expect(page).not.toContain(gone);
+    }
+  });
+
+  it('a failed read for the branch says so with «إعادة المحاولة», «الفرع» still usable — no spinner left', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer(),
+      branches: [GIZA_BRANCH, TANTA_BRANCH],
+      branchFailed: true,
+    });
+    expect(html).toContain(ar('common.retry'));
+    expect(html).toContain('data-crew-pick-branch="b-giza"');
+    expect(openingTag(html, 'data-crew-pick-branch', 'select')).not.toContain('disabled=""');
+    expect(html).not.toContain('animate-spin');
+    expect(html).not.toContain('data-distribution-van=');
+    expect(read('./SecuredDistributionPage.tsx')).toContain(
+      '<ErrorState error={board.error} onRetry={() => void board.refetch()} />',
+    );
   });
 
   it('the captain’s card reads the branch’s pool on this screen, the company’s on the vault’s', () => {
@@ -1866,6 +1920,13 @@ describe('what the screens are built from', () => {
       'dayBoard',
       'securedDistribution',
       { date: 'today' },
+    ]);
+    // §17 — «توزيع المحصنات»'s read for one branch: its own entry, in the same subtree.
+    expect(__securedDistributionKey('2026-11-14', 'b-giza')).toEqual([
+      'operations',
+      'dayBoard',
+      'securedDistribution',
+      { date: '2026-11-14', branchId: 'b-giza' },
     ]);
     // The save runs the secured acts' invalidation (boards, «محصنات الخزينة», the vault, the logs).
     const save = QUERIES.slice(QUERIES.indexOf('export const useSaveSecuredDistribution'));

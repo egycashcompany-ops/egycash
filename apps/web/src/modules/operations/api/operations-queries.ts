@@ -1152,10 +1152,14 @@ export const useDispatchSecured = () => {
  * (`invalidation-registry.ts`), for a treasurer who hears nothing else. One entry per day; `null` is
  * the server's today.
  */
-const securedDistributionKey = (date: string | null): readonly unknown[] => [
+const securedDistributionKey = (
+  date: string | null,
+  /** §17 — «توزيع المحصنات»'s «الفرع»: one branch's read, its own entry in the same subtree. */
+  branchId: string | null = null,
+): readonly unknown[] => [
   ...featureKey(MODULE, 'dayBoard'),
   'securedDistribution',
-  { date: date ?? 'today' },
+  branchId === null ? { date: date ?? 'today' } : { date: date ?? 'today', branchId },
 ];
 
 /**
@@ -1171,10 +1175,12 @@ export const useOperationsSecuredDistribution = (
   date: string | null,
   enabled = true,
   poll = false,
+  /** §17 (CP-3) — the branch whose vans are read; the server checks it against the crew reach. */
+  branchId: string | null = null,
 ) =>
   useQuery({
-    queryKey: securedDistributionKey(date === '' ? null : date),
-    queryFn: () => api.getSecuredDistribution(date === '' ? null : date),
+    queryKey: securedDistributionKey(date === '' ? null : date, branchId),
+    queryFn: () => api.getSecuredDistribution(date === '' ? null : date, branchId),
     enabled,
     retry: retryUnless4xx,
     refetchInterval: poll ? VAULT_QUEUE_POLL_MS : false,

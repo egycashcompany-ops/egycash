@@ -109,7 +109,15 @@ const token = {
   aDesk: '', // operationsCrew.view at branch, placed in A
   delegate: '', // department copies of «نقل الأموال» in A and B, by delegation
   noCrew: '', // the shipment and vault grants only — no crew grant at all (G-25)
+  aNoVault: '', // operationsCrew.view at branch, placed in A, the shipment grants — no vault grant
 };
+
+// The secured shipments the saves place (each `describe` below books its own).
+let s1 = '';
+let s2 = '';
+let s3 = '';
+let d1 = '';
+let d2 = '';
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -550,6 +558,21 @@ beforeAll(async () => {
   const noCrewId = await mkUser('ops-pk-nocrew@ecms.local', { branchId: A });
   await rbacService.ensureAssignment(noCrewId, desk, 'organization');
   token.noCrew = await login('ops-pk-nocrew@ecms.local');
+  const aNoVaultId = await mkUser('ops-pk-a-novault@ecms.local', {
+    branchId: A,
+    departmentId: cashDeptA,
+  });
+  await rbacService.ensureAssignment(aNoVaultId, await role('PK A crew only', crewKeys), 'branch');
+  await rbacService.ensureAssignment(
+    aNoVaultId,
+    await role('PK desk no vault', [
+      'operationsShipment.view',
+      'operationsShipment.create',
+      'operationsShipment.edit',
+    ]),
+    'organization',
+  );
+  token.aNoVault = await login('ops-pk-a-novault@ecms.local');
 }, 300_000);
 
 afterAll(async () => {
@@ -596,16 +619,52 @@ describe('the screens’ reads — one branch’s crews and people, checked on t
     expect(orgOnA.unattributedRowIds).toContain(rowNone);
   });
 
-  it('3 — «توزيع المحصنات»’s own read still lists every branch’s vans (the handover reads it too)', async () => {
-    const crews = (await distribution(token.aDesk)).crews.map((crew) => crew.crewAssignmentId);
-    for (const id of [rowA, rowB, looseA, looseB, rowNone]) expect(crews).toContain(id);
+  it('3 — «توزيع المحصنات»’s read without a branch still lists every branch’s vans to a reader of the vault (the handover reads it)', async () => {
+    const crews = (await distribution(token.aDesk)).crews;
+    for (const id of [rowA, rowB, looseA, looseB, rowNone, rowMixed]) {
+      expect(crews.map((crew) => crew.crewAssignmentId)).toContain(id);
+    }
+    expect(crews.some((crew) => crew.otherBranch === true)).toBe(false);
+  });
+
+  it('3b — «توزيع المحصنات»’s read for a branch answers that branch’s vans only, the reach checked on the server', async () => {
+    const onA = await ok<OperationsSecuredDistributionDto>(
+      get(`/operations/secured/distribution?date=${DAY}&branchId=${A}`, token.aDesk),
+    );
+    expect(onA.crews.map((crew) => crew.crewAssignmentId).sort()).toEqual(
+      [rowA, looseA, rowMixed].sort(),
+    );
+    expect(onA.crews.some((crew) => crew.otherBranch === true)).toBe(false);
+    const onB = await get(
+      `/operations/secured/distribution?date=${DAY}&branchId=${B}`,
+      token.aDesk,
+    );
+    expect(onB.status).toBe(400);
+    expect(errorOf(onB).details).toEqual([
+      expect.objectContaining({ field: 'query.branchId', code: 'OUT_OF_REACH' }),
+    ]);
+    // A reader without the crew grant names no branch (G-25): refused, never widened.
+    const noCrew = await get(
+      `/operations/secured/distribution?date=${DAY}&branchId=${A}`,
+      token.noCrew,
+    );
+    expect(noCrew.status).toBe(400);
+    // Leaving the branch out cannot widen it: a crew desk who does not read the vault gets his own
+    // branches' vans, never a row filed under none.
+    const unbranched = await distribution(token.aNoVault);
+    expect(unbranched.crews.map((crew) => crew.crewAssignmentId).sort()).toEqual(
+      [rowA, looseA, rowMixed].sort(),
+    );
+    // The organization-wide holder on A sees the row filed under no branch, as on the board.
+    const orgOnA = await ok<OperationsSecuredDistributionDto>(
+      get(`/operations/secured/distribution?date=${DAY}&branchId=${A}`, token.org),
+    );
+    expect(orgOnA.crews.map((crew) => crew.crewAssignmentId)).toContain(rowNone);
+    expect(orgOnA.crews.map((crew) => crew.crewAssignmentId)).not.toContain(rowB);
   });
 });
 
 describe('«تعيين طاقم التسليم» — the delivery leg’s save checks the row it newly takes', () => {
-  let s1 = '';
-  let s2 = '';
-  let s3 = '';
   beforeAll(async () => {
     s1 = await inVault('المعادي');
     s2 = await inVault('الهرم');
@@ -719,8 +778,6 @@ describe('the shipment form — its pickup crew', () => {
 });
 
 describe('«توزيع المحصنات» — each placement checks the van it newly takes', () => {
-  let d1 = '';
-  let d2 = '';
   beforeAll(async () => {
     d1 = await inVault('مدينة نصر');
     d2 = await inVault('شبرا');
@@ -857,5 +914,44 @@ describe('the reads that name no branch (G-4 closed)', () => {
       get(`/operations/crew-board/attendance?date=${DAY}`, token.org),
     );
     expect(mine).toEqual(all);
+  });
+});
+
+describe('«توزيع المحصنات»’s read per branch — another branch’s van a listed محصنة rides', () => {
+  it('19 — the branch’s vans first, then another branch’s carrying vans marked; a van carrying nothing is not named', async () => {
+    // s2 and s3 ride rowB (cases 9–10), d2 looseB (case 15): take s2 and s3 off, so rowB carries
+    // nothing — its direction «الهرم» still names it for s2 in the company's read.
+    for (const shipmentId of [s2, s3]) {
+      const off = await distribute(
+        { shipmentId, crewAssignmentId: null, captainEmployeeId: null },
+        token.org,
+      );
+      expect(off.status, JSON.stringify(off.body)).toBe(200);
+    }
+    const company = await distribution(token.org);
+    expect(company.shipments.find((row) => row.id === s2)?.directionCrewAssignmentIds).toEqual([
+      rowB,
+    ]);
+    for (const read of [
+      await ok<OperationsSecuredDistributionDto>(
+        get(`/operations/secured/distribution?date=${DAY}&branchId=${A}`, token.aDesk),
+      ),
+      await distribution(token.aNoVault),
+    ]) {
+      const ids = read.crews.map((crew) => crew.crewAssignmentId);
+      const own = read.crews.filter((crew) => crew.otherBranch !== true);
+      expect(own.map((crew) => crew.crewAssignmentId).sort()).toEqual(
+        [rowA, looseA, rowMixed].sort(),
+      );
+      // looseB carries d2: listed after the branch's own, marked, with its names.
+      expect(ids.slice(own.length)).toEqual([looseB]);
+      const carrying = read.crews.find((crew) => crew.crewAssignmentId === looseB);
+      expect(carrying?.otherBranch).toBe(true);
+      expect(carrying?.captains.map((captain) => captain.employeeId)).toEqual([capB2]);
+      for (const id of [rowB, rowNone]) expect(ids).not.toContain(id);
+      // No shipment points at a van the read does not list.
+      expect(read.shipments.find((row) => row.id === s2)?.directionCrewAssignmentIds).toEqual([]);
+      expect(read.shipments.find((row) => row.id === d2)?.placedCrewAssignmentId).toBe(looseB);
+    }
   });
 });

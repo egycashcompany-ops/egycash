@@ -211,6 +211,11 @@ export interface DistributionView extends DayBoardView {
    * (`securedType` false).
    */
   vans: OperationsSecuredDistributionCrewDto[];
+  /**
+   * §17 (CP-3) — crew row id → the branch it is filed under (null: none), for every listed van: the
+   * read per branch keeps a reader's own by it (`distribution-reach.ts`).
+   */
+  vanBranch: Map<string, string | null>;
   /** shipment id → when the vault took it in. */
   receivedAt: Map<string, Date>;
   /**
@@ -425,6 +430,11 @@ class OperationsDistributionService {
       today,
       past,
       vans,
+      vanBranch: new Map(
+        crewRows.map(
+          (row) => [String(row._id), row.branchId == null ? null : String(row.branchId)] as const,
+        ),
+      ),
       receivedAt: new Map([...custody].map(([id, view]) => [id, view.receivedAt] as const)),
       packages: new Map(
         [...custody].map(

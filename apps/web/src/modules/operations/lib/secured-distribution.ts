@@ -62,8 +62,8 @@ export type DistributionVan = Pick<
 > & {
   securedType?: boolean;
   /**
-   * §17 — a van of another branch than «الفرع»'s, listed only for a shipment saved on it
-   * (`vansOfBranch`): like a kept row, it takes no new one.
+   * §17 — a van of another branch than «الفرع»'s, listed only for a shipment saved on it (the
+   * server's read marks it, CP-5): like a kept row, it takes no new one.
    */
   otherBranch?: boolean;
 };

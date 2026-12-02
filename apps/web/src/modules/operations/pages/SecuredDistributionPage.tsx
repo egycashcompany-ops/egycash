@@ -130,7 +130,6 @@ import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIc
 import { BoardIcon, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   useOperationsBanks,
-  useOperationsCrewBranchBoard,
   useOperationsCurrencies,
   useOperationsSecuredDistribution,
   useSaveSecuredDistribution,
@@ -237,7 +236,7 @@ import {
   type UndoWhat,
 } from '../lib/crew-undo';
 import { hasNoVan, looseCrewNumbers, vanCodeText, vanPhrase } from '../lib/van-name';
-import { branchCrewIds, keepPlacementsOn, vansOfBranch } from '../lib/distribution-branch';
+import { keepPlacementsOn } from '../lib/distribution-branch';
 import { PACKAGE_KINDS } from '../lib/van-card';
 import { isHistoryTooLarge } from '../lib/shipment-history';
 import { useCairoToday } from '../lib/use-cairo-today';
@@ -267,7 +266,22 @@ export const SecuredDistributionPage = (): JSX.Element => {
   const mayEdit = can('operationsShipment.edit');
   const canReadVault = can('operationsVault.view');
 
-  const board = useOperationsSecuredDistribution(date);
+  // §17 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-02: «يتقسموا بالفرع في نفس الشغل
+  // ده». For a reader of the crew board, the vans are ONE branch's, chosen in «الفرع» as «لوحة
+  // التشغيلة» chooses it (its context), and the SERVER answers them (`?branchId=`, its reach checked:
+  // CP-3) — with, marked `otherBranch`, another branch's van a saved محصنة rides, which takes no new
+  // one (CP-5). With no branch shown, the read names none (the server narrows it for a crew desk) and
+  // gives the shipments on no van; while the context is out, nothing is read yet. A reader without
+  // the crew grant cannot read the context: his screen is not split (G-25). «تسليم المحصنات» names
+  // no branch.
+  const split = can('operationsCrew.view');
+  const pick = useCrewPickBranch(split);
+  const board = useOperationsSecuredDistribution(
+    date,
+    !split || !pick.context.isPending,
+    false,
+    split ? pick.branch : null,
+  );
   const banks = useOperationsBanks({
     page: 1,
     pageSize: MAX_PAGE_SIZE,
@@ -285,23 +299,9 @@ export const SecuredDistributionPage = (): JSX.Element => {
   const allVans = data?.crews ?? [];
   // The server's day — the one the vans and the shipments are of.
   const day = data?.date.slice(0, 10) ?? date ?? today;
-  // §17 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-02: «يتقسموا بالفرع في نفس الشغل
-  // ده». For a reader of the crew board, the vans are ONE branch's, chosen in «الفرع» as «لوحة
-  // التشغيلة» chooses it (its context); which crew rows are the branch's is that branch's board (the
-  // server checks the reach). A van of another branch that a saved محصنة rides stays, marked
-  // (`vansOfBranch`), and takes no new one. A reader without the crew grant cannot read the context:
-  // his screen is not split (G-25). The day's read itself is unchanged — «تسليم المحصنات» reads it.
-  const split = can('operationsCrew.view');
-  const pick = useCrewPickBranch(split);
-  const branchBoard = useOperationsCrewBranchBoard(day, pick.branch, split);
-  const branchVans = branchCrewIds(branchBoard.data);
   /** Several branches offered and none chosen yet: the vans column asks, and nothing is placed. */
   const branchMissing = split && pick.branch === null;
-  const vans: (OperationsSecuredDistributionCrewDto & { otherBranch?: true })[] = !split
-    ? allVans
-    : branchVans === null
-      ? []
-      : vansOfBranch(allVans, rows, branchVans);
+  const vans: OperationsSecuredDistributionCrewDto[] = branchMissing ? [] : allVans;
   // Round 30 — a past day is its RECORD: read only, for everyone. R30 critic: once the read is in,
   // on the SERVER's word (`past`) — the PC's clock never overrides it — and on a screen left open
   // past midnight (the days this screen's clock has seen pass since the read arrived); before it,
@@ -363,7 +363,7 @@ export const SecuredDistributionPage = (): JSX.Element => {
   // them: to anyone else a proposal is a promise the screen cannot keep.
   // §17: once the branch's vans are known — the proposals look at those alone; a branch changed
   // later proposes nothing by itself («توزيع تلقائي» does).
-  if (data !== undefined && seeded !== data.date.slice(0, 10) && (!split || branchVans !== null)) {
+  if (data !== undefined && seeded !== data.date.slice(0, 10) && !branchMissing) {
     setSeeded(data.date.slice(0, 10));
     setRefused(null);
     // The proposals are the history's first operation (`openingDistributionHistory`): «تراجع» can
@@ -407,24 +407,23 @@ export const SecuredDistributionPage = (): JSX.Element => {
   /**
    * §17 — «الفرع» changed: the moves not yet saved onto the vans of the branch left are taken back
    * (from the draft and from every step of its history, as a refused move is), and said; every other
-   * move stays. The new branch's vans come with its board.
+   * move stays. The new branch's vans come with its read. What may stay on a van is only what rests
+   * on another branch's, marked, which takes back only what is saved on it (CP-5).
    */
   const setBranch = (next: string): void => {
     if (next === '' || next === pick.branch) return;
-    if (branchVans !== null) {
-      const listedIds = new Set(
-        allVans.map((van) => van.crewAssignmentId).filter((id) => !branchVans.has(id)),
+    const listedIds = new Set(
+      vans.filter((van) => van.otherBranch === true).map((van) => van.crewAssignmentId),
+    );
+    if (keepPlacementsOn(history.now, listedIds) !== history.now) {
+      setHistory((current) =>
+        rebaseHistory(
+          current,
+          (state) => keepPlacementsOn(state, listedIds),
+          sameDistributionDraft,
+        ),
       );
-      if (keepPlacementsOn(history.now, listedIds) !== history.now) {
-        setHistory((current) =>
-          rebaseHistory(
-            current,
-            (state) => keepPlacementsOn(state, listedIds),
-            sameDistributionDraft,
-          ),
-        );
-        toast.info(t('operations.distribution.branchCleared'));
-      }
+      toast.info(t('operations.distribution.branchCleared'));
     }
     setRefused(null);
     pick.choose(next);
@@ -1021,14 +1020,32 @@ export const SecuredDistributionPage = (): JSX.Element => {
 
   // ── The page ───────────────────────────────────────────────────────────────────────────────────
 
-  // §17 — the branch's vans are part of the read: the column waits for the branch's board too.
-  const loaded = data !== undefined && (!split || branchVans !== null || branchMissing);
+  // §17 — the branch's vans are part of the read itself (CP-3): there is no second read to wait for.
+  const loaded = data !== undefined;
   /**
    * Any محصنة on no van — the column's head and the page's figure wear the rose (Round 27). R30
    * critic: not on a record — nothing there waits to be placed; the count stays, in its own cyan.
    */
   const waiting = loaded && !isRecord && columns.unplaced.length > 0;
   const failed = !tooLarge && hasError(board.error) && !loaded;
+
+  // §17 — «الفرع»: the vans below are this branch's (a reader of the crew board only). Drawn over a
+  // failed read too, so another branch can still be chosen.
+  const branchRow = split ? (
+    <div
+      data-distribution-branch="true"
+      className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5"
+    >
+      <FilterWithIcon
+        icon={FILTER_ICON.branch}
+        tone="text-violet-600 dark:text-violet-300"
+        className="w-full shrink-0 sm:w-48"
+      >
+        <CrewBranchSelect pick={pick} onChange={setBranch} density="tight" className="!ps-7" />
+      </FilterWithIcon>
+      {branchMissing && <CrewBranchPrompt pick={pick} />}
+    </div>
+  ) : null;
 
   // RIGHT (first in RTL): the vans — three quarters of a wide screen (Round 24c).
   const vansColumn = (
@@ -1082,22 +1099,7 @@ export const SecuredDistributionPage = (): JSX.Element => {
         ) : undefined
       }
     >
-      {/* §17 — «الفرع»: the vans below are this branch's (a reader of the crew board only). */}
-      {split && (
-        <div
-          data-distribution-branch="true"
-          className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5"
-        >
-          <FilterWithIcon
-            icon={FILTER_ICON.branch}
-            tone="text-violet-600 dark:text-violet-300"
-            className="w-full shrink-0 sm:w-48"
-          >
-            <CrewBranchSelect pick={pick} onChange={setBranch} density="tight" className="!ps-7" />
-          </FilterWithIcon>
-          {branchMissing && <CrewBranchPrompt pick={pick} />}
-        </div>
-      )}
+      {branchRow}
       {branchMissing ? null : !loaded ? (
         <div className="flex justify-center py-10">
           <Spinner className="h-6 w-6 text-brand-500" />
@@ -1465,7 +1467,10 @@ export const SecuredDistributionPage = (): JSX.Element => {
             })}
           </BoardRefusal>
         ) : failed ? (
-          <ErrorState error={board.error} onRetry={() => void board.refetch()} />
+          <div>
+            {branchRow}
+            <ErrorState error={board.error} onRetry={() => void board.refetch()} />
+          </div>
         ) : (
           <div className={DISTRIBUTION_COLUMNS} data-distribution-columns="true">
             {/* A computer: the vans first — the RIGHT, in RTL. A phone: the محصنات on no van

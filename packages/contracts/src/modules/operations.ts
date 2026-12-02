@@ -3903,9 +3903,17 @@ export const OPERATIONS_DISTRIBUTION_MAX_CHANGES = 500;
  *     (422 `OPERATIONS_DISTRIBUTION_DAY_IN_PAST`). Round 33 — «تسليم المحصنات» opens a past day too,
  *     as the same record (with `recordHandovers` for the vault's readers); its «تسليم» stays today's
  *     (422 `OPERATIONS_DISPATCH_NOT_TODAY` on a past day's van).
+ *   · `branchId` — OPTIONAL (docs/12-planning/atm-crew-board.md §17, CP-3): «توزيع المحصنات» for a
+ *     reader of the crew board reads ONE branch's vans — the rows that branch's board answers, and
+ *     after them, marked `otherBranch`, another branch's van a listed shipment is saved on. Checked
+ *     against the caller's crew reach (400 `OUT_OF_REACH`, field `query.branchId`; a caller without
+ *     `operationsCrew.view` names no branch). ABSENT → every branch's vans, as before, except to a
+ *     holder of `operationsCrew.view` who is neither organization-wide nor a reader of the vault: his
+ *     readable branches' vans (and the carrying ones, marked), so leaving it out never widens it.
+ *     «تسليم المحصنات» sends none.
  */
 export const OperationsSecuredDistributionQuerySchema = z
-  .object({ date: z.coerce.date().optional() })
+  .object({ date: z.coerce.date().optional(), branchId: objectId().optional() })
   .strict();
 export type OperationsSecuredDistributionQuery = z.infer<
   typeof OperationsSecuredDistributionQuerySchema
@@ -3990,6 +3998,12 @@ export interface OperationsSecuredDistributionCrewDto extends OperationsDayBoard
    * board does even though it lists the «محصنة» rows only. Null on a van's row.
    */
   looseNumber: number | null;
+  /**
+   * §17 (CP-5) — on a read narrowed to a branch (`branchId`, or a crew desk's read without it): a
+   * van of another branch, or filed under none, listed only because a listed shipment is SAVED on
+   * it — after the branch's own vans. It takes back only what is saved on it. Absent otherwise.
+   */
+  otherBranch?: true;
 }
 
 /** Round 30 — one shipment's packages as the vault counted them at its receipt (`recordPackages`). */

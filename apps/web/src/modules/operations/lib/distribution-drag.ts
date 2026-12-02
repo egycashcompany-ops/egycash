@@ -146,7 +146,7 @@ export interface DropVan {
   captains: readonly unknown[];
   /** Round 25 — a row of the «محصنة» type; false: listed only for what it already carries. */
   securedType: boolean;
-  /** §17 — a van of another branch, listed only for what is saved on it (`vansOfBranch`). */
+  /** §17 — a van of another branch, listed only for what is saved on it (the server marks it, CP-5). */
   otherBranch?: boolean;
 }
 

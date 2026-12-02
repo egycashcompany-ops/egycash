@@ -4,7 +4,7 @@ import { ok, noContent } from '../../infrastructure/http/respond';
 import { validated } from '../../infrastructure/http/validate';
 import { authContext } from '../auth';
 import { settingsService } from './settings.service';
-import { currentBranchId } from '../../shared/types';
+import { currentBranchId, hasPermission } from '../../shared/types';
 
 export const listDefinitions = async (_req: Request, res: Response): Promise<void> => {
   ok(res, settingsService.listDefinitions());
@@ -12,7 +12,14 @@ export const listDefinitions = async (_req: Request, res: Response): Promise<voi
 
 export const resolveMySettings = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
-  ok(res, await settingsService.resolveAll({ userId: ctx.userId, branchId: currentBranchId(ctx) }));
+  // Open to every session; a `viewersOnly` value only to the settings page's readers.
+  ok(
+    res,
+    await settingsService.resolveAll(
+      { userId: ctx.userId, branchId: currentBranchId(ctx) },
+      { settingViewer: hasPermission(ctx, 'setting.view') },
+    ),
+  );
 };
 
 export const setSetting = async (req: Request, res: Response): Promise<void> => {

@@ -3,14 +3,15 @@
 // (`OfflineSecuritySection.tsx`). Everything it acts on comes in one environment, the app's own by
 // default, so `enrol.spec.ts` runs it on `fake-indexeddb` and in-memory fakes.
 //
-// WHO IS OFFERED IT (`enrolOffer`). Nothing at all while the switch is off: `me.offlineEnabled` is
-// the server's word that `auth.offline.enabled` is on and the account is eligible (§3.2), and
-// without it neither the card nor the section is drawn. Then eligibility (`eligibility.ts`): the
-// installed app on a touch device, with Web Locks, IndexedDB and WebCrypto (`offer`), or the same
-// in a browser tab (`installFirst`). Until the PIN (S3b) only the fingerprint path is offered, so
-// passkeys must be switched on and the phone must have a platform authenticator; otherwise nothing
-// is offered. A person with no passkey is sent to add one on the Security page first
-// (`addPasskeyFirst`), whose form asks for the password again.
+// WHO IS OFFERED IT (`enrolOffer`). Nothing at all while the switch is off for this account:
+// `me.offlineEnabled` is the server's word that `auth.offline.enabled` is on for it (on, or off
+// with the account in `auth.offline.pilotAccounts`, the pilot accounts of OM10) and that the
+// account is eligible (§3.2), and without it neither the card nor the section is drawn. Then
+// eligibility (`eligibility.ts`): the installed app on a touch device, with Web Locks, IndexedDB
+// and WebCrypto (`offer`), or the same in a browser tab (`installFirst`). Until the PIN (S3b) only
+// the fingerprint path is offered, so passkeys must be switched on and the phone must have a
+// platform authenticator; otherwise nothing is offered. A person with no passkey is sent to add one
+// on the Security page first (`addPasskeyFirst`), whose form asks for the password again.
 //
 // THE ENROLMENT (`enrolThisPhone`), in this order:
 //   1. the local, discoverable `navigator.credentials.get` with the PRF extension (`prf.ts`
@@ -121,7 +122,10 @@ export const declineOfflineOffer = (
 
 /** What the card or the section offers on this phone. */
 export type EnrolOffer =
-  /** Nothing: the switch off, not eligible here, no fingerprint path, or not yet known. */
+  /**
+   * Nothing: the switch off for the account, not eligible here, no fingerprint path, or not yet
+   * known.
+   */
   | 'none'
   /** Add the app to the Home Screen first (`offer.installFirst`). */
   | 'installFirst'

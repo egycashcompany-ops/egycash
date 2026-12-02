@@ -4,7 +4,8 @@
 // A grant is a RECORD, not a credential. It is issued from a live session, renewed beside one, and
 // asked anonymously — with its check secret — whether the phone should keep its copy or wipe it.
 // Nothing here creates a session or a token, and the answer reads no session row: it is computed
-// from the grant, the account as it is now, and the organization switch.
+// from the grant, the account as it is now, and the organization switch as it stands for that
+// account (`isSwitchedOnFor`: the switch, or the pilot accounts while it is off).
 //
 // What decides the security, in one place:
 // - the check secret is 32 random bytes returned ONCE at issue; only its SHA-256 is stored, and a
@@ -169,29 +170,49 @@ export interface RevokedOfflineGrant {
 export class OfflineGrantService {
   constructor(private readonly clock: OfflineGrantClock = { now: () => new Date() }) {}
 
-  /** `auth.offline.enabled`, one organization-wide value. */
-  private async isSwitchedOn(): Promise<boolean> {
-    return settingsService.resolve<boolean>(SettingKeys.OfflineEnabled, {
-      userId: null,
-      branchId: null,
-    });
+  /**
+   * THE switch, for one account — the only read of `auth.offline.enabled`, so the offer, the issue
+   * and every contact (check and renew, through `status()`) agree on it. On, it is on for everyone
+   * and the pilot list is not read. Off, it is on only for an account whose username is in
+   * `auth.offline.pilotAccounts` (OM10 as built, the owner's decision of 2026-12-02: the phone QA
+   * runs in production on his own test accounts, with the switch off for everyone else). Both are
+   * organization-wide values.
+   *
+   * Nothing remembers who was listed: an account taken off the list, or the list emptied, reads
+   * exactly as the switch off — its issue is refused and its grants answer `wipe` as
+   * `offline-disabled` at their next contact. Eligibility (§3.2) is checked by every caller on top
+   * of this, so a listed account with no employee behind it is still refused.
+   */
+  private async isSwitchedOnFor(user: UserDoc): Promise<boolean> {
+    const organization = { userId: null, branchId: null };
+    if (await settingsService.resolve<boolean>(SettingKeys.OfflineEnabled, organization)) {
+      return true;
+    }
+    // Stored lowercase (`user.model.ts`), and listed as typed: compared without regard to case.
+    const username = user.username?.toLowerCase() ?? null;
+    if (username === null || username === '') return false;
+    const pilots = await settingsService.resolve<string[]>(
+      SettingKeys.OfflinePilotAccounts,
+      organization,
+    );
+    return pilots.some((pilot) => pilot.toLowerCase() === username);
   }
 
   /**
-   * `MeDto.offlineEnabled` (§3.2): the switch is on and the account is eligible. The phone shows
-   * the offer only when this is true, and the server enforces it again at issue and at every
-   * contact.
+   * `MeDto.offlineEnabled` (§3.2): the switch is on for this account (`isSwitchedOnFor`) and the
+   * account is eligible. The phone shows the offer only when this is true, and the server enforces
+   * it again at issue and at every contact.
    */
   async offeredTo(user: UserDoc): Promise<boolean> {
-    return isEligible(user) && (await this.isSwitchedOn());
+    return isEligible(user) && (await this.isSwitchedOnFor(user));
   }
 
   // ── Issue ─────────────────────────────────────────────────────────────────
 
   /**
    * Turn offline use on for the caller's phone. Refused unless the account is active and eligible
-   * and the switch is on; a fingerprint grant must name one of the caller's own passkeys. Returns
-   * the check secret this once.
+   * and the switch is on for it (`isSwitchedOnFor`); a fingerprint grant must name one of the
+   * caller's own passkeys. Returns the check secret this once.
    *
    * The PIN unlock is refused until slice S3b, whose controller runs the password and TOTP step-up
    * before calling here; the contract refuses it too.
@@ -212,7 +233,7 @@ export class OfflineGrantService {
         'This account may not use the app offline',
       );
     }
-    if (!(await this.isSwitchedOn())) {
+    if (!(await this.isSwitchedOnFor(user))) {
       throw new AppError(ErrorCodes.AUTH_OFFLINE_DISABLED, 403, 'Offline use is switched off');
     }
     if (input.unlockMethod !== 'passkey') {
@@ -359,10 +380,11 @@ export class OfflineGrantService {
    * grant's account as read now (null when deleted).
    *
    * The wipe rows that are a decision about the account or the switch revoke the grant here, as
-   * `user-not-active`, `not-eligible` or `offline-disabled`. The account is checked before the
-   * grant's own revocation, so a stopped account answers `accountStopped` whichever hook revoked
-   * its grant first. On `keep`, `expired` and `permissionsChanged` are reported each on its own:
-   * both may hold, and each deletes the copy's reads while keeping its key wraps and queue.
+   * `user-not-active`, `not-eligible` or `offline-disabled` — the last also for an account taken
+   * off the pilot list while the switch is off (`isSwitchedOnFor`). The account is checked before
+   * the grant's own revocation, so a stopped account answers `accountStopped` whichever hook
+   * revoked its grant first. On `keep`, `expired` and `permissionsChanged` are reported each on its
+   * own: both may hold, and each deletes the copy's reads while keeping its key wraps and queue.
    */
   async status(
     grant: OfflineGrantDoc | null,
@@ -379,7 +401,7 @@ export class OfflineGrantService {
       await this.revokeOne(grant, 'not-eligible', null, noPersonActor());
       return wipeAnswer(now, 'closed');
     }
-    if (!(await this.isSwitchedOn())) {
+    if (!(await this.isSwitchedOnFor(user))) {
       await this.revokeOne(grant, 'offline-disabled', null, noPersonActor());
       return wipeAnswer(now, 'closed');
     }

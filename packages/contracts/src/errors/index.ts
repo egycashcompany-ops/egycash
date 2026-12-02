@@ -54,7 +54,10 @@ export const ErrorCodes = {
   AUTH_PASSKEY_NOT_ALLOWED: 'AUTH_PASSKEY_NOT_ALLOWED',
   /** The account already holds `PASSKEYS_PER_ACCOUNT` passkeys. */
   AUTH_PASSKEY_LIMIT: 'AUTH_PASSKEY_LIMIT',
-  /** 403 (ADR-043) — offline use is switched off (`auth.offline.enabled`): no grant is issued. */
+  /**
+   * 403 (ADR-043) — offline use is switched off for this account (`auth.offline.enabled` off, and
+   * the account not in `auth.offline.pilotAccounts`): no grant is issued.
+   */
   AUTH_OFFLINE_DISABLED: 'AUTH_OFFLINE_DISABLED',
   /**
    * 403 (ADR-043) — this account may not use the app offline: it has no employee behind it, or it

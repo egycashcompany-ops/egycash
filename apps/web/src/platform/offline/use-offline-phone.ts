@@ -1,7 +1,8 @@
 // This phone and offline use, for the welcome page's card (`OfflineEnrolCard.tsx`) and the Security
 // page's section (`OfflineSecuritySection.tsx`) (offline-mode design §3.3, §3.5). Both mount it only
-// while `me.offlineEnabled` is true, so with the switch off nothing here runs: no header read, no
-// request, nothing drawn.
+// while `me.offlineEnabled` is true, so with the switch off for the account (off, and the account
+// not in `auth.offline.pilotAccounts`) nothing here runs: no header read, no request, nothing
+// drawn.
 //
 // It reads, once mounted: the copy on this phone (the header, never a record); eligibility, read
 // from the browser once; and, only once the header says this phone holds no copy and eligibility

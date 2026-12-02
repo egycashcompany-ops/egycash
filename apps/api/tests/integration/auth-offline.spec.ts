@@ -80,16 +80,22 @@ interface Account {
 let accountSeq = 0;
 /**
  * An active account with a password. By default an employee's (§3.2: an employee behind it and no
- * external identity), which is who may use the app offline.
+ * external identity), which is who may use the app offline. A `username` is given only where the
+ * test names one (the pilot accounts, OM10); it signs in by its email either way.
  */
 const makeAccount = async (
-  shape: { employee?: boolean; external?: { moduleId: string; subjectType: string } } = {},
+  shape: {
+    employee?: boolean;
+    external?: { moduleId: string; subjectType: string };
+    username?: string;
+  } = {},
 ): Promise<Account> => {
   accountSeq += 1;
   const email = `offline-${accountSeq}@ecms.local`;
   const { user } = await userService.create(
     {
       email,
+      ...(shape.username === undefined ? {} : { username: shape.username }),
       firstName: { ar: 'م', en: 'O' },
       lastName: { ar: 'ك', en: 'F' },
       locale: 'ar',
@@ -266,6 +272,18 @@ const setOffline = (value: boolean) =>
     scope: 'organization',
     value,
   });
+
+/** The pilot accounts (OM10 as built), written as the settings page writes them: over HTTP. */
+const setPilotsRaw = (value: unknown) =>
+  request(app)
+    .patch('/api/v1/platform/settings/values')
+    .set(bearer(adminToken))
+    .send({ key: SettingKeys.OfflinePilotAccounts, scope: 'organization', value });
+
+const setPilots = async (value: string[]): Promise<void> => {
+  const res = await setPilotsRaw(value);
+  expect(res.status).toBe(204);
+};
 
 const trail = (userId: string, action: string) =>
   AuditLogModel.find({
@@ -1018,6 +1036,110 @@ describe('what revokes a grant (§3.8), and what keeps it', () => {
     ).exec();
     expect((await renew(external.token, external.grant)).action).toBe('wipe');
     await expectRevoked(external.grant, 'not-eligible');
+  });
+
+  // OM10 as built (the owner's decision of 2026-12-02): no staging, so the phone QA runs in
+  // production on named test accounts with the switch off, and every other employee sees nothing.
+  it('the switch off with pilot accounts: only a listed account is offered and issued, and emptying the list wipes it at its next check', async () => {
+    const pilot = await makeAccount({ username: 'offline-pilot-qa' });
+    const colleague = await makeAccount({ username: 'offline-colleague' });
+    await setOffline(false);
+    try {
+      // Listed as the owner might type it: the match ignores case.
+      await setPilots(['Offline-Pilot-QA']);
+
+      const phone = await enrolPhone(pilot);
+      expect(((await meOf(phone.token)).body.data as MeDto).offlineEnabled).toBe(true);
+      expect(await check(phone.grant)).toMatchObject({ action: 'keep', reason: null });
+      expect((await renew(phone.token, phone.grant)).action).toBe('keep');
+
+      const other = await signIn(colleague);
+      expect(((await meOf(other.token)).body.data as MeDto).offlineEnabled).toBe(false);
+      const device = new SoftAuthenticator();
+      await addPasskey(other.token, device);
+      const refused = await issueRaw(other.token, device.id);
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe(ErrorCodes.AUTH_OFFLINE_DISABLED);
+      expect(await OfflineGrantModel.countDocuments({ userId: colleague.id }).exec()).toBe(0);
+
+      // Emptied: the server never kept who was listed, so the next contact finds the switch off.
+      await setPilots([]);
+      expect(await reasonOf(phone.grant.grantId)).toBeNull();
+      expect(((await meOf(phone.token)).body.data as MeDto).offlineEnabled).toBe(false);
+      expect(await check(phone.grant)).toMatchObject({ action: 'wipe', reason: 'closed' });
+      await expectRevoked(phone.grant, 'offline-disabled');
+
+      // Each change is the settings module's own audit row, as for every setting.
+      const changes = await AuditLogModel.find({
+        'entityRef.moduleId': 'platform',
+        'entityRef.entityType': 'setting',
+        'entityRef.entityId': SettingKeys.OfflinePilotAccounts,
+        action: 'settingChanged',
+      })
+        .sort({ _id: -1 })
+        .limit(2)
+        .lean()
+        .exec();
+      expect(changes.map((row) => row.changes?.[0]?.new)).toEqual([[], ['Offline-Pilot-QA']]);
+    } finally {
+      await setPilots([]);
+      await setOffline(true);
+    }
+  });
+
+  it('the pilot list is ignored while the switch is on, and refused when it is not a list of usernames', async () => {
+    await setPilots(['someone-else']);
+    try {
+      const phone = await enrolPhone(await makeAccount({ username: 'offline-not-listed' }));
+      expect(((await meOf(phone.token)).body.data as MeDto).offlineEnabled).toBe(true);
+      expect((await check(phone.grant)).action).toBe('keep');
+
+      // The list names production accounts: `GET /settings/me` sends it only to the settings
+      // page's readers (`setting.view`), and leaves it out for every other employee.
+      const mySettings = async (token: string) => {
+        const res = await request(app).get('/api/v1/platform/settings/me').set(bearer(token));
+        expect(res.status).toBe(200);
+        const all = res.body.data as { key: string; value: unknown }[];
+        return all.filter((s) => s.key === SettingKeys.OfflinePilotAccounts);
+      };
+      expect(await mySettings(phone.token)).toEqual([]);
+      expect((await mySettings(adminToken)).map((s) => s.value)).toEqual([['someone-else']]);
+    } finally {
+      await setPilots([]);
+    }
+
+    const definitions = await request(app)
+      .get('/api/v1/platform/settings/definitions')
+      .set(bearer(adminToken));
+    expect(
+      (definitions.body.data as { key: string; type: string }[]).find(
+        (d) => d.key === SettingKeys.OfflinePilotAccounts,
+      ),
+    ).toMatchObject({ type: 'array', defaultValue: [], allowedScopes: ['organization'] });
+
+    const twentyOne = Array.from({ length: 21 }, (_, i) => `pilot-${String(i + 1)}`);
+    for (const value of [
+      ['not a username'],
+      ['ok-name', 'a@b.c'],
+      twentyOne,
+      ['pilot-one', 'PILOT-ONE'],
+      'pilot-one',
+    ]) {
+      const res = await setPilotsRaw(value);
+      expect(res.status, JSON.stringify(value)).toBe(422);
+      expect(res.body.error.code).toBe(ErrorCodes.SETTING_INVALID_VALUE);
+    }
+    // The page shows the message under the field: it names the entry, not only the rule.
+    const named = await setPilotsRaw(['pilot.one', 'pilot two', 'pilot.three']);
+    expect(named.status).toBe(422);
+    expect(named.body.error.message).toContain('"pilot two" is not a username');
+    // Nothing refused was stored.
+    expect(
+      await settingsService.resolve<string[]>(SettingKeys.OfflinePilotAccounts, {
+        userId: null,
+        branchId: null,
+      }),
+    ).toEqual([]);
   });
 
   it('inactivity (the server’s rule) closes the session and keeps the grant', async () => {

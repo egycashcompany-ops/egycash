@@ -1,4 +1,4 @@
-# Offline mode — Design (v1.4, ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10)
+# Offline mode — Design (v1.5, ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10)
 
 > **Status: ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10; ADR-043 Proposed pending
 > S0; ADR-044 Accepted.** The owner answered §8 on 2026-12-01 (Q1, Q2 and Q5 as recommended; Q3
@@ -7,7 +7,9 @@
 > asked him to confirm how two of his answers are read (Q1's "oldest phone", Q2's steps); both were
 > put to him on 2026-12-01, and he answered the same day, each as recommended: Q6 «موافق»
 > (accepted), Q1's reading «اللي ما اتصلش من أطول مدة» (the phone least recently in contact with
-> the server), Q2's reading «موافق».
+> the server), Q2's reading «موافق». On 2026-12-02 he settled where OM10's trial runs: there is no
+> staging, so it runs in production on named test accounts (`auth.offline.pilotAccounts`) while the
+> switch stays off for everyone else (OM10, §3.13, §8).
 > [ADR-043](../03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md) stays Proposed until
 > slice S0's results are in (its acceptance condition 2; conditions 1 and 3 hold).
 > [ADR-044](../03-decisions/ADR-044-mutations-fail-offline.md) (engineering-only) was accepted on
@@ -55,8 +57,8 @@ and can neither read their attendance and leave nor file a correction until the 
 | **OM6** | Accepted: forms that will be synced are filled offline and sent automatically when the network returns. | One closed **send queue** («بانتظار الإرسال», §3.7). v1 holds the attendance regularization request. It is sent from the open app as soon as a session is live. After a short drop there is no step while the app stays open, and one unlock after a reload. After a drop longer than the inactivity window the person first confirms it is them: one fingerprint touch, or the password (then the authenticator code where the account has one) and then, for a PIN copy with forms waiting, the PIN — approved by the owner in §8 Q2 («لمسة بصمة واحدة», 2026-12-01). He named only the fingerprint touch, so this reading was put back to him the same day, and he confirmed it: «موافق» (§8, confirmation 2). | ADR-039 is kept: offline use never moves the server's inactivity clock, so the session is closed when the person returns after the window, and something must reopen it. |
 | **OM7** | Accepted: never offline — the phone check-in (the time must be the server's; an offline punch would trust a phone clock the employee can change), approvals, anything with money, anything that needs an immediate server answer. | Every mutation fails at once offline (`networkMode: 'always'`, ADR-044); only the send queue defers a write, and its list of kinds is closed by a spec (§3.10). | Before S1, TanStack Query paused **every** mutation while offline and resent it on reconnect, approvals and money screens included (§2). |
 | **OM8** | «72 ساعة» | Offline access ends **72 hours after the last authenticated contact with the server**, counted from the server's time at that contact; offline, the phone counts the time since then with its own clock, under the rules of §3.9. After that an online sign-in is required. Every authenticated contact (a sign-in, or an online open that resumes a live session) slides the window; an anonymous check does not. `OFFLINE_MAX_HOURS = 72` is a contracts constant, not a setting. | The owner fixed the number. A person who signs in at least once every 72 hours never meets the limit. |
-| **OM9** | «ولكل الموظفين» | Every account with an employee behind it and no external identity (ADR-017, ADR-027), with no role gating, in the installed app on a phone or tablet. The copy is the same set for an ordinary employee and an HR director. One organization switch, `auth.offline.enabled`, turns the mode on and is the emergency off; it ships off (OM10). | Because the copy is own-data only, no role carries more onto a phone than the person's own data, which is why the mode needs no role gating. The system super-admin (no employee), gold customers and applicants are out. |
-| **OM10** | «مقفولة لحد التجربة» (2026-12-01), on being told the mode needs trying on real iPhone and Android phones before everyone gets it, and that the build cannot be tried on a phone from here | `auth.offline.enabled` ships **off** (default `false`). The owner, or IT on his behalf, runs the phone QA script (§6) on one iPhone and one Android phone **on staging**, with the switch turned on there for the test. Production's switch stays off until that trial passes; then it is turned on for everyone on the settings page. Nothing is offered to anyone while it is off. | The mode depends on what each phone's browser supports (PRF, persistent storage, Web Locks), which only real phones show (S0's matrix). |
+| **OM9** | «ولكل الموظفين» | Every account with an employee behind it and no external identity (ADR-017, ADR-027), with no role gating, in the installed app on a phone or tablet. The copy is the same set for an ordinary employee and an HR director. One organization switch, `auth.offline.enabled`, turns the mode on for everyone; it ships off (OM10), and while it is off only the pilot accounts of `auth.offline.pilotAccounts` have the mode. The emergency off is the switch off with that list emptied (§3.13). | Because the copy is own-data only, no role carries more onto a phone than the person's own data, which is why the mode needs no role gating. The system super-admin (no employee), gold customers and applicants are out. |
+| **OM10** | «مقفولة لحد التجربة» (2026-12-01), on being told the mode needs trying on real iPhone and Android phones before everyone gets it, and that the build cannot be tried on a phone from here; and on 2026-12-02, on being told there is no staging environment (Railway has production only), that the trial runs in production on his own phones with named test accounts only (§8) | `auth.offline.enabled` ships **off** (default `false`). *As built (the decision of 2026-12-02):* the owner, or IT on his behalf, runs the phone QA script (§6) on one iPhone and one Android phone **in production**, with the switch **off**, on the test accounts named in `auth.offline.pilotAccounts` (up to 20 usernames, §3.13). While the switch is off, a listed account is treated exactly as if it were on, and every other employee is offered nothing. Once the trial passes, the switch is turned on for everyone on the settings page, and the list is emptied in the same visit, so that afterwards the switch alone is the emergency off (§3.13). Removing an account from the list, or emptying it while the switch is off, wipes its phones at their next contact. | The mode depends on what each phone's browser supports (PRF, persistent storage, Web Locks), which only real phones show (S0's matrix). With no staging, the switch itself cannot be turned on for a trial without offering the mode to every employee; the list keeps the trial to the testers. |
 
 Decided on security and engineering grounds, recorded in ADR-043 and ADR-044 (§5), with the options
 weighed in §3.15:
@@ -216,8 +218,11 @@ that chunk was cached, and the locked page would never open.
 
 The offer depends on three conditions:
 1. `me.offlineEnabled === true`. This is a new optional MeDto field, `offlineEnabled?: boolean`,
-   which `buildMe` always fills: true when the setting is on, `employeeId !== null` and
-   `external === null` (the test `useHasEmployee` already makes, `apps/web/src/platform/home/home-api.ts:22-27`).
+   which `buildMe` always fills: true when the switch is on for the account, `employeeId !== null`
+   and `external === null` (the test `useHasEmployee` already makes, `apps/web/src/platform/home/home-api.ts:22-27`).
+   The switch is on for the account when `auth.offline.enabled` is on, or, while it is off, when
+   the account's username is in `auth.offline.pilotAccounts` (OM10 as built, §3.13); one server
+   function decides it (`offline-grant.service.ts` `isSwitchedOnFor`).
    It is optional so that the web specs that build a MeDto literal without a cast (about twenty,
    `topbar-responsive.spec.tsx:29` among them) compile unchanged; absent reads as false.
 2. The installed app on a touch device: `matchMedia('(display-mode: standalone)')` or
@@ -235,8 +240,9 @@ answered on a touch device only (`pointer: coarse`); a desktop browser, installe
 offered nothing, since the mode is for phones and the string asks for the Home Screen.
 
 The server enforces the first condition itself when it issues a grant, and again at every contact
-(§3.8: the switch off, a stopped account, lost eligibility). It cannot see the second or third,
-which only shape the offer.
+(§3.8: the switch off for the account, a stopped account, lost eligibility), each through the same
+`isSwitchedOnFor`, so the offer, the issue, the check and the renew cannot disagree about one
+account. It cannot see the second or third, which only shape the offer.
 
 ### 3.3 Enrolment (`offer.title`, «استخدم التطبيق دون إنترنت»)
 
@@ -313,7 +319,8 @@ session in use (§3.11), and wipes. **Changing the method** is turning it off an
 *As built (S3a.4).* The card is `OfflineEnrolCard.tsx`, the section `OfflineSecuritySection.tsx`,
 and what they decide and do is `enrol.ts` (`enrolOffer`, `enrolThisPhone`, `turnOffThisPhone`).
 Each component draws nothing at all unless a session is live and `me.offlineEnabled` is true, so
-with the switch off no header is read and no request is made.
+with the switch off for the account (off, and the account not a pilot, §3.13) no header is read and
+no request is made.
 - `installFirst` and `addPasskeyFirst` are also shown only where the fingerprint path is
   available (passkeys on and a platform authenticator), since until S3b installing gives nothing
   else. «Not now» hides the card in each of its forms.
@@ -1118,7 +1125,7 @@ renew), checked in this order:
 | Account not active (computed live; a deleted account counts as not active) | `wipe`, and the grant is revoked (`user-not-active`) | `accountStopped` |
 | Grant revoked | `wipe` | `closed` |
 | Account no longer eligible: no employee, or an external identity (§3.2) | `wipe`, and the grant is revoked (`not-eligible`) | `closed` |
-| `auth.offline.enabled` off | `wipe`, and the grant is revoked (`offline-disabled`) | `closed` |
+| `auth.offline.enabled` off for the account: off, and its username not in `auth.offline.pilotAccounts` (OM10) | `wipe`, and the grant is revoked (`offline-disabled`) | `closed` |
 | Server now > `expiresAt` | `keep`, `expired: true` | — |
 | The user's `permissionVersion` ≠ the grant's | `keep`, `permissionsChanged: true` | — |
 | Otherwise | `keep` | — |
@@ -1517,7 +1524,7 @@ Other files:
 | File | Change |
 |---|---|
 | `packages/contracts/src/platform/auth.ts` | `MeDto.offlineEnabled?: boolean` (optional, §3.2); `PasskeyCreationOptionsDto.extensions?: { prf: Record<string, never> }` |
-| `packages/contracts/src/platform/settings.ts` | `SettingKeys.OfflineEnabled = 'auth.offline.enabled'` |
+| `packages/contracts/src/platform/settings.ts` | `SettingKeys.OfflineEnabled = 'auth.offline.enabled'`; as built (2026-12-02, OM10), `SettingKeys.OfflinePilotAccounts = 'auth.offline.pilotAccounts'` |
 | `packages/contracts/src/platform/audit.ts` | `AUDIT_ACTIONS` gains `offlineGrantIssued` and `offlineGrantRevoked` (§3.13) |
 | `packages/contracts/src/index.ts` | exports `./platform/auth-offline.js` |
 | `packages/contracts/src/errors/index.ts` | S2: `AUTH_OFFLINE_DISABLED` (403), `AUTH_OFFLINE_NOT_ELIGIBLE` (403), `AUTH_OFFLINE_CREDENTIAL_UNKNOWN` (422). S4: `ATTENDANCE_REGULARIZATION_REQUEST_REUSED` (409). The PIN step-up (S3b) uses the existing `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_TOTP_INVALID` and `RATE_LIMITED` |
@@ -1540,22 +1547,65 @@ the error and the person files again; a queued item is marked `refused` and offe
   - No page or nav row is added: the new UI sits on the welcome and Security pages, so the
     page-registry and nav counts do not move.
 - **Setting.** `auth.offline.enabled`: boolean, default `false`, organization scope. It ships off
-  (OM10); the phone QA runs on staging with the switch turned on there, and production's switch
-  stays off until it passes. Turned on in production for a test, it would offer the mode to every
-  employee, and turning it off again would wipe whoever had enrolled. It is declared
+  (OM10). As built (the owner's decision of 2026-12-02): there is no staging, so the phone QA runs
+  in production with the switch **off**, on the pilot accounts below, and the switch is turned on
+  for everyone once it passes. Turned on for a test, it would offer the mode to every employee,
+  and turning it off again would wipe whoever had enrolled. It is declared
   in `apps/api/src/platform/auth/auth.settings.ts` beside `auth.passkeys.enabled`, so it shows
   under «الدخول وكلمات المرور». Every setting needs a title and a description in both locales
   (`apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:294-309`); §3.14 gives
   them. Two specs pin the declared set: `apps/api/src/platform/settings/settings-inventory.spec.ts`
   (64 settings, the auth keys listed in `EXPECTED.auth`) and `SettingsPage.spec.tsx` (73 keys,
   each with a `SHAPES` entry); S2 moves them to 65 and 74.
-  - Off: issue is refused, `offlineEnabled` is false, and every grant answers `wipe` at its next
-    contact. A phone still holding a live session and the key sends its queue first.
+  - **The pilot accounts** (as built, 2026-12-02, OM10): `auth.offline.pilotAccounts`, a list of
+    usernames, default `[]`, organization scope, declared beside the switch. Each entry is
+    trimmed and must be a username by the account rules (`UsernameSchema`), at most 20, and none
+    twice when compared without regard to case; a refused list is a 422 `SETTING_INVALID_VALUE`
+    naming the entry and the rule. The settings page edits it as its comma-separated list field
+    (the username and duplicate checks are a refinement, and `settings.service.ts` `typeOf`
+    reports the array under it, so the row keeps the list editor). The counts above move to 66
+    and 75.
+    - On: everyone eligible, as before; the list is not read.
+    - Off, and the account's username in the list (case-insensitive): the account is treated
+      exactly as if the switch were on. It is offered the mode, may issue, and its grants answer
+      `keep` or `wipe` by the rest of `status()`.
+    - Off, and the account not in the list, or the list empty: exactly the switch off, below.
+    - Eligibility (§3.2) applies on top: a listed account with no employee behind it, or with an
+      external identity, is refused as `AUTH_OFFLINE_NOT_ELIGIBLE` and wiped as `not-eligible`.
+    - The server keeps no copy of who was listed. Taking an account off the list, emptying it, or
+      renaming a listed account to a username not on it reads as the switch off for that account:
+      its grants answer `wipe` at their next contact, recorded as `offline-disabled`, and putting
+      it back restores nothing.
+    - Every read goes through one function, `offline-grant.service.ts` `isSwitchedOnFor(user)`:
+      the offer (`offeredTo`), the issue, and `status()`, which the check and the renew share.
+    - A change is audited as every setting is: the settings module's `settingChanged` row on
+      `platform/setting/auth.offline.pilotAccounts`, with the old and the new list. Nothing new.
+    - While the switch is off, the list is the only other way in, so while the list holds anyone
+      the emergency off is the switch off **and** the list emptied: the switch off alone leaves
+      the listed accounts their offline use. **Going live** (OM10): when the trial passes, the
+      switch is turned on for everyone and the list is emptied in the same visit. With the switch
+      on the list is not read, so emptying it changes nothing for anyone, and afterwards the switch
+      alone is the emergency off again.
+    - `GET /settings/me`, open to every session, sends the list only to a holder of
+      `setting.view`, the settings page's own permission (`viewersOnly` on the declaration,
+      `settings.registry.ts`): it names production accounts, and no other screen reads it. The
+      server's own reads (`settingsService.resolve`) are not affected.
+    - A refused entry is named in the 422 (`"pilot two" is not a username (…)`, `"Ali" is listed
+      twice …`), since the page shows only the first refusal and the list may hold twenty; the
+      message is the server's English, as for every setting.
+    - A change reaches every read within the settings cache's minute (`settings.service.ts`,
+      `CACHE_TTL_SECONDS` = 60): a read that races the save can keep the old list cached that long,
+      as it can for the switch itself. A contact in that minute may still answer `keep` (and a
+      renew move `expiresAt`); the first contact after it answers `wipe`.
+  - Off (for an account not in the pilot list): issue is refused, `offlineEnabled` is false, and
+    every grant answers `wipe` at its next contact. A phone still holding a live session and the
+    key sends its queue first.
   - Turning it off **cannot be undone for the phones**: turning it back on restores nothing, and
     every phone enrols again. Unsent forms are discarded on every phone that, at that contact,
     holds no live session or has its copy locked, as it is after any reload until the next
-    unlock. Any holder of `setting.edit` can turn it off (`settings.routes.ts:22`). It is the
-    emergency off, for when the copies must leave the phones (§3.15).
+    unlock. Any holder of `setting.edit` can turn it off (`settings.routes.ts:22`). With the pilot
+    list emptied (above), it is the emergency off, for when the copies must leave the phones
+    (§3.15).
   - **The passkey switch (ADR-036) does not govern the local unlock of a phone already set up**,
     which is not a sign-in. With passkeys off, a phone can be set up with the PIN only, because
     fingerprint setup needs the passkey endpoints the switch closes (ADR-036 decision 1), and
@@ -1672,7 +1722,9 @@ is needed.
 | `AUTH_OFFLINE_DISABLED` (S2, in `errors.ts`'s `FRIENDLY` table) | الاستخدام دون اتصال غير مفعّل في إعدادات الشركة. | Offline use is turned off in the company’s settings. |
 | `AUTH_OFFLINE_NOT_ELIGIBLE` (S2, in `errors.ts`'s `FRIENDLY` table) | لا يمكن استخدام التطبيق دون اتصال بهذا الحساب. | This account cannot use the app offline. |
 | `AUTH_OFFLINE_CREDENTIAL_UNKNOWN` (S2, in `errors.ts`'s `FRIENDLY` table) | جهاز الدخول بالبصمة هذا غير مسجّل لحسابك. أضفه من صفحة الأمان، ثم أعد المحاولة. | This fingerprint sign-in device is not registered to your account. Add it on the Security page, then try again. |
-| `systemAdmin.settings.descriptions.auth.offline.enabled` (S2, the setting's description) | عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال على أي هاتف، وتُحذف النسخة من كل هاتف عند أول اتصال له. | When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, no phone can turn offline use on, and the copy on each phone is deleted the next time that phone connects. |
+| `systemAdmin.settings.descriptions.auth.offline.enabled` (S2, the setting's description; its second sentence as changed on 2026-12-02, OM10) | عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال إلا للحسابات المدرجة في «حسابات تجربة الاستخدام دون اتصال»، وتُحذف النسخة من كل هاتف آخر عند أول اتصال له. | When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, only the accounts listed in «Test accounts for offline use» can turn offline use on, and the copy on every other phone is deleted the next time that phone connects. |
+| `systemAdmin.settings.keys.auth.offline.pilotAccounts` (2026-12-02, OM10, the setting's title) | حسابات تجربة الاستخدام دون اتصال | Test accounts for offline use |
+| `systemAdmin.settings.descriptions.auth.offline.pilotAccounts` (2026-12-02, OM10, the setting's description) | أثناء إيقاف «السماح بالاستخدام دون اتصال على هواتف الموظفين»، لا يتاح الاستخدام دون اتصال إلا للحسابات المدرجة أسماء مستخدميها هنا، وذلك لتجربته على هواتف فعلية قبل إتاحته لجميع الموظفين. افصل بين أسماء المستخدمين بفواصل، بحد أقصى 20 حسابًا. وعند حذف حساب من القائمة تُحذف النسخة من هواتفه عند أول اتصال لكل منها. وأثناء تفعيل الإعداد الرئيسي يمكن لكل موظف استخدامه، ولا يُعتد بهذه القائمة. | While «Allow offline use on employees' phones» is off, only the accounts whose usernames are listed here can use the app offline, so that it can be tried on real phones before every employee gets it. Separate usernames with commas, up to 20. Removing an account from the list deletes the copy on its phones the next time each of them connects. While the main switch is on, every employee can use it and this list is ignored. |
 
 ### 3.15 Alternatives considered
 
@@ -1695,7 +1747,7 @@ is needed.
 | Platform | A native wrapper with the OS keystore and a monotonic clock | It would close the clock gap of §3.9, but it is a new app per platform, store distribution and a second codebase, while the installed web app is what the company uses, the phone check-in included. |
 | Security closes | Lock and keep the queue on every close | The remaining wipes are deliberate decisions that the phone be emptied, or a stopped account that will not sign in again to send (OM5). Only the closes that are not a decision about the phone keep it (§3.8, §8 Q1 approved). |
 | Security closes | Revoke the grant whenever its session is revoked, with a sign-out marker (`logout { idle: true }`) for the inactivity countdown | It needs a change to the logout contract and a reason the client claims, only to spare the grant that the hook would otherwise revoke. The deliberate sign-out already reports its own wipe (§3.8), so only decisions about a phone or an account revoke a grant, each where it is made. |
-| The off switch | A reversible switch that only suspends the copies, with the wipe a separate step | The switch is the emergency off, for when the copies must leave the phones; a suspended copy would stay on them. Its cost, that it cannot be undone for the phones, is stated in §3.13. |
+| The off switch | A reversible switch that only suspends the copies, with the wipe a separate step | The switch, with the pilot list emptied (§3.13), is the emergency off, for when the copies must leave the phones; a suspended copy would stay on them. Its cost, that it cannot be undone for the phones, is stated in §3.13. |
 | Wording a failure with no answer | Word every `TypeError` as `OFFLINE` while `navigator.onLine` is false | A write whose reply was lost as the signal dropped would read as not done, and repeating it can create a second record, because the `Idempotency-Key` store is not built. The api client records at send time whether the request left (§3.8, ADR-044). |
 | Leaving `online` | One request with no answer is enough | One route's failure, such as a gateway's 504 on a heavy report, would pause every query and show the banner; the reconnect would refetch that query, it would fail again, and the page would go round that loop. The probe decides instead (§3.8, ADR-044). |
 
@@ -2060,9 +2112,11 @@ stripper on samples of each):
 operations mobile specs stay green **unedited**, and so does `service-worker.spec.ts` until S3a.3
 adds the shell cases above. An edit to any of them otherwise is a regression signal.
 
-**The phone QA script** (on real phones: slice S0's matrix, then QA before each slice merges; on
-staging, with `auth.offline.enabled` turned on there for the test, while production's stays off,
-OM10):
+**The phone QA script** (on real phones: slice S0's matrix, then QA of each slice once it is
+merged and deployed; in production, with `auth.offline.enabled` **off** and the testers' own
+accounts named in `auth.offline.pilotAccounts`, so no other employee is offered anything — OM10 as
+built, the owner's decision of 2026-12-02. Production deploys from `main`, so with no staging a
+slice is tried on phones only after it merges):
 - open in airplane mode;
 - open an allow-listed page more than 5 minutes after unlocking: its data is still there;
 - unlock by fingerprint and by PIN;
@@ -2499,7 +2553,8 @@ is available (§3.3).
 **Contracts:** none beyond S2.
 
 **Done when:** these cases of the phone QA script (§6) pass on one iPhone and one Android phone
-from the matrix, on staging with the switch turned on there:
+from the matrix, in production with `auth.offline.enabled` off and the testers' accounts in
+`auth.offline.pilotAccounts` (OM10 as built, 2026-12-02):
 - open, unlock and lock in airplane mode;
 - expiry, and the clock rules;
 - a revoked grant wiped before any unlock;
@@ -2597,13 +2652,15 @@ fingerprint path is unavailable (§3.3), passkeys switched off included.
 
 ### Rollback and turning it off
 
-1. Turn `auth.offline.enabled` off. Grant issue is refused, and every phone is answered `wipe` at
-   its next contact; a phone that still holds a live session and the in-memory copy key sends its
-   queue first, and every other phone discards its unsent forms. This cannot be undone for the
-   phones: turning the switch back on restores nothing, and every phone enrols again (§3.13).
-2. Keep S2, S3a, S4 and S3b deployed for ten days after the switch goes off: 72 hours for every
-   grant to expire, then 7 days for a phone that stays offline to wipe its expired copy at its
-   first open (§3.9).
+1. Turn `auth.offline.enabled` off, and empty `auth.offline.pilotAccounts` (while the switch is
+   off, a listed account keeps offline use, §3.13). Grant issue is refused, and every phone is
+   answered `wipe` at its next contact; a phone that still holds a live session and the in-memory
+   copy key sends its queue first, and every other phone discards its unsent forms. This cannot be
+   undone for the phones: turning the switch back on restores nothing, and every phone enrols again
+   (§3.13).
+2. Keep S2, S3a, S4 and S3b deployed for ten days after the switch goes off and the list is
+   emptied: 72 hours for every grant to expire, then 7 days for a phone that stays offline to wipe
+   its expired copy at its first open (§3.9).
 3. Only then revert, if wanted, in reverse order: S3b, S4, S3a, S2. S1 stands alone. A full revert
    also needs a new ADR superseding ADR-043, and S0's and S2's document edits reverted
    (security-architecture §1, §3 and §5, the api-standards §6 note, account-lifecycle and
@@ -2636,6 +2693,17 @@ is never reverted while the switch is on: an older API refuses `clientRequestId`
 **Answered on 2026-12-01.** Q1: «موافق». Q2: «لمسة بصمة واحدة». Q5: «مقبول». He also set the
 rollout (OM10): «مقفولة لحد التجربة». Q3 and Q4 were not put to him: their defaults (no payslip and
 no car list offline) stand, and each stays deferred (§7) until he asks for it.
+
+**Decided on 2026-12-02: where the trial runs (OM10).** The trial was to run on staging with the
+switch turned on there. There is no staging environment: Railway has production only. The owner
+decided that offline use is tried in production, on his own phones, with named test accounts
+only, while every other employee sees nothing; once the phone QA passes, he turns
+`auth.offline.enabled` on for everyone. As built: the switch stays off, and
+`auth.offline.pilotAccounts` names the test accounts (up to 20 usernames). A listed account is
+treated exactly as if the switch were on; every other account exactly as with it off, so taking an
+account off the list, or emptying it, wipes its phones at their next contact (§3.13). When the
+switch goes on for everyone the list is emptied in the same visit, so that the switch alone is the
+emergency off afterwards (OM10, §3.13).
 
 **Put to him on 2026-12-01, answered the same day.** The design review of ADR-043 and ADR-044
 (Review trail) ran after he had answered, and raised three points: Q6, the PIN residual, which was
@@ -2965,6 +3033,12 @@ changes:
   (§3.8, §3.14, §6, §7).
 
 v1.4 (2026-12-01): the owner's answers to §8 Q6 and the two confirmations (each as recommended), and ADR-044 accepted after its design review, recorded in the header, OM6, §3.15, §4, §5, §7 (S0, S1, S3b), §8 and the escalation list below.
+
+v1.5 (2026-12-02): the owner's decision that there is no staging, so the trial runs in production
+on named test accounts with the switch off (OM10 as built: `auth.offline.pilotAccounts`), recorded
+in the header, OM9, OM10, §3.2, §3.3, §3.8's answer table, §3.12, §3.13, §3.14, §3.15, §6, §7
+(S3a, rollback) and §8. S0's probe page still names staging's origin; where it runs is not settled
+here.
 
 The two records were drafted as ADR-042 and ADR-043. Main took ADR-042 the same day (weapon
 licences), so they were renumbered before merging: the offline copy is ADR-043 and the

@@ -12,7 +12,8 @@ import { declareSetting } from '../../../platform/settings';
  *
  * Declared as a plain `ZodString` with a check rather than anything cleverer, because the
  * settings screen reads the editor off the schema's type name: a string gets a text box, and a
- * refinement or a transform would make it unreachable there.
+ * transform would make it unreachable there (a refinement reports the type it wraps,
+ * `settings.service.ts` `typeOf`).
  */
 const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:mm');
 

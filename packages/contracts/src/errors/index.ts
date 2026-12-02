@@ -675,6 +675,15 @@ export const ErrorCodes = {
    */
   FLEET_ACCIDENT_TRANSFER_OVER_DEFICIT: 'FLEET_ACCIDENT_TRANSFER_OVER_DEFICIT',
 
+  // ── IT › Fingerprint machines ──────────────────────────────────────────────────────────────
+  /**
+   * 429 — «مزامنة» (or «ضبط الساعة») on a machine whose last one ended less than
+   * `IT_FP_COOLDOWN_SECONDS` ago: the branch server reads the whole machine for a sync, so presses in
+   * a row are refused rather than queued. Nothing was written; `Retry-After` says when. One detail:
+   * `field` the kind, `code` how the last one ended (`succeeded` / `failed`), `message` the seconds left.
+   */
+  IT_FP_COOLDOWN: 'IT_FP_COOLDOWN',
+
   // ── IT vehicle device checks (docs/12-planning/it-vehicle-checks-design.md) ───────────────────
   /**
    * 422 — the car exists but its Fleet status is not `active` (out of service, disposed): a report

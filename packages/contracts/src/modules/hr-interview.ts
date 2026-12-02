@@ -299,9 +299,14 @@ export const BulkScheduleInterviewsSchema = z
 export type BulkScheduleInterviews = z.infer<typeof BulkScheduleInterviewsSchema>;
 
 /**
- * Approve or reject candidates at a `decisionOnly` stage in one step — one candidate or a whole
- * selection. Each candidate's round is opened if it was not yet, the caller's note is recorded as
- * their evaluation, and the round is closed with the outcome. Per item, partial success (RW17).
+ * Approve or reject candidates in one step. Each candidate's round is opened if it was not yet,
+ * the caller's note is recorded as their evaluation, and the round is closed with the outcome.
+ * Per item, partial success (RW17).
+ *
+ * A `decisionOnly` stage takes one candidate or a whole selection — that is how it is meant to be
+ * worked. An `evaluation` stage takes exactly ONE: its queue offers the same approve/reject in the
+ * row, for the candidate in front of the interviewer, and such a round is stored with a
+ * recommendation and no rating. Deciding a whole page of them at once is refused by the service.
  */
 export const QuickDecideInterviewsSchema = z
   .object({

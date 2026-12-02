@@ -17,6 +17,7 @@ import {
   type ItFpMachineDto,
   type ItFpPersonHitDto,
   type ItFpServerDto,
+  type ItFpSyncRequestDto,
   type ItFpTransferDto,
   type Locale,
 } from '@ecms/contracts';
@@ -38,7 +39,9 @@ import {
   SearchIcon,
   UsersIcon,
 } from '../../../shared/ui/icons';
-import { usePeopleSearch } from '../api/fingerprint-fleet-api';
+import { useMachineSync, usePeopleSearch } from '../api/fingerprint-fleet-api';
+import { syncLine, syncOpen, syncShown, syncStage } from '../lib/fp-sync';
+import { commandNote } from '../lib/fp-delete-finger';
 import { machineState, type MachineLight } from './terminal3d/machine-light';
 import { SyncIcon, panelId, tabId } from './fp-ui';
 import { scheduleText } from './fp-schedule';
@@ -214,7 +217,20 @@ const CSS = `
   .fps-log>li{grid-template-columns:minmax(0,1fr) auto;padding:.6rem 1rem}
   .fps-log>li>time{grid-column:1/-1}
 }
+/* A sync's bar: a sweep while the branch server has it (it reports a stage, never a percentage), full
+   once it has ended. The sweep runs from the reading start, so it goes the other way in Arabic. */
+.fps-sync{display:grid;gap:.35rem;min-width:0}
+.fps-sync-bar{position:relative;height:4px;border-radius:999px;background:var(--l);overflow:hidden}
+.fps-sync-bar>span{position:absolute;inset-block:0;inset-inline-start:0;width:35%;border-radius:inherit;background:var(--wa);animation:fps-sweep 1.4s ease-in-out infinite}
+.fps-sync[data-stage=waiting] .fps-sync-bar>span{background:var(--i3);animation-duration:2s}
+.fps-sync[data-stage=done] .fps-sync-bar>span,.fps-sync[data-stage=failed] .fps-sync-bar>span{width:100%;animation:none}
+.fps-sync[data-stage=done] .fps-sync-bar>span{background:var(--ok)}
+.fps-sync[data-stage=failed] .fps-sync-bar>span{background:var(--bad)}
+@keyframes fps-sweep{from{inset-inline-start:-35%}to{inset-inline-start:100%}}
+
 @media (prefers-reduced-motion:reduce){
+  .fps-sync-bar>span{animation:none;width:100%;opacity:.45}
+  .fps-sync[data-stage=done] .fps-sync-bar>span,.fps-sync[data-stage=failed] .fps-sync-bar>span{opacity:1}
   .fps-led-ping::after,.fps-led-once::after{display:none}
   .fps .fpb-ekg-run{animation:none;stroke-dasharray:none}
   .fps-skel{animation:none}
@@ -293,6 +309,172 @@ export const FpsButton = ({
 
 export const Led = ({ s, ping = false }: { s: StopState; ping?: boolean }): JSX.Element => (
   <span className={cn('fps-led', ping && s === 'live' && 'fps-led-ping')} data-s={s} aria-hidden />
+);
+
+// ── «Sync now», pressed once ─────────────────────────────────────────────────────────────────────
+//
+// A sync makes the branch server read the whole machine, so from the press until it has ended the
+// button is off and a bar under it says where it is: waiting for the branch server, syncing the
+// machine, then «Synced HH:MM» or the branch server's own message. A refreshed page reads the same
+// from the API. The rules are `lib/fp-sync.ts`; the 2-second follow is `useMachineSync`.
+
+/** The stage of one sync: a bar (a sweep while open) and its words. */
+export const SyncProgress = ({
+  request,
+  t,
+  locale,
+  className,
+}: {
+  request: ItFpSyncRequestDto;
+  t: T;
+  locale: Locale;
+  className?: string;
+}): JSX.Element => {
+  const stage = syncStage(request);
+  const line = syncLine(request, t, locale);
+  const open = stage === 'waiting' || stage === 'running';
+  return (
+    <div className={cn('fps-sync', className)} data-stage={stage}>
+      {/* While it runs, an indeterminate progress bar (no percentage exists); once it has ended,
+          only a picture of the end — the words under it say how it ended. */}
+      <div
+        className="fps-sync-bar"
+        {...(open
+          ? { role: 'progressbar', 'aria-label': t('it.fp.syncing.label'), 'aria-valuetext': line }
+          : { 'aria-hidden': true })}
+      >
+        <span />
+      </div>
+      <p
+        className={cn(
+          'min-w-0 break-words text-[12px] leading-snug [overflow-wrap:anywhere]',
+          stage === 'done'
+            ? 'fps-ok'
+            : stage === 'failed'
+              ? 'fps-bad'
+              : stage === 'running'
+                ? 'fps-wa'
+                : 'fps-dim',
+        )}
+        aria-live="polite"
+      >
+        {line}
+      </p>
+    </div>
+  );
+};
+
+/** What the bar shows between the press and the API's answer: the sync is on its way. */
+const pressed = (now: number): ItFpSyncRequestDto => ({
+  id: '',
+  status: 'waiting',
+  message: null,
+  createdAt: new Date(now).toISOString(),
+  finishedAt: null,
+});
+
+/** A machine's sync button, off from the press until its sync (and anything else open on it) has ended. */
+export const SyncButton = ({
+  m,
+  pressing,
+  onSync,
+  disabled = false,
+  solid = false,
+  small = false,
+  children,
+}: {
+  m: ItFpMachineDto;
+  /** The press is on its way to the API. */
+  pressing: boolean;
+  onSync: () => void;
+  /** Off for its own reason too (the machine can't be reached). */
+  disabled?: boolean;
+  solid?: boolean;
+  small?: boolean;
+  children: ReactNode;
+}): JSX.Element => {
+  const { blocked } = useMachineSync(m, pressing);
+  return (
+    <FpsButton
+      solid={solid}
+      small={small}
+      icon={<SyncIcon className="h-4 w-4" />}
+      loading={pressing}
+      disabled={disabled || blocked}
+      onClick={onSync}
+    >
+      {children}
+    </FpsButton>
+  );
+};
+
+/** The bar for a machine's sync: from the press, while it is open, and for a while after it ended. */
+export const SyncBar = ({
+  m,
+  pressing,
+  now,
+  t,
+  locale,
+  className,
+}: {
+  m: ItFpMachineDto;
+  pressing: boolean;
+  now: number;
+  t: T;
+  locale: Locale;
+  className?: string;
+}): JSX.Element | null => {
+  const { request } = useMachineSync(m, pressing);
+  const shown = pressing && !syncOpen(request) ? pressed(now) : request;
+  return syncShown(shown, now) ? (
+    <SyncProgress
+      request={shown}
+      t={t}
+      locale={locale}
+      {...(className === undefined ? {} : { className })}
+    />
+  ) : null;
+};
+
+/** The button with its bar under it. */
+export const SyncAction = ({
+  m,
+  pressing,
+  onSync,
+  disabled = false,
+  solid = false,
+  small = false,
+  now,
+  t,
+  locale,
+  barClassName = 'w-56 max-w-full',
+  children,
+}: {
+  m: ItFpMachineDto;
+  pressing: boolean;
+  onSync: () => void;
+  disabled?: boolean;
+  solid?: boolean;
+  small?: boolean;
+  now: number;
+  t: T;
+  locale: Locale;
+  barClassName?: string;
+  children: ReactNode;
+}): JSX.Element => (
+  <div className="flex min-w-0 flex-col items-start gap-1.5">
+    <SyncButton
+      m={m}
+      pressing={pressing}
+      onSync={onSync}
+      disabled={disabled}
+      solid={solid}
+      small={small}
+    >
+      {children}
+    </SyncButton>
+    <SyncBar m={m} pressing={pressing} now={now} t={t} locale={locale} className={barClassName} />
+  </div>
 );
 
 /** One readout: a small label over its value, with an optional note and action. */
@@ -454,7 +636,7 @@ const MachineTile = ({
   const online = machineState(m).online;
   // The last sync, in the branch server's own time, and «syncing now» while one is asked for.
   const synced = serverUtc(m.lastSync?.at);
-  const syncLine = synced
+  const syncedLine = synced
     ? t('it.fp.tile.synced', {
         time: new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
           hour: '2-digit',
@@ -463,13 +645,16 @@ const MachineTile = ({
         ago: since(synced, now, t, locale) ?? '',
       })
     : t('it.fp.tile.neverSynced');
-  const working = syncing || m.busy > 0;
+  const working = syncing || m.busy > 0 || syncOpen(m.syncRequest);
   const line = online
     ? m.role === 'enroll'
       ? t('it.fp.role.enroll')
-      : working
-        ? t('it.fp.tile.syncing')
-        : syncLine
+      : syncOpen(m.syncRequest)
+        ? // Where the sync is: waiting for the branch server, or reading the machine.
+          syncLine(m.syncRequest, t, locale)
+        : working
+          ? t('it.fp.tile.syncing')
+          : syncedLine
     : (why ?? t('it.fp.state.offline'));
   const scan = since(m.lastScanAt, now, t, locale);
   return (
@@ -936,22 +1121,33 @@ export const IssueList = ({
   items,
   canOperate,
   canManage,
-  busyKey,
+  pressing,
   onSync,
   onClock,
   onLink,
   showMachine = true,
+  syncBar = true,
+  now,
   t,
+  locale,
 }: {
   items: Attention[];
   canOperate: boolean;
   canManage: boolean;
-  busyKey: string | null;
+  /** A press on its way to the API, by `kind:machineKey` (`usePresses`). */
+  pressing: (key: string) => boolean;
   onSync: (m: ItFpMachineDto) => void;
   onClock: (m: ItFpMachineDto) => void;
   onLink: (s: ItFpServerDto) => void;
   showMachine?: boolean;
+  /**
+   * «Try again» shows its sync's bar under it, as «Sync now» does — except on the machine's own page,
+   * where the bar under «Sync now» already says it (one bar, one announcement).
+   */
+  syncBar?: boolean;
+  now: number;
   t: T;
+  locale: Locale;
 }): JSX.Element => (
   <ul className="-mx-2 space-y-0.5">
     {items.map((a) => {
@@ -961,20 +1157,30 @@ export const IssueList = ({
           <FpsButton
             small
             icon={<HistoryIcon className="h-4 w-4" />}
-            loading={busyKey === `set_time:${m.key}`}
+            loading={pressing(`set_time:${m.key}`)}
             onClick={() => onClock(m)}
           >
             {t('it.fp.m.setClock')}
           </FpsButton>
         ) : a.fix === 'sync' && m && canOperate && m.serverOnline && m.role !== 'enroll' ? (
-          <FpsButton
-            small
-            icon={<SyncIcon className="h-4 w-4" />}
-            loading={busyKey === `sync:${m.key}`}
-            onClick={() => onSync(m)}
-          >
-            {t('it.fp.att.retry')}
-          </FpsButton>
+          syncBar ? (
+            <SyncAction
+              m={m}
+              small
+              pressing={pressing(`sync:${m.key}`)}
+              onSync={() => onSync(m)}
+              now={now}
+              t={t}
+              locale={locale}
+              barClassName="w-44 max-w-full"
+            >
+              {t('it.fp.att.retry')}
+            </SyncAction>
+          ) : (
+            <SyncButton m={m} small pressing={pressing(`sync:${m.key}`)} onSync={() => onSync(m)}>
+              {t('it.fp.att.retry')}
+            </SyncButton>
+          )
         ) : a.fix === 'link' && a.server && canManage ? (
           <FpsButton
             small
@@ -1291,7 +1497,7 @@ export const SignalLog = ({
         machineKey: c.machineKey,
         machine: c.machineName as string | null,
         status: c.status as string,
-        message: c.message,
+        message: commandNote(c, t, locale),
         by: c.requestedBy.name,
       })),
   ]

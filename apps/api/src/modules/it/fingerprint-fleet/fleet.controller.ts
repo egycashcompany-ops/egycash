@@ -90,7 +90,10 @@ export const createCommand = async (req: Request, res: Response): Promise<void> 
   const ctx = authContext(req);
   const key = body.kind === 'sync' || body.kind === 'set_time' ? IT_FP_OPERATE : IT_FP_MANAGE;
   if (!hasPermission(ctx, key)) throw new ForbiddenError(`this action needs ${key}`);
-  created(res, await service.command(ctx, body, scopeSelector(ctx, key)));
+  // The same action already on its way answers with that one (200): nothing new was queued.
+  const { command, existing } = await service.command(ctx, body, scopeSelector(ctx, key));
+  if (existing) ok(res, command);
+  else created(res, command);
 };
 
 export const createTransfer = async (req: Request, res: Response): Promise<void> => {

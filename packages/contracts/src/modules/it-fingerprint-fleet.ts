@@ -28,9 +28,9 @@ export const IT_FP_VIEW = 'itFingerprint.view';
 /** Sync a machine now, set its clock. */
 export const IT_FP_OPERATE = 'itFingerprint.operate';
 /**
- * Change what is on a machine and the machine itself: add / rename / delete a person, register a
- * fingerprint, make / unmake an admin, change the machine's name, address or on/off, add a machine
- * to a branch server, file a new branch server under its ECMS branch.
+ * Change what is on a machine and the machine itself: add / rename / delete a person, register or
+ * delete a fingerprint, make / unmake an admin, change the machine's name, address or on/off, add a
+ * machine to a branch server, file a new branch server under its ECMS branch.
  */
 export const IT_FP_MANAGE = 'itFingerprint.manage';
 /** Copy a person (with fingerprints) to a machine at another branch. Moves biometric data. */
@@ -51,6 +51,12 @@ export const IT_FP_COMMAND_KINDS = [
   // The machine page (one machine, full control):
   'add_person',
   'enroll_finger',
+  // A person's fingerprint off a machine, the person kept (branch server 1.1.3+): `params.finger`
+  // 0–9 for one finger, none for all of them. The branch server keeps a backup and answers
+  // `{ fingers: [deleted], left: [still there], backup }`; it refuses a finger with no fingerprint,
+  // and an admin's last fingerprint when that admin has no PIN or card. An older branch server
+  // answers «doesn't know how to delete_finger. Update it», shown as it is.
+  'delete_finger',
   'rename_person',
   'set_time',
   'update_machine',
@@ -70,6 +76,7 @@ export const IT_FP_DIRECT_KINDS = [
   'delete_person',
   'add_person',
   'enroll_finger',
+  'delete_finger',
   'rename_person',
   'set_time',
   'update_machine',
@@ -114,6 +121,13 @@ export const IT_FP_RECORDS_FRESH_SECONDS = 30;
 export const IT_FP_RECORDS_MAX = 3000;
 /** The terminal keeps a name of at most 24 bytes. */
 export const IT_FP_NAME_MAX_BYTES = 24;
+/**
+ * «Sync now» (and «Set clock») on one machine, again, only this long after the last one ended. A sync
+ * reads the whole machine on its branch server (about a minute for 68k records), so presses in a row
+ * would pile up there: a press while one is still open is answered with that one, and a press inside
+ * this window is refused (429, `IT_FP_COOLDOWN`).
+ */
+export const IT_FP_COOLDOWN_SECONDS = 30;
 
 /** The machine's own person ID: digits, no leading zero (the terminal's rule). */
 const personId = z.string().regex(/^[1-9][0-9]{0,8}$/, 'a machine person ID is 1–9 digits, not starting with 0');
@@ -357,6 +371,21 @@ export interface ItFpMachineDto {
   lastReportAt: string;
   /** Commands not finished yet on this machine. */
   busy: number;
+  /** The latest «Sync now» asked from ECMS for this machine in the last two hours; null = none. */
+  syncRequest: ItFpSyncRequestDto | null;
+}
+
+/**
+ * Where one «Sync now» is: waiting / sent / queued = waiting for the branch server, running = the
+ * branch server is reading the machine, then its end. The branch server reports no percentage.
+ */
+export interface ItFpSyncRequestDto {
+  id: string;
+  status: ItFpCommandStatus;
+  /** The branch server's own words when it failed (shown as they are). */
+  message: string | null;
+  createdAt: string;
+  finishedAt: string | null;
 }
 
 export interface ItFpFleetDto {
@@ -547,6 +576,7 @@ export const itFpKindLabel: Record<ItFpCommandKind, { en: string; ar: string }> 
   import_person: { en: 'Copy from another branch', ar: 'نسخ من فرع آخر' },
   add_person: { en: 'Add person', ar: 'إضافة شخص' },
   enroll_finger: { en: 'Register fingerprint', ar: 'تسجيل بصمة' },
+  delete_finger: { en: 'Delete fingerprint', ar: 'حذف بصمة' },
   rename_person: { en: 'Rename', ar: 'تغيير الاسم' },
   set_time: { en: 'Set clock', ar: 'ضبط الساعة' },
   update_machine: { en: 'Machine settings', ar: 'إعدادات الجهاز' },

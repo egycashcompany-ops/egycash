@@ -15,6 +15,10 @@
 // While the offline copy is open (offline-mode design §3.6) the card and the menu are the copy's,
 // and the page says when they were saved («آخر تحديث الساعة …», `LastUpdated`) above the greeting.
 //
+// Under the punch card, the offer of offline use (`OfflineEnrolCard`, §3.3): drawn only with a live
+// session for which the server's switch is on (`me.offlineEnabled`), on a phone where it can be
+// turned on; otherwise it is nothing at all, and the page is what it was.
+//
 // Dates are Cairo calendar days: the count turns over at Cairo midnight, wherever the device is.
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
@@ -36,6 +40,7 @@ import { LoadingState } from '../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../shared/ui/states/ErrorState';
 import { MobilePunchCard } from '../../modules/hr/attendance/mobile/components/MobilePunchCard';
 import { LastUpdated } from '../offline/LastUpdated';
+import { OfflineEnrolCard } from '../offline/OfflineEnrolCard';
 import { birthdayCountdown } from './birthday';
 import { MY_SUMMARY_KEY, useHasEmployee, useMyEmployeeSummary, useMyPhotoUrl } from './home-api';
 
@@ -437,6 +442,7 @@ export const WelcomePage = (): JSX.Element => {
                 so the order reads greeting → attendance → birthday → recent pages. */}
             <div className="flex min-w-0 flex-col gap-6">
               <MobilePunchCard />
+              <OfflineEnrolCard />
               {employee !== null ? (
                 <BirthdayCard birthDate={employee.birthDate} className="flex-1" />
               ) : (

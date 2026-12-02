@@ -10,8 +10,8 @@
 //   · check  — `POST /auth/offline/check`: anonymous and secret-bearing; keep or wipe, and moves
 //              nothing. `wiped: true` is the phone's report of a wipe it made itself (§3.8 step 0).
 //
-// Nothing here decides anything or stores anything: the reconnect sequence and the enrolment
-// (S3a.4) do, and nothing calls these yet.
+// Nothing here decides anything or stores anything: the reconnect sequence (`reconnect.ts`: the
+// check and the renew), the wipe's report (`wipe.ts`) and the enrolment (S3a.4) do.
 import {
   type IssuedOfflineGrantDto,
   type IssueOfflineGrant,

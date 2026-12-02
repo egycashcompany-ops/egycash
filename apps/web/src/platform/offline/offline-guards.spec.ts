@@ -9,6 +9,15 @@
 // - nothing under `platform/offline/` imports a path containing `/modules/`: the platform knows no
 //   module, and each module registers into it (§3.1);
 // - `platform/offline/test-fakes.ts` is imported by specs only (§6, web test infrastructure).
+// - From S3a.4 (§3.8): the copy's database is deleted in one place, `wipe.ts` (`wipeDeviceCopy`,
+//   OM4's one wipe), and the wipe report's key is named there only; the inactivity guard and the
+//   auth loss never wipe (they keep the copy, §8 Q1): neither names the wipe, the sign-out with
+//   the copy (`endSessionAndCopy`) or the account switch (`confirmAccountSwitch`).
+// - From S3a.4 (§3.3, §3.4): a passkey sign-in is posted only through `passkeys.ts`, from the
+//   sign-in hook (`passkeyAssertion` takes `prf` out before anything is posted); a PRF result becomes a
+//   key only in the copy's own code; a grant is issued only by the enrolment (`enrol.ts`); and the
+//   offer and the Security section are mounted only on their two pages, each behind the server's
+//   switch (`me.offlineEnabled`).
 //
 // The punch isolation guard (`modules/hr/attendance/mobile/` never imports `send-queue`) joins
 // these with the send queue (S4).
@@ -147,6 +156,91 @@ describe('the offline guards', () => {
           .map((specifier) => `${file.path} → ${specifier}`),
     );
     expect(crossing).toEqual([]);
+  });
+
+  it('deletes and empties the copy’s database in one place: the wipe', () => {
+    for (const name of ['deleteCopyDatabase', 'clearCopy']) {
+      const using = FILES.filter(
+        (file) =>
+          file.path !== 'platform/offline/copy-store.ts' &&
+          new RegExp(`\\b${name}\\b`).test(file.code),
+      ).map((file) => file.path);
+      expect(using, name).toEqual(['platform/offline/wipe.ts']);
+    }
+  });
+
+  it('names the wipe report’s key in wipe.ts only', () => {
+    const naming = FILES.filter((file) => file.code.includes('ecms.offlineWipeReport')).map(
+      (file) => file.path,
+    );
+    expect(naming).toEqual(['platform/offline/wipe.ts']);
+  });
+
+  it('never wipes from the inactivity guard or the auth loss: they keep the copy', () => {
+    const wiping = FILES.filter((file) =>
+      ['platform/auth/IdleSessionGuard.tsx', 'main.tsx'].includes(file.path),
+    );
+    expect(wiping).toHaveLength(2);
+    for (const file of wiping) {
+      // The wipe itself, and each way to it: the sign-out with the copy (`useSignOut.ts`, which
+      // only the hook's own `signOut` calls) and the account switch.
+      expect(file.code).not.toMatch(
+        /\bwipeDeviceCopy\b|\bendSessionAndCopy\b|\bconfirmAccountSwitch\b|\/offline\/wipe'/,
+      );
+    }
+  });
+
+  it('posts a passkey sign-in only through passkeys.ts, whose answer has prf taken out', () => {
+    // The sign-in's verify is sent from one function, and that function is called only by the
+    // sign-in hook, with the answer `passkeyAssertion` stripped (`passkeys.spec.tsx` reads how).
+    // Defined in api.ts, and named nowhere but passkeys.ts.
+    const posting = FILES.filter((file) =>
+      /\bpasskeyAuthenticationVerifyRequest\b/.test(file.code),
+    ).map((file) => file.path);
+    expect(posting.sort()).toEqual(['platform/auth/api.ts', 'platform/auth/passkeys.ts']);
+    const verifying = FILES.filter((file) => /\bverifyPasskeyAssertion\s*\(/.test(file.code)).map(
+      (file) => file.path,
+    );
+    // Called by the sign-in hook alone (defined in passkeys.ts as an arrow, so not a call there).
+    expect(verifying).toEqual(['platform/auth/PasskeySignIn.tsx']);
+  });
+
+  it('turns a PRF result into a key only in the copy’s own code', () => {
+    const deriving = FILES.filter((file) => /\bkekFromPrf\b/.test(file.code)).map(
+      (file) => file.path,
+    );
+    expect(deriving.length).toBeGreaterThan(0);
+    expect(deriving.filter((path) => !path.startsWith('platform/offline/'))).toEqual([]);
+  });
+
+  it('issues a grant only from the enrolment', () => {
+    const issuing = FILES.filter((file) => /\bissueOfflineGrant\b/.test(file.code)).map(
+      (file) => file.path,
+    );
+    expect(issuing.sort()).toEqual(['platform/offline/enrol.ts', 'platform/offline/grant-api.ts']);
+  });
+
+  it('mounts the offer and the section on their two pages only, each behind the switch', () => {
+    const mounts = {
+      OfflineEnrolCard: ['platform/home/WelcomePage.tsx', 'platform/offline/OfflineEnrolCard.tsx'],
+      OfflineSecuritySection: [
+        'platform/account/SecurityPage.tsx',
+        'platform/offline/OfflineSecuritySection.tsx',
+      ],
+    };
+    for (const [name, where] of Object.entries(mounts)) {
+      const naming = FILES.filter((file) => new RegExp(`\\b${name}\\b`).test(file.code)).map(
+        (file) => file.path,
+      );
+      expect(naming.sort(), name).toEqual([...where].sort());
+      const own = FILES.find((file) => file.path === where[1]);
+      // The exported component draws nothing unless the server's switch is on for a live session.
+      expect(own?.code, name).toMatch(
+        new RegExp(
+          `export const ${name} = \\(\\): JSX\\.Element \\| null => \\{[\\s\\S]*?state\\.auth\\.status === 'signedIn'[\\s\\S]*?if \\(me\\?\\.offlineEnabled !== true\\) return null;`,
+        ),
+      );
+    }
   });
 
   it('lets only specs import test-fakes.ts', () => {

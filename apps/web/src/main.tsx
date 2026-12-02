@@ -14,19 +14,35 @@ import { App } from './platform/app/App';
 import { readStoredBranch } from './platform/layout/BranchSwitcher';
 import { reloadIntoNewBuild } from './platform/app/stale-build';
 import { reportRequestOutcome, startConnectivity } from './platform/offline/connectivity';
+import { reconnect } from './platform/offline/reconnect';
 import { startOffline } from './platform/offline/start';
 import { startPendingSignOut } from './platform/auth/pending-sign-out';
 import './styles.css';
 
 // This page signs out: the store and the cache. One state flip — RequireAuth then renders a single
 // redirect to /login.
+//
+// The offline copy (offline-mode design §3.8): a page showing it (`offline`, `locked`) holds no
+// session, so there is none to lose: it keeps what it shows, and nothing is started. The refresh
+// refused there was made for that page (the reconnect sequence's own step 1, or the pending
+// sign-out's completion), and the trigger that made it runs the sequence; starting it again here
+// would refresh again, be refused again, and loop. A page with a session signs out, and then, with
+// a copy on the phone, the reconnect sequence decides what the copy does
+// (`platform/offline/reconnect.ts`): an auth loss never wipes it by itself (an inactivity close and
+// a stolen-cookie check keep it), the grant check answers. With no copy on the phone the sequence
+// does nothing, and this is the sign-out it was.
 const signOutHere = (): void => {
-  store.dispatch(signedOut());
-  queryClient.clear();
+  const { status } = store.getState().auth;
+  if (status !== 'offline' && status !== 'locked') {
+    store.dispatch(signedOut());
+    queryClient.clear();
+    void reconnect.run();
+  }
 };
 
 // Organized sign-out on definitive auth loss (failed silent refresh). Fired once per failed refresh
-// by the api-client's shared single-flight promise, never once per waiting request.
+// by the api-client's shared single-flight promise, never once per waiting request. On a page that
+// had a session it starts the reconnect sequence too (above).
 setOnAuthLost(signOutHere);
 
 // Whether this page is online (offline-mode design §3.8): the browser's own word, every request's
@@ -38,8 +54,10 @@ setOnRequestOutcome(reportRequestOutcome);
 
 // The offline copy's own triggers (offline-mode design §3.1, `platform/offline/start.ts`): another
 // tab's lock, the clock rules at boot and on `visibilitychange`, the copy key dropped when the
-// session or the open copy ends, and the warm of the offline screens' code. On a phone holding no
-// copy each finds none and does nothing. After the connectivity store, which the warm waits on.
+// session or the open copy ends, the warm of the offline screens' code, `persist()`, the persister,
+// the prefetch, and the reconnect sequence on the return to `online` and after each move to
+// `signedIn`. On a phone holding no copy each finds none and does nothing. After the connectivity
+// store, which the warm and the reconnect wait on.
 startOffline();
 
 // The command bar's branch narrowing, restored before anything is fetched — otherwise the session

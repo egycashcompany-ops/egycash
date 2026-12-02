@@ -16,16 +16,31 @@
 //   · the warm of the offline routes' code (§3.6, `warm-chunks.ts`), on a load whose build differs
 //     from `header.chunksBuild`, signed in or not, once the page is online and the service worker
 //     controls it.
-// S3a.4 adds `persist()` at each launch, the persister, the prefetch and the reconnect sequence;
-// S4 the send runner.
+// From S3a.4:
+//   · `persist()` at each launch, on a phone holding a copy (§3.5), so the browser keeps it;
+//   · the persister (`persist.ts` `persistQueries`): each allow-listed success written into the
+//     copy of the signed-in account, 2 s after it;
+//   · the reconnect sequence (`reconnect.ts`, §3.8) on connectivity's return to `online` and after
+//     each move to `signedIn`: with a copy, the renew and then the prefetch (3d); with none, it
+//     sends nothing. The other tabs' answers are heard on its channel;
+//   · the prefetch every 15 minutes while online, visible and signed in (§3.6);
+//   · the whole copy wiped, leaving its report, when the clock rules find it more than 7 days past
+//     its expiry (§3.9; the rules first delete its reads, as at any expiry).
+// S4 adds the send runner (`setRunQueue`) and its triggers.
 //
 // WITHOUT A COPY ON THE PHONE nothing here acts: the clock rules and the warm find no header, no
-// tab broadcasts, no key is ever held, and the status is never `offline`. The header read opens the copy's database without
-// creating it (`copy-store.ts`), so a phone that never enrolled is left without one.
+// tab broadcasts, no key is ever held, and the status is never `offline`; `persist()` is not asked
+// for, the persister and the prefetch write and fetch nothing (they ask for an unexpired copy of the
+// signed-in account), and the sequence finds nothing to check, renew or wipe. The header read opens
+// the copy's database without creating it (`copy-store.ts`), so a phone that never enrolled is left
+// without one.
 //
 // Everything it listens to and calls comes in one environment, the browser's and the app's own by
 // default, so `start.spec.ts` drives each trigger with fakes.
+import { requestPersist } from '../../shared/lib/idb';
+import { queryClient } from '../../shared/lib/query-client';
 import { store } from '../../store';
+import { type ClockVerdict } from './clock';
 import { connectivity, isOnline } from './connectivity';
 import { KEY_HOLDERS, dropCopyKey, type AuthStore } from './copy';
 import { readHeader, type CopyHeader } from './copy-store';
@@ -37,7 +52,11 @@ import {
   type OfflineChannel,
   type OfflineMessage,
 } from './offline-lock';
+import { persistQueries } from './persist';
+import { PREFETCH_EVERY_MS, prefetchCopy } from './prefetch';
+import { reconnect } from './reconnect';
 import { currentBuild, needsWarm, warmChunks } from './warm-chunks';
+import { wipeDeviceCopy } from './wipe';
 
 /** Something events are announced on. */
 interface Announcer {
@@ -55,10 +74,13 @@ export interface StartOfflineEnv {
   store: AuthStore & { subscribe: (listener: () => void) => () => void };
   /** Where `visibilitychange` is announced. */
   document: Announcer;
+  /** Whether the page is in view. */
+  visible: () => boolean;
   /** This page's channel to the other tabs; null without `BroadcastChannel`. */
   channel: OfflineChannel | null;
   onMessage: (message: OfflineMessage) => Promise<unknown>;
-  checkClock: (trigger: 'boot' | 'visibility') => Promise<unknown>;
+  /** The clock rules; answers their verdict, or null without a copy. */
+  checkClock: (trigger: 'boot' | 'visibility') => Promise<ClockVerdict | null>;
   dropKey: () => void;
   /** Watch the open copy until the answered stop is called (`watchOfflineLock`). */
   watch: () => () => void;
@@ -71,7 +93,25 @@ export interface StartOfflineEnv {
   /** Null where the browser has no service worker. */
   serviceWorker: ServiceWorkerHost | null;
   warm: () => Promise<unknown>;
+  /** Ask the browser to keep this site's storage (`idb.ts` `requestPersist`). */
+  requestPersist: () => Promise<unknown>;
+  /** Start the persister; answers its stop. */
+  persist: () => () => void;
+  /** The prefetch, for the signed-in account. */
+  prefetch: () => Promise<unknown>;
+  /** The reconnect sequence (`reconnect.ts`). */
+  reconnect: () => Promise<unknown>;
+  /** Hear the other tabs' answers to the sequence; answers the stop. */
+  listenAnswers: () => () => void;
+  /** The whole copy wiped, leaving its report: more than 7 days past its expiry. */
+  wipeExpired: () => Promise<unknown>;
 }
+
+/** The signed-in account, while a session is live: whose copy the persister and prefetch keep. */
+const signedInMe = () => {
+  const { auth } = store.getState();
+  return auth.status === 'signedIn' ? auth.me : null;
+};
 
 const browserServiceWorker = (): ServiceWorkerHost | null =>
   typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null;
@@ -81,6 +121,7 @@ const startEnv = (given: Partial<StartOfflineEnv>): StartOfflineEnv => {
   return {
     store: given.store ?? store,
     document: given.document ?? document,
+    visible: given.visible ?? (() => document.visibilityState === 'visible'),
     channel: given.channel === undefined ? offlineChannel() : given.channel,
     onMessage: given.onMessage ?? ((message) => onOfflineMessage(message)),
     checkClock: given.checkClock ?? ((trigger) => checkClock(trigger)),
@@ -92,6 +133,18 @@ const startEnv = (given: Partial<StartOfflineEnv>): StartOfflineEnv => {
     onConnectivity: given.onConnectivity ?? connectivity.subscribe,
     serviceWorker: given.serviceWorker === undefined ? browserServiceWorker() : given.serviceWorker,
     warm: given.warm ?? (() => warmChunks({ build })),
+    requestPersist: given.requestPersist ?? requestPersist,
+    persist: given.persist ?? (() => persistQueries(queryClient, { signedInMe }).stop),
+    prefetch:
+      given.prefetch ??
+      (async () => {
+        const me = signedInMe();
+        if (me !== null) await prefetchCopy(queryClient, me);
+      }),
+    reconnect: given.reconnect ?? (() => reconnect.run()),
+    listenAnswers: given.listenAnswers ?? (() => reconnect.listen()),
+    wipeExpired:
+      given.wipeExpired ?? (() => wipeDeviceCopy({ report: true, sendReport: isOnline() })),
   };
 };
 
@@ -184,6 +237,50 @@ const warmWhenDue = (env: StartOfflineEnv): (() => void) => {
   };
 };
 
+/** `persist()` at each launch, on a phone that holds a copy (§3.5). */
+const persistAtLaunch = (env: StartOfflineEnv): void => {
+  void (async () => {
+    if ((await env.readHeader().catch(() => null)) !== null) await env.requestPersist();
+  })().catch(() => undefined);
+};
+
+/**
+ * The reconnect sequence on connectivity's return to `online` and after each move to `signedIn`
+ * (a bootstrap, a sign-in, a session back after the copy). Answers the stop.
+ */
+const reconnectWhenDue = (env: StartOfflineEnv): (() => void) => {
+  const run = (): void => {
+    void env.reconnect().catch(() => undefined);
+  };
+  let wasOnline = env.isOnline();
+  const offConnectivity = env.onConnectivity(() => {
+    const online = env.isOnline();
+    if (online && !wasOnline) run();
+    wasOnline = online;
+  });
+  let previous = env.store.getState().auth.status;
+  const offStatus = env.store.subscribe(() => {
+    const status = env.store.getState().auth.status;
+    if (status === previous) return;
+    previous = status;
+    if (status === 'signedIn') run();
+  });
+  return () => {
+    offConnectivity();
+    offStatus();
+  };
+};
+
+/** The prefetch every 15 minutes while online, visible and signed in (§3.6). Answers the stop. */
+const prefetchEvery = (env: StartOfflineEnv): (() => void) => {
+  const timer = setInterval(() => {
+    if (!env.isOnline() || !env.visible()) return;
+    if (env.store.getState().auth.status !== 'signedIn') return;
+    void env.prefetch().catch(() => undefined);
+  }, PREFETCH_EVERY_MS);
+  return () => clearInterval(timer);
+};
+
 /** The stop of the started page; null until `startOffline` runs. */
 let running: (() => void) | null = null;
 
@@ -205,9 +302,13 @@ export const startOffline = (given: Partial<StartOfflineEnv> = {}): (() => void)
     );
   }
 
-  // The clock rules, at boot and on every `visibilitychange`.
+  // The clock rules, at boot and on every `visibilitychange`. More than 7 days past its expiry the
+  // rules delete the reads, and the whole copy then goes, leaving its report (§3.9).
   const clock = (trigger: 'boot' | 'visibility'): void => {
-    void env.checkClock(trigger).catch(() => undefined);
+    void env
+      .checkClock(trigger)
+      .then((verdict) => (verdict === 'wipe' ? env.wipeExpired() : undefined))
+      .catch(() => undefined);
   };
   const onVisibility = (): void => clock('visibility');
   env.document.addEventListener('visibilitychange', onVisibility);
@@ -217,6 +318,13 @@ export const startOffline = (given: Partial<StartOfflineEnv> = {}): (() => void)
   stops.push(dropKeyOnLeaving(env));
   stops.push(watchWhileOffline(env));
   stops.push(warmWhenDue(env));
+
+  // S3a.4.
+  persistAtLaunch(env);
+  stops.push(env.persist());
+  stops.push(env.listenAnswers());
+  stops.push(reconnectWhenDue(env));
+  stops.push(prefetchEvery(env));
 
   const stop = (): void => {
     for (const each of stops.splice(0)) each();

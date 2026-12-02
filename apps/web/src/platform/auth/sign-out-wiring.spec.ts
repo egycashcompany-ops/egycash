@@ -8,6 +8,10 @@
 //   caller renders its `confirmation`.
 // - The pending sign-out is started before the first render, and nothing resumes a session while
 //   it is pending; every answer that opens a session is sent in its turn.
+// - From S3a.4 (§3.8): the hook wipes the offline copy when it is the signed-in account's, after
+//   the session ends, and asks first (`SignOutOfflineDialog`, its `confirmation`) when not online;
+//   an auth loss keeps the copy, and on a page that had a session starts the reconnect sequence
+//   instead. Neither the countdown nor the auth loss names any wipe.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,7 +58,16 @@ describe('the inactivity guard: the countdown and «Sign out now» are two exits
 
   it('the countdown’s endSession keeps its plain logoutRequest(), and no wipe or pending sign-out', () => {
     expect(endSession).toContain('void logoutRequest()');
-    for (const other of ['signOut(', 'useSignOut', 'leavePendingSignOut', 'endSessionHere']) {
+    for (const other of [
+      'signOut(',
+      'useSignOut',
+      'leavePendingSignOut',
+      'endSessionHere',
+      // S3a.4: nor the wipes (the countdown keeps the copy, §8 Q1).
+      'endSessionAndCopy',
+      'wipeDeviceCopy',
+      'confirmAccountSwitch',
+    ]) {
       expect(endSession).not.toContain(other);
     }
   });
@@ -129,6 +142,84 @@ describe('the hook, once the page is signed out', () => {
     );
     expect(retry).toBeGreaterThan(signOut.indexOf('navigate(signInPath, { replace: true });'));
     expect(signOut.indexOf('return true;')).toBeGreaterThan(retry);
+  });
+});
+
+describe('the hook and the offline copy (S3a.4)', () => {
+  const HOOK = code('platform/auth/useSignOut.ts');
+  const withCopy = between(HOOK, 'export const endSessionAndCopy = async (', '\n};');
+
+  const online = between(withCopy, 'if (online()) {', '\n  }');
+  const notOnline = withCopy.slice(withCopy.indexOf(online) + online.length);
+
+  it('online: the session ends at the tap, before anything is read, and then the copy goes', () => {
+    const ended = online.indexOf('const outcome = await endSessionHere(userId, true);');
+    expect(ended).toBeGreaterThan(-1);
+    expect(online).not.toContain('confirm(');
+    const wiped = online.indexOf(
+      'if (ours(await copyOf(userId))) await wipe({ report: true, sendReport: online() });',
+    );
+    expect(wiped).toBeGreaterThan(ended);
+  });
+
+  it('not online: asks only when this account’s copy is (or may be) here, before the session ends', () => {
+    // Read only for an account that can hold a copy; any other leaves the pending sign-out at once.
+    const read = notOnline.indexOf('const copy = canHoldCopy ? await copyOf(userId) : null;');
+    const asked = notOnline.indexOf('if (wiping && !(await confirm())) return null;');
+    const ended = notOnline.indexOf('const outcome = await endSessionHere(userId, false);');
+    const wiped = notOnline.indexOf(
+      'if (wiping) await wipe({ report: true, sendReport: online() });',
+    );
+    expect(read).toBeGreaterThan(-1);
+    expect(asked).toBeGreaterThan(read);
+    expect(ended).toBeGreaterThan(asked);
+    expect(wiped).toBeGreaterThan(ended);
+  });
+
+  it('fails closed: a header that cannot be read is this account’s copy, for one that can hold it', () => {
+    expect(withCopy).toMatch(
+      /const ours = \(copy: CopyHeader \| null \| 'unreadable'\): boolean =>\s+copy === 'unreadable' \? canHoldCopy : copy !== null;/,
+    );
+    expect(code('platform/offline/wipe.ts')).toMatch(
+      /within<CopyHeader \| null \| 'unreadable'>\(\s+given\.readHeader \?\? readHeader,\s+WIPE_STEP_WAIT_MS,\s+'unreadable',\s+\)/,
+    );
+  });
+
+  it('is what the button’s sign-out runs, and a cancel signs nothing out', () => {
+    const signOut = between(HOOK, 'const signOut = useCallback(', '}, [dispatch, navigate');
+    expect(HOOK).toContain(
+      'const canHoldCopy = useAppSelector((state) => state.auth.me?.offlineEnabled === true);',
+    );
+    expect(signOut).toContain(
+      'outcome = await endSessionAndCopy(userId, confirm, isOnline, canHoldCopy);',
+    );
+    expect(signOut).toMatch(
+      /if \(outcome !== null\) \{\s+dispatch\(signedOut\(\)\);\s+queryClient\.clear\(\);\s+navigate\(signInPath, \{ replace: true \}\);\s+\}/,
+    );
+    expect(signOut).toContain('if (outcome === null) return false;');
+  });
+
+  it('its confirmation is the signOutOffline dialog while it asks, and null otherwise', () => {
+    const confirmation = between(HOOK, 'const confirmation =', 'return { signOut');
+    expect(confirmation).toContain('asking === null');
+    expect(confirmation).toContain('createElement(SignOutOfflineDialog, {');
+    expect(code('platform/offline/SignOutOfflineDialog.tsx')).toContain(
+      "t('platform.offline.signOutOffline')",
+    );
+  });
+
+  it('an auth loss keeps a page showing the copy and starts nothing there; a session’s page signs out and starts the sequence', () => {
+    const here = between(MAIN, 'const signOutHere = (): void => {', '\n};');
+    // Only inside the branch of a page that is not showing the copy: there, the refused refresh is
+    // the sequence's own (or the pending sign-out's), and starting it again would loop the refresh.
+    const branch = between(here, "if (status !== 'offline' && status !== 'locked') {", '\n  }');
+    expect(branch).toContain('store.dispatch(signedOut());');
+    expect(branch).toContain('queryClient.clear();');
+    expect(branch).toContain('void reconnect.run();');
+    expect(here.split('reconnect.run(').length - 1).toBe(1);
+    for (const wipe of ['wipeDeviceCopy', 'endSessionAndCopy', 'confirmAccountSwitch']) {
+      expect(here).not.toContain(wipe);
+    }
   });
 });
 

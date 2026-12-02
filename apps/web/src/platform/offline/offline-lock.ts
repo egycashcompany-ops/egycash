@@ -27,8 +27,8 @@
 // cannot read, or clock rules it cannot run, lock the copy (`unreadable`). At boot and on `visibilitychange` the clock
 // rules are `start.ts`'s. At expiry the copy locks first and its reads are deleted after
 // (`copy.ts` `expireCopy`); a suspect clock locks and deletes nothing, because the person may be
-// innocent. More than 7 days past expiry the whole copy is wiped (S3a.4's `wipe.ts`); until that
-// lands it is expired like any other.
+// innocent. More than 7 days past expiry its reads go as at any expiry, and `start.ts` then wipes
+// the whole copy, leaving its report (`wipe.ts`, S3a.4).
 import { type QueryClient } from '@tanstack/react-query';
 import { queryClient } from '../../shared/lib/query-client';
 import { store } from '../../store';

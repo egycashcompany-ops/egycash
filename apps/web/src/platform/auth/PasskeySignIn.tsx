@@ -6,6 +6,18 @@
 // switched on at all (no answer, no button). Where the browser supports it, the passkey is also
 // offered in the username field's autofill. Everything is withdrawn when the screen goes away.
 //
+// THE ONE TOUCH (offline-mode design §3.4, slice S3a.4). While a fingerprint copy is on this phone
+// the sign-in page passes `prf` (the copy's PRF salt, its bound credential and its account's user
+// handle), and both the button and the autofill also ask for `prf.eval.first = salt`. The answer's
+// PRF result is taken out before anything is posted (`passkeys.ts` `passkeyAssertion`, through
+// `prf.ts` `takePrf`): the server never sees it. The callback is given it only when the answer is
+// the bound credential's with that account's handle (`boundPrfFirst`), so one touch yields a
+// session and the copy key; any other passkey signs in as today, its result zeroed. The copy's
+// header is read after the page mounts, but the autofill is armed in the mount effect, so `prf` is
+// read through a ref: the button reads it at the tap, and when it first arrives the hook re-arms
+// the autofill unless its field is in use (the rule `keepFresh` follows), or at the next freshness
+// check once it is not. Without `prf` (the gold portal, a phone with no copy) nothing changes.
+//
 // `PasskeyOffer` is the step after a password sign-in on a device that can hold a passkey: «sign in
 // faster next time?». It adds the passkey with the password just typed (and the TOTP code, asking
 // again if that one has expired), so the person is not sent to the Security page to retype both.
@@ -27,6 +39,7 @@ import {
 } from './api';
 import { type LoginFailure } from './login-failure';
 import { passkeyFailure } from './passkey-failure';
+import { answerVerdict } from '../offline/prf';
 import {
   NO_PASSKEY_SUPPORT,
   addPasskey,
@@ -37,6 +50,7 @@ import {
   passkeyOfferSuppressed,
   rememberPasskeyOffer,
   verifyPasskeyAssertion,
+  type PasskeyAssertion,
   type PasskeySupport,
 } from './passkeys';
 
@@ -63,6 +77,73 @@ const endedQuietly = (error: unknown): boolean => {
 
 type SignedIn = Extract<LoginResponse, { totpRequired: false }>;
 
+/**
+ * What the sign-in page passes while a fingerprint copy is on this phone (offline-mode design
+ * §3.4): the copy's PRF salt, its bound credential (base64url) and its account's passkey user handle
+ * (base64url, `prf.ts` `passkeyUserHandle`).
+ */
+export interface PasskeyPrf {
+  salt: Uint8Array<ArrayBuffer>;
+  credentialId: string;
+  userHandle: string;
+}
+
+/** Overwrite a PRF result in place once it is not handed on. */
+const zeroPrf = (prfFirst: ArrayBuffer | null): void => {
+  if (prfFirst !== null) new Uint8Array(prfFirst).fill(0);
+};
+
+/**
+ * The PRF result the callback is given: only the copy's bound credential's, with its account's
+ * user handle (`prf.ts` `answerVerdict`). Any other answer's is zeroed and dropped, so a colleague's
+ * passkey on a shared phone signs in as today and releases nothing.
+ */
+export const boundPrfFirst = (
+  answer: PasskeyAssertion,
+  prf: PasskeyPrf | null,
+): ArrayBuffer | null => {
+  const { response, prfFirst } = answer;
+  if (prfFirst === null) return null;
+  const bound =
+    prf !== null &&
+    answerVerdict(
+      {
+        credentialId: response.rawId,
+        userHandle: response.response.userHandle ?? null,
+        prfFirst: new Uint8Array(prfFirst),
+      },
+      prf,
+      'required',
+    ) === 'ok';
+  if (bound) return prfFirst;
+  zeroPrf(prfFirst);
+  return null;
+};
+
+/** Whether two salts are the same bytes; two absent salts are not a salt. */
+const sameSalt = (a: Uint8Array | undefined, b: Uint8Array | undefined): boolean =>
+  a !== undefined &&
+  b !== undefined &&
+  a.byteLength === b.byteLength &&
+  a.every((byte, at) => byte === b[at]);
+
+/**
+ * Whether the armed autofill must be armed again for a `prf` that arrived after it (§3.4): it is
+ * armed, it was armed without this salt, and its field is not in use (the rule `keepFresh`
+ * follows: re-arming withdraws whatever the suggestion has started).
+ */
+export const rearmsForPrf = ({
+  armed,
+  armedSalt,
+  salt,
+  fieldInUse,
+}: {
+  armed: boolean;
+  armedSalt: Uint8Array | undefined;
+  salt: Uint8Array | undefined;
+  fieldInUse: boolean;
+}): boolean => armed && salt !== undefined && !sameSalt(armedSalt, salt) && !fieldInUse;
+
 export interface PasskeySignIn {
   /** What this browser can do — all «no» until detected AND the server said passkeys are on. */
   support: PasskeySupport;
@@ -70,40 +151,63 @@ export interface PasskeySignIn {
   signIn: () => void;
 }
 
-/** What one mount of the hook exposes to the button: whether it is still on screen, and «re-arm». */
+/**
+ * What one mount of the hook exposes to the button and to `prf`'s arrival: whether it is still on
+ * screen, «re-arm», and «a salt arrived».
+ */
 interface Mount {
   alive: () => boolean;
   rearm: () => void;
+  prfArrived: () => void;
 }
 
 export const usePasskeySignIn = ({
   autofill,
+  prf = null,
   onSignedIn,
   onFailure,
 }: {
   /** Offer passkeys in the username field — it must carry `autocomplete="username webauthn"`. */
   autofill: boolean;
-  onSignedIn: (response: SignedIn) => void;
+  /** A fingerprint copy on this phone (§3.4): also ask for its PRF result. Read through a ref. */
+  prf?: PasskeyPrf | null;
+  /**
+   * Signed in. `prfFirst` is the copy's PRF result, only for its bound credential; the callee
+   * turns it into the KEK and drops it, and it is never posted.
+   */
+  onSignedIn: (response: SignedIn, prfFirst: ArrayBuffer | null) => void;
   onFailure: (failure: LoginFailure) => void;
 }): PasskeySignIn => {
   const [support, setSupport] = useState<PasskeySupport>(NO_PASSKEY_SUPPORT);
   const [busy, setBusy] = useState(false);
   const handlers = useRef({ onSignedIn, onFailure });
   handlers.current = { onSignedIn, onFailure };
+  // Read at the tap and at each arm, never captured: the copy's header arrives after the mount.
+  const prfInput = useRef<PasskeyPrf | null>(prf);
+  prfInput.current = prf;
   const prefetched = useRef<{ options: PasskeyAuthenticationOptionsDto; at: number } | null>(null);
   // The button's prompt is open (or about to be). The autofill must not start then: starting it
   // would withdraw the person's Face ID sheet from under them.
   const modalActive = useRef(false);
   // Per mount, not shared: under StrictMode the first mount's async work outlives its cleanup, and
   // a shared «mounted» flag set true again by the second mount would let it carry on.
-  const mount = useRef<Mount>({ alive: () => false, rearm: () => undefined });
+  const mount = useRef<Mount>({
+    alive: () => false,
+    rearm: () => undefined,
+    prfArrived: () => undefined,
+  });
 
   useEffect(() => {
     let disposed = false;
     let detected: PasskeySupport = NO_PASSKEY_SUPPORT;
     let armedAt = 0;
+    // The salt the live autofill request asked with (§3.4): a newer one re-arms it.
+    let armedSalt: Uint8Array | undefined;
     let generation = 0;
     const alive = (): boolean => !disposed;
+    /** The suggestion's field is focused, or the window handed to the device's own prompt. */
+    const fieldInUse = (field: Element): boolean =>
+      document.activeElement === field || !document.hasFocus();
 
     const prefetch = async (): Promise<boolean> => {
       try {
@@ -129,9 +233,11 @@ export const usePasskeySignIn = ({
       // Left the page, the button was pressed, or a newer arm took over while this one fetched.
       if (disposed || modalActive.current || mine !== generation) return;
       armedAt = Date.now();
-      let answer: Awaited<ReturnType<typeof passkeyAssertion>>;
+      const asked = prfInput.current;
+      armedSalt = asked?.salt;
+      let answer: PasskeyAssertion;
       try {
-        answer = await passkeyAssertion(options, true);
+        answer = await passkeyAssertion(options, true, asked?.salt);
       } catch (error) {
         // The device side never speaks: withdrawn (a newer arm, the button, leaving the page),
         // timed out, or unsupported. Withdrawn or timed out, the freshness check re-arms it; any
@@ -142,12 +248,16 @@ export const usePasskeySignIn = ({
       // This arm is spent whatever the server says next; if re-arming after a refusal fails (no
       // connection yet), the freshness check tries again on its next tick.
       if (mine === generation) armedAt = 0;
+      // Kept only for the copy's bound credential; what is posted carries no `prf` either way.
+      const prfFirst = boundPrfFirst(answer, asked);
       // The person picked a passkey: from here on a refusal — a locked account, a rate limit, a
       // dropped connection — is theirs to see, and the suggestion is offered again.
       try {
-        const result = await verifyPasskeyAssertion(answer);
-        if (!disposed && !result.totpRequired) handlers.current.onSignedIn(result);
+        const result = await verifyPasskeyAssertion(answer.response);
+        if (!disposed && !result.totpRequired) handlers.current.onSignedIn(result, prfFirst);
+        else zeroPrf(prfFirst);
       } catch (error) {
+        zeroPrf(prfFirst);
         if (disposed) return;
         const failure = passkeyFailure(error, navigator.onLine);
         if (failure !== null) handlers.current.onFailure(failure);
@@ -173,8 +283,20 @@ export const usePasskeySignIn = ({
       const now = Date.now();
       const entry = prefetched.current;
       if (entry === null || now - entry.at > RENEW_AFTER_MS) void prefetch();
-      const inUse = document.activeElement === field || !document.hasFocus();
-      if (autofill && detected.autofill && !inUse && now - armedAt > RENEW_AFTER_MS) {
+      const inUse = fieldInUse(field);
+      // A salt that arrived while the field was in use (§3.4) is armed now that it is not.
+      const saltArrived = rearmsForPrf({
+        armed: armedAt !== 0,
+        armedSalt,
+        salt: prfInput.current?.salt,
+        fieldInUse: inUse,
+      });
+      if (
+        autofill &&
+        detected.autofill &&
+        !inUse &&
+        (now - armedAt > RENEW_AFTER_MS || saltArrived)
+      ) {
         void armAutofill();
       }
     };
@@ -184,6 +306,20 @@ export const usePasskeySignIn = ({
       rearm: () => {
         void prefetch();
         void armAutofill();
+      },
+      // A fingerprint copy's salt arrived after the suggestion was armed without it: armed again,
+      // unless its field is in use. Not yet armed, the first arm reads the salt itself.
+      prfArrived: () => {
+        if (disposed || modalActive.current || !autofill || !detected.autofill) return;
+        const field = autofillField();
+        if (field === null) return;
+        const rearm = rearmsForPrf({
+          armed: armedAt !== 0,
+          armedSalt,
+          salt: prfInput.current?.salt,
+          fieldInUse: fieldInUse(field),
+        });
+        if (rearm) void armAutofill();
       },
     };
 
@@ -215,8 +351,15 @@ export const usePasskeySignIn = ({
       window.removeEventListener('focus', keepFresh);
       cancelPasskeyPrompt();
     };
-    // Once per mount: the handlers are read through a ref, so nothing here goes stale.
+    // Once per mount: the handlers and `prf` are read through refs, so nothing here goes stale.
   }, []);
+
+  // `prf` arrives after the mount (the copy's header is read then): the autofill armed without it
+  // is armed again (§3.4). Keyed on the salt's bytes, so a new object for the same copy is no change.
+  const prfKey = prf === null ? null : `${prf.credentialId}:${prf.salt.join('.')}`;
+  useEffect(() => {
+    if (prfKey !== null) mount.current.prfArrived();
+  }, [prfKey]);
 
   const signIn = (): void => {
     const { alive, rearm } = mount.current;
@@ -230,10 +373,20 @@ export const usePasskeySignIn = ({
           entry = { options: await passkeyAuthenticationOptionsRequest(), at: Date.now() };
         }
         // With a fresh challenge there is no await between the tap and the device prompt. Starting
-        // it withdraws the autofill request, which ends quietly.
-        const answer = await passkeyAssertion(entry.options);
-        const result = await verifyPasskeyAssertion(answer);
-        if (alive() && !result.totpRequired) handlers.current.onSignedIn(result);
+        // it withdraws the autofill request, which ends quietly. `prf` is read now, at the tap.
+        const asked = prfInput.current;
+        const answer = await passkeyAssertion(entry.options, false, asked?.salt);
+        // Kept only for the copy's bound credential; what is posted carries no `prf` either way.
+        const prfFirst = boundPrfFirst(answer, asked);
+        let result: LoginResponse;
+        try {
+          result = await verifyPasskeyAssertion(answer.response);
+        } catch (error) {
+          zeroPrf(prfFirst);
+          throw error;
+        }
+        if (alive() && !result.totpRequired) handlers.current.onSignedIn(result, prfFirst);
+        else zeroPrf(prfFirst);
       } catch (error) {
         if (!alive()) return;
         const failure = passkeyFailure(error, navigator.onLine);

@@ -11,6 +11,101 @@ its entry here in the same PR.
 
 ### Added
 
+- **Offline use on an enrolled phone: the offer, reconnect and the wipe** (slice S3a.4 of the
+  offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.9, §3.13, ADR-043). This
+  slice mounts the offer. It is drawn only while the server's switch `auth.offline.enabled` is on
+  for the account (`me.offlineEnabled`), and the switch still ships off (OM10). With the switch
+  off nobody sees any of it, and every screen, the bootstrap, sign-in, sign-out and the portals
+  behave as before, apart from a read of the copy's header (milliseconds where IndexedDB is
+  healthy) at a signed-out open, at each staff sign-in, and after an online sign-out's logout. With
+  the switch on, an eligible person with no copy also sees the offer on the welcome page and the
+  «الاستخدام دون اتصال» section on the Security page, and a phone holding only a waiting wipe report
+  has its bootstrap wait for that report (at most 5 s). The new code is in
+  `apps/web/src/platform/offline/`.
+  - **The offer** (`OfflineEnrolCard.tsx`, on the welcome page under the punch card). It is drawn
+    only on the installed app on a phone with Web Locks, IndexedDB and WebCrypto, and only where
+    the fingerprint path is available: passkeys on and a platform authenticator (the PIN comes in
+    S3b). In a browser tab it says to add the app to the Home Screen first. A person with no
+    passkey is sent to the Security page to add one first. «ليس الآن» hides it for thirty days on
+    this phone, and a deliberate sign-out forgets that.
+  - **Enrolment** (`enrol.ts`). The tap calls the passkey's discoverable prompt with the PRF
+    extension at once, with nothing awaited before it. The answer counts only with a PRF result
+    and this account's user handle, so a colleague's passkey on a shared phone is refused. Then,
+    under a Web Lock, the grant is issued with the bound credential, the copy is made, persistent
+    storage is asked for, the offline screens' code is warmed, `me` is written and the first
+    prefetch runs. If the copy cannot be made, nothing is left: the database is deleted and the
+    grant revoked. A revoke that gets no answer is left as a wipe report, which revokes the grant
+    at the next contact. An issue whose answer was lost revokes the grant it may have made (this
+    session's, from the list).
+  - **The Security section** (`OfflineSecuritySection.tsx`, «الاستخدام دون اتصال»). It lists the
+    phones holding a copy, with when each was turned on, its last contact and until when it is
+    available. This phone is marked, and every other phone can be removed. On a phone that holds
+    the copy, it says whether the browser keeps it (`persist()`) and offers to turn offline use
+    off: the queue is sent first, then this phone's grant is revoked, then the copy is wiped. A
+    copy the phone removed for space is noticed from the list («لم تعد النسخة المحفوظة موجودة…»),
+    and turning it on again first revokes the old grant.
+  - **The one touch on the sign-in page** (`LoginPage.tsx`, `PasskeySignIn.tsx`, `passkeys.ts`,
+    `sign-in-copy.ts`). While a fingerprint copy is on the phone, the passkey button and the
+    username autofill also ask for its PRF result. The copy's header is read after the page
+    mounts, so the hook reads it through a ref and re-arms the autofill when it arrives, unless
+    its field is in use. `passkeyAssertion` takes `prf` out of the answer, so what is posted to
+    the server never carries it. The bound passkey's result releases the copy key before the
+    session is shown; any other passkey signs in as before. Not online, the page offers
+    «فتح النسخة المحفوظة», which opens the unlock screen. The gold portal passes no `prf` and is
+    unchanged.
+  - **One copy per phone.** A sign-in of another account than the copy's meets «على هذا الهاتف
+    نسخة محفوظة لحساب آخر…» before anything of the new account is shown, the passkey offer
+    included. Confirming wipes the
+    previous copy and sends its report at once. Cancelling logs the new session out and keeps the
+    copy. A session of another account found at an open is not resumed.
+  - **Reconnect** (`reconnect.ts`). The sequence runs once across tabs, under a Web Lock, with its
+    answers shared between tabs. It runs at every open with a copy or a waiting report, on the
+    return to `online`, after each sign-in and at an auth loss of a page with a session. A refusal
+    it heard answers every run asked before it, so it never refreshes twice for one refusal.
+    Before and after are each tab's own count of runs, never the phone's clock, so a clock set back
+    neither stops a refresh nor hands a run an old answer.
+    - A wipe the phone made itself is reported first, and the bootstrap waits for that.
+    - A renewal resumes the session and renews the grant.
+    - Any refused renewal goes to the anonymous grant check, so no wipe is ever decided from a
+      refresh code: an inactivity close and the stolen-cookie check keep the copy and its queue.
+    - The check's `wipe` deletes the copy before any unlock is offered.
+    - Changed permissions delete the saved reads and keep the queue.
+    - An open copy whose session is gone shows «عاد الاتصال. أكّد دخولك…» with the one touch, the
+      password, or «لاحقًا» (`SignInAgainSheet.tsx`). Whose copy a sign-in there lands over is the
+      open copy's `me`; a copy that cannot be told is put to the account switch, never signed in
+      over.
+    - A wipe's reason is said once (`WipeNotice.tsx`).
+    - `setRunQueue` is the send queue's seam (S4); until then sending resolves at once.
+  - **The bootstrap** (`App.tsx`) runs once step 0 has settled. A renewal whose identity failed
+    drops its own token (`bootstrapSession`), never one a sign-in on `/login` set meanwhile; with a
+    copy, the page is `locked` when not online and the grant is checked otherwise. An auth loss
+    (`main.tsx`) leaves an open or locked copy as it is and starts nothing there (the refused
+    refresh was made for it); on a page with a session it signs out as before and starts the
+    sequence.
+  - **The wipe** (`wipe.ts`). One function removes the copy and nothing else: the key and the
+    cache, then the database, emptied first so a delete another tab blocks leaves nothing to read.
+    It never touches the attendance key, the service worker's caches, the theme, the language or
+    the account's keys. A wipe the phone decides itself leaves `{grantId, checkSecret}`, which is
+    sent as the grant check with `wiped: true` and cleared once answered.
+  - **The deliberate sign-out** (`useSignOut.ts`) wipes this account's copy. Online, it does so
+    after the logout, with the report sent at once. Not online, it first asks «لا يوجد اتصال.
+    سيُحذف كل ما على هذا الهاتف الآن…» (`SignOutOfflineDialog.tsx`, the hook's `confirmation`), and
+    leaves the report beside the pending sign-out; a cancel does nothing. It fails closed: for an
+    account that can hold a copy, a header that cannot be read in time counts as its copy. Online
+    the logout is still sent at the tap; not online, an account that can hold no copy leaves the
+    pending sign-out at the tap, with nothing read first. The inactivity countdown and an auth
+    loss never wipe.
+  - **Start-up** (`start.ts`): `persist()` at launch on a phone holding a copy, the persister, the
+    sequence's triggers, the prefetch every 15 minutes while online, visible and signed in, and
+    the whole copy wiped (leaving its report) when it opens more than 7 days after its expiry.
+  - The strings are in both locales, in formal Arabic. New specs: `reconnect.spec.ts`,
+    `wipe.spec.ts`, `reconnect-screens.spec.tsx`, `enrol.spec.ts`, `sign-in-copy.spec.ts`,
+    `offline-enrol-screens.spec.tsx` and `apps/web/src/platform/auth/login-offline.spec.tsx`.
+    Extended: `passkeys.spec.tsx` (the posted answer carries no `prf`, no extension without a
+    salt, the result kept only for the bound credential, the autofill re-armed), the guards of
+    `offline-guards.spec.ts`, `start.spec.ts`, `useSignOut.spec.ts`, `sign-out-wiring.spec.ts`,
+    `bootstrap.spec.ts` and `welcome.spec.tsx`.
+
 - **Offline use on an enrolled phone: the unlock, the lock, and the pages drawn from the copy**
   (slice S3a.3 of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.10,
   ADR-043). Still nothing is offered, so no copy can be made: for anyone without one, every screen,

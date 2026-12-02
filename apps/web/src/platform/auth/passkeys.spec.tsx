@@ -7,7 +7,15 @@
 // a withdrawn prompt gets none — the «not now» memory, every new string in both languages, and the
 // markup the screens render before the browser has answered (no button yet, the autofill hint on the
 // identifier field, no extra password field on the Security page until «add» is pressed).
-import { afterEach, describe, expect, it } from 'vitest';
+//
+// The one touch (offline-mode design §3.4, slice S3a.4): `passkeyAssertion`'s answer, the one that
+// is posted, carries no `prf`, and the body the server's verify receives holds no PRF result; with
+// no salt (the gold portal) no extension is asked for; the callback is given the result only for
+// the copy's bound credential; and the hook reads `prf` through a ref and re-arms the autofill when
+// it arrives, unless its field is in use. The prompt runs through the real browser library, on
+// Node's own globals with `navigator.credentials.get` replaced by the fake of `test-fakes.ts`.
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -17,9 +25,11 @@ import {
   SESSION_METHODS,
   type Locale,
   type MeDto,
+  type PasskeyAuthenticationOptionsDto,
   type PasskeyDto,
   type SessionDto,
 } from '@ecms/contracts';
+import { bufferToBase64URLString } from '@simplewebauthn/browser';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
@@ -27,7 +37,16 @@ import { translate } from '../localization/i18n';
 import { ApiError } from '../../shared/lib/api-client';
 import { LOGIN_FAILURE_KEYS } from './login-failure';
 import { PASSKEY_FAILURE_KEYS, passkeyFailure } from './passkey-failure';
-import { passkeyOfferSuppressed, rememberPasskeyOffer } from './passkeys';
+import {
+  passkeyAssertion,
+  passkeyOfferSuppressed,
+  rememberPasskeyOffer,
+  verifyPasskeyAssertion,
+  type PasskeyAssertion,
+} from './passkeys';
+import { boundPrfFirst, rearmsForPrf, type PasskeyPrf } from './PasskeySignIn';
+import { passkeyUserHandle } from '../offline/prf';
+import { fakeCredentialsGet, fakePasskeyCredential } from '../offline/test-fakes';
 import { LoginPage } from './LoginPage';
 import { PortalLoginPage } from '../../modules/gold/portal/PortalLoginPage';
 import SecurityPage from '../account/SecurityPage';
@@ -298,5 +317,211 @@ describe('the Security page with passkeys switched off', () => {
     expect(markup).toContain(translate('en', 'account.security.passkeysOff'));
     expect(markup).not.toContain(translate('en', 'account.security.passkeysOffRemove'));
     expect(markup).not.toContain(translate('en', 'account.security.passkeysEmpty'));
+  });
+});
+
+// ── The one touch: the PRF result stays on the phone (offline-mode design §3.4) ──────────────────
+
+describe('the one touch: the PRF result never leaves the phone', () => {
+  const OPTIONS: PasskeyAuthenticationOptionsDto = {
+    challenge: 'Y2hhbGxlbmdlLWNoYWxsZW5nZQ',
+    rpId: 'ecms.example.com',
+    timeout: 60_000,
+    userVerification: 'required',
+    allowCredentials: [],
+    origin: 'https://ecms.example.com',
+  };
+  const BOUND = 'Ym91bmQtY3JlZGVudGlhbA';
+  const OTHER = 'b3RoZXItY3JlZGVudGlhbA';
+  const USER = 'u-1';
+
+  /** The bytes of a 32-byte PRF result, each `fill`. */
+  const result = (fill: number): ArrayBuffer => new Uint8Array(32).fill(fill).buffer;
+  const handleOf = async (userId: string): Promise<ArrayBuffer> =>
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ecms-passkey-user:${userId}`));
+
+  /** The browser, as the library reads it: WebAuthn present, `get` the fake's. */
+  const withBrowser = (): ReturnType<typeof fakeCredentialsGet> => {
+    const credentials = fakeCredentialsGet();
+    vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {
+      return undefined;
+    });
+    vi.stubGlobal('navigator', { credentials: { get: credentials.get }, onLine: true });
+    return credentials;
+  };
+
+  const prfOf = async (salt: Uint8Array<ArrayBuffer>): Promise<PasskeyPrf> => ({
+    salt,
+    credentialId: BOUND,
+    userHandle: await passkeyUserHandle(USER),
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('with a salt: the request asks for prf.eval.first, and the answer posted carries no prf', async () => {
+    const credentials = withBrowser();
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const source = result(7);
+    credentials.answer(
+      fakePasskeyCredential({ id: BOUND, userHandle: await handleOf(USER), prfFirst: source }),
+    );
+
+    const answer = await passkeyAssertion(OPTIONS, false, salt);
+
+    const asked = credentials.calls[0]?.publicKey as PublicKeyCredentialRequestOptions;
+    expect(asked.extensions?.prf?.eval?.first).toBe(salt);
+    expect(asked.userVerification).toBe('required');
+    expect(answer.response.clientExtensionResults).not.toHaveProperty('prf');
+    expect(JSON.stringify(answer.response)).not.toContain('prf');
+    // Taken out as a copy, and the browser's own bytes zeroed.
+    expect(new Uint8Array(answer.prfFirst ?? new ArrayBuffer(0))).toEqual(
+      new Uint8Array(32).fill(7),
+    );
+    expect(new Uint8Array(source).every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('without a salt (the gold portal, a phone with no copy) no extension is asked for', async () => {
+    const credentials = withBrowser();
+    credentials.answer(
+      fakePasskeyCredential({ id: BOUND, userHandle: await handleOf(USER), prfFirst: null }),
+    );
+
+    const answer = await passkeyAssertion(OPTIONS);
+
+    const asked = credentials.calls[0]?.publicKey as PublicKeyCredentialRequestOptions;
+    expect(asked).not.toHaveProperty('extensions');
+    expect(answer.prfFirst).toBeNull();
+    expect(answer.response.clientExtensionResults).toEqual({});
+  });
+
+  it("the server's verify receives the answer with no PRF result in its body", async () => {
+    const credentials = withBrowser();
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    credentials.answer(
+      fakePasskeyCredential({ id: BOUND, userHandle: await handleOf(USER), prfFirst: result(9) }),
+    );
+    const bodies: string[] = [];
+    vi.stubGlobal('fetch', async (_url: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(String(init?.body ?? ''));
+      // Refused, so this spec opens no session: only the body sent is looked at.
+      return new Response(
+        JSON.stringify({ success: false, error: { code: 'AUTH_PASSKEY_INVALID', message: 'x' } }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const answer = await passkeyAssertion(OPTIONS, false, salt);
+    await expect(verifyPasskeyAssertion(answer.response)).rejects.toBeInstanceOf(ApiError);
+
+    expect(bodies).toHaveLength(1);
+    const body = bodies[0] ?? '';
+    expect(body).toContain(BOUND);
+    expect(body).not.toContain('prf');
+    expect(body).not.toContain('results');
+    // Nor the result's bytes, in any spelling the body could carry them in.
+    expect(body).not.toContain(bufferToBase64URLString(result(9)));
+  });
+
+  it('the callback is given the result only for the bound credential with its account’s handle', async () => {
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const prf = await prfOf(salt);
+    const handle = bufferToBase64URLString(await handleOf(USER));
+    const answerOf = (id: string, userHandle: string | undefined, bytes: ArrayBuffer | null) =>
+      ({
+        response: {
+          id,
+          rawId: id,
+          type: 'public-key',
+          clientExtensionResults: {},
+          response: { clientDataJSON: '', authenticatorData: '', signature: '', userHandle },
+        },
+        prfFirst: bytes,
+      }) as PasskeyAssertion;
+
+    const kept = result(1);
+    expect(boundPrfFirst(answerOf(BOUND, handle, kept), prf)).toBe(kept);
+
+    // A colleague's passkey on a shared phone: signed in as today, its result zeroed and dropped.
+    const colleague = result(2);
+    expect(boundPrfFirst(answerOf(OTHER, handle, colleague), prf)).toBeNull();
+    expect(new Uint8Array(colleague).every((byte) => byte === 0)).toBe(true);
+
+    const otherAccount = result(3);
+    const otherHandle = bufferToBase64URLString(await handleOf('u-2'));
+    expect(boundPrfFirst(answerOf(BOUND, otherHandle, otherAccount), prf)).toBeNull();
+    expect(new Uint8Array(otherAccount).every((byte) => byte === 0)).toBe(true);
+
+    // No copy on the phone: nothing is kept, whatever answered.
+    const none = result(4);
+    expect(boundPrfFirst(answerOf(BOUND, handle, none), null)).toBeNull();
+    expect(new Uint8Array(none).every((byte) => byte === 0)).toBe(true);
+
+    expect(boundPrfFirst(answerOf(BOUND, handle, null), prf)).toBeNull();
+  });
+
+  it('the autofill armed before the salt arrived is armed again, unless its field is in use', () => {
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const same = Uint8Array.from(salt);
+    const fresh = crypto.getRandomValues(new Uint8Array(32));
+    // Armed without the salt, the field free: armed again.
+    expect(rearmsForPrf({ armed: true, armedSalt: undefined, salt, fieldInUse: false })).toBe(true);
+    // The person is using the suggestion: left as it is (the freshness check arms it later).
+    expect(rearmsForPrf({ armed: true, armedSalt: undefined, salt, fieldInUse: true })).toBe(false);
+    // Not armed yet: its first arm reads the salt itself.
+    expect(rearmsForPrf({ armed: false, armedSalt: undefined, salt, fieldInUse: false })).toBe(
+      false,
+    );
+    // Already armed with these bytes, even from another object: no change.
+    expect(rearmsForPrf({ armed: true, armedSalt: salt, salt: same, fieldInUse: false })).toBe(
+      false,
+    );
+    // Another copy's salt: armed again.
+    expect(rearmsForPrf({ armed: true, armedSalt: salt, salt: fresh, fieldInUse: false })).toBe(
+      true,
+    );
+    // The copy gone: nothing to ask for, nothing re-armed.
+    expect(rearmsForPrf({ armed: true, armedSalt: salt, salt: undefined, fieldInUse: false })).toBe(
+      false,
+    );
+  });
+
+  describe('the hook, read as source', () => {
+    const source = readFileSync(new URL('./PasskeySignIn.tsx', import.meta.url), 'utf8');
+    const portal = readFileSync(
+      new URL('../../modules/gold/portal/PortalLoginPage.tsx', import.meta.url),
+      'utf8',
+    );
+
+    it('reads `prf` through a ref, at the tap and at each arm', () => {
+      expect(source).toMatch(
+        /const prfInput = useRef<PasskeyPrf \| null>\(prf\);\s*prfInput\.current = prf;/,
+      );
+      // The button and the autofill each read it when they ask, never a value captured at mount.
+      expect(source.match(/const asked = prfInput\.current;/g)).toHaveLength(2);
+      expect(source).toContain('passkeyAssertion(options, true, asked?.salt)');
+      expect(source).toContain('passkeyAssertion(entry.options, false, asked?.salt)');
+    });
+
+    it('re-arms the autofill when `prf` arrives, through `rearmsForPrf`', () => {
+      expect(source).toMatch(
+        /useEffect\(\(\) => \{\s*if \(prfKey !== null\) mount\.current\.prfArrived\(\);\s*\}, \[prfKey\]\);/,
+      );
+      expect(source).toMatch(
+        /prfArrived: \(\) => \{[\s\S]*?rearmsForPrf\([\s\S]*?if \(rearm\) void armAutofill\(\);/,
+      );
+    });
+
+    it('posts the answer with `prf` stripped, and hands the callback only the bound result', () => {
+      expect(source.match(/verifyPasskeyAssertion\(answer\.response\)/g)).toHaveLength(2);
+      expect(source).not.toMatch(/verifyPasskeyAssertion\(answer\)/);
+      expect(source.match(/const prfFirst = boundPrfFirst\(answer, asked\);/g)).toHaveLength(2);
+    });
+
+    it('the gold portal passes no `prf`', () => {
+      expect(portal).toContain('usePasskeySignIn({');
+      expect(portal).not.toMatch(/\bprf\b/);
+    });
   });
 });

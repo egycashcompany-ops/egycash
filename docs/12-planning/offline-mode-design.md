@@ -310,6 +310,45 @@ deliberate sign-out, which forgets the account on the phone (S1 item 4). A secti
 `DELETE /auth/offline/grants/:id` for this phone's own grant, which revokes the grant and not the
 session in use (§3.11), and wipes. **Changing the method** is turning it off and on again.
 
+*As built (S3a.4).* The card is `OfflineEnrolCard.tsx`, the section `OfflineSecuritySection.tsx`,
+and what they decide and do is `enrol.ts` (`enrolOffer`, `enrolThisPhone`, `turnOffThisPhone`).
+Each component draws nothing at all unless a session is live and `me.offlineEnabled` is true, so
+with the switch off no header is read and no request is made.
+- `installFirst` and `addPasskeyFirst` are also shown only where the fingerprint path is
+  available (passkeys on and a platform authenticator), since until S3b installing gives nothing
+  else. «Not now» hides the card in each of its forms.
+- `rpId` is fetched before the tap, and nothing is offered on a page that is not the address the
+  passkeys answer on (`pageMatchesRelyingParty`), where `get()` could only fail. The passkey list
+  and `rpId` are asked for only once the header says this phone holds no copy, and only where
+  something can be offered (`rpId` only where turning it on is), so a phone that holds a copy asks
+  the server nothing here. A card hidden by «Not now» mounts nothing at all: no header read and no
+  request.
+- After the passkey's answer (`get()` is called inside the tap, before anything is awaited), steps
+  4–5 run under the Web Lock `ecms-offline-enrol`, and a phone that already holds a copy enrols
+  nothing. A copy that cannot be made deletes the database (`wipe.ts` `discardHalfCopy`, so the
+  database is still deleted in one file) and revokes the grant. A revoke that gets no answer leaves
+  the grant as a wipe report (step 0 of §3.8), which revokes it at the next contact, so no grant is
+  orphaned there.
+- An issue whose answer was lost (no answer, or a `5xx`) may still have made a grant, whose secret
+  the phone never saw. The enrolment lists the person's grants and revokes the one marked
+  `current` (this session's; the phone holds no copy, read under the lock). If that also gets no
+  answer, the grant stays listed until it expires or the next enrolment from this session replaces
+  it (`replaced`, §3.11).
+- The evicted grant's revoke (`revokeFirst`), when it fails, is the failure told to the person, in
+  the app's own words for the network or the server, never as the device's.
+- The warm and the first prefetch are started and not awaited, so a slow network does not hold
+  `enabled` back. `me` is written before `enabled` shows.
+- A grant's `deviceLabel` is the kind of phone read from the browser (`iPhone`, `iPad`,
+  `Android · <model>`, else `Phone`), never anything of the person. An iPad, whose Safari and Home
+  Screen apps name a Mac by default, is told by its touch screen (`navigator.maxTouchPoints`). The
+  fallback `Phone` (`UNNAMED_DEVICE_LABEL`), which the server needs non-blank, is shown on the
+  Security page as `account.security.unknownDevice` in the person's language, never as stored.
+- `turnOff`, whose revoke fails or gets no answer, changes nothing on the phone and says why. A
+  revoke answered `404` (the grant already gone) is off all the same. Once off, this phone's grant
+  leaves the section's list at once, before the header and the list are read again, so the copy
+  just wiped is never read as `evicted`; and `enabled` is said only while the copy that tap made
+  is still on the phone, so a turn-off in the same visit shows the offer again.
+
 ### 3.4 Unlock and lock
 
 **The unlock screen** (`UnlockScreen.tsx`) is rendered by `RequireAuth` for every protected route
@@ -406,6 +445,19 @@ there; a copy already open stays readable (§3.8, step 2).
 - [`reconnect.password`] is today's password sign-in. After it, a person with forms waiting unlocks
   once to send them (`queue.unlockToSend`, in `PendingSendsSheet` from the banner, §3.7): a PIN
   user types the PIN, a fingerprint user gives one touch.
+
+*As built (S3a.4).* `passkeyAssertion` takes the PRF result out through `prf.ts` `takePrf`, only
+from an answer that names its user (a discoverable request always does) and only when it is
+32 bytes. The hook keeps it for the callback only when the answer is the bound credential's with
+the account's handle (`boundPrfFirst`), and zeroes it otherwise. The sign-in page reads the header
+and turns the result into the copy key (`sign-in-copy.ts` `copyAtSignIn`, which re-reads the
+header at the sign-in) before it dispatches `signedIn`. A result that does not open the key, or a
+header that cannot be read within 3 s, signs in as today, except while this page holds the copy
+key (the copy open, or its one touch under a session): then whose copy it is comes from the
+store's `me`, with nothing read, and another account's sign-in is the switch at once. When
+`prf` arrives while the autofill's field is in use, the hook re-arms the autofill at the next
+freshness check once the field is free (`rearmsForPrf`). The library's own type of the extension
+inputs predates `prf`, so the request is typed with the DOM's own type.
 
 **Locking keeps the copy.** The copy locks:
 - after the inactivity window the last refresh answered (`idleMinutes` in its body, read by
@@ -548,6 +600,14 @@ queued forms are lost with it (§4). `current` marks the grant of the session in
 only while the session that last renewed the grant is still the one in use. After a new sign-in on
 that phone, the evicted grant is listed as another phone's until it expires, and the person can
 remove it.
+
+*As built (S3a.4).* The section lists the phones on any device, so a lost phone can be removed
+from a computer. This phone's row is marked and carries no `security.revoke`: there `turnOff`
+stands for it, since it also wipes the copy here. The section asks `persist()` again when it is
+shown on a phone holding the copy (the answer is the browser's, as at launch). Turning it on
+again after `evicted` revokes the evicted grant inside the enrolment, after the passkey's answer,
+so that no network call stands between the tap and `get()`. Removing another phone's copy also
+closes that phone's session on the server, so the Sessions card beside the section is read again.
 
 ### 3.6 What the copy holds, and what it never holds
 
@@ -1130,7 +1190,8 @@ It is called from:
 - an account switch, leaving the wipe report.
 
 It is **not** called from `IdleSessionGuard`'s countdown or from `onAuthLost`: `onAuthLost` keeps
-clearing memory and, with a copy, starts the sequence.
+clearing memory and, with a copy, starts the sequence (as built, only on a page with a session:
+see «An auth loss» in the as-built notes below).
 
 **One copy per phone.** When `LoginPage.finish` (`LoginPage.tsx:51-58`) finds
 `me.id !== header.userId`, it shows `switchAccount` (with `wipe.unsentWarning` when forms wait, S4)
@@ -1139,6 +1200,80 @@ before dispatching `signedIn`.
 - Confirm wipes, and its report (`check { wiped: true }`) is sent at once.
 
 A different account never inherits the copy, the queue or the grant.
+
+*As built (S3a.4), where the code departs from the text above or the text is silent.*
+- **The account switch at the sign-in page** is asked for any account on the staff sign-in page
+  (`LoginPage.tsx`), before anything of the new account is shown. Its cancel ends the new session
+  through `useSignOut.ts` `endSessionHere` (its logout, or the pending sign-out when the server
+  cannot be reached), not a bare `logoutRequest()`, so a cancel without a network still closes
+  that session. **At an open**, a resumed session of another account than the copy's is not
+  resumed: the status becomes `signedOut` and the bootstrap's token is dropped (below), nothing is
+  logged out or wiped, and the sign-in page puts the switch to the person. This applies only when
+  `me.offlineEnabled` is true, so a portal or ineligible account resumes as before.
+- **The bootstrap's token is the bootstrap's to drop**, not App's on `null`. A renewal whose
+  `GET /auth/me` failed drops the token it set in `bootstrapSession` (`api.ts`
+  `dropBootstrapToken`), and the account switch at an open drops it the same way. Neither drops a
+  token a sign-in has set since the bootstrap began: `/login` is open while the bootstrap is out
+  (its renewal retries for seconds on a weak network), and a sign-in there can set its token and
+  still be finishing (its copy read, its passkey offer) when the bootstrap answers. A `null`
+  bootstrap leaves any token alone, with or without a copy. So does a wipe on a page with no
+  session (step 4): every way to such a page drops the page's own token (a refusal, a renewal
+  whose `me` failed, another account's session, a sign-out), so one it holds is a sign-in's still
+  under way, on the sign-in page or the sheet, which is not the copy's to end.
+- **Step 1 at a reconnect** uses the renewal without presence (`presence: false`), so it never
+  counts as activity (ADR-039), and is skipped while a sign-out is pending.
+- **Step 2, `keep`, on an open copy whose reads were just deleted** (`expired`,
+  `permissionsChanged`): the copy closes to the sign-in page (`signedOut`, the key dropped, the
+  cache cleared) rather than staying `offline` with reads the phone no longer holds. With its
+  reads still there, it stays `offline` with the sheet, as above.
+- **A renew whose answer never came** (no answer, or a `5xx`) may have spent the server's
+  once-only `permissionsChanged` (S2 review), so this page reads the next answer it hears for that
+  grant as `permissionsChanged`.
+- **Step 4 with a live session** (the switch turned off, lost eligibility, the bound passkey
+  removed, the grant replaced) shows the reason screen and wipes, but stays on the page instead of
+  going to `/login`: those wipes close no session.
+- **Two tabs** share each answer on the channel `ecms-offline-reconnect`: a tab whose turn comes
+  after another tab's answer, heard after it asked, takes that answer instead of asking again.
+  Each tab still renews its own access token. Before and after are the tab's own count of runs
+  and of answers heard, never the phone's clock (§3.9): a clock set back can neither hand a run an
+  old answer nor stop its refresh. The answers on the channel carry no time.
+- **A blocked delete.** The wipe empties the header and the records first (`copy-store.ts`
+  `clearCopy`), so a delete another connection blocks leaves nothing to read. It then tells the
+  other tabs and asks for the delete once more, waiting at most 3 s. A header read slower than
+  the wipe's 3 s still leaves the report when it answers (unless another report is waiting by
+  then), so the grant of a wipe the phone decided is still revoked at the next contact.
+- **An auth loss** (`main.tsx` `onAuthLost`) on a page with a session clears memory (`signedOut`,
+  the cache) and starts the sequence, as above. On a page showing the copy (`offline`, `locked`)
+  it changes nothing and starts nothing: that page holds no session, and the refused refresh was
+  made for it (step 1's own, or the pending sign-out's completion), whose trigger runs the
+  sequence. Starting it again there would refresh again, be refused again, and loop. The sequence
+  also takes a refusal it heard after a run was asked as that run's answer (as it takes a check's
+  answer), so no wiring can make it refresh twice for one refusal. That order is the tab's count of
+  runs, as above, so a clock set back after a refusal never stops a later run's refresh.
+- **The sign-in-again sheet's sign-in** is the copy's account's only when it is the account of the
+  copy open on the page (its `me`, no read needed). With no copy open the header says, and a header
+  that cannot be read within 2 s is read as another account's: the switch is asked, never a sign-in
+  over the copy. The switch is the sequence's (`reconnect.ts` `switchAccount`: the wipe, its report
+  sent at once, the cache cleared, then `signedIn`; `keepCopy`: `cancelAccountSwitch`).
+- **The deliberate sign-out fails closed.** For an account that can hold a copy
+  (`me.offlineEnabled`), a header that cannot be read within 3 s is read as its copy: not online
+  it is asked about, and the wipe runs either way (on a phone with none it deletes nothing). Online,
+  the logout is sent at the tap, as before S3a.4, and the header is read after it. Not online, the
+  header is read first, since a cancel must change nothing, and only for an account that can hold a
+  copy: any other account leaves the pending sign-out at the tap, as S1 item 4 does, and a copy of
+  its own left from before (the switch turned off since) is wiped by the next contact's check.
+- **The sign-in page asks about the copy before the passkey offer**: a password sign-in of another
+  account meets the switch first, and after a confirmed switch the offer waits for the next
+  sign-in.
+- **Reading the header costs a wait** where IndexedDB is slow: a null bootstrap waits for it (at
+  most 2 s) before `signedOut`, since that read decides between `signedOut`, `locked` and the check;
+  and every staff sign-in waits for it (at most 3 s) before the session is shown, since the switch
+  must come first. It is milliseconds where IndexedDB is healthy; no synchronous signal says
+  whether a copy is there.
+- **A renew's `permissionsChanged` or `expired` whose reads could not be deleted** is read as
+  `permissionsChanged` at the next answer for that grant (the renew spent the server's flag). A
+  check's delete that fails moves the page as if it had worked (an open copy closes): the check
+  spends nothing, so the next one says it again.
 
 **A lost phone.**
 - The employee: the Security section lists `security.devices` with label, `security.enabledAt`,
@@ -2344,6 +2479,22 @@ is available (§3.3).
   `prf`.
 - **Tests:** new `reconnect.spec.ts` and `wipe.spec.ts`; `offline-guards.spec.ts` (made in S3a.2);
   `start.spec.ts` (the S3a.4 triggers); `apps/web/src/platform/auth/passkeys.spec.tsx` (§6).
+- *As built:* new also `enrol.ts` (the offer's rules, the enrolment and turning off, §3.3),
+  `sign-in-copy.ts` (what the sign-in page does with the copy, §3.4, §3.8) and
+  `use-offline-phone.ts` (what the card and the section read), and `copy-store.ts` `clearCopy`.
+  New specs: `enrol.spec.ts`, `sign-in-copy.spec.ts`, `reconnect-screens.spec.tsx`,
+  `offline-enrol-screens.spec.tsx` and `apps/web/src/platform/auth/login-offline.spec.tsx`.
+  Extended: `useSignOut.spec.ts`, `sign-out-wiring.spec.ts`,
+  `apps/web/src/platform/app/bootstrap.spec.ts` and `apps/web/src/platform/home/welcome.spec.tsx`.
+  `offline-guards.spec.ts` adds these guards:
+  - the copy's database is deleted in `wipe.ts` only, and the wipe report is named there only;
+  - neither the inactivity guard nor the auth loss wipes: neither names `wipeDeviceCopy`,
+    `endSessionAndCopy` or `confirmAccountSwitch` (and `sign-out-wiring.spec.ts` holds the
+    countdown's `endSession` and `main.tsx`'s auth loss to the same);
+  - a passkey sign-in is posted only through `passkeys.ts`, from the sign-in hook;
+  - a PRF result becomes a key only under `platform/offline/`;
+  - a grant is issued only by `enrol.ts`;
+  - the card and the section are mounted only on their two pages, each behind `me.offlineEnabled`.
 
 **Contracts:** none beyond S2.
 

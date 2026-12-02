@@ -26,6 +26,9 @@ const strip = (text: string): string =>
 const DEVICE_REPO = strip(read('devices/attendance-device.repository.ts'));
 const PUNCH_REPO = strip(read('punches/punch.repository.ts'));
 const SHIFT_REPO = strip(read('shifts/shift.repository.ts'));
+const AREA_REPO = strip(read('mobile/attendance-area.repository.ts'));
+const MOBILE_DEVICE_REPO = strip(read('mobile/mobile-device.repository.ts'));
+const ATTEMPT_REPO = strip(read('mobile/punch-attempt.repository.ts'));
 
 describe('the device registry declares its branch axis', () => {
   /**
@@ -55,6 +58,31 @@ describe('the device registry declares its branch axis', () => {
 describe('the shift catalog carries no place, and says so', () => {
   it('leaves the shift catalog organization-wide', () => {
     expect(SHIFT_REPO).toContain('super(ShiftModel, {})');
+  });
+});
+
+/**
+ * D13 — the phone check-in's three collections. The phones and the refused attempts belong to a
+ * PERSON, so a branch reader reaches them through the person's branch, exactly as punches are
+ * reached; the areas belong to nobody's branch — any employee may punch inside any active area.
+ */
+describe('the phone check-in carries the person’s axis, and its areas carry none', () => {
+  it('scopes registered phones on the employee branch', () => {
+    expect(MOBILE_DEVICE_REPO).toContain("branchField: 'employeeBranchId'");
+  });
+
+  it('scopes refused attempts on the employee branch', () => {
+    expect(ATTEMPT_REPO).toContain("branchField: 'employeeBranchId'");
+  });
+
+  it('leaves the areas organization-wide, on purpose', () => {
+    expect(AREA_REPO).toContain('super(AttendanceAreaModel, { softDelete: true })');
+    expect(AREA_REPO).not.toContain('branchField');
+  });
+
+  /** The punch tests every active area, whoever's scope would have hidden one. */
+  it('reads the areas a punch is tested against through a System read', () => {
+    expect(AREA_REPO).toContain('listActiveSystem(');
   });
 });
 

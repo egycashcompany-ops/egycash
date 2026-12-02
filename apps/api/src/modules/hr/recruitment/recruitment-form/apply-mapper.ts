@@ -114,6 +114,8 @@ export const toRegistrationBody = (
       ...(ask('fullNameEn') === undefined ? {} : { fullNameEn: ask('fullNameEn') }),
       ...(ask('nationalId') === undefined ? {} : { nationalId: ask('nationalId') }),
       ...(ask('maritalStatus') === undefined ? {} : { maritalStatus: ask('maritalStatus') }),
+      // Saved on the applicant, so the security check fills it without anyone retyping it.
+      ...(ask('motherName') === undefined ? {} : { motherName: ask('motherName') }),
       nationality: 'Egyptian',
     },
     contact: {

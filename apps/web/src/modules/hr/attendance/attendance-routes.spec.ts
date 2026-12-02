@@ -32,6 +32,11 @@ const SOURCES = [
   'views/view-parts.tsx',
   'components/OvertimeApprovalDialog.tsx',
   'components/EmployeeAttendanceTab.tsx',
+  'mobile/pages/AttendanceAreasPage.tsx',
+  'mobile/pages/MobileDevicesPage.tsx',
+  'mobile/pages/RefusedAttemptsPage.tsx',
+  'mobile/components/MobilePunchCardView.tsx',
+  'mobile/components/AttemptDetailDialog.tsx',
 ].map((file) => [file, readFileSync(resolve(HERE, file), 'utf8')] as const);
 
 const declaredPaths = (): string[] =>
@@ -40,12 +45,25 @@ const declaredPaths = (): string[] =>
 describe('Attendance routes', () => {
   const paths = declaredPaths();
 
-  it('declares the AT-1 + AT-6 + AT-D4 surface and nothing unshipped', () => {
+  it('declares the AT-1 + AT-6 + AT-D4 surface, the phone check-in screens, and nothing unshipped', () => {
     // `devices` is AT-D4, the device health screen. It is the page `attendanceDevice.view` and
     // `attendanceDevice.manage` had been waiting for since AT-D1, where they were declared
-    // deliberately page-less rather than parked on an unrelated screen.
+    // deliberately page-less rather than parked on an unrelated screen. `areas`, `mobile-devices`
+    // and `punch-attempts` are the phone check-in's three HR screens (D13).
     expect(paths.sort()).toEqual(
-      ['assignments', 'daily', 'devices', 'employees/:id', 'me', 'regularizations', 'shifts', 'working-hours'].sort(),
+      [
+        'areas',
+        'assignments',
+        'daily',
+        'devices',
+        'employees/:id',
+        'me',
+        'mobile-devices',
+        'punch-attempts',
+        'regularizations',
+        'shifts',
+        'working-hours',
+      ].sort(),
     );
   });
 
@@ -53,7 +71,7 @@ describe('Attendance routes', () => {
     const guarded = [...ROUTES.matchAll(/<RequirePermission permission="([^"]+)">/g)].map(
       (m) => m[1],
     );
-    // daily + employees/:id share one guard (an Outlet), so five guards cover six admin routes.
+    // daily + employees/:id share one guard (an Outlet), so eight guards cover nine admin routes.
     // «ساعات العمل» is not among them: its address only redirects to «الإعدادات», which guards it.
     expect(guarded.sort()).toEqual(
       [
@@ -61,7 +79,10 @@ describe('Attendance routes', () => {
         'attendance.decideRegularization',
         'attendance.manageShifts',
         'attendance.view',
+        'attendanceArea.view',
+        'attendanceAttempt.view',
         'attendanceDevice.view',
+        'attendanceMobileDevice.view',
       ].sort(),
     );
     // `me` and the index render My Attendance with no permission — deliberately.
@@ -81,12 +102,10 @@ describe('Attendance routes', () => {
       for (const match of source.matchAll(/permission="([^"]+)"/g)) {
         const key = match[1] ?? '';
         expect(
-          key.startsWith('attendance.') ||
-            // `attendanceDevice.*` is the punch-device resource of this same module — a sibling
-            // key, not another module's. The prefix differs because the RESOURCE differs.
-            key.startsWith('attendanceDevice.') ||
-            key.startsWith('branch.') ||
-            key.startsWith('section.'),
+          // `attendanceDevice.*`, `attendanceArea.*`, `attendanceMobileDevice.*` and
+          // `attendanceAttempt.*` are resources of this same module — sibling keys, not another
+          // module's. The prefix differs because the RESOURCE differs.
+          /^attendance[A-Za-z]*\./.test(key) || key.startsWith('branch.') || key.startsWith('section.'),
           `${key} is not an attendance (or org-lookup) key`,
         ).toBe(true);
       }
@@ -133,6 +152,10 @@ describe('Attendance routes', () => {
     expect(page).not.toContain('useAttendanceDays(');
     expect(page).not.toContain('useAttendanceEmployeePeriod(');
     expect(page).not.toContain('employeeId:');
+    // The photo too: `/hr/employees/:id/photo` asks for `employee.view`, which an employee does not
+    // hold, so reading it from here was a 403 and an audited `permissionDenied` on every visit.
+    expect(page).toContain('useMyPhotoUrl()');
+    expect(page).not.toContain('useEmployeePhotoUrl');
   });
 });
 
@@ -149,7 +172,7 @@ describe('Attendance navigation matches the routes that exist', () => {
     }
   });
 
-  it('carries a row for each of the four administrative screens', () => {
+  it('carries a row for each of the seven administrative screens', () => {
     // «ساعات العمل» is not one of them: it is a tab of «الإعدادات» (`HR_SETTINGS_HUB`).
     expect(navRows.sort()).toEqual(
       [
@@ -157,8 +180,29 @@ describe('Attendance navigation matches the routes that exist', () => {
         '/attendance/regularizations',
         '/attendance/shifts',
         '/attendance/assignments',
+        // D13 — the phone check-in's three HR screens.
+        '/attendance/areas',
+        '/attendance/mobile-devices',
+        '/attendance/punch-attempts',
       ].sort(),
     );
+  });
+
+  // The Fleet FW-1 rule, held per row: a row advertises its screen only to whoever the screen's
+  // own guard lets in — the row's key and the route's key are the same key.
+  it('keys each phone check-in row on the permission its route guard checks', () => {
+    const rowKey = (route: string): string | undefined =>
+      new RegExp(`route: '${route}',[\\s\\S]{0,200}?permission: '([^']+)'`).exec(SEED)?.[1];
+    const guardKey = (path: string): string | undefined =>
+      new RegExp(`path="${path}"[\\s\\S]{0,120}?permission="([^"]+)"`).exec(ROUTES)?.[1];
+    for (const [path, key] of [
+      ['areas', 'attendanceArea.view'],
+      ['mobile-devices', 'attendanceMobileDevice.view'],
+      ['punch-attempts', 'attendanceAttempt.view'],
+    ] as const) {
+      expect(rowKey(`/attendance/${path}`), path).toBe(key);
+      expect(guardKey(path), path).toBe(key);
+    }
   });
 
   // My Attendance is reachable by every employee login, so a permission-keyed row would either

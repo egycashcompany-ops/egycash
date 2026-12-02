@@ -244,6 +244,22 @@ import {
   ItLicenseSeatsExceededPayloadV1,
 } from '../modules/it.js';
 import {
+  SecurityEvents,
+  SecurityEquipmentEventPayloadV1,
+  SecurityVisitorEventPayloadV1,
+  type SecurityEventName,
+} from '../modules/security-gate-log.js';
+import {
+  SecurityIncidentEvents,
+  SecurityIncidentEventPayloadV1,
+  type SecurityIncidentEventName,
+} from '../modules/security-incidents.js';
+import {
+  SecurityLicenceEvents,
+  SecurityLicenceExpiryPayloadV1,
+  type SecurityLicenceEventName,
+} from '../modules/security-reports.js';
+import {
   OperationsEvents,
   type OperationsEventName,
   OperationsCrewAssignmentChangedPayloadV1,
@@ -255,9 +271,18 @@ import {
   OperationsShipmentAssignmentPayloadV1,
   OperationsShipmentEventPayloadV1,
   OperationsShipmentPickupPayloadV1,
+  OperationsShipmentDeliveryPayloadV1,
   OperationsShipmentExecutionPayloadV1,
   OperationsShipmentReorderedPayloadV1,
 } from '../modules/operations.js';
+import {
+  AdministrationEvents,
+  type AdministrationEventName,
+  AdministrationPurchaseRequestApprovedPayloadV1,
+  AdministrationPurchaseRequestCancelledPayloadV1,
+  AdministrationPurchaseRequestRejectedPayloadV1,
+  AdministrationPurchaseRequestSubmittedPayloadV1,
+} from '../modules/administration.js';
 
 // ── The shape a consumer sees ───────────────────────────────────────────────
 
@@ -660,6 +685,8 @@ export const EVENT_MODULE_NAMES: Readonly<Record<string, LocalizedString>> = {
   fleet: { en: 'Fleet', ar: 'الحركة' },
   it: { en: 'IT', ar: 'تقنية المعلومات' },
   operations: { en: 'Operations', ar: 'العمليات' },
+  administration: { en: 'Administrative Affairs', ar: 'الشئون الإدارية' },
+  security: { en: 'Security Administration', ar: 'إدارة الأمن' },
 };
 
 export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
@@ -777,6 +804,9 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   standingCrew: { en: 'Standing crew', ar: 'الطاقم الثابت' },
   custody: { en: 'Vault custody', ar: 'عهدة الخزينة' },
   shipmentAssignment: { en: 'Shipment assignment', ar: 'تعيين شحنة' },
+
+  // administration (P2): the purchase request, the first document of the purchasing cycle.
+  purchaseRequest: { en: 'Purchase request', ar: 'طلب شراء' },
 };
 
 export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
@@ -913,6 +943,9 @@ export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
   pickupConfirmed: { en: 'pickup confirmed', ar: 'تأكيد استلام' },
   pickupUndone: { en: 'pickup undone', ar: 'التراجع عن استلام' },
   receiptCancelled: { en: 'receipt cancelled', ar: 'إلغاء استلام' },
+  // operations (Round 33 B): «الشحنات المسلَّمة»'s ✓ with the paper receipt, and its undo.
+  deliveryConfirmed: { en: 'delivery confirmed', ar: 'تأكيد التسليم' },
+  deliveryUnconfirmed: { en: 'delivery confirmation undone', ar: 'إلغاء تأكيد التسليم' },
   // operations (Round 12): «توزيع المحصنات» takes a shipment off its van — the counterpart of
   // `assigned` on the same entity.
   removed: { en: 'removed', ar: 'إزالة' },
@@ -946,6 +979,36 @@ export const EVENT_LABEL_OVERRIDES: Readonly<Record<string, LocalizedString>> = 
     ar: 'اكتمال التعرّف الضوئي على ملف',
   },
   [PlatformEvents.AuditAlertRaised]: { en: 'Security alert raised', ar: 'رفع تنبيه أمني' },
+  // The gate logs (SEC-5), written out rather than composed. `exited` is already in the action
+  // lexicon as «إنهاء خدمة» — HR's end of employment — and composing that with «زائر» would read
+  // as having terminated a visitor's employment. Overriding all three keeps them consistent with
+  // each other and leaves HR's word alone, which is what this escape hatch is for.
+  [SecurityEvents.VisitorEntered]: { en: 'Visitor entered', ar: 'دخول زائر' },
+  [SecurityEvents.VisitorExited]: { en: 'Visitor left', ar: 'خروج زائر' },
+  [SecurityEvents.EquipmentMoved]: { en: 'Equipment moved through the gate', ar: 'حركة جهاز' },
+  // SEC-5b. «موقف أمنى» is the owner's own word for it, so the labels use his.
+  [SecurityIncidentEvents.Filed]: { en: 'Security incident filed', ar: 'تسجيل موقف أمنى' },
+  [SecurityIncidentEvents.Closed]: { en: 'Security incident closed', ar: 'إغلاق موقف أمنى' },
+  // SEC-6 (§5.3). Written out rather than composed, because the two facts have to read as
+  // DIFFERENT in a notification list: «قاربت على الانتهاء» is a reminder a clerk schedules around,
+  // «انتهت» is a guard who may not stand a post today, and a composed label would have given both
+  // the same word.
+  [SecurityLicenceEvents.WeaponLicenceExpiring]: {
+    en: 'Weapon licence expiring',
+    ar: 'رخصة سلاح قاربت على الانتهاء',
+  },
+  [SecurityLicenceEvents.WeaponLicenceExpired]: {
+    en: 'Weapon licence expired',
+    ar: 'انتهاء رخصة سلاح',
+  },
+  [SecurityLicenceEvents.PractisingLicenceExpiring]: {
+    en: 'Practising licence expiring',
+    ar: 'رخصة مزاولة مهنة قاربت على الانتهاء',
+  },
+  [SecurityLicenceEvents.PractisingLicenceExpired]: {
+    en: 'Practising licence expired',
+    ar: 'انتهاء رخصة مزاولة مهنة',
+  },
 };
 
 /** `refreshReuseDetected` → `refresh reuse detected`; the last-resort label for both languages. */
@@ -1455,6 +1518,9 @@ export const OPERATIONS_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [OperationsEvents.VaultReceiptCancelled]: OperationsCustodyReceiptCancelledPayloadV1,
   [OperationsEvents.ShipmentPickupConfirmed]: OperationsShipmentPickupPayloadV1,
   [OperationsEvents.ShipmentPickupUndone]: OperationsShipmentPickupPayloadV1,
+  // Round 33 B — «الشحنات المسلَّمة»'s ✓ and its undo.
+  [OperationsEvents.ShipmentDeliveryConfirmed]: OperationsShipmentDeliveryPayloadV1,
+  [OperationsEvents.ShipmentDeliveryUnconfirmed]: OperationsShipmentDeliveryPayloadV1,
   [OperationsEvents.SecuredLegAssigned]: OperationsShipmentAssignmentPayloadV1,
   // Round 12 — «توزيع المحصنات» takes a shipment off its van, or an edit moves its delivery date off
   // the van's day: the leg that was retired.
@@ -1474,6 +1540,53 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
   schemas: OPERATIONS_EVENT_PAYLOAD_SCHEMAS,
 };
 
+// Administrative Affairs (P2.3): each name lands with its emitter, stable on arrival (design §8.1) —
+// a purchase request's submission first (P2.3), its approval and rejection with the decision that
+// settles its chain (P2.4), its cancel with that act (P2.5).
+export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
+  Record<AdministrationEventName, z.ZodTypeAny | null>
+> = {
+  [AdministrationEvents.PurchaseRequestSubmitted]: AdministrationPurchaseRequestSubmittedPayloadV1,
+  [AdministrationEvents.PurchaseRequestApproved]: AdministrationPurchaseRequestApprovedPayloadV1,
+  [AdministrationEvents.PurchaseRequestRejected]: AdministrationPurchaseRequestRejectedPayloadV1,
+  [AdministrationEvents.PurchaseRequestCancelled]: AdministrationPurchaseRequestCancelledPayloadV1,
+};
+
+export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {
+  moduleId: 'administration',
+  schemas: ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS,
+};
+
+// Security Administration (SEC-5, design §6): the gate logs' three names. Best-effort — the
+// dashboard's counters react to them, and a visitor at a gate is not held up because a counter
+// could not be nudged.
+export const SECURITY_EVENT_PAYLOAD_SCHEMAS: Readonly<
+  Record<
+    SecurityEventName | SecurityIncidentEventName | SecurityLicenceEventName,
+    z.ZodTypeAny | null
+  >
+> = {
+  [SecurityEvents.VisitorEntered]: SecurityVisitorEventPayloadV1,
+  [SecurityEvents.VisitorExited]: SecurityVisitorEventPayloadV1,
+  [SecurityEvents.EquipmentMoved]: SecurityEquipmentEventPayloadV1,
+  // SEC-5b — RELIABLE, unlike the three above. An incident is the one thing in this module
+  // somebody has to be told about, so its publish is not swallowed.
+  [SecurityIncidentEvents.Filed]: SecurityIncidentEventPayloadV1,
+  [SecurityIncidentEvents.Closed]: SecurityIncidentEventPayloadV1,
+  // SEC-6 — one payload for all four: the licence, its holder and the days left. RELIABLE like the
+  // incidents, and for a related reason: a renewal queue that silently dropped an announcement
+  // would be a licence nobody renews.
+  [SecurityLicenceEvents.WeaponLicenceExpiring]: SecurityLicenceExpiryPayloadV1,
+  [SecurityLicenceEvents.WeaponLicenceExpired]: SecurityLicenceExpiryPayloadV1,
+  [SecurityLicenceEvents.PractisingLicenceExpiring]: SecurityLicenceExpiryPayloadV1,
+  [SecurityLicenceEvents.PractisingLicenceExpired]: SecurityLicenceExpiryPayloadV1,
+};
+
+export const SECURITY_EVENT_SOURCE: EventCatalogSource = {
+  moduleId: 'security',
+  schemas: SECURITY_EVENT_PAYLOAD_SCHEMAS,
+};
+
 // ── The catalogue ───────────────────────────────────────────────────────────
 
 export const EVENT_CATALOG: readonly EventCatalogEntry[] = buildEventCatalog(
@@ -1482,6 +1595,8 @@ export const EVENT_CATALOG: readonly EventCatalogEntry[] = buildEventCatalog(
   FLEET_EVENT_SOURCE,
   IT_EVENT_SOURCE,
   OPERATIONS_EVENT_SOURCE,
+  ADMINISTRATION_EVENT_SOURCE,
+  SECURITY_EVENT_SOURCE,
 );
 
 const CATALOG_BY_NAME: ReadonlyMap<string, EventCatalogEntry> = new Map(

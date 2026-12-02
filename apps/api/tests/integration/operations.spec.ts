@@ -5217,22 +5217,32 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
   });
 
   it('creates a roster row by upsert — the legacy screen had no create/edit split', async () => {
-    const res = await setRequirements(memberA, { isCaptain: true, hasWeapon: true });
+    const res = await setRequirements(memberA, { isCaptain: true, isPriority: true });
     expect(res.status).toBe(200);
-    const dto = data<{ isCaptain: boolean; hasWeapon: boolean; hasSignature: boolean }>(res);
+    const dto = data<{ isCaptain: boolean; isPriority: boolean; hasSignature: boolean }>(res);
     expect(dto.isCaptain).toBe(true);
-    expect(dto.hasWeapon).toBe(true);
+    expect(dto.isPriority).toBe(true);
     // Unsent flags default to false rather than being absent.
     expect(dto.hasSignature).toBe(false);
+  });
+
+  it('refuses the three the Security register records, not this endpoint (SEC-4b)', async () => {
+    // The flags left the input so a save cannot overwrite a fact this screen does not own.
+    // `tests/integration/operations-crew-armed.spec.ts` is where the read side is pinned.
+    for (const flag of ['hasWeapon', 'hasLicense', 'hasTemporaryLicense'] as const) {
+      const res = await setRequirements(memberA, { isCaptain: true, [flag]: true });
+      expect(res.status, flag).toBe(400);
+      expect(JSON.stringify(res.body), flag).toContain(flag);
+    }
   });
 
   it('updates the same row on a second save, never creating a second one', async () => {
     const again = await setRequirements(memberA, { isCaptain: true, hasSignature: true });
     expect(again.status).toBe(200);
-    const dto = data<{ hasSignature: boolean; hasWeapon: boolean }>(again);
+    const dto = data<{ hasSignature: boolean; isPriority: boolean }>(again);
     expect(dto.hasSignature).toBe(true);
     // A save replaces the row, exactly as the legacy checkbox line did.
-    expect(dto.hasWeapon).toBe(false);
+    expect(dto.isPriority).toBe(false);
 
     const list = await request(app)
       .get('/api/v1/operations/crew-board/requirements')
@@ -5244,14 +5254,13 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
     expect(rows.filter((r) => r.employeeId === memberA)).toHaveLength(1);
   });
 
-  it('round-trips all nine legacy flags, including the four legacy never read (Q25)', async () => {
+  it('round-trips the legacy flags it still records, the four legacy never read included (Q25)', async () => {
+    // Six, not nine: «سلاح» left for the Security register in SEC-4b (ADR-042), and «مزاولة
+    // المهنة» and «مزاولة مؤقتة» left with it once SEC-2 gave the practising licence a register.
     const res = await setRequirements(memberB, {
       isCaptain: false,
       isSpecialist: true,
-      hasWeapon: true,
       hasSignature: true,
-      hasLicense: true,
-      hasTemporaryLicense: true,
       isOpsAdmin: true,
       isNewJoiner: true,
       isAssignedSpecialTask: true,
@@ -5262,10 +5271,7 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
     const dto = data<Record<string, unknown>>(res);
     for (const flag of [
       'isSpecialist',
-      'hasWeapon',
       'hasSignature',
-      'hasLicense',
-      'hasTemporaryLicense',
       'isOpsAdmin',
       'isNewJoiner',
       'isAssignedSpecialTask',
@@ -6583,6 +6589,41 @@ describe('«تقرير البنوك» (the vault roll-up) and operational areas 
       .send({ bankId: vaultBank.id, name: 'فرع دَمَنْهُـور', code: 'V-11' });
     expect(marked.status).toBe(201);
     expect(await codesFor('دمنهور')).toEqual(['V-11']);
+  });
+
+  // Round 34 critic — «البيانات المرجعية» folds the digits typed on an Arabic keyboard to Latin
+  // before it asks («١٠٤» → «104»), while the form stores a code as it was typed. Matched literally,
+  // a branch saved as «١٠٤» was found by no typed form. In Mongo's own regex engine here.
+  it('9b3. finds a code stored in Arabic-Indic digits by its Latin digits, and back', async () => {
+    const make = await request(app)
+      .post('/api/v1/operations/bank-branches')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ bankId: vaultBank.id, name: 'فرع العاشر ٧٦٤', code: '١٠٤' });
+    expect(make.status).toBe(201);
+    const latin = await request(app)
+      .post('/api/v1/operations/bank-branches')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ bankId: vaultBank.id, name: 'فرع السادس 764', code: 'V-12' });
+    expect(latin.status).toBe(201);
+
+    const codesFor = async (search: string): Promise<string[]> => {
+      const res = await request(app)
+        .get(
+          `/api/v1/operations/bank-branches?bankId=${vaultBank.id}&search=${encodeURIComponent(search)}`,
+        )
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      return (res.body as { data: OperationsBankBranchDto[] }).data.map((b) => b.code).sort();
+    };
+
+    expect(await codesFor('104')).toEqual(['١٠٤']); // what the screen sends for «١٠٤»
+    expect(await codesFor('١٠٤')).toEqual(['١٠٤']);
+    expect(await codesFor('۱۰۴')).toEqual(['١٠٤']); // the Persian forms
+    // In a name too, both ways round: «764» finds «٧٦٤» and «764».
+    expect(await codesFor('764')).toEqual(['V-12', '١٠٤']);
+    expect(await codesFor('٧٦٤')).toEqual(['V-12', '١٠٤']);
+    // Still the digit itself.
+    expect(await codesFor('105')).toEqual([]);
   });
 
   // A shipment's edit form names its branches — and the bank the money came from — by reading the

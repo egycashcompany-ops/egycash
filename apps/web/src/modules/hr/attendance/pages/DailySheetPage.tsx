@@ -63,7 +63,7 @@ const REMEMBERED_FILTERS = ['branch', 'section', 'status', 'q', 'sort', 'dir'] a
  * on arrival and never scan out, so an arrival alone IS the ordinary present day.
  */
 export const FILTER_STATUSES: Record<Exclude<SheetFilter, 'all'>, AttendanceDayStatus[]> = {
-  present: ['present', 'checkedIn'],
+  present: ['present', 'checkedIn', 'checkedOut'],
   late: ['late', 'lateAndEarly', 'earlyLeave'],
   notYetIn: ['pending'],
   absent: ['absent'],

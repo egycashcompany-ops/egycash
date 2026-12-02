@@ -8,9 +8,8 @@
 // on a shared phone is worse than no portal.
 import { Outlet } from 'react-router-dom';
 import { type Locale } from '@ecms/contracts';
-import { useAppDispatch, useAppSelector } from '../../../../store';
-import { signedOut } from '../../../../store/authSlice';
-import { logoutRequest } from '../../../../platform/auth/api';
+import { useAppSelector } from '../../../../store';
+import { useSignOut } from '../../../../platform/auth/useSignOut';
 import { useT } from '../../../../platform/localization/useT';
 import { useDocumentTitle } from '../../../../shared/lib/useDocumentTitle';
 import { ThemeToggle } from '../../../../platform/layout/ThemeToggle';
@@ -21,17 +20,12 @@ import { BrandMark } from '../../../../shared/ui/BrandMark';
 export const ApplicantPortalShell = (): JSX.Element => {
   const t = useT();
   useDocumentTitle('EGYCASH');
-  const dispatch = useAppDispatch();
   const me = useAppSelector((state) => state.auth.me);
   const locale = useAppSelector((state): Locale => state.locale.locale);
-
-  const signOut = async (): Promise<void> => {
-    // The refusal is swallowed on purpose: a session the server already dropped must still clear
-    // on this device, and leaving somebody signed in because the network blinked is the failure
-    // that matters on a shared phone.
-    await logoutRequest().catch(() => undefined);
-    dispatch(signedOut());
-  };
+  // The platform's sign-out: a session the server already dropped still clears on this device, and
+  // one the network kept it from closing is closed once the api answers again. Leaving somebody
+  // signed in because the network blinked is the failure that matters on a shared phone.
+  const { signOut, confirmation } = useSignOut('/applicant-portal/login');
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -64,6 +58,7 @@ export const ApplicantPortalShell = (): JSX.Element => {
       <main className="mx-auto max-w-3xl px-4 py-6">
         <Outlet />
       </main>
+      {confirmation}
     </div>
   );
 };

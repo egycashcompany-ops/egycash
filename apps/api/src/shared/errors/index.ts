@@ -61,15 +61,33 @@ export class StaleDocumentError extends AppError {
 }
 
 export class BusinessRuleError extends AppError {
-  constructor(message: string, code: ErrorCode = ErrorCodes.BUSINESS_RULE_VIOLATION) {
-    super(code, 422, message);
+  constructor(
+    message: string,
+    code: ErrorCode = ErrorCodes.BUSINESS_RULE_VIOLATION,
+    // Optional, and the message stays the whole story without it: a refusal that can name the
+    // records it is about (which permissions, which figures) carries them here so the client can
+    // word it in the reader's language instead of showing the English sentence.
+    details?: ApiErrorDetail[],
+  ) {
+    super(code, 422, message, details === undefined ? undefined : { details });
   }
 }
 
 export class RateLimitedError extends AppError {
   readonly retryAfterSeconds: number;
-  constructor(retryAfterSeconds: number) {
-    super(ErrorCodes.RATE_LIMITED, 429, 'Too many requests');
+  // A refusal that can say what to wait for («this machine just synced») gives its own sentence and
+  // code, and the details its client words it from; the rest keep the general one.
+  constructor(
+    retryAfterSeconds: number,
+    message = 'Too many requests',
+    options?: { code?: ErrorCode; details?: ApiErrorDetail[] },
+  ) {
+    super(
+      options?.code ?? ErrorCodes.RATE_LIMITED,
+      429,
+      message,
+      options?.details === undefined ? undefined : { details: options.details },
+    );
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }

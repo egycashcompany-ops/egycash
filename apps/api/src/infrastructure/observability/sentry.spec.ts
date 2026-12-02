@@ -35,6 +35,39 @@ describe('isSecretBodyUrl', () => {
     expect(isSecretBodyUrl('http://localhost:4000/api/v1//atm/mailbox')).toBe(true);
     expect(isSecretBodyUrl('http://localhost:4000/api/v1/atm/mail-tickets')).toBe(false);
   });
+
+  // «شبكة أجهزة البصمة»: the branch servers' reports carry fingerprint templates on their way to
+  // being sealed, and the people and records uploads carry the employees' ids, names and punches.
+  it('matches every route of the branch servers, however its path is spelled, and only those', () => {
+    for (const route of ['report', 'people', 'records']) {
+      const url = `http://localhost:4000/api/v1/it/fingerprint-fleet/agent/${route}`;
+      expect(isSecretBodyUrl(url)).toBe(true);
+    }
+    expect(isSecretBodyUrl('http://localhost:4000/API/V1/IT/Fingerprint-Fleet/Agent/report')).toBe(
+      true,
+    );
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/it//fingerprint-fleet/agent/people')).toBe(
+      true,
+    );
+    // The dashboard's own routes carry no templates: their bodies stay as any other route's.
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/it/fingerprint-fleet/machines')).toBe(
+      false,
+    );
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/it/fingerprint-fleet/commands')).toBe(
+      false,
+    );
+  });
+
+  // Offline use (ADR-043): the check and the renew carry the grant's check secret, a bearer value.
+  it('matches every offline-use route, however its path is spelled, and no other auth route', () => {
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/auth/offline/check')).toBe(true);
+    expect(isSecretBodyUrl('https://ecms.example/ecms/api/v1/auth/offline/grants/abc/renew')).toBe(
+      true,
+    );
+    expect(isSecretBodyUrl('http://localhost:4000/API/V1/Auth/Offline/Check')).toBe(true);
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1//auth/offline/check')).toBe(true);
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/auth/passkeys')).toBe(false);
+  });
 });
 
 describe('scrubSentryEvent', () => {
@@ -100,6 +133,21 @@ describe('scrubSentryEvent', () => {
     const scrubbed = scrubSentryEvent(event);
     expect(scrubbed.request?.data).toBeUndefined();
     expect(scrubbed.extra?.input).toEqual({ enabled: true });
+    expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
+  });
+
+  it('drops the whole body of an offline check, and the check secret anywhere else', () => {
+    const event: Event = {
+      request: {
+        method: 'POST',
+        url: 'http://localhost:4000/api/v1/auth/offline/check',
+        data: JSON.stringify({ grantId: 'g-1', checkSecret: FAKE }),
+      },
+      extra: { input: { checkSecret: FAKE, wiped: true } },
+    };
+    const scrubbed = scrubSentryEvent(event);
+    expect(scrubbed.request?.data).toBeUndefined();
+    expect(scrubbed.extra?.input).toEqual({ wiped: true });
     expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
   });
 

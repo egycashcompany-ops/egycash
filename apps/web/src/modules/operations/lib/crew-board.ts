@@ -36,6 +36,7 @@ import {
   type OperationsCrewMemberDto,
   type OperationsCrewSlot,
 } from '@ecms/contracts';
+import { memberHolds } from './requirements';
 
 /** The three slots — the contracts' own list, so the save's rule names the same three (Round 23). */
 export const CREW_SLOTS = OPERATIONS_CREW_SLOTS;
@@ -330,8 +331,10 @@ export const filterPool = (
     ) {
       return false;
     }
-    // AND across active filters, matching the legacy buttons' cumulative behaviour.
-    return active.every((flag) => member.requirements?.[flag] === true);
+    // AND across active filters, matching the legacy buttons' cumulative behaviour. Through
+    // `memberHolds`, because «سلاح» is the Security register's answer and not a tick of
+    // Operations' own (SEC-4b) — and a member with no requirements row can still hold a licence.
+    return active.every((flag) => memberHolds(member, flag));
   });
 };
 

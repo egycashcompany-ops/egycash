@@ -39,13 +39,13 @@ import {
   touchedBranches,
 } from '../../shared/types';
 import { randomBackupCode, randomToken, sha256 } from '../../shared/utils/crypto';
-import { sendWhatsApp } from '../../infrastructure/messaging/whatsapp';
 import { verifyPassword } from '../../shared/utils/passwords';
 import { auditService } from '../audit';
 import { rbacService } from '../rbac';
 import { settingsService } from '../settings';
 import { userService, type UserDoc } from '../users';
 import { directoryProfileService } from '../directory/directory-profile.service';
+import { sendTextMessage } from '../messaging/text-message';
 import { emit, subscribe } from '../kernel/event-bus';
 import { resolveExternalSubjectLabel } from './identity-seams';
 import { resolvePortalIdentity } from './portal-identities';
@@ -61,6 +61,7 @@ import {
 } from './portal-challenge-rules';
 import { userSnapshotKey } from './user-snapshot-cache';
 import { passkeyStore } from './passkey.store';
+import { offlineGrantService } from './offline-grant.service';
 import { SessionModel, type SessionDoc } from './session.model';
 
 const USED_HASHES_KEPT = 20;
@@ -172,6 +173,13 @@ const randomNumericCode = (length: number): string => {
 const portalChallengeMessage = (code: string): string =>
   `رمز الدخول إلى بوابة المتقدمين: ${code}\nصالح لمدة ${PORTAL_CHALLENGE_TTL_MINUTES} دقائق. لا تشاركه مع أحد.`;
 
+/**
+ * The SMS wording — one part. An Arabic SMS is UCS-2, 70 characters a part, and the wording above
+ * is 76: a sign-in code split across two parts can arrive as two. WhatsApp keeps its wording.
+ */
+export const portalChallengeSms = (code: string): string =>
+  `رمز دخول بوابة المتقدمين: ${code}\nصالح ${PORTAL_CHALLENGE_TTL_MINUTES} دقائق، لا تشاركه مع أحد.`;
+
 export interface IssuedTokens {
   accessToken: string;
   refreshToken: string;
@@ -279,6 +287,15 @@ class AuthService {
     await this.denylistSession(String(session._id));
   }
 
+  /**
+   * Every live session of the account, closed with `reason` — an administrator's password reset,
+   * TOTP reset or force sign-out, and the suspend and archive paths.
+   *
+   * Each of these is a decision about the account, so it also revokes EVERY offline grant of it
+   * with the same reason (ADR-043, offline-mode design §3.8): also when no session was live, so a
+   * phone whose session had already closed for inactivity is still told to wipe at its next
+   * contact.
+   */
   async revokeAllSessionsForUser(userId: string, reason: string): Promise<void> {
     const sessions = await SessionModel.find({
       userId: new Types.ObjectId(userId),
@@ -295,6 +312,7 @@ class AuthService {
       });
       await emit(PlatformEvents.AuthSessionRevoked, { userId, reason });
     }
+    await offlineGrantService.revokeAllForUser(userId, reason);
   }
 
   async listSessions(ctx: AuthContext): Promise<SessionDto[]> {
@@ -318,6 +336,12 @@ class AuthService {
     }));
   }
 
+  /**
+   * The person closing one of their own sessions on the Security page. A decision about that phone,
+   * so the offline grant the session last issued or renewed is revoked too, as `user-revoked`, in
+   * the same call (ADR-043, offline-mode design §3.8). Closing a session any other way — the
+   * inactivity rule, `refresh-reuse`, a plain logout — leaves its grant alone.
+   */
   async revokeOwnSession(ctx: AuthContext, sessionId: string): Promise<void> {
     const session = await SessionModel.findOne({
       _id: new Types.ObjectId(sessionId),
@@ -327,6 +351,7 @@ class AuthService {
       .exec();
     if (session === null) throw new NotFoundError();
     await this.revokeSession(session, 'user-revoked');
+    await offlineGrantService.revokeForSession(ctx.userId, sessionId, 'user-revoked');
     await auditService.record({ entityRef: userEntityRef(ctx.userId), action: 'sessionRevoked' });
   }
 
@@ -677,7 +702,11 @@ class AuthService {
     await this.savePortalChallenge(String(user._id), afterIssue(sha256(code), expiresAt, now));
     // The code goes to the number ON FILE, never to one supplied with the request — otherwise the
     // second factor would be something the caller chose, which is not a second factor at all.
-    const sent = await sendWhatsApp(user.phone ?? '', portalChallengeMessage(code));
+    // SMS, WhatsApp or both, as «الرسائل التلقائية» says (platform/messaging).
+    const sent = await sendTextMessage(user.phone ?? '', {
+      whatsapp: portalChallengeMessage(code),
+      sms: portalChallengeSms(code),
+    });
     if (!sent.ok) logger.warn({ userId: String(user._id) }, 'portal challenge delivery failed');
     await auditService.record({
       entityRef: { moduleId: 'platform', entityType: 'user', entityId: String(user._id) },
@@ -967,6 +996,10 @@ class AuthService {
       .lean<SessionDoc[]>()
       .exec();
     for (const session of sessions) await this.revokeSession(session, 'password-changed');
+    // And every offline grant but this phone's (ADR-043, offline-mode design §3.8): a change made
+    // on another device reaches every phone holding a copy, while the one that changed it keeps
+    // its own.
+    await offlineGrantService.revokeAllExceptSession(ctx.userId, ctx.sessionId, 'password-changed');
   }
 
   // ── Request identity (used by the authenticate middleware) ───────────────
@@ -1012,8 +1045,15 @@ class AuthService {
     let snapshot: UserSnapshot;
     try {
       snapshot = await this.userSnapshot(claims.sub);
-    } catch {
-      throw new UnauthenticatedError(ErrorCodes.AUTH_TOKEN_INVALID, 'User no longer exists');
+    } catch (error) {
+      // Only an account that is not there makes the token invalid. A database that did not answer
+      // says nothing about the user: answering 401 then (2026-11-25, while the primary was
+      // unreachable) sent every open tab to refresh at once, the parallel rotations read as token
+      // reuse, and thirteen sessions were revoked. The error goes on as the error it is.
+      if (error instanceof NotFoundError) {
+        throw new UnauthenticatedError(ErrorCodes.AUTH_TOKEN_INVALID, 'User no longer exists');
+      }
+      throw error;
     }
     if (snapshot.status !== 'active') {
       throw new UnauthenticatedError(ErrorCodes.AUTH_ACCOUNT_NOT_ACTIVE, 'Account is not active');
@@ -1071,6 +1111,11 @@ class AuthService {
       flags,
       totpEnabled: user.security.totp.enabled,
       external: await this.externalIdentity(user),
+      // Whether offline use may be offered to this account (ADR-043, offline-mode design §3.2):
+      // the switch on for it (on, or off with the account a pilot, OM10), an employee behind it,
+      // and no external identity. Always filled; the phone shapes the offer, and the server
+      // enforces it again at issue and at every contact.
+      offlineEnabled: await offlineGrantService.offeredTo(user),
     };
   }
 

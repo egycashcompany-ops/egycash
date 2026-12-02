@@ -18,10 +18,11 @@ import {
   type MyEmployeeSummaryDto,
 } from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
-import { authSlice } from '../../store/authSlice';
+import { authSlice, type AuthStatus } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
 import { translate } from '../localization/i18n';
 import { NavPrefsProvider } from '../navigation/NavPrefs';
+import { formatCopyTime } from '../offline/LastUpdated';
 import { WelcomePage } from './WelcomePage';
 import { MY_SUMMARY_KEY } from './home-api';
 
@@ -107,8 +108,11 @@ const render = ({
   locale = 'ar',
   employee = summary(),
   menu = MENU,
+  status = 'signedIn',
 }: {
   locale?: Locale;
+  /** `'offline'`: the copy open, its card and menu restored as an unlock leaves them. */
+  status?: AuthStatus;
   /** `null`: an account with no employee behind it. */
   /** `'pending'`: an employee account whose card has not arrived yet. */
   employee?: MyEmployeeSummaryDto | null | 'pending';
@@ -121,7 +125,7 @@ const render = ({
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       auth: {
         me: me(employee === null ? null : employee === 'pending' ? 'e1' : employee.employeeId),
-        status: 'signedIn' as const,
+        status,
       },
       ui: { theme: 'light' as const, sidebarOpen: false },
     },
@@ -295,5 +299,31 @@ describe('names, waits and failures', () => {
     const html = render({ menu: 'error' });
     expect(html).not.toContain(translate('ar', 'home.recent.empty'));
     expect(html).toContain(translate('ar', 'common.retry'));
+  });
+});
+
+describe('from the open copy (offline-mode design §3.6)', () => {
+  it('says when the card and the menu were saved, in either language', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({ locale, status: 'offline' });
+      const time = formatCopyTime(Date.now(), Date.now(), locale);
+      expect(html).toContain('data-last-updated="current"');
+      expect(html).toContain(translate(locale, 'platform.offline.lastUpdated', { time }));
+    }
+  });
+
+  it('signed in, says nothing of the copy', () => {
+    expect(render()).not.toContain('data-last-updated');
+  });
+});
+
+describe('the offer of offline use (offline-mode design §3.3)', () => {
+  it('is not drawn while the switch is off: the page is what it was', () => {
+    // `me` here carries no `offlineEnabled`, as from an API with the switch off.
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({ locale });
+      expect(html).not.toContain('data-offline-offer');
+      expect(html).not.toContain(translate(locale, 'platform.offline.offer.title'));
+    }
   });
 });

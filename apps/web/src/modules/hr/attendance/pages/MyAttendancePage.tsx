@@ -8,6 +8,7 @@
 // unless the login happens to hold `attendance.export`. One view rather than a quieter copy, so
 // the two can never tell the same person two different things about their own month.
 import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
@@ -15,17 +16,25 @@ import { useCan } from '../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import { Button, EmptyState } from '../../../../shared/ui';
 import { PlusIcon } from '../../../../shared/ui/icons';
+import { LastUpdated } from '../../../../platform/offline/LastUpdated';
 import { EmployeePeriodView, type PeriodState } from '../components/EmployeePeriodView';
 import { RegularizationsTable } from '../components/RegularizationsTable';
 import { RegularizationDialog } from '../components/RegularizationDialog';
 import { periodRange } from '../components/period';
 import {
+  cachedMyPeriods,
+  myAttendancePeriodQuery,
+  myAttendanceSummaryQuery,
+  myRegularizationsQuery,
   useMyAttendancePeriod,
   useMyAttendanceSummary,
   useMyRegularizations,
 } from '../api/attendance-queries';
-import { useMyEmployeeSummary } from '../../../../platform/home/home-api';
-import { useEmployeePhotoUrl } from '../../employee-management/employees/api/employee-photo';
+import {
+  MY_SUMMARY_KEY,
+  useMyEmployeeSummary,
+  useMyPhotoUrl,
+} from '../../../../platform/home/home-api';
 
 // No page size any more: `/days/employee-period` answers one entry per calendar DATE rather than a
 // page of stored rows, so there is no page to size and no tail to lose.
@@ -42,21 +51,35 @@ export const MyAttendancePage = (): JSX.Element => {
   }));
   const [filing, setFiling] = useState<string | null>(null);
 
+  // While the offline copy is open (offline-mode design §3.6), only the periods it holds can be
+  // shown, under their cached keys: the one chosen when it is held, else the latest held.
+  // `thisMonth` ends today, so today's is held only once a prefetch ran today. Signed in, nothing
+  // changes.
+  const offline = useAppSelector((state) => state.auth.status === 'offline');
+  const queryClient = useQueryClient();
+  const saved = offline ? cachedMyPeriods(queryClient) : null;
+  const latestSaved = saved?.[0];
+  const shown: PeriodState =
+    saved === null ||
+    latestSaved === undefined ||
+    saved.some((range) => range.from === period.from && range.to === period.to)
+      ? period
+      : { key: 'custom', ...latestSaved };
+
   // One entry per calendar DATE of the period, not a page of stored rows — so a date with no row
   // is still drawn, and a period longer than one page no longer loses its tail.
-  const dayFilters = useMemo(
-    () => ({ from: period.from, to: period.to }),
-    [period.from, period.to],
-  );
+  const dayFilters = useMemo(() => ({ from: shown.from, to: shown.to }), [shown.from, shown.to]);
   const days = useMyAttendancePeriod(dayFilters);
-  const summary = useMyAttendanceSummary({ from: period.from, to: period.to });
+  const summary = useMyAttendanceSummary({ from: shown.from, to: shown.to });
   const regularizations = useMyRegularizations({ page: 1, pageSize: 25 });
-  // The caller's own card — the photo, the code and where they sit. The welcome page's endpoint,
-  // own-scope like everything else here, and it answers null rather than failing for a login with
-  // no employee file.
+  // The caller's own card — the photo, the code and where they sit. The welcome page's endpoints,
+  // own-scope like everything else here, and the card answers null rather than failing for a login
+  // with no employee file. The photo too comes from `/me/photo`: `/:id/photo` asks for
+  // `employee.view`, which an employee does not hold, so every visit was a 403 and an audited
+  // `permissionDenied`.
   const card = useMyEmployeeSummary();
   const profile = card.data ?? null;
-  const photo = useEmployeePhotoUrl(employeeId ?? '', profile?.photoFileId ?? null);
+  const photo = useMyPhotoUrl();
 
   if (employeeId === null) {
     return (
@@ -88,7 +111,7 @@ export const MyAttendancePage = (): JSX.Element => {
             <Button
               size="sm"
               leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => setFiling(period.to)}
+              onClick={() => setFiling(shown.to)}
             >
               {t('attendance.my.fileRegularization')}
             </Button>
@@ -96,26 +119,44 @@ export const MyAttendancePage = (): JSX.Element => {
         }
       />
 
-      <EmployeePeriodView
-        employeeId={employeeId}
-        header={{
-          name,
-          code: profile?.code ?? '',
-          photoUrl: photo.url,
-          department: profile?.department?.[locale] ?? null,
-          branch: profile?.branch?.[locale] ?? null,
-          jobTitle: profile?.jobTitle?.[locale] ?? null,
-        }}
-        rows={days.data ?? []}
-        summary={summary.data}
-        loading={days.isLoading || summary.isLoading}
-        error={summary.isError ? summary.error : days.isError ? days.error : undefined}
-        period={period}
-        onPeriodChange={setPeriod}
-        // Nobody decides their own attendance — the server refuses it (C7), and the screen does
-        // not offer what the server would refuse.
-        canDecide={false}
-      />
+      {/* Offline, when what is drawn was saved, and that reader scans may be missing since. */}
+      {offline && (
+        <LastUpdated
+          queryKeys={[
+            myAttendancePeriodQuery(dayFilters).queryKey,
+            myAttendanceSummaryQuery(dayFilters).queryKey,
+            myRegularizationsQuery({ page: 1, pageSize: 25 }).queryKey,
+            MY_SUMMARY_KEY,
+          ]}
+          note={t('platform.offline.attendanceNote')}
+        />
+      )}
+
+      {saved !== null && saved.length === 0 ? (
+        <EmptyState title={t('platform.offline.notSaved')} />
+      ) : (
+        <EmployeePeriodView
+          employeeId={employeeId}
+          header={{
+            name,
+            code: profile?.code ?? '',
+            photoUrl: photo.url,
+            department: profile?.department?.[locale] ?? null,
+            branch: profile?.branch?.[locale] ?? null,
+            jobTitle: profile?.jobTitle?.[locale] ?? null,
+          }}
+          rows={days.data ?? []}
+          summary={summary.data}
+          loading={days.isLoading || summary.isLoading}
+          error={summary.isError ? summary.error : days.isError ? days.error : undefined}
+          period={shown}
+          onPeriodChange={setPeriod}
+          // Nobody decides their own attendance — the server refuses it (C7), and the screen does
+          // not offer what the server would refuse.
+          canDecide={false}
+          savedPeriods={saved ?? undefined}
+        />
+      )}
 
       <section className="mt-6 space-y-2">
         <h3 className="text-sm font-semibold">{t('attendance.my.requests')}</h3>

@@ -4,6 +4,7 @@ export {
   TotpVerifySchema,
   ChangePasswordSchema,
   ActivateAccountSchema,
+  SelfActivationSchema,
   UpdateMyPreferencesSchema,
   StartPortalChallengeSchema,
   CompletePortalChallengeSchema,
@@ -13,6 +14,10 @@ export {
   RenamePasskeySchema,
   PasskeyIdParamSchema,
   RefreshSessionSchema,
+  IssueOfflineGrantSchema,
+  OfflineCheckSchema,
+  OfflineGrantIdParamSchema,
+  OfflineRenewSchema,
 } from '@ecms/contracts';
 
 import { z } from 'zod';

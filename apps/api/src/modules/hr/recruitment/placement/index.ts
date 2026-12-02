@@ -4,3 +4,12 @@
 // except the HR manifest.
 export { registerPlacementReassignment } from './placement.consumers';
 export { reassignPlacement } from './placement.service';
+export {
+  assignDefaultJob,
+  DEFAULT_JOB_REASON,
+  moveOffPreviousDefault,
+  PREVIOUS_DEFAULT_JOB,
+  DEFAULT_FIRST_INTERVIEW_JOB,
+  findDefaultJobTitleId,
+  registerDefaultJobAtFirstInterview,
+} from './default-job';

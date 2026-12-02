@@ -26,10 +26,13 @@ export const CvUploadRow = ({
   upload,
   onChange,
   errorText,
+  required = false,
 }: {
   upload: (file: File) => Promise<string>;
   onChange: (fileId: string | null) => void;
   errorText?: string | undefined;
+  /** Set on «نموذج التقديم»: a required CV drops the «اختياري» tag. */
+  required?: boolean;
 }): JSX.Element => {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
@@ -74,9 +77,11 @@ export const CvUploadRow = ({
       thumb={<Outline art="cv" className="h-8" />}
       title={t('apply.cv.title')}
       badge={
-        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-          {t('apply.optional')}
-        </span>
+        required ? undefined : (
+          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            {t('apply.optional')}
+          </span>
+        )
       }
       status={
         busy ? (

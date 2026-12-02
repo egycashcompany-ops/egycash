@@ -4,8 +4,14 @@
     {
       "id": "GHSA-mrhx-c7xc-m3w5",
       "package": "zod",
-      "reason": "Owner-approved (2026-10-27) temporary waiver. zod 3 has no patched release; the fix starts at zod 4.6.6, so the remedy is the monorepo-wide zod 4 migration, done as its own change. Exposure is bounded meanwhile: every JSON body is capped at 1 MB (8 MB only on the authenticated custody-memo routes).",
-      "until": "2026-11-26"
+      "reason": "Owner-approved (2026-10-27) temporary waiver, renewed by the owner on 2026-11-24 for 30 days («موافق على Zod»). zod 3 has no patched release; the fix starts at zod 4.6.6, so the remedy is the monorepo-wide zod 4 migration, done as its own change. Exposure is bounded meanwhile: every JSON body is capped at 1 MB (8 MB only on the authenticated custody-memo routes).",
+      "until": "2026-12-26"
+    },
+    {
+      "id": "GHSA-x8j4-g9rr-8j87",
+      "package": "react-router",
+      "reason": "Owner-approved (2026-12-02) temporary waiver for 30 days («30-day waiver + v7 separately»). react-router 6.30.6 is the last 6.x release and every 6.x is in range; the fix starts at react-router 7.18.3, so the remedy is the move to react-router v7 (about 506 files import react-router-dom), done as its own change. Exposure is bounded meanwhile: the app routes only in the browser and the API does not use react-router, so a crafted URL can slow down only the tab of whoever opens it.",
+      "until": "2027-01-01"
     }
   ],
   "outage": null

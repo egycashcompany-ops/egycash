@@ -15,6 +15,13 @@ import {
   openBoardIndexFilter,
   openBoardIndexKeys,
 } from '../shared/open-board-index';
+import {
+  BRANCH_DONE_RANGE_INDEX_NAME,
+  branchDoneRangeIndexKeys,
+  DONE_RANGE_INDEX_NAME,
+  doneRangeIndexFilter,
+  doneRangeIndexKeys,
+} from '../shared/done-board-index';
 
 export interface AtmReplenishmentDoc extends BaseDocFields {
   branchId: Types.ObjectId;
@@ -40,6 +47,12 @@ export interface AtmReplenishmentDoc extends BaseDocFields {
   /** Legacy `ops_emp2`. A reopen clears `closedAt` ONLY — these survive, as legacy left them. */
   closedById: Types.ObjectId | null;
   closedByName: string | null;
+  /**
+   * The legacy history run that copied this row from the old system (migration/legacy-history.ts,
+   * 2026-11-25); null on every row made in ECMS. It marks the row as a copy, keeps copies out of the
+   * cutover the screen suggests, and is what that run's undo removes.
+   */
+  legacyImportRunId: Types.ObjectId | null;
 }
 
 const replenishmentSchema = new Schema<AtmReplenishmentDoc>(
@@ -64,6 +77,7 @@ const replenishmentSchema = new Schema<AtmReplenishmentDoc>(
     openedByName: { type: String, default: null },
     closedById: { type: Schema.Types.ObjectId, default: null },
     closedByName: { type: String, default: null },
+    legacyImportRunId: { type: Schema.Types.ObjectId, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -73,6 +87,26 @@ const replenishmentSchema = new Schema<AtmReplenishmentDoc>(
 // range; the leader cascade selects open rows of one area inside a time window.
 replenishmentSchema.index({ branchId: 1, closedAt: 1, area: -1 }, { name: 'ix_branch_open_area' });
 replenishmentSchema.index({ branchId: 1, closedAt: -1 }, { name: 'ix_branch_closed' });
+// The copies one legacy history run made (migration/legacy-history.service.ts): what its source's undo
+// removes, in batches, and what the suggested cutover leaves out. Every row made in ECMS (null) is
+// outside it.
+replenishmentSchema.index(
+  { legacyImportRunId: 1 },
+  {
+    name: 'ix_legacy_import_run',
+    partialFilterExpression: { legacyImportRunId: { $type: 'objectId' } },
+  },
+);
+// The done pages' range in their own order (shared/done-board-index.ts): without it every done
+// read sorted the whole range in memory — the hang of 2026-11-25. Built at boot by atm-indexes.ts.
+replenishmentSchema.index(doneRangeIndexKeys(), {
+  name: DONE_RANGE_INDEX_NAME,
+  partialFilterExpression: doneRangeIndexFilter(),
+});
+replenishmentSchema.index(branchDoneRangeIndexKeys(), {
+  name: BRANCH_DONE_RANGE_INDEX_NAME,
+  partialFilterExpression: doneRangeIndexFilter(),
+});
 replenishmentSchema.index({ branchId: 1, area: 1, openedAt: 1 }, { name: 'ix_branch_area_opened' });
 // The open board read whole (`listOpenBoard`, GET /atm/{kind}/board): the open, live rows in the
 // board order. `ix_branch_open_area` leads with the branch, so a caller with NO branch filter — an

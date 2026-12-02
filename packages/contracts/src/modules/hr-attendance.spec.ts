@@ -45,9 +45,14 @@ describe('closed vocabularies', () => {
     // the caller drop the line, which is what made a sheet for any past date list four or five
     // names out of a hundred. It is not an absence: an absence is a conclusion, and this is the
     // absence of one, so it is payroll-neutral and never stored.
+    //
+    // `checkedOut` is the fifteenth: a Check-out with no Check-in that day, «انصراف فقط». It used to
+    // derive as `checkedIn`, which put the leaving time in the «حضور» column. A presence like
+    // `checkedIn`, priced the same, so no payroll figure moves.
     expect([...ATTENDANCE_DAY_STATUSES]).toEqual([
       'present',
       'checkedIn',
+      'checkedOut',
       'late',
       'earlyLeave',
       'lateAndEarly',
@@ -68,7 +73,16 @@ describe('closed vocabularies', () => {
     // contract changes, made by the rule the flag vocabulary's own comment states: an approved
     // two-step correction and an HR hand-entry used to write the same source and raise the same
     // day flag, so a reviewer could not tell a decision from a keystroke.
-    expect([...ATTENDANCE_PUNCH_SOURCES]).toEqual(['device', 'manual', 'regularization', 'web']);
+    //
+    // D13 (2026-11-30) added `mobile` — the phone check-in, written only by the phone punch
+    // service and never claimable by `RecordPunchSchema`.
+    expect([...ATTENDANCE_PUNCH_SOURCES]).toEqual([
+      'device',
+      'manual',
+      'regularization',
+      'web',
+      'mobile',
+    ]);
     expect([...ATTENDANCE_PUNCH_DIRECTIONS]).toEqual(['in', 'out', 'unknown']);
     // Stage 3 added `overriddenByManager`: a day whose status a manager DECIDED rather than the
     // engine derived. It is a flag and not a status because the status is still a real answer

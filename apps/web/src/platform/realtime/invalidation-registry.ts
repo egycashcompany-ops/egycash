@@ -394,6 +394,9 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['hr', 'attendanceAssignments'],
   ],
   'hr.attendanceShiftAssignment': [['hr', 'attendanceAssignments'], ...attendanceDaySweep],
+  // D13 — the phone check-in's HR screens, the same keys their own mutations invalidate.
+  'hr.attendanceArea': [['hr', 'attendanceAreas']],
+  'hr.attendanceMobileDevice': [['hr', 'attendanceMobileDevices']],
   'hr.holiday': [['hr', 'leave'], ...attendanceDaySweep],
   'hr.leaveRequest': [['hr', 'leave']],
   'hr.leaveType': [['hr', 'leave']],
@@ -649,6 +652,35 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   ],
   'it.vendor': [['it', 'vendors']],
 
+  // ── Administrative Affairs ─────────────────────────────────────────────────
+  // An item moves the item screens; a unit or a category moves the catalogs screen and every item
+  // screen that names one (administration-module-design-integration.md §9.4); `stock` joins in P5.
+  // A category also moves the supplier screens, whose rows and records name the categories each
+  // supplier supplies (P1b.W); no supplier names a unit.
+  'administration.item': [['administration', 'items']],
+  'administration.catalogItem': [
+    ['administration', 'catalogs'],
+    ['administration', 'items'],
+  ],
+  'administration.itemCategory': [
+    ['administration', 'catalogs'],
+    ['administration', 'items'],
+    ['administration', 'suppliers'],
+  ],
+  // A warehouse moves the warehouse register and the home's count. The branch options are their
+  // own subtree (`warehouseBranchOptions`): no warehouse write changes what a key reaches.
+  'administration.warehouse': [['administration', 'warehouses']],
+  // A supplier moves the supplier screens (P1b.W) — its register, its record and the home's count —
+  // its papers included (§9.4); `rfqs` joins with P3 and `purchaseOrders` with P4.
+  'administration.supplier': [['administration', 'suppliers']],
+  // A purchase request moves the request screens — its register and its record (P2.W1). The
+  // prefix is the module's `purchaseRequests` subtree, which its query keys join with the screens.
+  'administration.purchaseRequest': [['administration', 'purchaseRequests']],
+  // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
+  // whole shelf subtree — the shelf, the folder, its files and their seen lines.
+  'compliance.folder': [['compliance', 'folders']],
+  'compliance.document': [['compliance', 'folders']],
+
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': [['automation']],
   'automation.variable': [['automation']],
@@ -702,10 +734,53 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['organization', 'job-titles'],
     ['organization', 'org-chart'],
   ],
+  // ── Security Administration ────────────────────────────────────────────────
+  // «رخص السلاح» (SEC-3): a licence filed, corrected or withdrawn on another desk refetches the
+  // register and the holder's own licence list. The SCREEN lands in a later slice — the mapping is
+  // here now because the server can already broadcast the topic, and a topic nobody maps is a
+  // refresh that silently does not happen the day the screen ships.
+  // SEC-6 — and `['security','reports']` joins the five topics a dashboard figure is counted
+  // from: a licence filed, a visitor at a gate, a machine leaving or an incident opened all move a
+  // number on the dashboard, and a figure counted at read time is only as fresh as its last read.
+  'security.weaponLicense': [
+    ['security', 'weaponLicenses'],
+    ['security', 'reports'],
+  ],
+  // «أوراق الترخيص» (SEC-2a): a letter produced on another desk adds a row to the log, and the log
+  // is the only thing it changes — no employee, no licence, no count elsewhere.
+  'security.licenceLetter': [['security', 'licenceLetters']],
+  // «رخص مزاولة المهنة» (SEC-2): a step taken on another desk refetches the register and the
+  // holder's own cycles — «فين رخصة فلان؟» must not answer with yesterday's step.
+  'security.professionalLicence': [
+    ['security', 'professionalLicences'],
+    ['security', 'reports'],
+  ],
+  // «مستندات الموظف» (SEC-4): the FEATURE, not one person's key — the id on the change is the
+  // employee, and `['security','employeeDocuments']` covers every folder anybody has open.
+  'security.securityEmployeeDocument': [['security', 'employeeDocuments']],
+  // «نموذج الأقارب» (SEC-2b): the feature, as above — the change names the employee, and one
+  // person's form is the only thing under that key anybody has open.
+  'security.securityLicenceRelatives': [['security', 'licenceRelatives']],
+  // The gate logs (SEC-5): the whole feature, because a single exit changes the sheet, the «who is
+  // inside» list and the held-cards list at once — three reads of one collection under one key.
+  'security.securityVisitorVisit': [
+    ['security', 'visitorVisits'],
+    ['security', 'reports'],
+  ],
+  'security.securityEquipmentMovement': [
+    ['security', 'equipmentMovements'],
+    ['security', 'reports'],
+  ],
+  'security.securityIncident': [
+    ['security', 'incidents'],
+    ['security', 'reports'],
+  ],
+
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],
   'platform.applicationSection': [['me', 'applications']],
   'platform.setting': [['platform', 'settings']],
+  'platform.messagingConfig': [['platform', 'messaging']],
   'platform.scheduledTask': [['platform', 'scheduled-tasks']],
   'platform.notificationTemplate': [['platform', 'notification-templates']],
   'platform.file': [['platform', 'fileCategories']],

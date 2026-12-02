@@ -17,7 +17,9 @@ import {
   type ApprovalLevel,
   type ApprovalStep,
   type ApprovalWorkflowDto,
+  type Locale,
 } from '@ecms/contracts';
+import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import {
@@ -32,6 +34,7 @@ import {
 } from '../../../../shared/ui';
 import { Field, Select } from '../../../../shared/ui/form';
 import { cn } from '../../../../shared/lib/cn';
+import { errorMessage } from '../../../../shared/lib/errors';
 import { BOARD_FRAME, BOARD_LIST_FILL } from '../../../../shared/ui/board-scroll';
 import { useBranchOptions } from '../../../organization/shared/references';
 import { useDepartmentCatalog } from '../../roles/api/role-queries';
@@ -41,25 +44,33 @@ import {
   useDeleteApprovalWorkflow,
   useSetApprovalWorkflow,
 } from '../api/approval-queries';
+import { placed, type ChainBasis, type DraftPlace } from '../lib/chain-basis';
 
-interface Draft {
-  requestType: string;
-  departmentCatalogId: string | null;
-  branchId: string | null;
+interface Draft extends DraftPlace {
   steps: ApprovalStep[];
   isActive: boolean;
+  /** The listed chain this draft replaces, which its save names; null when it replaces none. */
+  basedOn: ChainBasis;
 }
 
-const emptyDraft = (requestType: string): Draft => ({
-  requestType,
-  departmentCatalogId: null,
-  branchId: null,
-  steps: [],
-  isActive: true,
-});
+/**
+ * A new chain, opened at the type's company default. It names the chain the screen lists there,
+ * as a draft moved there would: null would say the screen saw none, and a save is refused as
+ * stale unless its basis is the place's row as it stands.
+ */
+const emptyDraft = (requestType: string, listed: readonly ApprovalWorkflowDto[]): Draft =>
+  placed({
+    requestType,
+    departmentCatalogId: null,
+    branchId: null,
+    steps: [],
+    isActive: true,
+    listed,
+  });
 
 export const ApprovalWorkflowsPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const workflows = useApprovalWorkflows();
   const types = useApprovalRequestTypes();
   const branches = useBranchOptions();
@@ -88,15 +99,18 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
     }));
   }, [workflows.data]);
 
+  // Each name in the reader's language, in the list and in the editor's selects alike: request
+  // types, departments and branches all carry both, and an administrator choosing where a chain
+  // applies reads them in the screen's language, never the other one.
   const typeName = (key: string): string =>
-    types.data?.find((type) => type.key === key)?.name.ar ?? key;
+    types.data?.find((type) => type.key === key)?.name[locale] ?? key;
 
   const keysFor = (requestType: string): string[] =>
     types.data?.find((type) => type.key === requestType)?.permissionKeys ?? [];
 
   const placeOf = (row: ApprovalWorkflowDto): string => {
     if (row.department === null && row.branch === null) return t('approvals.place.default');
-    const parts = [row.department?.name.ar, row.branch?.name.ar].filter(
+    const parts = [row.department?.name[locale], row.branch?.name[locale]].filter(
       (part): part is string => part !== undefined,
     );
     return parts.join(' · ');
@@ -111,6 +125,7 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
         branchId: draft.branchId,
         steps: draft.steps,
         isActive: draft.isActive,
+        basedOn: draft.basedOn,
       },
       { onSuccess: () => setDraft(null) },
     );
@@ -131,7 +146,7 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
             // Only once the chains are on screen: before the frame, loading and failing replaced
             // the whole page, this button with it.
             loading || workflows.isError || firstType === '' ? undefined : (
-              <Button onClick={() => setDraft(emptyDraft(firstType))}>
+              <Button onClick={() => setDraft(emptyDraft(firstType, workflows.data ?? []))}>
                 {t('approvals.page.add')}
               </Button>
             )
@@ -180,13 +195,16 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
                                 size="sm"
                                 variant="ghost"
                                 onClick={() =>
-                                  setDraft({
-                                    requestType: row.requestType,
-                                    departmentCatalogId: row.department?.id ?? null,
-                                    branchId: row.branch?.id ?? null,
-                                    steps: row.steps,
-                                    isActive: row.isActive,
-                                  })
+                                  setDraft(
+                                    placed({
+                                      requestType: row.requestType,
+                                      departmentCatalogId: row.department?.id ?? null,
+                                      branchId: row.branch?.id ?? null,
+                                      steps: row.steps,
+                                      isActive: row.isActive,
+                                      listed: workflows.data ?? [],
+                                    }),
+                                  )
                                 }
                               >
                                 {t('common.edit')}
@@ -252,12 +270,12 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
               <Select
                 value={draft.requestType}
                 onChange={(e) =>
-                  setDraft({ ...draft, requestType: e.target.value, steps: [] })
+                  setDraft(placed({ ...draft, requestType: e.target.value, steps: [] }))
                 }
               >
                 {(types.data ?? []).map((type) => (
                   <option key={type.key} value={type.key}>
-                    {type.name.ar}
+                    {type.name[locale]}
                   </option>
                 ))}
               </Select>
@@ -270,16 +288,18 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
               <Select
                 value={draft.departmentCatalogId ?? ''}
                 onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    departmentCatalogId: e.target.value === '' ? null : e.target.value,
-                  })
+                  setDraft(
+                    placed({
+                      ...draft,
+                      departmentCatalogId: e.target.value === '' ? null : e.target.value,
+                    }),
+                  )
                 }
               >
                 <option value="">{t('approvals.editor.anyDepartment')}</option>
                 {(departments.data ?? []).map((department) => (
                   <option key={department.id} value={department.id}>
-                    {department.name.ar}
+                    {department.name[locale]}
                   </option>
                 ))}
               </Select>
@@ -289,13 +309,15 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
               <Select
                 value={draft.branchId ?? ''}
                 onChange={(e) =>
-                  setDraft({ ...draft, branchId: e.target.value === '' ? null : e.target.value })
+                  setDraft(
+                    placed({ ...draft, branchId: e.target.value === '' ? null : e.target.value }),
+                  )
                 }
               >
                 <option value="">{t('approvals.editor.anyBranch')}</option>
                 {(branches.data ?? []).map((branch) => (
                   <option key={branch.id} value={branch.id}>
-                    {branch.name.ar}
+                    {branch.name[locale]}
                   </option>
                 ))}
               </Select>
@@ -376,8 +398,12 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
               </Button>
             </div>
 
+            {/* In the shared wording the toast uses, so a stale save reads in the screen's
+                language rather than as the server's English sentence; a refusal with no wording
+                of its own, such as the engine's `approvals.*` keys, shows the server's message as
+                before. */}
             {save.isError && (
-              <p className="text-sm text-red-600">{(save.error as Error).message}</p>
+              <p className="text-sm text-red-600">{errorMessage(save.error, locale)}</p>
             )}
           </div>
         )}

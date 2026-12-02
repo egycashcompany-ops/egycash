@@ -93,6 +93,44 @@ Also `ix_live_lastUsedAt` — `{ lastUsedAt: -1 }`, partial on `revokedAt: null`
 page. It lists every session a renewal would still accept: `lastUsedAt` inside the longer of the
 current window and `idleMinutesTold`.
 
+### offline_grants  *(auth, ADR-043)*
+
+One row per phone that holds a locked copy of its person's own data
+([offline-mode design](../12-planning/offline-mode-design.md) §3.11). It is a record, not a
+credential: nothing here signs anyone in or opens a session. A security collection like `sessions`
+and `passkey_credentials`: strict, no base fields, no version key.
+
+```jsonc
+{ "userId": "…", "employeeId": "…",                     // the owner; only an employee's account
+  "sessionId": "…",                                      // the session that last issued or renewed it
+  "deviceLabel": "…", "userAgent": "…", "ip": "…",      // at issue, for the Security list
+  "checkSecretHash": "hex",                              // SHA-256 of the 32-byte check secret, never the secret
+  "unlockMethod": "passkey | pin",
+  "boundCredentialId": "…",                              // the WebAuthn credential id (not the passkey's _id); null for a PIN
+  "permissionVersion": 7,                                // the person's at the last renew
+  "createdAt": "…",                                      // when the issuing request began
+  "lastContactAt": "…",                                  // the last AUTHENTICATED contact; the anonymous check never moves it
+  "expiresAt": "…",                                      // lastContactAt + 72 h (OFFLINE_MAX_HOURS), by the server's clock
+  "revokedAt": null, "revokedReason": null, "revokedBy": null,  // outlive the session row; never cleared
+  "purgeAt": "TTL index" }                               // expiresAt + 30 days, or revokedAt + 30 days
+```
+Indexes: `ix_userId_revokedAt` (the cap of three, the person's list, the account hooks),
+`ix_sessionId` (the Security page's session close), `ix_boundCredentialId` (partial on strings: a
+passkey's removal), `ttl_purgeAt`. `autoIndex` is off in production and the index sync only reports,
+so `offlineGrantIndexesReady()` builds them all, once per process, before the first issue.
+
+At most three unrevoked, unexpired grants per account, a session's counted once: issuing a fourth,
+or renewing an expired one while three others are active, revokes the one with the oldest
+`lastContactAt` as `replaced`. A session keeps one grant (one session, one phone): an issue first
+revokes its session's others as `replaced`, all but the one whose request began last, which is why
+`createdAt` is the time the request began. HR's
+permanent delete and the workforce reset delete a person's grants (`purge` in
+`workforce-reset/targets.ts`, by `employeeId`). Every
+write that keeps a grant alive is conditional on `revokedAt: null`, so a revoked grant is never
+revived and the first revocation's reason stays. Which decisions revoke a grant, with which reason:
+[account lifecycle](../02-architecture/account-lifecycle.md). Issues and revocations are audited
+(`offlineGrantIssued`, `offlineGrantRevoked`); renewals are not, `lastContactAt` being their record.
+
 ### user_activity_days  *(presence)*
 ```jsonc
 // One person, one Cairo day. A heartbeat (at most once a minute, only while somebody is using
@@ -105,6 +143,22 @@ current window and `idleMinutesTold`.
 ```
 Indexes: `ux_userId_day` (the upsert key), `ix_day_lastAt`, `ttl_expiresAt`. Not audited and not
 a session: a heartbeat never touches `sessions.lastUsedAt`, so the idle sign-out is unaffected.
+
+### platform_messaging_config  *(messaging — «الرسائل التلقائية»)*
+```jsonc
+// ONE document (key 'default'): how the automatic text messages travel — login details and setup
+// links, recruitment portal invitations, portal sign-in codes. No document = WhatsApp, as before.
+{ "key": "default", "channel": "sms|whatsapp|both",
+  "sms": { "enabled": false, "provider": "etisalat",
+           "templateId": "12345",                       // Etisalat's API template ({Body})
+           "tokenRef": { "provider": "platformCrypto", "keyId": "…", "ref": "opaque" },
+           "tokenUpdatedAt": "…",                       // shown as «مضبوط منذ …»
+           "lastTest": { "at": "…", "ok": false, "detail": "sms endpoint not configured" } } }
+```
+Index: `ux_messaging_config_key` (partial, `isDeleted: false`). `tokenRef` is the secret store's
+sealed ref bound to the document (`platform_messaging_config:<id>:smsToken`): never returned,
+logged or audited, re-wrapped nightly by `platform.messaging.rotateSmsTokenKey`. `lastTest` is
+written outside the versioned path, so a test never makes the next save stale.
 
 ### permissions / roles / role_assignments  *(rbac)*
 ```jsonc
@@ -245,6 +299,11 @@ on `at` has one order for them. The audit collection uses a restricted DB role (
 ```
 
 ### approval_chains / approval_requests / approval_decisions
+
+> **Not built.** Approvals are one collection, `approval_workflows` (one chain per request type and
+> place), and the engine stores no request and no decision: each host stores its own trail.
+> See [ADR-041](../03-decisions/ADR-041-money-approvals-on-the-platform-engine.md).
+
 ```jsonc
 { // approval_chains — definition
   "key": "hr.offer-approval", "steps": [
@@ -320,6 +379,73 @@ text index on names + code.
 **Timeline** is a *view*, not a collection: merged from `activity_logs`,
 `workflow_transitions`, `hr_applicant_notes`, and file uploads for the applicant's `entityRef`,
 sorted by time.
+
+## 3A. Attendance — the phone check-in (D13)
+
+The employee checks in and out from their own phone, inside an area HR draws, beside the
+fingerprint device ([attendance design §18](../12-planning/attendance-module-design.md)). Three
+collections and four optional fields on the punch. All four unique rules below are the
+database's to keep, so they are built before the first write that relies on them
+(`mobileAttendanceIndexesReady()`, `apps/api/src/modules/hr/attendance/mobile/mobile-indexes.ts`):
+`autoIndex` is off in production.
+
+### hr_attendance_areas  *(organization-wide, soft delete)*
+```jsonc
+{ "name": "المقر الرئيسي", "shape": "polygon|circle",
+  "points": [{ "lat": 30.0444, "lng": 31.2357 }],   // polygon: an open ring, 6 decimals; else []
+  "center": { "lat": 30.0444, "lng": 31.2357 },     // circle; null for a polygon
+  "radiusMeters": 120,                              // circle, 20–2,000; null for a polygon
+  "isActive": true, "note": null, /* + standard fields */ }
+```
+No branch: any employee may punch inside any active area. An outline is held to the ATM zones'
+`zoneGeometryIssues` (no crossing side, no doubled point, at least 100 m²). Indexes:
+`ix_live_active_name` `{isDeleted, isActive, name}`.
+
+### hr_attendance_mobile_devices  *(the phone a person punches from)*
+```jsonc
+{ "employeeId": "…", "userId": "…", "employeeBranchId": "…",  // the reader's axis
+  "status": "active|revoked",                    // active the moment the employee registers it
+  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
+  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,
+  "transports": ["internal"], "label": "Samsung SM-A546E · Chrome 131",
+  "platform": "android|ios|other", "registeredAt": "…", "lastPunchAt": null,
+  "revokedAt": null, "revokedBy": null, "reason": null, /* + standard fields */ }
+```
+No approval step: HR's one action is to remove a phone (`revoked`, with a reason), after which
+the employee registers the next one. Indexes: `ux_active_employee` `{employeeId}` unique,
+partial on `status: 'active'` (one active phone a person); `ux_active_keyId` `{keyId}` unique,
+partial on `status: 'active'` (one person a phone: the key is the phone's, so a phone registered
+to somebody else is refused, and free again once HR removes that registration);
+`ux_credentialId` unique; `ix_employee_registeredAt`; `ix_employeeBranch_status_registeredAt`;
+`ix_status_registeredAt`.
+
+### hr_attendance_punch_attempts  *(append-only, TTL)*
+```jsonc
+{ "employeeId": "…", "userId": "…", "employeeBranchId": "…",
+  "at": "Date",                                  // the server's time
+  "kind": "in|out",
+  "reason": "outsideAreas",                      // a MobilePunchRefusal (contracts)
+  "position": { "lat": 30.05, "lng": 31.24, "accuracyMeters": 12, "fixedAt": "…" },  // or null
+  "nearestArea": { "id": "…", "name": "…", "distanceMeters": 340 },               // or null
+  "deviceId": null, "deviceLabel": null, "keyId": null, "ip": "…", "userAgent": "…" }
+```
+Every refused phone punch, kept for HR's review — never in `hr_attendance_punches`, which the
+engine reads as evidence of presence. Nothing updates a row; the TTL is the only removal.
+`deviceId` / `deviceLabel` name the person's registered phone only when the attempt came from it —
+it named that phone's key and was not refused as another phone (`deviceMismatch`); otherwise both
+are null and the `keyId`, `ip` and `userAgent` it sent are the evidence. Indexes: `ttl_at` `{at}` expiring after `PUNCH_ATTEMPT_RETENTION_DAYS` (365);
+`ix_employeeBranch_at`; `ix_employee_at`; `ix_reason_at`.
+
+### hr_attendance_punches — the phone's evidence
+A phone punch (`source: 'mobile'`) adds four optional fields, null on every other source:
+`workDate` (the D3 work date it was written for; the engine counts the punch on that date and no
+other, `attributePunches`), `areaId`, `mobileDeviceId`, and
+`geo { lat, lng, accuracyMeters, fixedAt }`. Indexes: `ux_mobile_employee_workDate_direction`
+`{employeeId, workDate, direction}` unique, partial on `{source: 'mobile', supersededBy: null}`
+(one phone check-in and one check-out a work date, counted or not — a repeat is answered
+`alreadyRecorded`; a punch the engine would fold into the last scan it keeps, or one from a card
+out of date, is never written, so it cannot take the slot);
+`ix_mobile_area_at` `{areaId, at}`, partial on `source: 'mobile'` (the areas page's 30-day count).
 
 ## 4. Employee management — key schemas
 

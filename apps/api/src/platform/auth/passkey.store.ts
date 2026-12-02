@@ -1,10 +1,15 @@
 // Reads and writes of passkeys (ADR-035). No WebAuthn here — `passkey.service.ts` runs the
 // ceremonies; this is where a passkey is kept, found, renamed and removed, so the account
 // lifecycle (reset, suspend, archive, delete) can remove them without pulling in the ceremonies.
+//
+// Removing a passkey also revokes the offline grants bound to it (ADR-043, offline-mode design
+// §3.8, §3.11): a phone whose copy that passkey unlocked is told to wipe at its next contact. The
+// store calls into the grant service, never the other way round.
 import { Types } from 'mongoose';
 import { type PasskeyDto } from '@ecms/contracts';
 import { auditService } from '../audit';
 import { PasskeyModel, passkeyIndexesReady, type PasskeyDoc } from './passkey.model';
+import { offlineGrantService } from './offline-grant.service';
 
 const userRef = (userId: string) => ({
   moduleId: 'platform',
@@ -67,19 +72,33 @@ export const passkeyStore = {
       .exec();
   },
 
+  /**
+   * One passkey, gone — and the offline grants bound to it, revoked as `passkey-removed`. They are
+   * found by the row's WebAuthn `credentialId`, which is what a grant names, not by its `_id`, so
+   * the delete hands the row back (`findOneAndDelete`). A passkey already gone revokes nothing.
+   */
   async removeOne(id: Types.ObjectId): Promise<void> {
-    await PasskeyModel.deleteOne({ _id: id }).exec();
+    const removed = await PasskeyModel.findOneAndDelete({ _id: id }).lean<PasskeyDoc>().exec();
+    if (removed !== null) {
+      await offlineGrantService.revokeForCredential(removed.credentialId, 'passkey-removed');
+    }
   },
 
   /**
    * Every passkey on the account, gone — an administrator's password reset, or the account being
    * suspended, archived or deleted (ADR-035 §8). Audited once, with how many and why, when there
    * were any.
+   *
+   * Every offline grant of the account bound to a passkey is revoked with the same reason, even
+   * when no passkey was left to delete: two removals can race (a delete is an archive too, and both
+   * events remove the passkeys), and the one that finds them gone must still reach the phones. A
+   * PIN grant is bound to none, and is reached by the session hooks and by the grant's own check.
    */
   async removeAllForUser(userId: string, reason: string): Promise<number> {
     const { deletedCount } = await PasskeyModel.deleteMany({
       userId: new Types.ObjectId(userId),
     }).exec();
+    await offlineGrantService.revokePasskeyBoundForUser(userId, reason);
     if (deletedCount > 0) {
       await auditService.record({
         entityRef: userRef(userId),

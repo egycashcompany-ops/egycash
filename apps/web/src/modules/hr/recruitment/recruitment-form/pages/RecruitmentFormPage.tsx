@@ -4,6 +4,12 @@
 // "move up" is not a separate endpoint that can half-succeed.
 import { useEffect, useState } from 'react';
 import {
+  APPLY_PAPER_MODES,
+  PUBLIC_APPLY_PAPERS,
+  resolveApplyPapers,
+  type ApplyPaperMode,
+  type ApplyPaperSettings,
+  type PublicApplyPaper,
   RECRUITMENT_FORM_BUILTINS,
   RECRUITMENT_FORM_INPUT_KINDS,
   RECRUITMENT_FORM_MANDATORY,
@@ -35,6 +41,7 @@ export const RecruitmentFormPage = (): JSX.Element => {
 
   const [fields, setFields] = useState<RecruitmentFormField[]>([]);
   const [internalSourceId, setInternalSourceId] = useState('');
+  const [papers, setPapers] = useState<ApplyPaperSettings>(resolveApplyPapers(null));
   const [dirty, setDirty] = useState(false);
 
   // The server's copy is the truth until the page is edited; after that, local state is, so a
@@ -43,6 +50,7 @@ export const RecruitmentFormPage = (): JSX.Element => {
     if (form === undefined || dirty) return;
     setFields(form.fields);
     setInternalSourceId(form.internalSourceId ?? '');
+    setPapers(resolveApplyPapers(form.papers));
   }, [form, dirty]);
 
   if (isLoading) return <PageContainer><LoadingState /></PageContainer>;
@@ -91,6 +99,7 @@ export const RecruitmentFormPage = (): JSX.Element => {
       {
         fields,
         internalSourceId: internalSourceId === '' ? null : internalSourceId,
+        papers,
         version: form.version,
       },
       {
@@ -240,6 +249,55 @@ export const RecruitmentFormPage = (): JSX.Element => {
               {t('recruitmentForm.addCustom')}
             </Button>
           </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title={t('recruitmentForm.papers.title')} description={t('recruitmentForm.papers.hint')} />
+        <CardBody className="space-y-2">
+          {PUBLIC_APPLY_PAPERS.map((key: PublicApplyPaper) => (
+            <div
+              key={key}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3 dark:border-slate-700"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  {t(`recruitmentForm.papers.${key}`)}
+                </p>
+                {key === 'militaryService' && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t('apply.papers.militaryMen')}</p>
+                )}
+              </div>
+              <div
+                role="radiogroup"
+                aria-label={t(`recruitmentForm.papers.${key}`)}
+                className="inline-flex overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"
+              >
+                {APPLY_PAPER_MODES.map((mode: ApplyPaperMode) => {
+                  const on = papers[key] === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => {
+                        setPapers({ ...papers, [key]: mode });
+                        setDirty(true);
+                      }}
+                      className={
+                        on
+                          ? 'bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white'
+                          : 'px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }
+                    >
+                      {t(`recruitmentForm.papers.mode.${mode}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </CardBody>
       </Card>
 

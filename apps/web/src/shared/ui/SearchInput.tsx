@@ -14,10 +14,16 @@ export const SearchInput = ({
   debounceMs = 300,
   className,
   textScale = 'compact',
+  ariaLabel,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  /**
+   * The box's accessible name, for a box no visible label names — a placeholder is not one, and
+   * goes once something is typed.
+   */
+  ariaLabel?: string;
   debounceMs?: number;
   className?: string;
   /**
@@ -60,6 +66,7 @@ export const SearchInput = ({
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={placeholder ?? t('common.search')}
+        {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
         // The browser's own ✕ on a search box hidden (the roster's touch search does the same):
         // this box draws its own clear button, and Chromium drew a second one beside it.
         className={cn(

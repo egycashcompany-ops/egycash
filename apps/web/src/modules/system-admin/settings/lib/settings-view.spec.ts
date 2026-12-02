@@ -445,6 +445,18 @@ describe('serializeValue / parseValue', () => {
     });
   });
 
+  // `auth.offline.pilotAccounts` ships empty, so nothing says its elements are strings but the
+  // fallback — and a username defaults to the Employee Code, which is all digits. Read as a number,
+  // `001025` would reach the server as 1025 and match nobody.
+  it('keeps a list of usernames as typed when the default is empty, digits and case included', () => {
+    expect(parseValue(' Pilot.One , 001025 ,', 'list', [])).toEqual({
+      ok: true,
+      value: ['Pilot.One', '001025'],
+    });
+    expect(serializeValue(['Pilot.One', '001025'], 'list')).toBe('Pilot.One, 001025');
+    expect(parseValue('', 'list', [])).toEqual({ ok: true, value: [] });
+  });
+
   // `hr.workCalendar.weekendDays` declares `.min(0)`, so "no weekend days" is a real value.
   it('reads an empty list field as an empty list, not as an error', () => {
     expect(parseValue('', 'list', [5, 6])).toEqual({ ok: true, value: [] });

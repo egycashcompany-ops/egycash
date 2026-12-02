@@ -8,14 +8,16 @@
 //
 // The contract itself is the save: if it is refused, nothing else is sent and the form stays open.
 // A file that then fails to upload does not undo it — the contract is kept and the screen says
-// which files to add again from the contract's page (in the spirit of `saveThenAttachPhoto`).
+// which files to add again from the contract's page (in the spirit of `saveThenAttachPhoto`). One
+// that met no answer once its bytes had left (a gateway's 504 while the api still stores it) may be
+// attached, so it is named apart, to be checked before it is added again (ADR-044 decision 2).
 import {
   type CreateFleetVehicleContract,
   type FleetVehicleContractDto,
   type FleetVehicleContractFileDto,
   type UpdateFleetVehicleContract,
 } from '@ecms/contracts';
-import { type UploadProgressOptions } from '../../../shared/lib/api-client';
+import { unansweredAs, type UploadProgressOptions } from '../../../shared/lib/api-client';
 
 /** One tile of the tray: an attachment the server holds, or a file waiting for Save. */
 export type TrayItem =
@@ -56,6 +58,8 @@ export interface ContractSaveResult {
   contract: FleetVehicleContractDto;
   /** The names of the files that could not be uploaded (or removed). */
   failed: string[];
+  /** The names of the files whose upload met no answer: they may be attached. */
+  unknown: string[];
   /** The final order could not be written — somebody else changed the attachments meanwhile. */
   orderRefused: boolean;
 }
@@ -81,6 +85,7 @@ export const saveContractWithFiles = async (
   const contract =
     plan.mode === 'create' ? await api.create(plan.body) : await api.update(plan.id, plan.body);
   const failed: string[] = [];
+  const unknown: string[] = [];
 
   // EDIT: the attachments taken out of the tray go first, so the order below names the live set.
   const kept = new Set(
@@ -109,7 +114,8 @@ export const saveContractWithFiles = async (
       });
       uploaded.set(item.key, saved.fileId);
     } catch (error) {
-      if (!isAbort(error)) failed.push(item.file.name);
+      if (unansweredAs(error) === 'outcomeUnknown') unknown.push(item.file.name);
+      else if (!isAbort(error)) failed.push(item.file.name);
     }
   }
 
@@ -137,7 +143,7 @@ export const saveContractWithFiles = async (
       }
     }
   }
-  return { contract, failed, orderRefused };
+  return { contract, failed, unknown, orderRefused };
 };
 
 /**

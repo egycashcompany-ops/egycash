@@ -78,6 +78,13 @@ import { type JobValueSource } from './hr-employee.js';
 export const ATTENDANCE_DAY_STATUSES = [
   'present',
   'checkedIn',
+  /**
+   * A check-out with no check-in before it that day — «انصراف فقط». The device said the person
+   * pressed Check-out, so the scan is the DEPARTURE; reading it as an arrival (which this did when
+   * no `in` existed) put a leaving time in the «حضور» column. Like `checkedIn`, a presence with
+   * unknown hours: every figure blank.
+   */
+  'checkedOut',
   'late',
   'earlyLeave',
   'lateAndEarly',
@@ -112,8 +119,20 @@ export type AttendanceDayStatus = z.infer<typeof AttendanceDayStatusSchema>;
  * NOTHING OUTSIDE THE REGULARIZATION SERVICE MAY CLAIM IT. `RecordPunchSchema` still accepts only
  * `manual` and `web`, so a caller cannot dress a hand-entry up as an approved decision — the
  * source is written by the code that owns the approval, never supplied by a request.
+ *
+ * `mobile` is the phone check-in (D13, 2026-11-29, hr-attendance-mobile.ts): written ONLY by the
+ * phone punch service, after the fingerprint, the phone's own key and the area were all verified —
+ * never claimable by `RecordPunchSchema`, exactly like `regularization`. (One block, not a second
+ * one under this: TypeScript hands a declaration only its last doc comment, and the rationale for
+ * `regularization` above would drop out of every hover.)
  */
-export const ATTENDANCE_PUNCH_SOURCES = ['device', 'manual', 'regularization', 'web'] as const;
+export const ATTENDANCE_PUNCH_SOURCES = [
+  'device',
+  'manual',
+  'regularization',
+  'web',
+  'mobile',
+] as const;
 export const AttendancePunchSourceSchema = z.enum(ATTENDANCE_PUNCH_SOURCES);
 export type AttendancePunchSource = z.infer<typeof AttendancePunchSourceSchema>;
 
@@ -653,6 +672,7 @@ export const ATTENDANCE_DISPLAY_STATUSES = [
   'earlyLeave',
   'lateAndEarly',
   'incomplete',
+  'checkedOutOnly',
   'notYetIn',
   'absent',
   'onLeave',
@@ -671,6 +691,8 @@ export const displayStatusOf = (status: AttendanceDayStatus): AttendanceDisplayS
       return 'notYetIn';
     case 'checkedIn':
       return 'incomplete';
+    case 'checkedOut':
+      return 'checkedOutOnly';
     case 'weekend':
       return 'dayOff';
     default:
@@ -695,6 +717,7 @@ export const ATTENDANCE_DISPLAY_LABELS: Record<AttendanceDisplayStatus, Localize
   earlyLeave: { ar: 'انصراف مبكر', en: 'Left early' },
   lateAndEarly: { ar: 'تأخير وانصراف مبكر', en: 'Late and left early' },
   incomplete: { ar: 'حضر فقط', en: 'Checked in only' },
+  checkedOutOnly: { ar: 'انصراف فقط', en: 'Checked out only' },
   notYetIn: { ar: 'لم يحضر بعد', en: 'Not yet in' },
   absent: { ar: 'غائب', en: 'Absent' },
   onLeave: { ar: 'في إجازة', en: 'On leave' },

@@ -1,0 +1,172 @@
+// The phone check-in's api/ surface and its TanStack Query hooks (ADR-013).
+//
+// Four readers, one per screen: the employee's own day (the welcome card), the areas (HR draws
+// them), the phones registered for check-in (HR), and the refused attempts (review). Every
+// write that changes what the welcome card shows invalidates the employee's own day, and a punch
+// also invalidates the month on «حضوري», which now has a new row to show.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type AttendanceAreaDto,
+  type CreateAttendanceArea,
+  type MobileAttendanceDeviceDto,
+  type MobileDeviceCreationOptionsDto,
+  type MobilePunch,
+  type MobilePunchOptions,
+  type MobilePunchOptionsDto,
+  type MobilePunchResultDto,
+  type MyMobileAttendanceDto,
+  type Paginated,
+  type RefusedPunchAttemptDto,
+  type RegisterMobileDevice,
+  type ReportClientPunchRefusal,
+  type RevokeMobileDevice,
+  type UpdateAttendanceArea,
+} from '@ecms/contracts';
+import {
+  buildQuery,
+  del,
+  get,
+  getPage,
+  patch,
+  post,
+  type QueryParams,
+} from '../../../../shared/lib/api-client';
+import { listKey } from '../../../../shared/lib/query-keys';
+
+const MODULE = 'hr';
+const BASE = '/hr/attendance';
+
+// ── Raw calls ───────────────────────────────────────────────────────────────
+
+export const getMyMobileAttendance = (): Promise<MyMobileAttendanceDto> =>
+  get<MyMobileAttendanceDto>(`${BASE}/mobile/me`);
+
+/** The fingerprint credential is made on the phone against this challenge. */
+export const mobileDeviceOptions = (): Promise<MobileDeviceCreationOptionsDto> =>
+  post<MobileDeviceCreationOptionsDto>(`${BASE}/mobile/me/device/options`, {});
+export const registerMobileDevice = (body: RegisterMobileDevice): Promise<MyMobileAttendanceDto> =>
+  post<MyMobileAttendanceDto>(`${BASE}/mobile/me/device`, body);
+/** A challenge bound to this person, this session and this kind — asked before the tap. */
+export const mobilePunchOptions = (body: MobilePunchOptions): Promise<MobilePunchOptionsDto> =>
+  post<MobilePunchOptionsDto>(`${BASE}/mobile/me/punch/options`, body);
+/** The card's day as it now stands, and what became of the punch (`outcome`). */
+export const mobilePunch = (body: MobilePunch): Promise<MobilePunchResultDto> =>
+  post<MobilePunchResultDto>(`${BASE}/mobile/me/punch`, body);
+export const reportClientPunchRefusal = (body: ReportClientPunchRefusal): Promise<void> =>
+  post<void>(`${BASE}/mobile/me/attempts`, body);
+
+export const listAttendanceAreas = (): Promise<AttendanceAreaDto[]> =>
+  get<AttendanceAreaDto[]>(`${BASE}/areas`);
+export const createAttendanceArea = (body: CreateAttendanceArea): Promise<AttendanceAreaDto> =>
+  post<AttendanceAreaDto>(`${BASE}/areas`, body);
+export const updateAttendanceArea = (
+  id: string,
+  body: UpdateAttendanceArea,
+): Promise<AttendanceAreaDto> => patch<AttendanceAreaDto>(`${BASE}/areas/${id}`, body);
+export const deleteAttendanceArea = (id: string): Promise<void> => del<void>(`${BASE}/areas/${id}`);
+
+export const listMobileDevices = (
+  params: QueryParams,
+): Promise<Paginated<MobileAttendanceDeviceDto>> =>
+  getPage<MobileAttendanceDeviceDto>(`${BASE}/mobile-devices${buildQuery(params)}`);
+/** HR removes a registered phone; the employee then registers the new one from it. */
+export const revokeMobileDevice = (
+  id: string,
+  body: RevokeMobileDevice,
+): Promise<MobileAttendanceDeviceDto> =>
+  post<MobileAttendanceDeviceDto>(`${BASE}/mobile-devices/${id}/revoke`, body);
+
+export const listRefusedPunchAttempts = (
+  params: QueryParams,
+): Promise<Paginated<RefusedPunchAttemptDto>> =>
+  getPage<RefusedPunchAttemptDto>(`${BASE}/punch-attempts${buildQuery(params)}`);
+
+// ── Keys ────────────────────────────────────────────────────────────────────
+
+export const MY_MOBILE_ATTENDANCE_KEY = [MODULE, 'attendanceMobileMe'] as const;
+const AREAS = 'attendanceAreas';
+const DEVICES = 'attendanceMobileDevices';
+const ATTEMPTS = 'attendancePunchAttempts';
+/** «حضوري»'s own month — a punch adds to it. */
+const MY_DAYS = 'attendanceMyDays';
+
+// ── Hooks ───────────────────────────────────────────────────────────────────
+
+export const useMyMobileAttendance = (enabled = true) =>
+  useQuery({
+    queryKey: MY_MOBILE_ATTENDANCE_KEY,
+    queryFn: getMyMobileAttendance,
+    enabled,
+    // The card is the first thing on the page: a minute-old answer is fine, the window regaining
+    // focus (the phone unlocked again) asks afresh.
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+  });
+
+/** Writes the answer straight into the card, and tells «حضوري» its month changed. */
+export const useAfterMyAttendanceWrite = () => {
+  const client = useQueryClient();
+  return (updated: MyMobileAttendanceDto): void => {
+    client.setQueryData(MY_MOBILE_ATTENDANCE_KEY, updated);
+    void client.invalidateQueries({ queryKey: [MODULE, MY_DAYS] });
+  };
+};
+
+export const useAttendanceAreas = () =>
+  useQuery({ queryKey: listKey(MODULE, AREAS, {}), queryFn: listAttendanceAreas });
+
+export const useCreateAttendanceArea = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateAttendanceArea) => createAttendanceArea(body),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [MODULE, AREAS] }),
+    // The page says what went wrong, in place; the global toast would say it a second time.
+    onError: () => undefined,
+  });
+};
+
+export const useUpdateAttendanceArea = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateAttendanceArea }) =>
+      updateAttendanceArea(id, body),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [MODULE, AREAS] }),
+    // The page says what went wrong, in place; the global toast would say it a second time.
+    onError: () => undefined,
+  });
+};
+
+export const useDeleteAttendanceArea = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteAttendanceArea(id),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [MODULE, AREAS] }),
+    // The page says what went wrong, in place; the global toast would say it a second time.
+    onError: () => undefined,
+  });
+};
+
+export const useMobileDevices = (params: Record<string, string | number>) =>
+  useQuery({
+    queryKey: listKey(MODULE, DEVICES, params),
+    queryFn: () => listMobileDevices(params),
+    placeholderData: (prev) => prev,
+  });
+
+export const useRevokeMobileDevice = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: RevokeMobileDevice }) =>
+      revokeMobileDevice(id, body),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [MODULE, DEVICES] }),
+    // The dialog says what went wrong, in place; the global toast would say it a second time.
+    onError: () => undefined,
+  });
+};
+
+export const useRefusedPunchAttempts = (params: Record<string, string | number>) =>
+  useQuery({
+    queryKey: listKey(MODULE, ATTEMPTS, params),
+    queryFn: () => listRefusedPunchAttempts(params),
+    placeholderData: (prev) => prev,
+  });

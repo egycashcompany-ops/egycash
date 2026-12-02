@@ -484,3 +484,213 @@ describe('a candidate applies through a published link, signed in to nothing', (
     expect(counted?.submissions).toBe(1);
   });
 });
+
+// «نموذج التقديم» decides which papers the page asks for, and the mother's name is a standard
+// question saved on the applicant. A form saved before these settings existed asks for exactly what
+// it did before (the suite above submits with no birth certificate and is still accepted).
+describe('the papers HR switches on, and the mother\'s name', () => {
+  let token = '';
+  let source = '';
+
+  const upload = async (filename: string): Promise<string> => {
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}/national-id-card`)
+      .attach('file', ONE_PIXEL_PNG, { filename, contentType: 'image/png' });
+    expect(res.status).toBe(201);
+    return (res.body as { data: { fileId: string } }).data.fileId;
+  };
+
+  it('saves the papers and the mother\'s-name question on the form', async () => {
+    const before = await getForm();
+    const form = before.body.data as RecruitmentFormDto;
+    expect(form.papers.birthCertificate).toBe('optional');
+    const saved = await request(app)
+      .patch('/api/v1/hr/recruitment-form')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        fields: [...form.fields, { type: 'builtin', key: 'motherName', required: true }],
+        papers: { ...form.papers, birthCertificate: 'required', drivingLicense: 'off' },
+        version: form.version,
+      });
+    expect(saved.status).toBe(200);
+    const after = (saved.body as { data: RecruitmentFormDto }).data;
+    expect(after.papers.birthCertificate).toBe('required');
+    expect(after.papers.drivingLicense).toBe('off');
+
+    source = await sourceId('walkIn');
+    const link = (await getForm()).body.data?.links.find((l) => l.sourceId === source);
+    token = link?.token ?? '';
+    expect(token).not.toBe('');
+  });
+
+  it('tells the public page which papers to show', async () => {
+    const res = await request(app).get(`/api/v1/hr/public/apply/${token}`);
+    const data = (res.body as { data: { papers: Record<string, string>; fields: { key: string }[] } }).data;
+    expect(data.papers.birthCertificate).toBe('required');
+    expect(data.papers.drivingLicense).toBe('off');
+    expect(data.fields.map((f) => f.key)).toContain('motherName');
+  });
+
+  const answers = {
+    fullNameAr: 'محمود حسن علي',
+    nationalId: '29001011201234',
+    primaryPhone: '01012345679',
+    educationLevel: 'bachelor',
+    motherName: 'سعاد محمد أحمد علي',
+  };
+  const stubReader = (): void =>
+    setNationalIdOcrProvider({
+      id: 'integration-stub',
+      available: true,
+      extract: () => Promise.resolve({ nationalId: { value: answers.nationalId, confidence: 'high' } }),
+    });
+
+  it('refuses an application without a paper set to «مطلوب»', async () => {
+    const frontFileId = await upload('front.png');
+    const backFileId = await upload('back.png');
+    const militaryService = await upload('military.png');
+    stubReader();
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}`)
+      .send({
+        nationalIdCard: { frontFileId, backFileId },
+        answers,
+        heardFrom: { sourceId: source },
+        documents: { militaryService },
+      });
+    resetNationalIdOcrProvider();
+    expect(res.status).toBe(400);
+    const details = (res.body as { error: { details: { field: string }[] } }).error.details;
+    expect(details.map((d) => d.field)).toContain('birthCertificate');
+  });
+
+  it('accepts it with the paper, and saves the mother\'s name on the applicant', async () => {
+    const frontFileId = await upload('front.png');
+    const backFileId = await upload('back.png');
+    const militaryService = await upload('military.png');
+    const birthCertificate = await upload('birth.png');
+    stubReader();
+    const res = await request(app)
+      .post(`/api/v1/hr/public/apply/${token}`)
+      .send({
+        nationalIdCard: { frontFileId, backFileId },
+        answers,
+        heardFrom: { sourceId: source },
+        documents: { militaryService, birthCertificate },
+      });
+    resetNationalIdOcrProvider();
+    expect(res.status).toBe(200);
+    const code = (res.body as { data: RecruitmentFormSubmissionDto }).data.code;
+    const found = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ search: code, pageSize: 10 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const row = (found.body as { data: { id: string }[] }).data[0];
+    const applicant = await request(app)
+      .get(`/api/v1/hr/applicants/${row?.id ?? ''}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect((applicant.body as { data: { motherName: string | null } }).data.motherName).toBe(answers.motherName);
+  });
+
+  // WHICH REFUSAL THE CANDIDATE GETS, and why the difference is the whole point.
+  //
+  // «لم نتمكن من قراءة البطاقة. صوّر كل وجه مرة أخرى…» is an instruction about a photograph, and
+  // the apply page gave it to candidates whose photographs were sharp, flat and fully in frame —
+  // for a day and a half — because the sidecar was down and the gate could not tell the two apart.
+  // Every «no number came back» looked identical: a reader that answered «I read nothing» and a
+  // reader that never answered at all. The second one is not the candidate's problem and no
+  // retake can fix it; it is `ID_OCR_UNAVAILABLE`, «try again in a few minutes».
+  //
+  // The rest of the gate must not move an inch, so each refusal it already made is pinned here
+  // beside the new one, and the identity check with them.
+  describe('the card gate says what actually went wrong', () => {
+    const papers = async (): Promise<Record<string, string>> => ({
+      militaryService: await upload('military.png'),
+      birthCertificate: await upload('birth.png'),
+    });
+
+    /** Submit with the reader stubbed to `extract`, and hand back the refusal's code. */
+    const submitWith = async (
+      extract: () => Promise<Record<string, unknown>>,
+    ): Promise<{ status: number; code: string; calls: number }> => {
+      let calls = 0;
+      setNationalIdOcrProvider({
+        id: 'integration-stub',
+        available: true,
+        extract: () => {
+          calls += 1;
+          return extract();
+        },
+      });
+      const frontFileId = await upload('front.png');
+      const backFileId = await upload('back.png');
+      const res = await request(app)
+        .post(`/api/v1/hr/public/apply/${token}`)
+        .send({
+          nationalIdCard: { frontFileId, backFileId },
+          answers,
+          heardFrom: { sourceId: source },
+          documents: await papers(),
+        });
+      resetNationalIdOcrProvider();
+      const details = (res.body as { error?: { details?: { code: string }[] } }).error?.details ?? [];
+      return { status: res.status, code: details[0]?.code ?? '', calls };
+    };
+
+    it('a reader that never answered is unavailable, NOT an unreadable card', async () => {
+      const { status, code } = await submitWith(() => Promise.resolve({ unavailable: true }));
+      expect(status).toBe(400);
+      expect(code).toBe('ID_OCR_UNAVAILABLE');
+    });
+
+    it('and is asked once, not twice — there is no point swapping the sides at a dead reader', async () => {
+      // The gate re-reads with the sides exchanged when nothing usable came back, because
+      // candidates do put them in the wrong boxes. Against a reader that is down that is a second
+      // helping of the same timeout, paid by someone already waiting.
+      const { calls } = await submitWith(() => Promise.resolve({ unavailable: true }));
+      expect(calls).toBe(1);
+    });
+
+    it('a reader that answered and read no number is still an unreadable card', async () => {
+      const { status, code, calls } = await submitWith(() => Promise.resolve({}));
+      expect(status).toBe(400);
+      expect(code).toBe('ID_CARD_UNREADABLE');
+      // Still worth exchanging the sides for: the front may genuinely be in the back's box.
+      expect(calls).toBe(2);
+    });
+
+    it('a rejected photograph is still an unreadable card', async () => {
+      const { code } = await submitWith(() =>
+        Promise.resolve({
+          nationalId: { value: answers.nationalId, confidence: 'high' },
+          quality: { front: { verdict: 'reject', reasons: ['blurred'] }, back: { verdict: 'accept', reasons: [] } },
+        }),
+      );
+      expect(code).toBe('ID_CARD_UNREADABLE');
+    });
+
+    it('a number read with low confidence is still an unreadable card', async () => {
+      const { code } = await submitWith(() =>
+        Promise.resolve({ nationalId: { value: answers.nationalId, confidence: 'low' } }),
+      );
+      expect(code).toBe('ID_CARD_UNREADABLE');
+    });
+
+    it('a number that is not a valid Egyptian National ID is still an unreadable card', async () => {
+      // Fourteen digits, and none of them a real card: the century digit is 0.
+      const { code } = await submitWith(() =>
+        Promise.resolve({ nationalId: { value: '09001011201234', confidence: 'high' } }),
+      );
+      expect(code).toBe('ID_CARD_UNREADABLE');
+    });
+
+    it('THE IDENTITY CHECK STILL BITES: a card that is not the typed number is a mismatch', async () => {
+      // The one refusal that must never soften. A different valid card, read clearly.
+      const { status, code } = await submitWith(() =>
+        Promise.resolve({ nationalId: { value: '29912311502345', confidence: 'high' } }),
+      );
+      expect(status).toBe(400);
+      expect(code).toBe('ID_CARD_MISMATCH');
+    });
+  });
+});

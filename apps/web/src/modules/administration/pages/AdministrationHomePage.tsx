@@ -1,0 +1,274 @@
+// Administrative Affairs home «الرئيسية» (design §13.3, §19.5): a tile per screen the reader's
+// grants open, and the registers' counts. The route carries no guard (§13.3 note 1): this page
+// decides what to show from the grants, and says so when there is nothing — every breadcrumb of the
+// module links here, so a reader holding only the catalogs' key still lands on a page.
+//
+// No placeholder is ever drawn (the owner's rule): the shared `ModuleHome` always paints an
+// activity card that is a placeholder, so the tiles are composed from `ShortcutCard` and `StatCard`
+// directly. A count is a real figure — the register's own total, read with `pageSize: 1` as IT's
+// help-desk counts are — asked only under the key its read takes; a failed count says so in its
+// caption rather than showing 0.
+//
+// The tiles come from the exported `ADMINISTRATION_SHORTCUTS`, so the module's routes spec holds
+// each to a served route, its guard and its sidebar row.
+//
+// The purchase requests (P2.W2, P2 plan §9.2) add a tile and two counts: the requests awaiting
+// approval, from the register under `.view`, and those awaiting a decision within the reader's
+// reach, from the awaiting-decision list under `.approve`. An approver who holds the approve key
+// alone has no tile but that count, and reaches the home through a record's breadcrumb — so the
+// no-access panel shows only when there is neither a tile nor a count.
+import { type ComponentType, type SVGProps } from 'react';
+import { type Locale } from '@ecms/contracts';
+import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
+import { useCan } from '../../../platform/rbac/Can';
+import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
+import { ShortcutCard } from '../../../shared/ui/ShortcutCard';
+import { StatCard } from '../../../shared/ui/StatCard';
+import { EmptyState } from '../../../shared/ui/states/EmptyState';
+import {
+  BoxIcon,
+  BuildingIcon,
+  ClipboardIcon,
+  InboxIcon,
+  TagIcon,
+  WarehouseIcon,
+} from '../../../shared/ui/icons';
+import { formatNumber } from '../../../shared/lib/format';
+import { useAdministrationItems } from '../api/catalog-queries';
+import {
+  usePurchaseRequests,
+  usePurchaseRequestsAwaitingDecision,
+} from '../api/purchase-requests-queries';
+import { useAdministrationSuppliers } from '../api/suppliers-queries';
+import { useAdministrationWarehouses } from '../api/warehouses-queries';
+
+type Icon = ComponentType<SVGProps<SVGSVGElement>>;
+
+interface Shortcut {
+  to: string;
+  titleKey: string;
+  descKey: string;
+  icon: Icon;
+  /** The key the screen's route guard and its sidebar row ask. */
+  permission: string;
+}
+
+export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
+  {
+    to: '/administration/warehouses',
+    titleKey: 'administration.nav.warehouses',
+    descKey: 'administration.home.cards.warehouses',
+    icon: WarehouseIcon,
+    permission: 'administrationWarehouse.view',
+  },
+  {
+    to: '/administration/items',
+    titleKey: 'administration.nav.items',
+    descKey: 'administration.home.cards.items',
+    icon: BoxIcon,
+    permission: 'administrationItem.view',
+  },
+  {
+    to: '/administration/catalogs',
+    titleKey: 'administration.nav.catalogs',
+    descKey: 'administration.home.cards.catalogs',
+    icon: TagIcon,
+    permission: 'administrationCatalog.manage',
+  },
+  {
+    to: '/administration/suppliers',
+    titleKey: 'administration.nav.suppliers',
+    descKey: 'administration.home.cards.suppliers',
+    icon: BuildingIcon,
+    permission: 'administrationSupplier.view',
+  },
+  {
+    to: '/administration/purchase-requests',
+    titleKey: 'administration.nav.purchaseRequests',
+    descKey: 'administration.home.cards.purchaseRequests',
+    icon: ClipboardIcon,
+    permission: 'administrationPurchaseRequest.view',
+  },
+];
+
+/** The live rows of a register: only `meta.totalItems` is wanted. */
+const COUNT_PARAMS = { page: 1, pageSize: 1, isActive: true } as const;
+
+/**
+ * The requests awaiting approval, from the register — not `COUNT_PARAMS`, whose `isActive` the
+ * request list refuses (P2 plan §9.2).
+ */
+export const PENDING_REQUESTS_PARAMS = {
+  page: 1,
+  pageSize: 1,
+  status: 'pendingApproval',
+} as const;
+
+/** What awaits a decision within the reader's reach: the list takes a page and nothing else. */
+export const AWAITING_DECISION_PARAMS = { page: 1, pageSize: 1 } as const;
+
+/**
+ * Where a count opens: its register under the view it counts. A bare URL would restore the
+ * reader's remembered filters (a branch, a kind, «retired»), so the list could disagree with the
+ * figure that opened it — the query string says what is counted, as IT's help-desk counts do.
+ */
+export const COUNT_LINKS = {
+  warehouses: '/administration/warehouses?active=true',
+  items: '/administration/items?active=true',
+  suppliers: '/administration/suppliers?active=true',
+  purchaseRequests: '/administration/purchase-requests?status=pendingApproval',
+  awaitingDecision: '/administration/purchase-requests/awaiting-decision',
+} as const;
+
+/** A count tile's figure, its loading, or the caption that says it could not be read. */
+const useCountTile = (query: {
+  isError: boolean;
+  isPending: boolean;
+  data?: { meta: { totalItems: number } } | undefined;
+}): { value?: string; caption?: string; loading: boolean } => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  if (query.isError) return { caption: t('administration.home.countUnavailable'), loading: false };
+  const total = query.data?.meta.totalItems;
+  return {
+    ...(total === undefined ? {} : { value: formatNumber(total, locale) }),
+    loading: query.isPending,
+  };
+};
+
+const Counts = ({
+  warehouses,
+  items,
+  suppliers,
+  pendingRequests,
+  awaitingDecision,
+}: {
+  warehouses: boolean;
+  items: boolean;
+  suppliers: boolean;
+  pendingRequests: boolean;
+  awaitingDecision: boolean;
+}): JSX.Element => {
+  const t = useT();
+  const warehouseCount = useCountTile(useAdministrationWarehouses(COUNT_PARAMS, warehouses));
+  const itemCount = useCountTile(useAdministrationItems(COUNT_PARAMS, items));
+  const supplierCount = useCountTile(useAdministrationSuppliers(COUNT_PARAMS, suppliers));
+  const pendingCount = useCountTile(usePurchaseRequests(PENDING_REQUESTS_PARAMS, pendingRequests));
+  const awaitingCount = useCountTile(
+    usePurchaseRequestsAwaitingDecision(AWAITING_DECISION_PARAMS, awaitingDecision),
+  );
+  // The shared tile draws a name on one line only, and a request count's name is the longest — so
+  // wherever one is drawn, however few counts stand beside it, they sit two a row and three from
+  // `xl` (measured: two fit every name at 1024 px, three at 1280, 1440 and 1920, in both
+  // languages). IT's home widens its five figures by breakpoint too (`ItHomePage.tsx:361`), but
+  // three a row from `lg` and five from `xl`: its names are shorter. The registers' counts alone,
+  // three at most, sit three a row from `lg`: a fourth column would stand empty and cut «Active
+  // warehouses» at 1024 px. Two whole literals, so Tailwind finds both.
+  const requestCount = pendingRequests || awaitingDecision;
+  return (
+    <div
+      className={
+        requestCount
+          ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'
+          : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
+      }
+      data-administration-counts=""
+    >
+      {warehouses && (
+        <StatCard
+          label={t('administration.home.activeWarehouses')}
+          icon={WarehouseIcon}
+          to={COUNT_LINKS.warehouses}
+          {...warehouseCount}
+        />
+      )}
+      {items && (
+        <StatCard
+          label={t('administration.home.activeItems')}
+          icon={BoxIcon}
+          to={COUNT_LINKS.items}
+          {...itemCount}
+        />
+      )}
+      {suppliers && (
+        <StatCard
+          label={t('administration.home.activeSuppliers')}
+          icon={BuildingIcon}
+          to={COUNT_LINKS.suppliers}
+          {...supplierCount}
+        />
+      )}
+      {pendingRequests && (
+        <StatCard
+          label={t('administration.home.pendingPurchaseRequests')}
+          icon={ClipboardIcon}
+          to={COUNT_LINKS.purchaseRequests}
+          {...pendingCount}
+        />
+      )}
+      {awaitingDecision && (
+        <StatCard
+          label={t('administration.home.awaitingDecision')}
+          icon={InboxIcon}
+          to={COUNT_LINKS.awaitingDecision}
+          {...awaitingCount}
+        />
+      )}
+    </div>
+  );
+};
+
+export const AdministrationHomePage = (): JSX.Element => {
+  const t = useT();
+  const can = useCan();
+  const shortcuts = ADMINISTRATION_SHORTCUTS.filter((card) => can(card.permission));
+  const countWarehouses = can('administrationWarehouse.view');
+  const countItems = can('administrationItem.view');
+  const countSuppliers = can('administrationSupplier.view');
+  const countPendingRequests = can('administrationPurchaseRequest.view');
+  const countAwaitingDecision = can('administrationPurchaseRequest.approve');
+  const anyCount =
+    countWarehouses ||
+    countItems ||
+    countSuppliers ||
+    countPendingRequests ||
+    countAwaitingDecision;
+
+  return (
+    <PageContainer>
+      <PageHeader title={t('administration.home.title')} />
+      {shortcuts.length === 0 && !anyCount ? (
+        <EmptyState
+          title={t('administration.home.noAccessTitle')}
+          description={t('administration.home.noAccessBody')}
+        />
+      ) : (
+        <div className="space-y-6">
+          {anyCount && (
+            <Counts
+              warehouses={countWarehouses}
+              items={countItems}
+              suppliers={countSuppliers}
+              pendingRequests={countPendingRequests}
+              awaitingDecision={countAwaitingDecision}
+            />
+          )}
+          {shortcuts.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {shortcuts.map((card) => (
+                <ShortcutCard
+                  key={card.to}
+                  to={card.to}
+                  title={t(card.titleKey)}
+                  description={t(card.descKey)}
+                  icon={card.icon}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </PageContainer>
+  );
+};

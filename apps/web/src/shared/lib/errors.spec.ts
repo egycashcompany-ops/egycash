@@ -13,9 +13,9 @@
 // `!== undefined` form returning to the shared state components.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { ErrorCodes } from '@ecms/contracts';
-import { ApiError } from './api-client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ErrorCodes, PERMISSION_NAME_AR, PERMISSION_NAME_EN } from '@ecms/contracts';
+import { ApiError, get, post } from './api-client';
 import { errorDiagnostic, errorMessage, hasError, validationDetails } from './errors';
 
 const read = (relative: string): string =>
@@ -103,6 +103,25 @@ describe('errorMessage', () => {
     expect(new Set(words).size).toBe(words.length);
   });
 
+  // Round 33 critic — the shipment form's edit of «من فرع» / «إلى فرع» on a delivery confirmed with
+  // its receipt: the form says the refusal with `errorMessage`, so it must name the way out — the
+  // undo on «الشحنات المسلَّمة» — in the reader's language, never the server's English.
+  it('words the confirmed delivery’s branch lock in both languages, naming the way out', () => {
+    const refused = new ApiError(
+      ErrorCodes.OPERATIONS_DELIVERY_CONFIRMED_BRANCH_LOCKED,
+      'server english',
+      409,
+    );
+    const ar = errorMessage(refused, 'ar');
+    const en = errorMessage(refused, 'en');
+    expect(ar).not.toBe('server english');
+    expect(en).not.toBe('server english');
+    expect(ar).toContain('«الشحنات المسلَّمة»');
+    expect(ar).toContain('«من فرع»');
+    expect(ar).toContain('«إلى فرع»');
+    expect(en).toContain('“Delivered shipments”');
+  });
+
   // «صرف الخزينة» (Round 10) — its two dialogs say a refusal themselves (`errorMessage`): a crew
   // from another day than the shipment's, a captain no longer on the van, a release of a shipment
   // with no crew. Each in both languages, never the server's English.
@@ -156,6 +175,204 @@ describe('errorMessage', () => {
     expect(new Set(words).size).toBe(words.length);
     expect(words[0]).toContain('البيانات المرجعية');
     expect(words[2]).toContain('المناطق');
+  });
+
+  // Administrative Affairs (P1a.W) — the master data's refusals reach the module's dialogs, which say
+  // them in their alert box with `errorMessage`, and any other surface through the global notifier.
+  // EVERY code the module declares is worded, read off the contracts rather than listed by hand, so
+  // a refusal a later slice adds fails here until it has its words — in both languages, each its
+  // own, the Arabic in Arabic, never the server's English.
+  it('words every Administrative Affairs refusal in both languages, each its own', () => {
+    const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('ADMINISTRATION_'));
+    expect(codes, 'the module declares its refusals').toEqual(
+      expect.arrayContaining([
+        ErrorCodes.ADMINISTRATION_CATEGORY_PARENT_INVALID,
+        ErrorCodes.ADMINISTRATION_DUPLICATE,
+        ErrorCodes.ADMINISTRATION_STOCK_LEVELS_ORDER,
+        ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+        ErrorCodes.ADMINISTRATION_SUBCATEGORY_REQUIRED,
+        ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED,
+        ErrorCodes.ADMINISTRATION_DEACTIVATION_BLOCKED,
+        ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT,
+      ]),
+    );
+    for (const locale of ['ar', 'en'] as const) {
+      const words = codes.map((code) => {
+        const text = errorMessage(new ApiError(code, 'server english', 422), locale);
+        expect(text, `${locale}: ${code}`).not.toBe('server english');
+        if (locale === 'ar') expect(text, code).toMatch(/[\u0621-\u064A]/u);
+        return text;
+      });
+      expect(new Set(words).size, locale).toBe(words.length);
+    }
+    // The duplicate's own sentence names what a retired record asks for: bringing it back.
+    expect(
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_DUPLICATE, 'taken', 409), 'ar'),
+    ).toContain('تفعيله');
+  });
+
+  // P1b.W — the supplier screens meet two of them: a full papers list, and a retired category. The
+  // retired reference is no longer an item's alone (a supplier names categories too, P1b.1), so its
+  // sentence names what was chosen and never one kind of record; the full list says what to do.
+  // P2.W1 — a purchase request's line names an item, so the sentence names the three things a
+  // record can be given (a unit, a category, an item), still of no one kind of record.
+  it('words a full papers list and a retired reference for every record that meets them', () => {
+    const inactive = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 'x', 422), locale);
+    expect(inactive('en')).toMatch(/\bunit, category or item chosen\b/u);
+    expect(inactive('en')).toMatch(/\bno record\b/u);
+    expect(inactive('ar')).not.toContain('الصنف');
+    expect(inactive('ar')).toContain('وحدة أو تصنيف أو صنف');
+    const full = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT, 'x', 422), locale);
+    expect(full('en')).toContain('20');
+    expect(full('en')).toMatch(/\bremove\b/u);
+    expect(full('ar')).toContain('عشرين');
+    expect(full('ar')).toContain('أزِل');
+    // The card that raises it calls them documents in both languages, and so does its refusal.
+    expect(full('en')).toMatch(/\bdocuments\b/u);
+    expect(full('ar')).toContain('مستند');
+  });
+
+  // P2.W1 — a purchase request's requester HR records as having left meets the refusal a warehouse's
+  // keeper meets: one sentence, said of whoever the record names, never of a keeper alone.
+  it('words a person who left for every record that names one', () => {
+    const exited = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 'x', 422), locale);
+    expect(exited('en')).not.toMatch(/\bkeeper\b/iu);
+    expect(exited('en')).toMatch(/\bhas left\b/u);
+    expect(exited('ar')).not.toContain('أمين المخزن');
+    expect(exited('ar')).toContain('ترك الموظف');
+  });
+
+  // P1b.W — a supplier document of another type meets the file service's refusal, whose sentence
+  // names the category's internal key in English («Type text/plain is not allowed for category
+  // administration-supplier-documents»): the reader is told in their own words, without the key.
+  it('words a file type the category does not take, never with the server’s sentence', () => {
+    const server = 'Type text/plain is not allowed for category administration-supplier-documents';
+    for (const locale of ['en', 'ar'] as const) {
+      const said = errorMessage(
+        new ApiError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, server, 422),
+        locale,
+      );
+      expect(said, locale).not.toContain('administration-supplier-documents');
+      expect(said, locale).not.toBe(server);
+    }
+    expect(
+      errorMessage(new ApiError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, server, 422), 'ar'),
+    ).toContain('النوع');
+  });
+});
+
+// Offline-mode design §3.8, ADR-044 decision 2: a request that met no answer says what is known of
+// it, as the api client recorded when it was to be sent — never what `navigator.onLine` says when
+// the toast is worded. A request that never left needs a connection (OFFLINE). A write that left
+// and lost its answer may have been done: «check before repeating», never «not done», because a
+// repeated create is a second record. Everything else keeps today's NETWORK.
+describe('a request that met no answer says what is known of it', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The api client's request, through `fetch`, as it fails. */
+  const failing = async (request: () => Promise<unknown>): Promise<unknown> => {
+    let failure: unknown = null;
+    await request().catch((error: unknown) => {
+      failure = error;
+    });
+    return failure;
+  };
+
+  const dropped = (): Promise<Response> => Promise.reject(new TypeError('Failed to fetch'));
+
+  it('reads OFFLINE for a request sent while the browser reported no network, in both languages', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    vi.stubGlobal('fetch', dropped);
+    for (const request of [() => post('/approvals/a-1/approve', {}), () => get('/me')]) {
+      const error = await failing(request);
+      expect(error).toBeInstanceOf(TypeError);
+      expect(errorMessage(error, 'ar')).toBe('هذا الإجراء يحتاج إلى اتصال بالإنترنت.');
+      expect(errorMessage(error, 'en')).toBe('This action needs an internet connection.');
+    }
+  });
+
+  it('never reads OFFLINE for a write that left and lost its answer, though the browser now reports no network', async () => {
+    // Sent with a network; the signal drops before the reply, and the browser says so by the time
+    // the failure is worded.
+    const browser = { onLine: true };
+    vi.stubGlobal('navigator', browser);
+    vi.stubGlobal('fetch', () => {
+      browser.onLine = false;
+      return dropped();
+    });
+    const error = await failing(() => post('/purchase-requests', { item: 'x' }));
+    expect(errorMessage(error, 'en')).toBe(
+      'The connection was lost before the server answered, so this may already have been done. Please check before trying again.',
+    );
+    expect(errorMessage(error, 'ar')).toBe(
+      'انقطع الاتصال قبل وصول رد الخادم، وقد يكون الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.',
+    );
+  });
+
+  it('says the same of a write answered by a gateway’s page instead of the api', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('<html>504 Gateway Timeout</html>', { status: 504 }),
+    );
+    const error = await failing(() => post('/loans', {}));
+    expect(error).toBeInstanceOf(SyntaxError);
+    expect(errorMessage(error, 'en')).toMatch(
+      /^The connection was lost before the server answered/,
+    );
+  });
+
+  it('words JSON that is not the api’s envelope as no answer: NETWORK for a read, OUTCOME_UNKNOWN for a write', async () => {
+    // An edge proxy's own error body, when the api behind it is down.
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(
+          JSON.stringify({ status: 'error', code: 502, message: 'Application failed' }),
+          {
+            status: 502,
+          },
+        ),
+    );
+    expect(errorMessage(await failing(() => get('/me')), 'en')).toBe(
+      'Network error — please check your connection.',
+    );
+    expect(errorMessage(await failing(() => post('/approvals/a-1/approve', {})), 'en')).toMatch(
+      /^The connection was lost before the server answered/,
+    );
+  });
+
+  it('reads NETWORK for a read that met no answer while the browser reported a network', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', dropped);
+    const error = await failing(() => get('/me'));
+    expect(errorMessage(error, 'ar')).toBe('خطأ في الشبكة — تحقق من اتصالك.');
+    expect(errorMessage(error, 'en')).toBe('Network error — please check your connection.');
+  });
+
+  it('reads NETWORK for a TypeError that is no request at all, whatever the browser reports', () => {
+    // A programming error thrown in a mutationFn is not a request that could not leave.
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(
+      errorMessage(new TypeError("Cannot read properties of undefined (reading 'id')"), 'en'),
+    ).toBe('Network error — please check your connection.');
+    vi.stubGlobal('navigator', undefined);
+    expect(errorMessage(new TypeError('Failed to fetch'), 'en')).toBe(
+      'Network error — please check your connection.',
+    );
+  });
+
+  it('leaves a server refusal its own words, offline or not', () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(errorMessage(new ApiError('FORBIDDEN', 'no', 403), 'en')).toBe(
+      'You do not have permission to do that.',
+    );
   });
 });
 
@@ -248,6 +465,68 @@ describe('a validation refusal is localised, and stays localised', () => {
       { field: 'body.rows.0.driver1EmployeeId', code: 'UNKNOWN', message: 'employee not found' },
     ]);
     expect(validationDetails(validation(undefined))).toEqual([]);
+  });
+
+  // «...issions you do not hold: applicant.returnToStage» — what the grant dialog used to show: an
+  // English sentence, clipped in the toast, ending in a raw key no screen in the product lists.
+  describe('the escalation refusal names the permissions', () => {
+    const notHeld = (details?: { field?: string; code: string; message: string }[]): ApiError =>
+      new ApiError(
+        ErrorCodes.PERMISSION_NOT_HELD,
+        'You cannot grant permissions you do not hold: user.delete',
+        422,
+        details,
+      );
+
+    /** How the server sends one refused key: its name in each language, keyed by the key. */
+    const named = (key: string, ar: string, en: string) => [
+      { field: key, code: PERMISSION_NAME_AR, message: ar },
+      { field: key, code: PERMISSION_NAME_EN, message: en },
+    ];
+
+    it('says it in Arabic, with the permission’s Arabic name', () => {
+      const message = errorMessage(
+        notHeld(named('user.delete', 'حذف مستخدم', 'Delete a user')),
+        'ar',
+      );
+      expect(message).toBe('لا يمكنك إسناد صلاحيات لا تملكها: حذف مستخدم');
+      // The whole sentence, no raw key in it, and not the English name either.
+      expect(message).not.toContain('user.delete');
+      expect(message).not.toContain('issions');
+      expect(message).not.toContain('Delete a user');
+    });
+
+    it('says it in English to an English reader, from the same refusal', () => {
+      expect(
+        errorMessage(notHeld(named('user.delete', 'حذف مستخدم', 'Delete a user')), 'en'),
+      ).toBe('You cannot hand out permissions you do not hold: Delete a user');
+    });
+
+    it('lists several, separated the way the locale separates them', () => {
+      const details = [
+        ...named('user.delete', 'حذف مستخدم', 'Delete a user'),
+        ...named('role.delete', 'حذف دور', 'Delete a role'),
+      ];
+      expect(errorMessage(notHeld(details), 'ar')).toBe(
+        'لا يمكنك إسناد صلاحيات لا تملكها: حذف مستخدم، حذف دور',
+      );
+      expect(errorMessage(notHeld(details), 'en')).toBe(
+        'You cannot hand out permissions you do not hold: Delete a user, Delete a role',
+      );
+    });
+
+    it('falls back to the key when the server could not name it, rather than saying nothing', () => {
+      // A key absent from the registry has no name to give — a module behind a flag, say.
+      expect(
+        errorMessage(notHeld(named('workflow.run', 'workflow.run', 'workflow.run')), 'ar'),
+      ).toBe('لا يمكنك إسناد صلاحيات لا تملكها: workflow.run');
+    });
+
+    it('keeps the server sentence when the refusal carried no details at all', () => {
+      expect(errorMessage(notHeld(), 'ar')).toBe(
+        'You cannot grant permissions you do not hold: user.delete',
+      );
+    });
   });
 
   it('leaves every other error code exactly as it was', () => {

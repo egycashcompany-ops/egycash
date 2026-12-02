@@ -16,6 +16,13 @@ import {
   openBoardIndexFilter,
   openBoardIndexKeys,
 } from '../shared/open-board-index';
+import {
+  BRANCH_DONE_RANGE_INDEX_NAME,
+  branchDoneRangeIndexKeys,
+  DONE_RANGE_INDEX_NAME,
+  doneRangeIndexFilter,
+  doneRangeIndexKeys,
+} from '../shared/done-board-index';
 
 export interface AtmMaintenanceDoc extends BaseDocFields {
   branchId: Types.ObjectId;
@@ -45,6 +52,12 @@ export interface AtmMaintenanceDoc extends BaseDocFields {
   openedByName: string | null;
   closedById: Types.ObjectId | null;
   closedByName: string | null;
+  /**
+   * The legacy history run that copied this row from the old system (migration/legacy-history.ts,
+   * 2026-11-25); null on every row made in ECMS. It marks the row as a copy, keeps copies out of the
+   * cutover the screen suggests, and is what that run's undo removes.
+   */
+  legacyImportRunId: Types.ObjectId | null;
 }
 
 /** The unique index that admits one live maintenance per mail ticket (see its declaration). */
@@ -58,6 +71,20 @@ export const MAINTENANCE_PER_MAIL_TICKET_INDEX_NAME = 'ux_maintenance_per_mail_t
 export const maintenancePerMailTicketFilter = (): Record<string, unknown> => ({
   mailTicketId: { $type: 'objectId' },
   isDeleted: false,
+});
+
+/** The index the mail accept and restore read a ticket's maintenances on (see its declaration). */
+export const MAINTENANCE_FROM_TICKET_INDEX_NAME = 'ix_maintenance_from_ticket';
+
+/**
+ * The rows that index holds: every row opened from a ticket — live AND soft-deleted, unlike
+ * `ux_maintenance_per_mail_ticket` — so the null of every manual and imported row is outside it.
+ * The read restates it in its own filter (`findFromTicket`): the planner does not take an equality
+ * on an ObjectId as implying `$type: 'objectId'` (measured on MongoDB 7), so without it the index
+ * is never chosen. A fresh object per call — Mongoose keeps the options it is handed.
+ */
+export const maintenanceFromTicketFilter = (): Record<string, unknown> => ({
+  mailTicketId: { $type: 'objectId' },
 });
 
 const maintenanceSchema = new Schema<AtmMaintenanceDoc>(
@@ -87,6 +114,7 @@ const maintenanceSchema = new Schema<AtmMaintenanceDoc>(
     openedByName: { type: String, default: null },
     closedById: { type: Schema.Types.ObjectId, default: null },
     closedByName: { type: String, default: null },
+    legacyImportRunId: { type: Schema.Types.ObjectId, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -94,6 +122,26 @@ const maintenanceSchema = new Schema<AtmMaintenanceDoc>(
 
 maintenanceSchema.index({ branchId: 1, closedAt: 1, area: -1 }, { name: 'ix_branch_open_area' });
 maintenanceSchema.index({ branchId: 1, closedAt: -1 }, { name: 'ix_branch_closed' });
+// The copies one legacy history run made (migration/legacy-history.service.ts): what its source's undo
+// removes, in batches, and what the suggested cutover leaves out. Every row made in ECMS (null) is
+// outside it.
+maintenanceSchema.index(
+  { legacyImportRunId: 1 },
+  {
+    name: 'ix_legacy_import_run',
+    partialFilterExpression: { legacyImportRunId: { $type: 'objectId' } },
+  },
+);
+// The done pages' range in their own order (shared/done-board-index.ts): without it every done
+// read sorted the whole range in memory — the hang of 2026-11-25. Built at boot by atm-indexes.ts.
+maintenanceSchema.index(doneRangeIndexKeys(), {
+  name: DONE_RANGE_INDEX_NAME,
+  partialFilterExpression: doneRangeIndexFilter(),
+});
+maintenanceSchema.index(branchDoneRangeIndexKeys(), {
+  name: BRANCH_DONE_RANGE_INDEX_NAME,
+  partialFilterExpression: doneRangeIndexFilter(),
+});
 maintenanceSchema.index({ branchId: 1, area: 1, openedAt: 1 }, { name: 'ix_branch_area_opened' });
 // The open board read whole (`listOpenBoard`, GET /atm/{kind}/board): the open, live rows in the
 // board order. `ix_branch_open_area` leads with the branch, so a caller with NO branch filter — an
@@ -138,6 +186,19 @@ maintenanceSchema.index(
     unique: true,
     name: MAINTENANCE_PER_MAIL_TICKET_INDEX_NAME,
     partialFilterExpression: maintenancePerMailTicketFilter(),
+  },
+);
+// A TICKET'S MAINTENANCES, LIVE AND DELETED — what the mail accept and restore read inside their
+// transactions (`findFromTicket`). The unique index above leaves deleted rows out, and the restore
+// needs them (a deleted one tells "deleted on the board" from "never linked"), so that read could
+// not use it: it walked `ix_branch_closed` over the ticket's whole branch, ~39,000 keys and 0.2–0.3 s
+// per ticket on 2026-11-25 (Atlas slow log), inside a transaction. On this index it reads the
+// ticket's own rows — one, or a few after restores. Built at boot by atm-indexes.ts.
+maintenanceSchema.index(
+  { mailTicketId: 1, branchId: 1 },
+  {
+    name: MAINTENANCE_FROM_TICKET_INDEX_NAME,
+    partialFilterExpression: maintenanceFromTicketFilter(),
   },
 );
 

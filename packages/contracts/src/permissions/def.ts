@@ -59,6 +59,12 @@ export interface PermissionDef {
   /** Special grants reviewed quarterly / paged on use (Permission Matrix §6). */
   breakGlass?: boolean;
   /**
+   * Held by service accounts only — a branch server's link account, never a person. The Super
+   * Admin role, which otherwise tracks the whole catalog, is never given it; a role an
+   * administrator builds for a service account still can be.
+   */
+  serviceAccountOnly?: boolean;
+  /**
    * The page this authority belongs to, or `null` for one that deliberately has none.
    *
    * `null` is an ANSWER, not a gap. It says "no screen administers this today" — which is true of a
@@ -79,7 +85,7 @@ const def = (
   action: string,
   name: LocalizedString,
   pageId: string | null,
-  extra?: Partial<Pick<PermissionDef, 'breakGlass'>>,
+  extra?: Partial<Pick<PermissionDef, 'breakGlass' | 'serviceAccountOnly'>>,
 ): PermissionDef => ({
   key: `${resource}.${action}`,
   resource,
@@ -102,7 +108,12 @@ export const declarePermissions = (
   resource: string,
   resourceName: LocalizedString,
   actions: readonly string[],
-  specials: readonly { action: string; name: LocalizedString; breakGlass?: boolean }[] = [],
+  specials: readonly {
+    action: string;
+    name: LocalizedString;
+    breakGlass?: boolean;
+    serviceAccountOnly?: boolean;
+  }[] = [],
   pageId: string | null = null,
 ): PermissionDef[] => {
   const actionNames: Record<string, LocalizedString> = {
@@ -136,7 +147,14 @@ export const declarePermissions = (
         s.action,
         s.name,
         pageId,
-        s.breakGlass === undefined ? undefined : { breakGlass: s.breakGlass },
+        s.breakGlass === undefined && s.serviceAccountOnly === undefined
+          ? undefined
+          : {
+              ...(s.breakGlass === undefined ? {} : { breakGlass: s.breakGlass }),
+              ...(s.serviceAccountOnly === undefined
+                ? {}
+                : { serviceAccountOnly: s.serviceAccountOnly }),
+            },
       ),
     ),
   ];

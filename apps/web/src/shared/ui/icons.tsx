@@ -224,6 +224,19 @@ export const AlertIcon = (p: IconProps): JSX.Element => (
   </Base>
 );
 
+/** No connection: the offline banner, and a screen not saved on this phone. */
+export const WifiOffIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path d="M12 20h.01" />
+    <path d="M8.5 16.43a5 5 0 0 1 7 0" />
+    <path d="M5 12.86a10 10 0 0 1 5.17-2.69" />
+    <path d="M19 12.86a10 10 0 0 0-2-1.52" />
+    <path d="M2 8.82a15 15 0 0 1 4.18-2.64" />
+    <path d="M22 8.82a15 15 0 0 0-11.29-3.76" />
+    <path d="m2 2 20 20" />
+  </Base>
+);
+
 export const InboxIcon = (p: IconProps): JSX.Element => (
   <Base {...p}>
     <path d="M22 12h-6l-2 3h-4l-2-3H2" />
@@ -586,6 +599,31 @@ export const GoldIcon = (p: IconProps): JSX.Element => (
   </Base>
 );
 
+/**
+ * A packed carton, its flaps closed and its seam down the middle — an item the stores keep. The
+ * Administrative Affairs module tile (OD-62.1 A) and its Items row.
+ */
+export const BoxIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path d="M21 7.5 12 3 3 7.5v9L12 21l9-4.5z" />
+    <path d="M3 7.5 12 12l9-4.5" />
+    <path d="M12 12v9" />
+    <path d="m7.5 5.25 9 4.5" />
+  </Base>
+);
+
+/**
+ * A store shed: a wide pitched roof over a roller door — a warehouse, not a home (no door of a
+ * house, and the roof runs the whole width). The Warehouses row of Administrative Affairs.
+ */
+export const WarehouseIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path d="M2 21V8.5L12 3l10 5.5V21" />
+    <path d="M6 21V11h12v10" />
+    <path d="M6 14.5h12M6 18h12" />
+  </Base>
+);
+
 /** A cake with a candle — a birthday. */
 export const CakeIcon = (p: IconProps): JSX.Element => (
   <Base {...p}>
@@ -606,5 +644,39 @@ export const CameraIcon = (p: IconProps): JSX.Element => (
   <Base {...p}>
     <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
     <circle cx="12" cy="13" r="3" />
+  </Base>
+);
+
+/** Rotate a quarter turn clockwise. */
+export const RotateCwIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+    <path d="M21 3v5h-5" />
+  </Base>
+);
+
+/** Rotate a quarter turn counter-clockwise. */
+export const RotateCcwIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5" />
+  </Base>
+);
+
+/** Crop. */
+export const CropIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+    <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+  </Base>
+);
+
+/** An identity card: a photo square and two lines of text. */
+export const IdCardIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <rect x="2" y="5" width="20" height="14" rx="2" />
+    <circle cx="8" cy="11" r="2" />
+    <path d="M5 16c.6-1.4 1.7-2 3-2s2.4.6 3 2" />
+    <path d="M14 10h5M14 14h3" />
   </Base>
 );

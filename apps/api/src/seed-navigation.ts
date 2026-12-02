@@ -234,6 +234,30 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'clipboard',
         permission: 'attendance.assign',
       },
+      // D13 — the phone check-in's three HR screens, each on its own read key (the same key its
+      // web route guard and its server list route check). The employee's own card needs no row:
+      // it sits on the welcome page every login opens.
+      {
+        en: 'Attendance Areas',
+        ar: 'مناطق الحضور',
+        route: '/attendance/areas',
+        icon: 'pin',
+        permission: 'attendanceArea.view',
+      },
+      {
+        en: 'Attendance Phones',
+        ar: 'موبايلات الحضور',
+        route: '/attendance/mobile-devices',
+        icon: 'phone',
+        permission: 'attendanceMobileDevice.view',
+      },
+      {
+        en: 'Refused Attendance Attempts',
+        ar: 'محاولات الحضور المرفوضة',
+        route: '/attendance/punch-attempts',
+        icon: 'alert',
+        permission: 'attendanceAttempt.view',
+      },
       // Payroll (P-HR-02). PY-1 catalogues the pay items; the run, the payslip and the export
       // each bring their own row with the phase that ships them.
       {
@@ -660,6 +684,17 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         permission: 'operationsShipment.view',
       },
       {
+        // Round 33 B — «وعاوز اعمل شاشة جديدة زى شاشةاليوم التشغيلى بس يظهر بس اللى اتسلمت»: the
+        // shipments that reached their bank, by the day of the delivery, and the ✓ with the paper
+        // receipt. Right beneath the day board it is cut from, on the day board's own read grant
+        // (the ✓ is `operationsShipment.complete`, the day board's ✓'s, on the server).
+        en: 'Delivered Shipments',
+        ar: 'الشحنات المسلَّمة',
+        route: '/operations/shipments/delivered',
+        icon: 'receipt',
+        permission: 'operationsShipment.view',
+      },
+      {
         // «عاوز اعمل dublicat للشاشة دى بس التاريخ هيكون من الى … عشان اقدر امسك الhistory بتاع
         // الشحنات»: the same board over a range of days, right beneath the day it extends.
         en: 'Shipments History',
@@ -1029,6 +1064,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'vehicle',
         permission: 'itVehicleCheck.create',
       },
+      {
+        // «شبكة أجهزة البصمة» — every branch's fingerprint machines, as their branch servers report them
+        // (2026-11-29, «put this dashboard on IT module»). Last in the IT list, after the vehicle
+        // checks' pair, on the read grant; the fingerprint glyph, which no other row wears.
+        en: 'Fingerprint machines',
+        ar: 'شبكة أجهزة البصمة',
+        route: '/it/fingerprint-machines',
+        icon: 'fingerprint',
+        permission: 'itFingerprint.view',
+      },
     ],
   },
   {
@@ -1288,6 +1333,70 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
     ],
   },
   {
+    // Administrative Affairs — the company's department «الشئون الإدارية»: its warehouses and, from
+    // P1b, its procurement (docs/12-planning/administration-module-design-integration.md §13.1–
+    // §13.3). Never named 'Administration': categories are found by their English name, and that
+    // one is System Administration's, below. Placed after ATM, outside the spans the HR-sections and
+    // Operations specs read; sortOrder 29 puts it between ATM (28) and System Administration (30).
+    // One row per screen and no sections yet (OD-62 A). Every `permission` is the key the client
+    // route guard checks in apps/web/src/modules/administration/routes.tsx — the home row's is the
+    // one exception: the index carries no guard and decides what to show from the reader's grants.
+    en: 'Administrative Affairs',
+    ar: 'الشئون الإدارية',
+    // A box — the stores the department keeps (OD-62.1 A); the Items row wears it too.
+    icon: 'box',
+    sortOrder: 29,
+    apps: [
+      {
+        en: 'Administrative Affairs Home',
+        ar: 'الرئيسية',
+        route: '/administration',
+        icon: 'home',
+        permission: 'administrationItem.view',
+      },
+      {
+        en: 'Warehouses',
+        ar: 'المخازن',
+        route: '/administration/warehouses',
+        icon: 'warehouse',
+        permission: 'administrationWarehouse.view',
+      },
+      {
+        en: 'Items',
+        ar: 'الأصناف',
+        route: '/administration/items',
+        icon: 'box',
+        permission: 'administrationItem.view',
+      },
+      {
+        en: 'Units and categories',
+        ar: 'وحدات القياس والتصنيفات',
+        route: '/administration/catalogs',
+        icon: 'tag',
+        permission: 'administrationCatalog.manage',
+      },
+      // The supplier register (P1b.W) — the parties the company buys from, opened organization-wide
+      // to its readers; each supplier's record is opened from it and has no row.
+      {
+        en: 'Suppliers',
+        ar: 'الموردون',
+        route: '/administration/suppliers',
+        icon: 'company',
+        permission: 'administrationSupplier.view',
+      },
+      // The purchase-request register (P2.W1) — what the departments' focal points raise, read in
+      // their own department; each request's record and its editor are opened from it, and an
+      // approver who holds the approve key alone reaches a record from its notice.
+      {
+        en: 'Purchase requests',
+        ar: 'طلبات الشراء',
+        route: '/administration/purchase-requests',
+        icon: 'clipboard',
+        permission: 'administrationPurchaseRequest.view',
+      },
+    ],
+  },
+  {
     en: 'Administration',
     ar: 'الإدارة',
     // A department is not its settings screen: the briefcase reads as "administration",
@@ -1370,6 +1479,17 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'settings',
         permission: 'setting.view',
       },
+      // «الرسائل التلقائية» — how the messages the system sends by itself travel: SMS (Etisalat
+      // Egypt), WhatsApp or both («عايز أعمل Automation بدل واتساب يبقي SMS»). Right after the
+      // settings, on the settings' own key: it is the same administrator's screen, and
+      // `setting.view` is what its read enforces.
+      {
+        en: 'Automatic Messages',
+        ar: 'الرسائل التلقائية',
+        route: '/system/messaging',
+        icon: 'chat',
+        permission: 'setting.view',
+      },
       // P10. `notificationTemplate.view` is what every read on the screen enforces — the list, the
       // one template, its versions and the preview all gate on it — so the row advertises exactly
       // what the caller can open. Editing and test-sending are separate keys, checked inside.
@@ -1395,6 +1515,130 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/system/activity',
         icon: 'clipboard',
         permission: 'activityLog.view',
+      },
+    ],
+  },
+  {
+    // Compliance and Risks — the department «الالتزام والمخاطر» (docs/12-planning/
+    // compliance-files-design.md §11). One page so far, «الملفات». Last in the catalog and after
+    // System Administration: a category's order is a whole number and none is free between
+    // Administrative Affairs (29) and System Administration (30); an administrator reorders tiles
+    // in the Application Categories screen.
+    en: 'Compliance and Risks',
+    ar: 'الالتزام والمخاطر',
+    // A shield — what the department keeps the company inside of; free since Operations and Gold
+    // Vault took their own glyphs.
+    icon: 'shield',
+    sortOrder: 31,
+    apps: [
+      // The row is stored on the reader's key and opened by either key (`SHARED_NAVIGATION_ROWS`):
+      // the responsible person holds both through the seeded role, and a person a folder is shared
+      // with is given the reader's by the module itself.
+      {
+        en: 'Files',
+        ar: 'الملفات',
+        route: '/compliance/files',
+        icon: 'folder',
+        permission: 'complianceFile.view',
+      },
+    ],
+  },
+  {
+    // Security Administration — the department «إدارة الأمن» (docs/12-planning/
+    // security-module-design.md). «بيانات الموظفين» is the head of a guard's security file, read
+    // whole from HR; the rest are the department's own work — the licence it extracts, the four
+    // letters the packet needs, the weapons it keeps, and the papers on the file. Only SHIPPED
+    // pages appear here — which, with SEC-6, is now every screen the design names: the dashboard
+    // leads the category, because it is the one somebody opens to find out whether anything needs
+    // doing today. After Compliance and Risks (31) for the same reason it
+    // came after Administrative Affairs: a category's order is a whole number, and an
+    // administrator reorders tiles in the Application Categories screen.
+    en: 'Security Administration',
+    ar: 'إدارة الأمن',
+    // A badge — the licence the department exists to extract and keep. Not the shield: that is
+    // Compliance's, for what it keeps the company inside of. (`lock` is not in the nav icon set;
+    // `app-icon.tsx` is the list, and an unknown name silently falls back to a building.)
+    icon: 'badge',
+    sortOrder: 32,
+    apps: [
+      {
+        en: 'Dashboard & reports',
+        ar: 'لوحة المتابعة والتقارير',
+        route: '/security/dashboard',
+        // `chart` — the only row here that is a READING of the others rather than a register of
+        // its own. In `app-icon.tsx`, like every name in this block.
+        icon: 'chart',
+        permission: 'securityReport.view',
+      },
+      {
+        en: 'Employee records',
+        ar: 'بيانات الموظفين',
+        route: '/security/employees',
+        icon: 'users',
+        permission: 'securityEmployee.view',
+      },
+      {
+        en: 'Practice licences',
+        ar: 'رخص مزاولة المهنة',
+        route: '/security/professional-licences',
+        icon: 'badge',
+        permission: 'professionalLicence.view',
+      },
+      {
+        en: 'Employee documents',
+        ar: 'مستندات الموظفين',
+        route: '/security/attachments',
+        // `folder` and not `file`: the letters row below is a FILE the department produces, this
+        // row is the folder of papers it collects. Both names are in `app-icon.tsx`.
+        icon: 'folder',
+        permission: 'employeeDocument.view',
+      },
+      {
+        en: 'Relatives form',
+        ar: 'نموذج الأقارب',
+        route: '/security/licence-relatives',
+        // `clipboard` and not `file`: it is a form somebody fills, beside the letters the
+        // department produces. Both names are in `app-icon.tsx`.
+        icon: 'clipboard',
+        permission: 'licenceRelatives.view',
+      },
+      {
+        en: 'Licence letters',
+        ar: 'أوراق الترخيص',
+        route: '/security/licence-letters',
+        icon: 'file',
+        permission: 'securityLicenceLetter.view',
+      },
+      {
+        en: 'Weapon licences',
+        ar: 'رخص السلاح',
+        route: '/security/weapon-licenses',
+        icon: 'shield',
+        permission: 'weaponLicense.view',
+      },
+      {
+        en: 'Visitor log',
+        ar: 'حركة الزوار',
+        route: '/security/visitors',
+        icon: 'users',
+        permission: 'visitorVisit.view',
+      },
+      {
+        en: 'Security incidents',
+        ar: 'المواقف الأمنية',
+        route: '/security/incidents',
+        // `alert` — the one row in this category that somebody is meant to act on.
+        icon: 'alert',
+        permission: 'securityIncident.view',
+      },
+      {
+        en: 'Equipment log',
+        ar: 'حركة الأجهزة',
+        route: '/security/equipment',
+        // `box` — what goes through the gate in somebody's hands, as against the `badge` and the
+        // `shield` above, which are the papers the department keeps.
+        icon: 'box',
+        permission: 'equipmentMovement.view',
       },
     ],
   },

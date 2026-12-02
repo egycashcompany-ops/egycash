@@ -62,9 +62,19 @@ const permissionsIn = (source) => {
   return out;
 };
 
-const MODULES = ['hr', 'fleet', 'it', 'operations', 'gold', 'atm'].map(
-  (id) => `apps/api/src/modules/${id}/${id}.module.ts`,
-);
+// Every business module in the repository. A module missing from this list is a module whose page
+// registry CI never looks at — which is how `security` went unchecked between SEC-1 and SEC-3.
+const MODULES = [
+  'hr',
+  'fleet',
+  'it',
+  'operations',
+  'gold',
+  'atm',
+  'administration',
+  'compliance',
+  'security',
+].map((id) => `apps/api/src/modules/${id}/${id}.module.ts`);
 const pages = [...platformPages];
 const permissions = platformPermissions.map((p) => ({ ...p }));
 for (const relative of MODULES) {

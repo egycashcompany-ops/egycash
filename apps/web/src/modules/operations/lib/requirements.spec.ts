@@ -15,11 +15,13 @@ import {
   type OperationsCrewRequirementsDto,
 } from '@ecms/contracts';
 import {
+  CREW_FLAGS,
   NO_JOB_TITLE,
   NO_PENDING,
   REQUIREMENT_FLAGS,
   hasRosterFilter,
   heldFlags,
+  isCrewFlag,
   isPendingCell,
   isRequirementFlag,
   jobTitleChoices,
@@ -44,7 +46,9 @@ const existing = (over: Partial<OperationsCrewRequirementsDto> = {}): Operations
   employeeId: 'e1',
   isCaptain: true,
   isSpecialist: false,
-  hasWeapon: true,
+  // The frozen copy (SEC-4b): read by nothing, so it stays false here and «سلاح» is said on the
+  // member instead. A screen that went back to reading it would fail the specs below.
+  hasWeapon: false,
   hasSignature: false,
   hasLicense: true,
   hasTemporaryLicense: false,
@@ -73,6 +77,10 @@ const member = (
   jobTitle: null,
   phone: null,
   branchId: null,
+  // «سلاح» is a member-level fact now, read from the Security register (SEC-4b, ADR-042).
+  hasWeapon: false,
+  hasLicense: false,
+  hasTemporaryLicense: false,
   requirements: null,
   assignedVehicleId: null,
   ...over,
@@ -88,13 +96,19 @@ describe('toFlagPayload / toRowPayload — what a save sends', () => {
   it('carries every OTHER flag through unchanged', () => {
     const payload = toFlagPayload(existing(), 'hasSignature', true);
     expect(payload.isCaptain).toBe(true);
-    expect(payload.hasWeapon).toBe(true);
-    expect(payload.hasLicense).toBe(true);
+    expect(payload.isOpsAdmin).toBe(false);
     expect(payload.isSpecialist).toBe(false);
   });
 
   it('can turn a flag OFF as well as on', () => {
-    expect(toFlagPayload(existing(), 'hasWeapon', false).hasWeapon).toBe(false);
+    expect(toFlagPayload(existing(), 'isPriority', false).isPriority).toBe(false);
+  });
+
+  it('sends no «سلاح» — the Security register owns it, and the endpoint no longer takes it', () => {
+    // SEC-4b: the field left `SetOperationsCrewRequirements`, so a save cannot overwrite a fact
+    // this screen does not record. Asserted on the OBJECT, because a payload that quietly grew the
+    // key back would otherwise sail through every other test here.
+    expect(Object.keys(toRowPayload(existing(), {}))).not.toContain('hasWeapon');
   });
 
   it('preserves notes the screen does not edit', () => {
@@ -125,8 +139,6 @@ describe('toFlagPayload / toRowPayload — what a save sends', () => {
       isSpecialist: true,
       isPriority: true,
       // untouched
-      hasWeapon: true,
-      hasLicense: true,
       hasSignature: false,
       notes: 'ملاحظة قائمة',
     });
@@ -138,9 +150,9 @@ describe('the ticks waiting for «حفظ»', () => {
   const fresh = member('18');
 
   it('a press shows at once, and is waiting — nothing is saved by it', () => {
-    const pending = togglePending(NO_PENDING, fresh, 'hasWeapon');
-    expect(shownFlag(fresh, pending, 'hasWeapon')).toBe(true);
-    expect(isPendingCell(fresh, pending, 'hasWeapon')).toBe(true);
+    const pending = togglePending(NO_PENDING, fresh, 'hasSignature');
+    expect(shownFlag(fresh, pending, 'hasSignature')).toBe(true);
+    expect(isPendingCell(fresh, pending, 'hasSignature')).toBe(true);
     // The member's saved row is untouched: still nothing recorded.
     expect(fresh.requirements).toBeNull();
   });
@@ -156,23 +168,23 @@ describe('the ticks waiting for «حفظ»', () => {
   it('counts the cells waiting — «حفظ (n)» — across rows, in roster order', () => {
     let pending = togglePending(NO_PENDING, fresh, 'isSpecialist');
     pending = togglePending(pending, ahmed, 'hasSignature');
-    pending = togglePending(pending, fresh, 'hasLicense');
+    pending = togglePending(pending, fresh, 'isPriority');
     const rows = pendingRows([ahmed, fresh], pending);
     expect(rows.map((row) => row.member.employeeId)).toEqual(['16', '18']);
-    expect(rows[1]?.flags).toEqual({ isSpecialist: true, hasLicense: true });
+    expect(rows[1]?.flags).toEqual({ isSpecialist: true, isPriority: true });
     expect(pendingCellCount(rows)).toBe(3);
   });
 
   it('a tick the server has since come to agree with is no change any more', () => {
-    const pending = togglePending(NO_PENDING, fresh, 'hasWeapon');
+    const pending = togglePending(NO_PENDING, fresh, 'hasSignature');
     // Another planner saved the same tick; the roster was re-read.
-    const reread = { ...fresh, requirements: existing({ employeeId: '18', hasWeapon: true }) };
-    expect(isPendingCell(reread, pending, 'hasWeapon')).toBe(false);
+    const reread = { ...fresh, requirements: existing({ employeeId: '18', hasSignature: true }) };
+    expect(isPendingCell(reread, pending, 'hasSignature')).toBe(false);
     expect(pendingRows([reread], pending)).toEqual([]);
   });
 
   it('writes for nobody who has left the roster', () => {
-    const pending = togglePending(NO_PENDING, fresh, 'hasWeapon');
+    const pending = togglePending(NO_PENDING, fresh, 'hasSignature');
     expect(pendingRows([ahmed], pending)).toEqual([]);
   });
 
@@ -233,12 +245,13 @@ describe('the filters — الاسم أو الكود · الوظيفة · يحم
     member('20', {
       fullNameAr: 'أحمد سيد بركة محمد فياض',
       jobTitle: SENIOR,
-      requirements: existing({ employeeId: '20', isCaptain: true, hasWeapon: true }),
+      hasWeapon: true,
+      requirements: existing({ employeeId: '20', isCaptain: true }),
     }),
     member('07', {
       fullNameAr: 'ايمن اسماعيل عبد العظيم رافع',
       jobTitle: HEAD,
-      requirements: existing({ employeeId: '07', isCaptain: true, hasWeapon: false }),
+      requirements: existing({ employeeId: '07', isCaptain: true }),
     }),
     member('35', {
       fullNameAr: 'احمد سيد محمود محمود',
@@ -296,8 +309,14 @@ describe('the filters — الاسم أو الكود · الوظيفة · يحم
 
   it('«يحمل» keeps the members holding EVERY flag chosen', () => {
     expect(ids({ flags: ['isCaptain'] })).toEqual(['07', '20']);
-    expect(ids({ flags: ['isCaptain', 'hasWeapon'] })).toEqual(['20']);
     expect(ids({ flags: ['isSpecialist'] })).toEqual(['35']);
+  });
+
+  it('«سلاح» narrows by the REGISTER, beside the flags this screen records (SEC-4b)', () => {
+    // '20' holds a licence and is a captain; '07' is a captain and holds none. The filter is one
+    // list to the reader, two sources underneath — `memberHolds` is what joins them.
+    expect(ids({ flags: ['hasWeapon'] })).toEqual(['20']);
+    expect(ids({ flags: ['isCaptain', 'hasWeapon'] })).toEqual(['20']);
   });
 
   it('«يحمل» reads what is SAVED, so a row does not vanish while a box in it is unticked', () => {
@@ -337,8 +356,11 @@ describe('the filters — الاسم أو الكود · الوظيفة · يحم
   });
 
   it('reads a flag in the URL only if it is one', () => {
-    expect(isRequirementFlag('isCaptain')).toBe(true);
-    expect(isRequirementFlag('canFly')).toBe(false);
+    expect(isCrewFlag('isCaptain')).toBe(true);
+    expect(isCrewFlag('canFly')).toBe(false);
+    // «سلاح» is filterable and is NOT tickable: the URL takes it, a save never does (SEC-4b).
+    expect(isCrewFlag('hasWeapon')).toBe(true);
+    expect(isRequirementFlag('hasWeapon')).toBe(false);
   });
 
   it('counts the rows shown, and their captains and specialists as the table shows them', () => {
@@ -353,10 +375,10 @@ describe('the filters — الاسم أو الكود · الوظيفة · يحم
 describe('heldFlags — what a member’s card says they hold', () => {
   it('names the flags SAVED, in the table’s order', () => {
     const held = member('18', {
+      hasWeapon: true,
       requirements: existing({
         employeeId: '18',
         isCaptain: true,
-        hasWeapon: true,
         hasLicense: false,
         isPriority: true,
       }),
@@ -364,23 +386,42 @@ describe('heldFlags — what a member’s card says they hold', () => {
     expect(heldFlags(held)).toEqual(['isCaptain', 'hasWeapon', 'isPriority']);
   });
 
+  it('names «سلاح» for a member with NO row at all — the register answers for everybody', () => {
+    // The reason it sits on the member: in the live data 254 people hold a weapon licence against
+    // 14 requirement rows, so a card that waited for a row would show almost none of them.
+    expect(heldFlags(member('91', { hasWeapon: true }))).toEqual(['hasWeapon']);
+  });
+
   it('holds nothing for a member with no row yet, nor for a row with every flag off', () => {
     expect(heldFlags(member('64'))).toEqual([]);
     expect(
-      heldFlags(member('70', { requirements: existing({ isCaptain: false, hasWeapon: false, hasLicense: false }) })),
+      heldFlags(member('70', { requirements: existing({ isCaptain: false, hasLicense: false }) })),
     ).toEqual([]);
   });
 });
 
-describe('REQUIREMENT_FLAGS', () => {
-  it('is the legacy nine plus the explicit specialist role (Q17)', () => {
-    expect(REQUIREMENT_FLAGS).toHaveLength(10);
-    expect(REQUIREMENT_FLAGS).toContain('isCaptain');
-    expect(REQUIREMENT_FLAGS).toContain('isSpecialist');
+describe('CREW_FLAGS / REQUIREMENT_FLAGS', () => {
+  it('shows the legacy nine plus the explicit specialist role (Q17), and records all but one', () => {
+    expect(CREW_FLAGS).toHaveLength(10);
+    expect(CREW_FLAGS).toContain('isCaptain');
+    expect(CREW_FLAGS).toContain('isSpecialist');
+    // Three are shown and filtered here, and recorded by the Security module: «سلاح» (SEC-4b,
+    // ADR-042) and the two practising-licence stages, once SEC-2 gave them a register.
+    for (const flag of ['hasWeapon', 'hasLicense', 'hasTemporaryLicense'] as const) {
+      expect(CREW_FLAGS, flag).toContain(flag);
+      expect(REQUIREMENT_FLAGS, flag).not.toContain(flag);
+    }
+    expect(REQUIREMENT_FLAGS).toHaveLength(7);
+  });
+
+  it('keeps the three in their legacy COLUMNS — only their source moved', () => {
+    expect(CREW_FLAGS[2]).toBe('hasWeapon');
+    expect(CREW_FLAGS[4]).toBe('hasLicense');
+    expect(CREW_FLAGS[5]).toBe('hasTemporaryLicense');
   });
 
   it('puts what a member IS first, then the legacy screen’s order', () => {
-    expect(REQUIREMENT_FLAGS).toEqual([
+    expect(CREW_FLAGS).toEqual([
       'isCaptain',
       'isSpecialist',
       'hasWeapon',
@@ -395,6 +436,6 @@ describe('REQUIREMENT_FLAGS', () => {
   });
 
   it('has no duplicates', () => {
-    expect(new Set(REQUIREMENT_FLAGS).size).toBe(REQUIREMENT_FLAGS.length);
+    expect(new Set(CREW_FLAGS).size).toBe(CREW_FLAGS.length);
   });
 });

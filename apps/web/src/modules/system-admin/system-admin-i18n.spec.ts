@@ -16,7 +16,11 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_STATUSES,
   AUDIT_ACTIONS,
+  CREDENTIALS_DELIVERY_CHANNELS,
+  MESSAGE_CHANNELS,
+  SMS_FAILURE_DETAILS,
   DATA_SCOPES,
+  EVENT_ACTION_NAMES,
   NOTIFICATION_CATEGORIES,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_PRIORITIES,
@@ -32,6 +36,31 @@ import { translate } from '../../platform/localization/i18n';
 const LOCALES: Locale[] = ['en', 'ar'];
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Every module the API registers, read from its manifests (`export const xModule: ModuleManifest =
+ * { id: '…'`), plus the platform's own keys and the role matrix's bucket for keys nobody declares.
+ * The role matrix heads each module's permissions with `systemAdmin.roles.module.<id>`; read from
+ * the manifests, a module added to the API cannot ship with its heading shown as a raw key.
+ */
+const API_MODULES = resolve(HERE, '../../../../api/src/modules');
+const PERMISSION_MODULES: string[] = [
+  'platform',
+  'unknown',
+  ...readdirSync(API_MODULES, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const manifest = join(API_MODULES, entry.name, `${entry.name}.module.ts`);
+      let text = '';
+      try {
+        text = readFileSync(manifest, 'utf8');
+      } catch {
+        return [];
+      }
+      const id = /:\s*ModuleManifest\s*=\s*\{\s*id:\s*'([a-zA-Z-]+)'/.exec(text)?.[1];
+      return id === undefined ? [] : [id];
+    }),
+];
+
 /** Rendered through TEMPLATE keys, so the source scan below cannot see them. */
 const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[] = [
   { name: 'lifecycle status', prefix: 'systemAdmin.users.status', values: USER_STATUSES },
@@ -43,14 +72,39 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
     values: ['overview', 'roles', 'permissions', 'security', 'activity'],
   },
   { name: 'role tab', prefix: 'systemAdmin.roles.tabs', values: ['permissions', 'users'] },
+  // The role matrix's module headings, one per module the API registers (read above).
+  { name: 'permission module', prefix: 'systemAdmin.roles.module', values: PERMISSION_MODULES },
   { name: 'role management', prefix: 'systemAdmin.roles.managed', values: ROLE_MANAGEMENT },
   // The reach of a grant. Driven by the contracts enum, so a new scope cannot ship unlabelled.
   { name: 'assignment scope', prefix: 'systemAdmin.assignments.scopes', values: DATA_SCOPES },
   // Whether a grant applies right now. Driven by the contracts enum (SA-4).
   { name: 'permission state', prefix: 'systemAdmin.effective.state', values: PERMISSION_STATES },
   { name: 'locale', prefix: 'systemAdmin.users.locale', values: ['ar', 'en'] },
-  { name: 'delivery channel', prefix: 'systemAdmin.users.channel', values: ['whatsapp', 'email'] },
-  { name: 'timeline stream', prefix: 'systemAdmin.users.activity.stream', values: TIMELINE_SOURCES },
+  // Driven by the contract's union: `sms` joined with «الرسائل التلقائية», and a channel added there
+  // cannot ship unlabelled.
+  {
+    name: 'delivery channel',
+    prefix: 'systemAdmin.users.channel',
+    values: CREDENTIALS_DELIVERY_CHANNELS,
+  },
+  // «الرسائل التلقائية» — the channel options and their hints, and every reason the API words
+  // itself for an SMS that did not go: each is shown as a sentence, never as the API's English.
+  { name: 'message channel', prefix: 'systemAdmin.messaging.channels', values: MESSAGE_CHANNELS },
+  {
+    name: 'message channel hint',
+    prefix: 'systemAdmin.messaging.channelHints',
+    values: MESSAGE_CHANNELS,
+  },
+  {
+    name: 'sms failure reason',
+    prefix: 'systemAdmin.messaging.detail',
+    values: Object.keys(SMS_FAILURE_DETAILS),
+  },
+  {
+    name: 'timeline stream',
+    prefix: 'systemAdmin.users.activity.stream',
+    values: TIMELINE_SOURCES,
+  },
   // P10 — all four rendered through TEMPLATE keys, so the source scan below cannot see them. Each
   // is driven by a contracts enum: a value added there cannot ship without a label on both sides.
   {
@@ -69,7 +123,11 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
     values: NOTIFICATION_CHANNELS,
   },
   { name: 'template status', prefix: 'systemAdmin.templates.status', values: TEMPLATE_STATUSES },
-  { name: 'template tab', prefix: 'systemAdmin.templates.tabs', values: ['content', 'versions', 'preview'] },
+  {
+    name: 'template tab',
+    prefix: 'systemAdmin.templates.tabs',
+    values: ['content', 'versions', 'preview'],
+  },
   { name: 'template language', prefix: 'systemAdmin.templates.language', values: ['ar', 'en'] },
 ];
 
@@ -102,10 +160,7 @@ const usedKeys = (): string[] => {
  * below as well — this narrower scan stays because the tab's own set must not drift either.
  */
 const translatedActions = (): string[] => {
-  const source = readFileSync(
-    resolve(HERE, 'users/components/UserActivityTab.tsx'),
-    'utf8',
-  );
+  const source = readFileSync(resolve(HERE, 'users/components/UserActivityTab.tsx'), 'utf8');
   const block = /TRANSLATED_ACTIONS = new Set\(\[([\s\S]*?)\]\)/.exec(source)?.[1] ?? '';
   return [...block.matchAll(/'([a-zA-Z]+)'/g)].flatMap((m) => (m[1] === undefined ? [] : [m[1]]));
 };
@@ -126,7 +181,30 @@ describe('every audited action the contract declares has a label', () => {
   }
 });
 
+// OD-82 A (docs/12-planning/administration-module-phase-2.md §3, P2.0): a decision on one rung of
+// an approval chain is audited under a verb of its own, which the audit screen names in the event
+// catalog's words for the same act, so the audit trail and the events screen say the same thing.
+describe('an approval decision is an audited act of its own', () => {
+  it('is declared, so the audit trail can be filtered on it', () => {
+    expect(AUDIT_ACTIONS).toContain('approvalDecision');
+  });
+
+  it('is named as the event catalog names the act, in both locales', () => {
+    const words = EVENT_ACTION_NAMES.approvalDecided;
+    expect(words).toEqual({ en: 'approval decided', ar: 'البت في اعتماد' });
+    expect(translate('ar', 'systemAdmin.users.audit.approvalDecision')).toBe(words?.ar);
+    // Capitalized, as every English label on the audit screen is.
+    expect(translate('en', 'systemAdmin.users.audit.approvalDecision')).toBe('Approval decided');
+  });
+});
+
 describe('System Administration vocabularies are translated in every locale', () => {
+  it('reads every module the API registers (the manifest scan itself must not silently match nothing)', () => {
+    expect(PERMISSION_MODULES).toEqual(
+      expect.arrayContaining(['platform', 'hr', 'fleet', 'it', 'operations', 'security']),
+    );
+  });
+
   for (const locale of LOCALES) {
     for (const vocabulary of VOCABULARIES) {
       it(`${vocabulary.name} — ${locale}`, () => {
@@ -146,6 +224,20 @@ describe('every audited action the activity tab claims to translate has a label'
 
   it('finds the action list (the scan itself must not silently match nothing)', () => {
     expect(actions.length).toBeGreaterThan(20);
+  });
+
+  // Recorded on the account itself (platform/user/<id>), so the tab reads them: outside the set
+  // they would show as raw codes.
+  it('includes the passkey and offline-use acts, which are recorded on the account', () => {
+    for (const action of [
+      'passkeyRegistered',
+      'passkeyRenamed',
+      'passkeyRemoved',
+      'offlineGrantIssued',
+      'offlineGrantRevoked',
+    ]) {
+      expect(actions, action).toContain(action);
+    }
   });
 
   for (const locale of LOCALES) {

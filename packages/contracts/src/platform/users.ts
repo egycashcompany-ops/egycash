@@ -154,6 +154,14 @@ export const ListUsersQuerySchema = PaginationQuerySchema.extend({
    */
   roleId: listQuery(objectId()),
   /**
+   * Accounts with NO live grant of this role — the candidates for granting it («منح الدور»).
+   * Wider than `roleId`'s "held right now": a grant whose window has lapsed or has not started yet
+   * still counts, because the role's holders tab lists it and a second grant at its scope would be
+   * refused as a duplicate — a lapsed grant is renewed by moving its window. A revoked grant does
+   * not count, so its account is a candidate again. The same `role.view` gate applies.
+   */
+  withoutRoleId: objectId().optional(),
+  /**
    * The account's placement, ORed within each list. A department is one record PER BRANCH, so a
    * company department chosen on the screen arrives as every branch copy of it — hence the 500.
    * Job titles and roles are picked one by one, so they keep the default cap.
@@ -211,7 +219,8 @@ export interface UserDto {
   lastLoginAt: string | null;
   passwordChangedAt: string | null;
   /** Per-channel outcome of the most recent invitation delivery (§16.4). */
-  lastDelivery: { channel: 'whatsapp' | 'email'; ok: boolean; detail: string | null }[] | null;
+  lastDelivery:
+    { channel: 'sms' | 'whatsapp' | 'email'; ok: boolean; detail: string | null }[] | null;
   totpEnabled: boolean;
   /** D6 — admin-forced TOTP enrollment pending/active. */
   totpRequired: boolean;

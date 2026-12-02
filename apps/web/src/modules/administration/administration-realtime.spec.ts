@@ -1,0 +1,121 @@
+// The module's realtime rows, proven against its query keys (ADR-029, design §9.4): a signal must
+// reach exactly what the module's own writes re-read, so a supplier or a category signal refetches
+// the supplier screens — their rows and records name the categories each supplier supplies — and a
+// unit signal does not, since no supplier names a unit (P1b.W). The category writes themselves say
+// the same thing locally, so a reader with realtime down still sees a category's new name.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { keysForTopic } from '../../platform/realtime/invalidation-registry';
+import {
+  administrationKeys,
+  awaitingDecisionKey,
+  purchaseRequestKey,
+  purchaseRequestListKey,
+  purchaseRequestSummaryKey,
+  supplierKey,
+  supplierListKey,
+} from './api/administration-keys';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
+const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.ts'), 'utf8');
+
+/** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
+const subtreesOf = (hook: string): string => {
+  const at = CATALOG_QUERIES.indexOf(`export const ${hook} = () =>`);
+  expect(at, hook).toBeGreaterThan(-1);
+  const body = CATALOG_QUERIES.slice(at, CATALOG_QUERIES.indexOf(');\n', at));
+  return /\b([A-Z_]+_SUBTREES)\b/u.exec(body)?.[1] ?? '';
+};
+
+describe('the supplier screens’ realtime rows', () => {
+  const suppliers = [...administrationKeys.suppliers];
+
+  it('refetch on a supplier or a category signal, never on a unit signal', () => {
+    expect(keysForTopic('administration.supplier')).toContainEqual(suppliers);
+    expect(keysForTopic('administration.itemCategory')).toContainEqual(suppliers);
+    expect(keysForTopic('administration.catalogItem')).not.toContainEqual(suppliers);
+  });
+
+  it('reach the register and every record — both keys sit under the suppliers prefix', () => {
+    expect(supplierListKey({ page: 1 }).slice(0, 2)).toEqual(suppliers);
+    expect(supplierKey('s-1').slice(0, 2)).toEqual(suppliers);
+  });
+
+  it('say what the category writes say: a category write re-reads the suppliers too, a unit write does not', () => {
+    expect(CATALOG_QUERIES).toMatch(
+      /const CATEGORY_SUBTREES = \[\s*administrationKeys\.catalogs,\s*administrationKeys\.items,\s*administrationKeys\.suppliers,?\s*\] as const;/u,
+    );
+    expect(subtreesOf('useCreateCategory')).toBe('CATEGORY_SUBTREES');
+    expect(subtreesOf('useUpdateCategory')).toBe('CATEGORY_SUBTREES');
+    expect(subtreesOf('useCreateUnit')).toBe('CATALOG_SUBTREES');
+    expect(subtreesOf('useUpdateUnit')).toBe('CATALOG_SUBTREES');
+    expect(CATALOG_QUERIES).toMatch(
+      /const CATALOG_SUBTREES = \[administrationKeys\.catalogs, administrationKeys\.items\] as const;/u,
+    );
+  });
+});
+
+// P2.W1: a request's register and record refresh on its branch signal (P2 plan §10.1), the topic the
+// API signals after every audited act; the requester holds department-scope `.view`, so joins the
+// branch room. Every act's own write re-reads the same subtree, so a reader with realtime down
+// still sees what they did.
+describe('the purchase-request screens’ realtime row', () => {
+  const requests = [...administrationKeys.purchaseRequests];
+
+  it('refetches the request screens on the request’s signal, and on no catalog signal', () => {
+    expect(keysForTopic('administration.purchaseRequest')).toEqual([requests]);
+    for (const topic of [
+      'administration.item',
+      'administration.catalogItem',
+      'administration.itemCategory',
+      'administration.supplier',
+    ]) {
+      expect(keysForTopic(topic), topic).not.toContainEqual(requests);
+    }
+  });
+
+  it('reaches the register, its counts, what awaits a decision and every record — all under the purchaseRequests prefix', () => {
+    expect(purchaseRequestListKey({ page: 1 }).slice(0, 2)).toEqual(requests);
+    expect(purchaseRequestKey('pr-1').slice(0, 2)).toEqual(requests);
+    // P2.W2: a decision anywhere moves a count and the awaiting list, so the signal reaches them.
+    expect(purchaseRequestSummaryKey({ status: [] }).slice(0, 2)).toEqual(requests);
+    expect(awaitingDecisionKey({ page: 1 }).slice(0, 2)).toEqual(requests);
+    // Neither is the register's own page of rows under the same params.
+    expect(awaitingDecisionKey({ page: 1 })).not.toEqual(purchaseRequestListKey({ page: 1 }));
+    expect(purchaseRequestSummaryKey({ page: 1 })).not.toEqual(purchaseRequestListKey({ page: 1 }));
+  });
+
+  it('says what the signal says: every request write re-reads the request subtree', () => {
+    const hooks = [...REQUEST_QUERIES.matchAll(/export const (use[A-Za-z]+) = \(\) =>/gu)].map(
+      (m) => m[1] as string,
+    );
+    expect(hooks).toEqual([
+      'useCreatePurchaseRequest',
+      'useUpdatePurchaseRequest',
+      'useSubmitPurchaseRequest',
+      'useDecidePurchaseRequest',
+      'useReturnPurchaseRequest',
+      'useCancelPurchaseRequest',
+      'useAddPurchaseRequestAttachment',
+      'useRemovePurchaseRequestAttachment',
+    ]);
+    for (const hook of hooks) {
+      const at = REQUEST_QUERIES.indexOf(`export const ${hook} = () =>`);
+      const body = REQUEST_QUERIES.slice(at, REQUEST_QUERIES.indexOf(');\n', at));
+      expect(body, hook).toContain('PURCHASE_REQUEST_SUBTREES');
+      // An act on the record re-reads it on a status refusal too, as a file's link does (a draft
+      // sent meanwhile); a draft's save re-reads on a stale one alone, which the editor rebases on.
+      if (/Submit|Decide|Return|Cancel|Attachment/u.test(hook)) {
+        expect(body, hook).toContain('PURCHASE_REQUEST_ACT_REREADS');
+      } else {
+        expect(body, hook).not.toContain('PURCHASE_REQUEST_ACT_REREADS');
+      }
+    }
+    expect(REQUEST_QUERIES).toMatch(
+      /const PURCHASE_REQUEST_SUBTREES = \[administrationKeys\.purchaseRequests\] as const;/u,
+    );
+  });
+});

@@ -1,24 +1,33 @@
 // App root: session bootstrap (silent refresh + /auth/me), locale/direction sync, and the top
 // route split — /login vs the authenticated recruitment module (lazy-loaded for code splitting).
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useAppDispatch, useAppSelector } from '../../store';
-import { signedIn, signedOut } from '../../store/authSlice';
+import { useAppSelector } from '../../store';
 import { bootstrapSession } from '../auth/api';
 import { LoginPage } from '../auth/LoginPage';
 import { ActivationPage } from '../auth/ActivationPage';
+import { SelfActivationPage } from '../auth/SelfActivationPage';
 import { LandingPage } from './pages/LandingPage';
 import { RequireAuth } from '../router/RequireAuth';
 import { RealtimeProvider } from '../realtime/RealtimeProvider';
 import { LoadingState } from '../../shared/ui/states/LoadingState';
 import { registerRecruitmentNavProviders } from '../../modules/hr/recruitment/counters/register-nav-providers';
+import { registerOffline as registerHrOffline } from '../../modules/hr/offline';
+import { reconnect, useStepZeroAtOpen } from '../offline/reconnect';
+import { SignInAgainSheet } from '../offline/SignInAgainSheet';
+import { WipeNotice } from '../offline/WipeNotice';
 
 // The sidebar renders on EVERY authenticated page, so the recruitment stage menus and their live
 // counters must be registered eagerly. Registering them from inside the lazy recruitment chunk
 // left the badges — and the Employees Ready row — missing until the user happened to open a
 // recruitment page. The registry itself is a few lines; the counters query is shared.
 registerRecruitmentNavProviders();
+
+// What each module contributes to the offline copy (offline-mode design §3.1): the reads it may
+// hold and the routes that open from it. Registration only, the way the nav providers above are:
+// nothing is fetched, written or shown until this phone holds a copy, and none can be made yet.
+registerHrOffline();
 
 const RecruitmentRoutes = lazy(() => import('../../modules/hr/recruitment/routes'));
 const EmployeeManagementRoutes = lazy(() => import('../../modules/hr/employee-management/routes'));
@@ -36,6 +45,9 @@ const FleetRoutes = lazy(() => import('../../modules/fleet/routes'));
 const OperationsRoutes = lazy(() => import('../../modules/operations/routes'));
 const AtmRoutes = lazy(() => import('../../modules/atm/routes'));
 const ItRoutes = lazy(() => import('../../modules/it/routes'));
+const AdministrationRoutes = lazy(() => import('../../modules/administration/routes'));
+const ComplianceRoutes = lazy(() => import('../../modules/compliance/routes'));
+const SecurityRoutes = lazy(() => import('../../modules/security/routes'));
 const GoldRoutes = lazy(() => import('../../modules/gold/routes'));
 // The customer portal is a SEPARATE surface, not a page of the app: its own login, its own
 // chrome, no sidebar. Neither route is wrapped in RequireAuth — that guard redirects to the
@@ -80,31 +92,54 @@ const BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
 
 export const App = (): JSX.Element => {
   useDirection();
-  const dispatch = useAppDispatch();
   const status = useAppSelector((state) => state.auth.status);
+  // Step 0 of an open (offline-mode design §3.8): a wipe this phone made itself is reported before
+  // the bootstrap, when one is waiting and the page is online. Otherwise there is nothing to wait
+  // for, and the bootstrap runs at once, as it always did.
+  const stepZeroSettled = useStepZeroAtOpen();
 
   // Session bootstrap: silent refresh + /auth/me (permissions + flags).
+  //
+  // `networkMode: 'always'`: it runs whatever the connection, and handles a missing one itself
+  // (`refreshAtBootstrap` ends `unavailable` after its retries, and the page goes to sign-in).
+  // Under the default it would pause while `onlineManager` is offline, which a page opened with no
+  // network is from its first moment (`platform/offline/connectivity.ts`), and `RequireAuth`
+  // would wait at `unknown` on a blank screen for as long as the network stayed away.
   const { data, isFetched } = useQuery({
     queryKey: ['platform', 'auth', 'bootstrap'],
     queryFn: bootstrapSession,
-    enabled: status === 'unknown',
+    enabled: status === 'unknown' && stepZeroSettled,
     staleTime: Infinity,
     retry: false,
+    networkMode: 'always',
   });
 
+  // The bootstrap is step 1 of the open (`platform/offline/reconnect.ts` `afterBootstrap`). A
+  // session resumes as `signedIn`; none is `signedOut`, as always, on a phone holding no copy. With
+  // a copy, the page is `locked` while not online, or the grant is checked first otherwise (a
+  // revoked one is wiped before any unlock is offered). A session of another account than the
+  // copy's is not resumed: the sign-in page puts the switch. A half-done renewal's token is dropped
+  // by the bootstrap itself (`bootstrapSession`), never here: `/login` is open while the bootstrap
+  // is out, and a token held now may be a sign-in's made there, still finishing.
+  const settling = useRef(false);
   useEffect(() => {
-    if (status !== 'unknown' || !isFetched) return;
-    if (data !== undefined && data !== null) dispatch(signedIn(data));
-    else dispatch(signedOut());
-  }, [status, isFetched, data, dispatch]);
+    if (status !== 'unknown' || !isFetched || settling.current) return;
+    settling.current = true;
+    void reconnect.afterBootstrap(data ?? null);
+  }, [status, isFetched, data]);
 
   return (
     <BrowserRouter basename={BASENAME}>
       {/* Renders nothing — holds the realtime socket while a session is signed in (ADR-029). */}
       <RealtimeProvider />
+      {/* The offline copy's reconnect (§3.8): the reason screen of a wipe, and the sheet over an
+          open copy whose session is gone. Both draw nothing on a phone holding no copy. */}
+      <WipeNotice />
+      <SignInAgainSheet />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/activate" element={<ActivationPage />} />
+        <Route path="/activate/self" element={<SelfActivationPage />} />
         {/* The per-source application link's target. No session: the token is the credential. */}
         <Route
           path="/apply/:token"
@@ -263,7 +298,10 @@ export const App = (): JSX.Element => {
           }
         />
         {/* Their old addresses: a bookmark lands on the same screen, now a tab of «الإعدادات». */}
-        <Route path="/announcements/*" element={<Navigate to="/hr-settings/announcements" replace />} />
+        <Route
+          path="/announcements/*"
+          element={<Navigate to="/hr-settings/announcements" replace />}
+        />
         <Route
           path="/notification-rules/*"
           element={<Navigate to="/hr-settings/notification-rules" replace />}
@@ -441,6 +479,54 @@ export const App = (): JSX.Element => {
                 }
               >
                 <ItRoutes />
+              </Suspense>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/administration/*"
+          element={
+            <RequireAuth>
+              <Suspense
+                fallback={
+                  <div className="grid min-h-screen place-items-center">
+                    <LoadingState />
+                  </div>
+                }
+              >
+                <AdministrationRoutes />
+              </Suspense>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/compliance/*"
+          element={
+            <RequireAuth>
+              <Suspense
+                fallback={
+                  <div className="grid min-h-screen place-items-center">
+                    <LoadingState />
+                  </div>
+                }
+              >
+                <ComplianceRoutes />
+              </Suspense>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/security/*"
+          element={
+            <RequireAuth>
+              <Suspense
+                fallback={
+                  <div className="grid min-h-screen place-items-center">
+                    <LoadingState />
+                  </div>
+                }
+              >
+                <SecurityRoutes />
               </Suspense>
             </RequireAuth>
           }

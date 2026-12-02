@@ -665,6 +665,8 @@ class UserService {
     query: ListUsersQuery,
     scope: ScopeSelector,
     holderIds?: readonly string[],
+    /** Accounts to leave out — the current holders of `withoutRoleId`. */
+    excludedIds?: readonly string[],
   ): Promise<Paginated<UserDoc>> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = query.status;
@@ -678,8 +680,13 @@ class UserService {
       filter['organization.jobTitleId'] = {
         $in: query.jobTitleId.map((id) => new Types.ObjectId(id)),
       };
-    if (holderIds !== undefined)
-      filter._id = { $in: holderIds.map((id) => new Types.ObjectId(id)) };
+    if (holderIds !== undefined || excludedIds !== undefined)
+      filter._id = {
+        ...(holderIds === undefined ? {} : { $in: holderIds.map((id) => new Types.ObjectId(id)) }),
+        ...(excludedIds === undefined
+          ? {}
+          : { $nin: excludedIds.map((id) => new Types.ObjectId(id)) }),
+      };
     // `kind` is derived, so it narrows on the two fields it is derived FROM. `system` is the
     // absence of both, which is why it cannot be expressed as one equality.
     if (query.kind === 'employee') filter.employeeId = { $ne: null };
@@ -959,6 +966,77 @@ class UserService {
       changes: [{ field: 'mode', old: null, new: 'copied' }],
     });
     return { url: setupLinkUrl(token), expiresAt };
+  }
+
+  /**
+   * «تفعيل الحساب» — mint a one-time setup token for an employee who just proved who they are on
+   * the sign-in screen, and hand it back instead of delivering it.
+   *
+   * **Why this is not `issueSetupLinkForCopy`.** That one is an administrator reading a link for
+   * somebody else, behind a permission, audited as `copied`. This is the account's own holder,
+   * behind no permission at all, and the trail has to be able to tell those two apart for ever —
+   * «who activated themselves» and «who had their link read to them» are different facts.
+   *
+   * **The refusal that matters.** An account with a password already set is refused, for exactly
+   * the reason `issueSetupLinkForCopy` refuses it: `POST /auth/activate` accepts an `active`
+   * account holding a valid token, so a token minted here would let whoever holds it choose a new
+   * password for somebody who already had one. On an unauthenticated route that is not an
+   * inconvenience, it is account takeover of every employee who has ever signed in — including
+   * whoever holds the keys to payroll. The owner's own wording draws the same line: a login is
+   * made «لو ملهوش حساب أصلاً».
+   *
+   * The test is `passwordHash`, never the derived `accountStatus`, which answers `locked` first
+   * for a temporary lockout and would read an activated-but-locked account as something else.
+   *
+   * Returns null on every refusal rather than throwing, so the caller can answer the screen with
+   * one undistinguishing message. The refusal is still audited: it is attributable, and somebody
+   * trying it against an activated account is worth seeing.
+   */
+  async issueSelfActivationToken(
+    userId: string,
+  ): Promise<{ token: string; expiresAt: Date } | null> {
+    // `.catch`: an id that no longer names a user is one more refusal, not a 500 on a route
+    // anybody on the internet can call.
+    const user = await userRepository.getById(userId).catch(() => null);
+    if (user === null) return null;
+    if (user.passwordHash !== null) {
+      await auditService.record({
+        entityRef: entityRef(userId),
+        action: 'invitationAttemptInvalid',
+        changes: [{ field: 'reason', old: null, new: 'self-activation-already-activated' }],
+      });
+      return null;
+    }
+    if (user.status === 'suspended' || user.status === 'archived') {
+      await auditService.record({
+        entityRef: entityRef(userId),
+        action: 'invitationAttemptInvalid',
+        changes: [{ field: 'reason', old: null, new: 'self-activation-account-retired' }],
+      });
+      return null;
+    }
+
+    const token = this.generateActivationToken();
+    const expiresAt = await this.activationLinkExpiry();
+    const updated = await userRepository.updateSecurity(userId, {
+      $set: {
+        'activation.tokenHash': sha256(token),
+        'activation.expiresAt': expiresAt,
+        'activation.sentAt': new Date(),
+        'activation.delivery': [],
+      },
+    });
+    if (updated === null) return null;
+
+    // Recorded as an invitation like any other, distinguished by mode — so «who let themselves in
+    // through the sign-in screen» is answerable without a new audit action.
+    await auditService.record({
+      entityRef: entityRef(userId),
+      action: 'invitationCreated',
+      changes: [{ field: 'mode', old: null, new: 'self' }],
+      actor: { userId, ip: null, userAgent: null },
+    });
+    return { token, expiresAt };
   }
 
   /**

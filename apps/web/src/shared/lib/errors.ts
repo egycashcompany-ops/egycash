@@ -2,8 +2,13 @@
 // human-readable; we override the common codes with friendlier bilingual copy and fall back
 // to the server message, then to a generic string. Kept React-free so the global Query/Mutation
 // error handler (outside the component tree) can use it via the store's current locale.
-import { type Locale } from '@ecms/contracts';
-import { ApiError } from './api-client';
+import {
+  ErrorCodes,
+  PERMISSION_NAME_AR,
+  PERMISSION_NAME_EN,
+  type Locale,
+} from '@ecms/contracts';
+import { ApiError, unansweredAs } from './api-client';
 
 const FRIENDLY: Record<Locale, Record<string, string>> = {
   en: {
@@ -62,6 +67,22 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // A cancelled receipt asked for a shipment no longer in the vault (dispatched since, or never in).
     OPERATIONS_SECURED_NOT_IN_VAULT:
       'This secured shipment is not in the vault — its receipt can no longer be cancelled.',
+    // Round 33 B — «الشحنات المسلَّمة»'s ✓ and its undo. The dialog marks its own boxes; these are
+    // the same refusals wherever else they surface (a row that moved under the screen).
+    OPERATIONS_SHIPMENT_NOT_DELIVERED:
+      'This shipment has not reached its bank yet — it can be confirmed once it is delivered.',
+    OPERATIONS_DELIVERY_ALREADY_CONFIRMED: 'This delivery is already confirmed.',
+    OPERATIONS_DELIVERY_NOT_CONFIRMED:
+      'This delivery is not confirmed any more — there is nothing to undo.',
+    OPERATIONS_DELIVERY_RECEIPT_NUMBER_REQUIRED:
+      'Enter the receipt number to confirm the delivery.',
+    OPERATIONS_DELIVERY_RECEIPT_NUMBER_TOO_LONG: 'The receipt number is too long.',
+    OPERATIONS_DELIVERY_BILLED_SIDE_REQUIRED:
+      'Choose the bank billed for moving the shipment — “From” or “To”.',
+    // Round 33 critic — the edit form, on a shipment whose delivery is confirmed with its receipt:
+    // its two branches are what the bank billed was chosen between.
+    OPERATIONS_DELIVERY_CONFIRMED_BRANCH_LOCKED:
+      'This delivery is confirmed with its receipt, and the bank billed was chosen between its two branches. Undo the confirmation on “Delivered shipments” first, then change “From branch” or “To branch”.',
     // Round 21b — «لو موجوده عندنا لا ك محصنة يبقى مينفعش ولو دخلت وخرجت واتكرر يبقى عادى»: a seal the
     // vault still holds on another محصنة. The receive form marks the seal and names that محصنة
     // itself; these are the same refusal wherever else it surfaces.
@@ -135,7 +156,58 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'The counter reading must be higher than the last reading recorded for this printer — if its counter was reset, tick «The printer’s counter was reset».',
     IT_CONSUMABLE_COUNTER_ABOVE_NEXT:
       'This reading is dated before a later reading of the same printer, so it must be lower than that one.',
+    // Administrative Affairs — the master data's refusals (administration-module-design-flows.md
+    // §5.15). Each dialog also words the field a refusal names beside that field, from its
+    // `details`; these are the refusals themselves, wherever they surface.
+    ADMINISTRATION_DUPLICATE:
+      'Another record, active or retired, already has this name, code or barcode — a retired one is brought back, not added again.',
+    ADMINISTRATION_CATEGORY_PARENT_INVALID:
+      'This category cannot go under that parent: categories have two levels, and a category with subcategories stays at the top.',
+    ADMINISTRATION_STOCK_LEVELS_ORDER:
+      'The stock levels are out of order: where set, minimum ≤ reorder point ≤ maximum.',
+    // An item's unit or category, one of a supplier's categories (P1b.1), or a purchase request
+    // line's item (P2.W1): said of whatever the record names, never of one kind of record.
+    ADMINISTRATION_REFERENCE_INACTIVE:
+      'A unit, category or item chosen is retired, so no record can be given it anew — choose an active one.',
+    ADMINISTRATION_SUBCATEGORY_REQUIRED:
+      'The category chosen has subcategories — file the item under one of them.',
+    // A warehouse's keeper, or a purchase request's requester (P2.W1): said of whoever the record
+    // names; each screen words its own field beside it.
+    ADMINISTRATION_EMPLOYEE_EXITED:
+      'The employee named here has left the company, so this cannot be done for them.',
+    ADMINISTRATION_DEACTIVATION_BLOCKED:
+      'This warehouse cannot be retired while it holds stock or a document not yet ended names it.',
+    ADMINISTRATION_ATTACHMENT_LIMIT:
+      'This list already holds 20 documents, as many as it takes — remove one before adding another.',
+    // The documents' refusals (P2.2): a sentence per code, which the request screens refine per
+    // detail (P2.W1, `modules/administration/lib/refusals.ts`).
+    ADMINISTRATION_INVALID_TRANSITION:
+      'The document’s status no longer allows this — reload it to see where it stands now.',
+    ADMINISTRATION_TRANSITION_BLOCKED:
+      'This cannot be done as the document stands — a rule of the document refuses it.',
+    ADMINISTRATION_ITEM_UNIT_LOCKED:
+      'This item’s unit cannot change: a purchase request line already names it in that unit.',
+    // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1).
+    ADMINISTRATION_APPROVAL_CHAIN_MISSING:
+      'Nobody can approve this document now: no approval chain applies to its department, or nobody but its requester holds the step it would wait on.',
+    ADMINISTRATION_APPROVAL_NOT_PENDING:
+      'This document is no longer awaiting a decision — reload it to see where it stands now.',
+    ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:
+      'You stand on no approval step this document waits on, and no override of yours reaches it.',
+    // The decision's refusals (P2.4): a rejection's reason, and the separation of duties.
+    ADMINISTRATION_REASON_REQUIRED: 'This needs a reason — write why, then try again.',
+    ADMINISTRATION_SEPARATION_OF_DUTIES:
+      'You cannot take part in this decision: you raised or submitted this document, or have already decided another of its approval steps in this round.',
+    // Compliance and Risks — the files page's refusals (compliance-files-design.md §8).
+    COMPLIANCE_FOLDER_NAME_TAKEN: 'Another folder already has this name — choose a different one.',
+    COMPLIANCE_VIEWER_INVALID:
+      'A folder is shared only with employees who have an active account — someone chosen does not.',
+    COMPLIANCE_FILE_CONTENT_MISMATCH:
+      'This file is not what its name says — a renamed picture, perhaps. Save it as a real PDF, Word or Excel file and try again.',
     RATE_LIMITED: 'Too many requests — please slow down.',
+    // The server's own sentence names the file category's internal key («…for category
+    // administration-supplier-documents»), so no reader is ever shown it.
+    FILE_TYPE_NOT_ALLOWED: 'This kind of file is not accepted here.',
     FILE_TOO_LARGE: 'That file is too large.',
     PAYLOAD_TOO_LARGE: 'What was sent is too large to save at once.',
     FILE_BLOCKED: 'The virus scanner blocked this file.',
@@ -147,7 +219,20 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'Your session is no longer valid — please sign in again.',
     UNAUTHENTICATED: 'Your session has ended — please sign in again.',
     AUTH_SESSION_REVOKED: 'This session was signed out — please sign in again.',
+    // ADR-043 — turning offline use on for a phone, refused. The reviewed wording is offline-mode
+    // design §3.14's, held here; the enrolment card (S3a) shows these same strings.
+    AUTH_OFFLINE_DISABLED: 'Offline use is turned off in the company’s settings.',
+    AUTH_OFFLINE_NOT_ELIGIBLE: 'This account cannot use the app offline.',
+    AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
+      'This fingerprint sign-in device is not registered to your account. Add it on the Security page, then try again.',
     NETWORK: 'Network error — please check your connection.',
+    // ADR-044: an action sent with no network fails at once and is never sent later; this says
+    // which (offline-mode design §3.14, `actionNeedsConnection`). Held here, not in i18n.ts, because
+    // the global toast that words it runs outside React. Only for a request that never left.
+    OFFLINE: 'This action needs an internet connection.',
+    // ADR-044 decision 2: a write that left and got no answer may have been done. Never «not done».
+    OUTCOME_UNKNOWN:
+      'The connection was lost before the server answered, so this may already have been done. Please check before trying again.',
     UNKNOWN: 'Something went wrong. Please try again.',
   },
   ar: {
@@ -155,7 +240,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ORG_UNIT_NOT_EDITABLE:
       'لا يمكن تعديل هذه الإدارة أو هذا القسم من هنا: غير مربوط بقائمة الشركة أو موقوف فيها.',
     ORG_SECTION_NAME_TAKEN: 'يوجد قسم بهذا الاسم في هذه الإدارة.',
-    BRANCH_WITHOUT_DEPARTMENT: 'الإدارة غير موجودة أو غير مربوطة بقائمة الشركة في أحد الفروع المحددة.',
+    BRANCH_WITHOUT_DEPARTMENT:
+      'الإدارة غير موجودة أو غير مربوطة بقائمة الشركة في أحد الفروع المحددة.',
     JOB_PLACE_NOT_ALLOWED:
       'لا يمكن وضع الوظيفة في هذا المكان: الوظيفة أو القسم موقوف، أو القسم لا يتبع هذه الإدارة.',
     ORG_CATALOG_ENTRY_IN_USE: 'توجد وظائف موضوعة في هذا البند، فلا يمكن حذفه.',
@@ -183,6 +269,15 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_SECURED_ALREADY_PICKED_UP:
       'استلام هذه المحصنة مؤكَّد بالفعل — من قائدها أو من العمليات.',
     OPERATIONS_SECURED_NOT_IN_VAULT: 'هذه المحصنة ليست بالخزينة، فلم يعد إلغاء استلامها ممكنًا.',
+    OPERATIONS_SHIPMENT_NOT_DELIVERED: 'لم تصل هذه الشحنة إلى بنكها بعد، فلا يمكن تأكيد تسليمها.',
+    OPERATIONS_DELIVERY_ALREADY_CONFIRMED: 'هذا التسليم مؤكَّد بالفعل.',
+    OPERATIONS_DELIVERY_NOT_CONFIRMED: 'لم يعد هذا التسليم مؤكَّدًا، فلا يوجد ما يُلغى.',
+    OPERATIONS_DELIVERY_RECEIPT_NUMBER_REQUIRED: 'أدخل رقم الإيصال لتأكيد التسليم.',
+    OPERATIONS_DELIVERY_RECEIPT_NUMBER_TOO_LONG: 'رقم الإيصال أطول من المسموح.',
+    OPERATIONS_DELIVERY_BILLED_SIDE_REQUIRED:
+      'اختر البنك الذي تُحتسب عليه تكلفة النقل: «من» أو «إلى».',
+    OPERATIONS_DELIVERY_CONFIRMED_BRANCH_LOCKED:
+      'تسليم هذه الشحنة مؤكَّد بالإيصال، وقد اختير البنك الذي تُحتسب عليه تكلفة النقل من فرعيها. ألغِ التأكيد في «الشحنات المسلَّمة» أولًا، ثم غيِّر «من فرع» أو «إلى فرع».',
     OPERATIONS_SEAL_HELD_IN_VAULT:
       'أحد أختام هذا الاستلام ما زال في الخزينة على محصنة أخرى، ولا يُستلم مجددًا إلا بعد خروجها منها.',
     OPERATIONS_CREW_DAY_MISMATCH:
@@ -225,7 +320,42 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'قراءة العداد يجب أن تكون أكبر من آخر قراءة مسجّلة لهذه الطابعة — وإذا صُفِّر عدادها فحدِّد «تم تصفير عداد الطابعة».',
     IT_CONSUMABLE_COUNTER_ABOVE_NEXT:
       'تاريخ هذه القراءة سابق لقراءة لاحقة مسجّلة للطابعة نفسها، فيجب أن تكون أقل منها.',
+    ADMINISTRATION_DUPLICATE:
+      'هذا الاسم أو الكود أو الباركود مسجَّل لسجل آخر، نشطًا كان أو موقوفًا — والموقوف يُعاد تفعيله ولا يُضاف مرة أخرى.',
+    ADMINISTRATION_CATEGORY_PARENT_INVALID:
+      'لا يمكن وضع هذا التصنيف تحت ذلك التصنيف: للتصنيفات مستويان، والتصنيف الذي له تصنيفات فرعية يبقى رئيسيًا.',
+    ADMINISTRATION_STOCK_LEVELS_ORDER:
+      'حدود المخزون غير مرتبة: عند تحديدها يكون الحد الأدنى ≤ حد إعادة الطلب ≤ الحد الأقصى.',
+    ADMINISTRATION_REFERENCE_INACTIVE:
+      'وحدة أو تصنيف أو صنف مما اخترته موقوف، فلا يُسنَد إلى أي سجل من جديد — اختر بديلًا نشطًا.',
+    ADMINISTRATION_SUBCATEGORY_REQUIRED: 'للتصنيف المختار تصنيفات فرعية — أدرج الصنف تحت أحدها.',
+    ADMINISTRATION_EMPLOYEE_EXITED: 'ترك الموظف المذكور هنا العمل، فلا يمكن تنفيذ هذا الإجراء له.',
+    ADMINISTRATION_DEACTIVATION_BLOCKED:
+      'لا يمكن إيقاف هذا المخزن ما دام فيه رصيد أو يشير إليه مستند لم يُغلق بعد.',
+    ADMINISTRATION_ATTACHMENT_LIMIT:
+      'تضم هذه القائمة عشرين مستندًا، وهو أقصى ما تتسع له — أزِل أحدها قبل إضافة غيره.',
+    ADMINISTRATION_INVALID_TRANSITION:
+      'لم تعد حالة المستند تسمح بهذا الإجراء — أعد تحميله لترى حالته الآن.',
+    ADMINISTRATION_TRANSITION_BLOCKED:
+      'لا يمكن تنفيذ هذا الإجراء على المستند في وضعه الحالي، لأن إحدى قواعده تمنعه.',
+    ADMINISTRATION_ITEM_UNIT_LOCKED:
+      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء يذكره بهذه الوحدة.',
+    ADMINISTRATION_APPROVAL_CHAIN_MISSING:
+      'لا يوجد الآن من يعتمد هذا المستند: لا تنطبق على إدارته سلسلة اعتماد، أو لا يشغل مستوى الاعتماد المنتظر أحد غير مقدم الطلب.',
+    ADMINISTRATION_APPROVAL_NOT_PENDING:
+      'لم يعد هذا المستند بانتظار قرار — أعد تحميله لترى حالته الآن.',
+    ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:
+      'لست على مستوى اعتماد ينتظره هذا المستند، ولا تمتد إليه صلاحية التجاوز لديك.',
+    ADMINISTRATION_REASON_REQUIRED: 'يتطلب هذا الإجراء ذكر سببه — اكتب السبب ثم أعد المحاولة.',
+    ADMINISTRATION_SEPARATION_OF_DUTIES:
+      'لا يجوز لك المشاركة في هذا القرار: فأنت من قدّم هذا المستند أو أرسله للاعتماد، أو سبق أن بتَّ في مستوى آخر من مستويات اعتماده في هذه الجولة.',
+    COMPLIANCE_FOLDER_NAME_TAKEN: 'يوجد مجلد آخر بهذا الاسم — اختر اسمًا غيره.',
+    COMPLIANCE_VIEWER_INVALID:
+      'لا يُشارَك المجلد إلا مع موظفين لهم حساب نشط، وبين من اخترتهم من ليس له حساب نشط.',
+    COMPLIANCE_FILE_CONTENT_MISMATCH:
+      'محتوى هذا الملف لا يطابق امتداده — ربما صورة غُيِّر اسمها. احفظه ملف PDF أو Word أو Excel حقيقيًا ثم أعد المحاولة.',
     RATE_LIMITED: 'طلبات كثيرة جدًا — يُرجى التمهّل.',
+    FILE_TYPE_NOT_ALLOWED: 'هذا النوع من الملفات غير مقبول هنا.',
     FILE_TOO_LARGE: 'هذا الملف كبير جدًا.',
     PAYLOAD_TOO_LARGE: 'حجم البيانات المُرسَلة أكبر من أن تُحفظ دفعة واحدة.',
     FILE_BLOCKED: 'حظر فاحص الفيروسات هذا الملف.',
@@ -235,7 +365,14 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'لم تعد جلستك صالحة — يُرجى تسجيل الدخول مجددًا.',
     UNAUTHENTICATED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',
     AUTH_SESSION_REVOKED: 'تم إنهاء هذه الجلسة — يُرجى تسجيل الدخول مجددًا.',
+    AUTH_OFFLINE_DISABLED: 'الاستخدام دون اتصال غير مفعّل في إعدادات الشركة.',
+    AUTH_OFFLINE_NOT_ELIGIBLE: 'لا يمكن استخدام التطبيق دون اتصال بهذا الحساب.',
+    AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
+      'جهاز الدخول بالبصمة هذا غير مسجّل لحسابك. أضفه من صفحة الأمان، ثم أعد المحاولة.',
     NETWORK: 'خطأ في الشبكة — تحقق من اتصالك.',
+    OFFLINE: 'هذا الإجراء يحتاج إلى اتصال بالإنترنت.',
+    OUTCOME_UNKNOWN:
+      'انقطع الاتصال قبل وصول رد الخادم، وقد يكون الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.',
     UNKNOWN: 'حدث خطأ ما. يُرجى المحاولة مجددًا.',
   },
 };
@@ -273,6 +410,37 @@ const AREA_HELD: Record<Locale, { active: string; archived: string }> = {
   },
 };
 
+/**
+ * «لا يمكنك إسناد صلاحيات لا تملكها» — the escalation guard, said as a sentence about permissions.
+ *
+ * The server's own wording is an English sentence ending in raw keys
+ * («…permissions you do not hold: applicant.returnToStage»), which in a narrow toast arrived
+ * clipped and naming something no screen in the product shows. The refusal carries the keys named
+ * instead (`PERMISSION_NOT_HELD`, `field` the key and `message` its Arabic name), so this says
+ * which authorities they were.
+ */
+const PERMISSION_NOT_HELD: Record<Locale, string> = {
+  en: 'You cannot hand out permissions you do not hold: {names}',
+  ar: 'لا يمكنك إسناد صلاحيات لا تملكها: {names}',
+};
+
+const permissionNotHeldMessage = (error: ApiError, locale: Locale): string | null => {
+  if (error.code !== ErrorCodes.PERMISSION_NOT_HELD) return null;
+  const details = error.details ?? [];
+  // The refusal carries each permission's name in both languages; take this reader's, and fall
+  // back to the other rather than dropping a permission out of the list it belongs in.
+  const wanted = locale === 'ar' ? PERMISSION_NAME_AR : PERMISSION_NAME_EN;
+  const mine = details.filter((detail) => detail.code === wanted);
+  const named = (mine.length > 0 ? mine : details)
+    .map((detail) => (detail.message !== '' ? detail.message : (detail.field ?? '')))
+    .filter((name) => name !== '');
+  if (named.length === 0) return null;
+  return PERMISSION_NOT_HELD[locale].replace(
+    '{names}',
+    [...new Set(named)].join(locale === 'ar' ? '، ' : ', '),
+  );
+};
+
 const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
   if (error.code !== 'DUPLICATE') return null;
   const held = error.details?.find(
@@ -283,14 +451,31 @@ const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
   return words.replace('{area}', held.message);
 };
 
+/**
+ * `NETWORK`'s words, for a request that met no answer and changed nothing whatever its method: a
+ * preview or a form's check the page draws (`toastUnlessUnanswered`), where «may already have been
+ * done» would claim an action nobody took.
+ */
+export const networkErrorMessage = (locale: Locale): string =>
+  FRIENDLY[locale].NETWORK ?? 'Network error';
+
 export const errorMessage = (error: unknown, locale: Locale): string => {
   const table = FRIENDLY[locale];
   if (error instanceof ApiError) {
+    const notHeld = permissionNotHeldMessage(error, locale);
+    if (notHeld !== null) return notHeld;
     const held = areaHeldMessage(error, locale);
     if (held !== null) return held;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
-  if (error instanceof TypeError) return table.NETWORK ?? 'Network error';
+  // A request that met no answer says what is known of it, as the api client recorded when it was
+  // to be sent (ADR-044): it never left (`OFFLINE`), or it was a write that may have been done.
+  // Read from the request, never from `navigator.onLine` now: a write whose reply was lost as the
+  // signal dropped would read as «not done», and be repeated.
+  const unanswered = unansweredAs(error);
+  if (unanswered === 'notSent') return table.OFFLINE ?? 'Offline';
+  if (unanswered === 'outcomeUnknown') return table.OUTCOME_UNKNOWN ?? 'Outcome unknown';
+  if (error instanceof TypeError) return networkErrorMessage(locale);
   if (error instanceof Error && error.message !== '') return error.message;
   return table.UNKNOWN ?? 'Error';
 };

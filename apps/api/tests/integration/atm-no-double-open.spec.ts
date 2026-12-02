@@ -66,7 +66,6 @@ let alexToken: string; // the operating bundle at BRANCH scope, placed in Alex
 let tantaToken: string; // the same bundle, placed in Tanta
 let alexBranchId: string;
 let tantaBranchId: string;
-let portSaidBranchId: string;
 let adminUserId: string;
 
 const uriFor = (dbName: string): string => {
@@ -220,7 +219,8 @@ beforeAll(async () => {
   };
   alexBranchId = await mkBranch('90', 'الإسكندرية', 'Alexandria');
   tantaBranchId = await mkBranch('91', 'طنطا', 'Tanta');
-  portSaidBranchId = await mkBranch('92', 'بورسعيد', 'Port Said');
+  // A third branch, as before; the importer's tests now make empty branches of their own.
+  await mkBranch('92', 'بورسعيد', 'Port Said');
 
   const operatorRole = await rbacService.createRole(
     {
@@ -386,6 +386,60 @@ describe('after boot: no open-operation index on either log — one per mail tic
       expect(JSON.stringify(plan)).toContain('ix_open_code_opened');
     },
   );
+
+  it('the mail accept and restore read a ticket on ix_maintenance_from_ticket — its rows, deleted ones too, not the branch', async () => {
+    const indexes = await AtmMaintenanceModel.collection.listIndexes().toArray();
+    const index = indexes.find((entry) => entry.name === 'ix_maintenance_from_ticket');
+    expect(index?.key).toEqual({ mailTicketId: 1, branchId: 1 });
+    expect(index?.partialFilterExpression).toEqual({ mailTicketId: { $type: 'objectId' } });
+    expect(index?.unique).toBeUndefined();
+
+    // A branch of its own with a log behind the ticket: on 2026-11-25 this read walked the
+    // branch's whole close-time index (~39,000 keys) for each ticket accepted or restored.
+    const branchId = new Types.ObjectId();
+    const ticketId = new Types.ObjectId();
+    const base = { branchId, machineCode: 'T-LOG', isDeleted: false, source: 'manual' };
+    const log = Array.from({ length: 300 }, (_, i) => ({
+      ...base,
+      mailTicketId: null,
+      openedAt: new Date(Date.UTC(2026, 10, 1, 8, i)),
+      closedAt: new Date(Date.UTC(2026, 10, 1, 9, i)),
+    }));
+    // Restored once (its maintenance soft-deleted), then accepted again: one deleted, one live.
+    const fromTicket = [true, false].map((isDeleted, i) => ({
+      ...base,
+      source: 'mail',
+      mailTicketId: ticketId,
+      isDeleted,
+      openedAt: new Date(Date.UTC(2026, 10, 2, 8, i)),
+      closedAt: null,
+    }));
+    const inserted = await AtmMaintenanceModel.collection.insertMany([...log, ...fromTicket]);
+    try {
+      // The repository's OWN filter, captured on its way to the model.
+      const find = vi.spyOn(AtmMaintenanceModel, 'find');
+      const rows = await atmMaintenanceRepository.findFromTicket(branchId, ticketId);
+      // `find` is overloaded; its last overload takes no argument, so the calls read as `[]`.
+      const [filter] = (find.mock.calls[0] ?? []) as unknown as [Record<string, unknown>?];
+      find.mockRestore();
+      if (filter === undefined) throw new Error('findFromTicket did not ask the model');
+      expect(rows.map((row) => row.isDeleted).sort()).toEqual([false, true]);
+
+      const plan = (await AtmMaintenanceModel.find(filter).explain(
+        'executionStats',
+      )) as unknown as {
+        queryPlanner: { winningPlan: unknown };
+        executionStats: { totalKeysExamined: number; nReturned: number };
+      };
+      expect(JSON.stringify(plan.queryPlanner.winningPlan)).toContain('ix_maintenance_from_ticket');
+      expect(plan.executionStats.nReturned).toBe(2);
+      expect(plan.executionStats.totalKeysExamined).toBeLessThanOrEqual(2);
+    } finally {
+      await AtmMaintenanceModel.collection.deleteMany({
+        _id: { $in: Object.values(inserted.insertedIds) },
+      });
+    }
+  });
 
   it('drops the retired indexes — the any-day form and BOTH per-day forms — and nothing else', async () => {
     // A database that ran the earlier forms carries them.
@@ -1069,6 +1123,32 @@ describe('the boot and rows already stored', () => {
 
 describe('the legacy importer writes every row — open duplicates included', () => {
   const noOpenDuplicate = { openDuplicate: 0, openDuplicateIds: [], openIndexMissing: false };
+  /**
+   * A branch with no register yet: the importer refuses one that has machines (2026-11-25) — it
+   * writes the legacy machines by their legacy ids, beside the register's own.
+   */
+  let importerBranches = 0;
+  const emptyBranch = async (code: string): Promise<string> => {
+    const res = await post(adminToken, '/platform/branches', {
+      code,
+      name: { ar: `فرع ${code}`, en: `Branch ${code}` },
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return data<{ id: string }>(res).id;
+  };
+
+  it('refuses a branch that already has machines — its legacy machines would sit beside them', async () => {
+    const legacyDb = `ecms-atm-legacy-guard-${String(Date.now())}`;
+    await expect(
+      importLegacyAtmDeployment({
+        legacyUri: uriFor(legacyDb),
+        branchId: alexBranchId,
+        replenishmentTime: 'utc',
+        maintenanceTime: 'utc',
+        dryRun: true,
+      }),
+    ).rejects.toThrow(/already has machines/);
+  });
 
   it('writes every historical replenishment and maintenance — two open on one day included — and imports everything else', async () => {
     const legacyDb = `ecms-atm-legacy-${String(Date.now())}`;
@@ -1109,7 +1189,7 @@ describe('the legacy importer writes every row — open duplicates included', ()
 
     const options = {
       legacyUri: uriFor(legacyDb),
-      branchId: portSaidBranchId,
+      branchId: await emptyBranch(String(93 + importerBranches++)),
       replenishmentTime: 'utc' as const,
       maintenanceTime: 'utc' as const,
     };
@@ -1169,7 +1249,7 @@ describe('the legacy importer writes every row — open duplicates included', ()
     await legacy.collection('atm_maint_log').insertMany([openA, openB]);
     const options = {
       legacyUri: uriFor(legacyDb),
-      branchId: portSaidBranchId,
+      branchId: await emptyBranch(String(93 + importerBranches++)),
       replenishmentTime: 'utc' as const,
       maintenanceTime: 'utc' as const,
     };

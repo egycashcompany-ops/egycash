@@ -263,4 +263,78 @@ describe('resolveAll — every setting in one read', () => {
     expect(all).toEqual([{ key: KEYS.userOnly, value: 'comfortable', resolvedFrom: 'default' }]);
     expect(queries).toHaveLength(0);
   });
+
+  // `auth.offline.pilotAccounts` names production accounts, and only the settings page reads it.
+  it('answers a viewers-only setting only to a reader who holds setting.view', async () => {
+    const viewersOnly = 'test.viewersOnly';
+    declareSetting({
+      key: viewersOnly,
+      description: 'names accounts',
+      schema: z.array(z.string()),
+      defaultValue: [],
+      allowedScopes: ['organization'],
+      viewersOnly: true,
+    });
+    stored.push(row(viewersOnly, 'organization', null, ['pilot.one']));
+    const subject = SUBJECTS['a user in a branch'];
+    const keysOf = (dtos: ResolvedSettingDto[]): string[] => dtos.map((d) => d.key);
+
+    // Unless the caller says the reader may view settings, it is left out, and not even asked for.
+    for (const all of [
+      await settingsService.resolveAll(subject),
+      await settingsService.resolveAll(subject, { settingViewer: false }),
+    ]) {
+      expect(keysOf(all)).toEqual(Object.values(KEYS));
+    }
+    expect(queries.map((q) => q.key)).toEqual([
+      { $in: Object.values(KEYS) },
+      { $in: Object.values(KEYS) },
+    ]);
+
+    const viewer = await settingsService.resolveAll(subject, { settingViewer: true });
+    expect(keysOf(viewer)).toEqual([...Object.values(KEYS), viewersOnly]);
+    expect(viewer.find((d) => d.key === viewersOnly)).toEqual({
+      key: viewersOnly,
+      value: ['pilot.one'],
+      resolvedFrom: 'organization',
+    });
+    // The server's own read of it is not affected.
+    expect(await settingsService.resolve(viewersOnly, subject)).toEqual(['pilot.one']);
+  });
+});
+
+// The settings screen picks a row's editor from the definition's `type`. A refinement only checks
+// a value of the type it wraps, so the row keeps that type's editor; a transform changes what is
+// stored, and is reported as itself, which the screen renders read-only.
+describe('listDefinitions — the type the screen edits', () => {
+  const typeOf = (schema: z.ZodTypeAny): string | undefined => {
+    clearSettingRegistry();
+    declareSetting({
+      key: 'test.typed',
+      description: 'a typed value',
+      schema,
+      defaultValue: [],
+      allowedScopes: ['organization'],
+    });
+    return settingsService.listDefinitions().find((d) => d.key === 'test.typed')?.type;
+  };
+
+  it('reports the plain types by their Zod name', () => {
+    expect(typeOf(z.array(z.string()).max(3))).toBe('array');
+    expect(typeOf(z.number().int())).toBe('number');
+  });
+
+  it('reports the type under a refinement, nested ones too', () => {
+    const unique = z.array(z.string()).superRefine((values, ctx) => {
+      if (new Set(values).size !== values.length) ctx.addIssue({ code: 'custom' });
+    });
+    expect(typeOf(unique)).toBe('array');
+    expect(typeOf(unique.refine((values) => values.length < 5))).toBe('array');
+    expect(typeOf(z.boolean().refine((value) => value))).toBe('boolean');
+  });
+
+  it('reports a transform or a preprocess as effects, not as the type it reads', () => {
+    expect(typeOf(z.array(z.string()).transform((values) => values.join(',')))).toBe('effects');
+    expect(typeOf(z.preprocess((value) => value, z.array(z.string())))).toBe('effects');
+  });
 });

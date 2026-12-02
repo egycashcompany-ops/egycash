@@ -33,7 +33,25 @@ let app: Express;
  * `src/seed-navigation.spec.ts` pins the same number against the DECLARATIONS and needs no
  * database, so adding a row fails there first — on the author's machine, naming the number.
  */
-const SEEDED_APPLICATIONS = 139;
+// 139 → 140: «الشحنات المسلَّمة» (Operations, Round 33 B), beneath the day board.
+// 140 → 144: Administrative Affairs' first four rows (P1a.W): its home, warehouses, items, and the
+// units and categories.
+// 144 → 145: its supplier register, «الموردون» (P1b.W).
+// 145 → 146: Compliance and Risks' one page, «الملفات».
+// 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
+// 147 → 148: «الرسائل التلقائية» joined Administration, right after System Settings.
+// 148 → 151: the phone check-in's three HR screens (D13), after the shift assignments.
+// 151 → 152: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
+// 152 → 153: «رخص السلاح», the department's own register (SEC-3w).
+// 153 → 154: «أوراق الترخيص», the licence packet's letters (SEC-2a).
+// 154 → 155: «رخص مزاولة المهنة», the register they hang off (SEC-2).
+// 155 → 156: «مستندات الموظفين», the papers on a guard's file (SEC-4).
+// 156 → 157: «نموذج الأقارب», the packet's fifth paper (SEC-2b).
+// 157 → 158: «شبكة أجهزة البصمة», every branch’s fingerprint machines, last in IT.
+// 158 → 160: the two gate logs (SEC-5).
+// 160 → 161: «المواقف الأمنية» (SEC-5b).
+// 161 → 162: «لوحة المتابعة والتقارير» (SEC-6).
+const SEEDED_APPLICATIONS = 162;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -136,8 +154,11 @@ describe('seed → password login (regression)', () => {
     // B7 puts Operations at 17, so it lands between Fleet (15) and Organization (20). Its position
     // here IS the assertion that the sort order took effect: a category appended with a colliding
     // or absent order would surface at the end of this list rather than in the middle. The ported
-    // Gold Vault module says the same at 27 — between IT (25) and Administration (30), and the
-    // ported ATM module at 28 — between Gold Vault and Administration.
+    // Gold Vault module says the same at 27 — between IT (25) and Administration (30), the
+    // ported ATM module at 28 — between Gold Vault and Administration, and Administrative Affairs
+    // at 29 — between ATM and System Administration, whose English name it must never take.
+    // Compliance and Risks comes at 31: no whole number is free between 29 and 30. Security
+    // Administration comes last, at 32, for the same reason.
     expect(groups.map((g) => g.name.en)).toEqual([
       'HR',
       'Fleet',
@@ -146,7 +167,10 @@ describe('seed → password login (regression)', () => {
       'IT',
       'Gold Vault',
       'ATM',
+      'Administrative Affairs',
       'Administration',
+      'Compliance and Risks',
+      'Security Administration',
     ]);
     // Applications map to the app's real client routes, granted directly to the admin.
     // Every page of every module — grouped or not. The default sections moved most of HR into
@@ -213,6 +237,7 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/system/roles');
     expect(routes).toContain('/system/permissions');
     expect(routes).toContain('/system/settings');
+    expect(routes).toContain('/system/messaging');
     expect(routes).toContain('/system/notification-templates');
     expect(routes).toContain('/system/audit');
     expect(routes).toContain('/system/activity');
@@ -220,6 +245,11 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/attendance/assignments');
     expect(routes).toContain('/attendance/daily');
     expect(routes).toContain('/attendance/regularizations');
+    // D13 — the phone check-in's three HR screens: the areas, the registered phones, the refused
+    // attempts. The employee's own card has no row; it is on the welcome page.
+    expect(routes).toContain('/attendance/areas');
+    expect(routes).toContain('/attendance/mobile-devices');
+    expect(routes).toContain('/attendance/punch-attempts');
     expect(routes).toContain('/payroll/pay-items');
     expect(routes).toContain('/payroll/runs');
     // P-HR-06 adds the adjustments queue: the approval half of P-HR-04 had a permission, an
@@ -287,9 +317,33 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/atm/map');
     // P-HR-REQ — the request to hire, beside the offer it may end in.
     expect(routes).toContain('/job-requisitions');
-    // 31 (HR) + 24 (Fleet) + 18 (Operations) + 7 (Organization) + 18 (IT) + 12 (Gold Vault)
-    //   + 18 (ATM) + 11 (Administration) = 139 — «شجرة الهيكل التنظيمي» joined Organization (P-ORG-3). Operations still 18 after Round 14, which took
-    //   «تجميع الخزينة» out and put «إدارات العمليات» in. Re-counted from `seed-navigation.ts`, because an
+    // Administrative Affairs' Phase 1 screens (P1a.W, P1b.W) and its purchase requests (P2.W1).
+    expect(routes).toContain('/administration');
+    expect(routes).toContain('/administration/warehouses');
+    expect(routes).toContain('/administration/suppliers');
+    expect(routes).toContain('/administration/purchase-requests');
+    // Compliance and Risks' one page.
+    expect(routes).toContain('/compliance/files');
+    // Security Administration's nine pages.
+    expect(routes).toContain('/security/employees');
+    expect(routes).toContain('/security/professional-licences');
+    expect(routes).toContain('/security/attachments');
+    expect(routes).toContain('/security/licence-relatives');
+    expect(routes).toContain('/security/licence-letters');
+    expect(routes).toContain('/security/weapon-licenses');
+    expect(routes).toContain('/security/visitors');
+    expect(routes).toContain('/security/equipment');
+    expect(routes).toContain('/security/incidents');
+    expect(routes).toContain('/security/dashboard');
+    // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 19 (IT) + 12 (Gold Vault)
+    //   + 18 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
+    //   + 10 (Security Administration)
+    //   = 162 — IT 19 since «شبكة أجهزة البصمة»; HR 34 since the phone check-in’s three screens
+    //   (D13), Administration 12 since «الرسائل التلقائية»; Administrative
+    //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
+    //   register (P2.W1); Operations 19 since
+    //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 10 since «لوحة المتابعة
+    //   والتقارير» (SEC-6). Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had
     //   drifted by fourteen rows and nothing added it up, which is the exact failure the note
     //   above it was written about. A breakdown that does not sum to the constant is worse than
@@ -310,8 +364,9 @@ describe('seed → password login (regression)', () => {
       }
     ).data;
     // B7 added Operations beside HR, Fleet, Organization, IT and Admin; the gold port adds a
-    // seventh and the ATM port an eighth.
-    expect(groups).toHaveLength(8);
+    // seventh, the ATM port an eighth, Administrative Affairs a ninth, Compliance and Risks a
+    // tenth and Security Administration an eleventh.
+    expect(groups).toHaveLength(11);
     // Counted across sections too: re-seeding must not duplicate a row, wherever it is grouped.
     expect(
       groups.reduce(

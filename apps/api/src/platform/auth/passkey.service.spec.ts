@@ -8,7 +8,11 @@
 import { Types } from 'mongoose';
 import { authenticator } from 'otplib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ErrorCodes, PASSKEYS_PER_ACCOUNT } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  PASSKEYS_PER_ACCOUNT,
+  PasskeyRegistrationResponseSchema,
+} from '@ecms/contracts';
 import {
   SoftAuthenticator,
   strayChallenge,
@@ -215,6 +219,8 @@ describe('signing in with a passkey', () => {
     expect(options.rpId).toBe(new URL(origin).hostname);
     // The one page address answers are accepted from, so a screen elsewhere offers no button.
     expect(options.origin).toBe(origin);
+    // The sign-in ceremony is unchanged by offline use (ADR-043): it asks for no extension.
+    expect(options).not.toHaveProperty('extensions');
   });
 
   it('refuses the same answer twice — the challenge is spent by the first', async () => {
@@ -507,6 +513,8 @@ describe('adding a passkey', () => {
       userVerification: 'required',
     });
     expect(options.attestation).toBe('none');
+    // ADR-043: the PRF extension is asked for, so the passkey can later unlock an offline copy.
+    expect(options.extensions).toEqual({ prf: {} });
     expect(options.user.name).toBe('someone');
     expect(options.user.displayName).toBe('أحمد علي');
     // The WebAuthn user id is not the account id.
@@ -534,6 +542,26 @@ describe('adding a passkey', () => {
     expect(dto).toMatchObject({ name: 'iPhone', backedUp: true, lastUsedAt: null });
     expect(world.passkeys[0]).toMatchObject({ credentialId: device.id, deviceType: 'multiDevice' });
     expect(world.audit.at(-1)?.action).toBe('passkeyRegistered');
+  });
+
+  // ADR-043: a PRF-capable device answers the `prf` it was asked for with `{ enabled: true }`. The
+  // answer is accepted as any other, through the contract, and the result is never handed on.
+  it('accepts an answer carrying extension results, and still reads none of them', async () => {
+    const user = makeUser();
+    const ctx = ctxOf(user);
+    const options = await passkeyService.registrationOptions(ctx, { password: PASSWORD });
+    const answer = {
+      ...new SoftAuthenticator().register(options, origin),
+      clientExtensionResults: { prf: { enabled: true } },
+    };
+    const parsed = PasskeyRegistrationResponseSchema.parse(answer);
+    await passkeyService.verifyRegistration(ctx, parsed, undefined);
+    expect(world.passkeys).toHaveLength(1);
+    expect(verifyRegistrationResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        response: expect.objectContaining({ clientExtensionResults: {} }),
+      }),
+    );
   });
 
   it('excludes the keys the account already has, so a device is not added twice', async () => {

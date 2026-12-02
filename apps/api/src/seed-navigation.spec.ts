@@ -77,7 +77,27 @@ describe('the seeded navigation catalog', () => {
     // 138 → 138: «تجميع الخزينة» left Operations — its content is «تقرير البنوك» now, and the row is
     //   RETIRED on live installations — and «إدارات العمليات» joined it beneath the roster (−1 +1).
     // 138 → 139: «شجرة الهيكل التنظيمي» joined Organization, after «الوظائف» (org-chart-design.md).
-    expect(rows).toHaveLength(139);
+    // 139 → 140: «الشحنات المسلَّمة» joined Operations, right beneath the day board (Round 33 B).
+    // 140 → 144: Administrative Affairs' first four rows — its home, the warehouses, the items, and
+    //   the units and categories (administration-module-decisions-and-phases.md §19.5, P1a.W).
+    // 144 → 145: its supplier register, «الموردون» (P1b.W), closing Phase 1.
+    // 145 → 146: Compliance and Risks' one page, «الملفات» (compliance-files-design.md §11).
+    // 146 → 147: Administrative Affairs' purchase-request register, «طلبات الشراء» (P2.W1).
+    // 147 → 148: «الرسائل التلقائية» joined Administration, right after System Settings.
+    // 148 → 151: the phone check-in's three HR screens (D13) — «مناطق الحضور», «موبايلات
+    //   الحضور» and «محاولات الحضور المرفوضة» — after the shift assignments.
+    // 151 → 152: Security Administration's first page, «بيانات الموظفين» (SEC-1b).
+    // 152 → 153: «رخص السلاح», the department's own register (SEC-3w).
+    // 153 → 154: «أوراق الترخيص», the professional-licence packet's letters (SEC-2a).
+    // 154 → 155: «رخص مزاولة المهنة», the register those letters hang off (SEC-2).
+    // 155 → 156: «مستندات الموظفين», the papers on a guard's file — HR's own, read through the
+    //   seam rather than copied (SEC-4).
+    // 156 → 157: «نموذج الأقارب», the fifth paper of the licence packet (SEC-2b).
+    // 157 → 158: «شبكة أجهزة البصمة», every branch's fingerprint machines, last in IT.
+    // 158 → 160: the two gate logs, «حركة الزوار» and «حركة الأجهزة» (SEC-5).
+    // 160 → 161: «المواقف الأمنية», the seventh report's source (SEC-5b).
+    // 161 → 162: «لوحة المتابعة والتقارير», the module's dashboard and the owner's seven (SEC-6).
+    expect(rows).toHaveLength(162);
   });
 
   /**

@@ -9,7 +9,1230 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Added
+
+- **Test accounts for offline use, so the phone trial runs in production** (OM10 as built, the
+  owner's decision of 2026-12-02; `docs/12-planning/offline-mode-design.md` §1.2, §3.13, §8). There
+  is no staging environment, so instead of turning `auth.offline.enabled` on there for the trial,
+  the trial runs in production on the owner's own phones with named test accounts, while every
+  other employee sees nothing. Once the phone QA passes, the switch is turned on for everyone.
+  - **The setting** `auth.offline.pilotAccounts` («حسابات تجربة الاستخدام دون اتصال», "Test
+    accounts for offline use"), beside the switch under «الدخول وكلمات المرور»: a list of
+    usernames, empty by default, for the whole organization. Each entry follows the account
+    username rules and is trimmed; at most 20, and none twice when compared without regard to case.
+    A refused list answers 422 `SETTING_INVALID_VALUE` naming the refused entry and the rule
+    (`"pilot two" is not a username (…)`), which the settings page shows under the field. The page
+    edits it as its comma-separated list field; no new editor was needed.
+  - **What it does.** Switch on: everyone eligible, as before, and the list is not read. Switch
+    off and the account's username listed (in any case): the account is treated exactly as if the
+    switch were on — offered offline use (`me.offlineEnabled`), may turn it on, and its phones are
+    answered `keep` or `wipe` by the usual rules. Switch off and the account not listed, or the
+    list empty: exactly as before with the switch off. Eligibility still applies on top: a listed
+    account with no employee behind it, or an external one, is still refused.
+  - **Taking an account off the list**, emptying it, or renaming a listed account to a username
+    not on it wipes that account's phones at their next contact, recorded as `offline-disabled`;
+    the server keeps no record of who was listed, and putting it back restores nothing. While the
+    list holds anyone, the emergency off is the switch off and the list emptied, so the list is
+    emptied when the switch is turned on for everyone, and the switch alone is the emergency off
+    again afterwards.
+  - **Only the settings page's readers are sent the list.** `GET /settings/me` is open to every
+    session; a declaration marked `viewersOnly` (`settings.registry.ts`) is answered there only to
+    a holder of `setting.view`, and the pilot list, which names production accounts, is the one
+    such setting. The server's own reads are not affected.
+  - **One function decides the switch for an account**, `isSwitchedOnFor` in
+    `apps/api/src/platform/auth/offline-grant.service.ts`: the offer, issuing a grant, and the
+    check and the renew all go through it, and nothing else reads `auth.offline.enabled`.
+  - **The settings definitions** report the type under a refinement (`settings.service.ts`
+    `typeOf`), so a list refused for a duplicate is still edited as a list; a transform still
+    reports itself and stays read-only on the page.
+  - A change to the list is audited as every setting change is (`settingChanged`). The setting
+    count moves from 65 to 66 (`settings-inventory.spec.ts`), and the settings page's from 74 to 75
+    (`SettingsPage.spec.tsx`). ADR-043 (decisions 1, 7 and 11, the alternatives and the
+    consequences) and `docs/02-architecture/account-lifecycle.md` say the same.
+
+- **Offline use on an enrolled phone: the offer, reconnect and the wipe** (slice S3a.4 of the
+  offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.9, §3.13, ADR-043). This
+  slice mounts the offer. It is drawn only while the server's switch `auth.offline.enabled` is on
+  for the account (`me.offlineEnabled`), and the switch still ships off (OM10). With the switch
+  off nobody sees any of it, and every screen, the bootstrap, sign-in, sign-out and the portals
+  behave as before, apart from a read of the copy's header (milliseconds where IndexedDB is
+  healthy) at a signed-out open, at each staff sign-in, and after an online sign-out's logout. With
+  the switch on, an eligible person with no copy also sees the offer on the welcome page and the
+  «الاستخدام دون اتصال» section on the Security page, and a phone holding only a waiting wipe report
+  has its bootstrap wait for that report (at most 5 s). The new code is in
+  `apps/web/src/platform/offline/`.
+  - **The offer** (`OfflineEnrolCard.tsx`, on the welcome page under the punch card). It is drawn
+    only on the installed app on a phone with Web Locks, IndexedDB and WebCrypto, and only where
+    the fingerprint path is available: passkeys on and a platform authenticator (the PIN comes in
+    S3b). In a browser tab it says to add the app to the Home Screen first. A person with no
+    passkey is sent to the Security page to add one first. «ليس الآن» hides it for thirty days on
+    this phone, and a deliberate sign-out forgets that.
+  - **Enrolment** (`enrol.ts`). The tap calls the passkey's discoverable prompt with the PRF
+    extension at once, with nothing awaited before it. The answer counts only with a PRF result
+    and this account's user handle, so a colleague's passkey on a shared phone is refused. Then,
+    under a Web Lock, the grant is issued with the bound credential, the copy is made, persistent
+    storage is asked for, the offline screens' code is warmed, `me` is written and the first
+    prefetch runs. If the copy cannot be made, nothing is left: the database is deleted and the
+    grant revoked. A revoke that gets no answer is left as a wipe report, which revokes the grant
+    at the next contact. An issue whose answer was lost revokes the grant it may have made (this
+    session's, from the list).
+  - **The Security section** (`OfflineSecuritySection.tsx`, «الاستخدام دون اتصال»). It lists the
+    phones holding a copy, with when each was turned on, its last contact and until when it is
+    available. This phone is marked, and every other phone can be removed. On a phone that holds
+    the copy, it says whether the browser keeps it (`persist()`) and offers to turn offline use
+    off: the queue is sent first, then this phone's grant is revoked, then the copy is wiped. A
+    copy the phone removed for space is noticed from the list («لم تعد النسخة المحفوظة موجودة…»),
+    and turning it on again first revokes the old grant.
+  - **The one touch on the sign-in page** (`LoginPage.tsx`, `PasskeySignIn.tsx`, `passkeys.ts`,
+    `sign-in-copy.ts`). While a fingerprint copy is on the phone, the passkey button and the
+    username autofill also ask for its PRF result. The copy's header is read after the page
+    mounts, so the hook reads it through a ref and re-arms the autofill when it arrives, unless
+    its field is in use. `passkeyAssertion` takes `prf` out of the answer, so what is posted to
+    the server never carries it. The bound passkey's result releases the copy key before the
+    session is shown; any other passkey signs in as before. Not online, the page offers
+    «فتح النسخة المحفوظة», which opens the unlock screen. The gold portal passes no `prf` and is
+    unchanged.
+  - **One copy per phone.** A sign-in of another account than the copy's meets «على هذا الهاتف
+    نسخة محفوظة لحساب آخر…» before anything of the new account is shown, the passkey offer
+    included. Confirming wipes the
+    previous copy and sends its report at once. Cancelling logs the new session out and keeps the
+    copy. A session of another account found at an open is not resumed.
+  - **Reconnect** (`reconnect.ts`). The sequence runs once across tabs, under a Web Lock, with its
+    answers shared between tabs. It runs at every open with a copy or a waiting report, on the
+    return to `online`, after each sign-in and at an auth loss of a page with a session. A refusal
+    it heard answers every run asked before it, so it never refreshes twice for one refusal.
+    Before and after are each tab's own count of runs, never the phone's clock, so a clock set back
+    neither stops a refresh nor hands a run an old answer.
+    - A wipe the phone made itself is reported first, and the bootstrap waits for that.
+    - A renewal resumes the session and renews the grant.
+    - Any refused renewal goes to the anonymous grant check, so no wipe is ever decided from a
+      refresh code: an inactivity close and the stolen-cookie check keep the copy and its queue.
+    - The check's `wipe` deletes the copy before any unlock is offered.
+    - Changed permissions delete the saved reads and keep the queue.
+    - An open copy whose session is gone shows «عاد الاتصال. أكّد دخولك…» with the one touch, the
+      password, or «لاحقًا» (`SignInAgainSheet.tsx`). Whose copy a sign-in there lands over is the
+      open copy's `me`; a copy that cannot be told is put to the account switch, never signed in
+      over.
+    - A wipe's reason is said once (`WipeNotice.tsx`).
+    - `setRunQueue` is the send queue's seam (S4); until then sending resolves at once.
+  - **The bootstrap** (`App.tsx`) runs once step 0 has settled. A renewal whose identity failed
+    drops its own token (`bootstrapSession`), never one a sign-in on `/login` set meanwhile; with a
+    copy, the page is `locked` when not online and the grant is checked otherwise. An auth loss
+    (`main.tsx`) leaves an open or locked copy as it is and starts nothing there (the refused
+    refresh was made for it); on a page with a session it signs out as before and starts the
+    sequence.
+  - **The wipe** (`wipe.ts`). One function removes the copy and nothing else: the key and the
+    cache, then the database, emptied first so a delete another tab blocks leaves nothing to read.
+    It never touches the attendance key, the service worker's caches, the theme, the language or
+    the account's keys. A wipe the phone decides itself leaves `{grantId, checkSecret}`, which is
+    sent as the grant check with `wiped: true` and cleared once answered.
+  - **The deliberate sign-out** (`useSignOut.ts`) wipes this account's copy. Online, it does so
+    after the logout, with the report sent at once. Not online, it first asks «لا يوجد اتصال.
+    سيُحذف كل ما على هذا الهاتف الآن…» (`SignOutOfflineDialog.tsx`, the hook's `confirmation`), and
+    leaves the report beside the pending sign-out; a cancel does nothing. It fails closed: for an
+    account that can hold a copy, a header that cannot be read in time counts as its copy. Online
+    the logout is still sent at the tap; not online, an account that can hold no copy leaves the
+    pending sign-out at the tap, with nothing read first. The inactivity countdown and an auth
+    loss never wipe.
+  - **Start-up** (`start.ts`): `persist()` at launch on a phone holding a copy, the persister, the
+    sequence's triggers, the prefetch every 15 minutes while online, visible and signed in, and
+    the whole copy wiped (leaving its report) when it opens more than 7 days after its expiry.
+  - The strings are in both locales, in formal Arabic. New specs: `reconnect.spec.ts`,
+    `wipe.spec.ts`, `reconnect-screens.spec.tsx`, `enrol.spec.ts`, `sign-in-copy.spec.ts`,
+    `offline-enrol-screens.spec.tsx` and `apps/web/src/platform/auth/login-offline.spec.tsx`.
+    Extended: `passkeys.spec.tsx` (the posted answer carries no `prf`, no extension without a
+    salt, the result kept only for the bound credential, the autofill re-armed), the guards of
+    `offline-guards.spec.ts`, `start.spec.ts`, `useSignOut.spec.ts`, `sign-out-wiring.spec.ts`,
+    `bootstrap.spec.ts` and `welcome.spec.tsx`.
+
+- **Offline use on an enrolled phone: the unlock, the lock, and the pages drawn from the copy**
+  (slice S3a.3 of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.10,
+  ADR-043). Still nothing is offered, so no copy can be made: for anyone without one, every screen,
+  route and request is as before, but for the service worker's shell rule below. The new code is in
+  `apps/web/src/platform/offline/`.
+  - **The unlock** (`prf.ts`, `copy.ts`). The unlock screen's one tap asks the passkey the copy is
+    bound to, alone, for its PRF result, with a challenge made on the phone and required user
+    verification; nothing runs between the tap and the prompt. An answer from another passkey, or
+    one naming another account, is refused. The result becomes the key-encryption key at once and
+    is zeroed; the KEK unwraps the copy key, held in memory only and non-extractable; then the
+    clock rules run, `me` and the saved reads are decrypted and restored, and the status becomes
+    `offline`. Neither the PRF result nor the KEK is stored or returned, and an answer handed on
+    carries no `prf`. Enrolment's own request, and the split of a sign-in's answer, are ready for
+    S3a.4.
+  - **Two new statuses** (`authSlice.ts`): `locked` (a copy, no session, nothing decrypted) and
+    `offline` (the copy open, no session), reached only by the moves the design draws, so a
+    signed-in page is never locked.
+  - **The lock** (`offline-lock.ts`). An open copy locks after the inactivity window the last
+    renewal answered (on the same activity record as the online guard), after 5 minutes hidden, on
+    «قفل الآن», at the 72-hour limit and on a suspect clock, in every tab, whatever the route, the
+    sign-in page included; a header it cannot read locks it too. A lock first lets an open form
+    save (2 s at most), then sets `locked`, drops the key and clears the cache, then tells the
+    other tabs. At expiry the saved reads are deleted and the key wraps kept; a suspect clock
+    deletes nothing. The copy key is held only under a session or the open copy: an unlock that
+    fails, or that finds the page signed out meanwhile, keeps no key.
+  - **Start-up** (`start.ts`, from `main.tsx` after the connectivity store): another tab's lock,
+    the clock rules at boot and on `visibilitychange`, the copy key dropped whenever the session or
+    the open copy ends, the open copy's lock while it is open, and the offline screens' code
+    fetched once per build while online (`warm-chunks.ts`). With no copy on the phone none of them
+    finds anything to do.
+  - **The screens.** `RequireAuth` now draws what `route-gate.ts` answers, which is today's for
+    every status that existed: the unlock screen (`UnlockScreen.tsx`, no name, no photo) on every
+    protected route while `locked`; while `offline`, only `/`, `/attendance`, `/attendance/me`,
+    `/leave` and `/employees/me`, with neither the inactivity guard nor the presence heartbeat, and
+    every other route as «هذه الصفحة تحتاج إلى اتصال بالإنترنت» (`OfflineRouteBlocked.tsx`). The
+    offline banner, while the copy is open, says when the copy was last updated and until when it
+    opens offline, warns in amber in the last 24 hours and in red in the last 6, and offers
+    «قفل الآن»; for everyone else it is S1's. Each page drawn from the copy says
+    «آخر تحديث الساعة …» (`LastUpdated.tsx`), the home page included: My Attendance offers only
+    the months the copy holds and notes that reader scans may be missing since; My Leave shows the
+    balances, never asks for the request list, and disables the request; My Profile shows the
+    summary card only. The strings are in both locales.
+  - **The installed app's shell** (`apps/web/public/sw.js`): a new shell replaces the cached one
+    only once every build file it names (entry script, stylesheets, module preloads under
+    `assets/`) is in the asset cache, so no navigation leaves behind a shell whose code is missing
+    (a new worker's install still caches its shell unchecked, as before); the navigation still
+    gets the new shell, or the cached one when the new one's body breaks off. It still caches no
+    API response.
+  - Specs: `prf`, `copy`, `offline-lock`, `warm-chunks`, `start`, `route-gate`, `offline-screens`,
+    `authSlice`, `require-auth-wiring`, HR's `offline-pages`, a case of `welcome.spec.tsx`, and the
+    shell cases of `service-worker.spec.ts`; `idle-session-wiring`, `installable` and
+    `it-mobile-quality` pass unedited.
+
+- **Offline use on an enrolled phone: the copy's storage, with nothing shown** (slice S3a.2 of the
+  offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.9, ADR-043). Nothing
+  changes for anyone and nothing is offered: there is no screen and no offer, and nothing writes a
+  copy unless one exists, which none can yet. Everything new is in
+  `apps/web/src/platform/offline/`, beside HR's registration.
+  - **The copy's encryption** (`copy-crypto.ts`, pure WebCrypto, no new dependency). The copy key
+    is an ECDH P-256 pair whose private half is wrapped (`pkcs8`, AES-GCM-256) under a key derived
+    from the passkey's PRF result, and is held only as a non-extractable key. Each record is sealed
+    with HPKE (RFC 9180, base mode: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM), bound to
+    its grant and its record key, so a record moved anywhere else does not open; writing needs
+    only the public half. Every HPKE step is checked against RFC 9180's published base-mode
+    vectors for DHKEM(P-256, HKDF-SHA256), HKDF-SHA256: the copy's own AES-256-GCM, and the
+    appendix's AES-128-GCM.
+  - **The copy's database** (`copy-store.ts`): `ecms-offline` at version 1, through the shared
+    IndexedDB helper, with a plain header (no name, no API response) and the sealed records. Only
+    enrolment creates it; with no copy on the phone, nothing is made and no record is written.
+  - **What it may hold** (`allow-list.ts`, and HR's `apps/web/src/modules/hr/offline.ts`, which
+    `App.tsx` registers at start-up): exact keys only, the person's own data by construction —
+    their account, the sidebar's applications, their summary card, their attendance for the
+    current and previous Cairo month, their own regularizations, their leave balances and the
+    leave-type catalog. Never another employee's data, payslips, loans, the full profile, the
+    leave request list, notifications or the IT car list. Each entry carries a shape version,
+    pinned beside a complete fixture of its contract type.
+  - **Keeping it** (`persist.ts`, `prefetch.ts`): an allowed, successful query is written 2 s after
+    its last success, into this account's own copy only; after an unlock, only records at a
+    version this build declares are restored, and kept until the copy locks. The prefetch makes
+    the nine reads the offline pages make, for the months of the moment it starts, and asks for
+    nothing without a copy; it writes what it fetched before deleting the months that left the
+    window, and deletes nothing when the Cairo day turns before what replaces them is written, so
+    the copy is never left without the current month. Nothing calls either yet.
+  - The 72-hour and clock rules (`clock.ts`), who may be offered the mode (`eligibility.ts`), and
+    the request functions of the five grant routes (`grant-api.ts`), all unused for now.
+  - My Attendance, My Leave, the welcome card and the sidebar take each of those reads' key and
+    fetch from one shared value, which the prefetch uses too; they read exactly as before.
+  - Specs: `copy-crypto`, `copy-store`, `clock`, `eligibility`, `allow-list`, `persist` (the
+    never-stored list is checked on the raw database: no token, no PRF result, no key, and no
+    response in plain text), `prefetch`, `grant-api`, `test-fakes` and `offline-guards` (only
+    `idb.ts` names IndexedDB, only `platform/offline` names the copy's database, the platform
+    imports no module, and only specs import the test fakes).
+
+- **Offline use on an enrolled phone: the server's grants** (slice S2 of the offline-mode design,
+  `docs/12-planning/offline-mode-design.md` §3.8–§3.13, ADR-043). The server side only: nothing is
+  offered to anyone yet. The switch, «السماح بالاستخدام دون اتصال على هواتف الموظفين»
+  (`auth.offline.enabled`, under «الدخول وكلمات المرور»), ships **off**, as the owner decided
+  («مقفولة لحد التجربة»), until the phone trial passes on staging.
+  - **One grant per phone** (`offline_grants`): a record the server keeps for each phone that will
+    hold a locked copy of its person's own data, never a session and never a sign-in. Five routes
+    under `/api/v1/auth`: turn it on from a live session (`POST /offline/grants`, bound to one of
+    the person's own passkeys), renew it beside a session (`POST /offline/grants/:id/renew`), list
+    one's own phones (`GET /offline/grants`), remove one (`DELETE /offline/grants/:id`, which also
+    closes that phone's live session when it is not this one), and the anonymous check a phone makes
+    before anything is unlocked (`POST /offline/check`), which answers keep or wipe and moves
+    nothing.
+  - **72 hours from the last authenticated contact, by the server's clock.** Only a renew beside a
+    live session restarts them; bringing a phone online without signing in extends nothing.
+  - **Only decisions about a phone or an account revoke a grant**, each where it is made, with the
+    reason its caller already passes: the person removing a phone's copy or closing its session, a
+    password change (every phone but the one that changed it), an administrator's password reset,
+    TOTP reset, TOTP made required or force sign-out, a suspension, archive or delete, the bound
+    passkey's removal, a fourth phone (the one least recently in contact is replaced), a repeated
+    enrolment from the same session (of its grants, the one whose request began last stays, so a
+    retry that overlaps the first request replaces no other phone), the switch turned off, and the
+    phone's own report of a wipe. A revocation that races an enrolment or a renew still reaches it.
+    **The inactivity rule, the stolen-cookie check and a plain logout leave it alone**, as the owner
+    approved (§8 Q1): the person signs in again and keeps what is on the phone. Changed permissions
+    answer `permissionsChanged`.
+  - **The check is no oracle**: an unknown grant, a wrong secret and a revoked grant get the same
+    answer. Only the SHA-256 of each phone's check secret is stored, and the secret never reaches
+    error tracking or the logs.
+  - `me.offlineEnabled` says whether the offer may be shown (the switch on, an employee behind the
+    account, no external identity). New passkeys are registered asking for the WebAuthn PRF
+    extension, which a later slice uses to unlock the copy; sign-in is unchanged.
+  - Audited as `offlineGrantIssued` and `offlineGrantRevoked` (with the recorded reason), both
+    shown in the account's Activity tab; renewals are not audited, as session refreshes are not.
+    Limits: 10 issues and 20 renewals per access token, and 30 checks per grant and secret, every
+    five minutes.
+  - HR's permanent delete and the workforce reset delete a person's grants with the rest of their
+    records.
+
+- **Roles: grant a role to many accounts from the role's own page** (`/system/roles/:id`, «من يحمله»).
+  «عايز لما أضغط على دور وأختار من يحمله .. أقدر أختار على طول المستخدمين منه واديلهم الدور».
+  - «منح الدور لمستخدمين» opens the role's candidates: the accounts with no live grant of it
+    (`GET /platform/users?withoutRoleId=`, new; `role.view` gates it like `roleId`). A lapsed or
+    future-dated grant still counts — the holders tab lists it, a second grant at its scope is
+    refused, and it is renewed by moving its window — while a revoked one does not. Search by name,
+    code or email; filter by branch, account type (employee or system; portal accounts never) and
+    status (active, or not yet activated); tick across pages, show only the ticked ones, clear them.
+  - One scope and one validity window for everyone ticked; a department grant may name the
+    company-wide department, and only then reach every branch. An account the scope cannot reach
+    (no branch for a branch grant, …) is marked on its row and skipped.
+  - The grants go one at a time (`lib/grant-many.ts`), each authorized, audited and refused on its
+    own as from the account page, with a running «x من y»; the dialog ends on what happened to every
+    account, refusals named with their reason, and the holders list refreshes.
+
+- **«لوحة المتابعة والتقارير» — the security dashboard and the owner's seven reports** (security
+  module SEC-6). «إدارة الأمن» now opens on a screen that answers whether anything needs doing
+  today, with the seven totals the department was asked for underneath it.
+  - **It leads with what is somebody's job today**: licences that are about to run out or have run
+    out already, who is inside the building now, and incidents nobody has settled.
+  - **The seven totals are the ones on the owner's own sheet** — the two weapon-licence counts, the
+    two practice-licence counts, the incidents, the visitors, and the equipment's three figures.
+  - **The figures that take no date do not move when the dates are changed.** How many weapon
+    licences the company holds is true today; how many visitors came is a question about a period.
+    They sit in separate blocks for that reason.
+  - **«تحت الإصلاح» is counted now, not over the period, and the screen says so.** A machine that
+    left in March and is still in a workshop is under repair today, whatever month is on the screen.
+  - **Every number opens the register it was counted from**, under the same dates and branch — so
+    anybody can see the rows behind a figure instead of taking it on trust. Nothing on this screen
+    is stored or totalled overnight: it is counted the moment the page opens.
+  - **A licence that is about to expire now raises a notification**, once, and again when it
+    actually lapses. A renewal silences both by itself. How far ahead the warning starts is a
+    setting, sixty days by default, and setting it to zero keeps the «it has expired» warning.
+  - Reading the reports is its own permission: a manager can be given the totals without being
+    given the licence register, and a branch manager sees their branch.
+
+- **«المواقف الأمنية» — the security incident log** (security module SEC-5b). The last of the
+  seven security reports had no source: the company counted its security incidents but had nowhere
+  to record one. This is that record, and the screen opens on what has not been settled, because
+  that is the only part anybody can act on.
+  - **Three states a supervisor can read**: «لم يُراجَع بعد» means nobody has looked, «تحت
+    المراجعة» means somebody is on it, and closing one asks how it ended — a closed incident with
+    no account of its ending is no use a year later.
+  - **An incident can be reopened**, and it returns to «تحت المراجعة» rather than to «لم يُراجَع»:
+    somebody has already looked at it.
+  - **The date is when it happened, not when it was typed.** A break-in at three in the morning
+    written up at nine belongs to the night it happened, so the period count is right even when the
+    paperwork is late.
+  - **A kind that is not on the list is kept by its description** until one is added, so nothing is
+    lost while the vocabulary is still being settled — and an incident filed that way has to say
+    what happened.
+  - Filing and closing are separate permissions: a guard on a gate can file one at any hour without
+    being able to close it.
+
+- **The gate logs — «حركة الزوار» and «حركة الأجهزة»** (security module SEC-5). Two new screens in
+  «إدارة الأمن» for what a guard on a gate writes down, each opening on the question it exists to
+  answer.
+  - **«من بالداخل الآن»** is the visitor log's first view. A visit is one row: it opens when
+    somebody walks in and closes when they walk out, so a visitor who has been logged out cannot
+    still show as inside.
+  - **«البطاقات غير المستلمة»** lists whose card has not been collected. The card is a tick on the
+    row — the company stores no photograph or number of a visitor's identity card anywhere.
+  - **«تحت الإصلاح»** is the equipment log's first view, and it keeps itself current: a machine
+    appears on it the moment a guard logs it out for repair and comes off the moment it is logged
+    back. Nobody sets a status, so nobody can forget to.
+  - A guard types a name, a reason and a tick. The running number «م» — which restarts each year in
+    each branch — the date, the times and the branch are filled in for them.
+  - The guard who let somebody in and the guard who saw them out are both recorded, because a
+    night-shift handover means they are not always the same person.
+  - **Visitor rows are deleted a year after the visit**, by a job that runs nightly. The equipment
+    log is kept: a machine that left fourteen months ago and has not come back still has to show
+    as outside the building.
+
+- **«نموذج الأقارب» — the licence packet's fifth paper, typed and printed** (security module
+  SEC-2b). The police station asks for the applicant's family before it will issue a practice
+  licence; that paper used to be filled in by hand. It is now a form on «إدارة الأمن» and prints
+  in the company's own layout.
+  - **The applicant's own line is the employee record's.** His name, both addresses, his national
+    ID, his date and place of birth, his marital status and his job are read from the file and
+    cannot be typed here — so the paper can never carry a national ID that disagrees with it.
+  - **The deceased can be written in**, and no relative needs an identity-card number: nobody
+    holds the card of an uncle who died years ago, and a required box would be filled with a dash.
+  - **The identity numbers are hidden by default.** This form holds the numbers of people who do
+    not work for the company — a guard's brothers, his uncles, his sisters' husbands — so it has a
+    permission of its own: holding a guard's security file does not open it. A reader without the
+    sensitive-data grant sees the numbers masked, cannot type into them, and cannot print the
+    paper.
+  - **It is deleted when its purpose ends.** The form is kept while the licence it was filed for is
+    live, replaced whole by the next filing, and deleted within six months of the employee leaving
+    — by a job that runs nightly, not by a rule in a document.
+  - The audit trail records who filled a form in and who printed it, and how many people it names
+    — never the names or the numbers themselves.
+
+- **«مستندات الموظف» — the hiring papers on a guard's security file** (security module SEC-4).
+  A new screen in «إدارة الأمن» that shows the documents the company already collects on hiring,
+  so a security clerk chasing a licence packet can see what is missing without asking anybody.
+  - **The papers are kept once.** These are the same documents the HR screen shows, not a second
+    copy — a document filed here is filed there, and a department that kept its own copy would
+    end up holding the stale one.
+  - **It answers «ما الناقص», not «ما الموجود».** There is a row for every paper the person's job
+    calls for, whether or not anything has been filed against it, and the required ones still
+    outstanding are counted at the top.
+  - **A clerk may file a missing paper and nothing else.** Replacing or removing a paper already on
+    the file stays with HR, which keeps every version of it.
+  - A person the company registered directly, rather than through recruitment, has no document file
+    yet; the screen says so, and filing the first paper opens one.
+
+- **Security — «رخص مزاولة المهنة»: the register that says where each guard's licence is** (security
+  module SEC-2). «موقف إستخراج الرخصة» was free text on the owner's sheet; it is now five steps with
+  somebody holding each one, so «فين رخصة فلان؟» gets an answer that names where it is stuck:
+  **لم يبدأ ← المستندات جاهزة ← مقدَّمة للقسم ← تحت الفحص الجنائى ← صادرة، ومرفوضة**.
+  - **The file opens itself when somebody is appointed.** «بعد تعيين الموظف على طول» — a guard hired
+    today has an empty cycle waiting, with no weapon licence assumed and nobody pressing anything.
+  - **The chain is enforced.** A licence moves one step at a time, is refused only from the two
+    stages the police station holds, and can be walked back ONE step as a correction — a tick made
+    by mistake is taken back rather than leaving a wrong row forever. A refusal and a correction
+    both have to say why.
+  - **«منتهية» is never stored.** An expired licence is its expiry against today, so the badge
+    cannot be stale; a renewed licence is still «صادرة» with a later date, because «مُجدَّدة» would
+    mean «issued, and not for the first time», which is history.
+  - **«مؤقتة» then «مؤمنة» are two stages of one licence**, so the kind moves on the row — the
+    register is what shows somebody sitting on a temporary licence too long.
+  - **One live cycle per person**, and a refused attempt stays beside the one that replaced it: the
+    next extraction is a new cycle, not the old one going round again.
+  - **The packet assembles itself.** Each of «أوراق الترخيص»'s letters files itself against the live
+    cycle of everybody it names, so the papers for one extraction are reachable together.
+  - The register opens on **what lapses first**, counts how many cycles sit at each stage, and
+    narrows by stage, by licence and by expiry date.
+
+- **Security — «أوراق الترخيص»: the professional-licence packet's four letters, produced from the
+  employee record** (security module SEC-2a). The department assembles the same packet for every
+  guard it licenses, and the four letters print the same four facts per person — الاسم، الرقم
+  القومى، العنوان، الوظيفة — under a different letterhead each time. They are now produced from
+  what HR already holds, in the owner's own layouts.
+  - **The company's two requests** to مأمور قسم شرطة العجوزة — one naming several guards on a
+    sheet, one naming a single guard with the company's signature blocks under it — and **the
+    station's own two**, its referral to قطاع الأمن الوطنى and its criminal-record check, which the
+    company prepares on the station's behalf as it does today.
+  - **A letter is kept as it was printed.** The four facts are frozen onto it when it is produced,
+    so a letter filed last month still says what it said even after the man moves house. «طباعة»
+    reprints that paper, not a fresh one.
+  - **A fact that is not on file prints as a dotted line**, as the owner's blank papers do, and the
+    screen says which rows are incomplete — so a clerk fixes it before the station asks.
+  - **Producing one needs the national-ID grant**, not just the letter's own: the paper prints
+    fourteen unmasked digits for everybody it names. A clerk who may read the register but not that
+    column cannot produce a letter.
+  - A sheet naming nine guards is **findable from any of the nine**, and the «أوراق الترخيص» page
+    is a log of what has been filed — with no edit and no delete, because a letter carried to a
+    police station is a thing that happened.
+
+- **Security — «رخص السلاح»: the weapon-licence register is the department's own** (ADR-042).
+  The licence left the employee record, where it had been one field on HR's officer card, and
+  became a register the security department keeps: `security_weapon_licenses`, its own screen, its
+  own grants, and a renewal queue that sorts by what expires first.
+  - **Two halves, as the department's sheet has them.** «عهدة الشركة» carries «مؤمنة/مؤقتة» and an
+    issue and a renewal date; «شخصى» carries «إعفاء ق م» and «تم التجديد». A field of the wrong half
+    is refused, and the form shows only the half that applies.
+  - **The expiry belongs to BOTH halves**, which the owner's sheet does not say: 123 of the 192
+    personal licences on file carry one. Reading the sheet literally would have discarded those
+    dates on the first save.
+  - «مؤقتة» then «مؤمنة» are **two stages of one licence**, so the kind moves on the row rather than
+    a second licence being filed — and the register is what shows somebody who has been sitting on
+    a temporary licence too long.
+  - **HR's field is frozen** and its card now points at the register. An HR officer editing
+    somebody's rank no longer writes over their licence, and a re-runnable backfill copied all 254
+    existing licences across. The field itself is removed in a later release, so a rollback needs
+    no database rollback.
+
+- **IT › «شبكة أجهزة البصمة»: every branch's fingerprint machines on one page.** «dashboard on
+  ECMS that includes every fingerprint device on every branch server … with the ip and sync button
+  … copy fingerprint through branches … put this dashboard on IT module». Recorded in
+  `packages/contracts/src/modules/it-fingerprint-fleet.ts`.
+  - **The branch servers report, ECMS answers.** No branch server can be reached from the cloud,
+    so each one reports its machines every few seconds as its ECMS link account
+    (`POST /it/fingerprint-fleet/agent/report`), and a dashboard action is a command waiting for
+    that server's next report. The comm keys stay on the branch servers; ECMS never holds one.
+  - **The page** (`/it/fingerprint-machines`) shows the machines by branch, online or not and why,
+    with a 3D view of each terminal; one machine's page (`/it/fingerprint-machines/:machineKey`)
+    lists its people and the day's records, and enrols, renames and removes people on it.
+  - **Five grants on one page (`it.fingerprint-machines`):** `itFingerprint.view`, `.operate`
+    (sync, set the clock), `.manage` (people, admins, the machine itself), `.transfer` (copy a
+    person with their fingerprints to another branch, sealed by the platform's encryption and wiped
+    once delivered or after 24 hours) and `.agent`, for the branch servers' link accounts only.
+  - **Five collections** (`it_fp_servers`, `it_fp_machines`, `it_fp_commands`, `it_fp_transfers`,
+    `it_fp_records`) and a scheduled sweep (`it.fingerprintExpirySweep`, every 10 minutes) that
+    expires unclaimed commands and wipes transfer payloads past their time.
+  - **Safety rules.** Error reports never carry the agent routes' bodies (fingerprints, ids, names,
+    punches). A move refuses an export of another person, and a seal that fails ends that move.
+    The sweep closes a command a branch server took and never finished (2 hours) and a move still
+    open after 24 hours. A server's link account is replaced only once the old account is switched
+    off or loses `itFingerprint.agent`, only by a link account that reports for no other server,
+    and the change is audited.
+  - HR › Attendance › «أجهزة البصمة» (the punch devices) keeps its name; the IT page is
+    «شبكة أجهزة البصمة».
+- **Check-in and check-out from the employee's phone, inside the areas HR draws, beside the
+  fingerprint device.** «عايز فوق عيد ميلادك اللى فى الـ Landing Page يبقى فى إمكانية الحضور
+  بالبصمة». Recorded as decision D13 (attendance design §18).
+  - **The employee's card** on the welcome page shows today's check-in and check-out and offers
+    the next one. It works from a phone only, with the location on. A punch outside every active
+    area is refused with a plain message, and **every refused attempt is kept** for HR.
+  - **The phone is the person's, with no HR approval.** «موضوع اعتماد الموبايل دا مش فعال قوي !
+    الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». A browser cannot read the SIM or the MAC
+    address, so «تسجيل هذا الموبايل» binds the phone by a key the browser keeps on it and a
+    fingerprint credential made on it. The first phone registered is the person's at once. While
+    it is, another is refused (`MOBILE_DEVICE_ALREADY_REGISTERED`), and a punch from any other
+    phone is refused (`deviceMismatch`) and kept. One phone serves one employee at a time: a
+    colleague signed in on somebody's registered phone cannot register it too
+    (`MOBILE_DEVICE_TAKEN`) until HR removes that registration.
+  - **One check-in and one check-out a day from the phone**, held by a unique index; a second tap
+    answers the day as it already is. A punch within the re-tap gap setting (10 minutes by
+    default, `hr.attendance.minPunchGapMinutes`) of the last scan the day keeps — the check-in, a
+    reader's check-out pressed by mistake on arrival, a reader's scan at the exit — is not taken
+    while the day still lacks it, because the day would fold it into that scan, and the card says
+    from when it can be made. A phone punch already spent is not offered again, and only a punch
+    actually recorded is announced as recorded.
+  - **The card reads the punches the way the day row does**: the same expected hours (the shift,
+    else the department's hours or the branch default, shown as «مواعيد العمل» with no shift name),
+    the same window and the same counting, so the check-in it shows is the punch HR's sheet pairs
+    as the arrival. Leave, a public holiday, the rest day and a manager's decision stay the day
+    row's: the card shows the person's own punches, never the day's verdict, and punching stays
+    open on those days. In the scan log of the attendance pages a phone punch, which has no device,
+    is named «الموبايل».
+  - **A phone punch is always written for a day that can count it.** Before tonight's hours open
+    (a night shift's start − 6 h) a punch is last night's when last night can count it — a
+    check-in forgotten at 22:00 and pressed at 06:05 no longer uses up tonight's check-in; after an
+    early-morning shift's day closes (00:00–08:00 hands everything from 18:00 on to the next day) a
+    punch is the next day's; and in a gap that no day's hours cover the card says from when it can
+    be made and the server writes nothing. A shift checked into and not out still takes its
+    check-out a little after it ended — until the next shift starts, six hours at most — so a
+    24-hour guard's 08:10 check-out closes the ending shift. A card read before a change of day and
+    pressed after it records nothing and shows the new day; and the phone's own clock, when set by
+    hand, no longer gets every punch refused.
+  - **A last scan is not a check-out.** With nobody checked out, the day row reports the last scan
+    as the departure — a lunch-break code at 13:00, a presence-only reader — and the card keeps
+    offering «تسجيل الانصراف» over it, marking it «آخر بصمة حتى الآن», so a check-out at 17:00
+    still closes the day.
+  - **«مناطق الحضور»** (`/attendance/areas`): HR draws an outline or a circle on the map, pauses or
+    removes it, and sees how many phone punches each area took in the last 30 days. Reading is
+    `attendanceArea.view`; drawing, editing, pausing and removing are `attendanceArea.manage`. An
+    outline that crosses itself or is under 100 m² is refused.
+  - **«موبايلات الحضور»** (`/attendance/mobile-devices`): the registered phones, by person, with a
+    search by code or name; the removed ones on their own tab with who removed them and why. One
+    action, «حذف الموبايل», with a required reason (`attendanceMobileDevice.revoke`); the employee
+    then registers the new phone from it. Reading is `attendanceMobileDevice.view`.
+  - **«محاولات الحضور المرفوضة»** (`/attendance/punch-attempts`): every refused attempt, newest
+    first, with the reason, the position and how far it was from the nearest area, narrowed by
+    dates, reason and person (`attendanceAttempt.view`). Kept for a year.
+  - The three screens are in the HR sidebar under «الحضور والإجازات». Their five keys are held by
+    super-admin and granted to nobody else by default; the self-service role gains none of them.
+    The phones and the attempts follow the person's branch, as punches do; the areas belong to no
+    branch.
+  - New collections `hr_attendance_areas`, `hr_attendance_mobile_devices` and
+    `hr_attendance_punch_attempts`; a phone punch also stores its work date, area, phone and
+    position (database design §3A).
+
+- **«الرسائل التلقائية» in Administration: the automatic messages can go by SMS (Etisalat Egypt)
+  instead of WhatsApp, or by both.** «عايز أعمل Automation بدل واتساب يبقي SMS ممكن تشرحلى
+  المطلوب ؟ وتجهز السيستم على كدا».
+  - **What is sent automatically**: login details and account setup links, recruitment portal
+    invitations, and portal sign-in codes. All three now go through one door that sends by the
+    channel chosen on the page — SMS, WhatsApp or both («both» counts as delivered when either one
+    arrived). Until somebody chooses, nothing changes: WhatsApp, as before.
+  - **The page** is `/system/messaging`, on the system settings' own keys (`setting.view` reads,
+    `setting.edit` held company-wide edits and tests; no new permission). It has the channel, the
+    SMS switch, the Etisalat **Template ID** (an "API" template whose script is exactly `{Body}`)
+    and **Token** (generated for an "Agent", REST), and «إرسال رسالة تجريبية» with the last result.
+  - **The token is write-only**: sealed by the platform secret store before it is written, shown
+    only as «مضبوط منذ …», kept when the box is left empty, cleared by «إزالة», audited as
+    «replaced» / «cleared» and never as itself, and re-wrapped nightly with the other secrets.
+  - **Shorter SMS wording** where the WhatsApp text is long (an Arabic SMS is 70 characters a
+    part): the sign-in code in one part, the portal invitation in two, the setup link in about
+    three instead of ten. WhatsApp and email keep their wording.
+  - **Not finished yet — the request format.** Etisalat's API page has not arrived, so the
+    endpoint is not guessed: `ETISALAT_SMS_URL` is empty by default and every SMS answers «لم
+    يُضبط عنوان خدمة الرسائل النصية» with no request made. The request itself is one placeholder
+    function (`buildEtisalatRequest`, infrastructure/messaging/sms.ts) to confirm against that page.
+
+- **HR — apply page: «اسم الأم», the birth certificate, and papers HR switches on and off.**
+  - «اسم الأم» is a standard question («إضافة حقل قياسي» on «نموذج التقديم»), with the prompt
+    «اكتب اسم الأم بالكامل (رباعي) كما هو مكتوب في شهادة الميلاد.». The answer is saved on the
+    applicant, so the security check fills it without anyone retyping it.
+  - «الأوراق المطلوبة» on «نموذج التقديم»: the CV, birth certificate, military certificate (men
+    only), driving licence and qualification are each «مُغلق», «اختياري» or «مطلوب». The page
+    and the server follow the setting; a paper switched off is not filed.
+  - A form saved before this asks for exactly what it did before; the birth certificate starts
+    optional.
+
 ### Changed
+
+- **The phone's attendance key is kept through one shared IndexedDB helper, where it always was.**
+  Slice S3a.1 of the offline-mode design (`docs/12-planning/offline-mode-design.md` §3.5); nothing
+  changes for anyone, and nothing new is offered.
+  - **A registered phone keeps its key and is not registered again.** The key is read from and
+    written to the same place as before: the database `ecms-attendance` at version 1, the store
+    `device-keys`, the slot `phone`, the same record, with no upgrade. Making a key still asks the
+    browser to keep the site's storage, and every failure reads as it did.
+  - **One door to IndexedDB** (`apps/web/src/shared/lib/idb.ts`): opening a database with its
+    upgrade, one transaction settled when the browser's is, deleting a database (answered
+    `blocked` at once while another tab holds it), asking for persistent storage with the
+    browser's answer, and whether the browser has IndexedDB at all. A connection opened through it
+    closes itself when another tab upgrades or deletes the database. The offline copy is to be
+    kept through it in the next slice.
+  - Specs on the dev dependency `fake-indexeddb`: `idb.spec.ts`, and `device-key.spec.ts`, which
+    reads back a key written as the code before the move wrote it, and pins where a key made now is
+    kept.
+
+- **ATM — the Excel and PDF files of the four operation tables write times as `02-11-2026 09:23`.**
+  The owner (2026-12-01): «عند استخراج اكسيل وPDF المنتهي في التغذيات والصيانة بيخرج عربي ! عايزه
+  أنجليزي … وكمان 24 مش 12». Each open and close time in the files is day-month-year then the
+  24-hour clock, in Latin digits, on the Cairo clock, whatever the reader's language; the title's
+  day or days are written the same way («عن يوم 02-11-2026»). Each is led by an invisible
+  left-to-right mark: both files read right to left, and without it the cell was drawn «09:23
+  02-11-2026» and the title's day «2026-11-02». The screen keeps the reader's own format
+  (`apps/web/src/modules/atm/lib/operation-sheet.ts`).
+
+- **Operations — «مزاولة المهنة» and «مزاولة مؤقتة» are read from the licence register too**
+  (security module SEC-4b, the second half). «سلاح» moved first; these two were the same story —
+  flags on the crew board that somebody had to keep true — and they now come from the register that
+  says where each guard's practising licence is.
+  - **A packet at a police station is not a licence.** The tick appears when the station issues one
+    and comes off by itself the day it lapses, which a checkbox never did.
+  - **They are two stages of one licence**, so at most one is ever ticked: «مؤقتة» is issued first
+    and «مؤمنة» replaces it. The legacy carried them as two independent flags, which is how one
+    person ended up ticked for both.
+  - An issued licence whose kind nobody wrote down counts as the **full** one — the station issued
+    something, and «he holds nothing» would be the false answer; the register's own screen shows the
+    gap for a clerk to fill.
+  - Both columns stay on «كشف طاقم العمليات» as marks rather than switches, with the note saying
+    where they are kept, and both remain pool filters on the board and the plan. The save no longer
+    accepts either.
+
+- **Operations — «سلاح» on the crew board is read from the weapon register, not ticked by hand**
+  (ADR-042, the consumer side). The crew requirements carried their own `hasWeapon` checkbox,
+  inherited from the legacy `selah`, and somebody had to keep it true. On the live data they had
+  not: **2 ticked rows against 254 real licences**, on the board that crews the cash runs.
+  - The board and «كشف طاقم العمليات» now answer it from the register, one read for the whole
+    roster. **A licence past its expiry takes the tick off by itself**, which a checkbox never did,
+    and a licence with no expiry on file still counts as held — 69 of the 192 personal licences are
+    exactly that, and «he holds one, no date recorded» is a truer answer than «he holds none».
+  - The column stays where the legacy screen had it and still reads green or grey, as a **mark
+    rather than a switch**, with a note saying where it is kept; it is still one of the pool
+    filters. The save no longer accepts the flag at all.
+  - It is answered for **everybody on the roster**, including the members Operations has no
+    requirements row for — which is almost everybody who carries a weapon: 14 rows against 254
+    licences.
+  - «مزاولة المهنة» and «مزاولة مؤقتة» are the same story and are still recorded by hand. They wait
+    for the practising-licence register.
+- **No network: an action fails at once and is never sent later, one banner says the connection
+  is gone, and the app no longer reloads itself into the sign-in page.** Slice S1 of the
+  offline-mode design (`docs/12-planning/offline-mode-design.md` §7, ADR-044). It reaches every
+  user; nothing is saved on the phone yet.
+  - **Every action without a network fails there and then, and is never replayed.** The 393
+    `useMutation` calls ran under TanStack's default: paused when the browser went offline and
+    sent when it came back, so an approval or a money action tapped in a dead spot went out
+    minutes later. They now run with `networkMode: 'always'`
+    (`apps/web/src/shared/lib/query-client.ts`). A request that never left reads «هذا الإجراء
+    يحتاج إلى اتصال بالإنترنت.» (`OFFLINE`). A write that left and lost its answer is never told
+    «not done», because it may have been: it reads «انقطع الاتصال قبل وصول رد الخادم، وقد يكون
+    الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.» (`OUTCOME_UNKNOWN`), a file upload whose
+    answer is a gateway's page included. A read keeps the usual network error, and a read somebody
+    waits on (a form read again after a stale save, the ATM map's edit mode, a memo to print) fails
+    there and then too, instead of finishing by itself once the connection returns.
+  - **A write the page makes on its own fails without a toast.** The inbox's mark-read when a push
+    opens a notification has a mutation of its own: offline it fails, is not sent later, and the
+    notification stays unread until it is opened again online. The row's mark-read button, a tap,
+    keeps its toast. The HR contract previews and the notification rule's check, sent by the page
+    as somebody edits, raise no toast when no answer came; the api's refusal of one still does, and
+    a candidate's print keeps its toast.
+  - **«أنت تعمل دون اتصال»: one banner, under the top bar and in the phone frame's header**,
+    instead of a red toast from every screen. Connectivity
+    (`apps/web/src/platform/offline/connectivity.ts`) follows the browser's online and offline
+    events, every request's outcome, and a probe of `/health/live`. One request's failure alone
+    never decides, so a single report timing out behind the proxy cannot pause every screen. It
+    drives TanStack's online manager: screens keep what they show and refresh when the connection
+    returns.
+  - **A first load is never paused.** A screen with nothing to show yet shows its error and its
+    retry, not an empty page, and loads itself once the connection is back.
+  - **No reload into `/login` offline.** A screen never opened on this device has no saved chunk,
+    and its failed import was taken for an older build: the page reloaded and landed on the sign-in
+    page. While not online it now says «هذه الصفحة غير محفوظة على هذا الجهاز.», offers the welcome
+    page, and loads the screen once the api answers again. The reload into a newer build, a stale
+    tab's included, and that load both wait for the api's answer first; a reload asked for by hand
+    (the branch switcher, the error screen's button) is not held back. A page opened with no
+    network still reaches the sign-in page after the session bootstrap's retries, never a blank
+    screen.
+  - **The phone check-in card** says «تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل
+    يؤخذ من الخادم.» in place of the punch button while not online. A check-in is never queued.
+  - **Two tabs renewing the session together no longer sign the person out.** The refresh-token
+    rotation runs inside a Web Lock shared by every tab (`ecms-auth-refresh`). Side by side, the
+    server read the rotations as a stolen token replayed: on 2026-11-25 that revoked thirteen
+    sessions at once. A tab waits at most 15 seconds for its turn, so one renewal hung on a stalled
+    api cannot hold up the others. Browsers without Web Locks keep the per-tab single flight.
+  - **My Attendance no longer records a refused access on every visit by an ordinary employee.**
+    The photo is read from the person's own `/hr/employees/me/photo` instead of
+    `/hr/employees/:id/photo`, which needs `employee.view`.
+
+- **Signing out ends the session even without the network, and forgets the account on the
+  device.** Slice S1 item 4 of the offline-mode design (`docs/12-planning/offline-mode-design.md`
+  §3.8), for every account: the top bar's «تسجيل الخروج», «تسجيل الخروج الآن» in the inactivity
+  warning and both portals' buttons are now one sign-out
+  (`apps/web/src/platform/auth/useSignOut.ts`).
+  - **A sign-out in airplane mode no longer leaves a live session behind.** The logout could not
+    reach the server, so the refresh cookie stayed valid, and the next person to open the app on a
+    shared phone was resumed into the previous person's session. The page now signs out all the
+    same and remembers that a sign-out is owed (`ecms.pendingSignOut`, which holds nothing about
+    the account). The next time the app opens, or the connection returns, the session is closed
+    through the phone's own cookie: one renewal that does not count as activity, then the logout.
+    Nothing resumes it meanwhile, and the sign-in page shows at once, offline too
+    (`apps/web/src/platform/auth/pending-sign-out.ts`). A logout that failed while the server still
+    answers (during a deploy) is tried once more at once.
+  - **Every other tab signs out with it.** A sign-out in one tab, with or without the network, now
+    signs out every other tab of the browser. Before, the other tabs kept the account's menu and
+    lists on screen until their next renewal was refused.
+  - **A colleague who signs in on the same phone keeps their session.** Their sign-in replaces the
+    cookie, so it cancels the owed sign-out, and the two are sent one after the other, across tabs
+    too (the `ecms-pending-sign-out` Web Lock): a sign-out finishing as the network returns can
+    neither end the new session nor put the old cookie back. A sign-out tapped in a tab still
+    showing the previous account signs out only that tab, and owes nothing that would end their
+    session.
+  - **The account's own keys go with it**: its recent pages and the shared last-activity record.
+    The theme, the language, the active branch and the filters stay, and so do two of the
+    account's keys on purpose: the passkey offer's «ليس الآن», which holds for thirty days on that
+    browser (ADR-035), and an unsaved ATM zone draft, offered back only to its own author.
+  - **The portals clear what they showed.** The gold portal's and the applicant portal's sign-out
+    left the signed-out person's data in memory; they now clear it, as the staff sign-out does.
+  - «تسجيل الخروج الآن» is the person's own sign-out, and lands on the sign-in page without the
+    inactivity notice. The countdown's own sign-out is unchanged.
+
+- **Attendance: what the phone adds to the day's counting — with the reader and the phone both
+  used, the first check-in counts.** «لو بصم على الموبايل وبصم على البصمة احسب الاولى». A phone
+  punch is one more scan, read by the rules every scan follows: the first check-in, the first
+  check-out after it, re-taps within `hr.attendance.minPunchGapMinutes` (10 minutes by default)
+  folded into one. The phone adds two things:
+  - **A phone punch counts on the work date it was written for**, and never on the night before or
+    the day after, however a night or a 24-hour shift's hours overlap.
+  - **A phone check-in never outranks an earlier reader scan** (other than a check-out). A reader
+    scan at 08:40 and a phone check-in at 09:10 make an arrival at 08:40, not a late one at 09:10.
+    The later check-in is «بس هنسجلها عادى»: recorded and shown, never counted, and never read as
+    the departure — whichever came second, the phone's or the reader's (a reader check-in more
+    than two hours after the phone's is read as on a reader-only day).
+
+  Days recorded by the readers alone are counted exactly as before.
+
+- **IT: the mobile lines the network registers to an employee matched by name only are handed
+  over to that employee.** «عايزك تعتمدهم وتسجلهم على الأشخاص». The seven lines the October import
+  kept in stock with «مسجّل في الشبكة باسم: … — مطابقة بالاسم فقط وغير مؤكدة» are confirmed (the
+  networks' files agree on each); a one-time boot step after the import hands each one still in
+  stock to that employee, if HR still has them, as a hand-over does — the interval, the history and
+  an acknowledgment of its own with the next F-14 number — and takes the import's «غير مؤكدة»
+  sentence off as an edit of the line, keeping anything else in its notes. A line the IT team has
+  handed over since (held now or taken back), a leaver's, or a number no longer on the register is
+  left as it is and reported in the run row.
+
+- **HR — the default job at the first interview is «أخصائي».** Exact match only (not any
+  «أخصائي …» title). Once, at the first start, «أخصائي» is added to the job titles if no title
+  of that name exists, and candidates still holding the untouched automatic «أخصائي نقل أموال»
+  move to it through the audited reassignment. Anyone HR placed by hand keeps their job; the run
+  is recorded in `hr_go_live_runs` and never repeats.
+- **HR — the security-check PDF prints the front of the National-ID card only.** The back stays in
+  the ZIP with the other attachments.
+
+### Fixed
+
+- **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on
+  the recruitment screens (folder tiles, the ID card panel and its history, the hover preview, the
+  interview photo, attachments, hiring papers, a batch's list.pdf) was read through the generic
+  `GET /platform/files/:id/download`, which needs the platform grant `file.download`. HR-only
+  accounts lose every grant outside HR on each server start, so after a deploy they saw
+  «تعذّر تحميل المعاينة» everywhere while an administrator saw everything.
+  - New `GET /hr/recruitment-files/:fileId/content`: the file is read under the HR permission for
+    what it belongs to (applicant → `applicant.view` or `applicantDocument.view` within the
+    caller's scope; hiring papers → `hiringDocuments.view`; a batch → its view rule). Anything
+    else is «not found», and the Files service's own checks still run.
+  - No platform grant is added: HR-only accounts still hold nothing outside HR.
+
+- **HR — Attendance: a Check-out with no Check-in that day was shown as the arrival.** When the
+  device sent only a Check-out for a day, the daily sheet put that time under «حضور» and the day
+  read «حضر فقط». A check-out is now never an arrival: the time goes under «انصراف» and the day
+  reads the new status **«انصراف فقط»** (`checkedOut`, display `checkedOutOnly`), with blank
+  figures like «حضر فقط». It counts as an attended day exactly as before, so no payroll figure
+  moves. Days already computed keep their old reading until they are recomputed.
+
+### Added
+
+- **HR — security check: ID-card tools, «الوظيفة», «اسم الأم» on the queue, and a PDF that carries
+  the cards.**
+  - **Default job at the first interview:** a candidate whose screening is accepted, and who has no
+    job yet, is placed in «أخصائي نقل أموال» through the ordinary audited reassignment (history,
+    timeline, audit); HR changes it with «اقتراح وظيفة وفرع». A boot catch-up gives it to candidates
+    already interviewing with no job. Nothing happens when the catalog has no such job.
+  - **ID-card images:** HR can rotate, crop (an explicit crop mode with corner handles) or replace
+    («استبدال الصورة», camera on a phone) each side. Every change is a new VERSION of the same file,
+    so every screen, the interview photo and the PDF show the latest; the history under the card
+    lists each version with who/when/what, a thumbnail preview, and «استعادة».
+  - **Security-check queue:** a «الوظيفة» column (the applicant's job now), an editable «اسم الأم»
+    column (saved on that check only, never the applicant file; open batches follow it), and
+    «المرفقات» as an ID icon that shows the card on hover.
+  - **Batch:** «تحديث الكشف بالبيانات الحالية» refreshes each member from the applicant file (name,
+    ID number, mother's name, address, phone) and builds a new PDF; the page follows the build.
+    «بيانات ناقصة» lists members with no address or mother's name, with an address editor
+    (governorate/city pickers, «+ إضافة» for a place not listed) that saves to the applicant file.
+  - **History log:** «تعديل بيانات» timeline entries for a changed mother's name, National-ID
+    number (masked), name or address — who, where, old → new — and the same in the audit log.
+  - **Applicant form:** the mother's name is editable on «تعديل المتقدّم»; the address pickers offer
+    «+ إضافة» for a place not in the list.
+
+### Fixed
+
+- **The security-check PDF printed no ID cards and the ZIP held no attachments.** The worker built
+  the package as a system account with no permissions, and private applicant files need
+  `file.download`, so every image was silently skipped. The package now reads with that grant, finds
+  the cards by their tags, and prints «الوظيفة» from the applicant's current job. Issued batches
+  get their cards with «تحديث الكشف».
+
+- **HR — «اسم الأم» on the security check batch screen, editable per record.** The member list of
+  a security-check batch shows the mother's name and an edit button on each row
+  (`PATCH /hr/evaluation-batches/:id/items/:applicantId/mother-name`, the phase's `manageBatch`
+  grant). The value starts from the applicant's file. HR types it when it is missing, or corrects
+  it for this form. The edit writes that batch item only; the applicant file is never changed.
+  - **At issue**, a still-blank name is filled from the applicant file (one entered after the
+    member joined the draft). A name typed on the record is never replaced.
+  - **After issue**, a correction queues the package again, so the new `list.pdf` prints it in the
+    «اسم الأم» column beside the name and national ID. The earlier file stays in Files.
+  - Refused on driving-test batches, voided items, and closed or cancelled batches.
+
+- **ATM — «استيراد السجل القديم»: the old system's replenishment and maintenance history, copied
+  into each branch** (`docs/12-planning/atm-legacy-history-import.md`). The owner (2026-11-25):
+  «تقدر تشوفهم أنت من Mongo مباشرة جوا maintenance و replenishment — وللأفرع كلها مش بس المهندسين
+  وأكتوبر .. ماعدا أسيوط». A card on `/atm/settings` (`atmSettings.manage`, company-wide) for the
+  five legacy deployments — `alex`, `portsaid`, `tanta`, `wsal`, `egycash` — each into the branch
+  its code names.
+  - **Only closed («Done») operations move** — the owner: «عايز اللى يتنقل بس سجل الصيانة والتغذية
+    اللى اتقفل Done». Done is `end: 1` with a close time, the two signals asked together; there is
+    no switch for open rows, and work still open in a legacy system is opened in ECMS by hand.
+  - **A preview first**, counted by the run's own rules: the rows to copy, and each row left out
+    under the first reason (deleted, no open time, not Done, closed after the branch began working
+    in ECMS, a machine the register lacks — its code listed).
+  - **Times read from the data**: a legacy row's id records when it was written, so each kind's open
+    times are read as true instants or as Cairo clock time (the replenishment bug), and a kind the
+    evidence does not decide ten to one is refused.
+  - **A cut at a moment**, suggested as the branch's first own ECMS row of the day's own work, not a
+    day: Shorouk switched mid-morning, and the morning's finished legacy work is kept; a plan
+    entered the evening before for the next day does not count (Alexandria's 23rd), so the 14
+    operations closed in the legacy system that evening are copied. The box sends a cut only when
+    complete and still; a half-typed one never means «no cut», and the preview names its cut in
+    Cairo time.
+  - **Insert-only** by legacy id, never changing a row already in ECMS; a run steps 2,000 rows at a
+    time under a lease, one run at a time, and resumes with «متابعة» (a run another window drives
+    is not offered it; one left half an hour may also be undone or started over); **«تراجع»**
+    removes a source's copies in batches, and its confirmation names the copies changed in ECMS
+    since. Copies carry `legacyImportRunId` (both operation logs, partial index, read with its
+    filter restated so it is used).
+  - «نقل البيانات» refuses while an import runs (`legacyImportRunning`); the ATM-7 command refuses a
+    branch with a register of its own. Error codes `ATM_LEGACY_IMPORT_RUNNING`,
+    `ATM_LEGACY_IMPORT_STATE`, `ATM_LEGACY_IMPORT_STEP_BUSY`, `ATM_LEGACY_IMPORT_UNREADABLE`; audit
+    action `atmLegacyImport` (one row as a run starts, one as it ends).
+
+- **Roles: quick selection by permission type, and a full-width role form** (`/system/roles`).
+  «جنبها الصلاحيات فى جروبات أقدر أحددها مره واحده .. مثلاً قراءة فقط .. تعديل فقط».
+  - Beside the permission tree, «تحديد سريع حسب النوع» ticks every permission of one type over every
+    module or one chosen module: View (read only), Add, Edit, Delete, Export/print/download, Import,
+    Approvals and decisions, Manage lists and settings, Workflow actions, Sensitive data,
+    Exceptional permissions. Each shows the same tri-state and «x من y» counter as the tree; a
+    second press clears the type.
+  - The type is the registry's own `action` (`lib/action-groups.ts`), corrected by name where the
+    action understates the key. «البيانات الحساسة» holds pay and payroll (runs, adjustments,
+    loans, payroll reports, the contract paper), medical files and the pre-hire medical and
+    security checks, national IDs, the audit log (its rows carry pay amounts), machine keys and
+    the safe-door combination, a fuel card's password — none of it is part of View or Export.
+    «الصلاحيات الاستثنائية» holds every break-glass key and the two overrides (another's approval
+    step, rehire against ineligibility). The status alias that suspends an employee sits with
+    Manage, and the two portal-only grants belong to no type. An action the table does not name
+    falls to Workflow actions. 449 permissions on 2026-11-25: 97 View, 67 Add, 65 Edit, 37 Delete,
+    13 export, 5 import, 23 approve, 65 manage, 45 workflow, 22 sensitive, 8 exceptional.
+  - It goes through the tree's own `applyBulk`, so it reaches only what the administrator may
+    grant and never clears a carried key he could not have given; the payload and the server's
+    guards are unchanged.
+  - The role form is the width of the screen with one scrollbar (the list no longer scrolls inside
+    the form), the quick selection stays in view beside the tree (whole, at 1280×720 and up), the
+    permission rows run four columns on a wide screen, and a click outside no longer closes a
+    half-built role (× and Escape do).
+
+- **Compliance and Risks — a new module, «الالتزام والمخاطر», with one page: «الملفات»**
+  (`docs/12-planning/compliance-files-design.md`). Folders on a shelf shaped like HR's
+  «مستندات المتقدمين», drawn with the module's own copy of that folder.
+  - **The responsible person** (`complianceFile.manage`, the seeded role «مسؤول ملفات الالتزام
+    والمخاطر») makes folders, names and renames them, puts a picture on each, chooses which active
+    employee accounts see each one, uploads PDF, Word and Excel files of up to 20 MB, renames and
+    deletes them — and sees, per file, who has seen it, how many times they opened and downloaded
+    it, and when.
+  - **A person a folder is shared with** sees only the folders whose list names them (anyone else is
+    answered 404) and may only view and download. «الملفات» appears in their sidebar because the
+    module gives them the reader role with the first folder shared and takes that grant back with
+    the last (`rbacService.removeAssignment`, new); the boot reconciles both directions.
+  - **Every opening and download is recorded** through the module's own endpoints, which are the only
+    way a reader reaches the bytes. Word and Excel files are viewed in the page — headings,
+    paragraphs, tables and sheet rows read on the server under the zip and XML rules every workbook
+    read follows; a PDF opens in a new tab.
+  - A file's type is decided by its extension and checked against its first bytes; Arabic file names
+    are kept. Refusals: `COMPLIANCE_FOLDER_NAME_TAKEN`, `COMPLIANCE_VIEWER_INVALID`,
+    `COMPLIANCE_FILE_CONTENT_MISMATCH`.
+  - Navigation: the «الالتزام والمخاطر» tile (a shield) and its «الملفات» row, opened by either key.
+    The seeded navigation now holds 146 rows.
+
+### Fixed
+
+- **ATM done pages no longer hang the system (2026-11-25).** «السيستم كان مهنج». From 12:00 Cairo a
+  done-maintenance page over 1–25 November for one branch (29,500 closed rows) asked for up to 200
+  pages at once, and each page sorted the whole range in memory on the database (Atlas slow log:
+  29,500 keys and documents examined per 100-row page), so every screen waited behind it.
+  - Indexes in the done pages' own order on both operation logs (`ix_branch_done_range`,
+    `ix_done_range`), built at boot.
+  - `GET /atm/{replenishments,maintenances}/done/range` reads the range in chunks of 5,000, each
+    continuing where the last stopped; the done pages read the whole range that way, with no cap
+    («عايز إمكانية إنى أستخرجهم كلهم»), so the Excel and PDF are the whole period.
+  - The done tables and the mail log show 100 rows a page (50–500); the column filters, the sort and
+    the files still cover every row («تظهرهم عادى على صفحات فى الجدول»).
+  - The remaining whole-list walks (mail log, machine export) keep at most 4 pages in flight.
+  - Two guards that hold whatever a browser does: the done reads (the chunked one, and the paged
+    one a tab still on the old bundle asks for until it reloads) give up after 15 s instead of
+    running on for minutes after the browser left; and a database error while checking a request's
+    user is answered as the error it is — no longer as 401 «User no longer exists», which sent every
+    open tab to refresh at once and got thirteen sessions revoked as token reuse.
+
+- **Accepting or restoring a mail ticket no longer reads the branch's whole maintenance log.** The
+  read of a ticket's maintenances inside the accept and restore transactions (`findFromTicket`)
+  must see deleted rows too, so it could not use `ux_maintenance_per_mail_ticket`, which leaves them
+  out. It walked `ix_branch_closed` over the ticket's branch instead: ~39,000 keys and 0.2–0.3 s per
+  ticket on 2026-11-25 (Atlas slow log). A new partial index, `ix_maintenance_from_ticket`
+  (`{ mailTicketId, branchId }` over every row opened from a ticket), built at boot, holds it; the
+  read states the index's predicate (`$type: 'objectId'`), which the planner does not infer from an
+  equality, and now reads the ticket's own rows only.
+
+- **The approvals engine: a chain save names its request type's keys and the chain it replaces.**
+  This is PX-1.6, the last of PX-1's pull requests, which harden the platform approvals engine
+  before Administrative Affairs' money approvals run on it
+  (`docs/12-planning/administration-module-phase-px1.md` §3, §4, §6.7 and §10; ADR-041 decision
+  9). It fixes R9 of the engine defects the design lists
+  (`docs/12-planning/administration-module-decisions-and-phases.md` §15.2.1): a save took any key
+  the permission registry held, and any key at all while that registry was empty, and it carried
+  no version, so a save from a screen loaded before another administrator's save overwrote theirs
+  without a word.
+  - **Keys.** Each rung must name one of its request type's `permissionKeys`, the keys the chain
+    screen offers, also while the permission registry is empty; any other key is refused 422
+    `approvals.unknownPermissionKey`. The permission-registry and repeated-rung checks stay.
+  - **The chain it replaces.** `PUT /api/v1/platform/approvals` takes a required `basedOn`: the id
+    and version of the chain row the screen's draft started from, or null when the screen showed
+    none at that place. `ApprovalWorkflowDto` gains `version`. A save is refused 409
+    `STALE_DOCUMENT` when the place's row is another row or at another version, when a row is
+    there and `basedOn` is null, and when none is and `basedOn` names one. A row deleted and
+    written again at the place has a new id, so a save based on the old one is refused although
+    both start at version 0. Two first saves at once, and a save whose row is deleted after the
+    server read it, get the same 409. A body without `basedOn` is refused 400. Deleting a chain is
+    unchanged and carries no version (ADR-041 decision 9).
+  - **Stored rungs on another key.** A rung on a chain row, or in a request's pin, whose key is not
+    one of its type's current keys is unstaffed: nobody's grants put them on it, so it is passed
+    only on the way to a staffed rung above it, and with none above it the request waits
+    `unstaffed` until an override that reaches the rung's level decides it. Such a chain is refused
+    at its next save until the rung is removed.
+  - **The chain screen** sends `basedOn` for the chain it shows: the row the screen listed at the
+    draft's request type and place when the dialog was opened, or null where it listed none, by
+    one rule for a new chain, an edit and a draft moved by its selects. So a new chain opened where
+    a chain is listed replaces that chain when saved, as before. A stale save is refused with the
+    stale-record message, in English and Arabic, in the dialog as in the toast, and the list behind
+    the dialog is re-read: the chain is then opened again with Edit, which names the row as it now
+    is, and saved.
+  - **For HR leave,** the engine's only host: a stored `hr.leave` rung on any key but
+    `leave.approve` is unstaffed from this release, so its key's holders no longer decide it, and a
+    request waits past it on the next staffed rung or, with none, `unstaffed` for an override within
+    reach. The chain screen has only ever offered `leave.approve`, so such a rung was written some
+    other way; count C3 (re-detail §10) says how many chains hold one, and is reported before this
+    merges. Leave's own code, routes and requests are unchanged.
+  - **Deploy.** The `PUT` body changes, so the API and the web deploy together. A chain-screen tab
+    opened before the deploy sends no `basedOn`, and its save gets a 400 until the tab is reloaded.
+  - `approval.service.spec.ts` rewrites its R9 cases to the fixed save and adds stored rungs on
+    another key, on a chain row and on a pin; `apps/api/tests/integration/approvals.spec.ts` gains
+    four cases, and its earlier saves now name their row; `chain-basis.spec.ts` covers the
+    screen's basis; the web contract spec checks `basedOn` in the schema and in the page, and no
+    longer says that a rung nobody holds approves everything. With this pull request PX-1 closes
+    (design §22).
+  - Rollback (RK-30): reverting restores the unchecked save and leaves nothing stored behind; the
+    web rolls back with the API, because the older schema refuses the newer screen's `basedOn` as
+    an unknown key.
+
+- **The approvals engine: the after-commit audit is opt-in per request type.** This is PX-1.5 of
+  PX-1, which hardens the platform approvals engine before Administrative Affairs' money approvals
+  run on it (`docs/12-planning/administration-module-phase-px1.md` §3 and §6.6; ADR-041 decision
+  7). It fixes R5 of the engine defects the design lists
+  (`docs/12-planning/administration-module-decisions-and-phases.md` §15.2.1): `decide` recorded
+  every decision as `platform/approval` before the host's own write, so a decision the host then
+  refused left its row behind, and the row's only link to the host's document was the HTTP request
+  id.
+  - **The option.** `registerApprovalRequestType(type, { audit: 'host' })` declares, for one
+    request type, that its host records each decision; the default is `'engine'`, and one module
+    may register types of both kinds. The request-type registry keeps the option beside the type:
+    `listApprovalRequestTypes`, which feeds the chain screen, and `getApprovalRequestType` return
+    the type as before, without it. Re-registering a type replaces its option.
+  - **What `decide` returns.** It always returns `auditChanges` as well: the decision, its rung's
+    index, level and key, `overriddenWith` and the rungs it covers, the change rows the engine's own
+    row carries. For a `'host'` type it records nothing, and the host records one row on its own
+    document, with its own verb, after its commit, so a decision its host refused leaves no row. A
+    process that stops between that commit and the record leaves the decision with no audit row,
+    and the document's own trail is then its record (ADR-041 Consequences). For an `'engine'` type
+    it records as before.
+  - **For HR leave,** the engine's only host: nothing changes. Leave registers without the option,
+    so the engine still writes its `platform/approval` row before leave's write, beside leave's own
+    `leaveDecision` row, and a decision leave then refuses can still leave that row behind. Moving
+    leave onto the option is a separate HR slice (design §18.3.1 item 5). No host registers
+    `'host'` yet; Administrative Affairs' types will, from P2.
+  - `approval.service.spec.ts` gains the `'host'` cases, run through a stub host that commits and
+    then records, and `request-type.registry.spec.ts` the option's. The registry's comment no longer
+    says that a chain built on a key nobody holds approves everything.
+  - Rollback (RK-30): reverting removes the option and `auditChanges` and leaves nothing stored
+    behind; no host registers `'host'` yet, so every decision is audited as it is now.
+
+- **The approvals engine: a request is decided on the chain it was submitted on.** This is PX-1.4
+  of PX-1, which hardens the platform approvals engine before Administrative Affairs' money
+  approvals run on it (`docs/12-planning/administration-module-phase-px1.md` §3, §5, §6.5 and §10;
+  ADR-041 decisions 4 and 10). It fixes R1, the engine defect of a chain read again at every call
+  (`docs/12-planning/administration-module-decisions-and-phases.md` §15.2.1): a request's decisions
+  are kept by rung number, so an edit to its chain laid them over other rungs, and a deleted or
+  deactivated chain fell back to a wider one or to none.
+  - **The host pins the chain at submission.** A host stores the row `chainFor` chose and its rungs,
+    captions included, in two fields it declares by spreading the engine's `approvalPinFields`
+    (`approvalWorkflowId`, null while not pinned, and `approvalChainShape`, in the chain row's own
+    rung schema; an id with no rungs is refused). `pinOf` turns `chainFor`'s answer into the pin, and
+    `readApprovalPin` reads it back from the host's document. `ApprovalSubject` gains `pin`: with one,
+    `statusFor`, `trailFor`, `decide` and `currentApprovers` take the rungs and captions from it and
+    read no chain row; who stands on each rung is still read at every call. A pin with no rungs
+    reads `noChain`. With `pin: null` they read the chain that applies now, as before.
+  - **For HR leave,** the engine's only host: a request submitted on a chain from this release
+    stores its pin in the same write that stamps it `pendingApproval` (`approvalWorkflowId` and
+    `approvalChainShape` on `hr_leave_requests`, no index), and hands it to the engine for its
+    decision, its trail and its notice. A chain edit no longer moves a request already submitted:
+    an administrator's edit, deactivation or deletion of a chain applies to new submissions only,
+    and the request keeps its rungs, their captions on its chain panel, and the decisions taken on
+    them. A request submitted after a chain is deleted takes the next wider chain that applies,
+    or, with none, leave's manager and HR path, as before. Requests already waiting in `pendingApproval` have no pin and keep reading their chain
+    live, so an edit can still move them; nothing is backfilled, and no migration, command or boot
+    step ships. Who stands on a rung still follows the employee's current placement. Leave's
+    submission rule, its manager and HR path, its notices, its audit and its API are unchanged.
+  - Rollback (RK-30): reverting leaves the pin fields on requests written meanwhile; the older code
+    ignores them, and those requests read their chain live again.
+
+- **The approvals engine: only grants in force decide, and only active accounts staff a rung.**
+  This is PX-1.3 of PX-1, which hardens the platform approvals engine before Administrative
+  Affairs' money approvals run on it (`docs/12-planning/administration-module-phase-px1.md` §3,
+  §6.3 and §6.4; ADR-041 decisions 5 and 8). It fixes two more of the engine defects the design
+  lists, R3 and R8 (`docs/12-planning/administration-module-decisions-and-phases.md` §15.2.1).
+  - **Only grants in force decide (R3).** The rungs a reader stands on are read from the role
+    assignments in force now (`findInForceForUsers`), the validity window RBAC's effective
+    permissions apply and staffing already read. A grant whose `validTo` has passed, or whose
+    `validFrom` has not come, no longer offers its holder a decision, on its own rung or early over
+    the rungs below it. `decide` refuses its holder `approvals.notYourStep`, unless another grant in
+    force puts them on a rung at or above the waiting one, or they also hold an `approval.override`
+    that reaches the rung to decide, which then decides it as an override, recorded
+    `overriddenWith` (PX-1.2). `findActiveForUser` stays unfiltered for its other readers, among
+    them the effective-permissions screen (ADR-026 SA-4). Delegated grants carry no validity window
+    and are read as before (ADR-032).
+  - **Only active accounts staff a rung (R8).** `approversFor` keeps only the holders
+    `userRepository.activeIdsAmong` returns, the account predicate sign-in and the last-Super-Admin
+    guard share (ADR-026 SA-6), whether a role assignment or a delegation put them on the rung: an
+    `invited`, `suspended`, `archived` or deleted account no longer stands on it. It is one id-only
+    read per distinct key and level, inside the staffing memo `chainFor` already keeps. A rung held
+    only by such accounts is unstaffed, so it is passed when the holder of a later rung decides,
+    and a chain with no staffed rung left reads `unstaffed` (PX-1.2).
+  - **For HR leave,** the engine's only host: an expired or not-yet-started `leave.approve` grant no
+    longer offers Approve and Reject on a request or decides it, and its holder is refused
+    `approvals.notYourStep`. Two things still let that holder decide: another `leave.approve` grant
+    in force that puts them on a rung at or above the one the request waits on, which decides as
+    their own rung; and an `approval.override` they also hold that reaches the rung, which still
+    shows Approve and Reject and decides it as an override, recorded `overriddenWith`. A suspended
+    or archived approver, or one never activated, is no longer counted as staffing a rung or
+    notified of a request: the request waits on the next rung an active account holds, whose
+    holders are notified instead, and the passed rung reads `skipped` once that holder decides; a
+    request whose remaining rungs only such accounts hold waits `unstaffed` for an override within
+    reach. Leave's own code is unchanged: its submission rule, its manager and HR path, its inbox
+    and reminder, which read `leave.approve` themselves, and its audit.
+  - `apps/api/src/platform/approvals/approver-lookup.spec.ts` is the lookup's first spec;
+    `apps/api/tests/integration/approvals.spec.ts` gains a case for each fix.
+  - Rollback (RK-30): reverting restores the unfiltered reads and leaves nothing stored behind.
+
+- **The approvals engine: a request nobody can decide no longer reads approved, and an override
+  decides only within its reach.** This is PX-1.2 of PX-1, which hardens the platform approvals
+  engine before Administrative Affairs' money approvals run on it
+  (`docs/12-planning/administration-module-phase-px1.md` §3, §6.1 and §6.2; ADR-041 decisions 2,
+  3 and 6). It fixes two of the engine defects the design lists, R2 and R4
+  (`docs/12-planning/administration-module-decisions-and-phases.md` §15.2.1).
+  - **No chain and no staffed rung are answers of their own (R2).** A chain now reads `pending`,
+    `approved`, `rejected`, `unstaffed` or `noChain`, and `chainFor` returns that answer at
+    submission. Approved means every rung is settled. A chain with rungs left that nobody holds
+    reads `unstaffed`, and a request no chain applies to reads `noChain`; both read approved before.
+    An approval no longer closes the empty rungs above it: an empty rung is still passed when the
+    holder of a later rung decides, and only then. The trail's `currentStep` marks the rung to
+    decide on an `unstaffed` chain too, the first rung nobody holds, so the screen shows where the
+    request stopped.
+  - **An override reaches as far as the rung's level asks (R4).** `approval.override` decides an
+    organization rung only at organization scope, a department rung only over that department in
+    every branch, a branch rung only over that whole branch, and a unit rung only over that
+    department in that branch; `own` and `section` reach none, and below organization scope a rung
+    whose request lacks the place its level names fails closed (`override-reach.ts`). An override
+    held at any scope decided any rung before. On an `unstaffed` chain it decides one rung at a
+    time, and nothing above it.
+  - **`decide` answers by the chain's status, then the actor:** `approvals.nothingToDecide` with no
+    chain, `approvals.alreadyDecided` once approved or rejected, and `approvals.notYourStep` to
+    anyone with neither a rung of their own nor an override that reaches the rung to decide.
+  - **For HR leave,** the engine's only host: a request whose remaining rungs have nobody on them
+    now waits in `pendingApproval` instead of being approved by the lower approval, and one
+    submitted with nobody on any rung waits as before. A holder of `approval.override` who reaches
+    the rung can now decide either, one rung at a time, and anyone else is refused
+    `approvals.notYourStep` (a request that waited with nobody on its remaining rungs was refused
+    `approvals.alreadyDecided` before); nobody who can decide such a request is notified of it. On
+    a request whose chain was deleted or deactivated, with no wider chain to fall back to, `decide`
+    now refuses `approvals.nothingToDecide` for everyone, where it refused
+    `approvals.alreadyDecided`. A holder of an override that does not reach the rung no longer sees
+    Approve and Reject on it, and a cancelled request offers nobody a decision and marks no rung as
+    waiting on its chain panel. Leave's
+    submission rule, its manager and HR path, its notices and its audit are unchanged. What leave
+    should do with a request nobody can approve is the owner's question PXQ-1 (re-detail §2); until
+    it is answered, such a request waits for an override. The chain screen's hint says so, in
+    English and Arabic.
+  - Rollback (RK-30): reverting restores the old reading and leaves nothing stored behind; a leave
+    request left waiting under it stays `pendingApproval`, as one with nobody on any rung did
+    before.
+
+- **ATM: a machine code written with a space inside is searched and filtered whole.** «لما بعمل
+  بحث هنا /atm/machines على الماكينة دى HDB-ATM 9501 بسبب المسافة اللى فيها بتتقسم كأنها
+  ماكينتين ! فمبتظهرش». The ID filter on «كل الماكينات» took every space as the end of a code, so
+  «HDB-ATM 9501» became two codes, «HDB-ATM» and «9501», that no machine carries. Two shapes of
+  code are written with a space inside: Latin letters joined by a dash, a space, digits («HDB-ATM
+  9501»), and Latin letters, « - », digits («HDB - 1234»). A space now joins the words of those two
+  shapes and still ends every other code: a list read off a message («1056 1112», numbered or
+  bulleted, codes on separate lines), a word or a bank next to a code («NBE 1056»), «1056 - 1112»
+  — each code is taken as before. A comma, a semicolon, a tab or a line break always ends a code.
+  The same rule reads the page's address and the API's `codes` parameter
+  (`splitAtmMachineCodeList`), and the picker searches a code typed with two spaces as written with
+  one. A paste is read as it was copied, its line breaks kept (`MultiSelect`'s new opt-in
+  `onPasteSearch`): the one-line box turns them into spaces, and a line ending in a bank's name
+  («NBE» above «- 1056») would otherwise run into the code below it.
+
+### Changed
+
+- **Administrative Affairs: P2's open questions answered** (the owner's «شوف الأصح واعمله», 2026-11-29;
+  `docs/12-planning/administration-module-decisions-and-phases.md` §16.12 and §22 "P2's open questions
+  answered"; `docs/12-planning/administration-module-phase-2.md` §4.2, §6.1, §9.5, §11.1;
+  `docs/12-planning/administration-module-design-integration.md` §11.3).
+  - A purchase request can no longer be raised on a closed («غير نشط») department copy, or a copy in a
+    closed branch: the create answers 422 `requester` · `unplaced`, whose sentence now names both causes
+    and points to HR. A request filed before the closure is still edited, submitted and decided.
+  - The stuck notice no longer goes to the request's own requester, who may neither decide nor return
+    it; the round's deciders still hear, since they may return it. Every other notice keeps its
+    audience, the actor included.
+  - The record marks a non-stock item's line «غير مخزني», as the editor does, from the kind each line
+    now copies from its item (a line saved before reads unknown and is unmarked), and a reopened draft
+    keeps its marks.
+  - The record names who returned a request, «أعاده», and who cancelled it, «ألغاه», from the
+    platform's directory, each beside its date and with its reason across the card below, as a
+    rejection's.
+  - A request's attachment writes take the first write key that finds the request and covers its
+    department, so a custom role whose `.create` and `.edit` reach differently no longer meets a 403
+    where the record offers the write.
+  - A supplier's archived paper is no longer sent by its bytes route (404), as its record already calls
+    it unavailable.
+  - Kept as built and recorded: two lines may name one item; a request stays on its filing copy when
+    HR moves its requester; the daily sweep's failed task, «بلا رقم», the lost-race toast and the home
+    count's name.
+  - Rollback (RK-30): revert the change. Nothing is migrated and nothing needs cleaning; lines saved
+    meanwhile carry a `stockTracked` the earlier code ignores.
+
+- **CI runs as parallel jobs** (PX-3; `docs/12-planning/administration-module-decisions-and-phases.md`
+  D-18, RK-01, §22 "PX-3 built"). The one job had reached 43m52s of its 45-minute limit, the API's
+  tests about thirty minutes of it. It is now five jobs, each with its own limit:
+  - the static gates and the build;
+  - the contracts' and the web's tests;
+  - the API's unit specs;
+  - the API's integration specs, in four shards of Vitest's `--shard`;
+  - `ci`, which passes only when all of them passed, so the check the repository requires keeps its
+    name and still covers every step.
+
+  The in-memory MongoDB binary is kept between runs, outside `node_modules`. The first run took 8m43s,
+  against 29m05s to 43m52s for the one job. No test or application file changes.
+  - Rollback (RK-30): revert the merge, and the one job with its 45-minute limit returns.
+
+- **Administrative Affairs: the module's reference picker, with the warehouse keeper box moved onto
+  it.** This is P2.W0, the first web pull request of the module's Phase 2, purchase requests
+  (`docs/12-planning/administration-module-phase-2.md` §3, §9.4). `ReferencePicker`, in the module
+  after IT's `VendorPicker` (design D-21), searches the server for one record once something is
+  typed, shows the pick on a chip with a clear button, the results as pressed-or-not buttons, a
+  spinner, a no-results sentence, and a no-access sentence in place of the box; the caller gives who
+  may open it, its search, its rows and its words. The warehouse form's keeper box
+  («أمين المخزن») is drawn by it with no change a user can see: the same search, chip, rows, words
+  and no-access sentence, in Arabic and English. P2's item box will be its second user. No key,
+  route, page, word or API changes. Rollback: revert the pull request; nothing is stored.
+
+- **ATM maintenance close: the crew leader on the row is the one the close keeps.** The owner
+  (2026-11-25): «لما بيتم تقفيل صيانة لماكينة ATM كان بيطلب منه اسم الشخص اللى قفلها / عايز اسم
+  الموظف دا يجي تلقائي من قائد الطاقم فى الجدول لو مُعين .. لو لأ خليه يدخله هو». The close dialog
+  on `/atm/maintenance` shows each selected row's «قائد الطاقم» and asks for an employee only while
+  a row has none; the pick is written on those rows only. `POST /atm/maintenances/close` takes
+  `leaderEmployeeId` as optional and refuses (422) a set with a row without a leader when it is
+  missing, before anything closes. A leader written by name (an edit or a shift cascade) now
+  clears the row's `leaderEmployeeId`, which only the close sets, so a reopened row given another
+  leader never keeps the earlier employee's id (`docs/12-planning/atm-operations-port.md` §6e).
+
+- **HR leave: a request nobody on its approval chain can approve takes the manager and HR path
+  (PXQ-1).** «موافق على كل التوصيات، كمّل». The owner's answer to PXQ-1, option 1
+  (`docs/12-planning/leave-management-design.md` §16). A new request on a chain with nobody holding
+  any rung goes to the employee's manager, or to HR when there is none, as a request with no chain
+  does; its `leaveRequest` audit row names the chain (`unstaffedChain`). A request whose remaining
+  rungs nobody holds after an approval, by a rung's holder or an override, goes to HR's step,
+  keeping the chain's record; its page shows the chain and, under it, the HR step with a line
+  saying why. Managers and HR receive requests that used to wait on the chain with no notice to
+  anyone who could decide them. Requests already waiting on such a chain are not moved. The
+  approvals engine is unchanged. For HR leave this replaces the wait for an override that the
+  PX-1.2, PX-1.3 and PX-1.6 entries above describe: the engine still answers `unstaffed`, and
+  leave now sends such a request to HR; a request whose rung's holders leave while it waits still
+  waits for an override. The chain screen's hint says so, in English and Arabic. Count LC1 (leave
+  design §16.10) is in the pull request. Rollback: revert API and web together; nothing in the
+  data is undone (leave design §16.13).
+
+- **A shared counter for running numbers, and one Arabic name fold for every module.**
+  `apps/api/src/shared/base/counter.ts` (`defineCounter`) is Fleet's custody counter written as a factory: a module
+  names its own `<module>_counters` collection and gets `ensure` (create-if-missing, raised to a floor and never
+  lowered), `next` (inside the caller's transaction, so concurrent saves get consecutive numbers) and `peek`. IT's
+  `foldName`, which compares two spellings of one Arabic name («الأسكندرية» = «الاسكندرية», «قطعه» = «قطعة»), moved
+  to the contracts (`packages/contracts/src/common/fold-name.ts`); IT imports it, and its behavior is unchanged.
+  Fleet's and ATM's counters keep their copies. This is PC-13, the second prerequisite of the Administrative
+  Affairs module (`docs/12-planning/administration-module-decisions-and-phases.md` §18.1).
+
+- **ATM's branch-scope rule and organization-scope check are shared code.** The fail-closed rule for branch
+  records (`branchScopeMatch`, `branchScopeBranches`, `narrowToBranch`, `writableBranches`, `resolveWorkBranch`) and
+  the organization-scope check behind ATM's settings and banks now live in `apps/api/src/shared/base/branch-scope.ts`
+  and `org-authority.ts` (`assertOrganizationScope`). ATM re-exports them under the same names and keeps its
+  active-branch loader, so its behavior and messages are unchanged; a spec pins that ATM's register rule and the
+  shared `selectorBranches` agree on every selector shape. This is PC-12, the first prerequisite of the
+  Administrative Affairs module (`docs/12-planning/administration-module-decisions-and-phases.md` §18.1), which
+  reads the same rule instead of copying it.
+
+- **The zod advisory waiver runs to 2026-12-26.** «موافق على Zod». The waiver for
+  GHSA-mrhx-c7xc-m3w5 (zod 3, no patched release) ended on 2026-11-26, after which the dependency
+  audit would have failed every pull request. The owner renewed it for 30 days
+  (`scripts/dependency-audit.waivers.json`). The remedy is still the monorepo-wide zod 4
+  migration, as its own change, before the new date.
+
+- **A hand-over of several devices prints on ONE sheet.** «عند تسليم أكثر من أصل يتم عمل إيصال
+  لكل أصل على حدي أنا عايز يتطبعوا فى ورقه واحده». A hand-over was already one «إقرار استلام»
+  under one number, but it printed a page per device, each with its own statement and signature,
+  which read as a receipt per device. A paper of several devices is now one statement — «بأنني قد
+  استلمت الأجهزة الآتية وعددها (n) وبياناتها كالتالي:» — a table with a row per device (its kind,
+  make and model, serial, its specifications in short, its accessories), one undertaking and one
+  signature; a department's paper says «لتكون في عهدة إدارة … بموقع …». The owner approved it from
+  a sample. A paper of one device is the form's page, unchanged. A list too long for the sheet runs
+  on to further pages, each headed by the table's header row and the paper's number, the
+  undertaking and the signature kept whole and with the list's last row (short of fifteen or more
+  devices with six computers' full specifications). Nothing is stored differently, and reprinting
+  an older receipt of several devices prints the sheet.
 
 - **Fleet: every figure in Latin digits, in Arabic as in English — and the car record's
   «المخالفات» count and count wording.** The owner, 23 November: «اى ارقام خليها بالانجلش حتى لو
@@ -205,6 +1428,582 @@ its entry here in the same PR.
     on its date, check-in, check-out and hours columns.
 
 ### Added
+
+- **Administrative Affairs («الشئون الإدارية») on screen: purchase requests, the rest.** This is
+  P2.W2 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3, §9), the last slice of
+  P2: the awaiting-decision list, the request's files, the home's tile and counts, the register's
+  figures and the item's kind, over the API of P2.1, P2.4, P2.6 and P2.7. No API, key or
+  navigation row changes.
+  - **For approvers:** «بانتظار القرار» / Awaiting decision, a page under
+    `administrationPurchaseRequest.approve`, lists every request waiting on a chain the reader's
+    approve key reaches, oldest submission first; a row opens the record, where the approval panel
+    says whether the reader may decide. It is opened from the register's «بانتظار القرار» action
+    and from the home's count «طلبات بانتظار قرار ضمن نطاقك»; an approver who holds the approve key
+    alone now finds that count on the home rather than the no-access panel.
+  - **For a department's focal point:** «مرفقات الطلب» / Request attachments on the record — a PDF
+    or a photo, up to 10 MB each and 20 per request, attached and removed by the requester while the
+    request is a draft, then read by its approvers; a file being scanned waits, a blocked one never
+    opens.
+  - **For everyone who reads the register:** its tile on the home, with the count of requests
+    awaiting approval; above the rows, the total and each status under the same filters, each
+    status a view of the list; and behind «الأرقام» / Figures, the count by company department and
+    by month.
+  - **For the master-data desk:** the item form's «صنف مخزني» / Kept in stock box, ticked by
+    default, marks a service or a good no warehouse keeps as non-stock (OD-14 C).
+  - Rollback (RK-30): reverting removes the page, its route, the register's «بانتظار القرار»
+    action, the card, the tile, the counts, the band, the figures and the box, and an approver who
+    holds the approve key alone meets the no-access panel on the home again. No request, item, key,
+    navigation row or API answer changes. Files attached meanwhile stay linked to their requests,
+    and P2.6's routes still serve them, with no card to show or remove them until a roll forward. An
+    item saved as non-stock keeps its kind.
+
+- **Administrative Affairs («الشئون الإدارية») on screen: purchase requests.** This is P2.W1 of
+  Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3, §9): the register, the record and
+  the editor over the API of P2.2 to P2.5, with every act a dialog on the record.
+  - **A sixth row,** «طلبات الشراء» / Purchase requests, on `administrationPurchaseRequest.view`,
+    wearing the clipboard glyph; a role holding only the department requester bundle sees exactly
+    that row. 146 → 147 seeded rows. Notices about a request now open its record, not the inbox.
+  - **For a department's focal point:** the register (`/administration/purchase-requests`) in the
+    board frame, searched by the number's start and filtered by several statuses, a company
+    department (every branch copy of it), «طلباتي» / My requests and the created days; «طلب شراء
+    جديد» / New purchase request opens the editor (`/new`), a page of up to 100 lines, each picking
+    an active item by code, name or barcode, a non-stock one marked, with a whole quantity in the
+    item's unit. A draft is edited on `/:id/edit` by its requester alone, and sent from its record
+    («إرسال للاعتماد»); a refusal names its remedy — the chain's three problems among them.
+  - **For approvers:** the record opens under `.view` or `.approve`, from a notice too, with the
+    platform's approval panel, where «البت في الطلب» approves, or rejects with a reason, and on an
+    approval may lower a line's quantity but never raise it, nor lower every line to nothing (the
+    approver rejects instead), and «إعادة للتعديل» sends it back with a reason. A decision by
+    someone who may act but not open the request closes its dialog and says so. Earlier rounds a
+    return archived are listed under the panel.
+  - **For procurement:** «إلغاء الطلب» / Cancel request, with a reason unless the request is a draft
+    that never took a number; the requester withdraws through the same dialog («سحب الطلب»).
+  - Every button is one the record's `availableActions` lists, disabled with its reason's words when
+    it is not enabled; a save or an act refused for a newer version, or an act refused for a status
+    the request has left, re-reads the request and keeps what was typed — and once the request no
+    longer takes the act, its dialog closes and says why. A save whose re-read fails says so, with a
+    retry. Department names that cannot be loaded are said so in the register, never as an empty
+    list. Each of the module's dialogs (the warehouse, item, unit, category and supplier dialogs
+    too) takes the focus when it opens and hands it back when it closes.
+    `ADMINISTRATION_EMPLOYEE_EXITED` and `ADMINISTRATION_REFERENCE_INACTIVE` are now worded for
+    whoever and whatever the record names, and the item form says beside the unit when a purchase
+    request line already names the item in it. The awaiting-decision page, the attachments, the
+    home's tile and counts, and the register's figures are P2.W2's.
+  - Rollback (RK-30): reverting removes the screens, the routes and the deep link; the navigation
+    row stays seeded but its route falls to the module's 404 until it is retired, and no request,
+    key or API answer changes.
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: the daily sweep and the
+  register's summary.** This is P2.7 of Phase 2 (`docs/12-planning/administration-module-phase-2.md`
+  §3): the contracts and the API; no screen reads either yet (P2.W2).
+  - **For approvers:** every morning at 06:00 UTC (08:00 or 09:00 in Cairo, the hour of leave's
+    reminder), a new scheduled task, `administration.purchaseRequestApprovals`, reminds each approver
+    who can decide a purchase request that has waited on their rung since an earlier Cairo day,
+    in-app and by email, «طلب شراء ما زال بانتظار قرارك» / "Purchase request still awaiting your
+    decision", with the number only — never the requester, nor whoever decided another rung of the
+    round.
+  - **For override holders:** a request nobody can decide is reported to them each day, with P2.4's
+    stuck notice and audience; a stop already reported that day, by a decision or an earlier run,
+    is not reported again.
+  - Each notice is sent once per request, rung and Cairo day, so a rerun or the retry of a failed
+    run tells nobody twice; a run that could not read or notify a request fails once the rest are
+    swept, so the scheduler retries it, and its log line counts what it did. The sweep writes no
+    request and no audit row; it is listed with the other scheduled tasks, where an administrator
+    can pause it or run it now.
+  - **For the register's readers:** `GET /api/v1/administration/purchase-requests/summary`, under
+    `.view`, takes the register's filters and answers the filtered set's total and its counts by
+    status, by department copy (with its name) and by Cairo month, within the register's own reach,
+    so its total is the register's.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.purchaseRequestApprovals/pause`), which
+    removes its repeatable job; then the revert removes the task, the route and the reminder's
+    sender at the next deploy, and the scheduler drops the task's row at boot. A revert without the
+    pause leaves the job armed in Redis, and the worker logs "no handler registered for job" each
+    morning. No request is changed, and the notices already sent and the template stay.
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: cancel and withdrawal.** This is
+  P2.5 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API.
+  A purchase request can now be ended before anything on it is ordered; no screen shows it yet
+  (P2.W1).
+  - **For procurement:** a new key, `administrationPurchaseRequest.cancel`, «إلغاء طلبات الشراء» /
+    "Cancel purchase requests", in the procurement manager's ready-made role, held at organization
+    scope. `POST /api/v1/administration/purchase-requests/:id/cancel` with the version ends a draft,
+    a request awaiting its approvers or an approved one, within the department and branch the key
+    covers; a reason is required, except on a draft that never took a number. A cancel sent from a
+    screen that another act has since overtaken is answered 409 `STALE_DOCUMENT` while the request
+    can still be ended, to be reloaded and sent again. The procurement manager is now also told of
+    every approval, as the owner answered (PRQ-2 (a)).
+  - **For the requester:** the same route withdraws their own draft, or their request while its
+    current round has no decision yet, under the read key alone (with a reason once it carries a
+    number). After the first decision it is refused (422 `ADMINISTRATION_TRANSITION_BLOCKED`,
+    `approvalSteps` · `decided`), and an approved request is the cancel key's alone (403).
+  - **For approvers:** when a request awaiting a decision is cancelled or withdrawn, those it was
+    waiting on are told in-app and by email, «تم إلغاء طلب شراء» / "Purchase request cancelled".
+  - **For automations:** `administration.purchaseRequest.cancelled`, with the request's ids, number,
+    scope, line count, status and order status, when a submitted or approved request is cancelled;
+    a draft's cancel is no event. Audited as `cancel` with its reason, and signalled to the request's
+    branch; the record's `availableActions` offers the cancel and the withdrawal exactly where the
+    route allows them, asking whether the read key's own scope finds the request.
+  - Rollback (RK-30): reverting removes the route, the key (and with it from the procurement
+    manager's role at the next boot), the event and the notice's sender; cancelled requests stay
+    cancelled and readable, the template stays, and nothing is rewritten.
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: decisions and returns.** This is
+  P2.4 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API.
+  Approvers decide a submitted purchase request on its approval chain, rung by rung, or send it back
+  to its requester; nobody cancels or withdraws one yet (P2.5), and no screen shows them (P2.W1).
+  - **For approvers:** `POST /api/v1/administration/purchase-requests/:id/decide` with the version,
+    `approved` or `rejected` and a comment, under `.approve` or `approval.override` within its reach.
+    An approval may lower lines, never raise them (`cuts`, kept as each line's cancelled quantity);
+    a cut above a line's open quantity, or cuts that leave nothing, are refused. A rejection needs
+    its reason (422 `ADMINISTRATION_REASON_REQUIRED`) and is final. The requester, creator or
+    submitter never decides or returns their own request, and one person decides one rung per round,
+    override holders and delegates included (403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `A1` or `B1`).
+    `POST …/:id/return` with a reason sends it back to draft: its number kept, the round archived, the
+    approvers' cuts folded into the quantities and a line cut to nothing removed. Of two acts that
+    race, the first is written and the other is refused: 409, or 422 when the first took the request
+    off its chain. Both answer the record, except to a caller who acted on `approval.override` alone
+    and may not open the request, who is answered 204 with no body.
+  - **`GET …/awaiting-decision`:** every request awaiting a decision within the reader's `.approve`
+    reach, oldest first. The record now carries the chain's trail for its reader (`approvalTrail`),
+    and its acts say who may decide or return.
+  - **Who is told:** the next rung's approvers when a decision keeps the request waiting; the
+    requester when it is approved, rejected or returned; procurement, the holders of `.cancel` at
+    organization scope, when it is approved (nobody holds `.cancel` before P2.5); and, when nobody is
+    left who can decide it, the override holders who can, «طلب شراء لا يوجد من يبت فيه».
+  - **For automations:** `administration.purchaseRequest.approved` and `….rejected`, with the
+    request's ids, number, scope, line count and status. Each decision is audited as
+    `approvalDecision` on the request, and the engine writes no row of its own; a return as
+    `statusChange` with its reason and the lines it folded.
+  - Rollback (RK-30): reverting removes the three routes, the two events and the four notices'
+    senders at the next deploy; requests already decided keep their status and trail, a request still
+    waiting stays readable in `pendingApproval` with nobody able to decide it until redeployed, and
+    the templates stay. Nothing is rewritten.
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: the submission to the
+  approval chain.** This is P2.3 of Phase 2 (`docs/12-planning/administration-module-phase-2.md`
+  §3): the contracts and the API. A department's focal point sends their own draft to its approval
+  chain; nobody decides, returns or cancels one yet (P2.4, P2.5), and no screen shows them (P2.W1).
+  - **For the focal point:** `POST /api/v1/administration/purchase-requests/:id/submit` with the
+    draft's version, under `.create` — the requester's own draft alone; a colleague of the same
+    department is refused (403). It takes the request's number, «PR-2026-000001», one series for the
+    company, restarted each Cairo year, gap-free (OD-57 A, OD-58 A); a returned request will keep
+    its own. A draft with no line, or a line whose item has been retired since, is refused, each
+    line by its index.
+  - **Who can decide it, checked first (OD-19 A):** the chain written at `/system/approvals` for
+    the new request type «طلبات الشراء» / Purchase requests, at the request's own department copy
+    and branch. With no chain, with nobody on any of its rungs, or with the first rung it would wait
+    on held only by the requester, the submission is refused (422
+    `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, detail `noChain`, `unstaffed` or `noEligibleApprover`)
+    and the draft stays a draft with no number. The request is decided on the chain it was
+    submitted on, whatever is done to the chain afterwards (ADR-041).
+  - **For approvers:** the holders of that first rung, other than the requester, are told in-app
+    and by email, «طلب شراء بانتظار قرارك» / "Purchase request awaiting your decision", with the
+    number only. Deciding arrives in P2.4.
+  - **For automations and HR notification rules:** a new event,
+    `administration.purchaseRequest.submitted`, with the request's ids, number, branch, department,
+    line count and the requester's ids (no names, no amounts); the module appears in the event
+    catalogue as «الشئون الإدارية» / Administrative Affairs.
+  - Audited as `statusChange` with the number, and signalled to the request's branch. New refusals
+    `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, `ADMINISTRATION_APPROVAL_NOT_PENDING` and
+    `ADMINISTRATION_APPROVAL_NOT_YOUR_STEP` (the last two for P2.4's decisions), worded in both
+    languages. `scripts/measure-purchase-request-contention.mjs` runs exit criterion 8's staging
+    measurement: ten 100-line submissions at once.
+  - Rollback (RK-30): reverting removes the route, the request type, the event and the notice's
+    sender at the next deploy; submitted requests stay readable in `pendingApproval` with their
+    numbers, the template and the counter rows stay, and nothing is rewritten.
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: request attachments.** This is
+  P2.6 of Phase 2 (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API;
+  no screen shows them yet (P2.W2).
+  - **For the requester** (the department's focal point, OD-16 A): while their purchase request is a
+    draft, `POST /api/v1/administration/purchase-requests/:id/attachments` files a spec sheet, a photo
+    or a memo with it — one PDF, JPEG, PNG or WebP file of up to 10 MB, a label of what it is, and the
+    draft's version — and `DELETE …/attachments/:attachmentId?version=` removes a file's link (the
+    file itself stays in Files). A draft holds at most 20 files (422 `ADMINISTRATION_ATTACHMENT_LIMIT`);
+    each link moves the draft's version. Only the requester writes them, and only on a draft: a
+    colleague of the same department is refused (403), and once the request leaves draft nothing is
+    added or removed (422 `ADMINISTRATION_INVALID_TRANSITION`), so approvers decide on the files the
+    request was submitted with. No file is required.
+  - **For readers and approvers:** `GET …/attachments/:attachmentId` sends the bytes inline and
+    `private, no-store` to whoever reads the record — a holder of `.view`, or of `.approve` alone —
+    and the platform's scan gate refuses a file still being scanned (`FILE_SCAN_PENDING`) or blocked
+    (`FILE_BLOCKED`); a file archived since its link is 404, as the record names it unavailable. The
+    record now lists its files, each with its scan state.
+  - **The platform's file paths** (`/api/v1/platform/files`) ask the request's own rule through the new
+    `administration/purchaseRequest` file authorizer: reading takes `.view` or `.approve`, and every
+    change — upload, replace, update, archive, restore, delete — takes the requester, on a draft, with
+    `.create` or `.edit` over the request's department.
+  - The boot ensures the file category `administration-request-attachments` («مرفقات الطلبات», kept
+    for ever, OD-77 A). Each link and removal is audited as `update` with an `attachment` field and
+    followed by a signal with the request's branch. No key, page or navigation row changes.
+  - Rollback (RK-30): reverting removes the three routes and the authorizer; files already filed stay
+    in Files under their requests, and the category stays, unread. With the authorizer gone, those
+    files fall back to the platform's own file rules: `file.view` lists them and `file.download`
+    reads them through `/platform/files`, and `file.edit` and `file.delete` change them. A rollback
+    that must keep them closed reverts the three routes but keeps `purchaseRequestFileAuthorizer` in
+    the manifest's `fileEntityAuthorizers`. Any cleanup of the stored files is an operator act the
+    owner approves (P2 plan §15).
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: drafts — the record, the
+  register and the editor's API.** This is P2.2 of Phase 2
+  (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API. A
+  department's focal point raises a purchase request, «طلب شراء», and edits it while it is a
+  draft; nobody submits, decides, returns or cancels one yet (P2.3 to P2.5), and no screen shows
+  them (P2.W1).
+  - **Four keys and a page:** `administrationPurchaseRequest.view`, `.create`, `.edit` and
+    `.approve` («عرض طلبات الشراء», «إنشاء طلبات الشراء», «تعديل طلبات الشراء», «اعتماد طلبات
+    الشراء») on «طلبات الشراء», over `/api/v1/administration/purchase-requests` and `/:id`. The
+    approve key is declared now so the chains of P2.3 can name it, and opens the record of what it
+    reaches; it decides nothing before P2.4.
+  - **For the department's focal point** (OD-16 A), who holds the new ready-made role «منسق طلبات
+    الإدارة» / Department requester at department scope: `POST /purchase-requests` raises a draft
+    with its needed-by date, justification, notes and up to 100 lines, each an item and a whole
+    quantity (OD-14 C: no free-text line). The requester is always the caller's own employee, read
+    from HR through the directory, and the request is filed on that employee's department copy and
+    its branch, under the top bar's choice; a login with no employee, an employee with no
+    department, one who has left and one whose branch is not their department's are refused, each
+    with its own detail. Retired items are refused on a new line and kept on a line that already
+    names them. `PATCH /purchase-requests/:id` edits a draft with its version — its requester's
+    alone; a colleague of the same department reads it and is refused the edit (403).
+  - **For readers:** the register filters by status (several), department copy, requester, created
+    day (Cairo days) and the start of a number, and sorts by number, created, submitted or needed
+    by; a department reader reads their copy, a branch reader the branch, `own` what they raised,
+    and a `section` grant only what its holder raised (read as `own`, since a request carries no
+    section). The record carries the requester's and the branch's snapshots, the
+    lines with their items' snapshots and counters, and `availableActions` — what this reader may
+    do now, with the reason when not. The procurement officer and manager, the Administrative
+    Affairs manager and the auditor gain `.view`; the Administrative Affairs manager gains
+    `.approve`.
+  - **Items:** the item register and one item now also open to `.create`, so the request's item
+    picker reads them without the item key; and once a request's line names an item, an edit that
+    changes the item's unit is refused (422 `ADMINISTRATION_ITEM_UNIT_LOCKED`), every other edit
+    unaffected.
+  - New refusals `ADMINISTRATION_INVALID_TRANSITION`, `ADMINISTRATION_TRANSITION_BLOCKED` and
+    `ADMINISTRATION_ITEM_UNIT_LOCKED`, worded in both languages; audited as `create` and `update`,
+    each followed by a signal with the request's branch (topic `administration.purchaseRequest`).
+    The workforce reset keeps the requests, and HR's permanent delete rewrites their requester's
+    name. The boot ensures this year's purchase-request number counter.
+  - Rollback (RK-30): reverting removes the keys, the page, the routes and the role's keys at the
+    next boot; the collection, its counter row and the role stay, unread, and nothing else is
+    rewritten.
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests' groundwork: yearly document
+  numbers and the item's kind.** This is P2.1, the first module slice of Phase 2, purchase
+  requests (`docs/12-planning/administration-module-phase-2.md` §3): the contracts and the API
+  only. No key, route, page or screen changes, and nothing takes a number yet: the first purchase
+  request is numbered by P2.3's submission.
+  - **The item's kind** (OD-14 C). For the master-data desk, the holders of the item write keys at
+    organization scope: an item is a stock item or a non-stock one, a service or a good no store
+    keeps, which purchase requests will name as they name any item. The item create,
+    `POST /api/v1/administration/items`, takes `stockTracked` (default true), the edit,
+    `PATCH /items/:id`, changes it with the version (never to null), and the item's record and
+    register rows carry it; the trail records it on the `create` and on the `update` that changes
+    it. The register has no filter by kind. Items saved before this release have no such field and
+    read as stock items, as every item was, and no row is rewritten. It changes no rule until P5,
+    where a non-stock line posts no movement. The items screen shows no kind yet (P2.W2).
+  - **Yearly document numbers** (OD-57 A, OD-58 A). `formatAdministrationNumber` and
+    `parseAdministrationNumber` in the contracts write and read «PR-2026-000001»: a four-digit
+    year, then six digits that grow wider past 999,999, one spelling per number. On the server a
+    series is a document kind and a year, counted on `purchaseRequest:<year>`; the year and the
+    business date a document stores come from one instant, so the year turns at Cairo's midnight,
+    not UTC's (RK-13), and a series' floor reads that year's numbers in the formatter's spelling
+    only, grouped by length, as the item and supplier codes' does. The module reads the Cairo
+    calendar the contracts hold through `shared/cairo-day.ts`, a re-export; nothing is copied.
+  - For the web, the item create's client type is `CreateAdministrationItemInput`, in which
+    `stockTracked` may be left out; no screen changes.
+  - Rollback (RK-30): reverting removes the field from the contracts, the API and the DTO; items
+    saved with it keep it, unread, and nothing else is stored.
+
+- **Approvals: an audit verb for an approval decision, and the approval panel and the chain screen
+  in the reader's language.** This is P2.0, the platform prerequisites of Administrative Affairs'
+  Phase 2, purchase requests (`docs/12-planning/administration-module-phase-2.md` §3; design
+  §18.1), shipped on their own, with no module code.
+  - **The verb.** `approvalDecision` joins `AUDIT_ACTIONS` (OD-82 A): a decision on one rung of an
+    approval chain, by the rung's holder or by an override, recorded under a verb of its own that
+    the audit trail can be filtered on. The audit screen names it «البت في اعتماد» / "Approval
+    decided", the event catalog's words for the same act. Nothing writes it yet: purchase-request
+    decisions (P2.4) are its first writer. It is not a broadcast verb.
+  - **The approval panel,** on every record that carries an approval chain (today HR leave's),
+    names each rung by its caption in the reader's language, or by its level's name («مدير الفرع» /
+    "Branch manager") where the caption has no words in that language; it showed the Arabic caption
+    to every reader. It no longer prints a rung's raw `permissionKey · level` line, a key that its
+    readers, requesters and approvers, have no catalog to look up. A rung decided by an override
+    still shows the key used, `approval.override`.
+  - **The chain screen** (`/system/approvals`, for administrators holding `approval.configure`)
+    names request types, departments and branches in the reader's language, in its list and in
+    the editor's request-type, department and branch selects; it showed the Arabic names in both
+    languages. The rung keys an administrator chooses stay as they are.
+  - `ApprovalChainPanel.spec.tsx` checks the caption in each locale, the level's name without one,
+    and no key line; the new `ApprovalWorkflowsPage.spec.tsx` renders the list in both locales and
+    pins the editor's three selects; `system-admin-i18n.spec.ts` pins the verb and its labels.
+  - **Deploy.** At least one release before P2.4, or P2.4's api and worker deployed together: a
+    worker that predates the verb refuses an audit job that carries it (RK-29).
+  - Rollback (RK-30): reverting removes the verb, which no row holds before P2.4, and restores the
+    Arabic-only names and the key line; nothing stored changes.
+
+- **The approvals engine's baseline: its tests over today's behavior.** This is PX-1.1, the first
+  code slice of PX-1, which hardens the platform approvals engine before Administrative Affairs'
+  money approvals run on it (`docs/12-planning/administration-module-phase-px1.md` §3; ADR-041). It
+  ships tests only, the coverage the design's R12 asks for
+  (`docs/12-planning/administration-module-decisions-and-phases.md` §15.2.1), so each later fix can
+  show the case it changes. `apps/api/src/platform/approvals/approval.service.spec.ts`, the
+  service's first spec, mocks its seams and covers which chain applies and the staffing memo, a
+  rung's holder deciding and deciding early, the refusals `approvals.notYourStep` and
+  `approvals.alreadyDecided`, the override, where a request stands, the trail's flags, the
+  notification list and the chain save's three refusals. `apps/api/tests/integration/approvals.spec.ts`
+  writes a two-rung `hr.leave` chain through `PUT /api/v1/platform/approvals` and takes a leave
+  request through `pendingApproval` to approved and to rejected, each decision writing leave's
+  `leaveDecision` row and the engine's own. A case that pins a defect PX-1.2 to PX-1.6 fix names it: today a chain with nobody on any
+  rung, or no chain at all, reads approved (R2), an `approval.override` held at any scope decides
+  (R4), and a save accepts any registered key under the version the server just read (R9). The
+  engine still records its own row before leave's write; PX-1.5 keeps that for leave, which stays
+  an 'engine' type, and a case pins it (R5). An `approval.override` that has expired already
+  decides nothing, and a guard case keeps it so. Nothing changes for HR leave or for anyone else: no
+  source file, route, key, setting or row changes. Rollback: reverting it removes the two spec
+  files and leaves nothing behind (RK-30).
+
+- **Administrative Affairs («الشئون الإدارية») on screen: the suppliers — closing Phase 1.** The
+  supplier register and each supplier's record over P1b.1's API, typed in by hand as the owner asked
+  («لأ خلينا من غير شيتات او بيانات دلوقتى»). This is P1b.W, the last Phase 1 pull request of the
+  design (`docs/12-planning/administration-module-decisions-and-phases.md` §19.1, §19.5, §19.10).
+  - **A fifth row,** «الموردون» / Suppliers, on `administrationSupplier.view`, wearing the existing
+    building glyph; a reader holding only that key sees exactly that row. The home gains its tile
+    and the live suppliers' count. 144 → 145 seeded rows.
+  - **The supplier register** (`/administration/suppliers`), in the board frame: searched by code or
+    name, filtered by one category (a top-level one reads its subcategories' suppliers too) and the
+    status; the categories each supplier supplies by name. **A phone is masked in the list**
+    («010****5678») and shown whole only on the record; no phone travels in the address. A row opens
+    the record.
+  - **A supplier's record** (`/administration/suppliers/:id`): its names, registration numbers,
+    payment terms, categories, phone, e-mail, address and contact people. **A tax number another
+    supplier holds is a warning, never a block** (OD-11 (i)): the record names up to five other
+    holders, each a link, a retired one marked, and a save that lands on a shared number says so.
+  - **The supplier's documents** (OD-11 A): a paper is filed with what it is and its file (PDF or a
+    photo, up to 10 MB, at most 20), opened in the page — a photo inline, a PDF in a frame — and
+    removed from the list. Its virus-scan state is shown: «قيد الفحص» while scanned, the record
+    reading itself again until the scanner answers; «محظور» never opens; «الملف غير متاح» for a file
+    gone. A file of another type is refused before it is sent. Filing and removing take
+    `administrationSupplier.edit`.
+  - **The form** adds or corrects a supplier — no code box (the server gives «SUP-00001»), no VAT
+    status until OD-29 gives its values, no bank data — with its contact people as rows (at most
+    20), its categories picked from both levels, and Active to retire it on an edit. Save stays
+    pressable and names what is missing; an e-mail that is no address is marked before a round trip.
+    A save that meets a newer version of the supplier shows it as it now is with the reader's own
+    changes kept over it, so the next Save goes through and undoes nothing the other person saved.
+  - **Refusals worded for every record that meets them:** `ADMINISTRATION_ATTACHMENT_LIMIT` (a full
+    documents list) gains its words in both languages, `ADMINISTRATION_REFERENCE_INACTIVE` now says
+    «a unit or category chosen» — a supplier's retired category as well as an item's — and
+    `FILE_TYPE_NOT_ALLOWED` is said in the reader's words instead of the server's English sentence.
+    A category change refreshes the supplier screens too, on the reader's own screen and through
+    realtime alike.
+
+- **Administrative Affairs («الشئون الإدارية») on screen: the home, the items, the warehouses, and the
+  units and categories.** The Phase 1 screens over the three API slices before them, where master data
+  is typed in by hand, as the owner asked («لأ خلينا من غير شيتات او بيانات دلوقتى»). This is P1a.W of
+  the design (`docs/12-planning/administration-module-decisions-and-phases.md` §19.1, §19.5).
+  - **A sidebar category of its own,** «الشئون الإدارية» / Administrative Affairs, after ATM and before
+    System Administration (sort order 29), with four rows and no sections (OD-62 A): «الرئيسية»,
+    «المخازن», «الأصناف» and «وحدات القياس والتصنيفات», each on the key its screen's route asks
+    (`administrationWarehouse.view`, `administrationItem.view`, `administrationCatalog.manage`; the
+    home row on the items key). The launcher tile wears a new box glyph (OD-62.1 A), which the Items
+    row wears too; the Warehouses row wears a new warehouse glyph. 140 → 144 seeded rows.
+  - **The home** (`/administration`, no route guard: the page decides) draws a tile per screen the
+    reader's grants open and the live warehouses' and items' counts, each read under its own key; a
+    count that fails says so, never 0, and a reader with none of the screens is told so.
+  - **The item register** and **an item's record** (`/administration/items`, `/items/:id`): searched
+    by code, name or barcode, filtered by one category (a top-level one reads its subcategories'
+    items too), one unit and the status; a row opens the record. The form adds or corrects an item —
+    no code box (the server gives «ITM-00001»), no stock box, an Arabic name that may carry a Latin
+    brand («حبر HP 85A»), a category filed where an item may be filed (a subcategory where its
+    category has one), whole-number levels kept in order, and Active to retire it on an edit.
+  - **The warehouse register** (`/administration/warehouses`): its branch filter offers only the
+    branches the reader may read, and drops a remembered one the server no longer offers; a row's
+    edit is offered only where the server says the edit would be taken; the keeper is shown as HR
+    answers today — marked when they have left, flagged when HR no longer knows them. The form opens
+    a store only in a branch it may be opened in — «add» shows only while some branch takes one —
+    keeps the branch for good, names a department of that branch (one since retired stays, marked)
+    and a keeper through the module's own picker of people who work here today.
+  - **Units and categories** (`/administration/catalogs`): one tab each, edited — never deleted — in
+    a dialog, a category's parent picked from the active top-level categories.
+  - **Every register wears the board frame** (OD-83 B), which the owner asked for module by module —
+    Fleet, then ATM («عايزك فى كل الصفحات تثبت الفورم والفلتر وتخلي الجدول بس هو اللى يعمل
+    Scroll»), then IT and System Administration: the title, the filters and the pager keep their
+    place and only the rows scroll. Filters are remembered across visits and carried in the URL.
+  - **Every refusal of the module is worded in both languages** in the shared table
+    (`ADMINISTRATION_DUPLICATE`, `_CATEGORY_PARENT_INVALID`, `_STOCK_LEVELS_ORDER`,
+    `_REFERENCE_INACTIVE`, `_SUBCATEGORY_REQUIRED`, `_EMPLOYEE_EXITED`, `_DEACTIVATION_BLOCKED`), and
+    each dialog also says, beside the field a refusal names, what to change. Save stays pressable and
+    names what is missing. A save refused because someone saved the record meanwhile shows the record
+    as it now is with the reader's own changes kept over it, so the next Save is taken and undoes
+    nothing the other person saved.
+
+- **Administrative Affairs («الشئون الإدارية»), third slice: warehouses, and the keeper picker.** The
+  stores of each branch, «المخازن», with the «Warehouse manager / responsible person» the owner's
+  request lists in a warehouse's master data, typed on the screens as the owner asked («لأ خلينا من
+  غير شيتات او بيانات دلوقتى»). This is P1a.3 of the design
+  (`docs/12-planning/administration-module-decisions-and-phases.md` §19.1): the API only; the
+  Warehouses screen arrives with P1a.W.
+  - **Three keys and a page:** `administrationWarehouse.view`, `.create` and `.edit` («عرض المخازن»,
+    «إنشاء المخازن», «تعديل المخازن») on «المخازن», over `/api/v1/administration/warehouses` and
+    `/warehouses/:id`. Several stores per branch, each typed main, branch or sub (OD-10 A), with a
+    code unique in the company, a name unique in its branch (compared folded, under a unique index,
+    so two spellings typed at the same moment make one store); either clash answers 409
+    `ADMINISTRATION_DUPLICATE` naming the field (`code` or `name`). A store may name an owning
+    department of its own branch, which grants nothing, a location and notes. The branch is set once,
+    at the create, and never edited.
+  - **Read fail-closed, written in reach.** Every read goes through the shared branch rule: the
+    organization reads everything, narrowed by the top bar; a branch holder their branches; a
+    department or section holder, or a department copy by role or by delegation, the branch it sits in;
+    `own` nothing. A `branchId` filter outside the reader's reach is 400 `OUT_OF_REACH`, and a store
+    outside it 404. A create needs `.create` over the body's branch, an edit `.edit` over the store's,
+    which no department grant gives; a create files under the top bar's branch, so another branch is
+    400 `OUT_OF_REACH` on `body.branchId` (ADR-028); every row says whether its reader may edit it (`canEdit`), and
+    says so only when the edit would find it under the top bar's branch. A write outside the key's
+    reach is 403. A closed or unknown branch, or a department that is not an active copy in the
+    store's own branch, is 404. An edit that sends a branch is 400 `VALIDATION_FAILED`. An edit sent
+    with an old `version` answers 409 `STALE_DOCUMENT` before any rule judges it.
+  - **The branch options:** `GET /warehouses/branch-options` lists every active branch as the top
+    bar's switcher names and orders them, each with `canView` and `canCreate` for its reader, so the
+    screen's filter and create dialog offer only what the server would accept.
+  - **The keeper,** «أمين المخزن» (OD-10 keeper (i)), picked from `GET /api/v1/administration/people`
+    (and `/people/:employeeId`), which whoever may create or edit a warehouse reads through the
+    platform directory, never HR: the people who work here today, in the keys' reach, with seven
+    facts each. A keeper a save names must be one the picker would offer its writer: anybody outside
+    the keys' reach is 404, as the picker's by-id read answers, whatever their status. A keeper HR
+    answers as having left is refused, 422 `ADMINISTRATION_EMPLOYEE_EXITED`. The keeper is stored as
+    an id and named from HR at every read, so no name is copied onto the store.
+  - **Retiring** is `isActive: false`, refused while stock, transit or an open document holds the
+    store (OD-70 B, 422 `ADMINISTRATION_DEACTIVATION_BLOCKED`); nothing can hold one before stock
+    exists, so in this phase a store retires freely.
+  - **A workforce reset keeps the warehouses** (OD-64 A): a store outlives its keeper, whose id then
+    names nobody until another is named.
+  - Audited as `create`, `update`, `activate` and `deactivate`, each followed by one signal carrying
+    the store's branch, so branch-scoped screens refresh too. The six ready-made roles gain the
+    warehouse keys §6.5 gives them: the view key for «أمين المخزن», «موظف المشتريات», «مدير المشتريات»,
+    «مدير الشئون الإدارية» and «المراجع الداخلي», all three for «مسؤول البيانات الأساسية».
+
+- **Administrative Affairs («الشئون الإدارية»), suppliers: the register, the «SUP-» code and the
+  suppliers' papers.** The «Suppliers» master data the owner's request names, typed on the screens
+  as the owner asked («لأ خلينا من غير شيتات او بيانات دلوقتى»), so nothing is loaded at deploy.
+  This is P1b.1 of the design (`docs/12-planning/administration-module-decisions-and-phases.md`
+  §19.1), under ADR-040: the register is the module's own, a platform seam may read it later, and
+  IT's vendors and Fleet's workshops are untouched. The API only; the Suppliers screen arrives with
+  P1b.W.
+  - **Three keys and a page:** `administrationSupplier.view`, `.create` and `.edit` («عرض
+    الموردين», «إنشاء الموردين», «تعديل الموردين») on «الموردون», over
+    `/api/v1/administration/suppliers` and `/suppliers/:id`. Any holder of `.view` reads the whole
+    register, a retired supplier by its id included; the writes need the key at ORGANIZATION scope
+    (OD-04 A), as every master-data write does.
+  - **What a supplier holds** (OD-11 A): its trade name in Arabic and English, phone, e-mail,
+    address, up to 20 contact people, the item categories it supplies, its tax and commercial
+    registration numbers, payment terms as free text, notes, and active or retired (OD-12 A). No
+    bank, IBAN or account data and no national id. The VAT status is kept empty until OD-29 gives
+    its values. A contact's phone is redacted from the logs at the root and up to two levels deep
+    (`CONTACT_PHONE_PATHS`).
+  - **A generated code, «SUP-00001»** (OD-05 A), on the same counter machinery as the items' under
+    its own key, `supplier:global`: two creates at once get consecutive codes, a create refused
+    inside its transaction gives its number back, and the seed and every create raise the counter
+    above the highest code already given.
+  - **One supplier per name; a repeated tax number warns.** The Arabic name is compared folded
+    («قطعه» = «قطعة») under a unique index, so two spellings typed at the same moment make one
+    supplier (409 `ADMINISTRATION_DUPLICATE`, field `name`). A tax number another supplier holds is
+    saved — a supplier's branches may be separate records — and the supplier's record names up to
+    five other holders, retired ones marked (OD-11 (i)).
+  - **Categories:** the supplier's categories must exist (404) and, when named anew, be active
+    (422 `ADMINISTRATION_REFERENCE_INACTIVE`, naming each retired one); a supplier keeps one that
+    retired later. The categories list now also opens to `administrationSupplier.create` and
+    `.edit`, so the supplier form can pick them; `?categoryId=` of a category reads its
+    subcategories' suppliers too.
+  - **The suppliers' papers** (OD-11 A): a file category of their own, «مستندات الموردين», PDF and
+    images up to 10 MB, kept for ever (OD-76 (i), OD-77 A). `POST /suppliers/:id/attachments` files
+    one under the supplier with its label and the version the person saw; a `GET` of
+    `/suppliers/:id/attachments/:attachmentId` sends it inline, `private, no-store`, refused while a
+    virus scan is pending (`FILE_SCAN_PENDING`) or after it blocked the file (`FILE_BLOCKED`); a
+    `DELETE` of the same path removes the link and keeps the file. A supplier holds at most 20
+    papers (422 `ADMINISTRATION_ATTACHMENT_LIMIT`), an upload its link does not reach is withdrawn,
+    its record shows each paper's scan state, and a paper is never reached through another
+    supplier. The platform's own file paths ask the supplier's keys, writes only at organization
+    scope.
+  - **Every ready-made role reads suppliers** (OD-78 A): the storekeeper, the procurement officer
+    and manager, the Administrative Affairs manager and the auditor gain `.view`; «مسؤول البيانات
+    الأساسية» gains all three.
+  - Audited as `create`, `update`, `activate` and `deactivate`, a paper's link as an `update` naming
+    it; the realtime topic `administration.supplier`.
+
+- **Administrative Affairs («الشئون الإدارية»), second slice: items, and the «ITM-» code.** The
+  item master every store, request and order will name, with the «Category / Subcategory» the
+  owner's request lists among an item's fields, typed on the screens as the owner asked
+  («لأ خلينا من غير شيتات او بيانات دلوقتى»), so nothing is loaded at deploy. This is P1a.2 of the design
+  (`docs/12-planning/administration-module-decisions-and-phases.md` §19.1): the API only; the
+  Items screen arrives with P1a.W.
+  - **Three keys and a page:** `administrationItem.view`, `.create` and `.edit` («عرض الأصناف»,
+    «إنشاء الأصناف», «تعديل الأصناف») on «الأصناف», over `/api/v1/administration/items` and
+    `/items/:id`. Any holder of `.view` reads the whole register; the writes need the key at
+    ORGANIZATION scope (OD-04 A), as the catalog's do. A retired item still resolves by its id.
+  - **A generated code, «ITM-00001»** (OD-05 A), taken inside the create's transaction from the
+    module's counter (`administration_counters`, the shared `defineCounter`): two creates at once
+    get consecutive codes, and a create refused inside the transaction gives its number back, so the
+    series has no gap. The seed raises the counter to the highest code already given, at any width,
+    and every create does again first, so a lost counter never comes back below a used code.
+  - **One item per name and per barcode.** The Arabic name is compared folded («قطعه» = «قطعة») under
+    a unique index, so two spellings typed at the same moment make one item; a barcode, optional,
+    belongs to one live item (OD-05 (i)) and its unique index is its only check. Either clash
+    answers 409 `ADMINISTRATION_DUPLICATE` naming the field (`name` or `barcode`). `search` reads
+    the code, both names and the barcode, so a scan finds its item.
+  - **Its rules, each refused with its own code:** the levels are whole numbers from 0 (OD-08; 400
+    `VALIDATION_FAILED`) and keep minimum ≤ reorder point ≤ maximum where set (OD-09; 422
+    `ADMINISTRATION_STOCK_LEVELS_ORDER`, naming the fields); a retired unit or category is not given
+    to an item, though an item keeps one that retired later (422
+    `ADMINISTRATION_REFERENCE_INACTIVE`); and an item is not filed in a category with active
+    subcategories — it names one of them (OD-06 (i); 422 `ADMINISTRATION_SUBCATEGORY_REQUIRED`). An
+    item filed before its category gained its first subcategory keeps it until its next edit, which
+    re-files it; retiring it or bringing it back, and nothing else, is not that edit. An edit sent with an old `version` answers 409 `STALE_DOCUMENT` before any rule
+    judges it, for units and categories too. The list labels each item with its category, that
+    category's parent and its unit, and `?categoryId=` of a category reads its subcategories' items
+    too.
+  - **An item reader reads the units and categories.** Both lists now take `administrationItem.view`
+    as well as `administrationCatalog.manage`, so the item form's lists populate; their realtime
+    topics move to the item key, beside the new `administration.item`.
+  - **Five more ready-made roles** (OD-78 A), seeded as managed roles with the item view key and
+    assigned to nobody: «أمين المخزن», «موظف المشتريات», «مدير المشتريات», «مدير الشئون الإدارية» and
+    «المراجع الداخلي»; «مسؤول البيانات الأساسية» gains the three item keys.
+  - Audited as `create`, `update`, `activate` and `deactivate`, with an explicit signal after a
+    (de)activation.
+
+- **Administrative Affairs («الشئون الإدارية»), first slice: units of measure and item categories.**
+  The owner's request of 2026-10-29 for warehouses and procurement starts with its master data; the
+  owner, 2026-11-24, on the open decisions: «اعمل انت الـ Recommendations من عندك دلوقتى وبعدين نبقى
+  نعدل», and on loading lists from files: «لأ خلينا من غير شيتات او بيانات دلوقتى» — so master data is
+  typed on the screens and nothing is loaded at deploy. This is P1a.1 of the design
+  (`docs/12-planning/administration-module-decisions-and-phases.md` §19.1): the API only; the
+  screens, the menu category and its rows arrive with P1a.W.
+  - **A new module, `administration`**, with one key and one page: `administrationCatalog.manage`
+    («إدارة وحدات القياس وتصنيفات الأصناف») on «وحدات القياس والتصنيفات». It reads and writes
+    `/api/v1/administration/catalog-items?kind=unit` and `/api/v1/administration/item-categories`.
+    The writes need the key at ORGANIZATION scope (OD-04 A): one taxonomy serves every branch, so a
+    branch-scoped or delegated holder reads the lists and writes none of them (403).
+  - **Two spellings of one name are one row.** Each name is stored with `nameKey`, its Arabic
+    folded by the shared `foldName` («قطعه» = «قطعة», «الاثاث» = «الأثاث»), under a unique index —
+    per kind for units, per parent for categories — so two people typing both spellings at the same
+    moment get one unit, not two. A clash answers 409 `ADMINISTRATION_DUPLICATE` naming the field
+    (`name` or `code`). Nothing is deleted: `isActive: false` retires a row, which keeps its name.
+  - **Two category levels** (OD-06 A): a category, or a subcategory under a top-level one. A refused
+    parent answers 422 `ADMINISTRATION_CATEGORY_PARENT_INVALID` with its reason — itself, one of its
+    own subcategories, a subcategory, a retired parent, or a move of a category that has
+    subcategories. `?topLevel=true` lists the level a parent is picked from, `?parentId=` one
+    category's subcategories.
+  - **An Arabic name needs a letter or a digit.** A name of tatweel or harakat alone («ـ», «ً»)
+    folds to nothing, so it is refused as 400 `VALIDATION_FAILED`.
+  - **The indexes are the module's own to build.** Its seed builds them first through the shared
+    `syncDeclaredIndexes('apply', …)` and logs the report; each repository waits for its
+    collection's indexes before its first write, so a failed build refuses the write and the next
+    one tries again.
+  - **A ready-made role, «مسؤول البيانات الأساسية»** (`administration-master-data`, OD-78 A), seeded
+    as a managed role holding the catalog key and assigned to nobody.
+  - Audited as `create`, `update`, `activate` and `deactivate`; the realtime topics
+    `administration.catalogItem` and `administration.itemCategory`; the role matrix names the module
+    «الشئون الإدارية» / Administrative Affairs.
 
 - **«ساعات العمل»: the hours each department owes, edited on their own screen.** A new tab on
   «الإعدادات» (`/hr-settings/working-hours`) sets the working hours per department for employees
@@ -2698,6 +4497,1373 @@ its entry here in the same PR.
         vans, the roster van's drivers, midnight's one gate, `isBoardUndoKey`, the exchange and the
         archived pair, `applySwapToDraft`, `swapOperation`, `modeStepOf`, `shipmentsLeftBehind`, the
         window's pair tick, the shipments note and the notes' line.
+  - Round 33 — «تسليم المحصنات» على يوم مضى، وشاشة «الشحنات المسلَّمة». The owner: «انا عاوزك تفتحلى
+    الايام اللى فاتت فى تسليم المحصنات ك روية فقط زى ما عملنا فى شاشة توزيع المحصنات
+    وعاوز اعمل شاشة جديدة زى شاشةاليوم التشغيلى بس يظهر بس اللى اتسلمت سواء يومى او كانت محصنة ف
+    الخونة واسلمت ل بنك هتظهرلى لما تكون تم التسليم بس الاجراءات هيكون فيه علامة صح
+    لما ادوس عليها لازم يكون فيه رقم الايصال ويفضل الصورة تكون مرفوعه و يحدد البنك من او الى اللى
+    هيتحسب عليه تكلفة نقل الشحنة». His answers: on the day board's ✓ (it completes a shipment with no
+    receipt number) — «الشاشة الجديدة حاجاتها لوحدها»; on the receipt photo at ✓ — «اختيارية مع
+    تنبيه».
+    - A — «انا عاوزك تفتحلى الايام اللى فاتت فى تسليم المحصنات ك روية فقط زى ما عملنا فى شاشة توزيع
+      المحصنات». «تسليم المحصنات» (`VaultHandoverPage`, `/operations/vault/handover`) opens a past
+      day as that day's RECORD, view only, as «توزيع المحصنات» became in Round 30.
+      - «يوم التسليم» takes a past day (it had a floor at today, and a past `?date=` opened on today —
+        `readDistributionDate`, gone: the screen reads its day as the distribution does,
+        `readDistributionDay`). Today stays the default; a later day is still the plan, to read and
+        print, its «تسليم» off as before.
+      - The record is the distribution's (`lib/secured-distribution.ts` `isRecordScreen`): the
+        URL's day before the read is in, then the SERVER's `past` (a PC clock running ahead never
+        turns today into a record), plus midnight passing on a screen left open — yesterday's read
+        turns into yesterday's record. Every act asks ONE gate,
+        `canHandOver = mayHandOver && !isRecord`: no «تسليم» on any van (not even a disabled one), no
+        confirmation (one left open at midnight shuts with the day), nothing sent. In the hint's place the calm notice «سجل يوم …
+        — للعرض فقط، لا يمكن التعديل» and what it shows; where the acts would stand, «سجل · للعرض
+        فقط» and «العودة إلى اليوم». No drag or menu (the screen had none). The van filters, the
+        hover cards and «طباعة» still work.
+      - What it shows: each van of the day with what rode it, and what became of each محصنة as the
+        vault reads it back — «سلّمتها الخزينة» (it left the vault: out for delivery, or delivered
+        since; when, on the Cairo clock, and who pressed «تسليم»), «بقيت بالخزينة ولم تُسلَّم», or
+        «لم تستلمها الخزينة» — on its chip and on its card (`recordHandoverState`). Under each van:
+        «سُلِّمت محصنتان · سلّمها … · 10:15» and how many on it were not handed over
+        (`vanHandoverRecord`, `handoverWhen` — the day too when the release was on another). The top
+        figure «جاهزة للتسليم» becomes «سُلِّمت»; the packages are the read's own (`recordPackages`,
+        a van that went out keeps its counts). Drawn calmly: no rose on «بلا سيارة» or its figure, no
+        placing alarm on a van (`calm`); the left column says «لم تُوزَّع على سيارة في ذلك اليوم».
+      - «طباعة» on a record prints the van's sheet and says it is one: «سجل يوم … — للاطلاع فقط، ولا
+        يُسلَّم منه شيء» in the day's place, and «التسليم: …» (who, how many, when) after the crew
+        (`lib/van-load-sheet.ts` `record`).
+      - The server. The read already answered a past day as its record, for the vault's grant too
+        (`GET /operations/secured/distribution?date=`, `operationsShipment.view` or
+        `operationsVault.view` — Round 30). It now says, on a record and to a reader of the vault
+        only, what was handed over, when and by whom — `recordHandovers` (contracts
+        `OperationsSecuredDistributionHandoverDto`: `shipmentId`, `handedOverAt`,
+        `handedOverByName`), read from the custody's release (`releasedAt`, and `releasedById` — the
+        token's user of the dispatch, now on `VaultCustodyView`), named by the directory (one read
+        for the day, `userDisplayNames`); null on today, on a later day and without the vault's
+        grant. «تسليم» on a past day's van stays refused, before any shipment is read:
+        `POST /operations/secured/dispatch` → 422 `OPERATIONS_DISPATCH_NOT_TODAY` (Round 17
+        `assertTodaysVan`, its tests «refuses a van of a PASSED day the same way — that van has
+        left» and Round 30's «keeps «تسليم» off the record’s vans too — they have left»). A future
+        day keeps its rule (read as the plan, «تسليم» refused). No new permission, page or
+        collection.
+      - Specs rewritten: (web) `lib/secured-distribution.spec.ts` «the day «تسليم المحصنات» opens on»
+        — «reads a real day from today on, else today (the server’s default)» → «reads ANY real day
+        — from today on as before — else today …», «never a past day on the vault’s screen — a past
+        day’s vans have left» → «a past day on the vault’s screen too — as its record, view only
+        (Round 33)», «never a malformed one …» on the shared reader; `pages/secured-distribution.spec.tsx`
+        «yesterday’s read left open past Cairo midnight: «تسليم» is off, the load in the vault
+        notwithstanding» → «… turns into yesterday’s record: no «تسليم» at all …» (the case it drew —
+        a read just in, the server's day behind the PC's — kept as its own: «a read just in whose
+        server day is behind this PC’s clock: not a record — «تسليم» stays off by the live day»),
+        «shuts every act through ONE gate …» (its pins of the vault's floor, `min={minDay}` and
+        `readDistributionDate`, now pin none), «the vault hands over through the existing dispatch
+        …» (the two gates now `day === today && !isRecord` and `canHandOver`). New: (api, run whole)
+        `operations-distribution.spec.ts` «Round 33 — «تسليم المحصنات» on a PAST day …» — the record
+        on the vault's own grant (its van, every status, who handed over and when — a treasurer
+        named apart from the admin who placed), withheld from a desk reader and null on today and a
+        day to come, every «تسليم» of the record refused with nothing released; (web) the page's
+        Round 33 block (the notice, no write control, the marks, the van lines, the figures and
+        packages, calm, before the read, a reader without the dispatch grant, every word in both
+        languages, the one gate), `recordHandovers`, `recordHandoverState`, `vanHandoverRecord`,
+        `handoverWhen`, the record's sheet.
+    - B — «وعاوز اعمل شاشة جديدة زى شاشةاليوم التشغيلى بس يظهر بس اللى اتسلمت سواء يومى او كانت محصنة
+      ف الخونة واسلمت ل بنك هتظهرلى لما تكون تم التسليم بس الاجراءات هيكون فيه علامة صح لما ادوس عليها
+      لازم يكون فيه رقم الايصال ويفضل الصورة تكون مرفوعه و يحدد البنك من او الى اللى هيتحسب عليه تكلفة
+      نقل الشحنة». A new screen, «الشحنات المسلَّمة» («Delivered shipments»,
+      `/operations/shipments/delivered`), a sidebar row and a home card right beneath «اليوم التشغيلي», on
+      the day board's own read grant (`operationsShipment.view`). No new permission, page or collection.
+      - Which rows: what REACHED ITS BANK on one Cairo day — the day board's own «تم التسليم», its crew
+        captain's delivery to the destination in the app (`captainDeliveredAt`, the pickup leg of a
+        daily shipment, the delivery leg of a محصنة), and for a محصنة only once it has left the vault
+        (`dispatched` or `completed` — one in the vault, out and not delivered yet, or delivered into
+        the vault by its pickup leg is not listed). One rule in the contract
+        (`isOperationsShipmentDeliveredToBank`); the leg is read the one way every board reads it
+        (`legDeliveredAt`, apps/api `shipments/delivered.ts`, which `boardView` now uses too). The day
+        is the Cairo day of the delivery, cut at Cairo midnight; oldest delivery first.
+      - The screen is «اليوم التشغيلي»'s board (`ShipmentsBoard`, new `kind="delivered"`): the same
+        figures, the same filters on one row (van, bank, from, to, area, captain, type) with «حالة
+        التأكيد» — «بانتظار التأكيد» / «مؤكَّدة» / «الكل» — in «التسليم»'s place, and «يوم التسليم» (today
+        by default, any day before it; never a later one — `readDeliveredDay`). A row awaiting its ✓ is
+        the day board's yellow «تم التسليم» with the time the captain delivered it; a confirmed one is
+        green, «مؤكَّدة», with «إيصال رقم …», «تُحتسب على البنك (من / إلى)», and «بدون صورة» while it has no
+        receipt photo («اختيارية مع تنبيه»). «صورة الإيصال» is the day board's own column; «السجل» stays;
+        no «إضافة شحنة», no day board ✓, no edit or delete on this screen.
+      - The ✓ (for `operationsShipment.complete`, the day board's ✓ grant) opens «تأكيد التسليم», in the
+        boards' dialog design (Tab kept inside — the swap window's trap, moved to
+        `components/use-focus-trap.ts` and shared; Escape closes): «رقم الإيصال» required (trimmed, at
+        most 40 characters — `deliveryReceiptNumberProblem`, the same rule on the server); «صورة
+        الإيصال» optional — the photo there is shown, a new one is picked and goes up through the day
+        board's own upload right after the confirmation; without one the dialog warns that the row will
+        keep «بدون صورة»; «البنك الذي تُحتسب عليه تكلفة النقل» — exactly two, «من» (the origin branch's
+        bank) and «إلى» (the destination's), each by bank and branch, with a note when both are one
+        bank (the side is still recorded). «إلغاء التأكيد» on a confirmed row, asked first. A refusal
+        that says the row moved (not delivered, confirmed by a colleague, a stale version) re-reads the
+        screen and closes the dialog onto it; a box the server names is marked.
+      - Its own record («الشاشة الجديدة حاجاتها لوحدها»): `deliveryConfirmation` on the shipment —
+        `receiptNumber`, `billedSide` (`origin` / `destination`), `billedBranchId`, `billedBankId`,
+        `confirmedById`, `confirmedAt`; absent or null = not confirmed, no migration. The bank billed is
+        the SERVER's — the bank of the branch on the side chosen, read at the ✓ — and who confirmed is
+        the token's user; the client sends neither (a body naming a bank or a person is refused, 400).
+        Writing it moves NOTHING else: not `status`, not the day board's ✓ (`receivedById` /
+        `receivedAt`), not `mainBankId`, `secondaryBankId`, `receiptNumber` or `vaultReceiptNumber`.
+        The day board's ✓ and its undo work as before, beside it.
+      - API: `GET /operations/shipments/delivered?date=YYYY-MM-DD` (`operationsShipment.view`; today in
+        Cairo by default) → `{date, today, shipments, crews}` (`today` the server's — Round 33
+        critic), the day board's rows (`boardForReader`) with `deliveryConfirmation` (bank and person
+        by name); `POST` / `DELETE` on
+        `/operations/shipments/:id/delivery-confirmation` (`operationsShipment.complete`)
+        `{receiptNumber, billedSide, version}` / `{version}` →
+        `{shipmentId, version, deliveryConfirmation}`. Refused:
+        404 deleted or unknown; 422 `OPERATIONS_DELIVERY_RECEIPT_NUMBER_REQUIRED` /
+        `OPERATIONS_DELIVERY_RECEIPT_NUMBER_TOO_LONG` (detail `receiptNumber`, `REQUIRED` /
+        `MAX_LENGTH`), `OPERATIONS_DELIVERY_BILLED_SIDE_REQUIRED` (detail `billedSide`); 409
+        `OPERATIONS_SHIPMENT_NOT_DELIVERED`, `OPERATIONS_DELIVERY_ALREADY_CONFIRMED`,
+        `OPERATIONS_DELIVERY_NOT_CONFIRMED` (the undo), `STALE_DOCUMENT`. Audited on the shipment;
+        «السجل» shows «أُكِّد التسليم بالإيصال» / «أُلغي تأكيد التسليم بالإيصال» (kinds `deliveryConfirmed`
+        / `deliveryUnconfirmed`, fields `deliveryReceiptNumber`, `billedBank`); events
+        `operations.shipment.deliveryConfirmed` / `.deliveryUnconfirmed`. The screen's read lives
+        under the day board's cache key, so every act that moves the board, and the shipments'
+        realtime topics, move it. One leg index for the day's read (`ix_delivered_at_live`).
+      - The receipt photo's lock (Round 10), opened ONCE: a محصنة the vault has received stays locked,
+        EXCEPT that one which has reached its bank and has NO photo may take its FIRST one — the bank's
+        receipt, which exists only after the delivery (`isOperationsReceiptPhotoAddable`, on the
+        server's upload, the platform's file authorizer and the board's photo cell alike). A photo
+        already there is never replaced or deleted on a locked row; a محصنة in the vault, or out and
+        not delivered, is locked as before.
+      - Specs rewritten (the board's new kind, the rules unchanged): (web) `lib/day-board.spec.ts`
+        «names them in the table’s column order» and «reads every filter from its param» (the new
+        `confirmed` param); `pages/shipment-screens.spec.ts` ««عاوز عادى يعدل و يحذف» …» (the photo
+        follows `canManageReceipts`, `canEditRows` by default), ««هنزود التاريخ التسليم …»»
+        (`const secured = kind === 'secured' || kind === 'vault'`), ««والحالة …»» (a page's `statusCell`
+        first); `pages/day-board-filters.spec.ts` «draws the vault’s two status boxes …» (the
+        confirmation box in the chain); `operations-navigation.spec.ts` (nineteen pages); (api)
+        `seed-navigation-operations.spec.ts` and `operations-navigation.spec.ts` (the new row in the
+        lists), `seed-navigation.spec.ts` «declares the row count …» and `auth-seed-login.spec.ts`
+        `SEEDED_APPLICATIONS` (139 → 140). New: (contracts) `operations-delivered.spec.ts`; (api, run whole)
+        `tests/integration/operations-delivered.spec.ts` — only what reached its bank (daily delivered,
+        محصنة out of the vault delivered; not undelivered, in the vault, out not delivered, delivered
+        into the vault, deleted), Cairo midnight both sides, today by default, the grants, the ✓ with
+        the origin's and the destination's bank and the token's user, nothing else on the shipment
+        changed, the log and the events, every refusal above, the undo, the day board's ✓ beside it,
+        the first photo of a delivered محصنة; (api unit) `shipment-log.spec.ts` «prints the delivery
+        confirmed with its receipt, and its undo, as their own kinds»; (web) `lib/delivered-board.spec.ts`,
+        `pages/delivered-shipments.spec.tsx` (the board, the day box, the filter, both row states and
+        «بدون صورة», the ✓ and undo by grant, no other act, the photo, the dialog's fields, sides and
+        warning, focus and Escape, both languages), the i18n keys; the persistence census
+        (`shared/lib/remembered-filters-coverage.spec.ts`) classifies the new page COVERED, its filters
+        remembered as the day board's and `date` not (it opens on today).
+      - Verified on the real stack (the live API, the captains' «تم التسليم» driven in the app). One
+        fix: a refused «إلغاء التأكيد» (a colleague had taken it back, 409) was said twice, the same
+        sentence from the global notifier and from the row; it is said once now, the global
+        notifier's (`DeliveredRowAction`). New spec: `pages/delivered-shipments.spec.tsx` «says a
+        refused «إلغاء التأكيد» ONCE — the global notifier’s, no toast of its own».
+      - Round 33 critic (the build's, never the owner's):
+        - A confirmed delivery keeps the two branches it was billed between. The ✓ records the bank of
+          «من فرع» or «إلى فرع»; an edit that moved either one afterwards (the day board's form, or the
+          history's on a past row) left the record naming a branch the shipment no longer had. Now
+          `PATCH /operations/shipments/:id` refuses moving either branch while `deliveryConfirmation`
+          stands — 409 `OPERATIONS_DELIVERY_CONFIRMED_BRANCH_LOCKED`, nothing written, in both
+          languages on the form: «ألغِ التأكيد في «الشحنات المسلَّمة» أولًا، ثم غيِّر «من فرع» أو «إلى
+          فرع»». A branch sent back unchanged is no move; every other field (the billed main bank, the
+          secondary bank, the lines, the dates, the notes) edits as before — the record reads none of
+          them. One rule for both doors of the edit (`prepareEdit`, `assertConfirmedBranchesKept`).
+        - «Today» is the SERVER's. The screen named the desk PC's Cairo day in every request and
+          bounded «يوم التسليم» by it: a PC a day ahead opened on an empty tomorrow, one a day behind
+          could not reach the server's today at all. The default read now names no day and the read
+          says the server's Cairo `today` (`OperationsDeliveredBoardDto.today`, read once with the day
+          answered); the box's latest day and the day a `?date=` may name are bounded by it
+          (`readDeliveredDay` → the day asked, or null for the default). The PC's clock only says when
+          to ask again: the default read is keyed by it, so a screen left open re-reads at midnight.
+        - Midnight no longer throws away an open ✓. While the screen read the new day, the dialog's row
+          was missing and the dialog vanished with the number typed, the side chosen and the photo
+          picked. The dialog now stays on the row it was opened on while the screen reads another day,
+          or is still reading (`deliveredDialogRow`); on its own day's read it follows its row as
+          before. The day moving on is said once: «بدأ يوم جديد — انتقلت الشاشة إلى تسليمات اليوم.
+          تسليمات يوم … تجدها باختياره في «يوم التسليم»» (`defaultDayLeft`).
+        - A colleague deleted the shipment under an open ✓: the 404 closed the dialog but nothing
+          re-read the screen, so the row stayed yellow, offering a ✓ refused every time. A 404 is now
+          one of the refusals that re-read it (`isDeliveryConflict`).
+        - Screen readers and keyboards: «إلغاء التأكيد» no longer carries `aria-pressed` (it was
+          announced "undo, pressed" — the day board's own warning on its ✓); «من» / «إلى» are one Tab
+          stop, and the arrows move and choose inside the group in the reading direction, down on a
+          phone (`billedSideTabStop`, `billedSideAfterKey`, `modeStepOf` — the swap window's three ways).
+        - The undo's toast said twice was the verifier's fix, above.
+        - Specs rewritten (the rule changed): (web) `lib/delivered-board.spec.ts` «is today by default,
+          any real day before it when asked, never a later one» → «asks a real day before today by
+          name, else NO day — the server’s own today»; `pages/delivered-shipments.spec.tsx` «lives under
+          the day board’s key …» (the key's `null` default beside the PC's clock day). New: (api, run
+          whole) `operations-delivered.spec.ts` «says ITS OWN Cairo today beside the day answered …» and
+          «Round 33 critic — a confirmed delivery keeps the two branches it was billed between» (each
+          branch refused with nothing written and no «السجل» row, the unchanged branches and the other
+          fields edited, undo → edit → ✓ on the new branch's bank); (web) the server's today against a
+          PC a day ahead and a day behind, the dialog past midnight, the day-moved notice, the 404
+          re-read, the undo's name, the one Tab stop, `defaultDayLeft`, `deliveredDialogRow`,
+          `billedSideTabStop`, `billedSideAfterKey`; `shared/lib/errors.spec.ts` the branch lock's words;
+          the i18n keys.
+    - C — the owner's review of the screenshots: «عاوز رثم الايصال فى عمود لوحده
+      عاوز كلمة طباعة دى تكون العلامة بس وممكن تحطها فى مكان فى الكارد عشان متخدش مساحة كبيره».
+      - «رقم الإيصال» in a column of its own on «الشحنات المسلَّمة», just before «صورة الإيصال» so a
+        receipt's number and its photo sit together: the number the ✓ recorded, in the board's figures
+        (digits typed on an Arabic keyboard read Latin) and in its own direction — «RC-20418» and
+        «77310» left to right, a number typed with Arabic words («إيصال ١٢٣٤٥») in their order — or «—»
+        on a row still awaiting its ✓. A number of up to 12 characters is one line, never broken; a longer one (up to the 40
+        the ✓ takes) wraps inside 7rem, every character on screen. «الحالة» no longer says «إيصال رقم
+        …» — «مؤكَّدة», «تُحتسب على …» and «بدون صورة» stay. The day board, the history, the secured
+        and the vault screens keep their columns exactly.
+      - Its box, «رقم الإيصال» («Receipt no.»), after «ملاحظات» as the column stands — `receipt` in
+        the address (a reload and a shared link keep it), cleared by the reset, and NOT remembered
+        across visits as the screen's other boxes are: it looks one receipt up, and a number brought
+        back from last week would open today's screen with every row awaiting its ✓ hidden (none has
+        a number yet) — `BOARD_LOOKUP_PARAMS`, `rememberedFilterParams`. A fragment of the
+        number finds it, folded (Arabic-Indic digits, Latin case) with its separators ignored: «rc
+        20418» and «٢٠٤١٨» find «RC-20418»; a row awaiting its ✓ has no number to find. No other board
+        offers or reads it. The screen has no Excel or print of its rows, so none was added.
+      - The room for a fourteenth column, measured on the built screen (stubbed API, dark and light):
+        the delivered board takes the vault board's (Round 17) — names wrap from 4rem, a note is cut at
+        4rem, the cells' sides 7px below 1750px — and the number's cell gives up its sides as the icon
+        boxes do. At 1366, 1440 and 1920: no sideways scroll on the page, the table inside its frame,
+        the ✓ column whole, with a note on a row too (at 1366 the table scrolled 2px sideways before,
+        32px with a note). A day with a 40-character number and a note still scrolls the table 44px
+        at 1366 (234px before, the number then a line of «الحالة»), and fits from 1440. The filter row
+        stays one row; there the van's box takes a fifth more than an even share — the room its
+        suggestions' arrow took from «كود السيارة» once the row was cut in eleven — and the other
+        boxes share the row by the longer of their two names (`data-bar-box`, this screen's alone):
+        «من فرع» 1.16, the captain 1.19, the receipt's number 1.07, «إلى فرع» 1, the bank 0.9, the
+        notes 0.87, the area 0.8 — seven together as seven even shares, so «النوع» and «حالة التأكيد»
+        keep theirs. Every box's name is whole in Arabic at 1280, 1366, 1440 and 1920, and in English
+        but for one (before: «From branch» and «Crew captain» cut at 1280–1440, «Receipt no.» at 1280,
+        «رقم الإيصال» by 1px at 1280): the English «Vehicle code» still loses its last letter or two
+        under the browser's suggestions arrow at 1280 and 1440 (whole at 1366 and 1920), as it did
+        before this round. With a filter chosen the reset takes its room at the row's end: from
+        1366 every name stays whole; at 1280 three Arabic names are cut by 3px («اسم البنك»,
+        «المنطقة», «ملاحظات» — before, «قائد الطاقم» and «رقم الإيصال» by 3–5px) and five English ones
+        by 1–4px (as before). A type and a confirmation both chosen were already cut short in their
+        boxes at 1440 and are cut a little more. At 390 the screen behaves as before: the page still, the table scrolling inside its
+        frame, the filters two to a row (six rows now, five before).
+      - Specs rewritten (the rule changed): (web) `lib/day-board.spec.ts` «names them in the table’s
+        column order» → «… — «رقم الإيصال» last» and «reads every filter from its param» → «… —
+        «رقم الإيصال» too»; `lib/delivered-board.spec.ts` «is read from the URL, and only that board
+        offers it» → «… — ten boxes, «رقم الإيصال» last»; `pages/day-board-filters.spec.ts` «sizes each
+        text filter with a wrapper, since the control base class is w-full» → «sizes each text filter
+        with a wrapper — «رقم الإيصال» too — since the control base class is w-full» (eight typed
+        boxes) and «is the order of the columns themselves» → «… — «رقم الإيصال» before «صورة
+        الإيصال»»; `pages/shipment-screens.spec.ts` «makes the room for one-line badges on the vault’s
+        board alone» → «makes the room for one-line badges on the vault’s board, and for «رقم الإيصال»
+        on the delivered one». New: (web) `pages/delivered-shipments.spec.tsx` «Round 33 C …» (the
+        column's name in both languages and its place, the number and the dash, a long number,
+        «الحالة» without it, absent from the other four screens, the box and what it finds);
+        `lib/delivered-board.spec.ts` the number, `matchesReceiptNumber`, the board narrowed by it,
+        and «is read and offered, never remembered across visits — a lookup, not a standing slice»;
+        `pages/day-board-filters.spec.ts` the box last on that screen alone, the van box's share,
+        «shares «الشحنات المسلَّمة»’s one row by the boxes’ words — the total as the even share’s», and
+        «remembers «الشحنات المسلَّمة»’s boxes — never «رقم الإيصال», a one-off lookup, nor its day»;
+        `pages/delivered-shipments.spec.tsx` «lets a number typed in Arabic words keep their order —
+        the cell takes its first letter’s direction». The i18n key `operations.delivered.receiptNo` now names
+        the column and the box («رقم الإيصال»; it was the status line's «إيصال رقم»).
+      - «طباعة» on «تسليم المحصنات» is its icon alone (the same document drawing), at the END of each
+        van's head line, after the direction — a 24px square in the brand tint its word wore, named
+        «طباعة» («Print») to a screen reader, saying on hover what it prints («طباعة كشف تحميل السيارة
+        112»), the board's focus ring; `data-handover-print` kept. It prints exactly what it printed
+        (`print`, `lib/van-load-sheet.ts` unchanged), a record's sheet on a record. A press on it —
+        click, tap, Enter or Space — only prints: the van's card neither opens nor closes (the van's
+        group asks `vanTapAllowed` with `onAct`), and resting on it is not resting on the head (the
+        van's card waits no beat there, as on the captain's own name — `vanRestArms`); both rules
+        pure, in `lib/van-card.ts`. `VanCard` takes it as a new `headAction`; «توزيع المحصنات» gives
+        none and is unchanged.
+      - The row over the van is «تسليم»'s alone: on a record, and for a reader without
+        `operationsVault.dispatch`, there is no row at all (no empty strip) — each card 51px shorter
+        (47.5px at 390), the vans' column 153px shorter at 1366 and 1440 on the stubbed record day
+        (102px at 1920, 380px at 390). Today the row and the cards keep their height; «تسليم» on and
+        off are one height now (the filled one keeps a clear 1px edge), so every head lines up. The
+        head stays one line at 1366, 1440, 1920 and 390, dark and light; the code and the time are
+        never cut; the page never scrolls sideways at 390. The icon's 30px no longer come out of the
+        direction alone: a head that carries the icon measures its line (a size container,
+        `HEAD_SQUEEZE`), and at 18rem of line or less — on a 1024, 1366, 1440 or 1920 screen and a
+        phone; not at 1280, whose cards are wider — the time drops its clock (its «11:00» says what it is) and a crew
+        without a van drops its crossed-van drawing (its words say it), 16px and 22px back; the
+        direction is cut no shorter than its arrow and 28px of words (a shorter direction keeps its
+        own width, never padded). At 1366 a crew without a van now shows «حلوان» whole in Arabic and
+        in English (9px of it and 3px before this fix, 30px before the icon); «المعادي - حلوان» shows
+        73 of its 78px (57 before this fix); the long «السادس من أكتوبر…» 73px (57). At 1024 the same
+        (30/30, 71/78). Measured at every width from 360 to 1920 (8px apart, English, the widest
+        pill): «حلوان» whole, the line one line, no pill out of its line, the page still. With a
+        two-digit «No vehicle (12)» and a long direction at 1024 and 1366, 31–32px of the direction
+        show. «توزيع المحصنات»'s head carries no icon and none of this. The day bar's hint says where «طباعة» is («فوق كل سيارة «تسليم»، وفي نهاية رأسها أيقونة الطباعة
+        …»); to a reader without `operationsVault.dispatch`, whose vans have no «تسليم» and no row
+        over them, it says only «في نهاية رأس كل سيارة أيقونة الطباعة …» (the verifier's fix: it told
+        him «تسليم» was over each van).
+      - Specs rewritten (the rule changed): (web) `pages/secured-distribution.spec.tsx` «is the same
+        card on «تسليم المحصنات», under «تسليم» and «طباعة»» → «… under «تسليم», with «طباعة» at its
+        head line’s end», and «puts «تسليم» and «طباعة» over each van; «تسليم» counts only what the
+        vault holds» → «puts «تسليم» over each van and «طباعة» in its head; …». New: (web)
+        `pages/secured-distribution.spec.tsx` «Round 33 C» (the icon's name, tooltip, hook and no word
+        on the card, today, on a record and for a reader; its place at the head line's end; the line
+        squeezed on a narrow card; the one `print` of the van and its load; a press on it toggling
+        no van card and resting on it not the head's — `vanTapAllowed`'s `onAct`, `vanRestArms`; the
+        row over the van for «تسليم» alone, none on a record or for a reader without the grant, kept
+        on a day to come; the day's hint, «تسليم» over each van only to who has the grant; «توزيع
+        المحصنات»'s card unchanged); `components/distribution-van-card.spec.tsx` «Round 33 C»
+        (`headAction` at the line's end in both languages; «with an act, the line squeezes on a
+        narrow card — the clock and the no-van drawing go, the direction keeps a floor»; no row for
+        an absent, null or false `actions`; the card without them as it was); `lib/van-card.spec.ts`
+        «Round 33 C — the head’s own act is its own». Rewritten (the rule changed):
+        `components/distribution-round26.spec.tsx` «never opens while a drag is on, over an open
+        «نقل إلى…» menu, or on the captain’s own name» → «… — nor on the head’s own act» (the tap
+        path asks `onAct` too). New i18n keys `operations.handover.printTitle` and `operations.handover.hintViewer`;
+        `operations.handover.hint` rewritten.
+      - Verified on the live API (mongodb-memory-server) serving the built web: a ✓ through the
+        dialog puts its number in «رقم الإيصال» and nowhere else on the page, digits typed in
+        Arabic read Latin, undo brings the «—» back; the box finds «rc 204» and «٧٧٣», survives a
+        reload, and the reset clears it (it also came back on a fresh visit then — no longer, see
+        the critic's review below). The icon prints today's sheet and the
+        record's (the record's sheet byte-identical to HEAD's word button's), by click, Enter,
+        Space and a phone's tap, and opens no van card; «تسليم» still hands over today. The day
+        board, the history, the secured and the vault boards draw the same columns and boxes as
+        HEAD's build, and «توزيع المحصنات» the same van heads.
+      - The critic's review, seven findings, each fixed with a spec that fails on the code before
+        it (each fix reverted once and its spec seen red): (1) the direction starved by the icon on
+        a narrow card — the head's squeeze above; (2) the English bar names cut — the shares by
+        their words above; (3) the day's hint naming «تسليم» to a reader without the grant — the
+        verifier's fix, its spec re-run red without it; (4) a number typed with Arabic words drawn
+        backwards — the cell's direction is its own (`dir="auto"`); (5) «رقم الإيصال» remembered —
+        read, never remembered; (6) the print's «only prints» pinned by source regexes and class
+        strings — the rules are pure (`vanTapAllowed`'s `onAct`, `vanRestArms`) and tested in
+        `lib/van-card.spec.ts`, the card asks them instead of stopping the click, and the round's
+        markup specs read hooks and order (`data-van-head-action` after `data-van-direction`), not
+        whole class strings; (7) the print change labelled «Round 33b» in code, specs and i18n while
+        this entry is «C» — every label is «Round 33 C» now.
+  - Round 34 — أسهم «تبديل بين سيارتين» على «لوحة التشغيلة»، و«البيانات المرجعية». The owner, by
+    voice: «عاوز في السواب بتاع العربيتين في الشاشة بتاعت لوحة التشغيلة. السواب عايز يكون أسهم اللي
+    أنا ببدل ما بينهم وبين عربيتين، اللي هو السهم الشمال أو السهم اليمين أو السهمين اللي تحت بعض،
+    يكون السهمين اليمين والشمال نفس اللون والسهم اللي في النص لون مختلف. وعاوز أغير اللي اوت بتاع
+    بيانات المراجعة يكون بروفيشنال أكتر من كده، وعاوز الداتا اللي تبقى كبيرة زي الفروع والمناطق
+    والبنوك وهكذا يكون في سيرش اقدر اسيرش بيه.» («بيانات المراجعة» is the dictation of «البيانات
+    المرجعية», `/operations/catalogs`.)
+    - A — «السواب عايز يكون أسهم … السهم الشمال أو السهم اليمين أو السهمين اللي تحت بعض، يكون
+      السهمين اليمين والشمال نفس اللون والسهم اللي في النص لون مختلف». The three ways between the
+      two cards of «تبديل بين سيارتين» (`CrewSwapDialog`, Round 32 C) are ARROW buttons now (new
+      `components/crew-swap-arrows.tsx`), their word labels and short lines gone: a one-way move is
+      ONE arrow from the card that sends to the card that receives; the swap is the TWO arrows one
+      under the other (⇄).
+      - Where they point, in every layout (`swapArrowAim`, `swapArrowTurn`). Side by side (lg —
+        measured at 1024, 1366 and 1440) the first card is on the RIGHT in Arabic, so «من 213 إلى
+        255» points LEFT and «من 255 إلى 213» RIGHT, the swap's top arrow pointing as the one above
+        it and its bottom one as the one below; in English all of it mirrored (the first card on
+        the left). Stacked (390 and 768 — the cards one above the other, the three in a row between
+        them) the single arrows point DOWN and UP, toward the card below or above, and the swap
+        stands ⇅. Each glyph is drawn once and turned by CSS per layout.
+      - The colours: the two single arrows share one hue, sky — off a soft `sky-50` fill, a
+        `sky-300` border and a `sky-700` glyph (dark: `sky-400/10`, `sky-400/45`, `sky-300`), on a
+        solid `sky-600` (#0284c7) with a white glyph (4.1:1), a `sky-500/70` ring and its shadow;
+        the swap, the default way, the brand's indigo — off `brand-50`/`brand-300`/`brand-700`
+        (dark `brand-400/10`, `brand-200`), on `brand-600` #4f46e5 (6.3:1; dark `brand-500`
+        #6366f1, 4.47:1). Both apart from the preview's emerald «من 213» and rose «يبقى». The
+        keyboard's focus is a neutral outline outside the ring (`slate-900`, dark white); without a
+        second van the three are there at 40% and none can be pressed.
+      - The words: each arrow's name and tooltip say what it does with both vans —
+        «نقل المحدد من 213 إلى 255», «تبديل المحدد بين 213 و255 في الاتجاهين», «نقل المحدد من 255
+        إلى 213» («Move selected from 213 to 255», «Swap selected between 213 and 255, both
+        ways»); the group keeps «طريقة نقل المحدد». No caption under the arrows: each card's head
+        names its van right beside them, a single arrow at once marks the receiving card «تستقبل»
+        and dims its boxes, and the preview under them redraws.
+      - Kept as it was: the radio group, one way in the Tab order, the arrow keys in the reading
+        direction (`modeStepOf`), `data-swap-modes`/`data-swap-mode`, the swap as the default, what
+        each way does (`lib/crew-swap.ts` untouched), «تطبيق» and the preview. The buttons are
+        64×48 in the row and 56×48 in the column; the column went from 144px to 56px, the cards
+        took the room.
+      - i18n: `operations.crewPlan.swap.mode.{aToB,bToA,swap}` rewritten to name both vans;
+        `mode.{aToB,bToA,swap}Short` and `mode.{aToB,bToA,swap}Hint` removed (nothing drew them
+        any more).
+      - Specs. Rewritten (the rule changed): `components/crew-swap-dialog.spec.tsx` «the three ways
+        are a radio group: «نقل المحدد ←» «تبديل المحدد ⇄» «نقل المحدد →», the swap on» → «the
+        three ways are a radio group, the swap on — each named by what it does with both vans».
+        New, in the same file: «Round 34 A — the three ways are ARROWS between the two cards» (an
+        svg each and no word; each one's name and tooltip with both vans, Arabic and English; one
+        hue for the two single arrows and another for the swap, off and on; where each points per
+        language and per layout; `swapArrowAim` and `swapArrowTurn`; the roving Tab stop and the
+        arrow keys; no second van yet).
+      - Verified on the built web against the stubbed API at 390, 768, 1024, 1366 and 1440: each
+        glyph's computed transform points from the sending card's centre to the receiving one's,
+        Arabic and English; every arrow at least 44×44, no horizontal scroll; the two single
+        arrows' computed colours identical and the swap's another, the white glyphs' contrast
+        measured; ← (Arabic) and → (English) and ↓/↑ step the ways with the focus; «تطبيق» counts
+        what crosses one way.
+    - B — «وعاوز أغير اللي اوت بتاع بيانات المراجعة يكون بروفيشنال أكتر من كده، وعاوز الداتا اللي
+      تبقى كبيرة زي الفروع والمناطق والبنوك وهكذا يكون في سيرش اقدر اسيرش بيه». «البيانات المرجعية»
+      (`pages/CatalogsPage.tsx`, `/operations/catalogs`) in the boards' look — the day board's dark
+      filter bar and framed table, Fleet's figures — and a search on the three lists that grow.
+      - The kinds are a row of cards (new `components/CatalogKindCards.tsx`): each kind's icon in
+        its own tone, its name, and how many rows it holds in the boards' figures (Latin digits,
+        isolated left to right — «الفروع 1,340»), the chosen one in the site's purple with an edge
+        under it. Still a real tab list on `?kind=`: `role="tablist"`/`tab`/`tabpanel`,
+        `aria-selected`, one tab in the Tab order, the arrows walking it in the reading direction
+        (← is the next card in Arabic) and Home/End (`kindStep`). The counts: the banks from the
+        bank list the screen already reads whole; the branches and the areas from a one-row read
+        (`COUNT_READ`, its `totalItems`); the currencies and «أنواع التشغيل» from the whole lists
+        their tabs show (now read on every kind — they are 8 and 9 rows). «—» while a count is on
+        its way. On a phone the row scrolls inside itself and the chosen card is scrolled into it.
+      - A toolbar on banks, branches and areas (new `components/CatalogToolbar.tsx`, the boards'
+        `DARK_FILTER_BAR` over `FilterBar`): the search, «الحالة» (الكل / مُفعَّل / غير مُفعَّل →
+        `isActive`), on the branches «البنك» (كل البنوك / each bank → `bankId`), then the bar's own
+        reset once anything narrows and «n نتيجة» (Arabic forms: «نتيجة واحدة», «نتيجتان», «3
+        نتائج», «22 نتيجة»). One row from 1366px; on a phone the search takes a line and the two
+        lists share the next. «إضافة …» and «استيراد فروع من شيت» are the boards' buttons, at the
+        title's end on every kind.
+      - The search is the SERVER's (`search` — banks: operations name and both names; branches:
+        name, code, area; areas: both names and the governorate; folded there, `catalog-search.ts`).
+        Its rules are pure (new `lib/catalog-filters.ts`): sent ~300ms after the last key
+        (`createSearchDebounce` — «م», «مع», «معا» typed in a breath ask once); kept in `?q=` (a
+        reload or a shared link opens on it; typing replaces the history entry); the page back to
+        the first on any change, the page size kept; ✕ and Escape empty it at once; another kind
+        starts clean (`withCatalogKind` drops `q`, `status`, `bank` and the page), and a search
+        still waiting when the kind changes is dropped, never sent to the next kind; digits typed on
+        an Arabic keyboard are sent as Latin («١٢٣» → `123` — the server folds the letters, not the
+        digits) and runs of spaces as one, while the box keeps what was typed (`foldCatalogSearch`).
+        What was found is marked in the rows, folded as the server folds (`matchParts` —
+        «الاسكندريه» marks «الإسكندرية», «٢٠٤» marks «204»). While the next answer is asked the last
+        one stays on screen, dimmed, with a spinner in the count — three hooks of their own
+        (`useCatalogBanksPage`, `useCatalogBranchesPage`, `useCatalogAreasPage`, the same reads and
+        cache keys with `keepPreviousData`), so every other caller of `useOperationsBanks` & co.
+        reads exactly as before. The plain list still asks `{ page, pageSize }`, the query it always
+        asked.
+      - The table sits in one frame with its pager in the frame's foot (the numbered pager the
+        boards wear, 25 / 50 / 100 a page): the boards' table (`BOARD_TABLE_LOOK`) with its head held
+        while the rows scroll on a computer, comfortable rows (59px, 63px from 1750px), the names in
+        Cairo (the boards' monospace stack spread Arabic names word by word) and the codes and
+        numbers in the figures' face, the status as the boards' small badge, an inactive row dimmed,
+        the pen in the boards' action box, the maps pin kept. An empty answer says what was asked:
+        «لا توجد نتائج لـ «…»» with «مسح البحث» (and «مسح كل المرشحات» when a filter narrows too), or
+        «لا توجد نتائج تطابق المرشحات المحددة»; a list empty for real keeps its own words («لا توجد
+        فروع بعد»). Errors as before. On a phone the table scrolls sideways inside its frame.
+      - Currencies and «أنواع التشغيل» keep their drag, their arrows, their whole list on one page
+        and archive / restore, and take NO search: a filter over a dragged list would hide the rows
+        a drop lands between. Their note sits on the toolbar's line. The add / edit forms, the
+        branch import (in the list's place, as Round 29 drew it) and the address bar's `size` are as
+        they were.
+      - Without `operationsCatalog.manage` (the route asks for it; the screen no longer leans on
+        that) there is no add, no import, no pen, no grip, no arrows and no archive — the pens on
+        banks, branches, areas, currencies and types and the add button were drawn regardless
+        before. No new permission.
+      - The server: no change in B (the critic's review below folds the digits in
+        `catalog-search.ts`). Typing a bank's name into the branches' search is NOT matched: the
+        bank filter says it exactly, and the shipment form's branch picker reads the same endpoint
+        with `bankId` and `search` — matching the bank's name there would answer every branch of
+        «بنك مصر» to «مصر». The persistence census keeps the screen EXCLUDED, its reason now naming
+        `q`, `status` and `bank` (`shared/lib/remembered-filters-coverage.spec.ts`): they belong to
+        one kind and never cross a visit.
+      - Specs. Rewritten (the pager changed): `pages/catalogs-currency-order.spec.tsx` «shows no
+        pager — the whole list is on screen» and `pages/catalogs-shift-types.spec.tsx` «lists the
+        WHOLE catalog in the order the server answered — archived types too» — their «no pager»
+        looked for the old pager's «لكل صفحة» only (`common.pagination.perPage`), which the
+        new pager does not write; they now also assert no `data-catalog-pager` and no
+        `common.pager.perPage`. New: `lib/catalog-filters.spec.ts` (the kinds that search, the
+        address bar, the query, the digits, the arrows, the clock with fake timers, Escape, the
+        marks) and `pages/catalogs-layout.spec.tsx` (the cards — order, selection, ids, counts,
+        «—»; the search, the status and the bank reaching the query by its exact cache key; the
+        Arabic digits; the count and the reset; the marks; the figures and the badges; the four
+        empty states; each kind's toolbar and none on the dragged lists; the pager in the frame with
+        25 / 50 / 100; a bigger page; who may change what, on every kind; every new word in both
+        languages; no raw key in English).
+      - Verified on the built web (dist-r34b) against a stubbed API in the server's shapes with 10
+        banks, 1,340 branches over 4 banks, 120 areas, 8 currencies and 9 types, searching as the
+        server does: at 1366, 1440, 1920 and 390, dark and light — no sideways scroll of the page
+        or the board's frame, the toolbar on one row and the five cards in view from 1366, nothing
+        cut, the pager in the frame; at 390 the cards and the table scroll inside themselves and the
+        toolbar stacks. In the browser: seven keys typed 60ms apart sent ONE search, `?q=` and page
+        1, a reload kept it, Escape and ✕ cleared it, «٢٠٤» asked `204`, «غير مُفعَّل» and «بنك مصر»
+        reached the query, the reset cleared all, a kind switch dropped a waiting search, ← and Home
+        on the cards, the pager and 100 a page, a row's pen, «إضافة فرع», the import and back, the
+        empty state and «مسح البحث», the drag lists intact, English left to right.
+    - Round 34 verifier (the build's, never the owner's): on the real stack (the owner's four sheets
+      imported, 1,735 branches) at 768 and 820 the five kind cards share the row at 134–145px, and
+      with the icon BESIDE the name «أنواع التشغيل» had 56px and was cut («أنواع التـ…»). From `md`
+      to `lg` the icon now sits ABOVE the name (`CatalogKindCards`), whole at 768, 820, 900 and
+      1000; beside it again from `lg`, as before. New: `pages/catalogs-layout.spec.tsx` «from md to
+      lg the icon sits above the name, so «أنواع التشغيل» is not cut on a tablet».
+    - Round 34 critic (the build's, never the owner's): seven findings, each fixed with a spec that
+      fails on the code before it (each fix reverted once and its spec seen red).
+      - (1) A list read that failed left the toolbar's count at «جارٍ التحميل…» for good, beside
+        the table's «تعذّر التحميل»; and a `?bank=` that is no ObjectId reached the server, which
+        refuses it (400) — the whole list failed and the bank box named the raw id. Now the count
+        says «—» (named «تعذّر التحميل») and the pager hides while the read has failed;
+        `readCatalogFilters` reads a `bank` that is no id as no filter (contracts `objectId()`), and
+        `withKnownBank` one that names no bank on the list, once the list is in. New:
+        `lib/catalog-filters.spec.ts` «a bank that is not on the list is no filter once the list is
+        in …»; `pages/catalogs-layout.spec.tsx` «a link from elsewhere, and a read that failed»
+        (four cases). Rewritten (the rule changed): `lib/catalog-filters.spec.ts` «reads `q`,
+        `status` and `bank` — an unknown status is no filter at all» → «… — an unknown status, or a
+        bank that is no id, is no filter at all»; `pages/catalogs-layout.spec.tsx`'s bank fixtures
+        are ObjectIds now («b-nbe» → 24 hex digits, the server's shape), its assertions unchanged.
+      - (2) The toolbar's reset (or Back over a filter) pressed inside the 300ms wait left the typed
+        term in the box, and it landed in `?q=` after the reset. The box is a pure model now
+        (`createSearchBox` in `lib/catalog-filters.ts`; `CatalogToolbar` only hands it the keys and
+        the address bar): beside `q` it watches the rest of the narrowing (`searchBoxContext` — the
+        status and the bank), and a change made elsewhere puts the address bar's text in the box
+        and drops what was waiting; its own send coming back changes nothing. New:
+        `lib/catalog-filters.spec.ts` «the search box against the address bar» (the screen in
+        miniature — the model, `withCatalogSearch`, the reset, Back — six cases).
+      - (3) In English below `lg` the swap's ⇅ was not mirrored: the row read ↓ (↑↓) ↑, each of its
+        arrows against the one beside it. It is mirrored there now (`-scale-x-100 rotate-90`, reset
+        from `lg`): ↓ ⇅ ↑ in English, ↑ ⇅ ↓ in Arabic as before; the column (⇄) unchanged.
+        `swapArrowAim` lists the swap's two in the order the eye meets them — top first side by
+        side, left first stacked — so its `stacked` reads `up down` in Arabic, `down up` in English.
+      - (4) ✕ / Escape on a text never sent, or a space added, wrote the address bar anyway — the
+        page back to the first, and a `q` of spaces. `withCatalogSearch` writes nothing when the
+        folded question is unchanged, and never a `q` that folds to nothing. New:
+        `lib/catalog-filters.spec.ts` «what the box writes to the address bar» (three cases).
+      - (5) A code or a name saved with Arabic-Indic digits («١٠٤» — the form keeps what is typed)
+        was found by no typed form: the screen sends «104» for «١٠٤», and the server matched digits
+        literally. apps/api `catalog-search.ts` (`containsText`, every catalog's search) now
+        matches each digit in its Latin, Arabic-Indic and Persian forms («104», «١٠٤», «۱۰۴» find
+        one another). New: `catalog-search.spec.ts` «finds a code stored in Arabic-Indic or Persian
+        digits by its Latin digits, and every way round»; `tests/integration/operations.spec.ts`
+        «9b3. finds a code stored in Arabic-Indic digits by its Latin digits, and back» (Mongo's own
+        engine). Rewritten (the rule changed): `catalog-search.spec.ts` «treats two letters as one
+        exactly when normalizeArabic does» → «treats two characters as one exactly when
+        normalizeArabic, the digits read as Latin, does» (the reference fold gains `asciiDigits`,
+        and the Latin digits join the Arabic block).
+      - (6) The swap's spec pinned the dialog's source text and the turn's class strings: an
+        equivalent refactor broke it, while (3) passed. The radio group is its own hookless
+        component (`SwapWays` in `crew-swap-arrows.tsx`) whose key handler the spec calls, and the
+        arrows are read off the glyph's own svg heads, turned by the matrix its classes give in each
+        layout. Rewritten in `components/crew-swap-dialog.spec.tsx`: «the arrows point from the
+        sending card to the receiving one: left/right by the language, down/up stacked» → «the
+        arrows point where they say: the drawing, turned by its classes, against
+        `data-swap-points`», «each one-way arrow points from the sending card to the receiving one,
+        in every layout and language» and «the swap’s two arrows each point as the one-way arrow
+        beside them — ⇄ in the column, ↑ ⇅ ↓ / ↓ ⇅ ↑ in the row»; «the helpers agree:
+        `swapArrowAim` and `swapArrowTurn` for each way, each language» → «the words and the
+        drawing agree for every way, language and layout — and the two hues»; «the keyboard still
+        steps: one way in the Tab order, the arrow keys toward where the arrows go» → «the keyboard:
+        one way in the Tab order, and each arrow key moves to the way that lies that way»; and the
+        Round 32 critic block's «the arrow keys read the language: `modeStepOf` with the window’s
+        locale» → «the arrow keys read the language: the window’s ways step as its locale reads».
+      - (7) Before the second van each arrow was named «نقل المحدد من 150 إلى —» (and each box «…
+        إلى —»). Until it is chosen the second van is «السيارة الثانية» (new key
+        `operations.crewPlan.swap.secondVan`, «the second vehicle»), and each arrow's name and
+        tooltip add «اختر السيارة الثانية أولًا». Rewritten: «no second van yet: the arrows are
+        there, the swap marked, none to press» → «… — each named without a dash, and why»; «the
+        first card is that row, every item with its own box; the second is the board’s other rows»
+        (its box named «… إلى السيارة الثانية», no longer «إلى —»).
+    - D — the owner's review of A, on its screenshot: «أنا مش عايز كده، أنت كده عامل لي إن السهم اللي فوق
+      رصاصي والسهم اللي تحت رصاصي واللي في النص بنفسجي. أنا يعتبر محدد اللي في النص. البنفسجي ده هو اللون
+      الأشمل للويب سايت. أنا عايز تكون ألوان مختلفة، فاهم قصدي؟ ولما أنا أبقى هوفر يبقى يجيلي اللون ده، أو
+      لو أنا اخترت شمال أو يمين مثلا يفضل موجود لحد ما الداتا تتنقل ثانية أو ثانيتين ويقوم جاي متشال،
+      فاهم؟» The arrows are ACTIONS now, each in its own colour, and the window works on a copy of the
+      two rows until «تطبيق».
+      - The colours (`SWAP_ARROW_LOOK`, `crew-swap-arrows.tsx`): never grey, never the site's violet.
+        The two one-way arrows share sky, the swap is orange — apart from the brand, the cards' emerald
+        «من 213» and rose «لم يُنقل», and the amber «إجازة». At rest each is plainly in its colour: light
+        `sky-50` #f0f9ff / `sky-500` border / `sky-700` #0369a1 glyph (5.57:1) and `orange-50` #fff7ed /
+        `orange-500` / `orange-700` #c2410c (4.88:1); dark a 15% tint over the window's navy, a 70%
+        `sky-400` / `orange-400` border and a `sky-300` #7dd3fc / `orange-300` #fdba74 glyph (9.73:1,
+        9.87:1). Under the pointer and the keyboard's focus each fills solid — `sky-600` #0284c7,
+        `orange-600` #ea580c — with a white glyph (4.10:1, 3.56:1; a glyph's bar is 3:1), dark and light
+        alike; the focus also keeps its neutral outline outside, and its ring is the arrow's own hue (the
+        base layer's brand ring no longer shows on an arrow). All measured from computed styles.
+      - No way is «selected»: the radio group is gone. The three are a toolbar of buttons (`SwapArrows`):
+        one in the Tab order, the arrow keys moving the FOCUS in the reading direction (`modeStepOf`, as
+        A and the critic set the directions — they still point from the sending card to the receiving
+        one at 390, 768 and 1440, Arabic and English), Enter and Space pressing. A press MOVES the ticked
+        items at once with the same rules as before (`planSwap`: away that day, a slot his role does not
+        fit, no room left, an archived type keep an item back, named): the arrived items carry the
+        emerald «من 213» until «تطبيق» or close, a value a one-way field replaced is named struck beside
+        the one that took its place («بدلًا من 09:00» — also when a field went there and back and the
+        other row's value is gone), what a rule kept back flashes rose «لم يُنقل» on its card and the
+        notice under the arrows names it and why («لم يُنقل محمد ياسر احمد علي — خانة القائد في 255
+        ممتلئة»; it stays until the next press or undo, to be read), and the ticks clear. The pressed
+        arrow stays filled in its colour for `SWAP_HOLD_MS` = 1.4s (measured 1,395–1,400ms in the
+        browser), its glyph nudging twice toward the receiving card (`swap-nudge`, 2 × 700ms,
+        `motion-safe:` only — none under reduced motion, the fill stays), what it brought settling in,
+        the receiving card(s) framed in its hue with «تستقبل»; then it rests. Several presses follow one
+        another, each on what the one before left; «تراجع عن آخر نقل» in the footer takes them back one
+        at a time — the items home and ticked again as before the press — down to the opening state.
+      - Why an arrow cannot act, in its tooltip and its name (`aria-disabled`, still focusable — the
+        pressed arrow keeps the focus; softened to 60%, still in its colour): «اختر السيارة الثانية
+        أولًا» (no second van yet), «حدّد ما يُنقل من 213 أولًا» / «حدّد ما يُبدَّل على إحدى السيارتين
+        أولًا» (nothing ticked where it sends from), «النقل الجاري لم يكتمل بعد» (a press still playing).
+        «تطبيق» is off while nothing has changed («لم يتغيّر شيء بعد» — moved there and back is no
+        change); «تغيير» the second van is off while moves stand («طبِّق النقل أو تراجع عنه قبل تغيير
+        السيارة الثانية»).
+      - The window's state is a pure model, new `lib/crew-swap-window.ts` (`swapWindowReducer`: the
+        ticks, the presses, the last press, the arrow held; `swapArrowWhy`; `createSwapHoldClock`);
+        `lib/crew-swap.ts` composes the presses (`SwapStep`, `replaySwap`, `swapChanged`, `swapArrivals`,
+        `swapReplacedValues`, `swapStepsOperation`, `applySwapStepsToDraft`). The window keeps the
+        presses, never the rows they made: the cards are the presses replayed over the two rows as the
+        board holds them NOW, so another desk's save under the open window shows on the cards with the
+        moves on top, judged again.
+      - The page contract: `CrewSwapDialog`'s `onApply(bKey, picks, mode)` → `onApply(bKey, steps)`.
+        «تطبيق» hands over the presses and `CrewBoardPage` replays them on its draft as it is at that
+        press (`applySwapStepsToDraft` with the board's own `swapRules` — a man HR marked away since,
+        or one another desk moved, is judged again) as ONE operation of the board's «تراجع» (one press
+        takes all of it back), the standing crew letting go of the two rows as before; named a move
+        («نقل المحدد من 213 إلى 255») when every press went that one way, else the swap. Nothing is
+        saved until «حفظ». «إلغاء», ✕ and Escape drop every move with the window. `DesignSave` takes a
+        `title` (why it is off).
+      - Removed: the «بعد التطبيق — معاينة» section (`previewCard`, `data-swap-after`/`data-swap-preview`)
+        — the cards show it live — and with it the «ينتقل إلى …» line; the «تستقبل» tag and the
+        disabled receiving boxes of a chosen one-way (no way is chosen; the tag shows only while a press
+        plays); the «shared» field box of the swap way. The window went from the full 900px screen with
+        the preview scrolling to 561px at 1440×900, no scroll. Kept: the footer's count, now «نُقل: ٢ ·
+        بقي: ١» (every item the presses moved; what the last press kept back), and the «المحصنات
+        الموزَّعة … تبقى» note — on the working card, once the row's captains or direction have changed.
+      - i18n: removed `operations.crewPlan.swap.preview`, `swap.previewHint`, `swap.after`,
+        `swap.left`, `swap.receivingHint` and `swap.itemExchange`; new
+        `swap.why.{playing,nothingOn,nothingEither}`, `swap.keptLine`,
+        `swap.undoLast`, `swap.undoLastTitle`, `swap.undoNone`, `swap.nothingChanged`,
+        `swap.changeLocked`; rewritten `swap.summary` («نُقل: … · بقي: …» / «Moved: … · Kept back: …»),
+        `swap.kept` («لم يُنقل» / «Not moved»), `swap.nothing` («حدّد ما يُنقل ثم اضغط سهمًا»),
+        `swap.mode.group` («نقل المحدد بين السيارتين»). Tailwind: keyframes `swap-nudge`,
+        `swap-nudge-back`, `swap-arrive`, `swap-flash`.
+      - Specs. Rewritten (the rule changed), all in `components/crew-swap-dialog.spec.tsx`: «nothing to
+        apply and no preview until the second van is picked» → «nothing to apply until the second van is
+        picked — and no preview section at all»; the describe «two cards side by side, the ticks, the
+        ways and the preview AFTER» → «two cards side by side, the ticks and the arrows between them —
+        the cards are the working copy», and in it: «the first card BEFORE the second in the markup — on
+        the right in Arabic, on the left in English» (the preview's order dropped); «the ticked items
+        are checked; each card has «الكل» · «الطاقم فقط» · «لا شيء»» → «… ; every box live» (4 ticks on
+        150, not the shared field's 5; no box off); «the three ways are a radio group, the swap on —
+        each named by what it does with both vans» → «the three arrows are ACTIONS — a toolbar of
+        buttons, no radio, nothing «selected» — each named by what it does with both vans»; «the
+        preview: who arrives «من 213» / «من 150», the fields exchanged — nothing thrown away — what
+        goes» → «a press of the swap moves at once: each card holds what arrived «من 213» / «من 150» —
+        the fields exchanged, nothing thrown away — and the ticks clear»; «one way: a field moved onto a
+        value names the value it replaces, struck» (on the card after the press); «a rule keeps an item
+        back — shown on the preview with its reason, counted as staying» → «a rule keeps an item back —
+        rose «لم يُنقل» on its card, named with its reason under the arrows, counted in the footer»;
+        «one way: the receiving card says so and its boxes are not read» → «while an arrow plays, the
+        card(s) it sends to say «تستقبل», framed in its hue; at rest neither»; «English: the same window
+        in its own words» (no preview words); in the Round 32 critic block «in «تبديل المحدد ⇄» a field
+        ticked on one card shows ticked on both — the pair’s exchange, named so» → «a field ticked on
+        one card is that card’s own tick — the swap exchanges the pair, nothing thrown away», «an
+        archived type in an exchange: both rows keep theirs, each named why» (the reasons in the
+        notice), «says how many محصنات ride a row — and that they stay when its captain or its
+        direction leaves» → «… — and that they stay once its captain or its direction has left», «the
+        notes start their own line on the preview — never under the label column» → «… on the cards
+        …», «the arrow keys read the language: the window’s ways step as its locale reads» → «the arrow
+        keys read the language: the window’s arrows move the focus as its locale reads»; in the Round 34
+        A block «the two one-way arrows share ONE hue (sky), the swap another (the brand’s) — off and
+        on» → «the two one-way arrows share ONE hue (sky), the swap another (orange) — at rest, under the
+        pointer and held; never the brand’s, never grey», «the keyboard: one way in the Tab order, and
+        each arrow key moves to the way that lies that way» → «the keyboard: a toolbar — one arrow in
+        the Tab order, each arrow key moves the focus to the arrow that lies that way, a press is the
+        button’s own», «no second van yet: the arrows are there, the swap marked, none to press — each
+        named without a dash, and why» → «no second van yet: the arrows are there, none marked, none to
+        press — each named without a dash, and why»; in the board block ««تطبيق» is ONE step of «تراجع»
+        on the draft — `applySwapToDraft` under the board’s own rules» → ««تطبيق» is ONE step of «تراجع»
+        on the draft — the window’s presses replayed by `applySwapStepsToDraft` under the board’s own
+        rules». The Round 34 A block's two renders no longer pass `mode: 'swap'` (the window has none);
+        their assertions are unchanged. New: in the same file the describe «Round 34 D — the arrows
+        are ACTIONS; the window works on a copy until «تطبيق»» (the held arrow solid with its
+        `motion-safe:` nudge, the others off «النقل الجاري لم يكتمل بعد»; each arrow off with its
+        reason; several moves on top of one another and there-and-back as no change; the footer — the
+        frame's ✕/Escape and «إلغاء» only close, «تطبيق» hands over the presses, the undo's name; «تغيير»
+        locked while moves stand); new `lib/crew-swap-window.spec.ts` (a press moves at once with tags
+        and a kept-back reason, the ticks clear; several presses; a press that moves nothing is no step;
+        the in-window undo down to the opening; the reasons; the hold with fake timers — held, still
+        held at 1s, at rest at 1.4s, no press meanwhile, `stop`; 2 × 700ms = `SWAP_HOLD_MS` read off
+        tailwind.config.ts); and in `lib/crew-swap.spec.ts` the describe «Round 34 D — the window’s
+        presses: steps replayed on the two rows» (the replay = `planSwap` in turn; there and back; the
+        lost value; «تطبيق» as ONE step that one «تراجع» takes back, «حفظ (2)»; the same draft when
+        nothing changed; re-judged at «تطبيق» — a man marked away meanwhile stays, a man moved off by
+        another desk is not found; the standing crew let go; the operation's name). Its 32 earlier
+        tests are untouched and green. Each new rule was broken once (the brand colour back on the swap,
+        the ticks not clearing, «إلغاء» applying) and its spec seen red.
+      - Verified on the built web (dist-r34d) against the stubbed API (r34d/shoot-r34d.mjs, from the
+        Round 34 A and critic shooters): 119 checks — the directions and ≥ 44×44 at 390, 768 and 1440 in
+        Arabic and English with no sideways scroll; the colours at rest, under the pointer, on the
+        keyboard's focus and held, dark and light, the two one-way arrows' computed colours identical,
+        none the brand's; Enter on the focused arrow moving 0100007 and 213's direction to 255 at once,
+        0100008 kept back («خانة القائد في 255 ممتلئة») and named, 255's «التجمع الخامس» struck, the
+        ticks cleared, the board untouched; held 1.4s and at rest after; a second press keeping the
+        leave-taker 0100020 back; the undo twice back to the opening; «تطبيق» → «حفظ (2)» and ONE more
+        step of the board's «تراجع» named «التبديل بين 213 و255», one press of which put both rows back;
+        Escape, «إلغاء» and ✕ after moves leaving the board as it was; reduced motion — filled, no
+        nudge; no second van — the three off, saying why.
+    - C — colours on «لوحة التشغيلة» become optional. The owner: «والشاشة بتاعت لوحة التشغيلة عاوز اقدر بعد
+      ما اضيف لون اقدر اشيله عادي، يعني مش عاوز ان انا محصنة يبقى لونها محصنة فهتبقى كذا، لا انا عاوز ان انا
+      ممكن اضيف محصنة بس الصف بتاعها ما يكونش ملون عادي.» Asked to choose: «ما انا عاوز مش لازم نوع يكون واخد
+      اجبارى لون فاهم ولو انا مثبت لون للنوع ممكن لو تندى صف اشيل لونه عادى». So a type may have no colour,
+      and any row may be «بدون لون» over its type's colour; a colour once given can be taken off again.
+      - A row's colour has THREE states, all in `rowColour`: null «لون النوع» (as before — the type's
+        colour, or none when the type has none; every row saved before and every older client keep this
+        meaning), a palette name picked by hand, or the new `'none'` «بدون لون» picked by hand, which wins
+        over the type's colour. Contracts: `OPERATIONS_CREW_ROW_NO_COLOUR = 'none'`,
+        `OperationsCrewRowColourSetting`; `OperationsCrewRowColourSchema` takes `'none'` beside the palette
+        and still maps Round 20's six names; `canonicalCrewRowColour` reads a stored `'none'` as `'none'`;
+        both crew DTOs' `rowColour` is `OperationsCrewRowColourSetting | null`. `'none'` is no palette name
+        and no legacy name (a spec holds it). API: the crew row model's enum takes `'none'`; the save
+        stores it as written and an unchanged `'none'` is a no-op; a row holding only `'none'` is still a
+        row, as a row holding only a colour is. No migration: nothing stored changes meaning.
+      - A type's colour is optional: `OperationsShiftTypeDto.colour` is `OperationsShiftTypeColour | null`;
+        create takes `colour` null or leaves it out (none), the edit takes null to take it off and leaves
+        it unchanged when left out; `'none'` is never a type's colour (400). The model's `colour` is
+        optional (`default: null`); the mapper and the audit snapshot read `?? null`. No data migration:
+        every type keeps the colour it has, the seed's nine included. `paletteFor` still counts a type
+        with no colour (N swatches for N live types) and it wears none of them; `freeColourFor` ignores it.
+      - Drawn neutral everywhere a type's colour shows (`NO_COLOUR_TONE`, `typeDotTone`, `typeTagTone` in
+        `components/shift-type-look.tsx`): its dot a hollow ring in the panel's ink (`slate-500`, dark
+        `slate-400` — 4.8:1 on white, ≥ 6:1 on the dark panels), its tag untinted with a hairline ring;
+        `data-type-dot="none"` / `data-type-tag="none"`. Screens checked: the board's type box and type
+        list, its strip of counts, the row's «اللون» list, the swap window's «النوع» and «لون الصف»,
+        «ألوان الأنواع», the reference tab (its tag and its «اللون» column, «بدون لون» in words) and the
+        type's form preview. The distribution / handover cards, their print sheets and the board's Excel
+        name a type by its name only (`shiftTypeName`), never its colour — nothing to change. A row with
+        no colour (its own «بدون لون», or a type with none and «لون النوع» kept) is drawn exactly as an
+        uncoloured row: no tint, no bar (measured: the same cell fill and no inset shadow as a row with no
+        type, text 16.2:1 dark, 17.9:1 light).
+      - The row's «اللون» list (`RowColourPicker` / `RowColourSwatches`) opens on «لون النوع» (with the
+        type's swatch, or «(بدون لون)» for a type with none, «(لا نوع للصف)» for a row with no type —
+        new prop `hasType`) and «بدون لون» (`data-colour="none"`, the struck ring `NoColourSwatch`, its
+        hint «يظهر الصف بلا لون ولو كان لنوعه لون، ويعيده «لون النوع» إلى لون نوعه»), then the palette as
+        before; exactly one is pressed. The cell's button shows a row «بدون لون» as the struck ring
+        (`data-colour-source="row"`, `data-colour-shown="none"`), named «لون الصف: بدون لون». The board
+        marks such a row `data-row-colour-source="none"`. «بدون لون» is ONE step of «تراجع» —
+        «إزالة لون الصف 213» (`undo.kind.colourNone`).
+      - «ألوان الأنواع»: a column «بدون لون» first on every type's line (`data-swatch-off`, before the
+        palette's columns, which are as before), pressed for a type with none; a press sends the catalog's
+        PATCH with `colour: null` («أصبح لون محصنة: بدون لون»); read only without the grant as before.
+        The type's form (`ShiftTypeDialog`): «بدون لون» is the first choice, a radio of its own beside the
+        palette (`data-colour-off`), checked when the type has none; a new type still opens on a free
+        colour of the palette, «بدون لون» one press away.
+      - The swap window moves «بدون لون» as a value of «لون الصف» (an item, named «بدون لون» with the
+        neutral swatch; struck «بدلًا من كحلي» where it replaced a colour); «لون النوع» (null) is no item,
+        as an empty field never was. The standing crew holds no type and no colour (since Round 27), so
+        «تحميل الطاقم الثابت» fills a row and leaves its `'none'` as it was; nothing changed on
+        «الطاقم الثابت».
+      - i18n (Arabic and English): new `operations.crewPlan.colour.noneHint`,
+        `operations.crewPlan.typeColours.pickNone`, `operations.crewPlan.undo.kind.colourNone`,
+        `operations.catalogs.shiftType.noColour`, `operations.catalogs.shiftType.noColourHint`.
+      - Specs. Rewritten (the rule changed), in `components/type-colours.spec.tsx`: «offers exactly the
+        swatches shown, then «لون النوع» — nothing from Round 20’s six» → «offers «لون النوع» and «بدون لون»
+        first, then exactly the swatches shown — nothing from Round 20’s six»; and «a colour picked when the
+        palette was larger: still offered, at the end, pressed and so named» (title kept — its order now
+        «لون النوع», «بدون لون», the palette, the kept colour). New: contracts
+        `operations-crew-plan.spec.ts` «Round 34 C — colours are optional: a type without one, a row «بدون
+        لون»» (4: three states, `none` stored as written, wrong spellings refused; `none` no palette or
+        legacy name, the legacy names still mapped; `canonicalCrewRowColour`; a type's colour left out /
+        null / taken off / unchanged on a rename, `none` never a type's); API
+        `tests/integration/operations-crew-plan.spec.ts`, the same describe (6, the file run whole, 64
+        green: a type added with no colour, taken off and given back, every other type's colour kept; a
+        «محصنة» row `none` beside one keeping null and one navy — stored `none`, a no-op resent, null and a
+        colour and `none` again; a row with only `none`; old rows null, a row with no field at all null; a
+        type with no colour, its rows as saved; the standing crew holds no colour and a row filled from it
+        keeps `none`); web `lib/type-colours.spec.ts` (6), `components/type-colours.spec.tsx` (11: the
+        list's order and pressed states, the button, the neutral dot and tag and their contrast, the card's
+        column read only and on a phone, «تراجع», the board's wiring), `pages/catalogs-shift-types.spec.tsx`
+        (4: the tab, the form's choice, the palette counting a type with none, the form's source),
+        `lib/crew-swap.spec.ts` (4), `components/crew-swap-dialog.spec.tsx` (3), `lib/crew-plan.spec.ts`
+        (2: the standing load and the save keep `none`, `none` and null two states),
+        `lib/standing-crew.spec.ts` (1), and the five keys in `operations-i18n.spec.ts`. Each new rule was
+        broken once (`resolveRowColour` ignoring `none`; `canonicalCrewRowColour` dropping it; the model's
+        enum without it) and its specs seen red.
+      - Verified on the built web (dist-r34c) against the stubbed API (r34c/shoot-r34c.mjs, from the r27s
+        stub; «شلاتين» given no colour): 27 checks — 213 «محصنة» «بدون لون» drawn as a plain row beside 249
+        «محصنة» in slate, dark and light; «شلاتين»'s rows plain and its dot the ring in the strip; the list
+        on 213 «لون النوع» (slate), «بدون لون» pressed, the palette; «لون النوع» gives slate back and
+        «بدون لون» on 249 takes it off, each one «تراجع» step said so; «حفظ» sent 213 `rowColour: null`
+        and 249 `'none'`; the card's «بدون لون» sent `{ colour: null, version }`; the tab and the form say
+        «بدون لون», the preview following a colour given and taken off; 390 with no sideways scroll.
+    - Round 34 D and C verifier (the build's, never the owner's), on the owner's review of A: «أنا مش عايز
+      كده، أنت كده عامل لي إن السهم اللي فوق رصاصي والسهم اللي تحت رصاصي واللي في النص بنفسجي. أنا يعتبر
+      محدد اللي في النص. البنفسجي ده هو اللون الأشمل للويب سايت. أنا عايز تكون ألوان مختلفة، فاهم قصدي؟
+      ولما أنا أبقى هوفر يبقى يجيلي اللون ده، أو لو أنا اخترت شمال أو يمين مثلا يفضل موجود لحد ما الداتا
+      تتنقل ثانية أو ثانيتين ويقوم جاي متشال، فاهم؟» On the real stack (the live API on an in-memory
+      MongoDB, the built web), a time moved one way onto another («08:00» from 213 onto 61's «09:00») was
+      drawn OVER its own «من 213» tag in the narrow «التوقيت» cell (Arabic at 1366 and 1440, English at
+      1024): the value's wrapper was `min-w-0 flex-1`, so the box's wrap counted it as no width, kept the
+      tag and «بدلًا من 09:00» on its line and squeezed it to 11px while its 41px of digits — which never
+      shorten — spilled across the tag. A time now keeps its width (`flex-none`, `CrewSwapDialog`), so
+      what follows it wraps to the next line; a value that shortens with an ellipsis still gives way.
+      Measured after: no part of any item drawn over another on either card at 1024, 1366, 1440 and 390,
+      Arabic and English. New: `components/crew-swap-dialog.spec.tsx` «a moved time keeps its width
+      beside «من 213» and «بدلًا من …» — only a value that shortens gives way» (red on the code before).
+      Nothing else changed.
+    - Round 34 D critic (the build's, never the owner's), on D — the owner: «أنا مش عايز كده، أنت كده عامل
+      لي إن السهم اللي فوق رصاصي والسهم اللي تحت رصاصي واللي في النص بنفسجي. أنا يعتبر محدد اللي في
+      النص. البنفسجي ده هو اللون الأشمل للويب سايت. أنا عايز تكون ألوان مختلفة، فاهم قصدي؟ ولما أنا أبقى
+      هوفر يبقى يجيلي اللون ده، أو لو أنا اخترت شمال أو يمين مثلا يفضل موجود لحد ما الداتا تتنقل ثانية أو
+      ثانيتين ويقوم جاي متشال، فاهم؟» Seven findings, each fixed with a spec that fails on the code before
+      it (each fix reverted once and its specs seen red). Nothing on the server, the contracts or the board
+      page; the arrows' hues, the hold and what each way does are as D made them.
+      - (1) Moved there and back was «no change» only for a slot of one: 213's «أخصائي 1» [0300012,
+        0300014] came back [0300014, 0300012] (`planSwap` put an arrival at the slot's end), «تطبيق» live
+        and «حفظ» counting the row; and with his own slot taken meanwhile (0300012 to 255, 0200026 into the
+        room he left, 0300012 back) he came home in «أخصائي 2», unmarked. Now `replaySwap` hands `planSwap`
+        the window's opening rows (`home`): a person going back to his row takes his own slot first and his
+        own place in it, ahead of anybody who came in the window — so there and back is no change at all;
+        his own slot full, he takes the other «أخصائي» and his line says so, «من أخصائي 1» (emerald, as
+        «من 213»; `swapSlotChanges`, `data-swap-reseated`). One operation alone (`applySwap`, no opening)
+        keeps arrivals at the slot's end, as before. The window's press reads the same opening, so what it
+        names as moved and kept back is what the replay draws.
+      - (2) ✕, Escape and «إلغاء» dropped every move without a word while the cards showed the data moved.
+        With moves that change something they now ASK, in the footer's place: «لم تنتقل التغييرات إلى
+        اللوحة بعد — هل تريد تطبيقها أم تجاهلها؟» — «تطبيق» (hands them over), «تجاهل التغييرات» (closes,
+        nothing handed over), «متابعة التعديل» (and ✕ / Escape on the question: back to the window), the
+        focus on its «تطبيق» (`SwapCloseAsk`, `swapCloseStep`, the state's `closing`). With nothing changed
+        — moved there and back included — they close at once, as before. While the moves change something
+        the footer says where they go: «تنتقل التغييرات إلى اللوحة عند «تطبيق»» (`data-swap-apply-hint`).
+      - (3) The footer's «نُقل: N» summed every press (there and back read «نُقل: ٢» beside «لم يتغيّر شيء
+        بعد»), and its «·» read as the Arabic zero («نُقل: ٢ · بقي: ١»). It counts what differs from the
+        opening, as the cards show it (`swapWindowCounts(opening, work, state)`): «نُقل» every item on a
+        card it did not open on or in another slot of its own, «استُبدل» every value on neither row now
+        (said only when there is one), «بقي» what the last press kept back — «نُقل: ٢ — استُبدل: ١ —
+        بقي: ١», a dash between them («Moved: 2 — Replaced: 1 — Kept back: 1»). `data-swap-apply` carries
+        the same «نُقل». On a phone the count and the line about the board take a line of their own under
+        the buttons (squeezed beside them they broke a word to a line); one line beside them from `sm`.
+      - (4) A one-way press cleared the RECEIVING card's ticks too, which that arrow neither read nor
+        moved; and a press that moved nothing (everything kept back) cleared its ticks with no step the
+        undo could give them back by. Now a press clears only the ticks it read; the receiving card keeps
+        its own — but a field that took the arriving value (its tick named the value replaced); a press
+        that moves nothing leaves the ticks as they were, its reason under the arrows. The undo gives back
+        both cards' ticks as they were before the press.
+      - (5) The undo's spoken name was its detail only («تراجع عن نقل المحدد من 255 إلى 213»), not the
+        words it shows (WCAG 2.5.3): now «تراجع عن آخر نقل — …». «تطبيق», «تغيير» and the undo were
+        native-disabled, their reasons out of the keyboard's and the screen reader's reach: each is
+        `aria-disabled` now, reachable, its reason in its name and its tooltip, a press doing nothing — as
+        the arrows. `DesignSave` (`fleet/components/DesignDialog.tsx`) takes `why` for this in place of D's
+        `title` (nothing else passed it); every other caller is as before.
+      - (6) An arrow that cannot act — what the window shows most: at opening nothing is ticked — was
+        softened to 60% (2.59:1 sky, 2.52:1 orange in light). It keeps its colour whole now: the rest glyph
+        (`sky-700` / `orange-700`, dark `sky-300` / `orange-300`) on no tint with a lighter border, 5.93:1
+        and 5.18:1 on white (dark 12.1:1, 11.96:1); under the pointer a soft tint of its own colour comes
+        (`sky-100` 5.17:1, dark a 15% tint 9.73:1) — never the solid fill a press follows. Measured from
+        computed styles, nothing ticked, dark and light (`SWAP_ARROW_LOOK[…].off`).
+      - (7) No suite ran the window's press and its hold: the dialog spec drew static markup with the state
+        handed in, the window spec rebuilt the wiring by hand — dropping the clock's start would have held
+        every arrow for good with every spec green. The state, the press and the hold's clock are one store
+        now (`createSwapWindow`, read with `useSyncExternalStore`): a press that acts holds the arrow and
+        starts the clock, one that cannot changes nothing and starts nothing, the undo ends a hold, the
+        window closing (its last watcher gone) stops the clock. Driven with fake timers in the window spec,
+        and in the dialog spec through the arrows' own `onPress` and the footer's `onUndo` on the store the
+        window made.
+      - i18n (Arabic and English): new `operations.crewPlan.swap.applyHint`, `swap.closeAsk`,
+        `swap.closeDiscard`, `swap.closeStay`, `swap.fromSlot`, `swap.summaryReplaced`; rewritten
+        `swap.summary` («نُقل: {{moved}} — بقي: {{kept}}» / «Moved: {{moved}} — Kept back: {{kept}}»).
+      - Specs. Rewritten (the rule changed): in `lib/crew-swap-window.spec.ts` «a press that moves nothing
+        (everything kept back) is no step — but says why» → «a press that moves nothing (everything kept
+        back) is no step — says why, and its ticks stay»; «at once: what crossed lands on the other card
+        «من 213», a rule keeps someone back, the ticks clear» and «several moves in a row — each works on
+        what the one before left» (titles kept: `swapWindowCounts` reads the opening and the working copy,
+        `{ moved: 2, replaced: 1, kept: 1 }` and `{ moved: 2, replaced: 0, kept: 1 }`); «another second
+        van: the first card’s ticks kept, every move and tick of the other gone» (its state gains
+        `closing: false`, assertions unchanged). In `components/crew-swap-dialog.spec.tsx`, titles kept:
+        «nothing to apply until the second van is picked — and no preview section at all», «a rule keeps an
+        item back — rose «لم يُنقل» on its card, named with its reason under the arrows, counted in the
+        footer» and «an archived type in an exchange: both rows keep theirs, each named why» («تطبيق» off
+        by `aria-disabled` with its reason in its name — `applyOff` — not `disabled=""`); «a press of the
+        swap moves at once: each card holds what arrived «من 213» / «من 150» — the fields exchanged,
+        nothing thrown away — and the ticks clear» and «English: the same window in its own words» (the
+        dash for «·»); «the two one-way arrows share ONE hue (sky), the swap another (orange) — at rest,
+        under the pointer and held; never the brand’s, never grey» and «each arrow off with its reason:
+        nothing ticked on the card(s) it sends from» (off: no `opacity-60`, the rest glyph on no tint, a
+        soft tint under the pointer, never the solid fill); «several moves in a row: the cards show them one
+        on top of the other, «من …» against the opening» (the count against the opening — «3» with
+        «استُبدل: ١», there and back «0», no longer «2»); ««تغيير» the second van is off while moves stand
+        — «تطبيق» or take them back first» (`aria-disabled`, its reason in its name); and «the footer:
+        «تطبيق» hands over the presses (off while nothing changed, saying so); «إلغاء» only closes; «تراجع
+        عن آخر نقل» names the last move, off with none» → «the footer: «تطبيق» hands over the presses (off
+        while nothing changed, saying so); ✕, Escape and «إلغاء» close with nothing changed and ASK when
+        the moves change something; «تراجع عن آخر نقل» names the last move, off with none». New: in
+        `lib/crew-swap.spec.ts` the describe «Round 34 D critic — moved there and back: home to his own
+        seat» (4: a two-person slot, his own slot first, his own slot taken meanwhile «من أخصائي 1», one
+        operation alone as before); in `lib/crew-swap-window.spec.ts` «a one-way press clears the ticks it
+        read; the receiving card keeps its own — but a field that took the value arriving» and the describes
+        «Round 34 D critic — the footer counts what differs from the opening» (1), «Round 34 D critic —
+        closing with moves asks first» (2) and «Round 34 D critic — the window’s store: a press, its hold,
+        and the clock let go» (3); in `components/crew-swap-dialog.spec.tsx` «home in the other «أخصائي»
+        (his own taken meanwhile): his line says «من أخصائي 1»» and the describe «Round 34 D critic — the
+        window’s press, wired: the arrow held, then at rest» (2).
+      - Verified on the built web against the stubbed API (`r34x/shoot-r34x.mjs`, from D's shooter): 73
+        checks — the opening's arrows at opacity 1 in their colours, ≥ 4.5:1, a soft tint under the
+        pointer; «تطبيق» and the undo reachable and named why; a press holding 1.4s, 255's own tick kept,
+        «نُقل: ٢ — استُبدل: ١ — بقي: ١» and the line about the board; there and back — 213 in its opening
+        order, «نُقل: ٠ — بقي: ٠», «تطبيق» off, Escape closing at once; the taken slot «من أخصائي 1»;
+        Escape, ✕ and «إلغاء» asking, «متابعة التعديل» and Escape on the question going back, «تجاهل
+        التغييرات» leaving the board as it was, «تطبيق» on the question giving «حفظ (2)» and one «تراجع»
+        step; the question and the footer whole at 390 with no sideways scroll; the window 625px at
+        1024×768, 1366×768 and 1440×900 with the notice, nothing scrolling; English; reduced motion.
+    - E — the owner, on the screenshot of the row's colour list
+      (`ship/r34b/row-colour-picker-1440-dark.png`), circling the toolbar's start — the role legend
+      «● قائد ● أخصائي يعمل قائدًا ● أخصائي» and the hint under it: «واسمح الحاجات اللى فوق دى وحط مكاناها
+      الاجماليات بدل ما انت لما بختار حاجه بينزل سطر ل تحت». The board's head is two lines now — the
+      toolbar and the bar — and nothing picked or chosen adds a third.
+      - Gone from the board: the legend and the hint (`CrewBoardPage`), drawn nowhere else — the role
+        colours are on every chip and on the pools' heads, and every empty slot says «+ اختيار».
+        `operations.crewPlan.hint` removed (Arabic and English; nothing else read it). A reader without
+        `operationsCrew.plan` was told so in the hint's place («يمكنك الاطلاع على التشغيلة؛ …»); now by a
+        lock among the acts (`data-crew-view-only`, behind the same `!canPlan && !isRecord`), the same
+        words its name (screen-reader text) and its tooltip — no line. A past day keeps «سجل · للعرض فقط»
+        and «العودة إلى اليوم» in words in the acts' place.
+      - The totals moved up: the whole strip — «الإجمالي», a chip per type with its dot (a press filters
+        by it, a second lets go), «بدون نوع» when any, «صيانة» with its codes in its tooltip — is the
+        toolbar's start (`CrewPlanHand` handed the strip as its children), the acts at its end, ONE line
+        from 1280 (`flex-nowrap`); below 1280 the totals take a line of their own above the acts. The
+        same handlers, titles and hooks (`data-type-counts`, `data-type-count`, `data-type-archived`,
+        `data-workshop-count`); the strip still counts the whole day.
+      - The sizing (`HEAD_CHIP`, `HEAD_STRIP` in `CrewPlanFrame`): a chip 26px high, 4px inside, 3px
+        between the dot, the name and the number beside it, 10.5px (11px from 1440; the number 11 /
+        11.5px), 2px between chips — `COUNT_CHIP` (still «الطاقم الثابت»'s and «المعروض»'s) is 6px / 4px /
+        11.5px with a 12.5px number. Measured on a catalog of eleven active types, 265 rows (2–3
+        figures), «بدون نوع» 11 and «صيانة» 12: the fourteen chips are 977px in Arabic at 1440 (were
+        1,123) and 948px below it. Even so they did not fit beside the six acts in words (659px in
+        Arabic, 749px in English — 1,600px asked of the 1,320 a 1440 screen gives the board), so below
+        1760 each act but «حفظ» is its icon in a 34px square, its word kept as its name (`ACT_WORD`,
+        read by a screen reader) and in its tooltip (the standing crew's names it before its reason:
+        «الطاقم الثابت — …»); «حفظ (n)» keeps its word and its count; from 1760 every act has its word,
+        as before. The acts are then 261px (281 with «حفظ (n)»). Arabic: every chip whole at 1440 (74px to spare) and 1366
+        (29px; 9px with «حفظ (n)»).
+      - The last resort, where even that is short — Arabic at 1280 (57px), English (longer names: 130px
+        at 1440, 168 at 1366, 254 at 1280): the line scrolls sideways inside its own box, never a
+        wrap, never a sideways page. No scrollbar (it would give the box a height of its own; the box is
+        the acts' 34px whether it scrolls or not): the edge that hides chips fades (a mask — dark and
+        light alike), a plain mouse wheel over it moves it and gives the turn back to the page at its
+        edge, a trackpad or a finger as ever, and a chip reached by Tab comes into view (new
+        `lib/side-scroll.ts`: `sideEdges`, `wheelToSide`, `sideFade`, `useSideScroll`).
+      - The bar is the filters only, ONE line from 1280 (`CREW_PLAN_BAR_LINE` — the shared bar with
+        `flex-nowrap` and 8px between): the day, the van, the person (192px below 1366, 224 above), the
+        direction, the type, and «المعروض N من M — مسح التصفية» at its end in room the line keeps. On a
+        phone the type and that count share a line (the type box gives way), so a filter adds no line
+        there either.
+      - «لما بختار حاجه بينزل سطر ل تحت» — every choice measured: the table's top against the toolbar's,
+        1280, 1366 and 1440, dark, Arabic and English, today's build (dist-r34) and E's (dist-r34e), the
+        stub below (`ship/r34c/head-measure.json`). Before: picking somebody moved the table UP 6px in
+        Arabic and 26px in English (the two-line legend and hint gave way to the one-line pill); at 1280
+        every filter — a van, a person, a direction, the type list, a type chip — moved it DOWN 35px
+        («المعروض» wrapped the bar's first line). After: a chip picked up lies OVER the totals, in their
+        box (`CrewPlanHand` with children: the totals stay in it, unseen and out of the Tab order, the
+        amber pill — «تم اختيار … — اختر الخانة، أو اضغط Esc للإلغاء» and «إلغاء» — absolutely over
+        them, `aria-live="polite"` as before); «إلغاء» and Escape put it down and the totals come back.
+        Picking somebody, a van (one or three), the person search, a direction, the type list, a type
+        chip, a van and a chip together, «حفظ» taking its count: 0px each, at every width and in both
+        languages — and 0px at 768 and 1024, and at 390 (the pill, every filter). The head itself is
+        shorter: the table starts 45px higher in Arabic and 97px higher in English (the toolbar 34px,
+        was 41 / 61; the bar 64px, was 102 / 134). Opening a past day still moves the table by Round 32's
+        calm record notice (62px and its 16px gap: 78px; up to 142px on a phone in English): kept on
+        purpose — a change of day, not a choice on the board, and the notice says what a record is and
+        which changes the day ended on (before E it moved 71px in Arabic and 51 in English, the toolbar
+        losing its hint at the same time).
+      - «الطاقم الثابت» is unchanged: `CrewPlanHand` without children draws its legend, its hint and the
+        pill in their place as before; its bar and chips are the shared ones — pixel-identical in today's
+        and E's build at 1440, at rest and with a chip picked. It still shows the legend and the hint
+        over its own counters' bar; the same move there is the owner's call.
+      - i18n: `operations.crewPlan.hint` removed; in English only, shorter so more of the line is seen:
+        `operations.crewPlan.workshop` «In the workshop» → «Workshop», `operations.crewPlan.type.untyped`
+        «No type yet» → «No type».
+      - Specs. Rewritten (the rule changed): `pages/standing-crew-page.spec.tsx` «draws the board’s
+        frame, toolbar, bar, grid, slots, chips, pools and lists» (title kept: the board's bar is
+        `CREW_PLAN_BAR_LINE`, built from `CREW_PLAN_BAR` — no longer `CREW_PLAN_BAR` itself);
+        `components/crew-slot-picker.spec.tsx` «draws «+ اختيار» in every empty slot with room, and a
+        «+» beside a half-full slot’s ✕» (title kept: «the hint names «+ اختيار»» → the page reads no
+        hint and the key is gone); `operations-i18n.spec.ts` — the crew plan's key list drops `hint`
+        (its Arabic and English cases go with the key). New: `components/crew-board-head.spec.tsx` (17:
+        the legend and the hint gone, the key with them, «الطاقم الثابت» keeping its own; the strip in
+        the toolbar before the acts — its handlers, titles and hooks — and the bar the filters only;
+        one line from 1280 for the toolbar, the acts and the bar, the strip never wrapping, no
+        scrollbar, the fade; the pill over the totals — the name, «إلغاء», `aria-live`, the totals
+        unseen but kept — and Escape; the compact chip; each act's word and tooltip, «حفظ» in words;
+        the past day's words; the lock) and `lib/side-scroll.spec.ts` (10: the edges both ways with a
+        pixel of slack, the wheel, the fade).
+      - Verified on the built web (dist-r34e) against the stubbed API (`r34e/stub-e.mjs` over the r27s
+        stub — eleven active types, 265 rows, 12 vans in the workshop; `r34e/shoot-e.mjs`, 50 checks):
+        no legend and no hint; the strip in the toolbar on its one 34px line and the bar one 64px line
+        at 1280, 1366, 1440 and 1760, Arabic and English, dark and light; no sideways page scroll at
+        any width, 390 included; a van and «يومي» chosen with «المعروض ١ من ٢٦٥» shown and nothing moved;
+        a person picked — the pill within the toolbar's line, said aloud, the totals unseen — «إلغاء»
+        and Escape putting it down; the past day's mark and «العودة إلى اليوم» on the same line; the
+        lock without the grant; a wheel over the totals at 1280 carrying them to their end and the fade
+        following.
+    - F — the owner, in the same message: «و اسمحلى برضو ان ممكن عملية تكون من غير لون مش لازم ان يومى او
+      محصنة تبقى واخده لون اجبارى». Round 34 C made a type's colour optional; this answers what C left
+      open — no type is forced to take a colour: a NEW type starts with none, and nothing puts a colour
+      back on a type that has none, «يومي» and «محصنة» included.
+      - A new type starts with no colour: «إضافة نوع» (`ShiftTypeDialog`) opens on «بدون لون» and saves
+        `colour: null` unless a swatch is pressed; the palette beside it — a colour nobody wears among
+        it — is one press away. An edited type opens on its own colour, or on «بدون لون», from the
+        first paint. Round 24b's «a new type opens on a free colour of the palette» is gone:
+        `freeShiftTypeColour` (`CatalogDialogs`) and `freeColourFor` (`lib/type-colours`) removed —
+        nothing else read them. The contract and the API already create a type left without a colour
+        with none (`colour: …nullable().default(null)`, stored null), and an older client that sends a
+        colour keeps it: no contract or API change.
+      - What could force a colour back — each checked, none does: the boot's legacy nine
+        (`seedOperationsShiftTypes`: keyed on `seedKey`, `$setOnInsert` only — they get their colours
+        on a FRESH database, never again), Operations' boot step (`seedOperations`: the grants and the
+        three data migrations, none of which touches a type), the go-live data (no type in it), the
+        edit (`.partial()`: `colour` left out stays absent, so unchanged), the archive and the order,
+        the palette's size and its «unworn» swatches (`paletteFor` counts a type with none and hands it
+        nothing), and the crew save, the swap and the standing crew (a row's colour, never its type's).
+      - «ألوان الأنواع» on the board: «بدون لون» was already one press on every type's line; it is now
+        SAID, not only drawn — the column's head reads «بدون لون» under its struck ring
+        (`data-swatch-off-word`), and on a phone (no head) each type's first choice is the ring with the
+        words, a 36px pill, as the catalog's form draws it. The subtitle says it too: «لكل نوع لون من
+        ألوان اللوحة (N) أو «بدون لون»، ويجوز أن يشترك نوعان في لون واحد» (English «A colour for each type
+        from the palette (N), or none — two types may share one»). The row's «اللون» list keeps «لون
+        النوع (بدون لون)» for such a type, and the toolbar's totals (E) draw it with the neutral ring.
+      - Specs. Rewritten (the rule changed): `pages/catalogs-shift-types.spec.tsx` «starts a new type
+        on the first shown colour no ACTIVE type wears — an archived one’s is free» → «opens a NEW type
+        on «بدون لون» — no colour forced on it; the palette, a free colour among it, one press away»;
+        in the same file «a type with no colour counts in the palette and never adds a swatch of its
+        own» (title kept: `freeShiftTypeColour(WITH_BARE)` is emerald → the new type's form opens on
+        «بدون لون», emerald offered) and «the form keeps a type’s «بدون لون» when it opens on it, and
+        sends null for it» (title kept: the source lines it reads are the new opening);
+        `lib/type-colours.spec.ts` «a new type starts on the first shown colour nobody live wears, else
+        the first» → «a new type starts with no colour — the palette it is offered holds the colours
+        nobody live wears», and «a type with no colour still counts in the palette, and wears no swatch
+        of it» (title kept: `freeColourFor` → the unworn colours offered). New: in
+        `catalogs-shift-types.spec.tsx` «opens an EDITED type on the colour it has — or on «بدون لون»
+        when it has none»; `components/type-colours.spec.tsx` «Round 34 F — no type is forced to wear a
+        colour: «بدون لون» one press, said in words» (5: the head's words, «يومي» and «محصنة» pressed on
+        «بدون لون» beside a type that keeps its colour, the phone's pill, the subtitle, the totals'
+        neutral ring); API `tests/integration/operations-crew-plan.spec.ts` «Round 34 F — no type is
+        forced to wear a colour: «يومي» and «محصنة» stay bare across a boot» (1; the file run whole, 65
+        green: both taken off — one as the card sends it, one as the form does — then Operations' boot
+        step twice, an edit without `colour`, an archive and back, the order turned round and put back,
+        a day of their rows saved, a new type with no colour and an older client's with one). Each seen
+        red once: the seed writing its colour with `$set` (the API case), the form opening on a palette
+        colour (4 web cases), the card without its words (2).
+      - Verified on the real stack (`r34f/run-r34f.sh` — the live API on a MongoDB that OUTLIVES it,
+        serving dist-r34f; `r34f/shoot-r34f.mjs`, 32 checks): «يومي» set «بدون لون» from «ألوان الأنواع»
+        (one press, `PATCH { colour: null }` → 200), «محصنة» from «البيانات المرجعية» (the form → 200),
+        «طوارئ» added untouched (`POST` with `colour: null`, stored none); the API process stopped and
+        booted again on the same database (every boot step and module seed ran, nothing seeded): the
+        three still have no colour, the other seven keep theirs, ten types; on the board their rows
+        (213, 61, the row without a van — «محصنة» — and 255 — «يومي») carry no colour mark and fill
+        exactly as a row with no type, dark and light; their chips in the toolbar's totals the hollow
+        ring; 213's «اللون» list «لون النوع (بدون لون)»; «إضافة نوع» opens on «بدون لون»; the phone's
+        sheet with the pill, no sideways page scroll.
+    - Round 34 E and F verifier (the build's, never the owner's), on the owner's «و اسمحلى برضو ان ممكن
+      عملية تكون من غير لون مش لازم ان يومى او محصنة تبقى واخده لون اجبارى واسمح الحاجات اللى فوق دى وحط
+      مكاناها الاجماليات بدل ما انت لما بختار حاجه بينزل سطر ل تحت». On the real stack (the live API on a
+      MongoDB that outlives it, the built web; tomorrow 98 rows over eleven active types, six vans in the
+      workshop), at 1280, 1366 and 1440 every choice left the table where it was — but below 1280, from
+      about 1060px (1242 is a 1366 screen at 110%), the bar's five filters fill its first line, and
+      «المعروض N من M» wrapped onto a line of its own: the table 35px down on every filter, Arabic and
+      English, a plan and a record — the very line the owner asked away. Below 1280 (from 640) the count
+      now stands at the start of the toolbar's acts line, which is there already (the totals take the
+      first line, the acts the second) and has the room (`filteredCountAt`, `CrewPlanFrame`); from 1280
+      it is at the bar's end as E made it, and on a phone beside the type. Measured after, 640 to 1279
+      (twelve widths), Arabic and English, a plan and a record: 0px each. New: in
+      `components/crew-board-head.spec.tsx` the describe «Round 34 verifier — below 1280 «المعروض N من M»
+      takes no line of its own either» (2, red on the code before). Everything else E and F report held
+      on the same stack: no legend and no hint, the totals on the acts' line and the bar one line at
+      1280, 1366 and 1440 (Arabic and English, dark and light), every choice 0px there and at 390, 768
+      and 1024; «يومي» and «محصنة» taken off and still bare after the API booted twice on the same
+      database, their rows plain and their chips the neutral ring; a new type on «بدون لون». Nothing
+      else changed.
+    - Round 34 E and F critic (the build's, never the owner's), on the owner's «و اسمحلى برضو ان ممكن
+      عملية تكون من غير لون مش لازم ان يومى او محصنة تبقى واخده لون اجبارى واسمح الحاجات اللى فوق دى وحط
+      مكاناها الاجماليات بدل ما انت لما بختار حاجه بينزل سطر ل تحت». Eight findings on E (F's had none),
+      each re-checked on the built web against the stubbed API (`r34g/probe-g.mjs` over `r34e/stub-e.mjs`
+      — eleven active types, 265 rows, twelve vans in the workshop): all eight real, all fixed.
+      - A chip reached by Tab was NOT brought into view, as E said it was: Chromium leaves a partly seen
+        focused chip where it is — at 1280 in English «Emergency» stood 76 of its 89px past the strip's
+        edge, the rest under the fade. The strip now brings a chip the KEYBOARD focuses whole inside its
+        box, 28px (the fade's width) clear of each edge (`sideReveal`, and the listeners gathered in
+        `followSide` — the scroll, the wheel, the focus, the sizes — which `useSideScroll` calls), at
+        once, never smoothly (reduced motion has nothing to glide). A press focuses its chip too, and is
+        left alone: moving the line under a pressing pointer would land the release on another chip.
+        Measured: every chip, Tab after Tab from «الإجمالي» to «صيانة», whole and clear of the fade at
+        1280 (Arabic, English), 1366, 1440 and 1024 (English), 768 (Arabic) and 390 (both).
+      - «صيانة» could not be reached by the keyboard whenever the line overflowed (1280 Arabic, every
+        laptop width in English, every tablet and phone): it was a span out of the Tab order, its codes
+        only in a hover's tooltip. It takes the focus now (`tabIndex={0}`), so Tab carries the line to
+        its end, and its codes — «سيارات في الصيانة: …», or that there are none — describe it to a
+        screen reader (`aria-describedby`, the words beside the strip, not inside its scrolling box);
+        the mouse still reads them in its tooltip (`workshopWords`, built once for both).
+      - The acts lost their words at EVERY width below 1760, though from 640 to 1279 they have a line of
+        their own: unlabelled squares on a touch tablet, where a tooltip never shows. Their icons are now
+        only where they must be: from 1280 to 1759, where the totals share the acts' one line (34px
+        squares, as E made them — the owner's 1440 laptop among them), and below 820, where the words do
+        not fit one line (English at 768: 709px of words, «Save (n)» 30 more, of 720) — there in 44px
+        squares, a finger's size, «حفظ», a past day's mark and «العودة إلى اليوم» as high (`WORD_ACT`).
+        From 820 to 1279 every act has its word again, as before E. For that line to stay the acts'
+        alone, «المعروض N من M» left it (next).
+      - Where «المعروض N من M» stands below 1280: the verifier put it at the start of the acts' line;
+        it now stands at the END OF THE TOTALS' line (`filteredCountAt({ oneLineHead })` → `head`, the
+        count among the hand's children after the strip). That line never wraps — the totals give way and
+        scroll inside their box — so the count can add no line at any width, a phone's included; the
+        acts' line keeps its width for their words. On a phone it is figures only, «١٢ من ٢٦٥», the whole
+        «المعروض ١٢ من ٢٦٥» its tooltip and what a screen reader says, and «مسح التصفية» an ✕ that keeps
+        its words as its name and tooltip (`FilteredCount`'s `compact`; new key
+        `operations.crewPlan.filter.shownShort`, «{{shown}} من {{total}}» / «{{shown}} of {{total}}»).
+        So the phone's type box no longer shares its line: with «احتياطي سفر» picked by its chip it kept
+        83px at 360 in English (its icon, a figure, the chevron) — now the bar's whole width (302px at
+        360, 332 at 390), like every filter above it; the count 93px beside 227px of totals at 360.
+      - A reader without `operationsCrew.plan` was told the board is read only by a grey lock alone —
+        its words only in a hover's tooltip, nothing on a phone or to the keyboard. It is now a lock and
+        «للعرض فقط» in words (`ViewOnlyMark`, new key `operations.crewPlan.viewOnlyMark`, «View only»),
+        as the past day's «سجل · للعرض فقط» is; why, in full — «يمكنك الاطلاع على التشغيلة؛ أما التوزيع
+        فيحتاج صلاحية تخطيط الطاقم.» — its tooltip and what a screen reader says.
+      - While somebody was picked, the pill lay over the totals and hid them: no type chip could be
+        pressed to narrow the rows before choosing the slot, as it could before E. The pill now stands at
+        the START of the totals' line, on it — at most 70% of the line, 30px high in its 34px — and the
+        totals keep the rest: seen, pressed (a type chip narrows the rows and the pill stays), scrolling
+        inside their box when the room is short. The spoken region is there, empty, before anything is
+        picked (`CrewPlanHand` with children). Still nothing moves: measured below.
+      - The head's spec pinned mostly source text and class names; what it described was checked only by
+        scratch shooters — which is how E's focus claim shipped. Behaviour is now tested where node can:
+        `sideReveal` (4), and the strip's listeners driven on a stand-in box with Node's own events
+        (`followSide`, 5: Tab past the edge in English and in Arabic, a press that moves nothing, the
+        wheel and its edges, the listeners undone); `CrewPlanHand`, `FilteredCount` and `ViewOnlyMark`
+        rendered. The spec's header says what is verified only on the built page, and where.
+      - Three comments put a corrected paraphrase in quote marks as the owner's («امسح … مكانها …»); they
+        quote him as he wrote: «واسمح الحاجات اللى فوق دى وحط مكاناها الاجماليات» (`CrewBoardPage`,
+        `CrewPlanFrame`, `operations-i18n.spec.ts`).
+      - Specs. Rewritten (the rule changed), in `components/crew-board-head.spec.tsx`: «a chip picked up
+        lies OVER the totals, in their box: its name, «إلغاء», said aloud» → «a chip picked up stands at
+        the totals’ start, ON their line: its name, «إلغاء», said aloud — the totals still seen and
+        pressed»; «nothing picked: the totals shown, the spoken region there and empty» → «nothing
+        picked: the totals shown, the spoken region there and empty — no width, no gap»; «below 1760
+        each act but «حفظ» is its icon — its word its name, and its tooltip» → «from 1280 to 1759 — and
+        below 820 — each act but «حفظ» is its icon; its word its name, and its tooltip»; the describe
+        «Round 34 E — a reader without the planning grant: a lock, not a line» → «… a mark, not a line»,
+        its «the lock stands first among the acts, its words its name and its tooltip» → «stands first
+        among the acts: a lock and «للعرض فقط» in words — why in full its tooltip and what is said»; the
+        verifier's «from 1280 at the bar’s end; below it, on the acts’ line; on a phone beside the type»
+        → «from 1280 at the bar’s end; below it — a phone too — at the end of the totals’ line», and its
+        «the board asks it once, by the toolbar’s own width (1280), and draws the count in ONE place»
+        (title kept: the count inside the totals' line after the strip, `compact={phone}`, none among
+        the acts, the bar without `sm:contents`); «the toolbar holds the whole strip — «الإجمالي», the
+        types, «بدون نوع», «صيانة» — before the acts» and «the same behaviour, names and hooks: …» (titles
+        kept: «صيانة»'s words read from `workshopWords`, `title={workshopWords}` asserted).
+        `operations-i18n.spec.ts`: the crew plan's key list gains `viewOnlyMark` and `filter.shownShort`.
+        New: in `lib/side-scroll.spec.ts` the describes «Round 34 critic — a chip reached by Tab stands
+        whole inside the box, clear of the fade» (4) and «Round 34 critic — the strip’s listeners
+        (`followSide`): Tab, the wheel, the edges» (5); in `components/crew-board-head.spec.tsx` «Round
+        34 critic — «صيانة» is reached by Tab, its codes said» (2), «Round 34 critic — on a phone the
+        count is figures only, beside the totals; the type keeps its box» (2) and «Round 34 critic — the
+        owner’s words are quoted as he wrote them» (1). Each fix reverted alone, its spec seen red
+        (`r34g/red/red.log`): the focus listener (2), the keyboard-only guard (1), «صيانة»'s focus (1),
+        the acts' bands (1), the visible «للعرض فقط» (1), the compact count (1), the totals hidden while
+        held (1), the paraphrase (1).
+      - Measured on the built web (`r34g/probe-g.mjs`, the stub above), Arabic and English, dark, at
+        360, 390, 600, 640, 768, 819, 820, 900, 1024, 1100, 1180, 1242, 1279, 1280, 1366, 1440 and
+        1760: the acts in words exactly at 820–1279 and from 1760, 34px icons at 1280–1759, 44px below
+        820; then each from a fresh load — picking somebody, «إلغاء», Escape, one van, three vans, the
+        person typed, a direction, the type list, a type chip, a van and a chip, «مسح التصفية», a type
+        chip pressed WHILE somebody is held (the rows narrow, the pill stays), a row added («حفظ (١)») —
+        the table's top against the toolbar's: 0px for every one of the 442 choices (13 at each of the 17
+        widths, both languages; 646/646 checks). No sideways page scroll anywhere.
+        Somebody picked: the pill on the totals' line, the totals seen. Tab: every chip whole and 28px clear of a fade, «صيانة» reached
+        and its codes said, at the eight widths named above (16/16). F's shots taken again on the real
+        stack with this build (`r34f/shoot-r34f.mjs`, the live API on a MongoDB that outlives it, booted
+        twice): 32/32, «يومي» and «محصنة» bare across the restart as F reported.
+    - G and H — the owner's answer to the five questions put to him after E and F (the standing page,
+      the acts as icons, a fresh database's colours, a swap arrow's hover, a colour moved one way), in
+      full: «اعمل الافضل واعمل ميرج». His ask for the head, in full: «واسمح الحاجات اللى فوق دى وحط
+      مكاناها الاجماليات بدل ما انت لما بختار حاجه بينزل سطر ل تحت». The orchestrator decided: «الطاقم
+      الثابت» gets the board's head (G); opening a past day drops no line either (H); the board's acts
+      stay icons at 1280–1759, so the totals fit on his 1440 laptop, and «إضافة صف بدون سيارة» gets an
+      icon of its own (H). Kept as they are, no code change:
+      - a fresh database still seeds the nine original types with colours (`seedOperationsShiftTypes`,
+        `$setOnInsert` only); existing installs are untouched and any type is one press from «بدون لون»;
+      - a swap arrow that cannot act stays faint under the pointer — it did not: its soft tint there
+        (`hover:bg-sky-100` / `hover:bg-orange-100`, dark `…-400/15`) was the fill of an arrow that
+        acts, at rest. The critic below took the tint away: under the pointer it is as it is away
+        from it, `cursor-not-allowed` saying why, pinned on its resolved look (both hues, both themes);
+      - a colour moved one way leaves the sending row on «لون النوع» (its own colour left it, so it falls
+        back to its type's);
+      - the English totals may scroll sideways inside their strip at laptop widths (the fade, the wheel
+        and Tab of Round 34 E and its critic).
+      - G — «الطاقم الثابت»'s head is the board's twin:
+        - Gone: the role legend and the hint at the toolbar's start. `CrewPlanHand` lost its legend
+          branch (`hint`; no screen draws one now — `children`, the page's totals, is required) and
+          `RoleLegend` left `CrewPlanChip` (nothing else drew it); `operations.standingCrew.hint`
+          removed, Arabic and English (nothing else read it). The role colours stay on every chip, each
+          pool's head names whom it holds, every empty slot says «+ اختيار».
+        - The counters — «السيارات», «طاقم مكتمل», «طاقم ناقص», «بدون طاقم», each a chip that filters,
+          pressed again lets go — went up from the bar into the toolbar where the legend was, on the
+          acts' line from 1280 (their own line below it), in the board's strip: `HEAD_STRIP`,
+          `HEAD_CHIP`, `HEAD_FIGURE` (the frame's now, was the board's own) and `lib/side-scroll`'s
+          fade, wheel and Tab; `data-standing-counts`, `data-standing-count`, the group's label and its
+          title kept. Measured: the acts in words are 459px in Arabic and 484 in English, and at 1280 the
+          strip keeps 693 / 668px for its four chips — so the acts keep their words from 640 up. Below
+          640 the buttons are smaller and the words 391px in Arabic, 414 in English: one line from 480
+          (corrected by the critic below — they had turned to icons all the way up to 639). Below 480
+          each act but «حفظ» is its icon in a 44px square — the board's below 820 — its word its name
+          and its tooltip (the page's own `ICON_ACT`, `ACT_WORD`, `WORD_ACT`); «لوحة التشغيلة»'s
+          tooltip names it before its hint. The phone's toolbar went from 134px (legend, hint and
+          acts) to 86.
+        - Somebody picked: the board's pill at the counters' start (`CrewPlanHand` with children),
+          «إلغاء» and Escape, the spoken region there before anything is picked; the counters after it
+          still seen and pressed.
+        - The bar: the dayless mark, the van, the person and the direction on ONE line from 1280
+          (`CREW_PLAN_BAR_LINE`, moved into `CrewPlanFrame` and shared with the board); «المعروض N من
+          M» where the board puts it (`filteredCountAt`): at the bar's end from 1280, at the end of the
+          counters' line below (figures only on a phone), so it never adds a line.
+        - A reader without `operationsCrew.plan`: `ViewOnlyMark` first among the acts — a lock and
+          «للعرض فقط» in words — instead of the hint's line; why, in this screen's words («يمكنك الاطلاع
+          على الطاقم الثابت؛ أما تعديله فيحتاج صلاحية تخطيط الطاقم.»), its tooltip and what is said
+          (`scopedKey` maps `operations.crewPlan.viewOnly` to `operations.standingCrew.viewOnly` here).
+      - H — «لوحة التشغيلة»:
+        - A past day opened from the day box added Round 32's notice under the bar (62px and its gap:
+          the table 78px down). Gone from the board — `RecordNotice` stays the distribution's and the
+          handover's: the record's mark on the toolbar's line («سجل · للعرض فقط», new `RecordMark` in
+          `CrewPlanFrame`) carries it, «سجل يوم … — للعرض فقط، لا يمكن التعديل» and what a record is as
+          its tooltip (two lines) and what a screen reader says (`role="status"`, as the notice had);
+          `data-crew-record={day}` is on it. Work the day's end left unsaved (`lostOnRecord`) is still
+          said once by the toast as it happens, and stays on the mark while the record stands: amber,
+          its count in a badge (white on `amber-700`, dark `slate-950` on `amber-400`), «التغييرات غير
+          المحفوظة: …» in its tooltip and its words.
+        - On a narrow phone the record's two acts in words beside «ألوان الأنواع» and «Excel» asked
+          331px in Arabic and 345 in English (20 more with a count of unsaved work) of the 328 a 360
+          screen gives the board (343 at 375): the line wrapped and opening a past day put the table
+          48px down there. Below 400 the mark and «العودة إلى اليوم» keep their words without the lock
+          and the calendar, 2px less inside (`NARROW_WORD_ACT`, `NARROW_WORD_ICON`).
+        - «إضافة صف بدون سيارة» at its icon-only widths was a bare «+»: now `PLAN_ICON.addRow` — three
+          rows of the table and a plus beside the last, in the icon set's 24×24 strokes, mirrored in
+          Arabic so the plus stands at the rows' end; its word stays its name and its tooltip.
+      - Measured on the built web (dist-r34g; today's dist-r34 for «before») against the stubbed API
+        (`r34h/probe-h.mjs` over `r34e/stub-e.mjs` — the standing crew's fourteen vans; the board's 265
+        rows), dark, Arabic and English, at 360, 375, 390, 768, 1024, 1242, 1280, 1366, 1440 and 1760,
+        the table's top against the toolbar's (`ship/r34h/measure.json`). «الطاقم الثابت», each from a
+        fresh load — a pool's chip picked, a seated chip picked, «إلغاء», Escape, a van, three vans, a
+        direction, a counter chip, the same chip again, «السيارات» after a chip, a van and a chip,
+        «مسح التصفية», a chip pressed while somebody is held, and the person typed key by key and
+        erased: 0px for every one of the 280 (14 at each of the 10 widths, both languages). Today's
+        build moved it on 9 of the 14 at most widths — picking somebody −6 to −87px (the two-line
+        legend and hint gave way to the pill), every filter and counter chip +23.5px at 1440 and up to
+        +89 at 1280, −52 at 1024 («المعروض N من M» and the counters re-wrapping the bar), the person
+        search on its first key. The board — a past day from the day box, then «العودة إلى اليوم»: 0px
+        both ways at all ten widths in both languages, the toolbar's height unchanged; today's build
+        78px from 768 in Arabic and from 1024 in English, 98 at 390 in Arabic and 768 in English, 142
+        at 390 in English, 190 at 360.
+        Midnight passing with work unsaved (`r34h/midnight-h.mjs`, the page's clock set to 23:59:30
+        in Cairo, somebody placed, a minute on): the mark turns amber with its «١», the toast says it
+        once, the tooltip adds the unsaved line, the table 0px — at 1440 (Arabic and English), 1280
+        and 390 (Arabic), 375 (English) and 360 (both). No sideways page scroll anywhere.
+      - Specs. Rewritten (the rule changed): `components/crew-board-head.spec.tsx` ««الطاقم الثابت»
+        keeps its legend and its hint, unchanged» → ««الطاقم الثابت» draws neither any more (Round 34
+        G) — no screen has a legend or a hint to draw»; «the pill reads the same in English, and «الطاقم
+        الثابت» keeps it in its toolbar’s start» → «… and «الطاقم الثابت» holds it at its counters’
+        start, as the board»; «the bar is ONE line from 1280: …» (title kept: `CREW_PLAN_BAR_LINE` read
+        from the frame), «a total’s chip: 4px inside, …» (title kept: `HEAD_FIGURE` the frame's, and
+        «الطاقم الثابت» no longer wears `COUNT_CHIP`) and «a past day keeps its mark and «العودة إلى
+        اليوم» in words, in the acts’ place» (title kept: the mark is `RecordMark`, its words read off
+        its render, and the narrow phone's bands pinned); the spec's bar slice now ends at the roster's notice (the record's notice it ended
+        at is gone). `pages/standing-crew-page.spec.tsx` «draws the board’s frame, toolbar, bar, grid,
+        slots, chips, pools and lists» (title kept: its bar is `CREW_PLAN_BAR_LINE`, the frame's) and
+        «the toolbar’s start and the «المعروض» pair are the board’s» (title kept: the hand holds the
+        counters — no legend, no `hint`); the key list of «Round 27 — every new word in Arabic and
+        English» drops `hint` (its case goes with the key). `components/crew-round32.spec.tsx` «a calm
+        notice, the mark, and «العودة إلى اليوم» where the acts were; the day box keeps the past» →
+        «the mark — the notice’s words its tooltip — and «العودة إلى اليوم» where the acts were; no
+        notice under the bar; the day box keeps the past». `operations-i18n.spec.ts` holds no standing
+        crew key — those are `standing-crew-page.spec.tsx`'s list, above. New, with the pages
+        server-rendered on a seeded cache (Arabic and English): in `crew-board-head.spec.tsx` «Round 34
+        G — what the two heads share» (2), «Round 34 H — a past day takes no line of its own: the mark
+        on the toolbar’s line says it all» (5) and «Round 34 H — «إضافة صف بدون سيارة» is rows and a
+        plus, never a bare «+»» (1); in `standing-crew-page.spec.tsx` «Round 34 G — the legend and the
+        hint are gone from «الطاقم الثابت»» (1), «… the counters stand in the toolbar, where the legend
+        was» (3), «… the acts keep their words wherever they fit one line» (1), «… somebody picked
+        stands at the counters’ start; nothing takes a line» (2) and «… a reader without the grant:
+        «للعرض فقط», not a line» (1). Seen red on the code before (each page put back as it was at HEAD
+        under the new specs, `r34h/red/`): the board — four of the six new H cases (a day to plan
+        drawing no mark, and the distribution keeping its notice, hold on both) and two rewritten ones;
+        the standing page — seven of the eight new G cases (the pill is the frame's, unchanged), three
+        rewritten ones, and «the page asks for no key it does not have» (the old page read `hint`).
+    - Round 34 G and H verifier (the build's, never the owner's), on the owner's «اعمل الافضل واعمل
+      ميرج» and his ask for the head, «واسمح الحاجات اللى فوق دى وحط مكاناها الاجماليات بدل ما انت لما
+      بختار حاجه بينزل سطر ل تحت». Nothing found to fix: no code or spec changed. On the real stack (the
+      live API on mongodb-memory-server serving this tree's build; tomorrow's board, yesterday's saved
+      record, the standing crew, and a reader without `operationsCrew.plan`):
+      - The table's top against the toolbar's, each from a fresh load: 1,560 selections (on «الطاقم
+        الثابت» 21 — a pool's chip and a seated chip picked, «إلغاء», Escape, one van, three vans, a
+        direction, each counter pressed and pressed again, a van and a counter, «مسح التصفية», a counter
+        and a van while somebody is held; on the board 22, its type box and type chips the same way) at
+        360, 375, 390, 400, 430, 600, 639, 640, 700, 768, 819, 820, 1024, 1242, 1280, 1366, 1440 and
+        1760, Arabic and English, dark (light at 390, 1280 and 1440), and 608 keys of the person typed
+        and erased: 0px every one, the toolbar never moved in the page, no sideways page scroll. A past
+        day from the day box, a chip on the record, then «العودة إلى اليوم»: 0px at all 40 runs, no
+        notice under the bar, the mark on the toolbar's line (`role="status"`, the day, its two-line
+        tooltip), no «حفظ», «تراجع», «الطاقم الثابت» or add-row on the record.
+      - Midnight with work unsaved (the page's clock at 23:59:30 in Cairo, somebody placed, a minute on;
+        the server's next read of the day answering as a server past midnight does): the mark amber with
+        «١» / «1», the unsaved sentence its third tooltip line, the toast, 0px — Arabic at 360, 390, 400,
+        1280 and 1440, English at 360, 375, 400, 430, 640, 1280 and 1440.
+      - No legend and no hint on either page; the counters in the standing crew's toolbar, on the acts'
+        line from 1280; Tab reaching every counter and every total whole and clear of the fade (76
+        runs); «للعرض فقط» first among the acts on both pages for the reader without the grant, why in
+        the screen's own words, a chip pressed twice moving nothing (360 to 1440, both languages). The
+        acts left alone still work: the picker, a drag, «إضافة سيارة», «تراجع», «حفظ» (PUT and POST 200),
+        «لوحة التشغيلة», «الطاقم الثابت» loaded, the swap window (an arrow that cannot act under the
+        pointer: a soft tint, no solid fill, no white glyph, `not-allowed`), Excel, a record read only;
+        «توزيع المحصنات» and «تسليم المحصنات» keep their record notice. Each page put back as it was at
+        HEAD under the new specs: the board 6 red, the standing crew 9 red, as G and H reported.
+    - Round 34 G and H critic (the build's, never the owner's), on the owner's «اعمل الافضل واعمل
+      ميرج» and his ask for the head, in full: «واسمح الحاجات اللى فوق دى وحط مكاناها الاجماليات بدل
+      ما انت لما بختار حاجه بينزل سطر ل تحت». Five findings, each real, each fixed with a spec seen red
+      on the code before it (each fix put back alone under the specs, `r34hc/red/`, then restored and
+      its sha256 checked). The orchestrator's decisions stand; kept as they are, no code change:
+      - a fresh database seeds the nine original types with colours (existing installs untouched; any
+        type can be set to «بدون لون»);
+      - a colour moved one way leaves the sending row on «لون النوع»;
+      - the English totals may scroll sideways inside their strip at laptop widths;
+      - the acts stay icons at 1280–1759 on the board, «إضافة صف بدون سيارة» its own drawing;
+      - a swap arrow that cannot act stays faint under the pointer — now true (H2 below).
+      - G1 — «الطاقم الثابت»'s acts dropped their words on every phone below 640, where they fit:
+        below 640 the buttons take their smaller size, and the five words are 391px in Arabic and 414
+        in English («حفظ (n)» 15 to 22 more), one line from 440 / 480 (the toolbar gives 408 / 448).
+        Now in words down to 480 and icons below it (`max-[479px]`), every act 44px high below 640
+        (a finger's size, in words or not); «إضافة سيارة» there is a van and a plus (`PLAN_ICON.addVan`,
+        mirrored in Arabic), never a bare «+»; a reader without the grant keeps «لوحة التشغيلة» and
+        «Excel» in words at every width (with «للعرض فقط», 262px: one line at 320). Measured
+        (`r34hc/probe-c.mjs standing`, at 20 widths from 320 to 700, Arabic and English, clean, one
+        change and a dozen): one line everywhere, words from 480 (406 / 430px of 448 with «حفظ (٧)»),
+        the table 0px on every change; the reader without the grant 262px of 288 at 320.
+      - H1 — once the toast had gone, work lost at midnight was a bare amber «١»: what it counts, and
+        the day and what a record is, lived in the mark's `title` — the mouse's alone; on a phone and
+        to a sighted keyboard user, nothing. The mark is a button now (`RecordMark`, still
+        `role="status"`, still `data-crew-record`) whose card — the day in bold, what a record is, the
+        work lost in amber (`RecordCardBody`, in the hover cards' layer) — opens on a press, a tap or
+        the keyboard's focus as on the pointer after a beat, and closes on a press again, a press
+        elsewhere, Escape or Tab away; no browser `title`. The shared hover card took an opt-in
+        `toggle` (`useHoverCard`, `togglePress`; every other card unchanged). Its words stay what a
+        screen reader says (`aria-describedby`). Checked (`r34hc/record-tip.mjs`): 1440 mouse and
+        keyboard, 360 and 390 by touch, Arabic and English, and midnight with work unsaved at 390 and
+        1440 — 48/48, the table 0px with the card open, the card inside a 360 screen.
+      - H2 — a swap arrow that cannot act took, under the pointer, a tint of its own hue: light
+        sky-100 / orange-100 (stronger than an acting arrow's sky-50 at rest), dark the very 15% tint
+        of an acting arrow — it lit up as if it could be pressed. `SWAP_ARROW_LOOK[…].off` has no
+        `hover:` now: computed in the browser (`r34hc/swap-hover.mjs`), its fill, border and glyph are
+        the same under the pointer as away from it, both hues, both themes, never an acting arrow's.
+      - H3 — below 360 the board's acts took one line in one state and two in another (a day to plan
+        299 / 302px, from its first change 313 / 317, a past day 287 / 301, of 288–327): opening a past
+        day, «العودة إلى اليوم» and the first change moved the table 48px at 320–359. There the acts'
+        line keeps two rows' room (`NARROW_ACTS_ROOM`, 92px = 44 × 2 + 4), whatever it holds. Measured
+        (`r34hc/probe-c.mjs board`, the critic's `probe-record.mjs` and `midnight-sweep.mjs`, 320 to 420,
+        both languages): 0px on every change, every past day, every return and every midnight; 360
+        and up as before (86px).
+      - H5 — the add-row icon at 1x: its middle row on a pixel's edge (a 2px grey smear) and a 4px
+        plus. Drawn on the 14px grid now — rows at 4.29, 11.14 and 18 (pixels 2½, 6½, 10½), the plus 8
+        units (4.7px) on pixel 10½ × 8½ — and the van-and-plus the same way; every straight line on a
+        pixel's middle, pinned.
+      - Specs. Rewritten (the rule changed): `components/crew-board-head.spec.tsx` «the mark — in the
+        toolbar, before «العودة إلى اليوم» — names the day, says what a record is, and is said aloud» →
+        «the mark — in the toolbar, before «العودة إلى اليوم» — a button whose card names the day and
+        says what a record is; no hover-only title; said aloud»; «work the day’s end left unsaved stays
+        on the mark: amber, counted, its sentence in the tooltip and said» → «… its sentence in its card
+        and said»; «a past day keeps its mark and «العودة إلى اليوم» in words, in the acts’ place»
+        (title kept: the words are the button's name, the board's classes on the button) and «its icon
+        is the board’s own drawing, not the plain plus — its word its name and its tooltip» (title
+        kept: the rows' heights read with their fraction). `pages/standing-crew-page.spec.tsx` «in
+        words from 640 (beside the counters from 1280); below, 44px icons — each word its name and its
+        tooltip» → «in words down to 480 (beside the counters from 1280); below, 44px icons — each word
+        its name and its tooltip»; «the toolbar is the board’s: the same line, the same hand, the same
+        acts’ box» (title kept: the board's box adds `NARROW_ACTS_ROOM`, this page's does not).
+        `components/crew-swap-dialog.spec.tsx` «the two one-way arrows share ONE hue (sky), the swap
+        another (orange) — at rest, under the pointer and held; never the brand’s, never grey» and
+        «each arrow off with its reason: nothing ticked on the card(s) it sends from» (titles kept: the
+        arrow off has no `hover:` — they pinned `hover:bg-…-100`). New: in `crew-board-head.spec.tsx`
+        «Round 34 H critic — the add-row and add-van drawings land on the pixels they are drawn on» (2),
+        «… the record mark’s card is reached without hover: a press, a tap, the keyboard» (3) and «…
+        below 360 the acts’ line keeps two rows’ room, whatever it holds» (1); in
+        `standing-crew-page.spec.tsx` ««إضافة سيارة» below 480 is a van and a plus — never a bare «+»;
+        mirrored in Arabic» and «a reader without the grant keeps «لوحة التشغيلة» and «Excel» in words
+        at every width — 262px, one line at 320»; in `crew-swap-dialog.spec.tsx` «an arrow that cannot
+        act looks the same under the pointer as away from it — both hues, both themes — and never like
+        one that acts». Seen red with each fix put back: G1 5, H1 6, H2 3, H3 2, H5 1.
 
 - **IT: the vehicle checks dashboard (FR-21).** «فين الـ DashBoard؟ اللى بيظهر فيه التقرير والبيانات
   اللى الناس بتدخلها», then, on the sample, «تمام نفذا الـ Dashboard بتاعت الفحص».

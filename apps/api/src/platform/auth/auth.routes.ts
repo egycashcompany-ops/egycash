@@ -7,10 +7,15 @@ import { env } from '../../infrastructure/config/env';
 import { hashedKey, rateLimit } from '../../infrastructure/redis/rate-limiter';
 import {
   ActivateAccountSchema,
+  SelfActivationSchema,
   ChangePasswordSchema,
   CompletePortalChallengeSchema,
   EnrollChallengeBodySchema,
+  IssueOfflineGrantSchema,
   LoginSchema,
+  OfflineCheckSchema,
+  OfflineGrantIdParamSchema,
+  OfflineRenewSchema,
   PasskeyAuthenticationVerifySchema,
   PasskeyIdParamSchema,
   PasskeyRegistrationOptionsSchema,
@@ -25,6 +30,7 @@ import {
 } from './auth.validation';
 import {
   activate,
+  selfActivation,
   changePassword,
   completePortalChallenge,
   startPortalChallenge,
@@ -51,6 +57,13 @@ import {
 } from './auth.controller';
 import { authenticate } from './auth.middleware';
 import { verifiedChallengeClaims } from './auth.service';
+import {
+  checkOfflineGrant,
+  issueOfflineGrant,
+  listOfflineGrants,
+  renewOfflineGrant,
+  revokeOfflineGrant,
+} from './offline-grant.controller';
 
 const WINDOW_SECONDS = 300;
 
@@ -80,6 +93,15 @@ const bodyString = (req: Request, field: string): string | null => {
 const accountKey = (req: Request): string | null => {
   const named = bodyString(req, 'identifier') ?? bodyString(req, 'email');
   return named === null ? null : hashedKey(named.trim().toLowerCase());
+};
+
+/**
+ * The EMPLOYEE CODE a «تفعيل الحساب» attempt names — so many machines working on one person share
+ * one bucket, which the per-address ceiling alone would not catch.
+ */
+const selfActivationCodeKey = (req: Request): string | null => {
+  const code = bodyString(req, 'employeeCode');
+  return code === null ? null : hashedKey(code.trim());
 };
 
 /** A one-time token in the body (setup link) — each token is its own bucket. */
@@ -123,6 +145,24 @@ const credentialKey = (req: Request): string | null => {
 const bearerKey = (req: Request): string | null => {
   const header = req.get('authorization');
   return header === undefined || header === '' ? null : hashedKey(header);
+};
+
+/**
+ * The offline grant an anonymous check names, with the secret it presents (ADR-043). Its own
+ * prefix, so no other bucket's value lands here.
+ *
+ * The secret is 32 random bytes, so this bucket guards against no guessing — it only stops the one
+ * phone holding the secret hammering its grant. Keyed on the secret as well as the id, a caller who
+ * knows only a grant's id (they appear in the audit trail) spends a bucket of its own, never the
+ * phone's, and the phone still hears keep or wipe. The id is lower-cased, as MongoDB reads it, so
+ * another spelling of one grant is the same bucket.
+ */
+const offlineCheckKey = (req: Request): string | null => {
+  const grantId = bodyString(req, 'grantId');
+  const secret = bodyString(req, 'checkSecret');
+  return grantId === null || secret === null
+    ? null
+    : hashedKey(`offline-check:${grantId.toLowerCase()}:${secret}`);
 };
 
 export const buildAuthRouter = (): Router => {
@@ -198,6 +238,22 @@ export const buildAuthRouter = (): Router => {
     asyncHandler(activate),
   );
 
+  // «تفعيل الحساب» — unauthenticated, and the only route in the product that can bring an account
+  // into existence from outside. Three limits sit on it, each for a different attacker:
+  //   · the per-address ceiling, for one machine working through many employee codes;
+  //   · a bucket per employee code, for many machines working on one person;
+  //   · and inside the service, a budget of FAILED attempts per code, which is also what decides
+  //     whether the «your registered mobile is different» message is still shown.
+  // The service refuses any account that already has a password, so this can create a login but
+  // never replace one — see `self-activation.service.ts` for the whole argument.
+  router.post(
+    '/activate/self',
+    perIpCeiling('auth-activate-self', authIpMax),
+    perSubject('auth-activate-self', 10, selfActivationCodeKey),
+    validate({ body: SelfActivationSchema }),
+    asyncHandler(selfActivation),
+  );
+
   // Passkey sign-in (ADR-035). The options are fetched on every visit to the sign-in page — before
   // the tap, so the device prompt follows it with no network call in between — so they carry only
   // a per-IP ceiling; they hold nothing about any account. The verify route is a sign-in: the same
@@ -251,6 +307,45 @@ export const buildAuthRouter = (): Router => {
     asyncHandler(removePasskey),
   );
 
+  // Offline use on an enrolled phone (ADR-043, offline-mode design §3.11). Identity-owned: the
+  // subject is always the caller's own grant. Issue and renew are limited per access token before
+  // `authenticate`, like the passkey registration steps, under the sign-in ceiling per address.
+  router.post(
+    '/offline/grants',
+    perIpCeiling('auth-offline-issue', authIpMax),
+    perSubject('auth-offline-issue', 10, bearerKey),
+    authenticate,
+    validate({ body: IssueOfflineGrantSchema }),
+    asyncHandler(issueOfflineGrant),
+  );
+  router.get('/offline/grants', authenticate, asyncHandler(listOfflineGrants));
+  router.post(
+    '/offline/grants/:id/renew',
+    perIpCeiling('auth-offline-renew', authIpMax),
+    perSubject('auth-offline-renew', 20, bearerKey),
+    authenticate,
+    validate({ params: OfflineGrantIdParamSchema, body: OfflineRenewSchema }),
+    asyncHandler(renewOfflineGrant),
+  );
+  router.delete(
+    '/offline/grants/:id',
+    authenticate,
+    validate({ params: OfflineGrantIdParamSchema }),
+    asyncHandler(revokeOfflineGrant),
+  );
+  // Anonymous and secret-bearing: it runs before any unlock is offered, with no session. 30 per
+  // grant and secret, under the RENEWAL ceiling per address, not the sign-in one: a whole office's
+  // phones reconnect at once when its network comes back.
+  router.post(
+    '/offline/check',
+    perIpCeiling('auth-offline-check', env.AUTH_REFRESH_RATE_LIMIT_PER_IP),
+    perSubject('auth-offline-check', 30, offlineCheckKey),
+    validate({ body: OfflineCheckSchema }),
+    asyncHandler(checkOfflineGrant),
+  );
+
+  // Unchanged by offline use: a logout carries no grant logic. A deliberate sign-out ends its grant
+  // through the phone's own wipe report (`/offline/check` with `wiped: true`).
   router.post('/logout', authenticate, asyncHandler(logout));
   router.get('/me', authenticate, asyncHandler(me));
   // Self-service by construction: the subject is always the caller, so there is no

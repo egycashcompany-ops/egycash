@@ -79,7 +79,7 @@ import {
 } from '../api/operations-queries';
 import { BoardFigurePill, FIGURE_TONE } from '../components/BoardFigures';
 import { ChooseCrewDepartments } from '../components/CrewRosterNotice';
-import { RosterFlagToggle } from '../components/RosterFlagToggle';
+import { RosterFlagMark, RosterFlagToggle } from '../components/RosterFlagToggle';
 import { RosterMemberHoverName } from '../components/RosterMemberCard';
 import {
   ADD_BUTTON,
@@ -89,14 +89,16 @@ import {
 } from '../components/ShipmentsBoard';
 import { SHIPMENT_PATH } from '../components/shipment-icons';
 import {
+  CREW_FLAGS,
   NO_JOB_TITLE,
   NO_PENDING,
-  REQUIREMENT_FLAGS,
   hasRosterFilter,
+  isCrewFlag,
   isPendingCell,
-  isRequirementFlag,
+  isReadOnlyFlag,
   jobTitleChoices,
   keepUnsaved,
+  memberHolds,
   pendingCellCount,
   pendingRows,
   rosterFigures,
@@ -175,7 +177,7 @@ export const RequirementsPage = (): JSX.Element => {
   const filters: RosterFilters = {
     search: sp.get('q') ?? searchFromOldBoxes(oldCode, oldName),
     jobs: readList(sp, 'job'),
-    flags: readList(sp, 'flags').filter(isRequirementFlag),
+    flags: readList(sp, 'flags').filter(isCrewFlag),
   };
   useEffect(() => {
     if (oldCode === null && oldName === null) return;
@@ -302,11 +304,25 @@ export const RequirementsPage = (): JSX.Element => {
           </span>
         ),
     },
-    ...REQUIREMENT_FLAGS.map(
-      (flag): Column<OperationsCrewMemberDto> => ({
-        key: flag,
-        header: flagLabel(flag),
-        align: 'center',
+    // Every flag the screen shows, in one order (`CREW_FLAGS`) — but «سلاح» has no tick to press:
+    // the Security register answers it (SEC-4b, ADR-042), so its column is a mark, not a switch.
+    ...CREW_FLAGS.map((flag): Column<OperationsCrewMemberDto> => {
+      const column = { key: flag, header: flagLabel(flag), align: 'center' } as const;
+      if (isReadOnlyFlag(flag)) {
+        return {
+          ...column,
+          render: (row) => (
+            <RosterFlagMark
+              flag={flag}
+              on={memberHolds(row, flag)}
+              label={`${flagLabel(flag)} — ${row.fullNameAr}`}
+              note={t('operations.crew.requirements.fromRegister')}
+            />
+          ),
+        };
+      }
+      return {
+        ...column,
         render: (row) => (
           <RosterFlagToggle
             flag={flag}
@@ -318,8 +334,8 @@ export const RequirementsPage = (): JSX.Element => {
             onToggle={() => setPending((current) => togglePending(current, row, flag))}
           />
         ),
-      }),
-    ),
+      };
+    }),
   ];
 
   const filtered = hasRosterFilter(filters);
@@ -513,7 +529,7 @@ export const RequirementsPage = (): JSX.Element => {
                 density={TIGHT}
                 showSelectedValues
                 label={t('operations.crew.requirements.holds')}
-                options={REQUIREMENT_FLAGS.map((flag) => ({ value: flag, label: flagLabel(flag) }))}
+                options={CREW_FLAGS.map((flag) => ({ value: flag, label: flagLabel(flag) }))}
                 value={filters.flags}
                 onChange={(next) => patch({ flags: writeList(next) })}
               />

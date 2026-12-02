@@ -60,7 +60,7 @@ export const useFileUrl = (fileId: string | null): string | null => {
     let made: string | null = null;
     setUrl(null);
     if (fileId === null) return;
-    void fetchBlob(`/platform/files/${fileId}/download`)
+    void fetchBlob(`/hr/recruitment-files/${fileId}/content`)
       .then((blob) => {
         if (!live) return;
         made = URL.createObjectURL(blob);
@@ -77,7 +77,7 @@ export const useFileUrl = (fileId: string | null): string | null => {
 
 /** Open a file the viewer may read: its bytes with the session, shown in a new tab. */
 export const openFileBytes = async (fileId: string): Promise<string> =>
-  URL.createObjectURL(await fetchBlob(`/platform/files/${fileId}/download`));
+  URL.createObjectURL(await fetchBlob(`/hr/recruitment-files/${fileId}/content`));
 
 const isCv = (f: FileDto): boolean => /\b(cv|resume|résumé)\b|سيرة/i.test(`${f.displayName} ${f.originalName}`);
 

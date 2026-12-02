@@ -26,6 +26,7 @@ import { useT } from '../../../../platform/localization/useT';
 import { Button } from '../../../../shared/ui';
 import { cn } from '../../../../shared/lib/cn';
 import { localized } from '../../../../shared/lib/format';
+import { toastUnlessUnanswered } from '../../../../shared/lib/query-client';
 import { AudienceBuilder } from '../../announcements/components/AudienceBuilder';
 import { type AudienceOptions } from '../../announcements/components/AudienceBuilder';
 import { type PickedEmployee } from '../../announcements/components/EmployeePicker';
@@ -110,7 +111,9 @@ export const RuleEditor = ({
 
   // The server's own verdict, not a second implementation of it. A form that decides for itself
   // what is valid is a form that eventually disagrees with the thing that actually saves.
-  const check = useMutation({ mutationFn: checkNotificationRule });
+  // Sent by the form itself after each edit: one that met no answer while not online is not
+  // toasted, the offline banner says it once (ADR-044 decision 5); online, it is.
+  const check = useMutation({ mutationFn: checkNotificationRule, onError: toastUnlessUnanswered });
   const checkRule = check.mutate;
   const resetCheck = check.reset;
   useEffect(() => {

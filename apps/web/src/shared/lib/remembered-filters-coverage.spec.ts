@@ -44,6 +44,35 @@ const pageFiles = (dir: string): string[] =>
 
 /** Screens that remember their filters, with the params each deliberately does NOT remember. */
 const COVERED: readonly (readonly [string, readonly string[]])[] = [
+  // `kind`: the catalogs' tab — a link to the categories opens the categories (as IT's catalogs).
+  ['modules/administration/pages/CatalogsPage.tsx', ['kind']],
+  ['modules/administration/pages/ItemsPage.tsx', []],
+  ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
+  ['modules/administration/pages/SuppliersPage.tsx', []],
+  ['modules/administration/pages/WarehousesPage.tsx', []],
+  ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
+  // The security register (SEC-1b) — the same five as IT's employees register, and `page`, which
+  // is excluded everywhere.
+  ['modules/security/pages/SecurityEmployeesPage.tsx', []],
+  // The dashboard (SEC-6) — a dashboard with a period. Its three params ARE filters a reader
+  // chooses and expects to find again: somebody who works one branch works it tomorrow too, and
+  // re-typing «من/إلى» on every visit is the thing remembered filters exist to stop. The four
+  // standing figures ignore the dates by design, which is why there is nothing else to remember.
+  ['modules/security/pages/SecurityDashboardPage.tsx', []],
+  // The two gate logs (SEC-5). `view` is the question the book is being read with — «من بالداخل
+  // الآن», «تحت الإصلاح» — and a guard who set it at the start of a shift should not have to set
+  // it again on every visit they log.
+  ['modules/security/pages/SecurityVisitorsPage.tsx', []],
+  ['modules/security/pages/SecurityEquipmentPage.tsx', []],
+  // «المواقف الأمنية» (SEC-5b): the period is a filter a supervisor reads a month with, so it is
+  // remembered like the rest.
+  ['modules/security/pages/SecurityIncidentsPage.tsx', []],
+  // The letters' log (SEC-2a): the kind and the page size. Nothing else to remember — a log of
+  // what has been filed has no search of its own, because its rows are found by the person.
+  ['modules/security/pages/SecurityLicenceLettersPage.tsx', []],
+  // The practising-licence register (SEC-2) — the same shape as the weapon register beside it.
+  ['modules/security/pages/SecurityProfessionalLicencesPage.tsx', []],
+  ['modules/security/pages/SecurityWeaponLicensesPage.tsx', []],
   ['modules/atm/pages/DataEditPage.tsx', ['tab']],
   // `q`: the free-text search from before the column filters (banks, codes, name, areas — all
   // remembered), only ever deleted so an old link or remembered view sheds it.
@@ -115,6 +144,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/gold/pages/GoldTransfersPage.tsx', []],
   ['modules/gold/portal/pages/PortalBarsPage.tsx', []],
   ['modules/gold/portal/pages/PortalReportsPage.tsx', ['tab']],
+  ['modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx', ['from', 'to', 'employee']],
   ['modules/hr/attendance/pages/DailySheetPage.tsx', []],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],
   ['modules/hr/contracts/pages/ContractsListPage.tsx', []],
@@ -182,6 +212,12 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // screen IS every محصنة in the vault («كله يبقى موجود فى تاريخ يتفلتر»), and a delivery day looked
   // at once is not where the next visit starts.
   ['modules/operations/pages/SecuredDispatchPage.tsx', ['date']],
+  // Round 33 B — «الشحنات المسلَّمة» on the day board's board: its filters remembered alike,
+  // «حالة التأكيد» (`confirmed`) in «التسليم»'s place; `date` is not — the screen opens on today
+  // («الافتراضى يكون اليوم»), and a past day looked at once is not where the next visit starts.
+  // Round 33 C — nor «رقم الإيصال» (`receipt`, read by the board, not by the page): a one-off
+  // lookup that would hide every row awaiting its ✓ if it came back (`BOARD_LOOKUP_PARAMS`).
+  ['modules/operations/pages/DeliveredShipmentsPage.tsx', ['date']],
   ['modules/operations/pages/StandingCrewPage.tsx', []],
   // Round 19 — «كشف طاقم العمليات» in the boards' look: its four filters remembered as the boards'
   // are. It reads no `date` any more — the roster is the same every day. Round 19b: `code` and
@@ -218,6 +254,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
 /** Screens whose query state must not survive a visit. Every reason is a fact about the code. */
 const EXCLUDED: readonly (readonly [string, string])[] = [
   [
+    'modules/hr/attendance/mobile/pages/MobileDevicesPage.tsx',
+    '`q` is the employee at the HR desk now \u2014 a remembered name would hide the next person\u2019s request; `tab` and `status` are the worklist being read',
+  ],
+  [
     'modules/atm/pages/DailyReportPage.tsx',
     '`date` opens on cairoToday() \u2014 the day the report IS',
   ],
@@ -240,7 +280,7 @@ const EXCLUDED: readonly (readonly [string, string])[] = [
   ],
   [
     'modules/operations/pages/CatalogsPage.tsx',
-    '`kind` selects which catalogue renders \u2014 navigation, not a filter',
+    '`kind` selects which catalogue renders \u2014 navigation, not a filter; its search and filters (`q`, `status`, `bank`, Round 34 B) belong to one kind and are dropped whenever the kind changes (`withCatalogKind`), so they live in the address bar for a reload or a shared link and never cross a visit',
   ],
   ['modules/operations/pages/CrewAttendancePage.tsx', '`date` is the day being recorded'],
   [
@@ -276,6 +316,15 @@ const MIGRATION_PENDING: readonly string[] = [];
  * with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
+  ['modules/administration/pages/AdministrationHomePage.tsx'],
+  [
+    'modules/administration/pages/AwaitingDecisionPage.tsx',
+    'a `page`-only list: what awaits a decision in the reader\u2019s reach takes a page and a page size, and offers no filter, sort or search',
+  ],
+  ['modules/administration/pages/ItemDetailPage.tsx'],
+  ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
+  ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],
+  ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/atm/pages/AtmOverviewPage.tsx'],
   // AT-D4 has no filters to remember, and the detector does not flag it — so no note either, which
   // this file's own rule calls a stale look. It is the WHOLE list of machine ids nothing in ECMS
@@ -320,6 +369,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/gold/portal/pages/PortalSecurityPage.tsx'],
   ['modules/gold/portal/pages/PortalTransfersPage.tsx'],
   ['modules/hr/announcements/pages/ComposeAnnouncementPage.tsx'],
+  ['modules/hr/attendance/mobile/pages/AttendanceAreasPage.tsx'],
   [
     'modules/hr/attendance/pages/AssignmentsPage.tsx',
     'its search and selects are fields of the "add assignment" dialog, reset on success',
@@ -395,6 +445,11 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/it/pages/AssetDetailPage.tsx'],
   ['modules/it/pages/AssetScanPage.tsx'],
   ['modules/it/pages/AssetsImportPage.tsx'],
+  // «شبكة أجهزة البصمة»: the network's dashboard — machine tiles by branch, no list table — and one
+  // machine's record, whose `?tab` opens a tab and whose searches narrow that machine's own people
+  // and records in memory.
+  ['modules/it/pages/FingerprintMachinePage.tsx'],
+  ['modules/it/pages/FingerprintMachinesPage.tsx'],
   ['modules/it/pages/ItEmployeeHistoryPage.tsx'],
   ['modules/it/pages/LicenseDetailPage.tsx'],
   ['modules/it/pages/MaintenanceOrderDetailPage.tsx'],
@@ -404,6 +459,13 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   // memory and is not a filter of a stored list.
   ['modules/operations/pages/CrewDepartmentsPage.tsx'],
   // P-ORG-3: `?dept` is which department is open, not a filter; the tile search is local.
+  // A FORM for one person — the detector does not flag it and there is nothing to explain: the one
+  // query param is whose form is open, and the page's own header says why that is not a filter.
+  ['modules/security/pages/SecurityRelativesPage.tsx'],
+  [
+    'modules/security/pages/SecurityAttachmentsPage.tsx',
+    'a per-person file, not a list: the one query param is WHOSE documents are open \u2014 the subject, which is why a row on the security register can link straight to it \u2014 and the search box beside it is component state for picking that person, so there is no filter to remember',
+  ],
   ['modules/organization/org-chart/pages/OrgChartPage.tsx'],
   ['modules/operations/pages/OperationsOverviewPage.tsx'],
   ['modules/organization/application-categories/pages/ApplicationCategoryDetailPage.tsx'],
@@ -420,6 +482,8 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/organization/job-titles/pages/JobTitleFormPage.tsx'],
   ['modules/organization/sections/pages/SectionDetailPage.tsx'],
   ['modules/organization/shared/UnitFormPage.tsx'],
+  // A settings form: the phone box sends one test message and narrows nothing.
+  ['modules/system-admin/messaging/pages/MessagingSettingsPage.tsx'],
   ['modules/system-admin/notification-templates/pages/TemplateDetailPage.tsx'],
   [
     'modules/system-admin/roles/pages/RoleDetailPage.tsx',
@@ -435,6 +499,9 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['platform/auth/ActivationPage.tsx'],
   ['platform/auth/ForcePasswordChangePage.tsx'],
   ['platform/auth/LoginPage.tsx'],
+  // «تفعيل الحساب»: three fields a person fills in once to get a login. A form, and one nobody
+  // should return to — remembering what was typed here would be remembering a national ID.
+  ['platform/auth/SelfActivationPage.tsx'],
   ['platform/notifications/pages/NotificationsInboxPage.tsx'],
 ];
 

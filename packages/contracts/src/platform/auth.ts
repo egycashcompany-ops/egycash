@@ -84,6 +84,40 @@ export const ActivateAccountSchema = z
   .strict();
 export type ActivateAccount = z.infer<typeof ActivateAccountSchema>;
 
+/**
+ * «تفعيل الحساب» — what an employee with no login types on the sign-in screen to get one.
+ *
+ * Three fields, all three required and all three checked (the owner's ruling of 29 November).
+ * None of them is a secret on its own: a code is sequential, a national ID is on every form the
+ * company holds, and a mobile is known to colleagues. Together, and behind the route's attempt
+ * budget, they are what the company accepts as "this is me" for an account that can see only its
+ * own leave, attendance and loan requests.
+ *
+ * Digits are accepted in any shape the keyboard produced — Arabic-Indic numerals, spaces, dashes
+ * and a country code on the mobile — and normalized before they are compared. Refusing «٠١٠٠٩٨٦»
+ * for not looking like «0100986» would be refusing the employee's own alphabet.
+ */
+export const SelfActivationSchema = z
+  .object({
+    employeeCode: z.string().trim().min(1).max(64),
+    phone: z.string().trim().min(6).max(32),
+    nationalId: z.string().trim().min(6).max(32),
+  })
+  .strict();
+export type SelfActivation = z.infer<typeof SelfActivationSchema>;
+
+/**
+ * What a successful «تفعيل الحساب» hands back: the one-time setup token, so the browser can go
+ * straight to the screen where the first password is chosen (`/activate?token=…`).
+ *
+ * NOTHING ELSE. Not the name, not the username, not the branch — the caller proved enough to set
+ * a password, which is not the same as proving enough to be told who they just matched.
+ */
+export interface SelfActivationResultDto {
+  token: string;
+  expiresAt: string;
+}
+
 // ── Responses ───────────────────────────────────────────────────────────────
 
 export interface MeDto {
@@ -126,6 +160,14 @@ export interface MeDto {
    * organisation rather than by their own name.
    */
   external: { moduleId: string; subjectType: string; subjectId: string; label: string | null } | null;
+  /**
+   * Offline use may be offered to this account (ADR-043, offline-mode design §3.2): the
+   * organization switch `auth.offline.enabled` is on for it (on, or off with the account's username
+   * in `auth.offline.pilotAccounts`), the account has an employee behind it, and no external
+   * identity. The server fills it on every `me`; optional so that a `me` built without it (a
+   * fixture, an older server) reads as false.
+   */
+  offlineEnabled?: boolean;
 }
 
 export type LoginResponse =
@@ -333,6 +375,12 @@ export interface PasskeyCreationOptionsDto {
     userVerification: 'required';
   };
   attestation: 'none';
+  /**
+   * Asks the authenticator to enable the WebAuthn PRF extension on the new passkey, so that it can
+   * later release the key that unlocks an offline copy (ADR-043). Additive: verification reads no
+   * extension result, and a device without PRF registers the passkey as before.
+   */
+  extensions?: { prf: Record<string, never> };
 }
 
 export const ListSessionsQuerySchema = z.object({}).strict();
@@ -345,9 +393,17 @@ export const ListSessionsQuerySchema = z.object({}).strict();
 export const AdminResetPasswordSchema = z.object({}).strict();
 export type AdminResetPassword = z.infer<typeof AdminResetPasswordSchema>;
 
+/**
+ * Where a transient credentials delivery went. `sms` and `whatsapp` are the text transports the
+ * «الرسائل التلقائية» screen chooses between (platform/messaging.ts) — one row each that was used;
+ * `email` is always tried beside them.
+ */
+export const CREDENTIALS_DELIVERY_CHANNELS = ['sms', 'whatsapp', 'email'] as const;
+export type CredentialsDeliveryChannel = (typeof CREDENTIALS_DELIVERY_CHANNELS)[number];
+
 /** Per-channel outcome of a transient credentials delivery (design §12 R3). */
 export interface CredentialsDeliveryResultDto {
-  channel: 'whatsapp' | 'email';
+  channel: CredentialsDeliveryChannel;
   ok: boolean;
   detail: string | null;
 }

@@ -8,8 +8,15 @@
 // Registration deliberately does NOT probe the sidecar. A health check here would either block
 // boot on a slow model load or, worse, decide the provider is unavailable because the sidecar
 // happened to still be starting — and then stay wrong until the next restart. The provider
-// degrades per request instead: an unreachable sidecar yields no fields, the review dialog opens
-// empty, and the user types the card in manually. Recruitment never stops because OCR is down.
+// degrades PER REQUEST instead, and reports which kind of failure it was: an attempt that never
+// reached the reader comes back `unavailable`, so the extraction reads `available: false` exactly
+// as it does when nothing is wired at all (`national-id-ocr.ts`). The review dialog then says the
+// reader is down and the user types the card in manually, and the public apply page answers
+// `ID_OCR_UNAVAILABLE` — «try again in a few minutes» — rather than blaming the photograph.
+// Recruitment never stops because OCR is down.
+//
+// So `available: true` on this provider means «a reader is configured», never «a reader is up».
+// Nothing here can know the second thing, which is why the per-request answer has to carry it.
 import { env } from '../../../../infrastructure/config/env';
 import { logger } from '../../../../infrastructure/logging/logger';
 import { setNationalIdOcrProvider } from './national-id-ocr';

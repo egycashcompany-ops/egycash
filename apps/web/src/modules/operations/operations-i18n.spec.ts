@@ -25,7 +25,7 @@ import { PLURAL_FORMS, pluralKey } from '../../shared/lib/plural';
 import { OPERATIONS_CATALOG_KINDS } from './pages/CatalogsPage';
 import { CREW_SLOTS } from './lib/crew-board';
 import { PLAN_FLAGS, PLAN_POOLS } from './lib/crew-plan';
-import { REQUIREMENT_FLAGS } from './lib/requirements';
+import { CREW_FLAGS } from './lib/requirements';
 
 const LOCALES: Locale[] = ['en', 'ar'];
 
@@ -759,8 +759,11 @@ const CREW_PLAN_KEYS = [
     'title',
     'fileStem',
     'day',
-    'hint',
+    // Round 34 E — 'hint' left with the legend: «واسمح الحاجات اللى فوق دى».
     'viewOnly',
+    // Round 34 critic — the lock says «للعرض فقط» in words; the count on a phone in figures only.
+    'viewOnlyMark',
+    'filter.shownShort',
     'picked',
     'cancelPick',
     'placeHere',
@@ -810,6 +813,8 @@ const CREW_PLAN_KEYS = [
     'unworn',
     'outside',
     'empty',
+    // Round 34 C — «بدون لون» picked on a row, over its type's colour.
+    'noneHint',
   ].map((key) => `operations.crewPlan.colour.${key}`),
   ...[
     'open',
@@ -824,12 +829,14 @@ const CREW_PLAN_KEYS = [
     'empty',
     'saved',
     'stale',
+    'pickNone',
   ].map((key) => `operations.crewPlan.typeColours.${key}`),
   // Round 24 — «تراجع», one operation a press: the button's words, and each operation's (Round 24b:
   // a colour picked, and a row given back its type's).
   ...['title', 'none', 'done'].map((key) => `operations.crewPlan.undo.${key}`),
   ...[
-    ...['place', 'free', 'direction', 'time', 'type', 'colour', 'colourAuto', 'notes'],
+    ...['place', 'free', 'direction', 'time', 'type', 'colour', 'colourAuto', 'colourNone'],
+    'notes',
     ...['addRow', 'removeRow', 'clearRow', 'giveVan', 'dropVan', 'standingLoad', 'standingClear'],
     'restoreRow',
   ].map((key) => `operations.crewPlan.undo.kind.${key}`),
@@ -931,6 +938,9 @@ const SHIFT_TYPE_KEYS = [
     'restore',
     'archived',
     'restored',
+    // Round 34 C — «مش لازم نوع يكون واخد اجبارى لون».
+    'noColour',
+    'noColourHint',
   ].map((key) => `operations.catalogs.shiftType.${key}`),
   ...OPERATIONS_SHIFT_TYPE_COLOURS.map(
     (colour) => `operations.catalogs.shiftType.colours.${colour}`,
@@ -949,8 +959,56 @@ const ROUND26_DISTRIBUTION_KEYS = [
   ),
 ];
 
+/** Round 33 B — «الشحنات المسلَّمة»: its row, its filter, its ✓ and undo, the ✓'s dialog. */
+const DELIVERED_KEYS = [
+  'operations.nav.deliveredShipments',
+  'operations.cards.deliveredShipments',
+  ...[
+    'day',
+    'empty',
+    'filter',
+    'filter.awaiting',
+    'filter.confirmed',
+    'filter.all',
+    'awaiting',
+    'confirmed',
+    'receiptNo',
+    'billedTo',
+    'side.origin',
+    'side.destination',
+    'noPhoto',
+    'confirm',
+    'undo',
+    'undoConfirm',
+    'undone',
+    'dialog.title',
+    'dialog.save',
+    'receipt.label',
+    'receipt.hint',
+    'receipt.required',
+    'receipt.tooLong',
+    'photo.label',
+    'photo.optional',
+    'photo.current',
+    'photo.pick',
+    'photo.change',
+    'photo.warning',
+    'photo.warningCannotPick',
+    'side.label',
+    'side.sameBank',
+    'side.required',
+    'done',
+    'doneNoPhoto',
+    'photoFailed',
+    // Round 33 critic — the default day moved on under a screen left open.
+    'dayMoved.title',
+    'dayMoved',
+  ].map((key) => `operations.delivered.${key}`),
+];
+
 const ALL_KEYS = [
   ...SHELL_KEYS,
+  ...DELIVERED_KEYS,
   ...CATALOG_KEYS,
   ...BOARD_KEYS,
   ...CREW_KEYS,
@@ -1009,12 +1067,22 @@ describe('operations i18n catalogs (B1–B6)', () => {
     }
   });
 
-  it('labels every requirement flag — an unlabelled checkbox column is unusable', () => {
+  it('labels every flag the screens SHOW — an unlabelled column is unusable', () => {
+    // `CREW_FLAGS`, not `REQUIREMENT_FLAGS`: «سلاح» is still a column and still a filter, it is
+    // just recorded in the Security register rather than here (SEC-4b), and its label would have
+    // slipped out of this guard the moment it left the hand-recorded list.
     for (const locale of LOCALES) {
-      for (const flag of REQUIREMENT_FLAGS) {
+      for (const flag of CREW_FLAGS) {
         const key = `operations.crew.flag.${flag}`;
         expect(translate(locale, key)).not.toBe(key);
       }
+    }
+  });
+
+  it('says where a flag it does NOT record is kept — the note on «سلاح»', () => {
+    for (const locale of LOCALES) {
+      const key = 'operations.crew.requirements.fromRegister';
+      expect(translate(locale, key)).not.toBe(key);
     }
   });
 

@@ -284,7 +284,7 @@ export const ReplenishmentsPage = (): JSX.Element => {
                 filterLine={statementFilterLine(t, locale, {
                   banks: filters.banks,
                   areas: filters.areas,
-                  columns: columnFilterEntries(sheetColumns, columnFilters.values),
+                  columns: columnFilterEntries(sheetColumns, columnFilters.values, rows),
                 })}
               />
             </div>

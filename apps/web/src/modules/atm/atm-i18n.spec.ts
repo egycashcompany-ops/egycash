@@ -132,7 +132,10 @@ const KEYS = [
   'atm.maintenance.closed',
   'atm.maintenance.closeTitle',
   'atm.maintenance.closeBody',
+  'atm.maintenance.closeLeader',
+  'atm.maintenance.closeNoLeader',
   'atm.maintenance.assignEmployee',
+  'atm.maintenance.assignEmployeeHint',
   'atm.maintenance.pickEmployee',
   'atm.maintenance.noEmployeesHint',
   'atm.maintenance.fromMail',
@@ -415,7 +418,7 @@ describe('atm i18n catalog', () => {
         ...ATM_BRANCH_MOVE_MERGES.map((key) => `atm.settings.move.merge.${key}`),
         ...ATM_BRANCH_MOVE_BLOCKERS.map((kind) => `atm.settings.move.blocker.${kind}`),
       ];
-      expect(keys).toHaveLength(17 + 9 + 8);
+      expect(keys).toHaveLength(17 + 9 + 9);
       expect(keys.filter((key) => translate(locale, key) === key)).toEqual([]);
     },
   );

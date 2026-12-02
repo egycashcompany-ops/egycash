@@ -3,12 +3,21 @@
 // «عايز بقى أى حساب يدخل تظهرله Welcome Page بتقوله أهلاً وتاريخ ميلادة وكام يوم باقى عليه (ولو
 // اليوم عيد ميلاده يقوله كل سنة وأنت طيب).. وتظهرله الـ Recent Pages اللى كان فيها».
 //
-// Three parts, each answering for itself:
+// Four parts, each answering for itself:
 //   • the greeting — every account: the person's photo (or initial), «أهلاً، …», today's date, and
 //     where they sit when an employee stands behind the account;
+//   • the attendance — only for an account linked to an employee, above the birthday («فوق عيد
+//     ميلادك»): today's check-in and check-out, made from the person's registered phone;
 //   • the birthday — only for an account linked to an employee: the date of birth, the days left,
 //     and on the day itself the wish instead of the count;
 //   • the recent pages — this account's own history in this browser, newest first, each a link.
+//
+// While the offline copy is open (offline-mode design §3.6) the card and the menu are the copy's,
+// and the page says when they were saved («آخر تحديث الساعة …», `LastUpdated`) above the greeting.
+//
+// Under the punch card, the offer of offline use (`OfflineEnrolCard`, §3.3): drawn only with a live
+// session for which the server's switch is on (`me.offlineEnabled`), on a phone where it can be
+// turned on; otherwise it is nothing at all, and the page is what it was.
 //
 // Dates are Cairo calendar days: the count turns over at Cairo midnight, wherever the device is.
 import { useMemo } from 'react';
@@ -16,7 +25,7 @@ import { Link } from 'react-router-dom';
 import { cairoYmd, nameParts, type Locale } from '@ecms/contracts';
 import { useT } from '../localization/useT';
 import { useAppSelector } from '../../store';
-import { useMyApplications } from '../navigation/me-applications-queries';
+import { myApplicationsQuery, useMyApplications } from '../navigation/me-applications-queries';
 import { flattenApps, moduleColor, startingPages, type NavApp } from '../navigation/nav-model';
 import { resolveNavIcon } from '../navigation/app-icon';
 import { useNavPrefs, type RecentVisit } from '../navigation/NavPrefs';
@@ -29,8 +38,14 @@ import { relativeTimeText } from '../../shared/lib/relative-time';
 import { cn } from '../../shared/lib/cn';
 import { LoadingState } from '../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../shared/ui/states/ErrorState';
+import { MobilePunchCard } from '../../modules/hr/attendance/mobile/components/MobilePunchCard';
+import { LastUpdated } from '../offline/LastUpdated';
+import { OfflineEnrolCard } from '../offline/OfflineEnrolCard';
 import { birthdayCountdown } from './birthday';
-import { useHasEmployee, useMyEmployeeSummary, useMyPhotoUrl } from './home-api';
+import { MY_SUMMARY_KEY, useHasEmployee, useMyEmployeeSummary, useMyPhotoUrl } from './home-api';
+
+/** What the page draws from the open copy: the summary card and the menu. */
+const COPY_KEYS = [MY_SUMMARY_KEY, myApplicationsQuery().queryKey] as const;
 
 // Western digits, as everywhere in the app; Cairo's calendar, whatever the device's.
 const intlLocale = (locale: Locale): string => (locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
@@ -119,13 +134,19 @@ const Greeting = ({ birthdayToday }: { birthdayToday: boolean }): JSX.Element =>
 
 // ── The birthday ─────────────────────────────────────────────────────────────
 
-const BirthdayCard = ({ birthDate }: { birthDate: string | null }): JSX.Element => {
+const BirthdayCard = ({
+  birthDate,
+  className,
+}: {
+  birthDate: string | null;
+  className?: string;
+}): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
 
   if (birthDate === null) {
     return (
-      <Card className="flex flex-col p-5">
+      <Card className={cn('flex flex-col p-5', className)}>
         <CardTitle />
         <p className="mt-6 text-sm text-slate-500 dark:text-slate-400" data-birthday="unknown">
           {t('home.birthday.notOnFile')}
@@ -138,7 +159,12 @@ const BirthdayCard = ({ birthDate }: { birthDate: string | null }): JSX.Element 
 
   if (countdown.days === 0) {
     return (
-      <Card className="relative flex flex-col overflow-hidden border-rose-200 bg-gradient-to-br from-rose-50 via-white to-amber-50 p-5 dark:border-rose-900 dark:from-rose-950/60 dark:via-slate-900 dark:to-amber-950/40">
+      <Card
+        className={cn(
+          'relative flex flex-col overflow-hidden border-rose-200 bg-gradient-to-br from-rose-50 via-white to-amber-50 p-5 dark:border-rose-900 dark:from-rose-950/60 dark:via-slate-900 dark:to-amber-950/40',
+          className,
+        )}
+      >
         <Confetti />
         <CardTitle />
         <div className="relative my-auto py-6 text-center" data-birthday="today">
@@ -169,7 +195,7 @@ const BirthdayCard = ({ birthDate }: { birthDate: string | null }): JSX.Element 
           };
 
   return (
-    <Card className="flex flex-col p-5">
+    <Card className={cn('flex flex-col p-5', className)}>
       <CardTitle />
       <div className="my-auto py-6 text-center" data-birthday="countdown">
         {lead.figure !== null && (
@@ -395,6 +421,7 @@ const RecentPagesCard = ({
 export const WelcomePage = (): JSX.Element => {
   const t = useT();
   const hasEmployee = useHasEmployee();
+  const offline = useAppSelector((state) => state.auth.status === 'offline');
   const summary = useMyEmployeeSummary();
   const employee = summary.data ?? null;
   const birthdayToday =
@@ -404,26 +431,33 @@ export const WelcomePage = (): JSX.Element => {
   return (
     <PageContainer>
       <div className="space-y-6" data-welcome="true">
+        {offline && <LastUpdated queryKeys={COPY_KEYS} />}
         <Greeting birthdayToday={birthdayToday} />
         {!hasEmployee || (summary.isSuccess && employee === null) ? (
           // No employee behind the account: nothing personal to show, so the history takes the row.
           <RecentPagesCard wide />
         ) : (
           <div className="grid gap-6 lg:grid-cols-3">
-            {employee !== null ? (
-              <BirthdayCard birthDate={employee.birthDate} />
-            ) : (
-              // The card's place is held while it loads, and a failure says so with a retry —
-              // never a page that quietly drops the birthday.
-              <Card>
-                <CardHeader title={t('home.birthday.title')} />
-                {summary.isError ? (
-                  <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
-                ) : (
-                  <LoadingState />
-                )}
-              </Card>
-            )}
+            {/* The first column: the attendance above the birthday. On a phone the columns stack,
+                so the order reads greeting → attendance → birthday → recent pages. */}
+            <div className="flex min-w-0 flex-col gap-6">
+              <MobilePunchCard />
+              <OfflineEnrolCard />
+              {employee !== null ? (
+                <BirthdayCard birthDate={employee.birthDate} className="flex-1" />
+              ) : (
+                // The card's place is held while it loads, and a failure says so with a retry —
+                // never a page that quietly drops the birthday.
+                <Card>
+                  <CardHeader title={t('home.birthday.title')} />
+                  {summary.isError ? (
+                    <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
+                  ) : (
+                    <LoadingState />
+                  )}
+                </Card>
+              )}
+            </div>
             <RecentPagesCard className="lg:col-span-2" />
           </div>
         )}

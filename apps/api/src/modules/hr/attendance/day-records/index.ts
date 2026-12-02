@@ -6,7 +6,9 @@ export { dayRecordRepository } from './day-record.repository';
 export { buildAttendanceDaysRouter, buildAttendanceExportRouter } from './day-record.routes';
 export { AttendanceDayModel, type AttendanceDayDoc } from './day-record.model';
 export {
+  attributePunches,
   cairoInstant,
+  countedPair,
   deriveDay,
   punchWindowFor,
   shiftWindow,

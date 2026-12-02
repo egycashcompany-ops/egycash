@@ -30,6 +30,8 @@ import {
   listEvaluationBatches,
   removeEvaluationBatchItem,
   retryEvaluationBatchPackage,
+  setEvaluationBatchItemAddress,
+  setEvaluationBatchItemMotherName,
   updateEvaluationBatch,
   uploadEvaluationBatchResult,
   voidEvaluationBatchItem,
@@ -48,6 +50,8 @@ import {
   ListBatchCandidatesQuerySchema,
   ListEvaluationBatchesQuerySchema,
   RemoveBatchItemSchema,
+  SetBatchItemAddressSchema,
+  SetBatchItemMotherNameSchema,
   UpdateEvaluationBatchSchema,
   UploadBatchResultSchema,
   VoidBatchItemSchema,
@@ -159,6 +163,20 @@ export const buildEvaluationBatchesRouter = (): Router => {
     authenticate,
     validate({ body: DecideBatchItemSchema, params: EvaluationBatchItemParamSchema }),
     asyncHandler(decideEvaluationBatchItem),
+  );
+  // «بيانات ناقصة» — a member's missing address, saved on the applicant file and this item.
+  router.patch(
+    '/:id/items/:applicantId/address',
+    authenticate,
+    validate({ body: SetBatchItemAddressSchema, params: EvaluationBatchItemParamSchema }),
+    asyncHandler(setEvaluationBatchItemAddress),
+  );
+  // The security-check form's mother's name, for this one item only (the applicant is untouched).
+  router.patch(
+    '/:id/items/:applicantId/mother-name',
+    authenticate,
+    validate({ body: SetBatchItemMotherNameSchema, params: EvaluationBatchItemParamSchema }),
+    asyncHandler(setEvaluationBatchItemMotherName),
   );
   router.post(
     '/:id/items/:applicantId/void',

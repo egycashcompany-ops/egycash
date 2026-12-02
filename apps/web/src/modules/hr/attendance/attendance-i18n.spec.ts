@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ATTENDANCE_DAY_FLAGS,
   ATTENDANCE_DAY_STATUSES,
+  ATTENDANCE_PUNCH_SOURCES,
   ATTENDANCE_REGULARIZATION_STATUSES,
   type Locale,
 } from '@ecms/contracts';
@@ -37,7 +38,7 @@ const VIEW_STATUSES: ViewStatus[] = [
 const LOCALES: Locale[] = ['en', 'ar'];
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-// All three are rendered through TEMPLATE keys (`t(\`attendance.dayStatus.${s}\`)`), so the
+// All of them are rendered through TEMPLATE keys (`t(\`attendance.dayStatus.${s}\`)`), so the
 // source scan below cannot see them — which is exactly why they are driven off the enums.
 const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[] = [
   { name: 'day status', prefix: 'attendance.dayStatus', values: ATTENDANCE_DAY_STATUSES },
@@ -47,6 +48,8 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
     prefix: 'attendance.regStatus',
     values: ATTENDANCE_REGULARIZATION_STATUSES,
   },
+  // The scan log's «device» column for a scan with no device — a phone check-in among them.
+  { name: 'scan source', prefix: 'attendanceView.source', values: ATTENDANCE_PUNCH_SOURCES },
   { name: 'queue tab', prefix: 'attendance.queue.tab', values: ['queue', 'all'] as const },
 ];
 

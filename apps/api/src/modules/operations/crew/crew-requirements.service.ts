@@ -39,6 +39,8 @@ import { diffChanges } from '../../../shared/utils/diff';
 import { operationsDayService, utcDay } from '../days/day.service';
 import { operationsCrewAssignmentRepository } from './crew-assignment.repository';
 import { crewMembers } from './crew-slots';
+import { armedEmployeeIds } from './armed';
+import { NO_PRACTISING_LICENCE, practisingFlagsFor } from './practising';
 import { operationsCrewRequirementsRepository } from './crew-requirements.repository';
 import { resolveCrewDepartmentIds } from './crew-departments';
 import { type OperationsCrewRequirementsDoc } from './crew-requirements.model';
@@ -288,6 +290,13 @@ class OperationsCrewRequirementsService {
       offered.map((employee) => employee.employeeId),
       day,
     );
+    // «سلاح» (SEC-4b): read from the Security register through the platform seam, once for
+    // the whole roster. Operations stopped recording it by hand, so a licence that lapsed
+    // yesterday takes the tick off the board by itself.
+    const armed = await armedEmployeeIds(offered.map((employee) => employee.employeeId));
+    // «مزاولة المهنة» / «مزاولة مؤقتة» (SEC-4b): the other two flags Operations used to keep by
+    // hand, read from the same module's practising-licence register, once for the whole roster.
+    const practising = await practisingFlagsFor(offered.map((employee) => employee.employeeId));
 
     const members: OperationsCrewMemberDto[] = [];
     for (const employee of offered) {
@@ -305,6 +314,8 @@ class OperationsCrewRequirementsService {
         // Null means "nothing recorded yet", NOT "carries nothing" — the card says so, and the
         // first flag anybody sets creates the row.
         requirements: row === undefined ? null : toRequirementsDto(row),
+        hasWeapon: armed.has(employee.employeeId),
+        ...(practising.get(employee.employeeId) ?? NO_PRACTISING_LICENCE),
         assignedVehicleId: taken.get(employee.employeeId) ?? null,
         // Only the bucket, under the roster's own grant like the name — never HR's punches or the
         // leave itself. Who sees what is deferred by the owner («موضوع مين يشوف ايه ومين يعمل ايه دا
@@ -406,6 +417,8 @@ export const toRequirementsDto = (doc: OperationsCrewRequirementsDoc) => ({
   employeeId: String(doc.employeeId),
   isCaptain: doc.isCaptain,
   isSpecialist: doc.isSpecialist,
+  // The frozen copy (SEC-4b): kept on the DTO so a rollback finds it, read by nothing. The board
+  // uses `OperationsCrewMemberDto.hasWeapon`, which the register answers.
   hasWeapon: doc.hasWeapon,
   hasSignature: doc.hasSignature,
   hasLicense: doc.hasLicense,

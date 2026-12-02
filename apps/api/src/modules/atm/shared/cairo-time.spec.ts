@@ -42,13 +42,34 @@ describe('cairoShiftWindow — the leader-cascade selector (contad_app.js:854-86
     expect(end.toISOString()).toBe('2026-01-16T04:00:00.000Z');
   });
 
-  it('an open time before 06:00 anchors the night window to its OWN day — the legacy quirk', () => {
-    // 03:00 Cairo on the 15th: legacy builds shift_two_start/end from the open date itself
-    // (contad_app.js:815-817), i.e. 16:00 on the 15th → 06:00 on the 16th, a window that does
-    // not contain the open time. Preserved verbatim.
+  it('an open time before 06:00 selects the night shift that began at 16:00 the DAY BEFORE', () => {
+    // 03:00 Cairo on the 15th belongs to the shift that started at 16:00 on the 14th. The legacy
+    // built this window from the open time's own date (contad_app.js:815-817) and so selected
+    // 16:00 on the 15th → 06:00 on the 16th — a window that does not contain the open time, and
+    // in practice contained nothing: the cascade wrote the leader onto no row at all. The port
+    // kept that verbatim and this spec pinned it; both were wrong. See cairo-time.ts.
     const openedAt = new Date('2026-01-15T01:00:00.000Z'); // 03:00 Cairo
     const { start, end } = cairoShiftWindow(openedAt);
-    expect(start.toISOString()).toBe('2026-01-15T14:00:00.000Z');
-    expect(end.toISOString()).toBe('2026-01-16T04:00:00.000Z');
+    expect(start.toISOString()).toBe('2026-01-14T14:00:00.000Z'); // 16:00 Cairo, the 14th
+    expect(end.toISOString()).toBe('2026-01-15T04:00:00.000Z'); // 06:00 Cairo, the 15th
+  });
+
+  it('contains its own open time at every hour of the day, winter and summer', () => {
+    // The invariant the cascade rests on: `AtmMaintenanceService.update` writes the edited row's
+    // leader through the cascade and nowhere else, so a window that excludes the time it was
+    // computed from is a leader edit that silently does nothing. For six hours a day it did.
+    // Both DST sides, because the window's ends are resolved per date.
+    for (const day of ['2026-01-15', '2026-07-15']) {
+      for (let hour = 0; hour < 24; hour += 1) {
+        const openedAt = new Date(`${day}T${String(hour).padStart(2, '0')}:30:00.000Z`);
+        const { start, end } = cairoShiftWindow(openedAt);
+        const label = openedAt.toISOString();
+        expect(openedAt.getTime(), label).toBeGreaterThanOrEqual(start.getTime());
+        expect(openedAt.getTime(), label).toBeLessThan(end.getTime());
+        // And it is one shift long — ten hours of day, fourteen of night.
+        const hours = (end.getTime() - start.getTime()) / 3_600_000;
+        expect([10, 14], label).toContain(hours);
+      }
+    }
   });
 });

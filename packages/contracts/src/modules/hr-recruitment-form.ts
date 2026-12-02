@@ -24,6 +24,11 @@ export const RECRUITMENT_FORM_BUILTINS = [
   'fullNameAr',
   'fullNameEn',
   'nationalId',
+  /**
+   * The mother's full name, as on the birth certificate — what the security check prints. Saved on
+   * the applicant (`identity.motherName`), so the security check fills it without anyone retyping.
+   */
+  'motherName',
   'primaryPhone',
   'secondaryPhone',
   'email',
@@ -63,6 +68,59 @@ export const RECRUITMENT_FORM_DEFAULTS: readonly RecruitmentFormBuiltin[] = [
   'primaryPhone',
   'educationLevel',
 ];
+
+// ── Papers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Everything the apply page can ask a candidate to upload: the CV and the papers filed in their
+ * document folder. HR switches each one off, optional or required on «نموذج التقديم»; nothing is
+ * hard-coded on the page any more.
+ *
+ * `militaryService` is only ever asked of men: «required» means required of men, and women never
+ * see it whatever it is set to.
+ */
+export const PUBLIC_APPLY_PAPERS = [
+  'cv',
+  'birthCertificate',
+  'militaryService',
+  'drivingLicense',
+  'qualification',
+] as const;
+export type PublicApplyPaper = (typeof PUBLIC_APPLY_PAPERS)[number];
+
+export const APPLY_PAPER_MODES = ['off', 'optional', 'required'] as const;
+export type ApplyPaperMode = (typeof APPLY_PAPER_MODES)[number];
+export const ApplyPaperModeSchema = z.enum(APPLY_PAPER_MODES);
+
+export type ApplyPaperSettings = Record<PublicApplyPaper, ApplyPaperMode>;
+
+/**
+ * What a form saved before these settings existed asks for: EXACTLY the page as it was, so a deploy
+ * changes nothing a candidate sees. The birth certificate starts optional; HR makes it required on
+ * «نموذج التقديم» when they want it.
+ */
+export const DEFAULT_APPLY_PAPERS: ApplyPaperSettings = {
+  cv: 'optional',
+  birthCertificate: 'optional',
+  militaryService: 'required',
+  drivingLicense: 'optional',
+  qualification: 'optional',
+};
+
+export const ApplyPaperSettingsSchema = z
+  .object({
+    cv: ApplyPaperModeSchema,
+    birthCertificate: ApplyPaperModeSchema,
+    militaryService: ApplyPaperModeSchema,
+    drivingLicense: ApplyPaperModeSchema,
+    qualification: ApplyPaperModeSchema,
+  })
+  .strict();
+
+/** The stored settings over the defaults: a key never saved reads as its default. */
+export const resolveApplyPapers = (
+  stored: Partial<ApplyPaperSettings> | null | undefined,
+): ApplyPaperSettings => ({ ...DEFAULT_APPLY_PAPERS, ...(stored ?? {}) });
 
 // ── Custom fields ───────────────────────────────────────────────────────────
 
@@ -150,6 +208,8 @@ export interface RecruitmentFormDto {
   /** Shown above the fields on the public page; blank hides it. */
   intro: LocalizedString | null;
   fields: RecruitmentFormField[];
+  /** Which papers the apply page asks for, and whether each is required. */
+  papers: ApplyPaperSettings;
   /**
    * The source recorded when a recruiter registers someone from inside the app. The internal form
    * no longer asks — a walk-in is not a "channel" a recruiter should have to re-pick every time.
@@ -171,6 +231,7 @@ export interface PublicRecruitmentFormDto {
   intro: LocalizedString | null;
   sourceName: LocalizedString;
   fields: RecruitmentFormField[];
+  papers: ApplyPaperSettings;
   /** The active applicant sources, for the «how did you hear about us» question. */
   sources: PublicApplicantSourceOptionDto[];
   /** The source of the link that was opened — what the question starts on. */
@@ -207,6 +268,7 @@ export const UpdateRecruitmentFormSchema = z
       })
       .optional(),
     internalSourceId: objectId().nullable().optional(),
+    papers: ApplyPaperSettingsSchema.optional(),
     version: z.number().int().min(0),
   })
   .strict();
@@ -261,6 +323,7 @@ export const SubmitRecruitmentFormSchema = z
         militaryService: objectId().optional(),
         drivingLicense: objectId().optional(),
         qualification: objectId().optional(),
+        birthCertificate: objectId().optional(),
       })
       .strict()
       .optional(),
@@ -279,7 +342,7 @@ export interface PublicNationalIdCardUploadDto {
 }
 
 /** The papers the public page can collect, keyed by their document-type key. */
-export const PUBLIC_APPLY_DOCUMENTS = ['militaryService', 'drivingLicense', 'qualification'] as const;
+export const PUBLIC_APPLY_DOCUMENTS = ['militaryService', 'drivingLicense', 'qualification', 'birthCertificate'] as const;
 export type PublicApplyDocument = (typeof PUBLIC_APPLY_DOCUMENTS)[number];
 
 /** Fields the public submission answers with for the new questions. */

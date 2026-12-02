@@ -60,7 +60,11 @@ describe('the assembled page registry', () => {
   // Stage 3's two day-decision keys then arrive WITH the screen that uses them — they route to
   // `hr.attendance-regularizations`, which gained a fourth tab for the queue — so both land in the
   // assigned count below and the unassigned one does not move.
-  it('declares 90 pages over 333 permissions', () => {
+  // The phone check-in (D13) added three pages and their five keys: the areas (`view`, `manage`),
+  // the registered phones (`view`, `revoke`) and the refused attempts (`view`).
+  // IT's fingerprint machines added one page and its five keys (`itFingerprint.view`, `.operate`,
+  // `.manage`, `.transfer`, `.agent`), all on `it.fingerprint-machines`.
+  it('declares 94 pages over 343 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -70,8 +74,10 @@ describe('the assembled page registry', () => {
     // `attendance.manageWorkingHours` — the `hiringRequirement` shape. Not the shift catalog's
     // key: saving a department's hours re-derives its unfrozen days and payroll reads what that
     // writes, which managing the catalog never does, so the matrix has to name them apart.
-    expect(pages).toHaveLength(90);
-    expect(permissions).toHaveLength(333);
+    // The 91st to 93rd are the phone check-in's areas, registered phones and refused attempts.
+    // The 94th is IT's fingerprint machines (`it.fingerprint-machines`).
+    expect(pages).toHaveLength(94);
+    expect(permissions).toHaveLength(343);
   });
 
   /**
@@ -162,8 +168,18 @@ describe('the assembled page registry', () => {
    * of the role matrix an administrator can grant on its own. Five on `it.mobile-lines` (the line
    * receipt's national ID is its own sensitive-data grant there, as the device receipt's is on
    * `it.assets`), four on `it.consumables`. The unassigned count does not move.
+   *
+   * The phone check-in (D13) adds five keys over three pages, every one assigned, in the change
+   * that routes the three screens: `attendanceArea.view`/`.manage` on the areas, and
+   * `attendanceMobileDevice.view`/`.revoke` on the registered phones — no `approve`, because a
+   * phone is the person's the moment they register it — and `attendanceAttempt.view` on the
+   * refused attempts. The unassigned count does not move.
+   *
+   * IT's fingerprint machines add five keys over one page, every one assigned to
+   * `it.fingerprint-machines` — the link accounts' `agent` included, since the branch servers
+   * report to that page's endpoints. The unassigned count does not move.
    */
-  it('assigns 306 permissions to a page and leaves 27 deliberately unassigned', () => {
+  it('assigns 316 permissions to a page and leaves 27 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -175,7 +191,9 @@ describe('the assembled page registry', () => {
     // built for them, never because a page was invented to collect them.
     // 306: «ساعات العمل» arrives WITH its screen, so `attendance.manageWorkingHours` lands here and
     // the unassigned count below does not move — the `hiringRequirement.manage` shape again.
-    expect(assigned).toHaveLength(306);
+    // 311: the phone check-in's five keys, each WITH its screen.
+    // 316: IT's fingerprint machines' five keys, each WITH its screen.
+    expect(assigned).toHaveLength(316);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.
@@ -210,7 +228,9 @@ describe('the assembled page registry', () => {
     // link and ignore actions, and the backfill's progress.
     // HR's 41st is «ساعات العمل» (`hr.working-hours`, 22 November) — a tab of «الإعدادات» that sets
     // the hours each department owes for the employees with no shift assignment.
-    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 41, fleet: 19, it: 12 });
+    // HR's 42nd to 44th are the phone check-in's three screens (D13).
+    // IT's thirteenth is the fingerprint machines (`it.fingerprint-machines`).
+    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 44, fleet: 19, it: 13 });
   });
 
   // Named rather than counted, because "which permissions have no home" is the question a reviewer

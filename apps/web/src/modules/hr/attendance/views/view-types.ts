@@ -11,6 +11,8 @@ export type ViewStatus =
   // rather than zero — the owner's ruling of 18 November, which also removed the separate «في
   // العمل» reading this list used to carry for today.
   | 'incomplete'
+  // A check-out with no check-in before it: «انصراف فقط». The time is the departure, never an arrival.
+  | 'checkedOutOnly'
   | 'notYetIn'
   | 'absent'
   | 'onLeave'
@@ -176,7 +178,12 @@ export interface ScanEntry {
   dayOffset: number;
   direction: 'in' | 'out' | 'unknown';
   role: 'arrival' | 'departure' | 'repeat';
-  source: 'device' | 'manual' | 'regularization' | 'web';
+  /**
+   * Who wrote the scan — the contract's punch sources, spelled out (this file imports nothing).
+   * `mobile` is the phone check-in: it has no device, so the log names its source instead.
+   * `view-types.spec.ts` pins the list against the contract's.
+   */
+  source: 'device' | 'manual' | 'regularization' | 'web' | 'mobile';
   device: string | null;
   branch: string | null;
 }

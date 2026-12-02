@@ -1,4 +1,5 @@
 import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { type DataScope } from '@ecms/contracts';
 import { BaseRepository } from '../../shared/base/base.repository';
 import { PermissionModel, type PermissionDoc } from './permission.model';
 import { RoleModel, type RoleDoc } from './role.model';
@@ -35,6 +36,31 @@ class RoleRepository extends BaseRepository<RoleDoc> {
     if (same) return false;
     await this.model.updateOne({ key, isDeleted: false }, { $set: { permissionKeys } }).exec();
     return true;
+  }
+
+  /**
+   * Take `keys` out of every role that still carries one, and say which roles those were.
+   *
+   * For retired keys only (`retired-permissions.ts`). `$pull` rather than a read-modify-write per
+   * role: the roles are matched and rewritten in one statement, so a boot racing another cannot
+   * drop a key one of them had just added — and since an unregistered key can never be ADDED back
+   * (`assertKnownPermissionKeys`), running this twice is a no-op rather than a fight with an
+   * administrator. Soft-deleted roles are included on purpose: one may yet be restored.
+   */
+  async pullPermissionKeys(keys: readonly string[]): Promise<string[]> {
+    if (keys.length === 0) return [];
+    const affected = await this.model
+      .find({ permissionKeys: { $in: [...keys] } }, { _id: 1 })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    if (affected.length === 0) return [];
+    await this.model
+      .updateMany(
+        { permissionKeys: { $in: [...keys] } },
+        { $pull: { permissionKeys: { $in: [...keys] } } },
+      )
+      .exec();
+    return affected.map((doc) => String(doc._id));
   }
 
   /**
@@ -222,6 +248,18 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
       })
       .lean<RoleAssignmentDoc[]>()
       .exec();
+  }
+
+  /** Users with a live assignment of `roleId` at exactly `scope` (validity window not consulted). */
+  async distinctUserIdsForRoleAtExactScope(roleId: string, scope: DataScope): Promise<string[]> {
+    const ids = await this.model
+      .distinct('userId', {
+        roleId: new Types.ObjectId(roleId),
+        scope,
+        isDeleted: false,
+      } as FilterQuery<RoleAssignmentDoc>)
+      .exec();
+    return ids.map(String);
   }
 
   async distinctUserIdsForRole(roleId: string): Promise<string[]> {

@@ -6,8 +6,14 @@
 // surface uses so a captain's identity comes from the token, never from a client-supplied id.
 import { Types } from 'mongoose';
 import {
+  type EducationLevel,
+  type MaritalStatus,
+  type MilitaryStatus,
+} from '@ecms/contracts';
+import {
   type DirectoryEmployee,
   type DirectoryEmployeeListing,
+  type DirectoryIdentityFacts,
   registerAttendanceDayLookup,
   registerDirectoryNameSource,
   registerEmployeeBatchLookup,
@@ -26,6 +32,20 @@ import { EmployeeModel, type EmployeeDoc } from './employee-management/employees
 import { matchEmployeesByName } from './employee-management/employees/employee-name-match';
 import { LeaveRequestModel } from './leave-management/leave-requests/leave-request.model';
 import { AttendanceDayModel } from './attendance/day-records/day-record.model';
+
+/**
+ * «line1، city» — the one way an address becomes a line on this seam.
+ *
+ * Shared by the lookup's `address` and, from SEC-2b, the identity facts' `currentAddress`. One
+ * helper rather than two spellings of the same join: a register printing «المهندسين، الجيزة» and
+ * a police form printing «المهندسين الجيزة» for the same man is the drift this avoids.
+ */
+const joinAddress = (
+  address: { line1?: string | null; city?: string | null } | null | undefined,
+): string | null =>
+  address == null
+    ? null
+    : [address.line1, address.city].filter((part) => part != null && part !== '').join('، ') || null;
 
 /**
  * ONE employee, as the platform sees them — the shape every registration below hands back.
@@ -79,13 +99,42 @@ const toDirectoryEmployee = (employee: {
     // The same two parts the drivers registry has always printed, joined the same way. Joined
     // HERE rather than on the screen so the one seam answers with the one string — the registry
     // and the sheet exported from it were already sharing a helper to avoid exactly that drift.
-    address:
-      address == null
-        ? null
-        : [address.line1, address.city].filter((part) => part != null && part !== '').join('، ') ||
-          null,
+    address: joinAddress(address),
   };
 };
+
+/**
+ * The same person as a FORMAL DOCUMENT prints them — `DirectoryIdentityFacts`.
+ *
+ * One function for the same reason `toDirectoryEmployee` is one: the single lookup and its
+ * batched twin hand back the same shape, and two spellings of it is one place for them to drift.
+ * Written against the projection `IDENTITY_FACT_FIELDS` selects, so every field it reads is
+ * optional — a projected document simply has no other key.
+ */
+const toIdentityFacts = (employee: {
+  sectionId?: unknown;
+  personal: {
+    nationalId?: string | null;
+    birthDate?: Date | null;
+    placeOfBirth?: string | null;
+    maritalStatus?: MaritalStatus | null;
+    currentAddress?: { line1?: string | null; city?: string | null } | null;
+    education?: { level?: EducationLevel } | null;
+    military?: { status?: MilitaryStatus } | null;
+  };
+}): DirectoryIdentityFacts => ({
+  nationalId: employee.personal.nationalId ?? null,
+  sectionId: employee.sectionId == null ? null : String(employee.sectionId),
+  birthDate: employee.personal.birthDate ?? null,
+  educationLevel: employee.personal.education?.level ?? null,
+  militaryStatus: employee.personal.military?.status ?? null,
+  // SEC-2b — the three the relatives form prints. `currentAddress` is joined the same way
+  // `toDirectoryEmployee` joins an address, but from the CURRENT one alone: that function picks
+  // the official address first and this form has a cell for each.
+  placeOfBirth: employee.personal.placeOfBirth ?? null,
+  currentAddress: joinAddress(employee.personal.currentAddress),
+  maritalStatus: employee.personal.maritalStatus ?? null,
+});
 
 /**
  * The same person as a REGISTER lists them — the three facts a register prints beyond the lookup's
@@ -155,14 +204,23 @@ export const registerHrDirectorySeams = (): void => {
 
   // What a document the employee signs prints about them: the national ID — raw, for the one
   // consumer that prints it and gates who sees it (IT's custody acknowledgment) — and the section.
-  registerIdentityFactsLookup(async (employeeId) => {
-    const employee = await employeeRepository.findById(employeeId);
-    if (employee === null) return null;
-    return {
-      nationalId: employee.personal.nationalId ?? null,
-      sectionId: employee.sectionId == null ? null : String(employee.sectionId),
-    };
-  });
+  // Since SEC-1, three more of the same kind: the birth date, the qualification and the military
+  // status, which Security's «بيانات الموظف الرئيسية» prints beside the national ID and the
+  // professional-licence letters print on a police form. Read-only and additive, like everything
+  // else on this seam — it answers a question and grants nothing.
+  registerIdentityFactsLookup(
+    async (employeeId) => {
+      const employee = await employeeRepository.findById(employeeId);
+      return employee === null ? null : toIdentityFacts(employee);
+    },
+    // The batched twin, for a register that prints these on every row of a page (SEC-1).
+    async (employeeIds) => {
+      const docs = await employeeRepository.findIdentityFactsByIdsSystem([
+        ...new Set(employeeIds),
+      ]);
+      return new Map(docs.map((employee) => [String(employee._id), toIdentityFacts(employee)]));
+    },
+  );
 
   registerSelfEmployeeLookup(async (userId) => {
     const employee = await employeeRepository.findByUserIdSystem(userId);

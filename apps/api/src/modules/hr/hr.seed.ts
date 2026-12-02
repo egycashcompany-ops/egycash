@@ -33,6 +33,7 @@ import {
   registerExternalSurface,
   registerExternalWriteSurface,
   registerPortalIdentityResolver,
+  registerSelfActivationResolver,
 } from '../../platform/auth';
 import {
   APPLICANT_PORTAL_PREFIX,
@@ -45,6 +46,7 @@ import {
   hiringDocumentTypeService,
   type HiringDocumentTypeSeed,
 } from './recruitment/hiring-documents';
+import { resolveEmployeeSelfActivation } from './employee-management/employees/self-activation-resolver';
 import { CIT_SPECIALISTS, CREW_LEADERS, type JobNames } from './shared/job-match';
 import {
   applicantDocumentTypeService,
@@ -78,6 +80,10 @@ import {
 import { backfillEmployeeLoanDepartments } from './employee-loans';
 import { ensureTrainingCertificateCategory, seedTrainingCourses } from './training';
 import { ensureMedicalDocumentCategory } from './medical';
+import {
+  backfillDefaultJobAtFirstInterview,
+  switchDefaultJobToSpecialist,
+} from './recruitment/default-job.backfill';
 
 // `kind` says what a platform IS — how applications from it normally arrive. It does not say
 // whether the platform has an application link: every active source can be published to, whatever
@@ -525,6 +531,11 @@ export const seedHrRecruitment = async (): Promise<void> => {
   registerExternalWriteSurface('hr', APPLICANT_PORTAL_SUBJECT, APPLICANT_PORTAL_PREFIX);
   registerPortalIdentityResolver(APPLICANT_PORTAL_SUBJECT, applicantPortalIdentityResolver);
 
+  // «تفعيل الحساب» on the sign-in screen. Registered here rather than imported by the platform,
+  // which holds no concept of an employee; without this line the route refuses everybody, which
+  // is the fail-closed answer.
+  registerSelfActivationResolver(resolveEmployeeSelfActivation);
+
   for (const source of SOURCES) {
     await applicantSourceService.ensure(source);
   }
@@ -558,6 +569,15 @@ export const seedHrRecruitment = async (): Promise<void> => {
     if (moved > 0) logger.info({ moved }, 'recruitment: cleared applicants moved to the offer stage');
   } catch (error) {
     logger.warn({ err: error }, 'recruitment: moving cleared applicants to the offer stage skipped');
+  }
+  // «أخصائي نقل أموال» is every candidate's default job from the first interview on; candidates
+  // already interviewing without a job get it now (only an EMPTY job is ever filled).
+  // Once: «أخصائي» becomes the default and the untouched old defaults move to it (see the file).
+  await switchDefaultJobToSpecialist();
+  try {
+    await backfillDefaultJobAtFirstInterview();
+  } catch (error) {
+    logger.warn({ err: error }, 'recruitment: default first-interview job backfill skipped');
   }
   // Employee-registry boot migration (frozen design §10) — idempotent, legacy docs only.
   await migrateEmployeesToRegistry();

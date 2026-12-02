@@ -133,6 +133,11 @@ export const APPLICATION_SECTION_DEFAULTS: Record<string, SectionDef[]> = {
         '/leave',
         '/attendance/shifts',
         '/attendance/assignments',
+        // D13 — the phone check-in: where a phone punch is accepted, whose phone it is, and what
+        // was refused. After the shift screens, because they configure and review the same days.
+        '/attendance/areas',
+        '/attendance/mobile-devices',
+        '/attendance/punch-attempts',
       ],
     },
     {

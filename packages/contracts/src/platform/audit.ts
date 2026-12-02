@@ -20,6 +20,11 @@ export const AUDIT_ACTIONS = [
   'passkeyRegistered',
   'passkeyRenamed',
   'passkeyRemoved',
+  // ADR-043 — offline use turned on for a phone (its grant issued), and a grant revoked, with the
+  // reason recorded. Renewals are not audited, as session refreshes are not: `lastContactAt` on
+  // the grant is their record.
+  'offlineGrantIssued',
+  'offlineGrantRevoked',
   'sessionRevoked',
   'permissionDenied',
   // A break-glass permission was EXERCISED — the gate passed. `purge` says what was done; this row
@@ -56,6 +61,12 @@ export const AUDIT_ACTIONS = [
   'purge',
   'alertRaised',
   'contractGenerated',
+  // SEC-2a — one of the professional-licence packet's four letters was produced for somebody.
+  'licenceLetterGenerated',
+  // SEC-2b — somebody printed a relatives form. Its own action, as the letters have theirs, and
+  // for a sharper reason: that sheet of paper carries the national IDs of a dozen people who do
+  // not work here, so «who put this on paper, and when» is a question the trail has to answer.
+  'relativesFormPrinted',
   'contractRendered',
   'contractSigned',
   'contractAmended',
@@ -201,6 +212,10 @@ export const AUDIT_ACTIONS = [
   // collection and the merges: the `atmRegisterImport` shape, one administrator's decision over
   // thousands of rows. Not broadcast — the run signals each affected topic once, on the target.
   'atmBranchMove',
+  // One row per legacy history import run (/atm/settings, 2026-11-25) — finished, failed or undone —
+  // carrying the source, the branch, the cutover day, the time modes and the counts: the
+  // `atmBranchMove` shape, one decision over tens of thousands of copied rows. Not broadcast.
+  'atmLegacyImport',
   // The applicant documents folder, emptied (/hr/applicant-documents, 2026-11-02). One row per
   // applicant whose folder HR removed, carrying the code and how many files went — the question an
   // HR review asks is «who emptied this person's file, and how much of it», and reading the Files
@@ -212,6 +227,18 @@ export const AUDIT_ACTIONS = [
   // applicant would tell every open applicant screen that the candidate had been deleted, which
   // is the one thing this act does not do.
   'applicantFolderDeleted',
+  // A decision on one rung of an approval chain (Administrative Affairs, OD-82 A;
+  // docs/12-planning/administration-module-phase-2.md §10.2), by the rung's holder or by an
+  // override. Its own verb, the `leaveDecision` precedent, rather than `statusChange` or `update`:
+  // only the rung that settles the chain moves the document's status, so a status filter misses
+  // every rung below it, and «who decided which rung, under what authority» is what a dispute
+  // filters the trail on. The host writes it after its own commit, carrying the engine's
+  // `auditChanges` (ADR-041 decision 7). Not in `REALTIME_BROADCAST_ACTIONS`: the document's own
+  // branch signal refreshes its screens.
+  //
+  // It ships at least a release ahead of its first writer, or with the api and the worker deployed
+  // together, because a worker that predates the verb refuses the audit job (RK-29).
+  'approvalDecision',
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;

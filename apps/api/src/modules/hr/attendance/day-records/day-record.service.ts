@@ -970,6 +970,8 @@ class DayRecordService {
       direction: p.direction,
       source: p.source,
       branchIdAtPunch: p.branchIdAtPunch === null ? null : String(p.branchIdAtPunch),
+      // D13 — a phone punch belongs to the work date it was written for (`attributePunches`).
+      workDate: p.workDate ?? null,
     }));
 
     // ONE READING OF THE CLOCK for the whole computation, passed in rather than taken inside the

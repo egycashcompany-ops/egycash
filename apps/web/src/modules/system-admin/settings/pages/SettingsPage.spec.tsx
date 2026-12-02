@@ -68,6 +68,9 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   },
   [SettingKeys.ActivationLinkTtlHours]: { type: 'number', defaultValue: 48 },
   [SettingKeys.PasskeysEnabled]: { type: 'boolean', defaultValue: true },
+  [SettingKeys.OfflineEnabled]: { type: 'boolean', defaultValue: false },
+  // A refinement refuses duplicates; the API still reports the array under it (`typeOf`).
+  [SettingKeys.OfflinePilotAccounts]: { type: 'array', defaultValue: [] },
   [SettingKeys.AuditRetentionActivityDays]: { type: 'number', defaultValue: 730 },
   [SettingKeys.AuditExportMaxRows]: { type: 'number', defaultValue: 50_000 },
   [SettingKeys.AuditSignalsDeniedThreshold]: { type: 'number', defaultValue: 10 },
@@ -277,11 +280,15 @@ const sectionAround = (markup: string, key: string): string | null => {
 };
 
 describe('the fixture tracks the real registry', () => {
-  it('covers every declared setting key, and there are seventy-three of them', () => {
+  it('covers every declared setting key, and there are seventy-five of them', () => {
     // Seventy-two since 18 November: `hr.attendance.minPunchGapMinutes` and
     // `hr.attendance.countAbsence`, both of which carry one of the owner's rulings.
-    expect(DECLARED_KEYS).toHaveLength(73);
-    expect(new Set(DECLARED_KEYS).size).toBe(73);
+    // Seventy-four since 1 December: `auth.offline.enabled`, the switch for offline use on
+    // employees' phones (ADR-043), which ships off.
+    // Seventy-five since 2 December: `auth.offline.pilotAccounts`, the test accounts that may use
+    // it while that switch is off (OM10 as built: the phone QA runs in production).
+    expect(DECLARED_KEYS).toHaveLength(75);
+    expect(new Set(DECLARED_KEYS).size).toBe(75);
     const uncovered = DECLARED_KEYS.filter((key) => SHAPES[key] === undefined);
     expect(uncovered, 'a setting was declared without a shape in this fixture').toEqual([]);
   });
@@ -474,7 +481,7 @@ describe('every setting reaches the screen', () => {
   });
 
   it('shows a count of what is displayed against the total', () => {
-    expect(markup).toContain('Showing 73 of 73');
+    expect(markup).toContain('Showing 75 of 75');
   });
 });
 
@@ -696,22 +703,22 @@ describe('the filters are addressable', () => {
     const markup = render({ search: '?q=auth.lockout' });
     expect(markup).toContain(SettingKeys.LockoutMaxAttempts);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 2 of 73');
+    expect(markup).toContain('Showing 2 of 75');
   });
 
   it('reads the department from the URL, and selects its tab', () => {
     const markup = render({ search: '?dept=fleet' });
     expect(markup).toContain(FleetSettingKeys.AlarmRedKm);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 21 of 73');
+    expect(markup).toContain('Showing 21 of 75');
     expect(markup).toMatch(new RegExp(`role="tab" aria-selected="true"[^>]*>${translate('en', 'systemAdmin.settings.departments.fleet')}`));
   });
 
   it('falls back to all for a department the screen has nothing for', () => {
-    expect(render({ search: '?dept=warehouse' })).toContain('Showing 73 of 73');
+    expect(render({ search: '?dept=warehouse' })).toContain('Showing 75 of 75');
     // A real department with no setting today (or a stale remembered one) is not a dead end.
     const other = render({ search: '?dept=other' });
-    expect(other).toContain('Showing 73 of 73');
+    expect(other).toContain('Showing 75 of 75');
     expect(other).toMatch(/role="tab" aria-selected="true"[^>]*>All/);
   });
 
@@ -731,5 +738,54 @@ describe('the inactivity sign-out window', () => {
     const markup = render({ locale: 'ar', search: '?dept=general' });
     expect(sectionAround(markup, SettingKeys.SessionIdleMinutes)).toBe('general.signIn');
     expect(markup).toContain('تسجيل الخروج بعد عدم الاستخدام (بالدقائق)');
+  });
+});
+
+// OM10 as built (2026-12-02): no staging, so the phone QA runs in production on named test accounts
+// while the switch is off. The owner types their usernames here, as a comma-separated list — the
+// list editor every array setting has; the server refuses a bad username, a duplicate or a 21st.
+describe('the test accounts for offline use', () => {
+  const key = SettingKeys.OfflinePilotAccounts;
+  const controlIn = (markup: string): string => {
+    const at = markup.indexOf(`>${key}<`);
+    const input = markup.indexOf('<input', at);
+    return markup.slice(input, markup.indexOf('>', input) + 1);
+  };
+  const withPilots = (value: unknown): ResolvedSettingDto[] =>
+    RESOLVED.map((entry) => (entry.key === key ? { ...entry, value } : entry));
+
+  it('sits beside the switch, under «عام» → «الدخول وكلمات المرور», named in both languages', () => {
+    const ar = render({ locale: 'ar', search: '?dept=general' });
+    expect(sectionAround(ar, key)).toBe('general.signIn');
+    expect(ar).toContain('حسابات تجربة الاستخدام دون اتصال');
+    expect(ar.indexOf(`>${SettingKeys.OfflineEnabled}<`)).toBeLessThan(ar.indexOf(`>${key}<`));
+    expect(render({ locale: 'en' })).toContain('Test accounts for offline use');
+  });
+
+  it('says plainly who gets offline use while the switch is off, and what removing one does', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const markup = render({ locale });
+      const description = translate(locale, settingDescriptionKey(key), DESCRIPTION_TOKENS);
+      // As React escapes it: the English names «Allow offline use on employees' phones».
+      expect(markup, locale).toContain(`>${description.replace(/'/g, '&#x27;')}</p>`);
+    }
+    const en = translate('en', settingDescriptionKey(key));
+    expect(en).toContain('only the accounts whose usernames are listed here');
+    expect(en).toContain('Removing an account from the list deletes the copy on its phones');
+  });
+
+  it('is an editable comma-separated field of usernames, left-to-right, for a holder of setting.edit', () => {
+    const control = controlIn(render({ resolved: withPilots(['pilot.one', '001025']) }));
+    expect(control).toContain('value="pilot.one, 001025"');
+    expect(control).toContain('dir="ltr"');
+    expect(control).toContain(`placeholder="${translate('en', 'systemAdmin.settings.listHint')}"`);
+    expect(control).not.toContain('type="checkbox"');
+    expect(isDisabled(control)).toBe(false);
+    expect(control).not.toContain('readonly');
+  });
+
+  it('starts empty, and is read-only to a reader who may not edit', () => {
+    expect(controlIn(render())).toContain('value=""');
+    expect(isDisabled(controlIn(render({ permissions: ['setting.view'] })))).toBe(true);
   });
 });

@@ -4,9 +4,9 @@
 // The resolution order is the specification, first match wins:
 //   not employed → no row · leave → onLeave · holiday → holiday · weekend → weekend ·
 //   manager decision → absent ·
-//   no shift → what the device saw (noSchedule · checkedIn · present) ·
+//   no shift → what the device saw (noSchedule · checkedIn · checkedOut · present) ·
 //   no punches → pending while the day is still being lived, else absent ·
-//   one punch → checkedIn · else compute.
+//   one punch → checkedIn (checkedOut when it was a Check-out) · else compute.
 //
 // TWO THINGS THIS FILE USED TO GET WRONG ABOUT THIS COMPANY, both fixed here:
 //
@@ -20,6 +20,13 @@
 //   `incomplete` — a warning on screen, priced at nothing — was the label on the ordinary working
 //   day. It is `checkedIn` now: a presence with an arrival time and unknown hours. Lateness is
 //   still real and still computed, because being expected at a time is what makes it real.
+//
+// THE PHONE (D13). A check-in or check-out made on the employee's phone is one more scan, read by
+// the same rules — first check-in, first check-out after it, re-taps collapsed — with two additions
+// of its own: a phone punch counts only on the work date it was written for (`attributePunches`),
+// and when the person scanned at a reader AND checked in on the phone, the FIRST counts
+// («لو بصم على الموبايل وبصم على البصمة احسب الاولى», `countedPunches`) — the later check-in is
+// recorded and never read as the departure.
 //
 // QUANTITIES ONLY. Late minutes are raw minutes past grace (D4); overtime minutes are derived
 // and worth nothing until approved (D5); nothing in this file knows what a minute costs.
@@ -90,6 +97,11 @@ export interface EnginePunch {
   branchIdAtPunch: string | null;
   /** The machine serial, carried only so the scan log can name the device. Not used in arithmetic. */
   deviceId?: string | null;
+  /**
+   * D13 — the work date (UTC-midnight date-only) a PHONE punch was written for, null or absent on
+   * every other source. A phone punch is attributed to that date and no other (`attributePunches`).
+   */
+  workDate?: Date | null;
 }
 
 export interface DeriveDayInput {
@@ -182,7 +194,10 @@ export interface DerivedDay {
 }
 
 /** The shift's [start, end] instants on a work date — end lands next day when it crosses midnight. */
-export const shiftWindow = (workDate: Date, shift: EngineShift): { start: Date; end: Date } => {
+export const shiftWindow = (
+  workDate: Date,
+  shift: Pick<EngineShift, 'startTime' | 'endTime' | 'crossesMidnight'>,
+): { start: Date; end: Date } => {
   const start = cairoInstant(workDate, shift.startTime);
   const endDate = shift.crossesMidnight ? new Date(workDate.getTime() + 86_400_000) : workDate;
   return { start, end: cairoInstant(endDate, shift.endTime) };
@@ -213,7 +228,9 @@ export const PUNCH_WINDOW_AFTER_MS = 12 * 60 * 60 * 1000;
  */
 export const punchWindowFor = (
   workDate: Date,
-  shift: EngineShift | null,
+  // Only the times are read, so a caller holding just those — the phone card deciding which work
+  // date a punch made now belongs to — asks for the very window the day row is derived from.
+  shift: Pick<EngineShift, 'startTime' | 'endTime' | 'crossesMidnight'> | null,
 ): { from: Date; to: Date } => {
   if (shift === null) {
     const nextMidnight = cairoInstant(new Date(workDate.getTime() + 86_400_000), '00:00');
@@ -248,6 +265,8 @@ export const punchWindowFor = (
 
 const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
+const dateOnlyText = (date: Date): string => date.toISOString().slice(0, 10);
+
 /**
  * WHICH DAY A DIRECTIONAL SCAN BELONGS TO, when the days' windows overlap — which they do for a
  * night shift and above all for a 24-hour one (security), where day D's window reaches far into
@@ -255,15 +274,24 @@ const HALF_DAY_MS = 12 * 60 * 60 * 1000;
  * to the day whose expected END it is within half a day of. So a guard's 08:05 check-out on the
  * 18th closes the 17th's shift, and their 07:47 check-in on the 19th opens the 19th — neither is
  * read as the 18th. Scans with no direction are left to the window, exactly as before.
+ *
+ * A PHONE PUNCH NAMES ITS DAY (D13). It is written for a work date — the same date its one-a-day
+ * slot is taken on — and it belongs to that date alone, whatever the windows say: it can never
+ * count on, or close, the night before or the day after.
  */
 export const attributePunches = <P extends EnginePunch>(
   workDate: Date,
   shift: EngineShift | null,
   punches: readonly P[],
 ): P[] => {
-  if (shift === null) return [...punches];
+  const day = dateOnlyText(workDate);
+  const pinned = (p: P): boolean | null =>
+    p.source === 'mobile' && p.workDate != null ? dateOnlyText(p.workDate) === day : null;
+  if (shift === null) return punches.filter((p) => pinned(p) ?? true);
   const { start, end } = shiftWindow(workDate, shift);
   return punches.filter((p) => {
+    const named = pinned(p);
+    if (named !== null) return named;
     if (p.direction === 'in') return Math.abs(p.at.getTime() - start.getTime()) <= HALF_DAY_MS;
     if (p.direction === 'out') return Math.abs(p.at.getTime() - end.getTime()) <= HALF_DAY_MS;
     return true;
@@ -340,17 +368,46 @@ const collapseRetaps = (punches: readonly EnginePunch[], minutes: number): Engin
   return kept;
 };
 
+/** The person pressed «تسجيل حضور» on their own phone — a check-in by intent, never a departure. */
+const isPhoneCheckIn = (p: EnginePunch): boolean => p.source === 'mobile' && p.direction === 'in';
+
+/**
+ * How long after a phone check-in a READER check-in is still its repeat (D13) — the gate on the
+ * phone, then the reader inside. Later than this, a reader check-in is read by `main`'s rule for a
+ * day with no check-out: a reader left on «حضور» at the exit is still the departure.
+ */
+export const PHONE_CHECK_IN_REPEAT_MS = 2 * 60 * 60_000;
+
 /**
  * WHICH TWO SCANS ARE THE DAY — the owner's rule of 19 November: ARRIVAL = the FIRST check-in,
  * DEPARTURE = the FIRST check-out after it. People press Check-out (or Check-in) more than once;
  * the extra presses are repeats and never move the times.
  *
  *   · No punch carries a direction (presence-only readers) → positional: first scan, last scan.
- *   · Arrival = the first `in`; with no `in` at all, the first scan.
+ *   · Arrival = the first `in`; with no `in` at all, the first scan that is NOT an `out`.
+ *   · A CHECK-OUT IS NEVER AN ARRIVAL. A day whose scans are all `out` (somebody pressed
+ *     Check-out only) has no arrival: the first `out` is the departure and the day reads
+ *     «انصراف فقط». Taking that scan as the arrival is what put a leaving time in the «حضور» column.
  *   · Departure = the first `out` AFTER the arrival. A lunch break-out reaches ECMS as `unknown`
  *     (the branch maps ZK codes 2/3 to it), so it is never mistaken for leaving.
  *   · No `out` after the arrival → the rule as it was: the last scan if it is later than the
  *     arrival, else none (one visit → `checkedIn`).
+ *   · THE READER AND THE PHONE, THE FIRST COUNTS (D13): «لو بصم على الموبايل وبصم على البصمة احسب
+ *     الاولى». A phone check-in is directional and a presence-only reader is not, so «the first
+ *     `in`» alone would let a phone check-in at 09:10 outrank the reader's scan at 08:40 and make
+ *     the person late. When the arrival would be a phone check-in, an earlier scan that is not a
+ *     check-out is the arrival instead.
+ *   · A PHONE CHECK-IN IS NEVER A DEPARTURE — the same owner's rule, read from the other end:
+ *     the later one is «بس هنسجلها عادى», recorded and not counted. The «last scan» fallback
+ *     above exists for readers whose buttons say little about what the person meant; a phone
+ *     check-in is the person pressing «تسجيل حضور» on purpose, so the fallback skips it. Without
+ *     this, a reader scan at 08:40 and the phone's check-in at 09:00 would read as a twenty-minute
+ *     day that ENDED at nine. The same holds the other way round: after a PHONE check-in, a reader
+ *     check-in within `PHONE_CHECK_IN_REPEAT_MS` is the second of the two the owner named, so the
+ *     fallback skips that one too — the phone at 09:00 and the reader's «حضور» at 09:20 are an
+ *     arrival and its repeat, not a twenty-minute day. A reader check-in later than that is the
+ *     fallback's as before (a reader left on «حضور» at the exit at 17:00 still ends the day), and
+ *     two READER check-ins keep the rule above unchanged.
  *
  * Input must be sorted. Returns the SAME object references it was given, so a caller can tell
  * which of its punches were counted.
@@ -360,18 +417,64 @@ export const countedPunches = (
 ): { arrival: EnginePunch | null; departure: EnginePunch | null } => {
   if (sorted.length === 0) return { arrival: null, departure: null };
   const directional = sorted.some((p) => p.direction !== 'unknown');
-  const arrival =
-    (directional ? sorted.find((p) => p.direction === 'in') : undefined) ??
-    (sorted[0] as EnginePunch);
-  let departure: EnginePunch | null = directional
-    ? (sorted.find((p) => p.direction === 'out' && p.at.getTime() > arrival.at.getTime()) ?? null)
-    : null;
-  if (departure === null) {
+  if (!directional) {
+    const first = sorted[0] as EnginePunch;
     const last = sorted[sorted.length - 1] as EnginePunch;
-    departure = last !== arrival && last.at.getTime() > arrival.at.getTime() ? last : null;
+    return { arrival: first, departure: last !== first && last.at > first.at ? last : null };
+  }
+  const firstNotOut = sorted.find((p) => p.direction !== 'out') ?? null;
+  const firstIn = sorted.find((p) => p.direction === 'in') ?? firstNotOut;
+  const arrival =
+    firstIn !== null &&
+    firstIn.source === 'mobile' &&
+    firstNotOut !== null &&
+    firstNotOut.at.getTime() < firstIn.at.getTime()
+      ? firstNotOut
+      : firstIn;
+  if (arrival === null) {
+    return { arrival: null, departure: sorted.find((p) => p.direction === 'out') ?? null };
+  }
+  let departure: EnginePunch | null =
+    sorted.find((p) => p.direction === 'out' && p.at.getTime() > arrival.at.getTime()) ?? null;
+  if (departure === null) {
+    // Of a phone check-in and a reader check-in, the later is a repeat — whichever came second.
+    const repeat = (p: EnginePunch): boolean =>
+      isPhoneCheckIn(p) ||
+      (isPhoneCheckIn(arrival) &&
+        p.direction === 'in' &&
+        p.at.getTime() - arrival.at.getTime() < PHONE_CHECK_IN_REPEAT_MS);
+    const last = [...sorted].reverse().find((p) => !repeat(p)) ?? null;
+    departure =
+      last !== null && last !== arrival && last.at.getTime() > arrival.at.getTime() ? last : null;
   }
   return { arrival, departure };
 };
+
+/**
+ * The day's counted arrival and departure, re-taps collapsed first — the same two scans `deriveDay`
+ * reads, for a caller that needs to know WHICH of its own rows they were (the phone card names the
+ * area and the origin of each). Any order in; the references handed back are the caller's own.
+ */
+export const countedPair = <P extends EnginePunch>(
+  punches: readonly P[],
+  minPunchGapMinutes: number,
+): { arrival: P | null; departure: P | null } => {
+  const { arrival, departure } = countedPunches(
+    collapseRetaps(byTime(punches), minPunchGapMinutes),
+  );
+  return { arrival: arrival as P | null, departure: departure as P | null };
+};
+
+/**
+ * The scans left once re-taps are collapsed, in time order — the evidence `countedPunches` pairs,
+ * as the caller's own references. A scan less than `minPunchGapMinutes` after the last of these is
+ * folded into it whatever its direction or source, so it counts as nothing: the phone card waits
+ * that long before it offers a punch (D13.4).
+ */
+export const keptScans = <P extends EnginePunch>(
+  punches: readonly P[],
+  minPunchGapMinutes: number,
+): P[] => collapseRetaps(byTime(punches), minPunchGapMinutes) as P[];
 
 /** Per scan: counted as the arrival, the departure, or a repeat — the scan log's tags. */
 export const scanRoles = (
@@ -497,6 +600,10 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
     // `noSchedule` says that, which is a gap HR can close; «يوم راحة» said the opposite and hid it.
     if (punches.length === 0) return { ...empty, status: 'noSchedule', flags };
     const pair = countedPunches(punches);
+    if (pair.arrival === null) {
+      // Check-out only: the scan is the departure, never an arrival.
+      return { ...empty, status: 'checkedOut', lastOutAt: pair.departure?.at ?? null, flags };
+    }
     if (pair.departure === null) {
       return { ...empty, status: 'checkedIn', firstInAt: (pair.arrival as EnginePunch).at, flags };
     }
@@ -551,6 +658,18 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // declaring the arrival late would be a verdict reached by ignoring the test the rule asks for.
   // The day keeps its arrival time, which is the fact, and makes no claim about it.
   const pair = countedPunches(punches);
+  // 7b — checked OUT, never checked in: «انصراف فقط». The device said Check-out, so the time is the
+  // departure. Blank figures for the same reason as 7: with one end missing nothing was measured.
+  if (pair.arrival === null) {
+    const { start, end } = shiftWindow(input.workDate, input.shift);
+    return {
+      ...empty,
+      status: 'checkedOut',
+      lastOutAt: pair.departure?.at ?? null,
+      requiredMinutes: requiredMinutesOf(start, end, input.shift.breakMinutes),
+      flags,
+    };
+  }
   if (pair.departure === null) {
     const { start, end } = shiftWindow(input.workDate, input.shift);
     return {

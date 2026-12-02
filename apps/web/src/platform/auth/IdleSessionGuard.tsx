@@ -36,6 +36,7 @@ import {
   secondsLeft,
   shouldRenew,
 } from './idle-session';
+import { useSignOut, withoutIdleReason } from './useSignOut';
 
 /** How often the countdown is recomputed. One second, because it is shown as seconds. */
 const TICK_MS = 1_000;
@@ -61,6 +62,11 @@ export const IdleSessionGuard = ({
   const lastRenewAt = useRef<number>(Date.now());
   const signingOut = useRef(false);
   const lastWrite = useRef(0);
+
+  // «Sign out now» is the person's own sign-out, the Topbar's (offline-mode design §3.4): it ends
+  // the session even without the network and forgets the account. It lands on the same sign-in,
+  // less the `reason=idle` that says the countdown ran out, which is not what happened.
+  const { signOut, confirmation } = useSignOut(withoutIdleReason(signedOutPath));
 
   /**
    * Sign out because the window ran out.
@@ -93,6 +99,19 @@ export const IdleSessionGuard = ({
         });
       });
   }, [dispatch, navigate, signedOutPath]);
+
+  /**
+   * «Sign out now»: the countdown stops, and nothing here renews or signs out beside it. A sign-out
+   * the person cancels (the hook's confirmation, from slice S3a) hands the countdown back.
+   */
+  const signOutNow = (): void => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    setWarningSeconds(null);
+    void signOut().then((done) => {
+      if (!done) signingOut.current = false;
+    });
+  };
 
   /** Somebody is here: reset the count, and take the warning down if it was up. */
   const noteActivity = useCallback((): void => {
@@ -144,6 +163,8 @@ export const IdleSessionGuard = ({
   // ── The tick ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const tick = (): void => {
+      // Signing out already: a warning put back up, or a renewal, would only race it.
+      if (signingOut.current) return;
       const idleMs = getIdleMinutes() * 60_000;
       if (idleMs <= 0) {
         // No window on this deployment, or the server has not said yet. Nothing counts down.
@@ -188,12 +209,7 @@ export const IdleSessionGuard = ({
         description={t('auth.idle.warningBody', { seconds: String(warningSeconds ?? 0) })}
         footer={
           <div className="flex justify-end gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => {
-                endSession();
-              }}
-            >
+            <Button variant="secondary" onClick={signOutNow}>
               {t('auth.idle.signOutNow')}
             </Button>
             <Button
@@ -210,6 +226,7 @@ export const IdleSessionGuard = ({
       >
         <p className="text-sm text-[var(--color-text-muted)]">{t('auth.idle.warningHint')}</p>
       </Dialog>
+      {confirmation}
     </>
   );
 };

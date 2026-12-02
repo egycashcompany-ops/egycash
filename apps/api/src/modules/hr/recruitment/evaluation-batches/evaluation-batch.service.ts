@@ -29,6 +29,8 @@ import {
   type ListBatchCandidatesQuery,
   type ListEvaluationBatchesQuery,
   type Paginated,
+  type SetBatchItemAddress,
+  type SetBatchItemMotherName,
   type UpdateEvaluationBatch,
   type UploadBatchResult,
   type VoidBatchItem,
@@ -41,6 +43,7 @@ import { fileService, type UploadedBinary } from '../../../../platform/files';
 import { applicantService, type ApplicantDoc } from '../applicants';
 import { evaluationService, evaluationPhaseService, type EvaluationDoc } from '../evaluations';
 import { interviewService } from '../interviews';
+import { recruitmentTimelineService } from '../timeline';
 import { runBulk } from '../workflow';
 import { batchManageScope } from './evaluation-batch.access';
 import { nextBatchNumber } from './batch-sequence';
@@ -58,6 +61,12 @@ import {
 } from './evaluation-batch.repository';
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'evaluationBatch', entityId: id });
+
+/** The one phase whose printed form carries a mother's name (see `evaluation-batch-package.ts`). */
+const SECURITY_CHECK_PHASE_KEY = 'securityCheck';
+
+const isBlank = (value: string | null | undefined): boolean =>
+  value === null || value === undefined || value.trim() === '';
 
 /** Catalogs are paged; evaluation phases are a handful, never hundreds. */
 const CANDIDATE_PAGE_SIZE = 500;
@@ -313,9 +322,11 @@ class EvaluationBatchService {
     if (before.status !== 'draft') throw new BusinessRuleError('only a draft batch can be issued');
     if (before.items.length === 0) throw new BusinessRuleError('an empty batch cannot be issued');
     const now = new Date();
+    const filled = await this.fillMissingMotherNames(before);
     const after = await evaluationBatchRepository.updateById(
       id,
       {
+        ...(filled === null ? {} : { items: filled }),
         status: 'issued',
         issuedAt: now,
         issuedBy: new Types.ObjectId(ctx.userId),
@@ -346,19 +357,179 @@ class EvaluationBatchService {
   }
 
   /** Re-request the package build after a failure (RW8b — retryable from the UI). */
+  /**
+   * «تحديث الكشف» — build the package again WITH THE DATA AS IT IS NOW.
+   *
+   * Each live member is refreshed from the applicant file first: the name, the National-ID number,
+   * the address and the phone; the mother's name from the security-check record when HR typed one
+   * there, else from the file. A value the file has lost is never blanked — the item keeps what it
+   * had. Then the package is queued; the earlier list.pdf stays in Files as the record of what
+   * went out before. Also the retry after a failure.
+   */
   async retryPackage(ctx: AuthContext, id: string, scope: ScopeSelector): Promise<EvaluationBatchDoc> {
     const before = await evaluationBatchRepository.getById(id, scope);
     if (before.status === 'draft') throw new BusinessRuleError('issue the batch before building its package');
+    if (before.status === 'cancelled') throw new BusinessRuleError('a cancelled batch can no longer be changed');
+    const changes: { field: string; old: string | null; new: string | null }[] = [];
+    const items: BatchItem[] = [];
+    for (const item of before.items) {
+      if (item.result === 'voided') {
+        items.push(item);
+        continue;
+      }
+      const applicant = await applicantService.findByIdSystem(String(item.applicantId));
+      const onRecord =
+        before.phaseKey === SECURITY_CHECK_PHASE_KEY ? await evaluationService.motherNameOf(String(item.evaluationId)) : null;
+      const keep = (fresh: string | null | undefined, old: string | null): string | null =>
+        isBlank(fresh) ? old : (fresh as string).trim();
+      const next: BatchItem = {
+        ...item,
+        applicantName: keep(applicant?.fullNameAr, item.applicantName) ?? '',
+        nationalId: keep(applicant?.nationalId, item.nationalId),
+        motherName: keep(onRecord ?? applicant?.motherName, item.motherName),
+        address:
+          applicant === null
+            ? item.address
+            : keep(formatAddress(applicant.officialAddress ?? applicant.currentAddress), item.address),
+        phone: keep(applicant?.contact?.primaryPhone, item.phone),
+      };
+      for (const field of ['applicantName', 'nationalId', 'motherName', 'address', 'phone'] as const) {
+        if ((item[field] ?? null) !== (next[field] ?? null)) {
+          changes.push({
+            field: `items.${item.applicantCode}.${field}`,
+            old: field === 'nationalId' ? null : (item[field] ?? null),
+            new: field === 'nationalId' ? 'refreshed' : (next[field] ?? null),
+          });
+        }
+      }
+      items.push(next);
+    }
     const after = await evaluationBatchRepository.updateById(
       id,
-      { 'package.status': 'queued', 'package.error': null },
+      { items, 'package.status': 'queued', 'package.error': null },
       { by: ctx.userId, version: before.__v, scope },
     );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: [{ field: 'packageRebuilt', old: null, new: before.code }, ...changes],
+    });
     await emit(
       HrEvaluationBatchEvents.BatchGenerated,
       { batchId: id, code: before.code },
       { reliable: true, actorId: ctx.userId },
     );
+    return after;
+  }
+
+  // ── Form fields ───────────────────────────────────────────────────────────
+
+  /**
+   * Fill in or correct the mother's name on ONE member's security-check form.
+   *
+   * This writes the batch item and nothing else. The applicant record keeps whatever it holds: the
+   * value typed here belongs to this form, for this batch.
+   *
+   * Allowed on a draft and on an issued batch. Once issued, the official list was already built
+   * from the old value, so the package is queued again and the new list.pdf carries the
+   * correction. The earlier file stays in the Files service as the record of what went out.
+   */
+  async setItemMotherName(
+    ctx: AuthContext,
+    id: string,
+    applicantId: string,
+    input: SetBatchItemMotherName,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
+    const before = await evaluationBatchRepository.getById(id, scope);
+    if (before.phaseKey !== SECURITY_CHECK_PHASE_KEY) {
+      throw new BusinessRuleError("only the security check form carries a mother's name");
+    }
+    this.assertNotTerminal(before);
+    const item = before.items.find((i) => String(i.applicantId) === applicantId);
+    if (item === undefined) throw new NotFoundError('no such applicant in this batch');
+    if (item.result === 'voided') throw new BusinessRuleError('a voided item cannot be changed');
+
+    const motherName = input.motherName.trim();
+    const items = before.items.map((i) =>
+      String(i.applicantId) === applicantId ? { ...i, motherName } : i,
+    );
+    const rebuild = before.status === 'issued';
+    const after = await evaluationBatchRepository.updateById(
+      id,
+      { items, ...(rebuild ? { 'package.status': 'queued', 'package.error': null } : {}) },
+      { by: ctx.userId, version: input.version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: [
+        { field: `items.${item.applicantCode}.motherName`, old: item.motherName ?? null, new: motherName },
+      ],
+    });
+    await recruitmentTimelineService.recordDetailChange({
+      applicantId,
+      applicantCode: item.applicantCode,
+      branchId: before.branchId ?? null,
+      actorUserId: ctx.userId,
+      field: 'motherName',
+      from: item.motherName ?? null,
+      to: motherName,
+      where: `الدفعة ${before.code}`,
+    });
+    // The security-check queue shows the same record — keep it agreeing with the batch.
+    await evaluationService.recordMotherName(String(item.evaluationId), motherName).catch(() => undefined);
+    if (rebuild) {
+      await emit(
+        HrEvaluationBatchEvents.BatchGenerated,
+        { batchId: id, code: before.code },
+        { reliable: true, actorId: ctx.userId },
+      );
+    }
+    return after;
+  }
+
+  /**
+   * «بيانات ناقصة» — fill in a member's missing address from the batch screen. The address is the
+   * applicant's real one, so it goes on the applicant FILE (fixed once, for every form) and onto
+   * this batch's item at once. The list is rebuilt with «تحديث الكشف» once everything is filled.
+   */
+  async setItemAddress(
+    ctx: AuthContext,
+    id: string,
+    applicantId: string,
+    input: SetBatchItemAddress,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
+    const before = await evaluationBatchRepository.getById(id, scope);
+    if (before.status === 'cancelled') throw new BusinessRuleError('a cancelled batch can no longer be changed');
+    const item = before.items.find((i) => String(i.applicantId) === applicantId);
+    if (item === undefined) throw new NotFoundError('no such applicant in this batch');
+    if (item.result === 'voided') throw new BusinessRuleError('a voided item cannot be changed');
+
+    const { before: oldAddress, applicant } = await applicantService.setOfficialAddress(ctx, applicantId, input.address);
+    const line = formatAddress(applicant.officialAddress);
+    const items = before.items.map((i) => (String(i.applicantId) === applicantId ? { ...i, address: line } : i));
+    const after = await evaluationBatchRepository.updateById(
+      id,
+      { items },
+      { by: ctx.userId, version: input.version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: [{ field: `items.${item.applicantCode}.address`, old: item.address ?? null, new: line }],
+    });
+    await recruitmentTimelineService.recordDetailChange({
+      applicantId,
+      applicantCode: item.applicantCode,
+      branchId: before.branchId ?? null,
+      actorUserId: ctx.userId,
+      field: 'address',
+      from: formatAddress(oldAddress) ?? item.address ?? null,
+      to: line,
+      where: `الدفعة ${before.code}`,
+    });
     return after;
   }
 
@@ -693,8 +864,9 @@ class EvaluationBatchService {
         placementSnapshot: applicant.placement,
         placementSnapshotLabel: applicant.placementLabel,
         nationalId: applicant.nationalId,
-        // Frozen here, at the moment the applicant joins the batch (RW4) — see the model.
-        motherName: applicant.motherName ?? null,
+        // Frozen here, at the moment the applicant joins the batch (RW4) — see the model. A name
+        // HR typed on the security-check record (the queue's «اسم الأم») wins over the file's.
+        motherName: evaluation.motherName ?? applicant.motherName ?? null,
         address: formatAddress(applicant.officialAddress ?? applicant.currentAddress),
         phone: applicant.contact?.primaryPhone ?? null,
         result: 'pending',
@@ -706,6 +878,36 @@ class EvaluationBatchService {
       });
     }
     return items;
+  }
+
+  /**
+   * Before a security-check list is printed, fill each BLANK mother's name from the applicant
+   * record. The value was copied when the member joined; this catches one entered on the applicant
+   * afterwards, and items drafted before the field existed.
+   *
+   * Only blanks are filled. A name HR typed on this record (`setItemMotherName`) is never replaced.
+   * Returns null when nothing changed, so the issue write leaves `items` alone.
+   */
+  private async fillMissingMotherNames(doc: EvaluationBatchDoc): Promise<BatchItem[] | null> {
+    if (doc.phaseKey !== SECURITY_CHECK_PHASE_KEY) return null;
+    let changed = false;
+    const items: BatchItem[] = [];
+    for (const item of doc.items) {
+      if (item.result === 'voided' || !isBlank(item.motherName)) {
+        items.push(item);
+        continue;
+      }
+      const onRecord = await evaluationService.motherNameOf(String(item.evaluationId));
+      const applicant = onRecord !== null ? null : await applicantService.findByIdSystem(String(item.applicantId));
+      const fromApplicant = onRecord ?? applicant?.motherName ?? null;
+      if (fromApplicant === null || isBlank(fromApplicant)) {
+        items.push(item);
+        continue;
+      }
+      items.push({ ...item, motherName: fromApplicant.trim() });
+      changed = true;
+    }
+    return changed ? items : null;
   }
 
   /** Stamp the batch attribution onto each member's evaluation record. */

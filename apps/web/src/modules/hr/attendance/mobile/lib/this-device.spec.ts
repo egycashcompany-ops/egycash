@@ -1,0 +1,137 @@
+// Which devices may punch, and how the phone names itself to the HR reviewer.
+//
+// Real user-agent strings, as the phones in the field send them. Chrome's reduced string hides the
+// model («Android 10; K»), which is why the client hints' model is a parameter.
+import { describe, expect, it } from 'vitest';
+import { describeUserAgent, isPhone } from './this-device';
+
+const UA = {
+  chromeAndroidReduced:
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  chromeAndroidTabletReduced:
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  chromeAndroidFull:
+    'Mozilla/5.0 (Linux; Android 13; SM-A546E Build/TP1A.220624.014) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.144 Mobile Safari/537.36',
+  samsungInternet:
+    'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36',
+  firefoxAndroid: 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0',
+  edgeAndroid:
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 EdgA/131.0.0.0',
+  facebookAndroid:
+    'Mozilla/5.0 (Linux; Android 13; CPH2387 Build/TP1A.220905.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.39 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/490.0.0.40.79;]',
+  oldAndroidLocale:
+    'Mozilla/5.0 (Linux; U; Android 4.0.3; ko-kr; LG-L160L Build/IML74K) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30',
+  iphoneSafari:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  iphoneChrome:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
+  iphoneHomeScreen:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+  ipad: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  ipadDesktopMode:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+  windowsChrome:
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  windowsEdge:
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+};
+
+describe('isPhone: only a phone may punch', () => {
+  it.each([
+    ['Chrome on an Android phone', UA.chromeAndroidReduced],
+    ['Samsung Internet', UA.samsungInternet],
+    ['Firefox on Android', UA.firefoxAndroid],
+    ['Safari on an iPhone', UA.iphoneSafari],
+    ['an iPhone home-screen app', UA.iphoneHomeScreen],
+  ])('%s is a phone', (_name, userAgent) => {
+    expect(isPhone({ userAgent })).toBe(true);
+  });
+
+  it.each([
+    ['an Android tablet', UA.chromeAndroidTabletReduced],
+    ['an iPad', UA.ipad],
+    ['an iPad asking for the desktop site', UA.ipadDesktopMode],
+    ['a Windows computer', UA.windowsChrome],
+  ])('%s is not', (_name, userAgent) => {
+    expect(isPhone({ userAgent })).toBe(false);
+  });
+
+  it('the client hints are believed when they say «mobile»', () => {
+    expect(
+      isPhone({ userAgent: UA.chromeAndroidTabletReduced, userAgentData: { mobile: true } }),
+    ).toBe(true);
+    expect(isPhone({ userAgent: UA.windowsChrome, userAgentData: { mobile: false } })).toBe(false);
+  });
+
+  it('no navigator at all (the server render) is not a phone', () => {
+    expect(isPhone()).toBe(false);
+  });
+});
+
+describe('describeUserAgent: the label HR reads', () => {
+  it('names the model from the client hints when Chrome hides it, with its maker', () => {
+    expect(describeUserAgent(UA.chromeAndroidReduced, 'SM-A546E')).toEqual({
+      label: 'Samsung SM-A546E · Chrome 131',
+      platform: 'android',
+    });
+    expect(describeUserAgent(UA.chromeAndroidReduced, 'Pixel 8').label).toBe(
+      'Google Pixel 8 · Chrome 131',
+    );
+    expect(describeUserAgent(UA.chromeAndroidReduced, 'Redmi Note 12').label).toBe(
+      'Redmi Note 12 · Chrome 131',
+    );
+  });
+
+  it('without a model, says Android rather than the reduced «K»', () => {
+    expect(describeUserAgent(UA.chromeAndroidReduced)).toEqual({
+      label: 'Android · Chrome 131',
+      platform: 'android',
+    });
+    expect(describeUserAgent(UA.chromeAndroidReduced, '').label).toBe('Android · Chrome 131');
+  });
+
+  it('reads the model from a full user agent, dropping the build', () => {
+    expect(describeUserAgent(UA.chromeAndroidFull).label).toBe('Samsung SM-A546E · Chrome 120');
+    expect(describeUserAgent(UA.oldAndroidLocale).label).toBe('LG-L160L · Android Browser');
+  });
+
+  it('names the browser before the engine it also mentions', () => {
+    expect(describeUserAgent(UA.samsungInternet).label).toBe(
+      'Samsung SM-S918B · Samsung Internet 23',
+    );
+    expect(describeUserAgent(UA.edgeAndroid, 'CPH2387').label).toBe('OPPO CPH2387 · Edge 131');
+    expect(describeUserAgent(UA.firefoxAndroid).label).toBe('Android · Firefox 133');
+    expect(describeUserAgent(UA.facebookAndroid).label).toBe('OPPO CPH2387 · Facebook 490');
+  });
+
+  it('an iPhone is an iPhone, in Safari, Chrome or on the home screen', () => {
+    expect(describeUserAgent(UA.iphoneSafari)).toEqual({
+      label: 'iPhone · Safari 18',
+      platform: 'ios',
+    });
+    expect(describeUserAgent(UA.iphoneChrome).label).toBe('iPhone · Chrome 131');
+    expect(describeUserAgent(UA.iphoneHomeScreen).label).toBe('iPhone · iOS 17');
+    // Client hints do not exist on iOS; a stray model must not rename the iPhone.
+    expect(describeUserAgent(UA.iphoneSafari, 'SM-A546E').label).toBe('iPhone · Safari 18');
+  });
+
+  it('computers and tablets are described too, for the record', () => {
+    expect(describeUserAgent(UA.windowsChrome)).toEqual({
+      label: 'Windows · Chrome 131',
+      platform: 'other',
+    });
+    expect(describeUserAgent(UA.windowsEdge).label).toBe('Windows · Edge 131');
+    expect(describeUserAgent(UA.ipadDesktopMode)).toEqual({
+      label: 'Mac · Safari 18',
+      platform: 'other',
+    });
+    expect(describeUserAgent(UA.ipad)).toEqual({ label: 'iPad · Safari 17', platform: 'ios' });
+  });
+
+  it('always says something, and never more than the contract allows', () => {
+    expect(describeUserAgent('').label).toBe('Unknown device');
+    const long = describeUserAgent(UA.chromeAndroidReduced, 'X'.repeat(300)).label;
+    expect(long.length).toBeLessThanOrEqual(120);
+    expect(long.endsWith(' · Chrome 131')).toBe(true);
+  });
+});

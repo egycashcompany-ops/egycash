@@ -1023,6 +1023,51 @@ describe('C — the save’s rules', () => {
     expect(after?.updatedAt.getTime()).toBe(before?.updatedAt.getTime());
   });
 
+  it('17b — a branch desk never edits, removes nor releases a row with no branch (DC-6)', async () => {
+    // Only an organization-wide holder addresses a row with no branch: a branch desk never sees it.
+    const looseId = await insertRow(D_UNATTR, { vehicleId: null, notes: 'بلا فرع' });
+    const blankId = await insertRow(D_UNATTR, { vehicleId: vA1 });
+    const before = await stored(looseId);
+    const edit = await plan(
+      D_UNATTR,
+      A,
+      { rows: [{ vehicleId: null, crewAssignmentId: looseId, notes: 'x' }] },
+      token.aPlanner,
+    );
+    expect(edit.status, JSON.stringify(edit.body)).toBe(404);
+    const removal = await plan(
+      D_UNATTR,
+      A,
+      { rows: [], removeCrewAssignmentIds: [looseId] },
+      token.aPlanner,
+    );
+    expect(removal.status, JSON.stringify(removal.body)).toBe(404);
+    // A's roster van held by a blank row with no branch: taken, never released to A's new row.
+    const taken = await plan(
+      D_UNATTR,
+      A,
+      { rows: [{ vehicleId: vA1, captainEmployeeIds: [capA1] }] },
+      token.aPlanner,
+    );
+    expect(taken.status, JSON.stringify(taken.body)).toBe(409);
+    expect(errorOf(taken)).toMatchObject({
+      code: ErrorCodes.OPERATIONS_CREW_VEHICLE_TAKEN,
+      details: [
+        { field: 'vehicleId', code: 'TAKEN', message: vA1 },
+        { field: 'crewAssignmentId', code: 'CREW_ROW', message: blankId },
+        { field: 'rows', code: 'ROW_INDEX', message: '0' },
+      ],
+    });
+    for (const id of [looseId, blankId]) {
+      const row = await stored(id);
+      expect(row?.isDeleted, id).toBe(false);
+      expect(row?.branchId, id).toBeNull();
+    }
+    const after = await stored(looseId);
+    expect(after?.notes).toBe('بلا فرع');
+    expect(after?.updatedAt.getTime()).toBe(before?.updatedAt.getTime());
+  });
+
   it('18 — the branch pool: its people only, less anyone on another branch’s row; the seated outsiders named', async () => {
     // specA2 on a B row (written there before); capB1 on an A row.
     await insertRow(D_POOL, { vehicleId: null, branchId: B, specialists1: [specA2] });

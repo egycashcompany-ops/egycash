@@ -684,11 +684,15 @@ export const useOperationsCrewList = (enabled = true) => useOperationsCrewDirect
  * board page asks it first and nothing else until it answers. Grants change rarely, and a switch of
  * the top bar's branch reloads the page.
  */
-export const useOperationsCrewContext = () =>
+export const useOperationsCrewContext = (
+  /** §17 — the crew-picking dialogs ask it only for a reader of the crew board (its own grant). */
+  enabled = true,
+) =>
   useQuery({
     queryKey: listKey(MODULE, 'crewContext', {}),
     queryFn: () => api.getCrewContext(),
     staleTime: 5 * 60_000,
+    enabled,
   });
 
 /**

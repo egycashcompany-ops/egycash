@@ -103,7 +103,7 @@ export const dropTargetKey = (target: ShipmentDropTarget | null): string | null 
   target === null ? null : target.kind === 'van' ? `van|${target.crewAssignmentId}` : 'unplaced';
 
 /** Why a drop is refused, each said in its own words. */
-export type ShipmentDropRefusal = 'noCaptain' | 'notSecured';
+export type ShipmentDropRefusal = 'noCaptain' | 'notSecured' | 'otherBranch';
 
 /**
  * The words of a refused drop, as a toast: the van as its TITLE and the whole reason as its
@@ -118,9 +118,11 @@ export const dropRefusalToast = (
 ): { title: string; description: string } => ({
   title: vanName,
   description: t(
-    reason === 'notSecured'
-      ? 'operations.distribution.notSecuredDrop'
-      : 'operations.distribution.noCaptainDrop',
+    reason === 'otherBranch'
+      ? 'operations.distribution.otherBranchDrop'
+      : reason === 'notSecured'
+        ? 'operations.distribution.notSecuredDrop'
+        : 'operations.distribution.noCaptainDrop',
   ),
 });
 
@@ -144,6 +146,8 @@ export interface DropVan {
   captains: readonly unknown[];
   /** Round 25 — a row of the «محصنة» type; false: listed only for what it already carries. */
   securedType: boolean;
+  /** §17 — a van of another branch, listed only for what is saved on it (`vansOfBranch`). */
+  otherBranch?: boolean;
 }
 
 /**
@@ -165,6 +169,9 @@ export const resolveShipmentDrop = (
   if (target.crewAssignmentId === at) return { kind: 'stay' };
   const van = vanOf(target.crewAssignmentId);
   if (van === undefined) return { kind: 'stay' };
+  if (van.otherBranch === true && van.crewAssignmentId !== savedAt) {
+    return { kind: 'refuse', crewAssignmentId: van.crewAssignmentId, reason: 'otherBranch' };
+  }
   if (!van.securedType && van.crewAssignmentId !== savedAt) {
     return { kind: 'refuse', crewAssignmentId: van.crewAssignmentId, reason: 'notSecured' };
   }

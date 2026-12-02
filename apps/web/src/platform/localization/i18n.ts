@@ -13022,6 +13022,14 @@ const en: Record<string, string> = {
   'operations.distribution.typeIs': 'type «{{type}}»',
   'operations.distribution.notSecuredHint':
     'This row is of type «{{type}}». It is listed only because it already carries secured shipments; it takes no new ones.',
+  // §17 — a van of another branch than «الفرع»'s, listed only for what is saved on it.
+  'operations.distribution.otherBranch': 'Another branch',
+  'operations.distribution.otherBranchHint':
+    'A vehicle of another branch with a saved secured shipment on it: shown with what it carries; it takes no new one from this branch.',
+  'operations.distribution.otherBranchDrop':
+    'This vehicle is of another branch and takes no new secured shipment from this branch.',
+  'operations.distribution.branchCleared':
+    'The branch changed, so the unsaved moves onto the previous branch’s vehicles were cleared.',
   'operations.distribution.notSecuredHintNoType':
     'This row has no type. It is listed only because it already carries secured shipments; it takes no new ones.',
   'operations.distribution.notSecuredDrop':
@@ -13814,6 +13822,10 @@ const en: Record<string, string> = {
   'operations.crewPlan.branchSelect': 'Choose the branch',
   'operations.crewPlan.branchChoose': 'Choose a branch to see its crew board.',
   'operations.crewPlan.branchNone': 'Your account reaches no branch on the crew board.',
+  // §17 — «الفرع» on the screens that pick a crew (the two dialogs, «توزيع المحصنات»).
+  'operations.crewBranch.choose': 'Choose the branch to see its crews.',
+  'operations.crewBranch.cleared':
+    'The branch changed, so the crew chosen before was cleared: it is of another branch.',
   'operations.crewPlan.cash.none':
     'This branch has no vehicle whose operation is cash transfer. Each vehicle\'s operation is set in its "Operation" field on the Fleet vehicles screen.',
   'operations.crewPlan.cash.noneLink': 'Open vehicles',
@@ -31147,6 +31159,13 @@ const ar: Record<string, string> = {
   'operations.distribution.typeIs': 'النوع «{{type}}»',
   'operations.distribution.notSecuredHint':
     'نوع هذا الصف «{{type}}»، ويُعرض لأنه يحمل محصنات وُضعت عليه من قبل، ولا يأخذ محصنات جديدة.',
+  'operations.distribution.otherBranch': 'من فرع آخر',
+  'operations.distribution.otherBranchHint':
+    'سيارة من فرع آخر عليها محصنة محفوظة؛ تبقى معروضة بما عليها، ولا تأخذ محصنة جديدة من هذا الفرع.',
+  'operations.distribution.otherBranchDrop':
+    'هذه السيارة من فرع آخر، فلا تأخذ محصنة جديدة من هذا الفرع.',
+  'operations.distribution.branchCleared':
+    'تغيّر الفرع، فأُلغي ما لم يُحفظ من توزيع على سيارات الفرع السابق.',
   'operations.distribution.notSecuredHintNoType':
     'هذا الصف بلا نوع، ويُعرض لأنه يحمل محصنات وُضعت عليه من قبل، ولا يأخذ محصنات جديدة.',
   'operations.distribution.notSecuredDrop': 'هذا الصف ليس من نوع محصنة، فلا يأخذ محصنات جديدة.',
@@ -31906,6 +31925,8 @@ const ar: Record<string, string> = {
   'operations.crewPlan.branchSelect': 'اختر الفرع',
   'operations.crewPlan.branchChoose': 'اختر فرعًا لعرض تشغيلته.',
   'operations.crewPlan.branchNone': 'لا يصل حسابك إلى أي فرع في لوحة التشغيلة.',
+  'operations.crewBranch.choose': 'اختر الفرع لعرض طواقمه.',
+  'operations.crewBranch.cleared': 'تغيّر الفرع، فأُلغي اختيار الطاقم السابق لأنه من فرع آخر.',
   'operations.crewPlan.cash.none':
     'لا توجد في هذا الفرع سيارة تشغيلها «نقل الأموال». يُحدَّد تشغيل كل سيارة في حقل «التشغيل» على شاشة السيارات في «الحركة».',
   'operations.crewPlan.cash.noneLink': 'فتح السيارات',

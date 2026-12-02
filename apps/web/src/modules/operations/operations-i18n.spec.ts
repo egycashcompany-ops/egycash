@@ -929,6 +929,14 @@ const CREW_PLAN_KEYS = [
     // S8 (§16): an ATM van refused by the save.
     'refused.vehicle.atm',
   ].map((key) => `operations.crewPlan.${key}`),
+  // §17 — «الفرع» on the screens that pick a crew: the line asking for it, a pick cleared by a
+  // change, and «توزيع المحصنات»'s van of another branch.
+  'operations.crewBranch.choose',
+  'operations.crewBranch.cleared',
+  'operations.distribution.otherBranch',
+  'operations.distribution.otherBranchHint',
+  'operations.distribution.otherBranchDrop',
+  'operations.distribution.branchCleared',
   ...[...PLAN_POOLS, 'free', 'search', 'filters', 'noMatch', 'dropBack', 'returnPicked'].map(
     (key) => `operations.crewPlan.pools.${key}`,
   ),
@@ -1252,6 +1260,17 @@ describe('the branch board’s refusals have words of their own', () => {
       'OPERATIONS_CREW_MEMBER_ATM',
       422,
       'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
+    ],
+    // §17: a crew row or a captain out of the caller's crew reach, on the three screens' saves.
+    [
+      'OPERATIONS_CREW_ROW_OUT_OF_REACH',
+      422,
+      'الطاقم المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر طاقمًا من فرعك.',
+    ],
+    [
+      'OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH',
+      422,
+      'القائد المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر قائدًا آخر.',
     ],
   ] as const)('%s', (code, status, ar) => {
     const failure = new ApiError(code, 'server words', status);

@@ -126,16 +126,22 @@ import { useMinWidth } from '../../atm/lib/useMinWidth';
 import { useUnsavedGuard } from '../../atm/lib/useUnsavedGuard';
 import { BOARD_FRAME } from '../../fleet/components/board-scroll';
 import { DesignCancel, DesignDialog, DesignSave } from '../../fleet/components/DesignDialog';
-import { FILTER_ICON } from '../../fleet/components/FilterWithIcon';
+import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIcon';
 import { BoardIcon, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   useOperationsBanks,
+  useOperationsCrewBranchBoard,
   useOperationsCurrencies,
   useOperationsSecuredDistribution,
   useSaveSecuredDistribution,
   useVaultPackaging,
 } from '../api/operations-queries';
 import { BoardFigurePill } from '../components/BoardFigures';
+import {
+  CrewBranchPrompt,
+  CrewBranchSelect,
+  useCrewPickBranch,
+} from '../components/CrewBranchPick';
 import { COLUMN_WARN, COUNT_LOOK, VANS_FIGURE } from '../components/distribution-look';
 import { ADD_BUTTON, BRAND_BUTTON, BoardRefusal } from '../components/ShipmentsBoard';
 import {
@@ -231,6 +237,7 @@ import {
   type UndoWhat,
 } from '../lib/crew-undo';
 import { hasNoVan, looseCrewNumbers, vanCodeText, vanPhrase } from '../lib/van-name';
+import { branchCrewIds, keepPlacementsOn, vansOfBranch } from '../lib/distribution-branch';
 import { PACKAGE_KINDS } from '../lib/van-card';
 import { isHistoryTooLarge } from '../lib/shipment-history';
 import { useCairoToday } from '../lib/use-cairo-today';
@@ -275,9 +282,26 @@ export const SecuredDistributionPage = (): JSX.Element => {
   const tooLarge = isHistoryTooLarge(board.error);
   const data = tooLarge ? undefined : board.data;
   const rows = data?.shipments ?? [];
-  const vans = data?.crews ?? [];
+  const allVans = data?.crews ?? [];
   // The server's day — the one the vans and the shipments are of.
   const day = data?.date.slice(0, 10) ?? date ?? today;
+  // §17 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-02: «يتقسموا بالفرع في نفس الشغل
+  // ده». For a reader of the crew board, the vans are ONE branch's, chosen in «الفرع» as «لوحة
+  // التشغيلة» chooses it (its context); which crew rows are the branch's is that branch's board (the
+  // server checks the reach). A van of another branch that a saved محصنة rides stays, marked
+  // (`vansOfBranch`), and takes no new one. A reader without the crew grant cannot read the context:
+  // his screen is not split (G-25). The day's read itself is unchanged — «تسليم المحصنات» reads it.
+  const split = can('operationsCrew.view');
+  const pick = useCrewPickBranch(split);
+  const branchBoard = useOperationsCrewBranchBoard(day, pick.branch, split);
+  const branchVans = branchCrewIds(branchBoard.data);
+  /** Several branches offered and none chosen yet: the vans column asks, and nothing is placed. */
+  const branchMissing = split && pick.branch === null;
+  const vans: (OperationsSecuredDistributionCrewDto & { otherBranch?: true })[] = !split
+    ? allVans
+    : branchVans === null
+      ? []
+      : vansOfBranch(allVans, rows, branchVans);
   // Round 30 — a past day is its RECORD: read only, for everyone. R30 critic: once the read is in,
   // on the SERVER's word (`past`) — the PC's clock never overrides it — and on a screen left open
   // past midnight (the days this screen's clock has seen pass since the read arrived); before it,
@@ -293,8 +317,9 @@ export const SecuredDistributionPage = (): JSX.Element => {
           readOn: cairoYmd(new Date(board.dataUpdatedAt)),
         },
   );
-  // Every act below asks this one: who may distribute, on a day that can still be distributed.
-  const canEdit = mayEdit && !isRecord;
+  // Every act below asks this one: who may distribute, on a day that can still be distributed — and
+  // (§17) on a branch the screen shows.
+  const canEdit = mayEdit && !isRecord && !branchMissing;
 
   // The person's work between the read and «حفظ» — with its history, so «تراجع» takes back one
   // operation a press (Round 24).
@@ -336,12 +361,14 @@ export const SecuredDistributionPage = (): JSX.Element => {
   // render» pattern) rather than in an effect, so the screen never shows the day un-proposed for a
   // frame — the cards would jump under the person's eyes. Proposed only for someone who can save
   // them: to anyone else a proposal is a promise the screen cannot keep.
-  if (data !== undefined && seeded !== data.date.slice(0, 10)) {
+  // §17: once the branch's vans are known — the proposals look at those alone; a branch changed
+  // later proposes nothing by itself («توزيع تلقائي» does).
+  if (data !== undefined && seeded !== data.date.slice(0, 10) && (!split || branchVans !== null)) {
     setSeeded(data.date.slice(0, 10));
     setRefused(null);
     // The proposals are the history's first operation (`openingDistributionHistory`): «تراجع» can
     // take them back too, the last press of it.
-    setHistory(openingDistributionHistory(data.shipments, data.crews, canEdit));
+    setHistory(openingDistributionHistory(data.shipments, vans, canEdit));
   }
 
   const changes = distributionChanges(rows, draft);
@@ -378,6 +405,32 @@ export const SecuredDistributionPage = (): JSX.Element => {
     });
   };
   /**
+   * §17 — «الفرع» changed: the moves not yet saved onto the vans of the branch left are taken back
+   * (from the draft and from every step of its history, as a refused move is), and said; every other
+   * move stays. The new branch's vans come with its board.
+   */
+  const setBranch = (next: string): void => {
+    if (next === '' || next === pick.branch) return;
+    if (branchVans !== null) {
+      const listedIds = new Set(
+        allVans.map((van) => van.crewAssignmentId).filter((id) => !branchVans.has(id)),
+      );
+      if (keepPlacementsOn(history.now, listedIds) !== history.now) {
+        setHistory((current) =>
+          rebaseHistory(
+            current,
+            (state) => keepPlacementsOn(state, listedIds),
+            sameDistributionDraft,
+          ),
+        );
+        toast.info(t('operations.distribution.branchCleared'));
+      }
+    }
+    setRefused(null);
+    pick.choose(next);
+  };
+
+  /**
    * Round 30 — «العودة إلى اليوم»: off a record, onto today. A record reached by midnight passing (no
    * `?date=`) has no other day to leave — the default read is read again, and answers today.
    */
@@ -402,7 +455,9 @@ export const SecuredDistributionPage = (): JSX.Element => {
   // the vault».
   const packagesRead = recordCounts === null ? packagingRead(canReadVault, packaging) : 'ready';
 
-  const columns = distributionColumns(rows, vans, draft);
+  // §17 — with no branch shown, the shipments on no van are still those on no van of the day.
+  const columnVans: typeof vans = branchMissing ? allVans : vans;
+  const columns = distributionColumns(rows, columnVans, draft);
   // Round 28 critic — the areas the day's محصنات name, so a van's direction that IS one of them is
   // read whole (`directionParts`): «شبرا/الخيمة» was split at «/» into two areas no محصنة has, and
   // the right area box offered «شبرا» and «الخيمة».
@@ -726,9 +781,11 @@ export const SecuredDistributionPage = (): JSX.Element => {
           ? {}
           : {
               disabledReason:
-                van.securedType === false
-                  ? t('operations.distribution.notSecured')
-                  : t('operations.distribution.noCaptain'),
+                van.otherBranch === true
+                  ? t('operations.distribution.otherBranch')
+                  : van.securedType === false
+                    ? t('operations.distribution.notSecured')
+                    : t('operations.distribution.noCaptain'),
             }),
         onSelect: () => move(row, van),
       });
@@ -964,7 +1021,8 @@ export const SecuredDistributionPage = (): JSX.Element => {
 
   // ── The page ───────────────────────────────────────────────────────────────────────────────────
 
-  const loaded = data !== undefined;
+  // §17 — the branch's vans are part of the read: the column waits for the branch's board too.
+  const loaded = data !== undefined && (!split || branchVans !== null || branchMissing);
   /**
    * Any محصنة on no van — the column's head and the page's figure wear the rose (Round 27). R30
    * critic: not on a record — nothing there waits to be placed; the count stays, in its own cyan.
@@ -1024,7 +1082,23 @@ export const SecuredDistributionPage = (): JSX.Element => {
         ) : undefined
       }
     >
-      {!loaded ? (
+      {/* §17 — «الفرع»: the vans below are this branch's (a reader of the crew board only). */}
+      {split && (
+        <div
+          data-distribution-branch="true"
+          className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5"
+        >
+          <FilterWithIcon
+            icon={FILTER_ICON.branch}
+            tone="text-violet-600 dark:text-violet-300"
+            className="w-full shrink-0 sm:w-48"
+          >
+            <CrewBranchSelect pick={pick} onChange={setBranch} density="tight" className="!ps-7" />
+          </FilterWithIcon>
+          {branchMissing && <CrewBranchPrompt pick={pick} />}
+        </div>
+      )}
+      {branchMissing ? null : !loaded ? (
         <div className="flex justify-center py-10">
           <Spinner className="h-6 w-6 text-brand-500" />
         </div>
@@ -1044,6 +1118,8 @@ export const SecuredDistributionPage = (): JSX.Element => {
                 looseNumber={looseNumberOf(van.crewAssignmentId)}
                 crewPlanVisible={data.crewPlanVisible}
                 day={day}
+                // §17 — the captain's card reads the branch's pool here (the vault's, the company's).
+                {...(split ? { directoryBranch: pick.branch } : {})}
                 count={load.length}
                 packages={vanPackages(packagesRead, load, packagingOf)}
                 takesNone={!takesShipments(van)}
@@ -1078,9 +1154,11 @@ export const SecuredDistributionPage = (): JSX.Element => {
                               ? 'operations.distribution.emptyCrew'
                               : 'operations.distribution.emptyVan',
                           )
-                      : van.securedType === false
-                        ? t('operations.distribution.notSecured')
-                        : t('operations.distribution.noCaptain')}
+                      : van.otherBranch === true
+                        ? t('operations.distribution.otherBranch')
+                        : van.securedType === false
+                          ? t('operations.distribution.notSecured')
+                          : t('operations.distribution.noCaptain')}
                   </EmptyLoad>
                 ) : (
                   load.map(chip)

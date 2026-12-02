@@ -20,6 +20,7 @@ import {
   requireCrewPlannable,
   requireCrewReadable,
   resolvePlanBranch,
+  seesUnattributed,
 } from './crew-branch';
 import { operationsCrewRequirementsService, toRequirementsDto } from './crew-requirements.service';
 
@@ -44,14 +45,32 @@ export const getCrewContext = async (req: Request, res: Response): Promise<void>
 };
 
 /**
+ * The branches a read that names none answers (§17, G-4 closed): null — the whole company, as before
+ * — for an organization-wide holder of `operationsCrew.view` (before the top bar narrows him: these
+ * reads were never a page's view); anyone else, only the branches his crew grant reads, so leaving
+ * `branchId` out never shows another branch's crews.
+ */
+const unbranchedReach = async (req: Request): Promise<ReadonlySet<string> | null> => {
+  const ctx = authContext(req);
+  return seesUnattributed(ctx) ? null : new Set(await crewReadableBranches(ctx));
+};
+
+/**
  * With `branchId`: that branch's board, the branch checked against the caller's reach first (400
- * `OUT_OF_REACH`). Without it: today's company-wide board, unchanged — «تعيين طاقم التسليم» and the
- * shipment form read it (§7.2, DC-1).
+ * `OUT_OF_REACH`). Without it: the company-wide board for an organization-wide reader, as before;
+ * anyone else's rows of his own branches only (§17) — the crew-picking screens read the branched
+ * board since §17, so this is the read of a tab opened before.
  */
 export const getCrewBoard = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, OperationsCrewBoardQuery>(req);
   if (query.branchId === undefined) {
-    ok(res, await operationsCrewService.board(query.date));
+    const reach = await unbranchedReach(req);
+    ok(
+      res,
+      reach === null
+        ? await operationsCrewService.board(query.date)
+        : await operationsCrewService.boardWithin(query.date, reach),
+    );
     return;
   }
   const ctx = authContext(req);
@@ -78,14 +97,22 @@ export const planCrew = async (req: Request, res: Response): Promise<void> => {
 
 /**
  * The board's pool for a day — who is on the roster, their flags, and who is already taken. With
- * `branchId`: that branch's pool, the branch checked first; without it: the company-wide pool, which
- * the crew list, the dialogs and the screens after the board read (§7.2, DC-1). Either never holds
+ * `branchId`: that branch's pool, the branch checked first; without it: the pool the crew list
+ * («كشف الأطقم», «الطاقم الثابت»'s people, «إدارات العمليات»'s count) reads — the whole company's
+ * for an organization-wide reader, anyone else's own branches' people only (§17). Either never holds
  * ATM's staff list (S8, §16).
  */
 export const getCrewDirectory = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, OperationsCrewDirectoryQuery>(req);
   if (query.branchId === undefined) {
-    ok(res, await operationsCrewRequirementsService.directory(query.date));
+    ok(
+      res,
+      await operationsCrewRequirementsService.directory(
+        query.date,
+        undefined,
+        await unbranchedReach(req),
+      ),
+    );
     return;
   }
   const ctx = authContext(req);
@@ -96,9 +123,13 @@ export const getCrewDirectory = async (req: Request, res: Response): Promise<voi
   );
 };
 
+/** «حضور الطاقم» — the crew list's people (its reach, §17) with the day's attendance. */
 export const getCrewAttendance = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, OperationsCrewAttendanceQuery>(req);
-  ok(res, await operationsCrewRequirementsService.attendance(query.date));
+  ok(
+    res,
+    await operationsCrewRequirementsService.attendance(query.date, await unbranchedReach(req)),
+  );
 };
 
 export const listCrewRequirements = async (req: Request, res: Response): Promise<void> => {

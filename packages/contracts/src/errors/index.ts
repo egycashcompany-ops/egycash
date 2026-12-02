@@ -290,6 +290,27 @@ export const ErrorCodes = {
    */
   OPERATIONS_CREW_MEMBER_ATM: 'OPERATIONS_CREW_MEMBER_ATM',
   /**
+   * 422 — the crew-picking screens per branch (docs/12-planning/atm-crew-board.md §17), the owner,
+   * 2026-12-02: «يتقسموا بالفرع في نفس الشغل ده». A save that takes a crew row from «تعيين طاقم
+   * التسليم», the shipment form or «توزيع المحصنات» named a row the caller's crew grant does not
+   * read: filed under a branch outside the branches `operationsCrew.view` reaches (`code`
+   * 'OTHER_BRANCH'), or filed under none, which only an organization-wide holder takes (`code`
+   * 'NO_BRANCH'). Asked only of a row the shipment's leg does not already ride. Details: on the
+   * delivery leg's two doors, `field` 'shipmentId' (`code` 'SHIPMENT', `message` the shipment's id)
+   * first; then `field` 'crewAssignmentId' — 'pickup.crewAssignmentId' on the shipment form — with
+   * the code and `message` the row's id.
+   */
+  OPERATIONS_CREW_ROW_OUT_OF_REACH: 'OPERATIONS_CREW_ROW_OUT_OF_REACH',
+  /**
+   * 422 — §17, as `OPERATIONS_CREW_ROW_OUT_OF_REACH`, for the person the same saves name: the captain
+   * HR places in a branch outside the caller's crew reach (`code` 'OTHER_BRANCH'), or in none, which
+   * only an organization-wide holder takes (`code` 'NO_BRANCH'). Asked only of a captain the leg
+   * does not already have on that row. Details: 'shipmentId' first on the delivery leg's two doors;
+   * then `field` 'captainEmployeeId' — 'pickup.captainEmployeeId' on the shipment form — with the
+   * code and `message` the employee's id.
+   */
+  OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH: 'OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH',
+  /**
    * 400 — DC-1: a crew-board save named no branch (a tab opened before the board was split per
    * branch), and the caller plans no branch or several. The message, in the caller's language, asks
    * to refresh the page and choose the branch. Details: `field` 'body.branchId' (`code` 'REQUIRED').

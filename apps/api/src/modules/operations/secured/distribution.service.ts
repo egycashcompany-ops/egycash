@@ -80,6 +80,7 @@ import {
   type OperationsCrewAssignmentDoc,
 } from '../crew/crew-assignment.model';
 import { isCaptainOf } from '../crew/crew-slots';
+import { assertLegCrewInReach, type CrewPickReach } from '../assignments/crew-pick-reach';
 import { operationsDayService, utcDay } from '../days/day.service';
 import { operationsShipmentRepository } from '../shipments/shipment.repository';
 import { operationsShipmentAssignmentRepository } from '../shipments/shipment-assignment.repository';
@@ -485,6 +486,8 @@ class OperationsDistributionService {
   async save(
     input: SaveSecuredDistribution,
     by: string,
+    /** The caller's crew reach (§17, `crewPickReach`); null — no crew grant — is not asked (G-25). */
+    reach: CrewPickReach | null,
     now: Date = new Date(),
   ): Promise<{ date: Date; changed: number; rescheduled: number }> {
     const { day, today } = this.resolveDay(input.date, now);
@@ -599,6 +602,10 @@ class OperationsDistributionService {
           'the captain is not a captain of that crew assignment',
         );
       }
+      // §17 — «يتقسموا بالفرع»: the van and the captain this placement newly takes must be within the
+      // caller's crew reach (the screen lists one branch's vans; an id it sends is not trusted). A
+      // shipment taken OFF its van (above) names no crew and is not asked.
+      await assertLegCrewInReach(reach, id, crew, change.captainEmployeeId, leg);
       const legUnchanged =
         leg !== null &&
         String(leg.crewAssignmentId) === change.crewAssignmentId &&

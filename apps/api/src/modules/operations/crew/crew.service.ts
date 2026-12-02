@@ -264,7 +264,11 @@ const rowIndexDetail = (index: number) => ({
  * (§7.5) — with the rows no back-fill could file (`branchId` null, G-2) when the reader is
  * organization-wide (`seesUnattributed`, DC-6).
  */
-type BoardScope = { kind: 'company' } | { kind: 'branch'; branchId: string; unattributed: boolean };
+type BoardScope =
+  | { kind: 'company' }
+  | { kind: 'branch'; branchId: string; unattributed: boolean }
+  // §17 — the company read for a caller who is not organization-wide: its rows of his branches only.
+  | { kind: 'within'; branchIds: ReadonlySet<string> };
 
 /**
  * Is this row ON the branch's board — filed under it, or (for an organization-wide reader) filed
@@ -360,6 +364,22 @@ class OperationsCrewService {
   }
 
   /**
+   * §17 (G-4 closed) — the same company read for a caller who is not organization-wide: only the
+   * rows filed under one of `branchIds` (his crew grant's branches) and the roster vans no row holds
+   * whose Fleet branch is one of them; nothing filed under no branch (DC-6). The vehicle lists — the
+   * free cars, the workshop, the unidentified count — are the company's, as before: they name no
+   * crew. «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: leaving the branch out never
+   * reads another branch's crews.
+   */
+  async boardWithin(
+    date: Date | undefined,
+    branchIds: ReadonlySet<string>,
+    now: Date = new Date(),
+  ): Promise<OperationsCrewBoardDto> {
+    return (await this.read(date, { kind: 'within', branchIds }, now)).board;
+  }
+
+  /**
    * ONE BRANCH's board (§7.5, D1–D3) — what `GET /operations/crew-board?branchId=` and every save
    * answer. The day is read whole (Q11, `crewed` and «بدون سيارة (n)» need every branch's rows), and
    * the answer lists the branch's own:
@@ -397,6 +417,7 @@ class OperationsCrewService {
     now: Date,
   ): Promise<{ board: OperationsCrewBoardDto; branch: BranchBoardFields | null }> {
     const branch = scope.kind === 'branch' ? scope : null;
+    const within = scope.kind === 'within' ? scope.branchIds : null;
     const day = date === undefined ? tomorrow() : utcDay(date);
     // Round 32 — a day before today (Cairo) is the day's RECORD: read as any other, saved never.
     const today = cairoCalendarDate(now);
@@ -432,9 +453,11 @@ class OperationsCrewService {
     const rule = branch === null ? null : await cashVanRule();
     const cash = rule === null ? null : rule.cash;
     const mine = (row: OperationsCrewAssignmentDoc): boolean =>
-      branch === null || onBranchBoard(row, branch.branchId, branch.unattributed);
-    const facts =
       branch === null
+        ? within === null || (row.branchId != null && within.has(String(row.branchId)))
+        : onBranchBoard(row, branch.branchId, branch.unattributed);
+    const facts =
+      branch === null && within === null
         ? new Map<string, { branchId: string | null; operationId: string | null }>()
         : await fleetVehicleFactsByIds([
             ...new Set([
@@ -507,7 +530,16 @@ class OperationsCrewService {
     // when it is the branch's and cash; another branch's holder keeps it off this board.
     const listedDuty =
       branch === null
-        ? dutyRows
+        ? within === null
+          ? dutyRows
+          : // §17 — a roster van is the reader's when its row is his, or, held by none, its Fleet
+            // branch is one of his.
+            dutyRows.filter((duty) => {
+              const holder = crewByVehicle.get(String(duty.vehicleId));
+              if (holder !== undefined) return mine(holder);
+              const vanBranch = facts.get(String(duty.vehicleId))?.branchId ?? null;
+              return vanBranch !== null && within.has(vanBranch);
+            })
         : dutyRows.filter((duty) => {
             const vehicleId = String(duty.vehicleId);
             const holder = crewByVehicle.get(vehicleId);

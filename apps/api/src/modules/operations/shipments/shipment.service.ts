@@ -79,6 +79,12 @@ import { fleetDutyAssignmentRepository, fleetVehicleRepository } from '../fleet-
 import { operationsCrewAssignmentRepository } from '../crew/crew-assignment.repository';
 import { crewMembers, slotIds } from '../crew/crew-slots';
 import {
+  assertCaptainInReach,
+  assertCrewRowInReach,
+  type CrewPickFields,
+  type CrewPickReach,
+} from '../assignments/crew-pick-reach';
+import {
   hasVan,
   vehicleIdOf,
   type OperationsCrewAssignmentDoc,
@@ -414,8 +420,19 @@ const oidOrNull = (id: string | null): Types.ObjectId | null =>
  */
 const RECEIPT_LINK_ATTEMPTS = 3;
 
+/** Where the shipment form's pickup names its crew row and captain (§17's refusals name them so). */
+const PICKUP_FIELDS: CrewPickFields = {
+  crewAssignmentId: 'pickup.crewAssignmentId',
+  captainEmployeeId: 'pickup.captainEmployeeId',
+};
+
 class OperationsShipmentService {
-  async create(input: CreateOperationsShipment, by: string): Promise<OperationsShipmentDoc> {
+  async create(
+    input: CreateOperationsShipment,
+    by: string,
+    /** The caller's crew reach (§17, `crewPickReach`); null — no crew grant — is not asked (G-25). */
+    reach: CrewPickReach | null,
+  ): Promise<OperationsShipmentDoc> {
     // NO PAST DAY — «مينفعش لما يجى يضيف شحنه يختار تاريخ فات». This is the ONE create path: the
     // desk's form on the day board and history, and the secured register (`/operations/secured`
     // backlog), both post here, and in both a person picks the dates. So both dates a person
@@ -452,6 +469,13 @@ class OperationsShipmentService {
               collectionDate,
             )),
           };
+    // §17 — «يتقسموا بالفرع»: the form offers one branch's crews, and the row and the captain it
+    // sends must be within the caller's crew reach — checked here, before anything is written. A
+    // shipment booked with no crew takes none and is not asked.
+    if (pickup !== null) {
+      assertCrewRowInReach(reach, pickup.crew, [], PICKUP_FIELDS);
+      await assertCaptainInReach(reach, pickup.captainEmployeeId, [], PICKUP_FIELDS);
+    }
 
     const doc = await operationsShipmentRepository.create(
       {

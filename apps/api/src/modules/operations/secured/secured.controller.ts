@@ -37,6 +37,7 @@ import { boardForReader, utcDayIso } from '../shipments/board-for-reader';
 import { operationsSecuredService } from './secured.service';
 import { operationsDistributionService } from './distribution.service';
 import { vehicleIdOf } from '../crew/crew-assignment.model';
+import { crewPickReach } from '../assignments/crew-pick-reach';
 
 type IdParam = { id: string };
 
@@ -202,10 +203,12 @@ export const checkVaultSeals = async (req: Request, res: Response): Promise<void
 
 export const assignDeliveryLeg = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<AssignSecuredDeliveryLeg, never, IdParam>(req);
+  const ctx = authContext(req);
   const doc = await operationsSecuredService.assignDeliveryLeg(
     params.id,
     body,
-    authContext(req).userId,
+    ctx.userId,
+    await crewPickReach(ctx),
   );
   ok(res, toShipmentAssignmentDto(doc));
 };
@@ -301,7 +304,12 @@ export const getSecuredDistribution = async (req: Request, res: Response): Promi
 /** «حفظ» on «توزيع المحصنات» — every change in one transaction (Round 12). */
 export const saveSecuredDistribution = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<SaveSecuredDistribution>(req);
-  const saved = await operationsDistributionService.save(body, authContext(req).userId);
+  const ctx = authContext(req);
+  const saved = await operationsDistributionService.save(
+    body,
+    ctx.userId,
+    await crewPickReach(ctx),
+  );
   ok<OperationsSecuredDistributionSaveDto>(res, {
     date: utcDayIso(saved.date),
     changed: saved.changed,

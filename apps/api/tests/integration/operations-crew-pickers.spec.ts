@@ -7,13 +7,14 @@
 //
 //   · each screen reads ONE branch's crews and people — the branched board and pool, the branch
 //     checked on the server (400 `OUT_OF_REACH`), as «لوحة التشغيلة» reads them;
-//   · each save that takes a crew row or a captain from them — the delivery leg's two doors
-//     («تعيين طاقم التسليم», «توزيع المحصنات») and the shipment form's pickup — refuses a row or a
-//     captain outside the caller's crew reach (422 `OPERATIONS_CREW_ROW_OUT_OF_REACH` /
-//     `OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH`); a row with no branch, only an organization-wide
-//     holder takes; «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»;
-//   · the reads that name no branch answer an organization-wide holder as before, and anyone else
-//     only his branches' rows and people (G-4 closed).
+//   · each save that takes a crew row from them, or a captain on one — the delivery leg's two doors
+//     («تعيين طاقم التسليم», «توزيع المحصنات») and the shipment form's pickup — refuses a row whose
+//     stored branch is outside the caller's crew reach (422 `OPERATIONS_CREW_ROW_OUT_OF_REACH`); the
+//     captain is one of the row's, so the row is his check; a row with no branch, only an
+//     organization-wide holder takes; «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»;
+//   · the board read that names no branch answers an organization-wide holder as before, and anyone
+//     else only his branches' rows (G-4 closed); the pool and «حضور الطاقم» without a branch answer
+//     as before (the owner was asked about the three screens only).
 //
 // Synthetic data only: invented branches, departments, people, vans, banks and plates. Every day is
 // RELATIVE and in the future, and this file boots its own database.
@@ -51,6 +52,7 @@ import { settingsService } from '../../src/platform/settings';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { OperationsCrewAssignmentModel } from '../../src/modules/operations/crew/crew-assignment.model';
 import { OperationsShipmentModel } from '../../src/modules/operations/shipments/shipment.model';
+import { FleetDutyAssignmentModel } from '../../src/modules/fleet/roster/duty-assignment.model';
 import { operationsDayService } from '../../src/modules/operations/days/day.service';
 import { type AuthContext } from '../../src/shared/types';
 
@@ -91,6 +93,8 @@ let capB1 = '';
 let capB2 = '';
 let capA3 = ''; // A's — captain of the row filed under no branch
 let capB3 = ''; // B's — captain of an A row, kept from before
+let capB4 = ''; // B's — rowB's second captain
+let drvB2 = ''; // B's — the driver Fleet's roster puts on PK-B02 (no crew row holds it)
 
 let rowA = ''; // A's van row, «محصنة», captain capA1
 let rowB = ''; // B's van row, «محصنة», captain capB1
@@ -360,7 +364,7 @@ const distribute = async (
 /** The refusal of a row or a captain out of reach, with what it names. */
 const expectOutOfReach = (
   res: request.Response,
-  code: 'OPERATIONS_CREW_ROW_OUT_OF_REACH' | 'OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH',
+  code: 'OPERATIONS_CREW_ROW_OUT_OF_REACH',
   detail: { field: string; code: 'OTHER_BRANCH' | 'NO_BRANCH'; message: string },
   shipmentId?: string,
 ): void => {
@@ -446,7 +450,18 @@ beforeAll(async () => {
   capB2 = await mkEmployee('قائد اختباري بائي ثان', B, cashDeptB);
   capA3 = await mkEmployee('قائد اختباري ألفي ثالث', A, cashDeptA);
   capB3 = await mkEmployee('قائد اختباري بائي ثالث', B, cashDeptB);
-  for (const captain of [capA1, capA2, capA3, capB1, capB2, capB3]) await flagCaptain(captain);
+  capB4 = await mkEmployee('قائد اختباري بائي رابع', B, cashDeptB);
+  for (const captain of [capA1, capA2, capA3, capB1, capB2, capB3, capB4]) {
+    await flagCaptain(captain);
+  }
+  // B's roster van with no crew row carries a driver (written straight onto Fleet's row: the
+  // roster's own save asks Fleet's driver registry, which this file does not build).
+  drvB2 = await mkEmployee('سائق اختباري بائي', B, cashDeptB);
+  const onRoster = await FleetDutyAssignmentModel.updateOne(
+    { vehicleId: oid(vB2), date: at(DAY) },
+    { $set: { driver1EmployeeId: oid(drvB2) } },
+  );
+  expect(onRoster.modifiedCount).toBe(1);
 
   const types = await request(app)
     .get('/api/v1/operations/shift-types?page=1&pageSize=100')
@@ -471,7 +486,7 @@ beforeAll(async () => {
   rowA = onA.rows.find((row) => row.vehicleId === vA1)?.crew?.id ?? '';
   looseA = onA.vehiclelessRows[0]?.id ?? '';
   const onB = await planOn(B, [
-    { vehicleId: vB1, captainEmployeeIds: [capB1], direction: 'الهرم', ...secured },
+    { vehicleId: vB1, captainEmployeeIds: [capB1, capB4], direction: 'الهرم', ...secured },
     { vehicleId: null, captainEmployeeIds: [capB2], notes: 'ب', ...secured },
   ]);
   rowB = onB.rows.find((row) => row.vehicleId === vB1)?.crew?.id ?? '';
@@ -587,7 +602,7 @@ describe('the screens’ reads — one branch’s crews and people, checked on t
   });
 });
 
-describe('«تعيين طاقم التسليم» — the delivery leg’s save checks the row and the captain', () => {
+describe('«تعيين طاقم التسليم» — the delivery leg’s save checks the row it newly takes', () => {
   let s1 = '';
   let s2 = '';
   let s3 = '';
@@ -624,15 +639,10 @@ describe('«تعيين طاقم التسليم» — the delivery leg’s save c
     expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 
-  it('7 — a captain HR places in another branch, on a row of the desk’s own, is refused', async () => {
-    expectOutOfReach(
-      await assign(s3, rowMixed, capB3, token.aDesk),
-      'OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH',
-      { field: 'captainEmployeeId', code: 'OTHER_BRANCH', message: capB3 },
-      s3,
-    );
-    // The delegate reads B too: his save takes him.
-    const res = await assign(s3, rowMixed, capB3, token.delegate);
+  it('7 — a captain HR places in another branch, seated on a row of the desk’s own, is taken: the row is the check', async () => {
+    // The board lists capB3 as rowMixed's crew (case 1) and the screens offer him; the save asks the
+    // row's own branch, the captain being one of its captains (code review 2026-12-02).
+    const res = await assign(s3, rowMixed, capB3, token.aDesk);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 
@@ -650,9 +660,22 @@ describe('«تعيين طاقم التسليم» — the delivery leg’s save c
   });
 
   it('9 — a leg already on another branch’s crew is not asked again when nothing new is taken', async () => {
-    // s3 rides rowMixed with capB3 (case 7, by the delegate): the same crew and captain again.
-    const same = await assign(s3, rowMixed, capB3, token.aDesk);
+    // The delegate puts s3 on B's rowB with capB1; the desk sends the same crew and captain again.
+    const seeded = await assign(s3, rowB, capB1, token.delegate);
+    expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
+    const same = await assign(s3, rowB, capB1, token.aDesk);
     expect(same.status, JSON.stringify(same.body)).toBe(200);
+  });
+
+  it('9b — a captain switch on another branch’s row the leg already rides is refused, the row named; nothing written', async () => {
+    const before = await legVersion(s3);
+    expectOutOfReach(
+      await assign(s3, rowB, capB4, token.aDesk),
+      'OPERATIONS_CREW_ROW_OUT_OF_REACH',
+      { field: 'crewAssignmentId', code: 'OTHER_BRANCH', message: rowB },
+      s3,
+    );
+    expect(await legVersion(s3)).toBe(before);
   });
 
   it('10 — a caller with no crew grant is not asked (G-25): his save takes any branch’s crew, as before', async () => {
@@ -683,11 +706,9 @@ describe('the shipment form — its pickup crew', () => {
       message: rowB,
     });
     expect(await OperationsShipmentModel.countDocuments({})).toBe(before);
-    expectOutOfReach(
-      await pickup(rowMixed, capB3, token.aDesk),
-      'OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH',
-      { field: 'pickup.captainEmployeeId', code: 'OTHER_BRANCH', message: capB3 },
-    );
+    // capB3, whom HR places in B, seated on the desk's own rowMixed: the row is the check.
+    const seated = await pickup(rowMixed, capB3, token.aDesk);
+    expect(seated.status, JSON.stringify(seated.body)).toBe(201);
   });
 
   it('12 — the delegate books on B; a booking without a crew takes none and is not asked', async () => {
@@ -697,7 +718,7 @@ describe('the shipment form — its pickup crew', () => {
   });
 });
 
-describe('«توزيع المحصنات» — each placement checks its van and its captain', () => {
+describe('«توزيع المحصنات» — each placement checks the van it newly takes', () => {
   let d1 = '';
   let d2 = '';
   beforeAll(async () => {
@@ -765,6 +786,10 @@ describe('the reads that name no branch (G-4 closed)', () => {
       expect(crewIdsOf(company)).toContain(id);
     }
     expect(company).not.toHaveProperty('branchId');
+    // B's roster van no row holds is a free car, named with its roster driver.
+    expect(company.freeVehicles.find((car) => car.vehicleId === vB2)?.drivers).toEqual([
+      { employeeId: drvB2, fullNameAr: 'سائق اختباري بائي' },
+    ]);
     expect(await ok(get(`/operations/crew-board?date=${DAY}`, token.org, A))).toEqual(company);
     const pool = await ok<OperationsCrewDirectoryDto>(
       get(`/operations/crew-board/directory?date=${DAY}`, token.org),
@@ -774,7 +799,7 @@ describe('the reads that name no branch (G-4 closed)', () => {
     }
   });
 
-  it('17 — a branch desk reads only his branch’s rows and people, nothing filed under none', async () => {
+  it('17 — a branch desk’s unbranched board holds only his branch’s rows, nothing filed under none; the pool is not narrowed', async () => {
     const board = await ok<OperationsCrewBoardDto>(
       get(`/operations/crew-board?date=${DAY}`, token.aDesk),
     );
@@ -783,20 +808,36 @@ describe('the reads that name no branch (G-4 closed)', () => {
     // A's roster van with no crew stays; B's two roster vans are B's.
     expect(vans).toEqual(expect.arrayContaining([vA1, vA2, vA3]));
     for (const van of [vB1, vB2]) expect(vans).not.toContain(van);
+    // The free cars stay the company's, but B's roster van — absent from his rows — is not named
+    // with its driver: the rows and the free list agree on whose drivers he reads.
+    const freeB2 = board.freeVehicles.find((car) => car.vehicleId === vB2);
+    expect(freeB2).toBeDefined();
+    expect(freeB2?.drivers).toEqual([]);
+    // The pool and the crew list (no day) — «كشف الأطقم», «الطاقم الثابت»'s people, «إدارات
+    // العمليات»'s count — answer as before, the whole company's (the owner was asked about the three
+    // crew-picking screens only, §17.1; code review 2026-12-02).
     const pool = await ok<OperationsCrewDirectoryDto>(
       get(`/operations/crew-board/directory?date=${DAY}`, token.aDesk),
     );
     const people = pool.members.map((m) => m.employeeId);
-    expect(people).toEqual(expect.arrayContaining([capA1, capA2]));
-    for (const person of [capB1, capB2]) expect(people).not.toContain(person);
-    // The crew list (no day) — «كشف الأطقم», «الطاقم الثابت»'s people — the same way.
+    expect(people).toEqual(expect.arrayContaining([capA1, capA2, capB1, capB2]));
+    expect(pool).toEqual(
+      await ok<OperationsCrewDirectoryDto>(
+        get(`/operations/crew-board/directory?date=${DAY}`, token.org),
+      ),
+    );
     const list = await ok<OperationsCrewDirectoryDto>(
       get('/operations/crew-board/directory', token.aDesk),
     );
-    expect(list.members.map((m) => m.employeeId)).not.toContain(capB1);
+    expect(list.members.map((m) => m.employeeId)).toEqual(
+      expect.arrayContaining([capA1, capB1, capB2]),
+    );
+    expect(list).toEqual(
+      await ok<OperationsCrewDirectoryDto>(get('/operations/crew-board/directory', token.org)),
+    );
   });
 
-  it('18 — the delegate reads A and B; «حضور الطاقم» is narrowed the same way', async () => {
+  it('18 — the delegate’s board holds A and B; «حضور الطاقم» answers as before', async () => {
     const pool = await ok<OperationsCrewDirectoryDto>(
       get(`/operations/crew-board/directory?date=${DAY}`, token.delegate),
     );
@@ -810,12 +851,11 @@ describe('the reads that name no branch (G-4 closed)', () => {
     const mine = await ok<OperationsCrewAttendanceDayDto>(
       get(`/operations/crew-board/attendance?date=${DAY}`, token.aDesk),
     );
-    expect(mine.members.map((m) => m.employeeId)).not.toContain(capB1);
-    expect(mine.members.map((m) => m.employeeId)).toContain(capA1);
+    expect(mine.members.map((m) => m.employeeId)).toEqual(expect.arrayContaining([capA1, capB1]));
     expect(mine.summary.total).toBe(mine.members.length);
     const all = await ok<OperationsCrewAttendanceDayDto>(
       get(`/operations/crew-board/attendance?date=${DAY}`, token.org),
     );
-    expect(all.members.map((m) => m.employeeId)).toContain(capB1);
+    expect(mine).toEqual(all);
   });
 });

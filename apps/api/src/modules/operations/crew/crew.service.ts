@@ -355,9 +355,10 @@ class OperationsCrewService {
    * null, no drivers). And `freeVehicles`: every active car with no crew row that day, for the
    * «بدون سيارة» cell («يجيب كل السيارات اللى مش عليها طاقم واقدر اختار منهم»).
    *
-   * The WHOLE COMPANY's day, every car whatever its «التشغيل» — exactly as before the board was split
-   * per branch: «تعيين طاقم التسليم» and the shipment form read it (docs/12-planning/atm-crew-board.md
-   * DC-1, G-4). The board page reads `boardForBranch`.
+   * The WHOLE COMPANY's day, every car whatever its «التشغيل» — answered only to an
+   * organization-wide reader of an unbranched `GET /operations/crew-board`
+   * (docs/12-planning/atm-crew-board.md §17 CP-10; anyone else gets `boardWithin`). The board page
+   * and the crew-picking dialogs read `boardForBranch`.
    */
   async board(date: Date | undefined, now: Date = new Date()): Promise<OperationsCrewBoardDto> {
     return (await this.read(date, { kind: 'company' }, now)).board;
@@ -367,9 +368,10 @@ class OperationsCrewService {
    * §17 (G-4 closed) — the same company read for a caller who is not organization-wide: only the
    * rows filed under one of `branchIds` (his crew grant's branches) and the roster vans no row holds
    * whose Fleet branch is one of them; nothing filed under no branch (DC-6). The vehicle lists — the
-   * free cars, the workshop, the unidentified count — are the company's, as before: they name no
-   * crew. «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: leaving the branch out never
-   * reads another branch's crews.
+   * free cars, the workshop, the unidentified count — are the company's, as before, but a free
+   * roster car's drivers are named only when these rows would list that van (CP-10).
+   * «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: leaving the branch out never reads
+   * another branch's crews nor its roster drivers.
    */
   async boardWithin(
     date: Date | undefined,
@@ -552,6 +554,10 @@ class OperationsCrewService {
             }
             return inBranch(vehicleId) && isCash(vehicleId);
           });
+    // §17 (code review 2026-12-02) — a free roster car's drivers are named to a reader who is not
+    // organization-wide only when his rows would list that van: the free list stays the company's,
+    // its names follow the rows' rule.
+    const listedDutyIds = new Set(listedDuty.map((duty) => String(duty.vehicleId)));
     // Steps 5–6 — the off-roster vans and the rows without a van this branch's rows hold; never an
     // ATM van (S8).
     const listedOffRoster = offRoster.filter((row) => mine(row) && !isAtm(String(row.vehicleId)));
@@ -677,7 +683,10 @@ class OperationsCrewService {
           group: groupOf(car.vehicleId, uncoded !== null),
           onRoster: duty !== undefined,
           inWorkshop: inWorkshop.has(car.vehicleId),
-          drivers: duty === undefined ? [] : driverNames(duty),
+          drivers:
+            duty === undefined || (within !== null && !listedDutyIds.has(car.vehicleId))
+              ? []
+              : driverNames(duty),
           uncoded,
         };
       })

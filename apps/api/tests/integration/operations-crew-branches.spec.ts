@@ -672,7 +672,7 @@ describe('A — reach and validation', () => {
     expect(vanRow(onB, vB1)?.crew?.captainEmployeeIds).toEqual([capB1]);
   });
 
-  it('5 — the unbranched reads: the whole company to an organization-wide reader, a branch desk his own (§17)', async () => {
+  it('5 — the unbranched board: the whole company to an organization-wide reader, a branch desk his own (§17); the pool the company’s to both', async () => {
     const org = await companyBoard(D_SAVE, token.org);
     // Every branch and every operation, as before: B's row, and A's and B's ATM roster vans.
     expect(org).not.toHaveProperty('branchId');
@@ -693,16 +693,14 @@ describe('A — reach and validation', () => {
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       return data<OperationsCrewDirectoryDto>(res);
     };
-    const pool = await poolOf(token.org);
+    const pool = await poolOf(token.aPlanner);
+    expect(pool).toEqual(await poolOf(token.org));
     expect(pool).not.toHaveProperty('seated');
     const ids = pool.members.map((m) => m.employeeId);
     // The unconfigured fallback: every branch's people, B's included — and never ATM's staff, a
     // requirements row or not (S8, every reader of the pool; code review 2026-12-02).
     for (const person of [capB1, specB1]) expect(ids).toContain(person);
     for (const person of [atmEmpA, atmEmpB]) expect(ids).not.toContain(person);
-    const minePool = (await poolOf(token.aPlanner)).members.map((m) => m.employeeId);
-    for (const person of [capA1, specA1]) expect(minePool).toContain(person);
-    for (const person of [capB1, specB1, atmEmpA]) expect(minePool).not.toContain(person);
   });
 });
 

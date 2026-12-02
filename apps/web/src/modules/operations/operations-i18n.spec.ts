@@ -1261,16 +1261,11 @@ describe('the branch board’s refusals have words of their own', () => {
       422,
       'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
     ],
-    // §17: a crew row or a captain out of the caller's crew reach, on the three screens' saves.
+    // §17: a crew row out of the caller's crew reach, on the three screens' saves.
     [
       'OPERATIONS_CREW_ROW_OUT_OF_REACH',
       422,
       'الطاقم المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر طاقمًا من فرعك.',
-    ],
-    [
-      'OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH',
-      422,
-      'القائد المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر قائدًا آخر.',
     ],
   ] as const)('%s', (code, status, ar) => {
     const failure = new ApiError(code, 'server words', status);

@@ -192,21 +192,8 @@ class OperationsCrewRequirementsService {
   async directory(
     date: Date | undefined,
     query?: { search?: string },
-    /**
-     * §17 (G-4 closed): the branches a caller who is not organization-wide reads — only the people
-     * HR places in one of them are answered; null, the whole company's pool, as before.
-     */
-    within: ReadonlySet<string> | null = null,
   ): Promise<OperationsCrewDirectoryDto> {
-    const { directory } = await this.pool(date, query, null);
-    return within === null
-      ? directory
-      : {
-          ...directory,
-          members: directory.members.filter(
-            (member) => member.branchId !== null && within.has(member.branchId),
-          ),
-        };
+    return (await this.pool(date, query, null)).directory;
   }
 
   /**
@@ -413,13 +400,9 @@ class OperationsCrewRequirementsService {
    * Legacy never asked this question for cash-transfer crew at all (discovery §10.2). Showing it
    * is the new part; refusing to act on it is the part that stays legacy-faithful.
    */
-  async attendance(
-    date: Date,
-    /** §17: the crew list's own reach — a caller who is not organization-wide, his branches only. */
-    within: ReadonlySet<string> | null = null,
-  ): Promise<OperationsCrewAttendanceDayDto> {
+  async attendance(date: Date): Promise<OperationsCrewAttendanceDayDto> {
     const day = utcDay(date);
-    const { members: roster } = await this.directory(day, undefined, within);
+    const { members: roster } = await this.directory(day);
     // Everybody on ANY of the day's rows, a row without a van included (Round 20): the pool's
     // `assignedVehicleId` names only a vehicle, and this page asks whether the person is crewed.
     const crewed = await this.crewedOn(day);

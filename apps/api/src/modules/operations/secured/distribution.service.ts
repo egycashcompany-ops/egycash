@@ -602,10 +602,11 @@ class OperationsDistributionService {
           'the captain is not a captain of that crew assignment',
         );
       }
-      // §17 — «يتقسموا بالفرع»: the van and the captain this placement newly takes must be within the
-      // caller's crew reach (the screen lists one branch's vans; an id it sends is not trusted). A
-      // shipment taken OFF its van (above) names no crew and is not asked.
-      await assertLegCrewInReach(reach, id, crew, change.captainEmployeeId, leg);
+      // §17 — «يتقسموا بالفرع»: the van this placement newly takes, or newly takes a captain on, must
+      // be within the caller's crew reach — its row's stored branch (the captain is one of its,
+      // above); the screen lists one branch's vans, and an id it sends is not trusted. A shipment
+      // taken OFF its van (above) names no crew and is not asked.
+      assertLegCrewInReach(reach, id, crew, change.captainEmployeeId, leg);
       const legUnchanged =
         leg !== null &&
         String(leg.crewAssignmentId) === change.crewAssignmentId &&

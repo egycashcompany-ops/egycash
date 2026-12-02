@@ -899,9 +899,10 @@ class OperationsSecuredService {
         'OPERATIONS_CREW_CAPTAIN_MISMATCH',
       );
     }
-    // §17 — «يتقسموا بالفرع»: the row and the captain this assignment newly takes must be within the
-    // caller's crew reach — the dialog offers one branch's crews, and an id it sends is not trusted.
-    await assertLegCrewInReach(reach, shipmentId, crew, input.captainEmployeeId, existing);
+    // §17 — «يتقسموا بالفرع»: the row this assignment newly takes, or newly takes a captain on, must
+    // be within the caller's crew reach — its stored branch (the captain is one of its, above); the
+    // dialog offers one branch's crews, and an id it sends is not trusted.
+    assertLegCrewInReach(reach, shipmentId, crew, input.captainEmployeeId, existing);
 
     const set = {
       captainEmployeeId: new Types.ObjectId(input.captainEmployeeId),

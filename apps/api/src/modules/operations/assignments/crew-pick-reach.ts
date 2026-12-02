@@ -4,19 +4,21 @@
 // بالفرع زي اللوحة؟», and answered «يتقسموا بالفرع في نفس الشغل ده».
 //
 // Each of those screens now reads one branch's crews (the branched board and pool, §7.5, §7.11), and
-// each save that takes a crew row or a captain from them asks HERE whether the caller's crew grant
-// reaches it — «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: an id the browser sends is
-// checked against the caller's grants, never trusted. The reach is the board's own (`crewReadableBranches`,
-// DC-3, the top bar narrowing an organization-wide grant), and a row filed under no branch is an
-// organization-wide holder's only (`seesUnattributed`, DC-6) — so a screen never offers what its
-// save refuses, nor the reverse.
+// each save that takes a crew row from them asks HERE whether the caller's crew grant reaches it —
+// «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: an id the browser sends is checked
+// against the caller's grants, never trusted. The fact checked is the row's STORED branch, read on
+// the server; the captain is one of that row's captains (each caller proves it first: `isCaptainOf`,
+// `resolveCrew`), so the row's reach is his, as the board lists him as that row's crew. The reach is
+// the board's own (`crewReadableBranches`, DC-3, the top bar narrowing an organization-wide grant),
+// and a row filed under no branch is an organization-wide holder's only (`seesUnattributed`, DC-6)
+// — so a screen never offers what its save refuses, nor the reverse.
 //
-// Asked only of what a save NEWLY takes — a row the shipment's leg does not already ride, a captain
-// it does not already have there — the rule every crew save keeps (S8-7). A caller who holds no
-// `operationsCrew.view` is not asked (null reach): no grant of his names the crews' branches, and
-// the screens offer him none to pick but «توزيع المحصنات»'s, which he reads as before (G-25).
+// Asked only of what a save NEWLY takes — a row the shipment's leg does not already ride, or a
+// captain it does not already have on that row (then the row is asked) — the rule every crew save
+// keeps (S8-7). A caller who holds no `operationsCrew.view` is not asked (null reach): no grant of
+// his names the crews' branches, and the screens offer him none to pick but «توزيع المحصنات»'s,
+// which he reads as before (G-25).
 import { ErrorCodes, type ApiErrorDetail } from '@ecms/contracts';
-import { getDirectoryEmployee } from '../../../platform/directory';
 import { AppError } from '../../../shared/errors';
 import { hasPermission, type AuthContext } from '../../../shared/types';
 import { crewReadableBranches, seesUnattributed } from '../crew/crew-branch';
@@ -87,50 +89,25 @@ export const assertCrewRowInReach = (
 };
 
 /**
- * 422 `OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH` for a captain HR places in a branch outside the reach,
- * or in none for a caller who is not organization-wide. One directory read.
+ * The delivery leg's two doors («تعيين طاقم التسليم», «توزيع المحصنات»): the row a placement newly
+ * takes, or newly takes a captain on — not the row and captain the leg already has. The caller has
+ * proved the captain is one of `crew`'s (`isCaptainOf`), so the row's stored branch is the check: a
+ * captain whom HR places elsewhere, seated on an in-reach row, is that row's crew as the board says;
+ * a captain switch on another branch's row the leg already rides is refused as that row.
  */
-export const assertCaptainInReach = async (
-  reach: CrewPickReach | null,
-  captainEmployeeId: string,
-  lead: readonly ApiErrorDetail[] = [],
-  fields: CrewPickFields = CREW_PICK_FIELDS,
-): Promise<void> => {
-  if (reach === null) return;
-  const employee = await getDirectoryEmployee(captainEmployeeId);
-  const why = reachOf(reach, employee?.branchId ?? null);
-  if (why === null) return;
-  throw new AppError(
-    ErrorCodes.OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH,
-    422,
-    why === 'NO_BRANCH'
-      ? `captain ${captainEmployeeId} has no branch in HR — only an organization-wide crew reader takes him`
-      : `captain ${captainEmployeeId} is placed by HR in a branch your crew grant does not read`,
-    {
-      details: [
-        ...lead,
-        { field: fields.captainEmployeeId, code: why, message: captainEmployeeId },
-      ],
-    },
-  );
-};
-
-/**
- * The delivery leg's two doors («تعيين طاقم التسليم», «توزيع المحصنات»): the row and the captain a
- * placement newly takes — not a row the leg already rides, nor a captain it already has there.
- */
-export const assertLegCrewInReach = async (
+export const assertLegCrewInReach = (
   reach: CrewPickReach | null,
   shipmentId: string,
   crew: { _id: unknown; branchId?: unknown },
   captainEmployeeId: string,
   leg: { crewAssignmentId: unknown; captainEmployeeId: unknown } | null,
-): Promise<void> => {
+): void => {
   if (reach === null) return;
+  const takesNew =
+    leg === null ||
+    String(leg.crewAssignmentId) !== String(crew._id) ||
+    String(leg.captainEmployeeId) !== captainEmployeeId;
+  if (!takesNew) return;
   const lead: ApiErrorDetail[] = [{ field: 'shipmentId', code: 'SHIPMENT', message: shipmentId }];
-  const newRow = leg === null || String(leg.crewAssignmentId) !== String(crew._id);
-  if (newRow) assertCrewRowInReach(reach, crew, lead);
-  if (newRow || String(leg.captainEmployeeId) !== captainEmployeeId) {
-    await assertCaptainInReach(reach, captainEmployeeId, lead);
-  }
+  assertCrewRowInReach(reach, crew, lead);
 };

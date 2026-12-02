@@ -79,7 +79,6 @@ import { fleetDutyAssignmentRepository, fleetVehicleRepository } from '../fleet-
 import { operationsCrewAssignmentRepository } from '../crew/crew-assignment.repository';
 import { crewMembers, slotIds } from '../crew/crew-slots';
 import {
-  assertCaptainInReach,
   assertCrewRowInReach,
   type CrewPickFields,
   type CrewPickReach,
@@ -469,13 +468,11 @@ class OperationsShipmentService {
               collectionDate,
             )),
           };
-    // §17 — «يتقسموا بالفرع»: the form offers one branch's crews, and the row and the captain it
-    // sends must be within the caller's crew reach — checked here, before anything is written. A
-    // shipment booked with no crew takes none and is not asked.
-    if (pickup !== null) {
-      assertCrewRowInReach(reach, pickup.crew, [], PICKUP_FIELDS);
-      await assertCaptainInReach(reach, pickup.captainEmployeeId, [], PICKUP_FIELDS);
-    }
+    // §17 — «يتقسموا بالفرع»: the form offers one branch's crews, and the row it sends must be
+    // within the caller's crew reach — its stored branch, checked here, before anything is written;
+    // `resolveCrew` proved the captain is one of that row's, so the row's reach is his. A shipment
+    // booked with no crew takes none and is not asked.
+    if (pickup !== null) assertCrewRowInReach(reach, pickup.crew, [], PICKUP_FIELDS);
 
     const doc = await operationsShipmentRepository.create(
       {

@@ -2102,9 +2102,11 @@ export interface OperationsCrewBranchDirectoryDto extends OperationsCrewDirector
 }
 
 /**
- * `branchId` (§7.2, DC-1): the branch board's pool. ABSENT means the company-wide pool — the
- * screens that read it name no branch (G-4). A branch outside the caller's reach is refused (400
- * `OUT_OF_REACH`, field `query.branchId`), never widened.
+ * `branchId` (§7.2, DC-1): the branch board's pool. ABSENT means the company-wide pool, whoever
+ * asks — the crew list («كشف الأطقم», «الطاقم الثابت», «إدارات العمليات») and «تسليم المحصنات»'s
+ * captain card read it and name no branch; §17 left it as it was (CP-11; K-12 and G-4 stay open for
+ * it). A branch outside the caller's reach is refused (400 `OUT_OF_REACH`, field `query.branchId`),
+ * never widened.
  *
  * Every pool leaves ATM's staff list out (S8, §16; the code review of 2026-12-02 made it every
  * reader's, the dialogs' and «توزيع المحصنات»'s included): there is no opt-in, and the former
@@ -2948,8 +2950,10 @@ export type PlanOperationsCrew = z.infer<typeof PlanOperationsCrewSchema>;
  * No `date` → the board answers for TOMORROW (verbatim legacy behaviour, contad_app.js:2239).
  * `branchId` (docs/12-planning/atm-crew-board.md §7.2, DC-1) → ONE branch's board
  * (`OperationsCrewBranchBoardDto`), checked against the caller's reach (400 `OUT_OF_REACH`, field
- * `query.branchId`). ABSENT → today's company-wide board, unchanged: the two dialogs that read it
- * («تعيين طاقم التسليم», the shipment form) name no branch (G-4).
+ * `query.branchId`). ABSENT → the whole company's board only for an organization-wide holder of
+ * `operationsCrew.view` (before the top bar); anyone else gets only the rows of the branches his
+ * crew grant reads, never a row filed under no branch (§17 CP-10). No screen reads it unbranched
+ * since §17: the crew-picking dialogs read `?branchId=` (CP-3).
  */
 export const OperationsCrewBoardQuerySchema = z
   .object({ date: z.coerce.date().optional(), branchId: objectId().optional() })

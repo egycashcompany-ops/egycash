@@ -45,10 +45,11 @@ export const getCrewContext = async (req: Request, res: Response): Promise<void>
 };
 
 /**
- * The branches a read that names none answers (§17, G-4 closed): null — the whole company, as before
- * — for an organization-wide holder of `operationsCrew.view` (before the top bar narrows him: these
- * reads were never a page's view); anyone else, only the branches his crew grant reads, so leaving
- * `branchId` out never shows another branch's crews.
+ * The branches the board read that names none answers (§17, G-4 closed): null — the whole company,
+ * as before — for an organization-wide holder of `operationsCrew.view` (before the top bar narrows
+ * him: this read was never a page's view); anyone else, only the branches his crew grant reads, so
+ * leaving `branchId` out never shows another branch's crew rows. The pool and «حضور الطاقم» are not
+ * narrowed (CP-11): the owner was asked about the three crew-picking screens only.
  */
 const unbranchedReach = async (req: Request): Promise<ReadonlySet<string> | null> => {
   const ctx = authContext(req);
@@ -97,22 +98,15 @@ export const planCrew = async (req: Request, res: Response): Promise<void> => {
 
 /**
  * The board's pool for a day — who is on the roster, their flags, and who is already taken. With
- * `branchId`: that branch's pool, the branch checked first; without it: the pool the crew list
- * («كشف الأطقم», «الطاقم الثابت»'s people, «إدارات العمليات»'s count) reads — the whole company's
- * for an organization-wide reader, anyone else's own branches' people only (§17). Either never holds
- * ATM's staff list (S8, §16).
+ * `branchId`: that branch's pool, the branch checked first; without it: the company-wide pool, which
+ * the crew list («كشف الأطقم», «الطاقم الثابت»'s people, «إدارات العمليات»'s count) and the vault's
+ * captain card read, unchanged by §17 (CP-11; K-12 and G-4 stay open for it, §14.3). Either never
+ * holds ATM's staff list (S8, §16).
  */
 export const getCrewDirectory = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, OperationsCrewDirectoryQuery>(req);
   if (query.branchId === undefined) {
-    ok(
-      res,
-      await operationsCrewRequirementsService.directory(
-        query.date,
-        undefined,
-        await unbranchedReach(req),
-      ),
-    );
+    ok(res, await operationsCrewRequirementsService.directory(query.date));
     return;
   }
   const ctx = authContext(req);
@@ -123,13 +117,10 @@ export const getCrewDirectory = async (req: Request, res: Response): Promise<voi
   );
 };
 
-/** «حضور الطاقم» — the crew list's people (its reach, §17) with the day's attendance. */
+/** «حضور الطاقم» — the company-wide pool's people with the day's attendance (unchanged by §17, CP-11; F-3). */
 export const getCrewAttendance = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, OperationsCrewAttendanceQuery>(req);
-  ok(
-    res,
-    await operationsCrewRequirementsService.attendance(query.date, await unbranchedReach(req)),
-  );
+  ok(res, await operationsCrewRequirementsService.attendance(query.date));
 };
 
 export const listCrewRequirements = async (req: Request, res: Response): Promise<void> => {

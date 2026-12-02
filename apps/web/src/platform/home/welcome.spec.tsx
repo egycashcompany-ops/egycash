@@ -316,3 +316,14 @@ describe('from the open copy (offline-mode design §3.6)', () => {
     expect(render()).not.toContain('data-last-updated');
   });
 });
+
+describe('the offer of offline use (offline-mode design §3.3)', () => {
+  it('is not drawn while the switch is off: the page is what it was', () => {
+    // `me` here carries no `offlineEnabled`, as from an API with the switch off.
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({ locale });
+      expect(html).not.toContain('data-offline-offer');
+      expect(html).not.toContain(translate(locale, 'platform.offline.offer.title'));
+    }
+  });
+});

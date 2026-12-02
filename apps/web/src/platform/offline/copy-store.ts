@@ -514,6 +514,24 @@ export const deleteRecords = async (keys: readonly RecordKey[]): Promise<void> =
 export const deleteRecord = (key: RecordKey): Promise<void> => deleteRecords([key]);
 
 /**
+ * Empty the copy, in one transaction: the header and every record (S3a.4, the wipe of §3.8). The
+ * wipe does this before it deletes the database, so a delete that another connection blocks still
+ * leaves nothing to read, through that connection or any other: with the header gone, no record
+ * can be written either (`writeRecord`). Nothing to do when there is no copy.
+ */
+export const clearCopy = async (): Promise<void> => {
+  await withCopyDatabase(
+    false,
+    () => undefined,
+    (db) =>
+      inTransaction(db, [HEADER_STORE, RECORD_STORE], 'readwrite', (tx) => {
+        tx.objectStore(HEADER_STORE).clear();
+        tx.objectStore(RECORD_STORE).clear();
+      }),
+  );
+};
+
+/**
  * Delete the whole database: `deleted`, or `blocked` while a connection that did not close on
  * `versionchange` holds it (the browser then deletes it once that connection closes; `idb.ts`).
  */

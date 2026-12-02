@@ -567,6 +567,45 @@ const en: Record<string, string> = {
   'platform.offline.expiry.ended':
     'Offline use has ended (72 hours). Connect and sign in to continue.',
   'platform.offline.clock': "The phone's clock is wrong. Connect to the internet to continue.",
+  // Slice S3a.4: reconnect, the wipe, the sign-out without a connection, the account switch.
+  'platform.offline.wipe.closed': 'Access on this phone was closed, so its saved data was deleted.',
+  'platform.offline.wipe.accountStopped':
+    'Your account is no longer active, so the data saved on this phone was deleted.',
+  'platform.offline.reconnect.signIn':
+    'You are back online. Confirm it is you to refresh your data and renew offline use.',
+  'platform.offline.reconnect.passkey': 'Continue with fingerprint',
+  'platform.offline.reconnect.password': 'Sign in with password',
+  'platform.offline.reconnect.later': 'Later',
+  'platform.offline.switchAccount':
+    'This phone holds a saved copy for another account. Signing in with another account deletes it.',
+  'platform.offline.signOutOffline':
+    'No connection. Everything on this phone will be deleted now, and the server session is closed at the next connection.',
+  // Slice S3a.4: the offer, turning offline use on and off, and the phones that hold a copy.
+  'platform.offline.offer.title': 'Use the app without internet',
+  'platform.offline.offer.body':
+    'Open the app on this phone and see your last saved data when the internet is down, for up to 72 hours after you last signed in while connected. Check-in, approvals and anything involving money always need a connection.',
+  'platform.offline.offer.installFirst':
+    'Add the app to your Home Screen first to use it without internet.',
+  'platform.offline.offer.notNow': 'Not now',
+  'platform.offline.offer.addPasskeyFirst':
+    'First add fingerprint or screen-lock sign-in on the Security page, then turn on offline use on the same page.',
+  'platform.offline.method.passkey': 'Fingerprint or screen lock',
+  'platform.offline.enabled':
+    'Offline use is on. You can open the app without internet until {{until}}.',
+  'platform.offline.turnOff': 'Turn off offline use on this phone',
+  'platform.offline.openCopy': 'Open the saved copy',
+  'platform.offline.security.title': 'Offline use',
+  'platform.offline.security.devices': 'Phones holding a saved copy',
+  'platform.offline.security.enabledAt': 'Turned on',
+  'platform.offline.security.lastContact': 'Last contact',
+  'platform.offline.security.until': 'Available until',
+  'platform.offline.security.revoke': 'Remove the copy on this phone',
+  'platform.offline.security.persisted':
+    'The phone keeps the saved copy and will not remove it to free space.',
+  'platform.offline.security.notPersisted':
+    'The phone may remove the saved copy if it needs space.',
+  'platform.offline.evicted':
+    'The saved copy is no longer on this phone; the phone may have removed it to free space.',
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -18826,6 +18865,41 @@ const ar: Record<string, string> = {
   'platform.offline.expiry.ended':
     'انتهت مدة الاستخدام دون اتصال (72 ساعة). اتصل بالإنترنت وسجّل الدخول للمتابعة.',
   'platform.offline.clock': 'ساعة الهاتف غير مضبوطة. اتصل بالإنترنت للمتابعة.',
+  'platform.offline.wipe.closed': 'أُغلق الدخول على هذا الهاتف، فحُذفت البيانات المحفوظة عليه.',
+  'platform.offline.wipe.accountStopped':
+    'حسابك لم يعد نشطًا، لذلك حُذفت البيانات المحفوظة على هذا الهاتف.',
+  'platform.offline.reconnect.signIn':
+    'عاد الاتصال. أكّد دخولك لتحديث بياناتك وتجديد مدة الاستخدام دون اتصال.',
+  'platform.offline.reconnect.passkey': 'تابع بالبصمة',
+  'platform.offline.reconnect.password': 'الدخول بكلمة المرور',
+  'platform.offline.reconnect.later': 'لاحقًا',
+  'platform.offline.switchAccount':
+    'على هذا الهاتف نسخة محفوظة لحساب آخر. الدخول بحساب آخر يحذفها.',
+  'platform.offline.signOutOffline':
+    'لا يوجد اتصال. سيُحذف كل ما على هذا الهاتف الآن، ويُغلق الدخول على الخادم عند أول اتصال.',
+  'platform.offline.offer.title': 'استخدم التطبيق دون إنترنت',
+  'platform.offline.offer.body':
+    'يمكنك فتح التطبيق على هذا الهاتف ورؤية آخر بياناتك المحفوظة عند انقطاع الإنترنت، لمدة تصل إلى 72 ساعة من آخر دخول لك وأنت متصل. تسجيل الحضور والموافقات وكل ما يتعلق بالمال يحتاج دائمًا إلى اتصال.',
+  'platform.offline.offer.installFirst':
+    'ثبّت التطبيق على الشاشة الرئيسية أولًا لاستخدامه دون إنترنت.',
+  'platform.offline.offer.notNow': 'ليس الآن',
+  'platform.offline.offer.addPasskeyFirst':
+    'أضف أولًا الدخول بالبصمة أو قفل الشاشة في صفحة الأمان، ثم فعّل الاستخدام دون اتصال من الصفحة نفسها.',
+  'platform.offline.method.passkey': 'البصمة أو قفل الشاشة',
+  'platform.offline.enabled': 'تم التفعيل. يمكنك فتح التطبيق دون إنترنت حتى {{until}}.',
+  'platform.offline.turnOff': 'إيقاف الاستخدام دون اتصال على هذا الهاتف',
+  'platform.offline.openCopy': 'فتح النسخة المحفوظة',
+  'platform.offline.security.title': 'الاستخدام دون اتصال',
+  'platform.offline.security.devices': 'الهواتف التي تحمل نسخة محفوظة',
+  'platform.offline.security.enabledAt': 'فُعّل في',
+  'platform.offline.security.lastContact': 'آخر اتصال',
+  'platform.offline.security.until': 'متاح حتى',
+  'platform.offline.security.revoke': 'إلغاء النسخة على هذا الهاتف',
+  'platform.offline.security.persisted':
+    'يحتفظ الهاتف بالنسخة المحفوظة ولا يحذفها لتوفير المساحة.',
+  'platform.offline.security.notPersisted': 'قد يحذف الهاتف النسخة المحفوظة إذا احتاج إلى مساحة.',
+  'platform.offline.evicted':
+    'لم تعد النسخة المحفوظة موجودة على هذا الهاتف، وربما حذفها الهاتف لتوفير المساحة.',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',

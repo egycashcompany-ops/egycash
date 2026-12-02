@@ -1,7 +1,10 @@
 // The offline start-up (offline-mode design §3.1, §6): each S3a.3 trigger calls its module, with
 // injected fakes (another tab's message, the clock rules at boot and on `visibilitychange`, the key
 // dropped as the status leaves `signedIn` or `offline`, the open copy's watcher for as long as the
-// status is `offline`, the chunk warm once online and controlled);
+// status is `offline`, the chunk warm once online and controlled); and each S3a.4 trigger
+// (`persist()` at launch with a copy, the persister, the reconnect sequence on the return to
+// `online` and after each move to `signedIn`, the prefetch every 15 minutes while online, visible
+// and signed in, and the whole copy wiped more than 7 days past its expiry);
 // nothing acts without a copy; and, read as source, main.tsx calls `startOffline()` once, after
 // `startConnectivity()`.
 import 'fake-indexeddb/auto';
@@ -13,8 +16,13 @@ import { configureStore } from '@reduxjs/toolkit';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authSlice, copyLocked, copyUnlocked, signedIn, signedOut } from '../../store/authSlice';
+import { type ClockVerdict } from './clock';
 import { kekFromPrf, type Bytes } from './copy-crypto';
 import { readHeader, readRecord, recordKeys, type CopyHeader } from './copy-store';
+import { checkClock } from './offline-lock';
+import { PREFETCH_EVERY_MS } from './prefetch';
+import { FakeStorage } from './test-fakes';
+import { WIPE_REPORT_KEY, wipeDeviceCopy } from './wipe';
 import { makeCopy } from './copy';
 import { type OfflineChannel, type OfflineMessage } from './offline-lock';
 import { persistMe } from './persist';
@@ -91,16 +99,27 @@ const started = (change: Partial<StartOfflineEnv> = {}) => {
   const document = new EventTarget();
   const channel = fakeChannel();
   const stopWatching = vi.fn();
+  const stopPersisting = vi.fn();
+  const stopListening = vi.fn();
   const spies = {
     onMessage: vi.fn(async (_message: OfflineMessage) => true),
-    checkClock: vi.fn(async (_trigger: 'boot' | 'visibility') => null),
+    checkClock: vi.fn(
+      async (_trigger: 'boot' | 'visibility'): Promise<ClockVerdict | null> => null,
+    ),
     dropKey: vi.fn(),
     watch: vi.fn(() => stopWatching),
     warm: vi.fn(async () => 'warmed'),
+    requestPersist: vi.fn(async () => true),
+    persist: vi.fn(() => stopPersisting),
+    prefetch: vi.fn(async () => undefined),
+    reconnect: vi.fn(async () => undefined),
+    listenAnswers: vi.fn(() => stopListening),
+    wipeExpired: vi.fn(async () => undefined),
   };
   const env: StartOfflineEnv = {
     store,
     document,
+    visible: () => true,
     channel: channel.channel,
     ...spies,
     readHeader: async () => HEADER,
@@ -116,6 +135,8 @@ const started = (change: Partial<StartOfflineEnv> = {}) => {
     env,
     ...spies,
     stopWatching,
+    stopPersisting,
+    stopListening,
     stop,
     store,
     channel,
@@ -254,11 +275,13 @@ describe('the chunk warm', () => {
     });
     await settle();
     expect(page.warm).not.toHaveBeenCalled();
+    // The warm's own wait, beside the reconnect's trigger (S3a.4), which listens for good.
+    const waiting = listeners.size;
     online = true;
     for (const listener of [...listeners]) listener();
     await settle();
     expect(page.warm).toHaveBeenCalledTimes(1);
-    expect(listeners.size).toBe(0);
+    expect(listeners.size).toBe(waiting - 1);
   });
 
   it('waits for the service worker to control the page', async () => {
@@ -298,9 +321,134 @@ describe('the chunk warm', () => {
   });
 });
 
+describe('the S3a.4 triggers', () => {
+  /** A page whose connectivity a test moves. */
+  const withConnectivity = (online: boolean) => {
+    const state = { online };
+    const listeners = new Set<() => void>();
+    return {
+      change: {
+        isOnline: () => state.online,
+        onConnectivity: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      } satisfies Partial<StartOfflineEnv>,
+      move: (next: boolean) => {
+        state.online = next;
+        for (const listener of [...listeners]) listener();
+      },
+    };
+  };
+
+  it('asks for persistent storage at each launch, on a phone holding a copy only', async () => {
+    const enrolled = started();
+    await settle();
+    expect(enrolled.requestPersist).toHaveBeenCalledTimes(1);
+    enrolled.stop();
+
+    for (const readHeader of [
+      async () => null,
+      async () => Promise.reject(new Error('no IndexedDB here')),
+    ]) {
+      const bare = started({ readHeader });
+      await settle();
+      expect(bare.requestPersist).not.toHaveBeenCalled();
+      bare.stop();
+    }
+  });
+
+  it('starts the persister and hears the other tabs’ answers, until stopped', () => {
+    const page = started();
+    expect(page.persist).toHaveBeenCalledTimes(1);
+    expect(page.listenAnswers).toHaveBeenCalledTimes(1);
+    page.stop();
+    expect(page.stopPersisting).toHaveBeenCalledTimes(1);
+    expect(page.stopListening).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the reconnect sequence on each return to `online`, and only then', () => {
+    const network = withConnectivity(false);
+    const page = started(network.change);
+    expect(page.reconnect).not.toHaveBeenCalled();
+    network.move(false);
+    expect(page.reconnect).not.toHaveBeenCalled();
+    network.move(true);
+    expect(page.reconnect).toHaveBeenCalledTimes(1);
+    network.move(true);
+    expect(page.reconnect).toHaveBeenCalledTimes(1);
+    network.move(false);
+    network.move(true);
+    expect(page.reconnect).toHaveBeenCalledTimes(2);
+    page.stop();
+    network.move(false);
+    network.move(true);
+    expect(page.reconnect).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs it after each move to `signedIn`: a bootstrap, a sign-in, a session back', () => {
+    const page = started();
+    const { store } = page;
+    store.dispatch(signedIn(ME));
+    expect(page.reconnect).toHaveBeenCalledTimes(1);
+    store.dispatch(signedIn(ME));
+    expect(page.reconnect).toHaveBeenCalledTimes(1);
+    store.dispatch(signedOut());
+    store.dispatch(copyLocked());
+    store.dispatch(copyUnlocked(ME));
+    expect(page.reconnect).toHaveBeenCalledTimes(1);
+    store.dispatch(signedIn(ME));
+    expect(page.reconnect).toHaveBeenCalledTimes(2);
+  });
+
+  it('prefetches every 15 minutes while online, visible and signed in', () => {
+    vi.useFakeTimers();
+    let visible = true;
+    const network = withConnectivity(true);
+    const page = started({ ...network.change, visible: () => visible });
+    vi.advanceTimersByTime(PREFETCH_EVERY_MS);
+    // Not signed in: nothing.
+    expect(page.prefetch).not.toHaveBeenCalled();
+    page.store.dispatch(signedIn(ME));
+    vi.advanceTimersByTime(PREFETCH_EVERY_MS - 1);
+    expect(page.prefetch).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(page.prefetch).toHaveBeenCalledTimes(1);
+    visible = false;
+    vi.advanceTimersByTime(PREFETCH_EVERY_MS);
+    expect(page.prefetch).toHaveBeenCalledTimes(1);
+    visible = true;
+    network.move(false);
+    vi.advanceTimersByTime(PREFETCH_EVERY_MS);
+    expect(page.prefetch).toHaveBeenCalledTimes(1);
+    network.move(true);
+    vi.advanceTimersByTime(PREFETCH_EVERY_MS);
+    expect(page.prefetch).toHaveBeenCalledTimes(2);
+    page.stop();
+    vi.advanceTimersByTime(PREFETCH_EVERY_MS);
+    expect(page.prefetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('wipes the whole copy when the clock rules find it more than 7 days past expiry, and only then', async () => {
+    for (const verdict of ['open', 'clock', 'expired', null] as const) {
+      const page = started({ checkClock: vi.fn(async () => verdict) });
+      await settle();
+      expect(page.wipeExpired).not.toHaveBeenCalled();
+      page.stop();
+    }
+    const page = started({ checkClock: vi.fn(async () => 'wipe' as const) });
+    await settle();
+    expect(page.wipeExpired).toHaveBeenCalledTimes(1);
+    page.visibilityChanges();
+    await settle();
+    expect(page.wipeExpired).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the clock rules at boot, with the copy’s own modules', () => {
   /** The start-up with every trigger faked but the clock rules, which are `offline-lock.ts`'s own. */
-  const startWithTheClockRules = (): void => {
+  const storage = new FakeStorage();
+  const startWithTheClockRules = (change: Partial<StartOfflineEnv> = {}): void => {
     stops.push(
       startOffline({
         store: configureStore({ reducer: { auth: authSlice.reducer } }),
@@ -314,9 +462,54 @@ describe('the clock rules at boot, with the copy’s own modules', () => {
         onConnectivity: () => () => undefined,
         serviceWorker: null,
         warm: async () => undefined,
+        requestPersist: async () => false,
+        persist: () => () => undefined,
+        prefetch: async () => undefined,
+        reconnect: async () => undefined,
+        listenAnswers: () => () => undefined,
+        wipeExpired: () =>
+          wipeDeviceCopy(
+            { report: true },
+            { storage: () => storage, broadcast: () => undefined, wait: async () => undefined },
+          ),
+        ...change,
       }),
     );
   };
+
+  const enrolHere = async (): Promise<void> => {
+    const salt: Bytes = crypto.getRandomValues(new Uint8Array(32));
+    await makeCopy({
+      grant: {
+        grantId: '65f0c0ffee0000000000abcd',
+        checkSecret: 'c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3I',
+        serverTime: new Date(NOW).toISOString(),
+        expiresAt: new Date(NOW + 72 * HOUR).toISOString(),
+      },
+      userId: ME.id,
+      rpId: 'ecms.example.com',
+      boundCredentialId: 'Ym91bmQ',
+      prfSalt: salt,
+      kek: await kekFromPrf(crypto.getRandomValues(new Uint8Array(32)), salt),
+      idleMinutes: 30,
+      deviceNow: NOW,
+    });
+    expect(await persistMe(ME)).toBe(true);
+  };
+
+  it('wipes the whole copy opened more than 7 days after its expiry, leaving its report', async () => {
+    await enrolHere();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW + 72 * HOUR + 8 * 24 * HOUR);
+    startWithTheClockRules({ checkClock: (trigger) => checkClock(trigger) });
+    await vi.waitFor(async () =>
+      expect((await indexedDB.databases()).map((database) => database.name)).toEqual([]),
+    );
+    expect(JSON.parse(storage.getItem(WIPE_REPORT_KEY) ?? 'null')).toEqual({
+      grantId: '65f0c0ffee0000000000abcd',
+      checkSecret: 'c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3I',
+    });
+  });
 
   it('expires a copy opened after its 72 hours: its reads are deleted', async () => {
     const salt: Bytes = crypto.getRandomValues(new Uint8Array(32));

@@ -1,4 +1,5 @@
-// The session bootstrap runs whatever the connection (offline-mode design §3.8, ADR-044).
+// The session bootstrap runs whatever the connection (offline-mode design §3.8, ADR-044), after
+// step 0 of the open, and its answer is step 1 of the reconnect sequence (S3a.4).
 //
 // Connectivity drives TanStack's online manager, and a page opened with no network is offline from
 // its first moment. Under the default network mode the bootstrap query would pause there, and
@@ -38,5 +39,28 @@ describe('the session bootstrap query', () => {
     expect(query).toContain("enabled: status === 'unknown'");
     expect(query).toContain('retry: false');
     expect(query).toContain('staleTime: Infinity');
+  });
+});
+
+describe('the open, with the offline copy (S3a.4)', () => {
+  it('waits for step 0: a wipe this phone made itself is reported first, when one waits', () => {
+    expect(APP).toContain('const stepZeroSettled = useStepZeroAtOpen();');
+    expect(bootstrapQuery()).toContain("enabled: status === 'unknown' && stepZeroSettled,");
+  });
+
+  it('hands its answer, once, to step 1 of the sequence, which decides the status', () => {
+    const effect = APP.slice(APP.indexOf('const settling = useRef(false);'));
+    expect(effect).toMatch(
+      /if \(status !== 'unknown' \|\| !isFetched \|\| settling\.current\) return;\s+settling\.current = true;\s+void reconnect\.afterBootstrap\(data \?\? null\);/,
+    );
+    // No status is set beside it: `afterBootstrap` sets it, `signedOut` as always without a copy.
+    expect(APP).not.toContain('dispatch(signedOut())');
+    expect(APP).not.toContain('dispatch(signedIn(');
+  });
+
+  it('draws the reason screen of a wipe and the sign-in-again sheet inside the router', () => {
+    const router = APP.slice(APP.indexOf('<BrowserRouter'), APP.indexOf('<Routes>'));
+    expect(router).toContain('<WipeNotice />');
+    expect(router).toContain('<SignInAgainSheet />');
   });
 });

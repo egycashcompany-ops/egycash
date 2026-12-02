@@ -998,3 +998,48 @@ describe('where a sign-out the person asked for lands', () => {
     expect(tab.withoutIdleReason(path)).toBe(landing);
   });
 });
+
+describe('the offline copy (S3a.4): with none on the phone, the sign-out is the one above', () => {
+  // This browser has no IndexedDB, so it holds no copy: the wipe and its question never come in.
+  it('online: the logout and nothing else, never a question, no wipe report', async () => {
+    const browser = serveBrowser();
+    browser.signedInAs('u1');
+    const tab = await openTab();
+    tab.setAccessToken('token-1-0');
+    const confirm = vi.fn(async () => true);
+
+    expect(await tab.endSessionAndCopy('u1', confirm, () => true)).toBe('loggedOut');
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(browser.log).toEqual(['logout u1']);
+    expect(storage.items.has('ecms.offlineWipeReport')).toBe(false);
+    expect(storage.items.has(KEY)).toBe(false);
+  });
+
+  it('not online: the pending sign-out, never a question, no wipe report', async () => {
+    const browser = serveBrowser();
+    browser.signedInAs('u1');
+    const tab = await openTab();
+    tab.setAccessToken('token-1-0');
+    const confirm = vi.fn(async () => false);
+
+    expect(await tab.endSessionAndCopy('u1', confirm, () => false)).toBe('pending');
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(browser.log).toEqual([]);
+    expect(storage.items.get(KEY)).toBe('1');
+    expect(storage.items.has('ecms.offlineWipeReport')).toBe(false);
+  });
+
+  it('a cancelled account switch logs the new session out, as a sign-out the person asks for', async () => {
+    const browser = serveBrowser();
+    browser.signedInAs('u2');
+    const tab = await openTab();
+    tab.setAccessToken('token-1-0');
+
+    expect(await tab.cancelAccountSwitch('u2')).toBe('loggedOut');
+
+    expect(browser.log).toEqual(['logout u2']);
+    expect(browser.sessions[0]?.revoked).toBe('logout');
+  });
+});

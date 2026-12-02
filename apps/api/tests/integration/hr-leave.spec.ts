@@ -644,6 +644,8 @@ describe('status-affecting leave (L2/R5) + exit settlement (R12)', () => {
   it('settles open leave and expires balances when the employee exits (R12)', async () => {
     const emp = await regEmployee({ managerId: managerAuth.userId });
     const ess = await activateEssLogin(emp);
+    // From December on, today + 30 falls in next year's leave year, which holds no balance yet.
+    await grantNextYearHeadroom(emp.id);
     const day = await countableOffset(emp.id, typeId('ANNUAL'), 30);
     const res = await submit(
       { typeId: typeId('ANNUAL'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },

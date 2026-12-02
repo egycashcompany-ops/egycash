@@ -2,7 +2,7 @@
 // assignment lists only; the shifts catalog is its own small cache. A decision or an overtime
 // approval invalidates BOTH the regularization caches and the day caches, because approving is
 // what rewrites the day (ADR-027) — the screen must not keep showing the pre-approval numbers.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ApproveOvertime,
   type CreateAttendanceRegularization,
@@ -193,10 +193,20 @@ export const useAttendanceEmployeeSummary = (params: Params, enabled = true) =>
     enabled,
   });
 
-export const useMyAttendanceSummary = (params: Params) =>
-  useQuery({
+/**
+ * The caller's own period figures (`/days/me/summary`), keyed with `me: 1` so HR's reads of the
+ * same feature never share an entry. Its key and fetch are one value, shared with the offline
+ * copy's prefetch (`modules/hr/offline.ts`), so the copy writes the very key this screen reads.
+ */
+export const myAttendanceSummaryQuery = (params: Params) =>
+  queryOptions({
     queryKey: listKey(MODULE, EMPLOYEE_SUMMARY, { ...params, me: 1 }),
     queryFn: () => api.myAttendanceSummary(params),
+  });
+
+export const useMyAttendanceSummary = (params: Params) =>
+  useQuery({
+    ...myAttendanceSummaryQuery(params),
     placeholderData: (prev) => prev,
   });
 
@@ -214,10 +224,16 @@ export const useAttendanceEmployeePeriod = (params: Params, enabled = true) =>
     enabled,
   });
 
-export const useMyAttendancePeriod = (params: Params) =>
-  useQuery({
+/** The caller's own resolved period (`/days/me/period`), shared with the offline prefetch. */
+export const myAttendancePeriodQuery = (params: Params) =>
+  queryOptions({
     queryKey: listKey(MODULE, EMPLOYEE_PERIOD, { ...params, me: 1 }),
     queryFn: () => api.myAttendancePeriod(params),
+  });
+
+export const useMyAttendancePeriod = (params: Params) =>
+  useQuery({
+    ...myAttendancePeriodQuery(params),
     placeholderData: (prev) => prev,
   });
 
@@ -236,10 +252,16 @@ export const useRegularizations = (params: Params, enabled = true) =>
     enabled,
   });
 
-export const useMyRegularizations = (params: Params) =>
-  useQuery({
+/** The caller's own regularizations (`/regularizations/me`), shared with the offline prefetch. */
+export const myRegularizationsQuery = (params: Params) =>
+  queryOptions({
     queryKey: listKey(MODULE, MY_REGULARIZATIONS, params),
     queryFn: () => api.listMyRegularizations(params),
+  });
+
+export const useMyRegularizations = (params: Params) =>
+  useQuery({
+    ...myRegularizationsQuery(params),
     placeholderData: (prev) => prev,
   });
 

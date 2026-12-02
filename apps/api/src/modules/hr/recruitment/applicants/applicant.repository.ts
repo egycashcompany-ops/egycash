@@ -42,6 +42,12 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       // filter and `baseFilter` drops it: the whole organization, silently, with nothing failing.
       departmentField: 'departmentId',
       softDelete: true,
+      // A candidate who applies on the public page picks NO branch — there is nothing on the form
+      // to pick, and `branchId` only mirrors a `placement` HR writes later, during screening. So
+      // every branch-scoped reader's filter excluded them from the moment they applied, and the
+      // people whose job is to pick them up were the people who could not see them. Without this,
+      // the Apply page says «done» and the applicant lands nowhere a human looks.
+      includeUnplaced: true,
     });
   }
 

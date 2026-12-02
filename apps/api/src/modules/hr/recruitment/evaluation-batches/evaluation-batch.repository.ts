@@ -25,7 +25,13 @@ export interface EvaluationBatchListFilter {
 
 class EvaluationBatchRepository extends BaseRepository<EvaluationBatchDoc> {
   constructor() {
-    super(EvaluationBatchModel, { branchField: 'branchId', softDelete: false });
+    super(EvaluationBatchModel, {
+      branchField: 'branchId',
+      softDelete: false,
+      // A batch takes its branch from the candidates in it, so a batch of public-page candidates
+      // is filed nowhere — and the people who must send it out could not see it.
+      includeUnplaced: true,
+    });
   }
 
   /**

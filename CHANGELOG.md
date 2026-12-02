@@ -11,6 +11,45 @@ its entry here in the same PR.
 
 ### Added
 
+- **Test accounts for offline use, so the phone trial runs in production** (OM10 as built, the
+  owner's decision of 2026-12-02; `docs/12-planning/offline-mode-design.md` §1.2, §3.13, §8). There
+  is no staging environment, so instead of turning `auth.offline.enabled` on there for the trial,
+  the trial runs in production on the owner's own phones with named test accounts, while every
+  other employee sees nothing. Once the phone QA passes, the switch is turned on for everyone.
+  - **The setting** `auth.offline.pilotAccounts` («حسابات تجربة الاستخدام دون اتصال», "Test
+    accounts for offline use"), beside the switch under «الدخول وكلمات المرور»: a list of
+    usernames, empty by default, for the whole organization. Each entry follows the account
+    username rules and is trimmed; at most 20, and none twice when compared without regard to case.
+    A refused list answers 422 `SETTING_INVALID_VALUE` naming the refused entry and the rule
+    (`"pilot two" is not a username (…)`), which the settings page shows under the field. The page
+    edits it as its comma-separated list field; no new editor was needed.
+  - **What it does.** Switch on: everyone eligible, as before, and the list is not read. Switch
+    off and the account's username listed (in any case): the account is treated exactly as if the
+    switch were on — offered offline use (`me.offlineEnabled`), may turn it on, and its phones are
+    answered `keep` or `wipe` by the usual rules. Switch off and the account not listed, or the
+    list empty: exactly as before with the switch off. Eligibility still applies on top: a listed
+    account with no employee behind it, or an external one, is still refused.
+  - **Taking an account off the list**, emptying it, or renaming a listed account to a username
+    not on it wipes that account's phones at their next contact, recorded as `offline-disabled`;
+    the server keeps no record of who was listed, and putting it back restores nothing. While the
+    list holds anyone, the emergency off is the switch off and the list emptied, so the list is
+    emptied when the switch is turned on for everyone, and the switch alone is the emergency off
+    again afterwards.
+  - **Only the settings page's readers are sent the list.** `GET /settings/me` is open to every
+    session; a declaration marked `viewersOnly` (`settings.registry.ts`) is answered there only to
+    a holder of `setting.view`, and the pilot list, which names production accounts, is the one
+    such setting. The server's own reads are not affected.
+  - **One function decides the switch for an account**, `isSwitchedOnFor` in
+    `apps/api/src/platform/auth/offline-grant.service.ts`: the offer, issuing a grant, and the
+    check and the renew all go through it, and nothing else reads `auth.offline.enabled`.
+  - **The settings definitions** report the type under a refinement (`settings.service.ts`
+    `typeOf`), so a list refused for a duplicate is still edited as a list; a transform still
+    reports itself and stays read-only on the page.
+  - A change to the list is audited as every setting change is (`settingChanged`). The setting
+    count moves from 65 to 66 (`settings-inventory.spec.ts`), and the settings page's from 74 to 75
+    (`SettingsPage.spec.tsx`). ADR-043 (decisions 1, 7 and 11, the alternatives and the
+    consequences) and `docs/02-architecture/account-lifecycle.md` say the same.
+
 - **Offline use on an enrolled phone: the offer, reconnect and the wipe** (slice S3a.4 of the
   offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.9, §3.13, ADR-043). This
   slice mounts the offer. It is drawn only while the server's switch `auth.offline.enabled` is on

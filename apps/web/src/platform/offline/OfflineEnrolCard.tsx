@@ -2,12 +2,14 @@
 // (offline-mode design §3.3, ADR-043 decision 1). It is opt-in: nothing is enrolled by itself.
 //
 // IT IS DRAWN ONLY while a session is live, `me.offlineEnabled` is true (the server's switch,
-// `auth.offline.enabled`, which ships off, and an eligible account), eligibility answers `offer` or
+// `auth.offline.enabled`, which ships off — or, while it is off, the account named in
+// `auth.offline.pilotAccounts` — and an eligible account), eligibility answers `offer` or
 // `installFirst`, the fingerprint path is available (passkeys on, a platform authenticator: the
 // PIN is S3b's), this phone holds no copy, and «ليس الآن» has not hidden it in the last thirty days
-// (`ecms.offlineOffer.<userId>`, which the platform sign-out forgets). With the switch off, or
-// hidden by «ليس الآن», it mounts nothing at all: no header read and no request. On a phone that
-// holds a copy it reads the header and asks the server nothing (`use-offline-phone.ts`).
+// (`ecms.offlineOffer.<userId>`, which the platform sign-out forgets). With the switch off for the
+// account (off, and the account not a pilot), or hidden by «ليس الآن», it mounts nothing at all: no
+// header read and no request. On a phone that holds a copy it reads the header and asks the server
+// nothing (`use-offline-phone.ts`).
 //
 // What it says (`enrol.ts` `enrolOffer`):
 //   · `offer`: `offer.body`, and [`method.passkey`]: the enrolment, whose passkey prompt opens from

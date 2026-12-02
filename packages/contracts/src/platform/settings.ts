@@ -29,6 +29,14 @@ export const SettingKeys = {
    * undone for the phones, which enrol again once it is back on.
    */
   OfflineEnabled: 'auth.offline.enabled',
+  /**
+   * OM10 as built (the owner's decision of 2026-12-02: there is no staging, so the trial runs in
+   * production): the usernames of the test accounts that may use offline mode while
+   * `auth.offline.enabled` is off. A listed account is treated exactly as if the switch were on; an
+   * unlisted one exactly as with it off, so removing an account wipes its phones at their next
+   * contact. Ignored while the switch is on. At most 20, compared without regard to case.
+   */
+  OfflinePilotAccounts: 'auth.offline.pilotAccounts',
   /** Enabled login identifier kinds (design 4.3): username / email / employeeCode. */
   AuthLoginIdentifiers: 'auth.loginIdentifiers',
   /** Activation/setup-link validity window in hours (design §14). */

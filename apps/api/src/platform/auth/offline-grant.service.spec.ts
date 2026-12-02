@@ -16,9 +16,13 @@
 //     clock; reports changed permissions once; renewing an expired grant can replace another; a
 //     revoked grant is never revived, also when the revocation lands mid-renew;
 //   · the hooks: each revokes what its decision reaches, with the reason it is given, and the first
-//     revocation's reason stays.
+//     revocation's reason stays;
+//   · the switch for one account (OM10 as built): on, everyone; off, only the pilot accounts, by
+//     username without regard to case, eligibility still on top; an account taken off the list
+//     answers wipe at its next contact, as with the switch off.
 //
-// Stubbed: the user lookup, the settings switch and the audit sink (the I/O around the grants).
+// Stubbed: the user lookup, the settings switch and pilot list, and the audit sink (the I/O around
+// the grants).
 // Real: the grant, passkey and session collections, the hashing, and `timingSafeEqual` (wrapped
 // only so a test can see it was used).
 import { createHash } from 'node:crypto';
@@ -46,6 +50,10 @@ interface AuditRow {
 const world = vi.hoisted(() => ({
   users: new Map<string, unknown>(),
   enabled: true,
+  /** `auth.offline.pilotAccounts`, as an administrator typed it. */
+  pilots: [] as string[],
+  /** Every setting key read, in order. */
+  settingReads: [] as string[],
   audit: [] as AuditRow[],
   /** Runs inside each audit write: a test holds an issue there, after its insert, to interleave. */
   onAudit: null as ((row: AuditRow) => Promise<void>) | null,
@@ -58,8 +66,10 @@ vi.mock('node:crypto', async (importOriginal) => {
 vi.mock('../settings', () => ({
   settingsService: {
     resolve: async (key: string) => {
-      if (key !== 'auth.offline.enabled') throw new Error(`unexpected setting ${key}`);
-      return world.enabled;
+      world.settingReads.push(key);
+      if (key === 'auth.offline.enabled') return world.enabled;
+      if (key === 'auth.offline.pilotAccounts') return world.pilots;
+      throw new Error(`unexpected setting ${key}`);
     },
   },
 }));
@@ -299,6 +309,8 @@ beforeEach(async () => {
   await SessionModel.deleteMany({}).exec();
   world.users.clear();
   world.enabled = true;
+  world.pilots = [];
+  world.settingReads = [];
   world.audit = [];
   world.onAudit = null;
   nowMs = Date.now();
@@ -1409,5 +1421,148 @@ describe('offeredTo — MeDto.offlineEnabled', () => {
     ).toBe(false);
     world.enabled = false;
     expect(await service.offeredTo(makeUser())).toBe(false);
+  });
+});
+
+// OM10 as built (the owner's decision of 2026-12-02): there is no staging, so the phone QA runs in
+// production on the owner's own test accounts, with the switch off for every other employee.
+// `isSwitchedOnFor` is the one place the switch is read; these hold the offer, the issue, the check
+// and the renew to the same answer for one account.
+describe('the switch for one account — auth.offline.pilotAccounts', () => {
+  const pilot = (over: Bag = {}) => makeUser({ username: 'pilot.one', ...over });
+  const colleague = () => makeUser({ username: 'colleague.two' });
+
+  /** Offered, issued, kept at the check and at the renew: everything the switch on gives. */
+  const expectSwitchedOn = async (user: UserDoc): Promise<void> => {
+    expect(await service.offeredTo(user)).toBe(true);
+    const { grantId, checkSecret, ctx, expiresAt } = await enrol(user);
+    expect(await service.check({ grantId, checkSecret })).toEqual(keep({ expiresAt }));
+    advance(HOUR);
+    expect(await service.renew(ctx, grantId, checkSecret)).toEqual(
+      keep({ expiresAt: new Date(nowMs + MAX).toISOString() }),
+    );
+    expect((await grantOf(grantId)).revokedAt).toBeNull();
+  };
+
+  /** Not offered, issue refused and nothing written: everything the switch off gives. */
+  const expectSwitchedOff = async (user: UserDoc): Promise<void> => {
+    expect(await service.offeredTo(user)).toBe(false);
+    const before = await OfflineGrantModel.countDocuments({ userId: user._id }).exec();
+    expect(await failure(service.issue(ctxOf(user), await passkeyInput(user)))).toEqual({
+      code: ErrorCodes.AUTH_OFFLINE_DISABLED,
+      status: 403,
+    });
+    expect(await OfflineGrantModel.countDocuments({ userId: user._id }).exec()).toBe(before);
+  };
+
+  it('the switch on: every eligible account, as today — the list is not even read', async () => {
+    world.pilots = ['someone.else'];
+    await expectSwitchedOn(colleague());
+    expect(world.settingReads).not.toContain('auth.offline.pilotAccounts');
+  });
+
+  it('the switch off and the account listed: exactly as if the switch were on', async () => {
+    world.enabled = false;
+    world.pilots = ['pilot.one'];
+    await expectSwitchedOn(pilot());
+  });
+
+  it('the switch off and the account not listed: exactly today’s switch off', async () => {
+    const user = colleague();
+    // A grant from before: the switch was on when this phone enrolled.
+    const { grantId, checkSecret } = await enrol(user);
+    world.enabled = false;
+    world.pilots = ['pilot.one'];
+    await expectSwitchedOff(user);
+    expect(await service.check({ grantId, checkSecret })).toEqual(wipe('closed'));
+    expect((await grantOf(grantId)).revokedReason).toBe('offline-disabled');
+  });
+
+  it('the switch off and the list empty: exactly today’s switch off, for a would-be pilot too', async () => {
+    const user = pilot();
+    const { grantId, checkSecret } = await enrol(user);
+    world.enabled = false;
+    world.pilots = [];
+    await expectSwitchedOff(user);
+    expect(await service.check({ grantId, checkSecret })).toEqual(wipe('closed'));
+    expect((await grantOf(grantId)).revokedReason).toBe('offline-disabled');
+  });
+
+  it('matches the username without regard to case, either way round', async () => {
+    world.enabled = false;
+    world.pilots = ['Pilot.One'];
+    await expectSwitchedOn(pilot());
+    world.pilots = ['pilot.one'];
+    await expectSwitchedOn(pilot({ username: 'PILOT.ONE' }));
+  });
+
+  it('never takes an account without a username for a pilot', async () => {
+    world.enabled = false;
+    world.pilots = ['pilot.one'];
+    await expectSwitchedOff(makeUser());
+    await expectSwitchedOff(makeUser({ username: null }));
+  });
+
+  it('still refuses a listed account that is not eligible (§3.2), and wipes it as not-eligible', async () => {
+    world.enabled = false;
+    world.pilots = ['pilot.one', 'pilot.gold'];
+    const noEmployee = pilot({ employeeId: null });
+    expect(await service.offeredTo(noEmployee)).toBe(false);
+    expect(
+      (await failure(service.issue(ctxOf(noEmployee), await passkeyInput(noEmployee)))).code,
+    ).toBe(ErrorCodes.AUTH_OFFLINE_NOT_ELIGIBLE);
+    const external = makeUser({
+      username: 'pilot.gold',
+      externalSubject: {
+        moduleId: 'gold',
+        subjectType: 'customer',
+        subjectId: new Types.ObjectId(),
+      },
+    });
+    expect(await service.offeredTo(external)).toBe(false);
+
+    // A listed account that loses its employee is wiped as not eligible, before the switch.
+    const user = pilot();
+    const { grantId, checkSecret } = await enrol(user);
+    change(user, { employeeId: null });
+    expect(await service.check({ grantId, checkSecret })).toEqual(wipe('closed'));
+    expect((await grantOf(grantId)).revokedReason).toBe('not-eligible');
+  });
+
+  it('taken off the list: its grants answer wipe as offline-disabled at the next check and renew, and coming back restores nothing', async () => {
+    world.enabled = false;
+    world.pilots = ['pilot.one', 'pilot.three'];
+    const user = pilot();
+    const phone = await enrol(user, ctxOf(user), 'iPhone');
+    const tablet = await enrol(user, ctxOf(user), 'Android');
+    const other = makeUser({ username: 'pilot.three' });
+    const stays = await enrol(other);
+
+    world.pilots = ['pilot.three'];
+    // Recorded at the contact, not when the list changed: the server keeps no copy of the list.
+    expect((await grantOf(phone.grantId)).revokedAt).toBeNull();
+    expect(await service.check(phone)).toEqual(wipe('closed'));
+    advance(HOUR);
+    expect(
+      await actingAs(tablet.ctx.userId, () =>
+        service.renew(tablet.ctx, tablet.grantId, tablet.checkSecret),
+      ),
+    ).toEqual(wipe('closed'));
+    for (const { grantId } of [phone, tablet]) {
+      const grant = await grantOf(grantId);
+      expect(grant.revokedReason).toBe('offline-disabled');
+      // No one decided at the contact: the actor is no person, as for the switch off.
+      expect(grant.revokedBy).toBeNull();
+      expect(revokedRows(grantId).map(reasonOf)).toEqual(['offline-disabled']);
+    }
+    // The renew extended nothing.
+    expect((await grantOf(tablet.grantId)).expiresAt.getTime()).toBe(nowMs - HOUR + MAX);
+    // The pilot still listed is untouched.
+    expect((await service.check(stays)).action).toBe('keep');
+
+    // Listed again: the revoked grants stay revoked, and the phone enrols again.
+    world.pilots = ['pilot.one', 'pilot.three'];
+    expect(await service.check(phone)).toEqual(wipe('closed'));
+    expect(await service.offeredTo(user)).toBe(true);
   });
 });

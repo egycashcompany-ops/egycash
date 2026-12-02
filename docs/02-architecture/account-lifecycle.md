@@ -202,7 +202,7 @@ renew after a sign-in) and is told only `closed` or `accountStopped`.
 | The bound passkey removed (by the person, or by ADR-035 §8's bulk removals) | the passkey store's removal | `passkey-removed`, or the bulk removal's reason |
 | A fourth active grant | the issue, or the renew of an expired grant while three others are active: the one least recently in contact, a session's grants counted once | `replaced` |
 | A new grant from the same session (a retried enrolment: one session is one phone's storage) | the issue: that session's other grants, all but the one whose request began last | `replaced` |
-| A contact finds the account not active, no longer eligible (no employee, or an external identity), or `auth.offline.enabled` off | the grant's own answer, at its next contact; no person is the actor | `user-not-active`, `not-eligible`, `offline-disabled` |
+| A contact finds the account not active, no longer eligible (no employee, or an external identity), or `auth.offline.enabled` off for it (off, and its username not in `auth.offline.pilotAccounts`) | the grant's own answer, at its next contact; no person is the actor | `user-not-active`, `not-eligible`, `offline-disabled` |
 | HR's permanent delete of the employee («مسح نهائي»), or the workforce reset | `offline_grants` is classified `purge` (`workforce-reset/targets.ts`): the rows are deleted, not revoked, and the phone hears `closed` | — |
 
 A revocation that races an issue or a renew still reaches the grant: the issue (or renew) reads

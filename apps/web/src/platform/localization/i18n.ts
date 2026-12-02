@@ -12197,6 +12197,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'Allow sign-in with fingerprint or face (passkeys)',
   'systemAdmin.settings.keys.auth.offline.enabled': "Allow offline use on employees' phones",
+  'systemAdmin.settings.keys.auth.offline.pilotAccounts': 'Test accounts for offline use',
   'systemAdmin.settings.keys.auth.password.minLength': 'Minimum password length (characters)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'Require complex passwords',
   'systemAdmin.settings.keys.auth.totp.enforcedForPrivileged':
@@ -12310,7 +12311,9 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.auth.passkeys.enabled':
     'When off, nobody can sign in with a passkey or add a new device, and everyone signs in with their password. Devices already added are kept and work again when this is switched back on.',
   'systemAdmin.settings.descriptions.auth.offline.enabled':
-    'When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, no phone can turn offline use on, and the copy on each phone is deleted the next time that phone connects.',
+    'When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, only the accounts listed in «Test accounts for offline use» can turn offline use on, and the copy on every other phone is deleted the next time that phone connects.',
+  'systemAdmin.settings.descriptions.auth.offline.pilotAccounts':
+    "While «Allow offline use on employees' phones» is off, only the accounts whose usernames are listed here can use the app offline, so that it can be tried on real phones before every employee gets it. Separate usernames with commas, up to 20. Removing an account from the list deletes the copy on its phones the next time each of them connects. While the main switch is on, every employee can use it and this list is ignored.",
   'systemAdmin.settings.descriptions.auth.password.minLength':
     'The fewest characters a new password may have, from 8 to 64. It applies when a password is set or changed; existing passwords keep working.',
   'systemAdmin.settings.descriptions.auth.password.requireComplexity':
@@ -30243,6 +30246,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'السماح بالدخول بالبصمة أو الوجه (مفاتيح المرور)',
   'systemAdmin.settings.keys.auth.offline.enabled': 'السماح بالاستخدام دون اتصال على هواتف الموظفين',
+  'systemAdmin.settings.keys.auth.offline.pilotAccounts': 'حسابات تجربة الاستخدام دون اتصال',
   'systemAdmin.settings.keys.auth.password.minLength': 'الحد الأدنى لطول كلمة المرور (بالأحرف)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'اشتراط تعقيد كلمة المرور',
   'systemAdmin.settings.keys.auth.totp.enforcedForPrivileged':
@@ -30359,7 +30363,9 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.auth.passkeys.enabled':
     'عند الإيقاف، لا يمكن لأحد الدخول بالبصمة أو الوجه ولا إضافة جهاز جديد، ويدخل الجميع بكلمة المرور. الأجهزة المضافة مسبقًا تبقى محفوظة وتعمل مجددًا عند إعادة التفعيل.',
   'systemAdmin.settings.descriptions.auth.offline.enabled':
-    'عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال على أي هاتف، وتُحذف النسخة من كل هاتف عند أول اتصال له.',
+    'عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال إلا للحسابات المدرجة في «حسابات تجربة الاستخدام دون اتصال»، وتُحذف النسخة من كل هاتف آخر عند أول اتصال له.',
+  'systemAdmin.settings.descriptions.auth.offline.pilotAccounts':
+    'أثناء إيقاف «السماح بالاستخدام دون اتصال على هواتف الموظفين»، لا يتاح الاستخدام دون اتصال إلا للحسابات المدرجة أسماء مستخدميها هنا، وذلك لتجربته على هواتف فعلية قبل إتاحته لجميع الموظفين. افصل بين أسماء المستخدمين بفواصل، بحد أقصى 20 حسابًا. وعند حذف حساب من القائمة تُحذف النسخة من هواتفه عند أول اتصال لكل منها. وأثناء تفعيل الإعداد الرئيسي يمكن لكل موظف استخدامه، ولا يُعتد بهذه القائمة.',
   'systemAdmin.settings.descriptions.auth.password.minLength':
     'أقل عدد من الأحرف تقبله كلمة المرور الجديدة، من 8 إلى 64. يُطبَّق عند تعيين كلمة المرور أو تغييرها، وتبقى كلمات المرور الحالية صالحة.',
   'systemAdmin.settings.descriptions.auth.password.requireComplexity':

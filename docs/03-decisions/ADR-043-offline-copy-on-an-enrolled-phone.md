@@ -64,7 +64,7 @@ and 12) is how far "carry on working" goes in v1 (see "Not in v1").
 | OM7 | Never offline: the phone check-in, approvals, anything with money, anything that needs an immediate server answer | decision 12, ADR-044 |
 | OM8 | «72 ساعة» (72 hours) | decision 9 |
 | OM9 | «ولكل الموظفين» (every employee) | decision 1 |
-| OM10 | «مقفولة لحد التجربة» (kept closed until the trial): the switch ships off, and is turned on for everyone only once the phone QA has passed on one iPhone and one Android phone | decision 11 |
+| OM10 | «مقفولة لحد التجربة» (kept closed until the trial): the switch ships off, and is turned on for everyone only once the phone QA has passed on one iPhone and one Android phone; with no staging, that trial runs in production on the pilot accounts (2026-12-02) | decision 11 |
 
 **The owner's answers** (§8, 2026-12-01):
 
@@ -113,14 +113,16 @@ What constrains the answer:
      super-admin, who has no employee, is not eligible.
    - The offer is shown only when three conditions hold:
      1. `me.offlineEnabled` is true, which the server sets when the offline switch (decision 11)
-        is on and the account is eligible;
+        is on for the account (on, or off with the account among its pilot accounts) and the
+        account is eligible;
      2. the app is the installed app, on a phone or tablet;
      3. the browser has Web Locks, IndexedDB and WebCrypto.
 
      The server enforces condition 1 when it issues a grant and again at every contact
      (decision 7). It cannot see conditions 2 and 3, which only shape the offer.
    - It is opt-in. A card on the welcome page and a section on the Security page offer it; nothing
-     is enrolled automatically, and nothing is offered while the switch is off, as it ships (OM10).
+     is enrolled automatically, and while the switch is off, as it ships (OM10), nothing is offered
+     but to the pilot accounts (decision 11).
      The phone decides the method: the passkey unlock (decision 5) where the person's sign-in
      passkey gives a PRF result, and the PIN otherwise, from slice S3b (until S3b such a phone is
      offered nothing). A person with no sign-in passkey is sent to add one on the Security page
@@ -265,7 +267,8 @@ What constrains the answer:
        session, so a change made on another device reaches this phone;
      - the bound passkey's removal (the passkey store's removal);
      - a fourth grant (its issue, or the renew of an expired grant, decision 7);
-     - at each contact (decision 7): the offline switch off, a stopped account, lost eligibility;
+     - at each contact (decision 7): the offline switch off for the account (decision 11), a
+       stopped account, lost eligibility;
      - the phone's report of its own wipe (`check { wiped: true }`).
    - No other close of a session revokes a grant: not the inactivity rule (the server's, or the
      browser's countdown, which stays a plain `POST /auth/logout`), not token-reuse detection, and
@@ -316,12 +319,23 @@ What constrains the answer:
       at once when online and otherwise at the next contact; that revokes the grant.
 11. **One switch, `auth.offline.enabled`** (§3.13): an organization setting under
     «الدخول وكلمات المرور» (the "Sign-in and passwords" settings section), default off.
-    - It ships off (OM10). It is turned on in production only once the phone QA script (§6) has
-      passed on one iPhone and one Android phone on staging, with the switch turned on there for
-      the test. Turned on in production for a test, it would offer the mode to every employee, and
-      turning it off again would wipe whoever had enrolled.
-    - When it is off, the server refuses to issue grants, `me.offlineEnabled` is false, and the
-      server answers `wipe` for every grant at its next contact (its cost is in Consequences).
+    - It ships off (OM10). It is turned on for everyone only once the phone QA script (§6) has
+      passed on one iPhone and one Android phone. There is no staging (the owner's decision of
+      2026-12-02), so that trial runs in production with the switch off, on the test accounts
+      named in `auth.offline.pilotAccounts` (up to 20 usernames): while the switch is off, a
+      listed account is treated exactly as if it were on. Turned on for a test, the switch would
+      offer the mode to every employee, and turning it off again would wipe whoever had enrolled.
+    - When it is off, for every account not in that list, the server refuses to issue grants,
+      `me.offlineEnabled` is false, and the server answers `wipe` for every grant at its next
+      contact (its cost is in Consequences); so taking an account off the list wipes its phones
+      too.
+    - While the list holds anyone, the emergency off is the switch off **and** the list emptied:
+      the switch off alone leaves the listed accounts their offline use. So when the trial passes
+      and the switch is turned on for everyone, the list is emptied in the same visit. With the
+      switch on the list is not read, so emptying it changes nothing for anyone, and afterwards the
+      switch alone is the emergency off again.
+    - The list names production accounts, and no screen but the settings page reads it, so
+      `GET /settings/me` sends it only to a holder of `setting.view`.
     - The passkey switch (ADR-036) governs sign-in and passkey setup, not the local unlock of a
       phone already set up.
 12. **One closed send queue** («بانتظار الإرسال», "Waiting to send", §3.7).
@@ -462,8 +476,9 @@ The design weighs each in §3.15, and the server-held escrow key in its Review t
   countdown.** It needs a change to the logout contract and a reason the client claims, only to
   spare the grant that the hook would otherwise revoke; the deliberate sign-out already reports its
   own wipe (decision 10).
-- **A reversible off switch that only suspends the copies.** The switch is the emergency off, for
-  when the copies must leave the phones; a suspended copy would stay on them.
+- **A reversible off switch that only suspends the copies.** The switch, with the pilot list
+  emptied (decision 11), is the emergency off, for when the copies must leave the phones; a
+  suspended copy would stay on them.
 
 ## Consequences
 
@@ -509,11 +524,12 @@ The design weighs each in §3.15, and the server-held escrow key in its Review t
 - A deploy that raises a registered read's shape version empties that read from every copy until
   the person next opens the app online with a session. A deploy that raises none leaves the copies
   as they are, unless its role syncs raise `permissionVersion` (above).
-- Turning `auth.offline.enabled` off cannot be undone for the phones. Each is answered `wipe` at its
-  next contact, and turning the switch back on restores nothing: every phone enrols again. Unsent
-  forms are discarded on every phone that, at that contact, holds no live session or has its copy
-  locked, as it is after any reload until the next unlock. Any holder of `setting.edit` can turn it
-  off.
+- Turning `auth.offline.enabled` off cannot be undone for the phones. Each phone of an account not
+  in `auth.offline.pilotAccounts` is answered `wipe` at its next contact (the emergency off empties
+  the list too, decision 11), and turning the switch back on restores nothing: every phone enrols
+  again. Unsent forms are discarded on every phone that, at that contact, holds no live session or
+  has its copy locked, as it is after any reload until the next unlock. Any holder of
+  `setting.edit` can turn it off, and empty the list.
 - A copy whose storage the browser evicted loses its queued forms, and the phone keeps no trace of
   it. `persist()` is requested at enrolment and at each launch, and the Security section shows
   whether it was granted. The section learns of an eviction from the server's grant list, but only
@@ -528,10 +544,11 @@ The design weighs each in §3.15, and the server-held escrow key in its Review t
 - During a rolling deploy, or after a rollback, an instance on the older API refuses
   `clientRequestId` with a 400: an online filing shows the error, and a queued item is marked
   refused and can be edited and sent again.
-- Rollback takes ten days after the switch is turned off: 72 hours for every grant to expire, then
-  7 days for an offline phone to wipe its expired copy at its first open. The send queue cannot be
-  reverted while the switch is on, and a revert of the copy keeps one start-up call that deletes
-  any `ecms-offline` database left on a phone.
+- Rollback takes ten days after the switch is turned off and the pilot list emptied: 72 hours for
+  every grant to expire, then 7 days for an offline phone to wipe its expired copy at its first
+  open. The send queue cannot be reverted while the switch is on, and a revert of the copy keeps
+  one start-up call that deletes any `ecms-offline` database left on a phone.
 - The server gains one collection (`offline_grants`), five routes under `/api/v1/auth`, two audit
-  actions (`offlineGrantIssued`, `offlineGrantRevoked`), one setting, and a `clientRequestId` on
-  regularizations. No permission key, page or nav row is added.
+  actions (`offlineGrantIssued`, `offlineGrantRevoked`), two settings (the switch and its pilot
+  accounts), and a `clientRequestId` on regularizations. No permission key, page or nav row is
+  added.

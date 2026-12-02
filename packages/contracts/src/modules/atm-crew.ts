@@ -142,42 +142,47 @@ export const ATM_CREW_SLOT_FIELD: Readonly<Record<AtmCrewSlot, AtmCrewSlotField>
  * §8.1 — every issue of a plan, in this order: a saved row named twice, one person in two slots of
  * a row, a van's two clashing rows (D6's van half), one person in two clashing rows (its person
  * half), an evening row with a row colour (DA-10). A clash names the LATER row (or slot). The plan
- * schema's `superRefine` and the web's pre-save check run this one function.
+ * schema's `superRefine` and the web's pre-save check run this one function. Ids are compared as the
+ * server stores them — lowercased: `objectId()` takes capitals, and the save lowercases every id
+ * after this check, so one id spelled in two cases is one row, one van, one person.
  */
 export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanIssue[] => {
   const issues: AtmCrewPlanIssue[] = [];
   const add = (i: number, field: string, code: AtmCrewPlanIssueCode): void => {
     issues.push({ path: ['rows', i, field], code });
   };
+  const same = (id: string | null): string | null => (id === null ? null : id.toLowerCase());
   const ids = new Set<string>();
   rows.forEach((row, i) => {
     if (row.id === undefined) return;
-    if (ids.has(row.id)) add(i, 'id', 'DUPLICATE_ROW_ID');
-    ids.add(row.id);
+    const id = row.id.toLowerCase();
+    if (ids.has(id)) add(i, 'id', 'DUPLICATE_ROW_ID');
+    ids.add(id);
   });
   rows.forEach((row, i) => {
     const inRow = new Set<string>();
     for (const field of ATM_CREW_SLOT_FIELDS) {
-      const person = row[field];
+      const person = same(row[field]);
       if (person === null) continue;
       if (inRow.has(person)) add(i, field, 'SAME_PERSON_IN_ROW');
       inRow.add(person);
     }
   });
   rows.forEach((row, i) => {
-    if (row.vehicleId === null) return;
+    const van = same(row.vehicleId);
+    if (van === null) return;
     const earlier = rows.slice(0, i);
-    if (earlier.some((r) => r.vehicleId === row.vehicleId && atmShiftsClash(r.shift, row.shift))) {
+    if (earlier.some((r) => same(r.vehicleId) === van && atmShiftsClash(r.shift, row.shift))) {
       add(i, 'shift', 'VAN_SHIFT_TAKEN');
     }
   });
   rows.forEach((row, i) => {
     const earlier = rows.slice(0, i).filter((r) => atmShiftsClash(r.shift, row.shift));
     for (const field of ATM_CREW_SLOT_FIELDS) {
-      const person = row[field];
+      const person = same(row[field]);
       if (
         person !== null &&
-        earlier.some((r) => ATM_CREW_SLOT_FIELDS.some((f) => r[f] === person))
+        earlier.some((r) => ATM_CREW_SLOT_FIELDS.some((f) => same(r[f]) === person))
       ) {
         add(i, field, 'PERSON_SHIFT_TAKEN');
       }

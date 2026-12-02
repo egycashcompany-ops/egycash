@@ -201,6 +201,28 @@ describe('atmCrewPlanIssues — every issue, the later row named', () => {
     ]);
   });
 
+  it('compares ids as the server stores them, lowercased — one id spelled in two cases is one', () => {
+    const upper = (id: string): string => id.toUpperCase();
+    expect(atmCrewPlanIssues([row({ id: ROW_1 }), row({ id: upper(ROW_1) })])).toEqual([
+      { path: ['rows', 1, 'id'], code: 'DUPLICATE_ROW_ID' },
+    ]);
+    expect(
+      atmCrewPlanIssues([row({ leaderEmployeeId: P1, specialist1EmployeeId: upper(P1) })]),
+    ).toEqual([{ path: ['rows', 0, 'specialist1EmployeeId'], code: 'SAME_PERSON_IN_ROW' }]);
+    expect(
+      atmCrewPlanIssues([
+        row({ vehicleId: VAN_1, shift: 'both' }),
+        row({ vehicleId: upper(VAN_1), shift: 'evening' }),
+      ]),
+    ).toEqual([{ path: ['rows', 1, 'shift'], code: 'VAN_SHIFT_TAKEN' }]);
+    expect(
+      atmCrewPlanIssues([
+        row({ vehicleId: VAN_1, leaderEmployeeId: upper(P1) }),
+        row({ vehicleId: VAN_2, specialist1EmployeeId: P1 }),
+      ]),
+    ).toEqual([{ path: ['rows', 1, 'specialist1EmployeeId'], code: 'PERSON_SHIFT_TAKEN' }]);
+  });
+
   it('reports every issue at once, in the table’s order', () => {
     expect(
       atmCrewPlanIssues([
@@ -301,6 +323,25 @@ describe('SaveAtmCrewPlanSchema — the wire of a save', () => {
       { code: 'custom', path: ['rows', 1, 'shift'], message: 'VAN_SHIFT_TAKEN' },
       { code: 'custom', path: ['rows', 2, 'rowColour'], message: 'EVENING_ROW_COLOUR' },
     ]);
+  });
+
+  it('refuses one person or one van spelled in two cases — `objectId()` takes capitals', () => {
+    const issuesOf = (rows: SaveAtmCrewRow[]) =>
+      SaveAtmCrewPlanSchema.safeParse(plan(rows)).error?.issues.map((issue) => ({
+        path: issue.path,
+        message: issue.message,
+      }));
+    expect(
+      issuesOf([
+        row({ vehicleId: VAN_1, leaderEmployeeId: P1, specialist1EmployeeId: P1.toUpperCase() }),
+      ]),
+    ).toEqual([{ path: ['rows', 0, 'specialist1EmployeeId'], message: 'SAME_PERSON_IN_ROW' }]);
+    expect(
+      issuesOf([
+        row({ vehicleId: VAN_1, shift: 'both' }),
+        row({ vehicleId: VAN_1.toUpperCase(), shift: 'evening' }),
+      ]),
+    ).toEqual([{ path: ['rows', 1, 'shift'], message: 'VAN_SHIFT_TAKEN' }]);
   });
 });
 

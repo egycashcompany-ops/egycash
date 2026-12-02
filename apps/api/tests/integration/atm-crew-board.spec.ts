@@ -15,7 +15,7 @@
 // Every day is RELATIVE, one per case group, and this file boots its own database.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
@@ -47,6 +47,7 @@ import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { AtmCrewAssignmentModel } from '../../src/modules/atm/crew/crew-assignment.model';
+import { atmCrewAssignmentRepository } from '../../src/modules/atm/crew/crew-assignment.repository';
 import { AtmCrewDayModel } from '../../src/modules/atm/crew/crew-day.model';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
 import { FleetMaintenanceVisitModel } from '../../src/modules/fleet/maintenance/maintenance.model';
@@ -74,6 +75,7 @@ const D_STALE = shift(46); // case 14
 const D_PEOPLE = shift(47); // cases 15, 16
 const D_VANS = shift(48); // case 17
 const D_CATALOG = shift(49); // case 18
+const D_RACE = shift(50); // case 14b
 const ROSTER_DAYS = [D_LINK, D_READ, D_REACH, D_RULES, D_TAKEN, D_WHOLE, D_STALE, D_PEOPLE, D_VANS];
 const PAST = shift(-2);
 
@@ -913,15 +915,77 @@ describe('D6 rules (POST)', () => {
     expect(notes.status).toBe(400);
   });
 
+  it('11b — an id spelled in two cases is one id: the D6 rules refuse it, and nothing is written', async () => {
+    // Case 11 saved T01's morning and evening rows, specA1 on both.
+    const read = await board(D_RULES, A);
+    const van = read.vans.find((v) => v.vehicleId === t01);
+    if (van?.main == null || van.evening === null) throw new Error('case 11 saved both rows');
+    const day = [kept(van.main), kept(van.evening)];
+    const before = (await liveRows(A, D_RULES)).map((r) => [String(r._id), r.__v]);
+    const head = await headOf(A, D_RULES);
+    const up = (id: string): string => id.toUpperCase();
+    const refused = async (rows: SaveAtmCrewRow[]) => {
+      const res = await save(D_RULES, A, rows);
+      expect(res.status, JSON.stringify(res.body)).toBe(400);
+      expect(errorOf(res).code).toBe(ErrorCodes.VALIDATION_FAILED);
+      return errorOf(res).details;
+    };
+
+    // One person on two rows of one shift (D6), and in two slots of one row (B1).
+    expect(await refused([...day, row({ vehicleId: t02, leaderEmployeeId: up(specA1) })])).toEqual([
+      { field: 'body.rows.2.leaderEmployeeId', code: 'CUSTOM', message: 'PERSON_SHIFT_TAKEN' },
+    ]);
+    expect(
+      await refused([
+        ...day,
+        row({ vehicleId: t02, leaderEmployeeId: specA2, specialist1EmployeeId: up(specA2) }),
+      ]),
+    ).toEqual([
+      { field: 'body.rows.2.specialist1EmployeeId', code: 'CUSTOM', message: 'SAME_PERSON_IN_ROW' },
+    ]);
+    // One van «صباحي ومسائي» and «مسائي» (D6): the two van slots never meet in the index.
+    expect(
+      await refused([
+        ...day,
+        row({ vehicleId: t02, shift: 'both' }),
+        row({ vehicleId: up(t02), shift: 'evening' }),
+      ]),
+    ).toEqual([{ field: 'body.rows.3.shift', code: 'CUSTOM', message: 'VAN_SHIFT_TAKEN' }]);
+    // One saved row named twice.
+    const twice = await refused([
+      day[0] as SaveAtmCrewRow,
+      kept(van.main, {
+        id: up(van.main.id),
+        vehicleId: up(t01),
+        specialist1EmployeeId: up(specA1),
+      }),
+      day[1] as SaveAtmCrewRow,
+    ]);
+    expect(twice).toEqual([
+      { field: 'body.rows.1.id', code: 'CUSTOM', message: 'DUPLICATE_ROW_ID' },
+      { field: 'body.rows.1.shift', code: 'CUSTOM', message: 'VAN_SHIFT_TAKEN' },
+      { field: 'body.rows.1.specialist1EmployeeId', code: 'CUSTOM', message: 'PERSON_SHIFT_TAKEN' },
+    ]);
+
+    expect((await liveRows(A, D_RULES)).map((r) => [String(r._id), r.__v])).toEqual(before);
+    expect(await headOf(A, D_RULES)).toBe(head);
+  });
+
   it('12 — another branch’s row holding the van in that slot, or the person in that shift, is 409', async () => {
     // Rows of B written as another desk would have — a van moved between branches in Fleet since.
-    await insertRow({ branchId: oid(B), date: D_TAKEN, vehicleId: oid(t03), vanSlot: 'main' });
-    await insertRow({
+    const bVan = await insertRow({
+      branchId: oid(B),
+      date: D_TAKEN,
+      vehicleId: oid(t03),
+      vanSlot: 'main',
+    });
+    const bSeat = await insertRow({
       branchId: oid(B),
       date: D_TAKEN,
       shift: 'both',
       specialist1EmployeeId: oid(specA2),
     });
+    const bBefore = new Map((await liveRows(B, D_TAKEN)).map((r) => [String(r._id), r.__v]));
     const van = await save(D_TAKEN, A, [row({ vehicleId: t03 })]);
     expect(van.status, JSON.stringify(van.body)).toBe(409);
     expect(errorOf(van).code).toBe(ErrorCodes.ATM_CREW_VEHICLE_TAKEN);
@@ -940,10 +1004,25 @@ describe('D6 rules (POST)', () => {
     });
     expect(await liveRows(A, D_TAKEN)).toEqual([]);
     expect(await headOf(A, D_TAKEN)).toBe(0);
+    // B's row is not A's to name: its id is unknown on A's board (DC-7).
+    const foreign = await save(D_TAKEN, A, [
+      row({ id: bSeat, shift: 'both', specialist1EmployeeId: specA2 }),
+    ]);
+    expect(foreign.status, JSON.stringify(foreign.body)).toBe(400);
+    expect(errorOf(foreign).details?.[0]).toMatchObject({
+      field: 'body.rows.0.id',
+      code: 'UNKNOWN_ROW',
+    });
     // The van's evening slot is free, and another person is not B's that shift.
     await saved(D_TAKEN, A, [
       row({ vehicleId: t03, shift: 'evening', specialist2EmployeeId: specA1 }),
     ]);
+    // A's whole-day save names none of B's rows, and deletes none of them: B's day is B's.
+    const bAfter = await liveRows(B, D_TAKEN);
+    expect(bAfter.map((r) => String(r._id)).sort()).toEqual([bVan, bSeat].sort());
+    for (const r of bAfter) expect(r.__v, String(r._id)).toBe(bBefore.get(String(r._id)));
+    expect(await auditsOf(bVan, 0)).toEqual([]);
+    expect(await auditsOf(bSeat, 0)).toEqual([]);
   });
 
   it('13 — the whole day: unnamed rows go, blank rows are skipped, every write audited', async () => {
@@ -1007,6 +1086,78 @@ describe('D6 rules (POST)', () => {
     expect(settled.map((r) => r.status).sort()).toEqual([200, 409]);
     expect((await liveRows(A, D_STALE)).map((r) => r.plannedTime)).toHaveLength(1);
     expect(await headOf(A, D_STALE)).toBe(2);
+  });
+
+  it('14b — the board reads its version before its rows: a save between the two never lets that draft undo it', async () => {
+    const first = await saved(D_RACE, A, [
+      row({ plannedTime: '05:00', specialist1EmployeeId: specA1 }),
+    ]);
+    const r0 = first.vehiclelessRows[0];
+    if (r0 === undefined) throw new Error('the row is saved');
+    // Another desk's save of the same board: R0 changed, one row added — its rows, as it saved them.
+    let times = 0;
+    const otherDesk = async (): Promise<string[]> => {
+      times += 1;
+      const now = await board(D_RACE, A);
+      const res = await saved(D_RACE, A, [
+        ...now.vehiclelessRows.map((r) =>
+          r.id === r0.id ? kept(r, { specialist1EmployeeId: specA2 }) : kept(r),
+        ),
+        row({ plannedTime: `0${String(5 + times)}:30` }),
+      ]);
+      return res.vehiclelessRows.map((r) => r.id).sort();
+    };
+    const original = atmCrewAssignmentRepository.dayVersion.bind(atmCrewAssignmentRepository);
+    const head = vi.spyOn(atmCrewAssignmentRepository, 'dayVersion');
+    try {
+      // (1) The other desk commits while this board is read, BEFORE its head is: the rows the board
+      // answers must be at least as new as its version — never older rows under the newer version.
+      let theirs: string[] = [];
+      head.mockImplementationOnce(async (branchId: string, date: string) => {
+        theirs = await otherDesk();
+        return original(branchId, date);
+      });
+      const read = await board(D_RACE, A);
+      expect(read.version).toBe(await headOf(A, D_RACE));
+      expect(read.vehiclelessRows.map((r) => r.id).sort()).toEqual(theirs);
+      expect(read.vehiclelessRows.find((r) => r.id === r0.id)?.specialist1EmployeeId).toBe(specA2);
+      // A's edit of that board keeps the other desk's work.
+      const mine = await save(
+        D_RACE,
+        A,
+        [...read.vehiclelessRows.map((r) => kept(r)), row({ plannedTime: '09:00' })],
+        token.org,
+        { version: read.version, filedAs: read.filedAs },
+      );
+      expect(mine.status, JSON.stringify(mine.body)).toBe(200);
+      const live = (await liveRows(A, D_RACE)).map((r) => String(r._id));
+      for (const id of theirs) expect(live).toContain(id);
+      expect(
+        String((await AtmCrewAssignmentModel.findById(r0.id).lean().exec())?.specialist1EmployeeId),
+      ).toBe(specA2);
+
+      // (2) The other desk commits after the head is read, before the board answers: newer rows
+      // under the older version — that draft's save is 409, and the other desk's rows stay.
+      head.mockImplementationOnce(async (branchId: string, date: string) => {
+        const version = await original(branchId, date);
+        theirs = await otherDesk();
+        return version;
+      });
+      const older = await board(D_RACE, A);
+      expect(older.version).toBeLessThan(await headOf(A, D_RACE));
+      const stale = await save(
+        D_RACE,
+        A,
+        older.vehiclelessRows.map((r) => kept(r, { plannedTime: '10:00' })),
+        token.org,
+        { version: older.version, filedAs: older.filedAs },
+      );
+      expect(stale.status, JSON.stringify(stale.body)).toBe(409);
+      expect(errorOf(stale).code).toBe(ErrorCodes.ATM_CREW_PLAN_STALE);
+      expect((await liveRows(A, D_RACE)).map((r) => String(r._id)).sort()).toEqual(theirs);
+    } finally {
+      head.mockRestore();
+    }
   });
 });
 

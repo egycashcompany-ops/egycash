@@ -228,11 +228,15 @@ class AtmCrewService {
     const day = ymdToUtcDate(date);
     const filedAs = branchesFiledAs(branch.links, branch.branchId);
 
-    // Step 2 — the board branch's own head (a head filed under a linked source is ignored), the
-    // rows of every branch filed as the board's, and the catalogs.
-    const [version, rows, operationIds, sectors, shiftTypes, directions, typeNames, duty] =
+    // Step 2 — the board branch's own head (a head filed under a linked source is ignored) FIRST,
+    // then the rows of every branch filed as the board's, and the catalogs. The head before the
+    // rows, as the zone set's read (map.service.ts `zones()`) and the CIT board read them: a save
+    // committing between the two gives newer rows under the older version, so the next save is a
+    // 409; the other order would label old rows with the new version and let that save overwrite
+    // the other desk's work (§8.6 step 2). The save's answer is this read too.
+    const version = await atmCrewAssignmentRepository.dayVersion(branch.branchId, date);
+    const [rows, operationIds, sectors, shiftTypes, directions, typeNames, duty] =
       await Promise.all([
-        atmCrewAssignmentRepository.dayVersion(branch.branchId, date),
         atmCrewAssignmentRepository.liveForBranchDay(filedAs, date),
         atmOperationIds(),
         sectorsInOrder(),

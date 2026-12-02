@@ -13,7 +13,9 @@
 //     unconfigured one alike;
 //   · and the reverse («والعكس»): the ATM board offers only ATM vans and ATM-list people, so nothing
 //     is offered on both sides.
-// The downstream readers (the unbranched board and pool) keep their answers. With ATM not loaded,
+// Every read of the crew pool leaves ATM's staff out — the dialogs' and «توزيع المحصنات»'s unbranched
+// pool and «حضور الطاقم» too (code review 2026-12-02: the owner's words cover every cash-transfer
+// screen that offers crew people); the unbranched board keeps its answer. With ATM not loaded,
 // `operations-crew-atm-separation-no-atm.spec.ts` shows the name rule answering alone.
 //
 // Synthetic data only: invented branch, departments, people, vans and plates. Every day is RELATIVE
@@ -34,6 +36,7 @@ import {
   type AtmCrewBoardDto,
   type FleetVehicleDto,
   type FleetVehicleTypeDto,
+  type OperationsCrewAttendanceDayDto,
   type OperationsCrewBoardDto,
   type OperationsCrewBranchBoardDto,
   type OperationsCrewBranchDirectoryDto,
@@ -235,9 +238,12 @@ const branchPool = (date: string) =>
   ok<OperationsCrewBranchDirectoryDto>(
     call('get', `/operations/crew-board/directory?date=${date}&branchId=${A}`),
   );
-/** «كشف الأطقم», «الطاقم الثابت»'s people and «إدارات العمليات»: the company's crew list, without ATM. */
+/**
+ * «كشف الأطقم», «الطاقم الثابت»'s people and «إدارات العمليات»: the company's crew list — the
+ * unbranched pool, never with ATM's staff (no opt-in: every reader of the pool leaves them out).
+ */
 const crewList = () =>
-  ok<OperationsCrewDirectoryDto>(call('get', '/operations/crew-board/directory?withoutAtm=true'));
+  ok<OperationsCrewDirectoryDto>(call('get', '/operations/crew-board/directory'));
 const standing = () => ok<OperationsStandingCrewBoardDto>(call('get', '/operations/standing-crew'));
 const atmBoard = (date: string) =>
   ok<AtmCrewBoardDto>(call('get', `/atm/crew-board?date=${date}&branchId=${A}`));
@@ -592,6 +598,27 @@ describe('«كشف الأطقم» — its roster and its flag write', () => {
   });
 });
 
+describe('«حضور الطاقم» — the crew list beside the day’s attendance', () => {
+  const attendance = () =>
+    ok<OperationsCrewAttendanceDayDto>(
+      call('get', `/operations/crew-board/attendance?date=${D_DOWN}`),
+    );
+
+  it('lists and counts no ATM person — unconfigured, and with the ATM department ticked', async () => {
+    const fallback = await attendance();
+    expect(memberIds(fallback)).toEqual(expect.arrayContaining([capA, specA, techEmp]));
+    expect(memberIds(fallback)).not.toContain(atmEmp);
+    expect(fallback.summary.total).toBe(fallback.members.length);
+    await setSetting(OperationsSettingKeys.CrewDepartmentIds, [cashDeptA, atmDeptA]);
+    const configured = await attendance();
+    expect(memberIds(configured)).toEqual(expect.arrayContaining([capA, specA]));
+    expect(memberIds(configured)).not.toContain(atmEmp);
+    // Its roster is «كشف الأطقم»'s: the crew list without ATM, counted once.
+    expect(memberIds(configured).sort()).toEqual(memberIds(await crewList()).sort());
+    expect(configured.summary.total).toBe(configured.members.length);
+  });
+});
+
 describe('«والعكس» — nothing is offered on both sides', () => {
   it('a department ticked in BOTH settings: its people are offered on the ATM board only', async () => {
     await setSetting(AtmSettingKeys.MaintenanceLeaderDepartmentIds, [atmDeptA]);
@@ -618,7 +645,7 @@ describe('«والعكس» — nothing is offered on both sides', () => {
   });
 });
 
-describe('downstream — the unbranched reads keep their answers', () => {
+describe('downstream — the unbranched reads', () => {
   it('the unbranched board lists every roster van, the ATM one included, as before', async () => {
     const board = await ok<OperationsCrewBoardDto>(
       call('get', `/operations/crew-board?date=${D_DOWN}`),
@@ -626,10 +653,39 @@ describe('downstream — the unbranched reads keep their answers', () => {
     expect(board.rows.map((row) => row.vehicleId)).toEqual(expect.arrayContaining([vCash1, vAtm1]));
   });
 
-  it('the unbranched pool (no `withoutAtm`) lists whoever it listed before', async () => {
-    const pool = await ok<OperationsCrewDirectoryDto>(
-      call('get', `/operations/crew-board/directory?date=${D_DOWN}`),
+  it('the dialogs’ and «توزيع المحصنات»’s pool lists no ATM person — unconfigured, and with the ATM department ticked', async () => {
+    // «تعيين طاقم التسليم» and «توزيع المحصنات» ask it for a day; the shipment form for its
+    // collection day, or for none.
+    const dialogs = () =>
+      Promise.all([
+        ok<OperationsCrewDirectoryDto>(
+          call('get', `/operations/crew-board/directory?date=${D_DOWN}`),
+        ),
+        ok<OperationsCrewDirectoryDto>(call('get', '/operations/crew-board/directory')),
+      ]);
+    for (const pool of await dialogs()) {
+      expect(memberIds(pool)).toEqual(expect.arrayContaining([capA, specA, techEmp]));
+      expect(memberIds(pool)).not.toContain(atmEmp);
+    }
+    await setSetting(OperationsSettingKeys.CrewDepartmentIds, [cashDeptA, atmDeptA]);
+    for (const pool of await dialogs()) {
+      expect(pool.rosterIsDerived).toBe(true);
+      expect(memberIds(pool)).toEqual(expect.arrayContaining([capA, specA]));
+      expect(memberIds(pool)).not.toContain(atmEmp);
+    }
+    // ATM's card ticking the technicians makes them ATM's in the dialogs too.
+    await setSetting(AtmSettingKeys.MaintenanceLeaderDepartmentIds, [techDeptA]);
+    await setSetting(OperationsSettingKeys.CrewDepartmentIds, []);
+    const [ticked] = await dialogs();
+    expect(memberIds(ticked)).not.toContain(techEmp);
+  });
+
+  it('the pool takes no `withoutAtm` any more: there is no pool with ATM’s staff to opt out of', async () => {
+    const res = await call(
+      'get',
+      `/operations/crew-board/directory?date=${D_DOWN}&withoutAtm=true`,
     );
-    expect(memberIds(pool)).toEqual(expect.arrayContaining([capA, specA, techEmp, atmEmp]));
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect((res.body as { error: { code: string } }).error.code).toBe(ErrorCodes.VALIDATION_FAILED);
   });
 });

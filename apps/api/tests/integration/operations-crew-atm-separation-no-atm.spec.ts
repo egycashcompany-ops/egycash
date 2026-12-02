@@ -22,6 +22,7 @@ import {
   platformPermissions,
   type FleetVehicleDto,
   type FleetVehicleTypeDto,
+  type OperationsCrewAttendanceDayDto,
   type OperationsCrewBranchDirectoryDto,
   type OperationsCrewDirectoryDto,
 } from '@ecms/contracts';
@@ -250,11 +251,28 @@ describe('ATM not loaded — the name rule alone', () => {
     expect(members).toEqual(expect.arrayContaining([capA, techEmp]));
     expect(members).not.toContain(atmEmp);
 
-    const list = await call('get', '/operations/crew-board/directory?withoutAtm=true');
-    expect(list.status, JSON.stringify(list.body)).toBe(200);
-    const listed = data<OperationsCrewDirectoryDto>(list).members.map((m) => m.employeeId);
+    // The unbranched pool: «كشف الأطقم»'s crew list (no day), the dialogs' and «توزيع المحصنات»'s
+    // (a day) — every reader of the pool, with no opt-in.
+    for (const path of [
+      '/operations/crew-board/directory',
+      `/operations/crew-board/directory?date=${DAY}`,
+    ]) {
+      const list = await call('get', path);
+      expect(list.status, JSON.stringify(list.body)).toBe(200);
+      const listed = data<OperationsCrewDirectoryDto>(list).members.map((m) => m.employeeId);
+      expect(listed, path).toEqual(expect.arrayContaining([capA, techEmp]));
+      expect(listed, path).not.toContain(atmEmp);
+    }
+  });
+
+  it('«حضور الطاقم» lists and counts nobody of the ATM-named department', async () => {
+    const res = await call('get', `/operations/crew-board/attendance?date=${DAY}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const day = data<OperationsCrewAttendanceDayDto>(res);
+    const listed = day.members.map((m) => m.employeeId);
     expect(listed).toEqual(expect.arrayContaining([capA, techEmp]));
     expect(listed).not.toContain(atmEmp);
+    expect(day.summary.total).toBe(day.members.length);
   });
 
   it('the board’s save and the flag write refuse the ATM-named department’s people', async () => {

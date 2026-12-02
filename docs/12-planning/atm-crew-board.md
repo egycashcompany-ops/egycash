@@ -16,7 +16,10 @@ what was drawn instead; the ATM module's steady-column rule on its table), S7 wi
 **S8 is built too** (§16): after S7 the owner asked that no cash-transfer crew screen show anything
 of ATM and the reverse — every CIT crew screen («لوحة التشغيلة», «الطاقم الثابت», «كشف الأطقم») now
 lists, offers and accepts no ATM van and nobody of ATM's staff list, on every install; it changes
-DC-17, R-4 and the statements §16.7 lists, each of which points there.
+DC-17, R-4 and the statements §16.7 lists, each of which points there. **A code review of the whole
+work (2026-12-02)** fixed thirteen findings and recorded one as a gap (G-24); on two findings marked
+not a defect, every pool now leaves ATM's staff out (the dialogs, «توزيع المحصنات», «حضور الطاقم»)
+and the unbranched reads stay G-4. The Review log lists each with the text it changed.
 What is left is the release work of §13.1–§13.2: the data checks, the deploy and the by-hand check of
 §10.15 in a browser.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
@@ -40,7 +43,9 @@ tests.
 >   silently widened, and never answered with an empty board. **One named exception:** the CIT reads
 >   `GET /operations/crew-board` and `GET /operations/crew-board/directory` sent **without**
 >   `branchId` keep today's company-wide answer, because the two dialogs and four screens that read
->   them are downstream readers D2 leaves unchanged (DC-1, G-4, K-12).
+>   them are downstream readers D2 leaves unchanged (DC-1, G-4, K-12). Company-wide is about branches
+>   only: since the code review of 2026-12-02 every pool, the unbranched one included, leaves ATM's
+>   staff out (§16.3).
 > - **The CIT board changes only where the owner asked:** C1 (cash vans and cash people only) and the
 >   split per branch. Every reader of `operations_crew_assignments` after the board keeps reading every
 >   row of the day as today (secured distribution, secured handover, the day board, leg assignment,
@@ -106,7 +111,7 @@ tests.
 | S0–S8 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1) | §15, §16 |
 | S8-1…S8-10 | S8's decisions | §16.2 |
 | K-1…K-12 | risks | §14.1 |
-| G-1…G-23 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8) | §14.2, §16.8 |
+| G-1…G-24 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review) | §14.2, §16.8 |
 | F-1…F-6 | follow-ups, not in this work | §14.4 |
 | D-M1…D-M8, DM-n | decisions of the ATM map spec | `docs/12-planning/atm-map-zones.md` §2 |
 | PC-12 | the decision that wrote the branch-scope rule once in `shared/base` | `docs/12-planning/administration-module-decisions-and-phases.md:97` |
@@ -238,7 +243,8 @@ department, and, with none ticked, anyone who ever got a requirements row, ATM s
   either screen's people, and both saves and the flag write refuse them; neither is split by branch.
 - **Downstream CIT readers are not narrowed** (D2): secured distribution, secured handover, the day
   board, leg assignment, the captain's app, and the two dialogs and four screens that read the
-  unbranched board and pool (G-4, K-12).
+  unbranched board and pool (G-4, K-12) — not by branch; the pool they read leaves ATM's staff out
+  (S8 as the code review of 2026-12-02 applies it, §16.3).
 - **CIT realtime for branch-scoped desks** (R-7, F-5), **the attendance page per branch** (F-3).
 - **ATM extras not asked:** a sector → areas link (G-11); a sector filter or a required sector (G-17);
   any reader of the ATM plan downstream (G-14); the crew collections in the branch move «نقل
@@ -557,7 +563,7 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | # | Decision | What the code says | Correction | Where |
 |---|---|---|---|---|
 | X-1 | D3 "else Fleet's own name rule" | The contract calls a name match on this setting "legacy bug H5" and empty "NO FILTER" (`packages/contracts/src/modules/operations.ts:2738-2749`). | D3 stands **for the board only**: Q-class chose Fleet's rule. The contract comment is rewritten; the standing crew's «إضافة سيارة» keeps "empty = no filter" (F-2). | §5.2 |
-| X-2 | D2 "downstream readers keep reading every row of the day" | Two downstream dialogs read the board endpoint and six screens read the pool endpoint. | `branchId` is opt-in on both reads; without it the answer is today's. | §7.2, G-4, K-12 |
+| X-2 | D2 "downstream readers keep reading every row of the day" | Two downstream dialogs read the board endpoint and six screens read the pool endpoint. | `branchId` is opt-in on both reads; without it the answer is company-wide (the pool, like every pool, less ATM's staff: §16.3). | §7.2, G-4, K-12 |
 | X-3 | D1 names only branch- and organization-scoped grants | Scopes are also `own`, `section`, `department` (`packages/contracts/src/common/index.ts:111`); today every holder plans the whole company (`rbac.middleware.ts:25-44`). | CIT plans with `cashCrewPlansInBranch` (Operations) and reads `own` → home; ATM plans with the shared write rule `keyReachesBranch`. | §7.1, R-2 |
 | X-4 | D4 "unconfigured fallback unchanged" | The fallback is company-wide and can hold anyone who ever got a requirements row (`crew-requirements.service.ts:249-256`). | The fallback's source is unchanged; the branch filter applies to it, and so does the ATM-name exclusion, which applies to the fallback only (DC-17). | §7.11 |
 | X-5 | D4 "restricted to the selected branch" | The save reads a person through the directory seam, which answers `branchId` and `departmentId` (`apps/api/src/platform/directory/index.ts:24-31`). | Pool and save both filter on the employee's HR branch. | §5.4 |
@@ -622,9 +628,9 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | DA-5 | A drop on a filled slot is refused («الخانة ممتلئة»), never displaces. | B1 | CIT's rule (`crew-plan.ts:220-236`); with one per slot it is the common case. |
 | DA-6 | A drop on the row: a leader → the leader's slot; a specialist → «أخصائي 1», then «أخصائي 2». The leader's slot takes a specialist only when aimed at. | B2 | B2 allows it; a drop on the row does not put a specialist in charge unasked. |
 | DA-7 | Shift switch: a van's main row toggles «صباحي» ⇄ «صباحي ومسائي» («صباحي ومسائي» refused while the van has an evening row); a van-less row takes any of the three; an evening row has none. A switch that would seat a person twice in one shift is refused, naming the person. | Q-shifts | D6's two rules, shown on screen before the save refuses them. |
-| DA-8 | The bin: a roster van's main row is emptied (its evening row stays); an off-roster van's main row is deleted with its evening row (one step); an evening row and a van-less row are deleted. | A3 | CIT's bin (`crew-plan.ts:322-345`); an evening row never stands without its main row on screen (DA-3). |
-| DA-9 | «+» shows on a main row with a van, shift «صباحي», no evening row, while planning. | A3 | A «صباحي ومسائي» row has no second row to add. |
-| DA-10 | Evening rows wear a hatched night tone with an «مسائي» chip (moon icon). On evening rows only, the tone replaces both the type's colour and a hand-picked colour: the colour picker is hidden and `rowColour` is null (the contract refuses another). Morning and «صباحي ومسائي» rows keep CIT's colour rules. | A3, D10 | Hatching tells it from all twenty palette tints (`operations/components/shift-type-look.tsx:48, 58, 78, 98`) without relying on colour. |
+| DA-8 | The bin: a roster van's main row is emptied (its evening row stays); an off-roster van's main row is deleted with its evening row (one step); an evening row and a van-less row are deleted. An off-roster van's evening row takes with it the unsaved blank «صباحي» row drawn above it (DA-3, or added when an evening row took the van): alone, that row would be saved as a new row (code review 2026-12-02). | A3 | CIT's bin (`crew-plan.ts:322-345`); an evening row never stands without its main row on screen (DA-3). |
+| DA-9 | «+» shows on a main row with a van, shift «صباحي», no evening row, while planning — and only on a van the save takes for a new seat (§8.7 step 4): an ATM van of the branch (`isAtmVan`, DA-14), off the roster not in the workshop (code review 2026-12-02). | A3 | A «صباحي ومسائي» row has no second row to add. |
+| DA-10 | Evening rows wear a hatched night tone with an «مسائي» chip (moon icon). On evening rows only, the tone replaces both the type's colour and a hand-picked colour: the colour picker is hidden and `rowColour` is null (the contract refuses another). An evening row here is any row whose shift is «مسائي», a van-less one included, as the contract reads it (code review 2026-12-02). Morning and «صباحي ومسائي» rows keep CIT's colour rules. | A3, D10 | Hatching tells it from all twenty palette tints (`operations/components/shift-type-look.tsx:48, 58, 78, 98`) without relying on colour. |
 | DA-11 | Not carried in v1: the list of §1.4. | D11 | Each writes or reads an Operations surface ATM readers do not hold; the owner is told (§14.5). |
 | DA-12 | «تبديل بين سيارتين» only between two rows of the same shift. | — | X-11. |
 | DA-13 | Roles: a toggle saves at once (one `PUT` per person, audited), as «متطلبات الطاقم» does (`operations/crew/crew.routes.ts:66-86`). A person with no role recorded shows «أخصائي» with «لم يُحدَّد بعد». | B3 | The rollout must see who is not set yet. |
@@ -1139,7 +1145,7 @@ board and its save (grep over `apps/api/src`, specs excluded):
 | Leg assignment | `assignments/assignment.service.ts:75` (`findVanById`), `:344` (`findById`) | by id | Unchanged. |
 | Day board van cards | `shipments/shipment.service.ts:758` (`findByIdsSystem`), `:846` (`findWithoutVanForDays`, `looseNumbersOf`) | by id / the day's van-less rows | Unchanged; its numbering is what the board now shows (DC-11). |
 | Captain's app | `mobile/mobile.service.ts:111` (`findForCaptainDay`), `:222`; `mobile/execution.service.ts:102` | by captain and day | Captaincy is read from any branch's row. |
-| Pool and attendance | `crew/crew-requirements.service.ts:222-227` (`takenCrew`), `:395` (`crewedOn`) | the whole day | The unbranched pool and the attendance page are unchanged. |
+| Pool and attendance | `crew/crew-requirements.service.ts:222-227` (`takenCrew`), `:395` (`crewedOn`) | the whole day | Still the whole day, every branch. Both leave ATM's staff out (S8, §16.3; code review 2026-12-02) — not a branch matter. |
 | Boot migrations | `operations.migration.ts:93, 135, 167-173, 198` | slot back-fill, index repair, colour rename | Do not read `branchId`; the new back-fill only writes it (§7.4). |
 | Helpers only | `assignments/leg-retire.ts:23`, `assignments/leg-van.ts:18`, `operations.mappers.ts:19`, `secured/secured.controller.ts:39`, `crew/crew-slots.ts:13` | — | No data read. |
 | Workforce reset | `apps/api/src/workforce-reset/targets.ts:182` | purge | Purges every row. |
@@ -1190,10 +1196,11 @@ between the bar and the grid", stays true for its record day):
 6. **`seated`:** the people on X's rows not in `members`, built by the same mapping (one
    `getDirectoryEmployees` read). Named on chips, never listed in a pool.
 
-The unbranched `directory(date)` and `attendance()` (`:350-392`) keep today's lines. **S8 (§16, S8-8)**
-adds `directory(date, { withoutAtm: true })` — the same pool less ATM's staff list — for «كشف
-الأطقم», «الطاقم الثابت» and «إدارات العمليات»; without the flag the pool is today's (G-22 for
-`attendance()`).
+The unbranched `directory(date)` and `attendance()` (`:350-392`) keep today's lines, but for ATM:
+**S8 (§16, S8-8)** first added an opt-in `withoutAtm` for «كشف الأطقم», «الطاقم الثابت» and «إدارات
+العمليات»; the code review of 2026-12-02 made the subtraction unconditional in `pool()` — the
+unbranched pool the dialogs, «توزيع المحصنات», the crew list and `attendance()` («حضور الطاقم», G-22
+closed) read never holds ATM's staff list — and retired the flag.
 
 ### 7.12 «الطاقم الثابت» on the board (DC-12)
 
@@ -1302,7 +1309,10 @@ Bodies: Appendix B.5.
   Morning and evening rows may hold the same person (Q-shifts).
 
 `atmCrewPlanIssues` — the plan schema's `superRefine` (through `atmCrewPlanIssuesToZod`) and the
-web's pre-save check run this one function, every issue reported, in this order. It returns zod paths
+web's pre-save check run this one function, every issue reported, in this order. **It compares ids as
+the server stores them — lowercased** (code review 2026-12-02): `objectId()` takes capitals and the
+save lowercases every id only after the validation edge (§8.10), so a row id, a van or a person spelled
+in two cases is one, and the rules hold however the client spells it. It returns zod paths
 (`['rows', i, field]`); the validation edge prefixes `body.` and reports a `superRefine` issue's code
 as `CUSTOM` (`apps/api/src/infrastructure/http/validate.ts:16-21`), so **the plan code travels in
 `message`**, ATM's convention (`apps/web/src/modules/atm/lib/map-errors.ts:4-7`). The person a slot
@@ -1453,8 +1463,13 @@ owner says otherwise, is a later and separate change.
 1. The branch (§8.5), resolved through the links; `filedAs = branchesFiledAs(links, branchId)`,
    answered as the board's `filedAs`; `date = query.date ?? addDays(cairoDateString(now), 1)` (`addDays`, `settlement-context.ts:118`);
    `today = cairoDateString(now)` (`atm/shared/cairo-time.ts:36`); `past = date < today`.
-2. In parallel: the day head's `version` for `(branchId, date)` — the board branch's own; a head
-   filed under a linked source is ignored (0 if none); the live rows of `branchId ∈ filedAs` and
+2. **First, on its own:** the day head's `version` for `(branchId, date)` — the board branch's own;
+   a head filed under a linked source is ignored (0 if none). **Then, in parallel** (code review
+   2026-12-02; the zone set's read, `atm/map/map.service.ts` `zones()`, and the CIT board read the same
+   way): a save committing between the two reads gives newer rows under the older version, so the
+   next save from that draft is a 409; read together, the rows could come first and be labelled with
+   the newer version, and that draft's whole-day save would undo the other desk's save. The save's
+   answer (§8.7) is this read too. The rest: the live rows of `branchId ∈ filedAs` and
    `date` (`ix_branch_date`), so rows filed under a linked source before its link show on its
    target's board, as the register reads its rows (`atm/register/register.service.ts:240-247`);
    `atmOperationIds()`; sectors, shift types, area names (§8.3); `vehicleTypeNames()`; the leader
@@ -1552,7 +1567,8 @@ live rows of `branchId ∈ filedAs` and `date` (§8.6 step 2). A saved row not n
 deleted (soft). A row the save creates is filed under the board's `branchId`; a named row keeps its
 own `branchId`, so a row filed under a linked source stays filed there (§8.2; re-run Z2), and an
 update never writes `branchId`. A row with no van, no person and no field is skipped. The web never
-sends a blank «صباحي» main row of a roster van, nor of a van whose evening row holds it (§10.7).
+sends a blank «صباحي» main row of a roster van, nor of a van whose evening row holds it, nor a new
+van-less row whose only change is its shift (§10.7).
 `rows ≤ 500` is the CIT cap (`operations.ts:2651`); an ATM day holds at most two rows per ATM van
 plus its van-less rows (K-9).
 
@@ -1630,7 +1646,9 @@ function by a different signature, the code does the following (no rule changed)
   fields of the wire) and `AtmCrewPlanResultDto` (the board plus `changedCount`).
 - **Ids.** `objectId()` takes capitals, so the save lowercases every id it is sent (the rows' ids,
   vans, sectors, types, slots and `filedAs`) before it compares them with stored ones; the role PUT
-  lowercases the employee id.
+  lowercases the employee id. The plan rules of §8.1 run at the validation edge, before that, so they
+  compare ids lowercased themselves (code review 2026-12-02): before, `'aaaa…'` and `'AAAA…'` passed
+  them as two people and the save stored one person twice in a shift.
 - **Details the text left open.** `ATM_CREW_UNKNOWN_SECTOR` / `ATM_CREW_UNKNOWN_SHIFT_TYPE`: `{ field:
   'body.rows.i.sectorId' | 'body.rows.i.shiftTypeId', code: 'NOT_ACTIVE', message: <its id> }` (not
   live, or archived). `ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`: `code: 'TAKEN'`, `message`
@@ -2054,15 +2072,15 @@ export interface AtmPlanRow extends PlanRow {   // PlanRow: crew-plan.ts:98-143
 | `atmSeatsOf(rows, id)` | every seat of a person: `{ key, slot, shift }[]` (up to two: morning + evening) |
 | `placeAtm(rows, key, slot, id, from)` | DA-4: refuses a full slot (same array back, DA-5); takes the person off `from` when it is a seat; off any seat on another row whose shift clashes with the target's; off another slot of the target row |
 | `freeAtm(rows, id, key?)` | the chip's ✕ (that seat only); a seat dropped on a pool (that seat only) |
-| `canAddEvening(rows, row)` / `addEvening(rows, mainKey, n)` | DA-9: a blank evening row of the same van (`new:<n>`, `vehicleId`, `onRoster`, `drivers` copied, `shift: 'evening'`) |
+| `canAddEvening(rows, row, workshop)` / `addEvening(rows, mainKey, n)` | DA-9: a blank evening row of the same van (`new:<n>`, `vehicleId`, `onRoster`, `drivers` copied, `shift: 'evening'`); never on a van with `isAtmVan` false, nor on an off-roster van in `workshop` (the board's `workshopVehicleIds`) |
 | `setShift(rows, key, shift)` → `rows \| { refused: 'eveningExists' \| 'personClash'; employeeId? }` | DA-7 |
-| `discardAtmRow(rows, key)` | DA-8 |
+| `discardAtmRow(rows, key)` | DA-8; an evening row's bin also drops its van's unsaved blank off-roster «صباحي» row |
 | `atmVanChoices(rows, original, free, forKey, workshop)` → `VehicleChoice[]` | §10.11 |
 | `giveAtmVan(rows, key, choice)` | a van-less row takes the van: merges into the van's blank main row (main shifts), becomes the van's evening row (evening), or becomes the van's row where it stands (an off-roster van) — CIT's `attachVan` / `takeVehicle` (`crew-plan.ts:362-430`) with the shift's van slot |
 | `atmSameRow(a, b)` | CIT `sameRow` (`:882-890`) + `shift` + `sectorId` |
 | `atmChangeCount(rows, original)` | «حفظ (n)»: rows differing + saved rows gone |
 | `rebaseAtmDraft(draft, base, next)` | CIT `rebaseDraft` (`:941-964`) with `atmSameRow`; untouched → `next` |
-| `toAtmPlan(day, branchId, version, filedAs, rows)` → `{ body: SaveAtmCrewPlan; keys: string[] }` | `filedAs` sent back exactly as the board answered it (§8.7 step 1); every row that is content, in drawn order (`keys[i]` = the row of `rows[i]`, for refusals): a person, any field, an evening row, `shift !== 'morning'`, or an off-roster van with no evening row (the van is its content). Not sent: a blank «صباحي» main row of a roster van, or of a van whose evening row holds it; a blank van-less row |
+| `toAtmPlan(day, branchId, version, filedAs, rows)` → `{ body: SaveAtmCrewPlan; keys: string[] }` | `filedAs` sent back exactly as the board answered it (§8.7 step 1); every row that is content, in drawn order (`keys[i]` = the row of `rows[i]`, for refusals): a person, any field, an evening row, `shift !== 'morning'`, or an off-roster van with no evening row (the van is its content). Not sent: a blank «صباحي» main row of a roster van, or of a van whose evening row holds it; a blank van-less row; a NEW van-less row with no person and no field whatever its shift — the server creates none (`isNothing`, §8.7, §8.10; code review 2026-12-02). A saved van-less row keeps its shift as content: the server updates it |
 | `atmPlanRefusal(error, keys, people, vans)` | a server detail `body.rows.i.<field>` → `{ key, box, message }` (App. A.3) |
 | `atmCrewMember(person)` → `OperationsCrewMemberDto` | the one adapter: requirements `{ isCaptain: role === 'leader', isSpecialist: role === 'specialist', every other flag false }`, `hasWeapon/hasLicense/hasTemporaryLicense: false`, `assignedVehicleId: null`, `availability` — so every chip, pool and card reads green leader / red specialist (`CrewPlanChip.tsx:3-5`) |
 | `atmRowShortfall(row)` | DA-16 |
@@ -2121,14 +2139,19 @@ No «ملاحظات» anywhere: table, Excel, swap fields, undo words (A2).
   classes in Appendix B.7), drawn with CIT's row bar: the row's class is `cn(EVENING_ROW, ROW_BAR)`, as
   `rowTint` combines a tint with the bar (`ROW_BAR`, `shift-type-look.tsx:142-143`; `rowTint`, `:172-173`), in indigo,
   `data-row-shift="evening"`, a «مسائي» chip with `MoonIcon`; no colour picker; its bin deletes it (the
-  main row stays). On evening rows only, the tone replaces the type's colour and any hand-picked
-  colour (DA-10); the type still shows in its «النوع» cell.
+  main row stays; an off-roster van's unsaved blank main row goes with it, DA-8). On evening rows only,
+  the tone replaces the type's colour and any hand-picked colour (DA-10); the type still shows in its
+  «النوع» cell. A van-less row set to «مسائي» wears the same tone and has no colour picker (the colour
+  and the tone follow the row's shift); its shift chip stays a button (DA-7).
 - **Main rows** keep the CIT colour rules (`resolveRowColour`, `lib/type-colours.ts:123-133`; `rowTint`);
   `data-row-shift="morning" | "both"`.
 - **The shift chip** on the main row is a button («صباحي» `SunIcon` / «صباحي ومسائي» sun+moon) opening a
   two-choice menu; «صباحي ومسائي» is disabled while the van has an evening row, tip «احذف الصف المسائي
   أولًا»; on a van-less row the menu has three choices; the tip names the window (`ATM_CREW_SHIFT_WINDOWS`).
   A refused switch is named in a toast with the person's name (DA-7). One undo step «تغيير وردية الصف …».
+  As the row's other lists (`SectorPicker`, the type, colour and time lists): the focus moves into the
+  menu when it opens, the arrow keys walk its choices, Escape closes it (`FloatingPanel`), and a pick
+  gives the focus back to the chip (code review 2026-12-02).
 - The counts strip counts rows (an evening row is a row).
 
 ### 10.10 Slots, pools, the slot's list (B1, B2, A5)
@@ -2137,7 +2160,9 @@ No «ملاحظات» anywhere: table, Excel, swap fields, undo words (A2).
   `DropDecision` (`crew-drag.ts:191-195`), so `CrewPlanSlot` draws it unchanged: pool → `free` (a seat) /
   `stay`; away → `refuse` (absent / on leave) unless moving within their own row; slot → `stay` when the
   person is there, `refuse 'notSpecialist'` for a leader aimed at a specialist slot, `refuse 'full'`
-  when taken, else `place`; row → DA-6.
+  when taken, else `place`; row → DA-6. A wrong-slot refusal is said with CIT's title
+  (`operations.crewPlan.drop.notSpecialist`) and ATM's own sentence `atm.crew.refusal.person.WRONG_SLOT`
+  — never CIT's `notSpecialistWhy`, which names CIT's «قائد وأخصائي معًا» (code review 2026-12-02).
 - **Marks** — a leader already in a specialist slot (seated before their role changed) keeps the seat
   with CIT's «ليس أخصائيًا» ring (`wrongSlotOf`'s `notSpecialist`); a specialist in the leader's slot is
   not marked (B2); a person `inCrew: false` keeps the seat with `atm.crew.people.notCrew` (DA-14).
@@ -2171,7 +2196,11 @@ vans of the payload not held in the draft for S's van slot — group `other`, un
   the same (place, free, direction, time, type, colour, addRow, removeRow, clearRow, giveVan, dropVan,
   swap, move) plus `addEvening`, `removeEvening`, `shift`, `sector` (App. A.3).
 - **Swap** — `CrewSwapDialog` with `model={ATM_SWAP_MODEL}` (P6), `fieldWords` naming «القطاع»
-  (§10.4.1) and `rows` = the rows of the same shift as the first row (DA-12); one undo step.
+  (§10.4.1) and `rows` = the rows of the same shift as the first row (DA-12); one undo step. An
+  archived sector stays on its row, as an archived type does (`SwapRules.fieldMayGo`, optional, which
+  CIT does not pass): the other row would be GIVEN it, which the save refuses (§8.7 step 6), unless
+  that row's saved row holds it; named `archivedSector` / `archivedSectorPair` (code review
+  2026-12-02).
 - **Save** — «حفظ (n)» sends `toAtmPlan(day, branch, board.version, board.filedAs, rows)`; on success
   the answered board replaces the draft and history (CIT: the `seen` block, `CrewBoardPage.tsx:432-451`);
   a refusal is put on its row and box (`atmPlanRefusal`) and named in one toast; `ATM_CREW_PLAN_STALE`
@@ -2498,10 +2527,11 @@ Appendix C.
   (`2026-02-30` refused, `2026-2-3` refused); `atmCrewPlanIssues`: each of the five codes alone with its
   path, all together (all reported, the later row named), morning + evening same person ✓, both +
   morning same person ✗, both + evening same van ✗, morning + evening same van ✓, two van-less rows
-  same person different shifts ✓; `SaveAtmCrewPlanSchema`: strict (a `notes` key is refused),
+  same person different shifts ✓, one row id / van / person spelled in two cases is one (code review
+  2026-12-02); `SaveAtmCrewPlanSchema`: strict (a `notes` key is refused),
   single-id slots, `rows ≤ 500`, calendar date, `filedAs` required (1 to `ATM_BRANCH_LINKS_MAX + 1`
   ids), the evening colour rule, and each plan issue surfacing
-  as a zod `custom` issue whose `message` is the code; `AtmCrewBoardQuerySchema` and
+  as a zod `custom` issue whose `message` is the code, one person or one van in two cases refused; `AtmCrewBoardQuerySchema` and
   `AtmCrewRolesQuerySchema` refuse a missing `branchId`.
 - `isAtmDepartmentName`'s cases stay in `apps/api/src/modules/atm/leaders/leader-list.spec.ts`
   through the re-export; `atm-departments.ts` had no spec of its own until S8, which adds
@@ -2535,7 +2565,7 @@ imports, as `apps/api/src/modules/atm/shared/branch-scope.spec.ts:17` mocks `pla
 | `apps/api/src/modules/atm/operations-boundary.spec.ts` | S4 | the file's source text (`readFileSync`), nothing imported | source pin: imports only the areas, sectors and shift-types folders, `operations/operations.mappers.ts` and `crew/crew-direction.ts` |
 | `apps/api/src/modules/atm/crew/crew-board.spec.ts` | S4 | `vi.mock` of the board's own seams: `../fleet-boundary`, `../operations-boundary`, `./crew-assignment.repository` (`liveForBranchDay` and `dayVersion`), `./crew-people`, `./crew-availability` and `loadAtmBranchLinks`; as built, also `platform/organization` (`branchService.options()`: the branch's name and the reach, §8.10) | roster vans first, off-roster after in creation order, `isAtmVan`, `freeVans` excludes roster and held vans, `unidentifiedVehicles`, `today` / `past`; rows filed under a linked source read on the target's board (`liveForBranchDay` asked for `filedAs`), the source's day head ignored (`dayVersion` asked for the board branch alone); `filedAs` answered, target first |
 
-### 12.3 API integration — CIT: `apps/api/tests/integration/operations-crew-branches.spec.ts` (new, 24 cases)
+### 12.3 API integration — CIT: `apps/api/tests/integration/operations-crew-branches.spec.ts` (new, 24 cases; 25 with 17b)
 
 **Fixture.** Two branches A and B. In each: a cash operation item, a cash van with a Fleet roster row,
 a cash van off the roster, an ATM van, a van with no operation; crew-department employees; one employee
@@ -2556,8 +2586,9 @@ reach list); a branch-A viewer without plan; an own-scoped viewer in A.
    `OUT_OF_REACH` (`body.branchId`). Viewer with A → 403. Department-scoped planner with A → 200; with B
    → 400.
 4. The A+B delegate: `POST` with A → 200 and with B → 200 (R-2).
-5. Unbranched `GET` and `GET /directory` as the branch-A planner → today's company-wide answer,
-   deep-equal to the same request before the change (snapshot with the existing helpers).
+5. Unbranched `GET` and `GET /directory` as the branch-A planner → the company-wide answer, equal to
+   the organization-wide reader's; the pool holds B's people and none of ATM's staff (code review
+   2026-12-02: every pool leaves ATM's staff out, §16.3).
 
 **B. Board content**
 6. `?branchId=A`: rows hold only A's cash roster van (the ATM van and the no-operation van absent);
@@ -2592,6 +2623,9 @@ reach list); a branch-A viewer without plan; an own-scoped viewer in A.
     refusals answer as before on a branched save.
 17. An unattributed row edited by the organization-wide planner on A → `branchId` A, audit
     `branchId: null → A`. A row saved with no change → not written (`updatedAt` unchanged).
+17b. (code review 2026-12-02) A branch-scoped A planner names an unattributed van-less row → 404, removes
+    it → 404; A's roster van held by an unattributed blank row → 409 `…_VEHICLE_TAKEN` naming that row;
+    both rows untouched, still `branchId: null` (DC-6 on the save: `seesUnattributed` in `plan()`).
 18. The pool `?branchId=A`: configured with the cash department → its A people only; unconfigured →
     A's requirements-row holders without the ATM employee; in both, a person holding a B row today
     absent and a B person seated on an A row in `seated`, not in `members`.
@@ -2612,7 +2646,7 @@ reach list); a branch-A viewer without plan; an own-scoped viewer in A.
 24. A second run writes nothing; `updatedAt` unchanged; a row a save stamped between the read and the
     write keeps the save's branch.
 
-### 12.4 API integration — ATM and Sectors (new, 23 cases)
+### 12.4 API integration — ATM and Sectors (new, 23 cases; 25 with 11b and 14b)
 
 Cases 1–19 in `apps/api/tests/integration/atm-crew-board.spec.ts` and 20–21 in
 `apps/api/tests/integration/atm-crew-roles.spec.ts` (S4); cases 22–23 in
@@ -2668,12 +2702,21 @@ the link is saved.
     `{ field: 'body.rows.1.shift', code: 'CUSTOM', message: 'VAN_SHIFT_TAKEN' }`; both + evening → 400;
     the same person morning + evening ✓; morning + both → 400 `PERSON_SHIFT_TAKEN` (in `message`); two
     slots one row → 400 `SAME_PERSON_IN_ROW`; evening with `rowColour` → 400 `EVENING_ROW_COLOUR`.
+11b. (code review 2026-12-02) The same rules with an id spelled in two cases — a person on two rows of
+    one shift, in two slots of a row, a van «صباحي ومسائي» and «مسائي», a saved row named twice → 400
+    with the plan code; nothing written, the head unmoved.
 12. Another branch's row holds the van for the same slot / the person for the same shift → 409
-    `ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`; nothing written.
+    `ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`; nothing written. A names B's row id → 400
+    `UNKNOWN_ROW`; A's whole-day save leaves B's rows of the date live, unwritten (`__v`) and unaudited
+    (code review 2026-12-02: the save's row set is the board's, DC-7).
 13. Whole day: an unnamed saved row is deleted; a blank van-less row is skipped; an unknown `id` → 400
     `UNKNOWN_ROW`; `changedCount` right; audit rows per create/update/delete; the day head moves by 1.
 14. Stale: two saves from version N — the second → 409 `ATM_CREW_PLAN_STALE`, nothing written; the
     first save of a day from 0 twice → the second 409.
+14b. (code review 2026-12-02) The read's order (§8.6 step 2), by a spy on `dayVersion`: another desk's
+    save committing before the head is read → the board's rows are that save's, and a save from it
+    keeps them; committing after the head is read → newer rows under the older version, and that
+    draft's save → 409 `ATM_CREW_PLAN_STALE`, the other desk's rows still live.
 
 **D7 / D10 / refusals**
 15. Leader newly in a specialist slot → 422 `ATM_CREW_PERSON_REFUSED` `WRONG_SLOT`; specialist in the
@@ -2732,8 +2775,11 @@ All new, under `apps/web/src/modules/atm/`:
 - `lib/atm-crew-plan.spec.ts` (S6): every function of §10.7 — keys and drawn order (an off-roster van with
   only an evening row draws a blank main row above it); DA-4 (seat → move; pool → place; a morning
   person also on evening ✓; a morning person onto another morning row moves them); full slot refused;
-  `setShift` refusals; DA-8 bin cases; DA-9; `atmVanChoices` per shift; `giveAtmVan` three cases;
-  `toAtmPlan` content rule, `keys`, and `filedAs` sent back as the board answered it; `rebaseAtmDraft` (untouched → next; touched kept; another desk's
+  `setShift` refusals; DA-8 bin cases (an off-roster van's evening row with its blank main row, and a
+  van given to a new «مسائي» row then binned: nothing to save); DA-9 (never on a van no longer ATM, nor
+  off the roster in the workshop); `atmVanChoices` per shift; `giveAtmVan` three cases;
+  `toAtmPlan` content rule (a new van-less row with only a shift is not content; a saved one is),
+  `keys`, and `filedAs` sent back as the board answered it; `rebaseAtmDraft` (untouched → next; touched kept; another desk's
   evening row added); `atmPlanRefusal` for every detail code — a server detail with `code` and one with
   `code: 'CUSTOM'` and the plan code in `message`, the person named from the row's slot;
   `atmCrewMember` role colours; `atmLooseNumber`; `atmRowShortfall` with its words.
@@ -2747,7 +2793,10 @@ All new, under `apps/web/src/modules/atm/`:
   in the bar; no `notes` anywhere; D11's column order; «+» after the bin with `{{van}}` in its label;
   `data-row-shift`; the evening row's class includes `ROW_BAR`; the four notices of §10.8 item 4; none
   of the acts of §1.4; every read sends `branchId`; `const REMEMBERED_FILTERS = ['branch'] as const;`
-  declared in the page itself (§10.1 step 3).
+  declared in the page itself (§10.1 step 3). Code review 2026-12-02: a van-less «مسائي» row — no
+  colour picker, the night tone, no type tint; «+» never on a van no longer ATM nor off the roster in
+  the workshop; the shift chip's list (focus on open, `walk`, focus back on a pick, read as source);
+  the wrong-slot toast in ATM's words; the swap's `fieldMayGo` for «القطاع».
 - `atm-crew-roles-page.spec.tsx` (S7): the branch selector, the toggle, the unset badge, view-only
   disabled, search; `const REMEMBERED_FILTERS = ['branch', 'q'] as const;` declared in the page.
 - `atm-crew-navigation.spec.ts` (S7; the `settlements-navigation.spec.ts` join): both routes behind
@@ -2969,13 +3018,17 @@ Documents (in the slice that makes the change true):
 | G-19 | Retired in revision 3 (Review log): the CIT board no longer reads ATM's departments (DC-17), so a tick on the ATM card cannot take anyone off a CIT board. **History since S8 (§16, S8-4):** the CIT screens read ATM's departments again, by the owner's request — through `platform/settings` by the contracts key, `isSettingDeclared` first, no exception probe — and a tick on the ATM card now does take its people off every CIT screen: that is what he asked for, not a gap. | — | — |
 | G-20 | ATM's cross-branch person check (DA-18) is a read inside the save's transaction; two branches' concurrent saves each pass it. | Best-effort: a new seat is offered only to the board's own people and a linked source's rows are read on the target's board, so a clash needs a seat kept from before — kept across an HR move (DA-14), or filed under a branch while a link pointed elsewhere (a link removed or re-pointed since). A per-date claims collection unique on (date, employee, shift) would guard it; not built. As built (S4, §8.10): the cross-branch van check keys on the van slot as `ux_date_vehicle_slot` does, so another branch's «صباحي ومسائي» row and an evening row on one van are not refused across branches (one plan refuses them). | Owner |
 | G-21 | The branch move «نقل البيانات» (`ATM_BRANCH_MOVE_COLLECTIONS`, `packages/contracts/src/modules/atm-settings.ts:313-331`, 17 collections pinned at `atm-settings.spec.ts:356-357`) does not carry `atm_crew_assignments` or `atm_crew_days`, and its preview does not count crew rows. | The rows stay readable on the target's board through `branchesFiledAs` (§8.6), and a save of the target's board keeps them filed where they are: only a new row is filed under the target (§8.7; re-run Z2). The move is the one way filed rows change branch, as everywhere in ATM (`atm/branch-links/link-context.ts:10-21`). Adding the crew collections to the move, with blockers for a clash on (date, van, slot) or on the day head, is F-6. | Follow-up |
-| G-22 | «حضور الطاقم» reads the company pool, which may hold ATM's staff (S8 did not change it: not among the screens the owner was told). | Unchanged (§16.8). | Owner |
+| G-22 | **Closed (code review 2026-12-02).** «حضور الطاقم» read the company pool, which may hold ATM's staff. The owner's S8 words cover every cash-transfer screen («ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm»), so it now reads the crew list without ATM's staff, as «كشف الأطقم» does (§16.3). | `attendance()` → `directory(day)`, which since the same review never holds ATM's staff (S8-8). | — |
+| G-24 | «والعكس» after a reclassification (code review 2026-12-02): a van Fleet moves from an ATM «التشغيل» to a cash one, or a person HR moves out of ATM's staff list, while an ATM row of a day holds it stays on that row — shown with DA-14's mark, kept by the save — and the CIT board of that day now lists and accepts the same van or person (cash, of the branch, not ATM). Neither board reads the other's rows, so both can crew it that day. CIT's S8-7 keeps a held van or person that has since become ATM the same way. | Unchanged; DA-14 stands (§12.4 case 17, `crew-people.spec.ts`). Two paths, neither chosen: (a) mirror S8-7 on ATM — leave off the board a held van Fleet now runs under a non-ATM «التشغيل» and a seated person no longer on ATM's list, keep such rows out of the save's deletes, and carry a hidden holder over on the save; this hides the van or person but does not stop the double booking, and keeps rows nobody sees; (b) a cross-board guard — a contracts-level port (Operations imports no ATM code, §2.3) through which the CIT lists and saves leave out, or refuse with their own code, a van or person a live ATM row holds that day, and the reverse. Not guessed: it changes DA-14 and what the owner was told in §16.1 item 4. | Owner |
 | G-23 | A person in a retired department named for ATM is ATM's on neither side (S8-5). | Counted before the deploy (§13.1 item 3; §16.8). | Data check, then owner |
 
 ### 14.3 Questions for the owner (one batch)
 
 1. **G-4** — Should «تعيين طاقم التسليم» and the shipment form offer only the branch's crews, and the
-   crew pool only the branch's people, or keep the whole day as today?
+   crew pool only the branch's people, or keep the whole day as today? (Today any `operationsCrew.view`
+   holder, a branch desk included, reads every branch's crews and pool by leaving out `branchId`, K-12;
+   the code review of 2026-12-02 left it so, as this question's to answer. The pool holds nobody of
+   ATM's staff list either way, §16.3.)
 2. **G-3** — On the CIT board, should «بدون سيارة (n)» keep the day-wide number (as secured distribution
    and the day board print it), or restart at 1 in each branch?
 3. **G-2** — An old CIT row with no van and nobody on it: is it right that only HQ sees it, until a
@@ -2994,6 +3047,9 @@ Documents (in the slice that makes the change true):
     board's leaders?
 11. **G-18 / G-20** — Must the system stop the same person being on a CIT row and an ATM row on the same
     day, or on two branches' ATM boards in the same shift?
+11b. **G-24** — When Fleet reclassifies a van, or HR moves a person, out of ATM after an ATM row of the
+    day holds them: should the ATM board stop showing that row's van or person (path (a)), or should
+    both boards refuse a van or person the other board holds that day (path (b))?
 12. **F-5** — Should CIT branch desks get live updates as the ATM desks will?
 13. **R-5 (not blocking; the default is applied)** — «هل الموظفين اللي بيظهروا في قائمة القائد في
     الصيانة هما نفسهم اللي يظهروا في لوحة طواقم الـATM؟» (Are the employees the maintenance leader
@@ -3026,7 +3082,10 @@ people the leader pickers offer (question 13 of §14.3). On the CIT board, a des
 one branch now picks the branch in «الفرع»; rows saved before on a non-cash van stay, marked, until
 cleared. S8 (§16): no cash-transfer crew screen shows an ATM van or anyone of ATM's staff list, and
 the ATM board shows nothing of cash transfer; «الطاقم الثابت» and «كشف الأطقم» are still not split by
-branch (F-1); «حضور الطاقم» is unchanged (G-22, a question).
+branch (F-1); «حضور الطاقم», «تعيين طاقم التسليم», the shipment form and «توزيع المحصنات» list nobody
+of ATM's staff either (code review 2026-12-02; G-22 closed). A
+van or person reclassified out of ATM while an ATM row of the day holds them is still shown there, and
+the CIT board may take them too (G-24, a question).
 
 ---
 
@@ -3378,7 +3437,7 @@ to show anything of ATM, and the reverse.)
 or person: «مفيش لسه حاجه اتعملت اصلا» — nothing has been entered yet: no old data to handle, no
 migration, no leftover display.
 
-**What he was told would be built** (built exactly so):
+**What he was told would be built** (built exactly so; item 5 amended since, see there):
 
 1. On every CIT crew screen — «لوحة التشغيلة» (its roster rows, the held off-roster vans, «بدون
    سيارة», the standing-crew load, the pool, the save), «الطاقم الثابت» (its rows, «إضافة سيارة», its
@@ -3394,7 +3453,12 @@ migration, no leftover display.
    configured path and the unconfigured one alike.
 4. **The reverse («والعكس»):** the ATM board already offers only ATM vans and ATM-list people; with
    CIT subtracting the same list, nothing can be on both sides.
-5. The downstream CIT readers keep their behaviour.
+5. The downstream CIT readers keep their behaviour. **Amended by the code review of 2026-12-02**
+   (a decision of the implementing session, read from the owner's own words «ميبقاش ف اوبشن ان نقل
+   اموال تظهرلها اى حاجة منatm والعكس», which name no screen): every cash-transfer screen that offers
+   crew people leaves ATM's staff out — the unbranched pool «تعيين طاقم التسليم», the shipment form
+   and «توزيع المحصنات» read, and «حضور الطاقم». The rest keeps its behaviour: the unbranched board, the
+   saves of those screens, secured handover, the day board, legs, the captain's app (§16.3).
 6. **Not done** (told, not asked): splitting «الطاقم الثابت» and «كشف الأطقم» by branch (F-1).
 
 ### 16.2 Decisions
@@ -3408,7 +3472,7 @@ migration, no leftover display.
 | S8-5 | **Active units only on the name path.** ATM's own reading takes active departments (`departmentService.options()`); DC-17 took inactive ones too. A person left in a retired ATM-named unit is not ATM's on either side. | One list (S8-3). He is on no ATM screen either, so nothing is on both sides. §13.1 item 3 counts such people before the deploy. | DC-17's "INACTIVE ones included" |
 | S8-6 | **Two codes, one per fact, on every CIT save.** 422 `OPERATIONS_CREW_VEHICLE_ATM` and 422 `OPERATIONS_CREW_MEMBER_ATM` (§16.4). Each is checked FIRST: an ATM van before its branch and its cash (`OTHER_BRANCH`, `NOT_CASH`), an ATM person before his branch. The board's ATM-person refusal moves from `OPERATIONS_CREW_MEMBER_NOT_OFFERED` / `ATM_CREW` to `OPERATIONS_CREW_MEMBER_ATM`, detail code still `ATM_CREW`, so the web reason (`atmCrew`) is one. | "A clear error code and formal-Arabic words": the same fact answers the same code on the board, the standing crew and «كشف الأطقم»; ATM-ness is the hard rule whatever the branch. | §7.13's `ATM_CREW` detail of `NOT_OFFERED`; DC-9 |
 | S8-7 | **Newly placed only, and no leftover handling.** As every other rule of the saves, a van a row already holds and a person already on that row (on that vehicle's standing row) are not asked again. A held ATM van is simply not listed. No migration and no leftover notice. | «مفيش لسه حاجه اتعملت اصلا»: nothing has been entered, so there is no old row to clear or show; the saves keep one rule for "new". | — |
-| S8-8 | **The crew list without ATM: `withoutAtm`.** `GET /operations/crew-board/directory?withoutAtm=true` answers the company pool less ATM's staff list (`OperationsCrewDirectoryQuerySchema` gains `withoutAtm: booleanQuery().optional()`). «كشف الأطقم», «الطاقم الثابت»'s people and «إدارات العمليات»'s count read it (one hook, `useOperationsCrewList()`, one cache under the pool's prefix). Without the flag the pool is today's. | Item 5: the dialogs («تعيين طاقم التسليم», the shipment form) and «توزيع المحصنات» read the unbranched pool and keep their answer; «إدارات العمليات» shares «كشف الأطقم»'s read by design (`CrewDepartmentsPage.tsx`), so its count must be the list «كشف الأطقم» shows. | §1.4's "the standing crew screen … unchanged"; DC-1's four unbranched readers (now three, plus the crew list) |
+| S8-8 | **Every pool without ATM's staff.** As built in S8, an opt-in `withoutAtm` (`GET /operations/crew-board/directory?withoutAtm=true`) gave «كشف الأطقم», «الطاقم الثابت»'s people and «إدارات العمليات»'s count the company pool less ATM's staff list, and the pool without it stayed today's for the dialogs and «توزيع المحصنات». **Since the code review of 2026-12-02** the subtraction is unconditional in `pool()` (`crew-requirements.service.ts`): every read of the pool — a branch's, the unbranched one with a day or without, and `attendance()` — leaves ATM's staff list out, on the configured path and the fallback alike. `withoutAtm` is gone from `OperationsCrewDirectoryQuerySchema` (strict, so it is refused as an unknown key, 400 `VALIDATION_FAILED`); `useOperationsCrewList()` is the pool's read for no day (`useOperationsCrewDirectory(null)`, one cache). | Item 5 as amended: the owner's words cover every cash-transfer screen that offers crew people, so no reader keeps a pool with ATM's staff. «إدارات العمليات» shares «كشف الأطقم»'s read by design (`CrewDepartmentsPage.tsx`), so its count is the list «كشف الأطقم» shows; its card is unchanged (a ticked ATM department adds nobody). | §1.4's "the standing crew screen … unchanged"; DC-1's four unbranched readers (by branch still unchanged); S8's own `withoutAtm` |
 | S8-9 | **«إضافة سيارة»: every vehicle but ATM's.** The standing crew's offer keeps its own filter (the setting, or none) and loses Fleet's ATM vans, filtered or not; `availableIsFiltered` keeps its meaning (the setting is set). Its two notices say «عدا سيارات الصراف الآلي». A standing row on an ATM van is not listed. | Item 2: "do NOT make it cash-only — that was not asked" (F-2 stays a follow-up). | F-2's "unchanged"; X-1's "empty = no filter" (now: no filter but ATM) |
 | S8-10 | **«كشف الأطقم»'s flag write refuses ATM's staff, any write.** Not only a first row: the roster never lists them, and a flag row would put them on the unconfigured fallback. | Item 1: "its flag write". | D2's "PUT … stays company-wide" (still company-wide; now ATM-free) |
 
@@ -3424,13 +3488,16 @@ migration, no leftover display.
 | | the save | `POST /operations/crew-board` | A newly placed ATM van → 422 `OPERATIONS_CREW_VEHICLE_ATM` (before `OTHER_BRANCH` / `NOT_CASH`); a newly seated ATM person → 422 `OPERATIONS_CREW_MEMBER_ATM` (before `OTHER_BRANCH`). |
 | «الطاقم الثابت» | its rows | `GET /operations/standing-crew` → `rows` | A standing row on an ATM van is not listed (`standing-crew.service.ts` `board`). |
 | | «إضافة سيارة» | same → `available` | Today's offer less ATM vans (S8-9). |
-| | its people picker | `GET /operations/crew-board/directory?withoutAtm=true` | Less ATM's staff list (S8-8). |
+| | its people picker | `GET /operations/crew-board/directory` | Less ATM's staff list (S8-8). |
 | | its save | `PUT /operations/standing-crew` | A vehicle added that is an ATM van → 422 `OPERATIONS_CREW_VEHICLE_ATM`; somebody of ATM's list newly on a vehicle → 422 `OPERATIONS_CREW_MEMBER_ATM`. `DELETE /:vehicleId` unchanged. |
-| «كشف الأطقم» | its roster | `GET /operations/crew-board/directory?withoutAtm=true` | Less ATM's staff list (S8-8). |
+| «كشف الأطقم» | its roster | `GET /operations/crew-board/directory` | Less ATM's staff list (S8-8). |
 | | its flag write | `PUT /operations/crew-board/requirements/:employeeId` | Anyone of ATM's list → 422 `OPERATIONS_CREW_MEMBER_ATM` (S8-10). |
 | «إدارات العمليات» | the people count | the crew list's read | Counts the crew list without ATM's staff: a department ticked here that ATM's list holds adds nobody. The card itself is unchanged (F-4). |
+| «حضور الطاقم» | its roster and its counts | `GET /operations/crew-board/attendance` | The crew list without ATM's staff (`attendance()` → `directory(day)`), counted once in `summary` — code review 2026-12-02, G-22 closed. |
+| «تعيين طاقم التسليم», the shipment form, «توزيع المحصنات» (person card) | the pool they name crew people from | `GET /operations/crew-board/directory?date=` (the shipment form: its collection day, or none) | Less ATM's staff list, every branch still (S8-8 since the code review of 2026-12-02, item 5 as amended; `useOperationsCrewDirectory`). A person on a CIT row who is of ATM's list — only one kept across an HR move (S8-7, G-24) — is named «…» there, as anybody the pool does not hold; «توزيع المحصنات»'s card then shows the screen's own facts. Their saves are unchanged. |
 | The ATM board, «القادة والأخصائيون» | vans, people | `/atm/crew-board`, `/atm/crew-roles` | Unchanged: Fleet's ATM vans, ATM's staff list (`source()`, pinned). |
-| Unchanged (item 5) | — | `GET /operations/crew-board` without `branchId` (the two dialogs), `GET /operations/crew-board/directory` without `branchId` or `withoutAtm` (the dialogs, «توزيع المحصنات»), «حضور الطاقم» (G-22), secured distribution, secured handover, the day board, legs, the captain's app | Today's answers. |
+| «إدارات العمليات»'s card | the departments ticked | `operations.crewDepartmentIds` | Unchanged (F-4): a department ATM's list holds may be ticked; it adds nobody to any pool. |
+| Unchanged (item 5) | — | `GET /operations/crew-board` without `branchId` (the two dialogs: every branch's rows, G-4), the saves of the two dialogs and of secured distribution, secured handover, the day board, legs, the captain's app | Today's answers. |
 
 ### 16.4 Error codes and words
 
@@ -3460,8 +3527,9 @@ standing crew and «كشف الأطقم» say the `errors.ts` words, as they say
 
 - `packages/contracts/src/modules/atm-departments.ts` — `atmStaffDepartments`, `AtmStaffDepartments`.
 - `packages/contracts/src/errors/index.ts` — the two codes; `NOT_OFFERED` and `NOT_CASH` reworded.
-- `packages/contracts/src/modules/operations.ts` — `withoutAtm` on `OperationsCrewDirectoryQuerySchema`;
-  the `CashTransferOperationIds` comment.
+- `packages/contracts/src/modules/operations.ts` — `withoutAtm` on `OperationsCrewDirectoryQuerySchema`
+  (removed again by the code review of 2026-12-02: every pool leaves ATM's staff out); the
+  `CashTransferOperationIds` comment.
 - `apps/api/src/platform/settings/settings.registry.ts`, `index.ts` — `isSettingDeclared`.
 - `apps/api/src/modules/atm/leaders/leaders.service.ts` — `source()` over `atmStaffDepartments`.
 - `apps/api/src/modules/operations/crew/cash-vans.ts` — `cashVanRule`, `isAtmVan` (`cashOperationIds`
@@ -3470,8 +3538,8 @@ standing crew and «كشف الأطقم» say the `errors.ts` words, as they say
   (`atmNamedDepartmentIds` is gone).
 - `apps/api/src/modules/operations/crew/crew.service.ts`, `crew-requirements.service.ts`,
   `crew.controller.ts`; `apps/api/src/modules/operations/standing-crew/standing-crew.service.ts`.
-- `apps/web/src/modules/operations/api/operations-api.ts` (`getCrewList`), `operations-queries.ts`
-  (`useOperationsCrewList`), `lib/crew-plan.ts`, `pages/RequirementsPage.tsx`,
+- `apps/web/src/modules/operations/api/operations-api.ts` (`getCrewList`, removed by the code review
+  of 2026-12-02), `operations-queries.ts` (`useOperationsCrewList`, now the pool's read for no day), `lib/crew-plan.ts`, `pages/RequirementsPage.tsx`,
   `pages/StandingCrewPage.tsx`, `pages/CrewDepartmentsPage.tsx`; `apps/web/src/shared/lib/errors.ts`;
   `apps/web/src/platform/localization/i18n.ts`.
 
@@ -3484,12 +3552,12 @@ standing crew and «كشف الأطقم» say the `errors.ts` words, as they say
 | `apps/api/src/modules/atm/leaders/leaders-source.spec.ts` (new) | `vi.mock` of settings, organization, directory | `source()` pinned: the reads (the setting at the organization subject, the active departments), the three paths, the four fields and their order |
 | `apps/api/src/modules/operations/crew/crew-departments.spec.ts` (rewritten) | `vi.mock` of `platform/organization`, `platform/settings` | `atmStaffDepartmentIds`: the name rule over ACTIVE units; ATM's ticks exactly; the key probed then read; ATM not loaded → the name rule, the setting never read. `resolveCrewDepartmentIds` unchanged |
 | `apps/api/src/modules/operations/crew/cash-vans.spec.ts` (rewritten) | `vi.mock` of settings and the Fleet boundary | the setting, else Fleet's cash ids, less Fleet's ATM ids; the setting naming the ATM operation; `isAtmVan` |
-| `apps/api/tests/integration/operations-crew-atm-separation.spec.ts` (new, 20 cases) | real HTTP, RBAC, database | the board's rows, «بدون سيارة», held off-roster vans (an ATM van hidden, another non-cash van kept), the standing load, the pool (unconfigured; the ATM department ticked on «إدارات العمليات»; ATM's card ticking another department), the save (both codes, with the cash-setting override and the double tick); «الطاقم الثابت»'s offer (every vehicle but ATM's; the setting naming the ATM operation), rows, people and save; «كشف الأطقم»'s roster and flag write; **the reverse**: a department ticked in both settings is offered on the ATM board only, an ATM operation in the cash setting has its vans on the ATM board only; the unbranched board and pool unchanged |
-| `apps/api/tests/integration/operations-crew-atm-separation-no-atm.spec.ts` (new, 3 cases) | boots HR, Fleet and Operations only | ATM's key undeclared; the branch pool, the crew list, the save and the flag write leave out the ATM-named department by the name rule |
-| `apps/api/tests/integration/operations-crew-branches.spec.ts` (edited) | — | the fixture writes the ATM employees' requirements rows straight in (the flag write refuses them); case 7: the setting naming the ATM item gives no cash van; case 10: DC-13 on the no-«التشغيل» van, the ATM van's row not listed; case 13: `VEHICLE_ATM`, for B's ATM van too; case 15: `MEMBER_ATM`, the tick on «إدارات العمليات» no longer rules, the kept seats written straight in |
+| `apps/api/tests/integration/operations-crew-atm-separation.spec.ts` (new, 20 cases; 22 after the code review of 2026-12-02: «حضور الطاقم», the dialogs' pool, `withoutAtm` refused — the case "the unbranched pool lists whoever it listed before" replaced) | real HTTP, RBAC, database | the board's rows, «بدون سيارة», held off-roster vans (an ATM van hidden, another non-cash van kept), the standing load, the pool (unconfigured; the ATM department ticked on «إدارات العمليات»; ATM's card ticking another department), the save (both codes, with the cash-setting override and the double tick); «الطاقم الثابت»'s offer (every vehicle but ATM's; the setting naming the ATM operation), rows, people and save; «كشف الأطقم»'s roster and flag write; **the reverse**: a department ticked in both settings is offered on the ATM board only, an ATM operation in the cash setting has its vans on the ATM board only; the unbranched board unchanged; **since the code review of 2026-12-02**: «حضور الطاقم» lists and counts no ATM person (unconfigured; the ATM department ticked), the dialogs' and «توزيع المحصنات»'s pool (with a day and without) lists none (unconfigured; ticked; ATM's card ticking another department), and `withoutAtm` is refused (400) |
+| `apps/api/tests/integration/operations-crew-atm-separation-no-atm.spec.ts` (new, 3 cases; 4 with «حضور الطاقم», code review 2026-12-02) | boots HR, Fleet and Operations only | ATM's key undeclared; the branch pool, the unbranched pool (the crew list, no day; the dialogs, a day), «حضور الطاقم», the save and the flag write leave out the ATM-named department by the name rule |
+| `apps/api/tests/integration/operations-crew-branches.spec.ts` (edited) | — | case 5 (code review 2026-12-02): the unbranched pool holds B's people and none of ATM's staff; the fixture writes the ATM employees' requirements rows straight in (the flag write refuses them); case 7: the setting naming the ATM item gives no cash van; case 10: DC-13 on the no-«التشغيل» van, the ATM van's row not listed; case 13: `VEHICLE_ATM`, for B's ATM van too; case 15: `MEMBER_ATM`, the tick on «إدارات العمليات» no longer rules, the kept seats written straight in |
 | `apps/web/src/modules/operations/lib/crew-plan.spec.ts` | pure | `planRefusal` for `OPERATIONS_CREW_VEHICLE_ATM` (`atm`) and `OPERATIONS_CREW_MEMBER_ATM` (`atmCrew`), their words |
 | `apps/web/src/modules/operations/operations-i18n.spec.ts` | — | `refused.vehicle.atm` in both catalogs; the two codes' `errors.ts` words |
-| `apps/web/src/modules/operations/api/operations-queries.spec.ts` | the query client | the crew list's key rides the pool's prefix and differs from the dialogs' |
+| `apps/web/src/modules/operations/api/operations-queries.spec.ts` | the query client | the crew list's key rides the pool's prefix; since the code review of 2026-12-02 it is the dialogs' key for no day (`useOperationsCrewDirectory(null)`), and no `withoutAtm` is sent |
 | `requirements-page.spec.tsx`, `standing-crew-page.spec.tsx`, `crew-departments-page.spec.tsx` | page render, source | the three screens read `useOperationsCrewList()`, never the dialogs' pool; the standing crew's two notices in both languages |
 
 ### 16.7 What S8 changes in this document
@@ -3506,7 +3574,8 @@ Contents and the ID legend; §3.1 (the owner's words) and §3.2's D4 row.
 | # | Gap or item | What S8 does | Who decides |
 |---|---|---|---|
 | — | Splitting «الطاقم الثابت» and «كشف الأطقم» by branch (F-1) | Not done; the owner was told. | Owner |
-| G-22 | «حضور الطاقم» (`/operations/attendance`, `GET /operations/crew-board/attendance`, `CrewAttendancePage.tsx`) reads the company pool (`attendance()` → `directory(day)`), which on the unconfigured fallback or with an ATM department ticked on «إدارات العمليات» holds ATM's staff. It is not among the screens the owner was told about. | Unchanged. One line would follow S8 (`directory(day, { withoutAtm: true })`); it is not guessed. | Owner |
+| G-22 | **Closed (code review 2026-12-02).** «حضور الطاقم» (`/operations/attendance`, `GET /operations/crew-board/attendance`, `CrewAttendancePage.tsx`) read the company pool (`attendance()` → `directory(day)`), which on the unconfigured fallback or with an ATM department ticked on «إدارات العمليات» holds ATM's staff. The owner's words cover every cash-transfer screen, not only the three named. | `attendance()` → `directory(day)`, the pool that since the same review never holds ATM's staff (S8-8); pinned in both separation specs (§16.6). | — |
+| G-24 | «والعكس» after a reclassification: a van or person that leaves ATM while an ATM row of the day holds it stays there (DA-14), and the CIT board may crew it too (§14.2). | Unchanged; two paths recorded in §14.2, neither guessed. | Owner |
 | G-23 | A person in a RETIRED department named for ATM is ATM's on neither side (S8-5): he may be offered on CIT if a requirements row or a ticked department lists him. | §13.1 item 3 counts them before the deploy. | Data check, then owner |
 | — | F-2 (the cash rule on «إضافة سيارة»), F-4 (a warning on «إدارات العمليات» for a department ATM's list holds) | Not done (not asked). | Owner |
 
@@ -3610,6 +3679,7 @@ No setting key is added, so `systemAdmin.settings.keys.*` gains nothing (§8.4).
 | `atm.crew.refusal.plan.TOO_BIG` | الاتجاه المكتوب يدويًا 80 حرفًا على الأكثر | A direction typed by hand is at most 80 characters |
 | `atm.crew.refusal.OUT_OF_REACH` | هذا الفرع خارج صلاحيتك — حدّث الصفحة واختر فرعًا | This branch is outside your access — refresh the page and choose a branch |
 | `atm.crew.fileStem` | atm-crew-board | atm-crew-board |
+| `operations.crewPlan.swap.reason.archivedSector` / `archivedSectorPair` (code review 2026-12-02; the swap window's own namespace, beside `archivedType` / `archivedPair`; only the ATM board's `fieldMayGo` produces them) | قطاع موقوف — لا يُعطى لسيارة أخرى / قطاع {{row}} موقوف ويبقى عليها — فلا يُبادَل القطاعان | an archived sector — it is not given to another vehicle / the sector on {{row}} is archived and stays there — so the two sectors are not exchanged |
 
 `ATM_WORDS` (P4) — the shared pieces' keys in ATM's words, asked through `scopedKey` at the call sites
 of §10.4: `operations.crewPlan.columns.captain` («قائد الطاقم», `i18n.ts:31252`) →
@@ -3623,7 +3693,9 @@ permission: `operations.crewPlan.columns.specialist1` / `.specialist2` («أخص
 `operations.crewPlan.card.seat` («في التشغيلة»), `operations.crewPlan.placeHere` («ضع هنا»),
 `operations.crewPlan.picker.free` («متاح») and `.picker.section.*`, `operations.crewPlan.pools.noMatch`,
 and the away words — `operations.crewPlan.away.*`, `.drop.absent` / `.drop.onLeave` («غائب»,
-«إجازة», «غائب في هذا اليوم» …). The ⚠ tip joins `atm.crew.short.leader` with CIT's
+«إجازة», «غائب في هذا اليوم» …). A wrong-slot drop is titled `operations.crewPlan.drop.notSpecialist`
+(«لا يُعيَّن قائد في خانة أخصائي») and explained by ATM's `atm.crew.refusal.person.WRONG_SLOT`, never by
+CIT's `.drop.notSpecialistWhy`, which names CIT's «قائد وأخصائي معًا» (§10.10). The ⚠ tip joins `atm.crew.short.leader` with CIT's
 `operations.crewPlan.short.specialists1` / `.specialists2` («ينقصها أخصائي» / «ينقصها أخصائيان») by
 « · », as CIT's `shortText` does (`CrewBoardPage.tsx:1512-1525`).
 
@@ -3790,39 +3862,43 @@ export type AtmCrewPlanIssueCode =
 export interface AtmCrewPlanIssue { path: ['rows', number, string]; code: AtmCrewPlanIssueCode }
 const SLOT_FIELDS = ['leaderEmployeeId', 'specialist1EmployeeId', 'specialist2EmployeeId'] as const;
 
-/** §8.1 — every issue, in the table's order; a clash names the LATER row (or slot). */
+/** §8.1 — every issue, in the table's order; a clash names the LATER row (or slot). Ids are
+ *  compared lowercased, as the server stores them (code review 2026-12-02). */
 export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanIssue[] => {
   const issues: AtmCrewPlanIssue[] = [];
   const add = (i: number, field: string, code: AtmCrewPlanIssueCode): void => {
     issues.push({ path: ['rows', i, field], code });
   };
+  const same = (id: string | null): string | null => (id === null ? null : id.toLowerCase());
   const ids = new Set<string>();
   rows.forEach((row, i) => {
     if (row.id === undefined) return;
-    if (ids.has(row.id)) add(i, 'id', 'DUPLICATE_ROW_ID');
-    ids.add(row.id);
+    const id = row.id.toLowerCase();
+    if (ids.has(id)) add(i, 'id', 'DUPLICATE_ROW_ID');
+    ids.add(id);
   });
   rows.forEach((row, i) => {
     const inRow = new Set<string>();
     for (const field of SLOT_FIELDS) {
-      const person = row[field];
+      const person = same(row[field]);
       if (person === null) continue;
       if (inRow.has(person)) add(i, field, 'SAME_PERSON_IN_ROW');
       inRow.add(person);
     }
   });
   rows.forEach((row, i) => {
-    if (row.vehicleId === null) return;
+    const van = same(row.vehicleId);
+    if (van === null) return;
     const earlier = rows.slice(0, i);
-    if (earlier.some((r) => r.vehicleId === row.vehicleId && atmShiftsClash(r.shift, row.shift))) {
+    if (earlier.some((r) => same(r.vehicleId) === van && atmShiftsClash(r.shift, row.shift))) {
       add(i, 'shift', 'VAN_SHIFT_TAKEN');
     }
   });
   rows.forEach((row, i) => {
     const earlier = rows.slice(0, i).filter((r) => atmShiftsClash(r.shift, row.shift));
     for (const field of SLOT_FIELDS) {
-      const person = row[field];
-      if (person !== null && earlier.some((r) => SLOT_FIELDS.some((f) => r[f] === person))) {
+      const person = same(row[field]);
+      if (person !== null && earlier.some((r) => SLOT_FIELDS.some((f) => same(r[f]) === person))) {
         add(i, field, 'PERSON_SHIFT_TAKEN');
       }
     }
@@ -4006,6 +4082,45 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Code review — 2026-12-02
+
+Fourteen verified findings of a code review of the whole work. Each fix was written test first (the
+test seen failing for the defect, then green); the two test-only findings were checked by mutating the
+line they guard. Where the text described the behaviour, it now says what the code does.
+
+| # | Finding | Fix | Test | Text changed |
+|---|---|---|---|---|
+| 1, 3 | The D6 plan rules compared ids as sent; the save lowercases them only afterwards, so one person or van spelled in two cases passed them and was stored twice in a shift, a slot or a van slot. | `atmCrewPlanIssues` compares ids lowercased — the schema's `superRefine` and the web's pre-save check run it. | `atm-crew.spec.ts` (two cases); `atm-crew-board.spec.ts` case 11b | §8.1, §8.10 Ids, App. B.5, §12.1, §12.4 |
+| 2 | The board read its head and its rows together, so a save committing between them could label old rows with the new version, and that draft's save undid the other desk's work without a 409. | `read()` reads the head first, then the rows and catalogs (as `map.service.ts` `zones()` and the CIT board). | `atm-crew-board.spec.ts` case 14b (a spy on `dayVersion`) | §8.6 step 2, §12.4 |
+| 4 | Binning an off-roster van's evening row left its blank «صباحي» row, which the save then created. | `discardAtmRow` drops that unsaved blank off-roster main row with the evening row. | `atm-crew-plan.spec.ts` (three cases) | DA-8, §10.7, §10.9, §12.7 |
+| 5 | The shift chip's list took no focus, walked by no arrow, and dropped the focus after a pick. | `ShiftChip`: focus on open, `walk`, focus back to the chip (`SectorPicker`'s pattern). | `atm-crew-board-page.spec.tsx` (source) | §10.9, §12.7 |
+| 6 | «+» showed on a van the save refuses for a new seat (no longer ATM; off the roster in the workshop). | `canAddEvening(rows, row, workshop)` checks `isAtmVan` and the workshop; the page passes `workshopIds`. | `atm-crew-plan.spec.ts`; `atm-crew-board-page.spec.tsx` (render) | DA-9, §10.7, §12.7 |
+| 7 | The swap moved an archived «القطاع» to another row, which the save refuses. | `SwapRules.fieldMayGo` (optional; CIT passes none) keeps it; refusals `archivedSector` / `archivedSectorPair`, words in both locales. | `crew-swap-model.spec.ts`; `atm-crew-board-page.spec.tsx` (source) | §10.12, App. A.3 |
+| 8 | A new van-less row whose only change was its shift was counted and sent, and the server dropped it. | `isAtmContent`: a NEW van-less row needs a person or a field (the server's `isNothing`); a saved one keeps its shift as content. | `atm-crew-plan.spec.ts` | §8.7, §10.7, §12.7 |
+| 9 | A van-less «مسائي» row showed a colour picker that did nothing and wore its type's tint. | The colour picker, the night tone, the colour marks and the chips' contrast follow `row.shift === 'evening'`. | `atm-crew-board-page.spec.tsx` (render) | DA-10, §10.9, §12.7 |
+| 10 | The wrong-slot toast explained CIT's «قائد وأخصائي معًا», which ATM does not have. | `sayRefusal` explains with `atm.crew.refusal.person.WRONG_SLOT`; `ATM_WORDS` unchanged (four keys). | `atm-crew-board-page.spec.tsx` (source) | §10.10, App. A.3 |
+| 11 | «حضور الطاقم», a cash-transfer crew screen, listed and counted ATM's staff. | Decision (b) below: the pool leaves ATM's staff out unconditionally, so `attendance()` → `directory(day)` never lists them. | both separation specs («حضور الطاقم» cases) | §7.11, §14.2 G-22, §14.5, §16.3, §16.6, §16.8 |
+| 12 | «والعكس» after a reclassification: an ATM row keeps a van or person that left ATM while the CIT board takes it too. | **Not changed — recorded as G-24.** Two paths (hide on ATM as S8-7 hides on CIT; or a cross-board guard) change DA-14 and what the owner was told (§16.1 item 4); the owner's rule is not to guess. | — | §14.2 G-24, §14.3 11b, §14.5, §16.8 |
+| 13 | No test held DC-6 on the CIT save (a branch desk addressing a row with no branch). | Test only. | `operations-crew-branches.spec.ts` case 17b (fails with `unattributed = true`) | §12.3 |
+| 14 | No test held that an ATM save of branch A leaves branch B's rows of the date alone. | Test only. | `atm-crew-board.spec.ts` case 12, extended (fails with `liveForDate`) | §12.4 |
+
+Two findings the verifier marked not a defect, decided by the implementing session:
+
+- **(a) "The per-branch CIT board can be bypassed by omitting `branchId`."** No code change: the
+  unbranched `GET /operations/crew-board` and `GET /operations/crew-board/directory` are the recorded
+  exception G-4 (K-12; the governing rule names it) — today's behaviour for «تعيين طاقم التسليم», the
+  shipment form and «توزيع المحصنات». It goes to the owner as question 1 of §14.3, which now says so.
+- **(b) The owner's S8 words cover every cash-transfer screen that offers crew people**, not only the
+  three crew screens: the subtraction of ATM's staff list is unconditional in `pool()` — the
+  unbranched pool the two dialogs and «توزيع المحصنات» read, and «حضور الطاقم» (finding 11) — and the
+  opt-in `withoutAtm` is gone (contracts, controller, service, web; refused now as an unknown key).
+  «إدارات العمليات»'s card is unchanged (a ticked ATM department adds nobody). Tests: the separation
+  specs (the dialogs' pool with a day and without, unconfigured / ticked / ATM's card ticking another
+  department; «حضور الطاقم»; `withoutAtm` → 400), the no-ATM spec (both unbranched reads), CIT case 5,
+  `operations-queries.spec.ts` (the crew list is the pool's read for no day). Text changed: the
+  governing rule's exception, the out-of-scope list, X-2, §7.9, §7.11, §12.3 case 5, §14.3 question 1,
+  §14.5, §16.1 item 5 (amended), S8-8, §16.3, §16.5, §16.6.
 
 ### Review — 2026-12-01
 

@@ -135,10 +135,7 @@ const render = (
   qc.setQueryData(['organization', 'departments', 'reference-options', 'withInactive'], [CASH]);
   qc.setQueryData(['organization', 'branches', 'options', 'withInactive'], BRANCHES);
   if (roster !== null) {
-    qc.setQueryData(
-      listKey('operations', 'crewDirectory', { date: 'tomorrow', withoutAtm: true }),
-      roster,
-    );
+    qc.setQueryData(listKey('operations', 'crewDirectory', { date: 'tomorrow' }), roster);
   }
   const html = renderToStaticMarkup(
     <Provider store={store}>
@@ -192,9 +189,7 @@ describe('«إدارات العمليات» — the card is the page', () => {
     const { html, qc } = render(<CrewDepartmentsPage />, { permissions: ['setting.edit'] });
     expect(html).not.toContain('data-crew-departments-people');
     // The query exists (the hook ran) but was never sent: disabled, so no 403 to show.
-    const state = qc.getQueryState(
-      listKey('operations', 'crewDirectory', { date: 'tomorrow', withoutAtm: true }),
-    );
+    const state = qc.getQueryState(listKey('operations', 'crewDirectory', { date: 'tomorrow' }));
     expect(state?.fetchStatus ?? 'idle').toBe('idle');
     expect(state?.data).toBeUndefined();
   });

@@ -16,11 +16,11 @@
 //
 // S8 — NOTHING OF ATM (docs/12-planning/atm-crew-board.md §16). The owner, 2026-12-01: «كشف الطاقم
 // والطاقم الثابت متغيروش ليه ؟ انا اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm».
-// Nobody of ATM's staff list (the one the ATM board offers, `crew-departments.ts`) is offered by a
-// branch's pool or by the crew list «كشف الأطقم», «الطاقم الثابت» and «إدارات العمليات» read
-// (`withoutAtm`), and «كشف الأطقم»'s flag write refuses him (`OPERATIONS_CREW_MEMBER_ATM`) — whatever
-// «إدارات العمليات» ticks. The company-wide pool without `withoutAtm` is today's, for the dialogs and
-// the screens after the board (G-4).
+// Nobody of ATM's staff list (the one the ATM board offers, `crew-departments.ts`) is offered by ANY
+// read of the pool — a branch's, and the company-wide one «كشف الأطقم», «الطاقم الثابت», «إدارات
+// العمليات», «حضور الطاقم», the two dialogs and «توزيع المحصنات» read (code review 2026-12-02: the
+// owner's words cover every cash-transfer screen that offers crew people) — and «كشف الأطقم»'s flag
+// write refuses him (`OPERATIONS_CREW_MEMBER_ATM`), whatever «إدارات العمليات» ticks.
 import {
   ErrorCodes,
   OperationsSettingKeys,
@@ -191,7 +191,7 @@ class OperationsCrewRequirementsService {
    */
   async directory(
     date: Date | undefined,
-    query?: { search?: string; withoutAtm?: boolean },
+    query?: { search?: string },
   ): Promise<OperationsCrewDirectoryDto> {
     return (await this.pool(date, query, null)).directory;
   }
@@ -218,12 +218,11 @@ class OperationsCrewRequirementsService {
   }
 
   /**
-   * The pool of the company (`branch` null — exactly as before, unless `withoutAtm`) or of one
-   * branch (never with ATM's staff, S8).
+   * The pool of the company (`branch` null) or of one branch — never with ATM's staff (S8).
    */
   private async pool(
     date: Date | undefined,
-    query: { search?: string; withoutAtm?: boolean } | undefined,
+    query: { search?: string } | undefined,
     branch: { branchId: string; unattributed: boolean } | null,
   ): Promise<{ directory: OperationsCrewDirectoryDto; seated: OperationsCrewMemberDto[] }> {
     const day = utcDay(date ?? new Date());
@@ -282,11 +281,10 @@ class OperationsCrewRequirementsService {
         : assignments.filter((row) => !onBoard(row)).flatMap((row) => crewMembers(row)),
     );
     // S8 — ATM's staff list (the one the ATM board offers), taken away on the configured path and
-    // the fallback alike: a branch's pool always, the company's when asked (`withoutAtm`).
-    const atmStaff =
-      branch === null && query?.withoutAtm !== true ? null : await atmStaffDepartmentIds();
+    // the fallback alike, from every pool: a branch's and the company's.
+    const atmStaff = await atmStaffDepartmentIds();
     const notAtm = (employee: DirectoryEmployee): boolean =>
-      atmStaff === null || !isAtmPerson(atmStaff, employee.departmentId);
+      !isAtmPerson(atmStaff, employee.departmentId);
     const roster =
       branch === null
         ? crewList.filter(notAtm)
@@ -394,9 +392,10 @@ class OperationsCrewRequirementsService {
    * The day's attendance BESIDE the roster — read-only, and gating nothing.
    *
    * It reuses `directory()` rather than re-reading the roster, so "who is Operations crew" has one
-   * answer in the system. Every member of the roster appears, including the ones attendance has no
-   * record for: an absent screen row is a fact a planner needs, and silently omitting the unknowns
-   * would make the page look complete when it is not.
+   * answer in the system — the crew list «كشف الأطقم» shows, which never holds ATM's staff (S8:
+   * «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm»). Every member of the roster appears,
+   * including the ones attendance has no record for: an absent screen row is a fact a planner needs,
+   * and silently omitting the unknowns would make the page look complete when it is not.
    *
    * Legacy never asked this question for cash-transfer crew at all (discovery §10.2). Showing it
    * is the new part; refusing to act on it is the part that stays legacy-faithful.

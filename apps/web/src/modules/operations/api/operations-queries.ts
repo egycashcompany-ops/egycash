@@ -673,15 +673,11 @@ export const useOperationsCrewDirectory = (date: string | null, enabled = true) 
 
 /**
  * S8 (docs/12-planning/atm-crew-board.md §16) — the crew list «كشف الأطقم», «الطاقم الثابت» and
- * «إدارات العمليات» share: no day, and without ATM's staff (the server leaves them out). Under the
- * pool's prefix, so a plan, a flag write or a settings save stales it with the pool.
+ * «إدارات العمليات» share: the pool for no day, which never holds ATM's staff (the server leaves them
+ * out of every pool). Under the pool's prefix, so a plan, a flag write or a settings save stales it
+ * with the pool.
  */
-export const useOperationsCrewList = (enabled = true) =>
-  useQuery({
-    queryKey: listKey(MODULE, 'crewDirectory', { date: 'tomorrow', withoutAtm: true }),
-    queryFn: () => api.getCrewList(),
-    enabled,
-  });
+export const useOperationsCrewList = (enabled = true) => useOperationsCrewDirectory(null, enabled);
 
 /**
  * «الفرع» (docs/12-planning/atm-crew-board.md §10.1): the branches the board may be read for. The

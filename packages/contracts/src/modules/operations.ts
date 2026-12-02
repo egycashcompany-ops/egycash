@@ -2102,19 +2102,18 @@ export interface OperationsCrewBranchDirectoryDto extends OperationsCrewDirector
 }
 
 /**
- * `branchId` (§7.2, DC-1): the branch board's pool. ABSENT means today's company-wide pool,
- * unchanged — the four screens that read it name no branch (G-4). A branch outside the caller's
- * reach is refused (400 `OUT_OF_REACH`, field `query.branchId`), never widened.
+ * `branchId` (§7.2, DC-1): the branch board's pool. ABSENT means the company-wide pool — the
+ * screens that read it name no branch (G-4). A branch outside the caller's reach is refused (400
+ * `OUT_OF_REACH`, field `query.branchId`), never widened.
  *
- * `withoutAtm` (S8, §16): the company-wide pool WITHOUT ATM's staff list — what «كشف الأطقم», «الطاقم
- * الثابت» and «إدارات العمليات» read. Absent or false: today's pool, unchanged, for the dialogs and
- * the screens after the board (G-4). A branch's pool leaves ATM's people out always.
+ * Every pool leaves ATM's staff list out (S8, §16; the code review of 2026-12-02 made it every
+ * reader's, the dialogs' and «توزيع المحصنات»'s included): there is no opt-in, and the former
+ * `withoutAtm` is refused as an unknown key.
  */
 export const OperationsCrewDirectoryQuerySchema = z
   .object({
     date: z.coerce.date().optional(),
     branchId: objectId().optional(),
-    withoutAtm: booleanQuery().optional(),
   })
   .strict();
 export type OperationsCrewDirectoryQuery = z.infer<typeof OperationsCrewDirectoryQuerySchema>;

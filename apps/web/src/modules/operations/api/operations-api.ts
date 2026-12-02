@@ -352,19 +352,13 @@ export const planCrew = (
 ): Promise<OperationsCrewBranchBoardDto & { changedCount: number }> =>
   post<OperationsCrewBranchBoardDto & { changedCount: number }>('/operations/crew-board', body);
 
-/** The pool: the roster, with flags, and who is already taken on the requested day. */
+/**
+ * The pool: the roster, with flags, and who is already taken on the requested day. Never ATM's staff
+ * (S8, docs/12-planning/atm-crew-board.md §16): the server leaves them out of every pool.
+ */
 export const getCrewDirectory = (date: string | null): Promise<OperationsCrewDirectoryDto> =>
   get<OperationsCrewDirectoryDto>(
     `/operations/crew-board/directory${date === null ? '' : buildQuery({ date })}`,
-  );
-
-/**
- * S8 (docs/12-planning/atm-crew-board.md §16): the company's crew list WITHOUT ATM's staff — what
- * «كشف الأطقم», «الطاقم الثابت» and «إدارات العمليات» read. The dialogs keep `getCrewDirectory`.
- */
-export const getCrewList = (): Promise<OperationsCrewDirectoryDto> =>
-  get<OperationsCrewDirectoryDto>(
-    `/operations/crew-board/directory${buildQuery({ withoutAtm: true })}`,
   );
 
 /** ONE branch's pool for the board's day (§7.11), and the people on its rows the pool leaves out. */

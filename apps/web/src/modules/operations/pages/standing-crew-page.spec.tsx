@@ -808,7 +808,7 @@ const renderPage = ({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   qc.setQueryData(listKey('operations', 'standingCrew', {}), STANDING_DTO);
-  qc.setQueryData(listKey('operations', 'crewDirectory', { date: 'tomorrow', withoutAtm: true }), {
+  qc.setQueryData(listKey('operations', 'crewDirectory', { date: 'tomorrow' }), {
     date: T0,
     members: [CAPTAIN],
     rosterIsDerived: true,

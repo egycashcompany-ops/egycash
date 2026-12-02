@@ -167,11 +167,9 @@ const render = ({
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } },
   });
-  // The crew list every roster screen shares: no day, and — S8 (§16) — without ATM's staff.
-  qc.setQueryData(
-    listKey('operations', 'crewDirectory', { date: 'tomorrow', withoutAtm: true }),
-    roster,
-  );
+  // The crew list every roster screen shares: the pool for no day, which — S8 (§16) — never holds
+  // ATM's staff.
+  qc.setQueryData(listKey('operations', 'crewDirectory', { date: 'tomorrow' }), roster);
   return renderToStaticMarkup(
     <Provider store={store}>
       <QueryClientProvider client={qc}>

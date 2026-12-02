@@ -384,6 +384,21 @@ its entry here in the same PR.
   the bar, «المعروض N من M» stands at the end of the totals' line up to 1535px wide (from 1536 at the
   bar's end, as before), so a filter still adds no line.
 
+- **The three cash-transfer screens that pick a crew show one branch's crews**
+  (`docs/12-planning/atm-crew-board.md` §17, slice S9; the owner's answer «يتقسموا بالفرع في نفس
+  الشغل ده»). «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع المحصنات»'s
+  vans each open with «الفرع», chosen as on «لوحة التشغيلة» (the top bar's branch when offered, else
+  the only one, else the account chooses), and offer only that branch's crews and people. Another
+  branch clears the crew picked on the one left, and says so. A crew already saved from another
+  branch keeps its names: the dialogs say it, and «توزيع المحصنات» keeps that van, marked «من فرع
+  آخر», for what is saved on it — it takes no new one. The saves refuse a crew or a captain outside
+  the account's crew reach (`OPERATIONS_CREW_ROW_OUT_OF_REACH`, `OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH`);
+  a row filed under no branch is for company-wide access only. The crew board's reads that name no
+  branch — and «كشف الأطقم», «الطاقم الثابت»'s people, «إدارات العمليات»'s count and «حضور الطاقم»
+  that read them — now answer an account without company-wide access only its own branches' crews
+  and people; company-wide accounts see no change. An account without the crews permission sees
+  «توزيع المحصنات» as before (a question for the owner, G-25).
+
 - **Crew boards — shared groundwork, no change to any screen**
   (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch
   page offers, with each board's plan rule passed in. Fleet's `vehicle-kinds.ts`: the one

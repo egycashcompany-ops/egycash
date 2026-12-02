@@ -19,7 +19,13 @@ lists, offers and accepts no ATM van and nobody of ATM's staff list, on every in
 DC-17, R-4 and the statements §16.7 lists, each of which points there. **A code review of the whole
 work (2026-12-02)** fixed thirteen findings and recorded one as a gap (G-24); on two findings marked
 not a defect, every pool now leaves ATM's staff out (the dialogs, «توزيع المحصنات», «حضور الطاقم»)
-and the unbranched reads stay G-4. The Review log lists each with the text it changed.
+and the unbranched reads stayed G-4. The Review log lists each with the text it changed. **§17 is
+built too (S9):** on 2026-12-02 the owner answered G-4 — the three cash-transfer screens that pick a
+crew («تعيين طاقم التسليم», the shipment form, «توزيع المحصنات») are split by branch like the board,
+in this same work. Each now shows one branch's crews in a «الفرع» chosen as the board chooses it,
+their saves refuse a crew row or a captain outside the caller's crew reach, and the reads that name
+no branch answer the whole company only to an organization-wide holder; G-4 and K-12 are closed, and
+two gaps are new (G-25, G-26).
 What is left is the release work of §13.1–§13.2: the data checks, the deploy and the by-hand check of
 §10.15 in a browser.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
@@ -40,12 +46,12 @@ tests.
 > - «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية». The server decides which branches a
 >   caller may read and plan (`apps/api/src/shared/base/branch-scope.ts:1-21`). A branch the browser
 >   sends only selects inside that reach. One outside it is refused (400 `OUT_OF_REACH`), never
->   silently widened, and never answered with an empty board. **One named exception:** the CIT reads
->   `GET /operations/crew-board` and `GET /operations/crew-board/directory` sent **without**
->   `branchId` keep today's company-wide answer, because the two dialogs and four screens that read
->   them are downstream readers D2 leaves unchanged (DC-1, G-4, K-12). Company-wide is about branches
->   only: since the code review of 2026-12-02 every pool, the unbranched one included, leaves ATM's
->   staff out (§16.3).
+>   silently widened, and never answered with an empty board. **The one named exception is closed
+>   (§17, the owner's answer of 2026-12-02):** the CIT reads sent **without** `branchId` (`GET
+>   /operations/crew-board`, `/directory`, `/attendance`) answer the company-wide day only to an
+>   organization-wide holder of `operationsCrew.view`; anyone else reads only his readable branches
+>   (CP-10). Since the code review of 2026-12-02 every pool, the unbranched one included, leaves
+>   ATM's staff out (§16.3).
 > - **The CIT board changes only where the owner asked:** C1 (cash vans and cash people only) and the
 >   split per branch. Every reader of `operations_crew_assignments` after the board keeps reading every
 >   row of the day as today (secured distribution, secured handover, the day board, leg assignment,
@@ -87,6 +93,7 @@ tests.
 14. Risks, gaps and owner questions
 15. Implementation slices, in order
 16. S8 — CIT/ATM separation
+17. The crew-picking screens per branch
 - Appendix A. i18n keys (ar + en)
 - Appendix B. Code bodies
 - Appendix C. Existing specs each slice edits
@@ -98,6 +105,7 @@ tests.
 |---|---|---|
 | A1–A5, B1–B3, C1 | the owner's numbered requests | §3.1 |
 | Q-scope, Q-sector, Q-shifts, Q-when, Q-class | the owner's answers (2026-12-01) | §3.1 |
+| Q-pickers | the owner's answer on the crew-picking screens (2026-12-02) | §3.1, §17.1 |
 | D1–D12 | the binding decisions | §3.2 |
 | X-1…X-14 | where the code disagrees with a decision, and the smallest correction | §4.1 |
 | R-1…R-13 | resolutions between the two joined sections | §4.2 |
@@ -108,10 +116,11 @@ tests.
 | items 47–50; #1…#46 | the review's merged findings (stages A–C; stages D–E) | Review log |
 | re-run Z1…Z6, re-run R1…R10 | the re-run's verified findings (zoom-out; implementation readiness), always written with «re-run» — not the resolutions R-1…R-13, nor stage D–E's reviewer items («zoom-out Z6», «readiness R8») | Review log; §3.2's second table |
 | P1–P6 | opt-in props on the shared web pieces | §10.4 |
-| S0–S8 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1) | §15, §16 |
+| S0–S9 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1) | §15, §16, §17 |
 | S8-1…S8-10 | S8's decisions | §16.2 |
+| CP-1…CP-12 | the crew-picking screens' decisions (S9) | §17.2 |
 | K-1…K-12 | risks | §14.1 |
-| G-1…G-24 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review) | §14.2, §16.8 |
+| G-1…G-26 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17) | §14.2, §16.8, §17.7 |
 | F-1…F-6 | follow-ups, not in this work | §14.4 |
 | D-M1…D-M8, DM-n | decisions of the ATM map spec | `docs/12-planning/atm-map-zones.md` §2 |
 | PC-12 | the decision that wrote the branch-scope rule once in `shared/base` | `docs/12-planning/administration-module-decisions-and-phases.md:97` |
@@ -241,10 +250,12 @@ department, and, with none ticked, anyone who ever got a requirements row, ATM s
   الأطقم»'s flag write) stays company-wide (D2). **S8 changes both screens** (§16.3): no ATM van in
   the standing crew's rows or «إضافة سيارة» (still not cash only, F-2), nobody of ATM's staff list in
   either screen's people, and both saves and the flag write refuse them; neither is split by branch.
-- **Downstream CIT readers are not narrowed** (D2): secured distribution, secured handover, the day
-  board, leg assignment, the captain's app, and the two dialogs and four screens that read the
-  unbranched board and pool (G-4, K-12) — not by branch; the pool they read leaves ATM's staff out
-  (S8 as the code review of 2026-12-02 applies it, §16.3).
+- **Downstream CIT readers are not narrowed** (D2): secured handover, the day board, leg assignment,
+  the captain's app — not by branch. **Since §17 (the owner, 2026-12-02)** the three screens that
+  pick a crew («تعيين طاقم التسليم», the shipment form, «توزيع المحصنات») show one branch's crews
+  and their saves check the caller's reach, and the unbranched board and pool answer a caller who is
+  not organization-wide only his branches (CP-1–CP-11; G-4 closed); every pool leaves ATM's staff
+  out (S8 as the code review of 2026-12-02 applies it, §16.3).
 - **CIT realtime for branch-scoped desks** (R-7, F-5), **the attendance page per branch** (F-3).
 - **ATM extras not asked:** a sector → areas link (G-11); a sector filter or a required sector (G-17);
   any reader of the ATM plan downstream (G-14); the crew collections in the branch move «نقل
@@ -427,6 +438,13 @@ other module") is updated to name the two boundaries. The cross-module audit's e
 | S8 | «كشف الطاقم والطاقم الثابت متغيروش ليه ؟ انا اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس فهمت» | No CIT crew screen («لوحة التشغيلة», «الطاقم الثابت», «كشف الأطقم») lists, offers or accepts an ATM van or an ATM person, and the reverse (§16.1). |
 | S8-data | «مفيش لسه حاجه اتعملت اصلا» (asked about existing CIT rows or standing crews holding an ATM van or person) | Nothing has been entered: no old data to handle, no migration, no leftover display. |
 
+**Question and answer, 2026-12-02** (§17; G-4).
+
+| # | Words | What it decides |
+|---|---|---|
+| Q-pickers | «تلات شاشات في نقل الأموال بتختار من الطواقم («تعيين طاقم التسليم»، شاشة الشحنة، «توزيع المحصنات»). النهارده أي حد معاه صلاحية الطواقم بيشوف فيهم طواقم كل الفروع. تحبهم يتقسموا بالفرع زي اللوحة؟» (the question put to the owner) | — |
+| Q-pickers (answer) | «يتقسموا بالفرع في نفس الشغل ده» | The three screens show one branch's crews, chosen like the board's, in this same work; their saves and the reads that name no branch follow the caller's reach (§17). |
+
 **Approvals, 2026-12-01.** «انطلق» (after the first requests: go). «كمّل، ولما الـ CI يخضر أدمجه»
 (continue, and merge once CI is green): the approval to build this scope and merge the pull request
 when its checks pass. Implementation starts after this review's fixes (§15).
@@ -563,7 +581,7 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | # | Decision | What the code says | Correction | Where |
 |---|---|---|---|---|
 | X-1 | D3 "else Fleet's own name rule" | The contract calls a name match on this setting "legacy bug H5" and empty "NO FILTER" (`packages/contracts/src/modules/operations.ts:2738-2749`). | D3 stands **for the board only**: Q-class chose Fleet's rule. The contract comment is rewritten; the standing crew's «إضافة سيارة» keeps "empty = no filter" (F-2). | §5.2 |
-| X-2 | D2 "downstream readers keep reading every row of the day" | Two downstream dialogs read the board endpoint and six screens read the pool endpoint. | `branchId` is opt-in on both reads; without it the answer is company-wide (the pool, like every pool, less ATM's staff: §16.3). | §7.2, G-4, K-12 |
+| X-2 | D2 "downstream readers keep reading every row of the day" | Two downstream dialogs read the board endpoint and six screens read the pool endpoint. | `branchId` is opt-in on both reads; without it the answer is company-wide (the pool, like every pool, less ATM's staff: §16.3). **Since §17:** company-wide only to an organization-wide holder of `operationsCrew.view`, anyone else his readable branches (CP-10); the two dialogs and «توزيع المحصنات» read the branched reads (CP-3). | §7.2, §17 |
 | X-3 | D1 names only branch- and organization-scoped grants | Scopes are also `own`, `section`, `department` (`packages/contracts/src/common/index.ts:111`); today every holder plans the whole company (`rbac.middleware.ts:25-44`). | CIT plans with `cashCrewPlansInBranch` (Operations) and reads `own` → home; ATM plans with the shared write rule `keyReachesBranch`. | §7.1, R-2 |
 | X-4 | D4 "unconfigured fallback unchanged" | The fallback is company-wide and can hold anyone who ever got a requirements row (`crew-requirements.service.ts:249-256`). | The fallback's source is unchanged; the branch filter applies to it, and so does the ATM-name exclusion, which applies to the fallback only (DC-17). | §7.11 |
 | X-5 | D4 "restricted to the selected branch" | The save reads a person through the directory seam, which answers `branchId` and `departmentId` (`apps/api/src/platform/directory/index.ts:24-31`). | Pool and save both filter on the employee's HR branch. | §5.4 |
@@ -599,7 +617,7 @@ Each row is the rule and where it is built; the evidence is in the section it po
 
 | # | Decision | Owner source | Why |
 |---|---|---|---|
-| DC-1 | `branchId` is an optional query parameter on `GET /operations/crew-board` and `GET /operations/crew-board/directory`; absent means today's answer — the governing rule's named exception (K-12). The board page always sends it on the POST; a POST without it (a tab opened before the deploy) is filed under the caller's one plannable branch, else 400 `OPERATIONS_CREW_BRANCH_REQUIRED`. A new `GET /operations/crew-board/context` lists the branches. The board's save is branch-checked; `PUT /requirements/:employeeId` («كشف الأطقم») stays company-wide (D2). | Q-scope, Rule | X-2; §7.2. |
+| DC-1 | `branchId` is an optional query parameter on `GET /operations/crew-board` and `GET /operations/crew-board/directory`; absent means today's answer — the governing rule's named exception (K-12), **closed by §17**: absent, an organization-wide holder of `operationsCrew.view` reads today's answer and anyone else his readable branches (CP-10). The board page always sends it on the POST; a POST without it (a tab opened before the deploy) is filed under the caller's one plannable branch, else 400 `OPERATIONS_CREW_BRANCH_REQUIRED`. A new `GET /operations/crew-board/context` lists the branches. The board's save is branch-checked; `PUT /requirements/:employeeId` («كشف الأطقم») stays company-wide (D2). | Q-scope, Rule | X-2; §7.2. |
 | DC-2 | «الفرع» is the first control of the board's filter bar, kept as `?branch=` and remembered with `useRememberedFilters`; its options come from the server's context, which follows the top bar's narrowing. | Q-scope, D1 | The ATM map and register do the same (R-1). |
 | DC-3 | Read reach is `crewReadableBranches(ctx)`: `organization` → every active branch, or the top bar's only; `branch` / `department` → the key's reach lists, else home; `section` → home; `own` → home (X-3). | D1 | Built from `scopeSelector` + `branchScopeBranches` (§7.1). |
 | DC-4 | Plan reach is `cashCrewPlansInBranch(ctx, X)` (R-2). A save needs read and plan reach. | D1 | §7.1. |
@@ -966,10 +984,10 @@ untouched.
 | Endpoint | Grant (unchanged) | Branch input | Server check | Answer |
 |---|---|---|---|---|
 | `GET /operations/crew-board/context` (new) | `operationsCrew.view` | — | — | `OperationsCrewContextDto` (§7.3) |
-| `GET /operations/crew-board?date=&branchId=` | `operationsCrew.view` | optional | Absent: today's `board(date)`, unchanged (the governing rule's exception). Present: `requireCrewReadable(ctx, b, 'query.branchId')`. | Absent: `OperationsCrewBoardDto`. Present: `OperationsCrewBranchBoardDto` (§7.13) |
-| `GET /operations/crew-board/directory?date=&branchId=` | `operationsCrew.view` | optional | as above | Absent: today's `OperationsCrewDirectoryDto`. Present: `OperationsCrewBranchDirectoryDto` |
+| `GET /operations/crew-board?date=&branchId=` | `operationsCrew.view` | optional | Absent: today's `board(date)` for an organization-wide holder; **since §17** anyone else `boardWithin(date, his readable branches)` (CP-10). Present: `requireCrewReadable(ctx, b, 'query.branchId')`. | Absent: `OperationsCrewBoardDto`. Present: `OperationsCrewBranchBoardDto` (§7.13) |
+| `GET /operations/crew-board/directory?date=&branchId=` | `operationsCrew.view` | optional | as above | Absent: today's `OperationsCrewDirectoryDto` (since §17, for anyone not organization-wide, his branches' people only). Present: `OperationsCrewBranchDirectoryDto` |
 | `POST /operations/crew-board` | `operationsCrew.plan` | `body.branchId` (the page always sends it) | `resolvePlanBranch`, then `requireCrewPlannable`, in the controller, before `plan()` | `{ ...OperationsCrewBranchBoardDto, changedCount }` |
-| `/attendance`, `/requirements`, `PUT /requirements/:id`, `/operations/standing-crew*` | unchanged | — | — | unchanged (D2) |
+| `/attendance`, `/requirements`, `PUT /requirements/:id`, `/operations/standing-crew*` | unchanged | — | — | unchanged (D2); **since §17** `/attendance` answers the pool's people narrowed as the pool is (CP-10) |
 
 **A POST without `branchId`** comes from a tab opened before the deploy. It is filed under the caller's
 one plannable branch (`branchChoices(…).branches` with `canPlan`); with none or several, 400
@@ -1139,8 +1157,8 @@ board and its save (grep over `apps/api/src`, specs excluded):
 
 | Reader | File:line | Reads | Why unaffected |
 |---|---|---|---|
-| secured distribution (screen) | `operations/secured/distribution.service.ts:367` | `findForDay`, by type | `findForDay` still returns every branch's rows; nobody reads `branchId` here. |
-| secured distribution (save) | `distribution.service.ts:571` | `findById` | Any live row of the day, any branch. |
+| secured distribution (screen) | `operations/secured/distribution.service.ts:367` | `findForDay`, by type | `findForDay` still returns every branch's rows; nobody reads `branchId` here. **Since §17** the screen lists one branch's vans by that branch's board (CP-3); the read is unchanged (the handover reads it). |
+| secured distribution (save) | `distribution.service.ts:571` | `findById` | Any live row of the day, any branch; **since §17** a placement that newly takes a row or a captain outside the caller's crew reach is refused (CP-8). |
 | secured assign / dispatch (secured handover) | `secured/secured.service.ts:862, 978` | `findById` | Unchanged. |
 | Leg assignment | `assignments/assignment.service.ts:75` (`findVanById`), `:344` (`findById`) | by id | Unchanged. |
 | Day board van cards | `shipments/shipment.service.ts:758` (`findByIdsSystem`), `:846` (`findWithoutVanForDays`, `looseNumbersOf`) | by id / the day's van-less rows | Unchanged; its numbering is what the board now shows (DC-11). |
@@ -1149,9 +1167,9 @@ board and its save (grep over `apps/api/src`, specs excluded):
 | Boot migrations | `operations.migration.ts:93, 135, 167-173, 198` | slot back-fill, index repair, colour rename | Do not read `branchId`; the new back-fill only writes it (§7.4). |
 | Helpers only | `assignments/leg-retire.ts:23`, `assignments/leg-van.ts:18`, `operations.mappers.ts:19`, `secured/secured.controller.ts:39`, `crew/crew-slots.ts:13` | — | No data read. |
 | Workforce reset | `apps/api/src/workforce-reset/targets.ts:182` | purge | Purges every row. |
-| Web «تعيين طاقم التسليم» | `components/AssignDeliveryCrewDialog.tsx:97-98` | `GET /operations/crew-board?date=` (no branch) | DC-1: today's answer; its `looseNumber = index + 1` (`lib/dispatch-crew.ts:56-65`) still counts the whole day. |
-| Web shipment form crew | `components/ShipmentFormDialog.tsx:150-151` | same | Same. |
-| Web, the pool's other callers | `SecuredDistributionParts.tsx:1015`, `StandingCrewPage.tsx:279`, `CrewDepartmentsPage.tsx:30`, `RequirementsPage.tsx:164` | `GET /directory` (no branch) | DC-1: unchanged. |
+| Web «تعيين طاقم التسليم» | `components/AssignDeliveryCrewDialog.tsx` | **since §17** `GET /operations/crew-board?date=&branchId=` and `/directory?…&branchId=` | One branch's crews, in «الفرع» (CP-1–CP-5); «بدون سيارة (n)» is the board's `looseNumbers` (day-wide, DC-11). Before §17 it read the unbranched board (DC-1). |
+| Web shipment form crew | `components/ShipmentFormDialog.tsx` | same, of the collection day | Same (create only). |
+| Web, the pool's other callers | `SecuredDistributionParts.tsx` (the vault's captain card), `StandingCrewPage.tsx`, `CrewDepartmentsPage.tsx`, `RequirementsPage.tsx` | `GET /directory` (no branch) | DC-1; **since §17** narrowed to his branches' people for a reader who is not organization-wide (CP-11); «توزيع المحصنات»'s captain card reads the branch's pool (CP-3). |
 
 The integration cases of §12.3 group D will verify this.
 
@@ -1200,7 +1218,9 @@ The unbranched `directory(date)` and `attendance()` (`:350-392`) keep today's li
 **S8 (§16, S8-8)** first added an opt-in `withoutAtm` for «كشف الأطقم», «الطاقم الثابت» and «إدارات
 العمليات»; the code review of 2026-12-02 made the subtraction unconditional in `pool()` — the
 unbranched pool the dialogs, «توزيع المحصنات», the crew list and `attendance()` («حضور الطاقم», G-22
-closed) read never holds ATM's staff list — and retired the flag.
+closed) read never holds ATM's staff list — and retired the flag. **Since §17** both answer a caller
+who is not organization-wide only the people HR places in his readable branches (`within`, CP-10),
+and the dialogs and «توزيع المحصنات» read the branched pool instead (CP-3).
 
 ### 7.12 «الطاقم الثابت» on the board (DC-12)
 
@@ -2586,9 +2606,10 @@ reach list); a branch-A viewer without plan; an own-scoped viewer in A.
    `OUT_OF_REACH` (`body.branchId`). Viewer with A → 403. Department-scoped planner with A → 200; with B
    → 400.
 4. The A+B delegate: `POST` with A → 200 and with B → 200 (R-2).
-5. Unbranched `GET` and `GET /directory` as the branch-A planner → the company-wide answer, equal to
-   the organization-wide reader's; the pool holds B's people and none of ATM's staff (code review
-   2026-12-02: every pool leaves ATM's staff out, §16.3).
+5. Unbranched `GET` and `GET /directory`: the organization-wide reader → the company-wide answer, the
+   pool with B's people and none of ATM's staff (code review 2026-12-02: every pool leaves ATM's
+   staff out, §16.3); **since §17** the branch-A planner → A's rows, roster vans and people only
+   (CP-10; `operations-crew-pickers.spec.ts` covers the rest).
 
 **B. Board content**
 6. `?branchId=A`: rows hold only A's cash roster van (the ATM van and the no-operation van absent);
@@ -2873,6 +2894,12 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
    count the people in a RETIRED department named for ATM (G-23): ATM's list no longer holds them.
 4. **Grant scopes (G-7).** Which scopes production grants for `operationsCrew.view` / `.plan`
    (department, section and own holders move from "the whole company" to "home branch", X-3, K-3).
+   **Since §17** the `operationsCrew.view` scope also decides which branch's crews «تعيين طاقم
+   التسليم», the shipment form and «توزيع المحصنات» offer and accept, and whether the reads that
+   name no branch answer the whole company (organization-wide only). Count too: the live CIT rows of
+   today and later days filed under no branch (`branchId: null`, G-2) — only an organization-wide
+   holder picks them now (CP-8); the captains with no HR branch on such rows; and who places
+   محصنات on «توزيع المحصنات» without `operationsCrew.view` (G-25).
 5. **Fleet's roster for ATM vans.** Does «تعيين السيارات» save rows for ATM vans? Those vans open as ATM
    rows (D8); without them the ATM board starts with its free-car list only.
 6. **Day size (K-9).** Over the last 90 days: the largest number of live CIT crew rows on one day, of
@@ -2915,7 +2942,9 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
    how many are left.
 7. **Checks on staging:** the ATM board at the four text sizes, bold, both themes, three widths
    (§10.15); the CIT bar at 1280 px with the selector (K-6); the branched CIT board's response time
-   against the unbranched one (K-9).
+   against the unbranched one (K-9); and (§17) the three crew-picking screens as a branch desk and as
+   an organization-wide one — «الفرع» on each, a branch change, a crew saved from another branch, and
+   the shipment form still fitting a laptop screen with its one more box.
 8. **Rollback:** revert the merge and redeploy. The old code ignores what the new code wrote:
    `branchId` on CIT rows is not in its schema, and the three ATM collections and `operations_sectors`
    have no reader; the ATM card's setting is the one it always was. The old permission sync deletes the `atmCrew.*`
@@ -2928,8 +2957,9 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
 that makes it true for a user, so the mapping is S0 → the first entry, S1 → the second, **S3** → the
 two CIT entries (the board a user sees changes only when S3 lands; S2's API changes are announced
 with it), **S7** → the ATM entry (the last ATM commit), **S8** → one more CIT entry under «Fixed», right after
-the CIT fix (§16), which also amends that fix's words on ATM. S2, S4, S5 and S6 add no entry, and
-their file lists name no `CHANGELOG.md` (§15).
+the CIT fix (§16), which also amends that fix's words on ATM, **S9** → one CIT entry under «Changed»,
+right after the board's (§17). S2, S4, S5 and S6 add no entry, and their file lists name no
+`CHANGELOG.md` (§15).
 
 > **Changed** — `branchChoices` (shared): what a one-branch page offers, with each board's plan rule
 > passed in. Fleet's `vehicle-kinds.ts`: the one active-vehicle walker and facts reader. The ATM
@@ -2954,6 +2984,11 @@ their file lists name no `CHANGELOG.md` (§15).
 > التشغيلة», «الطاقم الثابت» and «كشف الأطقم» no ATM van (Fleet's ATM «التشغيل», even named by the
 > cash setting) and nobody of ATM's staff list (the ATM board's people, even ticked on «إدارات
 > العمليات») is listed, offered or accepted; «إضافة سيارة» still offers every other vehicle. (S8)
+>
+> **Changed** — the three cash-transfer screens that pick a crew («تعيين طاقم التسليم», the shipment
+> form, «توزيع المحصنات») show one branch's crews, chosen in «الفرع» as on «لوحة التشغيلة»; their
+> saves refuse a crew or a captain outside the account's crew reach; the crew board's reads that
+> name no branch answer an account without company-wide access only its own branches. (S9)
 >
 > **Added** — «لوحة تشغيلة الصراف الآلي» (`/atm/crew-board`): one branch and one day; only ATM vans and
 > only ATM staff — the people of «موظفو الصراف الآلي — قائمة القائد», the same list the leader pickers
@@ -2991,7 +3026,7 @@ Documents (in the slice that makes the change true):
 | K-9 | **Performance.** Sizes: CIT live van rows per day ≤ active cars (`ux_day_vehicle`: one live row per van and day), plus van-less rows, which no index bounds (the 500-row cap is per save); "a fleet is a few hundred cars" (`operations/fleet-boundary.ts:33`), walked a page of `MAX_PAGE_SIZE` at a time. ATM: at most two rows per ATM van per day (`ux_date_vehicle_slot`) plus van-less rows. A branched CIT read adds one cash-ids read and, on an install with no CIT crew department ticked, one department-names read, each once per request; the back-fill removes attribution reads. An organization-wide desk refetches board and pool on any branch's save, as today. | Memoize the cash ids and the department sets per request (§5.2, §5.4, §5.5); the day-size count (§13.1 item 6); target: the branched board within the unbranched board's time plus those two reads, measured on staging (§13.2 item 7). |
 | K-10 | **ATM departments ticked, a branch's copy not ticked:** the leader list's setting is read raw (R-5), so a branch whose ATM department copy is not ticked gets an empty ATM board and roles screen. | The notice `atm.crew.roster.emptyBranch` names the card «موظفو الصراف الآلي — قائمة القائد» and links `/atm/settings` (§10.8); §13.1 item 3; §13.2 item 5. With none ticked, the name rule covers every branch. |
 | K-11 | **History is attributed at back-fill time:** a past CIT row is filed under its van's Fleet branch (else its first member's HR branch) as of the deploy, not as of its day, so a van moved between branches files its old rows under its new branch. | Past days are read-only records and nothing downstream reads `branchId`; the back-fill logs its counts (§13.2 item 2). Accepted. |
-| K-12 | **Security — the unbranched reads.** Any `operationsCrew.view` holder, branch-scoped included, reads every branch's crews by leaving out `branchId`: the board, and the pool with each member's phone and branch (`crew-requirements.service.ts:311-312`; `crew.routes.ts:30-53`). Today's exposure, kept because D2 leaves the two dialogs and four screens that read them unchanged. | Named in the governing rule; owner question 1 (G-4). |
+| K-12 | **Security — the unbranched reads.** Any `operationsCrew.view` holder, branch-scoped included, read every branch's crews by leaving out `branchId`: the board, and the pool with each member's phone and branch (`crew-requirements.service.ts:311-312`; `crew.routes.ts:30-53`). Today's exposure, kept because D2 left the two dialogs and four screens that read them unchanged. | **Closed by §17 (2026-12-02):** without `branchId` only an organization-wide holder reads the whole company; anyone else his readable branches (CP-10), and the three screens' saves check the reach (CP-8). What still reaches every branch's crews: G-25, G-26. |
 
 ### 14.2 Gaps
 
@@ -3000,7 +3035,7 @@ Documents (in the slice that makes the change true):
 | G-1 | How many active cars have no «التشغيل», or no Fleet branch? They are on no board. | Left out; the zero-van notices cover a branch with none. | Data check, then owner |
 | G-2 | A CIT row with no van and nobody on it has no branch the back-fill can find. | Shown only to organization-wide holders, tagged «بلا فرع»; a save files it (DC-6). | Owner |
 | G-3 | «بدون سيارة (n)» on CIT numbers the whole day, so branch A's first such row may read «(3)». | Day-wide, so the board, secured distribution and the day board agree (DC-11). | Owner |
-| G-4 | The unbranched reads: the two downstream dialogs (shipment form, «تعيين طاقم التسليم») read every branch's crews through `GET /operations/crew-board`, and `GET /operations/crew-board/directory` answers every branch's people with phone and branch to its four screens (K-12). | Unchanged (D2, X-2). Narrowing them is a separate decision. | Owner |
+| G-4 | **Closed (2026-12-02, §17).** The unbranched reads: the two downstream dialogs (shipment form, «تعيين طاقم التسليم») read every branch's crews through `GET /operations/crew-board`, and `GET /operations/crew-board/directory` answered every branch's people with phone and branch to its four screens (K-12). | The owner: «يتقسموا بالفرع في نفس الشغل ده». The three screens read one branch's crews in «الفرع», their saves check the reach, and the unbranched reads answer the whole company only to an organization-wide holder (CP-1–CP-12). | — |
 | G-5 | Branch-scoped CIT desks get no live update: the audit chokepoint forwards no branch (`audit.service.ts:180-186`). | Unchanged; they refetch. A platform change forwarding `branchId` would fix every module at once; F-5 is the CIT-only fix. | Platform follow-up |
 | G-6 | Neither board's Excel file name names the branch: two branches' exports of one day share a name (R-11). | Unchanged (not asked). | Owner |
 | G-7 | Which scopes production grants for `operationsCrew.view` / `.plan`. | The X-3 rule. | Data check |
@@ -3021,6 +3056,8 @@ Documents (in the slice that makes the change true):
 | G-22 | **Closed (code review 2026-12-02).** «حضور الطاقم» read the company pool, which may hold ATM's staff. The owner's S8 words cover every cash-transfer screen («ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm»), so it now reads the crew list without ATM's staff, as «كشف الأطقم» does (§16.3). | `attendance()` → `directory(day)`, which since the same review never holds ATM's staff (S8-8). | — |
 | G-24 | «والعكس» after a reclassification (code review 2026-12-02): a van Fleet moves from an ATM «التشغيل» to a cash one, or a person HR moves out of ATM's staff list, while an ATM row of a day holds it stays on that row — shown with DA-14's mark, kept by the save — and the CIT board of that day now lists and accepts the same van or person (cash, of the branch, not ATM). Neither board reads the other's rows, so both can crew it that day. CIT's S8-7 keeps a held van or person that has since become ATM the same way. | Unchanged; DA-14 stands (§12.4 case 17, `crew-people.spec.ts`). Two paths, neither chosen: (a) mirror S8-7 on ATM — leave off the board a held van Fleet now runs under a non-ATM «التشغيل» and a seated person no longer on ATM's list, keep such rows out of the save's deletes, and carry a hidden holder over on the save; this hides the van or person but does not stop the double booking, and keeps rows nobody sees; (b) a cross-board guard — a contracts-level port (Operations imports no ATM code, §2.3) through which the CIT lists and saves leave out, or refuse with their own code, a van or person a live ATM row holds that day, and the reverse. Not guessed: it changes DA-14 and what the owner was told in §16.1 item 4. | Owner |
 | G-23 | A person in a retired department named for ATM is ATM's on neither side (S8-5). | Counted before the deploy (§13.1 item 3; §16.8). | Data check, then owner |
+| G-25 | §17: a reader without `operationsCrew.view` who places محصنات on «توزيع المحصنات» sees every branch's vans, and the three crew-picking saves do not ask him the reach (§17.7). | Unchanged for him (CP-7). | Owner |
+| G-26 | §17: `GET /operations/secured/distribution` («تسليم المحصنات»'s read too), `POST /operations/shipments/:id/assign-pickup` and `GET /operations/standing-crew` still reach every branch's crews (§17.7). | Unchanged (CP-12, F-1). | Owner |
 
 ### 14.3 Questions for the owner (one batch)
 
@@ -3028,7 +3065,8 @@ Documents (in the slice that makes the change true):
    crew pool only the branch's people, or keep the whole day as today? (Today any `operationsCrew.view`
    holder, a branch desk included, reads every branch's crews and pool by leaving out `branchId`, K-12;
    the code review of 2026-12-02 left it so, as this question's to answer. The pool holds nobody of
-   ATM's staff list either way, §16.3.)
+   ATM's staff list either way, §16.3.) **Answered 2026-12-02** (asked as «تحبهم يتقسموا بالفرع زي
+   اللوحة؟», with «توزيع المحصنات»): «يتقسموا بالفرع في نفس الشغل ده» — built, §17.
 2. **G-3** — On the CIT board, should «بدون سيارة (n)» keep the day-wide number (as secured distribution
    and the day board print it), or restart at 1 in each branch?
 3. **G-2** — An old CIT row with no van and nobody on it: is it right that only HQ sees it, until a
@@ -3056,6 +3094,9 @@ Documents (in the slice that makes the change true):
     list offers the same people the ATM crew board should offer?) **Default: yes** — one setting,
     `atm.maintenanceLeaderDepartmentIds`, feeds both (§8.4). If no, a second setting is a later,
     separate change.
+14. **G-25 / G-26** (§17.7) — Should «توزيع المحصنات» need the crews permission to place a محصنة,
+    now that its vans are split by branch for those who hold it? And should «تسليم المحصنات»'s read,
+    the unused pickup-assign endpoint and «الطاقم الثابت»'s rows be split by branch too?
 
 Data checks before the owner sees counts: G-1, G-7 (§13.1).
 
@@ -3085,7 +3126,12 @@ the ATM board shows nothing of cash transfer; «الطاقم الثابت» and 
 branch (F-1); «حضور الطاقم», «تعيين طاقم التسليم», the shipment form and «توزيع المحصنات» list nobody
 of ATM's staff either (code review 2026-12-02; G-22 closed). A
 van or person reclassified out of ATM while an ATM row of the day holds them is still shown there, and
-the CIT board may take them too (G-24, a question).
+the CIT board may take them too (G-24, a question). §17: «تعيين طاقم التسليم», the shipment form and
+«توزيع المحصنات» show one branch's crews in «الفرع», as the board does, and their saves refuse
+another branch's crew; a crew saved before from another branch is still named («من فرع آخر» on
+«توزيع المحصنات»). A branch desk's «كشف الأطقم», «الطاقم الثابت» people picker, «إدارات العمليات»
+count and «حضور الطاقم» now show only his branches' people; «الطاقم الثابت»'s rows are still every
+branch's (F-1). Someone placing محصنات without the crews permission still sees every van (G-25).
 
 ---
 
@@ -3097,7 +3143,9 @@ finding is open. Implementation may start. The owner has approved the work («ا
 on green CI («كمّل، ولما الـ CI يخضر أدمجه», §3.1).
 
 **S8** (§16) is a ninth commit, after S7 and the merge of `origin/main`: the owner's request after
-S7. Its files, decisions and tests are in §16.
+S7. Its files, decisions and tests are in §16. **S9** (§17) follows the code review of 2026-12-02,
+as two commits (the API, then the web, with the documents): the owner's answer to G-4. Its files,
+decisions and tests are in §17.
 
 The work ships as **one pull request** (§13.2 item 1): the slices are its commits, in this order, so
 the history bisects on the pull request's branch before the merge. The merge squashes them into one
@@ -3494,10 +3542,10 @@ migration, no leftover display.
 | | its flag write | `PUT /operations/crew-board/requirements/:employeeId` | Anyone of ATM's list → 422 `OPERATIONS_CREW_MEMBER_ATM` (S8-10). |
 | «إدارات العمليات» | the people count | the crew list's read | Counts the crew list without ATM's staff: a department ticked here that ATM's list holds adds nobody. The card itself is unchanged (F-4). |
 | «حضور الطاقم» | its roster and its counts | `GET /operations/crew-board/attendance` | The crew list without ATM's staff (`attendance()` → `directory(day)`), counted once in `summary` — code review 2026-12-02, G-22 closed. |
-| «تعيين طاقم التسليم», the shipment form, «توزيع المحصنات» (person card) | the pool they name crew people from | `GET /operations/crew-board/directory?date=` (the shipment form: its collection day, or none) | Less ATM's staff list, every branch still (S8-8 since the code review of 2026-12-02, item 5 as amended; `useOperationsCrewDirectory`). A person on a CIT row who is of ATM's list — only one kept across an HR move (S8-7, G-24) — is named «…» there, as anybody the pool does not hold; «توزيع المحصنات»'s card then shows the screen's own facts. Their saves are unchanged. |
+| «تعيين طاقم التسليم», the shipment form, «توزيع المحصنات» (person card) | the pool they name crew people from | `GET /operations/crew-board/directory?date=` (the shipment form: its collection day, or none) | Less ATM's staff list, every branch still (S8-8 since the code review of 2026-12-02, item 5 as amended; `useOperationsCrewDirectory`). A person on a CIT row who is of ATM's list — only one kept across an HR move (S8-7, G-24) — is named «…» there, as anybody the pool does not hold; «توزيع المحصنات»'s card then shows the screen's own facts. Their saves are unchanged. **Since §17** they read one branch's board and pool (`?branchId=`, CP-3), still less ATM's staff, and their saves check the caller's crew reach (CP-8). |
 | The ATM board, «القادة والأخصائيون» | vans, people | `/atm/crew-board`, `/atm/crew-roles` | Unchanged: Fleet's ATM vans, ATM's staff list (`source()`, pinned). |
 | «إدارات العمليات»'s card | the departments ticked | `operations.crewDepartmentIds` | Unchanged (F-4): a department ATM's list holds may be ticked; it adds nobody to any pool. |
-| Unchanged (item 5) | — | `GET /operations/crew-board` without `branchId` (the two dialogs: every branch's rows, G-4), the saves of the two dialogs and of secured distribution, secured handover, the day board, legs, the captain's app | Today's answers. |
+| Unchanged (item 5) | — | `GET /operations/crew-board` without `branchId` (the two dialogs: every branch's rows, G-4), the saves of the two dialogs and of secured distribution, secured handover, the day board, legs, the captain's app | Today's answers. **Since §17** the unbranched board is the whole company's only to an organization-wide reader (CP-10), the dialogs read the branched one, and the three saves check the reach (CP-8); secured handover, the day board, legs and the captain's app are unchanged (CP-12). |
 
 ### 16.4 Error codes and words
 
@@ -3578,6 +3626,111 @@ Contents and the ID legend; §3.1 (the owner's words) and §3.2's D4 row.
 | G-24 | «والعكس» after a reclassification: a van or person that leaves ATM while an ATM row of the day holds it stays there (DA-14), and the CIT board may crew it too (§14.2). | Unchanged; two paths recorded in §14.2, neither guessed. | Owner |
 | G-23 | A person in a RETIRED department named for ATM is ATM's on neither side (S8-5): he may be offered on CIT if a requirements row or a ticked department lists him. | §13.1 item 3 counts them before the deploy. | Data check, then owner |
 | — | F-2 (the cash rule on «إضافة سيارة»), F-4 (a warning on «إدارات العمليات» for a department ATM's list holds) | Not done (not asked). | Owner |
+
+---
+
+## 17. The crew-picking screens per branch
+
+**Built** after the code review of 2026-12-02, as two commits (S9: the API, then the web). It
+answers the owner's question of §17.1 and closes G-4 (K-12). It was not run through the
+design-review method; every rule below cites the code that holds it and the test that pins it
+(§17.5). Where it changes an earlier statement of this document, that statement now says so and
+points here (§17.6).
+
+### 17.1 The owner's words
+
+**Question, 2026-12-02** (also in §3.1):
+
+> «تلات شاشات في نقل الأموال بتختار من الطواقم («تعيين طاقم التسليم»، شاشة الشحنة، «توزيع
+> المحصنات»). النهارده أي حد معاه صلاحية الطواقم بيشوف فيهم طواقم كل الفروع. تحبهم يتقسموا بالفرع
+> زي اللوحة؟»
+
+(Three cash-transfer screens pick from the crews. Today anyone with the crews permission sees every
+branch's crews in them. Do you want them split by branch, like the board?)
+
+**Answer, 2026-12-02:** «يتقسموا بالفرع في نفس الشغل ده» — split by branch, in this same work.
+
+### 17.2 Decisions
+
+| # | Decision | Reason | Replaces |
+|---|---|---|---|
+| CP-1 | **The three screens and their crew part.** «تعيين طاقم التسليم» (`components/AssignDeliveryCrewDialog.tsx`): its captain and vehicle lists, read from the crew of the shipment's delivery day — no page opens it since Round 12 made «محصنات الخزينة» view only (it stays for the new screens, `pages/secured-dispatch.spec.tsx`), so it is split all the same and its endpoint is checked (`POST /operations/secured/:id/assign-delivery`). The shipment form (`components/ShipmentFormDialog.tsx`), on create only: its collection crew's two boxes; an edit shows the saved crew read only, as before. «توزيع المحصنات» (`pages/SecuredDistributionPage.tsx`): the vans column (its cards, the drop targets, «نقل إلى…», the proposals by direction) and the captain's card on a van. | The owner names these three (§17.1); they are the screens that offer a crew to pick. | DC-1's "the two dialogs read today's answer"; X-2 |
+| CP-2 | **«الفرع», chosen exactly as the board chooses it.** The context `GET /operations/crew-board/context` (the branches `operationsCrew.view` reads, narrowed by the top bar) and the board's own `pickBoardBranch` (`lib/crew-branch.ts`): the choice when offered, else the context's default — the top bar's branch when offered, else the only one — else none, and the screen asks. One shared piece, `components/CrewBranchPick.tsx` (`useCrewPickBranch`, `CrewBranchSelect`, `CrewBranchPrompt`, `CrewBranchCleared`): one branch offered is shown held, several are listed by code with «اختر الفرع» while none is shown, none offered says `operations.crewPlan.branchNone`. The choice lives in the screen's state: a dialog has no address, and on «توزيع المحصنات» the day is the address's only state (the census keeps the page EXCLUDED, `remembered-filters-coverage.spec.ts`); a dialog mounted once per page keeps the last branch chosen while the page is open. The context is asked only for a reader of the crew board (`useOperationsCrewContext(enabled)`). | «زي اللوحة»: one rule for every one-branch crew screen (§10.1, R-1); the server decides the reach («لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»). | — |
+| CP-3 | **The data: the branch's board and pool.** The dialogs read `useOperationsCrewBranchBoard(day, branch, on)` and `useOperationsCrewBranchDirectory(day, branch)` (`GET /operations/crew-board?branchId=` and `/directory?branchId=`, 400 `OUT_OF_REACH` outside the reach). A row without a van keeps the board's day-wide «بدون سيارة (n)» (`dispatchCrewOptions(rows, vehicleless, looseNumbers)`, DC-11); a captain is named from the pool's `members` and `seated`. «توزيع المحصنات» keeps its own read (`GET /operations/secured/distribution`, unchanged: «تسليم المحصنات» reads it, CP-12) and lists the vans whose crew row the branch's board answers (`branchCrewIds`, `vansOfBranch`, `lib/distribution-branch.ts`); its captain's card reads the branch's pool (`VanCard`'s `directoryBranch`), the vault's screen the company's. | The branched reads already apply the board's rules (§7.5, §7.11) and the server's reach check; a second filter on the client would be a second rule. | — |
+| CP-4 | **A branch change clears a crew picked on the branch left, and says so.** A dialog: the pick is cleared (`pickAfterBranchChange`) and, when there was one, `operations.crewBranch.cleared` stands under the boxes until the next pick. «توزيع المحصنات»: the unsaved placements onto the vans of the branch left are taken back — from the draft and from every step of its history, as a refused move is (`keepPlacementsOn` through `rebaseHistory`) — and a toast says so (`operations.distribution.branchCleared`); every other move stays, a move off a van included. The day's opening proposals are made once, over the branch's vans, when they are first known; a later change proposes nothing by itself («توزيع تلقائي» does). | The task's rule; a crew of the branch left must never be saved from a screen showing another branch. Keeping the other moves follows the screen's own rule that only what the person did is changed (Round 24's one-step «تراجع»). | — |
+| CP-5 | **A crew saved before from another branch still shows, and nothing breaks.** The dialogs: the crew the row rides now is said in its own line, from the row's own names (`row.crew`), whatever its branch; the lists open on it only when the branch's board holds it, else on no crew, and «حفظ» waits for a pick. The shipment form's edit: unchanged (read only). «توزيع المحصنات»: a van of another branch — or filed under none, for a reader who is not organization-wide — that a listed محصنة is SAVED on is listed after the branch's vans, marked «من فرع آخر» (`data-van-other-branch`), with its names from the screen's read; like Round 25's kept row it takes back only what is saved on it (`takesShipments`, `resolveShipmentDrop`'s `otherBranch`), is never proposed onto and is greyed in «نقل إلى…». Its captain's card, absent from the branch's pool, shows the screen's own facts (the existing rule). | Nothing silently disappears (D3's rule): a محصنة on another branch's van would otherwise read as on no van. | — |
+| CP-6 | **No branch shown.** Several offered and no default: the crew part shows «الفرع» and one line (`operations.crewBranch.choose`) — no crew box, and on «توزيع المحصنات» no van and no act (`canEdit` asks `!branchMissing`); the shipments on no van are still those on no van of the day. The context loading or refused: a spinner, or its words with «إعادة المحاولة». | §10.1 step 4, on these screens. | — |
+| CP-7 | **A reader without `operationsCrew.view` (G-25).** The dialogs already offer him no crew (`assignNoAccess`, `crewNoAccess`). «توزيع المحصنات» lists him its vans today; he cannot read the context or a branch's board (the crew grant's), so his screen is not split. The saves do not ask him the reach: no grant of his names the crews' branches. Not guessed: G-25. | The owner's question is about holders of the crews permission («أي حد معاه صلاحية الطواقم»). | — |
+| CP-8 | **The save check.** `crewPickReach(ctx)` (`operations/assignments/crew-pick-reach.ts`): for a holder of `operationsCrew.view`, the branches `crewReadableBranches(ctx)` answers (DC-3; the top bar narrows an organization-wide grant, so the save agrees with the context) and, for an organization-wide holder only (`seesUnattributed`), a row filed under no branch (DC-6). A crew row passes when its `branchId` is one of them, or is none and the caller is organization-wide; else 422 `OPERATIONS_CREW_ROW_OUT_OF_REACH`. The captain passes when HR places him in one of them, or in none and the caller is organization-wide; else 422 `OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH`. Detail codes `OTHER_BRANCH` / `NO_BRANCH`. Asked only of what the save newly takes — a row the shipment's leg does not already ride, a captain it does not already have on that row (`assertLegCrewInReach`); a row filed under a branch no longer active is outside every reach, as it is on every board. | «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: the id the screen sends is checked against the caller's grants; the same reach as the screen's, so neither offers what the other refuses. "Newly taken" is every crew save's rule (S8-7). | — |
+| CP-9 | **Where each save checks, and what else it asks (unchanged).** See §17.3. A take-off on «توزيع المحصنات» (`crewAssignmentId: null`) and a shipment booked with no crew take no crew id and are not asked. | "Find what each save validates today and add only this check." | — |
+| CP-10 | **The unbranched reads (G-4 closed).** `GET /operations/crew-board`, `/directory` and `/attendance` with no `branchId`: an organization-wide holder of `operationsCrew.view` (`ctx.permissions`, before the top bar — these reads were never a page's view) reads today's answer; anyone else only his readable branches (`unbranchedReach`, `crew.controller.ts`): the board's rows whose crew row is filed under one of them, the roster vans no row holds whose Fleet branch is one of them, its rows without a van filed under one of them, never a row filed under none (`boardWithin`, `crew.service.ts`); the pool's and attendance's people whom HR places in one of them (`directory(date, query, within)`, `attendance(date, within)`, `crew-requirements.service.ts`). The board's vehicle lists — the free cars, the workshop, the unidentified count — stay the company's: they name no crew. Not narrowed: `GET /operations/standing-crew` and `GET /operations/crew-board/requirements` — their own collections, which F-1 (split per branch, D2, told to the owner in §16.1 item 6) covers. | «النهارده أي حد معاه صلاحية الطواقم بيشوف فيهم طواقم كل الفروع»: leaving `branchId` out must not read another branch's crews. `/attendance` answers the pool's own people (`directory(day)`), so it is the same read. | DC-1, X-2, G-4, K-12, the governing rule's named exception |
+| CP-11 | **What CP-10 changes for a branch-scoped reader** of the screens that read the unbranched pool (an organization-wide reader sees no change): «كشف الأطقم» lists only his branches' people (its flag write stays company-wide by id, D2); «الطاقم الثابت» still lists every branch's standing rows (F-1), but its people picker offers only his branches' people, and a standing seat held by another branch's person reads «شخص غير معروف» (`StandingCrewPage.tsx`'s `shownMember`; the seat is kept and saved as it is); «إدارات العمليات»'s count counts only his branches' people; «حضور الطاقم» lists and counts only his branches' people (part of F-3); on «تسليم المحصنات» a captain's card names only his branches' people, others by the screen's facts. | The consequence of CP-10, written down as the task asks. | §1.4's "the two dialogs and four screens … not by branch" |
+| CP-12 | **Downstream readers keep their behaviour** (§7.9): the day board, the legs (`assignPickupLeg`, `POST /operations/shipments/:id/assign-pickup`, which no screen calls — G-26), secured handover (`GET /operations/secured/distribution`, the dispatch), the captain's app. | The task's item 4; D2. | — |
+
+### 17.3 The saves, and the check each gains
+
+| Save | Endpoint (grant) | What it validated before (unchanged) | The new check, where |
+|---|---|---|---|
+| «تعيين طاقم التسليم» | `POST /operations/secured/:id/assign-delivery` (`operationsShipment.edit`) | a secured shipment in the vault with a delivery day; the row exists and is of its delivery day; not a past day; a «محصنة» row, or the one its leg rides; the captain is one of the row's | after the captain check, before any write (`secured.service.ts` `assignDeliveryLeg`, `assertLegCrewInReach`); details `shipmentId` first |
+| The shipment form's crew | `POST /operations/shipments` with `pickup` (`operationsShipment.create`) | no past day; the references; the pickup row is a van's row (`findVanById`), of the collection day, the captain one of its (`resolveCrew`) | after `resolveCrew`, before the shipment is written (`shipment.service.ts` `create`); fields `pickup.crewAssignmentId` / `pickup.captainEmployeeId`; no `pickup` → not asked |
+| «توزيع المحصنات» | `POST /operations/secured/distribution` (`operationsShipment.edit`) | per change: the shipment, secured, not dispatched, due on the day or overdue in the vault; the leg's version; a take-off of the day's van; the row exists, of the day, «محصنة» or the one its leg rides; the captain one of its; a started leg holds | per placing change, after the captain check, before the transaction (`distribution.service.ts` `save`); details `shipmentId` first, so the screen's refusal names its card (`refusedShipmentId`); a take-off names no crew and is not asked |
+
+The edit of a shipment (`PATCH /operations/shipments/:id`) takes no crew id. `POST
+/operations/shipments/:id/assign-pickup` is leg assignment (CP-12, G-26).
+
+### 17.4 Error codes and words
+
+| Code | Status | Details | ar | en |
+|---|---|---|---|---|
+| `OPERATIONS_CREW_ROW_OUT_OF_REACH` | 422 | [`shipmentId` `SHIPMENT`,] `crewAssignmentId` (or `pickup.crewAssignmentId`) `OTHER_BRANCH` \| `NO_BRANCH`, `message` the row's id | الطاقم المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر طاقمًا من فرعك. | The chosen crew is of a branch your crew permission does not reach — choose one of your branch’s crews. |
+| `OPERATIONS_CREW_CAPTAIN_OUT_OF_REACH` | 422 | [`shipmentId` `SHIPMENT`,] `captainEmployeeId` (or `pickup.captainEmployeeId`) `OTHER_BRANCH` \| `NO_BRANCH`, `message` the employee's id | القائد المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر قائدًا آخر. | The chosen captain is of a branch your crew permission does not reach — choose another. |
+
+Documented in `packages/contracts/src/errors/index.ts`; the words in `apps/web/src/shared/lib/errors.ts`.
+The screens' lines (`apps/web/src/platform/localization/i18n.ts`, ar + en): `operations.crewBranch.choose`
+«اختر الفرع لعرض طواقمه.», `operations.crewBranch.cleared` «تغيّر الفرع، فأُلغي اختيار الطاقم السابق لأنه
+من فرع آخر.», `operations.distribution.otherBranch` «من فرع آخر», `…otherBranchHint`, `…otherBranchDrop`
+«هذه السيارة من فرع آخر، فلا تأخذ محصنة جديدة من هذا الفرع.», `…branchCleared` «تغيّر الفرع، فأُلغي ما
+لم يُحفظ من توزيع على سيارات الفرع السابق.»; «الفرع» and «اختر الفرع» are the board's own
+(`operations.crewPlan.branch`, `branchSelect`, `branchNone`).
+
+### 17.5 Code and tests
+
+- API: `apps/api/src/modules/operations/assignments/crew-pick-reach.ts` (new — beside the legs, which
+  name the leg's live `captainEmployeeId`; the crew folder may not, `crew-slots.spec.ts`);
+  `crew/crew.controller.ts`, `crew/crew.service.ts` (`boardWithin`, scope `within`),
+  `crew/crew-requirements.service.ts`; `secured/secured.service.ts`, `secured/secured.controller.ts`,
+  `secured/distribution.service.ts`; `shipments/shipment.service.ts`, `shipments/shipment.controller.ts`.
+- Web: `components/CrewBranchPick.tsx` (new), `lib/distribution-branch.ts` (new),
+  `lib/dispatch-crew.ts`, `lib/secured-distribution.ts`, `lib/distribution-drag.ts`,
+  `api/operations-queries.ts`, the two dialogs, `pages/SecuredDistributionPage.tsx`,
+  `components/SecuredDistributionParts.tsx`; `i18n.ts`, `shared/lib/errors.ts`.
+
+| Spec | Seam | Covers |
+|---|---|---|
+| `apps/api/tests/integration/operations-crew-pickers.spec.ts` (new, 18 cases) | real HTTP, RBAC, database | the screens' reads: a branch desk's board and pool, B → 400 `OUT_OF_REACH`, the delegate's two branches, the organization-wide holder's row with no branch, the distribution read unchanged; assign-delivery: own branch ✓, another branch's row → `ROW_OUT_OF_REACH` (nothing written), a row with no branch → `NO_BRANCH` for the desk, ✓ for the organization-wide holder, an own row whose captain HR places in B → `CAPTAIN_OUT_OF_REACH`, the delegate ✓ on A and B, the organization-wide holder narrowed by the top bar refused B, the same crew sent again not asked, a caller with no crew grant not asked (G-25); the shipment form's pickup: own ✓, another branch's refused before anything is written, the captain refused, the delegate ✓, no crew not asked; distribution: own ✓, B and no-branch rows refused with the shipment named first, the organization-wide holder ✓ on B, a take-off ✓ by the desk, the delegate ✓; the unbranched reads: unchanged for the organization-wide holder (with the top bar too), narrowed for the desk (rows, roster vans, rows without a van, the pool for a day and for none), the delegate's both, «حضور الطاقم» narrowed |
+| `apps/api/tests/integration/operations-crew-branches.spec.ts` (edited) | — | case 5: the unbranched board and pool — the company's to the organization-wide reader, the desk's own branch to the desk |
+| `apps/web/src/modules/operations/lib/distribution-branch.spec.ts` (new) | pure | `pickAfterBranchChange`; `branchCrewIds`; `vansOfBranch` (the branch's, another branch's carrying van marked, not split for G-25); `keepPlacementsOn`; another branch's van in `takesShipments`, `resolveShipmentDrop`, `proposeByDirection` and `dropRefusalToast` |
+| `apps/web/src/modules/operations/lib/dispatch-crew.spec.ts` (cases added) | pure | `dispatchCrewOptions` with the board's `looseNumbers` |
+| `apps/web/src/modules/operations/pages/secured-dispatch.spec.tsx` (edited) | render, source | «تعيين طاقم التسليم»: the existing cases on the branch's reads; «الفرع» first and held; several and no default → asks, no list; a crew saved from another branch still named, the lists on no crew; no «الفرع» without the grant; the branch change's clear and line; the branch board's line |
+| `apps/web/src/modules/operations/components/shipment-form-crew.spec.tsx` (new) | render, source | the form: «الفرع» before the captain's box, held; several → asks, no box; no grant → no «الفرع»; an edit's crew of another branch by its names, no «الفرع»; the branch's reads and the clear |
+| `apps/web/src/modules/operations/pages/secured-distribution.spec.tsx` (edited) | render, source | the harness seeds the context and the branch's board; «الفرع» in the vans column, held; only the branch's vans; another branch's van a saved محصنة rides, marked, its names and its load, nothing proposed onto it; several → asks, no van; no grant → not split; the branch change's take-back and toast; the captain's card's pool; the one gate (`!branchMissing`) and the opening proposals over the listed vans |
+| `apps/web/src/modules/operations/operations-i18n.spec.ts` (cases added) | — | the six new keys in both catalogs; the two codes' words |
+
+### 17.6 What §17 changes in this document
+
+Each statement below now says so and points here: the Status line; the governing rule's named
+exception; §1.4 (downstream readers); X-2; DC-1; §7.2's endpoint rows; §7.9's web rows and the
+secured distribution rows; §7.11's last paragraph; §12.3 case 5; §13.1 item 4; §13.2 item 7;
+§13.3 (the CHANGELOG mapping); K-12; G-4; §14.3 question 1; §14.5; §15 (S9); §16.3's rows for the
+three screens and "Unchanged (item 5)"; the Contents, the ID legend; §3.1 (the owner's words).
+
+### 17.7 Gaps
+
+| # | Gap | What §17 does until answered | Who decides |
+|---|---|---|---|
+| G-25 | A reader without `operationsCrew.view` who places محصنات on «توزيع المحصنات» (`operationsShipment.edit`): the screen lists him every branch's vans, and none of the three saves asks him the reach — no grant of his names the crews' branches (shipments name BANK branches, not company branches). | Unchanged for him (CP-7). Two paths, neither chosen: (a) the screen's vans and the saves need `operationsCrew.view` (he would lose the screen); (b) a branch rule from another grant, which no grant gives today. | Owner |
+| G-26 | Two reads and one save outside the three screens still reach every branch's crews: `GET /operations/secured/distribution` lists every branch's secured vans with their captains to its readers (`operationsShipment.view` or `operationsVault.view`) — «تسليم المحصنات» reads it, and the distribution screen filters it on the client; `POST /operations/shipments/:id/assign-pickup` (leg assignment, no screen calls it) takes any branch's crew row; `GET /operations/standing-crew` lists every branch's standing crews (F-1). | Unchanged: the task keeps the handover and the legs as they are (CP-12), and F-1 is not asked. Narrowing them is a separate decision. | Owner |
+
 
 ---
 

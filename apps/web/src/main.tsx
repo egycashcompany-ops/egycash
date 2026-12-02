@@ -14,6 +14,7 @@ import { App } from './platform/app/App';
 import { readStoredBranch } from './platform/layout/BranchSwitcher';
 import { reloadIntoNewBuild } from './platform/app/stale-build';
 import { reportRequestOutcome, startConnectivity } from './platform/offline/connectivity';
+import { startOffline } from './platform/offline/start';
 import { startPendingSignOut } from './platform/auth/pending-sign-out';
 import './styles.css';
 
@@ -34,6 +35,12 @@ setOnAuthLost(signOutHere);
 // opened with no network pauses from its first query. Mutations never pause (ADR-044).
 startConnectivity();
 setOnRequestOutcome(reportRequestOutcome);
+
+// The offline copy's own triggers (offline-mode design §3.1, `platform/offline/start.ts`): another
+// tab's lock, the clock rules at boot and on `visibilitychange`, the copy key dropped when the
+// session or the open copy ends, and the warm of the offline screens' code. On a phone holding no
+// copy each finds none and does nothing. After the connectivity store, which the warm waits on.
+startOffline();
 
 // The command bar's branch narrowing, restored before anything is fetched — otherwise the session
 // bootstrap and the first screen would both answer unnarrowed and then quietly change under the

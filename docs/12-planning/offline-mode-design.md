@@ -186,12 +186,31 @@ the copy is written under the very key the screen reads.
 (`apps/web/src/platform/offline/start.ts`), called once from `main.tsx` after
 `startConnectivity()`. From S3a.3 it starts the `BroadcastChannel('ecms-offline')` listener (lock
 every tab; close connections on `wipe`), the clock rules at boot and on `visibilitychange` (§3.9),
-and the chunk warm (§3.6). From S3a.4 it adds `persist()` at each launch (§3.5), `persist.ts`'s
-cache subscription, the prefetch after each move to `signedIn` with a copy and every 15 minutes
-while online and visible (§3.6), and the reconnect sequence on connectivity's return to `online`
-(§3.8). From S4 it registers the send runner (`setRunQueue`, §3.7) and its triggers.
+the open copy's lock for as long as the status is `offline` (§3.4), and the chunk warm (§3.6). From
+S3a.4 it adds `persist()` at each launch (§3.5), `persist.ts`'s cache subscription, the prefetch
+after each move to `signedIn` with a copy and every 15 minutes while online and visible (§3.6), and
+the reconnect sequence on connectivity's return to `online` (§3.8). From S4 it registers the send
+runner (`setRunQueue`, §3.7) and its triggers.
 `start.spec.ts` pins each trigger with injected fakes, and that `main.tsx` calls `startOffline()`
 once.
+
+*As built (S3a.3).* `RequireAuth` draws what `route-gate.ts` answers for the status and the
+location's path, and decides nothing itself; the statuses that existed before answer as they did
+(nothing while `unknown`, the sign-in redirect, the first-login gate, and the session with
+`IdleSessionGuard` and `PresenceHeartbeat`). An offline route matches as the router matches it: the
+whole path, never a prefix, with the letter case and a trailing slash ignored. The first-login gate
+is not asked while `offline`: it is a session's rule, and there is none. The two reducers make only
+the moves the diagram draws (`copyLocked` from `unknown`, `signedOut`, `offline` and `locked`;
+`copyUnlocked` only from `locked`) and ignore any other, so a lock another tab broadcasts never
+locks a signed-in page. A locked page whose copy has gone (wiped from another tab) dispatches
+`signedOut`: with no copy, the sign-in page is the screen.
+
+*As built (S3a.3), the start-up chunk.* The unlock, the lock and what they import (`copy.ts`,
+`prf.ts`, HPKE, the IndexedDB helpers, the unlock screen) are in the entry script, for every user,
+on purpose: `start.ts` must run at boot, and `RequireAuth` must draw the unlock screen on a page
+opened with no network. Offline, the shell is kept only with the files it names (§3.6), so the code
+a locked page needs must be among them; in a lazy chunk, a deploy's new shell could be kept before
+that chunk was cached, and the locked page would never open.
 
 ### 3.2 Who, where, and the switch
 
@@ -322,6 +341,40 @@ no name and no photo, because the plain header holds no personal data beyond the
   - Then the clock rules run (§3.9), `me` and the query records are decrypted and hydrated (§3.6),
     and the status becomes `offline`.
 
+*As built (S3a.3).*
+- The last update the unlock screen shows is the copy's last **authenticated** contact,
+  `expiresAt − 72 h` read on the phone's clock: every issue and renew sets `expiresAt` to the
+  server's time plus 72 hours, and the anonymous check moves neither. The records that would date
+  it exactly are sealed until the unlock, and the header's `lastContact*` fields move at a check
+  too, which refreshes no data. The line follows `LastUpdated`'s rule (amber past 24 hours).
+- The count of queued forms is not drawn until S4: it is always 0, and its words (`queue.chip`)
+  are S4's.
+- The clock rules are read from the header before the tap too, and again when the page comes back
+  into view: an expired copy shows `expiry.ended`, a suspect clock `clock`, and neither offers the
+  unlock. After a tap the screen says `notSaved`, `afterUpdate`, `method.noPrf` (a passkey that
+  gave no PRF result) or, for any other refusal, `platform.auth.passkey.deviceFailed`; a dismissed
+  prompt says nothing. `unlock.iosHint` is shown on iOS and iPadOS only, and `expiry.soon` as on
+  the banner (§3.9).
+- The unlock names the bound credential alone, and CTAP 2.1 then lets the authenticator leave the
+  user handle out: an answer with none is accepted, because its credential id is checked and the
+  handle was checked for that credential at enrolment, and one with a handle must name this
+  account (`prf.ts`). Enrolment's discoverable request still requires the handle (§3.3).
+- The banner's facts (the header's timing fields and the oldest `dataUpdatedAt` hydrated) are
+  handed over by `openCopy` just before the status becomes `offline`, and dropped with the key
+  (`open-copy.ts`), so the banner reads no header; it draws them only while the status is
+  `offline`.
+- The open copy's lock (`offline-lock.ts` `watchOfflineLock`) runs from `start.ts` for as long as
+  the status is `offline`, on every route: not only the protected ones, since a copy left open on a
+  route `RequireAuth` does not wrap (the sign-in page, which S3a.4's way into the saved copy leaves
+  in the history) must lock too. It fails closed: a window it cannot read from the header, or clock
+  rules that fail, lock the copy (`unreadable`) rather than leave it open while in view.
+- Beyond an unlock under way, the key is held only while the status is `signedIn` or `offline`
+  (`KEY_HOLDERS` in `copy.ts`). An open that finds the status no longer `locked` keeps the key
+  under those two and drops it under any other (a sign-out while the prompt was open, which
+  `start.ts` would never drop since the status has already left both); an open that rejects (an
+  IndexedDB error, a record that would not open) drops the key, and clears what it hydrated unless
+  a session came meanwhile.
+
 **Online, the sign-in page is the screen.** With a copy and no live session, while the server is
 reachable, the status is `signedOut` and the sign-in page shows. No new offline unlock is offered
 there; a copy already open stays readable (§3.8, step 2).
@@ -373,8 +426,9 @@ Locking, in this order:
 - sets the status to `locked`, drops the private key and calls `queryClient.clear()`;
 - broadcasts on `BroadcastChannel('ecms-offline')`, so every tab locks the same way.
 
-While `offline`, `RequireAuth` mounts `OfflineIdleLock` instead of `IdleSessionGuard` and
-`PresenceHeartbeat`.
+While `offline`, `RequireAuth` mounts neither `IdleSessionGuard` nor `PresenceHeartbeat`. The
+copy's own lock runs from `start.ts` (§3.1) for as long as the status is `offline`, whatever the
+route.
 
 **`IdleSessionGuard` (S1 item 4).** Its one exit, `endSession`, served both the countdown (the
 tick's `expired` branch) and the warning's «Sign out now» (`auth.idle.signOutNow`;
@@ -597,6 +651,22 @@ added when it is not today. When that time is more than 24 hours old, the line t
 `stale`. My Attendance adds `attendanceNote` under it on every offline view. This amber is about
 the age of the data; the expiry warning of §3.9 is a separate notice.
 
+*As built (S3a.3).*
+- `OfflineRouteBlocked` replaces the shell, as `pageNotSaved` does, and offers `common.backHome`
+  (through the router, never a load) and `lockNow`, since the banner that carries the lock is the
+  shell's.
+- My Attendance offers each month the cache holds whole (its days and its figures, both under
+  `me: 1`), the latest key of each month (yesterday's `thisMonth` and today's can both be held),
+  newest first, labelled by its month, with no arrows, presets or typed range. The period it opens
+  on falls back to the newest held, and with none held the page says `notSaved`. My Leave does not
+  ask for its request list while `offline` (`useLeaveRequests` takes `enabled`). My Profile's card
+  shows the code, the name, the job title, the department and the site, with the initials for the
+  photo.
+- `LastUpdated` draws nothing for keys that hold no data, and draws `stale` as a sentence of its
+  own under the line. The home page `/` draws it above the greeting, for the summary card and the
+  applications it shows. The banner's `banner` line is dated by the oldest `dataUpdatedAt` of what
+  the unlock hydrated, and is `bannerPlain` when nothing dated was.
+
 **Never in the copy**, each excluded by the allow-list spec:
 - the full profile `GET /hr/employees/me`: masked national ID, addresses, religion, and salary for
   `employee.viewCompensation` holders (`apps/api/src/modules/hr/employee-management/employees/employee.mapper.ts:55-90`);
@@ -630,6 +700,18 @@ assets it names under `BASE/assets/` (its entry script, stylesheets and `modulep
 fetches each into `ASSET_CACHE`, and only then `cache.put(SHELL_URL, …)`. If any fetch fails, the
 previous shell stays cached; the current navigation still gets the new response. `VERSION` is
 unchanged, and the worker still caches no API response.
+
+*As built (S3a.3).* The shell is kept only when the answer is `ok` and this origin's own (`basic`),
+and names at least one script under `BASE/assets/`, so an error or maintenance page served with a
+200 never replaces it. Files that did arrive stay in `ASSET_CACHE` when another fails, so the next
+open fetches only what is missing. The navigation waits for the check, as it waited for the
+`cache.put` before; and a shell whose body breaks off after its headers fails the navigation over
+to the cached shell, as the `cache.put` that read it did. **Left open:** the `install` handler
+still adds the network's shell unchecked when a new `sw.js` installs (with `VERSION` unchanged it
+lands in the same cache). S3a.3 changes only `networkFirstShell`, as this section says, so that
+handler waits for the next change to `sw.js`; until then the window is a deploy that also changes
+`sw.js` and drops before the page's own asset requests have filled `ASSET_CACHE`. `sw.js`'s header
+says so beside its rule.
 
 **Size.** Estimated at a few dozen kilobytes per record (two months of attendance days are about 62
 rows), well under 0.5 MB in all; slice S0 measures it on real data.
@@ -1092,6 +1174,11 @@ clock put right at a contact is not then read as one set back.
 - In the last 24 hours: amber, `expiry.soon`.
 - In the last 6 hours: red; `expiry.last`, with the count, when forms wait (S4), and `expiry.soon`
   otherwise.
+
+*As built (S3a.3).* The banner says `unlock.until` and warns while the status is `offline`, whatever
+the connectivity: the copy stays open until it locks or a session returns. `expiry.soon` is a line
+under the strip, amber in the last 24 hours and red in the last 6, read again every minute. The
+time shown is `expiresAt` as the phone's own clock will read it, with the day when it is not today.
 
 **At expiry:**
 - lock;
@@ -1715,14 +1802,15 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   before's is deleted.
 - `warm-chunks.spec.ts`: every registered `load()` and the document's script and `modulepreload`
   URLs are fetched; `header.chunksBuild` is set only when every fetch answered.
-- `start.spec.ts`: each trigger of §3.1's start-up calls its module; and, read as source,
-  `main.tsx` calls `startOffline()` once, after `startConnectivity()`.
+- `start.spec.ts`: each trigger of §3.1's start-up calls its module, the open copy's lock running
+  exactly while the status is `offline`; and, read as source, `main.tsx` calls `startOffline()`
+  once, after `startConnectivity()`.
 - `route-gate.spec.ts`: `locked` renders the unlock screen on every protected route; `offline`
-  renders a registered route with `OfflineIdleLock` and any other as `OfflineRouteBlocked`;
-  `signedIn` and `signedOut` as today.
+  renders a registered route and any other as `OfflineRouteBlocked`; `signedIn` and `signedOut` as
+  today.
 - `apps/web/src/platform/router/require-auth-wiring.spec.ts` (a source spec): `RequireAuth`
   goes through `route-gate.ts`; `IdleSessionGuard` and `PresenceHeartbeat` only on the signed-in
-  branch, `OfflineIdleLock` only on the offline one.
+  branch, and no idle lock of the copy on any.
 - `apps/web/src/store/authSlice.spec.ts`: every transition of §3.1 that the slice makes, and
   `me` cleared on `locked`.
 - `offline-lock.spec.ts`: idle on `header.idleMinutes`, 5 minutes hidden, `lockNow`, the 72 hours,
@@ -2196,8 +2284,8 @@ is available (§3.3).
       locked; and the in-memory key holder;
     - `route-gate.ts`: what `RequireAuth` renders for a status and a path;
     - `offline-lock.ts`: when the copy locks, `onBeforeLock`, and the lock's order (§3.4);
-    - `warm-chunks.ts`; `start.ts` with its S3a.3 triggers (§3.1); `UnlockScreen.tsx`,
-      `OfflineIdleLock.tsx`, `OfflineRouteBlocked.tsx`, `LastUpdated.tsx`.
+    - `warm-chunks.ts`; `start.ts` with its S3a.3 triggers (§3.1), the open copy's lock among
+      them; `UnlockScreen.tsx`, `OfflineRouteBlocked.tsx`, `LastUpdated.tsx`.
   - `apps/web/public/sw.js`: `networkFirstShell` replaces the cached shell only once the assets it
     names are in `ASSET_CACHE` (§3.6); `VERSION` unchanged.
   - `apps/web/src/platform/offline/OfflineBanner.tsx`: `banner` with the last update,
@@ -2206,8 +2294,8 @@ is available (§3.3).
   - `apps/web/src/main.tsx`: `startOffline()`, after `startConnectivity()`.
   - `apps/web/src/store/authSlice.ts`: `locked`, `offline`.
   - `apps/web/src/platform/router/RequireAuth.tsx`: through `route-gate.ts`, `UnlockScreen` when
-    `locked`, the registered routes and `OfflineIdleLock` when `offline`; `<IdleSessionGuard>`
-    keeps its place on the signed-in branch.
+    `locked`, the registered routes when `offline`; `<IdleSessionGuard>` keeps its place on the
+    signed-in branch.
   - `apps/web/src/modules/hr/attendance/pages/MyAttendancePage.tsx`: cached periods, `LastUpdated`,
     and `attendanceNote`.
   - `apps/web/src/modules/hr/leave-management/pages/MyLeavePage.tsx`: the list hidden and the
@@ -2219,6 +2307,16 @@ is available (§3.3).
   `warm-chunks.spec.ts` and `start.spec.ts`; new `apps/web/src/store/authSlice.spec.ts` and
   `apps/web/src/platform/router/require-auth-wiring.spec.ts`; the shell cases of
   `apps/web/src/platform/app/service-worker.spec.ts` (§6).
+- *As built:* new also `open-copy.ts` (the open copy's facts for the banner, §3.4), and
+  `apps/web/src/modules/hr/attendance/api/attendance-queries.ts` (`cachedMyPeriods`),
+  `apps/web/src/modules/hr/attendance/components/EmployeePeriodView.tsx` (`savedPeriods`) and
+  `apps/web/src/modules/hr/leave-management/api/leave-queries.ts` (`useLeaveRequests` takes
+  `enabled`) for the pages, and `apps/web/src/platform/home/WelcomePage.tsx` (`LastUpdated` on
+  `/`). `route-gate.spec.ts` holds the gate as a table; the rendered screens, the banner and
+  `RequireAuth` for each status are new `offline-screens.spec.tsx`, the three HR pages new
+  `apps/web/src/modules/hr/offline-pages.spec.tsx`, and `/` a case of
+  `apps/web/src/platform/home/welcome.spec.tsx`. No `OfflineIdleLock.tsx`: the open copy's lock is
+  `start.ts`'s (§3.4).
 
 **S3a.4 — Reconnect, wipe, the account switch and the offer.**
 - **Files:**

@@ -49,6 +49,14 @@ export interface PeriodState extends PeriodRange {
   key: PeriodKey;
 }
 
+/** `November 2026`: a saved period, by the month it starts in. */
+const monthLabel = (range: PeriodRange, locale: Locale): string =>
+  new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${range.from}T00:00:00.000Z`));
+
 /** The three presets the owner asked for, plus the custom range the screens already had. */
 const PERIOD_OPTIONS: PeriodKey[] = ['thisMonth', 'lastMonth', 'last30', 'custom'];
 
@@ -103,6 +111,7 @@ export const EmployeePeriodView = ({
   onExport,
   canDecide = false,
   compactHeader = false,
+  savedPeriods,
 }: {
   employeeId: string;
   header: Omit<EmployeeHeader, 'lastPunch'>;
@@ -126,6 +135,12 @@ export const EmployeePeriodView = ({
   canDecide?: boolean;
   /** Inside the profile: the profile header already names the person. */
   compactHeader?: boolean;
+  /**
+   * Only these periods may be chosen: the ones the offline copy holds, while it is open (My
+   * Attendance, offline-mode design §3.6). The picker then offers each by its month, and no
+   * arrows, presets or typed range, which would ask for periods the phone does not hold.
+   */
+  savedPeriods?: readonly PeriodRange[] | undefined;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -248,6 +263,24 @@ export const EmployeePeriodView = ({
     </span>
   );
 
+  // While the offline copy is open, only the periods it holds, each by its month.
+  const picker =
+    savedPeriods === undefined ? (
+      periodPicker
+    ) : (
+      <Segmented
+        value={`${period.from}/${period.to}`}
+        options={savedPeriods.map((range) => ({
+          value: `${range.from}/${range.to}`,
+          label: monthLabel(range, locale),
+        }))}
+        onChange={(value) => {
+          const range = savedPeriods.find((saved) => `${saved.from}/${saved.to}` === value);
+          if (range !== undefined) onPeriodChange({ key: 'custom', ...range });
+        }}
+      />
+    );
+
   if (error !== undefined && error !== null) {
     return <ErrorState error={error} />;
   }
@@ -256,7 +289,7 @@ export const EmployeePeriodView = ({
   if (summary === undefined) {
     return (
       <div className="space-y-4">
-        <div className="flex justify-end">{periodPicker}</div>
+        <div className="flex justify-end">{picker}</div>
         <LoadingState />
       </div>
     );
@@ -340,7 +373,7 @@ export const EmployeePeriodView = ({
               ? null
               : formatBusinessDateTime(summary.lastPunchAt, locale),
         }}
-        periodPicker={periodPicker}
+        periodPicker={picker}
         periodLabel={rangeLabel(period, locale)}
         sort={sort}
         onSort={onSort}

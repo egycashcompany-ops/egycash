@@ -11,6 +11,59 @@ its entry here in the same PR.
 
 ### Added
 
+- **Offline use on an enrolled phone: the unlock, the lock, and the pages drawn from the copy**
+  (slice S3a.3 of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.10,
+  ADR-043). Still nothing is offered, so no copy can be made: for anyone without one, every screen,
+  route and request is as before, but for the service worker's shell rule below. The new code is in
+  `apps/web/src/platform/offline/`.
+  - **The unlock** (`prf.ts`, `copy.ts`). The unlock screen's one tap asks the passkey the copy is
+    bound to, alone, for its PRF result, with a challenge made on the phone and required user
+    verification; nothing runs between the tap and the prompt. An answer from another passkey, or
+    one naming another account, is refused. The result becomes the key-encryption key at once and
+    is zeroed; the KEK unwraps the copy key, held in memory only and non-extractable; then the
+    clock rules run, `me` and the saved reads are decrypted and restored, and the status becomes
+    `offline`. Neither the PRF result nor the KEK is stored or returned, and an answer handed on
+    carries no `prf`. Enrolment's own request, and the split of a sign-in's answer, are ready for
+    S3a.4.
+  - **Two new statuses** (`authSlice.ts`): `locked` (a copy, no session, nothing decrypted) and
+    `offline` (the copy open, no session), reached only by the moves the design draws, so a
+    signed-in page is never locked.
+  - **The lock** (`offline-lock.ts`). An open copy locks after the inactivity window the last
+    renewal answered (on the same activity record as the online guard), after 5 minutes hidden, on
+    «قفل الآن», at the 72-hour limit and on a suspect clock, in every tab, whatever the route, the
+    sign-in page included; a header it cannot read locks it too. A lock first lets an open form
+    save (2 s at most), then sets `locked`, drops the key and clears the cache, then tells the
+    other tabs. At expiry the saved reads are deleted and the key wraps kept; a suspect clock
+    deletes nothing. The copy key is held only under a session or the open copy: an unlock that
+    fails, or that finds the page signed out meanwhile, keeps no key.
+  - **Start-up** (`start.ts`, from `main.tsx` after the connectivity store): another tab's lock,
+    the clock rules at boot and on `visibilitychange`, the copy key dropped whenever the session or
+    the open copy ends, the open copy's lock while it is open, and the offline screens' code
+    fetched once per build while online (`warm-chunks.ts`). With no copy on the phone none of them
+    finds anything to do.
+  - **The screens.** `RequireAuth` now draws what `route-gate.ts` answers, which is today's for
+    every status that existed: the unlock screen (`UnlockScreen.tsx`, no name, no photo) on every
+    protected route while `locked`; while `offline`, only `/`, `/attendance`, `/attendance/me`,
+    `/leave` and `/employees/me`, with neither the inactivity guard nor the presence heartbeat, and
+    every other route as «هذه الصفحة تحتاج إلى اتصال بالإنترنت» (`OfflineRouteBlocked.tsx`). The
+    offline banner, while the copy is open, says when the copy was last updated and until when it
+    opens offline, warns in amber in the last 24 hours and in red in the last 6, and offers
+    «قفل الآن»; for everyone else it is S1's. Each page drawn from the copy says
+    «آخر تحديث الساعة …» (`LastUpdated.tsx`), the home page included: My Attendance offers only
+    the months the copy holds and notes that reader scans may be missing since; My Leave shows the
+    balances, never asks for the request list, and disables the request; My Profile shows the
+    summary card only. The strings are in both locales.
+  - **The installed app's shell** (`apps/web/public/sw.js`): a new shell replaces the cached one
+    only once every build file it names (entry script, stylesheets, module preloads under
+    `assets/`) is in the asset cache, so no navigation leaves behind a shell whose code is missing
+    (a new worker's install still caches its shell unchecked, as before); the navigation still
+    gets the new shell, or the cached one when the new one's body breaks off. It still caches no
+    API response.
+  - Specs: `prf`, `copy`, `offline-lock`, `warm-chunks`, `start`, `route-gate`, `offline-screens`,
+    `authSlice`, `require-auth-wiring`, HR's `offline-pages`, a case of `welcome.spec.tsx`, and the
+    shell cases of `service-worker.spec.ts`; `idle-session-wiring`, `installable` and
+    `it-mobile-quality` pass unedited.
+
 - **Offline use on an enrolled phone: the copy's storage, with nothing shown** (slice S3a.2 of the
   offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.9, ADR-043). Nothing
   changes for anyone and nothing is offered: there is no screen and no offer, and nothing writes a

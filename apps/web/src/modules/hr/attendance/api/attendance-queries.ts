@@ -2,7 +2,13 @@
 // assignment lists only; the shifts catalog is its own small cache. A decision or an overtime
 // approval invalidates BOTH the regularization caches and the day caches, because approving is
 // what rewrites the day (ADR-027) — the screen must not keep showing the pre-approval numbers.
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   type ApproveOvertime,
   type CreateAttendanceRegularization,
@@ -18,6 +24,7 @@ import {
   type UpdateShift,
 } from '@ecms/contracts';
 import { listKey } from '../../../../shared/lib/query-keys';
+import { type PeriodRange } from '../components/period';
 import * as api from './attendance-api';
 
 const MODULE = 'hr';
@@ -236,6 +243,40 @@ export const useMyAttendancePeriod = (params: Params) =>
     ...myAttendancePeriodQuery(params),
     placeholderData: (prev) => prev,
   });
+
+/** `{from, to, me: 1}`, and nothing besides: the key of one of my own periods. */
+const isMyPeriodParams = (value: unknown): value is { from: string; to: string; me: 1 } => {
+  if (typeof value !== 'object' || value === null) return false;
+  const params = value as Record<string, unknown>;
+  return (
+    Object.keys(params).length === 3 &&
+    typeof params.from === 'string' &&
+    typeof params.to === 'string' &&
+    params.me === 1
+  );
+};
+
+/**
+ * The periods of my own attendance the cache holds whole, the days and the figures both: what My
+ * Attendance offers while the offline copy is open, under their cached keys (offline-mode design
+ * §3.6). `thisMonth` ends today, so yesterday's and today's can both be held; the latest of each
+ * month is kept. Newest month first.
+ */
+export const cachedMyPeriods = (client: QueryClient): PeriodRange[] => {
+  const byMonth = new Map<string, PeriodRange>();
+  const held = client.getQueryCache().findAll({ queryKey: listKey(MODULE, EMPLOYEE_PERIOD) });
+  for (const query of held) {
+    const params = query.queryKey[3];
+    if (query.state.data === undefined || !isMyPeriodParams(params)) continue;
+    const range: PeriodRange = { from: params.from, to: params.to };
+    if (client.getQueryData(myAttendanceSummaryQuery({ ...range }).queryKey) === undefined)
+      continue;
+    const month = range.from.slice(0, 7);
+    const kept = byMonth.get(month);
+    if (kept === undefined || range.to > kept.to) byMonth.set(month, range);
+  }
+  return [...byMonth.values()].sort((a, b) => b.from.localeCompare(a.from));
+};
 
 export const useMyAttendanceDays = (params: Params) =>
   useQuery({

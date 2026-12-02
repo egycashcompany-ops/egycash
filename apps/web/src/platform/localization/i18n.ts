@@ -543,6 +543,30 @@ const en: Record<string, string> = {
   'platform.offline.pageNotSaved': 'This page is not saved on this device.',
   'platform.offline.punch':
     'Checking in needs an internet connection, because the time is taken from the server.',
+  // Slice S3a.3: the copy's unlock and lock, its banner, and the pages drawn from it.
+  'platform.offline.banner': 'You are offline · last updated {{at}}',
+  'platform.offline.lockNow': 'Lock now',
+  'platform.offline.unlock.title': 'The copy saved on this phone',
+  'platform.offline.unlock.until': 'Available offline until {{until}}',
+  'platform.offline.unlock.passkey': 'Unlock with fingerprint or screen lock',
+  'platform.offline.unlock.iosHint':
+    'The phone will show a "Sign in" prompt; it only opens the copy saved on this phone.',
+  'platform.offline.method.noPrf': 'This phone cannot unlock offline with a fingerprint.',
+  'platform.offline.afterUpdate':
+    'The app was updated after your data was last saved. Connect and sign in to refresh it.',
+  'platform.offline.lastUpdated': 'Last updated at {{time}}',
+  'platform.offline.stale': 'This data may not be current.',
+  'platform.offline.attendanceNote':
+    'Reader scans after this time may not show until the connection returns.',
+  'platform.offline.notSaved': 'This data has not been saved on this phone yet.',
+  'platform.offline.profileNeedsConnection': 'The rest of the profile needs a connection.',
+  'platform.offline.pageNeedsConnection': 'This page needs an internet connection.',
+  'platform.offline.leaveNeedsConnection': 'Requesting leave needs an internet connection.',
+  'platform.offline.expiry.soon':
+    'Offline use ends {{until}}. Sign in while connected before then to renew it.',
+  'platform.offline.expiry.ended':
+    'Offline use has ended (72 hours). Connect and sign in to continue.',
+  'platform.offline.clock': "The phone's clock is wrong. Connect to the internet to continue.",
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -18779,6 +18803,29 @@ const ar: Record<string, string> = {
   'platform.offline.pageNotSaved': 'هذه الصفحة غير محفوظة على هذا الجهاز.',
   'platform.offline.punch':
     'تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل يؤخذ من الخادم.',
+  'platform.offline.banner': 'أنت تعمل دون اتصال · آخر تحديث {{at}}',
+  'platform.offline.lockNow': 'قفل الآن',
+  'platform.offline.unlock.title': 'النسخة المحفوظة على هذا الهاتف',
+  'platform.offline.unlock.until': 'متاح دون اتصال حتى {{until}}',
+  'platform.offline.unlock.passkey': 'افتح بالبصمة أو قفل الشاشة',
+  'platform.offline.unlock.iosHint':
+    'سيعرض الهاتف طلب "تسجيل الدخول"؛ وهذا يفتح النسخة المحفوظة على هذا الهاتف فقط.',
+  'platform.offline.method.noPrf': 'لا يدعم هذا الهاتف الفتح بالبصمة دون اتصال.',
+  'platform.offline.afterUpdate':
+    'حُدّث التطبيق بعد آخر حفظ لبياناتك. اتصل بالإنترنت وسجّل الدخول لتحديثها.',
+  'platform.offline.lastUpdated': 'آخر تحديث الساعة {{time}}',
+  'platform.offline.stale': 'قد لا تكون هذه البيانات حديثة.',
+  'platform.offline.attendanceNote':
+    'قد لا تظهر بصمات أجهزة الحضور المسجلة بعد هذا الوقت قبل عودة الاتصال.',
+  'platform.offline.notSaved': 'لم تُحفظ هذه البيانات على هذا الهاتف بعد.',
+  'platform.offline.profileNeedsConnection': 'بقية الملف تحتاج إلى اتصال.',
+  'platform.offline.pageNeedsConnection': 'هذه الصفحة تحتاج إلى اتصال بالإنترنت.',
+  'platform.offline.leaveNeedsConnection': 'تقديم طلب الإجازة يحتاج إلى اتصال بالإنترنت.',
+  'platform.offline.expiry.soon':
+    'ينتهي الاستخدام دون اتصال {{until}}. سجّل الدخول وأنت متصل قبل ذلك لتجديده.',
+  'platform.offline.expiry.ended':
+    'انتهت مدة الاستخدام دون اتصال (72 ساعة). اتصل بالإنترنت وسجّل الدخول للمتابعة.',
+  'platform.offline.clock': 'ساعة الهاتف غير مضبوطة. اتصل بالإنترنت للمتابعة.',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',

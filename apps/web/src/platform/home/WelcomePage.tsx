@@ -12,13 +12,16 @@
 //     and on the day itself the wish instead of the count;
 //   • the recent pages — this account's own history in this browser, newest first, each a link.
 //
+// While the offline copy is open (offline-mode design §3.6) the card and the menu are the copy's,
+// and the page says when they were saved («آخر تحديث الساعة …», `LastUpdated`) above the greeting.
+//
 // Dates are Cairo calendar days: the count turns over at Cairo midnight, wherever the device is.
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { cairoYmd, nameParts, type Locale } from '@ecms/contracts';
 import { useT } from '../localization/useT';
 import { useAppSelector } from '../../store';
-import { useMyApplications } from '../navigation/me-applications-queries';
+import { myApplicationsQuery, useMyApplications } from '../navigation/me-applications-queries';
 import { flattenApps, moduleColor, startingPages, type NavApp } from '../navigation/nav-model';
 import { resolveNavIcon } from '../navigation/app-icon';
 import { useNavPrefs, type RecentVisit } from '../navigation/NavPrefs';
@@ -32,8 +35,12 @@ import { cn } from '../../shared/lib/cn';
 import { LoadingState } from '../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../shared/ui/states/ErrorState';
 import { MobilePunchCard } from '../../modules/hr/attendance/mobile/components/MobilePunchCard';
+import { LastUpdated } from '../offline/LastUpdated';
 import { birthdayCountdown } from './birthday';
-import { useHasEmployee, useMyEmployeeSummary, useMyPhotoUrl } from './home-api';
+import { MY_SUMMARY_KEY, useHasEmployee, useMyEmployeeSummary, useMyPhotoUrl } from './home-api';
+
+/** What the page draws from the open copy: the summary card and the menu. */
+const COPY_KEYS = [MY_SUMMARY_KEY, myApplicationsQuery().queryKey] as const;
 
 // Western digits, as everywhere in the app; Cairo's calendar, whatever the device's.
 const intlLocale = (locale: Locale): string => (locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
@@ -409,6 +416,7 @@ const RecentPagesCard = ({
 export const WelcomePage = (): JSX.Element => {
   const t = useT();
   const hasEmployee = useHasEmployee();
+  const offline = useAppSelector((state) => state.auth.status === 'offline');
   const summary = useMyEmployeeSummary();
   const employee = summary.data ?? null;
   const birthdayToday =
@@ -418,6 +426,7 @@ export const WelcomePage = (): JSX.Element => {
   return (
     <PageContainer>
       <div className="space-y-6" data-welcome="true">
+        {offline && <LastUpdated queryKeys={COPY_KEYS} />}
         <Greeting birthdayToday={birthdayToday} />
         {!hasEmployee || (summary.isSuccess && employee === null) ? (
           // No employee behind the account: nothing personal to show, so the history takes the row.

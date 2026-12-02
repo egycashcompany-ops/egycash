@@ -24,11 +24,12 @@ export const leaveTypesQuery = () =>
 
 export const useLeaveTypes = () => useQuery({ ...leaveTypesQuery(), staleTime: 60_000 });
 
-export const useLeaveRequests = (params: LeaveListParams) =>
+export const useLeaveRequests = (params: LeaveListParams, enabled = true) =>
   useQuery({
     queryKey: listKey(MODULE, FEATURE, params),
     queryFn: () => api.listLeaveRequests(params),
     placeholderData: (prev) => prev,
+    enabled,
   });
 
 export const useLeaveRequest = (id: string) =>

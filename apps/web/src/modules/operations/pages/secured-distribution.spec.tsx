@@ -547,7 +547,9 @@ describe('«توزيع المحصنات» — the desk', () => {
     expect(chip).toContain('data-mark="captain"');
     expect(chip).toContain(ar('operations.distribution.withCaptain', { name: 'كريم سمير علي' }));
     expect(chip).toContain('data-move-open="s-104"');
-    // The menu lists the van's captains first («مع …»), each a switch.
+    // The menu lists the van's captains first («مع …»), each a switch — never on another branch's
+    // van (`switchableCaptains`, code review of §17).
+    expect(DIST).toContain('for (const captain of switchableCaptains(current))');
     expect(DIST).toContain('key: `captain|${captain.employeeId}`');
     expect(DIST).toContain('onSelect: () => switchCaptain(row, current, captain.employeeId)');
     // The first captain's محصنة carries no such mark.
@@ -608,8 +610,8 @@ describe('«توزيع المحصنات» — the day’s edges', () => {
   it('says when no van is planned', () => {
     const html = render({
       path: '/operations/secured/distribution',
-      permissions: DESK,
-      data: answer({ crews: [] }),
+      permissions: ['operationsShipment.view', 'operationsShipment.edit'],
+      data: answer({ crews: [], crewPlanVisible: false }),
     });
     expect(html).toContain(ar('operations.distribution.noVans'));
     // Critic — Round 25 lists only the SAVED «محصنة» rows: ten saved «يومي» vans are no «no vans
@@ -632,6 +634,30 @@ describe('«توزيع المحصنات» — the day’s edges', () => {
         data: answer({ crews: [] }),
       }),
     ).toContain(words);
+  });
+
+  // Code review of §17 — a reader of the crew board sees ONE branch's vans: the words say so, so an
+  // empty branch never reads as an empty day. A reader the screen does not split keeps the day's.
+  it('says when the branch shown has no van — in the branch’s words, the day’s words unsplit', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer({ crews: [] }),
+    });
+    expect(html).toContain(ar('operations.distribution.noVansBranch'));
+    expect(html).not.toContain(ar('operations.distribution.noVans'));
+    const words = ar('operations.distribution.noVansBranch');
+    for (const part of ['لهذا الفرع', '«محصنة»', 'محفوظة', 'لوحة التشغيلة', '«حفظ»']) {
+      expect(words).toContain(part);
+    }
+    expect(translate('en', 'operations.distribution.noVansBranch')).toMatch(/this branch/);
+    expect(
+      render({
+        path: '/operations/secured/distribution',
+        permissions: ['operationsShipment.view', 'operationsShipment.edit'],
+        data: answer({ crews: [], crewPlanVisible: false }),
+      }),
+    ).toContain(ar('operations.distribution.noVans'));
   });
 
   it('says when nothing is due', () => {
@@ -1017,6 +1043,22 @@ describe('«توزيع المحصنات» — «الفرع»: one branch’s van
     expect(html).toContain(
       `<option value="" selected="">${ar('operations.crewPlan.branchSelect')}</option>`,
     );
+    expect(html).not.toContain('data-distribution-van=');
+    // Code review of §17: he holds the shipment-edit grant — no line says he lacks it; «الفرع» says
+    // what is missing.
+    expect(html).not.toContain(ar('operations.distribution.viewOnly'));
+  });
+
+  it('claims no missing permission when the crew grant reaches no branch either', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer(),
+      branches: [],
+      defaultBranchId: null,
+    });
+    expect(html).toContain(ar('operations.crewPlan.branchNone'));
+    expect(html).not.toContain(ar('operations.distribution.viewOnly'));
     expect(html).not.toContain('data-distribution-van=');
   });
 

@@ -249,6 +249,16 @@ export const takesShipments = (
   van.captains.length > 0 &&
   ((van.securedType !== false && van.otherBranch !== true) || van.crewAssignmentId === savedAt);
 
+/**
+ * The captains «نقل إلى…» offers to switch a محصنة to on the van it is on (Round 25: a van with
+ * two). §17 (code review): none on a van of another branch — it takes back only what is saved on
+ * it, and a captain switch is a new placement there, which the save refuses (CP-5).
+ */
+export const switchableCaptains = <C>(van: {
+  captains: readonly C[];
+  otherBranch?: boolean | undefined;
+}): readonly C[] => (van.captains.length > 1 && van.otherBranch !== true ? van.captains : []);
+
 /** Where the shipment is on the screen now: the draft's place, else the read's. */
 export const placementOf = (
   row: Pick<DistributionRowFacts, 'id' | 'placedCrewAssignmentId' | 'delivery'>,

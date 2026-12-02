@@ -5,7 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { keepPlacementsOn, pickAfterBranchChange } from './distribution-branch';
 import { dropRefusalToast, resolveShipmentDrop } from './distribution-drag';
-import { proposeByDirection, takesShipments, type DistributionDraft } from './secured-distribution';
+import {
+  proposeByDirection,
+  switchableCaptains,
+  takesShipments,
+  type DistributionDraft,
+} from './secured-distribution';
 
 describe('pickAfterBranchChange — a crew picked on the branch left is cleared, and said', () => {
   it('clears a pick and says so', () => {
@@ -14,6 +19,23 @@ describe('pickAfterBranchChange — a crew picked on the branch left is cleared,
 
   it('with nothing picked there is nothing to say', () => {
     expect(pickAfterBranchChange('')).toEqual({ key: '', cleared: false });
+  });
+
+  // Code review of §17 — «تعيين طاقم التسليم» judges by what its boxes SHOWED, and goes back to the
+  // crew the row rides (shown only where the new branch's board holds it, CP-5).
+  it('the row’s own crew of another branch, the boxes on «اختر»: nothing said, the lists back on it', () => {
+    expect(pickAfterBranchChange('', 'ca-1:e-1')).toEqual({ key: 'ca-1:e-1', cleared: false });
+  });
+
+  it('a crew the boxes showed on the branch left is said cleared; the lists go back to the row’s', () => {
+    expect(pickAfterBranchChange('ca-1:e-1', 'ca-1:e-1')).toEqual({
+      key: 'ca-1:e-1',
+      cleared: true,
+    });
+    expect(pickAfterBranchChange('ca-2:e-2', 'ca-1:e-1')).toEqual({
+      key: 'ca-1:e-1',
+      cleared: true,
+    });
   });
 });
 
@@ -76,6 +98,18 @@ describe('a van of another branch takes back only what is saved on it, as a kept
       new Map(),
     );
     expect(proposed.size).toBe(0);
+  });
+
+  // Code review of §17: a captain switch is a new placement, which the save refuses on another
+  // branch's van — «نقل إلى…» offers none there; the branch's own two-captain van keeps both.
+  it('offers no captain switch on it; a two-captain van of the branch offers both', () => {
+    const captains = [
+      { employeeId: 'e-1', code: null, fullNameAr: 'قائد أول' },
+      { employeeId: 'e-2', code: null, fullNameAr: 'قائد ثان' },
+    ];
+    expect(switchableCaptains({ ...other, captains })).toEqual([]);
+    expect(switchableCaptains({ ...other, captains, otherBranch: undefined })).toEqual(captains);
+    expect(switchableCaptains({ captains: captains.slice(0, 1) })).toEqual([]);
   });
 
   it('words its refusal as another branch’s', () => {

@@ -583,6 +583,10 @@ describe('«تعيين طاقم التسليم» — the crew of the ROW’s del
     expect(html).toContain(ar('operations.secured.dispatch.assignAction'));
     expect(html).toContain('data-assign-delivery-no-crew="true"');
     expect(html).not.toContain('data-assign-delivery-held');
+    // Code review of §17 — one branch's board was read: the line says the branch, not the day.
+    expect(html).toContain(ar('operations.secured.dispatch.noCrew'));
+    expect(ar('operations.secured.dispatch.noCrew')).toContain('في هذا الفرع');
+    expect(translate('en', 'operations.secured.dispatch.noCrew')).toMatch(/this branch/);
   });
 
   it('tells a reader who may not read the crew board why, instead of two empty lists', () => {
@@ -667,8 +671,13 @@ describe('«تعيين طاقم التسليم» — the crew of the ROW’s del
     expect(html).not.toMatch(/<option value="[^"]+" selected="">(?!فرع)/);
   });
 
-  it('§17 — a branch change clears the crew picked, and says so', () => {
-    expect(ASSIGN).toContain('const after = pickAfterBranchChange(crewKey);');
+  it('§17 — a branch change clears the crew the boxes showed, says so, and goes back to the row’s own', () => {
+    // Code review of §17: judged by what the boxes SHOW, never by the row's own crew kept in the
+    // key while they show «اختر» — so moving to that crew's branch says nothing and opens on it.
+    expect(ASSIGN).toContain(
+      "const after = pickAfterBranchChange(chosen?.key ?? '', row === null ? '' : heldCrewKey(row));",
+    );
+    expect(ASSIGN).toContain('setCrewKey(after.key);');
     expect(ASSIGN).toContain('{cleared && <CrewBranchCleared />}');
     expect(ASSIGN).toContain('crewBoard.data?.looseNumbers');
   });

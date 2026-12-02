@@ -112,6 +112,13 @@ describe('the shipment form — its collection crew is one branch’s (§17)', (
     expect(html).toMatch(/<option value="b-giza" selected="">فرع الجيزة<\/option>/);
   });
 
+  // Code review of §17 — one branch's board was read: the line names the branch, not the whole day.
+  it('says the branch shown has no crew on the collection day — not that the day has none', () => {
+    expect(ar('operations.shipment.noCrewForDay')).toContain('لهذا الفرع');
+    expect(translate('en', 'operations.shipment.noCrewForDay')).toMatch(/this branch/);
+    expect(FORM).toContain("{t('operations.shipment.noCrewForDay')}");
+  });
+
   it('several branches and no default: asks for the branch and draws no crew box', () => {
     const html = render({ branches: [GIZA, TANTA], defaultBranchId: null });
     expect(html).toContain(ar('operations.crewBranch.choose'));

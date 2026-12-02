@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { translate } from '../../../platform/localization/i18n';
 import {
   BRANCH_DUPLICATE_KEY,
@@ -184,6 +185,16 @@ describe('shipmentSaveErrorKey — a refused save, in the reader’s language', 
     );
     // The row on screen is not stale and nothing is locked: the form stays open to put the date back.
     expect(isLockedRefusal(failed(ErrorCodes.OPERATIONS_DISTRIBUTION_LEG_STARTED))).toBe(false);
+  });
+
+  // §17 (code review 2026-12-02): a crew of a branch the account's crew permission does not reach —
+  // every value typed is right, so the form says the crew's reason (errors.ts), not «راجع القيم».
+  it('says a crew out of the account’s crew reach in the shared words, rather than «check the values»', () => {
+    const outOfReach = failed(ErrorCodes.OPERATIONS_CREW_ROW_OUT_OF_REACH);
+    expect(shipmentSaveErrorKey(outOfReach)).toBeNull();
+    expect(errorMessage(outOfReach, 'ar')).toBe(
+      'الطاقم المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر طاقمًا من فرعك.',
+    );
   });
 
   it('falls back to the generic message for a refusal about the values', () => {

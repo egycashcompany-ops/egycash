@@ -937,6 +937,8 @@ const CREW_PLAN_KEYS = [
   'operations.distribution.otherBranchHint',
   'operations.distribution.otherBranchDrop',
   'operations.distribution.branchCleared',
+  // The code review of §17: an empty vans column says it is the branch's.
+  'operations.distribution.noVansBranch',
   ...[...PLAN_POOLS, 'free', 'search', 'filters', 'noMatch', 'dropBack', 'returnPicked'].map(
     (key) => `operations.crewPlan.pools.${key}`,
   ),

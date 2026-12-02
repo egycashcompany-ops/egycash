@@ -140,15 +140,19 @@ export const AssignDeliveryCrewDialog = ({
     setCrewKey(key);
     setCleared(false);
   };
-  /** «الفرع» changed: the crew picked was of the branch left — cleared, and said. */
+  // What the boxes show: a crew of the branch shown, or none («اختر»).
+  const chosen = findDispatchOption(options, crewKey);
+  /**
+   * «الفرع» changed: what the boxes SHOW was of the branch left — cleared, and said; the lists go back
+   * to the crew the row rides (shown only where the new branch's board holds it, CP-5).
+   */
   const changeBranch = (next: string): void => {
     if (next === '' || next === pick.branch) return;
-    const after = pickAfterBranchChange(crewKey);
+    const after = pickAfterBranchChange(chosen?.key ?? '', row === null ? '' : heldCrewKey(row));
     setCrewKey(after.key);
     setCleared(after.cleared);
     pick.choose(next);
   };
-  const chosen = findDispatchOption(options, crewKey);
   const vehicles = vehiclesOf(options);
 
   const sending = useRef(false);

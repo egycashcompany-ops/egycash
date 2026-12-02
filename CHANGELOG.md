@@ -389,18 +389,19 @@ its entry here in the same PR.
   الشغل ده»). «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع المحصنات»'s
   vans each open with «الفرع», chosen as on «لوحة التشغيلة» (the top bar's branch when offered, else
   the only one, else the account chooses), and offer only that branch's crews and people — on
-  «توزيع المحصنات» too the server sends only that branch's vans (`?branchId=`). Another
-  branch clears the crew picked on the one left, and says so. A crew already saved from another
-  branch keeps its names: the dialogs say it, and «توزيع المحصنات» keeps that van, marked «من فرع
-  آخر», for what is saved on it — it takes no new one. The saves refuse a crew outside the
-  account's crew reach (`OPERATIONS_CREW_ROW_OUT_OF_REACH`) — the crew row's own branch; a captain
-  seated on one of the account's rows is taken with it, wherever HR places him. A row filed under no
-  branch is for company-wide access only. The crew board's read that names no branch now answers an
-  account without company-wide access only its own branches' crews (and names a free roster van's
-  drivers only where it would list that van); company-wide accounts see no change. «كشف الأطقم»,
-  «الطاقم الثابت», «إدارات العمليات», «حضور الطاقم» and «تسليم المحصنات»'s captain card are
-  unchanged. An account without the crews permission sees «توزيع المحصنات» as before (a question
-  for the owner, G-25).
+  «توزيع المحصنات» too the server sends only that branch's vans (`?branchId=`). Another branch
+  clears the crew picked on the one left, and says so; a screen whose branch has no crew says the
+  branch has none, not the day. A crew already saved from another branch keeps its names: the
+  dialogs say it, and «توزيع المحصنات» keeps that van, marked «من فرع آخر», for what is saved on it
+  — it takes no new one. The saves refuse a crew outside the account's crew reach
+  (`OPERATIONS_CREW_ROW_OUT_OF_REACH`) — the crew row's own branch; a captain seated on one of the
+  account's rows is taken with it, wherever HR places him. A row filed under no branch is for
+  company-wide access only. The crew board's read that names no branch now answers an account
+  without company-wide access only its own branches' crews (and names a free roster van's drivers
+  only where it would list that van); company-wide accounts see no change. «كشف الأطقم», «الطاقم
+  الثابت», «إدارات العمليات», «حضور الطاقم» and «تسليم المحصنات»'s captain card are unchanged. An
+  account without the crews permission sees «توزيع المحصنات» as before (a question for the owner,
+  G-25).
 
 - **Crew boards — shared groundwork, no change to any screen**
   (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch

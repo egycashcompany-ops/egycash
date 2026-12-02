@@ -12825,7 +12825,7 @@ const en: Record<string, string> = {
   'operations.shipment.vehicle': 'Vehicle',
   'operations.shipment.noCrew': 'Assign later',
   'operations.shipment.noCrewForDay':
-    'No crew is planned for this collection date yet — book the shipment now and assign it from the crew board.',
+    'No crew is planned for this branch on this collection date yet — book the shipment now and assign it from the crew board.',
   'operations.shipment.collectionDate': 'Collection date',
   'operations.shipment.deliveryDate': 'Delivery date',
   'operations.shipment.deliveryDateHint':
@@ -13003,6 +13003,8 @@ const en: Record<string, string> = {
     'This day holds more than {{max}} secured shipments — more than one screen can show.',
   'operations.distribution.noVans':
     'No saved rows of the «محصنة» type on this day — only those are listed here. Give a row that type on the crew board, then save.',
+  'operations.distribution.noVansBranch':
+    'No saved rows of the «محصنة» type for this branch on this day — only those are listed here. Give a row that type on the crew board, then save.',
   'operations.distribution.dropHere': 'Drag shipments here',
   'operations.distribution.emptyVan': 'Nothing on this van',
   'operations.distribution.emptyCrew': 'Nothing on this crew',
@@ -13974,7 +13976,7 @@ const en: Record<string, string> = {
   'operations.secured.receive.print.receivedBy': 'Received by',
   'operations.secured.receive.print.receivedAt': 'Received at',
   // «صرف الخزينة» (Round 10 — every secured shipment in the vault, on the boards' board).
-  'operations.secured.dispatch.noCrew': 'No vehicle on this day has a captain yet.',
+  'operations.secured.dispatch.noCrew': 'No vehicle of this branch has a captain on this day yet.',
   'operations.secured.dispatch.assigned': 'Assigned to the vehicle',
   'operations.secured.dispatch.release': 'Release {{count}}',
   'operations.secured.dispatch.done': 'Released {{count}} shipment(s)',
@@ -30974,7 +30976,7 @@ const ar: Record<string, string> = {
   'operations.shipment.vehicle': 'المركبة',
   'operations.shipment.noCrew': 'التعيين لاحقًا',
   'operations.shipment.noCrewForDay':
-    'لا توجد تشغيلة مخطَّطة لتاريخ التحصيل هذا بعد — سجّل الشحنة الآن وعيّنها من لوحة التشغيلة.',
+    'لا توجد تشغيلة مخطَّطة لهذا الفرع في تاريخ التحصيل هذا بعد — سجّل الشحنة الآن وعيّنها من لوحة التشغيلة.',
   'operations.shipment.collectionDate': 'تاريخ التحصيل',
   'operations.shipment.deliveryDate': 'تاريخ التسليم',
   'operations.shipment.deliveryDateHint': 'يوم الخروج للتسليم — اليوم التالي للاستلام ما لم يُغيَّر.',
@@ -31141,6 +31143,8 @@ const ar: Record<string, string> = {
     'محصنات هذا اليوم أكثر من {{max}} — أكثر مما يمكن عرضه مرة واحدة.',
   'operations.distribution.noVans':
     'لا توجد صفوف محفوظة من نوع «محصنة» لهذا اليوم، ولا يُعرض هنا غيرها. اجعل نوع الصف «محصنة» في لوحة التشغيلة ثم اضغط «حفظ».',
+  'operations.distribution.noVansBranch':
+    'لا توجد صفوف محفوظة من نوع «محصنة» لهذا الفرع في هذا اليوم، ولا يُعرض هنا غيرها. اجعل نوع الصف «محصنة» في لوحة التشغيلة ثم اضغط «حفظ».',
   'operations.distribution.dropHere': 'اسحب المحصنات إلى هنا',
   'operations.distribution.emptyVan': 'لا توجد محصنات على هذه السيارة',
   'operations.distribution.emptyCrew': 'لا توجد محصنات على هذا الطاقم',
@@ -32067,7 +32071,7 @@ const ar: Record<string, string> = {
   'operations.secured.receive.print.receivedBy': 'المستلم',
   'operations.secured.receive.print.receivedAt': 'وقت الاستلام',
   // «صرف الخزينة» (الجولة 10 — كل المحصنات التي بالخزينة، بشكل لوحات الشحنات).
-  'operations.secured.dispatch.noCrew': 'لا توجد مركبة لها قائد في هذا اليوم.',
+  'operations.secured.dispatch.noCrew': 'لا توجد مركبة لها قائد في هذا الفرع في هذا اليوم.',
   'operations.secured.dispatch.assigned': 'تم التعيين على المركبة',
   'operations.secured.dispatch.release': 'صرف {{count}}',
   'operations.secured.dispatch.done': 'تم صرف {{count}} شحنة',

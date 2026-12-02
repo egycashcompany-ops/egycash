@@ -193,6 +193,7 @@ import {
   refusedShipmentId,
   reschedulesOnSave,
   sameDistributionDraft,
+  switchableCaptains,
   takesShipments,
   unsavedOnRecord,
   vanPackages,
@@ -756,9 +757,10 @@ export const SecuredDistributionPage = (): JSX.Element => {
     const at = placement.crewAssignmentId;
     const current = at === null ? undefined : vanById.get(at);
     const choices: MoveChoice[] = [];
-    // A van with two captains: who it goes with — the van card shows the first only (Round 25).
-    if (current !== undefined && current.captains.length > 1) {
-      for (const captain of current.captains) {
+    // A van with two captains: who it goes with — the van card shows the first only (Round 25);
+    // never on another branch's van, which takes nothing new (§17, CP-5).
+    if (current !== undefined) {
+      for (const captain of switchableCaptains(current)) {
         choices.push({
           key: `captain|${captain.employeeId}`,
           label: t('operations.distribution.withCaptain', { name: personName(captain) }),
@@ -1105,7 +1107,10 @@ export const SecuredDistributionPage = (): JSX.Element => {
           <Spinner className="h-6 w-6 text-brand-500" />
         </div>
       ) : vans.length === 0 ? (
-        <EmptyLoad>{t('operations.distribution.noVans')}</EmptyLoad>
+        // §17 (code review) — one branch's vans were read: its empty column says so.
+        <EmptyLoad>
+          {t(split ? 'operations.distribution.noVansBranch' : 'operations.distribution.noVans')}
+        </EmptyLoad>
       ) : vansShown.length === 0 ? (
         <EmptyLoad>{t('operations.distribution.filter.none')}</EmptyLoad>
       ) : (
@@ -1435,7 +1440,9 @@ export const SecuredDistributionPage = (): JSX.Element => {
                   })
             }
           />
-        ) : (
+        ) : mayEdit && branchMissing ? null : (
+          // §17 (code review) — no branch shown to a holder of the edit grant: «الفرع» says what is
+          // missing; this note's «للعرض فقط» would name a permission he holds.
           <DayNote
             data-distribution-bar="true"
             end={

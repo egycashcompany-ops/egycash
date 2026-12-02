@@ -12,14 +12,16 @@
 import { type DistributionDraft } from './secured-distribution';
 
 /**
- * «تعيين طاقم التسليم» and the shipment form: their «الفرع» changed. The crew picked was picked on
- * the branch left (or is the one saved before, of whichever branch) — it is cleared, and when there
- * was one the dialog says so (`cleared`) until the next pick.
+ * «تعيين طاقم التسليم» and the shipment form: their «الفرع» changed. `shown` — the crew the boxes
+ * showed, '' when they showed «اختر» — was of the branch left: it is cleared, and when there was one
+ * the dialog says so (`cleared`) until the next pick. The lists go back to `held`, the crew the row
+ * rides now ('' on a new shipment), which they show only where the new branch's board holds it
+ * (CP-5) — a crew kept in the key but not shown was never a pick (code review of §17).
  */
-export const pickAfterBranchChange = (key: string): { key: string; cleared: boolean } => ({
-  key: '',
-  cleared: key !== '',
-});
+export const pickAfterBranchChange = (
+  shown: string,
+  held = '',
+): { key: string; cleared: boolean } => ({ key: held, cleared: shown !== '' });
 
 /**
  * «توزيع المحصنات»'s «الفرع» changed: the unsaved placements onto vans it no longer lists — the

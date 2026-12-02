@@ -330,9 +330,19 @@ export const vehiclelessAtmRow = (sequence: number): AtmPlanRow => ({
   isAtmVan: false,
 });
 
-/** DA-9 — «+» on a van's «صباحي» main row with no evening row yet. */
-export const canAddEvening = (rows: readonly AtmPlanRow[], row: AtmPlanRow): boolean =>
+/**
+ * DA-9 — «+» on a van's «صباحي» main row with no evening row yet; DA-14 — only on a van the save
+ * takes for a new seat (§8.7 step 4): an ATM van of the branch, and off the roster not in the
+ * workshop (`workshop`, the board's `workshopVehicleIds`).
+ */
+export const canAddEvening = (
+  rows: readonly AtmPlanRow[],
+  row: AtmPlanRow,
+  workshop: ReadonlySet<string> = new Set(),
+): boolean =>
   row.vehicleId !== null &&
+  row.isAtmVan &&
+  (row.onRoster || !workshop.has(row.vehicleId)) &&
   row.shift === 'morning' &&
   !rows.some((other) => other.vehicleId === row.vehicleId && other.shift === 'evening');
 
@@ -417,13 +427,28 @@ export const isRemovableAtmRow = (row: AtmPlanRow): boolean =>
 /**
  * The bin (DA-8): a roster van's main row is emptied — back to a blank «صباحي» row, its evening row
  * kept; an off-roster van's main row goes with its evening row, in one step; an evening row and a
- * row without a van go.
+ * row without a van go. An off-roster van's evening row takes with it the blank «صباحي» row drawn
+ * above it (DA-3, or added by `giveAtmVan`): without its evening row that row would be the van's
+ * content, a new row nobody asked for. A saved main row, or one holding anything, stays.
  */
 export const discardAtmRow = (rows: readonly AtmPlanRow[], key: string): readonly AtmPlanRow[] => {
   const row = rows.find((candidate) => candidate.key === key);
   if (row === undefined) return rows;
-  if (row.vehicleId === null || row.shift === 'evening') {
+  if (row.vehicleId === null) {
     return rows.filter((candidate) => candidate.key !== key);
+  }
+  if (row.shift === 'evening') {
+    const placeholder = atmMainKey(row.vehicleId);
+    return rows.filter(
+      (candidate) =>
+        candidate.key !== key &&
+        !(
+          candidate.key === placeholder &&
+          candidate.crewId === null &&
+          !candidate.onRoster &&
+          atmIsBlank(candidate)
+        ),
+    );
   }
   if (!row.onRoster) {
     return rows.filter(
@@ -669,9 +694,14 @@ export const atmSameRow = (a: AtmPlanRow, b: AtmPlanRow): boolean =>
 /**
  * Is the row something to save (§10.7)? A person, any field, an evening row, a shift other than
  * «صباحي», or an off-roster van with no evening row (the van is its content). Not: a blank «صباحي»
- * main row of a roster van, or of a van whose evening row holds it; a blank row without a van.
+ * main row of a roster van, or of a van whose evening row holds it; a NEW row without a van that
+ * holds no person and no field, whatever its shift — the server creates none (`isNothing`, §8.7). A
+ * saved row without a van keeps its shift as content: the server updates it.
  */
 export const isAtmContent = (rows: readonly AtmPlanRow[], row: AtmPlanRow): boolean => {
+  if (row.vehicleId === null && row.crewId === null) {
+    return !(isBlankRow(row) && row.sectorId === null);
+  }
   if (!atmIsBlank(row)) return true;
   if (row.vehicleId === null) return false;
   if (row.onRoster) return false;

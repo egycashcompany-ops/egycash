@@ -40,6 +40,7 @@ import {
   useState,
   type DragEvent,
   type HTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -322,10 +323,24 @@ const SHIFT_ICON = (shift: AtmCrewShift): JSX.Element =>
     <SunIcon className="h-3 w-3 shrink-0" />
   );
 
+/** The arrows walk a list's buttons, wrapping at either end (`SectorPicker`'s, the CIT lists'). */
+const walk = (event: ReactKeyboardEvent<HTMLElement>): void => {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  event.preventDefault();
+  const list = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
+  );
+  const at = list.indexOf(document.activeElement as HTMLButtonElement);
+  const next = event.key === 'ArrowDown' ? at + 1 : at - 1;
+  list[(next + list.length) % list.length]?.focus();
+};
+
 /**
  * The row's shift on its second line (§10.9): a button on a main row and on a row without a van,
  * opening its choices — «صباحي ومسائي» held while the van has an evening row — each with its window
- * (`ATM_CREW_SHIFT_WINDOWS`) as its tip; on an evening row, and on a record, the word alone.
+ * (`ATM_CREW_SHIFT_WINDOWS`) as its tip; on an evening row, and on a record, the word alone. As the
+ * row's other lists: the focus moves into the list when it opens, the arrows walk it, Escape closes
+ * it (`FloatingPanel`), and a pick gives the focus back to the chip.
  */
 const ShiftChip = ({
   row,
@@ -341,6 +356,17 @@ const ShiftChip = ({
   const t = useT();
   const anchor = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLElement>(`[data-shift-list="${row.key}"]`);
+      (
+        panel?.querySelector<HTMLButtonElement>('[aria-selected=true]:not([disabled])') ??
+        panel?.querySelector<HTMLButtonElement>('button:not([disabled])')
+      )?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, row.key]);
   const word = t(`atm.crew.shift.${row.shift}`);
   const windowOf = (shift: AtmCrewShift): string =>
     shift === 'both'
@@ -388,6 +414,7 @@ const ShiftChip = ({
         role="listbox"
         aria-label={t('atm.crew.shift.change')}
         data-shift-list={row.key}
+        onKeyDown={walk}
       >
         {shiftChoices(row).map((shift) => {
           const held = shift === 'both' && eveningExists;
@@ -402,6 +429,7 @@ const ShiftChip = ({
               title={held ? t('atm.crew.shift.eveningExists') : windowOf(shift)}
               onClick={() => {
                 setOpen(false);
+                anchor.current?.querySelector('button')?.focus({ preventScroll: true });
                 if (shift !== row.shift) onChange(shift);
               }}
               className={cn(
@@ -728,7 +756,8 @@ const AtmCrewBoard = (): JSX.Element => {
         refusedAsAway(decision.reason)
           ? 'operations.crewPlan.drop.awayWhy'
           : refusedAsWrongSlot(decision.reason)
-            ? `operations.crewPlan.drop.${decision.reason}Why`
+            ? // B2 has no «قائد وأخصائي» (CIT's dual role): a leader never takes a specialist's slot.
+              'atm.crew.refusal.person.WRONG_SLOT'
             : 'operations.crewPlan.drop.takeOff',
         vars,
       ),
@@ -1141,6 +1170,17 @@ const AtmCrewBoard = (): JSX.Element => {
         serverRows.some((row) => row.key === toKey && row.shiftTypeId === shiftTypeId)
       );
     },
+    // «القطاع» as the type: an archived sector stays on its row — the save refuses one newly
+    // chosen (§8.7 step 6), unless the receiving row's saved row holds it.
+    fieldMayGo: (field, value, toKey) => {
+      if (field !== 'sectorId') return true;
+      const sector = sectors.find((candidate) => candidate.id === value);
+      return (
+        sector === undefined ||
+        sector.isActive ||
+        serverRows.some((row) => row.key === toKey && row.sectorId === value)
+      );
+    },
   };
   const openSwap = (key: string): void => {
     setSelected(null);
@@ -1300,7 +1340,7 @@ const AtmCrewBoard = (): JSX.Element => {
       overDecision={overDecision}
       decide={(target, employeeId) => decide(target, employeeId, fromOf(employeeId))}
       listOpen={picker?.key === row.key && picker.slot === slot}
-      tinted={isEveningRow(row) || colourOfRow(row).colour !== null}
+      tinted={row.shift === 'evening' || colourOfRow(row).colour !== null}
       capacity={1}
       onSelect={(employeeId) => selectChip(employeeId, { key: row.key, slot })}
       onRemove={(employeeId) => free(employeeId, row.key)}
@@ -1382,7 +1422,7 @@ const AtmCrewBoard = (): JSX.Element => {
       header: t('atm.crew.columns.vehicle'),
       render: (row) => {
         const short = atmShortWords(atmRowShortfall(row), t);
-        const tinted = isEveningRow(row) || colourOfRow(row).colour !== null;
+        const tinted = row.shift === 'evening' || colourOfRow(row).colour !== null;
         const warn =
           short === null ? null : (
             <span
@@ -1563,6 +1603,8 @@ const AtmCrewBoard = (): JSX.Element => {
       header: t('atm.crew.columns.actions'),
       render: (row) => {
         const evening = isEveningRow(row);
+        // DA-10 — any «مسائي» row, a row without a van too: the contract refuses it a colour.
+        const noColour = row.shift === 'evening';
         const removable = isRemovableAtmRow(row);
         const withEvening =
           !evening &&
@@ -1581,7 +1623,7 @@ const AtmCrewBoard = (): JSX.Element => {
         return (
           <span className="flex h-8 items-center gap-1" data-row-actions-line="true">
             {/* DA-10 — an evening row takes no colour: the night tone is its colour. */}
-            {evening ? (
+            {noColour ? (
               <span
                 aria-hidden
                 className="inline-block h-7 w-7 shrink-0"
@@ -1615,7 +1657,7 @@ const AtmCrewBoard = (): JSX.Element => {
               </button>
             )}
             {/* A3 «+ اللى جمب اللى بيمسح العربيه» — right after the bin (DA-9). */}
-            {canPlan && canAddEvening(rows, row) && (
+            {canPlan && canAddEvening(rows, row, workshopIds) && (
               <button
                 type="button"
                 data-row-add-evening={row.key}
@@ -2105,10 +2147,11 @@ const AtmCrewBoard = (): JSX.Element => {
                         ? t('operations.crew.noVehicles')
                         : t('operations.crewPlan.noneOfType')
                     }
-                    // An evening row in the night tone with the CIT row bar (DA-10, App. B.7); every
-                    // other row in its colour — its own, else its type's.
+                    // A «مسائي» row (a van's evening row, or a row without a van) in the night tone
+                    // with the CIT row bar (DA-10, App. B.7); every other row in its colour — its
+                    // own, else its type's.
                     rowClassName={(row) => {
-                      if (isEveningRow(row)) return cn(EVENING_ROW, ROW_BAR);
+                      if (row.shift === 'evening') return cn(EVENING_ROW, ROW_BAR);
                       const { colour } = colourOfRow(row);
                       return colour === null ? undefined : rowTint(colour);
                     }}
@@ -2117,7 +2160,7 @@ const AtmCrewBoard = (): JSX.Element => {
                         'data-plan-row': row.key,
                         'data-row-shift': row.shift,
                       };
-                      if (!isEveningRow(row)) {
+                      if (row.shift !== 'evening') {
                         const { colour, source } = colourOfRow(row);
                         if (colour !== null) {
                           marks['data-row-colour'] = colour;

@@ -13755,6 +13755,10 @@ const en: Record<string, string> = {
   'operations.crewPlan.swap.reason.specialistsFull': 'both specialist slots on {{row}} are full',
   'operations.crewPlan.swap.reason.archivedType':
     'an archived type — it is not given to another vehicle',
+  'operations.crewPlan.swap.reason.archivedSector':
+    'an archived sector — it is not given to another vehicle',
+  'operations.crewPlan.swap.reason.archivedSectorPair':
+    'the sector on {{row}} is archived and stays there — so the two sectors are not exchanged',
   'operations.crewPlan.swap.summary': 'Moved: {{moved}} — Kept back: {{kept}}',
   'operations.crewPlan.swap.summaryReplaced':
     'Moved: {{moved}} — Replaced: {{replaced}} — Kept back: {{kept}}',
@@ -31844,6 +31848,9 @@ const ar: Record<string, string> = {
   'operations.crewPlan.swap.reason.captainFull': 'خانة القائد في {{row}} ممتلئة',
   'operations.crewPlan.swap.reason.specialistsFull': 'خانتا الأخصائيين في {{row}} ممتلئتان',
   'operations.crewPlan.swap.reason.archivedType': 'نوع مؤرشف — لا يُعطى لسيارة أخرى',
+  'operations.crewPlan.swap.reason.archivedSector': 'قطاع موقوف — لا يُعطى لسيارة أخرى',
+  'operations.crewPlan.swap.reason.archivedSectorPair':
+    'قطاع {{row}} موقوف ويبقى عليها — فلا يُبادَل القطاعان',
   'operations.crewPlan.swap.summary': 'نُقل: {{moved}} — بقي: {{kept}}',
   'operations.crewPlan.swap.summaryReplaced':
     'نُقل: {{moved}} — استُبدل: {{replaced}} — بقي: {{kept}}',

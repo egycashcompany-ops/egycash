@@ -9,6 +9,7 @@
 // `sectorId` field crosses — in the pure step, in the replay, in the window's state and its counts.
 import { describe, expect, it } from 'vitest';
 import { CREW_SLOT_CAPACITY, fitsCrewSlot } from '@ecms/contracts';
+import { translate } from '../../../platform/localization/i18n';
 import { CREW_SLOTS, wrongSlotOf, type CrewRole, type PlanRow } from './crew-plan';
 import {
   CIT_SWAP_MODEL,
@@ -260,6 +261,52 @@ describe('another board’s model', () => {
       const ticked = picks([fieldItem('sectorId')]);
       const applied = applySwap(rows, A.key, B.key, ticked, 'swap', RULES, ONE_A_SLOT);
       expect(applied.map((row) => row.sectorId)).toEqual(['sec-west', 'sec-east']);
+    });
+
+    it('an archived sector stays on its row, named — the save refuses one newly given (`fieldMayGo`)', () => {
+      const archived = van<SectorRow>('ATM-T04', { sectorId: 'sec-archived' });
+      const stays: SwapRules = {
+        ...RULES,
+        fieldMayGo: (field, value) => !(field === 'sectorId' && value === 'sec-archived'),
+      };
+      const ticked = picks([fieldItem('sectorId')]);
+      const one = planSwap(archived, B, ticked, 'aToB', stays, undefined, ONE_A_SLOT);
+      expect([one.a.sectorId, one.b.sectorId]).toEqual(['sec-archived', 'sec-west']);
+      expect(one.moved).toEqual([]);
+      expect(one.refused).toEqual([
+        { from: 'a', item: fieldItem('sectorId'), reason: 'archivedSector' },
+      ]);
+      // «تبديل»: both stay — the other row's could only land where the archived one stays.
+      const both = planSwap(archived, B, ticked, 'swap', stays, undefined, ONE_A_SLOT);
+      expect([both.a.sectorId, both.b.sectorId]).toEqual(['sec-archived', 'sec-west']);
+      expect(both.refused).toEqual([
+        { from: 'a', item: fieldItem('sectorId'), reason: 'archivedSector' },
+        { from: 'b', item: fieldItem('sectorId'), reason: 'archivedSectorPair' },
+      ]);
+      // «الكل» replayed: everything else crosses, the sector stays.
+      const all = replaySwap(
+        archived,
+        C,
+        [{ picks: { a: quickPick(archived, 'all', ONE_A_SLOT), b: [] }, mode: 'aToB' }],
+        stays,
+        ONE_A_SLOT,
+      );
+      expect([all.a.sectorId, all.b.sectorId]).toEqual(['sec-archived', null]);
+      // The rule is asked with the receiving row: a row that already holds it takes it.
+      const held: SwapRules = { ...RULES, fieldMayGo: (_field, _value, toKey) => toKey === B.key };
+      expect(planSwap(archived, B, ticked, 'aToB', held, undefined, ONE_A_SLOT).b.sectorId).toBe(
+        'sec-archived',
+      );
+      // No rule (CIT's boards pass none): it crosses as before.
+      expect(planSwap(archived, B, ticked, 'aToB', RULES, undefined, ONE_A_SLOT).b.sectorId).toBe(
+        'sec-archived',
+      );
+      for (const locale of ['ar', 'en'] as const) {
+        for (const reason of ['archivedSector', 'archivedSectorPair']) {
+          const key = `operations.crewPlan.swap.reason.${reason}`;
+          expect(translate(locale, key, { row: 'ATM-T02' }), `${locale} ${key}`).not.toBe(key);
+        }
+      }
     });
 
     it('in the window: «الكل» ticks it, a press crosses it, the footer counts it', () => {

@@ -327,6 +327,52 @@ describe('discardAtmRow — the bin (DA-8)', () => {
       discardAtmRow(rows, 'loose:r9000000000000000000a009').map((row) => row.key),
     ).not.toContain('loose:r9000000000000000000a009');
   });
+
+  it('an off-roster van’s evening row goes with the blank «صباحي» row drawn above it — nothing new is saved', () => {
+    // V3: off the roster, only its evening row saved; the bin on that row.
+    const next = discardAtmRow(rows, `van:${V3}:evening`);
+    expect(next.some((row) => row.vehicleId === V3)).toBe(false);
+    expect(atmChangeCount(next, rows)).toBe(1);
+    expect(
+      toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], next).body.rows.some(
+        (row) => row.vehicleId === V3,
+      ),
+    ).toBe(false);
+  });
+
+  it('a new «مسائي» row given a free off-roster van, then binned, leaves nothing to save', () => {
+    const evening = setShift([...rows, vehiclelessAtmRow(1)], 'new:1', 'evening');
+    if (isShiftRefusal(evening)) throw new Error('a row without a van takes «مسائي»');
+    const choice = atmVanChoices(evening, rows, board().freeVans, 'new:1', new Set([V5])).find(
+      (candidate) => candidate.vehicleId === V4,
+    );
+    if (choice === undefined) throw new Error('V4 is offered');
+    const given = giveAtmVan(evening, 'new:1', choice);
+    expect(rowOf(given, `van:${V4}`)).toMatchObject({ crewId: null, onRoster: false });
+    const binned = discardAtmRow(given, 'new:1');
+    expect(binned.some((row) => row.vehicleId === V4)).toBe(false);
+    expect(atmChangeCount(binned, rows)).toBe(0);
+    expect(
+      toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], binned).body.rows.some(
+        (row) => row.vehicleId === V4,
+      ),
+    ).toBe(false);
+  });
+
+  it('an evening row’s bin keeps its van’s main row that is saved, or holds something', () => {
+    // V6 (roster) keeps its saved main row; an off-roster van's saved or filled main row stays too.
+    expect(discardAtmRow(rows, `van:${V6}:evening`).map((row) => row.key)).toContain(`van:${V6}`);
+    const offRoster = rows.map((row) => (row.vehicleId === V6 ? { ...row, onRoster: false } : row));
+    expect(discardAtmRow(offRoster, `van:${V6}:evening`).map((row) => row.key)).toContain(
+      `van:${V6}`,
+    );
+    const filled = rows.map((row) =>
+      row.key === `van:${V3}` ? { ...row, plannedTime: '07:00' } : row,
+    );
+    expect(discardAtmRow(filled, `van:${V3}:evening`).map((row) => row.key)).toEqual(
+      expect.arrayContaining([`van:${V3}`]),
+    );
+  });
 });
 
 describe('canAddEvening / addEvening — «+» (DA-9)', () => {
@@ -337,6 +383,16 @@ describe('canAddEvening / addEvening — «+» (DA-9)', () => {
     expect(canAddEvening(rows, rowOf(rows, `van:${V2}`))).toBe(false);
     expect(canAddEvening(rows, rowOf(rows, `van:${V6}`))).toBe(false);
     expect(canAddEvening(rows, rowOf(rows, 'loose:r9000000000000000000a009'))).toBe(false);
+  });
+
+  it('never on a van the save takes for no new seat: no longer ATM, or off the roster in the workshop (DA-14)', () => {
+    const v1 = rowOf(rows, `van:${V1}`);
+    expect(canAddEvening(rows, { ...v1, isAtmVan: false })).toBe(false);
+    const offRoster = { ...v1, onRoster: false };
+    expect(canAddEvening(rows, offRoster, new Set([V1]))).toBe(false);
+    expect(canAddEvening(rows, offRoster, new Set([V5]))).toBe(true);
+    // On the roster, the workshop does not refuse (the CIT rule).
+    expect(canAddEvening(rows, v1, new Set([V1]))).toBe(true);
   });
 
   it('adds a blank «مسائي» row of the same van right after it, its facts copied', () => {
@@ -499,6 +555,30 @@ describe('toAtmPlan — the content rule, the keys, `filedAs` sent back', () => 
     expect(keys).toContain('new:3');
     expect(keys).not.toContain('new:2');
     expect(keys).not.toContain(`van:${V1}`);
+  });
+
+  it('a new row without a van whose only change is its shift is not content — the server skips it', () => {
+    for (const shift of ['evening', 'both'] as const) {
+      const more = [...rows, { ...vehiclelessAtmRow(9), shift }];
+      expect(atmChangeCount(more, rows), shift).toBe(0);
+      expect(toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], more).keys, shift).not.toContain('new:9');
+      // With a person or a field it is.
+      const filled = [...rows, { ...vehiclelessAtmRow(9), shift, plannedTime: '18:00' }];
+      expect(atmChangeCount(filled, rows), shift).toBe(1);
+      expect(toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], filled).keys, shift).toContain('new:9');
+    }
+    // A SAVED row without a van keeps its shift-only content: the server updates it.
+    const loose = 'loose:r9000000000000000000a009';
+    const shiftOnly = rows.map((row) =>
+      row.key === loose
+        ? {
+            ...row,
+            shift: 'evening' as const,
+            slots: { captain: [], specialist1: [], specialist2: [] },
+          }
+        : row,
+    );
+    expect(toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], shiftOnly).keys).toContain(loose);
   });
 
   it('«حفظ (n)» counts the rows that differ and the saved rows gone', () => {

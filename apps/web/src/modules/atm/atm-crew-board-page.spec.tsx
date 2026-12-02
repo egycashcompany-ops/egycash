@@ -17,6 +17,7 @@ import type {
   AtmCrewRowDto,
   Locale,
   MeDto,
+  OperationsShiftTypeDto,
 } from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
@@ -42,6 +43,7 @@ const V2 = 'v5000000000000000000a002';
 const L1 = 'e5000000000000000000a001';
 const S1 = 'e5000000000000000000a011';
 const DAY = '2099-01-15';
+const TYPE = 't5000000000000000000a001';
 
 const saved = (id: string, over: Partial<AtmCrewRowDto> = {}): AtmCrewRowDto => ({
   id,
@@ -57,6 +59,21 @@ const saved = (id: string, over: Partial<AtmCrewRowDto> = {}): AtmCrewRowDto => 
   specialist2EmployeeId: null,
   createdAt: '2099-01-14T08:00:00.000Z',
   ...over,
+});
+
+const shiftType = (
+  id: string,
+  colour: OperationsShiftTypeDto['colour'],
+): OperationsShiftTypeDto => ({
+  id,
+  name: 'نوع تجريبي',
+  nameEn: null,
+  colour,
+  sortOrder: 0,
+  isActive: true,
+  version: 0,
+  createdAt: '2099-01-01T00:00:00.000Z',
+  updatedAt: '2099-01-01T00:00:00.000Z',
 });
 
 const person = (employeeId: string, over: Partial<AtmCrewPersonDto> = {}): AtmCrewPersonDto => ({
@@ -216,6 +233,11 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
       /offer=\{\{\s*list: \(search\) => atmSlotPickList\(crew, rows, picker, search\),\s*roles: atmSlotRoles\(picker\.slot\),/u,
     );
     expect(PAGE).toContain('model={ATM_SWAP_MODEL}');
+    // An archived «القطاع» stays on its row in the swap, as an archived type does: the save refuses
+    // one newly given — unless the receiving row's saved row already holds it.
+    expect(PAGE).toMatch(
+      /fieldMayGo: \(field, value, toKey\) => \{\s*if \(field !== 'sectorId'\) return true;[^]*?serverRows\.some\(\(row\) => row\.key === toKey && row\.sectorId === value\)/u,
+    );
     expect(PAGE).toContain('replaySwap(a, b, steps, swapRules, ATM_SWAP_MODEL)');
     expect(PAGE).toContain('swapChanged({ a, b }, after, ATM_SWAP_MODEL)');
   });
@@ -313,6 +335,56 @@ describe('the board as drawn', () => {
     expect(html).toContain(`data-colour-picker="van:${V2}"`);
     expect(html).not.toContain(`data-colour-picker="van:${V2}:evening"`);
   });
+
+  it('a row without a van working «مسائي» is an evening row to its colour: no picker, the night tone, no type tint', () => {
+    const LOOSE = 'r5000000000000000000a020';
+    const html = render({
+      board: {
+        vehiclelessRows: [saved(LOOSE, { shift: 'evening', shiftTypeId: TYPE })],
+        shiftTypes: [shiftType(TYPE, 'violet')],
+      },
+    });
+    const tr = tagOf(html, `data-plan-row="loose:${LOOSE}"`)
+      .replaceAll('&amp;', '&')
+      .replaceAll('&gt;', '>');
+    expect(tr).toContain('data-row-shift="evening"');
+    expect(tr).not.toContain('data-row-colour');
+    expect(tr).toContain('repeating-linear-gradient');
+    for (const part of ROW_BAR.split(' ')) expect(tr).toContain(part);
+    const row = html.slice(html.indexOf(`data-plan-row="loose:${LOOSE}"`));
+    const actions = row.slice(row.indexOf('data-row-actions-line="true"'), row.indexOf('</tr>'));
+    expect(actions).toContain('data-evening-tone="true"');
+    expect(html).not.toContain(`data-colour-picker="loose:${LOOSE}"`);
+    // Its shift stays a button of three choices (DA-7).
+    expect(tagOf(row, 'data-row-shift-chip="evening"')).toContain('data-cell-control="shift"');
+  });
+
+  it('«+» only on a van the save takes for a new seat: never one no longer ATM, nor one off the roster in the workshop (DA-14)', () => {
+    const V3 = 'v5000000000000000000a003';
+    const V4 = 'v5000000000000000000a004';
+    const offRoster = (vehicleId: string, code: string, isAtmVan: boolean) => ({
+      vehicleId,
+      vehicleCode: code,
+      uncoded: null,
+      onRoster: false,
+      drivers: [],
+      isAtmVan,
+      main: saved(`r${vehicleId.slice(1)}`, { vehicleId, plannedTime: '07:00' }),
+      evening: null,
+    });
+    const base = boardOf();
+    const html = render({
+      board: {
+        vans: [...base.vans, offRoster(V3, 'ATM-T53', true), offRoster(V4, 'ATM-T54', false)],
+        workshopVehicleIds: [V1, V3],
+      },
+    });
+    // On the roster, the workshop does not refuse (the CIT rule).
+    expect(html).toContain(`data-row-add-evening="van:${V1}"`);
+    expect(html).not.toContain(`data-row-add-evening="van:${V3}"`);
+    expect(html).not.toContain(`data-row-add-evening="van:${V4}"`);
+    expect(PAGE).toContain('canAddEvening(rows, row, workshopIds)');
+  });
 });
 
 describe('the notices of §10.8 item 4', () => {
@@ -350,6 +422,42 @@ describe('the notices of §10.8 item 4', () => {
     expect(choose).not.toContain('data-crew-plan-grid');
     const none = render({ context: { branches: [], defaultBranchId: null } });
     expect(none).toContain(t('atm.crew.branchNone'));
+  });
+});
+
+describe('the keyboard and the words', () => {
+  const shiftChipSource = PAGE.slice(
+    PAGE.indexOf('const ShiftChip = ('),
+    PAGE.indexOf('export const AtmCrewBoardPage'),
+  );
+
+  it('the shift chip’s list takes the focus on open, walks by the arrows, and gives it back on a pick', () => {
+    // The focus moves into the list on the next frame — before the read-only chip's early return,
+    // so the hooks keep their order.
+    const effect = shiftChipSource.indexOf('[data-shift-list="${row.key}"]');
+    expect(effect).toBeGreaterThan(-1);
+    expect(shiftChipSource.slice(0, effect)).toContain('requestAnimationFrame');
+    expect(effect).toBeLessThan(shiftChipSource.indexOf('if (!canChange || isEveningRow(row))'));
+    // The arrows walk the options (the list's Escape is FloatingPanel's own).
+    const panel = shiftChipSource.slice(
+      shiftChipSource.indexOf('<FloatingPanel'),
+      shiftChipSource.indexOf('{shiftChoices(row)'),
+    );
+    expect(panel).toContain('data-shift-list={row.key}');
+    expect(panel).toContain('onKeyDown={walk}');
+    expect(PAGE).toMatch(/const walk = \(event: ReactKeyboardEvent<HTMLElement>\): void => \{/u);
+    // A pick gives the focus back to the chip.
+    expect(shiftChipSource).toContain("anchor.current?.querySelector('button')?.focus(");
+  });
+
+  it('a leader dropped on a specialist’s slot is told ATM’s rule — no «قائد وأخصائي معًا» (B2)', () => {
+    const say = PAGE.slice(
+      PAGE.indexOf('const sayRefusal = ('),
+      PAGE.indexOf('// ── A slot’s list (P3)'),
+    );
+    expect(say).toContain("'atm.crew.refusal.person.WRONG_SLOT'");
+    expect(say).not.toContain('Why`');
+    expect(t('atm.crew.refusal.person.WRONG_SLOT', { name: 'س' })).not.toContain('معًا');
   });
 });
 

@@ -183,20 +183,31 @@ export const NO_PICKS: SwapPicks = { a: [], b: [] };
  * What the board knows of the people and the types — the same answers its drop asks
  * (`resolveDrop`): `roleOf` null for somebody the roster no longer names (the save, which reads his
  * requirements, judges him — as everywhere on the board); `typeMayGo` — may this type be given to
- * that row: active, or the row's saved row already holds it.
+ * that row: active, or the row's saved row already holds it. `fieldMayGo` (optional; a board's own
+ * catalog field, the ATM board's «القطاع») — the same question for another field's value; absent,
+ * every other value goes.
  */
 export interface SwapRules {
   roleOf: (employeeId: string) => CrewRole | null;
   awayOf: (employeeId: string) => CrewAway | null;
   typeMayGo: (shiftTypeId: string, toKey: string) => boolean;
+  fieldMayGo?: (field: string, value: string, toKey: string) => boolean;
 }
 
 /**
  * Why an item stays where it is. `archivedPair` — an exchanged field whose other half is an
- * archived type that stays on its row: there is nowhere for this one to land.
+ * archived type that stays on its row: there is nowhere for this one to land. `archivedSector` /
+ * `archivedSectorPair` — the same, for another field `fieldMayGo` keeps (the ATM board's sector).
  */
 export type SwapRefusal =
-  CrewAway | WrongSlot | 'captainFull' | 'specialistsFull' | 'archivedType' | 'archivedPair';
+  | CrewAway
+  | WrongSlot
+  | 'captainFull'
+  | 'specialistsFull'
+  | 'archivedType'
+  | 'archivedPair'
+  | 'archivedSector'
+  | 'archivedSectorPair';
 
 export interface SwapMove {
   /** The side it leaves. */
@@ -399,13 +410,18 @@ export const planSwap = <R extends PlanRow>(
     const item = fieldItem(field);
     const value = { a: valueOf(a, field), b: valueOf(b, field) };
     // A type archived since the row took it stays on that row: the other row would be GIVEN it,
-    // which the save refuses (only an active type is newly given).
+    // which the save refuses (only an active type is newly given). So does another field's value
+    // the board's `fieldMayGo` keeps (the ATM board's archived sector).
     const stays = (side: SwapSide): boolean => {
       const own = value[side];
-      return (
-        field === 'shiftTypeId' && own !== null && !rules.typeMayGo(own, rowOf[otherSide(side)].key)
-      );
+      if (own === null) return false;
+      const toKey = rowOf[otherSide(side)].key;
+      return field === 'shiftTypeId'
+        ? !rules.typeMayGo(own, toKey)
+        : rules.fieldMayGo?.(field, own, toKey) === false;
     };
+    const kept: SwapRefusal = field === 'shiftTypeId' ? 'archivedType' : 'archivedSector';
+    const keptPair: SwapRefusal = field === 'shiftTypeId' ? 'archivedPair' : 'archivedSectorPair';
     if (mode === 'swap') {
       // ONE exchange the two cards share: ticked on either, both values cross.
       if (!ticked.a.has(item) && !ticked.b.has(item)) continue;
@@ -415,7 +431,7 @@ export const planSwap = <R extends PlanRow>(
         // land where it stays. Each named on its own row.
         for (const side of ['a', 'b'] as const) {
           if (value[side] === null) continue;
-          refused.push({ from: side, item, reason: stays(side) ? 'archivedType' : 'archivedPair' });
+          refused.push({ from: side, item, reason: stays(side) ? kept : keptPair });
         }
         continue;
       }
@@ -432,7 +448,7 @@ export const planSwap = <R extends PlanRow>(
     const own = value[from];
     if (own === null || !sends(from, item)) continue;
     if (stays(from)) {
-      refused.push({ from, item, reason: 'archivedType' });
+      refused.push({ from, item, reason: kept });
       continue;
     }
     moved.push({ from, item });

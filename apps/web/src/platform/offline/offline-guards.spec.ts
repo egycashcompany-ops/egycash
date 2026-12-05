@@ -19,8 +19,9 @@
 //   offer and the Security section are mounted only on their two pages, each behind the server's
 //   switch (`me.offlineEnabled`).
 //
-// The punch isolation guard (`modules/hr/attendance/mobile/` never imports `send-queue`) joins
-// these with the send queue (S4).
+// - From S4 (§3.10), the punch isolation guard: nothing under `modules/hr/attendance/mobile/`
+//   imports a path containing `send-queue`, so a check-in can never be queued for later (its time is
+//   the server's). The punch card opens the regularization dialog, which is outside that folder.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -241,6 +242,27 @@ describe('the offline guards', () => {
         ),
       );
     }
+  });
+
+  it('never queues a check-in: the phone punch imports nothing of the send queue (S4)', () => {
+    const punch = FILES.filter((file) => file.path.startsWith('modules/hr/attendance/mobile/'));
+    expect(punch.map((file) => file.path)).toContain(
+      'modules/hr/attendance/mobile/components/MobilePunchCard.tsx',
+    );
+    const queueing = punch.flatMap((file) =>
+      importsOf(file.code)
+        .filter((specifier) => specifier.includes('send-queue'))
+        .map((specifier) => `${file.path} → ${specifier}`),
+    );
+    expect(queueing).toEqual([]);
+    // And the queue is there to be refused: the dialog the card opens is the one that imports it.
+    expect(
+      importsOf(
+        FILES.find(
+          (file) => file.path === 'modules/hr/attendance/components/RegularizationDialog.tsx',
+        )?.code ?? '',
+      ).some((specifier) => specifier.includes('send-queue')),
+    ).toBe(true);
   });
 
   it('lets only specs import test-fakes.ts', () => {

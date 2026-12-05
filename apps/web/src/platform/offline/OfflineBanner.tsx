@@ -15,18 +15,27 @@
 //   · «قفل الآن» (`lockNow`), which locks the copy in every tab (`offline-lock.ts`).
 // The copy's strip shows whatever the connectivity: the copy is open until it locks or the session
 // comes back, and the network may return before either.
+//
+// THE SEND QUEUE (S4, §3.7). While forms wait on the phone for the account shown, the banner says
+// so and opens the pending-sends sheet (`send-queue/PendingSendsSheet.tsx`): on the open copy's
+// strip as `queue.chip`; with a session, on a line of its own, online as well, as `queue.chip`, or
+// as `queue.unlockToSend` when some of them can be sent only once the copy is unlocked (after a
+// reload or a password sign-in). In the last 6 hours of the copy, with forms waiting, the red
+// warning is `expiry.last`, which counts them, in place of `expiry.soon`.
 import { useEffect, useState } from 'react';
 import { type Locale } from '@ecms/contracts';
-import { useAppSelector } from '../../store';
+import { useAppSelector, type RootState } from '../../store';
 import { useT } from '../localization/useT';
 import { cn } from '../../shared/lib/cn';
 import { Button } from '../../shared/ui/Button';
-import { LockIcon, WifiOffIcon } from '../../shared/ui/icons';
+import { LockIcon, UploadIcon, WifiOffIcon } from '../../shared/ui/icons';
 import { readClock } from './clock';
 import { useConnectivity, type Connectivity } from './connectivity';
 import { formatCopyTime } from './LastUpdated';
 import { lockNow } from './offline-lock';
 import { useOpenCopy, type OpenCopyFacts } from './open-copy';
+import { PendingSendsSheet } from './send-queue/PendingSendsSheet';
+import { useQueue } from './send-queue/queue';
 
 /** The strip, drawn from the state it is given: nothing while online. */
 export const OfflineBannerView = ({
@@ -61,6 +70,8 @@ export const OpenCopyBannerView = ({
   facts,
   now,
   onLockNow,
+  queued = 0,
+  onQueue,
   className,
   timeZone,
 }: {
@@ -68,6 +79,10 @@ export const OpenCopyBannerView = ({
   /** The phone's clock, ms since the epoch. */
   now: number;
   onLockNow: () => void;
+  /** How many forms wait in the copy's send queue (S4). */
+  queued?: number | undefined;
+  /** Open the pending-sends sheet. */
+  onQueue?: (() => void) | undefined;
   className?: string | undefined;
   timeZone?: string | undefined;
 }): JSX.Element => {
@@ -75,6 +90,8 @@ export const OpenCopyBannerView = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const reading = readClock(facts.timing, now);
   const until = formatCopyTime(reading.untilDeviceAt, now, locale, timeZone);
+  // In the last 6 hours, forms still waiting are named in the warning (§3.9).
+  const lastHours = reading.tone === 'red' && queued > 0;
   return (
     <div
       role="status"
@@ -96,6 +113,17 @@ export const OpenCopyBannerView = ({
         </span>
         <span aria-hidden="true">·</span>
         <span>{t('platform.offline.unlock.until', { until })}</span>
+        {queued > 0 && (
+          <Button
+            size="sm"
+            variant="ghost-warning"
+            leftIcon={<UploadIcon className="h-4 w-4" />}
+            onClick={onQueue}
+            data-queue-chip="true"
+          >
+            {t('platform.offline.queue.chip', { count: queued })}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost-warning"
@@ -116,9 +144,55 @@ export const OpenCopyBannerView = ({
               : 'bg-amber-200 text-amber-950 dark:bg-amber-800 dark:text-amber-50',
           )}
         >
-          {t('platform.offline.expiry.soon', { until })}
+          {lastHours
+            ? t('platform.offline.expiry.last', { until, count: queued })
+            : t('platform.offline.expiry.soon', { until })}
         </p>
       )}
+    </div>
+  );
+};
+
+/**
+ * The send queue's own line, with a session and no copy open (S4): the forms waiting, or, when
+ * some can be sent only once the copy is unlocked, `queue.unlockToSend`; each opens the sheet.
+ * Nothing when no form waits.
+ */
+export const QueueStripView = ({
+  count,
+  sealed,
+  onOpen,
+  className,
+}: {
+  /** The forms waiting in the copy of the signed-in account. */
+  count: number;
+  /** Those this page cannot read without the unlock. */
+  sealed: number;
+  onOpen: () => void;
+  className?: string | undefined;
+}): JSX.Element | null => {
+  const t = useT();
+  if (count === 0) return null;
+  const unlock = sealed > 0;
+  return (
+    <div
+      role="status"
+      data-queue-strip={unlock ? 'unlockToSend' : 'chip'}
+      className={cn(
+        'flex items-center justify-center gap-2 bg-amber-50 px-4 py-1.5 text-center text-sm font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-100',
+        className,
+      )}
+    >
+      <Button
+        size="sm"
+        variant="ghost-warning"
+        leftIcon={<UploadIcon className="h-4 w-4" />}
+        onClick={onOpen}
+      >
+        {unlock
+          ? t('platform.offline.queue.unlockToSend', { count })
+          : t('platform.offline.queue.chip', { count })}
+      </Button>
     </div>
   );
 };
@@ -126,9 +200,13 @@ export const OpenCopyBannerView = ({
 /** The open copy's strip, its clock read again every minute. */
 const OpenCopyBanner = ({
   facts,
+  queued,
+  onQueue,
   className,
 }: {
   facts: OpenCopyFacts;
+  queued: number;
+  onQueue: () => void;
   className?: string | undefined;
 }): JSX.Element => {
   const [now, setNow] = useState(() => Date.now());
@@ -141,20 +219,59 @@ const OpenCopyBanner = ({
       facts={facts}
       now={now}
       onLockNow={() => void lockNow().catch(() => undefined)}
+      queued={queued}
+      onQueue={onQueue}
       className={className}
     />
   );
 };
 
-/** The strip as the shells mount it: the open copy's while one is open, the page's otherwise. */
+/** The account shown, and whether a session is live: read also where the store holds no session. */
+const shownSession = (state: RootState): { userId: string | null; signedIn: boolean } => {
+  const auth = (state as Partial<RootState>).auth;
+  return { userId: auth?.me?.id ?? null, signedIn: auth?.status === 'signedIn' };
+};
+
+/**
+ * The strip as the shells mount it: the open copy's while one is open, the page's otherwise; the
+ * send queue's line with a session (S4); and the pending-sends sheet they open.
+ */
 export const OfflineBanner = ({
   className,
 }: {
   className?: string | undefined;
 }): JSX.Element | null => {
   const copy = useOpenCopy();
-  if (copy !== null) return <OpenCopyBanner facts={copy} className={className} />;
-  return <ConnectivityBanner className={className} />;
+  const queue = useQueue();
+  const userId = useAppSelector((state) => shownSession(state).userId);
+  const signedIn = useAppSelector((state) => shownSession(state).signedIn);
+  const [sheet, setSheet] = useState(false);
+  // Only the shown account's own forms: another account's copy is never spoken of.
+  const mine = userId !== null && queue.userId === userId;
+  const openSheet = (): void => setSheet(true);
+  return (
+    <>
+      {copy !== null ? (
+        <OpenCopyBanner
+          facts={copy}
+          queued={mine ? queue.count : 0}
+          onQueue={openSheet}
+          className={className}
+        />
+      ) : (
+        <ConnectivityBanner className={className} />
+      )}
+      {copy === null && signedIn && mine && (
+        <QueueStripView
+          count={queue.count}
+          sealed={queue.sealed}
+          onOpen={openSheet}
+          className={className}
+        />
+      )}
+      {sheet && <PendingSendsSheet onClose={() => setSheet(false)} />}
+    </>
+  );
 };
 
 /** S1's strip: it follows the page's connectivity. */

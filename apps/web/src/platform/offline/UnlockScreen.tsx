@@ -15,7 +15,10 @@
 //     (`copy.ts` `unlockCopy` → `prf.ts` `unlockKek`): older iPhones drop a tap's permission
 //     across an await. The header it needs is read when the screen mounts, never after the tap.
 //     The PIN's is slice S3b's.
-// The count of queued forms joins it with the queue (S4): until then it is always 0.
+//   · the count of forms waiting in the send queue (S4), from the plain header (`queueCount`), as
+//     `queue.chip`; under `expiry.ended`, when forms wait, `expiry.endedQueue` (they are kept, and
+//     sent after the next sign-in); and in the last 6 hours `expiry.last`, which counts them, in
+//     place of `expiry.soon`.
 //
 // What an unlock can answer, said here: the clock rules (`clock`; `expiry.ended`, after which no
 // unlock is offered), a copy whose `me` was not saved (`notSaved`) or was saved by a build this one
@@ -56,10 +59,12 @@ const HOUR_MS = 60 * 60_000;
 export const lastAuthenticatedAt = (untilDeviceAt: number): number =>
   untilDeviceAt - OFFLINE_MAX_HOURS * HOUR_MS;
 
-/** What the screen draws of the header: the method and the timing, nothing else. */
+/** What the screen draws of the header: the method, the timing and the queue's count. */
 export interface UnlockFacts {
   unlockMethod: CopyHeader['unlockMethod'];
   timing: CopyTiming;
+  /** How many forms wait in the send queue (S4); none when not given. */
+  queueCount?: number | undefined;
 }
 
 /** The clock rules' verdict before a tap: an expired copy, or a suspect clock, offers no unlock. */
@@ -98,6 +103,7 @@ export const UnlockScreenView = ({
   const until =
     reading === null ? null : formatCopyTime(reading.untilDeviceAt, now, locale, timeZone);
   const offersPasskey = facts?.unlockMethod === 'passkey' && blocked === null;
+  const queued = facts?.queueCount ?? 0;
   return (
     <div
       data-unlock-screen="true"
@@ -119,6 +125,14 @@ export const UnlockScreenView = ({
             <p className="text-sm text-slate-600 dark:text-slate-300">
               {t('platform.offline.unlock.until', { until })}
             </p>
+            {queued > 0 && (
+              <p
+                data-unlock-queued={queued}
+                className="text-sm font-medium text-amber-800 dark:text-amber-200"
+              >
+                {t('platform.offline.queue.chip', { count: queued })}
+              </p>
+            )}
             {blocked === null && reading.tone !== 'plain' && (
               <p
                 data-expiry={reading.tone}
@@ -129,19 +143,25 @@ export const UnlockScreenView = ({
                     : 'bg-amber-100 text-amber-950 dark:bg-amber-900 dark:text-amber-50',
                 )}
               >
-                {t('platform.offline.expiry.soon', { until })}
+                {reading.tone === 'red' && queued > 0
+                  ? t('platform.offline.expiry.last', { until, count: queued })
+                  : t('platform.offline.expiry.soon', { until })}
               </p>
             )}
           </>
         )}
         {shown !== null && (
-          <p
+          <div
             role="alert"
             data-unlock-notice={shown}
-            className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-100"
+            className="space-y-1 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-100"
           >
-            {t(NOTICE_KEYS[shown])}
-          </p>
+            <p>{t(NOTICE_KEYS[shown])}</p>
+            {/* The 72 hours are over, and the forms waiting are kept for the next sign-in. */}
+            {shown === 'expired' && queued > 0 && (
+              <p data-ended-queue="true">{t('platform.offline.expiry.endedQueue')}</p>
+            )}
+          </div>
         )}
         {offersPasskey && (
           <div className="space-y-2">
@@ -284,7 +304,15 @@ export const UnlockScreen = (): JSX.Element => {
 
   return (
     <UnlockScreenView
-      facts={header === null ? null : { unlockMethod: header.unlockMethod, timing: header }}
+      facts={
+        header === null
+          ? null
+          : {
+              unlockMethod: header.unlockMethod,
+              timing: header,
+              queueCount: header.queueCount,
+            }
+      }
       now={now}
       notice={notice}
       busy={busy}

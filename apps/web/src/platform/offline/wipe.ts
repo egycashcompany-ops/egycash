@@ -10,7 +10,11 @@
 //     still blocked leaves nothing to read, through that connection or any other, and the browser
 //     finishes it once the connection closes;
 //   · every other tab is told (`wipe`), so each drops its own key and locks a copy it shows
-//     (`offline-lock.ts` `onOfflineMessage`).
+//     (`offline-lock.ts` `onOfflineMessage`);
+//   · the send queue's forms go with it, and so does the plain text this page held of them
+//     (`send-queue/queue.ts` `forgetQueuedItems`, S4). Who wipes says so first, never after:
+//     `wipe.unsentWarning` before a sign-out made without the network and before an account switch,
+//     `wipe.discarded` on the reason screen of a wipe the server answered (§3.8).
 // It NEVER touches `ecms-attendance` (the phone's check-in key, one per phone and not per person),
 // the service worker's caches, the theme, the language, or the account's `localStorage` keys: those
 // are the sign-out's to clear (S1 item 4, `useSignOut.ts`), not the wipe's.
@@ -42,6 +46,7 @@ import { dropCopyKey } from './copy';
 import { clearCopy, deleteCopyDatabase, readHeader, type CopyHeader } from './copy-store';
 import { checkOfflineGrant } from './grant-api';
 import { offlineChannel, type OfflineMessage } from './offline-lock';
+import { forgetQueuedItems } from './send-queue/queue';
 
 /** Where the report of a wipe the phone decided itself waits to be sent. Nothing personal. */
 export const WIPE_REPORT_KEY = 'ecms.offlineWipeReport';
@@ -301,9 +306,10 @@ const wipe = async (options: WipeOptions, env: WipeEnv): Promise<WipeOutcome> =>
       });
     }
   }
-  // Nothing decrypted stays in memory.
+  // Nothing decrypted stays in memory, the queued forms' plain text included.
   env.dropKey();
   env.client.clear();
+  forgetQueuedItems();
   // Emptied first, so a delete another connection blocks leaves nothing to read.
   await within(env.clearCopy, WIPE_STEP_WAIT_MS, undefined);
   env.broadcast({ kind: 'wipe' });

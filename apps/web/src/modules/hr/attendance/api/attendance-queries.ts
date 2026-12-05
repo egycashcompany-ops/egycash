@@ -312,13 +312,32 @@ export const usePendingRegularizations = () =>
     queryFn: api.listPendingRegularizations,
   });
 
-/** Everything a regularization write can move: the queues, my list, and the day rows. */
+/**
+ * Everything a regularization write can move: the queues, my list, and the day rows. The phone's
+ * send queue makes the same keys stale when it sends a queued filing (`modules/hr/offline.ts`, whose
+ * `invalidates` is this list).
+ */
+export const REGULARIZATION_WRITE_KEYS: readonly (readonly [string, string])[] = [
+  REGULARIZATIONS,
+  MY_REGULARIZATIONS,
+  PENDING,
+  DAYS,
+  MY_DAYS,
+  EMPLOYEE_SUMMARY,
+].map((key) => [MODULE, key] as const);
+
 const invalidateAttendance = (client: ReturnType<typeof useQueryClient>): void => {
-  for (const key of [REGULARIZATIONS, MY_REGULARIZATIONS, PENDING, DAYS, MY_DAYS, EMPLOYEE_SUMMARY]) {
-    void client.invalidateQueries({ queryKey: [MODULE, key] });
+  for (const queryKey of REGULARIZATION_WRITE_KEYS) {
+    void client.invalidateQueries({ queryKey: [...queryKey] });
   }
 };
 
+/**
+ * File a regularization. A self-service filing carries the `clientRequestId` its dialog made when
+ * it opened (offline-mode design §3.7, §3.11), online too: a send repeated after a lost reply is
+ * answered with the request it already filed (200), never a second one. HR's direct edit
+ * (`employeeId`) never carries one: the contract refuses the two together.
+ */
 export const useCreateRegularization = () => {
   const client = useQueryClient();
   return useMutation({

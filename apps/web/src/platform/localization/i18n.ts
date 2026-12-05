@@ -606,6 +606,31 @@ const en: Record<string, string> = {
     'The phone may remove the saved copy if it needs space.',
   'platform.offline.evicted':
     'The saved copy is no longer on this phone; the phone may have removed it to free space.',
+  // Slice S4: the send queue, the regularization filed offline, and what the other screens say of
+  // the forms waiting in it.
+  'platform.offline.punchRegularize': 'If you missed it, you can file a correction request.',
+  'platform.offline.queue.saved':
+    'Saved on this phone. It will be sent when the connection returns; you may be asked to confirm it is you first. Your manager has not received it yet.',
+  'platform.offline.queue.sameDay':
+    'You already have a correction request under review for this day.',
+  'platform.offline.queue.waiting': 'Waiting to send',
+  'platform.offline.queue.chip': 'Waiting to send ({{count}})',
+  'platform.offline.queue.awaitingSignIn': 'Waiting for you to confirm it is you',
+  'platform.offline.queue.sent': 'The waiting requests were sent ({{count}}).',
+  'platform.offline.queue.refused': 'Not accepted: {{message}}',
+  'platform.offline.queue.forbidden': 'You no longer have permission to file this request.',
+  'platform.offline.queue.editResend': 'Edit and send again',
+  'platform.offline.queue.delete': 'Delete',
+  'platform.offline.queue.unlockToSend':
+    'You have unsent requests ({{count}}). Unlock to send them.',
+  'platform.offline.reconnect.queue':
+    'You have requests waiting to send ({{count}}); they are sent once you confirm it is you.',
+  'platform.offline.expiry.last':
+    'Offline use ends {{until}}, and you have unsent requests ({{count}}). Sign in while connected before then.',
+  'platform.offline.expiry.endedQueue':
+    'What you filled in is kept and will be sent after you sign in.',
+  'platform.offline.wipe.discarded': 'Unsent requests were deleted with it ({{count}}).',
+  'platform.offline.wipe.unsentWarning': 'Unsent requests will be deleted with it ({{count}}).',
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -18903,6 +18928,27 @@ const ar: Record<string, string> = {
   'platform.offline.security.notPersisted': 'قد يحذف الهاتف النسخة المحفوظة إذا احتاج إلى مساحة.',
   'platform.offline.evicted':
     'لم تعد النسخة المحفوظة موجودة على هذا الهاتف، وربما حذفها الهاتف لتوفير المساحة.',
+  // Offline mode, slice S4 (docs/12-planning/offline-mode-design.md §3.14): the send queue.
+  'platform.offline.punchRegularize': 'إذا فاتك التسجيل، يمكنك تقديم طلب تصحيح.',
+  'platform.offline.queue.saved':
+    'حُفظ الطلب على هذا الهاتف، وسيُرسل عند عودة الاتصال، وقد يُطلب منك تأكيد دخولك أولًا. لم يصل إلى مديرك بعد.',
+  'platform.offline.queue.sameDay': 'لديك طلب تصحيح قيد المراجعة لهذا اليوم.',
+  'platform.offline.queue.waiting': 'بانتظار الإرسال',
+  'platform.offline.queue.chip': 'بانتظار الإرسال ({{count}})',
+  'platform.offline.queue.awaitingSignIn': 'بانتظار تأكيد الدخول',
+  'platform.offline.queue.sent': 'تم إرسال الطلبات المنتظرة ({{count}}).',
+  'platform.offline.queue.refused': 'لم يقبله النظام: {{message}}',
+  'platform.offline.queue.forbidden': 'لم تعد تملك صلاحية تقديم هذا الطلب.',
+  'platform.offline.queue.editResend': 'تعديل وإعادة الإرسال',
+  'platform.offline.queue.delete': 'حذف',
+  'platform.offline.queue.unlockToSend': 'لديك طلبات لم تُرسل ({{count}}). افتح القفل لإرسالها.',
+  'platform.offline.reconnect.queue':
+    'لديك طلبات بانتظار الإرسال ({{count}})، وتُرسل بعد تأكيد دخولك.',
+  'platform.offline.expiry.last':
+    'ينتهي الاستخدام دون اتصال {{until}}، ولديك طلبات لم تُرسل ({{count}}). سجّل الدخول وأنت متصل قبل ذلك.',
+  'platform.offline.expiry.endedQueue': 'ما ملأته محفوظ وسيُرسل بعد الدخول.',
+  'platform.offline.wipe.discarded': 'حُذفت معها طلبات لم تُرسل ({{count}}).',
+  'platform.offline.wipe.unsentWarning': 'ستُحذف معها طلبات لم تُرسل ({{count}}).',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',

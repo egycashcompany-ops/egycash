@@ -4,9 +4,11 @@
 // status is `offline`, the chunk warm once online and controlled); and each S3a.4 trigger
 // (`persist()` at launch with a copy, the persister, the reconnect sequence on the return to
 // `online` and after each move to `signedIn`, the prefetch every 15 minutes while online, visible
-// and signed in, and the whole copy wiped more than 7 days past its expiry);
-// nothing acts without a copy; and, read as source, main.tsx calls `startOffline()` once, after
-// `startConnectivity()`.
+// and signed in, and the whole copy wiped more than 7 days past its expiry); each S4 trigger (the
+// send runner registered as the reconnect sequence's queue, the runner on a sign-in and on the page
+// back in view with a session, the queue read again at each move of the status and at another
+// tab's word); nothing acts without a copy; and, read as source, main.tsx calls `startOffline()`
+// once, after `startConnectivity()`.
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -442,6 +444,66 @@ describe('the S3a.4 triggers', () => {
     page.visibilityChanges();
     await settle();
     expect(page.wipeExpired).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the S4 triggers: the send runner', () => {
+  const s4 = () => {
+    const spies = {
+      runQueue: vi.fn(async () => undefined),
+      registerRunQueue: vi.fn((_run: () => Promise<void>) => undefined),
+      refreshQueue: vi.fn(async () => undefined),
+      stopListeningQueue: vi.fn(),
+    };
+    const listenQueue = vi.fn(() => spies.stopListeningQueue);
+    return { spies, listenQueue, change: { ...spies, listenQueue } };
+  };
+
+  it('registers the runner as the reconnect sequence’s queue, which runs it', async () => {
+    const { spies, change } = s4();
+    started(change);
+    expect(spies.registerRunQueue).toHaveBeenCalledTimes(1);
+    const registered = spies.registerRunQueue.mock.calls[0]?.[0];
+    expect(spies.runQueue).not.toHaveBeenCalled();
+    await registered?.();
+    expect(spies.runQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends on a sign-in, and on the page back in view with a session; never without one', () => {
+    let visible = true;
+    const { spies, change } = s4();
+    const page = started({ ...change, visible: () => visible });
+    // Signed out, or the copy open: no session, nothing sent.
+    page.visibilityChanges();
+    page.store.dispatch(copyLocked());
+    page.store.dispatch(copyUnlocked(ME));
+    page.visibilityChanges();
+    expect(spies.runQueue).not.toHaveBeenCalled();
+
+    page.store.dispatch(signedIn(ME));
+    expect(spies.runQueue).toHaveBeenCalledTimes(1);
+    page.visibilityChanges();
+    expect(spies.runQueue).toHaveBeenCalledTimes(2);
+    // Going out of view sends nothing.
+    visible = false;
+    page.visibilityChanges();
+    expect(spies.runQueue).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the queue again at each move of the status, and hears the other tabs, until stopped', () => {
+    const { spies, listenQueue, change } = s4();
+    const page = started(change);
+    expect(listenQueue).toHaveBeenCalledTimes(1);
+    page.store.dispatch(copyLocked());
+    page.store.dispatch(copyUnlocked(ME));
+    page.store.dispatch(signedIn(ME));
+    expect(spies.refreshQueue).toHaveBeenCalledTimes(3);
+    page.stop();
+    expect(spies.stopListeningQueue).toHaveBeenCalledTimes(1);
+    page.store.dispatch(signedOut());
+    page.visibilityChanges();
+    expect(spies.refreshQueue).toHaveBeenCalledTimes(3);
+    expect(spies.runQueue).toHaveBeenCalledTimes(1);
   });
 });
 

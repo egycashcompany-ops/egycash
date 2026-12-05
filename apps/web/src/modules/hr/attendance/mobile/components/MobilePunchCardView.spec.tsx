@@ -3,6 +3,8 @@
 // Rendered statically, the way the welcome page's own spec renders it: the decision is pinned in
 // `punch-card-view.spec.ts`; this file pins the words, the times and the one button that may be
 // pressed — the punch lives only when the location is good.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -544,6 +546,103 @@ describe('not online — the check-in needs the server', () => {
       expect(note(render(view))).toBeUndefined();
     }
     expect(primaryButton(render(readyView()))).not.toContain('disabled=""');
+  });
+});
+
+// S4 (§3.10): not online, what can be done instead of the check-in is offered — a correction
+// request, whose dialog may queue it on the phone — while the check-in itself stays refused.
+describe('not online — the correction request instead (`punchRegularize`)', () => {
+  const offering = (view: PunchCardView, locale: Locale = 'ar'): string => {
+    const store = configureStore({
+      reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+      preloadedState: {
+        locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
+        auth: { me: null, status: 'signedIn' as const },
+        ui: { theme: 'light' as const, sidebarOpen: false },
+      },
+    });
+    return renderToStaticMarkup(
+      <Provider store={store}>
+        <MobilePunchCardView
+          view={view}
+          onRegister={noop}
+          onPunch={noop}
+          onAllowLocation={noop}
+          onRetryLocation={noop}
+          onRetryLoad={noop}
+          offline
+          onRegularize={noop}
+        />
+      </Provider>,
+    );
+  };
+  const action = (html: string): string | undefined =>
+    /<button[^>]*data-punch-regularize="true"[^>]*>[^<]*<\/button>/.exec(html)?.[0];
+
+  it('offers it under the reason, in either language, and still no check-in', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = offering(readyView(), locale);
+      expect(html).toContain(translate(locale, 'platform.offline.punch'));
+      expect(action(html)).toContain(translate(locale, 'platform.offline.punchRegularize'));
+      expect(html).not.toContain('data-primary-action="true"');
+    }
+  });
+
+  it('offers it when nothing was read yet too', () => {
+    expect(action(offering({ state: 'loading' }))).toBeDefined();
+    expect(
+      action(offering({ state: 'error', error: new TypeError('Failed to fetch') })),
+    ).toBeDefined();
+  });
+
+  it('is the only button the card draws offline: its action is the dialog, never a punch', () => {
+    const html = offering(readyView());
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+
+  it('is not offered where the card is not given it, nor online', () => {
+    expect(render(readyView(), 'ar', true)).not.toContain('data-punch-regularize');
+    expect(
+      renderToStaticMarkup(
+        <Provider
+          store={configureStore({
+            reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+          })}
+        >
+          <MobilePunchCardView
+            view={readyView()}
+            onRegister={noop}
+            onPunch={noop}
+            onAllowLocation={noop}
+            onRetryLocation={noop}
+            onRetryLoad={noop}
+            onRegularize={noop}
+          />
+        </Provider>,
+      ),
+    ).not.toContain('data-punch-regularize');
+  });
+
+  it('is given by the card only where a filing could wait: a copy of this account on the phone', () => {
+    // Without one, the dialog could not queue the filing, and with no network it would fail at
+    // once: the card then offers nothing more than it did before S4 (`useFilingCanWait`).
+    const card = readFileSync(
+      fileURLToPath(new URL('./MobilePunchCard.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(card).toMatch(/const filingCanWait = useFilingCanWait\(\);/);
+    expect(card).toMatch(
+      /onRegularize=\{\s*canRegularize && filingCanWait \? \(\) => setRegularizing\(shownDay\) : undefined\s*\}/,
+    );
+  });
+
+  it('the words are the reviewed ones', () => {
+    expect(translate('ar', 'platform.offline.punchRegularize')).toBe(
+      'إذا فاتك التسجيل، يمكنك تقديم طلب تصحيح.',
+    );
+    expect(translate('en', 'platform.offline.punchRegularize')).toBe(
+      'If you missed it, you can file a correction request.',
+    );
   });
 });
 

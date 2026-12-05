@@ -29,6 +29,7 @@ import { useConnectivity } from '../offline/connectivity';
 import { readHeader } from '../offline/copy-store';
 import { copyAtSignIn, signInPrfOf } from '../offline/sign-in-copy';
 import { confirmAccountSwitch } from '../offline/wipe';
+import { useUnsentCount } from '../offline/send-queue/queue';
 import { loginRequest, totpChallengeRequest, totpEnrollWithChallengeRequest } from './api';
 import {
   PasskeyOffer,
@@ -51,17 +52,26 @@ type Step =
   // Signed in as another account than the copy's on this phone (offline-mode design §3.8).
   | { kind: 'switchAccount'; me: MeDto };
 
-/** The account switch, put to the person (`switchAccount`): confirm wipes the previous copy. */
+/**
+ * The account switch, put to the person (`switchAccount`): confirm wipes the previous copy, and
+ * with it the forms still waiting in its send queue, whose count it says first
+ * (`wipe.unsentWarning`, S4), read from the copy's plain header as the step is shown.
+ */
 export const SwitchAccountStep = ({
   busy,
   onConfirm,
   onCancel,
+  unsent,
 }: {
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /** How many unsent forms the previous copy holds; read from its header when not given. */
+  unsent?: number | undefined;
 }): JSX.Element => {
   const t = useT();
+  const read = useUnsentCount(null, unsent === undefined);
+  const waiting = unsent ?? read;
   return (
     <div className="space-y-5" data-switch-account="true">
       <div
@@ -69,7 +79,14 @@ export const SwitchAccountStep = ({
         className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100"
       >
         <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{t('platform.offline.switchAccount')}</span>
+        <span className="space-y-1">
+          <span className="block">{t('platform.offline.switchAccount')}</span>
+          {waiting > 0 && (
+            <span className="block font-semibold" data-unsent-warning={waiting}>
+              {t('platform.offline.wipe.unsentWarning', { count: waiting })}
+            </span>
+          )}
+        </span>
       </div>
       <div className="flex flex-col gap-2">
         <Button type="button" variant="danger" className="w-full justify-center" loading={busy} onClick={onConfirm}>

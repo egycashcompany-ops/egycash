@@ -7,10 +7,21 @@
 // the ones on the employee's page; what is missing is the acting — no decide button, and no export
 // unless the login happens to hold `attendance.export`. One view rather than a quieter copy, so
 // the two can never tell the same person two different things about their own month.
+//
+// THE PHONE'S QUEUED FILINGS (offline-mode design §3.7): the person's own regularizations still
+// waiting in the send queue are drawn after the filed ones, each with its state in the queue
+// (`useQueuedItems`); and `?resend=<id>` (`queue.editResend`, from the pending-sends sheet) opens
+// the dialog on that refused item's form, under a new id.
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
+import {
+  refusalText,
+  useQueuedItems,
+  type QueueItem,
+} from '../../../../platform/offline/send-queue/queue';
 import { useAppSelector } from '../../../../store';
 import { useCan } from '../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
@@ -18,8 +29,15 @@ import { Button, EmptyState } from '../../../../shared/ui';
 import { PlusIcon } from '../../../../shared/ui/icons';
 import { LastUpdated } from '../../../../platform/offline/LastUpdated';
 import { EmployeePeriodView, type PeriodState } from '../components/EmployeePeriodView';
-import { RegularizationsTable } from '../components/RegularizationsTable';
-import { RegularizationDialog } from '../components/RegularizationDialog';
+import {
+  RegularizationsTable,
+  type QueuedRegularizationRow,
+} from '../components/RegularizationsTable';
+import {
+  RegularizationDialog,
+  type RegularizationResend,
+} from '../components/RegularizationDialog';
+import { REGULARIZATION_QUEUE_KIND } from '../../offline';
 import { periodRange } from '../components/period';
 import {
   cachedMyPeriods,
@@ -39,6 +57,30 @@ import {
 // No page size any more: `/days/employee-period` answers one entry per calendar DATE rather than a
 // page of stored rows, so there is no page to size and no tail to lose.
 
+/** A queued filing as the table draws it; null for a body that is not one (another build's). */
+const queuedRow = (item: QueueItem, locale: Locale): QueuedRegularizationRow | null => {
+  const body = item.body as Record<string, unknown> | null;
+  const { workDate, proposedInAt, proposedOutAt, reason } = body ?? {};
+  if (
+    typeof workDate !== 'string' ||
+    typeof proposedInAt !== 'string' ||
+    typeof proposedOutAt !== 'string' ||
+    typeof reason !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    id: item.id,
+    workDate: workDate.slice(0, 10),
+    state: item.state,
+    createdAtDevice: item.createdAtDevice,
+    proposedInAt,
+    proposedOutAt,
+    reason,
+    message: item.lastError === null ? null : refusalText(item.lastError, locale),
+  };
+};
+
 export const MyAttendancePage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
@@ -50,6 +92,32 @@ export const MyAttendancePage = (): JSX.Element => {
     ...periodRange('thisMonth'),
   }));
   const [filing, setFiling] = useState<string | null>(null);
+  // `queue.editResend`: the refused queued filing named in `?resend=`, while it is in the queue.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const resendId = searchParams.get('resend');
+  const queuedItems = useQueuedItems(REGULARIZATION_QUEUE_KIND);
+  const queued = useMemo(
+    () =>
+      queuedItems.flatMap((item) => {
+        const row = queuedRow(item, locale);
+        return row === null ? [] : [row];
+      }),
+    [queuedItems, locale],
+  );
+  const resendItem =
+    resendId === null ? null : (queuedItems.find((item) => item.id === resendId) ?? null);
+  const resend: RegularizationResend | null =
+    resendItem === null ? null : { itemId: resendItem.id, body: resendItem.body };
+  const resendDay = resendItem === null ? null : (queuedRow(resendItem, locale)?.workDate ?? null);
+  const closeResend = (): void => {
+    setSearchParams(
+      (params) => {
+        params.delete('resend');
+        return params;
+      },
+      { replace: true },
+    );
+  };
 
   // While the offline copy is open (offline-mode design §3.6), only the periods it holds can be
   // shown, under their cached keys: the one chosen when it is held, else the latest held.
@@ -166,11 +234,16 @@ export const MyAttendancePage = (): JSX.Element => {
           error={regularizations.isError ? regularizations.error : undefined}
           onRetry={() => void regularizations.refetch()}
           empty={<EmptyState title={t('attendance.my.noRequests')} />}
+          queued={queued}
         />
       </section>
 
-      {filing !== null && (
-        <RegularizationDialog workDate={filing} onClose={() => setFiling(null)} />
+      {resend !== null && resendDay !== null ? (
+        <RegularizationDialog workDate={resendDay} resend={resend} onClose={closeResend} />
+      ) : (
+        filing !== null && (
+          <RegularizationDialog workDate={filing} onClose={() => setFiling(null)} />
+        )
       )}
     </PageContainer>
   );

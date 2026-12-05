@@ -12,15 +12,28 @@
 //
 // Each key is an exact key, never a prefix; the keys are written out here as the design's table
 // gives them, and `prefetch.spec.ts` checks that what the prefetch fetches is exactly these. The
-// fetches themselves are the screens' own (`…Query` beside each hook). HR's attendance and leave
-// queries are imported only when a prefetch runs, so start-up loads none of their api code; the
-// summary's is the welcome page's, already in the start-up chunk.
+// fetches themselves are the screens' own (`…Query` beside each hook). The leave queries are
+// imported only when a prefetch runs. The attendance queries and api are imported here as they
+// are everywhere else: from S4 the welcome page's punch card opens the regularization dialog,
+// offline too, so they are in the start-up chunk through it already, and an `import()` here would
+// move nothing (Vite says as much); the summary's is the welcome page's own.
 //
 // The attendance months are the current and the previous Cairo month, `periodRange` as My
 // Attendance opens them: `thisMonth` ends today, so its key changes every day (§3.6). Their
 // prefetches work the months out from the prefetch's moment (`now`), the one it asks the
-// allow-list about, never from the clock after their chunk has loaded, by which time the Cairo day
-// may have turned.
+// allow-list about, never from the clock read later, by which time the Cairo day may have turned.
+//
+// THE SEND QUEUE (S4, §3.7): one kind, `attendanceRegularization`, the employee's own correction
+// request, the manager- and HR-approved substitute for a missed check-in (never an offline
+// check-in). Its body is the self-service filing with no `employeeId` (the contracts' queue-kind
+// schema, strict, so one is refused), sent under the item's own id as the `clientRequestId`, which
+// the server answers with the request it already filed when the send is repeated. HR's direct edit
+// names another employee and is decided in the same call: it is never queued, and fails at once
+// offline like every other mutation. A refused item is edited on My Attendance (`?resend=<id>`).
+import {
+  QueuedAttendanceRegularizationSchema,
+  type QueuedAttendanceRegularization,
+} from '@ecms/contracts';
 import { type QueryKey } from '@tanstack/react-query';
 import {
   exactly,
@@ -30,7 +43,15 @@ import {
   sameKey,
   type OfflineRead,
 } from '../../platform/offline/allow-list';
+import { registerQueueKind, type QueueKind } from '../../platform/offline/send-queue/kinds';
 import { myEmployeeSummaryQuery } from '../../platform/home/home-api';
+import { createRegularization } from './attendance/api/attendance-api';
+import {
+  REGULARIZATION_WRITE_KEYS,
+  myAttendancePeriodQuery,
+  myAttendanceSummaryQuery,
+  myRegularizationsQuery,
+} from './attendance/api/attendance-queries';
 import { cairoToday, periodRange, type PeriodRange } from './attendance/components/period';
 
 /** The current and the previous Cairo month at `now`, as My Attendance's periods open them. */
@@ -58,7 +79,6 @@ const MY_ATTENDANCE_PERIOD: OfflineRead = {
   matches: (queryKey, _me, now) =>
     myMonthKeys('attendanceEmployeePeriod', now).some((key) => sameKey(queryKey, key)),
   prefetch: async (client, _me, now) => {
-    const { myAttendancePeriodQuery } = await import('./attendance/api/attendance-queries');
     const months = myMonths(now);
     await Promise.all(
       months.map(({ from, to }) => fetchForCopy(client, myAttendancePeriodQuery({ from, to }))),
@@ -73,7 +93,6 @@ const MY_ATTENDANCE_SUMMARY: OfflineRead = {
   matches: (queryKey, _me, now) =>
     myMonthKeys('attendanceEmployeeSummary', now).some((key) => sameKey(queryKey, key)),
   prefetch: async (client, _me, now) => {
-    const { myAttendanceSummaryQuery } = await import('./attendance/api/attendance-queries');
     const months = myMonths(now);
     await Promise.all(
       months.map(({ from, to }) => fetchForCopy(client, myAttendanceSummaryQuery({ from, to }))),
@@ -90,7 +109,6 @@ const MY_REGULARIZATIONS: OfflineRead = {
   shapeVersion: 1,
   matches: exactly(['hr', 'attendanceMyRegularizations', 'list', MY_REGULARIZATIONS_PAGE]),
   prefetch: async (client) => {
-    const { myRegularizationsQuery } = await import('./attendance/api/attendance-queries');
     await fetchForCopy(client, myRegularizationsQuery(MY_REGULARIZATIONS_PAGE));
   },
 };
@@ -120,10 +138,26 @@ const LEAVE_TYPES: OfflineRead = {
   },
 };
 
+/** What a sent regularization moves: the keys the online filing makes stale, the same list. */
+const REGULARIZATION_WRITES: QueryKey[] = REGULARIZATION_WRITE_KEYS.map((key) => [...key]);
+
+/** The kind's name: the queue item's `kind`, and the draft's. */
+export const REGULARIZATION_QUEUE_KIND = 'attendanceRegularization';
+
+/** The send queue's one kind (§3.7): my own regularization, filed without a network. */
+const ATTENDANCE_REGULARIZATION: QueueKind<QueuedAttendanceRegularization> = {
+  kind: REGULARIZATION_QUEUE_KIND,
+  schema: QueuedAttendanceRegularizationSchema,
+  send: (body, clientRequestId) => createRegularization({ ...body, clientRequestId }),
+  invalidates: REGULARIZATION_WRITES,
+  editPath: (itemId) => `/attendance/me?resend=${encodeURIComponent(itemId)}`,
+  titleKey: 'attendance.reg.title',
+};
+
 /** The chunk App.tsx lazy-loads for `/attendance/*`. */
 const attendanceRoutes = () => import('./attendance/routes');
 
-/** HR's reads and routes, registered with the platform. Called once, from `App.tsx`. */
+/** HR's reads, routes and queued form, registered with the platform. Called once, from `App.tsx`. */
 export const registerOffline = (): void => {
   registerOfflineReads([
     MY_SUMMARY,
@@ -139,4 +173,5 @@ export const registerOffline = (): void => {
     { path: '/leave', load: () => import('./leave-management/routes') },
     { path: '/employees/me', load: () => import('./employee-management/routes') },
   ]);
+  registerQueueKind(ATTENDANCE_REGULARIZATION);
 };

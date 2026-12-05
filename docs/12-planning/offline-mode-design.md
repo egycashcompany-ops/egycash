@@ -479,7 +479,8 @@ Locking, in this order:
 - awaits every save registered with `offline-lock.ts`'s
   `onBeforeLock(save: () => Promise<void>): () => void`, each for at most 2 s, so a save that
   hangs never keeps the copy open. An open regularization dialog registers one (S4), which saves its
-  form as an encrypted draft (`draft:<kind>`), never sent and restored when the dialog reopens. The
+  form as an encrypted draft (`draft:<kind>`), never sent and restored when a dialog for the same
+  day reopens. The
   saves run first because the status change below makes `RequireAuth` render `UnlockScreen`,
   which unmounts the dialog;
 - sets the status to `locked`, drops the private key and calls `queryClient.clear()`;
@@ -557,8 +558,8 @@ the only file that calls `indexedDB` (§6, guards).
   - `me` (the MeDto);
   - `query:<queryHash>` (one dehydrated allow-listed query each, §3.6);
   - `queue:<uuid>` (one queued form each);
-  - `draft:<kind>` (a form left open at a lock; never sent, deleted when the form is sent or
-    dismissed).
+  - `draft:<kind>` (a form left open at a lock; never sent, deleted once its own form takes it
+    back, on opening or on filing; another form, a regularization of another day, leaves it).
 
 **Public-key encryption, so the online app keeps the copy fresh without asking for an unlock.**
 Most online opens resume through the cookie with no ceremony. If writing needed the unlock, the
@@ -844,7 +845,8 @@ in memory, so they can be sent without an unlock.
   `send-queue/queue.ts`'s `useQueuedItems('attendanceRegularization')`; HR's queue page and the
   employee tab pass nothing, so they never show the HR user's own queue.
 - While open in self-service mode it registers `onBeforeLock` (§3.4) to save its form with
-  `queue.ts`'s `saveDraft(kind, values)`, and on opening it restores `takeDraft(kind)`.
+  `queue.ts`'s `saveDraft(kind, values)`, and on opening it restores
+  `takeDraft(kind, userId, accept)`, which deletes only a draft `accept` takes as the form's own.
 
 **Sending** (`send-queue/runner.ts`):
 - **Where.** Only from an open page with a live session: `signedIn`, after a renewal or a sign-in,
@@ -880,6 +882,55 @@ or `queue.unlockToSend`. It lists the items, each with its date and state (`queu
 `queue.editResend` and `queue.delete` on a refused one. `queue.editResend` goes to the kind's
 `editPath` (§3.1); HR's is `/attendance/me?resend=<id>`, where My Attendance opens
 `RegularizationDialog` on the item's body with a new id.
+
+*As built (S4), where the code departs from the text above or the text is silent.*
+- **The kind's interface** (`send-queue/kinds.ts`). `schema` is a `BodySchema<Body>`, the
+  `safeParse` a contracts schema answers, not `ZodType<Body>`: the web holds no zod of its own, and
+  importing it would be a new dependency. A kind also names `titleKey`, the i18n key of its form's
+  title, which `PendingSendsSheet` names an item by.
+- **`header.queueCount`** is kept by `copy-store.ts` alone: the queue writes and deletes its
+  records through `writeQueueRecord` and `deleteQueueRecords`, which count the `queue:` records
+  again in their own transaction. `writeRecord` and `deleteRecords` are unchanged.
+- **The plain text this page holds** is that of the items added in this page session, kept across
+  a lock as this section says, and forgotten at a wipe (`wipe.ts`); any other item is read only
+  while the copy key is held, and what the key opened is dropped with it. Each plain text is kept
+  with the envelope it was read from or written as, and stands only while the record is still that
+  envelope (each seal is a fresh HPKE encapsulation, so any tab's write makes a new one; the
+  channel carries nothing of an item). A record another tab has written since (its runner marked
+  the item `refused` or `forbidden`, or counted an attempt) is opened again with the key, and
+  without the key it is sealed to this page: counted, offered the unlock, and never sent from the
+  stale copy (S4 review).
+- **Order** is the phone's `createdAtDevice`, ties by id, so every tab sends in the same order.
+- **The runner sends only while online** (`notOnline` otherwise): a send could only fail, and the
+  return to `online` runs the reconnect, which sends. A refusal is any 4xx but 401, 403, 408 and
+  429 (the table names 400, 404, 409 and 422); an answer that is not one is retried as no answer.
+  A refusal stops nothing behind it; no answer, a 5xx, 408, 429 or 401 stops the run. A body the
+  running build's schema no longer takes is marked refused without a send, under the contract's
+  `VALIDATION_FAILED`, which reads «بعض الحقول تحتاج إلى مراجعة.» (never «try again»: only
+  `queue.editResend` or `queue.delete` moves it).
+- **The server's message** kept with a refused item is the API's own text, as the online dialog
+  shows it; an empty one reads as the app's wording of its code.
+- **The sheet** offers `queue.delete` on a `forbidden` item too (editing it would not help), and
+  reads a waiting item as `queue.awaitingSignIn` on a page that is online with no session.
+- **The banner** draws the queue on a line of its own with a session and no copy open, online as
+  well: `queue.chip`, or `queue.unlockToSend` when some items are sealed.
+- **The dialog's rules** are in `modules/hr/attendance/components/regularization-form.ts` (the IT
+  vehicle check's `vehicle-check-form.ts` is the precedent). A self-service filing that should wait
+  but finds no copy of this account on the phone is sent, and offline that fails at once. HR's
+  direct edit goes through the same `filingRoute`, which always answers `send` for it. A draft is
+  taken only by a dialog of the draft's own day (`takeDraftOfDay`, through `takeDraft`'s
+  `accept`), which restores it on opening and deletes it once that day is filed. A dialog opened
+  for another day, from the punch card's `punchRegularize` or another row of My Attendance, files
+  the day it was opened for, and leaves the draft as stored, neither restored nor deleted, opening
+  or filing, for the dialog of its own day (S4 re-review: deleting it lost what was typed). There
+  is one draft per kind, so a lock in that other dialog replaces it. Without the copy key nothing is
+  taken, opening or filing: the draft stays for the unlock.
+- **The punch card** imports the dialog statically, so it opens on `/` with no network: the
+  attendance queries and api are in the start-up chunk through it, and `modules/hr/offline.ts`
+  imports them statically too (an `import()` there would move nothing, and Vite warned so). It
+  offers `punchRegularize` only where a filing could wait: the phone holds a copy of this account
+  (`useFilingCanWait`, the queue's snapshot of the copy's plain header). Elsewhere, every account
+  while the switch is off, the card says `punch` alone, as in S1.
 
 ### 3.8 Reconnect, revocation and wipe
 
@@ -1106,10 +1157,12 @@ load) and once step 0 has settled. On `null`, App drops any token the renewal le
    - d. Otherwise: status `signedIn`, `onlineManager` online, realtime keys marked stale (ADR-029),
      send the queue (`runQueue()`), prefetch.
 4. **Wipe.**
-   - If this page holds a live session **and** the copy key, send the queue first (`runQueue()`).
-     Only a wipe that leaves this phone's session live can find both: the setting turned off, lost
-     eligibility, the bound passkey removed, or the grant replaced by a newer phone's. Every other
-     wipe also closes the sessions.
+   - If this page holds a live session, send the queue first (`runQueue()`). Only a wipe that
+     leaves this phone's session live can: the setting turned off, lost eligibility, the bound
+     passkey removed, or the grant replaced by a newer phone's. Every other wipe also closes the
+     sessions. As built (S4 review): the runner sends what this page can read, the forms added in
+     this page session (§3.7) and, with the copy key in memory, the rest; the step no longer asks
+     for the key itself.
    - Then show the reason screen (`wipe.closed`, or `wipe.accountStopped` when the answer's reason
      is `accountStopped`), with `wipe.discarded` and the count when forms were discarded (S4), never
      their content.
@@ -1349,7 +1402,7 @@ The owner accepted this residual (§8 Q5, «مقبول», 2026-12-01).
 
 | Action | How it is kept online |
 |---|---|
-| The phone check-in | It needs a server challenge bound to the session and purpose, the WebAuthn assertion and the device signature (`apps/api/src/modules/hr/attendance/mobile/mobile-punch.service.ts:633-693`). It never goes through the queue: a spec forbids `apps/web/src/modules/hr/attendance/mobile/**` from importing `platform/offline/send-queue`. Offline, the card (`apps/web/src/modules/hr/attendance/mobile/components/MobilePunchCard.tsx`, drawn by `MobilePunchCardView.tsx`) shows `punch` (S1) and, from S4, `punchRegularize`, which opens the queueable regularization. |
+| The phone check-in | It needs a server challenge bound to the session and purpose, the WebAuthn assertion and the device signature (`apps/api/src/modules/hr/attendance/mobile/mobile-punch.service.ts:633-693`). It never goes through the queue: a spec forbids `apps/web/src/modules/hr/attendance/mobile/**` from importing `platform/offline/send-queue`. Offline, the card (`apps/web/src/modules/hr/attendance/mobile/components/MobilePunchCard.tsx`, drawn by `MobilePunchCardView.tsx`) shows `punch` (S1) and, from S4, `punchRegularize`, which opens the queueable regularization, where the phone holds a copy of this account (the filing can wait there; elsewhere it would fail at once offline, so `punch` stands alone). |
 | Approvals and decisions, HR's direct regularization edit among them; anything with money (loans, adjustments, payroll, fuel and Fleet money, purchase requests, gold); the captain's stops; the security routes; leave requests; IT tickets; cancellations | `defaultOptions.mutations.networkMode = 'always'` in `apps/web/src/shared/lib/query-client.ts` (ADR-044): offline they fail at once with `actionNeedsConnection` and are never replayed. The kind registry is closed: `send-queue/kinds.spec.ts` pins the registered kinds to `['attendanceRegularization']`, so a new kind needs an edit to the spec and a review against the rule of §3.7. |
 | Anything that needs an immediate server answer | Same two controls. |
 
@@ -1476,7 +1529,10 @@ and `sessionId` indexes.
   it there for both.
 - `regularization.service.ts` `create`: a given `clientRequestId` is looked up **first** in the
   service, after the route's `authenticate` and `validate` and before the service's permission
-  checks and the pending-day guard (rule 4 of §3.7: a repeat is answered before any rule).
+  checks and the pending-day guard (rule 4 of §3.7: a repeat is answered before any rule). As built
+  (S4 review): the look-up's filter is `{ clientRequestId: { $eq: id, $type: 'string' } }`
+  (`byClientRequestId`, beside the model), so MongoDB matches it to the partial index; an equality
+  alone does not imply the index's `$type` condition and was read by scanning the collection.
   - The same filer (`createdBy`) gets 200 with the existing request, whatever was decided since.
   - Anyone else gets 409 `ATTENDANCE_REGULARIZATION_REQUEST_REUSED`.
   - A pending request for the day that the pending-day guard finds carrying the same id is that
@@ -1598,12 +1654,12 @@ the error and the person files again; a queued item is marked `refused` and offe
       as it can for the switch itself. A contact in that minute may still answer `keep` (and a
       renew move `expiresAt`); the first contact after it answers `wipe`.
   - Off (for an account not in the pilot list): issue is refused, `offlineEnabled` is false, and
-    every grant answers `wipe` at its next contact. A phone still holding a live session and the
-    key sends its queue first.
+    every grant answers `wipe` at its next contact. A phone still holding a live session sends its
+    queue first (what its page can read, §3.8 step 4).
   - Turning it off **cannot be undone for the phones**: turning it back on restores nothing, and
     every phone enrols again. Unsent forms are discarded on every phone that, at that contact,
-    holds no live session or has its copy locked, as it is after any reload until the next
-    unlock. Any holder of `setting.edit` can turn it off (`settings.routes.ts:22`). With the pilot
+    holds no live session, and on one that does, those its page cannot read: sealed, as every
+    form is after a reload until the next unlock. Any holder of `setting.edit` can turn it off (`settings.routes.ts:22`). With the pilot
     list emptied (above), it is the emergency off, for when the copies must leave the phones
     (§3.15).
   - **The passkey switch (ADR-036) does not govern the local unlock of a phone already set up**,
@@ -2039,7 +2095,8 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   posted, carries no `prf`; without a salt (the gold portal) no extension is sent; the hook re-arms
   the autofill when `prf` arrives.
 - `send-queue/queue.spec.ts`: add, list and remove; `useQueuedItems`; `header.queueCount`; a draft
-  saved through `onBeforeLock` at a lock and restored with `takeDraft`.
+  saved through `onBeforeLock` at a lock and restored with `takeDraft`; one its form declines
+  stays as stored.
 - `send-queue/runner.spec.ts`: FIFO, the answer table, never without a live session, the lock.
 - `send-queue/kinds.spec.ts`: imports every `apps/web/src/modules/*/offline.ts`; the registered
   kinds are exactly `['attendanceRegularization']`; the kind's schema has no `employeeId`.
@@ -2585,7 +2642,7 @@ from the matrix, in production with `auth.offline.enabled` off and the testers' 
   - `apps/web/src/modules/hr/offline.ts`: registers the regularization kind, with its `editPath`.
   - `apps/web/src/modules/hr/attendance/components/RegularizationDialog.tsx`: in self-service mode,
     the `clientRequestId` made on opening, the queue when not online, and the draft saved through
-    `onBeforeLock` and restored on opening (§3.7).
+    `onBeforeLock` and restored on opening for its own day (§3.7).
   - `apps/web/src/modules/hr/attendance/components/RegularizationsTable.tsx`: the optional `queued`
     prop (§3.7).
   - `apps/web/src/modules/hr/attendance/pages/MyAttendancePage.tsx`: passes `queued`, and opens the
@@ -2619,6 +2676,30 @@ from the matrix, in production with `auth.offline.enabled` off and the testers' 
   - a lost reply followed by a resend creates no second regularization;
   - a refusal is shown with the server's message and never retried by itself;
   - an HR direct edit in airplane mode fails at once and is never queued.
+- *As built:* the reconnect sequence changed after all, in three places. Its step 4 counts the
+  forms still queued once the queue was sent, before it wipes (`reconnect.ts` `discarded`), because
+  the reason screen that says `wipe.discarded` is the one the sequence sets; the notice itself keeps
+  its shape. After the S4 review, step 4 sends the queue whenever the page holds a live session,
+  key or no key (§3.8), and a tab that takes another tab's renew answer still sends its own queue:
+  the forms a tab added are in plain text in its memory alone, sealed to the tab that renewed.
+  `wipe.unsentWarning` is read from the copy's plain header by `SignOutOfflineDialog.tsx` and
+  `LoginPage.tsx`'s `SwitchAccountStep` as each is shown, so `useSignOut.ts` and
+  `LoginPage.finish` are unchanged; the sign-in-again sheet's switch says it too. New also:
+  `modules/hr/attendance/components/regularization-form.ts` (the dialog's rules) and the specs
+  `send-queue/queue-screens.spec.tsx` (every S4 string where it is drawn, My Attendance's queued
+  rows included, and the two toasts where each is raised: `queue.saved` by the dialog, pinned from
+  its source, and `queue.sent` by the app's runner) and `RegularizationDialog.spec.tsx`. The
+  done-when cases run in `send-queue/runner.spec.ts` through the real reconnect sequence; the HR
+  direct edit's runs `fileRegularization` in `RegularizationDialog.spec.tsx` through the app's own
+  mutation defaults, and the same spec pins from the dialog's source that the dialog hands its
+  `employeeId` to that call.
+- *Open for the owner (S4 review):* the online deliberate sign-out (`useSignOut.ts`
+  `endSessionAndCopy`, online) asks nothing and wipes the copy with every form still queued: the
+  sealed ones awaiting `queue.unlockToSend`, and the `refused` and `forbidden` ones not yet edited.
+  §3.14 names `wipe.unsentWarning` only before the offline sign-out and the account switch, so this
+  is as designed, but it departs from `wipe.ts`'s own rule that who wipes says so first. Whether the
+  online sign-out should also warn when forms wait (a dialog like `signOutOffline`, with new
+  words) is the owner's decision; nothing was changed.
 
 ### S3b — The PIN
 
@@ -2654,8 +2735,8 @@ fingerprint path is unavailable (§3.3), passkeys switched off included.
 
 1. Turn `auth.offline.enabled` off, and empty `auth.offline.pilotAccounts` (while the switch is
    off, a listed account keeps offline use, §3.13). Grant issue is refused, and every phone is
-   answered `wipe` at its next contact; a phone that still holds a live session and the in-memory
-   copy key sends its queue first, and every other phone discards its unsent forms. This cannot be
+   answered `wipe` at its next contact; a phone that still holds a live session sends first what
+   its page can read (§3.8 step 4), and every other phone discards its unsent forms. This cannot be
    undone for the phones: turning the switch back on restores nothing, and every phone enrols again
    (§3.13).
 2. Keep S2, S3a, S4 and S3b deployed for ten days after the switch goes off and the list is

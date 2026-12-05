@@ -345,7 +345,9 @@ one ([offline-mode design](./offline-mode-design.md) §3.7, §3.11). The rules, 
 1. A given id is looked up **first**, after the route's `authenticate` and `validate` and before the
    permission checks and the pending-day guard. The same filer (`createdBy`) gets **200** with the
    existing request, whatever has been decided on it since; anyone else gets **409**
-   `ATTENDANCE_REGULARIZATION_REQUEST_REUSED`, and nothing is written.
+   `ATTENDANCE_REGULARIZATION_REQUEST_REUSED`, and nothing is written. The look-up reads through
+   `ux_clientRequestId` (its filter names the index's `$type: 'string'` condition,
+   `byClientRequestId`), never by scanning the collection.
 2. A pending request for the day that the pending-day guard finds carrying the same id is that
    repeat (a resend that overlapped its first send): 200, never the guard's 422. A different filing
    for that day, with another id or none, is still refused with 422.

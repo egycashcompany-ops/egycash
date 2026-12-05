@@ -18,7 +18,7 @@ its entry here in the same PR.
   - **The server: a regularization filed with a `clientRequestId` is idempotent.** The self-service
     filing carries the id its form made when it opened (a UUID). The id is looked up first, after
     authentication and validation and before the permission checks and the one-pending-a-day
-    rule: the same filer sending it again gets `200` with the request it filed, whatever was
+    rule, through the index below (never a scan of the collection): the same filer sending it again gets `200` with the request it filed, whatever was
     decided since; anyone else gets `409 ATTENDANCE_REGULARIZATION_REQUEST_REUSED`. A pending
     request for the day carrying the same id is that repeat (`200`, never `422`), and two sends
     racing past both are settled by the new partial unique index `ux_clientRequestId`
@@ -53,15 +53,23 @@ its entry here in the same PR.
     comes back into view. After a drop longer than the inactivity window nothing is sent before
     the person confirms it is them: the one fingerprint touch of the sign-in-again sheet or the
     sign-in page. After a reload or a password sign-in the banner offers `queue.unlockToSend`,
-    online too, and the pending-sends sheet runs the copy's own unlock, then sends.
+    online too, and the pending-sends sheet runs the copy's own unlock, then sends. A tab trusts
+    the plain text it holds only while the stored record is unchanged, so an item another tab has
+    refused is never sent again from a stale copy; a tab that takes another tab's reconnect answer
+    still sends the forms it added; and a wipe that leaves the session live sends first what the
+    page can read, with or without the copy key. A body the running build no longer accepts is
+    refused without a send, worded as fields to look at again.
   - **The regularization dialog**, in self-service mode, makes the `clientRequestId` when it opens
     (online too), keeps it across a send whose answer was lost and replaces it after an edit or
     once the server answered; without a session that can send it now it queues the form and says
     `queue.saved`; it warns, without blocking, of a request under review for that day
     (`queue.sameDay`); and it saves its form as a sealed draft at a lock (`onBeforeLock`) and takes
-    it back when it opens again. HR's direct edit is never queued and fails at once offline.
+    it back when it opens again for the same day. A dialog opened for another day leaves that
+    draft stored, opening or filing, for the dialog of its own day. HR's direct edit is never
+    queued and fails at once offline.
   - **Where it shows.** My Attendance draws the queued filings after the filed ones, each with its
-    state, never «قُدّم»; the punch card offers `punchRegularize` offline, which opens the dialog (a
+    state, never «قُدّم»; the punch card offers `punchRegularize` offline where the phone holds a
+    copy of the account (elsewhere the filing could not wait), which opens the dialog (a
     check-in is never queued: `offline-guards.spec.ts` forbids the punch code from importing the
     queue); the banner shows `queue.chip`, and `expiry.last` in the last 6 hours with forms
     waiting; the unlock screen shows the count and `expiry.endedQueue`; the sign-in-again sheet
@@ -802,6 +810,14 @@ its entry here in the same PR.
   the ZIP with the other attachments.
 
 ### Fixed
+
+- **mongoose 8.24.8 → 8.24.10.** A new advisory turned the dependency gate red for every
+  pipeline, main included: [GHSA-xfcm-rmv3-crmq](https://github.com/advisories/GHSA-xfcm-rmv3-crmq)
+  (high: `sanitizeProjection` can be bypassed to include fields deselected with `select: false`,
+  fixed in 8.24.10). The API neither turns `sanitizeProjection` on nor deselects any field with
+  `select: false`, so it did not reach it, but the gate blocks on it. The API's range moves from
+  `^8.24.8` to `^8.24.10` so a fresh lockfile cannot fall back below the fix; mongoose moves to the
+  root `node_modules`, with its own MongoDB driver still 6.20.0. No code changes.
 
 - **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on
   the recruitment screens (folder tiles, the ID card panel and its history, the hover preview, the

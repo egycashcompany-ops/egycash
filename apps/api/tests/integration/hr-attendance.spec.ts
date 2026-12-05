@@ -2318,6 +2318,40 @@ describe('AT-5 — regularizations and overtime approval', () => {
       }
     });
 
+    it('looks the id up through ux_clientRequestId, never by scanning the collection', async () => {
+      // The look-up runs for every filing that carries an id, before any permission check: a
+      // filter MongoDB cannot match to the partial index would read every request ever filed.
+      const { auth } = await regManagedEmployee(managerAuth.userId);
+      const id = randomUUID();
+      const body = bodyFor(recentWorkday(), 'looked up by the index', id);
+      expect((await file(auth.token, body)).status).toBe(201);
+
+      const filters: Record<string, unknown>[] = [];
+      const findOne = AttendanceRegularizationModel.findOne.bind(AttendanceRegularizationModel);
+      const spy = vi.spyOn(AttendanceRegularizationModel, 'findOne').mockImplementation(((
+        ...args: Parameters<typeof findOne>
+      ) => {
+        const filter = (args[0] ?? {}) as Record<string, unknown>;
+        if ('clientRequestId' in filter) filters.push(filter);
+        return findOne(...args);
+      }) as never);
+      let again: request.Response;
+      try {
+        again = await file(auth.token, body);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(again.status).toBe(200);
+      expect(filters).toHaveLength(1);
+      for (const filter of filters) {
+        const plan = JSON.stringify(
+          await AttendanceRegularizationModel.find(filter).explain('queryPlanner'),
+        );
+        expect(plan).toContain('"indexName":"ux_clientRequestId"');
+        expect(plan).not.toContain('COLLSCAN');
+      }
+    });
+
     it('a new id answers 201; the same filer resending it answers 200 with that request, after a decision too', async () => {
       const { emp, auth } = await regManagedEmployee(managerAuth.userId);
       const workday = recentWorkday();

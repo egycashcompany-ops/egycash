@@ -80,6 +80,18 @@ regularizationSchema.index(
   },
 );
 
+/**
+ * The filter that finds the request a client request id filed, by `ux_clientRequestId`. It names
+ * the index's own `$type` condition: MongoDB uses a partial index only for a query that implies its
+ * filter, and an equality alone does not imply `$type: 'string'`, so `{ clientRequestId: id }`
+ * would scan the whole collection (checked with `explain` on mongod 7).
+ */
+export const byClientRequestId = (
+  clientRequestId: string,
+): { clientRequestId: { $eq: string; $type: 'string' } } => ({
+  clientRequestId: { $eq: clientRequestId, $type: 'string' },
+});
+
 export const AttendanceRegularizationModel = model<AttendanceRegularizationDoc>(
   'AttendanceRegularization',
   regularizationSchema,

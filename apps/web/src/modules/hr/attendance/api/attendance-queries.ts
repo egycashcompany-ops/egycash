@@ -315,7 +315,7 @@ export const usePendingRegularizations = () =>
 /**
  * Everything a regularization write can move: the queues, my list, and the day rows. The phone's
  * send queue makes the same keys stale when it sends a queued filing (`modules/hr/offline.ts`, whose
- * `invalidates` `kinds.spec.ts` holds to this list).
+ * `invalidates` is this list).
  */
 export const REGULARIZATION_WRITE_KEYS: readonly (readonly [string, string])[] = [
   REGULARIZATIONS,

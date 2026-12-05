@@ -10,6 +10,7 @@ export { regularizationRepository } from './regularization.repository';
 export {
   AttendanceRegularizationModel,
   REGULARIZATION_CLIENT_REQUEST_INDEX,
+  byClientRequestId,
   regularizationIndexesReady,
   type AttendanceRegularizationDoc,
 } from './regularization.model';

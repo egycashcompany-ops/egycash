@@ -9,7 +9,8 @@
 // session that can send it now (not online, or the saved copy open with no session) the filing
 // waits in the phone's send queue and `queue.saved` says so; the queue sends it once a session is
 // live again. While open it saves its form as a sealed draft at a lock (`onBeforeLock`), and takes
-// that draft back when it opens again. It warns, without blocking, when a request for that day is
+// that draft back when it opens again for the draft's day; a dialog of another day leaves it
+// stored, neither restored nor deleted. It warns, without blocking, when a request for that day is
 // already under review (`queue.sameDay`). Opened for `queue.editResend` (`resend`), it holds the
 // refused item's form under a new id, and the item goes once its edit is sent or queued.
 //
@@ -23,11 +24,9 @@ import { useConnectivity } from '../../../../platform/offline/connectivity';
 import { onBeforeLock } from '../../../../platform/offline/offline-lock';
 import {
   addQueuedItem,
-  dropDraft,
   newClientRequestId,
   removeQueuedItem,
   saveDraft,
-  takeDraft,
   useQueuedItems,
 } from '../../../../platform/offline/send-queue/queue';
 import { useAppSelector } from '../../../../store';
@@ -41,7 +40,6 @@ import { REGULARIZATION_QUEUE_KIND } from '../../offline';
 import { myRegularizationsQuery, useCreateRegularization } from '../api/attendance-queries';
 import {
   fileRegularization,
-  formFromDraft,
   formFromQueued,
   formInvalid,
   formOf,
@@ -49,6 +47,7 @@ import {
   requestIdAfterEdit,
   requestIdAfterFailure,
   serverAnswered,
+  takeDraftOfDay,
   type RegularizationForm,
 } from './regularization-form';
 
@@ -102,13 +101,13 @@ export const RegularizationDialog = ({
   const resendId = resend?.itemId;
 
   // Self-service: the draft a lock left is taken back as the dialog opens (never for a resend,
-  // whose form is the refused item's) …
+  // whose form is the refused item's), and only a draft of the day it was opened for. One of
+  // another day is neither restored nor deleted: it stays stored for the dialog of its own day …
   useEffect(() => {
     if (direct || resendId !== undefined || userId === null) return undefined;
     let live = true;
-    void takeDraft(REGULARIZATION_QUEUE_KIND, userId).then(
-      (value) => {
-        const restored = formFromDraft(value);
+    void takeDraftOfDay(userId, workDate).then(
+      (restored) => {
         if (live && restored !== null) setForm(restored);
       },
       () => undefined,
@@ -116,7 +115,7 @@ export const RegularizationDialog = ({
     return () => {
       live = false;
     };
-  }, [direct, resendId, userId]);
+  }, [direct, resendId, userId, workDate]);
 
   // … and saved, sealed, at a lock: before the unlock screen unmounts this dialog (§3.4).
   useEffect(() => {
@@ -148,10 +147,13 @@ export const RegularizationDialog = ({
       requestIdAfterEdit({ ...before, ...change }, sent.current, newClientRequestId),
     );
 
-  /** A self-service filing went (sent or queued): its draft goes, and the item it replaces. */
-  const afterFiled = async (): Promise<void> => {
+  /**
+   * A self-service filing went (sent or queued): a draft of the day it filed goes, and the item it
+   * replaces. A draft of another day stays, as on opening.
+   */
+  const afterFiled = async (filed: RegularizationForm): Promise<void> => {
     if (direct) return;
-    await dropDraft(REGULARIZATION_QUEUE_KIND).catch(() => undefined);
+    if (userId !== null) await takeDraftOfDay(userId, filed.workDate).catch(() => undefined);
     if (resendId !== undefined) await removeQueuedItem(resendId).catch(() => undefined);
   };
 
@@ -168,7 +170,7 @@ export const RegularizationDialog = ({
     ).then(
       async (outcome) => {
         sent.current = null;
-        await afterFiled();
+        await afterFiled(form);
         if (outcome === 'queued') toast.info(t('platform.offline.queue.saved'));
         setQueueing(false);
         onClose();

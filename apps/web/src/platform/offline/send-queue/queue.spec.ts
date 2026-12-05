@@ -8,7 +8,7 @@
 //   · nothing added without a copy, or to another account's; and the expiry keeps the queue;
 //   · `useQueuedItems` shows the signed-in account's own items only;
 //   · a draft saved through `onBeforeLock` at a lock, restored once with `takeDraft`, and never
-//     taken without the key.
+//     taken without the key; one its form declines (`accept`: another day's) stays as stored.
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { type MeDto } from '@ecms/contracts';
@@ -378,6 +378,28 @@ describe('a draft', () => {
     expect(await readRecord(recordKeys.draft(KIND))).toBeNull();
     expect(await queue.takeDraft(KIND, ME.id)).toBeNull();
     expect(await listRecordKeys('queue:')).toEqual([]);
+  });
+
+  it('is taken only by the form it belongs to: one the form declines stays as stored', async () => {
+    await makeTestCopy();
+    const queue = pageQueue();
+    const values = { workDate: '2026-12-03', reason: 'typed for another day' };
+    expect(await queue.saveDraft(KIND, values)).toBe(true);
+    const ofDay =
+      (day: string) =>
+      (taken: unknown): boolean =>
+        (taken as { workDate?: unknown } | null)?.workDate === day;
+    const before = await readRecord(recordKeys.draft(KIND));
+
+    // Without the key the form is never asked, and the draft stays for the unlock.
+    expect(await queue.takeDraft(KIND, ME.id, ofDay('2026-12-03'))).toBeNull();
+    held = copyKey;
+    // Declined (a dialog of another day): nothing taken, and the record is the one saved.
+    expect(await queue.takeDraft(KIND, ME.id, ofDay('2026-12-05'))).toBeNull();
+    expect(await readRecord(recordKeys.draft(KIND))).toEqual(before);
+    // Taken by its own form: its values, and the draft is gone.
+    expect(await queue.takeDraft(KIND, ME.id, ofDay('2026-12-03'))).toEqual(values);
+    expect(await readRecord(recordKeys.draft(KIND))).toBeNull();
   });
 
   it('is dropped once the form is sent', async () => {

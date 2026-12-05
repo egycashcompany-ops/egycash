@@ -19,7 +19,9 @@ import {
   type AttendanceRegularizationDto,
   type CreateAttendanceRegularization,
 } from '@ecms/contracts';
+import { sendQueue, useQueue, type Queue } from '../../../../platform/offline/send-queue/queue';
 import { ApiError } from '../../../../shared/lib/api-client';
+import { useAppSelector } from '../../../../store';
 import { type AuthStatus } from '../../../../store/authSlice';
 import { REGULARIZATION_QUEUE_KIND } from '../../offline';
 
@@ -73,6 +75,17 @@ export const filingRoute = ({
   status: AuthStatus;
 }): 'send' | 'queue' => (!direct && (!online || status !== 'signedIn') ? 'queue' : 'send');
 
+/**
+ * Whether a self-service filing made now could wait on this phone: it holds a copy of the account
+ * shown (the queue's snapshot, read from the copy's plain header, no unlock needed). Without one, a
+ * filing made with no network fails at once, so the punch card offers none (`punchRegularize`).
+ */
+export const useFilingCanWait = (queue: Queue = sendQueue): boolean => {
+  const { userId: copyOf } = useQueue(queue);
+  const shown = useAppSelector((state) => state.auth.me?.id ?? null);
+  return shown !== null && copyOf === shown;
+};
+
 /** Whether the server answered a send that failed: then nothing was filed under its id. */
 export const serverAnswered = (error: unknown): boolean =>
   error instanceof ApiError && error.status < 500 && error.status !== 408 && error.status !== 429;
@@ -124,6 +137,36 @@ export const formFromDraft = (value: unknown): RegularizationForm | null => {
   }
   return { workDate, inAt, outAt, reason, clientRequestId };
 };
+
+/**
+ * The draft a dialog opened for `workDate` takes back: only a draft of that same day. One of
+ * another day is not restored, so the dialog files the day it was opened for, never the draft's.
+ */
+export const draftForDay = (value: unknown, workDate: string): RegularizationForm | null => {
+  const restored = formFromDraft(value);
+  return restored !== null && restored.workDate === workDate ? restored : null;
+};
+
+/**
+ * Take back the draft of the day `workDate` from the queue (§3.4): the dialog opened for that day
+ * restores it, and a filing of that day deletes it. A draft of another day is neither restored nor
+ * deleted: it stays stored for the dialog of its own day, so opening the punch card's
+ * `punchRegularize` for today never costs what was typed for another day. Without the copy key
+ * nothing is taken, and the draft stays for the unlock (`Queue['takeDraft']`).
+ */
+export const takeDraftOfDay = async (
+  userId: string,
+  workDate: string,
+  queue: Queue = sendQueue,
+): Promise<RegularizationForm | null> =>
+  draftForDay(
+    await queue.takeDraft(
+      REGULARIZATION_QUEUE_KIND,
+      userId,
+      (value) => draftForDay(value, workDate) !== null,
+    ),
+    workDate,
+  );
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
@@ -204,11 +247,10 @@ export const fileRegularization = async (
   deps: FilingDeps,
 ): Promise<'queued' | 'sent'> => {
   const body = filingBody(input.form);
-  if (input.employeeId !== undefined) {
-    await deps.send({ ...body, employeeId: input.employeeId });
-    return 'sent';
-  }
-  const route = filingRoute({ direct: false, online: input.online, status: input.status });
+  const { employeeId } = input;
+  const direct = employeeId !== undefined;
+  // `filingRoute` is the one rule: a direct edit is always `send`, never queued.
+  const route = filingRoute({ direct, online: input.online, status: input.status });
   if (route === 'queue' && input.userId !== null) {
     try {
       await deps.queue({
@@ -222,6 +264,9 @@ export const fileRegularization = async (
       // No copy of this account here: it cannot wait on this phone.
     }
   }
-  await deps.send({ ...body, clientRequestId: input.form.clientRequestId });
+  // The direct edit names its employee and carries no request id (the contract refuses the two).
+  await deps.send(
+    direct ? { ...body, employeeId } : { ...body, clientRequestId: input.form.clientRequestId },
+  );
   return 'sent';
 };

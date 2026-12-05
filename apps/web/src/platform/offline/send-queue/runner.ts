@@ -12,7 +12,9 @@
 //
 // ONCE AT A TIME, ACROSS TABS. A run holds the Web Lock `ecms-send-queue`, and reads the queue only
 // once it holds it, so two tabs never send one item twice between them; one tab's runs follow one
-// another (a trigger during a run is answered by one more run after it).
+// another (a trigger during a run is answered by one more run after it). Each read compares what
+// this tab holds of an item with the record as stored (`queue.ts`), so another tab's answer (a
+// refusal, a 403) is seen, or the item is sealed to this tab: never sent from a stale copy.
 //
 // IN ORDER, ONE ITEM AT A TIME (oldest first), each read again just before it is sent, and sent by
 // its kind (`kinds.ts`) under its own id as the `clientRequestId`. The answer decides (§3.7):
@@ -24,13 +26,15 @@
 //   · 401: kept, `awaitingSignIn`; the run stops, and the session's loss is the reconnect's;
 //   · no answer, a 5xx, 408, 429: kept as it was, the same id; the run stops (the network is the
 //     likely cause for every item behind it) and tries again later.
-// An item this page cannot read (sealed: no key in memory, and not added here) is passed over: the
-// banner offers the unlock that opens it (`queue.unlockToSend`).
+// An item this page cannot read (sealed: no key in memory, and not added here, or written by
+// another tab since) is passed over: the banner offers the unlock that opens it
+// (`queue.unlockToSend`). A body this build's schema no longer takes is refused without a send,
+// under the contract's `VALIDATION_FAILED`.
 //
 // WHEN (`start.ts` registers the triggers): a reconnect that succeeded (`reconnect.ts` calls the
 // seam `setRunQueue` registers), a sign-in, the page coming back into view, and, while items wait
 // for an answer and the page is in view, again after 30 s, 2 min, then every 5 min.
-import { type MeDto } from '@ecms/contracts';
+import { ErrorCodes, type MeDto } from '@ecms/contracts';
 import { type QueryKey } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/lib/api-client';
 import { queryClient } from '../../../shared/lib/query-client';
@@ -172,12 +176,13 @@ export const createRunner = (env: RunnerEnv): Runner => {
       if (kind === null) continue;
       const parsed = kind.schema.safeParse(item.body);
       if (!parsed.success) {
-        // A body this build's schema no longer takes: the server would refuse it as well.
+        // A body this build's schema no longer takes: the server would refuse it as well, with the
+        // contract's code, which the app words as fields to look at again (`queue.editResend`).
         await env.queue.update({
           ...item,
           state: 'refused',
           attempts: item.attempts + 1,
-          lastError: { code: 'VALIDATION_ERROR', message: '', status: null },
+          lastError: { code: ErrorCodes.VALIDATION_FAILED, message: '', status: null },
         });
         refused += 1;
         continue;
@@ -300,6 +305,13 @@ const browserLocks = (): Pick<LockManager, 'request'> | null => {
   return typeof locks?.request === 'function' ? locks : null;
 };
 
+/** Say that `count` waiting forms were sent (`queue.sent`), in the page's language. */
+export const announceQueueSent = (count: number): void => {
+  toast.success(
+    translate(store.getState().locale.locale, 'platform.offline.queue.sent', { count }),
+  );
+};
+
 /** The app's runner. Nothing is sent until a trigger runs it. */
 export const sendRunner: Runner = createRunner({
   store,
@@ -314,11 +326,7 @@ export const sendRunner: Runner = createRunner({
   invalidate: (keys) => {
     for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
   },
-  announceSent: (count) => {
-    toast.success(
-      translate(store.getState().locale.locale, 'platform.offline.queue.sent', { count }),
-    );
-  },
+  announceSent: announceQueueSent,
   visible: () => typeof document === 'undefined' || document.visibilityState === 'visible',
   schedule: (work, ms) => {
     const timer = setTimeout(work, ms);

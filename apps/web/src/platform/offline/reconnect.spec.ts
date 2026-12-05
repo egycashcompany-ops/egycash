@@ -623,12 +623,34 @@ describe('step 3: a session', () => {
     expect(tab.status()).toBe('signedIn');
   });
 
-  it('a wipe with a session but no copy key discards the queue: nothing can open it', async () => {
+  it('a wipe with a session but no copy key still sends first: the runner sends what it holds', async () => {
+    // S4: the forms this page added are in its memory, sendable without the key; the runner, not
+    // this sequence, passes over what it cannot read, and the rest goes with the copy.
     const { tab } = await signedInTab();
     tab.renew.mockResolvedValueOnce(WIPE);
     expect(await tab.reconnect.run()).toBe('wipe');
-    expect(tab.runQueue).not.toHaveBeenCalled();
+    expect(heldCopyKey()).toBeNull();
+    expect(tab.log).toEqual(['renew', `queue:${READS_AND_QUEUE.join(',')}`]);
+    expect(tab.runQueue).toHaveBeenCalledTimes(1);
     expect(await readHeader()).toBeNull();
+  });
+
+  it('a tab that takes another tab’s renew answer still sends its own queue', async () => {
+    // The forms a tab added are in plain text in its memory alone: the tab that renewed cannot read
+    // them without the key, so the tab that adopts the answer sends them itself.
+    await enrol();
+    const shared = { locks: new FakeLocks(), channel: channelHub() };
+    const first = openTab(shared);
+    const second = openTab(shared);
+    first.store.dispatch(signedIn(ME));
+    second.store.dispatch(signedIn(ME));
+
+    const outcomes = await Promise.all([first.reconnect.run(), second.reconnect.run()]);
+
+    expect(outcomes).toEqual(['keep', 'keep']);
+    expect(first.renew.mock.calls.length + second.renew.mock.calls.length).toBe(1);
+    expect(first.runQueue).toHaveBeenCalledTimes(1);
+    expect(second.runQueue).toHaveBeenCalledTimes(1);
   });
 
   it('another account’s session never renews this copy', async () => {

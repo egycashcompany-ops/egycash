@@ -3,6 +3,8 @@
 // Rendered statically, the way the welcome page's own spec renders it: the decision is pinned in
 // `punch-card-view.spec.ts`; this file pins the words, the times and the one button that may be
 // pressed — the punch lives only when the location is good.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -619,6 +621,19 @@ describe('not online — the correction request instead (`punchRegularize`)', ()
         </Provider>,
       ),
     ).not.toContain('data-punch-regularize');
+  });
+
+  it('is given by the card only where a filing could wait: a copy of this account on the phone', () => {
+    // Without one, the dialog could not queue the filing, and with no network it would fail at
+    // once: the card then offers nothing more than it did before S4 (`useFilingCanWait`).
+    const card = readFileSync(
+      fileURLToPath(new URL('./MobilePunchCard.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(card).toMatch(/const filingCanWait = useFilingCanWait\(\);/);
+    expect(card).toMatch(
+      /onRegularize=\{\s*canRegularize && filingCanWait \? \(\) => setRegularizing\(shownDay\) : undefined\s*\}/,
+    );
   });
 
   it('the words are the reviewed ones', () => {

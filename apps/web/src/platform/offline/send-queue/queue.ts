@@ -20,9 +20,20 @@
 // this page cannot read is counted (`sealed`), never shown: the banner then offers the unlock
 // (`queue.unlockToSend`). A wipe forgets everything held here (`forget`).
 //
+// WHAT IS HELD IS TRUSTED ONLY WHILE IT IS WHAT IS STORED. Another tab writes the same records (its
+// runner marks an item `refused`, `forbidden`, or counts an attempt), and the channel carries
+// nothing of an item. So each plain text held here is kept with the envelope it was read from or
+// written as, and every read compares that with the record: the same envelope (each seal is a fresh
+// HPKE encapsulation, so a write anywhere makes a new one), the plain text stands; another one, it
+// is opened again with the copy key, and without the key the item is sealed to this page — never
+// sent from a stale copy, and shown only as one that needs the unlock.
+//
 // A DRAFT is the `draft:<kind>` record of a form left open at a lock (§3.4): the lock awaits the
 // form's `saveDraft` before the status changes, and the form takes it back when it opens again
-// (`takeDraft`, which deletes it). A draft is never sent, and goes when the form is sent or closed.
+// (`takeDraft`, which deletes it). The form says which draft is its own (`accept`: for the
+// regularization, one of the day it was opened for); one it declines is another form's, and stays
+// as stored for it. A draft is never sent, and goes once its own form takes it back, opening or
+// filing.
 //
 // The other tabs are told of every change on the channel `ecms-send-queue`, and read the queue
 // again; nothing of an item travels on it.
@@ -208,6 +219,19 @@ const isDraftRecord = (value: unknown, kind: string): value is DraftRecord => {
 /** The JSON form of a body: what the record holds, and what this page keeps of it. */
 const jsonOf = (body: unknown): unknown => JSON.parse(JSON.stringify(body)) as unknown;
 
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((byte, index) => byte === b[index]);
+
+/** Whether two envelopes are one write: the same encapsulation and the same sealed bytes. */
+const sameEnvelope = (a: RecordEnvelope, b: RecordEnvelope): boolean =>
+  a.shape === b.shape && sameBytes(a.enc, b.enc) && sameBytes(a.ct, b.ct);
+
+/** An item's plain text held in memory, with the envelope it stands for (see the top of this file). */
+interface Held {
+  item: QueueItem;
+  envelope: RecordEnvelope;
+}
+
 /** Oldest first, by the phone's own clock; ties by id, so the order is the same in every tab. */
 const fifo = (a: QueueItem, b: QueueItem): number =>
   a.createdAtDevice - b.createdAtDevice || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -234,11 +258,20 @@ export interface Queue {
   /** Seal a form's draft (`draft:<kind>`), at a lock. False when the phone holds no copy. */
   saveDraft: (kind: string, values: unknown) => Promise<boolean>;
   /**
-   * Take back the draft of `kind`, for `userId`'s copy, with the copy key in memory: its values,
-   * and the draft is deleted. Null when there is none, the key is not held, or it is not theirs.
+   * Take back the draft of `kind`, for `userId`'s copy, with the copy key in memory, when `accept`
+   * takes its values (every draft, without one): its values, and the draft is deleted. A draft
+   * `accept` declines is another form's: it stays as stored. Null when there is none, the key is
+   * not held, it is not theirs, or `accept` declines it; one that does not open is deleted.
    */
-  takeDraft: (kind: string, userId: string) => Promise<unknown>;
-  /** Delete the draft of `kind`, if there is one (the form was sent). */
+  takeDraft: (
+    kind: string,
+    userId: string,
+    accept?: (values: unknown) => boolean,
+  ) => Promise<unknown>;
+  /**
+   * Delete the draft of `kind`, if there is one, whichever form's it is: no key needed. A form
+   * that filed deletes only its own, through `takeDraft`'s `accept`.
+   */
   dropDraft: (kind: string) => Promise<void>;
   /** Forget everything held in memory (a wipe). */
   forget: () => void;
@@ -249,9 +282,9 @@ export interface Queue {
 /** Make one queue over `env`. The app has one (`sendQueue`); the specs make their own. */
 export const createQueue = (env: QueueEnv): Queue => {
   /** Items added in this page session: their plain text, sendable without an unlock. */
-  const added = new Map<string, QueueItem>();
+  const added = new Map<string, Held>();
   /** Items opened with the copy key, for as long as that key is the one held. */
-  let opened: { key: CopyKey; grantId: string; items: Map<string, QueueItem> } | null = null;
+  let opened: { key: CopyKey; grantId: string; items: Map<string, Held> } | null = null;
   let current: QueueSnapshot = EMPTY_QUEUE;
   const listeners = new Set<() => void>();
   /** Counts each read of the whole queue: only the latest one started sets the snapshot. */
@@ -272,7 +305,7 @@ export const createQueue = (env: QueueEnv): Queue => {
     sealRecord(header.publicKeyJwk, binding(header, recordKey), shape, value);
 
   /** Opened items are kept only under the key that opened them. */
-  const openedUnder = (header: CopyHeader): Map<string, QueueItem> | null => {
+  const openedUnder = (header: CopyHeader): Map<string, Held> | null => {
     const key = env.heldKey();
     if (key === null) {
       opened = null;
@@ -284,37 +317,59 @@ export const createQueue = (env: QueueEnv): Queue => {
     return opened.items;
   };
 
-  /** The item at `recordKey` if this page can read it: held, or opened with the copy key. */
-  const readable = async (header: CopyHeader, recordKey: RecordKey): Promise<QueueItem | null> => {
+  /** What this page added under `id`, while the record is still the envelope it holds. */
+  const addedAs = (id: string, envelope: RecordEnvelope): QueueItem | null => {
+    const held = added.get(id);
+    return held !== undefined && sameEnvelope(held.envelope, envelope) ? held.item : null;
+  };
+
+  /**
+   * The item at `recordKey` as stored now (`envelope`, just read), if this page can read it: held
+   * and still the record's own, or opened with the copy key. A record another tab has written
+   * since is opened again, and is sealed to a page without the key (see the top of this file).
+   */
+  const readable = async (
+    header: CopyHeader,
+    recordKey: RecordKey,
+    envelope: RecordEnvelope,
+  ): Promise<QueueItem | null> => {
     const id = idOf(recordKey);
     const cache = openedUnder(header);
-    const cached = cache?.get(id) ?? (cache === null ? added.get(id) : undefined);
-    if (cached !== undefined) return cached;
-    if (cache === null || opened === null) return null;
-    const envelope = await env.readRecord(recordKey);
-    if (envelope === null) return null;
+    if (cache === null || opened === null) return addedAs(id, envelope);
+    const cached = cache.get(id);
+    if (cached !== undefined && sameEnvelope(cached.envelope, envelope)) return cached.item;
     try {
       const { shape, value } = await openRecord(opened.key, binding(header, recordKey), envelope);
       if (shape !== QUEUE_ITEM_SHAPE || !isQueueItem(value) || value.id !== id) {
-        return added.get(id) ?? null;
+        cache.delete(id);
+        return addedAs(id, envelope);
       }
-      cache.set(id, value);
+      keep({ item: value, envelope });
       return value;
     } catch {
-      // Not one this key opens (or this build reads): what this page added, if anything.
-      return added.get(id) ?? null;
+      // Not one this key opens (or this build reads): what this page added, if still stored.
+      cache.delete(id);
+      return addedAs(id, envelope);
     }
   };
 
-  const keep = (item: QueueItem): void => {
-    if (added.has(item.id)) added.set(item.id, item);
-    opened?.items.set(item.id, item);
+  /** Hold `held` as the item's plain text: what this page added, and what the key opened. */
+  const keep = (held: Held): void => {
+    if (added.has(held.item.id)) added.set(held.item.id, held);
+    opened?.items.set(held.item.id, held);
   };
 
   const drop = (id: string): void => {
     added.delete(id);
     opened?.items.delete(id);
   };
+
+  /**
+   * The record at `key` as stored now: null once it is gone, `unreadable` when it cannot be read
+   * as an envelope (it is then neither shown nor sent, only counted).
+   */
+  const stored = (key: RecordKey): Promise<RecordEnvelope | null | 'unreadable'> =>
+    env.readRecord(key).catch((): 'unreadable' => 'unreadable');
 
   const list = async (): Promise<QueueItem[]> => {
     reads += 1;
@@ -332,16 +387,25 @@ export const createQueue = (env: QueueEnv): Queue => {
     for (const id of [...added.keys()]) if (!ids.has(id)) added.delete(id);
     if (opened !== null) for (const id of [...opened.items.keys()]) if (!ids.has(id)) drop(id);
     const items: QueueItem[] = [];
+    let count = 0;
     for (const key of keys) {
-      const item = await readable(header, key);
+      // Each record as stored now: what this page holds stands only while it is still that record.
+      const envelope = await stored(key);
+      if (envelope === null) {
+        drop(idOf(key));
+        continue;
+      }
+      count += 1;
+      if (envelope === 'unreadable') continue;
+      const item = await readable(header, key, envelope);
       if (item !== null && item.userId === header.userId) items.push(item);
     }
     items.sort(fifo);
     publish(turn, {
       userId: header.userId,
-      count: keys.length,
+      count,
       items,
-      sealed: keys.length - items.length,
+      sealed: count - items.length,
     });
     return items;
   };
@@ -367,9 +431,10 @@ export const createQueue = (env: QueueEnv): Queue => {
       lastError: null,
     };
     const key = recordKeys.queue(id);
-    await env.writeItem(key, await seal(header, key, QUEUE_ITEM_SHAPE, item));
-    added.set(id, item);
-    openedUnder(header)?.set(id, item);
+    const envelope = await seal(header, key, QUEUE_ITEM_SHAPE, item);
+    await env.writeItem(key, envelope);
+    added.set(id, { item, envelope });
+    openedUnder(header)?.set(id, { item, envelope });
     await changed();
     return item;
   };
@@ -379,11 +444,12 @@ export const createQueue = (env: QueueEnv): Queue => {
     const header = await env.readHeader();
     if (header === null) return null;
     const key = recordKeys.queue(id);
-    if ((await env.readRecord(key)) === null) {
+    const envelope = await stored(key);
+    if (envelope === null) {
       drop(id);
       return null;
     }
-    return readable(header, key);
+    return envelope === 'unreadable' ? null : readable(header, key, envelope);
   };
 
   const update: Queue['update'] = async (item) => {
@@ -394,8 +460,9 @@ export const createQueue = (env: QueueEnv): Queue => {
       drop(item.id);
       return false;
     }
-    await env.writeItem(key, await seal(header, key, QUEUE_ITEM_SHAPE, item));
-    keep(item);
+    const envelope = await seal(header, key, QUEUE_ITEM_SHAPE, item);
+    await env.writeItem(key, envelope);
+    keep({ item, envelope });
     await changed();
     return true;
   };
@@ -421,7 +488,7 @@ export const createQueue = (env: QueueEnv): Queue => {
     return true;
   };
 
-  const takeDraft: Queue['takeDraft'] = async (kind, userId) => {
+  const takeDraft: Queue['takeDraft'] = async (kind, userId, accept = () => true) => {
     const header = await env.readHeader();
     if (header === null || header.userId !== userId) return null;
     const copyKey = env.heldKey();
@@ -429,17 +496,20 @@ export const createQueue = (env: QueueEnv): Queue => {
     const key = recordKeys.draft(kind);
     const envelope = await env.readRecord(key);
     if (envelope === null) return null;
-    let values: unknown = null;
+    let draft: DraftRecord | null = null;
     try {
       const { shape, value } = await openRecord(copyKey, binding(header, key), envelope);
       if (shape === DRAFT_SHAPE && isDraftRecord(value, kind) && value.userId === userId) {
-        values = value.values;
+        draft = value;
       }
     } catch {
       // A draft that does not open is of no use to anyone: it goes below all the same.
     }
+    // A draft the form declines is another form's (a regularization of another day): it stays as
+    // stored, untouched, for that form to take back.
+    if (draft !== null && !accept(draft.values)) return null;
     await env.deleteRecords([key]);
-    return values;
+    return draft === null ? null : draft.values;
   };
 
   const dropDraft: Queue['dropDraft'] = async (kind) => {
@@ -547,9 +617,6 @@ export const listenToQueue = (queue: Queue = sendQueue): (() => void) =>
 export const addQueuedItem = (input: Parameters<Queue['add']>[0]): Promise<QueueItem> =>
   sendQueue.add(input);
 
-/** The app's queue, as this page can read it (`Queue['list']`). */
-export const listQueuedItems = (): Promise<QueueItem[]> => sendQueue.list();
-
 /** Remove an item from the app's queue (`Queue['remove']`). */
 export const removeQueuedItem = (id: string): Promise<void> => sendQueue.remove(id);
 
@@ -557,12 +624,12 @@ export const removeQueuedItem = (id: string): Promise<void> => sendQueue.remove(
 export const saveDraft = (kind: string, values: unknown): Promise<boolean> =>
   sendQueue.saveDraft(kind, values);
 
-/** Take back a form's draft (`Queue['takeDraft']`). */
-export const takeDraft = (kind: string, userId: string): Promise<unknown> =>
-  sendQueue.takeDraft(kind, userId);
-
-/** Delete a form's draft once it was sent (`Queue['dropDraft']`). */
-export const dropDraft = (kind: string): Promise<void> => sendQueue.dropDraft(kind);
+/** Take back a form's own draft (`Queue['takeDraft']`). */
+export const takeDraft = (
+  kind: string,
+  userId: string,
+  accept?: (values: unknown) => boolean,
+): Promise<unknown> => sendQueue.takeDraft(kind, userId, accept);
 
 /** Forget what this page holds of the queue: the wipe's (`wipe.ts`). */
 export const forgetQueuedItems = (): void => sendQueue.forget();

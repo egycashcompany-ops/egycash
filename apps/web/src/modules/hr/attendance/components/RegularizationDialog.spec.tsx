@@ -6,7 +6,11 @@
 //   · the request id: kept across a send whose answer was lost, replaced once the server answered
 //     or the form was edited; a restored draft keeps its own; `queue.editResend` gets a new one;
 //   · `queue.sameDay` warns, without blocking, of a request under review for that day;
-//   · the draft: registered with the lock only in self-service mode, and taken back on opening.
+//   · the draft: registered with the lock only in self-service mode, and taken back on opening,
+//     restored only on a dialog opened for its own day; one of another day stays stored, neither
+//     restored nor deleted by that dialog, on opening or on filing (a real queue, its key held);
+//   · the dialog hands its `employeeId` to the filing; the punch card offers the dialog offline only
+//     where a filing could wait (a copy of the account shown on the phone).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type AttendanceRegularizationDto, type Locale, type MeDto } from '@ecms/contracts';
@@ -16,6 +20,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { translate } from '../../../../platform/localization/i18n';
+import {
+  kekFromPrf,
+  makeCopyKey,
+  type Bytes,
+  type RecordEnvelope,
+} from '../../../../platform/offline/copy-crypto';
+import { recordKeys, type CopyHeader } from '../../../../platform/offline/copy-store';
 import { ApiError } from '../../../../shared/lib/api-client';
 import { errorMessage } from '../../../../shared/lib/errors';
 import { queryClient as appQueryClient } from '../../../../shared/lib/query-client';
@@ -24,7 +35,10 @@ import { localeSlice } from '../../../../store/localeSlice';
 import { createRegularization } from '../api/attendance-api';
 import { myRegularizationsQuery } from '../api/attendance-queries';
 import { RegularizationDialog } from './RegularizationDialog';
+import { createQueue, type Queue } from '../../../../platform/offline/send-queue/queue';
+import { REGULARIZATION_QUEUE_KIND } from '../../offline';
 import {
+  draftForDay,
   fileRegularization,
   filingRoute,
   formFromDraft,
@@ -34,6 +48,8 @@ import {
   pendingSameDay,
   requestIdAfterEdit,
   requestIdAfterFailure,
+  takeDraftOfDay,
+  useFilingCanWait,
   type RegularizationForm,
 } from './regularization-form';
 
@@ -179,8 +195,128 @@ describe('the dialog', () => {
       /if \(direct\) return undefined;\s*return onBeforeLock\(async \(\) => \{\s*await saveDraft\(REGULARIZATION_QUEUE_KIND, current\.current\);/,
     );
     expect(source).toMatch(
-      /if \(direct \|\| resendId !== undefined \|\| userId === null\) return undefined;[\s\S]*?takeDraft\(REGULARIZATION_QUEUE_KIND, userId\)/,
+      /if \(direct \|\| resendId !== undefined \|\| userId === null\) return undefined;[\s\S]*?takeDraftOfDay\(userId, workDate\)/,
     );
+  });
+});
+
+describe('the dialog’s own hand-offs', () => {
+  const source = (): string =>
+    readFileSync(fileURLToPath(new URL('./RegularizationDialog.tsx', import.meta.url)), 'utf8');
+
+  it('hands its employeeId to the filing, so HR’s direct edit is never filed as the caller’s own', () => {
+    // The direct edit's done-when below runs `fileRegularization`; this pins that the dialog gives it
+    // the employee it was opened for (omitted, the filing would be the caller's own, and queueable).
+    expect(source()).toMatch(
+      /fileRegularization\(\s*\{ form, employeeId, online, status, userId \},\s*\{ queue: addQueuedItem, send: \(body\) => create\.mutateAsync\(body\) \},?\s*\)/,
+    );
+  });
+
+  it('restores a draft only on a dialog opened for the draft’s own day', () => {
+    // On opening, and after a filing: the day is compared before anything is deleted (below).
+    expect(source()).toMatch(
+      /takeDraftOfDay\(userId, workDate\)\.then\(\s*\(restored\) => \{\s*if \(live && restored !== null\) setForm\(restored\);/,
+    );
+    expect(source()).toMatch(
+      /if \(userId !== null\) await takeDraftOfDay\(userId, filed\.workDate\)\.catch\(\(\) => undefined\);/,
+    );
+    expect(source()).not.toMatch(/\bdropDraft\b|\btakeDraft\(/);
+    expect(draftForDay(FORM, DAY)).toEqual(FORM);
+    // A draft of another day: the dialog files the day it was opened for, never the draft's.
+    expect(draftForDay(FORM, '2026-12-15')).toBeNull();
+    expect(draftForDay({ ...FORM, workDate: 'not a day' }, 'not a day')).toBeNull();
+    expect(draftForDay(null, DAY)).toBeNull();
+  });
+});
+
+describe('a draft of another day', () => {
+  const OTHER_DAY = '2026-12-03';
+  const DRAFT_KEY = recordKeys.draft(REGULARIZATION_QUEUE_KIND);
+  const TYPED: RegularizationForm = {
+    workDate: OTHER_DAY,
+    inAt: `${OTHER_DAY}T08:10`,
+    outAt: `${OTHER_DAY}T16:20`,
+    reason: 'typed before the lock',
+    clientRequestId: ID,
+  };
+
+  /** The app's queue over a copy kept in memory, its key held: as after the unlock. */
+  const unlockedQueue = async (): Promise<{
+    queue: Queue;
+    stored: Map<string, RecordEnvelope>;
+  }> => {
+    const kek = await kekFromPrf(
+      crypto.getRandomValues(new Uint8Array(32)),
+      crypto.getRandomValues(new Uint8Array(32)) as Bytes,
+    );
+    const { wrapped, copyKey } = await makeCopyKey(kek);
+    const header = { grantId: 'grant-1', userId: ME.id, ...wrapped } as unknown as CopyHeader;
+    const stored = new Map<string, RecordEnvelope>();
+    const write = async (key: string, envelope: RecordEnvelope): Promise<void> => {
+      stored.set(key, envelope);
+    };
+    const remove = async (keys: readonly string[]): Promise<void> => {
+      for (const key of keys) stored.delete(key);
+    };
+    const queue = createQueue({
+      readHeader: async () => header,
+      listKeys: async () => [],
+      readRecord: async (key) => stored.get(key) ?? null,
+      writeItem: write,
+      deleteItems: remove,
+      writeRecord: write,
+      deleteRecords: remove,
+      heldKey: () => copyKey,
+      now: () => 0,
+      newId: () => NEW_ID,
+      announce: () => undefined,
+    });
+    return { queue, stored };
+  };
+
+  it('stays stored when a dialog of another day opens or files, and its own day restores it', async () => {
+    const { queue, stored } = await unlockedQueue();
+    // Sealed at the lock, by the dialog opened for that day on My Attendance.
+    expect(await queue.saveDraft(REGULARIZATION_QUEUE_KIND, TYPED)).toBe(true);
+    // The punch card's `punchRegularize` opens the dialog for today: today's form, nothing taken …
+    expect(await takeDraftOfDay(ME.id, DAY, queue)).toBeNull();
+    expect(stored.has(DRAFT_KEY)).toBe(true);
+    // … and today's filing (the same take, for the day it filed) leaves it too.
+    expect(await takeDraftOfDay(ME.id, DAY, queue)).toBeNull();
+    expect(stored.has(DRAFT_KEY)).toBe(true);
+    // The dialog of its own day restores what was typed, and only then is the draft gone.
+    expect(await takeDraftOfDay(ME.id, OTHER_DAY, queue)).toEqual(TYPED);
+    expect(stored.has(DRAFT_KEY)).toBe(false);
+  });
+
+  it('a draft of the day filed goes with the filing; another account takes nothing', async () => {
+    const { queue, stored } = await unlockedQueue();
+    expect(await queue.saveDraft(REGULARIZATION_QUEUE_KIND, TYPED)).toBe(true);
+    expect(await takeDraftOfDay(ME.id, OTHER_DAY, queue)).toEqual(TYPED);
+    expect(stored.has(DRAFT_KEY)).toBe(false);
+    // Not one the copy's account did not save: another account's dialog takes nothing.
+    expect(await queue.saveDraft(REGULARIZATION_QUEUE_KIND, TYPED)).toBe(true);
+    expect(await takeDraftOfDay('user-2', OTHER_DAY, queue)).toBeNull();
+    expect(stored.has(DRAFT_KEY)).toBe(true);
+  });
+});
+
+describe('whether a filing could wait on this phone (`punchRegularize`)', () => {
+  const queueOf = (userId: string | null): Queue =>
+    ({
+      snapshot: () => ({ userId, count: 0, items: [], sealed: 0 }),
+      subscribe: () => () => undefined,
+      list: async () => [],
+    }) as unknown as Queue;
+  const Probe = ({ queue }: { queue: Queue }): JSX.Element => (
+    <span data-can-wait={String(useFilingCanWait(queue))} />
+  );
+
+  it('only where the phone holds a copy of the account shown', () => {
+    expect(render(<Probe queue={queueOf(ME.id)} />)).toContain('data-can-wait="true"');
+    // No copy, or another account's: a filing with no network would fail at once.
+    expect(render(<Probe queue={queueOf(null)} />)).toContain('data-can-wait="false"');
+    expect(render(<Probe queue={queueOf('user-2')} />)).toContain('data-can-wait="false"');
   });
 });
 

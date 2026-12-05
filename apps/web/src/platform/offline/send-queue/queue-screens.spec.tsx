@@ -11,7 +11,11 @@
 //   · a wipe: `wipe.discarded` after the server's, `wipe.unsentWarning` before a sign-out made
 //     without the network and before the account switch, so the queue goes only after a warning;
 //   · My Attendance's table: the queued filings as rows of their own, with their state, never
-//     «قُدّم».
+//     «قُدّم»;
+//   · the two toasts, where each is raised: `queue.saved` by the dialog once a filing is queued,
+//     `queue.sent` by the app's runner once forms went.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { type Locale, type MeDto } from '@ecms/contracts';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -20,8 +24,10 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { RegularizationsTable } from '../../../modules/hr/attendance/components/RegularizationsTable';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import { store } from '../../../store';
 import { authSlice, signedIn } from '../../../store/authSlice';
-import { localeSlice } from '../../../store/localeSlice';
+import { localeSlice, setLocale } from '../../../store/localeSlice';
 import { SwitchAccountStep } from '../../auth/LoginPage';
 import { translate } from '../../localization/i18n';
 import { type CopyTiming } from '../clock';
@@ -32,6 +38,7 @@ import { SignOutOfflineDialog } from '../SignOutOfflineDialog';
 import { UnlockScreenView, type UnlockFacts } from '../UnlockScreen';
 import { WipeNoticeView } from '../WipeNotice';
 import { PendingSendsSheetView, shownState, type PendingSendRow } from './PendingSendsSheet';
+import { announceQueueSent } from './runner';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -441,5 +448,53 @@ describe('the words are the reviewed ones (§3.14)', () => {
   ])('%s', (key, ar, en) => {
     expect(translate('ar', key)).toBe(ar);
     expect(translate('en', key)).toBe(en);
+  });
+});
+
+// The two toasts are drawn by the toast region, not by a screen of their own: each is pinned where
+// it is raised, in both languages.
+describe('the toasts of a filing that waits, and of the forms sent', () => {
+  it('`queue.saved`: the dialog says it, and only, when the filing was queued', () => {
+    const dialog = readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../../modules/hr/attendance/components/RegularizationDialog.tsx',
+          import.meta.url,
+        ),
+      ),
+      'utf8',
+    );
+    expect(dialog).toMatch(
+      /if \(outcome === 'queued'\) toast\.info\(t\('platform\.offline\.queue\.saved'\)\);/,
+    );
+    expect(translate('ar', 'platform.offline.queue.saved')).toBe(
+      'حُفظ الطلب على هذا الهاتف، وسيُرسل عند عودة الاتصال، وقد يُطلب منك تأكيد دخولك أولًا. لم يصل إلى مديرك بعد.',
+    );
+    expect(translate('en', 'platform.offline.queue.saved')).toBe(
+      'Saved on this phone. It will be sent when the connection returns; you may be asked to confirm it is you first. Your manager has not received it yet.',
+    );
+  });
+
+  it('`queue.sent`: the app’s runner says how many went, in the page’s language', () => {
+    const success = vi.spyOn(toast, 'success').mockReturnValue('toast-1');
+    const before = store.getState().locale.locale;
+    try {
+      for (const locale of LOCALES) {
+        store.dispatch(setLocale(locale));
+        announceQueueSent(2);
+        expect(success).toHaveBeenLastCalledWith(
+          translate(locale, 'platform.offline.queue.sent', { count: 2 }),
+        );
+      }
+    } finally {
+      success.mockRestore();
+      store.dispatch(setLocale(before));
+    }
+    expect(translate('ar', 'platform.offline.queue.sent', { count: 2 })).toBe(
+      'تم إرسال الطلبات المنتظرة (2).',
+    );
+    expect(translate('en', 'platform.offline.queue.sent', { count: 2 })).toBe(
+      'The waiting requests were sent (2).',
+    );
   });
 });

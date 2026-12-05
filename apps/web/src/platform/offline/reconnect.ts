@@ -47,12 +47,15 @@
 //      A renew sent whose answer never came may have spent its once-only `permissionsChanged` on
 //      the server (S2 review), so the next answer this page hears is read as `permissionsChanged`;
 //      so is a renew's `permissionsChanged` or `expired` whose reads could not be deleted here.
-//   4. WIPE: the queue sent first only when this page holds a live session and the copy key (the
-//      switch off, lost eligibility, the bound passkey removed, the grant replaced); then the
-//      reason screen (`WipeNotice.tsx`: `wipe.closed`, or `wipe.accountStopped`, with
-//      `wipe.discarded` and the count of the forms that go with the copy, never their content:
-//      `discarded`, S4); then `wipeDeviceCopy()`, and a page with no session goes to the sign-in
-//      page. Its token, if it
+//      A tab that takes another tab's renew answer (heard on the channel) applies nothing of it to
+//      the shared copy, which that tab did, but still sends its own queue: the forms it added are in
+//      plain text in its memory alone, sealed to every other tab without the key (S4 review).
+//   4. WIPE: the queue sent first whenever this page holds a live session (the switch off, lost
+//      eligibility, the bound passkey removed, the grant replaced): the runner sends what this page
+//      can read, the forms it added and, with the copy key, the rest; then the reason screen
+//      (`WipeNotice.tsx`: `wipe.closed`, or `wipe.accountStopped`, with `wipe.discarded` and the
+//      count of the forms that go with the copy, never their content: `discarded`, S4); then
+//      `wipeDeviceCopy()`, and a page with no session goes to the sign-in page. Its token, if it
 //      holds one, is left alone: every way to a page with no session drops the page's own (a
 //      refusal, a renewal whose `me` failed, another account's session, a sign-out), so one held
 //      now is a sign-in's still under way, on the sign-in page or the sheet, which is not the
@@ -493,8 +496,10 @@ export const createReconnect = (env: ReconnectEnv): Reconnect => {
     adopted: boolean,
   ): Promise<ReconnectOutcome> => {
     const live = status() === 'signedIn';
-    // Only a wipe that leaves this page's session live can find both.
-    if (!adopted && live && env.holdsKey()) await sendQueue();
+    // A wipe that leaves this page's session live sends first what can go: the runner passes over
+    // what this page cannot read (no plain text held, no key). Adopted, too: what this tab added is
+    // in its memory alone, though the tab that wiped has usually deleted the copy by now.
+    if (live) await sendQueue();
     // What is still queued goes with the copy: the reason screen says how many (S4), never what.
     const left = await header();
     discarded.set(typeof left === 'object' && left !== null ? left.queueCount : 0);
@@ -595,8 +600,13 @@ export const createReconnect = (env: ReconnectEnv): Reconnect => {
     }
     const adopted = heard !== null;
     if (answer.action === 'wipe') return wipeStep(answer.reason, adopted);
-    // The tab that renewed applied the rest to the shared copy.
-    if (adopted) return 'keep';
+    if (adopted) {
+      // The tab that renewed applied the rest to the shared copy, and sent what it could read. The
+      // forms this tab added are in its memory alone (sealed to that tab without the key): they
+      // go now, under this page's session (the runner's lock keeps it to one sender at a time).
+      await sendQueue();
+      return 'keep';
+    }
 
     const lostRenew = takeLost(copy.grantId);
     const permissionsChanged = answer.permissionsChanged || lostRenew;

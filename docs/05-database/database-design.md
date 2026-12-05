@@ -462,7 +462,10 @@ with the request, whatever was decided since; anyone else 409
 contract refuses an id with `employeeId`) and every self-service filing sent without one. Rows
 written before the field existed do not carry it at all, and read as null. **No migration and no
 backfill.** Index: `ux_clientRequestId` `{clientRequestId}` unique, partial on
-`{clientRequestId: {$type: 'string'}}`, so the rows with none are outside the rule. `autoIndex` is
+`{clientRequestId: {$type: 'string'}}`, so the rows with none are outside the rule. The service
+reads an id with `{clientRequestId: {$eq: <id>, $type: 'string'}}` (`byClientRequestId`), which
+MongoDB matches to the partial index; a bare equality would not imply its filter and would scan
+the collection. `autoIndex` is
 off in production and the index sync only reports, so `regularizationIndexesReady()`
 (`regularization.model.ts`) builds this ONE index by name (`buildDeclaredIndex`,
 `apps/api/src/shared/base/index-plan.ts`) before the first filing that carries an id, once per

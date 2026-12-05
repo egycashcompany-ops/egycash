@@ -36,6 +36,7 @@ import { AttendancePunchModel } from '../punches';
 import { AttendanceDayModel, dayRecordService } from '../day-records';
 import {
   AttendanceRegularizationModel,
+  byClientRequestId,
   regularizationIndexesReady,
   type AttendanceRegularizationDoc,
 } from './regularization.model';
@@ -220,11 +221,13 @@ class RegularizationService {
   /**
    * The request a client request id already filed — over every row, as the unique index counts
    * them: an id once filed is that request's, whoever asks and whatever has happened to it since.
+   * Read through `ux_clientRequestId` (`byClientRequestId`), never by scanning the collection: it
+   * runs before any permission check, for every filing that carries an id.
    */
   private async findByClientRequestId(
     clientRequestId: string,
   ): Promise<AttendanceRegularizationDoc | null> {
-    return AttendanceRegularizationModel.findOne({ clientRequestId })
+    return AttendanceRegularizationModel.findOne(byClientRequestId(clientRequestId))
       .lean<AttendanceRegularizationDoc>()
       .exec();
   }

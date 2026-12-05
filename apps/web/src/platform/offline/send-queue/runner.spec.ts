@@ -15,6 +15,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import {
+  ErrorCodes,
   QueuedAttendanceRegularizationSchema,
   type MeDto,
   type OfflineGrantStatusDto,
@@ -38,10 +39,15 @@ import {
   writeQueueRecord,
   writeRecord,
 } from '../copy-store';
-import { createReconnect, type ReconnectEnv } from '../reconnect';
+import {
+  createReconnect,
+  type AnswerChannel,
+  type AnswerMessage,
+  type ReconnectEnv,
+} from '../reconnect';
 import { FakeLocks } from '../test-fakes';
 import { type QueueKind } from './kinds';
-import { createQueue, newClientRequestId, type Queue, type QueueEnv } from './queue';
+import { createQueue, newClientRequestId, refusalText, type Queue, type QueueEnv } from './queue';
 import {
   RETRY_DELAYS_MS,
   SEND_QUEUE_LOCK,
@@ -414,15 +420,55 @@ describe('the sending', () => {
   it('out of view, a retry waits: coming back into view runs it', async () => {
     await enrol();
     const server = fakeServer();
-    const page = openPage(server);
+    // Every run starts by reading the header, at once: counting the reads tells whether one began.
+    const headerReads = vi.fn(readHeader);
+    const page = openPage(server, undefined, { readHeader: headerReads });
     await page.file(14);
     page.store.dispatch(signedIn(ME));
     server.plan.push(new TypeError('Failed to fetch'));
     await page.runner.run();
-    page.setVisible(false);
-    page.timers()[0]?.work();
-    await Promise.resolve();
     expect(server.sends).toHaveLength(1);
+    const [retry] = page.timers();
+    if (retry === undefined) throw new Error('a retry is set');
+
+    page.setVisible(false);
+    const readsBefore = headerReads.mock.calls.length;
+    retry.work();
+    // No run began, and none sends however long the page waits out of view.
+    expect(headerReads.mock.calls.length).toBe(readsBefore);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(headerReads.mock.calls.length).toBe(readsBefore);
+    expect(server.sends).toHaveLength(1);
+    expect(page.timers()).toEqual([]);
+
+    // Back in view, the page's own trigger (`start.ts`, `visibilitychange`) runs it.
+    page.setVisible(true);
+    expect(await page.runner.run()).toMatchObject({ sent: 1 });
+    expect(server.sends).toHaveLength(2);
+  });
+
+  it('a body this build no longer takes is refused without a send, worded as fields to check', async () => {
+    await enrol();
+    const server = fakeServer();
+    const page = openPage(server);
+    // Queued by an earlier build whose schema took it: this one's refuses it.
+    const old = await page.queue.add({ kind: KIND, userId: ME.id, body: { reason: 'old shape' } });
+    page.store.dispatch(signedIn(ME));
+
+    expect(await page.runner.run()).toMatchObject({ sent: 0, refused: 1, waiting: 0 });
+
+    expect(server.sends).toEqual([]);
+    const refused = await page.queue.read(old.id);
+    expect(refused).toMatchObject({
+      state: 'refused',
+      attempts: 1,
+      lastError: { code: ErrorCodes.VALIDATION_FAILED, message: '', status: null },
+    });
+    // Never «try again»: nothing will, and the person edits it (`queue.editResend`).
+    expect(refusalText(refused?.lastError ?? null, 'en')).toBe('Some fields need your attention.');
+    expect(refusalText(refused?.lastError ?? null, 'ar')).toBe('بعض الحقول تحتاج إلى مراجعة.');
+    await page.runner.run();
+    expect(server.sends).toEqual([]);
   });
 
   it('passes over what this page cannot read without the copy key, and counts it', async () => {
@@ -465,6 +511,44 @@ describe('one tab at a time', () => {
       SEND_QUEUE_LOCK,
     ]);
     expect(await queued()).toBe(0);
+  });
+
+  it('sees another tab’s refusal: a tab without the key never sends from its stale copy', async () => {
+    await enrol();
+    await unwrapKey(kek);
+    const server = fakeServer();
+    const locks = new FakeLocks();
+    // The tab the form was filed in holds its plain text, and no key.
+    const filedIn = openPage(server, { locks }, {}, pageQueue({ heldKey: () => null }));
+    // Another tab holds the copy key (unlocked there), and has read the queue already.
+    const other = openPage(server, { locks });
+    const watching = openPage(server, { locks });
+    const item = await filedIn.file(14);
+    expect(await watching.queue.list()).toMatchObject([{ id: item.id, state: 'waiting' }]);
+    for (const page of [filedIn, other, watching]) page.store.dispatch(signedIn(ME));
+
+    server.plan.push(
+      refusal(422, 'BUSINESS_RULE', 'a regularization for this day is already pending'),
+    );
+    expect(await other.runner.run()).toMatchObject({ sent: 0, refused: 1 });
+    expect(server.sends).toEqual([item.id]);
+
+    // The tab that filed it hears of the change: what it holds is no longer what is stored, and
+    // without the key it cannot read the new state, so the item is sealed to it — never sent.
+    expect(await filedIn.queue.list()).toEqual([]);
+    expect(filedIn.queue.snapshot()).toMatchObject({ count: 1, sealed: 1 });
+    expect(await filedIn.queue.read(item.id)).toBeNull();
+    expect(await filedIn.runner.run()).toMatchObject({ sent: 0, sealed: 1 });
+    expect(server.sends).toEqual([item.id]);
+
+    // A tab with the key opens the record again, and reads the refusal.
+    expect(await watching.queue.read(item.id)).toMatchObject({
+      state: 'refused',
+      lastError: { message: 'a regularization for this day is already pending', status: 422 },
+    });
+    await watching.runner.run();
+    expect(server.sends).toEqual([item.id]);
+    expect(await queued()).toBe(1);
   });
 
   it('sends in its own turn where the browser has no Web Locks', async () => {
@@ -664,6 +748,73 @@ describe('done when: filed in airplane mode, it arrives exactly once after recon
     expect(sequence.reconnect.notice.get()).toEqual({ reason: 'closed' });
     // The refused one goes with the copy: the reason screen says how many, never what.
     expect(sequence.reconnect.discarded.get()).toBe(1);
+  });
+
+  it('a wipe answered with the session live and no key held still sends what this page filed', async () => {
+    await enrol();
+    const server = fakeServer();
+    const page = openPage(server);
+    // Signed in with a password: no key in memory.
+    page.store.dispatch(signedIn(ME));
+    page.setOnline(false);
+    const item = await page.file(14);
+    page.setOnline(true);
+    const sequence = sequenceOf(page);
+    sequence.renew.mockResolvedValueOnce(
+      keep({ action: 'wipe', reason: 'closed', expiresAt: null }),
+    );
+
+    expect(await sequence.reconnect.run()).toBe('wipe');
+
+    expect(heldCopyKey()).toBeNull();
+    expect(server.sends).toEqual([item.id]);
+    expect([...server.filed.keys()]).toEqual([item.id]);
+    // Nothing went with the copy.
+    expect(sequence.reconnect.discarded.get()).toBe(0);
+  });
+
+  it('two tabs reconnecting at once: the one that takes the other’s renew answer sends its own', async () => {
+    await enrol();
+    const server = fakeServer();
+    const queueLocks = new FakeLocks();
+    const one = openPage(server, { locks: queueLocks });
+    const two = openPage(server, { locks: queueLocks });
+    for (const page of [one, two]) {
+      page.store.dispatch(signedIn(ME));
+      page.setOnline(false);
+    }
+    // Filed in the second tab: its plain text is in that tab's memory alone, and no key is held.
+    const item = await two.file(14);
+    for (const page of [one, two]) page.setOnline(true);
+
+    // The two sequences share the reconnect lock and hear each other's answers.
+    const reconnectLocks = new FakeLocks();
+    const listeners: Array<Set<(message: AnswerMessage) => void>> = [];
+    const hub = (): AnswerChannel => {
+      const mine = new Set<(message: AnswerMessage) => void>();
+      listeners.push(mine);
+      return {
+        post: (message) => {
+          for (const tab of listeners) if (tab !== mine) for (const hear of tab) hear(message);
+        },
+        listen: (hear) => {
+          mine.add(hear);
+          return () => mine.delete(hear);
+        },
+      };
+    };
+    const channels = [hub(), hub()];
+    const first = sequenceOf(one, { locks: reconnectLocks, channel: () => channels[0] ?? null });
+    const second = sequenceOf(two, { locks: reconnectLocks, channel: () => channels[1] ?? null });
+    const stops = [first.reconnect.listen(), second.reconnect.listen()];
+
+    const outcomes = await Promise.all([first.reconnect.run(), second.reconnect.run()]);
+    for (const stop of stops) stop();
+
+    expect(outcomes).toEqual(['keep', 'keep']);
+    expect(first.renew.mock.calls.length + second.renew.mock.calls.length).toBe(1);
+    expect(server.sends).toEqual([item.id]);
+    expect(await queued()).toBe(0);
   });
 
   it('changed permissions keep the queue: the reads go, the form goes once at the sign-in', async () => {

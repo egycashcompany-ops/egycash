@@ -5,8 +5,10 @@
 //
 // It is drawn over every route, from App, while `reconnect.ts` holds a notice, and says the reason
 // once: its button goes to the sign-in page, which therefore reads no new reason, or stays where the
-// page is when a session is still live (the switch turned off closes no session). The count of
-// unsent forms that went with the copy (`wipe.discarded`) joins it with the queue (S4).
+// page is when a session is still live (the switch turned off closes no session). When unsent forms
+// went with the copy (S4), it says how many (`wipe.discarded`), never what they held: the
+// sequence counts them before it wipes (`reconnect.ts` `discarded`).
+import { useSyncExternalStore } from 'react';
 import { type OfflineWipeReason } from '@ecms/contracts';
 import { useNavigate } from 'react-router-dom';
 import { useAppSelector } from '../../store';
@@ -23,9 +25,12 @@ const REASON_KEYS: Record<OfflineWipeReason, string> = {
 /** The screen, drawn from the reason it is given. */
 export const WipeNoticeView = ({
   reason,
+  discarded = 0,
   onDone,
 }: {
   reason: OfflineWipeReason;
+  /** How many unsent forms went with the copy (S4). */
+  discarded?: number | undefined;
   onDone: () => void;
 }): JSX.Element => {
   const t = useT();
@@ -45,6 +50,11 @@ export const WipeNoticeView = ({
         >
           {t(REASON_KEYS[reason])}
         </p>
+        {discarded > 0 && (
+          <p data-wipe-discarded={discarded} className="text-sm text-slate-600 dark:text-slate-300">
+            {t('platform.offline.wipe.discarded', { count: discarded })}
+          </p>
+        )}
         <Button className="w-full justify-center" onClick={onDone}>
           {t('common.continue')}
         </Button>
@@ -56,14 +66,21 @@ export const WipeNoticeView = ({
 /** Mounted once, in App: the notice while `reconnect.ts` holds one. */
 export const WipeNotice = (): JSX.Element | null => {
   const notice = useWipeNotice();
+  const discarded = useSyncExternalStore(
+    reconnect.discarded.subscribe,
+    reconnect.discarded.get,
+    reconnect.discarded.get,
+  );
   const status = useAppSelector((state) => state.auth.status);
   const navigate = useNavigate();
   if (notice === null) return null;
   return (
     <WipeNoticeView
       reason={notice.reason}
+      discarded={discarded}
       onDone={() => {
         reconnect.notice.set(null);
+        reconnect.discarded.set(0);
         if (status !== 'signedIn') navigate('/login', { replace: true });
       }}
     />

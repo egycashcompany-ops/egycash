@@ -15,8 +15,9 @@
 // and a copy that cannot be told is put to the switch, never signed in over.
 //
 // It is drawn from App while `reconnect.ts` asks for it, and only while the status is `offline`:
-// any session back, a lock or a wipe takes it away. The count of forms waiting (`reconnect.queue`)
-// joins it with the queue (S4).
+// any session back, a lock or a wipe takes it away. With forms waiting in the send queue (S4), it
+// says how many under `reconnect.signIn` (`reconnect.queue`: they are sent once the person has
+// confirmed it is them), and the switch says they go with the copy (`wipe.unsentWarning`).
 import { useEffect, useState } from 'react';
 import { type MeDto } from '@ecms/contracts';
 import { useNavigate } from 'react-router-dom';
@@ -26,6 +27,7 @@ import { FingerprintIcon } from '../../shared/ui/icons';
 import { usePasskeySignIn } from '../auth/PasskeySignIn';
 import { useT } from '../localization/useT';
 import { reconnect, useSignInAgain } from './reconnect';
+import { useQueue } from './send-queue/queue';
 
 /** What the sheet asks: to sign in again, or, after another account's sign-in, to switch. */
 export type SignInAgainStep = 'signIn' | 'switch';
@@ -41,6 +43,7 @@ export const SignInAgainSheetView = ({
   onLater,
   onSwitch,
   onKeep,
+  queued = 0,
 }: {
   step: SignInAgainStep;
   /** Whether a passkey sign-in is offered here (the browser and the server both said yes). */
@@ -53,6 +56,8 @@ export const SignInAgainSheetView = ({
   onLater: () => void;
   onSwitch: () => void;
   onKeep: () => void;
+  /** How many forms wait in the copy's send queue (S4). */
+  queued?: number | undefined;
 }): JSX.Element => {
   const t = useT();
   return (
@@ -74,6 +79,13 @@ export const SignInAgainSheetView = ({
               : 'platform.offline.switchAccount',
           )}
         </p>
+        {queued > 0 && (
+          <p data-sign-in-queued={queued} className="text-sm text-amber-800 dark:text-amber-200">
+            {step === 'signIn'
+              ? t('platform.offline.reconnect.queue', { count: queued })
+              : t('platform.offline.wipe.unsentWarning', { count: queued })}
+          </p>
+        )}
         {failure !== null && (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {failure}
@@ -122,6 +134,10 @@ export const SignInAgainSheetView = ({
 const OpenSheet = (): JSX.Element => {
   const t = useT();
   const navigate = useNavigate();
+  // The forms waiting in the open copy's queue: its account is the one shown.
+  const queue = useQueue();
+  const userId = useAppSelector((state) => state.auth.me?.id ?? null);
+  const queued = userId !== null && queue.userId === userId ? queue.count : 0;
   // The account another person signed in with, while the switch is put to them.
   const [other, setOther] = useState<MeDto | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -170,6 +186,7 @@ const OpenSheet = (): JSX.Element => {
       onLater={close}
       onSwitch={switchAccount}
       onKeep={keepCopy}
+      queued={queued}
     />
   );
 };

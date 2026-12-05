@@ -881,6 +881,36 @@ or `queue.unlockToSend`. It lists the items, each with its date and state (`queu
 `editPath` (§3.1); HR's is `/attendance/me?resend=<id>`, where My Attendance opens
 `RegularizationDialog` on the item's body with a new id.
 
+*As built (S4), where the code departs from the text above or the text is silent.*
+- **The kind's interface** (`send-queue/kinds.ts`). `schema` is a `BodySchema<Body>`, the
+  `safeParse` a contracts schema answers, not `ZodType<Body>`: the web holds no zod of its own, and
+  importing it would be a new dependency. A kind also names `titleKey`, the i18n key of its form's
+  title, which `PendingSendsSheet` names an item by.
+- **`header.queueCount`** is kept by `copy-store.ts` alone: the queue writes and deletes its
+  records through `writeQueueRecord` and `deleteQueueRecords`, which count the `queue:` records
+  again in their own transaction. `writeRecord` and `deleteRecords` are unchanged.
+- **The plain text this page holds** is that of the items added in this page session, kept across
+  a lock as this section says, and forgotten at a wipe (`wipe.ts`); any other item is read only
+  while the copy key is held, and what the key opened is dropped with it.
+- **Order** is the phone's `createdAtDevice`, ties by id, so every tab sends in the same order.
+- **The runner sends only while online** (`notOnline` otherwise): a send could only fail, and the
+  return to `online` runs the reconnect, which sends. A refusal is any 4xx but 401, 403, 408 and
+  429 (the table names 400, 404, 409 and 422); an answer that is not one is retried as no answer.
+  A refusal stops nothing behind it; no answer, a 5xx, 408, 429 or 401 stops the run. A body the
+  running build's schema no longer takes is marked refused without a send (`VALIDATION_ERROR`).
+- **The server's message** kept with a refused item is the API's own text, as the online dialog
+  shows it; an empty one reads as the app's wording of its code.
+- **The sheet** offers `queue.delete` on a `forbidden` item too (editing it would not help), and
+  reads a waiting item as `queue.awaitingSignIn` on a page that is online with no session.
+- **The banner** draws the queue on a line of its own with a session and no copy open, online as
+  well: `queue.chip`, or `queue.unlockToSend` when some items are sealed.
+- **The dialog's rules** are in `modules/hr/attendance/components/regularization-form.ts` (the IT
+  vehicle check's `vehicle-check-form.ts` is the precedent). A self-service filing that should wait
+  but finds no copy of this account on the phone is sent, and offline that fails at once.
+- **The punch card** imports the dialog statically, so it opens on `/` with no network: the
+  attendance queries are in the start-up chunk through it (`modules/hr/offline.ts` itself still
+  imports them only when a prefetch runs).
+
 ### 3.8 Reconnect, revocation and wipe
 
 **Connectivity** (`apps/web/src/platform/offline/connectivity.ts`, S1, ADR-044 decision 4) is a
@@ -2619,6 +2649,17 @@ from the matrix, in production with `auth.offline.enabled` off and the testers' 
   - a lost reply followed by a resend creates no second regularization;
   - a refusal is shown with the server's message and never retried by itself;
   - an HR direct edit in airplane mode fails at once and is never queued.
+- *As built:* the reconnect sequence changed after all, in one place: its step 4 counts the forms
+  still queued once the queue was sent, before it wipes (`reconnect.ts` `discarded`), because the
+  reason screen that says `wipe.discarded` is the one the sequence sets; the notice itself keeps
+  its shape. `wipe.unsentWarning` is read from the copy's plain header by
+  `SignOutOfflineDialog.tsx` and `LoginPage.tsx`'s `SwitchAccountStep` as each is shown, so
+  `useSignOut.ts` and `LoginPage.finish` are unchanged; the sign-in-again sheet's switch says it
+  too. New also: `modules/hr/attendance/components/regularization-form.ts` (the dialog's rules) and
+  the specs `send-queue/queue-screens.spec.tsx` (every S4 string where it is drawn, My
+  Attendance's queued rows included) and `RegularizationDialog.spec.tsx`. The done-when cases
+  run in `send-queue/runner.spec.ts` through the real reconnect sequence, and the HR direct edit's
+  in `RegularizationDialog.spec.tsx` through the app's own mutation defaults.
 
 ### S3b — The PIN
 

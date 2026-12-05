@@ -47,6 +47,11 @@ export interface MobilePunchCardViewProps {
    * server, so none is offered without it: the card says why instead (offline-mode design §3.10).
    */
   offline?: boolean | undefined;
+  /**
+   * Offered while not online (S4, `punchRegularize`): open the regularization dialog, whose
+   * self-service filing waits in the phone's send queue. The check-in itself is never queued.
+   */
+  onRegularize?: (() => void) | undefined;
   className?: string | undefined;
 }
 
@@ -211,9 +216,15 @@ const ProblemAlert = ({ problem }: { problem: PunchProblem | null }): JSX.Elemen
 
 /**
  * Not online: why no check-in can be made. Never queued for later — the time of a check-in is the
- * server's, taken as it arrives (`platform.offline.punch`).
+ * server's, taken as it arrives (`platform.offline.punch`). What can be done instead, when the card
+ * is given it (`punchRegularize`): a correction request, which the manager and HR approve and which
+ * may wait on the phone until the network returns.
  */
-const OfflineNote = (): JSX.Element => {
+const OfflineNote = ({
+  onRegularize,
+}: {
+  onRegularize?: (() => void) | undefined;
+}): JSX.Element => {
   const t = useT();
   return (
     <div
@@ -222,7 +233,19 @@ const OfflineNote = (): JSX.Element => {
       className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-100"
     >
       <WifiOffIcon className="mt-0.5 h-4 w-4 shrink-0" />
-      <p>{t('platform.offline.punch')}</p>
+      <div className="space-y-1.5">
+        <p>{t('platform.offline.punch')}</p>
+        {onRegularize !== undefined && (
+          <button
+            type="button"
+            data-punch-regularize="true"
+            onClick={onRegularize}
+            className="text-start font-semibold underline underline-offset-2 hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
+            {t('platform.offline.punchRegularize')}
+          </button>
+        )}
+      </div>
     </div>
   );
 };
@@ -396,6 +419,7 @@ const ReadyBody = ({
   locale,
   offline,
   onPunch,
+  onRegularize,
   onAllowLocation,
   onRetryLocation,
 }: {
@@ -403,6 +427,7 @@ const ReadyBody = ({
   locale: Locale;
   offline: boolean;
   onPunch: () => void;
+  onRegularize?: (() => void) | undefined;
   onAllowLocation: () => void;
   onRetryLocation: () => void;
 }): JSX.Element => {
@@ -430,7 +455,7 @@ const ReadyBody = ({
       <ProblemAlert problem={view.problem} />
       {/* Not online, the reason takes the button's place: no check-in is offered at all. */}
       {offline ? (
-        <OfflineNote />
+        <OfflineNote onRegularize={onRegularize} />
       ) : (
         <BigButton
           tone={view.kind === 'in' ? 'emerald' : 'brand'}
@@ -559,6 +584,7 @@ const Body = ({
           locale={locale}
           offline={props.offline === true}
           onPunch={props.onPunch}
+          onRegularize={props.onRegularize}
           onAllowLocation={props.onAllowLocation}
           onRetryLocation={props.onRetryLocation}
         />
@@ -649,7 +675,7 @@ const Body = ({
 // ── The card ─────────────────────────────────────────────────────────────────
 
 export const MobilePunchCardView = (props: MobilePunchCardViewProps): JSX.Element => {
-  const { view, onRetryLoad, offline = false, className } = props;
+  const { view, onRetryLoad, offline = false, onRegularize, className } = props;
   const locale = useAppSelector((state) => state.locale.locale);
   const t = useT();
 
@@ -663,7 +689,7 @@ export const MobilePunchCardView = (props: MobilePunchCardViewProps): JSX.Elemen
         {(view.state === 'loading' || view.state === 'error') && offline ? (
           // Nothing read yet and no network to read it: the reason, not a spinner that never ends.
           <div className="mt-4">
-            <OfflineNote />
+            <OfflineNote onRegularize={onRegularize} />
           </div>
         ) : view.state === 'loading' ? (
           <LoadingState />

@@ -88,7 +88,12 @@ export const pendingRegularizationDecisions = async (
 export const createRegularization = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { body } = validated<CreateAttendanceRegularization, never, never>(req);
-  const doc = await regularizationService.create(ctx, flagsOf(req), body);
+  const { doc, replayed } = await regularizationService.create(ctx, flagsOf(req), body);
+  // A repeated `clientRequestId` found the request this filer already made: 200, not a new one.
+  if (replayed) {
+    ok(res, toRegularizationDto(doc));
+    return;
+  }
   created(
     res,
     toRegularizationDto(doc),

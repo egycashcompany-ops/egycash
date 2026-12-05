@@ -26,7 +26,13 @@
 //   · the prefetch every 15 minutes while online, visible and signed in (§3.6);
 //   · the whole copy wiped, leaving its report, when the clock rules find it more than 7 days past
 //     its expiry (§3.9; the rules first delete its reads, as at any expiry).
-// S4 adds the send runner (`setRunQueue`) and its triggers.
+// From S4 (§3.7):
+//   · the send runner (`send-queue/runner.ts`) registered as the reconnect sequence's queue
+//     (`reconnect.ts` `setRunQueue`), so a reconnect that succeeded sends the queue (3c, 3d, 4);
+//   · the runner on a sign-in (each move to `signedIn`) and on the page coming back into view with
+//     a session; its own retries (30 s, 2 min, then 5 min while items wait) are the runner's;
+//   · the queue read again at each move of the status (the copy key comes with an unlock and goes
+//     with a lock, and the account shown changes), and at each change another tab tells of.
 //
 // WITHOUT A COPY ON THE PHONE nothing here acts: the clock rules and the warm find no header, no
 // tab broadcasts, no key is ever held, and the status is never `offline`; `persist()` is not asked
@@ -54,7 +60,9 @@ import {
 } from './offline-lock';
 import { persistQueries } from './persist';
 import { PREFETCH_EVERY_MS, prefetchCopy } from './prefetch';
-import { reconnect } from './reconnect';
+import { reconnect, setRunQueue } from './reconnect';
+import { listenToQueue, sendQueue } from './send-queue/queue';
+import { sendRunner } from './send-queue/runner';
 import { currentBuild, needsWarm, warmChunks } from './warm-chunks';
 import { wipeDeviceCopy } from './wipe';
 
@@ -105,7 +113,19 @@ export interface StartOfflineEnv {
   listenAnswers: () => () => void;
   /** The whole copy wiped, leaving its report: more than 7 days past its expiry. */
   wipeExpired: () => Promise<unknown>;
+  /** S4: the send runner's run (`send-queue/runner.ts`). The app's own when not given. */
+  runQueue?: () => Promise<unknown>;
+  /** S4: register a run as the reconnect sequence's queue (`reconnect.ts` `setRunQueue`). */
+  registerRunQueue?: (run: () => Promise<void>) => void;
+  /** S4: read the queue again, for what the screens draw (`send-queue/queue.ts`). */
+  refreshQueue?: () => Promise<unknown>;
+  /** S4: hear the other tabs' changes to the queue; answers the stop. */
+  listenQueue?: () => () => void;
 }
+
+/** The environment with every trigger's module filled in. */
+type StartedEnv = StartOfflineEnv & Required<Pick<StartOfflineEnv, S4Field>>;
+type S4Field = 'runQueue' | 'registerRunQueue' | 'refreshQueue' | 'listenQueue';
 
 /** The signed-in account, while a session is live: whose copy the persister and prefetch keep. */
 const signedInMe = () => {
@@ -116,7 +136,7 @@ const signedInMe = () => {
 const browserServiceWorker = (): ServiceWorkerHost | null =>
   typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null;
 
-const startEnv = (given: Partial<StartOfflineEnv>): StartOfflineEnv => {
+const startEnv = (given: Partial<StartOfflineEnv>): StartedEnv => {
   const build = given.build ?? currentBuild(document, window.location.origin);
   return {
     store: given.store ?? store,
@@ -145,6 +165,10 @@ const startEnv = (given: Partial<StartOfflineEnv>): StartOfflineEnv => {
     listenAnswers: given.listenAnswers ?? (() => reconnect.listen()),
     wipeExpired:
       given.wipeExpired ?? (() => wipeDeviceCopy({ report: true, sendReport: isOnline() })),
+    runQueue: given.runQueue ?? (() => sendRunner.run()),
+    registerRunQueue: given.registerRunQueue ?? setRunQueue,
+    refreshQueue: given.refreshQueue ?? (() => sendQueue.list()),
+    listenQueue: given.listenQueue ?? (() => listenToQueue()),
   };
 };
 
@@ -281,6 +305,38 @@ const prefetchEvery = (env: StartOfflineEnv): (() => void) => {
   return () => clearInterval(timer);
 };
 
+/**
+ * S4 (§3.7): the runner registered as the reconnect sequence's queue, and its own triggers: a
+ * sign-in, and the page back in view with a session. The queue is read again at every move of the
+ * status, and at every change another tab tells of. Answers the stop.
+ */
+const sendWhenDue = (env: StartedEnv): (() => void) => {
+  const send = (): void => {
+    void env.runQueue().catch(() => undefined);
+  };
+  env.registerRunQueue(async () => {
+    await env.runQueue();
+  });
+  const onVisibility = (): void => {
+    if (env.visible() && env.store.getState().auth.status === 'signedIn') send();
+  };
+  env.document.addEventListener('visibilitychange', onVisibility);
+  let previous = env.store.getState().auth.status;
+  const offStatus = env.store.subscribe(() => {
+    const status = env.store.getState().auth.status;
+    if (status === previous) return;
+    previous = status;
+    void env.refreshQueue().catch(() => undefined);
+    if (status === 'signedIn') send();
+  });
+  const offTabs = env.listenQueue();
+  return () => {
+    env.document.removeEventListener('visibilitychange', onVisibility);
+    offStatus();
+    offTabs();
+  };
+};
+
 /** The stop of the started page; null until `startOffline` runs. */
 let running: (() => void) | null = null;
 
@@ -325,6 +381,9 @@ export const startOffline = (given: Partial<StartOfflineEnv> = {}): (() => void)
   stops.push(env.listenAnswers());
   stops.push(reconnectWhenDue(env));
   stops.push(prefetchEvery(env));
+
+  // S4.
+  stops.push(sendWhenDue(env));
 
   const stop = (): void => {
     for (const each of stops.splice(0)) each();

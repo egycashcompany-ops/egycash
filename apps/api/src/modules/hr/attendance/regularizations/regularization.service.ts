@@ -9,8 +9,9 @@
 // stamped `postFreeze` — but the row is not recomputed and not touched. The correction reaches pay
 // only as a forward payroll adjustment somebody records by hand for a later month (P-HR-04), never
 // as a restatement; no code reads the stamp and no code makes that hop automatically.
-import { Types } from 'mongoose';
+import { Types, type HydratedDocument } from 'mongoose';
 import {
+  ErrorCodes,
   HrAttendanceEvents,
   HrAttendanceTemplates,
   type AttendanceRegularizationDto,
@@ -19,7 +20,12 @@ import {
   type ListAttendanceRegularizationsQuery,
   type Paginated,
 } from '@ecms/contracts';
-import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../../../shared/errors';
+import {
+  BusinessRuleError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
@@ -30,6 +36,7 @@ import { AttendancePunchModel } from '../punches';
 import { AttendanceDayModel, dayRecordService } from '../day-records';
 import {
   AttendanceRegularizationModel,
+  regularizationIndexesReady,
   type AttendanceRegularizationDoc,
 } from './regularization.model';
 import { regularizationRepository } from './regularization.repository';
@@ -46,6 +53,18 @@ export interface RegularizationCallerFlags {
   canRequest: boolean;
   canDecide: boolean;
 }
+
+/**
+ * A filing's answer: the request, and whether this send found one already filed with its
+ * `clientRequestId` (200) rather than creating it (201).
+ */
+export interface RegularizationFiling {
+  doc: AttendanceRegularizationDoc;
+  replayed: boolean;
+}
+
+const isDuplicateKey = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
 
 export const toRegularizationDto = (
   doc: AttendanceRegularizationDoc,
@@ -77,12 +96,28 @@ class RegularizationService {
    * `attendance.requestRegularization`. HR direct (D7): `employeeId` names someone else, gated
    * on `attendance.decideRegularization`, and the request applies IMMEDIATELY — one act, with
    * the mandatory reason carried into the audit trail.
+   *
+   * A repeated `clientRequestId` (offline-mode design §3.11) answers with the request it already
+   * filed — to the same filer, whatever has been decided since — and is refused (409) to anyone
+   * else. Without one, filing is what it always was. The contract never lets a direct edit carry
+   * one, so a decision is never replayed.
    */
   async create(
     ctx: AuthContext,
     flags: RegularizationCallerFlags,
     input: CreateAttendanceRegularization,
-  ): Promise<AttendanceRegularizationDoc> {
+  ): Promise<RegularizationFiling> {
+    // 1. A repeat is answered before any rule (§3.7 rule 4): since the first send the caller may
+    //    have lost the permission, and the day now has a pending request — this one — or a
+    //    decision. The index a repeat stands on is built first, so it exists before the first
+    //    insert that carries an id.
+    const { clientRequestId } = input;
+    if (clientRequestId !== undefined) {
+      await regularizationIndexesReady();
+      const existing = await this.findByClientRequestId(clientRequestId);
+      if (existing !== null) return this.repeated(existing, ctx);
+    }
+
     const own = await employeeRepository.findByUserIdSystem(ctx.userId);
     const isDirect =
       input.employeeId !== undefined && (own === null || input.employeeId !== String(own._id));
@@ -113,6 +148,11 @@ class RegularizationService {
       isDeleted: false,
     }).exec();
     if (open !== null) {
+      // 2. The pending request is this very filing — a resend that overlapped its first send,
+      //    which landed after step 1 looked: the repeat, answered as step 1 would have, never 422.
+      if (clientRequestId !== undefined && open.clientRequestId === clientRequestId) {
+        return this.repeated(open.toObject() as AttendanceRegularizationDoc, ctx);
+      }
       throw new BusinessRuleError('a regularization for this day is already pending');
     }
 
@@ -120,18 +160,30 @@ class RegularizationService {
     const initialStatus =
       subject.employment.managerId !== null ? 'pendingManager' : 'pendingHr';
 
-    const doc = await AttendanceRegularizationModel.create({
-      employeeId: subject._id,
-      workDate,
-      proposedInAt: input.proposedInAt,
-      proposedOutAt: input.proposedOutAt,
-      reason: input.reason,
-      status: isDirect ? 'pendingHr' : initialStatus,
-      direct: isDirect,
-      branchId: subject.employment.branchId,
-      createdBy: new Types.ObjectId(ctx.userId),
-      updatedBy: new Types.ObjectId(ctx.userId),
-    });
+    let doc: HydratedDocument<AttendanceRegularizationDoc>;
+    try {
+      doc = await AttendanceRegularizationModel.create({
+        employeeId: subject._id,
+        workDate,
+        proposedInAt: input.proposedInAt,
+        proposedOutAt: input.proposedOutAt,
+        reason: input.reason,
+        status: isDirect ? 'pendingHr' : initialStatus,
+        direct: isDirect,
+        branchId: subject.employment.branchId,
+        clientRequestId: clientRequestId ?? null,
+        createdBy: new Types.ObjectId(ctx.userId),
+        updatedBy: new Types.ObjectId(ctx.userId),
+      });
+    } catch (error) {
+      // 3. Two sends of one filing raced past steps 1 and 2, and the other one's insert won
+      //    `ux_clientRequestId`: answer with the request it filed, as step 1 would have.
+      if (clientRequestId !== undefined && isDuplicateKey(error)) {
+        const raced = await this.findByClientRequestId(clientRequestId);
+        if (raced !== null) return this.repeated(raced, ctx);
+      }
+      throw error;
+    }
 
     await auditService.record({
       entityRef: entityRef(String(doc._id)),
@@ -154,13 +206,38 @@ class RegularizationService {
     // D7 direct edit: HR's own filing decides the HR step in the same act — the two-step chain
     // is for requests, and the direct edit is its sanctioned, audited bypass.
     if (isDirect) {
-      return this.decide(ctx, { canRequest: flags.canRequest, canDecide: true }, String(doc._id), {
-        verdict: 'approve',
-        comment: `HR direct edit: ${input.reason}`,
-        version: doc.__v,
-      });
+      const decided = await this.decide(
+        ctx,
+        { canRequest: flags.canRequest, canDecide: true },
+        String(doc._id),
+        { verdict: 'approve', comment: `HR direct edit: ${input.reason}`, version: doc.__v },
+      );
+      return { doc: decided, replayed: false };
     }
-    return doc.toObject() as AttendanceRegularizationDoc;
+    return { doc: doc.toObject() as AttendanceRegularizationDoc, replayed: false };
+  }
+
+  /**
+   * The request a client request id already filed — over every row, as the unique index counts
+   * them: an id once filed is that request's, whoever asks and whatever has happened to it since.
+   */
+  private async findByClientRequestId(
+    clientRequestId: string,
+  ): Promise<AttendanceRegularizationDoc | null> {
+    return AttendanceRegularizationModel.findOne({ clientRequestId })
+      .lean<AttendanceRegularizationDoc>()
+      .exec();
+  }
+
+  /** A request id already filed: the same filer gets their request, anyone else a 409. */
+  private repeated(doc: AttendanceRegularizationDoc, ctx: AuthContext): RegularizationFiling {
+    if (String(doc.createdBy) !== ctx.userId) {
+      throw new ConflictError(
+        'another user already filed a regularization with this clientRequestId',
+        ErrorCodes.ATTENDANCE_REGULARIZATION_REQUEST_REUSED,
+      );
+    }
+    return { doc, replayed: true };
   }
 
   /**

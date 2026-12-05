@@ -8,12 +8,15 @@ import {
   ATTENDANCE_DAY_STATUSES,
   ATTENDANCE_PUNCH_DIRECTIONS,
   ATTENDANCE_PUNCH_SOURCES,
+  CreateAttendanceRegularizationObject,
+  CreateAttendanceRegularizationSchema,
   CreateShiftSchema,
   CreateShiftAssignmentSchema,
   HrAttendanceEvents,
   HrAttendanceSettingKeys,
   HrAttendanceTemplates,
   ImportPunchesSchema,
+  QueuedAttendanceRegularizationSchema,
   RecomputeAttendanceDaysSchema,
 } from './hr-attendance.js';
 
@@ -263,5 +266,102 @@ describe('assignment and recompute boundaries', () => {
       }).success,
     ).toBe(true);
     expect(ImportPunchesSchema.safeParse({ rows: [] }).success).toBe(false);
+  });
+});
+
+// The offline-mode design §3.11–§3.12: a self-service filing carries the id that makes it
+// idempotent; HR's direct edit (D7) is a decision, so it never carries one; and the phone's send
+// queue holds only a filing for oneself.
+describe('the regularization client request id', () => {
+  const ID = '6f1c2a4e-8b3d-4c5e-9f60-718293a4b5c6';
+  const EMPLOYEE = '0123456789abcdef01234567';
+  const filing = {
+    workDate: '2026-07-15',
+    proposedInAt: '2026-07-15T06:00:00.000Z',
+    proposedOutAt: '2026-07-15T14:00:00.000Z',
+    reason: 'forgot to punch out',
+  };
+  const issuesOf = (result: { success: boolean; error?: { issues: { path: unknown[] }[] } }) =>
+    (result.error?.issues ?? []).map((issue) => issue.path.join('.'));
+
+  it('is optional: a filing without one parses as it always did, for oneself and for HR', () => {
+    expect(CreateAttendanceRegularizationSchema.safeParse(filing).success).toBe(true);
+    expect(
+      CreateAttendanceRegularizationSchema.safeParse({ ...filing, employeeId: EMPLOYEE }).success,
+    ).toBe(true);
+  });
+
+  it('is a UUID, carried through as given', () => {
+    const parsed = CreateAttendanceRegularizationSchema.parse({ ...filing, clientRequestId: ID });
+    expect(parsed.clientRequestId).toBe(ID);
+    for (const bad of ['not-a-uuid', '', '6f1c2a4e8b3d4c5e9f60718293a4b5c6', 42]) {
+      const result = CreateAttendanceRegularizationSchema.safeParse({
+        ...filing,
+        clientRequestId: bad,
+      });
+      expect(result.success, String(bad)).toBe(false);
+      expect(issuesOf(result)).toContain('clientRequestId');
+    }
+  });
+
+  it('is never sent with employeeId: a direct edit cannot be replayed', () => {
+    const result = CreateAttendanceRegularizationSchema.safeParse({
+      ...filing,
+      employeeId: EMPLOYEE,
+      clientRequestId: ID,
+    });
+    expect(result.success).toBe(false);
+    expect(issuesOf(result)).toEqual(['clientRequestId']);
+  });
+
+  it('keeps the proposed-span rule and the strictness', () => {
+    const backwards = CreateAttendanceRegularizationSchema.safeParse({
+      ...filing,
+      clientRequestId: ID,
+      proposedOutAt: '2026-07-15T05:00:00.000Z',
+    });
+    expect(issuesOf(backwards)).toEqual(['proposedOutAt']);
+    expect(
+      CreateAttendanceRegularizationSchema.safeParse({ ...filing, idempotencyKey: ID }).success,
+    ).toBe(false);
+  });
+
+  it('exports the object before its refinements, with both fields', () => {
+    expect(Object.keys(CreateAttendanceRegularizationObject.shape).sort()).toEqual([
+      'clientRequestId',
+      'employeeId',
+      'proposedInAt',
+      'proposedOutAt',
+      'reason',
+      'workDate',
+    ]);
+  });
+
+  it("the send queue's kind holds a filing for oneself only, under the same rules", () => {
+    expect(QueuedAttendanceRegularizationSchema.safeParse(filing).success).toBe(true);
+    expect(
+      QueuedAttendanceRegularizationSchema.safeParse({ ...filing, clientRequestId: ID }).success,
+    ).toBe(true);
+    // No employeeId, with or without an id: the schema is strict and has no such field.
+    for (const body of [
+      { ...filing, employeeId: EMPLOYEE },
+      { ...filing, employeeId: EMPLOYEE, clientRequestId: ID },
+    ]) {
+      const result = QueuedAttendanceRegularizationSchema.safeParse(body);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.code)).toContain('unrecognized_keys');
+    }
+    expect(
+      issuesOf(
+        QueuedAttendanceRegularizationSchema.safeParse({
+          ...filing,
+          proposedOutAt: '2026-07-15T05:00:00.000Z',
+        }),
+      ),
+    ).toEqual(['proposedOutAt']);
+    expect(
+      QueuedAttendanceRegularizationSchema.safeParse({ ...filing, clientRequestId: 'nope' })
+        .success,
+    ).toBe(false);
   });
 });

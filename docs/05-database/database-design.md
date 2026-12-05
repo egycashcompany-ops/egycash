@@ -447,6 +447,27 @@ other, `attributePunches`), `areaId`, `mobileDeviceId`, and
 out of date, is never written, so it cannot take the slot);
 `ix_mobile_area_at` `{areaId, at}`, partial on `source: 'mobile'` (the areas page's 30-day count).
 
+## 3B. Attendance — the regularization's client request id (offline mode, S4)
+
+### hr_attendance_regularizations › `clientRequestId`
+```jsonc
+{ "clientRequestId": "6f1c2a4e-8b3d-4c5e-9f60-718293a4b5c6" }  // the form's UUID; null when none
+```
+A self-service filing may carry the id its form made, so a send repeated with it — a lost reply, or
+the phone's send queue sending again — is answered with the request it filed, never a second one
+([attendance design §7](../12-planning/attendance-module-design.md),
+[offline-mode design §3.11](../12-planning/offline-mode-design.md)). The same filer is answered 200
+with the request, whatever was decided since; anyone else 409
+`ATTENDANCE_REGULARIZATION_REQUEST_REUSED`. Null on a filing without one: HR's direct edit (the
+contract refuses an id with `employeeId`) and every self-service filing sent without one. Rows
+written before the field existed do not carry it at all, and read as null. **No migration and no
+backfill.** Index: `ux_clientRequestId` `{clientRequestId}` unique, partial on
+`{clientRequestId: {$type: 'string'}}`, so the rows with none are outside the rule. `autoIndex` is
+off in production and the index sync only reports, so `regularizationIndexesReady()`
+(`regularization.model.ts`) builds this ONE index by name (`buildDeclaredIndex`,
+`apps/api/src/shared/base/index-plan.ts`) before the first filing that carries an id, once per
+process; `ix_employee_workDate` and `ix_status` stay the index sync's to report.
+
 ## 4. Employee management — key schemas
 
 ### hr_employees › `idCard`  *(the company ID card, كارنيه الشركة)*

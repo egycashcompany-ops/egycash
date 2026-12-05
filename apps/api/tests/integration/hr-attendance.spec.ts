@@ -3,12 +3,14 @@
 // (record / supersede / idempotent device import with quarantine), and the §4 derivation engine
 // over HTTP: absent / present / late / weekend / incomplete, the own-scope /days/me read, the
 // freeze guard refusing recomputation, and authorization on every surface.
+import { randomUUID } from 'node:crypto';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
   platformPermissions,
+  ErrorCodes,
   SettingKeys,
   ATTENDANCE_FEED_FIELDS,
   AttendanceFeedRowSchema,
@@ -43,6 +45,7 @@ import {
   dayRecordService,
   AttendanceDayModel,
   AttendancePunchModel,
+  AttendanceRegularizationModel,
 } from '../../src/modules/hr/attendance';
 import { Types } from 'mongoose';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
@@ -2204,6 +2207,290 @@ describe('AT-5 — regularizations and overtime approval', () => {
       reg.id,
     );
   }, 60_000);
+
+  // ── The client request id (offline-mode design §3.11, slice S4) ──────────────────────────────
+  // A self-service filing may carry the id its form made, so a send repeated with it — a reply lost
+  // on a weak network, or the phone's send queue sending again — is answered with the request it
+  // filed and never makes a second one. Looked up FIRST, before the permission checks and the
+  // pending-day guard; a direct edit never carries one.
+  describe('the client request id', () => {
+    const bodyFor = (day: Date, reason: string, clientRequestId?: string) => ({
+      workDate: dateOnlyIso(day),
+      proposedInAt: cairoInstant(day, '09:00').toISOString(),
+      proposedOutAt: cairoInstant(day, '17:00').toISOString(),
+      reason,
+      ...(clientRequestId === undefined ? {} : { clientRequestId }),
+    });
+    const errorCode = (res: request.Response): string =>
+      (res.body as { error?: { code?: string } }).error?.code ?? '';
+    const rowsWith = (clientRequestId: string): Promise<number> =>
+      AttendanceRegularizationModel.countDocuments({ clientRequestId }).exec();
+    const rowsOf = (employeeId: string): Promise<number> =>
+      AttendanceRegularizationModel.countDocuments({
+        employeeId: new Types.ObjectId(employeeId),
+      }).exec();
+
+    /**
+     * Make the next look-ups miss once, as they would for a send that overlapped another: `byId`
+     * the look-up by client request id (the first send's insert had not landed yet), `pendingDay`
+     * the pending-day guard. Every other call reads the database as usual.
+     */
+    const missOnce = (miss: { byId?: boolean; pendingDay?: boolean }) => {
+      const findOne = AttendanceRegularizationModel.findOne.bind(AttendanceRegularizationModel);
+      const left = { byId: miss.byId === true, pendingDay: miss.pendingDay === true };
+      return vi.spyOn(AttendanceRegularizationModel, 'findOne').mockImplementation(((
+        ...args: Parameters<typeof findOne>
+      ) => {
+        const filter = (args[0] ?? {}) as Record<string, unknown>;
+        if (left.byId && 'clientRequestId' in filter) {
+          left.byId = false;
+          return findOne({ _id: new Types.ObjectId() }); // a query that finds nothing
+        }
+        if (left.pendingDay && 'status' in filter) {
+          left.pendingDay = false;
+          return findOne({ _id: new Types.ObjectId() });
+        }
+        return findOne(...args);
+      }) as never);
+    };
+
+    it('builds ux_clientRequestId before the first filing that carries one, and only that index', async () => {
+      // Rows from before the field existed carry no id at all, and those filed since without one
+      // carry null; the partial index leaves both outside the rule, so it builds over them.
+      const legacy = [0, 1].map(() => ({
+        employeeId: new Types.ObjectId(),
+        workDate: oldWorkday(),
+        proposedInAt: cairoInstant(oldWorkday(), '09:00'),
+        proposedOutAt: cairoInstant(oldWorkday(), '17:00'),
+        reason: 'filed before the client request id',
+        status: 'rejected',
+        postFreeze: false,
+        direct: false,
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        __v: 0,
+      }));
+      const inserted = await AttendanceRegularizationModel.collection.insertMany(legacy);
+      try {
+        expect(
+          await AttendanceRegularizationModel.countDocuments({ clientRequestId: null }),
+        ).toBeGreaterThan(2);
+
+        // Tests boot with `autoIndex` on; production does not, and its index sync only reports.
+        // Drop what Mongoose built, so only `regularizationIndexesReady` (run by the first filing
+        // of this process that carries an id) can bring the rule back.
+        await AttendanceRegularizationModel.init();
+        await AttendanceRegularizationModel.collection.dropIndexes();
+        expect(
+          (await AttendanceRegularizationModel.collection.indexes()).map((i) => i.name),
+        ).toEqual(['_id_']);
+
+        // A filing without an id builds nothing.
+        const { auth } = await regManagedEmployee(managerAuth.userId);
+        const workday = recentWorkday();
+        const plain = await file(auth.token, bodyFor(workday, 'no id, no index'));
+        expect(plain.status).toBe(201);
+        expect(
+          (await AttendanceRegularizationModel.collection.indexes()).map((i) => i.name),
+        ).toEqual(['_id_']);
+
+        const id = randomUUID();
+        const filed = await file(
+          auth.token,
+          bodyFor(addDays(workday, -1), 'the first with an id', id),
+        );
+        expect(filed.status).toBe(201);
+        const indexes = await AttendanceRegularizationModel.collection.indexes();
+        // Only the one rule this feature stands on: the older indexes are the index sync's.
+        expect(indexes.map((i) => i.name).sort()).toEqual(['_id_', 'ux_clientRequestId']);
+        const rule = indexes.find((i) => i.name === 'ux_clientRequestId');
+        expect(rule?.key).toEqual({ clientRequestId: 1 });
+        expect(rule?.unique).toBe(true);
+        expect(rule?.partialFilterExpression).toEqual({ clientRequestId: { $type: 'string' } });
+        expect(await rowsWith(id)).toBe(1);
+      } finally {
+        await AttendanceRegularizationModel.collection.deleteMany({
+          _id: { $in: Object.values(inserted.insertedIds) },
+        });
+        // Put back what the drop took, for the rest of this file.
+        await AttendanceRegularizationModel.createIndexes();
+      }
+    });
+
+    it('a new id answers 201; the same filer resending it answers 200 with that request, after a decision too', async () => {
+      const { emp, auth } = await regManagedEmployee(managerAuth.userId);
+      const workday = recentWorkday();
+      const id = randomUUID();
+      const body = bodyFor(workday, 'forgot to punch out, filed offline', id);
+
+      const first = await file(auth.token, body);
+      expect(first.status).toBe(201);
+      const reg = first.body.data as AttendanceRegularizationDto;
+      expect(reg.status).toBe('pendingManager');
+
+      // The reply was lost; the phone sends again. The day's pending request is this one: 200, not
+      // the pending-day guard's 422, and nothing new is written.
+      const again = await file(auth.token, body);
+      expect(again.status).toBe(200);
+      expect(again.body.data).toEqual(reg);
+      expect(await rowsOf(emp.id)).toBe(1);
+
+      // Decided since, both steps: a resend answers with the request as it now stands.
+      const step1 = await decide(managerAuth.token, reg.id, 'approve', reg.version);
+      expect(step1.status).toBe(200);
+      const step2 = await decide(
+        adminToken,
+        reg.id,
+        'approve',
+        (step1.body.data as AttendanceRegularizationDto).version,
+      );
+      expect(step2.status).toBe(200);
+      const late = await file(auth.token, body);
+      expect(late.status).toBe(200);
+      const answered = late.body.data as AttendanceRegularizationDto;
+      expect(answered.id).toBe(reg.id);
+      expect(answered.status).toBe('approved');
+      expect(answered).toEqual(step2.body.data);
+      expect(await rowsOf(emp.id)).toBe(1);
+    });
+
+    it('another person reusing an id gets 409, before any rule, and nothing is written', async () => {
+      const { auth } = await regManagedEmployee(managerAuth.userId);
+      const workday = recentWorkday();
+      const id = randomUUID();
+      expect((await file(auth.token, bodyFor(workday, 'mine', id))).status).toBe(201);
+
+      const other = await regManagedEmployee(managerAuth.userId);
+      const reused = await file(other.auth.token, bodyFor(workday, 'not mine', id));
+      expect(reused.status).toBe(409);
+      expect(errorCode(reused)).toBe(ErrorCodes.ATTENDANCE_REGULARIZATION_REQUEST_REUSED);
+      expect(await rowsOf(other.emp.id)).toBe(0);
+
+      // Before the permission checks: the HR account, which is no employee and would otherwise be
+      // told so, is answered by the id first.
+      const byHr = await file(adminToken, bodyFor(workday, 'not mine either', id));
+      expect(byHr.status).toBe(409);
+      expect(errorCode(byHr)).toBe(ErrorCodes.ATTENDANCE_REGULARIZATION_REQUEST_REUSED);
+      expect(await rowsWith(id)).toBe(1);
+    });
+
+    it('a resend overlapping a first send still pending for that day answers 200, never 422', async () => {
+      const { emp, auth } = await regManagedEmployee(managerAuth.userId);
+      const workday = recentWorkday();
+      const id = randomUUID();
+      const body = bodyFor(workday, 'two sends, one filing', id);
+      const first = await file(auth.token, body);
+      expect(first.status).toBe(201);
+
+      // The first send's insert landed after the resend looked the id up: the pending-day guard
+      // finds a request carrying the same id, and that is the repeat.
+      const spy = missOnce({ byId: true });
+      let resend: request.Response;
+      try {
+        resend = await file(auth.token, body);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(resend.status).toBe(200);
+      expect((resend.body.data as AttendanceRegularizationDto).id).toBe(
+        (first.body.data as AttendanceRegularizationDto).id,
+      );
+      expect(await rowsOf(emp.id)).toBe(1);
+
+      // A DIFFERENT filing for that day — a new id — is still refused by the guard.
+      const another = await file(auth.token, bodyFor(workday, 'a second filing', randomUUID()));
+      expect(another.status).toBe(422);
+      expect(await rowsOf(emp.id)).toBe(1);
+    });
+
+    it('two sends racing with one id file one request: the unique index decides (E11000)', async () => {
+      // Concurrent first sends: one 201, one 200, one row — whichever step catches the second.
+      const { emp, auth } = await regManagedEmployee(managerAuth.userId);
+      const workday = recentWorkday();
+      const id = randomUUID();
+      const body = bodyFor(workday, 'sent twice at once', id);
+      const answers = await Promise.all([file(auth.token, body), file(auth.token, body)]);
+      expect(answers.map((res) => res.status).sort()).toEqual([200, 201]);
+      const [a, b] = answers.map((res) => (res.body.data as AttendanceRegularizationDto).id);
+      expect(a).toBe(b);
+      expect(await rowsWith(id)).toBe(1);
+
+      // The E11000 path itself, made certain: both look-ups miss, as they do for two sends that
+      // both pass them before either inserts, so only `ux_clientRequestId` stops the second.
+      const raced = missOnce({ byId: true, pendingDay: true });
+      let second: request.Response;
+      try {
+        second = await file(auth.token, body);
+      } finally {
+        raced.mockRestore();
+      }
+      expect(second.status).toBe(200);
+      expect((second.body.data as AttendanceRegularizationDto).id).toBe(a);
+      expect(await rowsOf(emp.id)).toBe(1);
+
+      // And another person whose send lost that race to this filing's id is refused, not answered.
+      const other = await regManagedEmployee(managerAuth.userId);
+      const stolen = missOnce({ byId: true });
+      let reused: request.Response;
+      try {
+        reused = await file(other.auth.token, bodyFor(workday, 'raced with a reused id', id));
+      } finally {
+        stolen.mockRestore();
+      }
+      expect(reused.status).toBe(409);
+      expect(errorCode(reused)).toBe(ErrorCodes.ATTENDANCE_REGULARIZATION_REQUEST_REUSED);
+      expect(await rowsOf(other.emp.id)).toBe(0);
+      expect(await rowsWith(id)).toBe(1);
+    });
+
+    it('without an id, filing is what it always was', async () => {
+      const { emp, auth } = await regManagedEmployee(managerAuth.userId);
+      const workday = recentWorkday();
+      const filed = await file(auth.token, bodyFor(workday, 'no id'));
+      expect(filed.status).toBe(201);
+      const reg = filed.body.data as AttendanceRegularizationDto;
+      // The same body again is a second filing for a pending day, refused as ever.
+      expect((await file(auth.token, bodyFor(workday, 'no id'))).status).toBe(422);
+      // Several rows with no id live side by side: the rule is for ids only.
+      expect(
+        (await file(auth.token, bodyFor(addDays(workday, -1), 'no id, another day'))).status,
+      ).toBe(201);
+      expect(await rowsOf(emp.id)).toBe(2);
+      const stored = await AttendanceRegularizationModel.findById(reg.id).lean().exec();
+      expect(stored?.clientRequestId).toBeNull();
+    });
+
+    it('a direct edit cannot carry an id: 400, and nothing is written', async () => {
+      const { emp, auth } = await regManagedEmployee(managerAuth.userId);
+      const workday = recentWorkday();
+      const id = randomUUID();
+      const direct = await file(adminToken, {
+        ...bodyFor(workday, 'HR direct edit, replayable?', id),
+        employeeId: emp.id,
+      });
+      expect(direct.status).toBe(400);
+      expect(errorCode(direct)).toBe(ErrorCodes.VALIDATION_FAILED);
+      // Naming one's own employee with an id is the same pair, refused the same way.
+      const own = await file(auth.token, {
+        ...bodyFor(workday, 'my own employee, with an id', id),
+        employeeId: emp.id,
+      });
+      expect(own.status).toBe(400);
+      // An id that is not a UUID is refused too.
+      expect((await file(auth.token, bodyFor(workday, 'a bad id', 'not-a-uuid'))).status).toBe(400);
+      expect(await rowsOf(emp.id)).toBe(0);
+      expect(await rowsWith(id)).toBe(0);
+
+      // Without an id, the direct edit is unchanged: one act, applied at once.
+      const plain = await file(adminToken, {
+        ...bodyFor(workday, 'device failure confirmed by branch manager'),
+        employeeId: emp.id,
+      });
+      expect(plain.status).toBe(201);
+      expect((plain.body.data as AttendanceRegularizationDto).status).toBe('approved');
+    });
+  });
 });
 
 // ── AT-6 — the reading surfaces: scoped lists, the ESS own-scope, the queue, the CSV ─────────

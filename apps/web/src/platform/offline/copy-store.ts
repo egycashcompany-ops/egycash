@@ -20,6 +20,12 @@
 // inactivity window, the PIN counters, the chunk build and the queue count). Changing the method
 // is turning offline use off and on again (§3.3), which wipes and makes a new copy.
 //
+// THE COUNT OF QUEUED FORMS (`header.queueCount`, S4) is kept here, never by a caller: the send
+// queue writes and deletes its `queue:<uuid>` records through `writeQueueRecord` and
+// `deleteQueueRecords`, each of which counts the queue's records again in its own transaction and
+// writes that count into the header, so the plain header the unlock screen reads always says how
+// many forms wait, whoever wrote or sent them.
+//
 // Each call opens a connection of its own and closes it after, so a wipe in another tab, which
 // deletes the database, never waits on a connection held here.
 import { OFFLINE_UNLOCK_METHODS, type OfflineUnlockMethod } from '@ecms/contracts';
@@ -313,6 +319,31 @@ const decidingTransaction = async (
   }
 };
 
+/** A queued form's record (S4, §3.7). */
+const QUEUE_PREFIX = 'queue:';
+
+/**
+ * Inside a read-write transaction over both stores, after its writes were asked for: count the
+ * queue's records and keep the header's `queueCount` to that count. Requests run in the order
+ * they were made, so the count sees this transaction's own writes.
+ */
+const recountQueue = (tx: IDBTransaction): void => {
+  const records = tx.objectStore(RECORD_STORE);
+  const keys = records.getAllKeys();
+  keys.onsuccess = () => {
+    const count = keys.result.filter(
+      (key) => typeof key === 'string' && key.startsWith(QUEUE_PREFIX),
+    ).length;
+    const headers = tx.objectStore(HEADER_STORE);
+    const read = headers.get(HEADER_ROW);
+    read.onsuccess = () => {
+      const header: unknown = read.result;
+      if (!isCopyHeader(header) || header.queueCount === count) return;
+      headers.put({ ...header, queueCount: count }, HEADER_ROW);
+    };
+  };
+};
+
 // ── The header ──────────────────────────────────────────────────────────────────────────────────
 
 /** The header, or null when this phone holds no copy. */
@@ -472,7 +503,8 @@ export const listRecordKeys = async (prefix: RecordKeyPrefix): Promise<RecordKey
 
 /**
  * Write one record's envelope, in the transaction that finds the header: with no copy on the
- * phone it is refused (`noCopy`) and nothing is created.
+ * phone it is refused (`noCopy`) and nothing is created. A queued form's record is the send
+ * queue's to write, through `writeQueueRecord`, which keeps the header's count with it.
  */
 export const writeRecord = async (key: RecordKey, envelope: RecordEnvelope): Promise<void> => {
   checkedKey(key);
@@ -506,6 +538,56 @@ export const deleteRecords = async (keys: readonly RecordKey[]): Promise<void> =
       inTransaction(db, RECORD_STORE, 'readwrite', (tx) => {
         const store = tx.objectStore(RECORD_STORE);
         for (const key of keys) store.delete(key);
+      }),
+  );
+};
+
+const queueKeyOnly = (key: RecordKey): RecordKey => {
+  if (!key.startsWith(QUEUE_PREFIX)) throw new TypeError(`Not a queued form's key: ${key}`);
+  return checkedKey(key);
+};
+
+/**
+ * Write one queued form's record (S4) and bring the header's `queueCount` up to date, in one
+ * transaction: with no copy on the phone it is refused (`noCopy`) and nothing is created.
+ */
+export const writeQueueRecord = async (key: RecordKey, envelope: RecordEnvelope): Promise<void> => {
+  queueKeyOnly(key);
+  if (!isRecordEnvelope(envelope)) throw new TypeError('Not a record envelope');
+  await withCopyDatabase(
+    false,
+    () => {
+      throw new CopyStoreError('noCopy');
+    },
+    (db) =>
+      decidingTransaction(db, [HEADER_STORE, RECORD_STORE], (tx, refuse) => {
+        const header = tx.objectStore(HEADER_STORE).getKey(HEADER_ROW);
+        header.onsuccess = () => {
+          if (header.result === undefined) {
+            refuse(new CopyStoreError('noCopy'));
+            return;
+          }
+          tx.objectStore(RECORD_STORE).put(envelope, key);
+          recountQueue(tx);
+        };
+      }),
+  );
+};
+
+/**
+ * Delete queued forms' records (S4: sent, or deleted by the person) and bring the header's
+ * `queueCount` down, in one transaction. Nothing to do when there is no copy.
+ */
+export const deleteQueueRecords = async (keys: readonly RecordKey[]): Promise<void> => {
+  keys.forEach(queueKeyOnly);
+  await withCopyDatabase(
+    false,
+    () => undefined,
+    (db) =>
+      inTransaction(db, [HEADER_STORE, RECORD_STORE], 'readwrite', (tx) => {
+        const store = tx.objectStore(RECORD_STORE);
+        for (const key of keys) store.delete(key);
+        recountQueue(tx);
       }),
   );
 };

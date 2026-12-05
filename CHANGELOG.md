@@ -11,6 +11,69 @@ its entry here in the same PR.
 
 ### Added
 
+- **Offline use on an enrolled phone: the send queue and the regularization filed offline** (slice
+  S4 of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.7, §3.10–§3.12,
+  §3.14; ADR-043 decision 9). An employee can now file their own attendance correction request
+  with no network, and it is sent, once, when a session is live again.
+  - **The server: a regularization filed with a `clientRequestId` is idempotent.** The self-service
+    filing carries the id its form made when it opened (a UUID). The id is looked up first, after
+    authentication and validation and before the permission checks and the one-pending-a-day
+    rule: the same filer sending it again gets `200` with the request it filed, whatever was
+    decided since; anyone else gets `409 ATTENDANCE_REGULARIZATION_REQUEST_REUSED`. A pending
+    request for the day carrying the same id is that repeat (`200`, never `422`), and two sends
+    racing past both are settled by the new partial unique index `ux_clientRequestId`
+    (`hr_attendance_regularizations.clientRequestId`, existing rows outside it), which
+    `regularizationIndexesReady()` builds by name before the first filing that carries an id
+    (`buildDeclaredIndex`, moved unchanged to `apps/api/src/shared/base/index-plan.ts`). A new
+    request answers `201`. Without an id nothing changes. HR's direct edit (`employeeId`) can
+    never carry an id: the contract refuses the two together (`400`), so a decision is never
+    replayed. Contracts: `CreateAttendanceRegularizationObject` (the object before its
+    refinements), `clientRequestId` on `CreateAttendanceRegularizationSchema`, and the queue
+    kind's body `QueuedAttendanceRegularizationSchema` (the same object without `employeeId`, the
+    refinements applied again).
+  - **The send queue** (`apps/web/src/platform/offline/send-queue/`, «بانتظار الإرسال»). A form
+    filed without a session that can send it now is sealed into the phone's copy as its own
+    `queue:<uuid>` record (HPKE to the copy's public half, so no unlock is needed to add one); the
+    item's id is the `clientRequestId`. The plain header's `queueCount` is kept in the same
+    transaction as every add and remove. The plain text of a form added in this page session stays
+    in memory, so after a short drop it is sent with no step at all; any other item is read only
+    with the copy key in memory. The kinds are a closed list (`kinds.ts`), pinned by
+    `kinds.spec.ts` to exactly `attendanceRegularization`, self-service only, registered from
+    `modules/hr/offline.ts`.
+  - **Sending** (`runner.ts`): only from an open page with a live session for the copy's account,
+    while online; never from the service worker. One tab at a time (the Web Lock
+    `ecms-send-queue`), oldest first, one item at a time. `201`, or a `200` replay after a lost
+    reply, removes the item and refreshes the attendance screens (`queue.sent`); a refusal is kept
+    with the server's own message and never sent again by itself (`queue.refused`, with
+    `queue.editResend`, which opens My Attendance on the form under a new id, and
+    `queue.delete`); `403` is `queue.forbidden`; `401` waits for the sign-in; no answer, a `5xx`,
+    `408` or `429` keeps the item with the same id and tries again after 30 s, 2 min, then every
+    5 min while the page is in view. It runs after a reconnect that succeeded (the
+    `setRunQueue` seam the reconnect sequence already called), on a sign-in, and when the page
+    comes back into view. After a drop longer than the inactivity window nothing is sent before
+    the person confirms it is them: the one fingerprint touch of the sign-in-again sheet or the
+    sign-in page. After a reload or a password sign-in the banner offers `queue.unlockToSend`,
+    online too, and the pending-sends sheet runs the copy's own unlock, then sends.
+  - **The regularization dialog**, in self-service mode, makes the `clientRequestId` when it opens
+    (online too), keeps it across a send whose answer was lost and replaces it after an edit or
+    once the server answered; without a session that can send it now it queues the form and says
+    `queue.saved`; it warns, without blocking, of a request under review for that day
+    (`queue.sameDay`); and it saves its form as a sealed draft at a lock (`onBeforeLock`) and takes
+    it back when it opens again. HR's direct edit is never queued and fails at once offline.
+  - **Where it shows.** My Attendance draws the queued filings after the filed ones, each with its
+    state, never «قُدّم»; the punch card offers `punchRegularize` offline, which opens the dialog (a
+    check-in is never queued: `offline-guards.spec.ts` forbids the punch code from importing the
+    queue); the banner shows `queue.chip`, and `expiry.last` in the last 6 hours with forms
+    waiting; the unlock screen shows the count and `expiry.endedQueue`; the sign-in-again sheet
+    says `reconnect.queue`. A wipe warns first where the design says (`wipe.unsentWarning` in the
+    sign-out made without the network and at the account switch), and a wipe the server answered
+    says after how many forms went with the copy (`wipe.discarded`), never what they held. Changed
+    permissions delete the cached reads and keep the queue for the server to check again.
+  - **Strings:** every S4 key of §3.14, in both languages.
+  - **Deploy note.** During a rolling deploy or after a rollback, a page of the new build can meet
+    an API of the old one, which refuses `clientRequestId` with a `400`: an online filing shows the
+    error and is filed again; a queued one is marked refused and offers `queue.editResend`.
+
 - **Test accounts for offline use, so the phone trial runs in production** (OM10 as built, the
   owner's decision of 2026-12-02; `docs/12-planning/offline-mode-design.md` §1.2, §3.13, §8). There
   is no staging environment, so instead of turning `auth.offline.enabled` on there for the trial,

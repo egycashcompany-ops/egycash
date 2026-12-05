@@ -918,6 +918,14 @@ export const ErrorCodes = {
   MOBILE_DEVICE_TAKEN: 'MOBILE_DEVICE_TAKEN',
   /** 409 — the punch challenge was used, expired or belongs to another session or kind. Not kept. */
   MOBILE_PUNCH_CHALLENGE_EXPIRED: 'MOBILE_PUNCH_CHALLENGE_EXPIRED',
+
+  // ── HR attendance: regularizations (docs/12-planning/offline-mode-design.md §3.11) ─────────────
+  /**
+   * 409 — another user already filed a regularization with this `clientRequestId`. Nothing was
+   * written; the form makes a new id. The same filer repeating it gets 200 with the request that
+   * exists, whatever has been decided on it since.
+   */
+  ATTENDANCE_REGULARIZATION_REQUEST_REUSED: 'ATTENDANCE_REGULARIZATION_REQUEST_REUSED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

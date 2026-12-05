@@ -137,7 +137,7 @@ Five new collections. **Zero changes to any existing collection.**
 | `hr_shift_assignments` | `employeeId`, `shiftId`, `fromDate`, `toDate\|null`, `branchId` | `{employeeId, fromDate}`; partial unique on open interval |
 | `hr_attendance_punches` | `employeeId`, `at`, `direction`, `source`, `deviceId`, `branchIdAtPunch`, `importBatchId`, `supersededBy\|null` | `{employeeId, at}`; `{importBatchId}`; unique `{deviceId, at, employeeId}` for import idempotency |
 | `hr_attendance_days` | `employeeId`, `workDate`, `shiftId`, `status`, minutes fields (`worked`, `late`, `earlyLeave`, `overtime`, `approvedOvertime`), `leaveId\|null`, `flags`, `branchId`, `computedAt`, `frozenAt\|null` | **unique `{employeeId, workDate}`**; `{workDate, branchId}`; `{status}` |
-| `hr_attendance_regularizations` | `employeeId`, `workDate`, requested values, `reason`, `status`, approver fields | `{employeeId, workDate}`; `{status}` |
+| `hr_attendance_regularizations` | `employeeId`, `workDate`, requested values, `reason`, `status`, approver fields; `clientRequestId\|null` (offline mode S4, §7) | `{employeeId, workDate}`; `{status}`; `ux_clientRequestId` unique, partial on strings (§7) |
 
 `branchId` is the ADR-015 data-scope field on every collection that carries one, denormalized from
 the employee at write time — the same discipline every HR collection already follows. Per **D8**,
@@ -334,6 +334,34 @@ Final approval applies the change and triggers a recompute of that one day; reje
 step leaves the record untouched with the reason stored. A regularization on a **frozen** day is
 accepted but marked `postFreeze` so Payroll treats it as an adjustment to the next period — never
 a restatement of a paid one, because frozen rows are never rewritten (§4).
+
+**The client request id (offline mode, slice S4).** A self-service filing may carry a
+`clientRequestId`, a UUID the form makes when it opens and keeps across retries, so that a send
+repeated with it — a reply lost on a weak network, or the phone's send queue sending a request
+filed without a network — is answered with the request it already filed and never makes a second
+one ([offline-mode design](./offline-mode-design.md) §3.7, §3.11). The rules, in the order
+`regularizationService.create` applies them:
+
+1. A given id is looked up **first**, after the route's `authenticate` and `validate` and before the
+   permission checks and the pending-day guard. The same filer (`createdBy`) gets **200** with the
+   existing request, whatever has been decided on it since; anyone else gets **409**
+   `ATTENDANCE_REGULARIZATION_REQUEST_REUSED`, and nothing is written.
+2. A pending request for the day that the pending-day guard finds carrying the same id is that
+   repeat (a resend that overlapped its first send): 200, never the guard's 422. A different filing
+   for that day, with another id or none, is still refused with 422.
+3. Two sends that pass both look-ups race on the partial unique index `ux_clientRequestId`; the
+   loser's E11000 resolves to the request the winner filed, answered as in rule 1.
+
+A new request answers **201**, a repeat **200** (`create` returns `{ doc, replayed }`); a repeat is
+not audited, announced or notified again. Without an id, filing is unchanged. HR's direct edit (D7)
+is a decision, approved in the same call, so it is never queued or replayed: the contract refuses
+`clientRequestId` together with `employeeId` (400). `ux_clientRequestId` is partial on strings, so
+the rows with no id (a direct edit, and every row filed before the field existed) are outside it.
+`autoIndex` is off in production, so `regularizationIndexesReady()` builds that one index by name
+(`buildDeclaredIndex`, `apps/api/src/shared/base/index-plan.ts`) before the first filing that
+carries an id; the index sync keeps reporting the collection's other indexes. During a rolling
+deploy, an instance still on the old build refuses the id (its schema is strict) with a 400; the
+window is short and accepted (offline-mode design §3.12).
 
 ---
 

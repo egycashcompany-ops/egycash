@@ -637,6 +637,26 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Fleet — the go-live fuel-card photos' thumbnails move into Files.** Until now each go-live
+  card's thumbnail was read at request time from the folder committed beside the photos
+  (`fuel-card-photo-thumbs/`), and no go-live card had `image.thumb`. That folder is to leave the
+  repository, so a one-off boot step (`go-live:fuel-card-thumbs-files:v1`, after
+  `go-live:fuel-card-photos:v1`) stores each one as an uploaded thumbnail is stored: checked by
+  `validateThumb`, kept as a private `fuelCardThumb` file behind the cards' view grant, and linked
+  from `image.thumb`. It is started by the api only, not the worker: the app serves the
+  thumbnails, and a container-local store is not shared between the two services (ADR-020).
+  - A card is a go-live card when its photo's file name and byte size are the manifest's, the rule
+    the request-time fallback uses. A card that already has a thumbnail, a photo uploaded since, a
+    deleted card and a card with no photo are left alone; no other field changes and nothing is
+    deleted. `setThumb` takes an optional guard (`onlyFor`), so the step never replaces a
+    thumbnail sent after it read the card.
+  - The run is `done` only when no live go-live card is left without a thumbnail: it reads the
+    cards again, tries once more a card that changed under its write, and otherwise leaves the run
+    unfinished for the next boot, as a failure does. The row and the log hold counts only. The
+    request-time fallback stays until the folder is removed.
+  - Specs on synthetic cards and generated JPEGs only: `fuel-card-thumbs-to-files.spec.ts` and
+    `fleet-go-live-fuel-card-thumbs-files.spec.ts`.
+
 - **The phone's attendance key is kept through one shared IndexedDB helper, where it always was.**
   Slice S3a.1 of the offline-mode design (`docs/12-planning/offline-mode-design.md` §3.5); nothing
   changes for anyone, and nothing new is offered.

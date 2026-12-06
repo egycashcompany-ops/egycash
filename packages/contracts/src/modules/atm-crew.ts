@@ -65,14 +65,12 @@ export const CrewDate: z.ZodType<string> = z
 // ── The rules (App. B.5) ────────────────────────────────────────────────────────────────────────
 
 /**
- * A person's ATM role: the one recorded on «القادة والأخصائيون» when there is one, else his job
- * title's (§18, 2026-12-06 — `atmCrewRoleOfJobTitle`: the ATM leader title «قائد», an ATM specialist
- * title «أخصائي»), else a specialist (D7 — only somebody seated with no ATM title is left to it).
+ * D7 — a person with no role recorded is a specialist. Since §20 (the owner, 2026-12-06: «هيعلم على
+ * الناس بس اللى عنده ان يكون قائد او اخصائى») that answer is only for somebody ALREADY seated: the
+ * board's pools offer nobody unrecorded, and the save newly seats nobody unrecorded (`NO_ROLE`).
  */
-export const atmCrewRoleOf = (
-  recorded: AtmCrewRole | null | undefined,
-  fromJobTitle: AtmCrewRole | null = null,
-): AtmCrewRole => recorded ?? fromJobTitle ?? 'specialist';
+export const atmCrewRoleOf = (recorded: AtmCrewRole | null | undefined): AtmCrewRole =>
+  recorded ?? 'specialist';
 
 /** B2 — the leader's slot takes either role; a specialist's slot, a specialist only. */
 export const atmCrewSlotFits = (role: AtmCrewRole, slot: AtmCrewSlot): boolean =>
@@ -320,7 +318,10 @@ export interface AtmCrewPersonDto {
   phone: string | null;
   branchId: string | null;
   role: AtmCrewRole;
-  /** False — no role set yet on «القادة والأخصائيون»: read as a specialist (D7). */
+  /**
+   * False — no role set yet on «القادة والأخصائيون»: on neither of the board's pools, and refused
+   * newly seated (`NO_ROLE`, §20); somebody already seated reads as a specialist (D7).
+   */
   roleRecorded: boolean;
   /** False — seated on a row of the day but no longer of the branch's ATM crew (DA-14). */
   inCrew: boolean;

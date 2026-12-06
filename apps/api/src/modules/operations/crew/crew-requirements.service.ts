@@ -21,20 +21,11 @@
 // العمليات», «حضور الطاقم», the two dialogs and «توزيع المحصنات» read (code review 2026-12-02: the
 // owner's words cover every cash-transfer screen that offers crew people) — and «كشف الأطقم»'s flag
 // write refuses him (`OPERATIONS_CREW_MEMBER_ATM`), whatever «إدارات العمليات» ticks.
-//
-// §18 — THE OWNER'S JOB TITLES (2026-12-06): «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر
-// فى نقل الاموال و الصراف الالى انت مدخل عدد اكبر من اللى المفروض يكون موجود ف عدل الجزائيه». Every
-// read of the pool also asks the job title, by its name in the organization catalogue: only «قائد
-// طاقم», «أخصائي نقل أموال» or «اخصائى نقل اموال مندوب خ…» is offered (`isCitCrewJobTitle`), nobody
-// without one. Somebody already on a branch board's row with another title is named among the
-// seated. The flag write is no placement and asks no title: a row it writes offers nobody the pool
-// would not.
 import {
   ErrorCodes,
   OperationsSettingKeys,
   attendanceBucket,
   crewAvailabilityFrom,
-  isCitCrewJobTitle,
   type ListOperationsCrewRequirementsQuery,
   type OperationsCrewAttendanceDayDto,
   type OperationsCrewAttendanceDto,
@@ -211,7 +202,6 @@ class OperationsCrewRequirementsService {
    * (the configured departments, or the fallback), then:
    *   · the people HR places in the branch (X-5);
    *   · nobody of ATM's staff list (S8, §16) — on the configured path and the fallback alike;
-   *   · only a cash-transfer crew job title (§18, `isCitCrewJobTitle`);
    *   · nobody holding a row of another branch's board that day (Q11 would refuse them).
    * And `seated`: the people on the branch's rows who are not in the pool, so their chips are named.
    */
@@ -228,8 +218,7 @@ class OperationsCrewRequirementsService {
   }
 
   /**
-   * The pool of the company (`branch` null) or of one branch — never with ATM's staff (S8), only
-   * the cash-transfer crew titles (§18).
+   * The pool of the company (`branch` null) or of one branch — never with ATM's staff (S8).
    */
   private async pool(
     date: Date | undefined,
@@ -291,24 +280,45 @@ class OperationsCrewRequirementsService {
         ? []
         : assignments.filter((row) => !onBoard(row)).flatMap((row) => crewMembers(row)),
     );
-    // Everybody on this board's rows, and those of them the crew list does not hold — read once, so
-    // the job titles below are read once for everybody the answer may name.
-    const seatedOnBoard =
+    // S8 — ATM's staff list (the one the ATM board offers), taken away on the configured path and
+    // the fallback alike, from every pool: a branch's and the company's.
+    const atmStaff = await atmStaffDepartmentIds();
+    const notAtm = (employee: DirectoryEmployee): boolean =>
+      !isAtmPerson(atmStaff, employee.departmentId);
+    const roster =
+      branch === null
+        ? crewList.filter(notAtm)
+        : crewList.filter(
+            (employee) =>
+              employee.branchId === branch.branchId &&
+              notAtm(employee) &&
+              !heldElsewhere.has(employee.employeeId),
+          );
+    const search = query?.search?.trim().toLowerCase() ?? '';
+    const offered = roster.filter(
+      (employee) =>
+        // Somebody who has left is not offered, whichever way they were found.
+        employee.status !== 'exited' &&
+        (search === '' ||
+          employee.fullNameAr.toLowerCase().includes(search) ||
+          employee.code.toLowerCase().includes(search)),
+    );
+    const offeredIds = new Set(offered.map((employee) => employee.employeeId));
+    const seatedIds =
       branch === null
         ? []
-        : [...new Set(assignments.filter(onBoard).flatMap((row) => crewMembers(row)))];
-    const listed = new Map(crewList.map((employee) => [employee.employeeId, employee]));
-    const outsiderIds = seatedOnBoard.filter((employeeId) => !listed.has(employeeId));
-    const outsiders: ReadonlyMap<string, DirectoryEmployee> =
-      outsiderIds.length === 0 ? new Map() : await getDirectoryEmployees(outsiderIds);
+        : [...new Set(assignments.filter(onBoard).flatMap((row) => crewMembers(row)))].filter(
+            (employeeId) => !offeredIds.has(employeeId),
+          );
+    const seatedPeople: DirectoryEmployee[] =
+      seatedIds.length === 0 ? [] : [...(await getDirectoryEmployees(seatedIds)).values()];
 
     // «الوظيفة» (Round 19): the seats travel with the roster as ids; their names are the
-    // organization catalogue's, read once for the whole list rather than once per member. A seat
-    // the catalogue no longer has is shown as none, never as an id. §18 asks the same names who is
-    // crew at all (below).
+    // organization catalogue's, read once for the whole roster rather than once per member. A seat
+    // the catalogue no longer has is shown as none, never as an id.
     const jobTitleIds = [
       ...new Set(
-        [...crewList, ...outsiders.values()]
+        [...roster, ...seatedPeople]
           .map((employee) => employee.jobTitleId ?? null)
           .filter((id): id is string => id !== null),
       ),
@@ -323,44 +333,6 @@ class OperationsCrewRequirementsService {
       const name = id == null ? undefined : jobTitleNames.get(id);
       return id == null || name === undefined ? null : { id, name };
     };
-
-    // S8 — ATM's staff list (the one the ATM board offers), taken away on the configured path and
-    // the fallback alike, from every pool: a branch's and the company's.
-    const atmStaff = await atmStaffDepartmentIds();
-    const notAtm = (employee: DirectoryEmployee): boolean =>
-      !isAtmPerson(atmStaff, employee.departmentId);
-    // §18 — the owner, 2026-12-06: «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى نقل
-    // الاموال». Only a cash-transfer crew title: «قائد طاقم», «أخصائي نقل أموال» or «اخصائى نقل
-    // اموال مندوب خ…» (`isCitCrewJobTitle`). Nobody without a job title.
-    const crewTitled = (employee: DirectoryEmployee): boolean =>
-      isCitCrewJobTitle(jobTitleOf(employee.jobTitleId)?.name.ar);
-    const roster =
-      branch === null
-        ? crewList.filter((employee) => notAtm(employee) && crewTitled(employee))
-        : crewList.filter(
-            (employee) =>
-              employee.branchId === branch.branchId &&
-              notAtm(employee) &&
-              crewTitled(employee) &&
-              !heldElsewhere.has(employee.employeeId),
-          );
-    const search = query?.search?.trim().toLowerCase() ?? '';
-    const offered = roster.filter(
-      (employee) =>
-        // Somebody who has left is not offered, whichever way they were found.
-        employee.status !== 'exited' &&
-        (search === '' ||
-          employee.fullNameAr.toLowerCase().includes(search) ||
-          employee.code.toLowerCase().includes(search)),
-    );
-    const offeredIds = new Set(offered.map((employee) => employee.employeeId));
-    // Somebody already on this board's rows whom the pool does not offer — another title among them
-    // (§18: he keeps his seat) — is named.
-    const seatedPeople: DirectoryEmployee[] = seatedOnBoard.flatMap((employeeId) => {
-      if (offeredIds.has(employeeId)) return [];
-      const employee = listed.get(employeeId) ?? outsiders.get(employeeId);
-      return employee === undefined ? [] : [employee];
-    });
 
     // Everybody the answer names — the offered, and a branch board's seated outsiders, each read
     // once together with them below.

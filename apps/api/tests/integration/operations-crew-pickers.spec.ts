@@ -423,10 +423,9 @@ beforeAll(async () => {
     branchId: B,
     catalogId: cashCatalog,
   });
-  // A cash-transfer crew title (the owner's «قائد طاقم», §18): the pool offers no other.
   jobTitleId = await post('/platform/job-titles', {
     code: 'PK-CREW',
-    name: { ar: 'قائد طاقم', en: 'PK Captain' },
+    name: { ar: 'قائد اختباري', en: 'PK Captain' },
     jobGrade: 'G1',
   });
 

@@ -216,10 +216,14 @@ export const ErrorCodes = {
    * 422 — Round 23: a crew-board save, or a standing-crew save, NEWLY put somebody in a slot his
    * role does not fit (`fitsCrewSlot`): «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد
    * اخصائى». A captain-only in a specialist's slot, or a specialist — or somebody with no requirements
-   * row — in the captain's; a captain-specialist fits every slot. Somebody already in that same slot
-   * of that same row before the save stays. Details: `field` 'employeeId' (`code` 'NOT_A_CAPTAIN' or
-   * 'NOT_A_SPECIALIST', `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX',
-   * `message` the row's index in the save).
+   * row — in the captain's; a captain-specialist fits every slot. Since §20
+   * (docs/12-planning/atm-crew-board.md, the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى»)
+   * the slot reads only the marks of «كشف الأطقم»: somebody marked neither «قائد» nor «أخصائي» (or
+   * with no requirements row) fits NO slot — `NOT_A_CAPTAIN` in the captain's, `NOT_A_SPECIALIST` in
+   * a specialist's (`crewMarksFitSlot`). Somebody already in that same slot of that same row before
+   * the save stays. Details: `field` 'employeeId' (`code` 'NOT_A_CAPTAIN' or 'NOT_A_SPECIALIST',
+   * `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index
+   * in the save).
    */
   OPERATIONS_CREW_MEMBER_WRONG_SLOT: 'OPERATIONS_CREW_MEMBER_WRONG_SLOT',
   /**
@@ -292,17 +296,6 @@ export const ErrorCodes = {
    * (`code` 'ATM_CREW', `message` the employee's id).
    */
   OPERATIONS_CREW_MEMBER_ATM: 'OPERATIONS_CREW_MEMBER_ATM',
-  /**
-   * 422 — §18 (docs/12-planning/atm-crew-board.md), the owner, 2026-12-06: «دى انواع القادة وانواع
-   * الاخصائيين اللى انا عاوزخم يظهر فى نقل الاموال». A cash-transfer crew save NEWLY put on a row
-   * somebody whose HR job title is no cash-transfer crew title — «قائد طاقم», «أخصائي نقل أموال» or
-   * «اخصائى نقل اموال مندوب خ…» (`isCitCrewJobTitle`) — or who has no job title. The crew board's
-   * save and the standing crew's; somebody already on that row stays. Asked after `…_MEMBER_ATM`
-   * and before the board's `…_MEMBER_NOT_OFFERED`. Details: `field` 'employeeId' (`code`
-   * 'JOB_TITLE', `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message`
-   * the row's index in the save).
-   */
-  OPERATIONS_CREW_MEMBER_JOB_TITLE: 'OPERATIONS_CREW_MEMBER_JOB_TITLE',
   /**
    * 422 — the crew-picking screens per branch (docs/12-planning/atm-crew-board.md §17), the owner,
    * 2026-12-02: «يتقسموا بالفرع في نفس الشغل ده». A save that takes a crew row from «تعيين طاقم
@@ -630,10 +623,10 @@ export const ErrorCodes = {
   ATM_CREW_VEHICLE_TAKEN: 'ATM_CREW_VEHICLE_TAKEN',
   /**
    * 422 — a person newly placed is not one this slot may take: `{ field: 'body.rows.i.<slot>',
-   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'WRONG_SLOT', message: <employee id> }`.
-   * `NOT_CREW`: not of the branch's ATM crew — HR knows nobody by that id, or he is not in ATM's
-   * staff list in the branch, or (§18, 2026-12-06) his job title is no ATM crew title («قائد طاقم
-   * صراف آلي», or one of the three «اخصائى صراف الى» titles; none counts as none).
+   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'NO_ROLE' | 'WRONG_SLOT', message:
+   * <employee id> }`. `NO_ROLE` (§20, docs/12-planning/atm-crew-board.md): of the branch's crew, but
+   * no role recorded for him on «القادة والأخصائيون» yet — the board offers nobody until his role is
+   * set there.
    */
   ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
   /** 409 — another branch's row seats the person in that shift. */

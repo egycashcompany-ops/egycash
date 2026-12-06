@@ -456,11 +456,9 @@ beforeAll(async () => {
     name: { ar: 'نقل الأموال', en: 'Cash Transfer' },
     branchId: A,
   });
-  // An ATM crew title (the owner's «اخصائى صراف الى», §18): the board offers no other. A
-  // specialist's, so a person with no role recorded reads «أخصائي» as before.
   jobTitleId = await post('/platform/job-titles', {
     code: 'CB-ATM-TECH',
-    name: { ar: 'اخصائى صراف الى', en: 'SYN ATM Technician' },
+    name: { ar: 'فني صراف تجريبي', en: 'SYN ATM Technician' },
     jobGrade: 'G1',
   });
 
@@ -616,6 +614,11 @@ beforeAll(async () => {
   const ownId = await mkUser('atm-cb-own@ecms.local', { branchId: A });
   await rbacService.ensureAssignment(ownId, await role('CB own', ['atmCrew.view']), 'own');
   token.ownViewer = await login('atm-cb-own@ecms.local');
+
+  // §20 (the owner, 2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»): the save
+  // newly seats nobody whose role is not recorded on «القادة والأخصائيون». The specialists these
+  // cases seat are recorded so; the others (the absent, the one on leave …) are left unrecorded.
+  for (const employeeId of [specA1, specA2, specA3]) await setRole(employeeId, 'specialist');
 }, 300_000);
 
 beforeEach(async () => {
@@ -859,7 +862,9 @@ describe('Board contents (A4, D8)', () => {
     await setRole(leaderA, 'leader');
     const people = new Map((await board(D_READ, A)).people.map((p) => [p.employeeId, p]));
     expect(people.get(leaderA)).toMatchObject({ role: 'leader', roleRecorded: true });
-    expect(people.get(specA1)).toMatchObject({ role: 'specialist', roleRecorded: false });
+    expect(people.get(specA1)).toMatchObject({ role: 'specialist', roleRecorded: true });
+    // Nothing recorded: read as a specialist (D7) — and offered by neither pool until set (§20).
+    expect(people.get(absentA)).toMatchObject({ role: 'specialist', roleRecorded: false });
     expect(people.get(absentA)?.availability).toBe('absent');
     expect(people.get(specA1)?.availability).toBeNull();
     // Leaders first.

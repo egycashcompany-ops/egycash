@@ -19,11 +19,12 @@ export const registerOperationsSettings = (): void => {
   declareSetting({
     key: OperationsSettingKeys.CrewDepartmentIds,
     description:
-      'HR department ids whose employees holding a cash-transfer crew leader or specialist job ' +
-      'title (`isCitCrewJobTitle`) are the operations crew. Each id stands for its company-wide ' +
+      'HR department ids whose employees are listed on «كشف الأطقم», the operations crew roster, ' +
+      'whatever their job title. Of them, the crew board and the standing crew offer only those ' +
+      'marked «قائد» or «أخصائي» there (`isCrewRoleMarked`). Each id stands for its company-wide ' +
       'department: every active branch copy of the same catalog entry (or, never linked, of the ' +
       'same name) counts too, a branch added later included. Empty falls back to whoever already ' +
-      'holds a crew-requirements row and one of these titles.',
+      'holds a crew-requirements row.',
     // 200, not 50: the card saves every branch copy of each department it ticks, so a choice is
     // still anchored if one branch's copy is deleted — «نقل الأموال» alone is seven ids today, and
     // fifty would have refused a save of a handful of departments across the company's branches.

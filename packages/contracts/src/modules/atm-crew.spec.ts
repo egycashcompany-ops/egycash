@@ -96,16 +96,6 @@ describe('roles and slots (B2, D7)', () => {
     expect(atmCrewRoleOf(null)).toBe('specialist');
     expect(atmCrewRoleOf('leader')).toBe('leader');
   });
-
-  // §18 (2026-12-06): the role recorded on «القادة والأخصائيون» when there is one, else the job
-  // title's (`atmCrewRoleOfJobTitle`), else — a person seated with no ATM title — a specialist.
-  it('takes the job title’s role when none is recorded, and the recorded one over it', () => {
-    expect(atmCrewRoleOf(undefined, 'leader')).toBe('leader');
-    expect(atmCrewRoleOf(null, 'specialist')).toBe('specialist');
-    expect(atmCrewRoleOf('specialist', 'leader')).toBe('specialist');
-    expect(atmCrewRoleOf('leader', 'specialist')).toBe('leader');
-    expect(atmCrewRoleOf(undefined, null)).toBe('specialist');
-  });
 });
 
 describe('shifts (Q-shifts, D6)', () => {

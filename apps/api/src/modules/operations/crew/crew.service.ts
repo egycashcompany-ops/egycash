@@ -81,11 +81,6 @@
 // operation, `cash-vans.ts`) nor an ATM person (HR places him in ATM's staff list, the one the ATM
 // board offers, even when «إدارات العمليات» ticks his department, `crew-departments.ts`). The save
 // refuses them with their own codes (`OPERATIONS_CREW_VEHICLE_ATM`, `OPERATIONS_CREW_MEMBER_ATM`).
-//
-// §18 — THE OWNER'S JOB TITLES (2026-12-06): «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر
-// فى نقل الاموال». A branch's board newly seats only «قائد طاقم» or a cash-transfer specialist
-// title (`crew-job-titles.ts`, the pool's own rule): anybody else, nobody without a title included,
-// is refused (`OPERATIONS_CREW_MEMBER_JOB_TITLE`); somebody already on that row stays.
 import {
   ErrorCodes,
   OperationsEvents,
@@ -146,7 +141,6 @@ import { directionResolver } from './crew-direction';
 import { cashVanRule, isAtmVan, isCashVan } from './cash-vans';
 import { onBranchBoard, seesUnattributed } from './crew-branch';
 import { atmStaffDepartmentIds, isAtmPerson } from './crew-departments';
-import { citCrewTitled } from './crew-job-titles';
 import {
   byCarForPicker,
   byVehicleCodeNaturally,
@@ -816,14 +810,10 @@ class OperationsCrewService {
     // Reference integrity for the normalized employee ids, through the directory seam (the fleet
     // driver-profile precedent): existence and not-exited. Attendance (Round 22) and the role a
     // slot takes (Round 23) are asked separately, below. A new seat is also asked whether HR places
-    // it in ATM's staff list (S8, §16 — configured or not, whatever «إدارات العمليات» ticks), whether
-    // its job title is a cash-transfer crew title (§18) and its HR branch
-    // (docs/12-planning/atm-crew-board.md DC-9); no CIT department is checked.
+    // it in ATM's staff list (S8, §16 — configured or not, whatever «إدارات العمليات» ticks) and its
+    // HR branch (docs/12-planning/atm-crew-board.md DC-9); no CIT department is checked.
     const people = [...new Set(input.rows.flatMap(rowCrew))];
-    const placement = new Map<
-      string,
-      { branchId: string | null; departmentId: string | null; jobTitleId: string | null }
-    >();
+    const placement = new Map<string, { branchId: string | null; departmentId: string | null }>();
     for (const employeeId of people) {
       const employee = await getDirectoryEmployee(employeeId);
       if (employee === null) {
@@ -837,16 +827,12 @@ class OperationsCrewService {
       placement.set(employeeId, {
         branchId: employee.branchId,
         departmentId: employee.departmentId,
-        jobTitleId: employee.jobTitleId ?? null,
       });
     }
     // S8 — ATM's staff list, the one the ATM board offers (`crew-departments.ts`), on every install:
     // a department ticked on «إدارات العمليات» and on ATM's card is ATM's. Read once, when the save
     // names anybody.
     const atmStaff = people.length === 0 ? null : await atmStaffDepartmentIds();
-    // §18 — the job titles of the save's people, by name, in ONE read of the catalogue (the pool's
-    // own read): who holds a cash-transfer crew title (`isCitCrewJobTitle`).
-    const citTitled = await citCrewTitled([...placement.values()]);
 
     // Round 22: who of the save's people HR has away on the day — the pool's own answer
     // (`crewAvailabilityOn`), read once and outside the transaction: HR owns these facts.
@@ -1120,10 +1106,9 @@ class OperationsCrewService {
 
       // C1, D4 (DC-9) — «القادة والاخصائيين نقل اموال بس», and S8 — «ميبقاش ف اوبشن ان نقل اموال
       // تظهرلها اى حاجة منatm»: somebody NEWLY put on this branch's board is not of ATM's staff list
-      // (`OPERATIONS_CREW_MEMBER_ATM`, first), holds a cash-transfer crew job title (§18, the owner's
-      // «دى انواع القادة وانواع الاخصائيين»: `OPERATIONS_CREW_MEMBER_JOB_TITLE`) and is placed in the
-      // branch by HR — the facts the branch's pool applies, so the pool and the save agree. Somebody
-      // ALREADY on that row stays, by the rule the absences use. Refused per ROW.
+      // (`OPERATIONS_CREW_MEMBER_ATM`, first) and is placed in the branch by HR — the facts the
+      // branch's pool applies, so the pool and the save agree. Somebody ALREADY on that row stays, by
+      // the rule the absences use. Refused per ROW.
       input.rows.forEach((row, index) => {
         const current = seatedOf[index];
         const already = new Set(current === undefined ? [] : crewMembers(current));
@@ -1138,20 +1123,6 @@ class OperationsCrewService {
               {
                 details: [
                   { field: 'employeeId', code: 'ATM_CREW', message: employeeId },
-                  rowIndexDetail(index),
-                ],
-              },
-            );
-          }
-          // §18 — «قائد طاقم» or a cash-transfer specialist title; no title is none.
-          if (!citTitled(placed?.jobTitleId)) {
-            throw new AppError(
-              ErrorCodes.OPERATIONS_CREW_MEMBER_JOB_TITLE,
-              422,
-              `employee ${employeeId} holds no cash-transfer crew job title and cannot be put on a cash crew`,
-              {
-                details: [
-                  { field: 'employeeId', code: 'JOB_TITLE', message: employeeId },
                   rowIndexDetail(index),
                 ],
               },

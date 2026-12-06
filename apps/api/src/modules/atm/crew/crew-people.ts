@@ -13,17 +13,8 @@
 // people are its target's, as everywhere on /atm. Nobody who has left. A person seated on the day
 // who is no longer of the crew is still NAMED — `inCrew: false` — so his seat shows who holds it,
 // and is never offered (DA-14).
-//
-// §18 — THE OWNER'S JOB TITLES (2026-12-06): «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر
-// فى نقل الاموال و الصراف الالى». Of the leader list's people, the crew is only who holds «قائد طاقم
-// صراف آلي» or one of the owner's three ATM specialist titles (`isAtmCrewJobTitle`, by the title's
-// name in the organization catalogue); nobody without a title. His role: the one recorded on
-// «القادة والأخصائيون» when there is one, else the title's — the leader title «قائد», a specialist
-// title «أخصائي» — so the leaders' pool no longer waits for roles to be set.
 import {
   atmCrewRoleOf,
-  atmCrewRoleOfJobTitle,
-  isAtmCrewJobTitle,
   type AtmCrewPersonDto,
   type AtmLeaderDepartmentsSource,
 } from '@ecms/contracts';
@@ -56,9 +47,9 @@ const byRoleThenName = (a: AtmCrewPersonFacts, b: AtmCrewPersonFacts): number =>
 
 /**
  * The people of the board of `branchId` (already resolved through the links): the leader list's
- * employees whose HR branch is filed as it, not exited, holding an ATM crew job title (§18) —
- * `inCrew: true` — and every one of `seatedIds` who is not among them (`inCrew: false`), read once
- * together. `links`: the ones the request already read, else the stored ones.
+ * employees whose HR branch is filed as it, not exited (`inCrew: true`), and every one of
+ * `seatedIds` who is not among them (`inCrew: false`), read once together. `links`: the ones the
+ * request already read, else the stored ones.
  */
 export const atmCrewPeople = async (
   branchId: string,
@@ -68,21 +59,18 @@ export const atmCrewPeople = async (
   const filedAs = new Set(branchesFiledAs(links ?? (await loadAtmBranchLinks()), branchId));
   const { effectiveIds, source } = await atmLeadersService.source();
 
-  // The leader list's people of the branch who have not left — the crew, once their job titles say
-  // so (§18, below).
-  const candidates = new Map<string, DirectoryEmployee>();
+  const crew = new Map<string, DirectoryEmployee>();
   for (const employee of await listDirectoryEmployeesByDepartment(effectiveIds)) {
     if (employee.status === 'exited' || employee.branchId === null) continue;
     if (!filedAs.has(employee.branchId.toLowerCase())) continue;
-    if (!candidates.has(employee.employeeId)) candidates.set(employee.employeeId, employee);
+    if (!crew.has(employee.employeeId)) crew.set(employee.employeeId, employee);
   }
-  const outsiderIds = [...new Set(seatedIds)].filter((id) => !candidates.has(id));
+  const outsiderIds = [...new Set(seatedIds)].filter((id) => !crew.has(id));
   const outsiders =
     outsiderIds.length === 0 ? [] : [...(await getDirectoryEmployees(outsiderIds)).values()];
 
-  const everyone = [...candidates.values(), ...outsiders];
+  const everyone = [...crew.values(), ...outsiders];
   const ids = everyone.map((employee) => employee.employeeId);
-  // The roles and the job titles' names — each read once for everybody.
   const [roles, titles] = await Promise.all([
     atmCrewRoleRepository.findByEmployees(ids),
     jobTitleRepository.findByIdsSystem([
@@ -97,22 +85,6 @@ export const atmCrewPeople = async (
   const titleOf = new Map(
     titles.map((title) => [String(title._id), { ar: title.name.ar, en: title.name.en }]),
   );
-  const titleNameOf = (employee: DirectoryEmployee): string | undefined =>
-    employee.jobTitleId == null ? undefined : titleOf.get(employee.jobTitleId)?.ar;
-
-  // §18 — the owner, 2026-12-06: «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى ...
-  // الصراف الالى». Only «قائد طاقم صراف آلي» or an ATM specialist title of the owner's is the crew;
-  // somebody of the list with another title, or none, is not — seated, he is named as an outsider.
-  const crew = new Map(
-    [...candidates].filter(([, employee]) => isAtmCrewJobTitle(titleNameOf(employee))),
-  );
-  const seated = new Set(seatedIds);
-  const named = [
-    ...[...candidates.values()].filter(
-      (employee) => !crew.has(employee.employeeId) && seated.has(employee.employeeId),
-    ),
-    ...outsiders,
-  ];
 
   const toFacts = (employee: DirectoryEmployee, inCrew: boolean): AtmCrewPersonFacts => {
     const recorded = roleOf.get(employee.employeeId);
@@ -126,8 +98,7 @@ export const atmCrewPeople = async (
       jobTitle: titleId === null || title === undefined ? null : { id: titleId, name: title },
       phone: employee.phone,
       branchId: employee.branchId,
-      // §18 — the role recorded on «القادة والأخصائيون», else the title's.
-      role: atmCrewRoleOf(recorded, atmCrewRoleOfJobTitle(title?.ar)),
+      role: atmCrewRoleOf(recorded),
       roleRecorded: recorded !== undefined,
       inCrew,
     };
@@ -136,7 +107,7 @@ export const atmCrewPeople = async (
   return {
     people: [
       ...[...crew.values()].map((employee) => toFacts(employee, true)),
-      ...named.map((employee) => toFacts(employee, false)),
+      ...outsiders.map((employee) => toFacts(employee, false)),
     ].sort(byRoleThenName),
     source,
   };

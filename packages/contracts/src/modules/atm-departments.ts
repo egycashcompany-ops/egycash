@@ -14,8 +14,17 @@
 import { type LocalizedString } from '../common/index.js';
 // `import type`: only the word for where the list came from — no runtime edge to atm-settings.ts.
 import type { AtmLeaderDepartmentsSource } from './atm-settings.js';
-// The fold, moved unchanged to its own file so the job title rule reads names alike (§18).
-import { foldArabic } from './arabic-name-fold.js';
+
+/** Diacritics and tatweel dropped, the hamza forms, final ya and ta marbuta folded. */
+const foldArabic = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[ً-ْٰـ]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /** «صراف آلي», «الصراف الآلي», «الصرافات الآلية» — folded. */
 const ARABIC_ATM = /صراف(?:ات)?\s+(?:ال)?الي/;

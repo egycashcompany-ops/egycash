@@ -25,8 +25,10 @@ import {
   UpdateOperationsShiftTypeSchema,
   canonicalCrewRowColour,
   canonicalOperationsDirection,
+  crewMarksFitSlot,
   crewRoleOf,
   fitsCrewSlot,
+  isCrewRoleMarked,
   normalizeOperationsDirection,
   operationsDirectionNamesSomething,
   type OperationsCrewMemberDto,
@@ -540,6 +542,33 @@ describe('Round 23 — who may take which slot («ممنوع ان اعين قا�
 
   it('names the refusal of somebody newly put in a slot his role does not fit', () => {
     expect(ErrorCodes.OPERATIONS_CREW_MEMBER_WRONG_SLOT).toBe('OPERATIONS_CREW_MEMBER_WRONG_SLOT');
+  });
+});
+
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين
+// اخصائى». The role is only the one marked on «كشف الأطقم»: somebody marked neither «قائد» nor
+// «أخصائي» is on neither column of the board until marked, and no slot takes him newly. Round 23's
+// rule stands for the marked.
+describe('§20 — the slot reads only the marks', () => {
+  const flags = (isCaptain: boolean, isSpecialist: boolean) => ({ isCaptain, isSpecialist });
+
+  it('is marked when «قائد», «أخصائي» or both are ticked — never with neither, or no row', () => {
+    expect(isCrewRoleMarked(flags(true, false))).toBe(true);
+    expect(isCrewRoleMarked(flags(false, true))).toBe(true);
+    expect(isCrewRoleMarked(flags(true, true))).toBe(true);
+    expect(isCrewRoleMarked(flags(false, false))).toBe(false);
+    expect(isCrewRoleMarked(null)).toBe(false);
+    expect(isCrewRoleMarked(undefined)).toBe(false);
+  });
+
+  it('seats the marked by Round 23, and somebody marked neither in no slot', () => {
+    const fits = (marks: { isCaptain: boolean; isSpecialist: boolean } | null): string =>
+      OPERATIONS_CREW_SLOTS.filter((slot) => crewMarksFitSlot(marks, slot)).join(' ');
+    expect(fits(flags(true, false))).toBe('captain');
+    expect(fits(flags(false, true))).toBe('specialist1 specialist2');
+    expect(fits(flags(true, true))).toBe('captain specialist1 specialist2');
+    expect(fits(flags(false, false))).toBe('');
+    expect(fits(null)).toBe('');
   });
 });
 

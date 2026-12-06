@@ -1,10 +1,10 @@
 // What the registry says `atm.maintenanceLeaderDepartmentIds` is (docs/12-planning/atm-crew-board.md
-// §18, Review log: code review of §19, finding 3). `GET /settings` sends the declaration's
-// description as `definition.description` (settings.service.ts), and the System settings row prints
-// it whenever the web catalog has no words for the key — so it must say what the catalog says: the
-// leader pickers offer the departments' employees, but the ATM crew board and «القادة والأخصائيون»
-// only those holding an ATM crew title (`isAtmCrewJobTitle`, `crew/crew-people.ts`). It named the
-// departments' employees as the crew of both screens, with no title.
+// §20). `GET /settings` sends the declaration's description as `definition.description`
+// (settings.service.ts), and the System settings row prints it whenever the web catalog has no words
+// for the key — so it must say what the catalog says. The owner, 2026-12-06: «الصراف الالى مش هيختار
+// ادارات هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»: the leader pickers offer the
+// departments' employees as before; «القادة والأخصائيون» lists them, each in their branch, whatever
+// their job title; and the ATM crew board offers only those whose role is set there.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AtmSettingKeys } from '@ecms/contracts';
 import {
@@ -21,16 +21,15 @@ afterEach(() => {
 });
 
 describe('the registry description of atm.maintenanceLeaderDepartmentIds', () => {
-  it('names the ATM crew job title the two crew screens ask of the leader list (§18)', () => {
+  it('lists the people on «القادة والأخصائيون», and the board offers only the set (§20)', () => {
     registerAtmSettings();
     const description =
       getSettingDeclaration(AtmSettingKeys.MaintenanceLeaderDepartmentIds)?.description ?? '';
-    // The leader pickers are unchanged; the two crew screens take only the titled, each in his branch.
+    // The leader pickers are unchanged; the roles screen lists them, the board only those set there.
     expect(description).toContain(
       'HR department ids whose employees populate the leader pickers (the maintenance close and ' +
-        'both kinds of edit dialog) and, each in their branch and only those holding an ATM crew ' +
-        'leader or specialist job title (`isAtmCrewJobTitle`), the ATM crew board and «القادة ' +
-        'والأخصائيون».',
+        'both kinds of edit dialog) and, each in their branch, «القادة والأخصائيون»; of them, the ' +
+        'ATM crew board offers only those whose role is set there.',
     );
   });
 });

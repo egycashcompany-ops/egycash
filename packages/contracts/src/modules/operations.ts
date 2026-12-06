@@ -2283,6 +2283,25 @@ export const fitsCrewSlot = (role: OperationsCrewRole, slot: OperationsCrewSlot)
   role === 'dual' || (slot === 'captain' ? role === 'captain' : role === 'specialist');
 
 /**
+ * §20 (docs/12-planning/atm-crew-board.md) — is he marked on «كشف الأطقم»: «قائد», «أخصائي», or both?
+ * The owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى». Somebody marked neither — or with no
+ * requirements row — is on neither column of the board and the standing crew until he is marked.
+ */
+export const isCrewRoleMarked = (
+  requirements: { isCaptain: boolean; isSpecialist: boolean } | null | undefined,
+): boolean => requirements?.isCaptain === true || requirements?.isSpecialist === true;
+
+/**
+ * §20 — may somebody with these marks NEWLY take this slot? Round 23's rule on his role
+ * (`fitsCrewSlot`), and nobody marked neither «قائد» nor «أخصائي» takes any slot: `crewRoleOf` reads
+ * him as a specialist (the answer for a seat he already holds), but the role is only the one marked.
+ */
+export const crewMarksFitSlot = (
+  requirements: { isCaptain: boolean; isSpecialist: boolean } | null | undefined,
+  slot: OperationsCrewSlot,
+): boolean => isCrewRoleMarked(requirements) && fitsCrewSlot(crewRoleOf(requirements), slot);
+
+/**
  * Round 20 — the row's tint on the crew board: «وعاوز زرا يبقى فى كذا لون اقدر الون به الصف». A
  * planner's mark, nothing more: no rule reads it.
  *

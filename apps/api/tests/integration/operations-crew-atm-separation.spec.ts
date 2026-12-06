@@ -54,7 +54,6 @@ import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
-import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { OperationsCrewAssignmentModel } from '../../src/modules/operations/crew/crew-assignment.model';
 import { OperationsCrewRequirementsModel } from '../../src/modules/operations/crew/crew-requirements.model';
 import { OperationsStandingCrewModel } from '../../src/modules/operations/standing-crew/standing-crew.model';
@@ -83,7 +82,6 @@ let cashDeptA = '';
 let atmDeptA = '';
 let techDeptA = '';
 let jobTitleId = '';
-let atmJobTitleId = '';
 let typeId = '';
 let cashOp = ''; // «نقل أموال» — Fleet's rule reads it as cash
 let atmOp = ''; // «ماكينات ATM» — Fleet's rule reads it as ATM
@@ -179,7 +177,7 @@ const ok = async <T>(req: request.Test): Promise<T> => {
 
 let nid = 0;
 let phone = 64_000_000;
-const mkEmployee = async (fullNameAr: string, departmentId: string, titleId = jobTitleId) => {
+const mkEmployee = async (fullNameAr: string, departmentId: string) => {
   nid += 1;
   phone += 1;
   const res = await call('post', '/hr/employees/direct', {
@@ -196,7 +194,7 @@ const mkEmployee = async (fullNameAr: string, departmentId: string, titleId = jo
       references: [],
     },
     employment: {
-      jobTitleId: titleId,
+      jobTitleId,
       departmentId,
       branchId: A,
       employmentType: 'fullTime',
@@ -228,12 +226,6 @@ const mkVehicle = async (code: string, operationId: string) => {
 };
 
 const oid = (id: string) => new Types.ObjectId(id);
-/** HR's job title of one employee, written straight in (synthetic). */
-const setTitle = (employeeId: string, titleId: string) =>
-  EmployeeModel.updateOne(
-    { _id: oid(employeeId) },
-    { $set: { 'employment.jobTitleId': oid(titleId) } },
-  ).exec();
 const dayIdOf = async (date: string): Promise<Types.ObjectId> =>
   (await operationsDayService.ensureForDate(at(date), adminId))._id;
 
@@ -318,16 +310,9 @@ beforeAll(async () => {
     name: { ar: 'فنيو الصيانة', en: 'Maintenance technicians' },
     branchId: A,
   });
-  // The owner's crew titles (§18): each side offers only its own — the cash-transfer specialist's
-  // for the cash people, the ATM specialist's for ATM's (`atmJobTitleId`).
   jobTitleId = await post('/platform/job-titles', {
     code: 'SEP-CREW',
-    name: { ar: 'أخصائي نقل أموال', en: 'SYN Separation Specialist' },
-    jobGrade: 'G1',
-  });
-  atmJobTitleId = await post('/platform/job-titles', {
-    code: 'SEP-ATM-CREW',
-    name: { ar: 'اخصائى صراف الى', en: 'SYN Separation ATM Specialist' },
+    name: { ar: 'أخصائي فصل تجريبي', en: 'SYN Separation Specialist' },
     jobGrade: 'G1',
   });
 
@@ -364,7 +349,7 @@ beforeAll(async () => {
 
   capA = await mkEmployee('قائد فصل تجريبي', cashDeptA);
   specA = await mkEmployee('أخصائي فصل تجريبي', cashDeptA);
-  atmEmp = await mkEmployee('موظف صراف فصل تجريبي', atmDeptA, atmJobTitleId);
+  atmEmp = await mkEmployee('موظف صراف فصل تجريبي', atmDeptA);
   techEmp = await mkEmployee('فني فصل تجريبي', techDeptA);
   const flag = async (employeeId: string, flags: object) => {
     const res = await call('put', `/operations/crew-board/requirements/${employeeId}`, flags);
@@ -459,21 +444,12 @@ describe('«لوحة التشغيلة» — no ATM van and no ATM person, listed
 
   it('ATM’s card ticked: its units decide on both sides — the technicians are ATM’s, «الصراف الآلي» is not', async () => {
     await setSetting(AtmSettingKeys.MaintenanceLeaderDepartmentIds, [techDeptA]);
-    // Each side offers only its own crew titles (§18): here the technician holds ATM's and the
-    // «الصراف الآلي» employee the cash transfer's, so the departments alone decide the side.
-    await setTitle(techEmp, atmJobTitleId);
-    await setTitle(atmEmp, jobTitleId);
-    try {
-      const pool = memberIds(await branchPool(D_BOARD));
-      expect(pool).not.toContain(techEmp);
-      expect(pool).toContain(atmEmp);
-      const atm = atmPeople(await atmBoard(D_BOARD));
-      expect(atm).toContain(techEmp);
-      expect(atm).not.toContain(atmEmp);
-    } finally {
-      await setTitle(techEmp, jobTitleId);
-      await setTitle(atmEmp, atmJobTitleId);
-    }
+    const pool = memberIds(await branchPool(D_BOARD));
+    expect(pool).not.toContain(techEmp);
+    expect(pool).toContain(atmEmp);
+    const atm = atmPeople(await atmBoard(D_BOARD));
+    expect(atm).toContain(techEmp);
+    expect(atm).not.toContain(atmEmp);
   });
 });
 

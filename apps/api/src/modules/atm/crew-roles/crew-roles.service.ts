@@ -2,12 +2,11 @@
 // (docs/12-planning/atm-crew-board.md §9.1, B3, D9, DA-13).
 //
 // B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد». Every ATM person of the branch — the people the
-// board offers (crew/crew-people.ts: the leader list's departments, each in their branch, holding an
-// ATM crew job title, §18) — with «قائد» or «أخصائي». A press saves at once, one person at a time,
-// last write wins, as «متطلبات الطاقم» does on the CIT board; audited; then every desk of the branch
-// is told (`atm.crewBoard`). A person with no role recorded has his job title's (§18: the ATM leader
-// title «قائد», an ATM specialist title «أخصائي»), shown as the default. A role change never edits a
-// saved crew row: a leader already in a specialist slot keeps his seat, and the board marks it.
+// board offers (crew/crew-people.ts: the leader list's departments, each in their branch) — with
+// «قائد» or «أخصائي». A press saves at once, one person at a time, last write wins, as «متطلبات
+// الطاقم» does on the CIT board; audited; then every desk of the branch is told (`atm.crewBoard`).
+// A person with no role recorded is a specialist (D7). A role change never edits a saved crew row: a
+// leader already in a specialist slot keeps his seat, and the board marks it.
 import {
   ErrorCodes,
   type AtmCrewRolePersonDto,
@@ -55,9 +54,8 @@ class AtmCrewRolesService {
 
   /**
    * `PUT /atm/crew-roles/:employeeId` — the write rule on `body.branchId` (400 / 403); the person
-   * must be of that branch's ATM crew — an ATM crew job title included (§18) — (422
-   * `ATM_CREW_PERSON_REFUSED` `NOT_CREW`). A role already recorded as sent writes nothing; a role
-   * equal to the title's is recorded all the same (it then stays when the title changes).
+   * must be of that branch's ATM crew (422 `ATM_CREW_PERSON_REFUSED` `NOT_CREW`). A role already
+   * recorded as sent writes nothing.
    */
   async set(
     employeeId: string,

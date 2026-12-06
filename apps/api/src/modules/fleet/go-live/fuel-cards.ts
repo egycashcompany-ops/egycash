@@ -11,6 +11,10 @@
 //
 // IT IS IDEMPOTENT BY CARD NUMBER: a re-run after the lease is taken over finds every card already
 // written under «already there» and writes only the rest.
+//
+// IT NAMES A CARD BY ITS LAST FOUR. The row is read on `GET /fleet/go-live` by people who do not
+// hold `fleetFuelCard.reveal`, so a refusal, a list or a failure written here — on the row or to
+// the log — carries «•••• 1234», never the number (`masking.ts`).
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';

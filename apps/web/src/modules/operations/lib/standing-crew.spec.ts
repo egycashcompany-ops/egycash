@@ -489,15 +489,15 @@ describe('Round 27 — the drop, the pick and the filters are the board’s, on 
 
   it('the filters narrow the table only: the vehicle, a person by name or code', () => {
     const members = new Map([
-      ['cap-a', { fullNameAr: 'أحمد سيد', code: '0100007' }],
-      ['sp-4', { fullNameAr: 'عمرو سعيد', code: '0300014' }],
+      ['cap-a', { fullNameAr: 'أحمد سيد', code: '0970007' }],
+      ['sp-4', { fullNameAr: 'عمرو سعيد', code: '0990014' }],
     ]);
     const memberOf = (id: string) => members.get(id);
     const shown = (filter: typeof EMPTY_ROW_FILTER) =>
       SERVER.filter((one) => matchesRowFilter(one, filter, { memberOf })).map((one) => one.key);
     expect(shown({ ...EMPTY_ROW_FILTER, vans: ['v-248'] })).toEqual(['van:v-248']);
     expect(shown({ ...EMPTY_ROW_FILTER, person: 'احمد' })).toEqual(['van:v-213']);
-    expect(shown({ ...EMPTY_ROW_FILTER, person: '0300014' })).toEqual(['van:v-248']);
+    expect(shown({ ...EMPTY_ROW_FILTER, person: '0990014' })).toEqual(['van:v-248']);
   });
 
   it('«تراجع» takes back one operation: a vehicle added, then a person seated, one press each', () => {

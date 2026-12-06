@@ -230,7 +230,7 @@ describe('«موظفو الصراف الآلي — قائمة القائد» on 
 describe('the leader pickers', () => {
   const ROW = {
     id: 'm1',
-    machineCode: '27720226',
+    machineCode: '99990026',
     machineName: 'SYN',
   } as unknown as AtmMaintenanceDto;
 

@@ -96,9 +96,9 @@ beforeEach(() => {
 describe('the people register', () => {
   it('reads in the reader’s scope and carries what each person holds now', async () => {
     mocks.searchDirectoryEmployees.mockResolvedValue(
-      page([listing('0100001'), listing('0100002', 'exited')]),
+      page([listing('9910001'), listing('9910002', 'exited')]),
     );
-    mocks.countOpenByEmployees.mockResolvedValue(new Map([['e-0100002', 2]]));
+    mocks.countOpenByEmployees.mockResolvedValue(new Map([['e-9910002', 2]]));
 
     const result = await itPeopleService.list(
       { status: 'all', sortBy: 'name', sortDir: 'asc', page: 1, pageSize: 25 },
@@ -109,10 +109,10 @@ describe('the people register', () => {
     expect(mocks.searchDirectoryEmployees).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'all', anyOfScopes: scopes }),
     );
-    expect(mocks.countOpenByEmployees).toHaveBeenCalledWith(['e-0100001', 'e-0100002'], assetScope);
+    expect(mocks.countOpenByEmployees).toHaveBeenCalledWith(['e-9910001', 'e-9910002'], assetScope);
     expect(result.items.map((p) => [p.code, p.status, p.openCustodyCount])).toEqual([
-      ['0100001', 'active', 0],
-      ['0100002', 'exited', 2],
+      ['9910001', 'active', 0],
+      ['9910002', 'exited', 2],
     ]);
     expect(result.items[1]?.exitedAt).toBe('2026-05-01T00:00:00.000Z');
   });
@@ -121,7 +121,7 @@ describe('the people register', () => {
     // A lines or store keeper (2026-11-17) finds the people they hand things to, and learns from
     // the list nothing of how many devices anybody holds.
     mocks.searchDirectoryEmployees.mockResolvedValue(
-      page([listing('0100001'), listing('0100002')]),
+      page([listing('9910001'), listing('9910002')]),
     );
     const result = await itPeopleService.list(
       { status: 'all', sortBy: 'name', sortDir: 'asc', page: 1, pageSize: 25 },
@@ -131,8 +131,8 @@ describe('the people register', () => {
     expect(mocks.countOpenByEmployees).not.toHaveBeenCalled();
     expect(result.items.map((p) => p.openCustodyCount)).toEqual([0, 0]);
 
-    mocks.searchDirectoryEmployees.mockResolvedValue(page([listing('0100001')]));
-    expect((await itPeopleService.get('e-0100001', scopes, noRegisters)).openCustodyCount).toBe(0);
+    mocks.searchDirectoryEmployees.mockResolvedValue(page([listing('9910001')]));
+    expect((await itPeopleService.get('e-9910001', scopes, noRegisters)).openCustodyCount).toBe(0);
     expect(mocks.countOpenByEmployees).not.toHaveBeenCalled();
   });
 
@@ -156,7 +156,7 @@ describe('a person the reader’s registers name — «المُسلِّم يرى
   // scoped read misses them, and the page is still the keeper's.
   const id = new Types.ObjectId().toHexString();
   const person = new Types.ObjectId(id);
-  const inB = { ...listing('0200001'), employeeId: id, branchId: 'b2' };
+  const inB = { ...listing('9920001'), employeeId: id, branchId: 'b2' };
 
   /** The scoped read misses; the unscoped one finds the person. */
   const missThenFind = (): void => {
@@ -184,7 +184,7 @@ describe('a person the reader’s registers name — «المُسلِّم يرى
     expect(unscopedRead()).toEqual({ employeeIds: [id], status: 'all', page: 1, pageSize: 1 });
     expect(unscopedRead()).not.toHaveProperty('scope');
     expect(unscopedRead()).not.toHaveProperty('anyOfScopes');
-    expect(result).toMatchObject({ employeeId: id, code: '0200001', branchId: 'b2' });
+    expect(result).toMatchObject({ employeeId: id, code: '9920001', branchId: 'b2' });
     // What they hold is still counted within the reader's own `itAsset.view`.
     expect(mocks.countOpenByEmployees).toHaveBeenCalledWith([id], assetScope);
     expect(result.openCustodyCount).toBe(1);
@@ -254,7 +254,7 @@ describe('a person the reader’s registers name — «المُسلِّم يرى
 describe('the recipients a hand-over may name', () => {
   it('are the employed people of every branch — unscoped, searched, by name, the page asked', async () => {
     mocks.searchDirectoryEmployees.mockResolvedValue(
-      page([listing('0100001'), { ...listing('0200001'), branchId: 'b2' }]),
+      page([listing('9910001'), { ...listing('9920001'), branchId: 'b2' }]),
     );
 
     const result = await itPeopleService.recipients({ search: 'وليد', pageSize: 5 });
@@ -274,8 +274,8 @@ describe('the recipients a hand-over may name', () => {
     expect(asked).not.toHaveProperty('branchId');
     // Four facts a row — none of the register's dates, login, placement ids or custody counts.
     expect(result).toEqual([
-      { employeeId: 'e-0100001', code: '0100001', fullNameAr: 'موظف 0100001', branchId: 'b1' },
-      { employeeId: 'e-0200001', code: '0200001', fullNameAr: 'موظف 0200001', branchId: 'b2' },
+      { employeeId: 'e-9910001', code: '9910001', fullNameAr: 'موظف 9910001', branchId: 'b1' },
+      { employeeId: 'e-9920001', code: '9920001', fullNameAr: 'موظف 9920001', branchId: 'b2' },
     ]);
     expect(mocks.countOpenByEmployees).not.toHaveBeenCalled();
   });
@@ -299,7 +299,7 @@ describe('the technicians', () => {
 
   it('are the chosen departments’ people, whoever is asking', async () => {
     mocks.resolveSetting.mockResolvedValue([IT_DEPARTMENT]);
-    mocks.searchDirectoryEmployees.mockResolvedValue(page([listing('0100009')]));
+    mocks.searchDirectoryEmployees.mockResolvedValue(page([listing('9910009')]));
 
     const result = await itPeopleService.technicians({
       search: 'أحمد',
@@ -311,7 +311,7 @@ describe('the technicians', () => {
     });
 
     expect(result.configured).toBe(true);
-    expect(result.items.map((t) => [t.code, t.userId])).toEqual([['0100009', 'u-0100009']]);
+    expect(result.items.map((t) => [t.code, t.userId])).toEqual([['9910009', 'u-9910009']]);
     const asked = mocks.searchDirectoryEmployees.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(asked).toMatchObject({
       departmentIds: [IT_DEPARTMENT],
@@ -327,7 +327,7 @@ describe('assigning a ticket', () => {
   const employee = (
     status: DirectoryEmployee['status'],
     departmentId: string | null = IT_DEPARTMENT,
-  ): DirectoryEmployee => ({ ...listing('0100009', status), departmentId });
+  ): DirectoryEmployee => ({ ...listing('9910009', status), departmentId });
 
   it('behaves exactly as before until an IT department has been chosen', async () => {
     mocks.resolveSetting.mockResolvedValue([]);

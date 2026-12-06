@@ -128,7 +128,7 @@ const van = (
 const V101 = van('101', [person('c1', 'أحمد فتحي السيد')], 'المعادي - حلوان');
 const V104 = van(
   '104',
-  [person('c2', 'شادي محمد أحمد'), person('c3', 'كريم سمير علي')],
+  [person('c2', 'زاهر محمد أحمد'), person('c3', 'كريم سمير علي')],
   'مدينة نصر',
 );
 const V112 = van('112', [person('c4', 'محمود حسن عبد الله')], 'الجيزة');
@@ -480,7 +480,7 @@ describe('«توزيع المحصنات» — the desk', () => {
     const line = v104.slice(v104.indexOf('data-van-captain-line='));
     expect(line).toMatch(/^data-van-captain-line="cr-104"[^>]*><span data-van-captain="c2"/);
     expect(line.slice(0, line.indexOf('data-van-packages='))).not.toContain('data-van-count');
-    expect(v104).toContain('شادي محمد أحمد');
+    expect(v104).toContain('زاهر محمد أحمد');
     expect(v104).not.toContain('data-van-captain="c3"');
     expect(vanOf(html, 'cr-104').slice(0, v104.indexOf('data-van-load='))).not.toContain(
       'كريم سمير علي',
@@ -1023,7 +1023,7 @@ describe('«توزيع المحصنات» — «الفرع»: one branch’s van
     const other = vanOf(html, 'cr-104');
     expect(other).toContain('data-van-other-branch="true"');
     expect(other).toContain(ar('operations.distribution.otherBranch'));
-    expect(other).toContain('شادي محمد أحمد');
+    expect(other).toContain('زاهر محمد أحمد');
     // The محصنة saved on it stays on it — never on the left as «on no van».
     expect(other).toContain('data-distribution-shipment="s-104"');
     expect(leftOf(html)).not.toContain('data-distribution-shipment="s-104"');

@@ -1,130 +1,95 @@
-// The owner's two fuel-card sheets, on rows, with no database: what the asset holds, that every
-// code in it is a car of the registry, and where the plan puts each card — nothing left out.
-import { readFileSync, readdirSync } from 'node:fs';
+// The fuel-card sheets, on rows, with no database: how a sheet file is read, where the plan puts
+// each card — nothing left out — and that nothing the step writes out carries a whole number.
+//
+// The data is SYNTHETIC, written to a temp folder: card numbers are the issuer's public prefix,
+// six zeros and one index digit, and every password is «0000». The owner's real sheets are in the
+// database and never in the repository.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { resolveGoLiveDataDir } from './vehicles';
-import { parseCars } from './vehicles-import';
-import { VEHICLE_CHANGES_NEW_FILE } from './vehicle-changes';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { FleetFuelCardModel } from '../fuel-cards/fuel-card.model';
 import {
+  applyFuelCards,
   FUEL_CARDS_FILE,
   parseFuelCards,
   planFuelCards,
   type FuelCardRow,
 } from './fuel-cards-import';
 import { FUEL_CARDS_GO_LIVE_MARK } from './fuel-cards';
-import {
-  FUEL_CARD_PHOTOS_DIR,
-  FUEL_CARD_PHOTOS_GO_LIVE_MARK,
-  planFuelCardPhotos,
-} from './fuel-card-photos';
+import { FUEL_CARD_PHOTOS_GO_LIVE_MARK, planFuelCardPhotos } from './fuel-card-photos';
 
-const dir = resolveGoLiveDataDir() as string;
-const asset = parseFuelCards(JSON.parse(readFileSync(join(dir, FUEL_CARDS_FILE), 'utf8')));
+/** The public issuer prefix (nine digits) of the reserved synthetic card numbers. */
+const ISSUER = '548564000';
+const numberOf = (index: number): string => `${ISSUER}000000${String(index)}`;
 
 const row = (over: Partial<FuelCardRow>): FuelCardRow => ({
   company: 'wataniya',
-  number: '5485640000000001',
+  number: numberOf(1),
   name: 'EGYCASH-1',
   balance: 100,
   expiresAt: '2027-01-31',
-  password: '1234',
+  password: '0000',
   sheetCode: '61',
   vehicleCode: '61',
   label: null,
   ...over,
 });
 
-describe('the sheets, as shipped', () => {
-  it('are 426 cards — 216 Wataniya (EGYCASH) and 210 Chill Out (EGYCASHTCS) — none rejected', () => {
-    expect(asset.rejected).toEqual([]);
-    expect(asset.rows).toHaveLength(426);
-    const of = (company: string) => asset.rows.filter((card) => card.company === company);
-    expect(of('wataniya')).toHaveLength(216);
-    expect(of('chillout')).toHaveLength(210);
-    const total = (company: string) =>
-      Math.round(of(company).reduce((sum, card) => sum + card.balance, 0) * 100) / 100;
-    expect(total('wataniya')).toBe(1073393.26);
-    expect(total('chillout')).toBe(1571346.78);
+const dir = mkdtempSync(join(tmpdir(), 'fleet-fuel-cards-import-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => vi.restoreAllMocks());
+
+describe('a sheets file, as the step reads it', () => {
+  // Both companies, a card on a car, the three kinds of card on no car the owner named, a card
+  // with no password and one with no date — the shapes the real sheets had, none of their values.
+  writeFileSync(
+    join(dir, FUEL_CARDS_FILE),
+    JSON.stringify({
+      source: 'synthetic',
+      cards: [
+        row({ number: numberOf(1), balance: 1250.255 }),
+        row({ number: numberOf(2), company: 'chillout', name: 'EGYCASHTCS-2' }),
+        row({ number: numberOf(3), vehicleCode: null, label: 'سفر 1', sheetCode: 'سفر 1' }),
+        row({ number: numberOf(4), company: 'chillout', vehicleCode: null, label: 'اسبير' }),
+        row({ number: numberOf(5), vehicleCode: null, label: 'تويوتا اللواء', password: null }),
+        row({ number: numberOf(6), vehicleCode: '62', sheetCode: '194', expiresAt: null }),
+      ],
+    }),
+  );
+  const parsed = parseFuelCards(JSON.parse(readFileSync(join(dir, FUEL_CARDS_FILE), 'utf8')));
+
+  it('reads every card, none rejected, each balance to the piastre', () => {
+    expect(parsed.rejected).toEqual([]);
+    expect(parsed.rows).toHaveLength(6);
+    expect(parsed.rows.filter((card) => card.company === 'wataniya')).toHaveLength(4);
+    expect(parsed.rows.filter((card) => card.company === 'chillout')).toHaveLength(2);
+    expect(parsed.rows[0]?.balance).toBe(1250.26);
   });
 
-  it('every car code is a car of the registry, and no car holds two cards of one company', () => {
-    const cars = parseCars(JSON.parse(readFileSync(join(dir, VEHICLE_CHANGES_NEW_FILE), 'utf8')));
-    const codes = new Set(cars.cars.map((car) => car.code));
-    const onCars = asset.rows.filter((card) => card.vehicleCode !== null);
-    expect(onCars.filter((card) => !codes.has(card.vehicleCode as string))).toEqual([]);
-    const pairs = onCars.map((card) => `${card.vehicleCode}|${card.company}`);
-    expect(new Set(pairs).size).toBe(pairs.length);
+  it('a card on no car keeps its label; a card on a car keeps the code it was matched to', () => {
+    expect(
+      parsed.rows
+        .filter((card) => card.vehicleCode === null)
+        .map((card) => `${card.company}:${card.label}`),
+    ).toEqual(['wataniya:سفر 1', 'chillout:اسبير', 'wataniya:تويوتا اللواء']);
+    const matched = parsed.rows.find((card) => card.sheetCode === '194');
+    expect(matched?.vehicleCode).toBe('62');
   });
 
-  it('the cards on no car are the ones the owner named, each under its label', () => {
-    const labelled = asset.rows
-      .filter((card) => card.vehicleCode === null)
-      .map((card) => `${card.company}:${card.label}`)
-      .sort();
-    expect(labelled).toEqual(
-      [
-        'chillout:اسبير',
-        'chillout:تويوتا اللواء',
-        'wataniya:تويوتا اللواء',
-        ...[1, 2, 3, 4, 5, 6].map((n) => `wataniya:سفر ${n}`),
-      ].sort(),
-    );
+  it('keeps a password as TEXT, its leading zeros with it, and a missing one as none', () => {
+    expect(parsed.rows[0]?.password).toBe('0000');
+    expect(parsed.rows[4]?.password).toBeNull();
   });
 
-  it('carries the owner’s corrections: the fixed number, its password, «194» on 288', () => {
-    const byNumber = new Map(asset.rows.map((card) => [card.number, card]));
-    expect(byNumber.has('548564004775884')).toBe(false);
-    expect(byNumber.get('5485640004775884')).toBeDefined();
-    expect(byNumber.get('5485640005908534')?.password).toBe('0926');
-    const sheet194 = asset.rows.filter((card) => card.sheetCode === '194');
-    expect(sheet194.map((card) => card.vehicleCode)).toEqual(['288', '288']);
+  it('keeps a «VALID THRU» day as written, and a card neither source dates as undated', () => {
+    expect(parsed.rows[0]?.expiresAt).toBe('2027-01-31');
+    expect(parsed.rows[5]?.expiresAt).toBeNull();
   });
 
-  it('keeps every password as text, a short one padded back to its four digits', () => {
-    const passwords = asset.rows.flatMap((card) => (card.password === null ? [] : [card.password]));
-    expect(passwords).toHaveLength(311);
-    expect(passwords.filter((password) => /^\d{1,3}$/u.test(password))).toEqual([]);
-  });
-
-  it('has its own run key', () => {
+  it('has its own run keys', () => {
     expect(FUEL_CARDS_GO_LIVE_MARK).toBe('go-live:fuel-cards:v1');
     expect(FUEL_CARD_PHOTOS_GO_LIVE_MARK).toBe('go-live:fuel-card-photos:v1');
-  });
-
-  it('dates 413 cards, each on the last day of its «VALID THRU» month; 13 wait for a date', () => {
-    const dated = asset.rows.filter((card) => card.expiresAt !== null);
-    expect(dated).toHaveLength(413);
-    for (const card of dated) {
-      const day = new Date(`${card.expiresAt as string}T00:00:00.000Z`);
-      const next = new Date(day.getTime() + 86_400_000);
-      expect(next.getUTCDate(), `${card.number} ${card.expiresAt}`).toBe(1);
-    }
-    const undated = asset.rows
-      .filter((card) => card.expiresAt === null)
-      .map((card) => `${card.company}:${card.sheetCode}`)
-      .sort();
-    expect(undated).toEqual(
-      [
-        ...['suz 63', 'suz 65', 'suz 66', 'suz 68'].map((code) => `wataniya:${code}`),
-        ...['286', '287', '291', '294', '530', '532', '533', '534', '809'].map(
-          (code) => `chillout:${code}`,
-        ),
-      ].sort(),
-    );
-  });
-
-  it('a renewed card carries the date on its photo, not the older sheet row', () => {
-    const byNumber = new Map(asset.rows.map((card) => [card.number, card]));
-    // Card 207: the sheet says 11/25, the card in the photo says 11/28.
-    expect(byNumber.get('5485640006816967')?.expiresAt).toBe('2028-11-30');
-  });
-
-  it('ships 406 photos, each named for a card of the sheets', () => {
-    const files = readdirSync(join(dir, FUEL_CARD_PHOTOS_DIR));
-    expect(files).toHaveLength(406);
-    const numbers = new Set(asset.rows.map((card) => card.number));
-    expect(files.filter((file) => !numbers.has(file.replace(/\.jpg$/u, '')))).toEqual([]);
   });
 });
 
@@ -154,14 +119,22 @@ describe('parseFuelCards', () => {
         row({ number: '' }),
         row({ label: 'سفر 1' }),
         row({ vehicleCode: null, label: null }),
-        row({ number: '5485640000000009' }),
-        row({ number: '5485640000000009', vehicleCode: '62', sheetCode: '62' }),
-        row({ number: '5485640000000011', expiresAt: '01/27' }),
-        { ...row({}), number: '5485640000000010', company: 'misr' },
+        row({ number: numberOf(9) }),
+        row({ number: numberOf(9), vehicleCode: '62', sheetCode: '62' }),
+        row({ number: numberOf(8), expiresAt: '01/27' }),
+        { ...row({}), number: numberOf(7), company: 'misr' },
       ],
     });
-    expect(parsed.rows.map((card) => card.number)).toEqual(['5485640000000009']);
+    expect(parsed.rows.map((card) => card.number)).toEqual([numberOf(9)]);
     expect(parsed.rejected).toHaveLength(6);
+  });
+
+  it('names a refused row by its card’s LAST FOUR — the refusal is written on the run’s row', () => {
+    const parsed = parseFuelCards({
+      cards: [row({ number: numberOf(9) }), row({ number: numberOf(9), sheetCode: '62' })],
+    });
+    expect(parsed.rejected).toEqual(['#2 •••• 0009 (62): number appears twice']);
+    expect(parsed.rejected.join(' ')).not.toContain(numberOf(9));
   });
 });
 
@@ -183,35 +156,50 @@ describe('planFuelCards — where each card goes', () => {
       new Set(),
     );
     expect(plan.create.map((card) => [card.row.number, card.vehicleId, card.label])).toEqual([
-      ['5485640000000001', 'v61', null],
+      [numberOf(1), 'v61', null],
       ['2', 'v61', null],
       ['3', null, 'سفر 1'],
     ]);
   });
 
   it('a number already on a card is not written again — a re-run writes nothing', () => {
-    const plan = planFuelCards([row({})], vehicles, new Set(['5485640000000001']), new Set());
+    const plan = planFuelCards([row({})], vehicles, new Set([numberOf(1)]), new Set());
     expect(plan.create).toEqual([]);
-    expect(plan.alreadyThere).toEqual(['5485640000000001']);
+    expect(plan.alreadyThere).toEqual([numberOf(1)]);
   });
 
   it('a code the registry lost, or a car whose slot is taken, still imports — on no car, by the code', () => {
     const plan = planFuelCards(
-      [row({ vehicleCode: '99', sheetCode: '99' }), row({ number: '2' })],
+      [row({ vehicleCode: '99', sheetCode: '99' }), row({ number: numberOf(2) })],
       vehicles,
       new Set(),
       new Set(['v61|wataniya']),
     );
     expect(plan.create.map((card) => [card.row.number, card.vehicleId, card.label])).toEqual([
-      ['5485640000000001', null, '99'],
-      ['2', null, '61'],
+      [numberOf(1), null, '99'],
+      [numberOf(2), null, '61'],
     ]);
-    expect(plan.unknownCodes).toEqual(['5485640000000001 — 99']);
-    expect(plan.carTaken).toEqual(['2 — 61']);
+    // Written on the run's row: the last four and the code, never the number.
+    expect(plan.unknownCodes).toEqual(['•••• 0001 — 99']);
+    expect(plan.carTaken).toEqual(['•••• 0002 — 61']);
   });
 
   it('two rows for one car and company: the first takes the slot, the second goes on no car', () => {
     const plan = planFuelCards([row({}), row({ number: '2' })], vehicles, new Set(), new Set());
     expect(plan.create.map((card) => card.vehicleId)).toEqual(['v61', null]);
+  });
+});
+
+describe('applyFuelCards — a failure names its card by the last four', () => {
+  it('masks the number in the failure AND in the message the database gave', async () => {
+    vi.spyOn(FleetFuelCardModel, 'create').mockRejectedValue(
+      new Error(`E11000 duplicate key error dup key: { number: "${numberOf(3)}" }`),
+    );
+    const plan = planFuelCards([row({ number: numberOf(3) })], new Map(), new Set(), new Set());
+    const outcome = await applyFuelCards(plan, '0123456789abcdef01234567');
+    expect(outcome.created).toBe(0);
+    expect(outcome.failures).toEqual([
+      '•••• 0003: E11000 duplicate key error dup key: { number: "•••• 0003" }',
+    ]);
   });
 });

@@ -5,7 +5,7 @@
 // branch — and it never changes.
 //
 // The **Employee Code** is the number carried behind the code of the branch that hired them:
-//   Employee Code = <BranchCodeAtHire><GlobalEmployeeNumber>   e.g. 010 + 0004 → 0100004
+//   Employee Code = <BranchCodeAtHire><GlobalEmployeeNumber>   e.g. 099 + 0004 → 0990004
 // It is COMPOSED ONCE, AT HIRE, AND STORED. It is not a projection of where the employee stands
 // today, and nothing recomputes it afterwards: not a branch transfer, not a rehire into another
 // branch, not an administrator correcting the branch's own code. An employee code is issued, the
@@ -32,7 +32,7 @@ export const EMPLOYEE_SEQUENCE_KEY = 'employee:global';
 /**
  * Minimum width of the Global Employee Number (grows past it without truncation).
  *
- * Four, to match the company's own numbering — `0100004` is `010` + `0004` — so every code already
+ * Four, to match the company's own numbering — `0990004` is `099` + `0004` — so every code already
  * issued on paper is the code this system composes. Past 9999 the number simply widens and codes
  * grow a character; nothing truncates and nothing wraps.
  */
@@ -48,7 +48,7 @@ export const formatEmployeeNumber = (seq: number): string =>
  * Call this ONCE, when the employee is created. Transfers and rehires must not call it — the code
  * they would produce is not the employee's code.
  *
- *   buildEmployeeCode('010', '0004') → '0100004'
+ *   buildEmployeeCode('099', '0004') → '0990004'
  */
 export const buildEmployeeCode = (branchCode: string, employeeNumber: string): string =>
   `${branchCode}${employeeNumber}`;

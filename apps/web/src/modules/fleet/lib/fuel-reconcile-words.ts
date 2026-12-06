@@ -122,7 +122,7 @@ export const isSheetRefusal = (error: unknown): boolean => sheetRefusalOf(error)
  * already cancelled, or more than the sheet takes off the card).
  */
 export interface DecideRefusal {
-  /** 6d: `inRepair` — a ✓ named a line of the 0849 pair before «تصحيح أرقام الكروت» ran. */
+  /** 6d: `inRepair` — a ✓ named a line of the repair pair before «تصحيح أرقام الكروت» ran. */
   kind: 'moved' | 'decided' | 'cancel' | 'inRepair';
   cardIds: string[];
   /** For `cancel`: why — `NOT_A_CANDIDATE`, `CANCELLED` or `EXCEEDS_DIFFERENCE`. */

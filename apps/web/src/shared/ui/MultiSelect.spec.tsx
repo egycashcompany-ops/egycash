@@ -72,12 +72,12 @@ const CARS = [
 const DRIVERS = [
   {
     value: '6a9c87ff7ae99d20407ded49',
-    label: 'محمد حاتم البنداري — 0100022',
-    shortLabel: 'محمد حاتم البنداري',
+    label: 'محمد القليوبي البنداري — 9910022',
+    shortLabel: 'محمد القليوبي البنداري',
   },
   {
     value: '6a9d579fe017f8c85ade413b',
-    label: 'جمال أحمد محمد — 0100031',
+    label: 'جمال أحمد محمد — 9910031',
     shortLabel: 'جمال أحمد محمد',
   },
 ];
@@ -104,9 +104,9 @@ describe('optionLabel — what one chosen value is CALLED', () => {
   });
 
   it('names a person by their NAME, never by the id that identifies them', () => {
-    // The defect: chips printed the value, so a filter naming «محمد حاتم البنداري» in its list
+    // The defect: chips printed the value, so a filter naming «محمد القليوبي البنداري» in its list
     // showed «6a9c87ff7ae99d20407ded49» on the chip that removes him.
-    expect(optionLabel(DRIVERS, '6a9c87ff7ae99d20407ded49')).toBe('محمد حاتم البنداري');
+    expect(optionLabel(DRIVERS, '6a9c87ff7ae99d20407ded49')).toBe('محمد القليوبي البنداري');
     expect(optionLabel(DRIVERS, '6a9c87ff7ae99d20407ded49')).not.toContain('6a9c87ff');
   });
 

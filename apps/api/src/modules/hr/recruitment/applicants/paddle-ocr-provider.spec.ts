@@ -53,12 +53,12 @@ describe('PaddleNationalIdOcrProvider — happy path', () => {
   it('maps sidecar fields onto RawOcrResult, preserving the confidence band', async () => {
     respond({
       fields: {
-        nationalId: { value: '28709011202408', confidence: 'high' },
+        nationalId: { value: '29001010100001', confidence: 'high' },
         fullNameAr: { value: 'ندى محمد', confidence: 'medium' },
       },
     });
     const result = await provider.extract({ frontFileId: 'f1', actor: ctx });
-    expect(result.nationalId).toEqual({ value: '28709011202408', confidence: 'high' });
+    expect(result.nationalId).toEqual({ value: '29001010100001', confidence: 'high' });
     expect(result.fullNameAr).toEqual({ value: 'ندى محمد', confidence: 'medium' });
   });
 
@@ -87,8 +87,8 @@ describe('PaddleNationalIdOcrProvider — happy path', () => {
     // truth for values the contract computes deterministically.
     respond({
       fields: {
-        nationalId: { value: '28709011202408', confidence: 'high' },
-        birthDate: { value: '1987-09-01', confidence: 'high' },
+        nationalId: { value: '29001010100001', confidence: 'high' },
+        birthDate: { value: '1990-01-01', confidence: 'high' },
         gender: { value: 'female', confidence: 'high' },
         governorate: { value: 'Dakahlia', confidence: 'high' },
       },
@@ -110,7 +110,7 @@ describe('PaddleNationalIdOcrProvider — untrusted sidecar output', () => {
   });
 
   it('drops a non-string value rather than coercing it', async () => {
-    respond({ fields: { nationalId: { value: 28709011202408, confidence: 'high' } } });
+    respond({ fields: { nationalId: { value: 29001010100001, confidence: 'high' } } });
     expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({});
   });
 
@@ -127,7 +127,7 @@ describe('PaddleNationalIdOcrProvider — untrusted sidecar output', () => {
 
   it('accepts the current sidecar shape, keeping the verdicts it knows', async () => {
     respond({
-      fields: { nationalId: { value: '28709011202408', confidence: 'high' } },
+      fields: { nationalId: { value: '29001010100001', confidence: 'high' } },
       elapsedMs: 812.4,
       layoutProfile: 'egypt-nid',
       quality: {
@@ -141,7 +141,7 @@ describe('PaddleNationalIdOcrProvider — untrusted sidecar output', () => {
     });
     const result = await provider.extract({ frontFileId: 'f1', backFileId: 'b1', actor: ctx });
     expect(result).toEqual({
-      nationalId: { value: '28709011202408', confidence: 'high' },
+      nationalId: { value: '29001010100001', confidence: 'high' },
       quality: { front: { verdict: 'ok', reasons: [] } },
     });
   });
@@ -186,7 +186,7 @@ describe('PaddleNationalIdOcrProvider — degradation', () => {
 
   it('reports unavailable when the images cannot be read', async () => {
     readEntityOwnedBuffer.mockRejectedValue(new Error('forbidden'));
-    respond({ fields: { nationalId: { value: '28709011202408', confidence: 'high' } } });
+    respond({ fields: { nationalId: { value: '29001010100001', confidence: 'high' } } });
     expect(await provider.extract({ frontFileId: 'f1', actor: ctx })).toEqual({ unavailable: true });
   });
 
@@ -216,11 +216,11 @@ describe('PaddleNationalIdOcrProvider — degradation', () => {
 // survives sanitising beside those fields is a well-formed report or nothing — never the raw block.
 describe('PaddleNationalIdOcrProvider — the sidecar‘s additive blocks', () => {
   const fields = {
-    nationalId: { value: '28709011202408', confidence: 'high' },
+    nationalId: { value: '29001010100001', confidence: 'high' },
     fullNameAr: { value: 'ندى محمد', confidence: 'medium' },
   };
   const extracted = {
-    nationalId: { value: '28709011202408', confidence: 'high' },
+    nationalId: { value: '29001010100001', confidence: 'high' },
     fullNameAr: { value: 'ندى محمد', confidence: 'medium' },
   };
 
@@ -286,7 +286,7 @@ describe('PaddleNationalIdOcrProvider — the sidecar‘s additive blocks', () =
   // unknown confidence band is still dropped, however healthy the quality verdict beside it.
   it('does not let a healthy quality verdict admit a field with a bad band', async () => {
     respond({
-      fields: { nationalId: { value: '28709011202408', confidence: 'excellent' } },
+      fields: { nationalId: { value: '29001010100001', confidence: 'excellent' } },
       quality: { front: { verdict: 'ok', reasons: [], metrics: {} } },
     });
     const { quality, ...read } = await provider.extract({ frontFileId: 'f1', actor: ctx });
@@ -311,7 +311,7 @@ describe('PaddleNationalIdOcrProvider — card images for the review', () => {
 
   it('passes the images on as JPEG data URLs', async () => {
     respond({
-      fields: { nationalId: { value: '28709011202408', confidence: 'high' } },
+      fields: { nationalId: { value: '29001010100001', confidence: 'high' } },
       orientedImages: { front: JPEG, back: JPEG },
       portraitImage: JPEG,
     });
@@ -321,7 +321,7 @@ describe('PaddleNationalIdOcrProvider — card images for the review', () => {
       cardBack: `data:image/jpeg;base64,${JPEG}`,
       portrait: `data:image/jpeg;base64,${JPEG}`,
     });
-    expect(result.nationalId?.value).toBe('28709011202408');
+    expect(result.nationalId?.value).toBe('29001010100001');
   });
 
   it('drops anything that is not plainly a base64 JPEG', async () => {
@@ -353,7 +353,7 @@ describe('PaddleNationalIdOcrProvider — card images for the review', () => {
 // is dropped, because the review turns each code into words and has none for a code it has never
 // heard of.
 describe('PaddleNationalIdOcrProvider — the photo verdicts', () => {
-  const fields = { nationalId: { value: '28709011202408', confidence: 'high' } };
+  const fields = { nationalId: { value: '29001010100001', confidence: 'high' } };
   const JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD';
 
   it('passes a verdict and its reasons through to the review', async () => {

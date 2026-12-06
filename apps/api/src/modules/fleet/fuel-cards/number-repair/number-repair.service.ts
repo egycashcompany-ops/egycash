@@ -52,19 +52,9 @@ import {
 } from '../fuel-card.model';
 import { fuelCardEntityRef, fuelCardSnapshot } from '../fuel-card.service';
 import { hasThumb } from '../fuel-card-thumbs';
-import {
-  FUEL_NUMBER_REPAIR_GO_LIVE_DAY,
-  FUEL_NUMBER_REPAIR_KEY,
-  FUEL_NUMBER_REPAIR_STATEMENT,
-  REPAIR_CYCLES,
-  REPAIR_PAIR,
-  REPAIR_PAIR_NUMBERS,
-  REPAIR_RECORDS,
-  type RepairPhotoEvidence,
-} from './number-repair-definition';
+import { REPAIR_DEFINITION, type RepairPhotoEvidence } from './number-repair-definition';
 import {
   goLivePhotoNumber,
-  last4,
   planPair,
   planRepair,
   planUnit,
@@ -76,7 +66,6 @@ import {
 import { readRepairWorld, type RepairRead } from './number-repair.repository';
 
 const piastres = (egp: number): number => Math.round(egp * 100);
-const NUMBER_PREFIX = (number: string): string => number.replace(/\D/gu, '').slice(0, 3);
 /** A number no card can hold — letters — while a cycle's numbers change places. */
 const temporaryNumber = (cardId: string): string => `6d-tmp-${cardId}`;
 const dayDate = (day: string | null): Date | null =>
@@ -115,17 +104,22 @@ class FleetFuelNumberRepairService {
   // ── The lock the batch-3 reconciliation asks about ─────────────────────────
 
   /**
-   * The 0849 pair's numbers while the pair is not repaired — what «مطابقة أرصدة الكروت» holds back
+   * The pair's numbers while the pair is not repaired — what «مطابقة أرصدة الكروت» holds back
    * («ضمن تصحيح الأرقام»): the link ✓ (6b) and the balance ✓ (6c) of those two cards. `[]` once the
    * pair's two `dataFix` lines are written — wherever its two cards are later moved, replaced or
    * deleted. Read live, so the lock lifts with the repair itself.
    */
   async pairNumbersInRepair(): Promise<string[]> {
+    const definition = REPAIR_DEFINITION;
     const { world } = await readRepairWorld(
       null,
-      REPAIR_PAIR.map((record) => record.car),
+      definition,
+      definition.pair.map((record) => record.car),
     );
-    return planPair(world).state === 'done' ? [] : [...REPAIR_PAIR_NUMBERS];
+    const pair = planPair(world);
+    return pair.state === 'done'
+      ? []
+      : pair.records.flatMap((record) => (record.number === '' ? [] : [record.number]));
   }
 
   // ── The dry run ─────────────────────────────────────────────────────────────
@@ -137,6 +131,7 @@ class FleetFuelNumberRepairService {
   }
 
   private async toDto(read: RepairRead, readAt: Date): Promise<FleetFuelNumberRepairDto> {
+    const definition = REPAIR_DEFINITION;
     const { world, docs, lineDocs } = read;
     const plan = planRepair(world);
     const cardIds = [...world.byCar.values()].map((card) => card.id);
@@ -208,22 +203,26 @@ class FleetFuelNumberRepairService {
             byName: row.line.by == null ? null : (names.get(row.line.by) ?? null),
           };
     // A go-live photo is wherever its number's card is now — found by the photo itself; one
-    // replaced since (a clearer photo of the same card) is on the card holding the number.
+    // replaced since (a clearer photo of the same card) is on the card holding the number. `key`
+    // is the definition's last four of `number` — the only part of it ever shown.
     const photoOf = (
       number: string,
+      key: string,
       evidence: RepairPhotoEvidence,
     ): FleetFuelNumberRepairPhotoDto => {
-      const holding = world.byNumber.get(number);
+      const holding = number === '' ? undefined : world.byNumber.get(number);
       const holder =
-        [...world.byCar.values(), ...world.byNumber.values()].find(
-          (card) => goLivePhotoNumber(card.image) === number,
-        ) ?? (holding?.image == null ? undefined : holding);
+        number === ''
+          ? undefined
+          : ([...world.byCar.values(), ...world.byNumber.values()].find(
+              (card) => goLivePhotoNumber(card.image, world) === number,
+            ) ?? (holding?.image == null ? undefined : holding));
       const doc = holder === undefined ? undefined : docs.get(holder.id);
       return {
         cardId: holder?.id ?? null,
         thumb: doc !== undefined && hasThumb(doc.image),
         ...evidence,
-        last4: last4(number),
+        last4: key,
       };
     };
 
@@ -233,7 +232,7 @@ class FleetFuelNumberRepairService {
       number: string,
       fallback: { expiresAt: string; hasPin: boolean },
     ): { expiresAt: string; hasPin: boolean } => {
-      const holding = world.byNumber.get(number);
+      const holding = number === '' ? undefined : world.byNumber.get(number);
       return holding === undefined
         ? fallback
         : { expiresAt: holding.expiresAt ?? fallback.expiresAt, hasPin: holding.hasPin };
@@ -251,18 +250,18 @@ class FleetFuelNumberRepairService {
     const doneUnits = units.filter((unit) => unit.state === 'done').length;
     const newest = lineDocs.at(-1);
     return {
-      key: FUEL_NUMBER_REPAIR_KEY,
-      company: 'wataniya',
-      goLiveDay: FUEL_NUMBER_REPAIR_GO_LIVE_DAY,
+      key: definition.key,
+      company: definition.company,
+      goLiveDay: definition.goLiveDay,
       readAt: readAt.toISOString(),
       state: doneUnits === 0 ? 'pending' : doneUnits === units.length ? 'done' : 'partial',
       executedAt: newest?.at.toISOString() ?? null,
       executedByName:
         newest?.createdBy == null ? null : (names.get(String(newest.createdBy)) ?? null),
       counts: {
-        records: REPAIR_RECORDS.length + REPAIR_PAIR.length,
-        crossed: REPAIR_RECORDS.length,
-        pair: REPAIR_PAIR.length,
+        records: definition.records.length + definition.pair.length,
+        crossed: definition.records.length,
+        pair: definition.pair.length,
         ready: recordsIn('ready'),
         held: recordsIn('held'),
         done: recordsIn('done'),
@@ -276,7 +275,7 @@ class FleetFuelNumberRepairService {
               // Ready: the PIN the right number's card holds now is the one that comes with it.
               const none =
                 cycle.state === 'ready'
-                  ? !factsOf(record.after.number, record.after).hasPin
+                  ? !factsOf(record.numberAfter, record.after).hasPin
                   : card !== null && !card.hasPin;
               return none ? [record.car] : [];
             }),
@@ -287,37 +286,48 @@ class FleetFuelNumberRepairService {
   }
 
   private cycleDto(cycle: PlannedCycle, parts: DtoParts): FleetFuelNumberRepairCycleDto {
-    const definition = REPAIR_CYCLES.find((c) => c.unit === cycle.unit);
+    const definition = REPAIR_DEFINITION;
+    const shape = definition.cycles.find((c) => c.unit === cycle.unit);
     const records = cycle.records;
     return {
       unit: cycle.unit,
-      n: definition?.n ?? 1,
+      n: shape?.n ?? 1,
       cars: records.map((record) => record.car),
-      heldLast4: records.map((record) => last4(record.before.number)),
+      heldLast4: records.map((record) => record.before.last4),
       state: cycle.state,
       rows: records.map((record, i) => {
         const row = cycle.rows[i] as PlannedRow;
         const previous = records[(i - 1 + records.length) % records.length] as typeof record;
         const next = records[(i + 1) % records.length] as typeof record;
-        const before = parts.factsOf(record.before.number, record.before);
-        const after = parts.factsOf(record.after.number, record.after);
+        const before = parts.factsOf(record.numberBefore, record.before);
+        const after = parts.factsOf(record.numberAfter, record.after);
         return {
           car: record.car,
           name: record.name,
           cardId: row.card?.id ?? null,
           balance: row.card?.balance ?? null,
           state: row.state,
-          numberPrefix: NUMBER_PREFIX(record.before.number),
-          numberBeforeLast4: last4(record.before.number),
-          numberAfterLast4: last4(record.after.number),
+          numberPrefix: definition.numberPrefix,
+          numberBeforeLast4: record.before.last4,
+          numberAfterLast4: record.after.last4,
           afterIsNowOnCar: previous.car,
           beforeGoesToCar: next.car,
           expiryBefore: before.expiresAt,
           expiryAfter: after.expiresAt,
           pinBefore: before.hasPin,
           pinAfter: after.hasPin,
-          photoBefore: parts.photoOf(record.before.number, record.photoBefore),
-          photoAfter: parts.photoOf(record.after.number, record.photoAfter),
+          // The card it holds is the next record's (that name embossed, that car on the sticker);
+          // the card it receives is its own.
+          photoBefore: parts.photoOf(record.numberBefore, record.before.last4, {
+            embossedName: next.name,
+            stickerCar: next.car,
+            validThru: record.validThruBefore,
+          }),
+          photoAfter: parts.photoOf(record.numberAfter, record.after.last4, {
+            embossedName: record.name,
+            stickerCar: record.car,
+            validThru: record.validThruAfter,
+          }),
           chassisTypo: record.chassisTypo,
           ...parts.topUpsOf(row),
           changes: parts.changesOf(row),
@@ -341,8 +351,8 @@ class FleetFuelNumberRepairService {
         car: record.car,
         cardId: row.card?.id ?? null,
         state: row.state,
-        numberPrefix: NUMBER_PREFIX(record.number),
-        numberLast4: last4(record.number),
+        numberPrefix: REPAIR_DEFINITION.numberPrefix,
+        numberLast4: record.last4,
         expiry: facts.expiresAt,
         hasPin: facts.hasPin,
         nameBefore: record.nameBefore,
@@ -358,8 +368,13 @@ class FleetFuelNumberRepairService {
               ? balance
               : (piastres(balance) + piastres(record.delta)) / 100,
         statementOpening: record.statementOpening,
-        statementDay: FUEL_NUMBER_REPAIR_STATEMENT.day,
-        photo: parts.photoOf(record.number, record.photo),
+        statementDay: REPAIR_DEFINITION.statement.day,
+        // The card embossed with the name it receives — its own car on the sticker.
+        photo: parts.photoOf(record.number, record.last4, {
+          embossedName: record.nameAfter,
+          stickerCar: record.car,
+          validThru: record.validThru,
+        }),
         ...parts.topUpsOf(row),
         changes: parts.changesOf(row),
         log: parts.logOf(row),
@@ -484,12 +499,13 @@ class FleetFuelNumberRepairService {
     at: Date,
     session: ClientSession,
   ): Promise<UnitOutcome> {
-    const { world, docs } = await readRepairWorld(session);
+    const definition = REPAIR_DEFINITION;
+    const { world, docs } = await readRepairWorld(session, definition);
     const planned = planUnit(unit, world);
     if (planned.state === 'done') return { kind: 'alreadyDone' };
     if (planned.state === 'held') return { kind: 'held' };
     const audits: { cardId: string; changes: AuditChange[] }[] = [];
-    const tag = { field: 'dataFix', old: null, new: `${FUEL_NUMBER_REPAIR_KEY}:${unit}` };
+    const tag = { field: 'dataFix', old: null, new: `${definition.key}:${unit}` };
 
     if (planned.unit === 'pair') {
       for (const write of planned.writes) {
@@ -510,7 +526,7 @@ class FleetFuelNumberRepairService {
             receiptId: null,
             at,
             repair: {
-              key: FUEL_NUMBER_REPAIR_KEY,
+              key: definition.key,
               unit,
               kind: 'nameSwap',
               numberBefore: null,
@@ -604,7 +620,7 @@ class FleetFuelNumberRepairService {
           receiptId: null,
           at,
           repair: {
-            key: FUEL_NUMBER_REPAIR_KEY,
+            key: definition.key,
             unit,
             kind: 'number',
             numberBefore: write.numberBefore,
@@ -646,7 +662,11 @@ interface DtoParts {
   };
   changesOf: (row: PlannedRow) => FleetFuelNumberRepairChangeDto[];
   logOf: (row: PlannedRow) => FleetFuelNumberRepairLogDto | null;
-  photoOf: (number: string, evidence: RepairPhotoEvidence) => FleetFuelNumberRepairPhotoDto;
+  photoOf: (
+    number: string,
+    key: string,
+    evidence: RepairPhotoEvidence,
+  ) => FleetFuelNumberRepairPhotoDto;
   factsOf: (
     number: string,
     fallback: { expiresAt: string; hasPin: boolean },

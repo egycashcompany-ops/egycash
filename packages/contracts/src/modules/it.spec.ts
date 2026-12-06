@@ -633,10 +633,10 @@ describe('it register filters — several categories, several names', () => {
 
   it('keeps the custody register\u2019s text search beside the names', () => {
     const parsed = ListItAssignmentsQuerySchema.parse({
-      search: 'PF5KX8ZT',
+      search: 'TEST-KX8Z',
       assetName: 'Dell E2423H',
     });
-    expect(parsed).toMatchObject({ search: 'PF5KX8ZT', assetName: ['Dell E2423H'] });
+    expect(parsed).toMatchObject({ search: 'TEST-KX8Z', assetName: ['Dell E2423H'] });
   });
 
   it('refuses an unknown key on the names endpoint', () => {

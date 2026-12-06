@@ -177,14 +177,14 @@ export const registerHrDirectorySeams = (): void => {
     return employees.map(toDirectoryEmployee);
   });
 
-  // By code — «which employee is 0100026?» — for a consumer holding a file named for a person.
+  // By code — «which employee is 0910026?» — for a consumer holding a file named for a person.
   registerEmployeeByCodeLookup(async (code) => {
     const employee = await employeeRepository.findByCodeSystem(code);
     if (employee === null) return null;
     return toDirectoryEmployee(employee);
   });
 
-  // By NAME — «which employee is «مصطفى عثمان محمود عثمان»?» — for the go-live step bringing the
+  // By NAME — «which employee is «مصطفى رسلان محمود رسلان»?» — for the go-live step bringing the
   // old fleet book across, where a driver is a spelling and nothing else. HR's rule
   // (`employee-name-match.ts`) answers with candidates; the consumer takes one, reports none or
   // several. Any status: a driver who has left still drove last year.

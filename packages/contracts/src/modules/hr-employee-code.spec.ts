@@ -9,20 +9,20 @@ import {
 
 describe('employee code parts', () => {
   it('splits a code into its branch and its number', () => {
-    expect(employeeCodeBranchPrefix('0702862')).toBe('070');
-    expect(employeeCodeSerial('0702862')).toBe(2862);
+    expect(employeeCodeBranchPrefix('9972862')).toBe('997');
+    expect(employeeCodeSerial('9972862')).toBe(2862);
     // The number is what the counter counts: the same whatever prefix it wears.
-    expect(employeeCodeSerial('0102862')).toBe(employeeCodeSerial('0702862'));
+    expect(employeeCodeSerial('9912862')).toBe(employeeCodeSerial('9972862'));
     // It widens past four digits rather than wrapping.
     expect(employeeCodeSerial('01010000')).toBe(10000);
   });
 
   it('hides the branch when stating the last code: «xxx2862»', () => {
-    expect(maskEmployeeCodeBranch('0702862')).toBe('xxx2862');
+    expect(maskEmployeeCodeBranch('9972862')).toBe('xxx2862');
   });
 
   it('takes 3 digits of branch and 4 to 9 of number, digits only', () => {
-    expect(EMPLOYEE_CODE_PATTERN.test('0702862')).toBe(true);
+    expect(EMPLOYEE_CODE_PATTERN.test('9972862')).toBe(true);
     expect(EMPLOYEE_CODE_PATTERN.test('070286')).toBe(false);
     expect(EMPLOYEE_CODE_PATTERN.test('07O2862')).toBe(false);
   });

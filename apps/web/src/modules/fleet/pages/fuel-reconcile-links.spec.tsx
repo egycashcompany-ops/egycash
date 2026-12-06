@@ -133,7 +133,7 @@ const link = (
 
 const LINKS: FleetFuelReconcileLinkDto[] = [
   link({
-    card: card('p1', 'EGYCASH-1137-401485', on('283')),
+    card: card('p1', 'EGYCASH-9001-900001', on('283')),
     kind: 'move',
     sheetRow: 20,
     sheetCode: '530',
@@ -143,7 +143,7 @@ const LINKS: FleetFuelReconcileLinkDto[] = [
     inRepair: true,
   }),
   link({
-    card: card('p2', 'EGYCASH-8616-783211', on('530')),
+    card: card('p2', 'EGYCASH-9002-900002', on('530')),
     kind: 'move',
     sheetRow: 21,
     sheetCode: '283',
@@ -153,7 +153,7 @@ const LINKS: FleetFuelReconcileLinkDto[] = [
     inRepair: true,
   }),
   link({
-    card: card('m1', 'EGYCASH-4489-MB060216', on('MG 2')),
+    card: card('m1', 'EGYCASH-9003-MB090003', on('MG 2')),
     kind: 'move',
     sheetRow: 30,
     sheetCode: '172',
@@ -162,7 +162,7 @@ const LINKS: FleetFuelReconcileLinkDto[] = [
     pairWith: 'm2',
   }),
   link({
-    card: card('m2', 'EGYCASH-3675-B253813', on('172')),
+    card: card('m2', 'EGYCASH-3675-B900004', on('172')),
     kind: 'move',
     sheetRow: 31,
     sheetCode: 'm g 2',
@@ -172,7 +172,7 @@ const LINKS: FleetFuelReconcileLinkDto[] = [
     pairWith: 'm1',
   }),
   link({
-    card: card('d', 'EGYCASH-7576-312521', on('231')),
+    card: card('d', 'EGYCASH-9004-900005', on('231')),
     kind: 'detach',
     sheetRow: 40,
     sheetCode: 'اسبير',
@@ -181,7 +181,7 @@ const LINKS: FleetFuelReconcileLinkDto[] = [
     chassisCar: '231',
   }),
   link({
-    card: card('u', 'EGYCASH-4857-501205', { label: 'كولراى' }),
+    card: card('u', 'EGYCASH-9005-900006', { label: 'كولراى' }),
     kind: 'unknownCode',
     sheetRow: 50,
     sheetCode: 'جيلى',
@@ -324,7 +324,7 @@ describe('«ربط الكروت بالسيارات»', () => {
 const NEW: FleetFuelReconcileNewCardDto[] = [
   {
     sheetRow: 60,
-    name: 'EGYCASHTCS-1781-312986',
+    name: 'EGYCASHTCS-9006-900007',
     number: '548**********7791',
     numberIsFull: false,
     balance: 4305.09,
@@ -370,7 +370,7 @@ describe('«كروت في الشيت وليست في النظام»', () => {
   it('each row: the name, the number as printed, the balance, the car the code names, «إضافة»', () => {
     const html = newOf();
     expect(html).toContain(ar(`${N}title`));
-    expect(html).toContain('EGYCASHTCS-1781-312986');
+    expect(html).toContain('EGYCASHTCS-9006-900007');
     expect(html).toContain('548 •••• 7791');
     expect(html).toContain('4,305.09');
     expect(html).toContain(ar(`${N}slotFree`, { company: 'شل أوت' }));
@@ -409,7 +409,7 @@ describe('«كروت في الشيت وليست في النظام»', () => {
     expect(long).not.toContain('data-recon-add="8"');
     expect(long).toContain(ar(`${N}blockedTooLong`, { max: 120 }));
     // Its own company's name: offered as usual.
-    const own = blocked([{ ...NEW[0]!, sheetRow: 9, name: 'EGYCASH-1781-312986' }]);
+    const own = blocked([{ ...NEW[0]!, sheetRow: 9, name: 'EGYCASH-9006-900007' }]);
     expect(own).toContain('data-recon-add="9"');
     expect(own).not.toContain('data-recon-add-blocked=');
   });

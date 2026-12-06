@@ -50,7 +50,7 @@ const interval = (over: Partial<ItAssetAssignmentDto> = {}): ItAssetAssignmentDt
   assetId: 'asset-1',
   ...EMPLOYEE_INTERVAL,
   assignedToEmployeeId: 'e-1',
-  assignedToEmployeeCode: '0100052',
+  assignedToEmployeeCode: '9910052',
   assignedToEmployeeName: 'محمد أحمد علي',
   assetCode: 'AST-00012',
   assetName: 'Lenovo ThinkCentre neo 50a 24',
@@ -286,7 +286,7 @@ describe('a department’s custody in the register', () => {
     expect(html).toContain('data-holder-department="d-it"');
     expect(html).toContain('إدارة تقنية المعلومات');
     expect(html).toContain('الموقع: غرفة السيرفرات');
-    expect(html).toContain('المسؤول: شريف ممدوح فاروق (0100077)');
+    expect(html).toContain('المسؤول: شريف ممدوح فاروق (9910077)');
     // The link's person is said as a filter in force, which can be let go.
     expect(html).toContain('data-filter-responsible="e-sherif"');
   });

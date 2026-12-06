@@ -65,7 +65,7 @@ const EmployeeAttendanceTab = ({ employee }: { employee: EmployeeDto }): JSX.Ele
     setExportError(null);
     downloadAttendanceExport(
       { from: period.from, to: period.to, employeeId: employee.id },
-      // The code rather than the name: a file name is read in a folder listing, where «0100052»
+      // The code rather than the name: a file name is read in a folder listing, where «0910052»
       // identifies one person and a repeated Arabic given name does not.
       exportFileName(period.from, period.to, employee.code),
     )

@@ -8,7 +8,7 @@
 //
 // It is OPT-IN and it CLEANS UP AFTER ITSELF (creates a throwaway workflow, then deletes it).
 //
-//   N8N_BASE_URL=https://n8n-production-xxxx.up.railway.app \
+//   N8N_BASE_URL=https://n8n.example.up.railway.app \
 //   N8N_API_KEY=<key> \
 //   node scripts/n8n-conformance.mjs
 //

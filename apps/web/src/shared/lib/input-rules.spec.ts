@@ -54,13 +54,13 @@ describe('Arabic only / English only', () => {
 
   it('English refuses Arabic letters, and Arabic digits are only digits', () => {
     expect(inputRuleReason('english', 'Oil filter 2')).toBeNull();
-    expect(inputRuleReason('english', normalizeForRule('english', 'A٦٦٠٠١٧'))).toBeNull();
-    expect(normalizeForRule('english', 'A٦٦٠٠١٧')).toBe('A660017');
+    expect(inputRuleReason('english', normalizeForRule('english', 'A٩٩٠٠٠١'))).toBeNull();
+    expect(normalizeForRule('english', 'A٩٩٠٠٠١')).toBe('A990001');
     expect(inputRuleReason('english', 'فلتر')).toBe('englishOnly');
   });
 
   it('a plate is Arabic letters and digits', () => {
-    expect(inputRuleReason('plate', 'ج ك ق 4719')).toBeNull();
+    expect(inputRuleReason('plate', 'ا ب ج 1234')).toBeNull();
     expect(inputRuleReason('plate', 'ABC 123')).toBe('plateOnly');
   });
 });
@@ -131,6 +131,6 @@ describe('where the caret goes', () => {
     expect(caretAfterNormalise('integer', '48٥213', 3, '485213')).toBe(3);
     // A grouping comma typed mid-number is dropped: the caret does not move past the next digit.
     expect(caretAfterNormalise('integer', '48,213', 3, '48213')).toBe(2);
-    expect(caretAfterNormalise('phone', '0100 123', 5, '0100123')).toBe(4);
+    expect(caretAfterNormalise('phone', '0100 999', 5, '0100999')).toBe(4);
   });
 });

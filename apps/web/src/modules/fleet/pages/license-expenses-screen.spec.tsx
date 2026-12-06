@@ -72,9 +72,9 @@ const me = (permissions: string[]): MeDto =>
   }) as unknown as MeDto;
 
 const SIGNATURES = {
-  agent: 'طلعت جابر بحيري',
-  director: 'عميد / إيهاب عبد السلام',
-  generalManager: 'لواء أ ح / جمال أحمد أبو إسماعيل\nالمدير العام التنفيذي',
+  agent: 'رامي فهيم حسن',
+  director: 'عميد / أيمن عبد الباسط',
+  generalManager: 'لواء أ ح / سمير فؤاد أبو النصر\nالمدير العام التنفيذي',
 };
 
 const memo = (over: Partial<FleetLicenseExpenseDto> = {}): FleetLicenseExpenseDto => ({
@@ -82,8 +82,8 @@ const memo = (over: Partial<FleetLicenseExpenseDto> = {}): FleetLicenseExpenseDt
   date: '2026-10-04',
   renewal: {
     vehicles: [
-      { vehicleId: 'v-1', code: '204', plate: 'أ ق 1761' },
-      { vehicleId: null, code: null, plate: 'أ ق 1791' },
+      { vehicleId: 'v-1', code: '204', plate: 'ا ب 0001' },
+      { vehicleId: null, code: null, plate: 'ا ب 0002' },
     ],
     items: [
       { itemId: 'i-1', label: 'أمان', amount: 600, count: 1, paidBy: 'visa', receipt: true },
@@ -208,16 +208,16 @@ describe('the licensing-expenses memo', () => {
 
   it('carries the plates, the card table, the cash table, the totals and the signatures', () => {
     const html = memoHtml(memosOf(memo())[0]!);
-    expect(html).toContain('أ ق 1761');
-    expect(html).toContain('أ ق 1791');
+    expect(html).toContain('ا ب 0001');
+    expect(html).toContain('ا ب 0002');
     expect(html).toContain('ما تم صرفه بفيزا إدارة الحركة');
     expect(html).toContain('تم صرفه نقدًا');
     // 600 by the card + 5 × 4 in cash.
     expect(html).toContain('620.00');
     expect(html).toContain('متوافر إيصال');
     expect(html).toContain('لا يوجد');
-    expect(html).toContain('طلعت جابر بحيري');
-    expect(html).toContain('لواء أ ح / جمال أحمد أبو إسماعيل<br/>المدير العام التنفيذي');
+    expect(html).toContain('رامي فهيم حسن');
+    expect(html).toContain('لواء أ ح / سمير فؤاد أبو النصر<br/>المدير العام التنفيذي');
   });
 
   it('puts each table on its own page and signs once, after the last', () => {
@@ -273,8 +273,8 @@ describe('the licensing-expenses list', () => {
     expect(html).toContain(ar('fleet.licenseExpenses.kinds.renewal'));
     expect(html).toContain('204');
     // «مش عاوز رقم اللوحة يظهر الكود بس»: neither the registry car's plate nor a typed one.
-    expect(html).not.toContain('أ ق 1761');
-    expect(html).not.toContain('أ ق 1791');
+    expect(html).not.toContain('ا ب 0001');
+    expect(html).not.toContain('ا ب 0002');
     expect(html).toContain('600.00');
     expect(html).toContain('20.00');
     expect(html).toContain('620.00');
@@ -381,8 +381,8 @@ describe('«ضيف كل حاجه كنا عملنها» — the list wears what t
     const both = memo({
       renewal: {
         vehicles: [
-          { vehicleId: 'v-1', code: '204', plate: 'أ ق 1761' },
-          { vehicleId: null, code: null, plate: 'أ ق 1791' },
+          { vehicleId: 'v-1', code: '204', plate: 'ا ب 0001' },
+          { vehicleId: null, code: null, plate: 'ا ب 0002' },
         ],
         items: [],
         settlement: null,
@@ -517,7 +517,7 @@ describe('a new licensing-expenses memo', () => {
     expect(html, 'no per-line visa / cash switch').not.toContain('data-segment="paid-');
     expect(html).toContain('data-license-expense-preview="renewal"');
     expect(html).not.toContain('data-license-expense-preview="extension"');
-    expect(html).toContain('طلعت جابر بحيري');
+    expect(html).toContain('رامي فهيم حسن');
     expect(html).toContain('data-license-expense-save="true"');
     expect(html).toContain('data-license-expense-save-defaults="true"');
   });

@@ -5,14 +5,13 @@
 // with a light that sweeps the laminate as it moves); a reader who asked for less motion gets a
 // plain swap.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type EmployeeIdCardDataDto, type Locale } from '@ecms/contracts';
+import { type EmployeeIdCardDataDto, type IdCardSettingsDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { cn } from '../../../../../shared/lib/cn';
 import {
   CARD_H,
   CARD_W,
-  DEFAULT_SIGNER,
   drawBack,
   drawFront,
   loadCardArt,
@@ -25,8 +24,15 @@ export interface IdCardCanvases {
   back: HTMLCanvasElement;
 }
 
-/** What the card says, from the card data the server answered with. */
-export const faceOf = (data: EmployeeIdCardDataDto | undefined, locale: Locale): IdCardFace => ({
+/**
+ * What the card says, from the card data the server answered with and the signer HR keeps in
+ * «إعدادات الكارنيه» (none read yet, or none set: no signer line is printed).
+ */
+export const faceOf = (
+  data: EmployeeIdCardDataDto | undefined,
+  locale: Locale,
+  settings?: Pick<IdCardSettingsDto, 'signerName' | 'signerTitle'>,
+): IdCardFace => ({
   name: data?.fullNameAr ?? '',
   // The card is Arabic whatever the screen's language; English only when there is no Arabic name.
   job:
@@ -36,17 +42,20 @@ export const faceOf = (data: EmployeeIdCardDataDto | undefined, locale: Locale):
   number: data?.employeeNumber ?? '',
   code: data?.code ?? '',
   nationalId: data?.nationalId ?? '',
-  signerName: DEFAULT_SIGNER.name,
-  signerTitle: DEFAULT_SIGNER.title,
+  signerName: settings?.signerName ?? '',
+  signerTitle: settings?.signerTitle ?? '',
 });
 
 /**
- * Draws both faces whenever the data or the photo changes, and hands back the canvases (for the
- * printer) and their pictures (for the screen). `ready` is false until the artwork has loaded.
+ * Draws both faces whenever the data, the photo or the signature changes, and hands back the
+ * canvases (for the printer) and their pictures (for the screen). `ready` is false until the
+ * artwork has loaded. `signatureUrl` is the private signature's object URL — given only by a
+ * session holding the card's print grant; null draws the card unsigned.
  */
 export const useIdCardCanvases = (
   face: IdCardFace,
   photoUrl: string | null,
+  signatureUrl: string | null = null,
 ): {
   canvases: IdCardCanvases;
   frontUrl: string | null;
@@ -66,17 +75,19 @@ export const useIdCardCanvases = (
 
   useEffect(() => {
     let alive = true;
-    // Not ready again until this photo is on the canvas: printing in between would print without it.
+    // Not ready again until this photo and signature are on the canvas: printing in between would
+    // print without them.
     setReady(false);
     void (async () => {
-      const [art, photo] = await Promise.all([
+      const [art, photo, signature] = await Promise.all([
         loadCardArt().catch(() => null),
         photoUrl === null ? Promise.resolve(null) : loadImage(photoUrl).catch(() => null),
+        signatureUrl === null ? Promise.resolve(null) : loadImage(signatureUrl).catch(() => null),
       ]);
       // The card's own fonts first: drawn before they arrive, the words would print in a fallback.
       await document.fonts.ready.catch(() => undefined);
       if (!alive) return;
-      drawFront(canvases.front, art, face, photo);
+      drawFront(canvases.front, art, face, photo, signature);
       drawBack(canvases.back);
       setUrls({
         front: canvases.front.toDataURL('image/png'),
@@ -87,7 +98,7 @@ export const useIdCardCanvases = (
     return () => {
       alive = false;
     };
-  }, [key, photoUrl, canvases]);
+  }, [key, photoUrl, signatureUrl, canvases]);
 
   return { canvases, frontUrl: urls.front, backUrl: urls.back, ready };
 };

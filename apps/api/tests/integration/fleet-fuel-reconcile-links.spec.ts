@@ -3,7 +3,7 @@
 //   1. a swap is ONE decision — both cards or neither; a held slot writes nothing; a card moved
 //      since the read is refused (`LINK_CHANGED`); each ✓ leaves one `sheetLink` line and an
 //      audit; ✗ leaves no line in the card's log; a balance ✓ after a link is not refused;
-//   2. the 0849 pair waits for the repair (`IN_REPAIR`); an unknown code needs a pick, and
+//   2. the repair pair waits for the repair (`IN_REPAIR`); an unknown code needs a pick, and
 //      «تذكّر هذا الكود» teaches it — the next sheet resolves it by the alias;
 //   3. «إضافة» writes the card and its opening line; a masked number must be typed and fit; a
 //      number already held is refused; each grant is the cards screen's own;
@@ -11,7 +11,7 @@
 //
 // Shares `helpers/fuel-reconcile-world.ts` with the read, decide and cancel specs.
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
@@ -48,6 +48,19 @@ import {
   world,
 } from './helpers/fuel-reconcile-world';
 import { type FuelSheetCell } from './helpers/fuel-sheet-workbook';
+import { N } from './helpers/fuel-number-repair-synthetic';
+import type * as RepairDefinitionModule from '../../src/modules/fleet/fuel-cards/number-repair/number-repair-definition';
+
+// The repair pair's lock is read from the card-number repair's definition, which names no card in
+// the code: the synthetic one (`helpers/fuel-number-repair-synthetic.ts`) stands in for it here.
+vi.mock(
+  '../../src/modules/fleet/fuel-cards/number-repair/number-repair-definition',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof RepairDefinitionModule>();
+    const synthetic = await import('./helpers/fuel-number-repair-synthetic');
+    return { ...actual, REPAIR_DEFINITION: synthetic.SYNTHETIC_REPAIR };
+  },
+);
 
 useFuelReconcileWorld('reconcile-links');
 const { tokens } = world;
@@ -255,15 +268,16 @@ describe('a swap, a held slot, a card moved since the read', () => {
 });
 
 describe('the repair pair, an unknown code', () => {
-  it('a card of the 0849 pair: ✓ refused until the repair, ✗ allowed', async () => {
-    const va = await mkVehicle('R-283');
-    await mkVehicle('R-530');
-    const p = await mkCard('wataniya', 'EGYCASH-1137-401485', 10, {
+  it('a card of the repair pair: ✓ refused until the repair, ✗ allowed', async () => {
+    const va = await mkVehicle('R-932');
+    await mkVehicle('R-931');
+    // One of the pair's two numbers — the repair has not run in this database.
+    const p = await mkCard('wataniya', 'EGYCASH-0931-000931', 10, {
       vehicleId: va._id,
       label: null,
-      number: '5485640006880849',
+      number: N.c4,
     });
-    const dto = await readSheet('wataniya', [HEADER, rowAt(p, 'R-530')]);
+    const dto = await readSheet('wataniya', [HEADER, rowAt(p, 'R-931')]);
     expect(linkOf(dto, p._id)).toMatchObject({ kind: 'move', inRepair: true });
     const res = await decideLinks(dto.id, 'apply', [String(p._id)]);
     expect([res.status, failure(res).code, failure(res).details?.[0]?.code]).toEqual([
@@ -362,7 +376,7 @@ describe('«إضافة» a card the sheet lists and the system does not', () => 
     const vc = await mkVehicle('A-C1');
     const dto = await readSheet('wataniya', [
       HEADER,
-      ['548**********4242', 'EGYCASH-NEW-1', 4305.09, 'A-C1'],
+      ['548**********0006', 'EGYCASH-NEW-1', 4305.09, 'A-C1'],
     ]);
     expect(dto.newCards).toEqual([
       expect.objectContaining({
@@ -387,16 +401,16 @@ describe('«إضافة» a card the sheet lists and the system does not', () => 
     expect([noNumber.status, failure(noNumber).code, failure(noNumber).details?.[0]?.code]).toEqual(
       [422, ErrorCodes.FLEET_FUEL_SHEET_CARD_NUMBER, 'REQUIRED'],
     );
-    const wrong = await addCard(dto.id, { ...base, number: '5485640000009999' });
+    const wrong = await addCard(dto.id, { ...base, number: '5485640000000009' });
     expect([wrong.status, failure(wrong).details?.[0]?.code]).toEqual([422, 'MISMATCH']);
 
-    const added = await addCard(dto.id, { ...base, number: '5485640000004242' });
+    const added = await addCard(dto.id, { ...base, number: '5485640000000006' });
     expect(added.status, added.text).toBe(201);
     const made = data<FleetFuelCardDto>(added);
     expect(made).toMatchObject({
       company: 'wataniya',
       name: 'EGYCASH-NEW-1',
-      number: '5485640000004242',
+      number: '5485640000000006',
       balance: 4305.09,
       vehicleCode: 'A-C1',
       hasPassword: true,
@@ -409,7 +423,7 @@ describe('«إضافة» a card the sheet lists and the system does not', () => 
         sheet: expect.objectContaining({ systemBalance: 0, sheetBalance: 4305.09 }),
       }),
     ]);
-    const twice = await addCard(dto.id, { ...base, number: '5485640000004242' });
+    const twice = await addCard(dto.id, { ...base, number: '5485640000000006' });
     expect([twice.status, failure(twice).code]).toEqual([
       409,
       ErrorCodes.FLEET_FUEL_RECONCILE_DECIDED,
@@ -515,7 +529,7 @@ describe('another company’s sheet — the wrong-company stop held by the serve
     const dto = await readSheet('wataniya', [
       HEADER,
       rowAt(x, 'W-B1', 900),
-      ['5485640000004545', 'EGYCASHTCS-NEW-9', 7_000, null],
+      ['5485640000000007', 'EGYCASHTCS-NEW-9', 7_000, null],
     ]);
     expect(dto.sheetCompany).toBe('chillout');
     expect(dto.differs.map((l) => l.card.id)).toEqual([String(x._id)]);

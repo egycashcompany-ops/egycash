@@ -2555,7 +2555,7 @@ export interface ItMobileLineDto {
   network: ItMobileNetwork;
   /** The 11-digit local number («01…»), ASCII. Unique in the register. */
   phoneNumber: string;
-  /** The network account the line is billed on («6.293541»). */
+  /** The network account the line is billed on («9.000003»). */
   accountNumber: string | null;
   /** «الباقة» — the network's own name for the plan. */
   ratePlan: string | null;

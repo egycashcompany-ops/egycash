@@ -125,7 +125,7 @@ class FleetFuelReconcileService {
       },
     });
     const matches = [...plan.differs, ...plan.equal];
-    // «ضمن تصحيح الأرقام» — the 0849 pair until «تصحيح أرقام الكروت» (6d) repairs it, read live: its
+    // «ضمن تصحيح الأرقام» — the repair pair until «تصحيح أرقام الكروت» (6d) repairs it, read live: its
     // link (6b) and its balance ✓ (6c) are held back, and lift for a sheet read after the repair.
     const repairing = new Set(await fleetFuelNumberRepairService.pairNumbersInRepair());
     const byCardId = new Map(cards.map((card) => [String(card._id), card]));
@@ -325,7 +325,7 @@ class FleetFuelReconcileService {
     let sessionId = '';
     let decided: Decided[] = [];
     let at = new Date();
-    // The 0849 pair while «تصحيح أرقام الكروت» has not repaired it — live, so a session read before
+    // The repair pair while «تصحيح أرقام الكروت» has not repaired it — live, so a session read before
     // this lock existed is held too.
     const repairing =
       input.decision === 'apply'
@@ -371,7 +371,7 @@ class FleetFuelReconcileService {
           moved.has(cardId)
         );
       });
-      // «ضمن تصحيح الأرقام»: a ✓ on a card of the 0849 pair, while it waits for the repair or on a
+      // «ضمن تصحيح الأرقام»: a ✓ on a card of the repair pair, while it waits for the repair or on a
       // session read before it ran (its name matched the other car's card). ✗ stays allowed.
       if (input.decision === 'apply') {
         const held = cardIds.filter((cardId) => {

@@ -3781,7 +3781,7 @@ const en: Record<string, string> = {
   'employees.changeCode.reason': 'Reason for the change',
   'employees.changeCode.save': 'Change the code',
   'employees.changeCode.required': 'Enter the new code.',
-  'employees.changeCode.shape': 'A code is digits only: 3 for the branch, then at least 4 for the employee number — e.g. 0100004.',
+  'employees.changeCode.shape': 'A code is digits only: 3 for the branch (such as 001), then at least 4 for the employee number.',
   'employees.changeCode.same': 'That is already this employee’s code.',
   'employees.changeCode.taken': 'This code is already used by another employee.',
   'employees.changeCode.loginTaken':
@@ -3953,6 +3953,28 @@ const en: Record<string, string> = {
   'employees.idCard.historyEmpty': 'No card has been printed for this employee yet.',
   'employees.idCard.printNumber': 'Print #{{n}}',
   'employees.idCard.withoutPhoto': 'Printed without a photo',
+  'employees.idCard.unsigned': 'No signature on file — the card will print unsigned.',
+  'employees.idCard.settings.open': 'Card settings',
+  'employees.idCard.settings.title': 'ID card settings',
+  'employees.idCard.settings.hint': 'The signature and the signer\'s name and title print on every card. The signature is kept protected and is shown only to those who may print the card.',
+  'employees.idCard.settings.signature': 'Signature',
+  'employees.idCard.settings.current': 'Current signature',
+  'employees.idCard.settings.noSignature': 'No signature uploaded yet — cards print unsigned.',
+  'employees.idCard.settings.upload': 'Upload signature',
+  'employees.idCard.settings.replace': 'Replace signature',
+  'employees.idCard.settings.remove': 'Remove signature',
+  'employees.idCard.settings.removeQuestion': 'Remove the signature? Every card printed after this will be unsigned.',
+  'employees.idCard.settings.removed': 'Signature removed — cards print unsigned.',
+  'employees.idCard.settings.uploaded': 'Signature uploaded',
+  'employees.idCard.settings.uploading': 'Uploading the signature…',
+  'employees.idCard.settings.uploadHint': 'A picture of the signature on a transparent or white background, {{mb}} MB at most.',
+  'employees.idCard.settings.notAnImage': 'The chosen file is not a picture. Choose a picture of the signature.',
+  'employees.idCard.settings.tooLarge': 'The picture is larger than {{mb}} MB.',
+  'employees.idCard.settings.signerName': 'Signer name',
+  'employees.idCard.settings.signerTitle': 'Signer title',
+  'employees.idCard.settings.signerHint': 'The name and title print under the signature; an empty line prints nothing.',
+  'employees.idCard.settings.saved': 'ID card settings saved',
+  'employees.idCard.settings.readOnly': 'Changing these settings takes the permission to edit personal data company-wide.',
   'employees.tabs.leave': 'Leave',
   'employees.probation.banner': 'In probation — confirm, extend or fail it before {{date}}.',
   'employees.exit.title': 'Exit',
@@ -5553,7 +5575,7 @@ const en: Record<string, string> = {
     'The card names in {{rows}} of the sheet start with «{{prefix}}» — {{sheet}} cards. Nothing was compared, so no card shows as only in the sheet or only in the system.',
   'fleet.fuelCards.reconcile.wrongCompanySwitch': 'Compare with {{sheet}} cards',
   'fleet.fuelCards.reconcile.dropNoteLayouts': 'Reads the data sheet and the company statement:',
-  'fleet.fuelCards.reconcile.layouts.number': 'Card number, full or masked (⁦548••••0021⁩)',
+  'fleet.fuelCards.reconcile.layouts.number': 'Card number, full or masked (⁦548••••0001⁩)',
   'fleet.fuelCards.reconcile.layouts.name':
     'The full name, or «EGYCASH» with the plate and chassis columns',
   'fleet.fuelCards.reconcile.layouts.balance': 'Balance',
@@ -5641,7 +5663,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.reconcile.links.keep': 'Keep',
   'fleet.fuelCards.reconcile.links.inRepair': 'Part of the number repair',
   'fleet.fuelCards.reconcile.links.inRepairNote':
-    'Both cards end in 0849, and each one’s name and balance are on the other card in the system — they are corrected with the 15 cards in «Number repair» after your approval, and are not moved from here.',
+    'Both cards end in the same four digits, and each one’s name and balance are on the other card in the system — they are corrected with the 15 cards in «Number repair» after your approval, and are not moved from here.',
   'fleet.fuelCards.reconcile.links.pickCar': 'Choose the car',
   'fleet.fuelCards.reconcile.links.remember': 'Remember this code',
   'fleet.fuelCards.reconcile.links.toastApplied': 'Card places updated: {{cards}}',
@@ -5723,7 +5745,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.back': 'Back to the reconciliation',
   'fleet.fuelCards.numberRepair.and': ', ',
   'fleet.fuelCards.numberRepair.cycleName': 'Cycle {{n}}',
-  'fleet.fuelCards.numberRepair.pairName': 'the 0849 pair',
+  'fleet.fuelCards.numberRepair.pairName': 'the {{last4}} pair',
   'fleet.fuelCards.numberRepair.now': 'Now',
   'fleet.fuelCards.numberRepair.after': 'After',
   'fleet.fuelCards.numberRepair.was': 'Was',
@@ -5732,11 +5754,11 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.entry.title':
     'Card number repair — needed once before approving Wataniya balances',
   'fleet.fuelCards.numberRepair.entry.body':
-    'On {{records}} Wataniya cards a number or a name has not belonged to its record since go-live on {{day}}: {{crossed}} numbers crossed in three cycles, and the 0849 pair swapped name and opening balance. Review the repair and run it, then upload the newest Wataniya statement here.',
+    'On {{records}} Wataniya cards a number or a name has not belonged to its record since go-live on {{day}}: {{crossed}} numbers crossed in three cycles, and the {{last4}} pair swapped name and opening balance. Review the repair and run it, then upload the newest Wataniya statement here.',
   'fleet.fuelCards.numberRepair.entry.open': 'Review the repair',
   'fleet.fuelCards.numberRepair.rule.why': 'Why this repair?',
   'fleet.fuelCards.numberRepair.rule.whyBody':
-    'At go-live on {{day}} the numbers of {{crossed}} Wataniya cards were put on records that are not theirs, and the two 0849 cards swapped name and opening balance. The card photos, the two Wataniya statements and the car registry all agree on this.',
+    'At go-live on {{day}} the numbers of {{crossed}} Wataniya cards were put on records that are not theirs, and the two {{last4}} cards swapped name and opening balance. The card photos, the two Wataniya statements and the car registry all agree on this.',
   'fleet.fuelCards.numberRepair.rule.moves': 'Moves with the physical card (the number)',
   'fleet.fuelCards.numberRepair.rule.number': 'Card number',
   'fleet.fuelCards.numberRepair.rule.pin': 'The PIN',
@@ -5751,7 +5773,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.rule.balancesBody':
     'The repair does not change card balances; after it runs, upload the newest Wataniya statement in the reconciliation and approve its rows, so each card takes the company’s balance for its own physical card.',
   'fleet.fuelCards.numberRepair.rule.balancesPair':
-    'Only the 0849 pair swaps its opening balance, as shown below.',
+    'Only the {{last4}} pair swaps its opening balance, as shown below.',
   'fleet.fuelCards.numberRepair.rule.pinRule': 'The PIN follows the printed number (your decision)',
   'fleet.fuelCards.numberRepair.rule.photos':
     'The card photos here are small thumbnails that do not show the full number; the full photo is for holders of the PIN-reveal permission only.',
@@ -5759,7 +5781,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.kpi.allNote': 'All Wataniya',
   'fleet.fuelCards.numberRepair.kpi.cycles': 'Numbers crossed in cycles',
   'fleet.fuelCards.numberRepair.kpi.cyclesNote': '{{count}} cycles: {{sizes}} cards',
-  'fleet.fuelCards.numberRepair.kpi.pair': 'The 0849 pair',
+  'fleet.fuelCards.numberRepair.kpi.pair': 'The {{last4}} pair',
   'fleet.fuelCards.numberRepair.kpi.pairNote': 'Swap name and opening balance',
   'fleet.fuelCards.numberRepair.kpi.noPin': 'Right numbers with no PIN stored',
   'fleet.fuelCards.numberRepair.kpi.noPinNote':
@@ -5780,9 +5802,9 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.alert.many':
     'Several records differ from the expected values in {{unit}}: cars {{cars}}, edited by hand. They will not be touched, and the whole of {{unit}} stops with them ({{held}})',
   'fleet.fuelCards.numberRepair.alert.pairOne':
-    'One record differs from the expected value: car {{car}} in the 0849 pair, edited by hand. It will not be touched, and the whole pair stops with it ({{held}})',
+    'One record differs from the expected value: car {{car}} in the {{last4}} pair, edited by hand. It will not be touched, and the whole pair stops with it ({{held}})',
   'fleet.fuelCards.numberRepair.alert.pairMany':
-    'Both records of the 0849 pair differ from the expected values, edited by hand. They will not be touched ({{held}})',
+    'Both records of the {{last4}} pair differ from the expected values, edited by hand. They will not be touched ({{held}})',
   'fleet.fuelCards.numberRepair.alert.rest': '; the rest is corrected ({{rest}}).',
   'fleet.fuelCards.numberRepair.alert.end': '.',
   'fleet.fuelCards.numberRepair.cycle.title': 'Cycle {{n}}: {{cards}}',
@@ -5868,13 +5890,13 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.field.photo': 'card photo',
   'fleet.fuelCards.numberRepair.field.pin': 'PIN',
   'fleet.fuelCards.numberRepair.field.repairLine': 'repair line',
-  'fleet.fuelCards.numberRepair.pair.title': 'The 0849 pair: name and opening balance swap',
+  'fleet.fuelCards.numberRepair.pair.title': 'The {{last4}} pair: name and opening balance swap',
   'fleet.fuelCards.numberRepair.pair.ok': 'Match the review: {{ok}} of {{all}}',
   'fleet.fuelCards.numberRepair.pair.held': 'Stopped: the record of car {{car}} was edited by hand',
   'fleet.fuelCards.numberRepair.pair.heldBoth': 'Stopped: both records were edited by hand',
   'fleet.fuelCards.numberRepair.pair.done': 'The two records swapped name and opening balance',
   'fleet.fuelCards.numberRepair.pair.explain':
-    'Each card’s number and car are right, but each one’s name and opening balance are on the other record. The number, car, photo, expiry date and PIN stay; the two records swap only the name and the opening balance. Both numbers end in 0849, so each is told apart by its car.',
+    'Each card’s number and car are right, but each one’s name and opening balance are on the other record. The number, car, photo, expiry date and PIN stay; the two records swap only the name and the opening balance. Both numbers end in {{last4}}, so each is told apart by its car.',
   'fleet.fuelCards.numberRepair.pair.expires': 'Expires {{date}} · stays',
   'fleet.fuelCards.numberRepair.pair.embossed':
     'The name embossed on the card and the sticker of car {{car}}',
@@ -5910,9 +5932,9 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.bar.noGrant':
     'Running it is for holders of both the edit-cards and approve-charges permissions.',
   'fleet.fuelCards.numberRepair.done.title':
-    '{{records}} cards corrected: {{crossed}} numbers in three cycles, and the 0849 pair.',
+    '{{records}} cards corrected: {{crossed}} numbers in three cycles, and the {{last4}} pair.',
   'fleet.fuelCards.numberRepair.done.body':
-    'The repair is recorded in the audit log, and a line was written in each card’s log. No balance of the fifteen cards changed, and the two 0849 cards swapped their opening balance.',
+    'The repair is recorded in the audit log, and a line was written in each card’s log. No balance of the fifteen cards changed, and the two {{last4}} cards swapped their opening balance.',
   'fleet.fuelCards.numberRepair.next.tag': 'Next step',
   'fleet.fuelCards.numberRepair.next.title':
     'Upload the newest Wataniya statement in the reconciliation and approve its rows',
@@ -5921,7 +5943,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.next.two':
     'The fifteen «different number» marks disappear from the statement, because each card’s number is now on its record.',
   'fleet.fuelCards.numberRepair.next.three':
-    'The «Part of the number repair» lock lifts from the two 0849 cards (cars 530 and 283), so their balances are approved like the other cards, and the statement sets each one’s balance whatever its opening.',
+    'The «Part of the number repair» lock lifts from the two {{last4}} cards (cars {{carA}} and {{carB}}), so their balances are approved like the other cards, and the statement sets each one’s balance whatever its opening.',
   'fleet.fuelCards.numberRepair.next.open': 'Open the reconciliation',
   'fleet.fuelCards.numberRepair.next.audit': 'Audit log',
   'fleet.fuelCards.numberRepair.confirm.title': 'Run the card number repair',
@@ -5941,7 +5963,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.confirm.skipped': 'Skipped: a record changed',
   'fleet.fuelCards.numberRepair.confirm.doneBefore': 'Corrected before',
   'fleet.fuelCards.numberRepair.confirm.pairTitle':
-    'The 0849 pair: the two records swap name and opening balance',
+    'The {{last4}} pair: the two records swap name and opening balance',
   'fleet.fuelCards.numberRepair.confirm.pairBody':
     'The number, car, photo, expiry date and PIN stay. The balance changes by the difference in the opening balance:',
   'fleet.fuelCards.numberRepair.confirm.pairCar': 'Car {{car}}',
@@ -22252,7 +22274,7 @@ const ar: Record<string, string> = {
   'employees.changeCode.reason': 'سبب التغيير',
   'employees.changeCode.save': 'غيّر الكود',
   'employees.changeCode.required': 'أدخل الكود الجديد.',
-  'employees.changeCode.shape': 'الكود أرقام فقط: 3 أرقام للفرع، ثم 4 أرقام على الأقل لرقم الموظف، مثل 0100004.',
+  'employees.changeCode.shape': 'الكود أرقام فقط: 3 أرقام للفرع (مثل 001)، ثم 4 أرقام على الأقل لرقم الموظف.',
   'employees.changeCode.same': 'هذا هو كود الموظف الحالي.',
   'employees.changeCode.taken': 'هذا الكود مستخدم لموظف آخر.',
   'employees.changeCode.loginTaken':
@@ -22428,6 +22450,28 @@ const ar: Record<string, string> = {
   'employees.idCard.historyEmpty': 'لم يُطبع كارنيه لهذا الموظف بعد.',
   'employees.idCard.printNumber': 'طباعة رقم {{n}}',
   'employees.idCard.withoutPhoto': 'طُبع بدون صورة',
+  'employees.idCard.unsigned': 'لا يوجد توقيع محفوظ — سيُطبع الكارنيه دون توقيع.',
+  'employees.idCard.settings.open': 'إعدادات الكارنيه',
+  'employees.idCard.settings.title': 'إعدادات الكارنيه',
+  'employees.idCard.settings.hint': 'يُطبع التوقيع واسم الموقّع ومسماه الوظيفي على كل كارنيه. يُحفظ التوقيع محميًا، ولا يظهر إلا لمن يملك صلاحية طباعة الكارنيه.',
+  'employees.idCard.settings.signature': 'التوقيع',
+  'employees.idCard.settings.current': 'التوقيع الحالي',
+  'employees.idCard.settings.noSignature': 'لم يُرفع توقيع بعد — يُطبع الكارنيه دون توقيع.',
+  'employees.idCard.settings.upload': 'رفع التوقيع',
+  'employees.idCard.settings.replace': 'استبدال التوقيع',
+  'employees.idCard.settings.remove': 'حذف التوقيع',
+  'employees.idCard.settings.removeQuestion': 'هل تريد حذف التوقيع؟ سيُطبع كل كارنيه بعد ذلك دون توقيع.',
+  'employees.idCard.settings.removed': 'تم حذف التوقيع — سيُطبع الكارنيه دون توقيع.',
+  'employees.idCard.settings.uploaded': 'تم رفع التوقيع',
+  'employees.idCard.settings.uploading': 'جارٍ رفع التوقيع…',
+  'employees.idCard.settings.uploadHint': 'صورة للتوقيع بخلفية شفافة أو بلون أبيض، لا يتجاوز حجمها {{mb}} ميجابايت.',
+  'employees.idCard.settings.notAnImage': 'الملف المختار ليس صورة. اختر صورة للتوقيع.',
+  'employees.idCard.settings.tooLarge': 'حجم الصورة أكبر من {{mb}} ميجابايت.',
+  'employees.idCard.settings.signerName': 'اسم الموقّع',
+  'employees.idCard.settings.signerTitle': 'المسمى الوظيفي للموقّع',
+  'employees.idCard.settings.signerHint': 'يُطبع الاسم والمسمى تحت التوقيع، ولا يُطبع السطر الفارغ.',
+  'employees.idCard.settings.saved': 'تم حفظ إعدادات الكارنيه',
+  'employees.idCard.settings.readOnly': 'يتطلب تعديل هذه الإعدادات صلاحية تعديل البيانات الشخصية على مستوى الشركة.',
   'employees.tabs.leave': 'الإجازات',
   'employees.probation.banner':
     'في فترة الاختبار — يجب التثبيت أو التمديد أو الإنهاء قبل {{date}}.',
@@ -23992,7 +24036,7 @@ const ar: Record<string, string> = {
     'أسماء الكروت في {{rows}} من الشيت تبدأ بـ «{{prefix}}»، وهي كروت {{sheet}}. لم تتم المقارنة، حتى لا تظهر كل الكروت في الشيت فقط أو في النظام فقط.',
   'fleet.fuelCards.reconcile.wrongCompanySwitch': 'المقارنة على كروت {{sheet}}',
   'fleet.fuelCards.reconcile.dropNoteLayouts': 'يُقرأ شيت البيانات وكشف الشركة:',
-  'fleet.fuelCards.reconcile.layouts.number': 'رقم الكارت كاملًا أو مخفيًا (⁦548••••0021⁩)',
+  'fleet.fuelCards.reconcile.layouts.number': 'رقم الكارت كاملًا أو مخفيًا (⁦548••••0001⁩)',
   'fleet.fuelCards.reconcile.layouts.name': 'الاسم كاملًا، أو «EGYCASH» مع عمودي اللوحة والشاسيه',
   'fleet.fuelCards.reconcile.layouts.balance': 'الرصيد',
   'fleet.fuelCards.reconcile.layouts.code': 'كود السيارة (اختياري)',
@@ -24074,7 +24118,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.reconcile.links.keep': 'إبقاء',
   'fleet.fuelCards.reconcile.links.inRepair': 'ضمن تصحيح الأرقام',
   'fleet.fuelCards.reconcile.links.inRepairNote':
-    'الكارتان آخرهما 0849، واسم كل منهما ورصيده على الكارت الآخر في النظام — يُصحَّحان مع الـ 15 كارتًا في «تصحيح الأرقام» بعد موافقتك، ولا يُنقلان من هنا.',
+    'الكارتان ينتهي رقماهما بالأرقام الأربعة نفسها، واسم كل منهما ورصيده على الكارت الآخر في النظام — يُصحَّحان مع الـ 15 كارتًا في «تصحيح الأرقام» بعد موافقتك، ولا يُنقلان من هنا.',
   'fleet.fuelCards.reconcile.links.pickCar': 'اختر السيارة',
   'fleet.fuelCards.reconcile.links.remember': 'تذكّر هذا الكود',
   'fleet.fuelCards.reconcile.links.toastApplied': 'تم تحديث مكان {{cards}}',
@@ -24151,7 +24195,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.back': 'رجوع إلى مطابقة الأرصدة',
   'fleet.fuelCards.numberRepair.and': ' و',
   'fleet.fuelCards.numberRepair.cycleName': 'دائرة {{n}}',
-  'fleet.fuelCards.numberRepair.pairName': 'زوج 0849',
+  'fleet.fuelCards.numberRepair.pairName': 'زوج {{last4}}',
   'fleet.fuelCards.numberRepair.now': 'الآن',
   'fleet.fuelCards.numberRepair.after': 'بعده',
   'fleet.fuelCards.numberRepair.was': 'كان',
@@ -24160,11 +24204,11 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.entry.title':
     'تصحيح أرقام الكروت — مطلوب مرة واحدة قبل اعتماد أرصدة وطنية',
   'fleet.fuelCards.numberRepair.entry.body':
-    'في {{records}} كارتًا من وطنية رقمٌ أو اسمٌ لا يخص سجله منذ التشغيل في {{day}}: {{crossed}} رقمًا متبادلًا في ثلاث دوائر، وزوج 0849 تبادل الاسم والرصيد الافتتاحي. راجِع التصحيح ونفِّذه، ثم ارفع أحدث كشف وطنية هنا.',
+    'في {{records}} كارتًا من وطنية رقمٌ أو اسمٌ لا يخص سجله منذ التشغيل في {{day}}: {{crossed}} رقمًا متبادلًا في ثلاث دوائر، وزوج {{last4}} تبادل الاسم والرصيد الافتتاحي. راجِع التصحيح ونفِّذه، ثم ارفع أحدث كشف وطنية هنا.',
   'fleet.fuelCards.numberRepair.entry.open': 'مراجعة التصحيح',
   'fleet.fuelCards.numberRepair.rule.why': 'لماذا هذا التصحيح؟',
   'fleet.fuelCards.numberRepair.rule.whyBody':
-    'عند التشغيل في {{day}} سُجِّلت أرقام {{crossed}} كارتًا من وطنية على سجلات غير سجلاتها، وتبادل كارتا 0849 الاسم والرصيد الافتتاحي. صور الكروت وكشفا وطنية وسجل السيارات تتفق على ذلك.',
+    'عند التشغيل في {{day}} سُجِّلت أرقام {{crossed}} كارتًا من وطنية على سجلات غير سجلاتها، وتبادل كارتا {{last4}} الاسم والرصيد الافتتاحي. صور الكروت وكشفا وطنية وسجل السيارات تتفق على ذلك.',
   'fleet.fuelCards.numberRepair.rule.moves': 'ينتقل مع الكارت الفعلي (الرقم)',
   'fleet.fuelCards.numberRepair.rule.number': 'رقم الكارت',
   'fleet.fuelCards.numberRepair.rule.pin': 'الـ PIN',
@@ -24179,7 +24223,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.rule.balancesBody':
     'أرصدة الكروت لا تتغيّر بالتصحيح؛ بعد التنفيذ ارفع أحدث كشف وطنية في مطابقة الأرصدة واعتمد الصفوف، فيأخذ كل كارت رصيده من الشركة لكارته الفعلي.',
   'fleet.fuelCards.numberRepair.rule.balancesPair':
-    'زوج 0849 وحده يتبادل الرصيد الافتتاحي، كما هو مبيَّن أدناه.',
+    'زوج {{last4}} وحده يتبادل الرصيد الافتتاحي، كما هو مبيَّن أدناه.',
   'fleet.fuelCards.numberRepair.rule.pinRule': 'الـ PIN يتبع الرقم المطبوع (قرارك)',
   'fleet.fuelCards.numberRepair.rule.photos':
     'صور الكروت هنا رسوم مصغّرة لا تُظهر الرقم الكامل؛ الصورة الكاملة لمن لديه صلاحية إظهار الـ PIN فقط.',
@@ -24187,7 +24231,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.kpi.allNote': 'كلها من وطنية',
   'fleet.fuelCards.numberRepair.kpi.cycles': 'أرقام متبادلة في دوائر',
   'fleet.fuelCards.numberRepair.kpi.cyclesNote': '{{count}} دوائر: {{sizes}} كروت',
-  'fleet.fuelCards.numberRepair.kpi.pair': 'زوج 0849',
+  'fleet.fuelCards.numberRepair.kpi.pair': 'زوج {{last4}}',
   'fleet.fuelCards.numberRepair.kpi.pairNote': 'يتبادلان الاسم والرصيد الافتتاحي',
   'fleet.fuelCards.numberRepair.kpi.noPin': 'أرقام صحيحة بلا PIN مسجَّل',
   'fleet.fuelCards.numberRepair.kpi.noPinNote': 'يُترك الـ PIN فارغًا على سجلات سيارات {{cars}}',
@@ -24207,9 +24251,9 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.alert.many':
     'أكثر من سجل يختلف عن القيمة المتوقعة في {{unit}}: سيارات {{cars}}، عُدِّلت يدويًّا. لن تُلمس، وتتوقف معها {{unit}} كلها ({{held}})',
   'fleet.fuelCards.numberRepair.alert.pairOne':
-    'سجل واحد يختلف عن القيمة المتوقعة: سيارة {{car}} في زوج 0849، عُدِّل يدويًّا. لن يُلمس، ويتوقف معه الزوج كله ({{held}})',
+    'سجل واحد يختلف عن القيمة المتوقعة: سيارة {{car}} في زوج {{last4}}، عُدِّل يدويًّا. لن يُلمس، ويتوقف معه الزوج كله ({{held}})',
   'fleet.fuelCards.numberRepair.alert.pairMany':
-    'سجلا زوج 0849 يختلفان عن القيمة المتوقعة، عُدِّلا يدويًّا. لن يُلمسا ({{held}})',
+    'سجلا زوج {{last4}} يختلفان عن القيمة المتوقعة، عُدِّلا يدويًّا. لن يُلمسا ({{held}})',
   'fleet.fuelCards.numberRepair.alert.rest': '؛ ويُصحَّح الباقي ({{rest}}).',
   'fleet.fuelCards.numberRepair.alert.end': '.',
   'fleet.fuelCards.numberRepair.cycle.title': 'دائرة {{n}}: {{cards}}',
@@ -24290,13 +24334,13 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.field.photo': 'صورة الكارت',
   'fleet.fuelCards.numberRepair.field.pin': 'الـ PIN',
   'fleet.fuelCards.numberRepair.field.repairLine': 'سطر التصحيح',
-  'fleet.fuelCards.numberRepair.pair.title': 'زوج 0849: الاسم والرصيد الافتتاحي يتبادلان',
+  'fleet.fuelCards.numberRepair.pair.title': 'زوج {{last4}}: الاسم والرصيد الافتتاحي يتبادلان',
   'fleet.fuelCards.numberRepair.pair.ok': 'مطابقان للمراجعة: {{ok}} من {{all}}',
   'fleet.fuelCards.numberRepair.pair.held': 'موقوف: سجل سيارة {{car}} عُدِّل يدويًّا',
   'fleet.fuelCards.numberRepair.pair.heldBoth': 'موقوف: السجلان عُدِّلا يدويًّا',
   'fleet.fuelCards.numberRepair.pair.done': 'تبادل السجلان الاسم والرصيد الافتتاحي',
   'fleet.fuelCards.numberRepair.pair.explain':
-    'رقم كل كارت وسيارته صحيحان، لكن اسم كل منهما ورصيده الافتتاحي على السجل الآخر. يبقى الرقم والسيارة والصورة وتاريخ الانتهاء والـ PIN، ويتبادل السجلان الاسم والرصيد الافتتاحي فقط. الرقمان ينتهيان بـ 0849، فيُميَّز كل منهما بسيارته.',
+    'رقم كل كارت وسيارته صحيحان، لكن اسم كل منهما ورصيده الافتتاحي على السجل الآخر. يبقى الرقم والسيارة والصورة وتاريخ الانتهاء والـ PIN، ويتبادل السجلان الاسم والرصيد الافتتاحي فقط. الرقمان ينتهيان بـ {{last4}}، فيُميَّز كل منهما بسيارته.',
   'fleet.fuelCards.numberRepair.pair.expires': 'ينتهي {{date}} · يبقى',
   'fleet.fuelCards.numberRepair.pair.embossed': 'الاسم المنقوش على الكارت وملصق سيارة {{car}}',
   'fleet.fuelCards.numberRepair.pair.opening': 'الافتتاحي',
@@ -24330,9 +24374,9 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.bar.noGrant':
     'التنفيذ لمن لديه صلاحيتا تعديل الكروت واعتماد الشحن.',
   'fleet.fuelCards.numberRepair.done.title':
-    'صُحِّح {{records}} كارتًا: {{crossed}} رقمًا في ثلاث دوائر، وزوج 0849.',
+    'صُحِّح {{records}} كارتًا: {{crossed}} رقمًا في ثلاث دوائر، وزوج {{last4}}.',
   'fleet.fuelCards.numberRepair.done.body':
-    'سُجِّل التصحيح في سجل التدقيق، وكُتب سطر في سجل كل كارت. لم يتغيّر رصيد أي من الكروت الخمسة عشر، وتبادل كارتا 0849 الرصيد الافتتاحي.',
+    'سُجِّل التصحيح في سجل التدقيق، وكُتب سطر في سجل كل كارت. لم يتغيّر رصيد أي من الكروت الخمسة عشر، وتبادل كارتا {{last4}} الرصيد الافتتاحي.',
   'fleet.fuelCards.numberRepair.next.tag': 'الخطوة التالية',
   'fleet.fuelCards.numberRepair.next.title': 'ارفع أحدث كشف وطنية في مطابقة الأرصدة واعتمد الصفوف',
   'fleet.fuelCards.numberRepair.next.one':
@@ -24340,7 +24384,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.next.two':
     'تختفي علامات «رقم مختلف» الخمس عشرة من الكشف، لأن رقم كل كارت أصبح على سجله.',
   'fleet.fuelCards.numberRepair.next.three':
-    'يُرفع القفل «ضمن تصحيح الأرقام» عن كارتي 0849 (سيارتا 530 و283)، فيُعتمد رصيداهما كبقية الكروت، ويضبط الكشف رصيد كل منهما أيًّا كان الرصيد الافتتاحي.',
+    'يُرفع القفل «ضمن تصحيح الأرقام» عن كارتي {{last4}} (سيارتا {{carA}} و{{carB}})، فيُعتمد رصيداهما كبقية الكروت، ويضبط الكشف رصيد كل منهما أيًّا كان الرصيد الافتتاحي.',
   'fleet.fuelCards.numberRepair.next.open': 'فتح مطابقة الأرصدة',
   'fleet.fuelCards.numberRepair.next.audit': 'سجل التدقيق',
   'fleet.fuelCards.numberRepair.confirm.title': 'تنفيذ تصحيح أرقام الكروت',
@@ -24360,7 +24404,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.confirm.skipped': 'تُتخطّى: سجل تغيّر',
   'fleet.fuelCards.numberRepair.confirm.doneBefore': 'صُحِّحت من قبل',
   'fleet.fuelCards.numberRepair.confirm.pairTitle':
-    'زوج 0849: يتبادل السجلان الاسم والرصيد الافتتاحي',
+    'زوج {{last4}}: يتبادل السجلان الاسم والرصيد الافتتاحي',
   'fleet.fuelCards.numberRepair.confirm.pairBody':
     'يبقى الرقم والسيارة والصورة وتاريخ الانتهاء والـ PIN. ويتغيّر الرصيد بقدر الفرق في الرصيد الافتتاحي:',
   'fleet.fuelCards.numberRepair.confirm.pairCar': 'سيارة {{car}}',

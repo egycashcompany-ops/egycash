@@ -62,14 +62,14 @@ const bad = (name: string, balance: number | null = null): FuelSheetInvalidRow =
 
 describe('names and digits', () => {
   it('a name is compared after NFKC, trimming, folding spaces and upper-casing', () => {
-    expect(normaliseCardName('  egycash-3674   b257539 ')).toBe('EGYCASH-3674 B257539');
+    expect(normaliseCardName('  egycash-3674   b900001 ')).toBe('EGYCASH-3674 B900001');
     // Full-width letters and digits (NFKC) read as their plain forms.
     expect(normaliseCardName('ＥＧＹＣＡＳＨ-１')).toBe('EGYCASH-1');
   });
 
   it('the last four digits of a masked or spaced number', () => {
-    expect(lastFourDigits('548**********0021')).toBe('0021');
-    expect(lastFourDigits('5485 6400 0688 0021')).toBe('0021');
+    expect(lastFourDigits('548**********0003')).toBe('0003');
+    expect(lastFourDigits('5485 6400 0000 0003')).toBe('0003');
     expect(lastFourDigits('***12')).toBe('12');
   });
 });
@@ -93,12 +93,12 @@ describe('matching', () => {
   it('numberMatches: last four differ → false; a sheet with fewer than four digits → true', () => {
     const plan = compareFuelSheet({
       rows: [
-        row('A', 1, '548**********0021'),
+        row('A', 1, '548**********0003'),
         row('B', 2, '548**********9999'),
         row('C', 3, '***'),
       ],
       invalid: [],
-      cards: [card('a', 'A', 1, '5485640006880021'), card('b', 'B', 2), card('c', 'C', 3)],
+      cards: [card('a', 'A', 1, '5485640000000003'), card('b', 'B', 2), card('c', 'C', 3)],
     });
     expect(plan.equal.map((m) => [m.cardId, m.numberMatches])).toEqual([
       ['a', true],
@@ -246,19 +246,19 @@ describe('the sheet’s company', () => {
   });
 
   it('a bare prefix counts as its company — the statements print «EGYCASH» alone', () => {
-    expect(sheetCompanyOf(['EGYCASHTCS', 'EGYCASHTCS-8344-250541'])).toBe('chillout');
-    expect(sheetCompanyOf(['egycash', 'EGYCASH-3674-B257539'])).toBe('wataniya');
+    expect(sheetCompanyOf(['EGYCASHTCS', 'EGYCASHTCS-9001-900002'])).toBe('chillout');
+    expect(sheetCompanyOf(['egycash', 'EGYCASH-3674-B900001'])).toBe('wataniya');
     expect(sheetCompanyOf(['EGYCASHX'])).toBeNull();
   });
 
   it('a Chill Out statement read as Wataniya says Chill Out — the screen stops on it', () => {
     const plan = compareFuelSheet({
       rows: [
-        row('EGYCASHTCS', 5, '548**********5824', { builtName: 'EGYCASHTCS-8344-250541' }),
-        row('EGYCASHTCS', 6, '548**********5825', { builtName: 'EGYCASHTCS-8345-250542' }),
+        row('EGYCASHTCS', 5, '548**********0004', { builtName: 'EGYCASHTCS-9001-900002' }),
+        row('EGYCASHTCS', 6, '548**********5825', { builtName: 'EGYCASHTCS-8345-900003' }),
       ],
       invalid: [],
-      cards: [card('w', 'EGYCASH-8344-250541', 5, '5485640000005824')],
+      cards: [card('w', 'EGYCASH-9001-900002', 5, '5485640000000004')],
     });
     expect(plan.sheetCompany).toBe('chillout');
     expect([...plan.differs, ...plan.equal]).toEqual([]);
@@ -268,27 +268,27 @@ describe('the sheet’s company', () => {
 
 describe('6c — the canonical name, the number checking it', () => {
   it('canonical: upper case, split on spaces, «-» and «_», digits without leading zeros', () => {
-    expect(canonCardName(' egycashtcs-6728-043684 ')).toBe('EGYCASHTCS-6728-43684');
-    expect(canonCardName('EGYCASH 3674_B257539')).toBe('EGYCASH-3674-B257539');
+    expect(canonCardName(' egycashtcs-9002-090004 ')).toBe('EGYCASHTCS-9002-90004');
+    expect(canonCardName('EGYCASH 3674_B900001')).toBe('EGYCASH-3674-B900001');
     expect(canonCardName('EGYCASH--0-000')).toBe('EGYCASH-0-0');
     expect(canonCardName('')).toBe('');
   });
 
   it('the number kinds: full, masked (prefix + tail), other, none', () => {
-    expect(sheetNumberOf('5485640006880021', 'full')).toMatchObject({ tail: '0021' });
-    expect(sheetNumberOf('548**********0021', 'masked')).toMatchObject({
+    expect(sheetNumberOf('5485640000000003', 'full')).toMatchObject({ tail: '0003' });
+    expect(sheetNumberOf('548**********0003', 'masked')).toMatchObject({
       prefix: '548',
-      tail: '0021',
+      tail: '0003',
     });
-    expect(numberFits(sheetNumberOf('548**********0021', 'masked'), '5485640006880021')).toBe(true);
-    expect(numberFits(sheetNumberOf('549**********0021', 'masked'), '5485640006880021')).toBe(
+    expect(numberFits(sheetNumberOf('548**********0003', 'masked'), '5485640000000003')).toBe(true);
+    expect(numberFits(sheetNumberOf('549**********0003', 'masked'), '5485640000000003')).toBe(
       false,
     );
-    expect(numberFits(sheetNumberOf('5485640006880021', 'full'), '5485 6400 0688 0021')).toBe(true);
+    expect(numberFits(sheetNumberOf('5485640000000003', 'full'), '5485 6400 0000 0003')).toBe(true);
     expect(numberFits(sheetNumberOf('12', 'other'), '5485640006880012')).toBeNull();
     expect(numberFits(sheetNumberOf('', 'none'), '5485640006880012')).toBeNull();
     // A numeric cell a spreadsheet rounded: its fifteen kept digits are compared, never the last.
-    expect(numberFits(sheetNumberOf('5485640006880020', 'imprecise'), '5485640006880021')).toBe(
+    expect(numberFits(sheetNumberOf('5485640000000000', 'imprecise'), '5485640000000003')).toBe(
       true,
     );
   });
@@ -297,13 +297,13 @@ describe('6c — the canonical name, the number checking it', () => {
     const plan = compareFuelSheet({
       rows: [
         row('EGYCASHTCS', 120, '548**********4466', {
-          builtName: 'EGYCASHTCS-1476-46466',
-          plate: '1476',
-          chassis: '46466',
+          builtName: 'EGYCASHTCS-9003-90005',
+          plate: '9003',
+          chassis: '90005',
         }),
       ],
       invalid: [],
-      cards: [card('z', 'EGYCASHTCS-1476-046466', 100, '5485640000004466')],
+      cards: [card('z', 'EGYCASHTCS-9003-090005', 100, '5485640000004466')],
     });
     expect(plan.differs).toEqual([
       expect.objectContaining({
@@ -319,17 +319,17 @@ describe('6c — the canonical name, the number checking it', () => {
   });
 
   it('a crossed cycle of three: each matched BY NAME, its number flagged, its holder named', () => {
-    // The system holds the three numbers crossed: the sheet's 0935 is on B, 2813 on C, 3375 on A.
+    // The system holds the three numbers crossed: the sheet's 0005 is on B, 0006 on C, 0007 on A.
     const cards = [
-      card('a', 'EGYCASH-1-A', 10, '5485640000003375'),
-      card('b', 'EGYCASH-2-B', 20, '5485640000000935'),
-      card('c', 'EGYCASH-3-C', 30, '5485640000002813'),
+      card('a', 'EGYCASH-1-A', 10, '5485640000000007'),
+      card('b', 'EGYCASH-2-B', 20, '5485640000000005'),
+      card('c', 'EGYCASH-3-C', 30, '5485640000000006'),
     ];
     const plan = compareFuelSheet({
       rows: [
-        row('EGYCASH-1-A', 10, '548**********0935'),
-        row('EGYCASH-2-B', 20, '548**********2813'),
-        row('EGYCASH-3-C', 30, '548**********3375'),
+        row('EGYCASH-1-A', 10, '548**********0005'),
+        row('EGYCASH-2-B', 20, '548**********0006'),
+        row('EGYCASH-3-C', 30, '548**********0007'),
       ],
       invalid: [],
       cards,
@@ -346,7 +346,7 @@ describe('6c — the canonical name, the number checking it', () => {
 
   it('a full number on one card whose name the sheet does not carry: matched by number', () => {
     const plan = compareFuelSheet({
-      rows: [row('EGYCASHTCS-6119-783213', 385.22, '5485640000004108')],
+      rows: [row('EGYCASHTCS-9004-900006', 385.22, '5485640000004108')],
       invalid: [],
       cards: [card('r', 'EGYCASHTCS-OLD-NAME', 385.22, '5485640000004108')],
     });
@@ -357,11 +357,11 @@ describe('6c — the canonical name, the number checking it', () => {
 
   it('a named row on no card is the sheet’s own — its masked last four prove nothing', () => {
     const plan = compareFuelSheet({
-      rows: [row('EGYCASHTCS-1781-312986', 4305.09, '548**********0001')],
+      rows: [row('EGYCASHTCS-9005-900007', 4305.09, '548**********0001')],
       invalid: [],
       cards: [card('a', 'EGYCASHTCS-X', 1), card('b', 'EGYCASHTCS-Y', 1)],
     });
-    expect(plan.sheetOnly.map((r) => r.builtName)).toEqual(['EGYCASHTCS-1781-312986']);
+    expect(plan.sheetOnly.map((r) => r.builtName)).toEqual(['EGYCASHTCS-9005-900007']);
     expect(plan.conflicts).toEqual([]);
   });
 

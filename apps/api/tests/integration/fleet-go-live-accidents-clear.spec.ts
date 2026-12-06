@@ -12,6 +12,7 @@ import { moduleManifests } from '../../src/modules';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { FleetAccidentModel } from '../../src/modules/fleet/accidents/accident.model';
 import { FleetGoLiveRunModel } from '../../src/modules/fleet/go-live/go-live-run.model';
+import { VEHICLE_GO_LIVE_MARK } from '../../src/modules/fleet/go-live/vehicles';
 import { ACCIDENTS_GO_LIVE_MARK } from '../../src/modules/fleet/go-live/accidents';
 import {
   ACCIDENTS_CLEAR_GO_LIVE_MARK,
@@ -62,6 +63,17 @@ const plant = async (): Promise<void> => {
 
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  // A database that went live: on one that never did, the repair closes at once (`never-live.ts`,
+  // fleet-go-live-never-live.spec.ts), and nothing below would be exercised.
+  const now = new Date();
+  await FleetGoLiveRunModel.create({
+    key: VEHICLE_GO_LIVE_MARK,
+    status: 'done',
+    leaseUntil: now,
+    startedAt: now,
+    finishedAt: now,
+    outcome: {},
+  });
   await plant();
 }, 120_000);
 

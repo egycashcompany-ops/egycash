@@ -12,6 +12,10 @@
 //
 // IT IS IDEMPOTENT PER CARD: a card that already has a photo — this run's, before a take-over, or
 // one the clerk uploaded — is left alone and counted as kept.
+//
+// A FILE NAME IS A CARD NUMBER, so nothing this writes out carries one whole: the «unmatched»,
+// «not an image» and «twice» lists and every failure name a card by its last four («•••• 1234.jpg»,
+// `masking.ts`). The full name is what the plan matches and reads by, in memory only.
 import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, parse } from 'node:path';
@@ -22,6 +26,7 @@ import { type AuthContext } from '../../../shared/types';
 import { FleetFuelCardModel } from '../fuel-cards/fuel-card.model';
 import { fleetFuelCardService } from '../fuel-cards/fuel-card.service';
 import { FUEL_CARDS_GO_LIVE_MARK } from './fuel-cards';
+import { lastFour, masked } from './masking';
 import {
   claimGoLiveRun,
   finishGoLiveRun,
@@ -125,7 +130,8 @@ export const applyFuelCardPhotos = async (
       });
       outcome.attached += 1;
     } catch (error) {
-      outcome.failures.push(`${number}: ${error instanceof Error ? error.message : String(error)}`);
+      const message = masked(error instanceof Error ? error.message : String(error));
+      outcome.failures.push(`${lastFour(number)}: ${message}`);
     }
   }
   return outcome;
@@ -196,13 +202,13 @@ export const runFuelCardPhotosGoLive = async (dataDir?: string): Promise<void> =
   if (plan.notImages.length > 0 || plan.duplicates.length > 0) {
     // Claimed already, so the lease is left to lapse: the next build carrying a fixed folder
     // takes the job over. Written on the row so it is readable without the log.
-    await recordGoLiveFailure(FUEL_CARD_PHOTOS_GO_LIVE_MARK, {
-      reason: 'plan',
-      notImages: plan.notImages,
-      duplicates: plan.duplicates,
-    });
+    const refused = {
+      notImages: plan.notImages.map(masked),
+      duplicates: plan.duplicates.map(masked),
+    };
+    await recordGoLiveFailure(FUEL_CARD_PHOTOS_GO_LIVE_MARK, { reason: 'plan', ...refused });
     logger.error(
-      { notImages: plan.notImages, duplicates: plan.duplicates },
+      refused,
       'fleet go-live: refused — the card photo folder holds a file that is not an image, or one number under two names',
     );
     return;
@@ -218,7 +224,7 @@ export const runFuelCardPhotosGoLive = async (dataDir?: string): Promise<void> =
     files: files.length,
     attached: outcome.attached,
     kept: outcome.kept,
-    unmatched: plan.unmatched,
+    unmatched: plan.unmatched.map(masked),
   };
   if (outcome.failures.length > 0) {
     await recordGoLiveFailure(FUEL_CARD_PHOTOS_GO_LIVE_MARK, {

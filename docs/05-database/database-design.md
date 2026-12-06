@@ -349,7 +349,7 @@ full field lists are specified at implementation-PR time per service.)*
   "companyId": "…", "branchId": "…",
   "person": {
     "fullName": { "ar": "…", "en": "…" },
-    "nationalId": "29801011234567",             // validated: 14 digits + structure
+    "nationalId": "29001010100001",             // validated: 14 digits + structure
     "birthDate": "…", "gender": "…", "address": {…}, "phone": "…", "email": "…" },
   "nationalIdOcr": {                             // provenance of OCR-prefilled data (ADR-014)
     "jobId": "…", "provider": "…", "confidence": { "fullName": 0.97, "nationalId": 0.99 },
@@ -504,6 +504,22 @@ one card between them and the loser is a 409.
 Indexes: `ix_employee_printedAt`. No `versionKey`, and no standard soft-delete: a row is written
 once per print and touched again only by the handover that marks it received. The profile's
 «الكارنيه» tab is its only reader; the counters the list needs live on the employee above.
+
+### hr_id_card_settings
+```jsonc
+{ "key": "default",                      // one row for the company; absent until the first save
+  "signerName": "…", "signerTitle": "…", // printed under the signature; '' prints nothing
+  "signatureFileId": "…",                // → a private Files entity (`idCardSignature`), or null
+  "signatureUploadedAt": "…" }           // null while no signature is on file
+```
+Indexes: `ux_id_card_settings_key` (unique, partial on `isDeleted: false`), built before the first
+write. «إعدادات الكارنيه» on the card's panel edits it (`/api/v1/hr/id-card/settings`,
+`/signature`): reading takes `employee.editPersonal` at any scope, changing it that grant
+company-wide, and a stale save is a 409. The card's public artwork is unsigned; the signature's
+bytes are served `private, no-store` only to a print-grant holder, audited as a `download`, and
+drawn onto the card in that session. No signature on file means the card prints unsigned. The
+signer the cards printed until 2026-12 was copied in once by `go-live:hr-id-card-signer-to-db:v1`
+(`hr_go_live_runs`, counts only), never over a value HR had set.
 
 ## 5. Data lifecycle & operations
 

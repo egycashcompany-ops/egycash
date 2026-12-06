@@ -227,7 +227,7 @@ export type EmployeeInsurance = z.infer<typeof EmployeeInsuranceSchema>;
  * changes it on the way past.
  *
  * The shape is the company's own: a 3-digit branch prefix and at least four digits of number, all
- * digits — `0100004`. Anything else would be refused by the roster import the next time the file
+ * digits — `9910004`. Anything else would be refused by the roster import the next time the file
  * is uploaded, so it is refused here first.
  */
 export const EMPLOYEE_CODE_PATTERN = /^\d{3}\d{4,9}$/;
@@ -245,7 +245,7 @@ export const EMPLOYEE_CODE_PATTERN = /^\d{3}\d{4,9}$/;
  *
  * So an external code is just a NAME, unique among employees and nothing more. The person draws
  * NO number from the company's counter: their `employeeNumber` is the code itself. A drawn number
- * was never shown, yet it held the company code with that number — «02002943 … مسجَّل بالفعل
+ * was never shown, yet it held the company code with that number — «99200042 … مسجَّل بالفعل
  * للموظف C2». Nothing reads a branch or a number out of an external code, and nothing should:
  * `findHighestNumberedCode` and `findHoldingNumber` skip external people by `origin` — an
  * all-digit external code included — so `EX-2900` neither reaches the hint the ordinary
@@ -253,12 +253,12 @@ export const EMPLOYEE_CODE_PATTERN = /^\d{3}\d{4,9}$/;
  */
 export const EXTERNAL_EMPLOYEE_CODE_PATTERN = /^[A-Za-z0-9-]{2,20}$/;
 
-/** The branch part of a code: its first three digits (`0702862` → `070`). */
+/** The branch part of a code: its first three digits (`9972862` → `997`). */
 export const employeeCodeBranchPrefix = (code: string): string => code.slice(0, 3);
 
 /**
  * The employee's NUMBER inside a code, as a number: everything after the branch prefix
- * (`0702862` → 2862). Two codes with the same number are the same employee number whatever branch
+ * (`9972862` → 2862). Two codes with the same number are the same employee number whatever branch
  * prefix they wear — «مينفعش أكتب نفس الكود حتى لو لفرع تاني».
  */
 export const employeeCodeSerial = (code: string): number => Number(code.slice(3));
@@ -912,9 +912,9 @@ export interface EmployeeDto {
   /** Permanent identity: the Global Employee Number, e.g. `0125` — never changes (ADR-017). */
   employeeNumber: string;
   /**
-   * The Employee Code, `<BranchCodeAtHire><employeeNumber>` (e.g. `0100004`) — composed once at
+   * The Employee Code, `<BranchCodeAtHire><employeeNumber>` (e.g. `9910004`) — composed once at
    * hire and frozen (ADR-017). It is NOT a projection of the employee's current branch: someone
-   * hired in `010` and since transferred still reads `010…`. Never re-derive it for comparison.
+   * hired in `991` and since transferred still reads `991…`. Never re-derive it for comparison.
    */
   code: string;
   status: EmployeeStatus;
@@ -1011,6 +1011,63 @@ export interface EmployeeIdCardPrintDto {
   receivedNumber: number | null;
   receivedAt: string | null;
   receivedBy: string | null;
+}
+
+// ── The ID card's signature and signer («إعدادات الكارنيه») ─────────────────
+
+/**
+ * The entity type the card's signature is filed under with the Files service — ONE file for the
+ * whole company (entityId {@link ID_CARD_SIGNATURE_ENTITY_ID}). Its own type, so the Files service
+ * asks HR before it serves, replaces or removes it: reading takes the card's print grant
+ * (`employee.editPersonal`, any scope — whoever may print a card may print it signed); writing and
+ * removing take that grant company-wide (`employee.editPersonal` at organization scope).
+ *
+ * The signature is never part of the public web assets: the card's artwork ships unsigned, and the
+ * signature is drawn onto the card only in a session holding the print grant.
+ */
+export const ID_CARD_SIGNATURE_ENTITY_TYPE = 'idCardSignature';
+/** The one owner every signature file is filed under. */
+export const ID_CARD_SIGNATURE_ENTITY_ID = 'company';
+/** The Files-service category that holds the "an image, and small" rule for the signature. */
+export const ID_CARD_SIGNATURE_FILE_CATEGORY = 'hr-id-card-signature';
+/** What `POST /hr/id-card/signature` accepts: a PNG (best: a transparent one), JPEG or WebP… */
+export const ID_CARD_SIGNATURE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+/** …of at most this many megabytes. */
+export const ID_CARD_SIGNATURE_MAX_MB = 2;
+/** The longest signer name and title the card's boxes are asked to carry. */
+export const ID_CARD_SIGNER_NAME_MAX = 80;
+export const ID_CARD_SIGNER_TITLE_MAX = 60;
+
+/**
+ * `PUT /hr/id-card/settings` — the signer printed under the signature. Either may be empty: an
+ * empty line is simply not printed. `version` is the one the screen read (absent before the first
+ * save), so two people saving at once cannot overwrite each other unseen.
+ */
+export const SaveIdCardSettingsSchema = z
+  .object({
+    signerName: z.string().trim().max(ID_CARD_SIGNER_NAME_MAX),
+    signerTitle: z.string().trim().max(ID_CARD_SIGNER_TITLE_MAX),
+    version: z.number().int().min(0).optional(),
+  })
+  .strict();
+export type SaveIdCardSettings = z.infer<typeof SaveIdCardSettingsSchema>;
+
+/**
+ * The card's settings as the print screen reads them (`GET /hr/id-card/settings`, behind the print
+ * grant). The signature's bytes are NOT here: they are read from `GET /hr/id-card/signature` only
+ * when `hasSignature` is true.
+ */
+export interface IdCardSettingsDto {
+  /** Printed under the signature; '' prints nothing. */
+  signerName: string;
+  signerTitle: string;
+  hasSignature: boolean;
+  /** When the current signature was uploaded (ISO) — also what keys its picture in the cache. */
+  signatureUploadedAt: string | null;
+  /** The row's version for the next save; null before anybody saved. */
+  version: number | null;
+  /** May this caller change them (the print grant company-wide)? The server decides again. */
+  canEdit: boolean;
 }
 
 /** Exited-employee match for a national id (the Rehire prompt / duplicate guard). */

@@ -103,9 +103,9 @@ const VAN: OperationsDayBoardVehicleCrewDto = {
     { employeeId: 'd1', fullNameAr: 'أيمن فاروق شحاتة' },
     { employeeId: 'd2', fullNameAr: 'طارق محمود سليمان' },
   ],
-  captains: [P('c7', 'عبد الرحمن الشناوي', 'BR-107'), P('c8', 'كريم سمير علي', 'BR-108')],
+  captains: [P('c7', 'عبد الرحمن الشماع', 'BR-107'), P('c8', 'كريم سمير علي', 'BR-108')],
   specialist1: [P('s1', 'وليد سيد فوزي', 'SP-1'), P('s3', 'ياسر عبد الحميد', 'SP-3')],
-  specialist2: [P('s4', 'إسلام مسعد عويس', 'SP-4')],
+  specialist2: [P('s4', 'إسلام نصار عويضة', 'SP-4')],
   direction: 'السادس من أكتوبر - الشيخ زايد',
   plannedTime: '07:15',
 };
@@ -376,7 +376,7 @@ describe('B — the van’s card', () => {
       expect(captains.indexOf('data-van-card-person="c7"')).toBeLessThan(
         captains.indexOf('data-van-card-person="c8"'),
       );
-      expect(captains).toContain('عبد الرحمن الشناوي');
+      expect(captains).toContain('عبد الرحمن الشماع');
       expect(captains).toContain('BR-107');
       expect(captains).toContain('كريم سمير علي');
       // The mark sits with the first one only.
@@ -395,7 +395,7 @@ describe('B — the van’s card', () => {
       expect(one).toContain('ياسر عبد الحميد');
       const two = slotOf(html, 'specialist2');
       expect(two).toContain('data-van-card-count="1"');
-      expect(two).toContain('إسلام مسعد عويس');
+      expect(two).toContain('إسلام نصار عويضة');
       const drivers = slotOf(html, 'drivers');
       expect(drivers).toContain('أيمن فاروق شحاتة');
       expect(drivers).toContain('طارق محمود سليمان');
@@ -484,7 +484,7 @@ describe('B — the van’s card', () => {
         );
       }
       // The captains are every reader's.
-      expect(slotOf(hidden, 'captains')).toContain('عبد الرحمن الشناوي');
+      expect(slotOf(hidden, 'captains')).toContain('عبد الرحمن الشماع');
       const none = vanCard({ captains: [] }, { locale });
       expect(slotOf(none, 'captains')).toContain(
         tr(locale, 'operations.distribution.vanCard.none'),

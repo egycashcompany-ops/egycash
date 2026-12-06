@@ -1,12 +1,12 @@
 // The company's sheet against the cards — pure, so every rule is pinned by a unit spec.
 //
-// A sheet row is matched to a card BY NAME («EGYCASH-3674-B257539»): the companies mask the card
+// A sheet row is matched to a card BY NAME («EGYCASH-3674-B900001»): the companies mask the card
 // number down to its last four digits, and those repeat within a company, so a match by number
 // would pair the wrong cards. On his Wataniya statement it would pair fifteen: the system holds
 // those fifteen cards' numbers crossed, and only the name (with its car and its balance) is right.
 // The name is the one the reader rebuilt («EGYCASH» + plate + chassis), compared CANONICALLY —
 // NFKC, upper case, split on spaces, «-» and «_», and an all-digit part read without its leading
-// zeros (Excel turns a chassis «046466» typed into a number cell into 46466).
+// zeros (Excel turns a chassis «090002» typed into a number cell into 90002).
 //
 // The number CHECKS the match and never makes it — with one exception: a FULL number the sheet
 // prints, on exactly one card whose name the sheet does not give, is that card (full numbers are

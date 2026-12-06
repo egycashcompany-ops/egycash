@@ -135,7 +135,7 @@ beforeAll(async () => {
   await SecurityWeaponLicenseModel.create([
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100001',
+      employeeCode: '9910001',
       branchId: BRANCH,
       ownership: 'company',
       kind: 'secured',
@@ -144,7 +144,7 @@ beforeAll(async () => {
     // Inside the sixty-day window — the renewal queue's first row.
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100002',
+      employeeCode: '9910002',
       branchId: BRANCH,
       ownership: 'company',
       kind: 'temporary',
@@ -153,7 +153,7 @@ beforeAll(async () => {
     // A personal licence with NO expiry on file: counted as a licence, never as one expiring.
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100003',
+      employeeCode: '9910003',
       branchId: BRANCH,
       ownership: 'personal',
       expiresAt: null,
@@ -162,14 +162,14 @@ beforeAll(async () => {
     // Already lapsed — in the queue, because a lapsed licence is still the department's problem.
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100004',
+      employeeCode: '9910004',
       branchId: BRANCH,
       ownership: 'personal',
       expiresAt: at(-5),
     },
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100005',
+      employeeCode: '9910005',
       branchId: OTHER,
       ownership: 'company',
       kind: 'secured',
@@ -181,7 +181,7 @@ beforeAll(async () => {
   await SecurityProfessionalLicenceModel.create([
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100001',
+      employeeCode: '9910001',
       branchId: BRANCH,
       status: 'issued',
       kind: 'temporary',
@@ -190,7 +190,7 @@ beforeAll(async () => {
     },
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100002',
+      employeeCode: '9910002',
       branchId: BRANCH,
       status: 'issued',
       kind: 'secured',
@@ -200,7 +200,7 @@ beforeAll(async () => {
     // Issued, kind never recorded: it joins «مؤمنة» rather than vanishing from both figures.
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100003',
+      employeeCode: '9910003',
       branchId: BRANCH,
       status: 'issued',
       kind: null,
@@ -210,7 +210,7 @@ beforeAll(async () => {
     // Lapsed: out of the live counts, into the renewal queue.
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100004',
+      employeeCode: '9910004',
       branchId: BRANCH,
       status: 'issued',
       kind: 'secured',
@@ -220,7 +220,7 @@ beforeAll(async () => {
     // A cycle nobody has a licence for yet — in neither figure.
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100005',
+      employeeCode: '9910005',
       branchId: BRANCH,
       status: 'filedWithStation',
       kind: null,
@@ -229,7 +229,7 @@ beforeAll(async () => {
     },
     {
       employeeId: new Types.ObjectId(),
-      employeeCode: '0100006',
+      employeeCode: '9910006',
       branchId: OTHER,
       status: 'issued',
       kind: 'temporary',
@@ -477,7 +477,7 @@ describe('the expiry sweep', () => {
     // The key embeds the DAY being announced, so a new expiry is a new key — nobody has to
     // remember to clear a flag, which is the failure this shape was chosen to avoid.
     await SecurityWeaponLicenseModel.updateOne(
-      { employeeCode: '0100002' },
+      { employeeCode: '9910002' },
       { $set: { expiresAt: at(20) } },
     ).exec();
     expect(await sweepExpiringSecurityLicences()).toEqual({ weapon: 1, practising: 0 });
@@ -487,7 +487,7 @@ describe('the expiry sweep', () => {
     // «قاربت على الانتهاء» and «انتهت» are two facts about one licence, marked separately: the
     // first was announced above, and the second is the one somebody has to act on today.
     await SecurityWeaponLicenseModel.updateOne(
-      { employeeCode: '0100002' },
+      { employeeCode: '9910002' },
       { $set: { expiresAt: at(-1) } },
     ).exec();
     expect(await sweepExpiringSecurityLicences()).toEqual({ weapon: 1, practising: 0 });

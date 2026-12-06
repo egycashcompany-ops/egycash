@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { driverSummaryLines, outstandingTotal, reportableFines } from './driver-violations-sheet';
 
 const NAMES: Record<string, { name: string; code: string }> = {
-  e1: { name: 'حسين فهمى ابو اليزيد', code: '0200353' },
-  e2: { name: 'منير على محمود علام', code: '0501771' },
+  e1: { name: 'حسين فادي لؤي البدوي', code: '0920353' },
+  e2: { name: 'مرعي شلبي محمود نوار', code: '0951771' },
 };
 
 const fine = (
@@ -59,8 +59,8 @@ describe('the drivers’ report', () => {
         fine('d', 'e1', 700),
       ]),
     ).toEqual([
-      { name: 'حسين فهمى ابو اليزيد', code: '0200353', amount: 1800 },
-      { name: 'منير على محمود علام', code: '0501771', amount: 700 },
+      { name: 'حسين فادي لؤي البدوي', code: '0920353', amount: 1800 },
+      { name: 'مرعي شلبي محمود نوار', code: '0951771', amount: 700 },
     ]);
   });
 
@@ -68,12 +68,12 @@ describe('the drivers’ report', () => {
     expect(
       lines([
         fine('a', null, 200, { bookName: 'محمد الشحات' }),
-        fine('b', null, 300, { bookName: 'كامل فتحى' }),
+        fine('b', null, 300, { bookName: 'لطفي فتحى' }),
         fine('c', null, 100, { bookName: 'محمد الشحات' }),
       ]),
     ).toEqual([
       { name: 'محمد الشحات', code: '', amount: 300 },
-      { name: 'كامل فتحى', code: '', amount: 300 },
+      { name: 'لطفي فتحى', code: '', amount: 300 },
     ]);
   });
 

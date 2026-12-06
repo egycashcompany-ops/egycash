@@ -81,7 +81,7 @@ const ORG = ctx({
 
 const person = (overrides: Partial<DirectoryEmployee> = {}): DirectoryEmployee => ({
   employeeId: EMPLOYEE,
-  code: '0100026',
+  code: '9910026',
   fullNameAr: 'محمد أحمد على',
   status: 'active',
   branchId: BRANCH,
@@ -98,7 +98,7 @@ const doc = (overrides: Partial<SecurityWeaponLicenseDoc> = {}): SecurityWeaponL
   ({
     _id: new Types.ObjectId(LICENCE),
     employeeId: new Types.ObjectId(EMPLOYEE),
-    employeeCode: '0100026',
+    employeeCode: '9910026',
     branchId: new Types.ObjectId(BRANCH),
     ownership: 'company',
     weaponRef: 'W-991',
@@ -190,7 +190,7 @@ describe('create', () => {
       ORG,
     );
     const [written] = mocks.create.mock.calls[0] as [Partial<SecurityWeaponLicenseDoc>];
-    expect(written.employeeCode).toBe('0100026');
+    expect(written.employeeCode).toBe('9910026');
     expect(String(written.branchId)).toBe(BRANCH);
   });
 
@@ -284,7 +284,7 @@ describe('update', () => {
 
   it('refreshes the denormalized code and branch from the directory', async () => {
     mocks.getDirectoryEmployee.mockResolvedValue(
-      person({ code: '0100099', branchId: OTHER_BRANCH }),
+      person({ code: '9910099', branchId: OTHER_BRANCH }),
     );
     await securityWeaponLicenseService.update(
       LICENCE,
@@ -292,7 +292,7 @@ describe('update', () => {
       ORG,
     );
     const [, set] = mocks.updateById.mock.calls[0] as [string, Partial<SecurityWeaponLicenseDoc>];
-    expect(set.employeeCode).toBe('0100099');
+    expect(set.employeeCode).toBe('9910099');
     expect(String(set.branchId)).toBe(OTHER_BRANCH);
   });
 
@@ -358,7 +358,7 @@ describe('the register', () => {
     // The licence is a fact about a weapon: a missing name blanks a column, it never drops the row.
     expect(page.items).toHaveLength(1);
     expect(page.items[0]?.employeeNameAr).toBeNull();
-    expect(page.items[0]?.employeeCode).toBe('0100026');
+    expect(page.items[0]?.employeeCode).toBe('9910026');
   });
 
   it('asks only for rows that HAVE an expiry when filtering the renewal queue', async () => {

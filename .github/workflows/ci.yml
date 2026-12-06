@@ -23,16 +23,50 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole history, so the pull request's own commits and messages can be read one by
+          # one (the diff-mode step below); the tree steps need only the tip.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
 
-      # Before anything is installed: a committed credential fails the run on its own, whatever
-      # else the change did. Tracked files only, high-confidence rules, fingerprint allowlist.
-      - name: No secrets in the tree (Security Architecture §4)
+      # Before anything is installed: a committed credential, personal or company data (card
+      # numbers, PINs, phones, national IDs, SIM serials) or a forbidden path (go-live data, data
+      # files, scans) fails the run on its own, whatever else the change did. The rules, the
+      # reserved synthetic shapes and the allowlist are in scripts/check-secrets.mjs.
+      - name: No secrets or personal data in the tree (Security Architecture §4)
         run: node scripts/check-secrets.mjs
+
+      # A pull request is also read commit by commit: every blob any of its commits added (a value
+      # added and removed again is still in its history) and every commit message. Without this the
+      # tree step above sees only the tip.
+      - name: No secrets or personal data added by any commit of this pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-secrets.mjs --diff "$BASE_SHA" "$HEAD_SHA"
+
+      # A push to main or develop is read the same way: the tree step above only COUNTS mobiles,
+      # national IDs and 16-digit numbers that fail Luhn (hundreds of old synthetic ones), so a real
+      # phone pushed straight to a branch — a merge made outside a pull request, or a push the
+      # branch rule did not stop — would otherwise pass. Every blob the push added and every message
+      # it carries is judged. A new branch (no `before`) or a force-push whose old tip this clone
+      # cannot see is read from where it left main.
+      - name: No secrets or personal data added by the commits of this push
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            BEFORE_SHA=$(git merge-base origin/main "$HEAD_SHA")
+          fi
+          node scripts/check-secrets.mjs --diff "$BEFORE_SHA" "$HEAD_SHA"
 
       - name: Install
         run: npm ci

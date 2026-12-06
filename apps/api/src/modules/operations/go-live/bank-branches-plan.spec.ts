@@ -1,7 +1,6 @@
 // What the deploy writes of one bank's file (Round 29b critic): the import's plan, less the rows
 // that may be a branch the bank holds — a name spelt another way, or the sheet's own code for a
 // branch already on a branch of another name — and the edits it makes, kept with what was held.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   planBranchImport,
@@ -10,12 +9,10 @@ import {
 } from '../bank-branches/import/plan-branch-import';
 import {
   OPERATIONS_BRANCH_LOAD_BANKS,
-  parseBankBranchesFile,
   sheetRowsOf,
   type BankBranchesFile,
 } from './bank-branches-banks';
 import { planBankLoad } from './bank-branches-plan';
-import { resolveBankBranchesFile } from './bank-branches';
 
 type Row = BankBranchesFile['rows'][number];
 const row = (
@@ -211,12 +208,21 @@ describe('planBankLoad', () => {
     ]);
   });
 
-  it('the four committed files, one after another on an empty catalog: nothing held back', () => {
+  // The owner's four files ran once and left the repository with the rest of the go-live data; a
+  // SYNTHETIC file per bank stands in for them.
+  it('four files, one after another on an empty catalog: nothing held back', () => {
     const areas: HeldArea[] = [];
+    const rowsOf: Record<string, Row[]> = {
+      'banque-misr': [
+        row(2, 'فرع التحرير', '101', 'وسط البلد', 'Downtown'),
+        row(3, 'فرع الدقي', '102', 'الجيزة', 'Giza'),
+      ],
+      cib: [row(2, 'فرع المعادي', '201', 'المعادي', 'Maadi')],
+      nbe: [row(2, 'فرع التحرير', '301', 'وسط البلد', 'Downtown')],
+      'banque-du-caire': [row(2, 'فرع الزمالك', '401', 'الزمالك', 'Zamalek')],
+    };
     for (const b of OPERATIONS_BRANCH_LOAD_BANKS) {
-      const file = parseBankBranchesFile(
-        JSON.parse(readFileSync(resolveBankBranchesFile(b.file) as string, 'utf8')),
-      );
+      const file = { ...fileOf(rowsOf[b.key] ?? []), bank: b.key };
       const load = planBankLoad(file, [], areas);
       expect(load.heldBack, b.key).toEqual([]);
       expect(load.plan).toEqual(planBranchImport(sheetRowsOf(file), [], areas));
@@ -224,6 +230,7 @@ describe('planBankLoad', () => {
         areas.push({ id: `${b.key}-${String(i)}`, name: area.name, nameEn: area.nameEn });
       });
     }
-    expect(areas).toHaveLength(65);
+    // Each area once — a later bank finds the one an earlier bank's load made.
+    expect(areas).toHaveLength(4);
   });
 });

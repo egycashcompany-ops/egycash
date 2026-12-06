@@ -7,7 +7,7 @@
 // hold, and wrote on the ones the network registers to somebody HR knows whose name that is; where
 // the review had matched the network's name to an employee by name alone it added «مطابقة بالاسم
 // فقط وغير مؤكدة», for the IT team to confirm. The owner confirmed them all: those rows of the
-// committed file — `inStock`, `registeredToLikely`, with the employee's code — are this step's list,
+// reviewed file — `inStock`, `registeredToLikely`, with the employee's code — are this step's list,
 // and nothing else is. The networks' files agree: each of those numbers is registered there in the
 // name of the employee its code names.
 //
@@ -72,7 +72,7 @@ export const MOBILE_LINES_CONFIRMED_NOTE = 'اعتماد مطابقة تسجيل
 /** The end of the note the import wrote on a line it matched to an employee by name only. */
 const UNSURE_SUFFIX = ' — مطابقة بالاسم فقط وغير مؤكدة';
 
-/** One line of the step's list: the committed row and the employee it goes to. */
+/** One line of the step's list: the file's row and the employee it goes to. */
 export interface ConfirmedLineRow {
   key: string;
   phoneNumber: string;
@@ -80,7 +80,7 @@ export interface ConfirmedLineRow {
 }
 
 /**
- * The step's list: the committed rows the review left in stock, registered by the network to an
+ * The step's list: the file's rows the review left in stock, registered by the network to an
  * employee it matched by name only. Nothing else in the file is touched.
  */
 export const confirmedLineRows = (rows: readonly MobileLineRow[]): ConfirmedLineRow[] =>
@@ -408,7 +408,7 @@ export const confirmItMobileLines = async (
   return { status: 'done', ...run.outcome };
 };
 
-/** Read the committed file, run the step once, and say what happened. Exported for a test. */
+/** Read the reviewed file, run the step once, and say what happened. Exported for a test. */
 export const runItMobileLinesConfirmedGoLive = async (): Promise<void> => {
   const file = resolveMobileLinesFile();
   if (file === null) {

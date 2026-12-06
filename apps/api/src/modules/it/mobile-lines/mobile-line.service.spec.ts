@@ -90,7 +90,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   accountNumber: null,
   ratePlan: null,
   simKind: 'physical',
-  simSerial: '8920022022712847788',
+  simSerial: '8920000000000050031',
   status: 'inStock',
   branchId: new Types.ObjectId(HOME),
   currentAssignmentId: null,
@@ -117,7 +117,7 @@ beforeEach(() => {
 describe('registering a line', () => {
   const input = {
     network: 'vodafone' as const,
-    phoneNumber: '01034455917',
+    phoneNumber: '01000005162',
     simKind: 'physical' as const,
     branchId: HOME,
   };
@@ -220,7 +220,7 @@ describe('editing a line', () => {
     await expect(
       itMobileLineService.update(
         LINE,
-        { simSerial: '8920022022712847788', version: 2 },
+        { simSerial: '8920000000000050031', version: 2 },
         ctx,
         scope,
       ),
@@ -313,16 +313,16 @@ describe('the register’s filters', () => {
     expect(String(pasted[1]?.simSerial)).toBe(String(/01012345678/));
 
     await itMobileLineService.list(
-      { page: 1, pageSize: 25, sortDir: 'desc', search: '8920 0220 2271' },
+      { page: 1, pageSize: 25, sortDir: 'desc', search: '8920 0000 0000' },
       scope,
     );
     const last = mocks.listLines.mock.calls.at(-1) as [
       { filter: { $or: Record<string, unknown>[] } },
     ];
     const card = last[0].filter.$or;
-    expect(String(card[1]?.simSerial)).toBe(String(/892002202271/));
+    expect(String(card[1]?.simSerial)).toBe(String(/892000000000/));
     // A plan or a note is matched as typed.
-    expect(String(card[2]?.ratePlan)).toBe(String(/8920 0220 2271/i));
+    expect(String(card[2]?.ratePlan)).toBe(String(/8920 0000 0000/i));
   });
 });
 
@@ -335,9 +335,9 @@ describe('the network cards', () => {
         { _id: { network: 'orange', key: 'suspended' }, count: 1 },
       ],
       accounts: [
-        { _id: { network: 'vodafone', key: '8.29280625.1' }, count: 3 },
+        { _id: { network: 'vodafone', key: '9.00000002.1' }, count: 3 },
         { _id: { network: 'vodafone', key: null }, count: 4 },
-        { _id: { network: 'orange', key: '6.293541' }, count: 1 },
+        { _id: { network: 'orange', key: '9.000003' }, count: 1 },
       ],
       ratePlans: [
         { _id: { network: 'vodafone', key: 'Flex 80' }, count: 4 },
@@ -359,7 +359,7 @@ describe('the network cards', () => {
     // Largest first; «no account» kept as null rather than dropped.
     expect(summary.networks[0]?.accounts).toEqual([
       { value: null, count: 4 },
-      { value: '8.29280625.1', count: 3 },
+      { value: '9.00000002.1', count: 3 },
     ]);
     // Equal counts read the same every time.
     expect(summary.networks[0]?.ratePlans.map((p) => p.value)).toEqual(['Flex 120', 'Flex 80']);

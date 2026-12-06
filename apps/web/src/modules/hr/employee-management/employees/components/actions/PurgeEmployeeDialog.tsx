@@ -6,7 +6,7 @@
 // one, and the dialog is written to make that difference impossible to miss before pressing.
 //
 // SO IT ASKS FOR THE CODE, TYPED. Not a checkbox, not an "are you sure": those are dismissed by
-// the same reflex that opened the menu. Typing «0100004» cannot be done by reflex, and it is also
+// the same reflex that opened the menu. Typing «0910004» cannot be done by reflex, and it is also
 // the one thing that proves the person at the keyboard knows WHICH employee this is — the server
 // checks it against the record and refuses otherwise, so a stale tab cannot erase a stranger.
 //

@@ -29,7 +29,7 @@ const t = (key: string, params?: Record<string, string | number>): string =>
 
 const WALEED = employeeHolder({
   employeeId: 'e-waleed',
-  employeeCode: '0100052',
+  employeeCode: '9910052',
   employeeName: 'وليد صفوت جلال',
 });
 
@@ -38,7 +38,7 @@ describe('an employee holder', () => {
 
   it('is named by the person, else the code, else the id — never a guess', () => {
     expect(holderName(facts, 'ar', t)).toBe('وليد صفوت جلال');
-    expect(holderName({ ...facts, employeeName: null }, 'ar', t)).toBe('0100052');
+    expect(holderName({ ...facts, employeeName: null }, 'ar', t)).toBe('9910052');
     expect(holderName({ ...facts, employeeName: null, employeeCode: null }, 'ar', t)).toBe(
       'e-waleed',
     );
@@ -47,7 +47,7 @@ describe('an employee holder', () => {
 
   it('links to the person’s page, and its code is theirs', () => {
     expect(holderLink(facts)).toBe('/it/employees/e-waleed');
-    expect(holderCode(facts)).toBe('0100052');
+    expect(holderCode(facts)).toBe('9910052');
     expect(responsibleText(facts)).toBe('');
     expect(isDepartmentHolder(facts)).toBe(false);
   });
@@ -75,8 +75,8 @@ describe('a department holder', () => {
   });
 
   it('says who signed for it, with the code beside the name', () => {
-    expect(responsibleText(facts)).toBe('شريف ممدوح فاروق (0100077)');
-    expect(responsibleText({ ...facts, responsibleEmployeeName: null })).toBe('0100077');
+    expect(responsibleText(facts)).toBe('شريف ممدوح فاروق (9910077)');
+    expect(responsibleText({ ...facts, responsibleEmployeeName: null })).toBe('9910077');
   });
 
   it('falls back to the ids when the names could not be read', () => {
@@ -116,7 +116,7 @@ describe('the rows that name a holder', () => {
     const own = holderOfAssignment({
       ...base,
       assignedToEmployeeId: 'e-waleed',
-      assignedToEmployeeCode: '0100052',
+      assignedToEmployeeCode: '9910052',
       assignedToEmployeeName: 'وليد صفوت جلال',
     } as ItAssetAssignmentDto);
     expect(own).toMatchObject({ kind: 'employee', employeeId: 'e-waleed' });
@@ -156,7 +156,7 @@ describe('the rows that name a holder', () => {
   });
 
   it('a person with the code beside the name, or what there is', () => {
-    expect(personWithCode('وليد صفوت جلال', '0100052', 'e-1')).toBe('وليد صفوت جلال (0100052)');
+    expect(personWithCode('وليد صفوت جلال', '9910052', 'e-1')).toBe('وليد صفوت جلال (9910052)');
     expect(personWithCode('وليد صفوت جلال', null, 'e-1')).toBe('وليد صفوت جلال');
     expect(personWithCode(null, null, 'e-1')).toBe('e-1');
     expect(personWithCode(null, null, null)).toBe('');

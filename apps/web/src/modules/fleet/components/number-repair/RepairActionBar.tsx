@@ -17,6 +17,7 @@ import {
   REPAIR_AUDIT_PATH,
   heldUnitsOf,
   mayExecute,
+  pairWordsOf,
 } from '../../lib/fuel-number-repair';
 import { N } from '../../lib/fuel-number-repair-words';
 import { useReconcileCount } from '../../lib/fuel-reconcile-words';
@@ -34,7 +35,7 @@ export const RepairActionBar = ({
   const t = useT();
   const can = useCan();
   const count = useReconcileCount();
-  const unitName = useUnitName();
+  const unitName = useUnitName(repair);
   const held = heldUnitsOf(repair);
   const heldRecords = held.reduce((sum, unit) => sum + unit.records, 0);
   const allowed = mayExecute(can);
@@ -122,9 +123,10 @@ export const RepairDoneBlock = ({ repair }: { repair: FleetFuelNumberRepairDto }
             {t(`${N}done.title`, {
               records: repair.counts.records,
               crossed: repair.counts.crossed,
+              last4: pairWordsOf(repair).last4,
             })}
           </b>
-          <span className="block leading-relaxed">{t(`${N}done.body`)}</span>
+          <span className="block leading-relaxed">{t(`${N}done.body`, pairWordsOf(repair))}</span>
         </span>
       </div>
       <section
@@ -141,7 +143,7 @@ export const RepairDoneBlock = ({ repair }: { repair: FleetFuelNumberRepairDto }
             <ul className="space-y-1 text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
               <Point>{t(`${N}next.one`)}</Point>
               <Point>{t(`${N}next.two`)}</Point>
-              <Point>{t(`${N}next.three`)}</Point>
+              <Point>{t(`${N}next.three`, pairWordsOf(repair))}</Point>
             </ul>
           </div>
           <div className="flex shrink-0 flex-col items-stretch gap-2">

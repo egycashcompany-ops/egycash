@@ -18,8 +18,8 @@ const CAIRO = '64b1f0bbbbbbbbbbbbbbbb01';
 
 const person = (over: Partial<FleetPersonDto> = {}): FleetPersonDto => ({
   employeeId: DRIVER,
-  code: '0100765',
-  fullNameAr: 'ابراهيم السيد رزق جابر',
+  code: '0910765',
+  fullNameAr: 'ادهم السيد نصار صفوت',
   status: 'active',
   branchId: CAIRO,
   address: null,
@@ -111,8 +111,8 @@ describe('the card’s facts', () => {
   it('names the person whole, with the code, the phone, today’s car and the branch', () => {
     expect(facts()).toEqual({
       employeeId: DRIVER,
-      name: 'ابراهيم السيد رزق جابر',
-      code: '0100765',
+      name: 'ادهم السيد نصار صفوت',
+      code: '0910765',
       phone: '01001234567',
       branch: 'فرع القاهرة',
       vehicle: { kind: 'car', code: '219' },

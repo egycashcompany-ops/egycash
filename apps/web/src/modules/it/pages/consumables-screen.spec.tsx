@@ -117,7 +117,7 @@ const movement = (over: Partial<ItConsumableMovementDto> = {}): ItConsumableMove
   consumableName: 'Mouse',
   typeId: 'ty-mice',
   employeeId: 'e-1',
-  employeeCode: '0100052',
+  employeeCode: '9910052',
   employeeName: 'محمد أحمد علي',
   ...NO_DEPARTMENT,
   assetId: 'a-12',
@@ -505,7 +505,7 @@ describe('the consumables ledger («حركات المستهلكات»)', () => {
     // Out of the store: the sign is the kind's.
     expect(row).toMatch(/data-movement-qty="issued"[^>]*>−٢</u);
     expect(row).toContain('href="/it/employees/e-1"');
-    expect(row).toContain('محمد أحمد علي (0100052)');
+    expect(row).toContain('محمد أحمد علي (9910052)');
     expect(row).toContain('href="/it/assets/a-12"');
     expect(row).toContain('AST-00012 — لاب توب Lenovo');
     // «بدل تالف», said in so many words: the damaged unit is scrap too.
@@ -521,7 +521,7 @@ describe('the consumables ledger («حركات المستهلكات»)', () => {
   // reads who received it and what it went into, as text rather than links to «no access».
   it('names the person and the asset as text to a reader who does not hold the assets', () => {
     const row = rowOf(tableBody(ledger()), 'data-movement-qty="issued"');
-    expect(row).toContain('محمد أحمد علي (0100052)');
+    expect(row).toContain('محمد أحمد علي (9910052)');
     expect(row).toContain('AST-00012 — لاب توب Lenovo');
     expect(row).toContain('data-installed-on="a-12"');
     expect(row).not.toContain('href="/it/employees/');
@@ -595,7 +595,7 @@ describe('the ledger’s cards on an asset and on a person', () => {
     expect(html).toContain(ar('it.consumables.assetCard.title'));
     const body = tableBody(html);
     expect(body).toContain('Mouse');
-    expect(body).toContain('محمد أحمد علي (0100052)');
+    expect(body).toContain('محمد أحمد علي (9910052)');
     expect(body).toContain('data-receipt-print="memo-1"');
     // The page IS the asset: no «مركّب على» column pointing back at it.
     expect(body).not.toContain('data-installed-on');

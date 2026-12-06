@@ -2,7 +2,7 @@
 //
 // A DRIVER, drawn one way wherever a Fleet board or form shows or picks one: the round badge with
 // the first letters of the name that the drivers board draws, the name, and the employee code
-// under it — never glued to the name's last letter, as «ابراهيم السيد رزق جابر0100765» was.
+// under it — never glued to the name's last letter, as «ادهم السيد نصار صفوت0910765» was.
 //
 // Two pickers share one list:
 // - `DriverPicker` picks a PERSON (an employee id) — the reading and workshop forms, attendance.
@@ -58,7 +58,7 @@ const toneOf = (key: string): string =>
   AVATAR_TONES[[...key].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR_TONES.length]!;
 
 /**
- * «ابراهيم السيد» → «اس»: the first letter of the first two words — «السيد» gives «س». A pair that
+ * «ادهم السيد» → «اس»: the first letter of the first two words — «السيد» gives «س». A pair that
  * reads as a rude word shows its first letter alone (`nameInitials`).
  */
 export const driverInitials = (name: string): string => nameInitials(name);

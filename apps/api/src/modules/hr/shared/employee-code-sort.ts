@@ -1,7 +1,7 @@
 // Ordering by Employee Code means ordering by the employee's NUMBER, not by the branch prefix.
 //
 // «عايز الـ Sort بتاع كود الموظف يعتمد آخر ٤ أرقام بس .. يعني Ignore 010 وهكذا فى الـ Sort فقط».
-// A code is `<3-digit branch><number>` (ADR-017): 0100004, 0400005, 0200006. Sorted as text, every
+// A code is `<3-digit branch><number>` (ADR-017): 0990004, 0980005, 0970006. Sorted as text, every
 // 010… comes before every 020…, so the list reads as a list of branches — and the prefix is the
 // branch that HIRED somebody, not where they work, so it does not even group the way it looks.
 // Sorted by what follows the prefix, the list reads 0004, 0005, 0006: the order people were hired.

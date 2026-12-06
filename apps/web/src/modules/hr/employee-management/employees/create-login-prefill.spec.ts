@@ -22,7 +22,7 @@ const employee = (over: {
 } = {}): EmployeeDto =>
   ({
     id: 'e1',
-    code: over.code ?? '0101032',
+    code: over.code ?? '0911032',
     personal: {
       fullNameAr: over.fullNameAr ?? 'محمد أحمد علي حسن',
       fullNameEn: over.fullNameEn === undefined ? 'Mohamed Ahmed Ali Hassan' : over.fullNameEn,
@@ -39,7 +39,7 @@ describe('the create-login form opens filled in', () => {
   it('fills every box the employee record can answer', () => {
     expect(initialDraft(employee())).toEqual({
       email: 'm.ahmed@egycash.com',
-      username: '0101032',
+      username: '0911032',
       firstName: { ar: 'محمد', en: 'Mohamed' },
       lastName: { ar: 'أحمد علي حسن', en: 'Ahmed Ali Hassan' },
       phone: '01001234567',

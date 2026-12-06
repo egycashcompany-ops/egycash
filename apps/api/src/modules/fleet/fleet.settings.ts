@@ -61,6 +61,12 @@ export const registerFleetSettings = (): void => {
   // are promoted and they move — so they are settings rather than literals in a print template,
   // which would mean a code change and a release every time one of them changed.
   //
+  // The three NAMES default to nothing: people's names do not belong in the code. They are what
+  // the Fleet settings screen saves; the names the reports printed until this release were copied
+  // there once, by the deploy (`go-live/settings-defaults-to-db.ts`). A database with none saved
+  // prints the offices over blank lines (the print drops an empty line), and the screen asks for a
+  // name before it saves one. The offices and the endorsement line name nobody, and stay here.
+  //
   // Bounded at 160 characters because the endorsement line carries a rank, a name, an office and
   // the company, and it still has to print on one line.
   const signatory = (key: string, description: string, defaultValue: string): void =>
@@ -80,7 +86,7 @@ export const registerFleetSettings = (): void => {
   signatory(
     FleetSettingKeys.ReportPreparedByName,
     'Printed Fleet reports — the person who prepared the report',
-    'م / محمد حسين محمد',
+    '',
   );
   signatory(
     FleetSettingKeys.ReportApprovedByTitle,
@@ -90,7 +96,7 @@ export const registerFleetSettings = (): void => {
   signatory(
     FleetSettingKeys.ReportApprovedByName,
     'Printed Fleet reports — the person who approves the report',
-    'عميد / إيهاب عبد السلام سليمان',
+    '',
   );
   signatory(
     FleetSettingKeys.ReportEndorsementNote,
@@ -100,7 +106,7 @@ export const registerFleetSettings = (): void => {
   signatory(
     FleetSettingKeys.ReportEndorsedByName,
     'Printed Fleet reports — the executive who endorses the totals',
-    'لواء أ ح / جمال أحمد أبواسماعيل - المدير العام التنفيذى - شركة ايجى كاش للحلول النقدية',
+    '',
   );
   // ── Fuel ─────────────────────────────────────────────────────────────────
   //

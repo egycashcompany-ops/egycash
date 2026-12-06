@@ -85,13 +85,13 @@ describe('his tyres memo (memo 1 — 18 lines, 1,690)', () => {
   it('prints his signers in his order, the two small «التوقيع» lines at 8pt', () => {
     inOrder(html, [
       'مشرف الصيانه',
-      'النقيب / صلاح صبري علي',
+      'النقيب / هشام ناجي عطا',
       'التوقيع / (',
       'مدير إدارة  الحركة',
-      'عميد / ايهاب عبد السلام سليمان',
+      'عميد / ايمن عبد الباسط الشرقاوي',
       'التوقيع / (',
       'يرجى المراجعة والتصديق على اجمالى المصروفات',
-      'لواء أ ح / جمال أحمد أبواسماعيل  -  المدير العام',
+      'لواء أ ح / سمير فؤاد أبوالنصر  -  المدير العام',
       'التوقيع  /   (',
     ]);
     expect(html.match(/font-size:8pt"><span>التوقيع \/ \(<\/span>/gu)).toHaveLength(2);
@@ -174,13 +174,13 @@ describe('his maintenance memo (memo 4 — 3 lines, 5,720)', () => {
   it('places the preparer, then the director, then the general manager under his review line', () => {
     inOrder(html, [
       'رئيس قسم الصيانه',
-      'المقدم / محمد حسين محمد',
+      'المقدم / كريم سعد خليل',
       'التوقيع (',
       'مدير اداره الحركة',
-      'عميد / إيهاب عبدالسلام سليمان',
+      'عميد / أيمن عبدالباسط الشرقاوي',
       'التوقيع (',
       'يرجى المراجعة والتصديق على اجمالى المصروفات',
-      'لواء أح / جمال أحمد أبواسماعيل  -  المدير العام التنفيذى  -  شركة ايجى كاش للحلول النقدية',
+      'لواء أح / سمير فؤاد أبوالنصر  -  المدير العام التنفيذى  -  شركة ايجى كاش للحلول النقدية',
       'التوقيع  /   (',
     ]);
   });
@@ -214,14 +214,14 @@ describe('his fuel memo (memo 3 — 55 lines, 49,844)', () => {
   it('signs with his accountant, his director split over two lines, his general manager', () => {
     inOrder(html, [
       '>محاسب الحركه<',
-      '>الأستاذ/ عبدالرحمن محمد محمود<',
+      '>الأستاذ/ عبدالمنعم رشدي حامد<',
       '>التوقيع /<',
       '>مدير إدارة<',
       '>الحركة<',
-      '>عميد / ايهاب<',
+      '>عميد / ايمن<',
       '>التوقيع /  (<',
       '>السيد مدير عام الشركه<',
-      '>لواء ا. ح / جمال احمد ابو إسماعيل<',
+      '>لواء ا. ح / سمير فؤاد ابو النصر<',
       '>التوقيع /    (<',
     ]);
     expect(html, 'the fuel paper has no review line').not.toContain('يرجى المراجعة');
@@ -246,7 +246,7 @@ describe('a long memo runs on to more pages — Excel’s own breaks, at 100%', 
     expect(numbers.flat()).toEqual(Array.from({ length: 110 }, (_, i) => i + 1));
     for (const [i, sheet] of sheets.entries()) {
       expect(sheet.includes('>المأموريه<'), `header on sheet ${i + 1}`).toBe(i === 0);
-      expect(sheet.includes('عبدالرحمن'), `names on sheet ${i + 1}`).toBe(i === 2);
+      expect(sheet.includes('عبدالمنعم'), `names on sheet ${i + 1}`).toBe(i === 2);
       expect(sheet.includes('#d0cece'), `total on sheet ${i + 1}`).toBe(i === 2);
       expect(sheet, 'a run-on page is drawn at 100%').not.toContain('transform:scale(');
     }
@@ -343,16 +343,16 @@ describe('the names a memo is signed with', () => {
         ),
       },
     })[0]!;
-    expect(html).not.toContain('جمال أحمد');
+    expect(html).not.toContain('سمير فؤاد');
     expect(html).not.toContain('يرجى المراجعة');
     expect(html).not.toContain('التوقيع  /   (');
-    expect(html).toContain('النقيب / صلاح صبري علي');
+    expect(html).toContain('النقيب / هشام ناجي عطا');
   });
 
   it('an empty review line prints none', () => {
     const html = memoSheets({ ...tyres, signatures: { ...tyres.signatures, note: '' } })[0]!;
     expect(html).not.toContain('يرجى المراجعة');
-    expect(html).toContain('لواء أ ح / جمال');
+    expect(html).toContain('لواء أ ح / سمير');
   });
 
   it('prints an edited name exactly as typed — his double spaces kept, markup escaped', () => {

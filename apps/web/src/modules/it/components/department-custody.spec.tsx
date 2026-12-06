@@ -217,7 +217,7 @@ describe('the request names ONE holder', () => {
     departmentId: 'd-it',
     locationId: 'l-servers',
     responsibleEmployeeId: 'e-sherif',
-    responsibleLabel: 'شريف ممدوح فاروق (0100077)',
+    responsibleLabel: 'شريف ممدوح فاروق (9910077)',
   };
 
   it('an employee by id, or the department, its place and its signer — never both', () => {

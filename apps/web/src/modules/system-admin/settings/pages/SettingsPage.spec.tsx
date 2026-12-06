@@ -97,11 +97,11 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   [FleetSettingKeys.DefaultBranchName]: { type: 'string', defaultValue: 'المهندسين' },
   // The signature block on a printed Fleet report — six lines, editable because they are people.
   [FleetSettingKeys.ReportPreparedByTitle]: { type: 'string', defaultValue: 'القائم بالأعمال' },
-  [FleetSettingKeys.ReportPreparedByName]: { type: 'string', defaultValue: 'م / محمد حسين محمد' },
+  [FleetSettingKeys.ReportPreparedByName]: { type: 'string', defaultValue: 'م / كريم سعد خليل' },
   [FleetSettingKeys.ReportApprovedByTitle]: { type: 'string', defaultValue: 'مدير إدارة الحركة' },
   [FleetSettingKeys.ReportApprovedByName]: {
     type: 'string',
-    defaultValue: 'عميد / إيهاب عبد السلام سليمان',
+    defaultValue: 'عميد / أيمن عبد الباسط الشرقاوي',
   },
   [FleetSettingKeys.ReportEndorsementNote]: {
     type: 'string',
@@ -109,7 +109,7 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   },
   [FleetSettingKeys.ReportEndorsedByName]: {
     type: 'string',
-    defaultValue: 'لواء أ ح / جمال أحمد أبواسماعيل - المدير العام التنفيذى - شركة ايجى كاش للحلول النقدية',
+    defaultValue: 'لواء أ ح / سمير فؤاد أبوالنصر',
   },
   [FleetSettingKeys.FuelPricePetrol80]: { type: 'number', defaultValue: 15.75 },
   [FleetSettingKeys.FuelPricePetrol92]: { type: 'number', defaultValue: 17.25 },

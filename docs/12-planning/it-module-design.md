@@ -1868,9 +1868,9 @@ starts only on an explicit owner GO.
   مواصفات Lenovo ThinkCentre neo 50a 24 جهاز كمبيوتر AIO بس هيكون فى فرع أكتوبر ومش متسلم لحد أسم
   الملف (SN ايجي كاش) وفيه 100 جهاز». Reviewed with the owner and approved («موافق على كل اقتراحاتك»):
   the barcode's leading «S» is not part of the serial (the register already holds two of the list
-  as MP30EPDA and MP30EPD2, at the head office from the inventory — they stay as they are); one
-  serial too short to be whole (row 71) is, read off the device by the owner, MP30EPD8 — row 62's
-  device scanned twice («MP30EPD8 فعلاً»), so the batch is 99 devices. The go-live file
+  as TEST-SN-01 and TEST-SN-02, at the head office from the inventory — they stay as they are); one
+  serial too short to be whole (row 71) is, read off the device by the owner, TEST-SN-03 — row 62's
+  device scanned twice («TEST-SN-03 فعلاً»), so the batch is 99 devices. The go-live file
   `apps/api/assets/it-go-live/aio-october-2026-10.json` holds the 97 to register, serials only. A
   one-time boot step (`go-live/aio-october.ts`, key `go-live:it-aio-october-2026-10:v1`, after the
   inventory run) registers them in ONE transaction as new assets in «أكتوبر», in stock and held by
@@ -1883,8 +1883,8 @@ starts only on an explicit owner GO.
 - **Specifications by serial** (2026-10-28) — owner request: «وهبعتلك ملف تانى أسمه (جرد الأجهزة)
   هنشوف فيه الـ سيريال بتاع الجهاز وتاخد بيانات الرام والبروسيسور والهارد وتزودها على السيستم». The
   sheet's second page, reviewed with the owner: 38 devices the register holds; four serials the
-  sheet mistyped are looked for under the register's spelling (JSJSZXMS3 → JSZXMS3, JZ24WF3 →
-  JZ24VF3, 8VPL8F3 → BVPL8F3, 8WVGNQT3 → 8WVGNJ3 — the same model each time, approved «طبّق
+  sheet mistyped are looked for under the register's spelling (TEST-SN-04 → TEST-SN-05, TEST-SN-06 →
+  TEST-SN-07, TEST-SN-08 → TEST-SN-09, TEST-SN-10 → TEST-SN-11 — the same model each time, approved «طبّق
   الأربعة»); one with no match and the two «Laptop» rows are left out. The go-live file
   `apps/api/assets/it-go-live/asset-specs-2026-10.json` carries serials and the three values only —
   the sheet's holders and departments stay out of the public repository. A one-time boot step
@@ -1984,11 +1984,11 @@ starts only on an explicit owner GO.
   `apps/api/assets/it-go-live/branch-custody-2026-11.json` holds the 244 rows — serials, tags,
   specifications and accessories, no person — each with what the review decided: 157 to fill, 8 to
   move, 68 new, 11 left out. Besides the five the owner's answers leave out, six wait for him to read
-  a label: two serials the October inventory found twice (the Shorouk printer CNDRP8Z666 and screen
-  B3ZY8V3 — it gave each to another device and registered the second without one, so a move could
+  a label: two serials the October inventory found twice (the Shorouk printer TEST-SN-12 and screen
+  TEST-SN-13 — it gave each to another device and registered the second without one, so a move could
   move the wrong device), three screens a character or two off a register screen of the same branch
-  that the sheet does not list (October's B3SZ8V3; Assiut's BR565G3 and 1Q1L1T3 — probably those
-  screens misread) and an HP Z240 whose only label, L8T14AV, is HP's product number. The Shorouk
+  that the sheet does not list (October's TEST-SN-14; Assiut's TEST-SN-15 and TEST-SN-16 — probably those
+  screens misread) and an HP Z240 whose only label, TEST-SN-17, is HP's product number. The Shorouk
   sheet's rows 2–14 (Dell OptiPlex desktops) carry its all-in-ones' processor and graphics word for
   word — a laptop chip no OptiPlex holds — so those two values are left out for them, and row 14's
   memory too (it repeats the two OptiPlex 7090 rows above it). A one-time boot step

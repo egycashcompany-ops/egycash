@@ -48,6 +48,7 @@ import {
 } from '../driver-profiles/driver-profile.model';
 import { fleetDriverProfileRepository } from '../driver-profiles/driver-profile.repository';
 import { legacyDateOf } from './legacy-row';
+import { lastFour } from './masking';
 import { fold } from './vehicles-import';
 
 /** The register's file, beside `cars.json`. */
@@ -72,8 +73,8 @@ export const wordOf = (value: unknown): string | null => {
 };
 
 /**
- * A phone as the join reads it: its last ten digits. The register writes «01144357250», the
- * drivers book the NUMBER 1144357250 (the leading zero lost to a spreadsheet), and once a
+ * A phone as the join reads it: its last ten digits. The register writes «01000001234», the
+ * drivers book the NUMBER 1000001234 (the leading zero lost to a spreadsheet), and once a
  * `$numberLong` — the same phone three ways, and the last ten digits are what they share. Fewer
  * than ten digits is not a phone anybody can be found by.
  */
@@ -96,6 +97,17 @@ const tokens = (name: string): string[] =>
     .split(' ')
     .filter((token) => token !== '');
 
+/**
+ * How a refusal names a row it cannot read: the row's own id, else its place in the file — never
+ * the row itself, which carries phones and names onto the run's row and into the log.
+ */
+const rowRef = (entry: Record<string, unknown>, index: number): string => {
+  const id = entry['_id'];
+  const oid =
+    typeof id === 'object' && id !== null && '$oid' in id ? (id as { $oid: unknown }).$oid : id;
+  return typeof oid === 'string' && oid !== '' ? oid : `#${String(index + 1)}`;
+};
+
 /** One row of the register, as this step reads it. */
 export interface DetailsRow {
   code: string;
@@ -117,7 +129,11 @@ export interface LegacyDriverRow {
   licenseDate: Date | null;
   area: string | null;
   phone: string | null;
-  /** How the run names the row: the name and the phone as the book wrote them. */
+  /**
+   * How the run names the row: the name as the book wrote it, and the phone's LAST FOUR — the
+   * label is written on the run's row and to the log (`masking.ts`), and a driver's phone is not
+   * the go-live screen's to show. The whole phone is `phone`, the join's key, in memory only.
+   */
   label: string;
   deleted: boolean;
 }
@@ -126,12 +142,12 @@ export const parseDriverDetails = (raw: unknown): { rows: DetailsRow[]; rejected
   if (!Array.isArray(raw)) throw new Error('the driver details file is not a JSON array');
   const rows: DetailsRow[] = [];
   const rejected: string[] = [];
-  for (const entry of raw as Record<string, unknown>[]) {
+  (raw as Record<string, unknown>[]).forEach((entry, index) => {
     const code = wordOf(entry['employee_id']);
     const name = wordOf(entry['employee_name']);
     if (code === null || name === null) {
-      rejected.push(JSON.stringify(entry['_id'] ?? entry));
-      continue;
+      rejected.push(rowRef(entry, index));
+      return;
     }
     rows.push({
       code,
@@ -146,7 +162,7 @@ export const parseDriverDetails = (raw: unknown): { rows: DetailsRow[]; rejected
       ),
       deleted: entry['deleted'] === 1,
     });
-  }
+  });
   return { rows, rejected };
 };
 
@@ -156,11 +172,11 @@ export const parseLegacyDrivers = (
   if (!Array.isArray(raw)) throw new Error('the drivers book is not a JSON array');
   const rows: LegacyDriverRow[] = [];
   const rejected: string[] = [];
-  for (const entry of raw as Record<string, unknown>[]) {
+  (raw as Record<string, unknown>[]).forEach((entry, index) => {
     const name = wordOf(entry['Column1']);
     if (name === null) {
-      rejected.push(JSON.stringify(entry['_id'] ?? entry));
-      continue;
+      rejected.push(rowRef(entry, index));
+      return;
     }
     const phone = phoneKey(entry['Column10']);
     // The phone as the book wrote it, with the leading zero a spreadsheet took off put back.
@@ -176,10 +192,10 @@ export const parseLegacyDrivers = (
       licenseDate: legacyDateOf(entry['Column4']),
       area: wordOf(entry['Column6']),
       phone,
-      label: shown === '' ? name : `${name} — ${shown}`,
+      label: shown === '' ? name : `${name} — ${lastFour(shown)}`,
       deleted: entry['Column13'] === 1,
     });
-  }
+  });
   return { rows, rejected };
 };
 
@@ -224,9 +240,9 @@ export type LegacyMatch =
  * Who a drivers-book row is, by the three things it gives — in the order of how sure each is.
  *
  * 1. THE PHONE. A mobile number belongs to one person; the register and HR both carry it.
- * 2. THE WHOLE NAME, folded and with its spaces taken out («منيرعلى» is «منير على»).
+ * 2. THE WHOLE NAME, folded and with its spaces taken out («رامزكمال» is «رامز كمال»).
  * 3. THE NAME AS THE START OF A LONGER ONE — the drivers book writes three names where the
- *    register writes four or five («وليد عاطف عبدالنبى» for «وليد عاطف عبد النبى سليم»). Only at
+ *    register writes four or five («سامر نبيل عبدالودود» for «سامر نبيل عبد الودود فهمى»). Only at
  *    a WORD boundary, and only for a name of three words or more: «احمد محمد» is the start of half
  *    the payroll, and a boundary in the middle of a word would read «محمد» as «محمدين».
  *
@@ -287,7 +303,7 @@ export interface DriverFacts {
 
 export interface DriverDetailsPlan {
   drivers: DriverFacts[];
-  /** Drivers-book rows matched to nobody — «name — phone». */
+  /** Drivers-book rows matched to nobody — «name — •••• last four of the phone». */
   unmatchedLegacy: string[];
   /** Drivers-book rows that fit more than one person — «name — codes». */
   ambiguousLegacy: string[];
@@ -317,7 +333,7 @@ export const planDriverDetails = (
   roster: readonly Pick<DirectoryEmployee, 'code' | 'fullNameAr' | 'phone'>[],
   /**
    * Codes that settle an AMBIGUOUS drivers-book row when exactly one of its candidates is among
-   * them — the people in a driving seat. «محمد عبد الله محمد» fits a driver and an office clerk;
+   * them — the people in a driving seat. «نادر عبد الباسط نادر» fits a driver and an office clerk;
    * the drivers book is a book of drivers. Empty (the default) settles nothing.
    */
   prefer: ReadonlySet<string> = new Set(),

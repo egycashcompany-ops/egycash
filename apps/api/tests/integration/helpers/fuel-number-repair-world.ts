@@ -1,11 +1,17 @@
-// The world of «تصحيح أرقام الكروت» (6d) against a real mongo: the definition's 19 cars, its 17
-// Wataniya records exactly as the go-live left them («before»), and their neighbours the repair must
-// never touch — a Chill Out card on cars 232 and 239, the Chill Out card ending 2516 on car 215, and
-// the two Wataniya travel cards whose names differ from two of the 17 only by an «S».
+// The world of «تصحيح أرقام الكروت» (6d) against a real mongo: a SYNTHETIC repair
+// (`fuel-number-repair-synthetic.ts` — invented cars, reserved test card numbers, invented names),
+// its 12 Wataniya records exactly as the go-live left them («before»), and their neighbours the
+// repair must never touch — a Chill Out card on cars 921 and 901, a Chill Out card on car 941 whose
+// number ends like 912's, and two Wataniya travel cards whose names differ from two of the records'
+// only by an «S».
 //
-// PINs are FAKE and distinctive (`P-239x` …, never four digits), so a leak anywhere is unambiguous;
-// photos are go-live-like image sub-documents (`<number>.jpg`, the asset's byte size) with a fake
-// file id — no bytes are uploaded. Each test starts from this world (`resetRepairWorld`).
+// A spec using this world replaces the definition module's `REPAIR_DEFINITION` with the synthetic
+// one (`vi.mock`, see `fleet-fuel-number-repair.spec.ts`): the real definition holds no number and
+// no name to seed from.
+//
+// PINs are FAKE and distinctive (`P-0001x` …, never four digits), so a leak anywhere is
+// unambiguous; photos are go-live-like image sub-documents (`<number>.jpg`, its go-live byte size)
+// with a fake file id — no bytes are uploaded. Each test starts from this world (`resetRepairWorld`).
 import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { type Express } from 'express';
@@ -28,11 +34,13 @@ import {
 } from '../../../src/modules/fleet/fuel-cards/fuel-card.model';
 import { FleetFuelReconciliationModel } from '../../../src/modules/fleet/fuel-cards/reconcile/fuel-reconcile.model';
 import {
-  REPAIR_CARS,
-  REPAIR_PAIR,
-  REPAIR_RECORDS,
-  type RepairCardFacts,
-} from '../../../src/modules/fleet/fuel-cards/number-repair/number-repair-definition';
+  CARD_FACTS,
+  N,
+  SYNTHETIC_CARS,
+  SYNTHETIC_REPAIR,
+  goLiveOf,
+  sNameOf,
+} from './fuel-number-repair-synthetic';
 
 export const CARDS = '/api/v1/fleet/fuel-cards';
 export const REPAIR = `${CARDS}/number-repair`;
@@ -71,29 +79,18 @@ export const auth = (token: string): [string, string] => ['Authorization', `Bear
 /** The fake PIN stored with each go-live number that has one — distinctive, never four digits. */
 export const pinOf = (number: string): string => `P-${number.slice(-6)}x`;
 /** Every fake PIN of the world — none may appear in any answer, line, audit or log. */
-export const ALL_PINS: string[] = [];
-
-/** Each number's go-live facts — its expiry, PIN yes/no and photo size. */
-const FACTS = new Map<string, RepairCardFacts>([
-  ...REPAIR_RECORDS.map((r) => [r.before.number, r.before] as const),
-  ...REPAIR_PAIR.map(
-    (p) =>
-      [
-        p.number,
-        { number: p.number, expiresAt: p.expiresAt, hasPin: p.hasPin, photoBytes: p.photoBytes },
-      ] as const,
-  ),
-]);
-for (const facts of FACTS.values()) if (facts.hasPin) ALL_PINS.push(pinOf(facts.number));
+export const ALL_PINS: string[] = Object.values(CARD_FACTS).flatMap((facts) =>
+  facts.hasPin ? [pinOf(facts.number)] : [],
+);
 
 /** A fake Files id per number — stable across the file, so a moved photo is recognisable. */
 export const photoIdOf = new Map(
-  [...FACTS.keys()].map((number) => [number, new Types.ObjectId()] as const),
+  Object.keys(CARD_FACTS).map((number) => [number, new Types.ObjectId()] as const),
 );
 
 /** The card document a number's go-live card is — on `car`, under `name`. */
 export const goLiveCard = (number: string, car: string, name: string, balance: number) => {
-  const facts = FACTS.get(number) as RepairCardFacts;
+  const facts = CARD_FACTS[number] as (typeof CARD_FACTS)[string];
   return {
     vehicleId: world.vehicles.get(car) ?? null,
     label: null,
@@ -118,12 +115,16 @@ export const goLiveCard = (number: string, car: string, name: string, balance: n
 
 /** The neighbours — never touched by the repair. */
 export const NEIGHBOURS = {
-  chill232: '5485640009990232',
-  chill239: '5485640009990239',
-  chill2516: '5485640009992516',
-  travelS778864: '5485640009991185',
-  travelS783211: '5485640009997311',
+  chill921: N.c1,
+  chill901: N.c2,
+  /** Ends in the same four digits as car 912's record. */
+  chill941: N.c5,
+  travelS913: N.c6,
+  travelS922: N.c7,
 };
+
+/** The extra car — a Chill Out card's, and where a pair card is moved to. */
+export const EXTRA_CAR = '941';
 
 let seq = 0;
 const mkVehicle = async (code: string) => {
@@ -134,42 +135,46 @@ const mkVehicle = async (code: string) => {
     plateNumber: `R6D-${String(seq)}-${code}`,
     chassisNumber: `6${String(seq).padStart(5, '0')}`,
     motorNumber: `M6D-${String(seq)}-${code}`,
-    joinedAt: new Date('2025-01-01'),
+    joinedAt: new Date('2024-01-01'),
     licenseExpiresAt: new Date('2027-01-01'),
     branchId: new Types.ObjectId(),
   });
   world.vehicles.set(code, doc._id);
 };
 
-/** The 17 records in «before», their neighbours, and a few charges. */
+/** The records in «before», their neighbours, and a few charges. */
 export const seedRepairWorld = async (): Promise<void> => {
   await FleetFuelCardModel.create([
-    ...REPAIR_RECORDS.map((r) => goLiveCard(r.before.number, r.car, r.name, r.goLiveBalance)),
-    ...REPAIR_PAIR.map((p) => goLiveCard(p.number, p.car, p.nameBefore, p.openingBefore)),
+    ...SYNTHETIC_REPAIR.records.map((r) =>
+      goLiveCard(goLiveOf(r.car).number, r.car, goLiveOf(r.car).name, r.goLiveBalance),
+    ),
+    ...SYNTHETIC_REPAIR.pair.map((p) =>
+      goLiveCard(goLiveOf(p.car).number, p.car, goLiveOf(p.car).name, p.openingBefore),
+    ),
     ...[
-      { number: NEIGHBOURS.chill232, car: '232', name: 'EGYCASHTCS-232' },
-      { number: NEIGHBOURS.chill239, car: '239', name: 'EGYCASHTCS-4643-4209073' },
-      { number: NEIGHBOURS.chill2516, car: '215', name: 'EGYCASHTCS-215' },
+      { number: NEIGHBOURS.chill921, car: '921', name: 'EGYCASHTCS-921' },
+      { number: NEIGHBOURS.chill901, car: '901', name: 'EGYCASHTCS-0901-000901' },
+      { number: NEIGHBOURS.chill941, car: EXTRA_CAR, name: 'EGYCASHTCS-941' },
     ].map(({ number, car, name }) => ({
       vehicleId: world.vehicles.get(car),
       label: null,
       company: 'chillout',
       name,
       number,
-      expiresAt: new Date('2027-01-31T00:00:00.000Z'),
+      expiresAt: new Date('2027-06-30T00:00:00.000Z'),
       password: `P-${number.slice(-6)}c`,
       balance: 50,
     })),
     ...[
-      { number: NEIGHBOURS.travelS778864, label: 'سفر 2', name: 'EGYCASH-8618-S778864' },
-      { number: NEIGHBOURS.travelS783211, label: 'سفر 5', name: 'EGYCASH-8616-S783211' },
+      { number: NEIGHBOURS.travelS913, label: 'سفر 2', name: sNameOf('913') },
+      { number: NEIGHBOURS.travelS922, label: 'سفر 5', name: sNameOf('922') },
     ].map(({ number, label, name }) => ({
       vehicleId: null,
       label,
       company: 'wataniya',
       name,
       number,
-      expiresAt: new Date('2027-01-31T00:00:00.000Z'),
+      expiresAt: new Date('2027-06-30T00:00:00.000Z'),
       password: `P-${number.slice(-6)}t`,
       balance: 70,
     })),
@@ -183,9 +188,9 @@ export const seedRepairWorld = async (): Promise<void> => {
       .lean<FleetFuelCardDoc>()
       .exec()) as FleetFuelCardDoc;
   for (const [car, amount, day] of [
-    ['239', 500, '2026-10-09'],
-    ['239', 750, '2026-10-20'],
-    ['283', 1000, '2026-10-12'],
+    ['901', 500, '2026-10-10'],
+    ['901', 750, '2026-10-20'],
+    ['932', 1000, '2026-10-15'],
   ] as const) {
     const card = await cardOn(car);
     await FleetFuelCardMovementModel.create({
@@ -261,7 +266,7 @@ export const useNumberRepairWorld = (tag: string): void => {
       null,
     );
     actor = String(user._id);
-    for (const code of [...REPAIR_CARS, '215']) await mkVehicle(code);
+    for (const code of [...SYNTHETIC_CARS, EXTRA_CAR]) await mkVehicle(code);
     const t = world.tokens;
     t.stranger = await tokenWith('r6d-stranger@ecms.local', ['fleetFuelCharge.view']);
     t.viewer = await tokenWith('r6d-viewer@ecms.local', ['fleetFuelCard.view']);
@@ -276,7 +281,7 @@ export const useNumberRepairWorld = (tag: string): void => {
     t.executor = await tokenWith(
       'r6d-executor@ecms.local',
       ['fleetFuelCard.view', 'fleetFuelCard.edit', 'fleetFuelCharge.approve'],
-      { ar: 'محمد', last: 'حاتم' },
+      { ar: 'ممدوح', last: 'تجريبي' },
     );
     t.revealer = await tokenWith('r6d-revealer@ecms.local', [
       'fleetFuelCard.view',

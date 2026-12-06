@@ -125,7 +125,7 @@ describe('an Excel workbook', () => {
   });
 
   it('keeps 15 significant digits — a national number is not rounded', () => {
-    expect(numberText('29801011234567')).toBe('29801011234567');
+    expect(numberText('29001011200067')).toBe('29001011200067');
     expect(numberText('0.30000000000000004')).toBe('0.3');
   });
 

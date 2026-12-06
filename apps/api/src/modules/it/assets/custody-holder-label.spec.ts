@@ -11,11 +11,7 @@
 // behaviour that line exists to make possible.
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import {
-  toItAssetAssignmentDto,
-  type ItAssetLabels,
-  type ItHolderLabels,
-} from '../it.mappers';
+import { toItAssetAssignmentDto, type ItAssetLabels, type ItHolderLabels } from '../it.mappers';
 import { type ItAssetAssignmentDoc } from './assignment.model';
 
 const EMPLOYEE = new Types.ObjectId();
@@ -116,11 +112,15 @@ describe('the custody asset label', () => {
     const serialled: ItAssetLabels = new Map([
       [
         String(ASSET),
-        { assetCode: 'AST-00121', name: 'Lenovo ThinkCentre neo 50a 24', serialNumber: 'PF5KX8ZT' },
+        {
+          assetCode: 'AST-00121',
+          name: 'Lenovo ThinkCentre neo 50a 24',
+          serialNumber: 'TEST-PF-01',
+        },
       ],
     ]);
     const dto = toItAssetAssignmentDto(assignment(), undefined, serialled);
-    expect(dto.assetSerialNumber).toBe('PF5KX8ZT');
+    expect(dto.assetSerialNumber).toBe('TEST-PF-01');
     expect(dto.assetCode).toBe('AST-00121');
     expect(dto.assetName).toBe('Lenovo ThinkCentre neo 50a 24');
   });

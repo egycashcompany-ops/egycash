@@ -1,12 +1,12 @@
 // The owner's second cars export, compared with the first and decided field by field — on rows,
-// with no database: which fields changed, which rule each change meets on ECMS, and exactly what
-// the new export changes on the real registry.
-import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+// with no database: which fields changed, and which rule each change meets on ECMS. Every row is
+// SYNTHETIC — test plates, chassis and motor numbers; the real exports are in the database.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Types } from 'mongoose';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   decideChange,
   ecmsKeyOf,
@@ -20,16 +20,15 @@ import {
   VEHICLE_CHANGES_NEW_FILE,
   VEHICLE_CHANGES_OLD_FILE,
 } from './vehicle-changes';
-import { resolveGoLiveDataDir } from './vehicles';
 import { parseCars } from './vehicles-import';
 
 /** One legacy row in the export's own shape. */
 const legacy = (over: Record<string, unknown>) => ({
   car_type: 'سوزوكى',
   car_code: '151',
-  plate_num: 'ج ك ق 4719',
-  chassis_num: '259836',
-  motor_num: '1273343',
+  plate_num: 'ا ب 0001',
+  chassis_num: 'TEST-CH-0001',
+  motor_num: 'TEST-EN-0001',
   joining_date: { $date: '2025-02-24T00:00:00.000Z' },
   expiry_date: { $date: '2026-09-04T00:00:00.000Z' },
   licens: 'برقاش م',
@@ -197,9 +196,9 @@ describe('comparing the two exports', () => {
 describe('ECMS’s side, and the body that is written', () => {
   const vehicle = {
     typeId: new Types.ObjectId('650000000000000000000001'),
-    plateNumber: 'ج ك ق 4719',
-    chassisNumber: '259836',
-    motorNumber: '1273343',
+    plateNumber: 'ا ب 0001',
+    chassisNumber: 'TEST-CH-0001',
+    motorNumber: 'TEST-EN-0001',
     joinedAt: new Date('2025-02-24T00:00:00.000Z'),
     licenseExpiresAt: new Date('2026-09-04T00:00:00.000Z'),
     licenseClassId: new Types.ObjectId('650000000000000000000002'),
@@ -214,9 +213,9 @@ describe('ECMS’s side, and the body that is written', () => {
       Object.fromEntries(VEHICLE_CHANGE_FIELDS.map((field) => [field, ecmsKeyOf(vehicle, field)])),
     ).toEqual({
       type: '650000000000000000000001',
-      plateNumber: 'ج ك ق 4719',
-      chassisNumber: '259836',
-      motorNumber: '1273343',
+      plateNumber: 'ا ب 0001',
+      chassisNumber: 'TEST-CH-0001',
+      motorNumber: 'TEST-EN-0001',
       joinedAt: '2025-02-24',
       licenseExpiresAt: '2026-09-04',
       licenseClass: '650000000000000000000002',
@@ -276,8 +275,50 @@ describe('ECMS’s side, and the body that is written', () => {
   });
 });
 
-describe('the two real exports', () => {
-  const dir = resolveGoLiveDataDir() as string;
+describe('two exports, as the step reads them', () => {
+  // SYNTHETIC exports in the files' own shape, written to a temp folder: licences renewed (class
+  // and expiry), a class whose old spelling carried a trailing space, a car moving branch and
+  // operation, scans named for the first time, an unchanged car and the deleted test rows. The
+  // owner's real exports are in the database only.
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-vehicle-changes-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const car = (code: string, n: number, over: Record<string, unknown> = {}) =>
+    legacy({
+      car_code: code,
+      plate_num: `ا ب ${String(n).padStart(4, '0')}`,
+      chassis_num: `TEST-CH-${String(n)}`,
+      motor_num: `TEST-EN-${String(n)}`,
+      ...over,
+    });
+  const PHOTOS = '/uploads/cars_license_photos';
+  const OLD_ROWS = [
+    car('151', 1, { licens: 'برقاش م', expiry_date: { $date: '2026-09-04T00:00:00.000Z' } }),
+    car('204', 2, { licens: 'برقاش م ' }),
+    car('260', 3),
+    car('530', 4),
+    car('170', 5, { licens: 'برقاش ت', expiry_date: { $date: '2026-08-04T00:00:00.000Z' } }),
+    car('تويوتا 2', 6),
+    car('999', 7),
+    car('3333', 8, { deleted: 1 }),
+    car('3333', 9, { deleted: 1 }),
+  ];
+  const NEW_ROWS = [
+    car('151', 1, { licens: 'برقاش ت', expiry_date: { $date: '2027-03-01T00:00:00.000Z' } }),
+    car('204', 2, { licens: 'برقاش ت' }),
+    car('260', 3, { branch: 'أكتوبر', department: 'ATM' }),
+    car('530', 4, { branch: 'الشروق' }),
+    car('170', 5, {
+      licens: 'برقاش م',
+      expiry_date: { $date: '2027-02-17T00:00:00.000Z' },
+      license_photo: `${PHOTOS}/170.jpg`,
+    }),
+    car('تويوتا 2', 6, { license_photo: `${PHOTOS}/تويوتا_2.jpg` }),
+    car('999', 7),
+    car('3333', 8, { deleted: 1 }),
+    car('3333', 9, { deleted: 1 }),
+  ];
+  writeFileSync(join(dir, VEHICLE_CHANGES_OLD_FILE), JSON.stringify(OLD_ROWS));
+  writeFileSync(join(dir, VEHICLE_CHANGES_NEW_FILE), JSON.stringify(NEW_ROWS));
   const oldParsed = parseCars(
     JSON.parse(readFileSync(join(dir, VEHICLE_CHANGES_OLD_FILE), 'utf8')),
   );
@@ -287,101 +328,60 @@ describe('the two real exports', () => {
   const result = planVehicleChanges(oldParsed.cars, newParsed.cars);
   const codesOf = (field: string): string[] =>
     result.changes
-      .filter((car) =>
+      .filter((change) =>
         field === 'photo'
-          ? car.photo !== null
-          : car.fields.some((change) => change.field === field),
+          ? change.photo !== null
+          : change.fields.some((fieldChange) => fieldChange.field === field),
       )
-      .map((car) => car.code)
+      .map((change) => change.code)
       .sort();
   const sorted = (codes: string[]): string[] => [...codes].sort();
+  /** The cars whose licence was renewed — class and expiry both moved. */
+  const RENEWED = ['151', '170'];
 
-  /** The 36 cars whose licence was renewed — class and expiry both moved. */
-  const RENEWED = [
-    '151',
-    '152',
-    '153',
-    '156',
-    '158',
-    '170',
-    '180',
-    '193',
-    '288',
-    '208',
-    '210',
-    '211',
-    '243',
-    '250',
-    '254',
-    '255',
-    '256',
-    '257',
-    '258',
-    '259',
-    '260',
-    '271',
-    '282',
-    '285',
-    '500',
-    '503',
-    '520',
-    '525',
-    '526',
-    '528',
-    '529',
-    '800',
-    'تويوتا 2',
-    '534',
-    '296',
-    '536',
-  ];
-
-  it('both read cleanly — no rejected row, the same four deleted test rows, the same 209 cars', () => {
+  it('both read cleanly — no rejected row, the same deleted test rows, the same cars', () => {
     expect(oldParsed.rejected).toEqual([]);
     expect(newParsed.rejected).toEqual([]);
-    expect(oldParsed.skippedDeleted).toBe(4);
-    expect(newParsed.skippedDeleted).toBe(4);
-    expect(result.cars).toBe(209);
+    expect(oldParsed.skippedDeleted).toBe(2);
+    expect(newParsed.skippedDeleted).toBe(2);
+    expect(result.cars).toBe(7);
     expect(result.newCars).toEqual([]);
     expect(result.goneFromExport).toEqual([]);
   });
 
-  it('changes five things on 44 cars, and nothing else', () => {
+  it('changes five kinds of thing on six cars, and nothing else', () => {
     expect(result.inExport).toEqual({
-      licenseClass: 38,
-      licenseExpiresAt: 36,
-      photo: 31,
-      branch: 3,
+      licenseClass: 3,
+      licenseExpiresAt: 2,
+      photo: 2,
+      branch: 2,
       operation: 1,
     });
-    expect(result.changes).toHaveLength(44);
+    expect(result.changes).toHaveLength(6);
   });
 
-  it('38 licence classes — the 36 renewals, and 204 and 806, whose old class carried a trailing space', () => {
-    expect(codesOf('licenseClass')).toEqual(sorted([...RENEWED, '204', '806']));
-    const byCode = new Map(result.changes.map((car) => [car.code, car]));
+  it('licence classes — the renewals, and the one whose old class carried a trailing space', () => {
+    expect(codesOf('licenseClass')).toEqual(sorted([...RENEWED, '204']));
+    const byCode = new Map(result.changes.map((change) => [change.code, change]));
     expect(byCode.get('204')?.fields).toEqual([
       { field: 'licenseClass', old: 'برقاش م', next: 'برقاش ت' },
     ]);
-    expect(byCode.get('806')?.fields).toEqual([
-      { field: 'licenseClass', old: 'برقاش م', next: 'برقاش ت' },
-    ]);
     // Every one of them is a swap between the two Barqash classes, and nothing but that.
-    const swaps = result.changes.flatMap((car) =>
-      car.fields.filter((change) => change.field === 'licenseClass'),
+    const swaps = result.changes.flatMap((change) =>
+      change.fields.filter((fieldChange) => fieldChange.field === 'licenseClass'),
     );
     expect(
       new Set(swaps.map((change) => `${String(change.old)} → ${String(change.next)}`)),
     ).toEqual(new Set(['برقاش م → برقاش ت', 'برقاش ت → برقاش م']));
   });
 
-  it('36 licence expiry dates, every one moved LATER', () => {
+  it('licence expiry dates, every one moved LATER', () => {
     expect(codesOf('licenseExpiresAt')).toEqual(sorted(RENEWED));
-    const expiries = result.changes.flatMap((car) =>
-      car.fields.filter((change) => change.field === 'licenseExpiresAt'),
+    const expiries = result.changes.flatMap((change) =>
+      change.fields.filter((fieldChange) => fieldChange.field === 'licenseExpiresAt'),
     );
     expect(expiries.every((change) => (change.next as Date) > (change.old as Date))).toBe(true);
-    const byCode = new Map(result.changes.map((car) => [car.code, car]));
+    const byCode = new Map(result.changes.map((change) => [change.code, change]));
     expect(byCode.get('170')?.fields.find((change) => change.field === 'licenseExpiresAt')).toEqual(
       {
         field: 'licenseExpiresAt',
@@ -391,9 +391,9 @@ describe('the two real exports', () => {
     );
   });
 
-  it('three cars change branch and one changes operation — 260 moves on both', () => {
-    const byCode = new Map(result.changes.map((car) => [car.code, car]));
-    expect(codesOf('branch')).toEqual(sorted(['260', '530', '301']));
+  it('two cars change branch and one changes operation — 260 moves on both', () => {
+    const byCode = new Map(result.changes.map((change) => [change.code, change]));
+    expect(codesOf('branch')).toEqual(sorted(['260', '530']));
     expect(
       byCode.get('260')?.fields.filter((c) => c.field === 'branch' || c.field === 'operation'),
     ).toEqual([
@@ -403,54 +403,16 @@ describe('the two real exports', () => {
     expect(byCode.get('530')?.fields).toEqual([
       { field: 'branch', old: 'المهندسين', next: 'الشروق' },
     ]);
-    expect(byCode.get('301')?.fields).toEqual([
-      { field: 'branch', old: 'المهندسين', next: 'الشروق' },
-    ]);
     expect(codesOf('operation')).toEqual(['260']);
   });
 
-  it('31 cars name a licence scan for the first time — and this build carries none of the 31 files', () => {
-    expect(codesOf('photo')).toEqual(
-      sorted([
-        '170',
-        '187',
-        '188',
-        '193',
-        '288',
-        '208',
-        '210',
-        '211',
-        '254',
-        '255',
-        '256',
-        '257',
-        '258',
-        '259',
-        '260',
-        '282',
-        '285',
-        '500',
-        '503',
-        '520',
-        '525',
-        '526',
-        '528',
-        '529',
-        '800',
-        'تويوتا 2',
-        '296',
-        '536',
-        '301',
-        '302',
-        '303',
-      ]),
+  it('cars that name a licence scan for the first time — by its file name', () => {
+    expect(codesOf('photo')).toEqual(sorted(['170', 'تويوتا 2']));
+    const photos = result.changes.flatMap((change) =>
+      change.photo === null ? [] : [change.photo],
     );
-    const photos = result.changes.flatMap((car) => (car.photo === null ? [] : [car.photo]));
     expect(photos.every((photo) => photo.old === null && photo.next !== null)).toBe(true);
     expect(photos.find((photo) => photo.next?.startsWith('تويوتا'))?.next).toBe('تويوتا_2.jpg');
-    // The files were not sent with the export — every one is listed on the run, none is guessed.
-    const inBuild = new Set(readdirSync(join(dir, 'license-photos')));
-    expect(photos.filter((photo) => inBuild.has(photo.next as string))).toEqual([]);
   });
 
   it('nothing else moved — no plate, chassis, motor, type, joining date, insurer or radio', () => {
@@ -475,22 +437,11 @@ describe('the step itself — its payload and its order', () => {
   const source = readFileSync(join(HERE, 'vehicle-changes.ts'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
-  const dir = resolveGoLiveDataDir() as string;
-  const sha256 = (file: string): string =>
-    createHash('sha256')
-      .update(readFileSync(join(dir, file)))
-      .digest('hex');
-
-  it('carries BOTH exports byte for byte — the old one is the rule’s old side and never edited', () => {
-    // `cars.json` is what `go-live:vehicles:v3` imported. Edit it and every «ECMS = OLD» below
-    // stops meaning «nobody touched this since the import» — so it is pinned, not merely present.
-    expect(sha256(VEHICLE_CHANGES_OLD_FILE)).toBe(
-      '2916d9b618107e39fbc478e03511199280c6b18155731a6d989d237cde23e4cf',
-    );
-    // The owner's file as sent on 2026-09-29, unedited.
-    expect(sha256(VEHICLE_CHANGES_NEW_FILE)).toBe(
-      '61738e21728fbef8adc6090c3a2d80022440f9e8b5bce1b6acbe8cabf505ce68',
-    );
+  it('reads its two exports by these names — the old one is the rule’s old side', () => {
+    // `cars.json` is what `go-live:vehicles:v3` imported; the new one is the owner's file as sent
+    // on 2026-09-29. Both are in the database now, and neither is in the repository.
+    expect(VEHICLE_CHANGES_OLD_FILE).toBe('cars.json');
+    expect(VEHICLE_CHANGES_NEW_FILE).toBe('cars-2026-09-29.json');
   });
 
   it('is its own run, versioned, and waits for the cars before it decides anything', () => {

@@ -1,7 +1,7 @@
 // «تصحيح أرقام الكروت» (6d) — the small pieces of the repair screen, the approved sample's own
 // (`zz-6d-parts`), made of the system's: the fuel board's figure face (NUM) and big car-code box,
 // the reconcile pages' chips and tags, the board's icons. A card number is only ever its printed
-// start and last four («548 •••• 0935»); a PIN is never drawn — only whether one is stored with a
+// start and last four («548 •••• 9001»); a PIN is never drawn — only whether one is stored with a
 // number, and where it goes.
 import { type ReactNode } from 'react';
 import {
@@ -70,7 +70,7 @@ export const Masked = ({
   </span>
 );
 
-/** «•••• 0935» — the last four alone, in order. */
+/** «•••• 9001» — the last four alone, in order. */
 export const Dots = ({ last4, className }: { last4: string; className?: string }): JSX.Element => (
   <span dir="ltr" className={cn(NUM, 'whitespace-nowrap font-bold', className)}>
     •••• {last4}
@@ -139,7 +139,7 @@ export const Tag = ({
   </span>
 );
 
-/** The 0849 pair: the number stays, so its PIN stays — never the PIN itself. */
+/** The repair pair: the number stays, so its PIN stays — never the PIN itself. */
 export const PinNote = (): JSX.Element => {
   const t = useT();
   return (

@@ -94,7 +94,7 @@ describe('a supplier’s create', () => {
     ['attachments', { attachments: [] }],
     ['a bank account', { bankAccount: '1234' }],
     ['an IBAN', { iban: 'EG380019000500000000263180002' }],
-    ['a national id', { nationalId: '29801011234567' }],
+    ['a national id', { nationalId: '29001011200067' }],
     ['an on-hand figure', { onHandQty: 3 }],
   ])('refuses %s — the server owns it, or OD-11 A keeps no such field', (_label, extra) => {
     expect(CreateAdministrationSupplierSchema.safeParse({ name, ...extra }).success).toBe(false);

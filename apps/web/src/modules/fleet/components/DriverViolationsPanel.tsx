@@ -495,7 +495,7 @@ export const DriverViolationsPanel = ({
       //
       // Wide is safe BECAUSE of `[overflow-wrap:anywhere]`: it lets the browser break inside a word,
       // which drops this cell's min-content width to a single character. A name kept from the old
-      // book with the phone number joined onto it — «محمد الشحات صادق عباس0502302», one unbreakable
+      // book with the phone number joined onto it — «محمد الكحال ضياء عوني0910000», one unbreakable
       // token — therefore cannot set the width of the table, with or without a cap. `break-words`
       // would not do: it breaks only after layout, and min-content stays the whole token.
       className: 'w-full',

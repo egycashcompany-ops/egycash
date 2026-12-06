@@ -67,7 +67,7 @@ beforeAll(async () => {
     {
       _id: GUARD,
       employeeNumber: '0026',
-      code: '0100026',
+      code: '9910026',
       status: 'active',
       personal: {
         fullNameAr: 'محمد أحمد على',

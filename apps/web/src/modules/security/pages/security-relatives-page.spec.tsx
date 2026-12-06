@@ -63,7 +63,7 @@ const dto = (over: Partial<SecurityLicenceRelativesDto> = {}): SecurityLicenceRe
   licenceId: null,
   applicant: {
     employeeId: GUARD,
-    code: '0100031',
+    code: '9910031',
     fullNameAr: 'محمود محمد محمود أحمد',
     birth: '1990-04-11 — الجيزة',
     job: 'فرد أمن',

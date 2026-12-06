@@ -9,10 +9,9 @@
 //      build carries, lists the one it does not, and neither creates nor deletes a car.
 //   4. Every boot after that does nothing; a run that died is finished by the next boot, which
 //      finds everything the first one wrote already new and writes nothing twice.
-import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
@@ -33,10 +32,10 @@ import {
   VEHICLE_CHANGES_NEW_FILE,
   VEHICLE_CHANGES_OLD_FILE,
 } from '../../src/modules/fleet/go-live/vehicle-changes';
+import { generatedJpeg } from './helpers/generated-jpeg';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-/** A real licence scan from the go-live folder, so the Files category's image rules are met for real. */
-const REAL_SCAN = join(HERE, '..', '..', 'assets', 'fleet-go-live', 'license-photos', '150.jpg');
+/** A licence scan of no car — a JPEG made here, so the Files category's image rules are met for real. */
+const SCAN = generatedJpeg(1200, 800, 'vehicle-licence', 4096);
 
 let replset: MongoMemoryReplSet | undefined;
 let dataDir = '';
@@ -144,7 +143,7 @@ beforeAll(async () => {
   await writeFile(join(dataDir, VEHICLE_CHANGES_OLD_FILE), JSON.stringify(OLD), 'utf8');
   await writeFile(join(dataDir, VEHICLE_CHANGES_NEW_FILE), JSON.stringify(NEW), 'utf8');
   await mkdir(join(dataDir, 'license-photos'), { recursive: true });
-  await copyFile(REAL_SCAN, join(dataDir, 'license-photos', 'VC-1.jpg'));
+  await writeFile(join(dataDir, 'license-photos', 'VC-1.jpg'), SCAN);
 
   // The step authors every change as the seeded admin, exactly as the import authored every car.
   const { user } = await userService.create(

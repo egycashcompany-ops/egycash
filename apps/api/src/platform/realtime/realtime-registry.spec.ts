@@ -37,6 +37,7 @@ const DYNAMIC_ENTITY_KEYS = [
   'hr.employeeNationalIdCard', // contracts hr-recruitment EMPLOYEE_NATIONAL_ID_CARD_ENTITY_TYPE
   'hr.applicantOcr', // national-id-scan.files.ts APPLICANT_CARD_SCAN_ENTITY_TYPE
   'hr.employeePhoto', // contracts hr-employee EMPLOYEE_PHOTO_ENTITY_TYPE (employee-photo.files.ts)
+  'hr.idCardSignature', // contracts hr-employee ID_CARD_SIGNATURE_ENTITY_TYPE (id-card-signature.files.ts)
 ];
 // P-HR-APP phase 3 adds TWO sites for one entity, both in `applicant-document.service.ts`: the
 // audit ref and the file's owning ref, each reaching for the same shared constant rather than
@@ -62,7 +63,10 @@ const DYNAMIC_ENTITY_KEYS = [
 //   · `recruitment-form.service.ts` gains an `applicantOcr` site, where the public apply page
 //     files the card it just photographed against the scratch reference — the same constant
 //     `applicant.service.ts` already uses for a card photographed inside the system.
-const EXPECTED_DYNAMIC_SITES = 16; // the sites above + workflow-consumers relaying hr event refs
+// The ID card's signature adds TWO sites for one entity: `idCardSignatureRef` in
+// `id-card-signature.files.ts` (where the picture is filed) and the audit ref in
+// `id-card-settings.service.ts` — both reach for the shared constant rather than retyping it.
+const EXPECTED_DYNAMIC_SITES = 18; // the sites above + workflow-consumers relaying hr event refs
 
 const collectSources = (dir: string, files: string[] = []): string[] => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

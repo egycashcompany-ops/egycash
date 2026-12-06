@@ -276,7 +276,7 @@ describe('Round 34 E — nothing takes a line of its own when something is picke
 
   it('a chip picked up stands at the totals’ start, ON their line: its name, «إلغاء», said aloud — the totals still seen and pressed', () => {
     const html = render(
-      <CrewPlanHand pickedName="احمد سيد بركة محمد" onCancel={() => undefined}>
+      <CrewPlanHand pickedName="احمد سيد فهيم محمد" onCancel={() => undefined}>
         {STRIP}
       </CrewPlanHand>,
     );
@@ -287,7 +287,7 @@ describe('Round 34 E — nothing takes a line of its own when something is picke
     expect(html).toMatch(
       /^<div[^>]*><div aria-live="polite" data-crew-plan-head-hand="true" class="flex min-w-0 items-center max-w-\[70%\] shrink-0 pe-2"><p data-crew-picked="true" class="[^"]*\bh-\[30px\] min-w-0 !py-0\b/u,
     );
-    expect(text(html)).toContain(t('operations.crewPlan.picked', { name: 'احمد سيد بركة محمد' }));
+    expect(text(html)).toContain(t('operations.crewPlan.picked', { name: 'احمد سيد فهيم محمد' }));
     expect(html).toContain('data-crew-picked-cancel="true"');
     expect(text(html)).toContain(t('operations.crewPlan.cancelPick'));
     // The totals after it: seen, in the keyboard's way and the pointer's — a type chip narrows the

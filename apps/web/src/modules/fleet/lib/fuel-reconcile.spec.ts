@@ -98,7 +98,7 @@ const line = (
   card: card(id, system),
   sheet: {
     row: 2,
-    number: '548**********2231',
+    number: '548**********9001',
     name: `EGYCASH-${id}`,
     balance: sheet,
     builtName: `EGYCASH-${id}`,
@@ -156,9 +156,9 @@ describe('the figures', () => {
   });
 
   it('shows the last four of a number only, as the boards hide one', () => {
-    expect(lastFour('548**********0021')).toBe('0021');
-    expect(lastFour('7045 1120 0098 2231')).toBe('2231');
-    expect(dots('548**********0021')).toBe('•••• 0021');
+    expect(lastFour('548**********9003')).toBe('9003');
+    expect(lastFour('5485 6400 0000 0009')).toBe('0009');
+    expect(dots('548**********9003')).toBe('•••• 9003');
   });
 
   it('writes the reading time on the reader’s own clock', () => {
@@ -325,10 +325,10 @@ describe('the selection', () => {
 
 describe('6c: a sheet’s number and its date', () => {
   it('writes a masked number as the sheet prints it — its start, then the last four', () => {
-    expect(maskedOf('548**********0021')).toBe('548 •••• 0021');
-    expect(maskedOf('548 •••• •••• 0021')).toBe('548 •••• 0021');
-    expect(maskedOf('5485640068890021')).toBe('•••• 0021');
-    expect(maskedOf('**********0021')).toBe('•••• 0021');
+    expect(maskedOf('548**********9003')).toBe('548 •••• 9003');
+    expect(maskedOf('548 •••• •••• 9003')).toBe('548 •••• 9003');
+    expect(maskedOf('5485640000000003')).toBe('•••• 0003');
+    expect(maskedOf('**********9003')).toBe('•••• 9003');
     expect(maskedPrefixOf('548**********7791')).toBe('548');
     expect(maskedPrefixOf('5485640068897791')).toBe('');
   });
@@ -357,7 +357,7 @@ describe('6c: a sheet’s number and its date', () => {
       name: '',
       cardId: null,
       candidateIds: [],
-      rows: [{ row: 3, number: '548**********0021', balance: 10 }],
+      rows: [{ row: 3, number: '548**********9003', balance: 10 }],
     });
     const all = [
       conflict('ambiguousNumber'),

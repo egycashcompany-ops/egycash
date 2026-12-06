@@ -303,7 +303,7 @@ describe('the signature block on a printed Fleet report', () => {
     for (const key of SIGNATORIES) expect(declared.has(key), key).toBe(true);
   });
 
-  it('ships the real names as DEFAULTS, so a fresh install prints a complete document', () => {
+  it('ships the offices as DEFAULTS and no name — names are saved settings', () => {
     registerFleetSettings();
     const byKey = new Map(listSettingDeclarations().map((d) => [d.key, d]));
     expect(byKey.get(FleetSettingKeys.ReportPreparedByTitle)?.defaultValue).toBe('القائم بالأعمال');
@@ -311,8 +311,14 @@ describe('the signature block on a printed Fleet report', () => {
     expect(byKey.get(FleetSettingKeys.ReportEndorsementNote)?.defaultValue).toBe(
       'يُرجى المراجعة والتصديق على إجمالي المصروفات',
     );
-    for (const key of SIGNATORIES) {
-      expect(String(byKey.get(key)?.defaultValue ?? ''), `${key} has a real default`).not.toBe('');
+    for (const key of [
+      FleetSettingKeys.ReportPreparedByName,
+      FleetSettingKeys.ReportApprovedByName,
+      FleetSettingKeys.ReportEndorsedByName,
+    ]) {
+      // People's names are what the Fleet settings screen saves; the deploy copied today's once
+      // (go-live/settings-defaults-to-db.ts).
+      expect(byKey.get(key)?.defaultValue, `${key} names nobody`).toBe('');
     }
   });
 

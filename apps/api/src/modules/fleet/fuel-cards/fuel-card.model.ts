@@ -21,7 +21,7 @@ import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shar
 /**
  * The photo's small blurred thumbnail (6d) — its own Files entity (`fuelCardThumb`), readable with
  * the cards' view grant, while the photo itself shows the PIN sticker and needs the reveal grant.
- * ABSENT on the go-live photos: theirs ship beside the asset (`fuel-card-thumbs.ts`).
+ * Absent until the browser sends one (the go-live photos' were moved into Files once, security P0).
  */
 export interface FleetFuelCardImageThumb {
   fileId: Types.ObjectId;
@@ -72,7 +72,7 @@ const imageSchema = new Schema<FleetFuelCardImage>(
     mime: { type: String, required: true },
     size: { type: Number, required: true },
     uploadedAt: { type: Date, required: true },
-    // NO default: absent on every photo written before 6d, and on the go-live photos.
+    // NO default: absent on a photo written before 6d until its thumbnail is sent.
     thumb: { type: imageThumbSchema, required: false },
   },
   { _id: false },

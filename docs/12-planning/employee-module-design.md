@@ -198,7 +198,7 @@ New sidebar app **Employees** (dynamic-nav application, peer of Recruitment):
     with Arabic-Indic digits read as ASCII; a word of letters and digits (an external person's
     `EX-2900`) is tried first. A run one or two digits shorter than a code (7 digits) is also tried
     with the leading zeros a spreadsheet drops — unless the name already holds a full-length number
-    (a camera's `20231105_101845` is no `0101845`); a shorter one (a copy's «(2)») is not padded, and
+    (a camera's `20231105_101845` is no `9900012`); a shorter one (a copy's «(2)») is not padded, and
     a run longer than any code (20) is not asked about.
   - **Never a guess.** A name whose codes match two different people is held («الاسم فيه أكواد
     لأكثر من شخص») and not sent. A match made only by putting zeros back is sent only when the name in

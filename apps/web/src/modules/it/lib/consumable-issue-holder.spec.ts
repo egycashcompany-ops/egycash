@@ -36,7 +36,7 @@ const HANY = 'e-hany';
 
 const person = (over: Partial<ItPersonDto> = {}): ItPersonDto => ({
   employeeId: WALEED,
-  code: '0100052',
+  code: '9910052',
   fullNameAr: 'وليد صفوت جلال',
   status: 'active',
   branchId: 'b-hq',
@@ -92,7 +92,7 @@ describe('the person first — their devices, and «جهاز آخر»', () => {
         line(1, asset('a-2', SHERIF)),
         line(2, asset('a-3', null)),
       ),
-      { type: 'person', employeeId: WALEED, label: 'وليد صفوت جلال (0100052)' },
+      { type: 'person', employeeId: WALEED, label: 'وليد صفوت جلال (9910052)' },
     );
     expect(state.employeeId).toBe(WALEED);
     expect(state.lines.map((each) => each.assetId)).toEqual(['a-1', 'a-2', 'a-3']);
@@ -104,7 +104,7 @@ describe('the person first — their devices, and «جهاز آخر»', () => {
     // picked through «جهاز آخر».
     const chosen = run(
       start(line(0), line(1), line(2), line(3)),
-      { type: 'person', employeeId: WALEED, label: 'وليد صفوت جلال (0100052)' },
+      { type: 'person', employeeId: WALEED, label: 'وليد صفوت جلال (9910052)' },
       pick(0, asset('a-1', WALEED)),
       pick(1, asset('a-2', SHERIF)),
       pick(2, asset('a-3', null)),
@@ -118,7 +118,7 @@ describe('the person first — their devices, and «جهاز آخر»', () => {
     const changed = run(chosen, {
       type: 'person',
       employeeId: SHERIF,
-      label: 'شريف ممدوح فاروق (0100077)',
+      label: 'شريف ممدوح فاروق (9910077)',
     });
     expect(changed.lines.map((each) => each.assetId)).toEqual(['', 'a-2', 'a-3', 'a-4']);
     expect(changed.lines[0]?.asset).toBeNull();
@@ -212,11 +212,11 @@ describe('a device somebody else holds — said under its line', () => {
     const holder = employeeHolder({ employeeId: HANY, assignedAt: '' });
     const name = (over: Partial<typeof holder>): string =>
       holderName({ ...holder, ...over }, t, 'ar');
-    expect(name({ employeeName: 'هاني رأفت سليم', employeeCode: '0100091' })).toBe(
-      'هاني رأفت سليم (0100091)',
+    expect(name({ employeeName: 'هاني رأفت سليم', employeeCode: '9910091' })).toBe(
+      'هاني رأفت سليم (9910091)',
     );
     expect(name({ employeeName: 'هاني رأفت سليم', employeeCode: null })).toBe('هاني رأفت سليم');
-    expect(name({ employeeName: null, employeeCode: '0100091' })).toBe('0100091');
+    expect(name({ employeeName: null, employeeCode: '9910091' })).toBe('9910091');
     expect(name({ employeeName: null, employeeCode: null })).toBe(HANY);
     // A department, as «إدارة … — …».
     expect(holderName(departmentHolder(), t, 'ar')).toBe('إدارة تقنية المعلومات — غرفة السيرفرات');
@@ -236,7 +236,7 @@ describe('the device first — its holder fills the person', () => {
     });
     expect(filled.employeeId).toBe(WALEED);
     // The employee box's own format, `${fullNameAr} (${code})`.
-    expect(filled.employeeLabel).toBe('وليد صفوت جلال (0100052)');
+    expect(filled.employeeLabel).toBe('وليد صفوت جلال (9910052)');
     expect(filled.employeeLabel).toBe(personLabel(person()));
     expect(filled.lines[0]?.assetId).toBe('a-1');
     expect(filled.note).toEqual({ kind: 'filled', lineKey: 0 });
@@ -324,7 +324,7 @@ describe('the device first — its holder fills the person', () => {
     // The user chose somebody by hand meanwhile: the field is theirs.
     const byHand = run(
       asked,
-      { type: 'person', employeeId: SHERIF, label: 'شريف ممدوح فاروق (0100077)' },
+      { type: 'person', employeeId: SHERIF, label: 'شريف ممدوح فاروق (9910077)' },
       { type: 'holderRead', question, person: person() },
     );
     expect(byHand.employeeId).toBe(SHERIF);
@@ -387,7 +387,7 @@ describe('the dialog’s effect — what it hands the reducer once the holder is
   });
 
   it('somebody else’s record is no answer to this question', () => {
-    const sherif = person({ employeeId: SHERIF, fullNameAr: 'شريف ممدوح فاروق', code: '0100077' });
+    const sherif = person({ employeeId: SHERIF, fullNameAr: 'شريف ممدوح فاروق', code: '9910077' });
     expect(holderAnswer<Line>(question, { data: sherif, isError: false })).toBeNull();
   });
 });
@@ -440,7 +440,7 @@ describe('a memo to a department', () => {
       state,
       { type: 'mode', mode: 'department' },
       { type: 'department', departmentId: IT, locationId },
-      { type: 'responsible', employeeId: SHERIF, label: 'شريف ممدوح فاروق (0100077)' },
+      { type: 'responsible', employeeId: SHERIF, label: 'شريف ممدوح فاروق (9910077)' },
     );
 
   it('names the department, its place and its signer — and is ready only with all three', () => {

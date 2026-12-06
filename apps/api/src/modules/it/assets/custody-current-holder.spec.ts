@@ -99,7 +99,7 @@ const scope = {} as never;
 
 const person = (status: DirectoryEmployee['status']): DirectoryEmployee => ({
   employeeId: NEWCOMER,
-  code: '0100026',
+  code: '9910026',
   fullNameAr: 'وليد صفوت جلال',
   status,
   branchId: String(BRANCH),
@@ -145,7 +145,7 @@ describe('assign', () => {
     const attempt = itAssetCustodyService.assign(ASSET, { employeeId: NEWCOMER }, ctx, scope);
 
     await expect(attempt).rejects.toBeInstanceOf(BusinessRuleError);
-    await expect(attempt).rejects.toThrow(/0100026 has left/);
+    await expect(attempt).rejects.toThrow(/9910026 has left/);
     expect(mocks.getDirectoryEmployee).toHaveBeenCalledWith(NEWCOMER);
     expect(mocks.unitOfWork).not.toHaveBeenCalled();
     expect(mocks.createAssignment).not.toHaveBeenCalled();

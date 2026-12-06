@@ -21,7 +21,7 @@ this evidence). Section numbering (1–14, 18) follows the task's requested repo
 |---|---|
 | نقطة الدخول | `contad_app.js` — **6,144 سطر**، كل الـ routes inline بلا router/controller/service |
 | نسخة قديمة | `contad_app copy.js` (2,903 سطر) — كود ميت، غير مُحمّل |
-| الـ ORM | Mongoose 6.13 على MongoDB (`mongodb://192.168.9.141:27017/egycash`) — `config/database.js` |
+| الـ ORM | Mongoose 6.13 على MongoDB (`mongodb://<legacy-LAN-host>:27017/egycash`) — `config/database.js` |
 | الـ Models | 25 ملف في `models/` — **schemas بلا validation، بلا index، بلا timestamps** |
 | الـ UI | EJS server-rendered، 46 view في `views/events/` |
 | الـ Session | `express-session` in-memory |

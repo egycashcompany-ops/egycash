@@ -37,11 +37,11 @@ const caught = async (work: Promise<unknown>): Promise<AppError> => {
 
 const ROWS = [
   FUEL_SHEET_HEADER,
-  ['548**********0021', 'EGYCASH-1001-A', 2031.97],
+  ['548**********0001', 'EGYCASH-1001-A', 2031.97],
   null, // a row the XML does not even carry
-  ['548**********0056', 'EGYCASH-1002-B', 8403.24],
+  ['548**********9001', 'EGYCASH-1002-B', 8403.24],
   [null, null, null],
-  ['548**********0119', 'EGYCASH-1003-C', 0],
+  ['548**********9002', 'EGYCASH-1003-C', 0],
 ];
 
 let scratchTmp: string;
@@ -92,7 +92,7 @@ describe('the rows', () => {
     expect(read.rows).toEqual([
       {
         row: 2,
-        number: '548**********0021',
+        number: '548**********0001',
         name: 'EGYCASH-1001-A',
         builtName: 'EGYCASH-1001-A',
         balance: 2031.97,
@@ -100,7 +100,7 @@ describe('the rows', () => {
       },
       {
         row: 4,
-        number: '548**********0056',
+        number: '548**********9001',
         name: 'EGYCASH-1002-B',
         builtName: 'EGYCASH-1002-B',
         balance: 8403.24,
@@ -108,7 +108,7 @@ describe('the rows', () => {
       },
       {
         row: 6,
-        number: '548**********0119',
+        number: '548**********9002',
         name: 'EGYCASH-1003-C',
         builtName: 'EGYCASH-1003-C',
         balance: 0,
@@ -171,7 +171,7 @@ describe('the rows', () => {
           ['2', 'B', 'EGP 2 000'],
           ['3', 'C', { formula: 'C2+1', result: 1235.5 }],
           ['4', 'D', 10.005],
-          [5485640006880021, 'E', 7],
+          [5485640000000001, 'E', 7],
         ],
       }),
     );
@@ -183,7 +183,7 @@ describe('the rows', () => {
       ['E', 7],
     ]);
     // A number typed into the number column keeps its digits — and says it lost its last one.
-    expect(read.rows.at(-1)).toMatchObject({ number: '5485640006880021', numberKind: 'imprecise' });
+    expect(read.rows.at(-1)).toMatchObject({ number: '5485640000000001', numberKind: 'imprecise' });
   });
 
   // Rewritten on purpose (6c): a row with a number and no name is a card row now (matched by its
@@ -193,7 +193,7 @@ describe('the rows', () => {
       await buildFuelSheet({
         rows: [
           FUEL_SHEET_HEADER,
-          ['1', 'EGYCASHTCS-4811-1', -2214.66],
+          ['1', 'EGYCASHTCS-9001-1', -2214.66],
           ['2', 'EGYCASHTCS-2', 'n/a'],
           ['3', 'EGYCASHTCS-3', null],
           ['4', null, 50],
@@ -202,7 +202,7 @@ describe('the rows', () => {
       }),
     );
     expect(read.invalid.map((r) => [r.row, r.name, r.balance, r.reason])).toEqual([
-      [2, 'EGYCASHTCS-4811-1', -2214.66, 'badBalance'],
+      [2, 'EGYCASHTCS-9001-1', -2214.66, 'badBalance'],
       [3, 'EGYCASHTCS-2', null, 'badBalance'],
       [4, 'EGYCASHTCS-3', null, 'badBalance'],
     ]);
@@ -220,13 +220,13 @@ describe('6c — his four layouts, by role', () => {
       await buildFuelSheet({
         rows: [
           ['Card Number', 'Card Name', 'Card Balance', 'car code', 'pass'],
-          ['5485640006880021', 'EGYCASH-3674-B257539', 2031.97, '164', 'PIN-7391'],
-          ['5485640006880056', 'EGYCASH-1002-B2', 8403.24, 'suz 62', 4826],
+          ['5485640000000001', 'EGYCASH-3674-B900001', 2031.97, '164', 'PIN-7391'],
+          ['5485640000000002', 'EGYCASH-1002-B2', 8403.24, 'suz 62', 4826],
         ],
       }),
     );
     expect(read.rows.map((r) => [r.numberKind, r.builtName, r.code])).toEqual([
-      ['full', 'EGYCASH-3674-B257539', '164'],
+      ['full', 'EGYCASH-3674-B900001', '164'],
       ['full', 'EGYCASH-1002-B2', 'suz 62'],
     ]);
     expect(read.layout).toEqual([
@@ -248,8 +248,8 @@ describe('6c — his four layouts, by role', () => {
       await buildFuelSheet({
         rows: [
           ['Card Number', 'Card Name', 'لوحه', 'شاسيه', 'Card Balance', 'كود', 'قيمه الشحن'],
-          ['548**********0021', 'EGYCASH', 3674, 'B257539', 2031.97, 164, 98765.43],
-          ['548**********0056', 'EGYCASH', 1002, 46466, 8403.24, 'm g 2', 98765.43],
+          ['548**********0001', 'EGYCASH', 3674, 'B900001', 2031.97, 164, 98765.43],
+          ['548**********9001', 'EGYCASH', 1002, 90002, 8403.24, 'm g 2', 98765.43],
           [null, null, null, 'رصيد الكروت', 10435.21, null, null],
           [null, null, null, 'قيمه الشحن', 1030000, null, null],
           [null, null, null, 'الرصيد المتوقع', 700000, null, null],
@@ -257,11 +257,11 @@ describe('6c — his four layouts, by role', () => {
       }),
     );
     expect(read.rows.map((r) => [r.name, r.builtName, r.plate, r.chassis, r.code])).toEqual([
-      ['EGYCASH', 'EGYCASH-3674-B257539', '3674', 'B257539', '164'],
-      ['EGYCASH', 'EGYCASH-1002-46466', '1002', '46466', 'm g 2'],
+      ['EGYCASH', 'EGYCASH-3674-B900001', '3674', 'B900001', '164'],
+      ['EGYCASH', 'EGYCASH-1002-90002', '1002', '90002', 'm g 2'],
     ]);
     expect(read.nameRebuilt).toBe(true);
-    expect(read.example).toEqual({ row: 2, builtName: 'EGYCASH-3674-B257539' });
+    expect(read.example).toEqual({ row: 2, builtName: 'EGYCASH-3674-B900001' });
     expect(read.skipped).toEqual([
       { row: 4, text: 'رصيد الكروت', figure: 10435.21 },
       { row: 5, text: 'قيمه الشحن', figure: 1030000 },
@@ -293,9 +293,9 @@ describe('6c — his four layouts, by role', () => {
       await buildFuelSheet({
         rows: [
           ['Card Number', 'Card Name', null, null, 'Card Balance', 'code'],
-          ['548**********5824', 'EGYCASHTCS', 8344, 250541, 3491.4, 150],
-          ['548**********6617', 'EGYCASHTCS', 4811, 48358, -2214.66, 801],
-          ['548**********1111', 'EGYCASHTCS', 1476, 46466, 10, 'تويوتا اللواء'],
+          ['548**********9003', 'EGYCASHTCS', 9002, 900003, 3491.4, 150],
+          ['548**********9004', 'EGYCASHTCS', 9001, 90004, -2214.66, 801],
+          ['548**********1111', 'EGYCASHTCS', 9003, 90002, 10, 'تويوتا اللواء'],
         ],
       }),
     );
@@ -304,14 +304,14 @@ describe('6c — his four layouts, by role', () => {
       { role: 'chassis', column: 'D', header: null, assumed: true },
     ]);
     expect(read.rows.map((r) => [r.builtName, r.code])).toEqual([
-      ['EGYCASHTCS-8344-250541', '150'],
-      ['EGYCASHTCS-1476-46466', 'تويوتا اللواء'],
+      ['EGYCASHTCS-9002-900003', '150'],
+      ['EGYCASHTCS-9003-90002', 'تويوتا اللواء'],
     ]);
     // The negative balance is one row, set aside — rebuilt like the rest.
     expect(read.invalid).toEqual([
       expect.objectContaining({
         row: 3,
-        builtName: 'EGYCASHTCS-4811-48358',
+        builtName: 'EGYCASHTCS-9001-90004',
         balance: -2214.66,
         reason: 'badBalance',
       }),
@@ -324,7 +324,7 @@ describe('6c — his four layouts, by role', () => {
       await buildFuelSheet({
         rows: [
           ['Card Number', 'Card Balance'],
-          ['548**********0021', 5],
+          ['548**********0001', 5],
         ],
       }),
     );
@@ -340,14 +340,14 @@ describe('6c — his four layouts, by role', () => {
         rows: [
           ['كشف أرصدة الكروت'],
           ['رقم  الكارت', 'اسم البطاقة', 'اللوحة', 'الشاسية', 'الرصيد', 'كود العربية'],
-          ['548**********0021', 'EGYCASH', '3674', 'B257539', '2,031.97', '164'],
+          ['548**********0001', 'EGYCASH', '3674', 'B900001', '2,031.97', '164'],
         ],
       }),
     );
     expect(read.rows).toEqual([
       expect.objectContaining({
         row: 3,
-        builtName: 'EGYCASH-3674-B257539',
+        builtName: 'EGYCASH-3674-B900001',
         balance: 2031.97,
         code: '164',
       }),
@@ -367,7 +367,7 @@ describe('6c — his four layouts, by role', () => {
       await buildFuelSheet({
         rows: [
           FUEL_SHEET_HEADER,
-          ['548**********0021', 'EGYCASH-1', 10],
+          ['548**********0001', 'EGYCASH-1', 10],
           [null, 'ملاحظة بدون رقم'],
           [null, null, 999.99],
         ],
@@ -384,19 +384,19 @@ describe('6c — his four layouts, by role', () => {
   });
 
   it('number kinds, the rebuilt name and column letters', () => {
-    expect(sheetNumberKindOf({ kind: 'text', value: '5485640006880021' })).toBe('full');
+    expect(sheetNumberKindOf({ kind: 'text', value: '5485640000000001' })).toBe('full');
     expect(sheetNumberKindOf({ kind: 'text', value: ' 548 ****** 0021 ' })).toBe('masked');
     expect(sheetNumberKindOf({ kind: 'text', value: '548xxxxxxxxxx0021' })).toBe('masked');
     expect(sheetNumberKindOf({ kind: 'empty' })).toBe('none');
-    expect(sheetNumberKindOf({ kind: 'number', value: 5485640006880021 })).toBe('imprecise');
+    expect(sheetNumberKindOf({ kind: 'number', value: 5485640000000001 })).toBe('imprecise');
     expect(sheetNumberKindOf({ kind: 'number', value: 548564000688 })).toBe('full');
     expect(sheetNumberKindOf({ kind: 'text', value: '***12' })).toBe('other');
-    expect(buildCardName('EGYCASH', '3674', 'b257539')).toEqual({
-      builtName: 'EGYCASH-3674-B257539',
+    expect(buildCardName('EGYCASH', '3674', 'b900001')).toEqual({
+      builtName: 'EGYCASH-3674-B900001',
       rebuilt: true,
     });
-    expect(buildCardName(' egycashtcs ', 'ج ك ق 4719', null)).toEqual({
-      builtName: 'EGYCASHTCS-4719',
+    expect(buildCardName(' egycashtcs ', 'س ص ع 9071', null)).toEqual({
+      builtName: 'EGYCASHTCS-9071',
       rebuilt: true,
     });
     expect(buildCardName('EGYCASH-1', '1', '2')).toEqual({
@@ -469,7 +469,7 @@ describe('refusals', () => {
           rows: [
             ['كشف حساب سري 0021'],
             ['Card Number', 'Card Name'],
-            ['548**********0021', 'EGYCASH-1'],
+            ['548**********0001', 'EGYCASH-1'],
           ],
         }),
       ),
@@ -477,7 +477,7 @@ describe('refusals', () => {
     expect(error.details).toEqual([
       { field: 'file', code: 'MISSING_HEADER', message: 'Card Balance' },
     ]);
-    expect(JSON.stringify(error)).not.toContain('0021');
+    expect(JSON.stringify(error)).not.toContain('0001');
   });
 
   it('bytes that are not a workbook → 422 UNREADABLE with the generic message only', async () => {
@@ -537,7 +537,7 @@ describe('refusals', () => {
   it('a column the reading uses beyond the column cap → TOO_LARGE columns', async () => {
     const wide = [
       [...Array<null>(300).fill(null), 'Card Number', 'Card Name', 'Card Balance'],
-      [...Array<null>(300).fill(null), '548**********0021', 'EGYCASH-1', 1],
+      [...Array<null>(300).fill(null), '548**********0001', 'EGYCASH-1', 1],
     ];
     const error = await caught(readFuelSheet(await buildFuelSheet({ rows: wide })));
     expect(error.code).toBe(ErrorCodes.FLEET_FUEL_SHEET_LAYOUT);

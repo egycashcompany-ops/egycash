@@ -84,7 +84,7 @@ const fine = (over: Record<string, unknown>) => ({
   _id: { $oid: new Types.ObjectId().toHexString() },
   car_code: 'LG-1',
   date_driver: { $date: '2025-03-06T00:00:00.000Z' },
-  driver: 'احمد جمال عطية',
+  driver: 'اسعد عزت حمودة',
   amount: '700',
   violation_driver: 'سرعة',
   done: null,

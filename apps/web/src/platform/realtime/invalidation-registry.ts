@@ -350,6 +350,16 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // A photo set or removed: the profile (its photoFileId) and every face drawn from it, which all
   // sit under the employees keys — the person's own summary and photo included.
   'hr.employeePhoto': [['hr', 'employees']],
+  // «إعدادات الكارنيه»: the signer or the signature changed — the card panel's settings and the
+  // signature picture it draws (keyed by its upload time).
+  'hr.idCardSettings': [
+    ['hr', 'idCardSettings'],
+    ['hr', 'idCardSignature'],
+  ],
+  'hr.idCardSignature': [
+    ['hr', 'idCardSettings'],
+    ['hr', 'idCardSignature'],
+  ],
   'hr.employeePayItem': [['hr', 'compensation']],
   // P-HR-TRN. Two topics, and the catalogue reaches BOTH key families: retiring a course changes
   // what the session form may offer, so a screen holding the picker open must not go on offering

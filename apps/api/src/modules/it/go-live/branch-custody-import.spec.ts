@@ -2,8 +2,9 @@
 // against the planner that decides it: «أكمّل الناقص بس» (fill only what is empty, keep and report
 // the rest), «انقلهم لفرع الملف» / «كل فرع فى فرعه» (a device in stock elsewhere moves to the sheet's
 // branch; one somebody holds does not), «لو مفيش تاجات فخلاص متضيفهمش» (a line left out writes
-// nothing) — and the words the asset and its history say it with. The committed file and the
-// wiring are `branch-custody.spec.ts`; the writing against a real mongo is
+// nothing) — and the words the asset and its history say it with. Every label here is invented
+// (`TEST-…`, and `MP…` of the October batch's shape). The file's shape and the wiring are
+// `branch-custody.spec.ts`; the writing against a real mongo is
 // `tests/integration/it-go-live-branch-custody.spec.ts`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -50,9 +51,9 @@ const fill = (row: number, over: Partial<CustodyFillRow> = {}): CustodyFillRow =
   row,
   kind: 'كمبيوتر مكتبي',
   serial: null,
-  tag: 'H4QKWV3',
+  tag: 'TEST-EEESSS00',
   action: 'fill',
-  registerSerial: 'H4QKWV3',
+  registerSerial: 'TEST-EEESSS00',
   specs: {},
   accessories: [],
   ...over,
@@ -62,10 +63,10 @@ const move = (row: number, over: Partial<CustodyMoveRow> = {}): CustodyMoveRow =
   ...sheetOf('الشروق'),
   row,
   kind: 'كمبيوتر مكتبي',
-  serial: 'MP30EPE1',
+  serial: 'MPBBBB1M',
   tag: null,
   action: 'move',
-  registerSerial: 'MP30EPE1',
+  registerSerial: 'MPBBBB1M',
   fromBranch: 'أكتوبر',
   specs: {},
   accessories: [],
@@ -76,7 +77,7 @@ const fresh = (row: number, over: Partial<CustodyNewRow> = {}): CustodyNewRow =>
   ...sheetOf('بورسعيد'),
   row,
   kind: 'هاتف IP',
-  serial: '271FVCWP20CCCC4D',
+  serial: 'TEST-AAANNN0H',
   tag: null,
   action: 'new',
   category: 'ipPhone',
@@ -93,7 +94,7 @@ const skip = (row: number, over: Partial<CustodySkipRow> = {}): CustodySkipRow =
   ...sheetOf('طنطا'),
   row,
   kind: 'شاشة',
-  serial: '3KB75G3',
+  serial: 'TEST-AAAWWW02',
   tag: null,
   action: 'skip',
   reason: 'repeatedSerial',
@@ -103,7 +104,7 @@ const skip = (row: number, over: Partial<CustodySkipRow> = {}): CustodySkipRow =
 const asset = (over: Partial<CustodyAsset> = {}): CustodyAsset => ({
   id: 'asset-1',
   assetCode: 'AST-00001',
-  serialNumber: 'H4QKWV3',
+  serialNumber: 'TEST-EEESSS00',
   externalTag: null,
   branchId: 'branch-tanta',
   status: 'inStock',
@@ -162,8 +163,8 @@ describe('a file keeps the owner’s review honest', () => {
   it('leaves out a disputed serial only with the serial or tag the owner is to read off the labels', () => {
     const disputed = (over: Partial<CustodySkipRow>) =>
       skip(27, { ...sheetOf('الشروق'), kind: 'طابعة', reason: 'serialDisputed', ...over });
-    expect(accepts([disputed({ serial: 'CNDRP8Z666' })])).toBe(true);
-    expect(accepts([disputed({ serial: null, tag: 'L8T14AV' })])).toBe(true);
+    expect(accepts([disputed({ serial: 'TEST-DDDKKK06' })])).toBe(true);
+    expect(accepts([disputed({ serial: null, tag: 'AAA00AV' })])).toBe(true);
     expect(accepts([disputed({ serial: null, tag: null })])).toBe(false);
     expect(accepts([skip(2, { reason: 'unheardOf' as never })])).toBe(false);
   });
@@ -171,18 +172,18 @@ describe('a file keeps the owner’s review honest', () => {
   it('leaves out a label read near another device’s serial only with the label the owner is to read again', () => {
     const near = (over: Partial<CustodySkipRow>) =>
       skip(39, { ...sheetOf('أكتوبر'), reason: 'nearSerial', ...over });
-    expect(accepts([near({ serial: null, tag: 'B3SZ8V3' })])).toBe(true);
-    expect(accepts([near({ serial: 'B3SZ8V3', tag: null })])).toBe(true);
+    expect(accepts([near({ serial: null, tag: 'TEST-CCCMMM02' })])).toBe(true);
+    expect(accepts([near({ serial: 'TEST-CCCMMM02', tag: null })])).toBe(true);
     expect(accepts([near({ serial: null, tag: null })])).toBe(false);
   });
 
   it('leaves out a product number in the tag column only where the line has no serial', () => {
     const product = (over: Partial<CustodySkipRow>) =>
       skip(6, { ...sheetOf('أكتوبر'), kind: 'كمبيوتر مكتبي', reason: 'notASerial', ...over });
-    expect(accepts([product({ serial: null, tag: 'L8T14AV' })])).toBe(true);
+    expect(accepts([product({ serial: null, tag: 'AAA00AV' })])).toBe(true);
     // A serial identifies the device: the line is not left out for its tag.
-    expect(accepts([product({ serial: 'CZC1234ABC', tag: 'L8T14AV' })])).toBe(false);
-    expect(accepts([product({ serial: 'L8T14AV', tag: null })])).toBe(false);
+    expect(accepts([product({ serial: 'CZC1234ABC', tag: 'AAA00AV' })])).toBe(false);
+    expect(accepts([product({ serial: 'AAA00AV', tag: null })])).toBe(false);
     expect(accepts([product({ serial: null, tag: null })])).toBe(false);
   });
 
@@ -194,8 +195,8 @@ describe('a file keeps the owner’s review honest', () => {
 
   it('refuses a line on another branch’s sheet, and a register serial the line does not carry', () => {
     expect(accepts([{ ...fill(2), sheet: 'عهدة فرع أكتوبر' }])).toBe(false);
-    expect(accepts([fill(2, { registerSerial: 'h4qkwv3' })])).toBe(true);
-    expect(accepts([fill(2, { registerSerial: 'H4QKWV4' })])).toBe(false);
+    expect(accepts([fill(2, { registerSerial: 'test-eeesss00' })])).toBe(true);
+    expect(accepts([fill(2, { registerSerial: 'TEST-NOT-CARRIED' })])).toBe(false);
   });
 
   it('carries nothing but the device — no field the review did not write', () => {
@@ -206,21 +207,21 @@ describe('a file keeps the owner’s review honest', () => {
 });
 
 describe('the identifiers a new asset is registered under', () => {
-  const screen = { serial: 'CN-0DCYGF-QDC00-312-1EEI-A09', tag: '2G76GJ3' };
+  const screen = { serial: 'TEST-CCCYYY00', tag: 'TEST-AAAOOO00' };
 
   it('takes the tag as the serial — a Dell’s service tag is its serial on this register', () => {
-    expect(newSerialOf(screen)).toBe('2G76GJ3');
-    expect(newSerialOf({ serial: '271FVCWP20CCCC4D', tag: null })).toBe('271FVCWP20CCCC4D');
-    expect(newSerialOf({ serial: null, tag: 'L8T14AV' })).toBe('L8T14AV');
+    expect(newSerialOf(screen)).toBe('TEST-AAAOOO00');
+    expect(newSerialOf({ serial: 'TEST-AAANNN0H', tag: null })).toBe('TEST-AAANNN0H');
+    expect(newSerialOf({ serial: null, tag: 'AAA00AV' })).toBe('AAA00AV');
     expect(() => newSerialOf({ serial: null, tag: null })).toThrow();
   });
 
   it('keeps the other one as the printed label, never the serial twice', () => {
-    expect(otherIdentifierOf(screen, '2G76GJ3')).toBe('CN-0DCYGF-QDC00-312-1EEI-A09');
-    expect(otherIdentifierOf(screen, '2g76gj3')).toBe('CN-0DCYGF-QDC00-312-1EEI-A09');
-    expect(otherIdentifierOf(screen, 'CN-0DCYGF-QDC00-312-1EEI-A09')).toBe('2G76GJ3');
-    expect(otherIdentifierOf({ serial: null, tag: 'L8T14AV' }, 'L8T14AV')).toBeNull();
-    expect(otherIdentifierOf({ serial: 'l8t14av', tag: 'L8T14AV' }, 'L8T14AV')).toBeNull();
+    expect(otherIdentifierOf(screen, 'TEST-AAAOOO00')).toBe('TEST-CCCYYY00');
+    expect(otherIdentifierOf(screen, 'test-aaaooo00')).toBe('TEST-CCCYYY00');
+    expect(otherIdentifierOf(screen, 'TEST-CCCYYY00')).toBe('TEST-AAAOOO00');
+    expect(otherIdentifierOf({ serial: null, tag: 'AAA00AV' }, 'AAA00AV')).toBeNull();
+    expect(otherIdentifierOf({ serial: 'aaa00av', tag: 'AAA00AV' }, 'AAA00AV')).toBeNull();
     // A serial the line does not carry: which of its two is «other» would be a guess.
     expect(otherIdentifierOf(screen, 'XXXXXXX')).toBeNull();
     expect(otherIdentifierOf(screen, null)).toBeNull();
@@ -303,7 +304,7 @@ describe('«أكمّل الناقص بس» — only what is empty is filled', ()
   it('gives a maker and model only to a device registered by hand without them', () => {
     const phone = fresh(40);
     const byHand = asset({
-      serialNumber: '271fvcwp20cccc4d',
+      serialNumber: 'test-aaannn0h',
       branchId: 'branch-portsaid',
       manufacturer: ' ',
       model: 'GXP-1615 HD',
@@ -320,41 +321,44 @@ describe('the printed label — a Dell screen’s «CN-0…» beside its service
   const screen = (over: Partial<CustodyFillRow> = {}) =>
     fill(19, {
       kind: 'شاشة',
-      serial: 'CN-0DCYGF-QDC00-312-1EEI-A09',
-      tag: '2G76GJ3',
-      registerSerial: '2G76GJ3',
+      serial: 'TEST-CCCYYY00',
+      tag: 'TEST-AAAOOO00',
+      registerSerial: 'TEST-AAAOOO00',
       ...over,
     });
-  const registered = asset({ serialNumber: '2G76GJ3', manufacturer: 'Dell', model: 'E2020H' });
+  const registered = asset({
+    serialNumber: 'TEST-AAAOOO00',
+    manufacturer: 'Dell',
+    model: 'E2020H',
+  });
 
   it('fills the label the device has none of', () => {
     expect(found(decide(screen(), [registered])).fill).toEqual({
-      externalTag: 'CN-0DCYGF-QDC00-312-1EEI-A09',
+      externalTag: 'TEST-CCCYYY00',
     });
   });
 
   it('fills nothing when the line’s only identifier is the serial itself', () => {
     expect(decide(fill(2), [asset()]).kind).toBe('complete');
-    expect(decide(screen({ serial: '2g76gj3', tag: '2G76GJ3' }), [registered]).kind).toBe(
-      'complete',
-    );
+    expect(
+      decide(screen({ serial: 'test-aaaooo00', tag: 'TEST-AAAOOO00' }), [registered]).kind,
+    ).toBe('complete');
   });
 
   it('keeps a label the device already carries, reporting a different one', () => {
     expect(decide(screen(), [{ ...registered, externalTag: 'OLD-LABEL' }])).toMatchObject({
       kind: 'complete',
-      kept: [
-        { field: 'externalTag', register: 'OLD-LABEL', sheet: 'CN-0DCYGF-QDC00-312-1EEI-A09' },
-      ],
+      kept: [{ field: 'externalTag', register: 'OLD-LABEL', sheet: 'TEST-CCCYYY00' }],
     });
-    expect(
-      decide(screen(), [{ ...registered, externalTag: 'cn-0dcygf-qdc00-312-1eei-a09' }]),
-    ).toMatchObject({ kind: 'complete', kept: [] });
+    expect(decide(screen(), [{ ...registered, externalTag: 'test-cccyyy00' }])).toMatchObject({
+      kind: 'complete',
+      kept: [],
+    });
   });
 
   it('never gives it a label another line of the file names', () => {
     const [first] = plan(
-      [screen(), fresh(30, { serial: 'CN-0DCYGF-QDC00-312-1EEI-A09', kind: 'شاشة' })],
+      [screen(), fresh(30, { serial: 'TEST-CCCYYY00', kind: 'شاشة' })],
       [registered],
     );
     expect(first?.kind).toBe('complete');
@@ -365,7 +369,7 @@ describe('the printed label — a Dell screen’s «CN-0…» beside its service
       id: 'asset-2',
       assetCode: 'AST-00002',
       serialNumber: 'ZZZZZZZ',
-      externalTag: 'CN-0DCYGF-QDC00-312-1EEI-A09',
+      externalTag: 'TEST-CCCYYY00',
     });
     expect(decide(screen(), [registered, other])).toEqual({
       kind: 'ambiguous',
@@ -378,7 +382,7 @@ describe('the printed label — a Dell screen’s «CN-0…» beside its service
 describe('«كل فرع فى فرعه» — where the sheet says the device is', () => {
   it('moves a device in stock in another branch to the sheet’s', () => {
     const decision = found(
-      decide(move(16), [asset({ serialNumber: 'MP30EPE1', branchId: 'branch-october' })]),
+      decide(move(16), [asset({ serialNumber: 'MPBBBB1M', branchId: 'branch-october' })]),
     );
     expect(decision.move).toEqual({
       fromBranchId: 'branch-october',
@@ -442,7 +446,7 @@ describe('«كل فرع فى فرعه» — where the sheet says the device is',
 
   it('leaves a planned move alone once the device is already in the sheet’s branch', () => {
     expect(
-      decide(move(16), [asset({ serialNumber: 'MP30EPE1', branchId: 'branch-shorouk' })]).kind,
+      decide(move(16), [asset({ serialNumber: 'MPBBBB1M', branchId: 'branch-shorouk' })]).kind,
     ).toBe('complete');
   });
 
@@ -471,7 +475,7 @@ describe('«كل فرع فى فرعه» — where the sheet says the device is',
         sheet: 'عهدة فرع طنطا',
         row: 25,
         serial: null,
-        tag: 'H4QKWV3',
+        tag: 'TEST-EEESSS00',
         assetCode: 'AST-00001',
         from: 'المهندسين',
         to: 'طنطا',
@@ -509,15 +513,15 @@ describe('a line and the register', () => {
   it('finds a device by its serial, its tag or the review’s match, without case', () => {
     const decisions = plan(
       [
-        fill(2, { serial: null, tag: 'h4qkwv3', registerSerial: 'h4qkwv3' }),
-        fill(3, { serial: 'CNDRQ5Q3LZ', tag: null, registerSerial: 'CNDRQ5Q3LZ' }),
+        fill(2, { serial: null, tag: 'test-eeesss00', registerSerial: 'test-eeesss00' }),
+        fill(3, { serial: 'TEST-DDDSSS07', tag: null, registerSerial: 'TEST-DDDSSS07' }),
       ],
       [
         asset(),
         asset({
           id: 'asset-2',
           assetCode: 'AST-00002',
-          externalTag: 'cndrq5q3lz',
+          externalTag: 'test-dddsss07',
           serialNumber: null,
         }),
       ],
@@ -531,7 +535,7 @@ describe('a line and the register', () => {
   it('never guesses between two devices', () => {
     const twins = [
       asset(),
-      asset({ id: 'asset-2', assetCode: 'AST-00002', serialNumber: 'h4qkwv3' }),
+      asset({ id: 'asset-2', assetCode: 'AST-00002', serialNumber: 'test-eeesss00' }),
     ];
     expect(decide(fill(2, { specs: SPECS }), twins)).toMatchObject({
       kind: 'ambiguous',
@@ -541,9 +545,9 @@ describe('a line and the register', () => {
 
   // The all-in-ones' barcode reads «S» before the serial, and the October step takes «S»+serial
   // for the same device: one the IT team scanned in by its barcode is that device.
-  it('finds an all-in-one under its barcode’s «S» — SMP30EPE1 is MP30EPE1', () => {
+  it('finds an all-in-one under its barcode’s «S» — SMPBBBB1M is MPBBBB1M', () => {
     const scanned = asset({
-      serialNumber: 'smp30epe1',
+      serialNumber: 'smpbbbb1m',
       branchId: 'branch-october',
       manufacturer: 'Lenovo',
       model: 'ThinkCentre neo 50a 24',
@@ -554,13 +558,13 @@ describe('a line and the register', () => {
       move: { fromBranchId: 'branch-october', toBranchId: 'branch-shorouk' },
     });
     expect(
-      decide(move(16, { serial: 'mp30epe1', registerSerial: 'mp30epe1' }), [scanned]),
+      decide(move(16, { serial: 'mpbbbb1m', registerSerial: 'mpbbbb1m' }), [scanned]),
     ).toMatchObject({ kind: 'found', asset: { assetCode: 'AST-00001' } });
     // A new line for it is the device already there — never a second one.
     const again = fresh(16, {
       ...sheetOf('أكتوبر'),
       kind: 'كمبيوتر مكتبي',
-      serial: 'MP30EPE1',
+      serial: 'MPBBBB1M',
       category: 'allInOne',
       name: 'Lenovo ThinkCentre neo 50a 24',
       manufacturer: 'Lenovo',
@@ -575,16 +579,16 @@ describe('a line and the register', () => {
   });
 
   it('gives no other identifier an «S» twin', () => {
-    expect(decide(fill(2), [asset({ serialNumber: 'SH4QKWV3' })])).toEqual({
+    expect(decide(fill(2), [asset({ serialNumber: 'STEST-EEESSS00' })])).toEqual({
       kind: 'notFound',
       row: fill(2),
     });
-    expect(decide(fresh(40), [asset({ serialNumber: 'S271FVCWP20CCCC4D' })])).toMatchObject({
+    expect(decide(fresh(40), [asset({ serialNumber: 'STEST-AAANNN0H' })])).toMatchObject({
       kind: 'create',
-      serialNumber: '271FVCWP20CCCC4D',
+      serialNumber: 'TEST-AAANNN0H',
     });
     // Nor does a serial one character longer than an all-in-one's.
-    const longer = 'MP30EPE12';
+    const longer = 'MPAAAA00X';
     expect(
       decide(move(16, { serial: longer, registerSerial: longer }), [
         asset({ serialNumber: `S${longer}` }),
@@ -594,8 +598,8 @@ describe('a line and the register', () => {
 
   it('never guesses between an all-in-one and its barcode’s spelling, both on the register', () => {
     const register = [
-      asset({ serialNumber: 'MP30EPE1', branchId: 'branch-october' }),
-      asset({ id: 'asset-2', assetCode: 'AST-00002', serialNumber: 'SMP30EPE1' }),
+      asset({ serialNumber: 'MPBBBB1M', branchId: 'branch-october' }),
+      asset({ id: 'asset-2', assetCode: 'AST-00002', serialNumber: 'SMPBBBB1M' }),
     ];
     expect(decide(move(16), register)).toMatchObject({
       kind: 'ambiguous',
@@ -610,22 +614,22 @@ describe('a line and the register', () => {
   it('registers a new line the register does not hold, under its tag, its other label printed', () => {
     const screen = fresh(19, {
       kind: 'شاشة',
-      serial: 'CN-0DCYGF-QDC00-312-1EEI-A09',
-      tag: '2G76GJ3',
+      serial: 'TEST-CCCYYY00',
+      tag: 'TEST-AAAOOO00',
       category: 'screen',
     });
     expect(decide(screen, [asset()])).toEqual({
       kind: 'create',
       row: screen,
-      serialNumber: '2G76GJ3',
-      externalTag: 'CN-0DCYGF-QDC00-312-1EEI-A09',
+      serialNumber: 'TEST-AAAOOO00',
+      externalTag: 'TEST-CCCYYY00',
       branchId: 'branch-portsaid',
     });
   });
 
   it('treats a new line registered by hand since the review as found, and says so', () => {
     const byHand = asset({
-      serialNumber: '271FVCWP20CCCC4D',
+      serialNumber: 'TEST-AAANNN0H',
       branchId: 'branch-hq',
       manufacturer: 'Grandstream',
       model: 'GXP1615',
@@ -660,10 +664,10 @@ describe('a line and the register', () => {
   it('registers one device once, whichever of its labels the second line repeats', () => {
     const decisions = plan(
       [
-        fresh(19, { serial: 'CN-0DCYGF-QDC00-312-1EEI-A09', tag: '2G76GJ3' }),
-        fresh(20, { serial: '2g76gj3', tag: null }),
-        fresh(21, { serial: 'cn-0dcygf-qdc00-312-1eei-a09', tag: null }),
-        fresh(22, { serial: '271FVCWP20CCCC63' }),
+        fresh(19, { serial: 'TEST-CCCYYY00', tag: 'TEST-AAAOOO00' }),
+        fresh(20, { serial: 'test-aaaooo00', tag: null }),
+        fresh(21, { serial: 'test-cccyyy00', tag: null }),
+        fresh(22, { serial: 'TEST-AAANNN0L' }),
       ],
       [],
     );
@@ -682,17 +686,17 @@ describe('a line and the register', () => {
     const disputed = skip(27, {
       ...sheetOf('الشروق'),
       kind: 'طابعة',
-      serial: 'CNDRP8Z666',
+      serial: 'TEST-DDDKKK06',
       reason: 'serialDisputed',
     });
     const decisions = plan(
       [skip(24), skip(28, { serial: null, tag: null, reason: 'noSerialOrTag' }), disputed],
       [
-        asset({ serialNumber: '3KB75G3', branchId: 'branch-hq' }),
+        asset({ serialNumber: 'TEST-AAAWWW02', branchId: 'branch-hq' }),
         asset({
           id: 'asset-2',
           assetCode: 'AST-00002',
-          serialNumber: 'CNDRP8Z666',
+          serialNumber: 'TEST-DDDKKK06',
           branchId: 'branch-hq',
         }),
       ],
@@ -745,7 +749,7 @@ describe('what the run writes on a device it found', () => {
     );
     expect(
       writesAsset(
-        decide(move(16), [asset({ serialNumber: 'MP30EPE1', branchId: 'branch-october' })]),
+        decide(move(16), [asset({ serialNumber: 'MPBBBB1M', branchId: 'branch-october' })]),
       ),
     ).toBe(true);
   });
@@ -811,7 +815,7 @@ describe('the report the run row keeps', () => {
       asset({
         id: 'asset-2',
         assetCode: 'AST-00002',
-        serialNumber: 'MP30EPE1',
+        serialNumber: 'MPBBBB1M',
         branchId: 'branch-october',
       }),
       asset({
@@ -850,7 +854,7 @@ describe('the report the run row keeps', () => {
         {
           ...line(third),
           assetCode: 'AST-00100',
-          serialNumber: '271FVCWP20CCCC4D',
+          serialNumber: 'TEST-AAANNN0H',
           externalTag: null,
           branch: 'بورسعيد',
         },
@@ -899,7 +903,7 @@ describe('the report the run row keeps', () => {
         asset({
           id: 'asset-2',
           assetCode: 'AST-00002',
-          serialNumber: '271FVCWP20CCCC4D',
+          serialNumber: 'TEST-AAANNN0H',
           branchId: 'branch-portsaid',
           manufacturer: 'Grandstream',
           model: 'GXP1615',
@@ -914,7 +918,7 @@ describe('the report the run row keeps', () => {
         sheet: 'عهدة فرع طنطا',
         row: 2,
         serial: null,
-        tag: 'H4QKWV3',
+        tag: 'TEST-EEESSS00',
         assetCode: 'AST-00001',
         field: 'specs.processor',
         register: 'Intel Core i5',
@@ -925,7 +929,7 @@ describe('the report the run row keeps', () => {
       {
         sheet: 'عهدة فرع بورسعيد',
         row: 40,
-        serial: '271FVCWP20CCCC4D',
+        serial: 'TEST-AAANNN0H',
         tag: null,
         assetCode: 'AST-00002',
       },
@@ -940,7 +944,7 @@ describe('the report the run row keeps', () => {
       {
         sheet: 'عهدة فرع بورسعيد',
         row: 41,
-        serial: '271FVCWP20CCCC4D',
+        serial: 'TEST-AAANNN0H',
         tag: null,
         assetCode: 'AST-00100',
         first: { sheet: 'عهدة فرع بورسعيد', row: 40 },

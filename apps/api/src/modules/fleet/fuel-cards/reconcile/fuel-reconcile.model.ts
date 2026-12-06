@@ -60,7 +60,7 @@ export interface FleetFuelReconcileLine {
   /** The charges the sheet does not show (difference < 0), newest first; absent before 6a. */
   charges?: FleetFuelReconcileCharge[];
   /**
-   * A card of the 0849 pair read before «تصحيح أرقام الكروت» (6d) ran: matched by a name that sits on
+   * A card of the repair pair read before «تصحيح أرقام الكروت» (6d) ran: matched by a name that sits on
    * the other car's record, so its ✓ is refused for good; absent on a session read before 6d.
    */
   inRepair?: boolean;

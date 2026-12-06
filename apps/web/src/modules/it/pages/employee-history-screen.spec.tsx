@@ -69,7 +69,7 @@ const EMPLOYEE = 'e-1';
 
 const PERSON: ItPersonDto = {
   employeeId: EMPLOYEE,
-  code: '0100052',
+  code: '9910052',
   fullNameAr: 'محمد أحمد علي',
   status: 'active',
   branchId: 'b-hq',
@@ -106,7 +106,7 @@ const ISSUED = {
   consumableName: 'Mouse',
   typeId: null,
   employeeId: EMPLOYEE,
-  employeeCode: '0100052',
+  employeeCode: '9910052',
   employeeName: 'محمد أحمد علي',
   assetId: null,
   assetCode: null,

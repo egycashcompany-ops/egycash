@@ -10,7 +10,7 @@ const columns = employeeColumns(t, 'ar');
 const employee = (placement: Partial<EmployeeDto['placement']> = {}): EmployeeDto =>
   ({
     id: 'e1',
-    code: '0100004',
+    code: '0910004',
     status: 'active',
     personal: { fullNameAr: 'أحمد محمد' },
     hiredAt: '2019-03-01T00:00:00.000Z',

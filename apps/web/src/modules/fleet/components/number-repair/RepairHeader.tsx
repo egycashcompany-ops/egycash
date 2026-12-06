@@ -10,7 +10,12 @@ import { BoardIcon, BoardKpi, CompanyBadge, NUM, PATH } from '../FuelCardBoard';
 import { MOVES_CHIP } from '../custody-board-looks';
 import { TITLE } from '../custody-dashboard-parts';
 import { Filled } from '../fuel-reconcile/reconcile-cells';
-import { RECONCILE_PATH, heldUnitsOf, type HeldUnit } from '../../lib/fuel-number-repair';
+import {
+  RECONCILE_PATH,
+  heldUnitsOf,
+  pairWordsOf,
+  type HeldUnit,
+} from '../../lib/fuel-number-repair';
 import { N, useRepairWords } from '../../lib/fuel-number-repair-words';
 import { stampOf } from '../../lib/fuel-reconcile';
 import { useReconcileCount } from '../../lib/fuel-reconcile-words';
@@ -135,6 +140,7 @@ export const RepairRuleBox = ({ repair }: { repair: FleetFuelNumberRepairDto }):
           values={{
             day: <Ltr>{ymdOf(repair.goLiveDay)}</Ltr>,
             crossed: String(repair.counts.crossed),
+            last4: <Ltr>{pairWordsOf(repair).last4}</Ltr>,
           }}
         />
       </p>
@@ -175,7 +181,7 @@ export const RepairRuleBox = ({ repair }: { repair: FleetFuelNumberRepairDto }):
             {t(`${N}rule.balancesBody`)}
           </p>
           <p className="mt-1 text-[11px] leading-relaxed text-amber-800/90 dark:text-amber-200/80">
-            {t(`${N}rule.balancesPair`)}
+            {t(`${N}rule.balancesPair`, pairWordsOf(repair))}
           </p>
         </div>
       </div>
@@ -231,7 +237,7 @@ export const RepairKpis = ({ repair }: { repair: FleetFuelNumberRepairDto }): JS
       <BoardKpi
         tone="cyan"
         icon={ICON.swap}
-        label={t(`${N}kpi.pair`)}
+        label={t(`${N}kpi.pair`, pairWordsOf(repair))}
         value={String(repair.counts.pair)}
         unit={count.cardsNoun(repair.counts.pair)}
         note={<span className={quiet}>{t(`${N}kpi.pairNote`)}</span>}
@@ -263,10 +269,15 @@ export const RepairKpis = ({ repair }: { repair: FleetFuelNumberRepairDto }): JS
 
 // ── A record changed by hand: the red alert ─────────────────────────────────────────────────────
 
-/** «دائرة 2» or «زوج 0849». */
-export const useUnitName = (): ((held: Pick<HeldUnit, 'n'>) => string) => {
+/** «دائرة 2» or «زوج 1234» — the pair by the last four its numbers share, read from the dry run. */
+export const useUnitName = (
+  repair: Pick<FleetFuelNumberRepairDto, 'pair'> | undefined,
+): ((held: Pick<HeldUnit, 'n'>) => string) => {
   const t = useT();
-  return (held) => (held.n === null ? t(`${N}pairName`) : t(`${N}cycleName`, { n: held.n }));
+  return (held) =>
+    held.n === null
+      ? t(`${N}pairName`, repair === undefined ? {} : pairWordsOf(repair))
+      : t(`${N}cycleName`, { n: held.n });
 };
 
 export const RepairChangedAlert = ({
@@ -277,12 +288,13 @@ export const RepairChangedAlert = ({
   const t = useT();
   const count = useReconcileCount();
   const words = useRepairWords();
-  const unitName = useUnitName();
+  const unitName = useUnitName(repair);
   const held = heldUnitsOf(repair);
   if (held.length === 0) return null;
   const sentence = (unit: HeldUnit): string => {
     const name = unitName(unit);
     const values = {
+      ...pairWordsOf(repair),
       unit: name,
       car: unit.changed[0] ?? '—',
       cars: words.list(unit.changed),

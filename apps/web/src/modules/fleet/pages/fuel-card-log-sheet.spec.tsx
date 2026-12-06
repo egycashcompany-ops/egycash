@@ -68,8 +68,8 @@ const CARD: FleetFuelCardDto = {
   vehicleCode: '150',
   label: null,
   company: 'wataniya',
-  name: 'EGYCASH-2374-B250541',
-  number: '5485640006436766',
+  name: 'EGYCASH-2374-B900001',
+  number: '5485640000000001',
   expiresAt: '2029-03-31T00:00:00.000Z',
   hasPassword: true,
   balance: 10203.43,
@@ -247,7 +247,7 @@ describe('every line kind', () => {
 // ── 6d «تصحيح أرقام الكروت»: the repair's line, and the lines before it ─────────────────────────
 
 const REPAIRED_AT = '2026-11-02T10:31:00.000Z';
-/** Sample 07: car 239's record took the number •••• 0935 — PIN, photo and expiry with it. */
+/** Sample 07: car 239's record took the number •••• 9001 — PIN, photo and expiry with it. */
 const FIX_NUMBER = line({
   id: 'fix-1',
   kind: 'dataFix',
@@ -258,8 +258,8 @@ const FIX_NUMBER = line({
     key: '6d:2026-10-04',
     unit: 'C4',
     kind: 'number',
-    numberBeforeLast4: '2813',
-    numberAfterLast4: '0935',
+    numberBeforeLast4: '9002',
+    numberAfterLast4: '9001',
     pinMoved: true,
     photoMoved: true,
     expiryBefore: '2027-03-31',
@@ -277,14 +277,14 @@ const FIX_NO_PIN = line({
   repair: {
     ...FIX_NUMBER.repair!,
     unit: 'C5',
-    numberBeforeLast4: '8713',
-    numberAfterLast4: '9096',
+    numberBeforeLast4: '9003',
+    numberAfterLast4: '9004',
     pinMoved: false,
     expiryBefore: '2027-11-30',
     expiryAfter: '2029-01-31',
   },
 });
-/** The 0849 pair, car 530: the name and the go-live opening swap; the balance moves by Δ. */
+/** The repair pair, car 530: the name and the go-live opening swap; the balance moves by Δ. */
 const FIX_PAIR = line({
   id: 'fix-3',
   kind: 'dataFix',
@@ -301,8 +301,8 @@ const FIX_PAIR = line({
     photoMoved: null,
     expiryBefore: null,
     expiryAfter: null,
-    nameBefore: 'EGYCASH-8616-783211',
-    nameAfter: 'EGYCASH-1137-401485',
+    nameBefore: 'EGYCASH-9001-900002',
+    nameAfter: 'EGYCASH-9002-900003',
     openingBefore: 13130.62,
     openingAfter: 1258,
   },
@@ -311,17 +311,17 @@ const BEFORE_FIX = line({ id: 'charge-3', at: '2026-10-23T08:40:00.000Z' });
 const AFTER_FIX = line({ id: 'charge-4', at: '2026-11-03T08:40:00.000Z' });
 
 describe('6d — the repair’s line «تصحيح بيانات»', () => {
-  it('a moved number: «صُحّح رقم الكارت: كان •••• 2813 وأصبح •••• 0935 — تصحيح بيانات التشغيل», amount «—»', () => {
+  it('a moved number: «صُحّح رقم الكارت: كان •••• 9002 وأصبح •••• 9001 — تصحيح بيانات التشغيل», amount «—»', () => {
     const fix = lineOf(logOf([FIX_NUMBER, BEFORE_FIX]), 'fix-1');
     expect(fix).toContain(ar(`${H}kind.dataFix`));
     expect(fix).toContain('indigo');
     expect(fix).toContain('data-fuel-history-repair="fix-1"');
     const sentence = fix.slice(fix.indexOf('data-fuel-history-repair="fix-1"'));
     expect(sentence.replace(/<[^>]+>/gu, '')).toContain(
-      ar(`${H}dataFix.number`, { before: '•••• 2813', after: '•••• 0935' }),
+      ar(`${H}dataFix.number`, { before: '•••• 9002', after: '•••• 9001' }),
     );
-    expect(ar(`${H}dataFix.number`, { before: '•••• 2813', after: '•••• 0935' })).toBe(
-      'صُحّح رقم الكارت: كان •••• 2813 وأصبح •••• 0935 — تصحيح بيانات التشغيل',
+    expect(ar(`${H}dataFix.number`, { before: '•••• 9002', after: '•••• 9001' })).toBe(
+      'صُحّح رقم الكارت: كان •••• 9002 وأصبح •••• 9001 — تصحيح بيانات التشغيل',
     );
     // What moved with it: its PIN (one is stored), the photo, the expiry — the same date.
     expect(fix).toContain(ar(`${H}dataFix.movedAll`, { expiry: ar(`${H}dataFix.sameDate`) }));
@@ -342,12 +342,12 @@ describe('6d — the repair’s line «تصحيح بيانات»', () => {
     expect(fix).not.toContain(ar(`${H}dataFix.movedAll`, { expiry: '2029/01/31' }));
   });
 
-  it('the 0849 pair: the name and the opening before and after, the difference signed', () => {
+  it('the repair pair: the name and the opening before and after, the difference signed', () => {
     const fix = lineOf(logOf([FIX_PAIR]), 'fix-3');
     expect(fix.replace(/<[^>]+>/gu, '')).toContain(
       ar(`${H}dataFix.nameSwap`, {
-        before: 'EGYCASH-8616-783211',
-        after: 'EGYCASH-1137-401485',
+        before: 'EGYCASH-9001-900002',
+        after: 'EGYCASH-9002-900003',
         from: '13,130.62',
         to: '1,258.00',
       }),

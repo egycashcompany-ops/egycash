@@ -18,20 +18,20 @@ const PAGE = readFileSync(join(HERE, 'pages/DirectRegisterPage.tsx'), 'utf8')
   .replace(/^\s*\/\/.*$/gm, '');
 
 const BRANCHES = [
-  { id: 'b-010', code: '010' },
-  { id: 'b-070', code: '070' },
+  { id: 'b-991', code: '991' },
+  { id: 'b-997', code: '997' },
 ];
 
 describe('the code names its branch', () => {
   it('reads the branch off the first three digits, as soon as there are three', () => {
-    expect(branchOfCode('010', BRANCHES)?.id).toBe('b-010');
-    expect(branchOfCode('0702863', BRANCHES)?.id).toBe('b-070');
-    expect(branchOfCode('01', BRANCHES)).toBeUndefined();
+    expect(branchOfCode('991', BRANCHES)?.id).toBe('b-991');
+    expect(branchOfCode('9972863', BRANCHES)?.id).toBe('b-997');
+    expect(branchOfCode('99', BRANCHES)).toBeUndefined();
     expect(branchOfCode('7772863', BRANCHES)).toBeUndefined();
   });
 
   it('states the last code by its number alone — «xxx2862», not the next one', () => {
-    expect(maskEmployeeCodeBranch('0702862')).toBe('xxx2862');
+    expect(maskEmployeeCodeBranch('9972862')).toBe('xxx2862');
     expect(translate('ar', 'employees.register.lastCode', { code: 'xxx2862' })).toBe('آخر كود مسجَّل: xxx2862');
   });
 });

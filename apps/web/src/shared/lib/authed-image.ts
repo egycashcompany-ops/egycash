@@ -23,7 +23,7 @@ const stillScanning = (failures: number, error: unknown): boolean =>
 export const useAuthedImage = (
   path: string | null,
   queryKey: readonly unknown[],
-): { url: string | null; loading: boolean } => {
+): { url: string | null; loading: boolean; missing: boolean } => {
   const image = useQuery({
     queryKey,
     queryFn: async (): Promise<Blob | null> => {
@@ -51,5 +51,11 @@ export const useAuthedImage = (
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [image.data, path]);
-  return { url, loading: path !== null && image.isPending };
+  return {
+    url,
+    loading: path !== null && image.isPending,
+    // Asked for, and answered with no picture: gone (404), or refused after the retries. A caller
+    // that must not act on a picture it never got (the ID card's signature) reads this.
+    missing: path !== null && !image.isPending && (image.isError || image.data === null),
+  };
 };

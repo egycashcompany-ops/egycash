@@ -54,7 +54,7 @@ const plantEmployee = async (
     employeeNumber: code.slice(-4),
     code,
     status,
-    personal: { fullNameAr, nationalId: '28001010101010' },
+    personal: { fullNameAr, nationalId: '29001010100013' },
     employment: {
       jobTitleId: new Types.ObjectId(),
       departmentId: DEPARTMENT,
@@ -85,7 +85,7 @@ const plantLine = async (
     _id,
     network: 'etisalat',
     phoneNumber,
-    accountNumber: '6.293541',
+    accountNumber: '9.000003',
     ratePlan: 'B.Pro 80 CL0',
     simKind: 'physical',
     simSerial: null,
@@ -103,16 +103,16 @@ const plantLine = async (
 };
 
 const LIST: ConfirmedLineRow[] = [
-  { key: 'Etisalat صف 74', phoneNumber: '01122254978', employeeCode: '0100006' },
-  { key: 'Etisalat صف 225', phoneNumber: '01122282789', employeeCode: '0100007' },
+  { key: 'Etisalat صف 74', phoneNumber: '01000005534', employeeCode: '9900006' },
+  { key: 'Etisalat صف 225', phoneNumber: '01000005572', employeeCode: '9900007' },
   // Handed over by the IT team since the import — to somebody else.
-  { key: 'Etisalat صف 26', phoneNumber: '01114892892', employeeCode: '0100006' },
+  { key: 'Etisalat صف 26', phoneNumber: '01000005394', employeeCode: '9900006' },
   // The employee has left since.
-  { key: 'Etisalat صف 30', phoneNumber: '01122200030', employeeCode: '0100001' },
+  { key: 'Etisalat صف 30', phoneNumber: '01122200030', employeeCode: '9900001' },
   // Not on the register at all.
-  { key: 'Etisalat صف 31', phoneNumber: '01122200031', employeeCode: '0100006' },
+  { key: 'Etisalat صف 31', phoneNumber: '01122200031', employeeCode: '9900006' },
   // In stock again, but the IT team handed it over since the import and took it back.
-  { key: 'Etisalat صف 32', phoneNumber: '01122200032', employeeCode: '0100007' },
+  { key: 'Etisalat صف 32', phoneNumber: '01122200032', employeeCode: '9900007' },
 ];
 
 const lineByNumber = (phoneNumber: string) =>
@@ -120,14 +120,14 @@ const lineByNumber = (phoneNumber: string) =>
 
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
-  await plantEmployee(WALEED, '0100006', 'وليد صفوت جلال صفوت', 'active');
-  await plantEmployee(SAMEH, '0100007', 'سامح نبيل عبد الله', 'active');
-  await plantEmployee(LEAVER, '0100001', 'شريف ممدوح فاروق عزمي', 'exited');
-  await plantEmployee(OTHER, '0100008', 'هشام عادل رمزي', 'active');
-  await plantLine('01122254978', registered('وليد صفوت جلال صفوت', '0100006'));
+  await plantEmployee(WALEED, '9900006', 'وليد صفوت جلال صفوت', 'active');
+  await plantEmployee(SAMEH, '9900007', 'سامح فوزي عبد الحميد', 'active');
+  await plantEmployee(LEAVER, '9900001', 'شريف ممدوح فاروق عزمي', 'exited');
+  await plantEmployee(OTHER, '9900008', 'ناجي رفعت سلامة', 'active');
+  await plantLine('01000005534', registered('وليد صفوت جلال صفوت', '9900006'));
   // Its other note stays when the registration is taken off.
-  await plantLine('01122282789', `خط احتياطي، ${registered('سامح نبيل عبد الله', '0100007')}`);
-  const held = await plantLine('01114892892', registered('وليد صفوت جلال صفوت', '0100006'), {
+  await plantLine('01000005572', `خط احتياطي، ${registered('سامح فوزي عبد الحميد', '9900007')}`);
+  const held = await plantLine('01000005394', registered('وليد صفوت جلال صفوت', '9900006'), {
     status: 'assigned',
   });
   const interval = await ItMobileLineAssignmentModel.collection.insertOne({
@@ -151,8 +151,8 @@ beforeAll(async () => {
     { _id: held },
     { $set: { currentAssignmentId: interval.insertedId } },
   );
-  await plantLine('01122200030', registered('شريف ممدوح فاروق عزمي', '0100001'));
-  const returned = await plantLine('01122200032', registered('سامح نبيل عبد الله', '0100007'));
+  await plantLine('01122200030', registered('شريف ممدوح فاروق عزمي', '9900001'));
+  const returned = await plantLine('01122200032', registered('سامح فوزي عبد الحميد', '9900007'));
   await ItMobileLineAssignmentModel.collection.insertOne({
     lineId: returned,
     holderKind: 'employee',
@@ -203,41 +203,41 @@ describe('handing over the lines matched by name', () => {
       handedOver: [
         {
           key: 'Etisalat صف 74',
-          phoneNumber: '01122254978',
-          employeeCode: '0100006',
+          phoneNumber: '01000005534',
+          employeeCode: '9900006',
           formNumber: 1,
         },
         {
           key: 'Etisalat صف 225',
-          phoneNumber: '01122282789',
-          employeeCode: '0100007',
+          phoneNumber: '01000005572',
+          employeeCode: '9900007',
           formNumber: 2,
         },
       ],
       skipped: [
         {
           key: 'Etisalat صف 26',
-          phoneNumber: '01114892892',
-          employeeCode: '0100006',
+          phoneNumber: '01000005394',
+          employeeCode: '9900006',
           reason: 'notInStock',
           status: 'assigned',
         },
         {
           key: 'Etisalat صف 30',
           phoneNumber: '01122200030',
-          employeeCode: '0100001',
+          employeeCode: '9900001',
           reason: 'leftCompany',
         },
         {
           key: 'Etisalat صف 31',
           phoneNumber: '01122200031',
-          employeeCode: '0100006',
+          employeeCode: '9900006',
           reason: 'missing',
         },
         {
           key: 'Etisalat صف 32',
           phoneNumber: '01122200032',
-          employeeCode: '0100007',
+          employeeCode: '9900007',
           reason: 'handledSince',
           status: 'inStock',
         },
@@ -247,9 +247,9 @@ describe('handing over the lines matched by name', () => {
     });
 
     // The line: handed over, its open interval named, the registration note off — and only that.
-    const waleed = await lineByNumber('01122254978');
+    const waleed = await lineByNumber('01000005534');
     expect(waleed).toMatchObject({ status: 'assigned', notes: null, __v: 1 });
-    const sameh = await lineByNumber('01122282789');
+    const sameh = await lineByNumber('01000005572');
     expect(sameh).toMatchObject({ status: 'assigned', notes: 'خط احتياطي' });
 
     // The interval: to the employee, by nobody's hand, open, naming its paper.
@@ -270,8 +270,8 @@ describe('handing over the lines matched by name', () => {
     // ONE paper per line, the next numbers of the form, HR's snapshot on each.
     const receipts = await ItMobileLineReceiptModel.find({}).sort({ formNumber: 1 }).lean().exec();
     expect(receipts.map((r) => [r.formNumber, r.line.phoneNumber, r.employeeCode])).toEqual([
-      [1, '01122254978', '0100006'],
-      [2, '01122282789', '0100007'],
+      [1, '01000005534', '9900006'],
+      [2, '01000005572', '9900007'],
     ]);
     expect(receipts[0]).toMatchObject({
       employeeName: 'وليد صفوت جلال صفوت',
@@ -302,7 +302,7 @@ describe('handing over the lines matched by name', () => {
         assignmentId: String(interval?._id),
         holderKind: 'employee',
         employeeId: String(WALEED),
-        employeeCode: '0100006',
+        employeeCode: '9900006',
         employeeName: 'وليد صفوت جلال صفوت',
         vehicleCode: null,
         vehiclePlate: null,
@@ -312,21 +312,21 @@ describe('handing over the lines matched by name', () => {
     });
 
     // Left exactly as they were: the line held by somebody else, and the leaver's.
-    const held = await lineByNumber('01114892892');
+    const held = await lineByNumber('01000005394');
     expect(held).toMatchObject({
       status: 'assigned',
-      notes: registered('وليد صفوت جلال صفوت', '0100006'),
+      notes: registered('وليد صفوت جلال صفوت', '9900006'),
     });
     expect(await ItMobileLineAssignmentModel.countDocuments({ lineId: held?._id }).exec()).toBe(1);
     expect(await lineByNumber('01122200030')).toMatchObject({
       status: 'inStock',
       currentAssignmentId: null,
-      notes: registered('شريف ممدوح فاروق عزمي', '0100001'),
+      notes: registered('شريف ممدوح فاروق عزمي', '9900001'),
     });
     expect(await lineByNumber('01122200032')).toMatchObject({
       status: 'inStock',
       currentAssignmentId: null,
-      notes: registered('سامح نبيل عبد الله', '0100007'),
+      notes: registered('سامح فوزي عبد الحميد', '9900007'),
       __v: 0,
     });
 

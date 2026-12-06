@@ -195,7 +195,7 @@ export const warehouse = (
   type: 'main',
   departmentId: null,
   responsibleEmployeeId: 'e-1',
-  keeper: { employeeId: 'e-1', code: '0100052', fullNameAr: 'سامح عادل منير', status: 'active' },
+  keeper: { employeeId: 'e-1', code: '9910052', fullNameAr: 'سامح عادل منير', status: 'active' },
   location: null,
   notes: null,
   isActive: true,

@@ -2,6 +2,10 @@
 // (`ux_fuel_card_vehicle_company` makes it one) — never by name, never by last four — and turned into
 // the planner's PIN-free shape at once. The raw documents (their PIN included, as stored) leave this
 // file only for execute's in-memory donor map, inside its transaction.
+//
+// What identifies each record (full numbers, names) is read here first: the repair's own `dataFix`
+// lines and the cards they are on, then `resolveRecords` (the definition's reference, else those
+// lines). The cards holding the records' numbers are read by those numbers.
 import { type Types, type ClientSession } from 'mongoose';
 import { FleetVehicleModel } from '../../vehicles/vehicle.model';
 import { fleetVehicleRepository } from '../../vehicles/vehicle.repository';
@@ -11,20 +15,14 @@ import {
   type FleetFuelCardDoc,
   type FleetFuelCardMovementDoc,
 } from '../fuel-card.model';
+import { REPAIR_DEFINITION, repairCarsOf, type RepairDefinition } from './number-repair-definition';
 import {
-  FUEL_NUMBER_REPAIR_COMPANY,
-  FUEL_NUMBER_REPAIR_KEY,
-  REPAIR_CARS,
-  REPAIR_PAIR,
-  REPAIR_RECORDS,
-} from './number-repair-definition';
-import { type RepairLine, type RepairLiveCard, type RepairWorld } from './number-repair-plan';
-
-/** Every number the definition names — to tell a card moved off its car from one that is gone. */
-const REPAIR_NUMBERS: readonly string[] = [
-  ...REPAIR_RECORDS.map((record) => record.before.number),
-  ...REPAIR_PAIR.map((record) => record.number),
-];
+  recordNumbers,
+  resolveRecords,
+  type RepairLine,
+  type RepairLiveCard,
+  type RepairWorld,
+} from './number-repair-plan';
 
 export interface RepairRead {
   world: RepairWorld;
@@ -53,42 +51,75 @@ export const liveCardOf = (doc: FleetFuelCardDoc, vehicleCode: string | null): R
 });
 
 /**
- * The world of the repair — the cars `cars` (all of the definition's by default), the live Wataniya
- * cards on them or holding one of its numbers, and its `dataFix` lines — read inside `session` when
- * given.
+ * The world of the repair — the cars `cars` (all of the definition's by default), its `dataFix`
+ * lines, the records they identify, and the live Wataniya cards on those cars or holding one of the
+ * records' numbers — read inside `session` when given.
  */
 export const readRepairWorld = async (
   session: ClientSession | null = null,
-  cars: readonly string[] = REPAIR_CARS,
+  definition: RepairDefinition = REPAIR_DEFINITION,
+  cars: readonly string[] = repairCarsOf(definition),
 ): Promise<RepairRead> => {
+  const lineDocs = await FleetFuelCardMovementModel.find({
+    kind: 'dataFix',
+    'repair.key': definition.key,
+    isDeleted: false,
+  })
+    .sort({ at: 1, _id: 1 })
+    .session(session)
+    .lean<FleetFuelCardMovementDoc[]>()
+    .exec();
+  const lines: RepairLine[] = lineDocs.flatMap((doc) =>
+    doc.repair == null
+      ? []
+      : [
+          {
+            movementId: String(doc._id),
+            cardId: String(doc.cardId),
+            unit: doc.repair.unit,
+            numberBefore: doc.repair.numberBefore ?? null,
+            numberAfter: doc.repair.numberAfter ?? null,
+            nameBefore: doc.repair.nameBefore ?? null,
+            nameAfter: doc.repair.nameAfter ?? null,
+            openingAfter: doc.repair.openingAfter ?? null,
+            at: doc.at,
+            by: doc.createdBy == null ? null : String(doc.createdBy),
+          },
+        ],
+  );
+  // The cards the lines are on — deleted ones too: what they identify is still what they were.
+  const lineCardDocs =
+    lines.length === 0
+      ? []
+      : await FleetFuelCardModel.find({ _id: { $in: [...new Set(lines.map((l) => l.cardId))] } })
+          .select({ name: 1, number: 1 })
+          .session(session)
+          .lean<{ _id: Types.ObjectId; name: string; number: string }[]>()
+          .exec();
+  const { records, pair } = resolveRecords(
+    definition,
+    lines,
+    new Map(lineCardDocs.map((doc) => [String(doc._id), { name: doc.name, number: doc.number }])),
+  );
+  const numbers = recordNumbers({ records, pair });
+
   const vehicles = await FleetVehicleModel.find({ code: { $in: [...cars] }, isDeleted: false })
     .select({ code: 1 })
     .session(session)
     .lean<{ _id: Types.ObjectId; code: string }[]>()
     .exec();
   const codeOf = new Map(vehicles.map((vehicle) => [String(vehicle._id), vehicle.code]));
-  const [cards, lineDocs] = await Promise.all([
-    FleetFuelCardModel.find({
-      company: FUEL_NUMBER_REPAIR_COMPANY,
-      isDeleted: false,
-      $or: [
-        { vehicleId: { $in: vehicles.map((vehicle) => vehicle._id) } },
-        { number: { $in: [...REPAIR_NUMBERS] } },
-      ],
-    })
-      .session(session)
-      .lean<FleetFuelCardDoc[]>()
-      .exec(),
-    FleetFuelCardMovementModel.find({
-      kind: 'dataFix',
-      'repair.key': FUEL_NUMBER_REPAIR_KEY,
-      isDeleted: false,
-    })
-      .sort({ at: 1, _id: 1 })
-      .session(session)
-      .lean<FleetFuelCardMovementDoc[]>()
-      .exec(),
-  ]);
+  const cards = await FleetFuelCardModel.find({
+    company: definition.company,
+    isDeleted: false,
+    $or: [
+      { vehicleId: { $in: vehicles.map((vehicle) => vehicle._id) } },
+      { number: { $in: numbers } },
+    ],
+  })
+    .session(session)
+    .lean<FleetFuelCardDoc[]>()
+    .exec();
   // The cars a moved card sits on now, by code — for «on another car».
   const elsewhere = cards.flatMap((card) =>
     card.vehicleId != null && !codeOf.has(String(card.vehicleId)) ? [String(card.vehicleId)] : [],
@@ -105,25 +136,10 @@ export const readRepairWorld = async (
     const live = liveCardOf(doc, vehicleCodeOf(doc));
     const onRepairCar = doc.vehicleId != null && codeOf.has(String(doc.vehicleId));
     if (onRepairCar && live.vehicleCode !== null) byCar.set(live.vehicleCode, live);
-    if (REPAIR_NUMBERS.includes(doc.number)) byNumber.set(doc.number, live);
+    if (numbers.includes(doc.number)) byNumber.set(doc.number, live);
   }
-  const lines: RepairLine[] = lineDocs.flatMap((doc) =>
-    doc.repair == null
-      ? []
-      : [
-          {
-            movementId: String(doc._id),
-            cardId: String(doc.cardId),
-            unit: doc.repair.unit,
-            numberAfter: doc.repair.numberAfter ?? null,
-            nameAfter: doc.repair.nameAfter ?? null,
-            at: doc.at,
-            by: doc.createdBy == null ? null : String(doc.createdBy),
-          },
-        ],
-  );
   return {
-    world: { byCar, byNumber, lines },
+    world: { records, pair, byCar, byNumber, lines },
     docs: new Map(cards.map((card) => [String(card._id), card])),
     lineDocs,
   };

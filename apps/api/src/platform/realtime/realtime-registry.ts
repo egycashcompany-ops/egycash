@@ -102,6 +102,11 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // `employee.view` is what `GET /hr/employees/:id/photo` enforces, so the room is exactly who may
   // fetch it. The employee's own copy refreshes from the write's response, not from a room.
   'hr.employeePhoto': { permission: 'employee.view' },
+  // «إعدادات الكارنيه»: the ID card's signer and its private signature. `employee.editPersonal` is
+  // what both routes enforce (reading at any scope), so the room is exactly who may fetch them —
+  // and an open card panel learns that a signature was uploaded, replaced or removed.
+  'hr.idCardSettings': { permission: 'employee.editPersonal' },
+  'hr.idCardSignature': { permission: 'employee.editPersonal' },
   // Compensation is the canonical sensitive case: even the fact that a pay item changed is
   // gated behind the compensation permission, not plain employee.view.
   'hr.employeePayItem': { permission: 'employee.viewCompensation' },

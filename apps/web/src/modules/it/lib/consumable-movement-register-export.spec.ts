@@ -51,7 +51,7 @@ const movement = (over: Partial<ItConsumableMovementDto> = {}): ItConsumableMove
   consumableName: 'Mouse',
   typeId: 'ty-mice',
   employeeId: 'e-1',
-  employeeCode: '0100052',
+  employeeCode: '9910052',
   employeeName: 'محمد أحمد علي',
   ...NO_DEPARTMENT,
   assetId: 'a-12',
@@ -172,8 +172,8 @@ describe('a movement, read by its kind', () => {
   });
 
   it('names the person and the asset as the server labelled them — or by code, then id', () => {
-    expect(movementEmployee(movement())).toBe('محمد أحمد علي (0100052)');
-    expect(movementEmployee(movement({ employeeName: null }))).toBe('0100052');
+    expect(movementEmployee(movement())).toBe('محمد أحمد علي (9910052)');
+    expect(movementEmployee(movement({ employeeName: null }))).toBe('9910052');
     expect(movementEmployee(movement({ employeeName: null, employeeCode: null }))).toBe('e-1');
     expect(movementEmployee(RECEIVED)).toBeNull();
     expect(movementAsset(movement())).toBe('AST-00012 — لاب توب Lenovo');
@@ -213,7 +213,7 @@ describe('the ledger’s columns', () => {
       'ماوس',
       -2,
       'محمد أحمد علي',
-      '0100052',
+      '9910052',
       '',
       '',
       'AST-00012 — لاب توب Lenovo',
@@ -276,7 +276,7 @@ describe('the ledger’s columns', () => {
       'إدارة تقنية المعلومات',
       '',
       'غرفة السيرفرات',
-      'شريف ممدوح فاروق (0100077)',
+      'شريف ممدوح فاروق (9910077)',
     ]);
   });
 

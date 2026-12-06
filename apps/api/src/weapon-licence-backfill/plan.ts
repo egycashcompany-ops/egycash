@@ -45,7 +45,7 @@ export interface WeaponLicenceBackfillPlan {
    * `officer.weaponLicense.type` is `personal | company | motorcycle`. The first two are the two
    * halves of the owner's «رخص السلاح» sheet; «motorcycle» is neither.
    *
-   * It turned out to be ONE ROW out of 254 in the live data — employee `0300772`, with no expiry,
+   * It turned out to be ONE ROW out of 254 in the live data — one employee, with no expiry,
    * no rank, not a reserve officer and no profession-practice licence — and the owner confirmed
    * (2026-11-30, §9 Q8) that it is a data-entry slip, not a kind of weapon licence. So it is NOT
    * copied, and SEC-3c removes the value from HR's enum along with the field.

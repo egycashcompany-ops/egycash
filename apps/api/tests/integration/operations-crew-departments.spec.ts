@@ -245,7 +245,7 @@ beforeAll(async () => {
   hrMohandessin = await mkDepartment('DEP-0002', mohandessin, { catalogId: hrCatalog });
 
   people.cashMohandessin = await mkEmployee('أحمد فتحي السيد', cashMohandessin);
-  people.cashTanta = await mkEmployee('شادي محمد أحمد', cashTanta);
+  people.cashTanta = await mkEmployee('زاهر محمد أحمد', cashTanta);
   people.cashAlex = await mkEmployee('كريم سمير علي', cashAlexUnlinked);
   people.ops = await mkEmployee('محمود حسن عبد الله', opsMohandessin);
   people.hr = await mkEmployee('هاني عادل منصور', hrMohandessin);
@@ -366,7 +366,7 @@ describe('each member carries the seat HR placed them in', () => {
     });
     expect(title.status, JSON.stringify(title.body)).toBe(201);
     headTitleId = data<{ id: string }>(title).id;
-    head = await mkEmployee('أيمن إسماعيل عبد العظيم', cashMohandessin, headTitleId);
+    head = await mkEmployee('رأفت تجريبي عبد المقصود', cashMohandessin, headTitleId);
   });
 
   it('names each member’s own seat from the catalogue', async () => {

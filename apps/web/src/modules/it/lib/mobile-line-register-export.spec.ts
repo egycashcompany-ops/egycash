@@ -30,10 +30,10 @@ const line = (over: Partial<ItMobileLineDto> = {}): ItMobileLineDto => ({
   id: 'l-1',
   network: 'vodafone',
   phoneNumber: '01012345678',
-  accountNumber: '6.293541',
+  accountNumber: '9.000003',
   ratePlan: 'Red Business 500',
   simKind: 'physical',
-  simSerial: '89200112345678901234',
+  simSerial: '89200000000000050001',
   status: 'assigned',
   branchId: 'b-hq',
   notes: null,
@@ -42,7 +42,7 @@ const line = (over: Partial<ItMobileLineDto> = {}): ItMobileLineDto => ({
     assignmentId: 'a-1',
     kind: 'employee',
     employeeId: 'e-1',
-    employeeCode: '0100052',
+    employeeCode: '9910052',
     employeeName: 'محمد أحمد علي',
     vehicleCode: null,
     vehiclePlate: null,
@@ -91,11 +91,11 @@ describe('the mobile-line register’s columns', () => {
       'فودافون',
       '01012345678',
       'Red Business 500',
-      '89200112345678901234',
-      '6.293541',
+      '89200000000000050001',
+      '9.000003',
       t('it.mobileLines.status.assigned'),
       'محمد أحمد علي',
-      '0100052',
+      '9910052',
       'المهندسين',
       formatDate(ASSIGNED_AT, 'ar'),
     ]);
@@ -146,11 +146,11 @@ describe('the holder’s label', () => {
         kind: 'employee',
         employeeId: 'e-1',
         employeeName: 'محمد أحمد علي',
-        employeeCode: '0100052',
+        employeeCode: '9910052',
         vehicleCode: null,
         vehiclePlate: null,
       }),
-    ).toBe('محمد أحمد علي (0100052)');
+    ).toBe('محمد أحمد علي (9910052)');
     expect(mobileLineHolderLabel(t, CAR_HOLDER)).toBe('سيارة 204 — س ص 63');
     expect(mobileLineHolderLabel(t, { ...CAR_HOLDER, vehicleCode: null })).toBe('سيارة س ص 63');
   });
@@ -165,7 +165,7 @@ describe('the holder’s label', () => {
       vehiclePlate: null,
     };
     expect(mobileLineHolderLabel(t, nameless)).toBe('e-9');
-    expect(mobileLineHolderLabel(t, { ...nameless, employeeCode: '0100099' })).toBe('0100099');
+    expect(mobileLineHolderLabel(t, { ...nameless, employeeCode: '9910099' })).toBe('9910099');
   });
 });
 

@@ -184,7 +184,7 @@ describe('the registry’s order, on the columns HR owns', () => {
     // `'أحمد' < 'محمد'` is true of an Arabic alphabet and false of a naive `<`, and this is the
     // column a reader scans down looking for somebody.
     const rows = [
-      hrRow('m', { fullNameAr: 'محمد حاتم' }),
+      hrRow('m', { fullNameAr: 'محمد القليوبي' }),
       hrRow('a', { fullNameAr: 'أحمد سعيد' }),
       hrRow('s', { fullNameAr: 'سعيد علي' }),
     ];
@@ -217,8 +217,8 @@ describe('the registry’s order, on the columns HR owns', () => {
 
   it('orders by employee code, by governorate and by phone', () => {
     const rows = [
-      hrRow('b', { code: '0200010', governorate: 'الجيزة', phone: '0102' }),
-      hrRow('a', { code: '0100026', governorate: 'أسيوط', phone: '0101' }),
+      hrRow('b', { code: '9920010', governorate: 'الجيزة', phone: '0102' }),
+      hrRow('a', { code: '9910026', governorate: 'أسيوط', phone: '0101' }),
     ];
     expect(order(rows, 'employeeCode', 'asc')).toEqual(['a', 'b']);
     expect(order(rows, 'governorate', 'asc')).toEqual(['a', 'b']);

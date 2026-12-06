@@ -154,7 +154,7 @@ beforeEach(() => {
   });
   mocks.readReceiptHolder.mockResolvedValue({
     employee: null,
-    employeeCode: '0100031',
+    employeeCode: '9910031',
     employeeName: 'شريف ممدوح فاروق',
     jobTitle: null,
     nationalId: null,

@@ -51,7 +51,7 @@ import { type Translate } from './register-export';
 /** «جهة الاستلام»: an employee, or a department at a place. */
 export type IssueCustodianMode = 'employee' | 'department';
 
-/** «وليد صفوت جلال (0100052)» — the employee box's own label, so a filled field reads as a picked one. */
+/** «وليد صفوت جلال (9900001)» — the employee box's own label, so a filled field reads as a picked one. */
 export const personLabel = (person: Pick<ItPersonDto, 'fullNameAr' | 'code'>): string =>
   `${person.fullNameAr} (${person.code})`;
 

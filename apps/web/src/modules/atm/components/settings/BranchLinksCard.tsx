@@ -12,7 +12,7 @@
 // pair cannot be linked without a round trip; whether both branches still exist is the server's.
 //
 // A link moves no row, so whatever was filed under the source BEFORE it — the owner's machine
-// 27720226, shown only under «كل الشركة» — stays there until «نقل البيانات إلى …» moves it
+// 99990026, shown only under «كل الشركة» — stays there until «نقل البيانات إلى …» moves it
 // (MoveBranchDataDialog). Each row offers that move; a banner names every source that still holds
 // rows; and a NEW link whose source already holds rows opens the move's preview at once, since that
 // is the link the owner made to see those rows under the target. The move answers

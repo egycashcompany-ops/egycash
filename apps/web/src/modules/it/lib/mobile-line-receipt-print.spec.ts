@@ -18,9 +18,9 @@ const LINE: ItMobileLineReceiptLineDto = {
   network: 'vodafone',
   phoneNumber: '01012345678',
   simKind: 'physical',
-  simSerial: '8920011234567890123',
+  simSerial: '8920000000000050000',
   ratePlan: 'Red Business 500',
-  accountNumber: '6.293541',
+  accountNumber: '9.000003',
 };
 
 const paper = (
@@ -30,9 +30,9 @@ const paper = (
   issuedAt: '2026-10-20T09:00:00.000Z',
   employeeId: '000000000000000000000a01',
   employeeName: 'وليد صفوت جلال صفوت',
-  employeeCode: '0100026',
+  employeeCode: '9910026',
   jobTitle: { ar: 'محاسب', en: 'Accountant' },
-  nationalId: '29801011234567',
+  nationalId: '29001011200067',
   nationalIdVisible: true,
   section: null,
   department: null,
@@ -65,8 +65,8 @@ describe('the line acknowledgment (إقرار استلام)', () => {
   it('states what was received — «خط محمول رقم …» — with the employee filled in', () => {
     const text = statement(html);
     expect(text).toContain('أقر أنا / وليد صفوت جلال صفوت بوظيفة محاسب');
-    expect(text).toContain('بشركة إيجي كاش للحلول النقدية، كود ٠١٠٠٠٢٦،');
-    expect(text).toContain('بطاقة رقم قومي ٢٩٨٠١٠١١٢٣٤٥٦٧');
+    expect(text).toContain('بشركة إيجي كاش للحلول النقدية، كود ٩٩١٠٠٢٦،');
+    expect(text).toContain('بطاقة رقم قومي ٢٩٠٠١٠١١٢٠٠٠٦٧');
     expect(text).toContain('بأنني قد استلمت خط محمول رقم 01012345678 وبياناته كالتالي:');
     // The number in the form's red, and kept on one line.
     expect(html).toContain('<span class="fill whole"><bdi>01012345678</bdi></span>');
@@ -76,9 +76,9 @@ describe('the line acknowledgment (إقرار استلام)', () => {
     expect(tableRows(html)).toEqual([
       ['الشبكة', 'فودافون'],
       ['رقم الخط', '01012345678'],
-      ['مسلسل الشريحة', '8920011234567890123'],
+      ['مسلسل الشريحة', '8920000000000050000'],
       ['الباقة', 'Red Business 500'],
-      ['رقم الحساب', '6.293541'],
+      ['رقم الحساب', '9.000003'],
     ]);
   });
 
@@ -111,7 +111,7 @@ describe('the line acknowledgment (إقرار استلام)', () => {
       LABELS,
     );
     expect(statement(withheld)).toContain(`بطاقة رقم قومي ${'.'.repeat(26)} بأنني`);
-    expect(withheld).not.toContain('٢٩٨٠١٠١١٢٣٤٥٦٧');
+    expect(withheld).not.toContain('٢٩٠٠١٠١١٢٠٠٠٦٧');
   });
 
   it('closes with the form’s undertaking, its oath and the signature block', () => {

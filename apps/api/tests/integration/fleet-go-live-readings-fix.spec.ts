@@ -32,6 +32,7 @@ import {
   type FleetMaintenanceVisitDoc,
 } from '../../src/modules/fleet/maintenance/maintenance.model';
 import { FleetGoLiveRunModel } from '../../src/modules/fleet/go-live/go-live-run.model';
+import { VEHICLE_GO_LIVE_MARK } from '../../src/modules/fleet/go-live/vehicles';
 import { ODOMETER_SYNC_GO_LIVE_MARK } from '../../src/modules/fleet/go-live/odometer-sync';
 import { MAINTENANCE_SYNC_GO_LIVE_MARK } from '../../src/modules/fleet/go-live/maintenance-sync';
 import {
@@ -165,6 +166,17 @@ let adminId = '';
 
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  // A database that went live: on one that never did, the repair closes at once (`never-live.ts`,
+  // fleet-go-live-never-live.spec.ts), and nothing below would be exercised.
+  const now = new Date();
+  await FleetGoLiveRunModel.create({
+    key: VEHICLE_GO_LIVE_MARK,
+    status: 'done',
+    leaseUntil: now,
+    startedAt: now,
+    finishedAt: now,
+    outcome: {},
+  });
   const { user } = await userService.create(
     {
       email: env.SEED_ADMIN_EMAIL,

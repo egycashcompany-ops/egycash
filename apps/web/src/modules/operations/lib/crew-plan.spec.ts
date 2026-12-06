@@ -544,7 +544,7 @@ describe('listPool — free first, the placed after them, the BLUE after the gre
       'محمد طارق',
     ),
     member('3', { isCaptain: true }, 'وليد عادل'),
-    member('4', { isSpecialist: true }, 'اسلام مسعد'),
+    member('4', { isSpecialist: true }, 'اسلام نصار'),
   ];
   const rows = [van('1', { slots: slots(['1']) })];
 

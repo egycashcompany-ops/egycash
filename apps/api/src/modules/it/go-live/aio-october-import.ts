@@ -4,11 +4,12 @@
 //
 // The sheet was read and reviewed with the owner BEFORE anything was written («موافق على كل
 // اقتراحاتك، طبّق الأربعة»): the leading «S» the barcode reads marks the field and is not part of
-// the serial; the two serials the inventory already registered at the head office (MP30EPDA,
-// MP30EPD2) stay as they are; and the one short serial (row 71) is no device of its own — read off
-// the device by the owner, it is MP30EPD8, row 62's, scanned again («MP30EPD8 فعلاً»). What
-// came out of that review is `assets/it-go-live/aio-october-2026-10.json`, and this file is the
-// part of the go-live that is pure: the file's shape, which of the register's devices the owner's
+// the serial; the two serials the inventory already registered at the head office stay as they
+// are; and the one short serial (row 71) is no device of its own — read off the device by the
+// owner, it is row 62's, scanned again. What came out of that review was the step's file
+// (`aio-october-2026-10.json`), read once by the deploy; it held the company's serials, so it is not
+// in the repository any more (the run is done, and nothing starts the step). This file is the part
+// of the go-live that is pure: the file's shape, which of the register's devices the owner's
 // «بنفس مواصفات» points at, and the category an all-in-one is filed under when the register has no
 // such device. The writing is `aio-october.ts`.
 //
@@ -67,7 +68,7 @@ export const AioOctoberFileSchema = z
         });
       }
       keys.add(device.key);
-      // Without case, as the register is compared: «mp30epf4» is the label's «MP30EPF4».
+      // Without case, as the register is compared: a label typed in small letters is the label.
       const serial = device.serial.toUpperCase();
       if (serials.has(serial)) {
         ctx.addIssue({

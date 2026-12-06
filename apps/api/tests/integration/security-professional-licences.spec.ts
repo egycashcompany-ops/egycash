@@ -70,7 +70,7 @@ const employee = (
     fullNameAr: nameAr,
     searchName: nameAr,
     nationality: 'Egyptian',
-    nationalId: `2900314123${code.slice(-4)}`,
+    nationalId: `2900101120${code.slice(-4)}`,
     contact: { primaryPhone: '01000000000', email: null },
     officialAddress: { line1: '12 شارع أحمد عرابي', city: 'العجوزة', governorate: 'الجيزة' },
   },
@@ -198,11 +198,11 @@ beforeAll(async () => {
   jobTitleId = seat._id as Types.ObjectId;
 
   await EmployeeModel.create([
-    employee(GUARD, '0100041', 'محمود محمد محمود'),
-    employee(HIRED, '0100042', 'سامح فؤاد إبراهيم'),
-    employee(LEAVER, '0100043', 'طارق حسن', { status: 'exited' }),
-    employee(OTHER_BRANCH, '0100044', 'وجدي سليمان', { branch: otherBranchId }),
-    employee(LAPSED, '0100045', 'كريم عادل سعيد'),
+    employee(GUARD, '9910041', 'محمود محمد محمود'),
+    employee(HIRED, '9910042', 'سامح فؤاد إبراهيم'),
+    employee(LEAVER, '9910043', 'طارق حسن', { status: 'exited' }),
+    employee(OTHER_BRANCH, '9910044', 'وجدي سليمان', { branch: otherBranchId }),
+    employee(LAPSED, '9910045', 'كريم عادل سعيد'),
   ]);
 
   clerk = await mkUser('prl-clerk@ecms.local', [
@@ -232,7 +232,7 @@ afterAll(async () => {
 describe('the file opens itself on appointment (§5.1)', () => {
   it('opens an empty cycle in «لم يبدأ» when HR says somebody was hired', async () => {
     // The REAL event through the REAL bus: what is under test is the manifest's subscription.
-    await emit('hr.employee.created', { employeeId: HIRED.toString(), code: '0100042' });
+    await emit('hr.employee.created', { employeeId: HIRED.toString(), code: '9910042' });
 
     const cycles = await current(reader, HIRED);
     expect(cycles).toHaveLength(1);
@@ -248,7 +248,7 @@ describe('the file opens itself on appointment (§5.1)', () => {
   });
 
   it('opens nothing a second time — the same event twice is one cycle', async () => {
-    await emit('hr.employee.created', { employeeId: HIRED.toString(), code: '0100042' });
+    await emit('hr.employee.created', { employeeId: HIRED.toString(), code: '9910042' });
     expect(await current(reader, HIRED)).toHaveLength(1);
   });
 });
@@ -431,6 +431,6 @@ describe('the register', () => {
     expect(res.status).toBe(200);
     const rows = data<SecurityProfessionalLicenceDto[]>(res);
     expect(rows.every((row) => row.expiresAt !== null && row.expiresAt <= '2026-01-01')).toBe(true);
-    expect(rows.some((row) => row.employeeCode === '0100045')).toBe(true);
+    expect(rows.some((row) => row.employeeCode === '9910045')).toBe(true);
   });
 });

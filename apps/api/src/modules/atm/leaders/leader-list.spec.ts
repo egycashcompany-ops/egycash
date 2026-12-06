@@ -41,7 +41,7 @@ describe('isAtmDepartmentName', () => {
 
 const employee = (overrides: Partial<DirectoryEmployee>): DirectoryEmployee => ({
   employeeId: '650000000000000000000001',
-  code: '0100001',
+  code: '9910001',
   fullNameAr: 'أحمد محمد',
   status: 'active',
   branchId: null,

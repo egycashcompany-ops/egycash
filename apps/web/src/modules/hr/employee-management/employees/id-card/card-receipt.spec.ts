@@ -7,14 +7,16 @@ import {
   type CardReceipt,
 } from './card-receipt';
 
+// Every value here is invented: a made-up person, a code outside the live range and the reserved
+// national ID shape (born 1990-01-01, serial 0000).
 const base: CardReceipt = {
-  name: 'عمرو اشرف محمد فارس محمد',
-  code: '0102815',
-  employeeNumber: '2815',
-  nationalId: '29001010180100',
-  jobTitle: 'اخصائى برمجيات',
-  branch: 'الإسكندرية',
-  department: 'التشغيل',
+  name: 'موظف الكارنيه التجريبي',
+  code: '9900015',
+  employeeNumber: '0015',
+  nationalId: '29001010100001',
+  jobTitle: 'محاسب',
+  branch: 'الفرع الرئيسي',
+  department: 'الشؤون الإدارية',
   copyNumber: 2,
   issuedAt: new Date(2026, 10, 10),
   cardImage: 'data:image/png;base64,AAAA',
@@ -33,7 +35,7 @@ describe('card receipt (إقرار استلام كارنيه)', () => {
   it('names the card it is for, with the details in Arabic digits', () => {
     const html = receiptHtml(base);
     expect(html).toContain('الإصدار الثاني');
-    expect(html).toContain('٢٩٠٠١٠١٠١٨٠١٠٠');
+    expect(html).toContain('٢٩٠٠١٠١٠١٠٠٠٠١');
     expect(html).toContain('١٠/١١/٢٠٢٦');
     expect(html).toContain(base.cardImage);
   });

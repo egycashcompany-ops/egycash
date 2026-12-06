@@ -28,8 +28,8 @@ describe('the repair on a log line', () => {
           key: '6d:2026-10-04',
           unit: 'C4',
           kind: 'number',
-          numberBefore: '5485640006602813',
-          numberAfter: '5485640005010935',
+          numberBefore: '5485640000000001',
+          numberAfter: '5485640000000002',
           pinMoved: true,
           photoMoved: true,
           expiryBefore: new Date('2027-03-31T00:00:00.000Z'),
@@ -46,8 +46,8 @@ describe('the repair on a log line', () => {
       key: '6d:2026-10-04',
       unit: 'C4',
       kind: 'number',
-      numberBeforeLast4: '2813',
-      numberAfterLast4: '0935',
+      numberBeforeLast4: '0001',
+      numberAfterLast4: '0002',
       pinMoved: true,
       photoMoved: true,
       expiryBefore: '2027-03-31',
@@ -57,7 +57,7 @@ describe('the repair on a log line', () => {
       openingBefore: null,
       openingAfter: null,
     });
-    expect(JSON.stringify(dto)).not.toContain('5485640006602813');
+    expect(JSON.stringify(dto)).not.toContain('5485640000000001');
   });
 
   it('the pair: the names and the openings', () => {
@@ -75,8 +75,8 @@ describe('the repair on a log line', () => {
           photoMoved: null,
           expiryBefore: null,
           expiryAfter: null,
-          nameBefore: 'EGYCASH-8616-783211',
-          nameAfter: 'EGYCASH-1137-401485',
+          nameBefore: 'EGYCASH-9001-900001',
+          nameAfter: 'EGYCASH-9002-900002',
           openingBefore: 13_130.62,
           openingAfter: 1258,
         },
@@ -86,7 +86,7 @@ describe('the repair on a log line', () => {
     expect(dto.repair).toMatchObject({
       kind: 'nameSwap',
       numberBeforeLast4: null,
-      nameAfter: 'EGYCASH-1137-401485',
+      nameAfter: 'EGYCASH-9002-900002',
       openingAfter: 1258,
     });
   });

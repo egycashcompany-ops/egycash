@@ -9,6 +9,79 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Security
+
+- **The company's real data leaves the repository; it lives only in the database** (PR-1 of the
+  2026-12 security remediation, `docs/09-guides/railway-deployment.md` §4b–§4c). The repository —
+  public at the time — held the go-live data the deploys imported once (fuel cards with their
+  numbers, PINs, balances and photos; the drivers' books and licence scans; the IT inventory and
+  mobile lines; the banks' branch lists) and copies of real values in specs, comments, documents
+  and this file. Every import had already run in production: the rows are in MongoDB, the scans
+  and photos in Files. Nothing changes on any screen except the ID card's new settings dialog and
+  its «unsigned» warning, and the change-code hint (a branch example instead of a full code).
+  - **No data in the build.** `apps/api/assets/` (932 files) and `scripts/make-fuel-card-thumbs.sh`
+    are deleted, and `tsup` copies no `assets/` folder any more (`publicDir` removed). `server.ts`
+    and `worker.ts` no longer start the 23 file-reading go-live steps, nor the thumbnails' move into
+    Files (its mark is done; that step and its two specs are deleted); the dormant step modules
+    stay for a later cleanup. A fuel card's thumbnail is read from Files only (`hasThumb` is
+    `image.thumb`; the request-time fallback to the deleted folder is gone).
+  - **«تصحيح أرقام الكروت» keeps working with no card number or name in the code.** The definition
+    keys each card by issuer, car and last four; the full numbers and names are resolved at run
+    time from the repair's own `dataFix` lines and the cards they are on (`resolveRecords`).
+    `table-6d.json` and `FUEL_CARD_LINKS_IN_REPAIR` are gone, and the screen's texts take the
+    pair's last four and cars from the dry run instead of the catalogue. Two consequences: the
+    review shows each record's CURRENT card name (and, for the pair, its current number), read
+    from the line's card — the same value unless renamed since; and on a database where the repair
+    never ran (no `dataFix` line) nothing can be planned any more: every unit reads «held» or
+    «missing». Production executed it; any other database never needs it.
+  - **Stored run reports masked.** The Fleet go-live imports now write a card's or phone's last
+    four only, and never a whole row; the one-off step `go-live:mask-outcomes:v1` (api only) cuts
+    the full numbers already stored in four run outcomes to their last four (counts only).
+  - **The papers' signatories are settings.** The one-off step
+    `go-live:fleet-signatories-to-db:v1` (api only) copies today's custody-paper signature blocks,
+    licence-expense memo signatures and Fleet report preparer, approver and endorser into their
+    existing settings wherever none is stored — never over a saved value, and only on the
+    database that went live — and the code defaults now name nobody. The papers print the same
+    names. The five Fleet repairs that still start at boot (`accidents-clear`,
+    `violations-restore`, `odometer-fix`, `readings-fix`, `dealership-backfill`) close at once as
+    `notLive` on a database that never went live, instead of waiting ten minutes on every boot
+    for imports that no longer start (`never-live.ts`).
+  - **The ID card's signature is protected («إعدادات الكارنيه»).** The public card artwork is now
+    unsigned, under a new file name (the signed one is deleted). HR uploads the signature as a
+    private file (`employee.editPersonal` company-wide); it is served `private, no-store`, audited,
+    only to a holder of the card's print grant, and drawn onto the card in that session. The
+    signer's name and title are HR settings (new collection `hr_id_card_settings`, routes under
+    `/api/v1/hr/id-card`), copied once from today's values by `go-live:hr-id-card-signer-to-db:v1`
+    (api only) — only into a database that printed at least one company ID card, audited under
+    the seeding admin. Until a signature is uploaded the cards print unsigned and the panel says
+    so; it says so too when a signature on file cannot be read.
+  - **Configuration and seed.** `HR_ONLY_USER_IDENTIFIERS` has no default any more (set it on the
+    api and the worker); `.env.example` uses `@ecms.local` addresses. In production the seed
+    refuses the published development passwords, and one password for both accounts, and never
+    switches two-step sign-in enforcement off.
+  - **Logs and error reports.** One list of personal field names (`PERSONAL_DATA_FIELD_NAMES`) is
+    redacted by the logger and scrubbed by Sentry, which never captures a request body under
+    `/api/v1/auth/` or `/api/v1/fleet/fuel-cards`. Sentry also drops a key by its shape (`phoneNumber`,
+    `primaryPhone`, `…NationalId`, `pinCode` …), drops the query string, and cuts card numbers and
+    mobiles to their last four in the URL, the message, exception values and breadcrumbs.
+  - **The guard.** `scripts/check-secrets.mjs` now also finds card numbers, PIN fields, Egyptian
+    mobiles, national IDs and SIM serials (Arabic-Indic digits and separators normalised first,
+    nothing found ever printed, not even inside a file name, and no hash of a value), and
+    forbidden paths: `apps/api/assets/`, any `*-go-live/` folder, `.wip-notes/`, an owner's file
+    (sheets, documents, mail, archives, database exports), file names made of a card or phone
+    number, an image, SVG or PDF that is not an approved file, and the signed ID-card artwork
+    under any name (by its git object id). On a pull request and on every push to `main` or
+    `develop` it reads every added blob — a merge's own resolution included — and every commit
+    message (`--diff`). Its header lists the reserved synthetic shapes; `.gitignore` refuses
+    owner files; `CODEOWNERS` covers the guard and its allowlist, whose paths are folders or exact
+    files and never cover a commit message. New spec
+    `apps/web/src/platform/security/check-secrets.spec.ts`.
+  - **Specs, comments and documents.** Every real card number, PIN, phone, SIM serial, account,
+    plate, chassis and engine number, serial, ATM terminal, employee code and person's name was
+    replaced by a reserved synthetic value or an invented name; the assertions that only counted
+    the real books' rows went with the data. The agent rule «an owner file never goes into git»
+    is in `.claude/skills/owner-files`.
+
 ### Added
 
 - **«لوحة تشغيلة الصراف الآلي» — the ATM crew board — and «القادة والأخصائيون»**
@@ -1643,7 +1716,7 @@ its entry here in the same PR.
     check-in and check-out on a twelve-hour clock, worked, required, late, shortfall, early leave,
     calculated overtime, approved overtime, the day's punch count, and notes as sentences
     («لا يوجد انصراف», «الشهر مغلق من المرتبات», «بصمة يدوية»). UTF-8 BOM so Excel reads the
-    Arabic, every value quoted so a spreadsheet cannot eat the leading zero of «0100052».
+    Arabic, every value quoted so a spreadsheet cannot eat the leading zero of «0990001».
   - **And it is no longer a query over day documents.** It resolves the days through the same call
     the screens make, so the file IS the sheet: a person with no stored row still has a line, the
     statuses agree with the screen, and the file inherits the screen's filters, search and sort.
@@ -2778,10 +2851,10 @@ its entry here in the same PR.
   - 8 devices registered under another branch move to the sheet's when in stock, and their old
     location (a place in the branch they left) is cleared; a held one stays and is reported.
   - Left out: three repeated rows (two in Tanta, one in Assiut) and two rows in October with neither
-    serial nor tag; and, until the owner reads their labels, the Shorouk printer CNDRP8Z666 and
-    screen B3ZY8V3 (serials the October inventory found twice), three screens a character or two
-    off a register screen of their branch that the sheet does not list (October's B3SZ8V3, Assiut's
-    BR565G3 and 1Q1L1T3) and an HP Z240 whose only label is HP's product number.
+    serial nor tag; and, until the owner reads their labels, the Shorouk printer TEST-SN-12 and
+    screen TEST-SN-13 (serials the October inventory found twice), three screens a character or two
+    off a register screen of their branch that the sheet does not list (October's TEST-SN-14, Assiut's
+    TEST-SN-15 and TEST-SN-16) and an HP Z240 whose only label is HP's product number.
   - One transaction, run once (`go-live:it-branch-custody-2026-11:v1`), after the inventory, the
     October all-in-ones and the specifications; a missing branch or category refuses it.
 
@@ -4552,8 +4625,8 @@ its entry here in the same PR.
       whole count on hover («103 كراتين») and to a screen reader. Measured in a browser at 390, 768,
       1024, 1280, 1340, 1366 and 1440, light and dark, Arabic and English, today and the record.
     - R31 review — a cut captain's name keeps its START on the English screen too (`dir="auto"`):
-      the box's left-to-right direction had cut an Arabic name at its beginning («احمد سيد بركة محمد»
-      read «…يد بركة محمد»), which the shorter line beside the mark made common.
+      the box's left-to-right direction had cut an Arabic name at its beginning («وليد عبد الستار منير حامد»
+      read «…يد عبد الستار منير حامد»), which the shorter line beside the mark made common.
     - The van's hover card keeps its four tiles stacked, four across (18rem leaves each too narrow
       for one line); «تسليم المحصنات» wears the same van card, so its tiles are one line too.
     - Specs: the van card's captain spec rewritten («… then the captain: his mark and his name
@@ -5299,7 +5372,7 @@ its entry here in the same PR.
         emerald «من 213» until «تطبيق» or close, a value a one-way field replaced is named struck beside
         the one that took its place («بدلًا من 09:00» — also when a field went there and back and the
         other row's value is gone), what a rule kept back flashes rose «لم يُنقل» on its card and the
-        notice under the arrows names it and why («لم يُنقل محمد ياسر احمد علي — خانة القائد في 255
+        notice under the arrows names it and why («لم يُنقل حسام فتحي عبد المنعم سليم — خانة القائد في 255
         ممتلئة»; it stays until the next press or undo, to be read), and the ticks clear. The pressed
         arrow stays filled in its colour for `SWAP_HOLD_MS` = 1.4s (measured 1,395–1,400ms in the
         browser), its glyph nudging twice toward the receiving card (`swap-nudge`, 2 × 700ms,
@@ -5402,10 +5475,10 @@ its entry here in the same PR.
         Round 34 A and critic shooters): 119 checks — the directions and ≥ 44×44 at 390, 768 and 1440 in
         Arabic and English with no sideways scroll; the colours at rest, under the pointer, on the
         keyboard's focus and held, dark and light, the two one-way arrows' computed colours identical,
-        none the brand's; Enter on the focused arrow moving 0100007 and 213's direction to 255 at once,
-        0100008 kept back («خانة القائد في 255 ممتلئة») and named, 255's «التجمع الخامس» struck, the
+        none the brand's; Enter on the focused arrow moving 9900011 and 213's direction to 255 at once,
+        9900012 kept back («خانة القائد في 255 ممتلئة») and named, 255's «التجمع الخامس» struck, the
         ticks cleared, the board untouched; held 1.4s and at rest after; a second press keeping the
-        leave-taker 0100020 back; the undo twice back to the opening; «تطبيق» → «حفظ (2)» and ONE more
+        leave-taker 9900013 back; the undo twice back to the opening; «تطبيق» → «حفظ (2)» and ONE more
         step of the board's «تراجع» named «التبديل بين 213 و255», one press of which put both rows back;
         Escape, «إلغاء» and ✕ after moves leaving the board as it was; reduced motion — filled, no
         nudge; no second van — the three off, saying why.
@@ -5515,10 +5588,10 @@ its entry here in the same PR.
       ثانيتين ويقوم جاي متشال، فاهم؟» Seven findings, each fixed with a spec that fails on the code before
       it (each fix reverted once and its specs seen red). Nothing on the server, the contracts or the board
       page; the arrows' hues, the hold and what each way does are as D made them.
-      - (1) Moved there and back was «no change» only for a slot of one: 213's «أخصائي 1» [0300012,
-        0300014] came back [0300014, 0300012] (`planSwap` put an arrival at the slot's end), «تطبيق» live
-        and «حفظ» counting the row; and with his own slot taken meanwhile (0300012 to 255, 0200026 into the
-        room he left, 0300012 back) he came home in «أخصائي 2», unmarked. Now `replaySwap` hands `planSwap`
+      - (1) Moved there and back was «no change» only for a slot of one: 213's «أخصائي 1» [9900014,
+        9900015] came back [9900015, 9900014] (`planSwap` put an arrival at the slot's end), «تطبيق» live
+        and «حفظ» counting the row; and with his own slot taken meanwhile (9900014 to 255, 9900016 into the
+        room he left, 9900014 back) he came home in «أخصائي 2», unmarked. Now `replaySwap` hands `planSwap`
         the window's opening rows (`home`): a person going back to his row takes his own slot first and his
         own place in it, ahead of anybody who came in the window — so there and back is no change at all;
         his own slot full, he takes the other «أخصائي» and his line says so, «من أخصائي 1» (emerald, as
@@ -6292,17 +6365,17 @@ its entry here in the same PR.
   movements, the mobile lines by network, the consumables at their minimum, the help desk's counts
   and the IT pages. The custody register gains «حالة المستلِم» (left / still employed) and the asset
   list «الضمان» (ending within 30 / 90 days) ([IT design §11](docs/12-planning/it-module-design.md)).
-- **Fleet: «تصحيح أرقام الكروت» — the go-live's 15 crossed Wataniya card numbers and the 0849 pair,
+- **Fleet: «تصحيح أرقام الكروت» — the go-live's 15 crossed Wataniya card numbers and the swapped pair,
   repaired once by the owner after he reviews the live dry run; and the full card photo for the
   PIN's own grant only.** «الـ PIN بيمشي مع الرقم المطبوع على الكارت ولا مع الاسم — الاتنين بس
   الافضل الرقم» · «الشركة بتشحن الكارت برقمه ولا باسمه — الاتنين بس الافضل الرقم» · «3 ايوه».
   - **What the go-live left.** Fifteen Wataniya records hold another card's NUMBER, in three closed
     cycles (239→241→243→209; 233→525→284→269→230; 232→800→256→267→251→246 — car A's record holds
-    car B's physical card number); on the 0849 pair (cars 530 and 283) the number, car, photo,
+    car B's physical card number); on the swapped pair (cars 530 and 283) the number, car, photo,
     expiry and PIN are right and the NAME and go-live OPENING balance are swapped. The definition is
     a constant pinned by a spec to the go-live asset, the photos and the analyst's PIN-free table;
     records are found as «the live Wataniya card on car X» — never by name or last four (names are
-    compared exactly, «S» and all; `548 •••• 2516` is also a Chill Out card).
+    compared exactly, «S» and all; a last four can belong to a Chill Out card too).
   - **The physical card is the number.** A cycle record keeps its name, car, balance and log, and
     receives the number of the card embossed with its name together with that card's PIN (as
     stored — never decrypted, shown, logged or returned), photo (its Files rows follow it) and
@@ -6323,10 +6396,10 @@ its entry here in the same PR.
     others still go. «تنفيذ التصحيح» (`fleetFuelCard.edit` and `fleetFuelCharge.approve`) asks
     «راجعتُ الصفوف» first; each unit is re-checked and written in one Mongo transaction (cycles
     through temporary numbers, `ux_fuel_card_number` unchanged), audited (`correct`), and leaves a
-    line in each card's log — «صُحّح رقم الكارت: كان •••• 2813 وأصبح •••• 0935 — تصحيح بيانات
+    line in each card's log — «صُحّح رقم الكارت: كان •••• 0001 وأصبح •••• 0002 — تصحيح بيانات
     التشغيل», or the pair's name and opening swap (`dataFix`, never edited or deleted). Those lines
     are what make a unit read done: a re-run writes nothing, and a card moved or deleted later
-    never makes it pending again. Once the pair has run, batch 3's lock on the two 0849 cards
+    never makes it pending again. Once the pair has run, batch 3's lock on the pair's two cards
     («ضمن تصحيح الأرقام» — the link ✓, `FLEET_FUEL_LINK_IN_REPAIR`, and the balance ✓, new
     `FLEET_FUEL_RECONCILE_IN_REPAIR` 409) lifts. `GET /fleet/fuel-cards/number-repair`
     (`fleetFuelCard.view`), `POST /fleet/fuel-cards/number-repair/execute` (`{ reviewed: true,
@@ -6871,14 +6944,14 @@ its entry here in the same PR.
     page `scan` has no margin. New variables `contract.currentDay`, `currentMonth`, `currentYear`.
     The paper's revision 3 rewrites the row at the next start.
 
-- **HR: an external person no longer holds a company employee number.** The last company code was
-  …2942. After an external person «C2» was registered, a new employee typed as 02002943 was refused:
-  «هذا الرقم مسجَّل بالفعل للموظف C2». The owner: «المفروض لا يحجز هذه الأكواد». Registering an
+- **HR: an external person no longer holds a company employee number.**
+  After an external person «C2» was registered, a new employee typed with the next company code was
+  refused: «هذا الرقم مسجَّل بالفعل للموظف C2». The owner: «المفروض لا يحجز هذه الأكواد». Registering an
   external person drew the next number from the company's counter and kept it behind the typed
   code. Nobody saw that number, but the register screen counts a number held by anybody as taken.
   An external person now draws nothing: their number is their code. At start-up, every external
   person registered before is given their code as their number, which frees the numbers they drew
-  (`migrateExternalEmployeeNumbers`, idempotent), so an attendance punch for 2943 no longer finds
+  (`migrateExternalEmployeeNumbers`, idempotent), so an attendance punch for that number no longer finds
   C2. The register check leaves external people out altogether, their code and their number alike.
   The exact code stays theirs. The counter is not wound back. Its gaps are harmless, because HR
   types each new code and the counter follows it.
@@ -7148,7 +7221,7 @@ its entry here in the same PR.
 
 - **Every ATM machine shows under the branch it is filed in, the ATM pages name branches as the top
   bar does, and a linked branch's data moves to the branch it works as.** «أنا عايز كل ماكينه تظهر
-  فى الفرع بتاعها طبقاً للفرع المتسجله فيه» — machine 27720226 showed on `/atm/machines` only under
+  فى الفرع بتاعها طبقاً للفرع المتسجله فيه» — machine 99990026 showed on `/atm/machines` only under
   «كل الشركة», its replenishment and maintenance failed in Mohandessin, its mail showed only under
   «كل الشركة», and `/atm/register` called it Mohandessin's while its filter brought it under
   October. October works as Mohandessin since the branch links, but a link moves the PERSON, never a
@@ -9401,8 +9474,8 @@ Permissions`. Declared in code — a `PageDef` in the contracts and a `pageId` g
   `EmployeeTransferred.oldCode`/`newCode` are retained, equal and deprecated: the event catalogue is
   a published surface that automations may already read.
 
-- **The Global Employee Number is four digits, and no longer unique-indexed.** Four so that `010` +
-  `0004` reproduces the company's own `0100004` byte for byte. The unique index is relaxed to a
+- **The Global Employee Number is four digits, and no longer unique-indexed.** Four so that a branch's
+  three digits + `0004` reproduce the company's seven-digit codes byte for byte. The unique index is relaxed to a
   plain one because the single atomic `$inc` allocator is what makes numbers unique — the index was
   only ever a second line of defence — and the go-live workforce carries two numbers the company
   itself issued twice on paper (`1311`, `1651`; four people, all long exited). A unique index would

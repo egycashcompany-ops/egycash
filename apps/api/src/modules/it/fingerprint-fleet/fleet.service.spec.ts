@@ -35,21 +35,21 @@ describe('fingerprint machines — a server nobody filed takes the branch of its
 });
 
 describe('fingerprint machines — the person moving between branches', () => {
-  const payload = { fpVersion: 10, person: { userId: '102815', name: 'Amr' }, fingers: [{ fid: 6, valid: 1, template: 'AAAA' }] };
+  const payload = { fpVersion: 10, person: { userId: '990004', name: 'Amr' }, fingers: [{ fid: 6, valid: 1, template: 'AAAA' }] };
 
   it('accepts what a branch server exports and nothing else', () => {
     expect(isExportPayload(payload)).toBe(true);
-    expect(isExportPayload({ ...payload, person: { userId: '0102815', name: 'x' } })).toBe(false);
+    expect(isExportPayload({ ...payload, person: { userId: '0990004', name: 'x' } })).toBe(false);
     expect(isExportPayload({ ...payload, fingers: [{ fid: 12, template: 'A' }] })).toBe(false);
     expect(isExportPayload({ ...payload, fingers: Array.from({ length: 11 }, (_, fid) => ({ fid: fid % 10, template: 'A' })) })).toBe(false);
     expect(isExportPayload(null)).toBe(false);
   });
 
   it('takes a name that is text, or none, and nothing else', () => {
-    expect(isExportPayload({ ...payload, person: { userId: '102815' } })).toBe(true);
-    expect(isExportPayload({ ...payload, person: { userId: '102815', name: null } })).toBe(true);
-    expect(isExportPayload({ ...payload, person: { userId: '102815', name: 102815 } })).toBe(false);
-    expect(isExportPayload({ ...payload, person: { userId: '102815', name: 'x'.repeat(81) } })).toBe(false);
+    expect(isExportPayload({ ...payload, person: { userId: '990004' } })).toBe(true);
+    expect(isExportPayload({ ...payload, person: { userId: '990004', name: null } })).toBe(true);
+    expect(isExportPayload({ ...payload, person: { userId: '990004', name: 990004 } })).toBe(false);
+    expect(isExportPayload({ ...payload, person: { userId: '990004', name: 'x'.repeat(81) } })).toBe(false);
   });
 });
 

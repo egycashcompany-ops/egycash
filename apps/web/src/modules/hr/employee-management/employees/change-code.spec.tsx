@@ -30,12 +30,12 @@ describe('changing an employee code by hand', () => {
   it('lets an external person\'s code carry letters, and nobody else\'s', () => {
     expect(employeeCodePatternFor('external').test('C5')).toBe(true);
     expect(employeeCodePatternFor('external').test('EX-01')).toBe(true);
-    expect(employeeCodePatternFor('external').test('0100004')).toBe(true);
+    expect(employeeCodePatternFor('external').test('0910004')).toBe(true);
     expect(employeeCodePatternFor('external').test('C')).toBe(false);
     expect(employeeCodePatternFor('external').test('ك5')).toBe(false);
     for (const origin of ['recruitment', 'direct'] as const) {
       expect(employeeCodePatternFor(origin).test('C5'), origin).toBe(false);
-      expect(employeeCodePatternFor(origin).test('0100004'), origin).toBe(true);
+      expect(employeeCodePatternFor(origin).test('0910004'), origin).toBe(true);
     }
     // The box says the external shape, and opens a full keyboard, only for an external person.
     expect(DIALOG).toContain("t(external ? 'employees.external.codeShape' : 'employees.changeCode.shape')");

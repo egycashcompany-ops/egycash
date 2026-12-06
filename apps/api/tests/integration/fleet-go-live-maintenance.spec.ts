@@ -89,10 +89,22 @@ const BOOK = [
   // WS-1: a counted service with its own counter, parts and a driver by name; a repair with no
   // counter (taken from the reading on the 10th), no workshop (filed under «غير محدد») and a
   // workshop the catalog does not have; then the visit it is still in.
-  log({ counter: '6000', spare_parts: ['زيت', 'فلتر زيت'], driver: 'اشرف نصحى', driver2: 'ونش' }),
+  log({ counter: '6000', spare_parts: ['زيت', 'فلتر زيت'], driver: 'انور رشدى', driver2: 'ونش' }),
   log({ in_date: '2025-02-01', out_date: '2025-02-03', works: 'إصلاح', destination: '' }),
-  log({ in_date: '2025-03-01', out_date: '2025-03-02', works: 'إصلاح', destination: 'تويوتا 2', counter: '7000' }),
-  log({ in_date: '2025-04-01', out_date: null, works: 'إصلاح', counter: '8000', notes: 'فاصلة كهرباء' }),
+  log({
+    in_date: '2025-03-01',
+    out_date: '2025-03-02',
+    works: 'إصلاح',
+    destination: 'تويوتا 2',
+    counter: '7000',
+  }),
+  log({
+    in_date: '2025-04-01',
+    out_date: null,
+    works: 'إصلاح',
+    counter: '8000',
+    notes: 'فاصلة كهرباء',
+  }),
   // WS-2: no counter and no readings at all — cannot be placed; and one that left before it arrived.
   log({ car_code: 'WS-2', in_date: '2025-01-13', out_date: '2025-01-20', counter: '' }),
   log({ car_code: 'WS-2', in_date: '2025-05-13', out_date: '2025-05-11', counter: '100' }),
@@ -115,18 +127,35 @@ const run = async () =>
     .exec();
 
 const vehicleId = async (code: string): Promise<Types.ObjectId> => {
-  const doc = await FleetVehicleModel.findOne({ code }, { _id: 1 }).lean<{ _id: Types.ObjectId }>().exec();
+  const doc = await FleetVehicleModel.findOne({ code }, { _id: 1 })
+    .lean<{ _id: Types.ObjectId }>()
+    .exec();
   return (doc as { _id: Types.ObjectId })._id;
 };
 
 const visitsOf = async (code: string) =>
   FleetMaintenanceVisitModel.find({ vehicleId: await vehicleId(code), isDeleted: false })
     .sort({ inDate: 1 })
-    .lean<{ inDate: Date; outDate: Date | null; workshopId: Types.ObjectId; workTypeId: Types.ObjectId; sparePartIds: Types.ObjectId[]; odometerAtService: number; driverInEmployeeId: Types.ObjectId | null; driverOutEmployeeId: Types.ObjectId | null; notes: string | null; createdBy: Types.ObjectId | null }[]>()
+    .lean<
+      {
+        inDate: Date;
+        outDate: Date | null;
+        workshopId: Types.ObjectId;
+        workTypeId: Types.ObjectId;
+        sparePartIds: Types.ObjectId[];
+        odometerAtService: number;
+        driverInEmployeeId: Types.ObjectId | null;
+        driverOutEmployeeId: Types.ObjectId | null;
+        notes: string | null;
+        createdBy: Types.ObjectId | null;
+      }[]
+    >()
     .exec();
 
 const catalogName = async (id: Types.ObjectId): Promise<string> => {
-  const doc = await FleetCatalogItemModel.findById(id, { name: 1 }).lean<{ name: { ar: string } }>().exec();
+  const doc = await FleetCatalogItemModel.findById(id, { name: 1 })
+    .lean<{ name: { ar: string } }>()
+    .exec();
   return (doc as { name: { ar: string } }).name.ar;
 };
 
@@ -136,7 +165,11 @@ beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
 
   dataDir = await mkdtemp(join(tmpdir(), 'fleet-go-live-maintenance-'));
-  await writeFile(join(dataDir, 'cars.json'), JSON.stringify([car('WS-1'), car('WS-2'), car('WS-3')]), 'utf8');
+  await writeFile(
+    join(dataDir, 'cars.json'),
+    JSON.stringify([car('WS-1'), car('WS-2'), car('WS-3')]),
+    'utf8',
+  );
   await mkdir(join(dataDir, 'license-photos'), { recursive: true });
   await writeFile(join(dataDir, CARS_LOG_FILE), JSON.stringify(READINGS), 'utf8');
   await writeFile(join(dataDir, CAR_MAINTENANCE_FILE), JSON.stringify(BOOK), 'utf8');
@@ -158,12 +191,12 @@ beforeAll(async () => {
   expect(source, 'HR has declared where names live').not.toBeNull();
   await mongoose.connection.collection((source as { collection: string }).collection).insertOne({
     _id: driverId,
-    code: '0100001',
+    code: '9900001',
     status: 'active',
     isDeleted: false,
     branchId: new Types.ObjectId(),
     departmentId: new Types.ObjectId(),
-    personal: { fullNameAr: 'أشرف نصحي محمد', searchName: 'اشرف نصحي محمد' },
+    personal: { fullNameAr: 'أنور رشدي محمد', searchName: 'انور رشدي محمد' },
   });
 }, 120_000);
 
@@ -178,11 +211,15 @@ describe('it waits for the cars and the readings', () => {
     // The cars are in; the readings are not.
     await runMaintenanceGoLive(dataDir);
 
-    expect(await FleetMaintenanceVisitModel.countDocuments({}).exec(), 'no visit was written').toBe(0);
+    expect(await FleetMaintenanceVisitModel.countDocuments({}).exec(), 'no visit was written').toBe(
+      0,
+    );
     const doc = await run();
     expect(doc?.status).toBe('running');
     expect(doc?.outcome).toMatchObject({ refused: true, reason: 'prior-steps-not-done' });
-    expect((doc?.leaseUntil as Date).getTime(), 'and nothing to wait out').toBeLessThanOrEqual(Date.now());
+    expect((doc?.leaseUntil as Date).getTime(), 'and nothing to wait out').toBeLessThanOrEqual(
+      Date.now(),
+    );
   });
 });
 
@@ -190,8 +227,18 @@ describe('the run that can proceed', () => {
   it('writes each car’s visits by the book’s own words, with the counter from the book or the chain', async () => {
     await runOdometerGoLive(dataDir);
     // What the company typed on the new screen before the book arrived: WS-3 is in a workshop.
-    const workshop = await FleetCatalogItemModel.findOne({ kind: 'workshop', 'name.ar': 'mcv' }, { _id: 1 }).lean<{ _id: Types.ObjectId }>().exec();
-    const workType = await FleetCatalogItemModel.findOne({ kind: 'workType', 'name.ar': 'صيانة' }, { _id: 1 }).lean<{ _id: Types.ObjectId }>().exec();
+    const workshop = await FleetCatalogItemModel.findOne(
+      { kind: 'workshop', 'name.ar': 'mcv' },
+      { _id: 1 },
+    )
+      .lean<{ _id: Types.ObjectId }>()
+      .exec();
+    const workType = await FleetCatalogItemModel.findOne(
+      { kind: 'workType', 'name.ar': 'صيانة' },
+      { _id: 1 },
+    )
+      .lean<{ _id: Types.ObjectId }>()
+      .exec();
     await FleetMaintenanceVisitModel.create({
       vehicleId: await vehicleId('WS-3'),
       inDate: new Date('2026-01-10T00:00:00.000Z'),
@@ -227,7 +274,13 @@ describe('the run that can proceed', () => {
     });
 
     const visits = await visitsOf('WS-1');
-    expect(visits.map((v) => [v.inDate.toISOString().slice(0, 10), v.outDate?.toISOString().slice(0, 10) ?? null, v.odometerAtService])).toEqual([
+    expect(
+      visits.map((v) => [
+        v.inDate.toISOString().slice(0, 10),
+        v.outDate?.toISOString().slice(0, 10) ?? null,
+        v.odometerAtService,
+      ]),
+    ).toEqual([
       ['2025-01-13', '2025-01-20', 6000],
       ['2025-02-01', '2025-02-03', 5000], // no counter in the book — the reading on the 10th
       ['2025-03-01', '2025-03-02', 7000],
@@ -235,11 +288,21 @@ describe('the run that can proceed', () => {
     ]);
     expect(await catalogName(visits[0]!.workshopId)).toBe('mcv');
     expect(await catalogName(visits[0]!.workTypeId)).toBe('صيانة');
-    expect(await Promise.all(visits[0]!.sparePartIds.map(catalogName))).toEqual(['زيت', 'فلتر زيت']);
-    expect(String(visits[0]!.driverInEmployeeId), 'the driver, by two of three names').toBe(String(driverId));
+    expect(await Promise.all(visits[0]!.sparePartIds.map(catalogName))).toEqual([
+      'زيت',
+      'فلتر زيت',
+    ]);
+    expect(String(visits[0]!.driverInEmployeeId), 'the driver, by two of three names').toBe(
+      String(driverId),
+    );
     expect(visits[0]!.driverOutEmployeeId, '«ونش» is nobody').toBeNull();
-    expect(await catalogName(visits[1]!.workshopId), 'a blank workshop is filed under').toBe('غير محدد');
-    expect(await catalogName(visits[2]!.workshopId), 'a workshop the catalog lacked, added as written').toBe('تويوتا 2');
+    expect(await catalogName(visits[1]!.workshopId), 'a blank workshop is filed under').toBe(
+      'غير محدد',
+    );
+    expect(
+      await catalogName(visits[2]!.workshopId),
+      'a workshop the catalog lacked, added as written',
+    ).toBe('تويوتا 2');
     expect(visits[3]!.notes).toBe('فاصلة كهرباء');
     expect(String(visits[0]!.createdBy), 'authored by the seeded admin').toBe(adminId);
     // No counter anywhere, and left before it arrived: BOTH are written — the first with a
@@ -255,17 +318,32 @@ describe('the run that can proceed', () => {
       ['2025-01-13', '2025-01-20', 0],
       ['2025-05-13', '2025-05-11', 100],
     ]);
-    expect((await visitsOf('WS-3')).length, 'the new screen’s visit, and nothing invented beside it').toBe(1);
+    expect(
+      (await visitsOf('WS-3')).length,
+      'the new screen’s visit, and nothing invented beside it',
+    ).toBe(1);
     // …and the book's open visit is not lost for it: written DELETED, so the car is never in two
     // workshops and the visit is still there to go back to.
-    const parked = await FleetMaintenanceVisitModel.find({ vehicleId: await vehicleId('WS-3'), isDeleted: true })
+    const parked = await FleetMaintenanceVisitModel.find({
+      vehicleId: await vehicleId('WS-3'),
+      isDeleted: true,
+    })
       .lean<{ odometerAtService: number }[]>()
       .exec();
     expect(parked.map((v) => v.odometerAtService)).toEqual([300]);
     // The car the registry never had: its visit is kept, by the book's code and no vehicle.
-    expect(await FleetMaintenanceVisitModel.countDocuments({ vehicleId: null, vehicleCode: 'بجو', odometerAtService: 1 }).exec()).toBe(1);
+    expect(
+      await FleetMaintenanceVisitModel.countDocuments({
+        vehicleId: null,
+        vehicleCode: 'بجو',
+        odometerAtService: 1,
+      }).exec(),
+    ).toBe(1);
     // The visit the old system had deleted is THERE, off every screen, keeping the day of it.
-    const gone = await FleetMaintenanceVisitModel.find({ vehicleId: await vehicleId('WS-1'), isDeleted: true })
+    const gone = await FleetMaintenanceVisitModel.find({
+      vehicleId: await vehicleId('WS-1'),
+      isDeleted: true,
+    })
       .lean<{ odometerAtService: number; deletedAt: Date | null }[]>()
       .exec();
     expect(gone.map((v) => v.odometerAtService)).toEqual([9]);
@@ -284,17 +362,34 @@ describe('a run that died is finished by the next boot, without writing a visit 
   it('takes over an expired lease, skips what landed, writes what did not, adds no catalog row twice', async () => {
     await FleetGoLiveRunModel.updateOne(
       { key: MAINTENANCE_GO_LIVE_MARK },
-      { $set: { status: 'running', leaseUntil: new Date(Date.now() - 60_000), finishedAt: null, outcome: null } },
+      {
+        $set: {
+          status: 'running',
+          leaseUntil: new Date(Date.now() - 60_000),
+          finishedAt: null,
+          outcome: null,
+        },
+      },
     ).exec();
-    await FleetMaintenanceVisitModel.deleteOne({ vehicleId: await vehicleId('WS-1'), odometerAtService: 7000 }).exec();
+    await FleetMaintenanceVisitModel.deleteOne({
+      vehicleId: await vehicleId('WS-1'),
+      odometerAtService: 7000,
+    }).exec();
     expect((await visitsOf('WS-1')).length).toBe(3);
 
     await runMaintenanceGoLive(dataDir);
 
-    expect((await visitsOf('WS-1')).map((v) => v.odometerAtService)).toEqual([6000, 5000, 7000, 8000]);
+    expect((await visitsOf('WS-1')).map((v) => v.odometerAtService)).toEqual([
+      6000, 5000, 7000, 8000,
+    ]);
     const doc = await run();
     expect(doc?.status).toBe('done');
     expect(doc?.outcome).toMatchObject({ imported: 1, alreadyThere: 8, catalogCreated: [] });
-    expect(await FleetCatalogItemModel.countDocuments({ kind: 'workshop', 'name.ar': 'تويوتا 2' }).exec()).toBe(1);
+    expect(
+      await FleetCatalogItemModel.countDocuments({
+        kind: 'workshop',
+        'name.ar': 'تويوتا 2',
+      }).exec(),
+    ).toBe(1);
   });
 });

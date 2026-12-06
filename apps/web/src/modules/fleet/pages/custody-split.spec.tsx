@@ -394,7 +394,7 @@ const movement = (over: Partial<FleetCustodyMovementDto>): FleetCustodyMovementD
   vehicleId: 'v-150',
   vehicleCode: '150',
   driverEmployeeId: 'e-1',
-  driverName: 'إبراهيم جميل رمضان داود',
+  driverName: 'إبراهيم نبيل رمضان داود',
   fuelType: 'petrol92',
   company: 'chillout',
   detail: null,

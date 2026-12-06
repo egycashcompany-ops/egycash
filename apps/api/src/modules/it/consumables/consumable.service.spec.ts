@@ -527,7 +527,7 @@ describe('the ledger', () => {
       { _id: DELETED, memoNumber: 8, signedCopy: null, isDeleted: true },
     ]);
     mocks.employees.mockResolvedValue(
-      new Map([[EMPLOYEE, { code: '0101002', fullNameAr: 'وليد صفوت جلال' }]]),
+      new Map([[EMPLOYEE, { code: '9911002', fullNameAr: 'وليد صفوت جلال' }]]),
     );
 
     const labels = await itConsumableService.movementLabels(
@@ -542,7 +542,7 @@ describe('the ledger', () => {
       name: 'Lenovo AIO',
     });
     expect(labels.employees.get(EMPLOYEE)).toEqual({
-      code: '0101002',
+      code: '9911002',
       fullNameAr: 'وليد صفوت جلال',
     });
     expect([...labels.memos.keys()]).toEqual([String(MEMO)]);
@@ -577,8 +577,8 @@ describe('the ledger', () => {
     mocks.memosByIds.mockResolvedValue([]);
     mocks.employees.mockResolvedValue(
       new Map([
-        [EMPLOYEE, { code: '0101002', fullNameAr: 'وليد صفوت جلال' }],
-        [String(SIGNER), { code: '0101007', fullNameAr: 'شريف ممدوح فاروق' }],
+        [EMPLOYEE, { code: '9911002', fullNameAr: 'وليد صفوت جلال' }],
+        [String(SIGNER), { code: '9911007', fullNameAr: 'شريف ممدوح فاروق' }],
       ]),
     );
     mocks.departmentsByIds.mockResolvedValue([
@@ -607,7 +607,7 @@ describe('the ledger', () => {
       en: 'Server room',
     });
     expect(labels.employees.get(String(SIGNER))).toEqual({
-      code: '0101007',
+      code: '9911007',
       fullNameAr: 'شريف ممدوح فاروق',
     });
   });

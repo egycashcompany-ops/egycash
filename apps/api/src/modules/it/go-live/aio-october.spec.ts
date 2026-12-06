@@ -1,7 +1,10 @@
-// The October all-in-ones reach the company by DEPLOYING, and what they write is the reviewed file —
-// the file is held to the owner's review here («موافق على كل اقتراحاتك، طبّق الأربعة»), with the
-// deploy's caller, the device the copies are made from and the category they fall back to. The
-// writing itself is proved against a real mongo in `tests/integration/it-go-live-aio-october.spec.ts`.
+// The October all-in-ones reached the company by DEPLOYING — once: the run row is done in production.
+// Their file held the company's serials, so it is not in the repository any more and neither process
+// starts the step (a build carries no data, and an empty database gets none). What stays is held
+// here: the file's shape and the owner's review («موافق على كل اقتراحاتك، طبّق الأربعة») on a
+// SYNTHETIC file of `TEST-` serials, the device the copies are made from and the category they fall
+// back to. The writing itself is proved against a real mongo in
+// `tests/integration/it-go-live-aio-october.spec.ts`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,11 +16,8 @@ import {
   inventoryCategoryFor,
   parseAioOctober,
   pickTemplate,
-  type AioOctoberFile,
 } from './aio-october-import';
-import { AIO_OCTOBER_FILE, IT_AIO_OCTOBER_MARK, resolveAioOctoberFile } from './aio-october';
-import { parseInventory } from './inventory-import';
-import { resolveInventoryFile } from './inventory';
+import { IT_AIO_OCTOBER_MARK, resolveAioOctoberFile } from './aio-october';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API_ROOT = join(HERE, '..', '..', '..', '..');
@@ -28,25 +28,21 @@ const code = (path: string): string =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
 
-const raw = (): string => {
-  const file = resolveAioOctoberFile();
-  if (file === null) throw new Error(`${AIO_OCTOBER_FILE} is not where the go-live looks`);
-  return readFileSync(file, 'utf8');
-};
+const TEMPLATE = {
+  name: 'Lenovo ThinkCentre neo 50a 24',
+  manufacturer: 'Lenovo',
+  model: 'ThinkCentre neo 50a 24',
+  category: 'allInOne',
+} as const;
 
-const committed = (): AioOctoberFile => parseAioOctober(JSON.parse(raw()));
+describe('the October all-in-ones were registered by the deploy — once, and are not any more', () => {
+  it.each(['src/server.ts', 'src/worker.ts'])('%s does not start it', (file) => {
+    // Not even imported: the step is dormant, callable only by a test that hands it devices.
+    expect(code(file)).not.toContain('startItAioOctoberGoLive');
+  });
 
-/** The serials the inventory registered — the register the October batch is added to. */
-const inventorySerials = (): Set<string> => {
-  const file = resolveInventoryFile();
-  if (file === null) throw new Error('the inventory file is not where the go-live looks');
-  const { devices } = parseInventory(JSON.parse(readFileSync(file, 'utf8')));
-  return new Set(devices.flatMap((device) => device.serial?.toUpperCase() ?? []));
-};
-
-describe('the October all-in-ones are registered by the deploy', () => {
-  it.each(['src/server.ts', 'src/worker.ts'])('%s starts it', (file) => {
-    expect(code(file)).toContain('startItAioOctoberGoLive();');
+  it('finds no file in this tree — the data is not in the build', () => {
+    expect(resolveAioOctoberFile()).toBeNull();
   });
 
   it('runs once per version of the file', () => {
@@ -61,59 +57,52 @@ describe('the October all-in-ones are registered by the deploy', () => {
   });
 });
 
-describe('the committed file is the reviewed one', () => {
-  const file = committed();
-  const serials = file.devices.map((device) => device.serial);
-
-  it('holds the 97 devices the review kept, of the sheet’s 100 rows', () => {
-    expect(file.devices).toHaveLength(97);
-    // Rows 60 and 68 are the head office's two; row 71, a short scan, is row 62's device scanned
-    // again — the owner read it off the device as MP30EPD8. The three left out.
-    const rows = file.devices.map((device) => Number(device.key.replace(/^SN ايجي كاش صف /u, '')));
-    const missing = Array.from({ length: 100 }, (_, index) => index + 1).filter(
-      (row) => !rows.includes(row),
-    );
-    expect(missing).toEqual([60, 68, 71]);
+describe('a file in the reviewed shape — SYNTHETIC', () => {
+  // The review's decisions, on invented serials: rows left out are simply not in the file (the
+  // head office's two, already registered; a short scan of another row's device), so the rows
+  // jump; every serial is the label's, without the barcode's «S».
+  const file = parseAioOctober({
+    source: 'test',
+    branch: 'أكتوبر',
+    template: TEMPLATE,
+    devices: [
+      { key: 'SN ايجي كاش صف 1', serial: 'TEST-AIO-01' },
+      { key: 'SN ايجي كاش صف 2', serial: 'TEST-AIO-02' },
+      { key: 'SN ايجي كاش صف 4', serial: 'TEST-AIO-04' },
+    ],
   });
 
-  it('gives every device its own 8-character serial, without the barcode’s «S»', () => {
-    expect(new Set(serials).size).toBe(97);
-    for (const serial of serials) {
-      expect(serial).toMatch(/^[A-Z0-9]{8}$/u);
-      expect(serial.startsWith('S')).toBe(false);
-    }
-  });
-
-  it('leaves the head office’s two as the inventory registered them, and row 71’s short scan out', () => {
-    const headOffice = ['MP30EPDA', 'MP30EPD2'];
-    const registered = inventorySerials();
-    // They are the inventory's — already on the register, at the head office.
-    for (const serial of headOffice) expect(registered.has(serial)).toBe(true);
-    for (const serial of [...headOffice, 'MP30EPD']) expect(serials).not.toContain(serial);
-    // «MP30EPD8 فعلاً»: the device row 71 scanned short is row 62's, registered once, from row 62.
-    expect(file.devices.filter((device) => device.serial === 'MP30EPD8')).toEqual([
-      { key: 'SN ايجي كاش صف 62', serial: 'MP30EPD8' },
+  it('is read row for row, the branch and the device the owner named with it', () => {
+    expect(file.devices.map((device) => device.serial)).toEqual([
+      'TEST-AIO-01',
+      'TEST-AIO-02',
+      'TEST-AIO-04',
     ]);
-    // And nothing else of the batch is on the register yet.
-    expect(serials.filter((serial) => registered.has(serial))).toEqual([]);
-  });
-
-  it('copies the device the owner named, for the October branch', () => {
     expect(file.branch).toBe('أكتوبر');
-    expect(file.template).toEqual({
-      name: 'Lenovo ThinkCentre neo 50a 24',
-      manufacturer: 'Lenovo',
-      model: 'ThinkCentre neo 50a 24',
-      category: 'allInOne',
-    });
+    expect(file.template).toEqual(TEMPLATE);
   });
 
-  it('names nobody — «ومش متسلم لحد»: a row is its key and its serial', () => {
-    expect(raw()).not.toMatch(/\b[23]\d{13}\b/u);
-    for (const device of file.devices) {
-      expect(Object.keys(device).sort()).toEqual(['key', 'serial']);
-      expect(device.key).toMatch(/^SN ايجي كاش صف \d+$/u);
-    }
+  it('names nobody — «ومش متسلم لحد»: a row is its key and its serial, and nothing else', () => {
+    const named = { key: 'SN ايجي كاش صف 5', serial: 'TEST-AIO-05', holder: 'سامح ابوالفتوح' };
+    expect(
+      AioOctoberFileSchema.safeParse({
+        source: 'test',
+        branch: 'أكتوبر',
+        template: TEMPLATE,
+        devices: [named],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('copies into the branches the inventory found, and no other', () => {
+    expect(
+      AioOctoberFileSchema.safeParse({
+        source: 'test',
+        branch: 'العاصمة الإدارية',
+        template: TEMPLATE,
+        devices: [{ key: 'a', serial: 'TEST-AIO-01' }],
+      }).success,
+    ).toBe(false);
   });
 });
 
@@ -122,32 +111,27 @@ describe('a file keeps the register’s rules', () => {
     AioOctoberFileSchema.safeParse({
       source: 'test',
       branch: 'أكتوبر',
-      template: {
-        name: 'Lenovo ThinkCentre neo 50a 24',
-        manufacturer: 'Lenovo',
-        model: 'ThinkCentre neo 50a 24',
-        category: 'allInOne',
-      },
+      template: TEMPLATE,
       devices,
     }).success;
 
   it('refuses a repeated row or serial — a serial without case', () => {
     expect(
       accepts([
-        { key: 'a', serial: 'MP30EPF4' },
-        { key: 'b', serial: 'MP30EPF3' },
+        { key: 'a', serial: 'TEST-AIO-01' },
+        { key: 'b', serial: 'TEST-AIO-02' },
       ]),
     ).toBe(true);
     expect(
       accepts([
-        { key: 'a', serial: 'MP30EPF4' },
-        { key: 'a', serial: 'MP30EPF3' },
+        { key: 'a', serial: 'TEST-AIO-01' },
+        { key: 'a', serial: 'TEST-AIO-02' },
       ]),
     ).toBe(false);
     expect(
       accepts([
-        { key: 'a', serial: 'MP30EPF4' },
-        { key: 'b', serial: 'mp30epf4' },
+        { key: 'a', serial: 'TEST-AIO-01' },
+        { key: 'b', serial: 'test-aio-01' },
       ]),
     ).toBe(false);
   });

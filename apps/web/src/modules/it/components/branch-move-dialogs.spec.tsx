@@ -125,7 +125,7 @@ const HELD = asset({
     kind: 'employee',
     ...NO_DEPARTMENT,
     employeeId: 'e-1',
-    employeeCode: '0100052',
+    employeeCode: '9910052',
     employeeName: 'وليد صفوت جلال',
     assignedAt: '2026-10-01T09:00:00.000Z',
   },
@@ -150,7 +150,7 @@ describe('«نقل إلى فرع» — the assets', () => {
     expect(rowOf(html, 'data-move-asset="a-1"')).toContain('AST-00001');
     expect(rowOf(html, 'data-move-asset="a-1"')).toContain('المهندسين');
     expect(rowOf(html, 'data-move-asset="a-1"')).toContain(ar('it.assets.move.inStore'));
-    expect(rowOf(html, 'data-move-asset="a-2"')).toContain('وليد صفوت جلال (0100052)');
+    expect(rowOf(html, 'data-move-asset="a-2"')).toContain('وليد صفوت جلال (9910052)');
   });
 
   it('says a held asset goes with its custody, and the holder stays', () => {

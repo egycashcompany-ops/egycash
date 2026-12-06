@@ -1,9 +1,13 @@
-// Which bank each of the owner's four branch files loads into (Round 29b), and the committed files
-// themselves. The load against a real mongo — once, all or nothing, the bank created or skipped —
-// is `tests/integration/operations-go-live-bank-branches.spec.ts`, on synthetic files.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+// Which bank each of the owner's four branch files loads into (Round 29b), and the files' shape. The
+// files ran once — the run rows are done in production — and went with the rest of the go-live data:
+// they are not in the repository any more, and the api does not start the load. What is held here
+// runs on SYNTHETIC files. The load against a real mongo — once, all or nothing, the bank created or
+// skipped — is `tests/integration/operations-go-live-bank-branches.spec.ts`, on synthetic files.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
 import { planBranchImport, type HeldArea } from '../bank-branches/import/plan-branch-import';
 import {
   OPERATIONS_BRANCH_LOAD_BANKS,
@@ -291,27 +295,77 @@ describe('the file', () => {
   });
 });
 
-// The committed files — counts only, never a row of them.
-describe('the four committed files', () => {
+const API_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+
+/** Source with comments removed: a call commented out must not keep the guard green. */
+const code = (path: string): string =>
+  readFileSync(join(API_ROOT, path), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+
+// The owner's four files ran once and left the repository with the rest of the go-live data.
+describe('the four files — SYNTHETIC, in a folder of the test’s own', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'operations-go-live-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  type Row = ReturnType<typeof parseBankBranchesFile>['rows'][number];
+  const row = (n: number, name: string, code: string, areaAr: string, areaEn: string): Row => ({
+    row: n,
+    name,
+    code,
+    areaAr,
+    areaEn,
+    address: null,
+  });
+  const rowsOf: Record<OperationsBranchLoadBankKey, Row[]> = {
+    // A code two rows share — the second takes «-2» — and a name Excel turned into a date, left
+    // out with why.
+    'banque-misr': [
+      row(2, 'فرع التحرير', '101', 'وسط البلد', 'Downtown'),
+      row(3, 'فرع عابدين', '101', 'وسط البلد', 'Downtown'),
+      row(5, 'فرع الدقي', '102', 'الجيزة', 'Giza'),
+    ],
+    cib: [row(2, 'فرع المعادي', '201', 'المعادي', 'Maadi')],
+    // An area an earlier bank's load created: found, not made twice.
+    nbe: [row(2, 'فرع المهندسين', '301', 'الجيزة', 'Giza')],
+    'banque-du-caire': [row(2, 'فرع الزمالك', '401', 'الزمالك', 'Zamalek')],
+  };
+  for (const b of OPERATIONS_BRANCH_LOAD_BANKS) {
+    const leftOut =
+      b.key === 'banque-misr'
+        ? [
+            {
+              row: 4,
+              problem: 'nameIsDate',
+              nameAsRead: '2001-02-03 00:00:00',
+              code: '9',
+              why: 'x',
+            },
+          ]
+        : [];
+    const rows = rowsOf[b.key];
+    writeFileSync(
+      join(dir, b.file),
+      JSON.stringify({
+        source: 'synthetic',
+        bank: b.key,
+        rowsRead: rows.length + leftOut.length,
+        leftOut,
+        rows,
+      }),
+    );
+  }
   const read = (b: OperationsBranchLoadBank) => {
-    const path = resolveBankBranchesFile(b.file);
+    const path = resolveBankBranchesFile(b.file, dir);
     expect(path, b.file).not.toBeNull();
     return parseBankBranchesFile(JSON.parse(readFileSync(path as string, 'utf8')));
   };
 
-  it('are in the source tree where the step looks, each its own bank’s, with the sheets’ row counts', () => {
-    const counts = OPERATIONS_BRANCH_LOAD_BANKS.map((b) => {
-      const file = read(b);
-      expect(file.bank).toBe(b.key);
-      return [b.key, file.rowsRead, file.rows.length, file.leftOut.map((row) => row.row)];
-    });
-    expect(counts).toEqual([
-      ['banque-misr', 672, 670, [409, 456]],
-      ['cib', 201, 201, []],
-      ['nbe', 629, 629, []],
-      ['banque-du-caire', 230, 230, []],
-    ]);
-    expect(resolveBankBranchesFile('nothing.json')).toBeNull();
+  it('are found only in the folder the step is handed — none in this tree', () => {
+    for (const b of OPERATIONS_BRANCH_LOAD_BANKS) {
+      expect(resolveBankBranchesFile(b.file), b.file).toBeNull();
+      expect(read(b).bank).toBe(b.key);
+    }
+    expect(resolveBankBranchesFile('nothing.json', dir)).toBeNull();
     expect(
       resolveBankBranchesFile(
         OPERATIONS_BRANCH_LOAD_BANKS[0]?.file as string,
@@ -320,58 +374,48 @@ describe('the four committed files', () => {
     ).toBeNull();
   });
 
-  it('planned one after another on an empty «البنوك» and «المناطق» — the deploy’s fresh database', () => {
+  it('are not loaded by the api any more — the step is not even imported', () => {
+    expect(code('src/server.ts')).not.toContain('startOperationsBankBranchesGoLive');
+    expect(code('src/worker.ts')).not.toContain('startOperationsBankBranchesGoLive');
+  });
+
+  it('planned one after another on an empty «البنوك» and «المناطق» — a fresh database', () => {
     const areas: HeldArea[] = [];
     const counts = OPERATIONS_BRANCH_LOAD_BANKS.map((b) => {
-      const plan = planBranchImport(sheetRowsOf(read(b)), [], areas);
+      const file = read(b);
+      const plan = planBranchImport(sheetRowsOf(file), [], areas);
       // What the bank's transaction creates, the next bank finds held.
       plan.areaCreates.forEach((area, i) => {
         areas.push({ id: `${b.key}-${String(i)}`, name: area.name, nameEn: area.nameEn });
       });
       const { rows, new: created, update, unchanged, problem, suffixed, areasNew } = plan.counts;
-      return { bank: b.key, rows, created, update, unchanged, problem, suffixed, areasNew };
+      return {
+        bank: b.key,
+        leftOut: file.leftOut.length,
+        rows,
+        created,
+        update,
+        unchanged,
+        problem,
+        suffixed,
+        areasNew,
+      };
     });
+    const none = { update: 0, unchanged: 0, problem: 0 };
     expect(counts).toEqual([
-      {
-        bank: 'banque-misr',
-        rows: 670,
-        created: 670,
-        update: 0,
-        unchanged: 0,
-        problem: 0,
-        suffixed: 73,
-        areasNew: 31,
-      },
-      {
-        bank: 'cib',
-        rows: 201,
-        created: 201,
-        update: 0,
-        unchanged: 0,
-        problem: 0,
-        suffixed: 0,
-        areasNew: 34,
-      },
-      {
-        bank: 'nbe',
-        rows: 629,
-        created: 629,
-        update: 0,
-        unchanged: 0,
-        problem: 0,
-        suffixed: 1,
-        areasNew: 0,
-      },
+      { bank: 'banque-misr', leftOut: 1, rows: 3, created: 3, ...none, suffixed: 1, areasNew: 2 },
+      { bank: 'cib', leftOut: 0, rows: 1, created: 1, ...none, suffixed: 0, areasNew: 1 },
+      { bank: 'nbe', leftOut: 0, rows: 1, created: 1, ...none, suffixed: 0, areasNew: 0 },
       {
         bank: 'banque-du-caire',
-        rows: 230,
-        created: 230,
-        update: 0,
-        unchanged: 0,
-        problem: 0,
-        suffixed: 8,
-        areasNew: 0,
+        leftOut: 0,
+        rows: 1,
+        created: 1,
+        ...none,
+        suffixed: 0,
+        areasNew: 1,
       },
     ]);
+    expect(areas.map((area) => area.nameEn)).toEqual(['Downtown', 'Giza', 'Maadi', 'Zamalek']);
   });
 });

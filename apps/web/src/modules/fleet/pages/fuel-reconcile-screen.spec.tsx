@@ -108,7 +108,7 @@ const line = (
   card: card(id, system),
   sheet: {
     row: 180,
-    number: '548**********7868',
+    number: '548**********9001',
     name: `EGYCASH-${id}`,
     balance: sheet,
     builtName: `EGYCASH-${id}`,
@@ -146,7 +146,7 @@ const RESULT: FleetFuelReconcileDto = {
       numberMatches: false,
       sheet: {
         row: 28,
-        number: '548**********0935',
+        number: '548**********9002',
         name: `EGYCASH-${C}`,
         balance: 8724.73,
         builtName: `EGYCASH-${C}`,
@@ -534,19 +534,19 @@ describe('the folds', () => {
         conflicts: [
           {
             reason: 'badBalance',
-            name: 'EGYCASHTCS-4811-48358',
+            name: 'EGYCASHTCS-9001-90001',
             cardId: null,
             candidateIds: [],
-            rows: [{ row: 147, number: '548**********4811', balance: -2214.66 }],
+            rows: [{ row: 147, number: '548**********9001', balance: -2214.66 }],
           },
           {
             reason: 'sheetRowsDiffer',
-            name: 'EGYCASH-3671-309819',
+            name: 'EGYCASH-9671-900002',
             cardId: null,
             candidateIds: [],
             rows: [
-              { row: 3, number: '548**********0056', balance: 8403.24 },
-              { row: 225, number: '548**********0056', balance: 8103.24 },
+              { row: 3, number: '548**********9003', balance: 8403.24 },
+              { row: 225, number: '548**********9003', balance: 8103.24 },
             ],
           },
         ],
@@ -595,13 +595,13 @@ const READ: FleetFuelReconcileDto = {
     { role: 'secret', column: 'H', header: 'pass', assumed: false },
   ],
   nameRebuilt: true,
-  example: { row: 2, builtName: 'EGYCASH-3674-B257539' },
+  example: { row: 2, builtName: 'EGYCASH-3674-B900003' },
   skipped: [
-    { row: 218, text: 'رصيد الكروت', figure: 963194.66 },
+    { row: 218, text: 'رصيد الكروت', figure: 123456.66 },
     { row: 219, text: 'قيمه الشحن', figure: 1030000 },
     { row: 220, text: 'الرصيد المتوقع', figure: 700000 },
   ],
-  totalCheck: { row: 218, text: 'رصيد الكروت', figure: 963194.66, sum: 963194.66, agrees: true },
+  totalCheck: { row: 218, text: 'رصيد الكروت', figure: 123456.66, sum: 123456.66, agrees: true },
   sheetDate: '2026-10-04',
   carColumn: true,
 };
@@ -629,7 +629,7 @@ describe('6c: how the sheet was read', () => {
     expect(line).toContain('data-recon-layout-not-read="true"');
     expect(line).toContain('قيمه الشحن');
     expect(line).toContain(ar(`${R}layout.neverPin`));
-    expect(line).toContain('EGYCASH-3674-B257539');
+    expect(line).toContain('EGYCASH-3674-B900003');
     expect(line).toContain(ar(`${R}layout.example`, { row: 2 }));
   });
 
@@ -666,7 +666,7 @@ describe('6c: how the sheet was read', () => {
     expect(html).toContain('2026/10/04');
     matchedAll(html);
     expect(html).toContain('data-recon-total-chip="agrees"');
-    expect(html).toContain('963,194.66');
+    expect(html).toContain('123,456.66');
     expect(html).toContain('data-recon-skipped-chip="true"');
     expect(html).toContain(ar(`${R}secSkippedChip`, { rows: '3 صفوف' }));
     const off = renderResult({
@@ -708,7 +708,7 @@ describe('6c: the rows that are never decided — one table row per sheet row', 
     candidateIds: [],
     rows: Array.from({ length: rows }, (_, i) => ({
       row: i + 2,
-      number: '548**********0021',
+      number: '548**********9004',
       balance: 100 + i,
     })),
   });
@@ -725,7 +725,7 @@ describe('6c: the rows that are never decided — one table row per sheet row', 
     expect(html.match(/class="align-top/gu)).toHaveLength(3);
     expect(html.match(/EGYCASH</gu)).toHaveLength(1);
     expect(html.match(new RegExp(ar(`${R}conflict.sheetRowsDiffer`), 'gu'))).toHaveLength(1);
-    expect(html).toContain('548 •••• 0021');
+    expect(html).toContain('548 •••• 9004');
   });
 
   it('a conflict longer than ten rows shows ten and «و N أخرى»', () => {
@@ -739,10 +739,10 @@ describe('6c: the rows that are never decided — one table row per sheet row', 
     const html = conflictsOf([
       {
         reason: 'badBalance',
-        name: 'EGYCASHTCS-4811-48358',
+        name: 'EGYCASHTCS-9001-90001',
         cardId: null,
         candidateIds: [],
-        rows: [{ row: 188, number: '548**********6617', balance: -2214.66 }],
+        rows: [{ row: 188, number: '548**********9005', balance: -2214.66 }],
       },
     ]);
     expect(html).toContain(ar(`${R}negativeBalance`));
@@ -759,7 +759,7 @@ describe('6c: the rows that are never decided — one table row per sheet row', 
             name: '',
             cardId: null,
             candidateIds: [A, 's1'],
-            rows: [{ row: 9, number: '548**********7868', balance: 50 }],
+            rows: [{ row: 9, number: '548**********9001', balance: 50 }],
           },
         ],
       },
@@ -778,7 +778,7 @@ describe('6c: the rows that are never decided — one table row per sheet row', 
                 name: '',
                 cardId: null,
                 candidateIds: [A, 'gone'],
-                rows: [{ row: 9, number: '548**********7868', balance: 50 }],
+                rows: [{ row: 9, number: '548**********9001', balance: 50 }],
               },
             ]}
             cardOf={(id) => (id === A ? card(A, 795) : undefined)}
@@ -812,14 +812,14 @@ describe('6c: «أرقام مختلفة» — who holds the sheet’s number', (
     const html = numbersOf([
       line(A, 1469.52, 129.52, {
         numberMatches: false,
-        numberHolder: { id: 'h1', name: 'EGYCASH-4822-48085', place: '800' },
+        numberHolder: { id: 'h1', name: 'EGYCASH-9002-90004', place: '800' },
       }),
     ]);
     expect(html).toContain(ar(`${R}numberHolder`));
     expect(html).toContain('data-recon-holder="h1"');
-    expect(html).toContain('EGYCASH-4822-48085');
+    expect(html).toContain('EGYCASH-9002-90004');
     expect(html).toContain('>800<');
-    expect(html).toContain('548 •••• 7868');
+    expect(html).toContain('548 •••• 9001');
     expect(html).not.toContain('data-recon-update-number');
   });
 

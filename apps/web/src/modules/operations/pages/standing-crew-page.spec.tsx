@@ -107,8 +107,8 @@ const text = (html: string): string =>
 
 const CAPTAIN: OperationsCrewMemberDto = {
   employeeId: 'e-cap',
-  code: '0100007',
-  fullNameAr: 'احمد سيد بركة محمد',
+  code: '0970007',
+  fullNameAr: 'احمد سيد فهيم محمد',
   status: 'active',
   jobTitle: null,
   phone: null,
@@ -395,7 +395,7 @@ describe('Round 27 — what stays the standing crew’s own', () => {
       vehicleId: 'v-213',
       vehicleCode: '213',
       drivers: [],
-      captains: [{ employeeId: 'e-cap', code: '0100007', fullNameAr: 'احمد سيد بركة محمد' }],
+      captains: [{ employeeId: 'e-cap', code: '0970007', fullNameAr: 'احمد سيد فهيم محمد' }],
       specialist1: [],
       specialist2: [],
       direction: 'مدينة نصر',
@@ -406,7 +406,7 @@ describe('Round 27 — what stays the standing crew’s own', () => {
     );
     const html = text(render(standing(<VehicleCrewCardBody crew={crew} />)));
     expect(html).not.toContain(t('operations.board.card.drivers'));
-    expect(html).toContain('احمد سيد بركة محمد');
+    expect(html).toContain('احمد سيد فهيم محمد');
     expect(html).toContain('مدينة نصر');
   });
 

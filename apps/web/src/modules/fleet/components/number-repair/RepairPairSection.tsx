@@ -1,7 +1,7 @@
-// «تصحيح أرقام الكروت» (6d) — the 0849 pair, as the approved sample draws it (03): both numbers end
-// 0849, so each is told apart by its car. Number, car, photo, expiry and PIN stay; the two records
-// swap the NAME and the go-live OPENING balance, and each balance moves by the opening's difference
-// (530 −11,872.62 · 283 +11,872.62 — a balance may go below zero, in red). Under them: the company
+// «تصحيح أرقام الكروت» (6d) — the pair, as the approved sample draws it (03): both numbers end in
+// the same four digits, so each is told apart by its car. Number, car, photo, expiry and PIN stay;
+// the two records swap the NAME and the go-live OPENING balance, and each balance moves by the
+// opening's difference (530 −11,872.62 · 283 +11,872.62 — a balance may go below zero, in red). Under them: the company
 // sheet's adjustments on either record since go-live (matched by name, so the other card's figure),
 // the 6c lock on their balance ✓ until this runs, and — for the record whose go-live statement
 // figure differs from its new opening — the «بديل» note.
@@ -15,7 +15,12 @@ import { BoardIcon, NUM } from '../FuelCardBoard';
 import { MOVES_CHIP, SECTION_CARD, SECTION_STRIP } from '../custody-board-looks';
 import { TITLE } from '../custody-dashboard-parts';
 import { FileName, Filled } from '../fuel-reconcile/reconcile-cells';
-import { changedCarsOf, pairBalancesOf, statementDiffers } from '../../lib/fuel-number-repair';
+import {
+  changedCarsOf,
+  pairBalancesOf,
+  pairWordsOf,
+  statementDiffers,
+} from '../../lib/fuel-number-repair';
 import { N } from '../../lib/fuel-number-repair-words';
 import { useReconcileCount } from '../../lib/fuel-reconcile-words';
 import { COL_HEAD, PAIR_GRID, PHONE_LABEL } from './repair-looks';
@@ -221,7 +226,7 @@ export const RepairPairSection = ({
           <span className="rounded-lg bg-cyan-500/10 p-1.5 text-cyan-700 dark:text-cyan-300">
             <BoardIcon d={ICON.swap} className="h-4 w-4" />
           </span>
-          <h2 className={TITLE}>{t(`${N}pair.title`)}</h2>
+          <h2 className={TITLE}>{t(`${N}pair.title`, pairWordsOf({ pair }))}</h2>
           <span className={MOVES_CHIP}>{count.cards(pair.rows.length)}</span>
         </span>
         {done ? (
@@ -242,7 +247,7 @@ export const RepairPairSection = ({
       </div>
       {!done && (
         <p className="border-b border-slate-200 px-4 py-2.5 text-[12px] leading-relaxed text-slate-600 dark:border-[#1c293f] dark:text-slate-300">
-          {t(`${N}pair.explain`)}
+          {t(`${N}pair.explain`, pairWordsOf({ pair }))}
         </p>
       )}
       <div className={cn(COL_HEAD, PAIR_GRID)}>

@@ -12,10 +12,10 @@ const receipt = (overrides: Partial<ItCustodyReceiptDoc> = {}): ItCustodyReceipt
     _id: new Types.ObjectId(),
     formNumber: 11,
     employeeId: new Types.ObjectId(),
-    employeeCode: '0100026',
+    employeeCode: '9910026',
     employeeName: 'كريم سامح فؤاد منير حمدي',
     jobTitle: { ar: 'أخصائي تسويات', en: 'Settlements specialist' },
-    nationalId: '29801011234567',
+    nationalId: '29001011200067',
     section: { ar: 'التسويات', en: 'Settlements' },
     department: { ar: 'الإدارة المالية', en: 'Finance' },
     issuedAt: new Date('2026-10-05T09:00:00.000Z'),
@@ -34,18 +34,18 @@ describe('the national ID on a receipt', () => {
     const dto = toItCustodyReceiptDto(receipt());
     expect(dto.nationalId).toBeNull();
     expect(dto.nationalIdVisible).toBe(false);
-    expect(JSON.stringify(dto)).not.toContain('29801011234567');
+    expect(JSON.stringify(dto)).not.toContain('29001011200067');
   });
 
   it('is shown in full to a reader holding the grant', () => {
     const dto = toItCustodyReceiptDto(receipt(), true);
-    expect(dto.nationalId).toBe('29801011234567');
+    expect(dto.nationalId).toBe('29001011200067');
     expect(dto.nationalIdVisible).toBe(true);
   });
 
   it('tells «not shown to you» from «HR has none»', () => {
     expect(receiptNationalId(null, true)).toEqual({ nationalId: null, nationalIdVisible: true });
-    expect(receiptNationalId('29801011234567', false)).toEqual({
+    expect(receiptNationalId('29001011200067', false)).toEqual({
       nationalId: null,
       nationalIdVisible: false,
     });

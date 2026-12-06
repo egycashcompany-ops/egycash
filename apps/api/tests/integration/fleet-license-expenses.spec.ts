@@ -98,7 +98,7 @@ describe('a licensing-expenses memo', () => {
       CreateFleetLicenseExpenseSchema.parse({
         date: '2026-09-24',
         renewal: {
-          vehicles: [{ vehicleId: null, plate: 'أ ق 1761' }],
+          vehicles: [{ vehicleId: null, plate: 'ا ب 0001' }],
           items: [
             {
               itemId: null,
@@ -119,7 +119,7 @@ describe('a licensing-expenses memo', () => {
           ],
         },
         extension: {
-          vehicles: [{ vehicleId: null, plate: 'أ ق 1791' }],
+          vehicles: [{ vehicleId: null, plate: 'ا ب 0002' }],
           items: [
             {
               itemId: null,
@@ -135,7 +135,7 @@ describe('a licensing-expenses memo', () => {
       }),
       ACTOR,
     );
-    expect(created.renewal?.vehicles).toEqual([{ vehicleId: null, code: null, plate: 'أ ق 1761' }]);
+    expect(created.renewal?.vehicles).toEqual([{ vehicleId: null, code: null, plate: 'ا ب 0001' }]);
     expect(created.renewal?.items.map((item) => [item.label, item.amount, item.paidBy])).toEqual([
       ['أمان', 600, 'visa'],
       ['دمغة', null, 'cash'],
@@ -198,8 +198,13 @@ describe('a licensing-expenses memo', () => {
     expect(inside.items.map((row) => row.id)).toEqual([dto.id]);
   });
 
-  it('starts the set-up from the department names, then keeps what is saved', async () => {
+  it("starts the set-up with no name — the names are the set-up's — then keeps what is saved", async () => {
     const empty = { renewal: { visa: [], cash: [] }, extension: { visa: [], cash: [] } };
+    expect(DEFAULT_LICENSE_EXPENSE_SIGNATURES).toEqual({
+      agent: '',
+      director: '',
+      generalManager: '',
+    });
     expect(await fleetLicenseExpenseService.getSettings()).toEqual({
       signatures: DEFAULT_LICENSE_EXPENSE_SIGNATURES,
       templates: empty,

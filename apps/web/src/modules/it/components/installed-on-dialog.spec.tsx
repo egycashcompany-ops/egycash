@@ -115,7 +115,7 @@ const KEEPER = [...STORE, 'itAsset.view'];
 
 const WALEED = '64b000000000000000000001';
 const HANY = '64b000000000000000000003';
-const WALEED_LABEL = 'وليد صفوت جلال (0100052)';
+const WALEED_LABEL = 'وليد صفوت جلال (9910052)';
 
 const asset = (over: Partial<ItAssetDto>): ItAssetDto =>
   ({
@@ -127,7 +127,7 @@ const asset = (over: Partial<ItAssetDto>): ItAssetDto =>
     branchId: 'b-hq',
     holder: {
       employeeId: WALEED,
-      employeeCode: '0100052',
+      employeeCode: '9910052',
       employeeName: 'وليد صفوت جلال',
       assignedAt: '2026-10-01T08:00:00.000Z',
     },
@@ -152,7 +152,7 @@ const PRINTER = asset({
     kind: 'employee',
     ...NO_DEPARTMENT,
     employeeId: HANY,
-    employeeCode: '0100091',
+    employeeCode: '9910091',
     employeeName: 'هاني رأفت سليم',
     assignedAt: '2026-09-01T08:00:00.000Z',
   },
@@ -175,7 +175,7 @@ const movement = (over: Partial<ItConsumableMovementDto> = {}): ItConsumableMove
   consumableName: 'حبر HP 59A',
   typeId: null,
   employeeId: WALEED,
-  employeeCode: '0100052',
+  employeeCode: '9910052',
   employeeName: 'وليد صفوت جلال',
   ...NO_DEPARTMENT,
   assetId: LAPTOP.id,
@@ -459,7 +459,7 @@ describe('the dialog — what was issued above, the recipient’s devices below'
     expect(html).toContain(`${PRINTER.assetCode} — ${PRINTER.name}`);
     expect(dataAttr(html, 'data-installed-on-holder')).toEqual([HANY]);
     expect(html).toContain(
-      ar('it.consumables.issue.deviceHeldByOther', { name: 'هاني رأفت سليم (0100091)' }),
+      ar('it.consumables.issue.deviceHeldByOther', { name: 'هاني رأفت سليم (9910091)' }),
     );
     // The recipient is not changed by it: still Waleed, above.
     expect(html).toContain(WALEED_LABEL);

@@ -92,7 +92,7 @@ const personRow = (headers: string[], p: Person): Cell[] =>
       القسم: 'التشغيل',
       الوظيفة: 'اخصائى صراف الى',
       'الرقم القومى': p.nationalId,
-      'رقم الهاتف': '01125232225',
+      'رقم الهاتف': '01000000123',
       'الحالة الاجتماعية': 'متزوج',
       'المؤهل الدراسي': 'بكالوريوس تجاره',
       'الموقف من التجنيد': 'ادى الخدمه',
@@ -177,7 +177,7 @@ describe('the workforce importer', () => {
     const nid = nextNationalId();
     await writeWorkbook(
       file,
-      [{ code: '0100004', nationalId: nid, name: 'جمال احمد محمد', hired: new Date('2020-01-05T00:00:00.000Z'), site: 'المهندسين' }],
+      [{ code: '9910004', nationalId: nid, name: 'جمال احمد محمد', hired: new Date('2020-01-05T00:00:00.000Z'), site: 'المهندسين' }],
       [],
     );
 
@@ -185,16 +185,16 @@ describe('the workforce importer', () => {
     expect(dry.mode).toBe('dry-run');
     expect(dry.counts.people).toBe(1);
     // A dry run must leave the database exactly as it found it.
-    expect(await employeeRepository.findByCodeSystem('0100004')).toBeNull();
+    expect(await employeeRepository.findByCodeSystem('9910004')).toBeNull();
 
     const report = await runImport({ file, apply: new Set(ALL_IMPORT_ACTIONS), actorId: adminId });
     expect(report.counts.imported).toBe(1);
     expect(report.counts.failed).toBe(0);
 
-    const employee = await employeeRepository.findByCodeSystem('0100004');
+    const employee = await employeeRepository.findByCodeSystem('9910004');
     expect(employee).not.toBeNull();
-    // THE claim: `010` + `0004`, exactly as it is printed on their contract.
-    expect(employee?.code).toBe('0100004');
+    // THE claim: `991` + `0004`, exactly as it is printed on their contract.
+    expect(employee?.code).toBe('9910004');
     expect(employee?.employeeNumber).toBe('0004');
     // No account, so no WhatsApp message and no email. This is the assertion that stands between
     // an import and ~1,670 real people receiving a password they never asked for.
@@ -204,7 +204,7 @@ describe('the workforce importer', () => {
   }, 240_000);
 
   it('keeps the insurance file, and never lets its wages become pay', async () => {
-    const employee = await employeeRepository.findByCodeSystem('0100004');
+    const employee = await employeeRepository.findByCodeSystem('9910004');
     expect(employee?.insurance?.insuranceNumber).toBe('17987259');
     expect(employee?.insurance?.basicWage).toBe(2370);
     expect(employee?.insurance?.employerShare).toBe(2362.5);
@@ -213,7 +213,7 @@ describe('the workforce importer', () => {
   });
 
   it('keeps the officer profile, including the rank the military status folded away', async () => {
-    const employee = await employeeRepository.findByCodeSystem('0100004');
+    const employee = await employeeRepository.findByCodeSystem('9910004');
     expect(employee?.officer?.rank).toBe('عميد');
     expect(employee?.officer?.reserveOfficer).toBe(true);
     // `ظابط` mapped to "served"; the rank itself survives here rather than being lost to the fold.
@@ -224,7 +224,7 @@ describe('the workforce importer', () => {
   });
 
   it('files «رخصة السلاح» in the SECURITY register, not on the employee', async () => {
-    const employee = await employeeRepository.findByCodeSystem('0100004');
+    const employee = await employeeRepository.findByCodeSystem('9910004');
     const held = await securityWeaponLicenseRepository.listByEmployeesSystem([
       String(employee?._id),
     ]);
@@ -233,7 +233,7 @@ describe('the workforce importer', () => {
     // The workbook says «شركة» for this person, which is a company-held licence.
     expect(licences).toHaveLength(1);
     expect(licences[0]?.ownership).toBe('company');
-    expect(licences[0]?.employeeCode).toBe('0100004');
+    expect(licences[0]?.employeeCode).toBe('9910004');
   });
 
   /**
@@ -242,7 +242,7 @@ describe('the workforce importer', () => {
    * institution would silently become the postgraduate one's.
    */
   it('reads the FIRST of each duplicated column into the primary qualification', async () => {
-    const employee = await employeeRepository.findByCodeSystem('0100004');
+    const employee = await employeeRepository.findByCodeSystem('9910004');
     expect(employee?.personal.education?.institution).toBe('جامعة القاهره');
     expect(employee?.personal.education?.graduationYear).toBe(2004);
     // And the second qualification is kept rather than dropped — `education` holds only one.
@@ -264,7 +264,7 @@ describe('the workforce importer', () => {
 
   /**
    * The rehire case, and the reason identity is the national ID rather than the code: this person
-   * left branch 010 and came back under a code from branch 050. Joined on the code they would be
+   * left branch 991 and came back under a code from branch 995. Joined on the code they would be
    * two people; joined on the national ID they are one, with two periods behind them.
    */
   it('makes a rehire ONE employee with two periods, under their current code', async () => {
@@ -272,10 +272,10 @@ describe('the workforce importer', () => {
     const nid = nextNationalId();
     await writeWorkbook(
       file,
-      [{ code: '0502001', nationalId: nid, name: 'عمر رضا', hired: new Date('2023-06-01T00:00:00.000Z'), site: 'الاسكندرية' }],
+      [{ code: '9952001', nationalId: nid, name: 'عمر رضا', hired: new Date('2023-06-01T00:00:00.000Z'), site: 'الاسكندرية' }],
       [
         {
-          code: '0100226',
+          code: '9910226',
           nationalId: nid,
           name: 'عمر رضا',
           hired: new Date('2018-03-01T00:00:00.000Z'),
@@ -290,8 +290,8 @@ describe('the workforce importer', () => {
     expect(report.counts.imported).toBe(1);
 
     // The old code belongs to nobody: it was the same person, not a second one.
-    expect(await employeeRepository.findByCodeSystem('0100226')).toBeNull();
-    const employee = await employeeRepository.findByCodeSystem('0502001');
+    expect(await employeeRepository.findByCodeSystem('9910226')).toBeNull();
+    const employee = await employeeRepository.findByCodeSystem('9952001');
     expect(employee).not.toBeNull();
     expect(employee?.status).toBe('active');
     expect(employee?.employmentPeriods).toHaveLength(2);
@@ -306,7 +306,7 @@ describe('the workforce importer', () => {
     const file = join(dir, 'exited.xlsx');
     await writeWorkbook(file, [], [
       {
-        code: '0300857',
+        code: '9930857',
         nationalId: nextNationalId(),
         name: 'مصطفى عبد الباسط',
         hired: new Date('2019-01-01T00:00:00.000Z'),
@@ -318,7 +318,7 @@ describe('the workforce importer', () => {
     const report = await runImport({ file, apply: new Set(ALL_IMPORT_ACTIONS), actorId: adminId });
     expect(report.counts.imported).toBe(1);
 
-    const employee = await employeeRepository.findByCodeSystem('0300857');
+    const employee = await employeeRepository.findByCodeSystem('9930857');
     expect(employee?.status).toBe('exited');
     // `انقطاع` is absconding — the company ended it, so a termination rather than a resignation.
     expect(employee?.exit?.type).toBe('termination');
@@ -338,7 +338,7 @@ describe('the workforce importer', () => {
     const file = join(dir, 'high.xlsx');
     await writeWorkbook(
       file,
-      [{ code: '0102717', nationalId: nextNationalId(), name: 'سعيد فتحي', hired: new Date('2021-05-01T00:00:00.000Z'), site: 'المهندسين' }],
+      [{ code: '9912717', nationalId: nextNationalId(), name: 'سعيد فتحي', hired: new Date('2021-05-01T00:00:00.000Z'), site: 'المهندسين' }],
       [],
     );
     await runImport({ file, apply: new Set(ALL_IMPORT_ACTIONS), actorId: adminId });
@@ -355,7 +355,7 @@ describe('the workforce importer', () => {
     const file = join(dir, 'low.xlsx');
     await writeWorkbook(
       file,
-      [{ code: '0100007', nationalId: nextNationalId(), name: 'هالة سمير', hired: new Date('2022-02-01T00:00:00.000Z'), site: 'المهندسين' }],
+      [{ code: '9910007', nationalId: nextNationalId(), name: 'هالة سمير', hired: new Date('2022-02-01T00:00:00.000Z'), site: 'المهندسين' }],
       [],
     );
     await runImport({ file, apply: new Set(ALL_IMPORT_ACTIONS), actorId: adminId });
@@ -393,7 +393,7 @@ describe('the workforce importer', () => {
       file,
       [
         {
-          code: '0100310',
+          code: '9910310',
           nationalId: nextNationalId(),
           name: 'ياسر منير',
           hired: new Date('2023-01-02T00:00:00.000Z'),
@@ -408,7 +408,7 @@ describe('the workforce importer', () => {
     expect(report.counts.imported).toBe(1);
     // Matched the title that already existed rather than minting a second copy of it.
     expect(report.counts.jobTitlesCreated).toBe(0);
-    expect(await employeeRepository.findByCodeSystem('0100310')).not.toBeNull();
+    expect(await employeeRepository.findByCodeSystem('9910310')).not.toBeNull();
   }, 240_000);
 
   it('refuses the workbook when a sheet is missing rather than importing half of it', async () => {
@@ -743,7 +743,7 @@ describe('recording that a leaver has left, and only what was agreed to', () => 
     const report = await run('pick-skip.xlsx', [changed], [], ['added']);
     expect(report.counts.updated).toBe(1);
     expect((await employeeRepository.findByCodeSystem(person.code))?.personal.contact.primaryPhone).toBe(
-      '01125232225',
+      '01000000123',
     );
 
     // And writes them once it is.

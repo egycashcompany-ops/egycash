@@ -16,7 +16,7 @@ const E2 = '65b000000000000000000002';
 
 const row = (overrides: Partial<HrWeaponLicenceRow> = {}): HrWeaponLicenceRow => ({
   employeeId: E1,
-  code: '0100026',
+  code: '0910026',
   branchId: '65b0000000000000000000b1',
   type: 'company',
   expiry: new Date('2027-06-30T00:00:00.000Z'),
@@ -29,7 +29,7 @@ describe('planWeaponLicenceBackfill', () => {
     expect(plan.create).toEqual([
       {
         employeeId: E1,
-        employeeCode: '0100026',
+        employeeCode: '0910026',
         branchId: '65b0000000000000000000b1',
         ownership: 'company',
         expiresAt: new Date('2027-06-30T00:00:00.000Z'),
@@ -56,7 +56,7 @@ describe('planWeaponLicenceBackfill', () => {
     const held = new Set([heldKey(E1, 'company')]);
     const plan = planWeaponLicenceBackfill([row()], held);
     expect(plan.create).toEqual([]);
-    expect(plan.alreadyHeld).toEqual([{ employeeCode: '0100026', ownership: 'company' }]);
+    expect(plan.alreadyHeld).toEqual([{ employeeCode: '0910026', ownership: 'company' }]);
   });
 
   it('is keyed on (employee, ownership), so the OTHER half is still copied', () => {
@@ -73,12 +73,12 @@ describe('planWeaponLicenceBackfill', () => {
     // Not filed as company (which would claim the company is answerable for a weapon it is not),
     // not filed as personal (which would hide it), not dropped silently.
     expect(plan.create).toEqual([]);
-    expect(plan.unmapped).toEqual([{ employeeCode: '0100026', type: 'motorcycle' }]);
+    expect(plan.unmapped).toEqual([{ employeeCode: '0910026', type: 'motorcycle' }]);
   });
 
   it('copies what it understands even when some rows cannot be mapped', () => {
     const plan = planWeaponLicenceBackfill(
-      [row(), row({ employeeId: E2, code: '0100027', type: 'motorcycle' })],
+      [row(), row({ employeeId: E2, code: '9910027', type: 'motorcycle' })],
       new Set(),
     );
     expect(plan.create).toHaveLength(1);

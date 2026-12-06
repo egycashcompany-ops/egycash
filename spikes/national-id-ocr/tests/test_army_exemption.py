@@ -57,7 +57,7 @@ def test_a_national_id_back_is_not_a_match_even_unconfigured():
 
 
 def test_an_egycash_id_is_not_a_match():
-    read = read_exemption_lines(["EGY CASH", "الاسم محمد", "0100004"], profile=ExemptionProfile(), today=TODAY)
+    read = read_exemption_lines(["EGY CASH", "الاسم محمد", "9910004"], profile=ExemptionProfile(), today=TODAY)
     assert read.verdict.status == "not_match"
     assert "looks_like_egycash_id" in read.verdict.reasons
 

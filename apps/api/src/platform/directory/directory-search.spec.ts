@@ -44,14 +44,14 @@ describe('the directory register', () => {
 
   it('hands the whole question to the source it has', async () => {
     const lookup = vi.fn(async () => ({
-      items: [person('0100026')],
+      items: [person('9910026')],
       meta: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
     }));
     registerEmployeeSearchLookup(lookup);
 
     const page = await searchDirectoryEmployees(query({ search: 'مصطفى', status: 'exited' }));
 
-    expect(page.items.map((p) => p.code)).toEqual(['0100026']);
+    expect(page.items.map((p) => p.code)).toEqual(['9910026']);
     expect(lookup).toHaveBeenCalledWith(
       expect.objectContaining({ search: 'مصطفى', status: 'exited' }),
     );

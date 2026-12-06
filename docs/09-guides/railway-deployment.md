@@ -188,20 +188,26 @@ on the **app** service. Every deploy after that builds whatever a code change de
 > and photos in Files behind each module's access checks.
 >
 > **What still starts at boot** reads only the database: the Fleet repairs (`accidents-clear`,
-> `violations-restore`, `odometer-fix`, `readings-fix`, `dealership-backfill`), the one-off clean
-> of the stored run reports (`go-live:mask-outcomes:v1`: a full card number in an outcome becomes
-> its last four), the one-off copies of the signatories into their settings
-> (`go-live:fleet-signatories-to-db:v1`: custody papers, licence-expense memo, Fleet reports) and of
-> the ID card's signer into HR's ID-card settings (`go-live:hr-id-card-signer-to-db:v1`) — each
-> writes only where no value is stored and keeps counts only — IT's register restart, consumable
-> types and screen grants, and HR's working-hours grants. Each is versioned and leased in its run collection, so a redeploy repeats
-> none of them; each writes its outcome (counts only) where `GET /api/v1/fleet/go-live` or its own
-> collection shows it. The Fleet seed also still runs the reset (`go-live:reset:v2`, once per
-> database) and the house vocabulary (create-if-missing, every boot); both read only code. On a
-> database that never went live (a developer's, a fresh install, CI), the five Fleet repairs and the
-> Fleet signatories copy close at once as `notLive` and write nothing; the ID card's signer copy
-> does the same on a database where no company ID card was ever printed. Both copies are audited
-> under the seeding admin, with a `source` line naming their run.
+> `violations-restore`, `odometer-fix`, `readings-fix`, `dealership-backfill`), the one-off cleans
+> of the stored run reports — Fleet's (`go-live:mask-outcomes:v1`: a full card number or phone in
+> an outcome becomes its last four) and IT's (`go-live:it-mask-outcomes:v1`: every phone number,
+> SIM serial and device serial, tag, printed label or IMEI in an `it_go_live_runs` outcome becomes
+> its last four, the api only, right after Fleet's) — IT's register restart, consumable types and
+> screen grants, and HR's working-hours grants. Each is versioned in its run collection, so a
+> redeploy repeats none of them; each writes its outcome (counts only) where
+> `GET /api/v1/fleet/go-live` or its own collection shows it. The Fleet seed also still runs the
+> reset (`go-live:reset:v2`, once per database) and the house vocabulary (create-if-missing, every
+> boot); both read only code. On a database that never went live (a developer's, a fresh
+> install, CI), the five Fleet repairs close at once as `notLive` and write nothing; IT's clean
+> records zeros where there is no IT run row.
+>
+> **The two one-off copies of the signatories ran and are gone.** PR-1 shipped a step that copied
+> the names the papers printed into their settings (Fleet's custody papers, licence-expense memo
+> and printed reports) and one that copied the ID card's signer into HR's ID-card settings. Both
+> ran once in production (`done`, with names written) and the next release (security step 3)
+> deleted them and their start calls. The settings they wrote stay in the database and are changed
+> from their screens; the code's defaults name nobody, so a fresh database prints the offices over
+> blank lines until somebody saves the names.
 >
 > **An import in the future** reads a file the operator places on the service's private volume
 > for the run, or an upload screen — never a file committed to git. `scripts/check-secrets.mjs`
@@ -275,17 +281,13 @@ papers print (signatories, the ID card's signer) are settings, saved from their 
 2. Every file-reading go-live mark is `done` (Fleet on `GET /api/v1/fleet/go-live`, IT in
    `it_go_live_runs`, Operations in `operations_go_live_runs`), including
    `go-live:fuel-card-thumbs-files:v1`: a step whose file is gone can never finish.
-3. Production has printed at least one company ID card (an employee with `idCard.printCount` above
-   0): the ID card's signer is copied only into a database that printed it. Without one the copy
-   closes as `notLive`, and HR types the signer once in «إعدادات الكارنيه».
 
-**After the deploy**, on production:
+**After the PR-1 deploy**, on production:
 
 1. The boot logs show no `the go-live data is not in this build` line and no go-live error.
-2. `GET /api/v1/fleet/go-live` lists `go-live:mask-outcomes:v1` and
-   `go-live:fleet-signatories-to-db:v1` as `done` (counts only), and no outcome shows more than a
-   card's last four, and neither signatories run says `notLive`; `hr_go_live_runs` holds
-   `go-live:hr-id-card-signer-to-db:v1` as `done`, without `notLive`.
+2. `GET /api/v1/fleet/go-live` lists `go-live:mask-outcomes:v1` as `done` (counts only), and no
+   outcome shows more than a card's last four. (The two signatory copies (§4b) were checked
+   `done`, with names written; security step 3 then removed both steps.)
 3. A user who may view fuel cards but not reveal them still sees every go-live card's thumbnail
    (they are read from Files only now).
 4. The custody papers («إعداد المذكرات»), a licence-expense memo and a printed Fleet report show the
@@ -295,6 +297,16 @@ papers print (signatories, the ID card's signer) are settings, saved from their 
    from «إعدادات الكارنيه» (on any card, `employee.editPersonal` company-wide), a card printed by a
    holder of the print grant carries it.
 7. «تصحيح أرقام الكروت» still reads every unit as done.
+
+**After the security step 3 deploy**, on production:
+
+1. `it_go_live_runs` holds `go-live:it-mask-outcomes:v1` with an outcome of counts only —
+   `{ rows, masked, phones, sims, serials, failed }`, `failed` 0 — and no IT run row's outcome
+   shows more than a phone's, a SIM's or a device's last four («•••• 1234»), the branch custody's
+   `tag` and `externalTag` included (a Dell's service tag is its serial). A row whose rewrite
+   failed leaves no run row: the next boot of the api retries, finding less to do.
+2. The custody papers, a licence-expense memo, a printed Fleet report and an ID card still show
+   the same signatories: they are read from their settings, which the removed copies wrote.
 
 ## 5. Serving under a subpath — `https://egycash.com.eg/ecms`
 

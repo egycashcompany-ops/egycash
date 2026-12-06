@@ -21,14 +21,13 @@ import { startOdometerFixGoLive } from './modules/fleet/go-live/odometer-fix';
 import { startReadingsFixGoLive } from './modules/fleet/go-live/readings-fix';
 import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealership-backfill';
 import { startMaskOutcomesGoLive } from './modules/fleet/go-live/mask-outcomes';
-import { startFleetSignatoriesToDbGoLive } from './modules/fleet/go-live/settings-defaults-to-db';
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
 import { startItConsumableTypesGoLive } from './modules/it/go-live/consumable-types';
 import { startItConsumableCounterTypesGoLive } from './modules/it/go-live/consumable-counter-types';
 import { startItScreenGrantsGoLive } from './modules/it/go-live/screen-grants';
+import { startItMaskOutcomesGoLive } from './modules/it/go-live/mask-outcomes';
 import { startHrWorkingHoursGrantsGoLive } from './modules/hr/go-live/working-hours-grants';
 import { startHrApplicantReturnGrantsGoLive } from './modules/hr/go-live/applicant-return-grants';
-import { startIdCardSignerToDbGoLive } from './modules/hr/employee-management/employees/id-card/signer-to-db';
 import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
@@ -80,13 +79,10 @@ const main = async (): Promise<void> => {
   // The stored go-live run reports, cleaned once: a full card number in an outcome becomes its
   // last four (`go-live:mask-outcomes:v1`, counts only; see the file). The api ONLY.
   startMaskOutcomesGoLive();
-  // «go-live:fleet-signatories-to-db:v1» — today's signatories copied once into their settings where
-  // none is stored (never over a value), counts only; the code defaults name nobody now (see the
-  // file). The api ONLY.
-  startFleetSignatoriesToDbGoLive();
-  // «go-live:hr-id-card-signer-to-db:v1» — the ID card's signer name and title copied once into HR's
-  // ID-card settings where none is set, the same way (see the file). The api ONLY.
-  startIdCardSignerToDbGoLive();
+  // IT's stored go-live run reports, cleaned the same way: every phone, SIM serial and device serial
+  // in an outcome becomes its last four (`go-live:it-mask-outcomes:v1`, counts only; see the file).
+  // The api ONLY.
+  startItMaskOutcomesGoLive();
   // «شيل كل الأصول معادا AST-00005 وخليه AST-00001» — confirmed by the owner on 4 October: the IT
   // asset register restarted, once, softly (see the file).
   startItAssetRestartGoLive();

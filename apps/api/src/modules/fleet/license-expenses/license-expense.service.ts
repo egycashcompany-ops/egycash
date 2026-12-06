@@ -41,8 +41,7 @@ import { settlementField, settlementOf } from './license-expense-lock';
 /**
  * What a new memo's signatures start from before the set-up is saved: nobody. People's names do
  * not belong in the code — they are what «إعداد نماذج مصروفات التراخيص» saves; the names the memos
- * carried until this release were copied there once, by the deploy
- * (`go-live/settings-defaults-to-db.ts`).
+ * carried until the 2026-12 release were copied there once, by that release's deploy.
  */
 export const DEFAULT_LICENSE_EXPENSE_SIGNATURES: FleetLicenseExpenseSignatures = {
   agent: '',

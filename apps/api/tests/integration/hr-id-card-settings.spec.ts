@@ -2,20 +2,16 @@
 //
 // The owner's choice for the company ID card («التوقيع يتحفظ محمي»): the artwork ships unsigned, the
 // signature is a private file behind the card's print grant, and the signer printed under it is
-// HR's setting — copied once from the code by `signer-to-db.ts`. What only a server can prove:
+// HR's setting. What only a server can prove:
 //
 //   1. WHO. Reading the settings and the signature is the print grant (`employee.editPersonal`) at
 //      any scope; changing either is that grant company-wide; seeing employees is neither.
 //   2. THE SIGNATURE IS PRIVATE AND SINGLE. It is filed as its own entity type, served as what its
 //      bytes are and never cached; a replaced one is retired, a removed one stops being served.
-//   3. THE COPY IS ONCE AND NEVER OVER A VALUE. The one-off step writes the signer only where the
-//      row holds none, keeps counts only in its run row, and does nothing on its second run.
 //
-// Every person and value here is invented; the copied signer is compared by reference to the
-// step's own constant, never written out.
+// Every person and value here is invented.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import { platformPermissions, SettingKeys, type IdCardSettingsDto } from '@ecms/contracts';
@@ -31,16 +27,6 @@ import { userService } from '../../src/platform/users';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
-import { HrGoLiveRunModel } from '../../src/modules/hr/go-live/go-live-run.model';
-import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
-import { AuditLogModel } from '../../src/platform/audit/audit.model';
-import { env } from '../../src/infrastructure/config/env';
-import { IdCardSettingsModel } from '../../src/modules/hr/employee-management/employees/id-card/id-card-settings.model';
-import {
-  ID_CARD_SIGNER_TO_DB_MARK,
-  ID_CARD_SIGNER_UNTIL_NOW,
-  copyIdCardSignerToDb,
-} from '../../src/modules/hr/employee-management/employees/id-card/signer-to-db';
 
 const PASSWORD = 'Str0ng#Pass!';
 
@@ -418,136 +404,5 @@ describe('the signature', () => {
     const again = await removeSignature(hrToken);
     expect(again.status).toBe(200);
     expect(data<IdCardSettingsDto>(again).hasSignature).toBe(false);
-  });
-});
-
-// ── The one-off copy of the signer ────────────────────────────────────────────
-
-describe('the signer copied once from the code (signer-to-db)', () => {
-  const reset = async (): Promise<void> => {
-    await IdCardSettingsModel.deleteMany({});
-    await HrGoLiveRunModel.deleteMany({ key: ID_CARD_SIGNER_TO_DB_MARK });
-  };
-  /** One employee whose card was printed: the database relied on the signer the code printed. */
-  const PRINTED_ID = new Types.ObjectId();
-  const printOneCard = async (): Promise<void> => {
-    await EmployeeModel.collection.insertOne({
-      _id: PRINTED_ID,
-      isDeleted: true,
-      idCard: { printCount: 1 },
-    });
-  };
-  let seedAdminId = '';
-
-  it('a database that never printed a card gets no signer, and the step is closed for good', async () => {
-    await reset();
-    expect(await EmployeeModel.collection.countDocuments({ 'idCard.printCount': { $gt: 0 } })).toBe(
-      0,
-    );
-    expect(await copyIdCardSignerToDb()).toEqual({
-      status: 'done',
-      written: 0,
-      alreadySet: 0,
-      notLive: true,
-    });
-    expect(await IdCardSettingsModel.countDocuments({}).exec()).toBe(0);
-    const run = await HrGoLiveRunModel.findOne({ key: ID_CARD_SIGNER_TO_DB_MARK })
-      .lean<{ outcome: Record<string, unknown> }>()
-      .exec();
-    expect(run?.outcome).toEqual({ written: 0, alreadySet: 0, notLive: true });
-    // A card printed later does not reopen it: the step is done.
-    await printOneCard();
-    expect(await copyIdCardSignerToDb()).toEqual({ status: 'alreadyDone' });
-    expect(await IdCardSettingsModel.countDocuments({}).exec()).toBe(0);
-  });
-
-  it('without the seeding admin writes nothing and records no run, so the next boot copies it', async () => {
-    await reset();
-    expect(await userService.findByEmail(env.SEED_ADMIN_EMAIL)).toBeNull();
-    expect(await copyIdCardSignerToDb()).toEqual({ status: 'noAdmin' });
-    expect(await IdCardSettingsModel.countDocuments({}).exec()).toBe(0);
-    expect(await HrGoLiveRunModel.countDocuments({ key: ID_CARD_SIGNER_TO_DB_MARK }).exec()).toBe(
-      0,
-    );
-    seedAdminId = await mkUser(env.SEED_ADMIN_EMAIL);
-  });
-
-  it('writes both lines into an empty set-up, keeps counts only, and never runs twice', async () => {
-    await reset();
-    expect(await copyIdCardSignerToDb()).toEqual({ status: 'done', written: 2, alreadySet: 0 });
-
-    const read = data<IdCardSettingsDto>(await readSettings(branchHrToken));
-    expect(read.signerName).toBe(ID_CARD_SIGNER_UNTIL_NOW.signerName);
-    expect(read.signerTitle).toBe(ID_CARD_SIGNER_UNTIL_NOW.signerTitle);
-    expect(read.hasSignature).toBe(false);
-
-    const run = await HrGoLiveRunModel.findOne({ key: ID_CARD_SIGNER_TO_DB_MARK })
-      .lean<{ outcome: Record<string, unknown> }>()
-      .exec();
-    expect(run?.outcome).toEqual({ written: 2, alreadySet: 0 });
-    const stored = JSON.stringify(run?.outcome);
-    expect(stored).not.toContain(ID_CARD_SIGNER_UNTIL_NOW.signerName);
-    expect(stored).not.toContain(ID_CARD_SIGNER_UNTIL_NOW.signerTitle);
-
-    // Audited as a settings save, under the seeding admin, naming the run.
-    const audits = await AuditLogModel.find({ 'entityRef.entityType': 'idCardSettings' })
-      .sort({ at: -1 })
-      .lean()
-      .exec();
-    const copied = audits.find((audit) =>
-      audit.changes.some((change) => change.field === 'source'),
-    );
-    expect(copied?.action).toBe('create');
-    expect(String(copied?.actor.userId)).toBe(seedAdminId);
-    expect(copied?.changes).toContainEqual({
-      field: 'source',
-      old: null,
-      new: ID_CARD_SIGNER_TO_DB_MARK,
-    });
-    expect(copied?.changes.map((change) => change.field).sort()).toEqual([
-      'signerName',
-      'signerTitle',
-      'source',
-    ]);
-    const settingsRow = await IdCardSettingsModel.findOne({}).lean().exec();
-    expect(String(settingsRow?.createdBy)).toBe(seedAdminId);
-
-    // HR clears the title afterwards: the second run changes nothing.
-    await saveSettings(hrToken, {
-      signerName: read.signerName,
-      signerTitle: '',
-      version: read.version,
-    });
-    expect(await copyIdCardSignerToDb()).toEqual({ status: 'alreadyDone' });
-    expect(data<IdCardSettingsDto>(await readSettings(hrToken)).signerTitle).toBe('');
-  });
-
-  it('never writes over a line HR already set', async () => {
-    await reset();
-    const first = await saveSettings(hrToken, { signerName: 'اسم كتبه القسم', signerTitle: '' });
-    expect(first.status).toBe(200);
-
-    expect(await copyIdCardSignerToDb()).toEqual({ status: 'done', written: 1, alreadySet: 1 });
-    const read = data<IdCardSettingsDto>(await readSettings(hrToken));
-    expect(read.signerName).toBe('اسم كتبه القسم');
-    expect(read.signerTitle).toBe(ID_CARD_SIGNER_UNTIL_NOW.signerTitle);
-    // The update is audited with the one line it wrote, and the run it came from.
-    const update = await AuditLogModel.findOne({
-      'entityRef.entityType': 'idCardSettings',
-      action: 'update',
-      'changes.field': 'source',
-    })
-      .lean()
-      .exec();
-    expect(update?.changes.map((change) => change.field).sort()).toEqual(['signerTitle', 'source']);
-    expect(String(update?.actor.userId)).toBe(seedAdminId);
-  });
-
-  it('keeps a signature on file as it is', async () => {
-    await reset();
-    expect((await uploadSignature(hrToken, PNG, 'signature.png', 'image/png')).status).toBe(200);
-    expect(await copyIdCardSignerToDb()).toEqual({ status: 'done', written: 2, alreadySet: 0 });
-    expect(data<IdCardSettingsDto>(await readSettings(hrToken)).hasSignature).toBe(true);
-    expect(Buffer.compare((await readSignature(hrToken)).body as Buffer, PNG)).toBe(0);
   });
 });

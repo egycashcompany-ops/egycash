@@ -1,12 +1,8 @@
-// «إعدادات الكارنيه» — the signature's rules and the one-off signer copy's wiring, as pure decisions.
+// «إعدادات الكارنيه» — the signature's rules, as pure decisions.
 //
 // The integration suite (`tests/integration/hr-id-card-settings.spec.ts`) proves them over HTTP and
 // against a real mongo; this pins the logic in isolation: what counts as a signature picture, which
-// file is THE signature, who the Files service lets near it, what the screen is told, and that the
-// api — and only the api — starts the copy.
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// file is THE signature, who the Files service lets near it, and what the screen is told.
 import { Types } from 'mongoose';
 import { describe, expect, it, vi } from 'vitest';
 import { type AuthContext } from '../../../../../shared/types';
@@ -25,16 +21,6 @@ const {
   isIdCardSignatureFile,
 } = await import('./id-card-signature.files');
 const { toIdCardSettingsDto } = await import('./id-card-settings.service');
-const { ID_CARD_SIGNER_TO_DB_MARK } = await import('./signer-to-db');
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const API_ROOT = join(HERE, '..', '..', '..', '..', '..', '..');
-
-/** Source with comments removed: a call commented out must not keep the guard green. */
-const code = (path: string): string =>
-  readFileSync(join(API_ROOT, path), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '');
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
@@ -191,20 +177,5 @@ describe('what the print screen is told', () => {
       version: 4,
       canEdit: true,
     });
-  });
-});
-
-describe('the one-off signer copy is started by the deploy', () => {
-  it('runs once per version', () => {
-    expect(ID_CARD_SIGNER_TO_DB_MARK).toBe('go-live:hr-id-card-signer-to-db:v1');
-  });
-
-  it('the api starts it', () => {
-    expect(code('src/server.ts')).toContain('startIdCardSignerToDbGoLive();');
-  });
-
-  // Not the worker: HR's one-off steps run from the api alone (see the step's header).
-  it('the worker does not', () => {
-    expect(code('src/worker.ts')).not.toContain('startIdCardSignerToDbGoLive');
   });
 });

@@ -1,7 +1,7 @@
 // «إعدادات الكارنيه» — what the company ID card prints under its signature, and the signature.
 //
-// One row for the whole company, keyed `'default'`, absent until somebody saves (or the one-off
-// copy in `signer-to-db.ts` writes the signer the cards printed until now). It holds:
+// One row for the whole company, keyed `'default'`, absent until somebody saves (production's row
+// was written once by the deploy that moved the signer out of the web code). It holds:
 //
 //   * the signer's name and title, printed under the signature — '' prints nothing;
 //   * the link to the signature's picture (`signatureFileId`), a private Files entity of its own

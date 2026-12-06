@@ -13615,6 +13615,9 @@ const en: Record<string, string> = {
     'Not ticked «Captain» — kept in this slot from before the rule. Take them out, or move them to a specialist’s slot.',
   'operations.crewPlan.wrongSlot.held.notSpecialist':
     'A captain only — kept in this slot from before the rule. Take them out, or move them to the captain’s slot.',
+  // §20, code review finding 4: marked neither — no slot takes them newly, so no move is offered.
+  'operations.crewPlan.wrongSlot.held.noRole':
+    'Marked neither «Captain» nor «Specialist» on the crew roster — kept in this slot from before. Take them out, or mark them on the roster.',
   'operations.crewPlan.refused.notCaptain':
     '{{name}} is not a captain — take them out of the captain’s slot on this row.',
   'operations.crewPlan.refused.notSpecialist':
@@ -31832,6 +31835,9 @@ const ar: Record<string, string> = {
     'غير مُعلَّم «قائد» — بقي في هذه الخانة من قبل هذه القاعدة. أخرِجه، أو انقله إلى خانة أخصائي.',
   'operations.crewPlan.wrongSlot.held.notSpecialist':
     'قائد فقط — بقي في هذه الخانة من قبل هذه القاعدة. أخرِجه، أو انقله إلى خانة القائد.',
+  // §20، المراجعة البند 4: لا تأخذه خانة جديدة، فلا يُقترح نقله.
+  'operations.crewPlan.wrongSlot.held.noRole':
+    'غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم» — بقي في هذه الخانة من قبل. أخرِجه، أو علِّمه في الكشف.',
   'operations.crewPlan.refused.notCaptain': '{{name}} ليس قائدًا — أخرِجه من خانة القائد في هذا الصف.',
   'operations.crewPlan.refused.notSpecialist':
     '{{name}} ليس أخصائيًا — أخرِجه من خانة الأخصائي في هذا الصف.',

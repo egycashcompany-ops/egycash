@@ -905,6 +905,16 @@ const CREW_PLAN_KEYS = [
   ...['refused.slot', 'standingWrongSlot', 'vanWrongSlot', 'vanWrongSlotWho'].map(
     (key) => `operations.crewPlan.${key}`,
   ),
+  // §20, the code review: somebody with no role marked — the refused drop and why, the word over
+  // the slot, the swap's reason, a van refused to his row, and the held seat's own words.
+  ...[
+    'drop.noRole',
+    'drop.noRoleWhy',
+    'wrongSlot.over.noRole',
+    'swap.reason.noRole',
+    'vanNoRoleWho',
+    'wrongSlot.held.noRole',
+  ].map((key) => `operations.crewPlan.${key}`),
   // Round 28b critic — the standing crew's load: the vans whose standing direction it left behind,
   // and the toggle held while the areas' list loads.
   'operations.crewPlan.standingDirectionLeft',
@@ -1333,6 +1343,24 @@ describe('the pools say who they hold (§20)', () => {
     expect(translate(locale, 'operations.crew.pools.noCaptainsFlagged')).toBe(captains);
     expect(translate(locale, 'operations.crew.pools.noSpecialistsFlagged')).toBe(specialists);
     expect(translate(locale, 'operations.crew.pools.flagSpecialists')).toBe(link);
+  });
+
+  // Code review of §20, finding 4: a held seat of somebody ticked neither is not told to move to a
+  // specialist's slot (the save refuses that too) — his own words; a captain-only keeps his.
+  it.each([
+    [
+      'ar',
+      'غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم» — بقي في هذه الخانة من قبل. أخرِجه، أو علِّمه في الكشف.',
+      'غير مُعلَّم «قائد» — بقي في هذه الخانة من قبل هذه القاعدة. أخرِجه، أو انقله إلى خانة أخصائي.',
+    ],
+    [
+      'en',
+      'Marked neither «Captain» nor «Specialist» on the crew roster — kept in this slot from before. Take them out, or mark them on the roster.',
+      'Not ticked «Captain» — kept in this slot from before the rule. Take them out, or move them to a specialist’s slot.',
+    ],
+  ] as const)('the held seat’s words, %s', (locale, unmarked, specialistOnly) => {
+    expect(translate(locale, 'operations.crewPlan.wrongSlot.held.noRole')).toBe(unmarked);
+    expect(translate(locale, 'operations.crewPlan.wrongSlot.held.notCaptain')).toBe(specialistOnly);
   });
 
   // Somebody ticked neither, newly put in a specialist's slot, is refused as «not a specialist» —

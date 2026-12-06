@@ -582,6 +582,18 @@ export const wrongSlotOf = (role: CrewRole, slot: CrewSlot): WrongSlot | null =>
   fitsCrewSlot(role, slot) ? null : slot === 'captain' ? 'notCaptain' : 'notSpecialist';
 
 /**
+ * Code review of §20, finding 4 — the words of a held seat's mark (`wrongSlot.held.*`): the slot's
+ * (`notCaptain` / `notSpecialist`, each with the move that answers it), but for somebody ticked
+ * neither «قائد» nor «أخصائي» his own (`noRole`): no slot takes him newly, so «انقله إلى خانة أخصائي»
+ * would be a move the save refuses — he is taken out, or marked on «كشف الأطقم». The ATM board's
+ * marks never reach it: only a recorded leader is ringed there (`atmWrongSlotOf`).
+ */
+export const heldWordsOf = (
+  member: Pick<OperationsCrewMemberDto, 'requirements'>,
+  why: WrongSlot,
+): WrongSlot | 'noRole' => (isCrewRoleMarked(member.requirements) ? why : 'noRole');
+
+/**
  * The people on a row who sit in a slot their role does not fit — held seats, by who and where.
  * `roleOf` answers null for somebody whose role the board cannot read (the roster no longer names
  * him): he is not judged here — the save, which reads his requirements, is.

@@ -28,7 +28,7 @@ import {
   type DropDecision,
   type DropTarget,
 } from '../lib/crew-drag';
-import { type CrewSlot, type WrongSlot } from '../lib/crew-plan';
+import { heldWordsOf, type CrewSlot, type WrongSlot } from '../lib/crew-plan';
 import { CrewPlanChip } from './CrewPlanChip';
 import { scopedKey, useCrewPlanScope } from './crew-plan-scope';
 import { ON_TINT } from './shift-type-look';
@@ -159,7 +159,8 @@ export const CrewPlanSlot = ({
               : {
                   why: wrong,
                   badge: t(`operations.crewPlan.wrongSlot.badge.${wrong}`),
-                  reason: t(`operations.crewPlan.wrongSlot.held.${wrong}`),
+                  // §20 — somebody marked neither has his own advice (`heldWordsOf`).
+                  reason: t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`),
                 }
           }
           refused={named}

@@ -233,6 +233,7 @@ import {
   crewShortfall,
   discardRow,
   freeMember,
+  heldWordsOf,
   isBlankRow,
   isCrewClash,
   isRemovableRow,
@@ -1540,7 +1541,8 @@ export const CrewBoardPage = (): JSX.Element => {
                   : {
                       why: wrong,
                       badge: t(`operations.crewPlan.wrongSlot.badge.${wrong}`),
-                      reason: t(`operations.crewPlan.wrongSlot.held.${wrong}`),
+                      // §20 — somebody marked neither has his own advice (`heldWordsOf`).
+                      reason: t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`),
                     }
               }
               refused={

@@ -686,7 +686,10 @@ describe('Round 23 — a seat held from before the rule is marked, never removed
     // Not for somebody the roster no longer names — his requirements cannot be read.
     expect(page).toContain('const wrong = byId.has(employeeId)');
     expect(page).toContain('badge: t(`operations.crewPlan.wrongSlot.badge.${wrong}`)');
-    expect(page).toContain('reason: t(`operations.crewPlan.wrongSlot.held.${wrong}`)');
+    // §20 (code review, finding 4): somebody marked neither has his own advice.
+    expect(page).toContain(
+      'reason: t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`)',
+    );
     expect(page).not.toContain('outOfRole');
   });
 

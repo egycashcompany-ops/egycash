@@ -510,6 +510,32 @@ describe('Round 27 — `CrewPlanSlot`, the board’s slot', () => {
     expect(text(html)).toContain(t('operations.crewPlan.wrongSlot.badge.notSpecialist'));
   });
 
+  // Code review of §20, finding 4: somebody ticked neither «قائد» nor «أخصائي» held in the captain's
+  // slot is not told to move to a specialist's slot — no new slot takes him (the save refuses it).
+  it('words a held seat of somebody marked neither as his own — never «انقله إلى خانة أخصائي»', () => {
+    const unmarked: OperationsCrewMemberDto = {
+      ...CAPTAIN,
+      employeeId: 'e-un',
+      requirements: {
+        ...(CAPTAIN.requirements as NonNullable<OperationsCrewMemberDto['requirements']>),
+        isCaptain: false,
+      },
+    };
+    const html = slot({
+      seats: [{ member: unmarked, wrong: 'notCaptain', refused: false, seatedAt: null }],
+    });
+    expect(html).toContain('data-wrong-slot="notCaptain"');
+    expect(text(html)).toContain(t('operations.crewPlan.wrongSlot.badge.notCaptain'));
+    expect(html).toContain(`title="${t('operations.crewPlan.wrongSlot.held.noRole')}"`);
+    expect(html).not.toContain(t('operations.crewPlan.wrongSlot.held.notCaptain'));
+    // A captain-only held in a specialist's slot keeps the slot's own advice.
+    const captain = slot({
+      slot: 'specialist1',
+      seats: [{ member: CAPTAIN, wrong: 'notSpecialist', refused: false, seatedAt: null }],
+    });
+    expect(captain).toContain(`title="${t('operations.crewPlan.wrongSlot.held.notSpecialist')}"`);
+  });
+
   it('a chip picked up lights the slots it may go to with «ضع هنا»; a slot not its role’s stays dark', () => {
     const fits = slot({ selected: 'e-cap' });
     expect(fits).toContain('data-place="van:v-213|captain"');

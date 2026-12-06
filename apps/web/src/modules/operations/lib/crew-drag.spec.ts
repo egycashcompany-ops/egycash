@@ -664,6 +664,14 @@ describe('§20 — somebody marked neither takes no new seat, by any gesture', (
     expect(read('./crew-drag.ts')).toContain('crewMarksFitSlot');
   });
 
+  it('the board rings a held seat of somebody marked neither with his own words (finding 4)', () => {
+    const page = read('../pages/CrewBoardPage.tsx');
+    expect(page).toContain('t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`)');
+    expect(read('../components/CrewPlanSlot.tsx')).toContain(
+      't(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`)',
+    );
+  });
+
   it('the board’s swap keeps him on his row, and no van is given to a row he holds a seat on', () => {
     const page = read('../pages/CrewBoardPage.tsx');
     // «تبديل»: the other row is a new seat.

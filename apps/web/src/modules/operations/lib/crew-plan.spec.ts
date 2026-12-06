@@ -32,6 +32,7 @@ import {
   discardRow,
   flagsOf,
   freeMember,
+  heldWordsOf,
   isBlankRow,
   isCrewClash,
   listPool,
@@ -335,6 +336,15 @@ describe('crewRoleOf — green, BLUE, red', () => {
     expect(wrongSlotOf('captain', 'captain')).toBeNull();
     expect(wrongSlotOf('specialist', 'specialist2')).toBeNull();
     for (const slot of CREW_SLOTS) expect(wrongSlotOf('dual', slot)).toBeNull();
+  });
+
+  // Code review of §20, finding 4: the held seat's advice «انقله إلى خانة أخصائي» is a move the save
+  // refuses to somebody ticked neither — he has his own words.
+  it('words a held seat by the slot, or — ticked neither — by his marks', () => {
+    expect(heldWordsOf(member('3', {}), 'notCaptain')).toBe('noRole');
+    expect(heldWordsOf(member('4', null), 'notCaptain')).toBe('noRole');
+    expect(heldWordsOf(member('1', { isCaptain: true }), 'notSpecialist')).toBe('notSpecialist');
+    expect(heldWordsOf(member('2', { isSpecialist: true }), 'notCaptain')).toBe('notCaptain');
   });
 
   it('finds the seats held outside their role on a row — by who, where and why', () => {

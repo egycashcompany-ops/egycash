@@ -685,8 +685,9 @@ its entry here in the same PR.
 - **The three cash-transfer screens that pick a crew show one branch's crews**
   (`docs/12-planning/atm-crew-board.md` §17, slice S9; the owner's answer «يتقسموا بالفرع في نفس
   الشغل ده»). «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع المحصنات»'s
-  vans each open with «الفرع», chosen as on «لوحة التشغيلة» (the top bar's branch when offered, else
-  the only one, else the account chooses), and offer only that branch's crews and people — on
+  vans each open with «الفرع», chosen as on «لوحة التشغيلة» (since §19 on the top bar's branch when
+  offered, else the account's own branch, else the first listed — see the entry below), and offer
+  only that branch's crews and people — on
   «توزيع المحصنات» too the server sends only that branch's vans (`?branchId=`). Another branch
   clears the crew picked on the one left, and says so; a screen whose branch has no crew says the
   branch has none, not the day. A crew already saved from another branch keeps its names: the
@@ -720,9 +721,23 @@ its entry here in the same PR.
   only; the save refuses anybody else newly placed («ليس من طاقم الصراف الآلي في هذا الفرع»); the
   role is the one set on «القادة والأخصائيون», else the title's («قائد طاقم صراف آلي» leads), so
   the leaders' pool is full from the start — the screen marks a role taken from the title «حسب
-  الوظيفة». The hints of «إدارات العمليات» and of «موظفو الصراف الآلي — قائمة القائد» say that only
-  their departments' titled employees are crew. The cash-transfer slot rule still reads «كشف
+  الوظيفة». The hints of «إدارات العمليات» and of «موظفو الصراف الآلي — قائمة القائد», and the two
+  settings' descriptions on System settings, say that only their departments' titled employees are
+  crew. The cash-transfer slot rule still reads «كشف
   الأطقم»'s flags (G-27).
+
+- **The crew screens open with their branch's data at once; «الفرع» stays to switch**
+  (`docs/12-planning/atm-crew-board.md` §19, slice S11; the owner: «مش عاوز انا لما اختار الفرع يجيب
+  الداتا انا عاوز يجيب على طول على حسب الفرع بتاعه … لو اكتر من فرع يقدر يفلتر», and for cash
+  transfer «أيوه اعمل نفس الكلام في نقل الأموال»). «لوحة التشغيلة», «لوحة تشغيلة الصراف الآلي»,
+  «القادة والأخصائيون», «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع
+  المحصنات» no longer wait for a branch to be chosen. With no offered branch in the address, each
+  opens on the top bar's branch when it is offered, else on the account's own HR branch when it is
+  offered, else on the first branch «الفرع» lists (by code) — and shows that branch's crews at once.
+  «الفرع» stays on each, open when the account reaches several branches; a branch in the address
+  that is offered still wins; an account that reaches no branch sees the same line as before. The
+  server still checks every read and save against the account's grants: this decides only where a
+  screen opens. The lines «اختر فرعًا لعرض تشغيلته.» and «اختر الفرع لعرض طواقمه.» are gone.
 
 - **Crew boards — shared groundwork, no change to any screen**
   (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch

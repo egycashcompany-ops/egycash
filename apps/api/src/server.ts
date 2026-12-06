@@ -27,6 +27,7 @@ import { startItConsumableCounterTypesGoLive } from './modules/it/go-live/consum
 import { startItScreenGrantsGoLive } from './modules/it/go-live/screen-grants';
 import { startItMaskOutcomesGoLive } from './modules/it/go-live/mask-outcomes';
 import { startHrWorkingHoursGrantsGoLive } from './modules/hr/go-live/working-hours-grants';
+import { startHrApplicantReturnGrantsGoLive } from './modules/hr/go-live/applicant-return-grants';
 import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
@@ -102,6 +103,8 @@ const main = async (): Promise<void> => {
   // ONLY, for the same reason as the step above: the copy must land as close as it can to the new
   // code serving the screen.
   startHrWorkingHoursGrantsGoLive();
+  // «إرجاع إلى مرحلة سابقة» to every role that already edits a candidate (owner, 6 December).
+  startHrApplicantReturnGrantsGoLive();
 
   const app = buildApp();
   const server = app.listen(env.PORT, () => {

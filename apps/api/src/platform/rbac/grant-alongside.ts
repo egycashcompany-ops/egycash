@@ -11,9 +11,20 @@
 // carries a key is not given it twice.
 //
 // What it never touches (ADR-026 §4): `super-admin`, which the catalog sync already gives
-// everything; `platform-admin`, which holds the platform's own keys by definition and no module's;
-// and the `hr-only:*` derivatives, which the HR-only reconciliation owns and re-derives from their
-// source role on every boot — a second writer there would be reverted, not obeyed.
+// everything, and `platform-admin`, which holds the platform's own keys by definition and no
+// module's.
+//
+// THE `hr-only:*` DERIVATIVES ARE A CHOICE, not a prohibition — `includeDerivedHrRoles`, off by
+// default. The reason to leave them out is ownership: `hr-only-access.ts` derives a derivative from
+// its source role's HR keys through `ensureManagedRole`, which brings the grants back to the
+// declared set, so for a user whose source role is reconciled again a key written only into the
+// derivative is reverted rather than obeyed, and granting the SOURCE role is both sufficient and
+// durable. But that reconciliation SKIPS a derivative its holder already carries
+// (`hr-only-access.ts`, `isDerivedHrRoleKey(role.key) → continue`): an account confined before the
+// deploy never passes through `ensureManagedRole` again, so nothing ever hands it the new key. For
+// a key such a holder must keep working with, both writes are needed — the source role, so every
+// later derivation carries it, and the derivative, so the people already confined have it today —
+// and that is what the flag turns on.
 //
 // No I/O here: what a holder gains, which roles take part, and what the trail records are decided
 // by these functions, so the rules can be tested without a database.
@@ -82,10 +93,24 @@ export const unregisteredAlongsideKeys = (
 ): string[] =>
   [...new Set(pairs.flatMap((pair) => pair.add))].filter((key) => !isRegistered(key)).sort();
 
-/** Whether a role takes part in a copy at all — see the header for the three that do not. */
-export const roleTakesGrantsAlongside = (role: { key: string | null }): boolean =>
-  role.key === null ||
-  (!ROLES_NEVER_COPIED_INTO.includes(role.key) && !isDerivedHrRoleKey(role.key));
+/** How far a copy reaches — see `roleTakesGrantsAlongside` for the one choice there is. */
+export interface GrantAlongsideReach {
+  /**
+   * Write the `hr-only:*` derivatives too. Off by default, and a copy only turns it on for a key
+   * its confined holders must keep — see the header for when that is, and why it is not the norm.
+   */
+  readonly includeDerivedHrRoles?: boolean;
+}
+
+/** Whether a role takes part in a copy at all — see the header for the ones that do not. */
+export const roleTakesGrantsAlongside = (
+  role: { key: string | null },
+  reach: GrantAlongsideReach = {},
+): boolean => {
+  if (role.key === null) return true; // a role somebody made — always
+  if (ROLES_NEVER_COPIED_INTO.includes(role.key)) return false;
+  return reach.includeDerivedHrRoles === true || !isDerivedHrRoleKey(role.key);
+};
 
 /** What a holder of `held` gains under `pairs` — nothing it already holds, nothing twice. */
 export const keysGainedAlongside = (

@@ -25,6 +25,7 @@ import { moduleManifests } from '../../src/modules';
 import { hrPermissions } from '../../src/modules/hr/hr.module';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
+import { branchService } from '../../src/platform/organization';
 import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
@@ -33,6 +34,8 @@ import {
   resetNationalIdOcrProvider,
   setNationalIdOcrProvider,
 } from '../../src/modules/hr/recruitment/applicants/national-id-ocr';
+import { nextNationalId } from './helpers/national-id';
+import { mutated } from './helpers/workflow-envelope';
 
 const PASSWORD = 'Str0ng#Pass!';
 /** A one-pixel PNG — small, real, and the right MIME for a slot that takes a photograph. */
@@ -43,6 +46,10 @@ const ONE_PIXEL_PNG = Buffer.from(
 let replSet: MongoMemoryReplSet | null = null;
 let app: Express;
 let adminToken: string;
+/** `applicant.view` at BRANCH scope, standing in a branch — a real recruiter, not a super-admin. */
+let recruiterToken = '';
+/** A candidate already PLACED in a different branch, who must stay invisible to that recruiter. */
+let otherBranchCode = '';
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -56,14 +63,14 @@ const resolveMongoUri = async (): Promise<string> => {
   return replSet.getUri(dbName);
 };
 
-const mkUser = async (email: string): Promise<string> => {
+const mkUser = async (email: string, branchId: string | null = null): Promise<string> => {
   const { user } = await userService.create(
     {
       email,
       firstName: { ar: 'م', en: 'T' },
       lastName: { ar: 'م', en: 'T' },
       locale: 'en',
-      organization: { branchId: null, departmentId: null, sectionId: null, jobTitleId: null },
+      organization: { branchId, departmentId: null, sectionId: null, jobTitleId: null },
     },
     null,
   );
@@ -127,6 +134,48 @@ beforeAll(async () => {
     .send({ email: 'admin@ecms.local', password: PASSWORD });
   expect(login.status).toBe(200);
   adminToken = (login.body as { data: { accessToken: string } }).data.accessToken;
+
+  // THE READER THIS SUITE WAS MISSING. Every HR-side assertion above `adminToken` makes is made by
+  // an organization-scoped super-admin, who sees every row whatever branch it is filed in. A real
+  // recruiter is scoped to one branch, and that is the reader a web application was invisible to.
+  const own = await branchService.create(
+    { code: 'APLY', name: { ar: 'فرع التقديم', en: 'Apply Branch' } },
+    adminId,
+  );
+  const other = await branchService.create(
+    { code: 'OTHR', name: { ar: 'فرع آخر', en: 'Other Branch' } },
+    adminId,
+  );
+  const recruiter = await rbacService.createRole(
+    { name: { ar: 'مسؤول التعيين', en: 'Recruiter' }, permissionKeys: ['applicant.view'] },
+    adminId,
+  );
+  const recruiterId = await mkUser('recruiter@ecms.local', String(own._id));
+  await rbacService.ensureAssignment(recruiterId, String(recruiter._id), 'branch');
+  const recruiterLogin = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email: 'recruiter@ecms.local', password: PASSWORD });
+  expect(recruiterLogin.status).toBe(200);
+  recruiterToken = (recruiterLogin.body as { data: { accessToken: string } }).data.accessToken;
+
+  // And one candidate who IS placed, in the OTHER branch. The fix must not reach them.
+  const placed = await request(app)
+    .post('/api/v1/hr/applicants')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      intakeChannel: 'internal',
+      identity: { nationalId: nextNationalId(), fullNameAr: 'مرشح الفرع الآخر', nationality: 'Egyptian' },
+      contact: { primaryPhone: '01000000011' },
+      branchId: String(other._id),
+      placement: { branchId: String(other._id) },
+    });
+  expect(placed.status, JSON.stringify(placed.body)).toBe(201);
+  // A recruitment MUTATION answers with the workflow envelope (I6), so the applicant is at
+  // `data.data`, not `data`. Reading it one level too shallow left this `undefined`, which made the
+  // «another branch's placed candidate» assertions below pass without testing anything — the exact
+  // reassurance they exist to give. Asserted non-empty here so it can never go quiet again.
+  otherBranchCode = mutated<{ code: string }>(placed).code;
+  expect(otherBranchCode, 'the placed candidate must have a code to be looked for').toBeTruthy();
 }, 120_000);
 
 afterAll(async () => {
@@ -482,6 +531,126 @@ describe('a candidate applies through a published link, signed in to nothing', (
     const after = await getForm();
     const counted = after.body.data?.links.find((l) => l.sourceId === publishedSource);
     expect(counted?.submissions).toBe(1);
+  });
+
+  // ——— AND THE PEOPLE WHOSE JOB IT IS CAN SEE THEM ———
+  //
+  // The reported bug, and the hole in this suite: the application WAS saved and the page WAS
+  // telling the truth, but the only reader ever asked was `adminToken`, who is organization-scoped
+  // and therefore the one reader the bug could not touch. A candidate from the public page is
+  // filed in NO branch — the form has nothing to pick, and `branchId` only mirrors a `placement`
+  // HR writes later — so every branch-scoped recruiter's filter excluded them from the moment they
+  // applied. 81 applicants, 81 screenings and 120 interviews had accumulated behind it.
+  it('reaches the new-applicants list of a BRANCH-scoped recruiter, shown as coming from the website', async () => {
+    const res = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ pageSize: 100 })
+      .set('Authorization', `Bearer ${recruiterToken}`);
+    expect(res.status).toBe(200);
+    const rows = (
+      res.body as { data: { id: string; code: string; status: string; intakeChannel: string }[] }
+    ).data;
+    const applied = rows.find((r) => r.code === code);
+    expect(applied, `the recruiter's list did not contain ${code}`).toBeDefined();
+    expect(applied?.status).toBe('new');
+    expect(applied?.intakeChannel).toBe('web');
+  });
+
+  it('is counted in the sidebar badge that same recruiter reads', async () => {
+    // The badge and the list share `scopeFilter`, and they must agree: a count that sends HR to a
+    // page which then shows nothing is the same bug wearing a number.
+    const res = await request(app)
+      .get('/api/v1/hr/recruitment/stage-counts')
+      .set('Authorization', `Bearer ${recruiterToken}`);
+    expect(res.status).toBe(200);
+    const applicants = (
+      res.body as { data: { stages: { key: string; count: number; buckets: Record<string, number> }[] } }
+    ).data.stages.find((s) => s.key === 'applicants');
+    // One «جديد» at least — the application that was just submitted, counted for this recruiter.
+    expect(applicants?.buckets.new ?? 0).toBeGreaterThanOrEqual(1);
+    expect(applicants?.count).toBeGreaterThanOrEqual(1);
+  });
+
+  it('opens by id, so the name in the row is a link that leads somewhere', async () => {
+    // The id is resolved through the ADMIN, who can always see the row, so this test asks its own
+    // question even when the list above is empty — otherwise a blank id would read as a pass.
+    const byCode = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ search: code, pageSize: 10 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const applicantId = (byCode.body as { data: { id: string }[] }).data[0]?.id ?? '';
+    expect(applicantId).not.toBe('');
+
+    const res = await request(app)
+      .get(`/api/v1/hr/applicants/${applicantId}`)
+      .set('Authorization', `Bearer ${recruiterToken}`);
+    expect(res.status).toBe(200);
+
+    // And the file is not a shell. The candidate's history mirrors THEIR branch, so it is filed
+    // nowhere for the same reason they are: widening the applicant alone would open a page whose
+    // history is blank — a worse answer than the 404, because it looks like nothing happened.
+    const timeline = await request(app)
+      .get(`/api/v1/hr/applicants/${applicantId}/timeline`)
+      .set('Authorization', `Bearer ${recruiterToken}`);
+    expect(timeline.status).toBe(200);
+    expect((timeline.body as { data: unknown[] }).data.length).toBeGreaterThan(0);
+  });
+
+  it('does not come with another branch’s PLACED candidate attached', async () => {
+    // The other half, and the half worth guarding: what became visible is the not-yet-placed, not
+    // everything. A candidate already filed to another branch is still theirs alone.
+    const res = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ pageSize: 100 })
+      .set('Authorization', `Bearer ${recruiterToken}`);
+    const codes = (res.body as { data: { code: string }[] }).data.map((r) => r.code);
+    expect(codes).toContain(code);
+    expect(codes).not.toContain(otherBranchCode);
+  });
+
+  // ── «غير المُسنَدين فقط» — the queue the dashboard's checkbox asks for ──────
+
+  it('has its own queue: `unassigned=1` returns it and leaves every placed candidate out', async () => {
+    // The dashboard's «Unassigned only» checkbox. An administrator who sees everything is the
+    // honest caller to ask, because for them the flag is the ONLY thing narrowing the list — so
+    // what comes back is what the filter does, not what a scope already did.
+    const res = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ pageSize: 100, unassigned: true })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const rows = (res.body as { data: { code: string; branchId: string | null }[] }).data;
+    expect(rows.map((r) => r.code)).toContain(code);
+    expect(rows.map((r) => r.code)).not.toContain(otherBranchCode);
+    // Every row in the queue really is unplaced — the point of the queue.
+    for (const row of rows) expect(row.branchId, row.code).toBeNull();
+  });
+
+  it('narrows the recruiter’s list rather than widening it — the flag is not a way out of scope', async () => {
+    // The flag must never become a back door: asking for «the unplaced» cannot hand a branch
+    // recruiter another branch's candidate, because the scope clause still runs beside it.
+    const res = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ pageSize: 100, unassigned: true })
+      .set('Authorization', `Bearer ${recruiterToken}`);
+    expect(res.status).toBe(200);
+    const rows = (res.body as { data: { code: string; branchId: string | null }[] }).data;
+    expect(rows.map((r) => r.code)).toContain(code);
+    expect(rows.map((r) => r.code)).not.toContain(otherBranchCode);
+    for (const row of rows) expect(row.branchId, row.code).toBeNull();
+  });
+
+  it('is off unless asked for: the plain list still carries the placed candidates', async () => {
+    // The pair to the two above — otherwise a filter that returned the unplaced in every case
+    // would pass them both.
+    const res = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ pageSize: 100 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    const rows = (res.body as { data: { code: string }[] }).data.map((r) => r.code);
+    expect(rows).toContain(code);
+    expect(rows).toContain(otherBranchCode);
   });
 });
 

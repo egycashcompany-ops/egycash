@@ -157,3 +157,68 @@ describe('a prefixed field map (a joined read)', () => {
     expect(ids(m?.['holder.organization.branchId'])).toEqual([B1, B2]);
   });
 });
+
+// `includeUnplaced` — the recruitment opt-in. A candidate from the public Apply page is filed in no
+// branch until HR places them, so the properties worth pinning are both halves of it: the unfiled
+// rows become visible to a placed reader, and nothing ELSE does.
+describe('includeUnplaced', () => {
+  const REC = { branch: 'branchId', department: 'departmentId' };
+  const UNFILED = { branchId: null, departmentId: null };
+  const on = { includeUnplaced: true };
+
+  it('is off unless asked for, so every other collection narrows exactly as before', () => {
+    expect(orgScopeMatch(selector({}), REC)).toEqual({ branchId: new Types.ObjectId(B1) });
+  });
+
+  it('shows a branch reader their own branch OR the rows filed nowhere', () => {
+    expect(orgScopeMatch(selector({}), REC, on)).toEqual({
+      $or: [{ branchId: new Types.ObjectId(B1) }, UNFILED],
+    });
+  });
+
+  it('still hides another branch — the widening adds the unfiled, not the placed', () => {
+    const m = orgScopeMatch(selector({}), REC, on) as { $or: Record<string, unknown>[] };
+    // Two clauses, and no third: B2's applicants are reachable through neither. The placed clause
+    // names B1 and the unfiled clause requires a null branch, which a B2 row does not have.
+    expect(m.$or).toHaveLength(2);
+    expect(m.$or.map((c) => String(c.branchId))).toEqual([B1, 'null']);
+  });
+
+  it('extends a reach rather than nesting a second $or inside it', () => {
+    const m = orgScopeMatch(selector({ branchIds: [B1, B2] }), REC, on) as {
+      $or: Record<string, unknown>[];
+    };
+    expect(m.$or).toHaveLength(2);
+    expect(ids(m.$or[0]?.branchId)).toEqual([B1, B2]);
+    expect(m.$or[1]).toEqual(UNFILED);
+  });
+
+  it('shows a department reader their department OR the rows filed nowhere', () => {
+    expect(orgScopeMatch(selector({ scope: 'department' }), REC, on)).toEqual({
+      $or: [{ departmentId: new Types.ObjectId(D1) }, UNFILED],
+    });
+  });
+
+  it('requires EVERY declared level to be empty, naming only the fields the collection has', () => {
+    // A row with a department but no branch is half-filed, not unfiled: it belongs to someone.
+    expect(orgScopeMatch(selector({}), { branch: 'branchId' }, on)).toEqual({
+      $or: [{ branchId: new Types.ObjectId(B1) }, { branchId: null }],
+    });
+    expect(orgScopeMatch(selector({ scope: 'section' }), ALL, on)).toEqual({
+      $or: [{ sectionId: new Types.ObjectId(S1) }, { branchId: null, departmentId: null, sectionId: null }],
+    });
+  });
+
+  it('does NOT undo the fail-closed answer for a caller who is placed nowhere', () => {
+    // Their own record is at fault; the unfiled queue is not the consolation prize for it.
+    expect(orgScopeMatch(selector({ branchId: null }), REC, on)).toEqual(NEVER_MATCH);
+    expect(orgScopeMatch(selector({ branchIds: ['not-an-id'] }), REC, on)).toEqual(NEVER_MATCH);
+  });
+
+  it('leaves the scopes that already see everything alone', () => {
+    expect(orgScopeMatch(selector({ scope: 'organization' }), REC, on)).toEqual({});
+    expect(orgScopeMatch(selector({ scope: 'own' }), REC, on)).toBeUndefined();
+    // No org field on the collection: there is no such thing as "unplaced" on it.
+    expect(orgScopeMatch(selector({ scope: 'department' }), {}, on)).toEqual({});
+  });
+});

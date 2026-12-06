@@ -24,6 +24,7 @@ import { ApplicantStatusBadge } from '../components/ApplicantStatusBadge';
 import { type PlacementDto } from '@ecms/contracts';
 import { BulkReassignDialog } from '../components/BulkReassignDialog';
 import { ApplicantFilters, type ApplicantFiltersState } from '../components/ApplicantFilters';
+import { UnassignedBadge } from '../components/UnassignedBadge';
 import { useApplicants, useApplicantSources, useBulkApplicants } from '../api/applicant-queries';
 import { exportApplicantsCsv, type ApplicantListParams } from '../api/applicant-api';
 import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFilters';
@@ -37,6 +38,7 @@ const REMEMBERED_FILTERS = [
   'q',
   'source',
   'status',
+  'unassigned',
   'size',
   'sort',
 ] as const;
@@ -58,6 +60,7 @@ export const ApplicantsListPage = (): JSX.Element => {
     intakeChannel: readList(sp, 'channel') as ApplicantFiltersState['intakeChannel'],
     duplicateOnly: sp.get('dup') === '1',
     hasAttachments: sp.get('files') === '1',
+    unassignedOnly: sp.get('unassigned') === '1',
   };
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
@@ -86,6 +89,7 @@ export const ApplicantsListPage = (): JSX.Element => {
       channel: writeList(nf.intakeChannel),
       dup: nf.duplicateOnly ? '1' : null,
       files: nf.hasAttachments ? '1' : null,
+      unassigned: nf.unassignedOnly ? '1' : null,
     });
   const changeSort = (by: string): void => {
     const dir = sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -115,6 +119,7 @@ export const ApplicantsListPage = (): JSX.Element => {
       intakeChannel: filters.intakeChannel,
       ...(filters.duplicateOnly ? { duplicateOnly: true } : {}),
       ...(filters.hasAttachments ? { hasAttachments: true } : {}),
+      ...(filters.unassignedOnly ? { unassigned: true } : {}),
     }),
     // params are derived entirely from the URL; paramsKey captures every input
     [paramsKey],
@@ -167,6 +172,7 @@ export const ApplicantsListPage = (): JSX.Element => {
         <div className="min-w-0">
           <p className="truncate font-medium text-slate-800 dark:text-slate-100">{a.fullNameAr}</p>
           {a.fullNameEn !== null && <p className="truncate text-xs text-slate-400" dir="ltr">{a.fullNameEn}</p>}
+          <UnassignedBadge branchId={a.branchId} intakeChannel={a.intakeChannel} />
         </div>
       ),
     },

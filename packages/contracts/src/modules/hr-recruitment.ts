@@ -573,6 +573,15 @@ export const ListApplicantsQuerySchema = PaginationQuerySchema.extend({
   identityVerification: listQuery(IdentityVerificationSchema),
   duplicateOnly: z.coerce.boolean().optional(),
   hasAttachments: z.coerce.boolean().optional(),
+  /**
+   * True → ONLY the candidates filed in no branch and no department yet.
+   *
+   * Their own queue, because they are the ones needing an action no screen used to ask for: a
+   * candidate from the public Apply page picks no branch, so they arrive unplaced and stay that
+   * way until HR places them during screening. `branchId` filters FOR a branch and can never
+   * express «has none», so this is a flag of its own rather than a sentinel value.
+   */
+  unassigned: z.coerce.boolean().optional(),
   /** True → only applicants explicitly moved to the Job Offer stage (the New Offer pool). */
   movedToOffer: z.coerce.boolean().optional(),
   createdFrom: z.coerce.date().optional(),

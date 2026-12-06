@@ -20,6 +20,8 @@ export interface ApplicantListFilter {
   identityVerification?: readonly string[] | undefined;
   duplicateOnly?: boolean | undefined;
   hasAttachments?: boolean | undefined;
+  /** Only candidates filed in no unit at all — see `unassigned` on ListApplicantsQuerySchema. */
+  unassigned?: boolean | undefined;
   movedToOffer?: boolean | undefined;
   createdFrom?: Date | undefined;
   createdTo?: Date | undefined;
@@ -42,6 +44,12 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       // filter and `baseFilter` drops it: the whole organization, silently, with nothing failing.
       departmentField: 'departmentId',
       softDelete: true,
+      // A candidate who applies on the public page picks NO branch — there is nothing on the form
+      // to pick, and `branchId` only mirrors a `placement` HR writes later, during screening. So
+      // every branch-scoped reader's filter excluded them from the moment they applied, and the
+      // people whose job is to pick them up were the people who could not see them. Without this,
+      // the Apply page says «done» and the applicant lands nowhere a human looks.
+      includeUnplaced: true,
     });
   }
 
@@ -55,6 +63,9 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       clauses.push({ jobRequisitionId: new Types.ObjectId(f.jobRequisitionId) });
     }
     if (f.branchId !== undefined) clauses.push({ branchId: new Types.ObjectId(f.branchId) });
+    // Both levels, to match what `includeUnplaced` calls «filed nowhere»: a candidate carrying a
+    // department but no branch is half-placed and belongs to someone, so they are not in this queue.
+    if (f.unassigned === true) clauses.push({ branchId: null, departmentId: null });
     if (f.identityVerification !== undefined) {
       clauses.push({ identityVerification: { $in: f.identityVerification } });
     }

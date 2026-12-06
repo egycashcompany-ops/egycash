@@ -11,7 +11,13 @@ type NewEvent = Omit<
 
 class WorkflowEventRepository extends BaseRepository<WorkflowEventDoc> {
   constructor() {
-    super(WorkflowEventModel, { branchField: 'branchId', softDelete: false });
+    super(WorkflowEventModel, {
+      branchField: 'branchId',
+      softDelete: false,
+      // The engine's log for a candidate, mirroring their branch — unplaced for the same reason
+      // their applicant row is. See ApplicantRepository.
+      includeUnplaced: true,
+    });
   }
 
   /** Written in the SAME transaction as the aggregate change (I15). */

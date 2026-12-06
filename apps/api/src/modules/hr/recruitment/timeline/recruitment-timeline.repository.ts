@@ -25,7 +25,14 @@ type NewEntry = Omit<RecruitmentTimelineDoc, keyof BaseDocFields>;
 
 class RecruitmentTimelineRepository extends BaseRepository<RecruitmentTimelineDoc> {
   constructor() {
-    super(RecruitmentTimelineModel, { branchField: 'branchId', softDelete: false });
+    super(RecruitmentTimelineModel, {
+      branchField: 'branchId',
+      softDelete: false,
+      // The candidate's own history, mirroring THEIR branch — so a public-page candidate's entries
+      // are filed nowhere too. Without this the file opens for a branch-scoped reader (the
+      // applicant row is widened) and its history is blank, which is a worse lie than the 404.
+      includeUnplaced: true,
+    });
   }
 
   /**

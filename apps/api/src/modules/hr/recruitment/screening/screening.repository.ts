@@ -43,6 +43,10 @@ class ScreeningRepository extends BaseRepository<ScreeningDoc> {
       branchField: 'branchId',
       departmentField: 'departmentId',
       softDelete: true,
+      // A candidate from the public Apply page is filed in no branch until HR places them during
+      // screening, and their whole pipeline inherits that — so the rows the stage owners must act
+      // on are exactly the rows a branch filter would hide. See ApplicantRepository.
+      includeUnplaced: true,
     });
   }
 

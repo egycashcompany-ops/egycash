@@ -586,12 +586,18 @@ describe('the cash-transfer saves — an id sent in capitals is the same person'
     expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 
-  it('the standing crew: the marked take their slots, somebody already seated stays', async () => {
+  it('the standing crew: the marked take their slots, somebody already seated stays, the unmarked is refused', async () => {
     const row = await OperationsStandingCrewModel.create({
       vehicleId: oid(vCash1),
       specialist1EmployeeIds: [oid(citRowless)],
     });
     try {
+      // Second review of §20's fixes, finding 3: the Review log said this case refuses him too.
+      expect(
+        await refusal(
+          standingSave([{ vehicleId: vCash2, specialist1EmployeeIds: [caps(citUnmarked)] }]),
+        ),
+      ).toEqual(slotRefused(caps(citUnmarked), 'NOT_A_SPECIALIST'));
       const res = await standingSave([
         {
           vehicleId: vCash1,

@@ -6,8 +6,10 @@
 // ولا قائد». So this screen lists every ATM person of the branch — the people the crew board offers:
 // the departments ticked on «موظفو الصراف الآلي — قائمة القائد», each in their branch (R-5) — and
 // sets each one «قائد» or «أخصائي». The board reads it: the leader's slot takes either, a
-// specialist's slot never a leader (B2, the line under the search). A person with no role recorded
-// is a specialist there (D7), so he reads «أخصائي» here, marked «لم يُحدَّد بعد» until one is pressed.
+// specialist's slot never a leader (B2, the line under the search). Since §18 (the owner's job titles,
+// 2026-12-06) the people are only those with an ATM crew job title, and a person with no role
+// recorded has his title's — «قائد طاقم صراف آلي» a leader, «أخصائي صراف آلي…» a specialist — which
+// the server sends as his `role`; he reads it here, marked «حسب الوظيفة» until a role is pressed.
 //
 // A press saves at once, one person at a time, as «متطلبات الطاقم» does on the CIT board (DA-13): the
 // role shows before the answer, and a refusal puts it back and says why. A role never edits a crew
@@ -77,11 +79,14 @@ const NOTICE =
   'rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200';
 /** The board's dark table, its cells read from the start edge but the role's, which is centred. */
 const ROLES_TABLE = cn(CREW_PLAN_TABLE, '[&_th:last-child]:!text-center');
-/** «لم يُحدَّد بعد» — a tag in the look of the board's «إضافية». */
+/** «حسب الوظيفة» (§18; «لم يُحدَّد بعد» before) — a tag in the look of the board's «إضافية». */
 const UNSET_TAG =
   'inline-flex h-5 shrink-0 items-center rounded border border-dashed border-amber-400 bg-amber-50 px-1.5 text-[10.5px] font-black leading-none text-amber-800 dark:border-amber-500/60 dark:bg-amber-500/10 dark:text-amber-200';
 
-/** The three counts of the toolbar, over every person of the branch (K-8: who is not set yet). */
+/**
+ * The three counts of the toolbar, over every person of the branch: the leaders and the specialists
+ * set here, and those whose role is their job title's (§18; K-8's «not set yet» before).
+ */
 export const crewRoleCounts = (
   people: readonly AtmCrewRolePersonDto[],
 ): { leaders: number; specialists: number; unset: number } => ({

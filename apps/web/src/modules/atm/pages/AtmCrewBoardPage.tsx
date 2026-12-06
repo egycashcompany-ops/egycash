@@ -1954,7 +1954,13 @@ const AtmCrewBoard = (): JSX.Element => {
               ))}
             </Select>
           </FilterWithIcon>
-          <DayBox label={t('operations.crewPlan.day')} value={day} min="" onChange={setDay} />
+          <DayBox
+            label={t('operations.crewPlan.day')}
+            value={day}
+            min=""
+            onChange={setDay}
+            hideLabel
+          />
           <FilterWithIcon
             icon={FILTER_ICON.car}
             tone="text-emerald-600 dark:text-emerald-400"

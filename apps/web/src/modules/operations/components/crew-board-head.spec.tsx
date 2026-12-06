@@ -71,7 +71,7 @@ import {
 } from './CrewPlanFrame';
 import { CrewPlanScopeProvider } from './crew-plan-scope';
 import { PLAN_ICON } from './crew-plan-icons';
-import { dayText } from './SecuredDistributionParts';
+import { DayBox, dayText } from './SecuredDistributionParts';
 
 const read = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -1124,9 +1124,9 @@ describe('The board per branch — «الفرع» first in the bar', () => {
     expect(head).toContain('className="w-full shrink-0 sm:w-36"');
     expect(head).toContain("aria-label={t('operations.crewPlan.branch')}");
     expect(head).toContain('onChange={(event) => setBranch(event.target.value)}');
-    // The day box itself is unchanged (pinned by crew-round32.spec.tsx).
-    expect(BAR).toContain(
-      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} />',
+    // The day box itself is pinned by crew-round32.spec.tsx — without its words since §18.
+    expect(BAR.replace(/\s+/gu, ' ')).toContain(
+      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} hideLabel />',
     );
   });
 
@@ -1337,5 +1337,32 @@ describe('The board per branch — the bar at 1280 with one more control', () =>
     expect(BOARD).toContain(
       'const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) && barRoom });',
     );
+  });
+});
+
+// §18 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «شيل كلمة يوم التشغيلة دى». The
+// day box on the board's bar keeps the date and its calendar, and draws no words beside them; the
+// date keeps its name for a screen reader and its tooltip (`aria-label`, `title`), which draw nothing
+// on the bar. The shared box keeps its words on every other screen (`hideLabel` is opt-in).
+describe('§18 — the day box without «يوم التشغيلة»', () => {
+  it('the bar draws the date without the words, in both languages; the date keeps its name', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const bar = barOf(renderBoard(AHEAD, false, locale));
+      const words = t('operations.crewPlan.day', undefined, locale);
+      const day = tagOf(bar, 'data-distribution-day="true"');
+      expect(day).toContain(`aria-label="${words}"`);
+      expect(text(bar)).not.toContain(words);
+    }
+  });
+
+  it('the shared box: its words by default, none when asked — the name stays', () => {
+    const shown = render(<DayBox label="يوم تجريبي" value="2099-01-15" onChange={() => {}} />);
+    expect(text(shown)).toContain('يوم تجريبي');
+    expect(shown).toContain('title="يوم تجريبي"');
+    const hidden = render(
+      <DayBox label="يوم تجريبي" value="2099-01-15" onChange={() => {}} hideLabel />,
+    );
+    expect(text(hidden)).not.toContain('يوم تجريبي');
+    expect(hidden).toContain('aria-label="يوم تجريبي"');
   });
 });

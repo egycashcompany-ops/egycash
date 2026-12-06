@@ -361,8 +361,9 @@ describe('B — the page on a record', () => {
     expect(frame).toContain("t('operations.crewPlan.record.body'),");
     expect(frame).toContain('data-crew-record-mark="true"');
     expect(page).toContain('onClick={() => setDay(liveToday)}');
-    expect(page).toContain(
-      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} />',
+    // §18 — «شيل كلمة يوم التشغيلة دى»: the box keeps the past, without its words.
+    expect(page.replace(/\s+/gu, ' ')).toContain(
+      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} hideLabel />',
     );
     // The type colours open read only on a record.
     expect(page).toContain('canEdit={canColourTypes && !isRecord}');

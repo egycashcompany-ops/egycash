@@ -13940,6 +13940,9 @@ const en: Record<string, string> = {
   // S8 (docs/12-planning/atm-crew-board.md §16): an ATM van, refused by the save.
   'operations.crewPlan.refused.vehicle.atm':
     'Vehicle {{code}} is an ATM vehicle and cannot be on the cash-transfer crew board.',
+  // §18: somebody without a cash-transfer crew job title, refused by the save.
+  'operations.crewPlan.refused.jobTitle':
+    "{{name}}'s job title is not a cash-transfer crew leader or specialist title, so {{name}} cannot be assigned on the cash-transfer crew board.",
   // ── Operations B4 — the four secured screens
   'operations.nav.secured': 'Secured shipments',
   'operations.cards.secured': 'The open secured backlog — everything not yet delivered',
@@ -17465,7 +17468,7 @@ const en: Record<string, string> = {
     'There is no ATM crew department: none is ticked in "ATM employees — the leader list" on ATM settings, and no department is named for ATM.',
   'atm.crew.roster.link': 'ATM settings',
   'atm.crew.roster.emptyBranch':
-    'This branch has no employees in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch\'s ATM department there.',
+    'This branch has no employees with an ATM crew leader or specialist job title in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch\'s ATM department there.',
   'atm.crew.placedTwice': '{{morning}} morning · {{evening}} evening',
   'atm.crew.short.leader': 'No leader yet',
   'atm.crew.undo.kind.addEvening': 'Add an evening row for vehicle {{row}}',
@@ -17517,9 +17520,10 @@ const en: Record<string, string> = {
   'atm.crewRoles.columns.role': 'Role',
   'atm.crewRoles.role.leader': 'Leader',
   'atm.crewRoles.role.specialist': 'Specialist',
-  'atm.crewRoles.unset': 'Not set yet',
+  'atm.crewRoles.unset': 'By job title',
   'atm.crewRoles.search': 'Search by name or code',
-  'atm.crewRoles.counts': 'Leaders {{leaders}} · Specialists {{specialists}} · Not set {{unset}}',
+  'atm.crewRoles.counts':
+    'Set here: leaders {{leaders}} · specialists {{specialists}} · By job title {{unset}}',
   'atm.crewRoles.rule': "A leader takes the leader's slot only; a specialist takes any slot",
   'atm.crewRoles.saved.leader': 'Done: {{name}} is a leader',
   'atm.crewRoles.saved.specialist': 'Done: {{name}} is a specialist',
@@ -32125,6 +32129,9 @@ const ar: Record<string, string> = {
   // S8 (§16): سيارة صراف آلي يرفضها الحفظ.
   'operations.crewPlan.refused.vehicle.atm':
     'السيارة {{code}} من سيارات الصراف الآلي، ولا تُعيَّن على تشغيلة نقل الأموال.',
+  // §18: موظف ليست وظيفته من وظائف طاقم نقل الأموال يرفضه الحفظ.
+  'operations.crewPlan.refused.jobTitle':
+    'وظيفة {{name}} ليست من وظائف قادة نقل الأموال وأخصائييه، فلا يُعيَّن على تشغيلة نقل الأموال.',
   // ── العمليات B4 — شاشات المحصنات الأربع
   'operations.nav.secured': 'الشحنات المحصنة',
   'operations.cards.secured': 'سجل المحصنات المفتوح — كل ما لم يُسلَّم بعد',
@@ -35543,7 +35550,7 @@ const ar: Record<string, string> = {
     'لا توجد إدارة لطاقم الصراف الآلي: لم تُحدَّد إدارة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي»، ولا توجد إدارة باسم «الصراف الآلي».',
   'atm.crew.roster.link': 'إعدادات الصراف الآلي',
   'atm.crew.roster.emptyBranch':
-    'لا يوجد في هذا الفرع موظفون في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع.',
+    'لا يوجد في هذا الفرع موظفون بوظيفة قائد أو أخصائي صراف آلي في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع.',
   'atm.crew.placedTwice': '{{morning}} صباحي · {{evening}} مسائي',
   'atm.crew.short.leader': 'لا يوجد قائد بعد',
   'atm.crew.undo.kind.addEvening': 'إضافة صف مسائي للسيارة {{row}}',
@@ -35590,9 +35597,10 @@ const ar: Record<string, string> = {
   'atm.crewRoles.columns.role': 'الدور',
   'atm.crewRoles.role.leader': 'قائد',
   'atm.crewRoles.role.specialist': 'أخصائي',
-  'atm.crewRoles.unset': 'لم يُحدَّد بعد',
+  'atm.crewRoles.unset': 'حسب الوظيفة',
   'atm.crewRoles.search': 'بحث بالاسم أو الكود',
-  'atm.crewRoles.counts': 'القادة {{leaders}} · الأخصائيون {{specialists}} · لم يُحدَّد {{unset}}',
+  'atm.crewRoles.counts':
+    'المحدَّد هنا: القادة {{leaders}} · الأخصائيون {{specialists}} · حسب الوظيفة {{unset}}',
   'atm.crewRoles.rule': 'القائد يوضع في خانة القائد فقط، والأخصائي في أي خانة',
   'atm.crewRoles.saved.leader': 'تم: {{name}} قائدًا',
   'atm.crewRoles.saved.specialist': 'تم: {{name}} أخصائيًا',

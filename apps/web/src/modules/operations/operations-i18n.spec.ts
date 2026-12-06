@@ -928,6 +928,8 @@ const CREW_PLAN_KEYS = [
     'refused.atmCrew',
     // S8 (§16): an ATM van refused by the save.
     'refused.vehicle.atm',
+    // §18: somebody without a cash-transfer crew job title, refused by the save.
+    'refused.jobTitle',
   ].map((key) => `operations.crewPlan.${key}`),
   // §17 — «الفرع» on the screens that pick a crew: the line asking for it, a pick cleared by a
   // change, and «توزيع المحصنات»'s van of another branch.
@@ -1262,6 +1264,13 @@ describe('the branch board’s refusals have words of their own', () => {
       'OPERATIONS_CREW_MEMBER_ATM',
       422,
       'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
+    ],
+    // §18: somebody without a cash-transfer crew job title, on the board's and the standing crew's
+    // saves.
+    [
+      'OPERATIONS_CREW_MEMBER_JOB_TITLE',
+      422,
+      'وظيفة الموظف ليست من وظائف قادة نقل الأموال وأخصائييه، فلا يُعيَّن على أطقم نقل الأموال.',
     ],
     // §17: a crew row out of the caller's crew reach, on the three screens' saves.
     [

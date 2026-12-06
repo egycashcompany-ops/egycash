@@ -365,17 +365,24 @@ export const DayNote = ({
  * start, its name written beside the date), with a floor where one is given (`min`). Round 30 —
  * «توزيع المحصنات» gives none: a past day opens as its record, read only (`RecordNotice`). Round 33 —
  * nor does «تسليم المحصنات» any more («افتحلى الايام اللى فاتت فى تسليم المحصنات ك روية فقط»).
+ *
+ * `hideLabel` — the two crew boards (docs/12-planning/atm-crew-board.md §18, the owner, 2026-12-06:
+ * «شيل كلمة يوم التشغيلة دى»): the name is not written beside the date; the box keeps it for a screen
+ * reader and its tooltip (`aria-label`, `title`) and its calendar's. Off by default: every other
+ * screen keeps its words.
  */
 export const DayBox = ({
   label,
   value,
   min,
   onChange,
+  hideLabel = false,
 }: {
   label: string;
   value: string;
   min?: string;
   onChange: (value: string) => void;
+  hideLabel?: boolean;
 }): JSX.Element => (
   <FilterWithIcon
     icon={FILTER_ICON.calendar}
@@ -395,12 +402,14 @@ export const DayBox = ({
       onChange={(event) => onChange(event.target.value)}
       className="dark:[color-scheme:dark] [&::-webkit-datetime-edit-fields-wrapper]:py-0 [[dir=ltr]_&]:text-right"
     />
-    <span
-      aria-hidden
-      className="pointer-events-none absolute start-6 top-0 hidden h-9 items-center text-xs font-bold text-slate-500 dark:text-slate-400 [@container(min-width:10rem)]:flex"
-    >
-      {label}
-    </span>
+    {!hideLabel && (
+      <span
+        aria-hidden
+        className="pointer-events-none absolute start-6 top-0 hidden h-9 items-center text-xs font-bold text-slate-500 dark:text-slate-400 [@container(min-width:10rem)]:flex"
+      >
+        {label}
+      </span>
+    )}
   </FilterWithIcon>
 );
 

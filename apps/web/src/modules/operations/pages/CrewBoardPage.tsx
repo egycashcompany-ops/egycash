@@ -2277,7 +2277,13 @@ export const CrewBoardPage = (): JSX.Element => {
             </Select>
           </FilterWithIcon>
           {/* Any day, a past one too — it opens as its record (Round 32). */}
-          <DayBox label={t('operations.crewPlan.day')} value={day} min="" onChange={setDay} />
+          <DayBox
+            label={t('operations.crewPlan.day')}
+            value={day}
+            min=""
+            onChange={setDay}
+            hideLabel
+          />
           {/* «يفلتر ب كود عربيه»: the board's vans by code, and «بدون سيارة». */}
           <FilterWithIcon
             icon={FILTER_ICON.car}

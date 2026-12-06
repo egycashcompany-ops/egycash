@@ -273,6 +273,25 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
 });
 
 describe('the board as drawn', () => {
+  // §18 — the owner, 2026-12-06: «شيل كلمة يوم التشغيلة دى». The day box draws no words on the bar;
+  // the date keeps its name for a screen reader.
+  it('the day box draws no «يوم التشغيلة», in both languages; the date keeps its name', () => {
+    expect(PAGE.replace(/\s+/gu, ' ')).toContain(
+      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} hideLabel />',
+    );
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({ locale });
+      const bar = html.slice(html.indexOf('data-crew-plan-bar="true"'));
+      const words = t('operations.crewPlan.day', undefined, locale);
+      expect(tagOf(bar, 'data-distribution-day="true"')).toContain(`aria-label="${words}"`);
+      const shown = bar
+        .slice(0, bar.indexOf('<table'))
+        .replace(/<[^>]+>/gu, ' ')
+        .replace(/\s+/gu, ' ');
+      expect(shown).not.toContain(words);
+    }
+  });
+
   it('«الفرع» is the bar’s first control', () => {
     const html = render();
     const bar = html.slice(html.indexOf('data-crew-plan-bar="true"'));

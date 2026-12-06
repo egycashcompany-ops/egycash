@@ -1367,6 +1367,30 @@ describe('planRefusal — the refused save, on the row it names', () => {
     );
   });
 
+  // §18 — the owner, 2026-12-06: «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى نقل
+  // الاموال». Somebody newly placed without a cash-transfer crew job title, rung on his row.
+  it('places somebody without a crew job title on his row (`OPERATIONS_CREW_MEMBER_JOB_TITLE`)', () => {
+    const rows = [van('1'), van('2', { slots: slots(['e-9'], ['e-7']) })];
+    expect(
+      planRefusal(
+        {
+          code: 'OPERATIONS_CREW_MEMBER_JOB_TITLE',
+          details: [
+            { field: 'employeeId', code: 'JOB_TITLE', message: 'e-7' },
+            { field: 'rows', code: 'ROW_INDEX', message: '1' },
+          ],
+        },
+        rows,
+      ),
+    ).toEqual({ key: 'van:v-2', field: 'crew', person: { employeeId: 'e-7', reason: 'jobTitle' } });
+    expect(translate('ar', 'operations.crewPlan.refused.jobTitle', { name: 'N' })).toBe(
+      'وظيفة N ليست من وظائف قادة نقل الأموال وأخصائييه، فلا يُعيَّن على تشغيلة نقل الأموال.',
+    );
+    expect(translate('en', 'operations.crewPlan.refused.jobTitle', { name: 'N' })).toBe(
+      "N's job title is not a cash-transfer crew leader or specialist title, so N cannot be assigned on the cash-transfer crew board.",
+    );
+  });
+
   it('places somebody this branch’s board may not seat on his row — another branch’s, or ATM’s', () => {
     const rows = [van('1'), van('2', { slots: slots(['e-9'], ['e-7']) })];
     const refused = (code: string, employeeId: string) =>

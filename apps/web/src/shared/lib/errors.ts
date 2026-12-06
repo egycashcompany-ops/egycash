@@ -150,6 +150,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_VEHICLE_ATM:
       'The vehicle is an ATM vehicle and cannot be on a cash-transfer crew.',
     OPERATIONS_CREW_MEMBER_ATM: 'The employee is ATM staff and cannot be on a cash-transfer crew.',
+    // §18 (docs/12-planning/atm-crew-board.md): the owner's crew job titles.
+    OPERATIONS_CREW_MEMBER_JOB_TITLE:
+      "The employee's job title is not a cash-transfer crew leader or specialist title, so he cannot be on a cash-transfer crew.",
     // §17 (docs/12-planning/atm-crew-board.md): a crew row from a branch the caller's crew
     // permission does not reach — the three screens that pick a crew offer one branch's.
     OPERATIONS_CREW_ROW_OUT_OF_REACH:
@@ -331,6 +334,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_VEHICLE_ATM:
       'السيارة من سيارات الصراف الآلي، ولا تُعيَّن على أطقم نقل الأموال.',
     OPERATIONS_CREW_MEMBER_ATM: 'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
+    OPERATIONS_CREW_MEMBER_JOB_TITLE:
+      'وظيفة الموظف ليست من وظائف قادة نقل الأموال وأخصائييه، فلا يُعيَّن على أطقم نقل الأموال.',
     OPERATIONS_CREW_ROW_OUT_OF_REACH:
       'الطاقم المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر طاقمًا من فرعك.',
     OPERATIONS_CREW_VEHICLE_TAKEN:

@@ -1064,9 +1064,10 @@ export type VehicleRefusal =
 
 /**
  * Why the save refused a person: away that day (`crew`), or in a slot not his (`slot`) — and, on a
- * branch's board (DC-9, `crew`), another branch's in HR or (S8, §16) of ATM's staff list.
+ * branch's board (DC-9, `crew`), another branch's in HR, (S8, §16) of ATM's staff list, or (§18)
+ * without a cash-transfer crew job title.
  */
-export type PersonRefusal = CrewAway | WrongSlot | 'otherBranch' | 'atmCrew';
+export type PersonRefusal = CrewAway | WrongSlot | 'otherBranch' | 'atmCrew' | 'jobTitle';
 
 export interface PlanRefusal {
   /** The row's key on screen. */
@@ -1095,12 +1096,19 @@ const VEHICLE_CODE: Record<string, VehicleRefusal> = {
 
 /**
  * The server's words for why somebody may not go there — `OPERATIONS_CREW_MEMBER_ABSENT`'s detail
- * codes, `OPERATIONS_CREW_MEMBER_NOT_OFFERED`'s and `OPERATIONS_CREW_MEMBER_ATM`'s (all about the
- * person on the row: `crew`), and `OPERATIONS_CREW_MEMBER_WRONG_SLOT`'s.
+ * codes, `OPERATIONS_CREW_MEMBER_NOT_OFFERED`'s, `OPERATIONS_CREW_MEMBER_ATM`'s and (§18)
+ * `OPERATIONS_CREW_MEMBER_JOB_TITLE`'s (all about the person on the row: `crew`), and
+ * `OPERATIONS_CREW_MEMBER_WRONG_SLOT`'s.
  */
 const PERSON_CODE: Record<PlanRefusalField, Record<string, PersonRefusal>> = {
   type: {},
-  crew: { ABSENT: 'absent', ON_LEAVE: 'onLeave', OTHER_BRANCH: 'otherBranch', ATM_CREW: 'atmCrew' },
+  crew: {
+    ABSENT: 'absent',
+    ON_LEAVE: 'onLeave',
+    OTHER_BRANCH: 'otherBranch',
+    ATM_CREW: 'atmCrew',
+    JOB_TITLE: 'jobTitle',
+  },
   slot: { NOT_A_CAPTAIN: 'notCaptain', NOT_A_SPECIALIST: 'notSpecialist' },
   vehicle: {},
   remove: {},
@@ -1153,7 +1161,8 @@ export const planRefusal = (
         ? 'type'
         : failure?.code === 'OPERATIONS_CREW_MEMBER_ABSENT' ||
             failure?.code === 'OPERATIONS_CREW_MEMBER_NOT_OFFERED' ||
-            failure?.code === 'OPERATIONS_CREW_MEMBER_ATM'
+            failure?.code === 'OPERATIONS_CREW_MEMBER_ATM' ||
+            failure?.code === 'OPERATIONS_CREW_MEMBER_JOB_TITLE'
           ? 'crew'
           : failure?.code === 'OPERATIONS_CREW_MEMBER_WRONG_SLOT'
             ? 'slot'

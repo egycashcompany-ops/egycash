@@ -152,6 +152,8 @@ const PLANNER = ['atmCrew.view', 'atmCrew.plan', 'atmSettings.manage'];
 const render = (
   options: {
     board?: Partial<AtmCrewBoardDto>;
+    /** The branch whose board is answered (the page asks only the branch it opens on). */
+    boardBranch?: string;
     context?: AtmCrewContextDto;
     permissions?: readonly string[];
     locale?: Locale;
@@ -161,7 +163,7 @@ const render = (
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   qc.setQueryData(atmCrewContextKey(), options.context ?? ONE_BRANCH);
-  qc.setQueryData(atmCrewBoardKey(DAY, BRANCH), boardOf(options.board));
+  qc.setQueryData(atmCrewBoardKey(DAY, options.boardBranch ?? BRANCH), boardOf(options.board));
   const locale = options.locale ?? 'ar';
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
@@ -428,19 +430,53 @@ describe('the notices of §10.8 item 4', () => {
     expect(render()).not.toContain('data-atm-crew-notice="emptyBranch"');
   });
 
-  it('no branch chosen, or none in reach — one line, and no table', () => {
-    const several: AtmCrewContextDto = {
-      branches: [
-        { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' }, canPlan: true },
-        { id: OTHER, name: { ar: 'فرع تجريبي آخر', en: 'Other test branch' }, canPlan: false },
-      ],
-      defaultBranchId: null,
-    };
-    const choose = render({ context: several });
-    expect(choose).toContain(t('atm.crew.branchChoose'));
-    expect(choose).not.toContain('data-crew-plan-grid');
+  it('none in reach — one line, and no table', () => {
     const none = render({ context: { branches: [], defaultBranchId: null } });
     expect(none).toContain(t('atm.crew.branchNone'));
+    expect(none).not.toContain('data-crew-plan-grid');
+  });
+});
+
+describe('several branches: the page opens with data at once (§19)', () => {
+  const branches: AtmCrewContextDto['branches'] = [
+    { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' }, canPlan: true },
+    { id: OTHER, name: { ar: 'فرع تجريبي آخر', en: 'Other test branch' }, canPlan: true },
+  ];
+  /** «الفرع»: its tag, and its options as [value, selected]. */
+  const branchSelect = (html: string) => {
+    const at = html.indexOf('data-crew-branch="true"');
+    const select = html.slice(html.lastIndexOf('<', at), html.indexOf('</select>', at));
+    return {
+      tag: tagOf(html, 'data-crew-branch="true"'),
+      options: [...select.matchAll(/<option value="([^"]*)"( selected="")?/gu)].map((m) => [
+        m[1],
+        m[2] !== undefined,
+      ]),
+    };
+  };
+
+  it('opens on the context’s default — the caller’s branch — with its board drawn, no choice asked', () => {
+    const html = render({ context: { branches, defaultBranchId: OTHER }, boardBranch: OTHER });
+    expect(html).toContain('data-crew-plan-grid');
+    expect(html).toContain('ATM-T52');
+    expect(html).not.toContain('data-crew-branch-prompt');
+    // «الفرع» stays, open, listing both in the server's order — the default chosen in it.
+    const select = branchSelect(html);
+    expect(select.tag).not.toContain(' disabled=""');
+    expect(select.options).toEqual([
+      [BRANCH, false],
+      [OTHER, true],
+    ]);
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
+    const html = render({ context: { branches, defaultBranchId: null } });
+    expect(html).toContain('data-crew-plan-grid');
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(branchSelect(html).options).toEqual([
+      [BRANCH, true],
+      [OTHER, false],
+    ]);
   });
 });
 

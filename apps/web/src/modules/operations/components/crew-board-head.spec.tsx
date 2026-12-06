@@ -696,21 +696,24 @@ const renderBoard = (
     context?: OperationsCrewContextDto;
     permissions?: readonly string[];
     branchParam?: string;
+    /** The branch whose board and pool are answered (the page asks only the branch it opens on). */
+    boardBranch?: string;
   } = {},
 ): string => {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
+  const boardBranch = options.boardBranch ?? BRANCH;
   qc.setQueryData(listKey('operations', 'crewContext', {}), options.context ?? ONE_BRANCH);
   qc.setQueryData(
-    listKey('operations', 'crewBoard', { date: day, branchId: BRANCH }),
-    boardOn(day, past, options.board),
+    listKey('operations', 'crewBoard', { date: day, branchId: boardBranch }),
+    boardOn(day, past, { branchId: boardBranch, ...options.board }),
   );
-  qc.setQueryData(listKey('operations', 'crewDirectory', { date: day, branchId: BRANCH }), {
+  qc.setQueryData(listKey('operations', 'crewDirectory', { date: day, branchId: boardBranch }), {
     date: `${day}T00:00:00.000Z`,
     members: [],
     rosterIsDerived: true,
-    branchId: BRANCH,
+    branchId: boardBranch,
     seated: [],
   });
   qc.setQueryData(listKey('operations', 'standingCrew', {}), {
@@ -1105,16 +1108,14 @@ const barOf = (html: string): string => {
   const grid = html.indexOf('data-crew-plan-grid="true"');
   return html.slice(at, grid === -1 ? undefined : grid);
 };
+const TRIAL = 'b0000000000000000000a002';
 const TWO_BRANCHES: OperationsCrewContextDto = {
   branches: [
     { id: BRANCH, name: { ar: 'فرع الاختبار', en: 'Test branch' }, canPlan: true },
-    {
-      id: 'b0000000000000000000a002',
-      name: { ar: 'فرع التجربة', en: 'Trial branch' },
-      canPlan: false,
-    },
+    { id: TRIAL, name: { ar: 'فرع التجربة', en: 'Trial branch' }, canPlan: false },
   ],
-  defaultBranchId: null,
+  // The server's default (§19): here the caller's own branch, the second listed.
+  defaultBranchId: TRIAL,
 };
 
 describe('The board per branch — «الفرع» first in the bar', () => {
@@ -1147,22 +1148,28 @@ describe('The board per branch — «الفرع» first in the bar', () => {
     expect(renderBoard(AHEAD, false)).toContain('data-crew-plan-grid="true"');
   });
 
-  it('several offered and none chosen: «اختر الفرع», why — and no grid, pools or acts', () => {
-    const html = renderBoard(AHEAD, false, 'ar', { context: TWO_BRANCHES });
+  it('several offered, none in the address: opens at once on the default — its grid, «الفرع» kept to switch (§19)', () => {
+    const html = renderBoard(AHEAD, false, 'ar', { context: TWO_BRANCHES, boardBranch: TRIAL });
     const select = tagOf(barOf(html), 'data-crew-branch="true"');
     expect(select).not.toContain('disabled=""');
-    expect(html).toContain(
-      `<option value="" selected="">${t('operations.crewPlan.branchSelect')}</option>`,
-    );
-    expect(html).toContain('<option value="b0000000000000000000a002">فرع التجربة</option>');
-    expect(html).toContain(t('operations.crewPlan.branchChoose'));
-    expect(html).not.toContain('data-crew-plan-grid="true"');
-    expect(html).not.toContain('data-crew-plan-save');
+    expect(html).toContain(`<option value="${BRANCH}">فرع الاختبار</option>`);
+    expect(html).toContain(`<option value="${TRIAL}" selected="">فرع التجربة</option>`);
+    expect(html).not.toContain(t('operations.crewPlan.branchSelect'));
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(html).toContain('data-crew-plan-grid="true"');
     // A branch in the address that the context offers is the one shown.
     const chosen = renderBoard(AHEAD, false, 'ar', { context: TWO_BRANCHES, branchParam: BRANCH });
     expect(chosen).toContain(`<option value="${BRANCH}" selected="">فرع الاختبار</option>`);
-    expect(chosen).not.toContain(t('operations.crewPlan.branchChoose'));
     expect(chosen).toContain('data-crew-plan-grid="true"');
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
+    const html = renderBoard(AHEAD, false, 'ar', {
+      context: { ...TWO_BRANCHES, defaultBranchId: null },
+    });
+    expect(html).toContain(`<option value="${BRANCH}" selected="">فرع الاختبار</option>`);
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(html).toContain('data-crew-plan-grid="true"');
   });
 
   it('a branch the context does not offer gives way to its default — never asked of the server', () => {
@@ -1177,7 +1184,6 @@ describe('The board per branch — «الفرع» first in the bar', () => {
         context: { branches: [], defaultBranchId: null },
       });
       expect(html).toContain(t('operations.crewPlan.branchNone', undefined, locale));
-      expect(html).not.toContain(t('operations.crewPlan.branchChoose', undefined, locale));
       expect(html).not.toContain('data-crew-plan-grid="true"');
     }
   });

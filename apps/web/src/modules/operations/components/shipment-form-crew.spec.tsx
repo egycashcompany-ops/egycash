@@ -119,10 +119,24 @@ describe('the shipment form — its collection crew is one branch’s (§17)', (
     expect(FORM).toContain("{t('operations.shipment.noCrewForDay')}");
   });
 
-  it('several branches and no default: asks for the branch and draws no crew box', () => {
+  it('several branches: opens at once on the context’s default, its crew box drawn, «الفرع» kept to switch (§19)', () => {
+    const html = render({ branches: [GIZA, TANTA], defaultBranchId: 'b-tanta' });
+    expect(html).toContain('data-crew-pick-branch="b-tanta"');
+    expect(html).toContain('data-vehicle-select="shipment-captain"');
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
+    const at = html.indexOf('data-crew-pick-branch="b-tanta"');
+    const select = html.slice(html.lastIndexOf('<', at), html.indexOf('</select>', at));
+    expect(select).not.toContain(' disabled=""');
+    expect(select).not.toContain(ar('operations.crewPlan.branchSelect'));
+    expect(select).toMatch(/<option value="b-giza">فرع الجيزة<\/option>/);
+    expect(select).toMatch(/<option value="b-tanta" selected="">فرع طنطا<\/option>/);
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
     const html = render({ branches: [GIZA, TANTA], defaultBranchId: null });
-    expect(html).toContain(ar('operations.crewBranch.choose'));
-    expect(html).not.toContain('data-vehicle-select="shipment-captain"');
+    expect(html).toContain('data-crew-pick-branch="b-giza"');
+    expect(html).toContain('data-vehicle-select="shipment-captain"');
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
   });
 
   it('a reader without the crew grant: no «الفرع», told why as before', () => {

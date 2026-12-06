@@ -2047,7 +2047,8 @@ const AtmCrewBoard = (): JSX.Element => {
           )}
         </div>
 
-        {/* No branch shown (§10.1 step 4): why, in one line — and nothing more is asked or drawn. */}
+        {/* No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch
+            offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
         {branch === null ? (
           <p
             className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200"
@@ -2066,10 +2067,8 @@ const AtmCrewBoard = (): JSX.Element => {
                   {t('common.retry')}
                 </button>
               </>
-            ) : branches.length === 0 ? (
-              t('atm.crew.branchNone')
             ) : (
-              t('atm.crew.branchChoose')
+              t('atm.crew.branchNone')
             )}
           </p>
         ) : (

@@ -4,10 +4,12 @@
 //
 // The branch is chosen EXACTLY as «لوحة التشغيلة» chooses it (§10.1): the server's context
 // (`GET /operations/crew-board/context` — the branches the caller's crew grant reads, narrowed by the
-// top bar) and `pickBoardBranch` — the choice when offered, else the context's default (the top bar's
-// branch when offered, else the only one), else none and the screen asks. The choice lives in the
-// screen (a dialog has no address; on «توزيع المحصنات» the day is the screen's only address state).
-// A branch the browser sends is never a security fact: the server checks every read and save again.
+// top bar) and `pickBoardBranch` — the choice when offered, else the context's default (§19: the top
+// bar's branch when offered, else the caller's own, else the first listed), so the screen opens with
+// a branch's crews at once and «الفرع» switches among several. The owner, 2026-12-06: «أيوه اعمل نفس
+// الكلام في نقل الأموال». The choice lives in the screen (a dialog has no address; on «توزيع المحصنات»
+// the day is the screen's only address state). A branch the browser sends is never a security fact:
+// the server checks every read and save again.
 import { useState } from 'react';
 import { type Locale, type OperationsCrewContextDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -44,9 +46,10 @@ export const useCrewPickBranch = (enabled: boolean): CrewPickBranch => {
 };
 
 /**
- * The select: the offered branches in the server's order (by code), each by its name in the page's
- * language; «اختر الفرع» only while none is shown; held when fewer than two are offered, so the desk
- * always sees which branch it picks from.
+ * The select: the offered branches in the server's order (by code), unsorted — so the server's first
+ * is its first entry (§19) — each by its name in the page's language; «اختر الفرع» only while none is
+ * shown (the context still out, or nothing offered); held when fewer than two are offered, so the
+ * desk always sees which branch it picks from.
  */
 export const CrewBranchSelect = ({
   pick,
@@ -84,7 +87,7 @@ export const CrewBranchSelect = ({
 
 /**
  * No branch shown: why, in one line — the context still answering, its refusal with «إعادة
- * المحاولة», no branch the crew grant reads, or several and none chosen yet.
+ * المحاولة», or no branch the crew grant reads. A branch offered is always shown (§19).
  */
 export const CrewBranchPrompt = ({
   pick,
@@ -113,10 +116,8 @@ export const CrewBranchPrompt = ({
             {t('common.retry')}
           </button>
         </>
-      ) : pick.branches.length === 0 ? (
-        t('operations.crewPlan.branchNone')
       ) : (
-        t('operations.crewBranch.choose')
+        t('operations.crewPlan.branchNone')
       )}
     </p>
   );

@@ -617,17 +617,39 @@ describe('«تعيين طاقم التسليم» — the crew of the ROW’s del
     );
   });
 
-  it('§17 — several branches and no default: asks for the branch, and draws no crew box', () => {
+  it('§19 — several branches: opens at once on the context’s default, its crews listed, «الفرع» kept to switch', () => {
     const html = renderDialog(
       <AssignDeliveryCrewDialog target={target} onClose={() => undefined} />,
       FULL,
-      (qc) => seedContext(qc, [GIZA, TANTA], null),
+      (qc) => {
+        seedContext(qc, [GIZA, TANTA], 'b-tanta');
+        seedBranch(qc, '2026-11-10', crewBoard('2026-11-10'), directory('2026-11-10'), 'b-tanta');
+      },
     );
-    expect(html).toContain(ar('operations.crewBranch.choose'));
-    expect(html).toContain(
-      `<option value="" selected="">${ar('operations.crewPlan.branchSelect')}</option>`,
+    expect(html).toContain('data-crew-pick-branch="b-tanta"');
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
+    expect(html).toContain('data-assign-delivery-captain');
+    expect(html).toMatch(/<option value="ca-1:e-1" selected="">محمود حسن<\/option>/);
+    const at = html.indexOf('data-crew-pick-branch="b-tanta"');
+    const select = html.slice(html.lastIndexOf('<select', at), html.indexOf('</select>', at));
+    expect(select).not.toContain(' disabled=""');
+    expect(select).not.toContain(ar('operations.crewPlan.branchSelect'));
+    expect(select).toMatch(/<option value="b-giza">فرع الجيزة<\/option>/);
+    expect(select).toMatch(/<option value="b-tanta" selected="">فرع طنطا<\/option>/);
+  });
+
+  it('§19 — an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
+    const html = renderDialog(
+      <AssignDeliveryCrewDialog target={target} onClose={() => undefined} />,
+      FULL,
+      (qc) => {
+        seedContext(qc, [GIZA, TANTA], null);
+        seedBranch(qc, '2026-11-10', crewBoard('2026-11-10'), directory('2026-11-10'));
+      },
     );
-    expect(html).not.toContain('data-assign-delivery-captain');
+    expect(html).toContain('data-crew-pick-branch="b-giza"');
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
+    expect(html).toContain('data-assign-delivery-captain');
   });
 
   it('§17 — a crew saved from another branch still shows its names; the boxes open on no crew', () => {

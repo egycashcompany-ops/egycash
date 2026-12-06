@@ -13913,10 +13913,8 @@ const en: Record<string, string> = {
   // the row tags, the standing crew left off for the branch's pool, and the four new refusals.
   'operations.crewPlan.branch': 'Branch',
   'operations.crewPlan.branchSelect': 'Choose the branch',
-  'operations.crewPlan.branchChoose': 'Choose a branch to see its crew board.',
   'operations.crewPlan.branchNone': 'Your account reaches no branch on the crew board.',
   // §17 — «الفرع» on the screens that pick a crew (the two dialogs, «توزيع المحصنات»).
-  'operations.crewBranch.choose': 'Choose the branch to see its crews.',
   'operations.crewBranch.cleared':
     'The branch changed, so the crew chosen before was cleared: it is of another branch.',
   'operations.crewPlan.cash.none':
@@ -17428,7 +17426,6 @@ const en: Record<string, string> = {
   'atm.crew.title': 'ATM crew board',
   'atm.crew.branch': 'Branch',
   'atm.crew.branchSelect': 'Choose the branch',
-  'atm.crew.branchChoose': 'Choose a branch to see its crew board.',
   'atm.crew.branchNone': 'Your account reaches no branch on the ATM crew board.',
   'atm.crew.columns.vehicle': 'Vehicle',
   'atm.crew.columns.specialist1': 'Specialist 1',
@@ -32104,9 +32101,7 @@ const ar: Record<string, string> = {
   // وعلامتا الصف، ومن تُرك من الطاقم الثابت خارج طاقم الفرع، والرفض الجديد.
   'operations.crewPlan.branch': 'الفرع',
   'operations.crewPlan.branchSelect': 'اختر الفرع',
-  'operations.crewPlan.branchChoose': 'اختر فرعًا لعرض تشغيلته.',
   'operations.crewPlan.branchNone': 'لا يصل حسابك إلى أي فرع في لوحة التشغيلة.',
-  'operations.crewBranch.choose': 'اختر الفرع لعرض طواقمه.',
   'operations.crewBranch.cleared': 'تغيّر الفرع، فأُلغي اختيار الطاقم السابق لأنه من فرع آخر.',
   'operations.crewPlan.cash.none':
     'لا توجد في هذا الفرع سيارة تشغيلها «نقل الأموال». يُحدَّد تشغيل كل سيارة في حقل «التشغيل» على شاشة السيارات في «الحركة».',
@@ -35512,7 +35507,6 @@ const ar: Record<string, string> = {
   'atm.crew.title': 'لوحة تشغيلة الصراف الآلي',
   'atm.crew.branch': 'الفرع',
   'atm.crew.branchSelect': 'اختر الفرع',
-  'atm.crew.branchChoose': 'اختر فرعًا لعرض تشغيلته.',
   'atm.crew.branchNone': 'لا يصل حسابك إلى أي فرع في لوحة تشغيلة الصراف الآلي.',
   'atm.crew.columns.vehicle': 'السيارة',
   'atm.crew.columns.specialist1': 'أخصائي 1',

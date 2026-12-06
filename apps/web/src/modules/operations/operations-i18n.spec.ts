@@ -912,7 +912,6 @@ const CREW_PLAN_KEYS = [
   ...[
     'branch',
     'branchSelect',
-    'branchChoose',
     'branchNone',
     'cash.none',
     'cash.noneLink',
@@ -931,9 +930,8 @@ const CREW_PLAN_KEYS = [
     // §18: somebody without a cash-transfer crew job title, refused by the save.
     'refused.jobTitle',
   ].map((key) => `operations.crewPlan.${key}`),
-  // §17 — «الفرع» on the screens that pick a crew: the line asking for it, a pick cleared by a
-  // change, and «توزيع المحصنات»'s van of another branch.
-  'operations.crewBranch.choose',
+  // §17 — «الفرع» on the screens that pick a crew: a pick cleared by a change, and «توزيع
+  // المحصنات»'s van of another branch. (The line asking for a branch is gone since §19.)
   'operations.crewBranch.cleared',
   'operations.distribution.otherBranch',
   'operations.distribution.otherBranchHint',
@@ -1301,5 +1299,16 @@ describe('«إدارات العمليات» says the crew is its departments’ 
     ],
   ] as const)('%s', (locale, words) => {
     expect(translate(locale, 'operations.crew.departments.hint')).toBe(words);
+  });
+});
+
+// §19 (2026-12-06) — the owner: «مش عاوز انا لما اختار الفرع يجيب الداتا انا عاوز يجيب على طول». A
+// crew screen opens on the context's default, so no line asks for a branch while one is offered:
+// the two lines that did are gone from both catalogs.
+describe('no crew screen asks for a branch (§19)', () => {
+  it.each(['ar', 'en'] as const)('%s', (locale) => {
+    for (const key of ['operations.crewPlan.branchChoose', 'operations.crewBranch.choose']) {
+      expect(translate(locale, key), key).toBe(key);
+    }
   });
 });

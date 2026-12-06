@@ -383,7 +383,6 @@ const CREW_BOARD_KEYS = [
   'atm.crew.title',
   'atm.crew.branch',
   'atm.crew.branchSelect',
-  'atm.crew.branchChoose',
   'atm.crew.branchNone',
   ...[
     'vehicle',
@@ -639,5 +638,13 @@ describe('atm i18n catalog', () => {
       shortcut.descKey,
     ]).filter((key) => translate(locale, key) === key);
     expect(missing).toEqual([]);
+  });
+});
+
+// §19 (2026-12-06) — the two ATM crew screens open on the context's default: no line asks for a
+// branch while one is offered, and the one that did is gone from both catalogs.
+describe('no ATM crew screen asks for a branch (§19)', () => {
+  it.each(['ar', 'en'] as const)('%s', (locale) => {
+    expect(translate(locale, 'atm.crew.branchChoose')).toBe('atm.crew.branchChoose');
   });
 });

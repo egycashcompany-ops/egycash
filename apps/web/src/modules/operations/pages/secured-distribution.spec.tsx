@@ -371,12 +371,13 @@ const render = ({
       updatedAt === undefined ? undefined : { updatedAt },
     );
   }
-  // §17 — «الفرع»: the context and, for its default branch, the server's read for that branch (the
-  // page reads it, not a branch board: CP-3).
+  // §17 — «الفرع»: the context and, for the branch the page opens on (§19: the default, else the
+  // first offered), the server's read for that branch (the page reads it, not a branch board: CP-3).
   qc.setQueryData(listKey('operations', 'crewContext', {}), { branches, defaultBranchId });
-  if (data !== null && defaultBranchId !== null && !branchFailed) {
+  const opened = defaultBranchId ?? branches[0]?.id ?? null;
+  if (data !== null && opened !== null && !branchFailed) {
     qc.setQueryData(
-      __securedDistributionKey(date, defaultBranchId),
+      __securedDistributionKey(date, opened),
       branchAnswerOf(data, branchCrews ?? data.crews),
       updatedAt === undefined ? undefined : { updatedAt },
     );
@@ -395,10 +396,10 @@ const render = ({
   if (refused) {
     const tooMany = new ApiError(HISTORY_TOO_LARGE, 'too many', 422);
     failOn(__securedDistributionKey(null), tooMany);
-    if (defaultBranchId !== null) failOn(__securedDistributionKey(null, defaultBranchId), tooMany);
+    if (opened !== null) failOn(__securedDistributionKey(null, opened), tooMany);
   }
-  if (branchFailed && defaultBranchId !== null) {
-    failOn(__securedDistributionKey(date, defaultBranchId), new ApiError('INTERNAL', 'down', 500));
+  if (branchFailed && opened !== null) {
+    failOn(__securedDistributionKey(date, opened), new ApiError('INTERNAL', 'down', 500));
   }
   return renderToStaticMarkup(
     <Provider store={storeFor(permissions)}>
@@ -1031,7 +1032,27 @@ describe('«توزيع المحصنات» — «الفرع»: one branch’s van
     expect(html).not.toContain('data-van-other-branch="false"');
   });
 
-  it('asks for the branch when several are offered and none is the default — no van drawn', () => {
+  it('several offered: opens at once on the context’s default — its vans drawn, «الفرع» kept to switch (§19)', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer(),
+      branches: [GIZA_BRANCH, TANTA_BRANCH],
+      defaultBranchId: 'b-tanta',
+    });
+    expect(html).toContain('data-crew-pick-branch="b-tanta"');
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
+    expect(html).toContain('data-distribution-van=');
+    expect(html).not.toContain(ar('operations.distribution.viewOnly'));
+    const at = html.indexOf('data-crew-pick-branch="b-tanta"');
+    const select = html.slice(html.lastIndexOf('<select', at), html.indexOf('</select>', at));
+    expect(select).not.toContain(' disabled=""');
+    expect(select).not.toContain(ar('operations.crewPlan.branchSelect'));
+    expect(select).toContain('<option value="b-giza">فرع الجيزة</option>');
+    expect(select).toContain('<option value="b-tanta" selected="">فرع طنطا</option>');
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
     const html = render({
       path: '/operations/secured/distribution',
       permissions: DESK,
@@ -1039,14 +1060,9 @@ describe('«توزيع المحصنات» — «الفرع»: one branch’s van
       branches: [GIZA_BRANCH, TANTA_BRANCH],
       defaultBranchId: null,
     });
-    expect(html).toContain(ar('operations.crewBranch.choose'));
-    expect(html).toContain(
-      `<option value="" selected="">${ar('operations.crewPlan.branchSelect')}</option>`,
-    );
-    expect(html).not.toContain('data-distribution-van=');
-    // Code review of §17: he holds the shipment-edit grant — no line says he lacks it; «الفرع» says
-    // what is missing.
-    expect(html).not.toContain(ar('operations.distribution.viewOnly'));
+    expect(html).toContain('data-crew-pick-branch="b-giza"');
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
+    expect(html).toContain('data-distribution-van=');
   });
 
   it('claims no missing permission when the crew grant reaches no branch either', () => {

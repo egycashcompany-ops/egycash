@@ -108,7 +108,8 @@ export const AssignDeliveryCrewDialog = ({
   const day = row === null ? null : deliveryDayOf(row);
   const canSeeCrew = can('operationsCrew.view');
   const crewOn = day !== null && canSeeCrew;
-  // §17 — ONE branch's crews: «الفرع», then that branch's board and pool of the day.
+  // §17 — ONE branch's crews: «الفرع», then that branch's board and pool of the day; §19 — it opens
+  // on the context's default (the caller's branch), so the crews are listed with no choice made.
   const pick = useCrewPickBranch(crewOn);
   const crewBoard = useOperationsCrewBranchBoard(day, pick.branch, crewOn);
   const directory = useOperationsCrewBranchDirectory(crewOn ? day : null, pick.branch);

@@ -29,8 +29,9 @@
 // بالفرع في نفس الشغل ده». «الفرع» is chosen as «لوحة التشغيلة» chooses it (the crew board's context:
 // the top bar's branch when offered, else the caller's own, else the first listed — §19; «الفرع»
 // switches among several), and the choices are that branch's board and pool of the day — the server
-// checks the reach, and refuses a crew or a captain out of it on the save. A branch change clears the crew picked, and says so. The crew the
-// row rides now, of whatever branch, is still said by its own names (the row's).
+// checks the reach, and refuses a crew or a captain out of it on the save. A branch change clears the
+// crew picked, and says so. The crew the row rides now, of whatever branch, is still said by its own
+// names (the row's).
 import { useId, useMemo, useRef, useState } from 'react';
 import { type Locale, type OperationsSecuredDispatchRowDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';

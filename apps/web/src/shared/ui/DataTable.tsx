@@ -470,6 +470,7 @@ export const DataTable = <T,>({
         !embedded &&
           'rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900',
       )}
+      data-surface={embedded ? undefined : 'table'}
     >
       <table
         ref={steady.ref}

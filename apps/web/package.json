@@ -16,6 +16,7 @@
     "@fontsource/azeret-mono": "^5.3.0",
     "@fontsource/cairo": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/tajawal": "^5.3.1",
     "@mediapipe/tasks-vision": "0.10.21",
     "@reduxjs/toolkit": "^2.5.0",
     "@simplewebauthn/browser": "13.3.0",

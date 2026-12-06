@@ -60,6 +60,7 @@ export const Button = ({
 }: ButtonProps): JSX.Element => (
   <button
     type={type ?? 'button'}
+    data-variant={variant}
     disabled={disabled === true || loading}
     className={cn(
       'inline-flex items-center justify-center rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-70',

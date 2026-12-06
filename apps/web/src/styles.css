@@ -38,6 +38,20 @@
     --brand-800: 55 48 163;
     --brand-900: 49 46 129;
     --brand-950: 30 27 75;
+
+    /* Tailwind's slate, exactly — see the note on `slate` in tailwind.config.ts. Pinned by
+       slate-palette.spec.ts against tailwindcss/colors, so a typo here cannot drift the app. */
+    --slate-50: 248 250 252;
+    --slate-100: 241 245 249;
+    --slate-200: 226 232 240;
+    --slate-300: 203 213 225;
+    --slate-400: 148 163 184;
+    --slate-500: 100 116 139;
+    --slate-600: 71 85 105;
+    --slate-700: 51 65 85;
+    --slate-800: 30 41 59;
+    --slate-900: 15 23 42;
+    --slate-950: 2 6 23;
   }
 
   html {

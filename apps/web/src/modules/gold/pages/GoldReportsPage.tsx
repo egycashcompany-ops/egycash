@@ -7,8 +7,18 @@
 // The two fund reports are the ones with real arithmetic behind them (see the API's reports
 // service): a closing balance is the CURRENT balance rewound backwards, never a forward sum.
 import { useMemo, useState } from 'react';
-import { type GoldMetalType } from '@ecms/contracts';
+import { useQueries, type UseQueryResult } from '@tanstack/react-query';
+import {
+  MAX_PAGE_SIZE,
+  type GoldCompanyDto,
+  type GoldMetalType,
+  type MeDto,
+  type OrgUnitOptionDto,
+  type Paginated,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
+import { getActiveBranch } from '../../../shared/lib/api-client';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody } from '../../../shared/ui/Card';
@@ -18,18 +28,50 @@ import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { PrinterIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
+import { listCompanies } from '../api/gold-api';
 import {
   useGoldBranches,
   useGoldClientBalances,
+  useGoldCompanies,
   useGoldFundClosing,
   useGoldFundMovement,
 } from '../api/gold-queries';
 import { metalLabel, metalOptions } from '../components/gold-labels';
-import { useGoldCompanyOptions } from '../components/useGoldCompanyOptions';
+import { listKey } from '../../../shared/lib/query-keys';
 import { fmtDecimal2, fmtNumber } from '../lib/gold-format';
 import { printFundClosingHtml, printReportHtml } from '../lib/gold-print';
 
 type ReportId = 'gold' | 'silver' | 'control' | 'movement' | 'closing';
+
+/**
+ * The «فرع : …» line on every printed statement — the branch the reader is WORKING IN, as gold's
+ * Reports.jsx printed it (`activeBranch !== 'all'` → that branch's name).
+ *
+ * Gold kept one value for this, `auth.activeBranch`: the top-bar switcher's choice for a super
+ * admin, and the account's own branch for everybody else. ECMS splits the same fact in two — the
+ * platform BranchSwitcher's narrowing (`getActiveBranch()`, the header every request carries), and
+ * the home branch of an account the switcher is not offered to (confined to one branch, so its
+ * work IS that branch). Gold's «all» — an organization-wide account looking at every branch, or a
+ * multi-branch one on «فروعي» — printed no branch line, and so does this: a statement headed with
+ * one branch while it sums several would be wrong. Arabic name, because the documents are Arabic.
+ */
+export const letterheadBranch = ({
+  active,
+  me,
+  branches,
+}: {
+  active: string | null;
+  me: Pick<MeDto, 'branchId' | 'branchIds' | 'permissions'> | null;
+  branches: readonly OrgUnitOptionDto[];
+}): string => {
+  const nameOf = (id: string): string => branches.find((branch) => branch.id === id)?.name.ar ?? '';
+  if (active !== null) return nameOf(active);
+  if (me === null) return '';
+  // The switcher's own test (BranchSwitcher.tsx): an account offered a choice is on «all» here.
+  const orgWide = Object.values(me.permissions).includes('organization');
+  if (orgWide || me.branchIds.length > 1 || me.branchId === null) return '';
+  return nameOf(me.branchId);
+};
 
 const Th = ({ children }: { children: React.ReactNode }): JSX.Element => (
   <th className="border-b border-slate-200 px-3 py-2 text-start text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">
@@ -77,11 +119,61 @@ const ReportShell = ({
           leftIcon={<PrinterIcon className="h-4 w-4" />}
           onClick={onPrint}
         >
-          {t('gold.common.print')}
+          {/* «طباعة» — gold's report shell said the one word (Reports.jsx:19); «طباعة / عرض» is the
+            receipts' dialog button, which previews before it prints. */}
+          {t('common.print')}
         </Button>
       </div>
       {children}
     </div>
+  );
+};
+
+/**
+ * How many owners the clients / funds boxes offer: gold's Reports.jsx asked for 500 of each
+ * (:210,212 — `limit: 500`), and its boxes had no search, so 500 was what could be filtered on.
+ */
+const REPORT_OWNER_CAP = 500;
+
+/**
+ * The pages to read AFTER the first, given what the first said the list holds.
+ *
+ * The API serves at most `MAX_PAGE_SIZE` (100) a page, which is the cap every other gold picker
+ * lives with (`useGoldCompanyOptions`). A report filter cannot: an owner past the hundredth could
+ * not be picked at all, and its statement could not be printed on its own. So the rest are read a
+ * page at a time up to gold's 500 — and only when the first page says there is a rest, so a
+ * business with fewer owners pays for exactly the one request it paid for before.
+ */
+export const ownerPagesAfterFirst = (totalPages: number | undefined): number[] => {
+  const last = Math.min(totalPages ?? 1, Math.ceil(REPORT_OWNER_CAP / MAX_PAGE_SIZE));
+  return Array.from({ length: Math.max(0, last - 1) }, (_, i) => i + 2);
+};
+
+// Module-level, so TanStack keeps the combined array stable between renders.
+const pageData = (
+  results: UseQueryResult<Paginated<GoldCompanyDto>>[],
+): (Paginated<GoldCompanyDto> | undefined)[] => results.map((result) => result.data);
+
+/** The owners a report box offers: every client (or fund) up to gold's 500, by name. */
+const useReportOwnerOptions = (type?: 'fund'): { value: string; label: string }[] => {
+  // The first page under the SAME params as `useGoldCompanyOptions`, so it shares that cache.
+  const first = useGoldCompanies({ pageSize: MAX_PAGE_SIZE, type });
+  const rest = useQueries({
+    queries: ownerPagesAfterFirst(first.data?.meta.totalPages).map((page) => {
+      const params = { pageSize: MAX_PAGE_SIZE, type, page };
+      return {
+        queryKey: listKey('gold', 'companies', params),
+        queryFn: async () => listCompanies(params),
+      };
+    }),
+    combine: pageData,
+  });
+  return useMemo(
+    () =>
+      [first.data, ...rest]
+        .flatMap((page) => page?.items ?? [])
+        .map((company) => ({ value: company.id, label: company.name })),
+    [first.data, rest],
   );
 };
 
@@ -96,7 +188,7 @@ const BalancesReport = ({
 }): JSX.Element => {
   const t = useT();
   const [funds, setFunds] = useState<string[]>([]);
-  const clients = useGoldCompanyOptions();
+  const clients = useReportOwnerOptions();
   const { data, isFetching, isError, error, refetch } = useGoldClientBalances({
     metalType,
     funds: funds.length === 0 ? undefined : funds,
@@ -135,19 +227,33 @@ const BalancesReport = ({
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 
+  // While the balances load, the loader takes the WHOLE pane — title, print button and filter
+  // included — as gold's BalancesReport did (`if (isFetching) return <Spinner />`); the three fund
+  // reports keep their shell and spin below the filters, which is also how gold drew them.
+  if (isFetching) return <LoadingState />;
+
   return (
     <ReportShell title={title} subtitle={subtitle} onPrint={doPrint}>
-      <div className="mb-4">
-        <MultiSelect
-          label={t('gold.reports.clients')}
-          options={clients}
-          value={funds}
-          onChange={setFunds}
-        />
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        {/* Captioned above, and «كل العملاء» in the empty box: leaving it alone means every client
+            (gold's MultiSelect: `label` over the box, `placeholder` inside it). */}
+        <Field label={t('gold.reports.clients')} className="w-64">
+          <MultiSelect
+            label={t('gold.reports.clients')}
+            placeholder={t('gold.common.allClients')}
+            // A single pick is NAMED, as gold's box named it — a count beside «كل …» would contradict
+            // itself. Two or more read «a, b, c» here where gold read «N محدد»: the shared box has no
+            // count-only summary, and naming them is the nearest it offers.
+            showSelectedValues
+            fullWidth
+            className="w-full"
+            options={clients}
+            value={funds}
+            onChange={setFunds}
+          />
+        </Field>
       </div>
-      {isFetching ? (
-        <LoadingState />
-      ) : isError ? (
+      {isError ? (
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
@@ -224,7 +330,7 @@ const PeriodControls = ({
   setFunds: (value: string[]) => void;
 }): JSX.Element => {
   const t = useT();
-  const fundOptions = useGoldCompanyOptions('fund');
+  const fundOptions = useReportOwnerOptions('fund');
   return (
     <div className="mb-4 flex flex-wrap items-end gap-3">
       <Field label={t('gold.common.metalType')}>
@@ -280,12 +386,22 @@ const PeriodControls = ({
           />
         </Field>
       )}
-      <MultiSelect
-        label={t('gold.reports.funds')}
-        options={fundOptions}
-        value={funds}
-        onChange={setFunds}
-      />
+      {/* Captioned like the boxes beside it, and «كل الصناديق» while nothing is picked. */}
+      <Field label={t('gold.reports.funds')} className="w-56">
+        <MultiSelect
+          label={t('gold.reports.funds')}
+          placeholder={t('gold.common.allFunds')}
+          // A single pick is NAMED, as gold's box named it — a count beside «كل …» would contradict
+          // itself. Two or more read «a, b, c» here where gold read «N محدد»: the shared box has no
+          // count-only summary, and naming them is the nearest it offers.
+          showSelectedValues
+          fullWidth
+          className="w-full"
+          options={fundOptions}
+          value={funds}
+          onChange={setFunds}
+        />
+      </Field>
     </div>
   );
 };
@@ -483,7 +599,9 @@ const MovementReport = ({ branch }: { branch: string }): JSX.Element => {
 
   return (
     <ReportShell
-      title={t('gold.reports.movement')}
+      // The pane's heading names the investment funds (Reports.jsx:122); «… لصناديق الذهب» is the
+      // picker's label only.
+      title={t('gold.reports.movementHeading')}
       subtitle={t('gold.reports.movementSubtitle', { metal: metalLabel(t, metalType) })}
       onPrint={doPrint}
     >
@@ -682,13 +800,14 @@ export const GoldReportsPage = (): JSX.Element => {
   const t = useT();
   const [active, setActive] = useState<ReportId>('gold');
   const branches = useGoldBranches();
+  const me = useAppSelector((state) => state.auth.me);
 
-  // The branch printed on the letterhead: the one branch in scope, or nothing when the reader sees
-  // several — a statement headed with the wrong branch is worse than one headed with none.
-  const branch = useMemo(() => {
-    const items = branches.data ?? [];
-    return items.length === 1 ? (items[0]?.name.ar ?? '') : '';
-  }, [branches.data]);
+  // The branch printed on the letterhead: the one the reader is working in (`letterheadBranch`).
+  // `getActiveBranch()` needs no subscription — a switch reloads the page.
+  const branch = useMemo(
+    () => letterheadBranch({ active: getActiveBranch(), me, branches: branches.data ?? [] }),
+    [branches.data, me],
+  );
 
   const reports: { id: ReportId; label: string }[] = [
     { id: 'gold', label: t('gold.reports.goldBalances') },

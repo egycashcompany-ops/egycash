@@ -5,7 +5,7 @@
 import { type GoldPortalDrawerDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { DataTable, type Column } from '../../../../shared/ui/DataTable';
-import { fmtNumber, fmtWeightValue } from '../../lib/gold-format';
+import { fmtDecimal2, fmtNumber } from '../../lib/gold-format';
 import { useGoldPortalDrawers } from '../api/portal-queries';
 import { PortalSection } from '../PortalList';
 
@@ -26,7 +26,9 @@ export const PortalDrawersPage = (): JSX.Element => {
       key: 'weight',
       header: t('gold.portal.drawers.myWeight'),
       align: 'end',
-      render: (r) => t('gold.common.grams', { value: fmtWeightValue(r.myWeight) }),
+      // The old plain two-decimal figure (PortalApp.jsx:197), the column heading already saying
+      // what it weighs.
+      render: (r) => fmtDecimal2(r.myWeight),
     },
   ];
 

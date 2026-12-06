@@ -10,6 +10,10 @@
 //
 // Nothing here writes bars. Saving stores a draft, and only APPROVE turns the lines into bars —
 // which is why a confirmed receipt is read-only and the footer says so.
+//
+// The words are gold's own (Receiving.jsx), even where the module's shared labels say it another
+// way: «سريال السبيكة» and «النوع» on a bar row, «الوزن الإجمالي» under the list, and the printed
+// receipt's short heads «السيريال / النوع / قبل / بعد».
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type CreateGoldReceiving,
@@ -90,7 +94,7 @@ const LineRow = ({
       className="flex items-end gap-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700"
       style={{ minWidth: 900 }}
     >
-      <Field label={t('gold.common.serial')}>
+      <Field label={t('gold.receiving.serial')}>
         <Input
           value={line.serialNumber}
           disabled={readOnly}
@@ -111,7 +115,7 @@ const LineRow = ({
           }}
         />
       </Field>
-      <Field label={t('gold.common.metalType')}>
+      <Field label={t('gold.receiving.metal')}>
         <Select
           value={line.metalType}
           disabled={readOnly}
@@ -549,7 +553,10 @@ export const ReceivingEditorDialog = ({
     const delegate = (delegateId: string): string =>
       companyReps.data?.items.find((rep) => rep.id === delegateId)?.fullName ?? '—';
     const meta: [string, string][] = [
-      [t('gold.receiving.company'), companies.find((c) => c.value === companyId)?.label ?? '—'],
+      [
+        t('gold.receiving.printCompany'),
+        companies.find((c) => c.value === companyId)?.label ?? '—',
+      ],
       [
         t('gold.receiving.companyDelegate'),
         `${delegate(companyDelegateId)}${companyDelegateNationalId === '' ? '' : ` — ${companyDelegateNationalId}`}`,
@@ -583,12 +590,12 @@ export const ReceivingEditorDialog = ({
       table: {
         head: [
           '#',
-          t('gold.common.serial'),
-          t('gold.common.metalType'),
+          t('gold.receiving.printSerial'),
+          t('gold.receiving.metal'),
           t('gold.common.purity'),
           t('gold.common.weight'),
-          t('gold.receiving.weightBeforePacking'),
-          t('gold.receiving.weightAfterPacking'),
+          t('gold.receiving.printBefore'),
+          t('gold.receiving.printAfter'),
           t('gold.common.vault'),
         ],
         rows: lines.map((line, index) => [
@@ -618,7 +625,10 @@ export const ReceivingEditorDialog = ({
   const title = readOnly
     ? t('gold.receiving.viewTitle', { number: receiptNumber })
     : id !== null
-      ? t('gold.receiving.editTitle', { number: receiptNumber === '' ? '—' : receiptNumber })
+      ? t('gold.receiving.editTitle', {
+          // An unnumbered draft is «تعديل مسودة», as gold titled it — not a bare dash.
+          number: receiptNumber === '' ? t('gold.docStatus.draft') : receiptNumber,
+        })
       : t('gold.receiving.newTitle');
 
   if (loading) {
@@ -932,7 +942,7 @@ export const ReceivingEditorDialog = ({
             </div>
           </div>
           <p className="mt-3 shrink-0 text-sm text-slate-600 dark:text-slate-300">
-            {t('gold.common.totalWeight')}:{' '}
+            {t('gold.receiving.totalWeight')}:{' '}
             <span className="font-bold text-brand-700 dark:text-brand-300">
               {t('gold.common.grams', { value: fmtWeightValue(total) })}
             </span>

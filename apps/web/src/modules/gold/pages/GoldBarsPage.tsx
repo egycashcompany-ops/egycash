@@ -52,7 +52,24 @@ const REMEMBERED_FILTERS = [
 
 const PAGE_SIZE = 12;
 
-const HistoryDialog = ({ barId, onClose }: { barId: string; onClose: () => void }): JSX.Element => {
+/**
+ * One history line's verb. A known action reads in words; anything the catalog has no word for
+ * (an older or newer action than this screen knows) prints as it was stored, the way the old
+ * HistoryModal fell back to `h.action` — never as the bare catalog key.
+ */
+const historyActionLabel = (t: ReturnType<typeof useT>, action: string): string => {
+  const label = barActionLabel(t, action);
+  return label === `gold.barAction.${action}` ? action : label;
+};
+
+/** Exported for its spec — the suite has no DOM to open it by clicking. */
+export const HistoryDialog = ({
+  barId,
+  onClose,
+}: {
+  barId: string;
+  onClose: () => void;
+}): JSX.Element => {
   const t = useT();
   const { data, isLoading } = useGoldBarHistory(barId);
   return (
@@ -72,9 +89,12 @@ const HistoryDialog = ({ barId, onClose }: { barId: string; onClose: () => void 
         <Timeline
           entries={(data?.history ?? []).map((entry, index) => ({
             id: String(index),
-            title: barActionLabel(t, entry.action),
-            // The receipt or transfer number this movement belongs to, when it had one.
-            ...(entry.reference === null ? {} : { meta: entry.reference }),
+            title: historyActionLabel(t, entry.action),
+            // The receipt or transfer number this movement belongs to, when it had one — joined to
+            // the verb with a middle dot, as the old history read: «تحويل · TRF-0012».
+            ...(entry.reference === null ? {} : { meta: `· ${entry.reference}` }),
+            // When it happened, at the far end of the line: without it the history is a list of
+            // verbs, not a trail anyone can audit.
             at: fmtDateTime(entry.at),
           }))}
         />
@@ -83,7 +103,14 @@ const HistoryDialog = ({ barId, onClose }: { barId: string; onClose: () => void 
   );
 };
 
-const EditDialog = ({ bar, onClose }: { bar: GoldBarDto; onClose: () => void }): JSX.Element => {
+/** Exported for its spec — the suite has no DOM to open it by clicking. */
+export const EditDialog = ({
+  bar,
+  onClose,
+}: {
+  bar: GoldBarDto;
+  onClose: () => void;
+}): JSX.Element => {
   const t = useT();
   const update = useUpdateGoldBar();
   const [metalType, setMetalType] = useState<GoldMetalType>(bar.metalType);
@@ -126,8 +153,10 @@ const EditDialog = ({ bar, onClose }: { bar: GoldBarDto; onClose: () => void }):
         </>
       }
     >
+      {/* The old dialog's own wording: «نوع المعدن» and «العيار / النقاء», not the table's
+          shorter column names. */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t('gold.common.metalType')}>
+        <Field label={t('gold.bars.metalTypeLabel')}>
           <Select
             value={metalType}
             onChange={(e) => {
@@ -141,7 +170,7 @@ const EditDialog = ({ bar, onClose }: { bar: GoldBarDto; onClose: () => void }):
             ))}
           </Select>
         </Field>
-        <Field label={t('gold.common.purity')}>
+        <Field label={t('gold.bars.purityLabel')}>
           <Input
             value={purity}
             onChange={(e) => {
@@ -149,7 +178,9 @@ const EditDialog = ({ bar, onClose }: { bar: GoldBarDto; onClose: () => void }):
             }}
           />
         </Field>
-        <div className="sm:col-span-2">
+        {/* «مختومة» takes its own grid cell on the second row (under the metal picker), dropped
+            by mt-6 at every width to line up with the inputs, exactly as the old dialog did. */}
+        <div className="mt-6">
           <Checkbox
             label={t('gold.bars.sealed')}
             checked={sealed}
@@ -232,7 +263,9 @@ export const GoldBarsPage = (): JSX.Element => {
     { key: 'company', header: t('gold.common.owner'), render: (b) => b.companyName ?? '—' },
     {
       key: 'metalType',
-      header: t('gold.common.metalType'),
+      // «المعدن» — the column is named after the metal its cells read (ذهب / فضة), as the old
+      // table named it, not after the bar.
+      header: t('gold.bars.metal'),
       render: (b) => metalLabel(t, b.metalType),
     },
     { key: 'purity', header: t('gold.common.purity'), render: (b) => b.purity ?? '—' },
@@ -260,7 +293,8 @@ export const GoldBarsPage = (): JSX.Element => {
     },
     {
       key: 'actions',
-      header: t('gold.common.actions'),
+      // Deliberately unheaded, as in the old table: two icons need no word above them.
+      header: '',
       align: 'end',
       render: (b) => (
         <div className="flex justify-end gap-1">
@@ -374,7 +408,9 @@ export const GoldBarsPage = (): JSX.Element => {
           onRetry={() => void refetch()}
           empty={t('gold.bars.empty')}
         />
-        {data !== undefined && data.meta.totalItems > 0 && (
+        {/* Only when there is somewhere to page to, as the old table did (`meta.pages > 1`): a
+            single page of bars carries no pager with both arrows dead. */}
+        {data !== undefined && data.meta.totalPages > 1 && (
           <Pagination
             meta={data.meta}
             onPageChange={(p) => {

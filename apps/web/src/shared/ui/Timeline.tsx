@@ -26,6 +26,12 @@ export interface TimelineEntry {
    * gets actor identity by handing it an `<ActorLink />`.
    */
   actor?: ReactNode;
+  /**
+   * When it happened, already formatted by the caller. Drawn at the far end of the entry's first
+   * line, small and dim, as the gold vault's bar history drew it: a history without its dates is a
+   * list of actions, not a trail anyone can audit. Optional, and nothing is drawn without it.
+   */
+  at?: string;
 }
 
 export const Timeline = ({ entries }: { entries: TimelineEntry[] }): JSX.Element => (
@@ -50,6 +56,11 @@ export const Timeline = ({ entries }: { entries: TimelineEntry[] }): JSX.Element
               <span className="text-xs text-slate-300 dark:text-slate-600">·</span>
               {entry.actor}
             </>
+          )}
+          {entry.at !== undefined && (
+            <span className="ms-auto whitespace-nowrap text-xs text-slate-400 dark:text-slate-500">
+              {entry.at}
+            </span>
           )}
         </div>
         {entry.description !== undefined && (

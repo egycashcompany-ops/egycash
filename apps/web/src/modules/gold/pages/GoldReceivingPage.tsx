@@ -3,9 +3,16 @@
 // The list is a queue: drafts to finish, approved receipts to read, reverted ones to fix and
 // re-approve. `revert` appears only on an approved receipt, and it warns first — undoing an entry
 // removes the bars it created, which the server refuses outright if any of them has since moved.
+//
+// Laid out as gold's Receiving.jsx had it: «دخول جديد» at the end of the same row as the search and
+// the two filters, an unlabelled actions column, and a pager only once there is a second page.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldReceivingReceiptDto } from '@ecms/contracts';
+import {
+  type GoldDocumentStatus,
+  type GoldReceivingReceiptDto,
+  type PageMeta,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { Can } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
@@ -26,7 +33,8 @@ import {
 } from '../api/gold-queries';
 import { BranchTag } from '../components/BranchTag';
 import { ReceivingEditorDialog } from '../components/ReceivingEditorDialog';
-import { docStatusLabel, docStatusOptions, docStatusTone } from '../components/gold-labels';
+import { docStatusLabel, docStatusTone } from '../components/gold-labels';
+import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { useGoldCompanyOptions } from '../components/useGoldCompanyOptions';
 import { fmtDate, fmtWeightValue } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
@@ -39,6 +47,35 @@ const REMEMBERED_FILTERS = [
 ] as const;
 
 const PAGE_SIZE = 12;
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * Gold's revert question (Receiving.jsx:333): its own modal, the button reading «تراجع» and drawn
+ * red — undoing an approved entry deletes the bars it created. Kept apart so a spec can pin it.
+ */
+export const receivingRevertQuestion = (t: Translate): GoldConfirmOptions => ({
+  message: t('gold.receiving.revertPrompt'),
+  confirmLabel: t('gold.common.revert'),
+  danger: true,
+});
+
+/**
+ * The status filter's own words (Receiving.jsx:19): «مسودة / مؤكد / مُلغى». They are not the
+ * badge's «معتمد / مُتراجَع عنه» — gold's filter and badge never agreed, and the owner asked for
+ * this screen exactly as it was, so the filter keeps its words and the badge keeps its own.
+ */
+export const receivingStatusOptions = (
+  t: Translate,
+): { value: GoldDocumentStatus; label: string }[] => [
+  { value: 'draft', label: t('gold.docStatus.draft') },
+  { value: 'confirmed', label: t('gold.receiving.filterConfirmed') },
+  { value: 'reverted', label: t('gold.receiving.filterReverted') },
+];
+
+/** Gold's DataTable drew its pager only when there was somewhere to page to (`pages > 1`). */
+export const receivingHasPager = (meta: PageMeta | undefined): boolean =>
+  meta !== undefined && meta.totalPages > 1;
 
 /** `undefined` = closed, `null` = a new receipt, a string = that receipt. */
 type EditorTarget = string | null | undefined;
@@ -93,10 +130,11 @@ export const GoldReceivingPage = (): JSX.Element => {
   const { data, isLoading, isError, error, refetch } = useGoldReceivingList(params);
   const owners = useGoldCompanyOptions();
   const revert = useRevertGoldReceiving();
+  const { confirm, confirmElement } = useGoldConfirm();
   const [target, setTarget] = useState<EditorTarget>(undefined);
 
   const onRevert = async (row: GoldReceivingReceiptDto): Promise<void> => {
-    if (!window.confirm(t('gold.receiving.revertPrompt'))) return;
+    if (!(await confirm(receivingRevertQuestion(t)))) return;
     try {
       await revert.mutateAsync({ id: row.id, version: row.version });
       toast.success(t('gold.common.reverted'));
@@ -124,7 +162,7 @@ export const GoldReceivingPage = (): JSX.Element => {
         <StatusBadge tone={docStatusTone(r.status)} label={docStatusLabel(t, r.status)} />
       ),
     },
-    { key: 'company', header: t('gold.common.owner'), render: (r) => r.companyName ?? '—' },
+    { key: 'company', header: t('gold.receiving.colCompany'), render: (r) => r.companyName ?? '—' },
     { key: 'barsCount', header: t('gold.common.bars'), render: (r) => r.barsCount },
     {
       key: 'totalWeight',
@@ -133,12 +171,13 @@ export const GoldReceivingPage = (): JSX.Element => {
     },
     {
       key: 'printCount',
-      header: t('gold.common.print'),
+      header: t('gold.receiving.colPrinted'),
       render: (r) => t('gold.common.printedTimes', { count: r.printCount }),
     },
     {
       key: 'actions',
-      header: t('gold.common.actions'),
+      // Blank, as gold's was: the buttons name themselves.
+      header: '',
       align: 'end',
       render: (r) => (
         <div className="flex justify-end gap-1">
@@ -185,19 +224,6 @@ export const GoldReceivingPage = (): JSX.Element => {
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.receiving') },
         ]}
-        actions={
-          <Can permission="goldReceiving.create">
-            <Button
-              size="sm"
-              leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => {
-                setTarget(null);
-              }}
-            >
-              {t('gold.receiving.new')}
-            </Button>
-          </Can>
-        }
       />
 
       <div className="space-y-4">
@@ -206,6 +232,20 @@ export const GoldReceivingPage = (): JSX.Element => {
           onClear={() => {
             patch({ q: null, company: null, status: null });
           }}
+          // Gold's toolbar row ended in «دخول جديد», beside the filters — not up by the title.
+          trailing={
+            <Can permission="goldReceiving.create">
+              <Button
+                size="sm"
+                leftIcon={<PlusIcon className="h-4 w-4" />}
+                onClick={() => {
+                  setTarget(null);
+                }}
+              >
+                {t('gold.receiving.new')}
+              </Button>
+            </Can>
+          }
         >
           <SearchInput
             value={search}
@@ -213,7 +253,7 @@ export const GoldReceivingPage = (): JSX.Element => {
               patch({ q: value === '' ? null : value });
             }}
             placeholder={t('gold.receiving.searchPlaceholder')}
-            className="w-64"
+            className="min-w-[200px] flex-1"
           />
           <MultiSelect
             label={t('gold.common.allOwners')}
@@ -225,7 +265,7 @@ export const GoldReceivingPage = (): JSX.Element => {
           />
           <MultiSelect
             label={t('gold.common.allStatuses')}
-            options={docStatusOptions(t)}
+            options={receivingStatusOptions(t)}
             value={statuses}
             onChange={(values) => {
               patch({ status: writeList(values) });
@@ -242,7 +282,7 @@ export const GoldReceivingPage = (): JSX.Element => {
           onRetry={() => void refetch()}
           empty={t('gold.receiving.empty')}
         />
-        {data !== undefined && data.meta.totalItems > 0 && (
+        {data !== undefined && receivingHasPager(data.meta) && (
           <Pagination
             meta={data.meta}
             onPageChange={(p) => {
@@ -260,6 +300,7 @@ export const GoldReceivingPage = (): JSX.Element => {
           }}
         />
       )}
+      {confirmElement}
     </PageContainer>
   );
 };

@@ -51,7 +51,9 @@ export interface CrewMarks {
 
 /**
  * The role marks of a save's people, in ONE read of the requirements. Nobody in the answer — no
- * requirements row — is marked neither: he fits no slot newly (§20).
+ * requirements row — is marked neither: he fits no slot newly (§20). Keyed by the id in lower case
+ * (a stored id's own spelling); `refuseWrongSlots` asks it in lower case, since `objectId()` takes
+ * an id sent in capitals and the two CIT saves do not lower-case theirs (code review of §20, 2).
  */
 export const crewRolesOf = async (
   employeeIds: readonly string[],
@@ -59,7 +61,7 @@ export const crewRolesOf = async (
   const rows = await operationsCrewRequirementsRepository.findByEmployees(employeeIds);
   return new Map(
     rows.map((row) => [
-      String(row.employeeId),
+      String(row.employeeId).toLowerCase(),
       { isCaptain: row.isCaptain === true, isSpecialist: row.isSpecialist === true },
     ]),
   );
@@ -79,9 +81,11 @@ export const refuseWrongSlots = (
 ): void => {
   rows.forEach((row, index) => {
     for (const slot of OPERATIONS_CREW_SLOTS) {
-      const already = new Set(held(index, slot));
+      // One person whatever the case of his id: the stored ids and the marks' keys are lower case.
+      const already = new Set(held(index, slot).map((id) => id.toLowerCase()));
       for (const employeeId of row[CREW_SLOT_FIELD[slot]] ?? []) {
-        if (already.has(employeeId) || crewMarksFitSlot(marks.get(employeeId), slot)) continue;
+        const id = employeeId.toLowerCase();
+        if (already.has(id) || crewMarksFitSlot(marks.get(id), slot)) continue;
         const asCaptain = slot === 'captain';
         throw new AppError(
           ErrorCodes.OPERATIONS_CREW_MEMBER_WRONG_SLOT,

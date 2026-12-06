@@ -71,7 +71,8 @@ const D_POOL = shift(80); // the cash-transfer pool
 const D_SAVE = shift(81); // the cash-transfer save
 const D_KEPT = shift(82); // somebody already on a cash-transfer row
 const D_ATM = shift(83); // the ATM board and its save
-const ROSTER_DAYS = [D_POOL, D_SAVE, D_KEPT, D_ATM];
+const D_CAPS = shift(84); // ids sent in capitals (code review of §20, finding 2)
+const ROSTER_DAYS = [D_POOL, D_SAVE, D_KEPT, D_ATM, D_CAPS];
 
 let A = '';
 let cashDept = '';
@@ -537,6 +538,66 @@ describe('the cash-transfer saves — somebody marked neither already on a row s
           vehicleId: vCash1,
           captainEmployeeIds: [citCaptain],
           specialist1EmployeeIds: [citRowless],
+        },
+      ]);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    } finally {
+      await OperationsStandingCrewModel.deleteOne({ _id: row._id }).exec();
+    }
+  });
+});
+
+// Code review of §20, finding 2: `objectId()` takes A–F, and the marks are read by the stored
+// (lower-case) id, so a person sent in capitals must still be found — marked, he takes his slot;
+// already seated, he stays; marked neither, he is still refused.
+describe('the cash-transfer saves — an id sent in capitals is the same person', () => {
+  const caps = (id: string) => id.toUpperCase();
+
+  it('the board: the marked take their slots, somebody already seated stays, the unmarked is refused', async () => {
+    const dayId = (await operationsDayService.ensureForDate(at(D_CAPS), adminId))._id;
+    const kept = await OperationsCrewAssignmentModel.create({
+      operationsDayId: dayId,
+      vehicleId: oid(vCash2),
+      fleetDutyAssignmentId: null,
+      branchId: oid(A),
+      captainEmployeeIds: [],
+      specialist1EmployeeIds: [oid(citUnmarked)],
+      specialist2EmployeeIds: [],
+      notes: null,
+    });
+    expect(
+      await refusal(
+        plan(D_CAPS, [{ vehicleId: vCash1, specialist1EmployeeIds: [caps(citRowless)] }]),
+      ),
+    ).toEqual(slotRefused(caps(citRowless), 'NOT_A_SPECIALIST'));
+    const res = await plan(D_CAPS, [
+      {
+        vehicleId: vCash1,
+        captainEmployeeIds: [caps(citCaptain)],
+        specialist1EmployeeIds: [caps(citSpecialist)],
+        specialist2EmployeeIds: [caps(citDual)],
+      },
+      {
+        vehicleId: vCash2,
+        crewAssignmentId: String(kept._id),
+        specialist1EmployeeIds: [caps(citUnmarked)],
+      },
+    ]);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+  });
+
+  it('the standing crew: the marked take their slots, somebody already seated stays', async () => {
+    const row = await OperationsStandingCrewModel.create({
+      vehicleId: oid(vCash1),
+      specialist1EmployeeIds: [oid(citRowless)],
+    });
+    try {
+      const res = await standingSave([
+        {
+          vehicleId: vCash1,
+          captainEmployeeIds: [caps(citCaptain)],
+          specialist1EmployeeIds: [caps(citRowless)],
+          specialist2EmployeeIds: [caps(citDual)],
         },
       ]);
       expect(res.status, JSON.stringify(res.body)).toBe(200);

@@ -38,6 +38,8 @@ let app: Express;
 let adminToken: string;
 let medicToken: string;
 let interviewerId: string;
+/** The super-admin's own id — `/interviews/start` seats the caller, who then has to be skipped. */
+let adminId: string;
 let interviewerToken: string;
 let phoneCounter = 70_000_000;
 
@@ -225,7 +227,7 @@ beforeAll(async () => {
     { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
     [...platformPermissions, ...hrPermissions].map((p) => p.key),
   );
-  const adminId = await mkUser('admin@ecms.local');
+  adminId = await mkUser('admin@ecms.local');
   await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
 
   // RW7 — a company doctor sees the medical phase only; the security batch must stay closed to them.
@@ -766,5 +768,140 @@ describe('batch list and access', () => {
       .query({ phaseId: phase.id })
       .set('Authorization', `Bearer ${medicToken}`);
     expect(denied.status).toBe(403);
+  });
+});
+
+// A candidate sent back to an earlier stage was still sitting in the batch they had been sent out
+// in. The evaluation behind the item is superseded by the return — correctly, that is history —
+// but the ITEM is live operational data: it kept `pending`, so the batch counted a candidate who
+// was no longer at this phase, the printed list still carried them, and «every item must be
+// decided or voided» blocked the batch from ever closing on someone nobody could decide.
+//
+// Voiding is the mechanism the batch already has for exactly this («candidate withdrew, sent in
+// error…»): the item is retired, never removed, and the package filters voided items out.
+describe('a candidate sent back to an earlier stage leaves the batch they were sent out in', () => {
+  const returnToSecondInterview = async (applicantId: string, reason: string) => {
+    const read = await request(app)
+      .get(`/api/v1/hr/applicants/${applicantId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const version = (read.body.data as ApplicantDto).version;
+    const stage2 = await stageId('secondInterview');
+    return request(app)
+      .post(`/api/v1/hr/applicants/${applicantId}/return-to-stage`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ target: { kind: 'interview', refId: stage2 }, reason, version });
+  };
+
+  it('voids their item in a DRAFT batch and corrects the counts', async () => {
+    const applicant = await readyApplicant();
+    const batch = await createBatch([applicant.id], 'دفعة الإرجاع');
+    expect(batch.counts.pending).toBe(1);
+
+    const res = await returnToSecondInterview(applicant.id, 'أُعيد إلى المقابلة الثانية');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+    const after = await getBatch(batch.id);
+    const item = after.items.find((i) => i.applicantId === applicant.id);
+    // Retired, not removed: the row stays, with the reason on it.
+    expect(item).toBeDefined();
+    expect(item?.result).toBe('voided');
+    expect(after.counts.pending).toBe(0);
+    expect(after.counts.voided).toBe(1);
+    expect(after.counts.total).toBe(1);
+  });
+
+  it('asks the issued batch’s printed list to be rebuilt without them', async () => {
+    // WHAT THIS ASSERTS, precisely: the return marks the issued package for a rebuild inside its
+    // own commit. Running the build is the worker's job — the same handler the issue and retry
+    // paths use, and covered by their tests — so this does not wait for chromium; it checks that
+    // the return asked, and that the builder will have a list to make without this candidate.
+    const applicant = await readyApplicant();
+    const issued = await issue(await createBatch([applicant.id], 'دفعة تُعاد طباعتها'));
+
+    expect((await returnToSecondInterview(applicant.id, 'أُعيد — تُعاد الطباعة')).status).toBe(200);
+
+    const after = await getBatch(issued.id);
+    expect(after.items.find((i) => i.applicantId === applicant.id)?.result).toBe('voided');
+    // Queued for a build, with any earlier failure cleared — and the builder skips voided items,
+    // so the list it produces has nobody on it. The list that went out stays in Files as it was.
+    expect(after.package.status).toBe('queued');
+    expect(after.package.error).toBeNull();
+  }, 30_000);
+
+  it('lets them come forward again and go out in a NEW batch', async () => {
+    const applicant = await readyApplicant();
+    const first = await createBatch([applicant.id], 'الدفعة الأولى');
+
+    expect((await returnToSecondInterview(applicant.id, 'أُعيد قبل الفحص')).status).toBe(200);
+
+    // Forward again: the re-opened second round is started, submitted and passed…
+    const stage2 = await stageId('secondInterview');
+    const started = mutated<InterviewDto>(
+      await request(app)
+        .post('/api/v1/hr/interviews/start')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ applicantId: applicant.id, stageId: stage2, interviewerIds: [interviewerId] }),
+    );
+    const submitted = mutated<InterviewDto>(
+      await request(app)
+        .post(`/api/v1/hr/interviews/${started.id}/evaluations`)
+        .set('Authorization', `Bearer ${interviewerToken}`)
+        .send({ recommendation: 'recommend', version: started.version }),
+    );
+    const skipped = await request(app)
+      .post(`/api/v1/hr/interviews/${started.id}/panel/skip`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ interviewerId: adminId, reason: 'لم يحضر', version: submitted.version });
+    const passed = await request(app)
+      .post(`/api/v1/hr/interviews/${started.id}/decide`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ outcome: 'passed', version: mutated<InterviewDto>(skipped).version });
+    expect(passed.status, JSON.stringify(passed.body)).toBe(200);
+
+    // …and they can be sent out again. This is what the void BUYS: membership is exclusive, so a
+    // live item in the old batch would have refused the new one with «already in an open batch».
+    const second = await createBatch([applicant.id], 'الدفعة الثانية');
+    expect(second.id).not.toBe(first.id);
+    expect(second.counts.pending).toBe(1);
+  });
+
+  it('leaves a CLOSED batch exactly as it was — that one is history', async () => {
+    const applicant = await readyApplicant();
+    const issued = await issue(await createBatch([applicant.id], 'دفعة مغلقة'));
+    const decided = await request(app)
+      .patch(`/api/v1/hr/evaluation-batches/${issued.id}/items/${applicant.id}/decision`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ result: 'approved', version: issued.version });
+    const closed = await request(app)
+      .post(`/api/v1/hr/evaluation-batches/${issued.id}/close`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ version: mutated<EvaluationBatchDto>(decided).version });
+    expect(closed.status).toBe(200);
+
+    const res = await returnToSecondInterview(applicant.id, 'أُعيد بعد إغلاق الدفعة');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+    // The examiner's approval stands. A closed batch is a record of what was checked and decided,
+    // and a later return does not reach back into it.
+    const after = await getBatch(issued.id);
+    expect(after.status).toBe('closed');
+    expect(after.items.find((i) => i.applicantId === applicant.id)?.result).toBe('approved');
+    expect(after.counts.approved).toBe(1);
+    expect(after.counts.voided).toBe(0);
+  });
+
+  it('voids their item in an ISSUED batch too — the list already went out, the count must not lie', async () => {
+    const applicant = await readyApplicant();
+    const draft = await createBatch([applicant.id], 'دفعة صادرة');
+    const issued = await issue(draft);
+    expect(issued.status).toBe('issued');
+
+    const res = await returnToSecondInterview(applicant.id, 'أُعيد بعد الإصدار');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+    const after = await getBatch(draft.id);
+    expect(after.items.find((i) => i.applicantId === applicant.id)?.result).toBe('voided');
+    expect(after.counts.pending).toBe(0);
+    expect(after.counts.voided).toBe(1);
   });
 });

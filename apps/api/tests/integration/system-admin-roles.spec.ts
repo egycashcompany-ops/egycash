@@ -1574,3 +1574,37 @@ describe('SA-4 — a service account’s key is never a person’s by default', 
     ]);
   });
 });
+
+// Bringing «إرجاع إلى مرحلة سابقة» back to the candidate page is only half the job: the button is
+// behind `applicantReturn.execute`, and the key is granted to no role, so somebody has to be able
+// to hand it out from Settings → Roles. Break-glass changes how a key is BADGED and audited, not
+// whether an administrator may grant it — and this is the test that says so, because «make it
+// assignable if it is not» is otherwise a question answered by reading code.
+describe('«إرجاع إلى مرحلة سابقة» can be granted from the roles screen', () => {
+  const KEY = 'applicantReturn.execute';
+
+  it('is in the catalog the roles screen reads, flagged break-glass and filed under a page', async () => {
+    const res = await request(app)
+      .get('/api/v1/platform/permissions')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    const { permissions, pages } = data<PermissionCatalogDto>(res);
+    const found = permissions.find((p) => p.key === KEY);
+    expect(found, `${KEY} is missing from the catalog — the roles screen cannot offer it`).toBeDefined();
+    // Badged, not hidden: the matrix shows «صلاحية استثنائية» beside it so the grant is a choice.
+    expect(found?.breakGlass).toBe(true);
+    // Filed under a page, or it lands in the unassigned pile at the bottom of the tree.
+    expect(found?.pageId).not.toBeNull();
+    expect(pages.map((p) => p.id)).toContain(found?.pageId);
+  });
+
+  it('goes onto an ordinary role and from there onto a person', async () => {
+    const roleId = await seedRole('Recruitment supervisor (return)', ['applicant.view', KEY]);
+    const stored = await roleRepository.getById(roleId);
+    expect(stored.permissionKeys).toContain(KEY);
+
+    const target = await seedUser('return-key-holder@ecms.local');
+    const res = await postAssignment({ userId: target, roleId, scope: 'organization' });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+  });
+});

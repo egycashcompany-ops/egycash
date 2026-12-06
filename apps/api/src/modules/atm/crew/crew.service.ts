@@ -189,15 +189,18 @@ const vanName = (car: FleetKindVehicle) => ({
 class AtmCrewService {
   /**
    * `GET /atm/crew-board/context` (§8.5): the branches the board and «القادة والأخصائيون» may be
-   * read for, whether each is planned, and where the page opens (`branchChoices`).
+   * read for, whether each is planned, and where the page opens (`branchChoices`: the top bar's
+   * branch, else the caller's own, else the first listed — §19). The default is chosen among the
+   * branches the answer names, in the order it names them, so it is always the select's own entry.
    */
   async context(ctx: AuthContext): Promise<AtmCrewContextDto> {
     const [readable, active] = await Promise.all([
       atmCrewReadableBranches(ctx),
       atmCrewActiveBranches(),
     ]);
-    const choices = branchChoices(ctx, readable, (id) => atmCrewPlans(ctx, id));
     const names = new Map(active.map((branch) => [branch.id, branch.name]));
+    const named = readable.filter((id) => names.has(id));
+    const choices = branchChoices(ctx, named, (id) => atmCrewPlans(ctx, id));
     return {
       branches: choices.branches.flatMap((branch) => {
         const name = names.get(branch.id);

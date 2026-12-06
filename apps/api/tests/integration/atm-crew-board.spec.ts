@@ -678,13 +678,22 @@ describe('AuthZ per branch (R-1, R-2)', () => {
     expect(mine.people.map((p) => p.employeeId)).not.toContain(specB);
   });
 
-  it('3 — an organization-wide reader chooses; the top bar narrows; a read names its branch', async () => {
-    for (const as of [token.org, token.orgPlacedA]) {
+  it('3 — an organization-wide reader opens on his branch, else the first; the top bar narrows; a read names its branch', async () => {
+    for (const as of [token.org, token.orgPlacedA, token.viewOrgPlanB]) {
       const ctx = await context(as);
-      // L works as A: it is never offered, A is (no home step — re-run Z3).
-      expect(ctx.branches.filter((b) => [A, B, L].includes(b.id)).map((b) => b.id)).toEqual([A, B]);
-      expect(ctx.defaultBranchId).toBeNull();
+      // L works as A: it is never offered, A is.
+      expect(ctx.branches.map((b) => b.id)).toEqual([A, B]);
     }
+    // §19 (supersedes re-run Z3): with no top bar branch the page opens on the caller's own HR
+    // branch when it is offered, else on the FIRST «الفرع» lists (by code) — never on none.
+    expect((await context(token.org)).defaultBranchId).toBe(A);
+    expect((await context(token.orgPlacedA)).defaultBranchId).toBe(A);
+    expect((await context(token.viewOrgPlanB)).defaultBranchId).toBe(B);
+    // The A+B delegate, placed in A: A; the top bar's branch, when offered, still comes first.
+    const delegate = await context(token.delegate);
+    expect(delegate.branches.map((b) => b.id)).toEqual([A, B]);
+    expect(delegate.defaultBranchId).toBe(A);
+    expect((await context(token.delegate, B)).defaultBranchId).toBe(B);
     const narrowed = await context(token.org, A);
     expect(narrowed.branches.map((b) => b.id)).toEqual([A]);
     expect(narrowed.defaultBranchId).toBe(A);
@@ -793,7 +802,8 @@ describe('AuthZ per branch (R-1, R-2)', () => {
     expect((await save(D_REACH, A, [], token.deptPlanner)).status).toBe(403);
     expect((await save(D_REACH, A, [], token.delegate)).status).toBe(403);
     expect((await save(D_REACH, B, [], token.delegate)).status).toBe(403);
-    expect((await context(token.ownViewer)).branches).toEqual([]);
+    // Nothing offered: the page opens on nothing, as before (§19).
+    expect(await context(token.ownViewer)).toEqual({ branches: [], defaultBranchId: null });
   });
 });
 

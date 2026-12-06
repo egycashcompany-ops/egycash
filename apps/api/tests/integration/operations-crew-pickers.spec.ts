@@ -35,6 +35,7 @@ import {
   type OperationsCrewBoardDto,
   type OperationsCrewBranchBoardDto,
   type OperationsCrewBranchDirectoryDto,
+  type OperationsCrewContextDto,
   type OperationsCrewDirectoryDto,
   type OperationsCurrencyDto,
   type OperationsSecuredDistributionDto,
@@ -587,6 +588,28 @@ const crewIdsOf = (board: OperationsCrewBoardDto): string[] => [
 ];
 
 describe('the screens’ reads — one branch’s crews and people, checked on the server', () => {
+  it('0 — the screens open on a branch at once (§19): the context’s default for a caller of several branches', async () => {
+    const context = (as: string, activeBranch?: string) =>
+      ok<OperationsCrewContextDto>(get('/operations/crew-board/context', as, activeBranch));
+    // The A+B delegate, placed in A, no top bar branch: his own branch, A — and its crews read at once.
+    const delegate = await context(token.delegate);
+    expect(delegate.branches.map((b) => b.id)).toEqual([A, B]);
+    expect(delegate.defaultBranchId).toBe(A);
+    const opened = await ok<OperationsCrewBranchBoardDto>(
+      get(
+        `/operations/crew-board?date=${DAY}&branchId=${delegate.defaultBranchId}`,
+        token.delegate,
+      ),
+    );
+    expect(crewIdsOf(opened).sort()).toEqual([rowA, looseA, rowMixed].sort());
+    // The top bar's branch, when offered, comes first.
+    expect((await context(token.delegate, B)).defaultBranchId).toBe(B);
+    // Organization-wide and placed nowhere: the first branch «الفرع» lists (by code), never none.
+    const org = await context(token.org);
+    expect(org.branches.map((b) => b.id)).toEqual([A, B]);
+    expect(org.defaultBranchId).toBe(A);
+  });
+
   it('1 — a branch desk reads its own branch’s board and pool; another branch is 400 OUT_OF_REACH', async () => {
     const board = await ok<OperationsCrewBranchBoardDto>(
       get(`/operations/crew-board?date=${DAY}&branchId=${A}`, token.aDesk),

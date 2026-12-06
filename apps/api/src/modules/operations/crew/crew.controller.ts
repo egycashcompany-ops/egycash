@@ -25,15 +25,18 @@ import {
 import { operationsCrewRequirementsService, toRequirementsDto } from './crew-requirements.service';
 
 /**
- * The branches the board may be read for, and where the page opens (docs/12-planning/atm-crew-board.md
- * §7.3): decided here from the caller's grants and the top bar's branch — a branch the browser
- * sends later is only ever checked against this.
+ * The branches the board — and the three crew-picking screens (§17) — may be read for, and where
+ * the page opens (docs/12-planning/atm-crew-board.md §7.3, §19): decided here from the caller's
+ * grants, the top bar's branch and his own HR branch, else the first listed — a branch the browser
+ * sends later is only ever checked against this. The default is chosen among the branches the
+ * answer names, in the order it names them, so it is always the select's own entry.
  */
 export const getCrewContext = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const [readable, active] = await Promise.all([crewReadableBranches(ctx), crewActiveBranches()]);
-  const choices = branchChoices(ctx, readable, (id) => cashCrewPlansInBranch(ctx, id));
   const names = new Map(active.map((branch) => [branch.id, branch.name]));
+  const named = readable.filter((id) => names.has(id));
+  const choices = branchChoices(ctx, named, (id) => cashCrewPlansInBranch(ctx, id));
   const dto: OperationsCrewContextDto = {
     branches: choices.branches.flatMap((branch) => {
       const name = names.get(branch.id);

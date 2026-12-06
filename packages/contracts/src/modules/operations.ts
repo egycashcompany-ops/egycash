@@ -2648,14 +2648,21 @@ export interface OperationsCrewBranchBoardDto extends Omit<OperationsCrewBoardDt
 }
 
 /**
- * `GET /operations/crew-board/context` (§7.3): the branches the board may be read for, and where the
- * page opens. Decided on the server from the caller's grants and the top bar's branch; a branch the
- * browser sends is only ever checked against this.
+ * `GET /operations/crew-board/context` (§7.3): the branches the board — and the three crew-picking
+ * screens (§17) — may be read for, and where the page opens. Decided on the server from the caller's
+ * grants, the top bar's branch and his own HR branch; a branch the browser sends is only ever checked
+ * against this.
  */
 export interface OperationsCrewContextDto {
   /** The branches the board may be read for (DC-3), by code — named as the top bar names them. */
   branches: { id: string; name: LocalizedString; canPlan: boolean }[];
-  /** Where the page opens when the address names no offered branch (`branchChoices`, §7.1). */
+  /**
+   * Where the page opens when the address names no offered branch (`branchChoices`, §7.1, §19): the
+   * top bar's branch when it is offered, else the caller's own HR branch when it is offered, else
+   * the FIRST of `branches` (the first entry «الفرع» lists) — so the page opens with data at once,
+   * and «الفرع» switches among several. Null only when `branches` is empty. Never a security fact:
+   * the server checks every read and save against the caller's grants.
+   */
   defaultBranchId: string | null;
 }
 

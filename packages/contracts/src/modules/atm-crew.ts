@@ -258,7 +258,13 @@ export type SetAtmCrewRole = z.infer<typeof SetAtmCrewRoleSchema>;
 export interface AtmCrewContextDto {
   /** In the top bar's order, named as the top bar names them; a linked source is its target. */
   branches: { id: string; name: LocalizedString; canPlan: boolean }[];
-  /** Where the page opens when the address names no offered branch (`branchChoices`). */
+  /**
+   * Where the page opens when the address names no offered branch (`branchChoices`, §19): the top
+   * bar's branch when it is offered, else the caller's own HR branch (a linked source's target) when
+   * it is offered, else the FIRST of `branches` (the first entry «الفرع» lists) — so the page opens
+   * with data at once, and «الفرع» switches among several. Null only when `branches` is empty. Never
+   * a security fact: the server checks every read and save against the caller's grants.
+   */
   defaultBranchId: string | null;
 }
 

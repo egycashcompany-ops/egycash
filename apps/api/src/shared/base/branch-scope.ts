@@ -125,26 +125,32 @@ export const resolveWorkBranch = async (
 
 /**
  * What a one-branch page offers: the readable branches, each with whether the page's own plan rule
- * passes there, and where the page opens — the top bar's branch when offered, else the only one,
- * else none (resolveWorkBranch's order; an organization-wide caller placed in a branch chooses).
+ * passes there, and where the page opens — the top bar's branch when offered, else the caller's own
+ * HR branch (`ctx.branchId`) when offered, else the FIRST offered branch in the order given, else
+ * none (nothing offered). The owner, 2026-12-06 (docs/12-planning/atm-crew-board.md §19): «انا عاوز
+ * يجيب على طول على حسب الفرع بتاعه مش لما يختار … لو اكتر من فرع يقدر يفلتر» — the page opens with
+ * data at once and «الفرع» stays to switch. It supersedes re-run Z3 (no home step, several and no
+ * top bar → none); `resolveWorkBranch` above is not changed by it.
  *
- * Both inputs are the module's own (docs/12-planning/atm-crew-board.md §7.1): `readable` because
- * the module decides what `own` reads, and `canPlan` because the plan rule is a business rule and
- * this file takes none — the CIT board passes its `cashCrewPlansInBranch`, the ATM board
- * `keyReachesBranch` on its plan key. The write rule above is not changed by it.
+ * The order given is the order «الفرع» lists the branches: both modules pass their readable
+ * branches in the top bar's order (by code) and the page draws them as they come, so "the first"
+ * is the select's first entry. Where a page OPENS is never a security fact: every read and save is
+ * still checked against the caller's grants.
+ *
+ * Both inputs are the module's own (§7.1): `readable` because the module decides what `own` reads,
+ * and `canPlan` because the plan rule is a business rule and this file takes none — the CIT board
+ * passes its `cashCrewPlansInBranch`, the ATM board `keyReachesBranch` on its plan key. The write
+ * rule above is not changed by it.
  */
 export const branchChoices = (
   ctx: AuthContext,
   readable: readonly string[],
   canPlan: (branchId: string) => boolean,
 ): { branches: { id: string; canPlan: boolean }[]; defaultBranchId: string | null } => {
-  const active = ctx.activeBranchId ?? null;
-  const only = readable[0];
-  const defaultBranchId =
-    active !== null && readable.includes(active)
-      ? active
-      : readable.length === 1 && only !== undefined
-        ? only
-        : null;
+  const offered = (branchId: string | null | undefined): branchId is string =>
+    branchId !== null && branchId !== undefined && readable.includes(branchId);
+  const active = ctx.activeBranchId;
+  const home = ctx.branchId;
+  const defaultBranchId = offered(active) ? active : offered(home) ? home : (readable[0] ?? null);
   return { branches: readable.map((id) => ({ id, canPlan: canPlan(id) })), defaultBranchId };
 };

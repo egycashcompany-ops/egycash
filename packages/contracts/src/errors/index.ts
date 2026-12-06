@@ -293,6 +293,17 @@ export const ErrorCodes = {
    */
   OPERATIONS_CREW_MEMBER_ATM: 'OPERATIONS_CREW_MEMBER_ATM',
   /**
+   * 422 — §18 (docs/12-planning/atm-crew-board.md), the owner, 2026-12-06: «دى انواع القادة وانواع
+   * الاخصائيين اللى انا عاوزخم يظهر فى نقل الاموال». A cash-transfer crew save NEWLY put on a row
+   * somebody whose HR job title is no cash-transfer crew title — «قائد طاقم», or a title starting
+   * with «أخصائي نقل أموال» (`isCitCrewJobTitle`) — or who has no job title. The crew board's save
+   * and the standing crew's; somebody already on that row stays. Asked after `…_MEMBER_ATM` and
+   * before the board's `…_MEMBER_NOT_OFFERED`. Details: `field` 'employeeId' (`code` 'JOB_TITLE',
+   * `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index
+   * in the save).
+   */
+  OPERATIONS_CREW_MEMBER_JOB_TITLE: 'OPERATIONS_CREW_MEMBER_JOB_TITLE',
+  /**
    * 422 — the crew-picking screens per branch (docs/12-planning/atm-crew-board.md §17), the owner,
    * 2026-12-02: «يتقسموا بالفرع في نفس الشغل ده». A save that takes a crew row from «تعيين طاقم
    * التسليم», the shipment form or «توزيع المحصنات» named a row the caller's crew grant does not
@@ -620,6 +631,9 @@ export const ErrorCodes = {
   /**
    * 422 — a person newly placed is not one this slot may take: `{ field: 'body.rows.i.<slot>',
    * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'WRONG_SLOT', message: <employee id> }`.
+   * `NOT_CREW`: not of the branch's ATM crew — HR knows nobody by that id, or he is not in ATM's
+   * staff list in the branch, or (§18, 2026-12-06) his job title is no ATM crew title («قائد طاقم
+   * صراف آلي», or a title starting with «أخصائي صراف آلي»; none counts as none).
    */
   ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
   /** 409 — another branch's row seats the person in that shift. */

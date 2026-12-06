@@ -64,9 +64,15 @@ export const CrewDate: z.ZodType<string> = z
 
 // ── The rules (App. B.5) ────────────────────────────────────────────────────────────────────────
 
-/** D7 — a person with no role recorded is a specialist. */
-export const atmCrewRoleOf = (recorded: AtmCrewRole | null | undefined): AtmCrewRole =>
-  recorded ?? 'specialist';
+/**
+ * A person's ATM role: the one recorded on «القادة والأخصائيون» when there is one, else his job
+ * title's (§18, 2026-12-06 — `atmCrewRoleOfJobTitle`: the ATM leader title «قائد», an ATM specialist
+ * title «أخصائي»), else a specialist (D7 — only somebody seated with no ATM title is left to it).
+ */
+export const atmCrewRoleOf = (
+  recorded: AtmCrewRole | null | undefined,
+  fromJobTitle: AtmCrewRole | null = null,
+): AtmCrewRole => recorded ?? fromJobTitle ?? 'specialist';
 
 /** B2 — the leader's slot takes either role; a specialist's slot, a specialist only. */
 export const atmCrewSlotFits = (role: AtmCrewRole, slot: AtmCrewSlot): boolean =>

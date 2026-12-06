@@ -716,10 +716,14 @@ its entry here in the same PR.
   «أخصائي» alone — somebody ticked neither is in neither pool nor any slot's list until he is ticked,
   «تحميل الطاقم الثابت» leaves him off, and the saves refuse him newly placed in any slot
   (`OPERATIONS_CREW_MEMBER_WRONG_SLOT`; a specialist's slot took him before); somebody already seated
-  stays. A pool empty because nobody is ticked for it says so, with a link to «كشف الأطقم». ATM: the
-  board and «القادة والأخصائيون» list ATM's staff of the branch as before; a person's role is only the
-  one set on «القادة والأخصائيون» — until then he is in neither pool of the board and its save refuses
-  him newly placed (`ATM_CREW_PERSON_REFUSED` `NO_ROLE`, with its own words); with nobody of the
+  stays, but moves to no other slot or row — a drop, a pick, «ضع هنا», «تبديل» or a captain moved on
+  «الطاقم الثابت» refuses it, and his row without a vehicle is given none — and a held captain's slot
+  tells to take him out or mark him on «كشف الأطقم». A marked person sent to the two saves by an id in
+  capitals is found as he is. A pool empty because nobody is ticked for it says so, with a link to
+  «كشف الأطقم». ATM: the board and «القادة والأخصائيون» list ATM's staff of the branch as before; a
+  person's role is only the one set on «القادة والأخصائيون» — until then he is in neither pool of the
+  board and its save refuses him newly placed (`ATM_CREW_PERSON_REFUSED` `NO_ROLE`, with its own
+  words), and seated he moves to no other seat by any gesture, in the same words; with nobody of the
   branch set, the pools say so with a link there, and «القادة والأخصائيون» marks him «لم يُحدَّد بعد»
   and says he is not on the board until set. The hints of «إدارات العمليات» and of «موظفو الصراف الآلي
   — قائمة القائد», and the two settings' descriptions on System settings, say so. Before the boards

@@ -77,6 +77,23 @@ describe('which roles take part', () => {
 
   it('leaves the HR-only derivatives to the reconciliation that owns them (ADR-026 §4)', () => {
     expect(roleTakesGrantsAlongside({ key: 'hr-only:650000000000000000000001' })).toBe(false);
+    expect(roleTakesGrantsAlongside({ key: 'hr-only:650000000000000000000001' }, {})).toBe(false);
+    expect(
+      roleTakesGrantsAlongside(
+        { key: 'hr-only:650000000000000000000001' },
+        { includeDerivedHrRoles: false },
+      ),
+    ).toBe(false);
+  });
+
+  it('writes a derivative when the copy asks for it — and still never the two seeded roles', () => {
+    const reach = { includeDerivedHrRoles: true };
+    expect(roleTakesGrantsAlongside({ key: 'hr-only:650000000000000000000001' }, reach)).toBe(true);
+    // The flag reaches the derivatives and nothing else: a confined account's role is not a reason
+    // to write super-admin or platform-admin.
+    expect(roleTakesGrantsAlongside({ key: 'super-admin' }, reach)).toBe(false);
+    expect(roleTakesGrantsAlongside({ key: 'platform-admin' }, reach)).toBe(false);
+    expect(roleTakesGrantsAlongside({ key: null }, reach)).toBe(true);
   });
 
   it('takes an administrator’s role, and any other keyed role', () => {

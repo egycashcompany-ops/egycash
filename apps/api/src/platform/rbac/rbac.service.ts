@@ -71,6 +71,7 @@ import {
   unregisteredAlongsideKeys,
   type DelegatedGrantsCopied,
   type GrantAlongsidePair,
+  type GrantAlongsideReach,
   type GrantsAlongsideResult,
   type RoleGrantsCopied,
 } from './grant-alongside';
@@ -1192,9 +1193,9 @@ class RbacService {
   // ── Grants copied alongside (a module splitting a grant) ──────────────────
 
   /**
-   * Give every holder of a `from` key its `add` keys too — every live role but the three
-   * `grant-alongside.ts` names, and every live delegated grant (ADR-032). See that file for why
-   * this widens nobody.
+   * Give every holder of a `from` key its `add` keys too — every live role `grant-alongside.ts`
+   * admits under `reach`, and every live delegated grant (ADR-032). See that file for why this
+   * widens nobody, and for what `reach.includeDerivedHrRoles` is for.
    *
    * A SYSTEM write (ADR-026 §1: no actor, no request, no human authority to exceed), inside the
    * caller's transaction `session`, so the copy commits with whatever the caller records beside it
@@ -1208,6 +1209,7 @@ class RbacService {
   async grantAlongside(
     pairs: readonly GrantAlongsidePair[],
     session: ClientSession,
+    reach: GrantAlongsideReach = {},
   ): Promise<GrantsAlongsideResult> {
     const unknown = unregisteredAlongsideKeys(pairs, (key) => this.registryKeys.has(key));
     if (unknown.length > 0) {
@@ -1220,7 +1222,7 @@ class RbacService {
 
     const roles: RoleGrantsCopied[] = [];
     for (const role of await roleRepository.findHoldingAny(fromKeys, session)) {
-      if (!roleTakesGrantsAlongside(role)) continue;
+      if (!roleTakesGrantsAlongside(role, reach)) continue;
       const gained = keysGainedAlongside(role.permissionKeys, pairs);
       if (gained.add.length === 0) continue;
       const after = await roleRepository.addPermissionKeys(

@@ -1208,9 +1208,9 @@ export const CrewBoardPage = (): JSX.Element => {
    * A row without a van is given one — a roster van's blank row it merges into, or (Round 24) any
    * other car with no crew that day, which it takes where it stands. Not while somebody on it is away that day: the van would put
    * him on a van, which the save refuses (Round 22) — said now, by name, rather than at «حفظ». Nor
+   * (§20) while somebody on it is ticked neither «قائد» nor «أخصائي»: no new seat takes him — nor
    * while somebody on it holds a seat his role does not fit (Round 23): on the van's row that seat
-   * is a new one, which the save refuses too — nor (§20) while somebody on it is ticked neither
-   * «قائد» nor «أخصائي»: no new seat takes him.
+   * is a new one, which the save refuses too.
    */
   const giveVan = (row: PlanRow, choice: VehicleChoice): void => {
     const away = rowPeople(row).filter((employeeId) => awayOf(memberOf(employeeId)) !== null);
@@ -1223,21 +1223,10 @@ export const CrewBoardPage = (): JSX.Element => {
       );
       return;
     }
-    // Only people the roster names: whose requirements the board cannot read, the save judges.
-    const misfits = rowMisfits(row, (employeeId) =>
-      byId.has(employeeId) ? roleOf(employeeId) : null,
-    );
-    if (misfits.length > 0) {
-      toast.error(
-        t('operations.crewPlan.vanWrongSlot'),
-        t('operations.crewPlan.vanWrongSlotWho', {
-          names: misfits.map(({ employeeId }) => shownMember(employeeId).fullNameAr).join('، '),
-        }),
-      );
-      return;
-    }
     // §20 — ticked neither «قائد» nor «أخصائي»: the van makes his seat a new one, which he takes in no
-    // slot. Only people the roster names, as above.
+    // slot. Only people the roster names: whose marks the board cannot read, the save judges. Asked
+    // BEFORE Round 23's check (second review of §20, finding 1): in «قائد الطاقم» he reads as a
+    // specialist, and «انقله إلى خانة تناسبه» would be a move the board and the save refuse him.
     const unmarked = rowPeople(row).filter(
       (employeeId) => byId.has(employeeId) && !mayBeSeatedAnew(memberOf(employeeId)),
     );
@@ -1246,6 +1235,19 @@ export const CrewBoardPage = (): JSX.Element => {
         t('operations.crewPlan.vanWrongSlot'),
         t('operations.crewPlan.vanNoRoleWho', {
           names: unmarked.map((employeeId) => shownMember(employeeId).fullNameAr).join('، '),
+        }),
+      );
+      return;
+    }
+    // Only people the roster names, as above.
+    const misfits = rowMisfits(row, (employeeId) =>
+      byId.has(employeeId) ? roleOf(employeeId) : null,
+    );
+    if (misfits.length > 0) {
+      toast.error(
+        t('operations.crewPlan.vanWrongSlot'),
+        t('operations.crewPlan.vanWrongSlotWho', {
+          names: misfits.map(({ employeeId }) => shownMember(employeeId).fullNameAr).join('، '),
         }),
       );
       return;

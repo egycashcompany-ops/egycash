@@ -37,6 +37,7 @@ import {
   planChanges,
   placeMember,
   rebaseDraft,
+  rowMisfits,
   type CrewRole,
   type PlanRow,
 } from './crew-plan';
@@ -688,6 +689,37 @@ describe('§20 — somebody marked neither takes no new seat, by any gesture', (
     );
     expect(translate('en', 'operations.crewPlan.vanNoRoleWho', { names: 'S' })).toBe(
       'S — marked neither «Captain» nor «Specialist» on the crew roster. Take them off the row first, or mark them on the roster.',
+    );
+  });
+
+  // Second review of §20's fixes, finding 1: in «قائد الطاقم» he reads as a specialist
+  // (`crewRoleOf`), so Round 23's check named him first and told the planner to move him to a slot
+  // that fits — a move the board and the save refuse him. The §20 check is asked first.
+  it('a van for a row with him in «قائد الطاقم»: his own words, not a move the board refuses', () => {
+    const captainHeld = row('loose:c9', { slots: slots(['un']) });
+    // Round 23 alone reads him as a misfit in the captain's slot ...
+    expect(rowMisfits(captainHeld, () => 'specialist')).toEqual([
+      { employeeId: 'un', slot: 'captain', why: 'notCaptain' },
+    ]);
+    // ... but «انقله إلى خانة تناسبه» is refused him: no other slot takes him newly.
+    expect(
+      resolveDrop(
+        [captainHeld],
+        { kind: 'slot', key: 'loose:c9', slot: 'specialist1' },
+        'un',
+        'specialist',
+        null,
+        false,
+      ),
+    ).toMatchObject({ kind: 'refuse', reason: 'noRole' });
+    const page = read('../pages/CrewBoardPage.tsx');
+    const giveVan = page.slice(
+      page.indexOf('const giveVan = ('),
+      page.indexOf('const dropVan = ('),
+    );
+    expect(giveVan.indexOf("t('operations.crewPlan.vanNoRoleWho', {")).toBeGreaterThan(-1);
+    expect(giveVan.indexOf("t('operations.crewPlan.vanNoRoleWho', {")).toBeLessThan(
+      giveVan.indexOf('rowMisfits('),
     );
   });
 });

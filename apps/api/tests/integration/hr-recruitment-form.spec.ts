@@ -35,6 +35,7 @@ import {
   setNationalIdOcrProvider,
 } from '../../src/modules/hr/recruitment/applicants/national-id-ocr';
 import { nextNationalId } from './helpers/national-id';
+import { mutated } from './helpers/workflow-envelope';
 
 const PASSWORD = 'Str0ng#Pass!';
 /** A one-pixel PNG — small, real, and the right MIME for a slot that takes a photograph. */
@@ -169,7 +170,12 @@ beforeAll(async () => {
       placement: { branchId: String(other._id) },
     });
   expect(placed.status, JSON.stringify(placed.body)).toBe(201);
-  otherBranchCode = (placed.body as { data: { code: string } }).data.code;
+  // A recruitment MUTATION answers with the workflow envelope (I6), so the applicant is at
+  // `data.data`, not `data`. Reading it one level too shallow left this `undefined`, which made the
+  // «another branch's placed candidate» assertions below pass without testing anything — the exact
+  // reassurance they exist to give. Asserted non-empty here so it can never go quiet again.
+  otherBranchCode = mutated<{ code: string }>(placed).code;
+  expect(otherBranchCode, 'the placed candidate must have a code to be looked for').toBeTruthy();
 }, 120_000);
 
 afterAll(async () => {
@@ -600,6 +606,51 @@ describe('a candidate applies through a published link, signed in to nothing', (
     const codes = (res.body as { data: { code: string }[] }).data.map((r) => r.code);
     expect(codes).toContain(code);
     expect(codes).not.toContain(otherBranchCode);
+  });
+
+  // ── «غير المُسنَدين فقط» — the queue the dashboard's checkbox asks for ──────
+
+  it('has its own queue: `unassigned=1` returns it and leaves every placed candidate out', async () => {
+    // The dashboard's «Unassigned only» checkbox. An administrator who sees everything is the
+    // honest caller to ask, because for them the flag is the ONLY thing narrowing the list — so
+    // what comes back is what the filter does, not what a scope already did.
+    const res = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ pageSize: 100, unassigned: true })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const rows = (res.body as { data: { code: string; branchId: string | null }[] }).data;
+    expect(rows.map((r) => r.code)).toContain(code);
+    expect(rows.map((r) => r.code)).not.toContain(otherBranchCode);
+    // Every row in the queue really is unplaced — the point of the queue.
+    for (const row of rows) expect(row.branchId, row.code).toBeNull();
+  });
+
+  it('narrows the recruiter’s list rather than widening it — the flag is not a way out of scope', async () => {
+    // The flag must never become a back door: asking for «the unplaced» cannot hand a branch
+    // recruiter another branch's candidate, because the scope clause still runs beside it.
+    const res = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ pageSize: 100, unassigned: true })
+      .set('Authorization', `Bearer ${recruiterToken}`);
+    expect(res.status).toBe(200);
+    const rows = (res.body as { data: { code: string; branchId: string | null }[] }).data;
+    expect(rows.map((r) => r.code)).toContain(code);
+    expect(rows.map((r) => r.code)).not.toContain(otherBranchCode);
+    for (const row of rows) expect(row.branchId, row.code).toBeNull();
+  });
+
+  it('is off unless asked for: the plain list still carries the placed candidates', async () => {
+    // The pair to the two above — otherwise a filter that returned the unplaced in every case
+    // would pass them both.
+    const res = await request(app)
+      .get('/api/v1/hr/applicants')
+      .query({ pageSize: 100 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    const rows = (res.body as { data: { code: string }[] }).data.map((r) => r.code);
+    expect(rows).toContain(code);
+    expect(rows).toContain(otherBranchCode);
   });
 });
 

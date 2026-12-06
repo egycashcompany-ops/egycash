@@ -20,6 +20,8 @@ export interface ApplicantListFilter {
   identityVerification?: readonly string[] | undefined;
   duplicateOnly?: boolean | undefined;
   hasAttachments?: boolean | undefined;
+  /** Only candidates filed in no unit at all — see `unassigned` on ListApplicantsQuerySchema. */
+  unassigned?: boolean | undefined;
   movedToOffer?: boolean | undefined;
   createdFrom?: Date | undefined;
   createdTo?: Date | undefined;
@@ -61,6 +63,9 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       clauses.push({ jobRequisitionId: new Types.ObjectId(f.jobRequisitionId) });
     }
     if (f.branchId !== undefined) clauses.push({ branchId: new Types.ObjectId(f.branchId) });
+    // Both levels, to match what `includeUnplaced` calls «filed nowhere»: a candidate carrying a
+    // department but no branch is half-placed and belongs to someone, so they are not in this queue.
+    if (f.unassigned === true) clauses.push({ branchId: null, departmentId: null });
     if (f.identityVerification !== undefined) {
       clauses.push({ identityVerification: { $in: f.identityVerification } });
     }

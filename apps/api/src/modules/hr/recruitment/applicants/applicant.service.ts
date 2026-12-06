@@ -435,6 +435,7 @@ class ApplicantService {
       identityVerification: query.identityVerification,
       duplicateOnly: query.duplicateOnly,
       hasAttachments: query.hasAttachments,
+      unassigned: query.unassigned,
       movedToOffer: query.movedToOffer,
       createdFrom: query.createdFrom,
       createdTo: query.createdTo,

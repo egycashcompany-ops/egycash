@@ -1265,6 +1265,12 @@ const en: Record<string, string> = {
   'applicants.columns.name': 'Name',
   'applicants.columns.status': 'Status',
   'applicants.source.viaLink': 'Via the application link',
+  // A candidate from the public page picks no branch — the form has nothing to pick — so they
+  // arrive filed nowhere and wait for HR to place them during screening. Said on the row, because
+  // «nobody owns this one yet» is the whole reason it needs picking up.
+  'applicants.unassigned.mark': 'Unassigned',
+  'applicants.unassigned.viaLink': 'Unassigned (via link)',
+  'applicants.unassigned.hint': 'No branch yet — assign one when screening this candidate.',
   'applicants.columns.source': 'Source',
   'applicants.columns.identity': 'Identity',
   'applicants.columns.attachments': 'Files',
@@ -1280,6 +1286,7 @@ const en: Record<string, string> = {
   'applicants.filters.allIdentity': 'Any identity',
   'applicants.filters.duplicatesOnly': 'Duplicates only',
   'applicants.filters.hasAttachments': 'Has files',
+  'applicants.filters.unassignedOnly': 'Unassigned only',
   'applicants.actions.create': 'New applicant',
   'applicants.actions.export': 'Export',
   'applicants.actions.withdraw': 'Withdraw',
@@ -19816,6 +19823,9 @@ const ar: Record<string, string> = {
   'applicants.columns.name': 'الاسم',
   'applicants.columns.status': 'الحالة',
   'applicants.source.viaLink': 'عبر رابط التقديم',
+  'applicants.unassigned.mark': 'غير مُسنَد إلى فرع',
+  'applicants.unassigned.viaLink': 'غير مُسنَد إلى فرع (عبر الرابط)',
+  'applicants.unassigned.hint': 'لا يوجد فرع بعد — يُسنَد عند فرز هذا المتقدِّم.',
   'applicants.columns.source': 'المصدر',
   'applicants.columns.identity': 'الهوية',
   'applicants.columns.attachments': 'الملفات',
@@ -19831,6 +19841,7 @@ const ar: Record<string, string> = {
   'applicants.filters.allIdentity': 'أي حالة توثيق',
   'applicants.filters.duplicatesOnly': 'المكرّرون فقط',
   'applicants.filters.hasAttachments': 'لديه ملفات',
+  'applicants.filters.unassignedOnly': 'غير المُسنَدين فقط',
   'applicants.actions.create': 'متقدِّم جديد',
   'applicants.actions.export': 'تصدير',
   'applicants.actions.withdraw': 'سحب',

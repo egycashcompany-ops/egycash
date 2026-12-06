@@ -9,10 +9,19 @@
 // Nothing is ever sent again by itself once refused.
 //
 // THE UNLOCK TO SEND. After a reload or a password sign-in the queue is sealed: the copy key is not
-// in memory. With a live session and such items waiting, the sheet runs the copy's own unlock, the
-// bound-credential `get()` of `prf.ts` (the PIN is S3b's), called inside the tap before anything is
-// awaited; `copy.ts` `unwrapKey` puts the key in memory without changing the status, and the
-// runner sends (`runner.ts`). The header it needs is read when the sheet opens, never after the tap.
+// in memory. With a live session and such items waiting, the sheet runs the copy's own unlock:
+//   · a fingerprint copy's, the bound-credential `get()` of `prf.ts`, called inside the tap before
+//     anything is awaited; `copy.ts` `unwrapKey` puts the key in memory without changing the status;
+//   · a PIN copy's (S3b), the six digits (`PinPad.tsx`) and [`unlock.pinAction`]: `pin.ts`
+//     `unlockKeyWithPin` puts the key in memory, with no status changed. Its tries are the header's,
+//     shared with the unlock screen: `unlock.wrongPin` with the tries left, the 30-second wait after
+//     the 3rd (`pin.wait`, the field disabled until it ends), `unlock.lastTry` with the count of
+//     forms when one try is left (`unlock.spent` when five are already counted: the next try
+//     deletes the copy, even with the right code), and the 5th wipes the copy and its forms
+//     (`pin.ts`). The session stays: the sheet closes and the PIN limit's notice (`WipeNotice`,
+//     drawn by App) says how many forms went.
+// Then the runner sends (`runner.ts`). The header it needs is read when the sheet opens, never after
+// the tap.
 import { useEffect, useRef, useState } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useNavigate } from 'react-router-dom';
@@ -24,6 +33,8 @@ import { useT } from '../../localization/useT';
 import { unwrapKey } from '../copy';
 import { readHeader, type CopyHeader } from '../copy-store';
 import { useConnectivity } from '../connectivity';
+import { PinError, pinGate, unlockKeyWithPin, type PinGate } from '../pin';
+import { PinUnlockFields, afterPinTry } from '../PinPad';
 import { PrfError, unlockKek } from '../prf';
 import { queueKindOf } from './kinds';
 import {
@@ -69,6 +80,17 @@ export interface PendingSendRow {
   editPath: string | null;
 }
 
+/** A PIN copy's unlock in the sheet: what is typed, where the tries stand, and the try. */
+export interface SheetPin {
+  value: string;
+  /** Where the tries stand (`pin.ts` `pinGate`, from the header). */
+  gate: PinGate;
+  /** The last PIN tried was wrong (`unlock.wrongPin`). */
+  wrong: boolean;
+  onChange: (value: string) => void;
+  onSubmit: (pin: string) => void;
+}
+
 /** The sheet, drawn from what it is given. */
 export const PendingSendsSheetView = ({
   rows,
@@ -81,13 +103,14 @@ export const PendingSendsSheetView = ({
   onEditResend,
   onDelete,
   onClose,
+  pin = null,
 }: {
   rows: readonly PendingSendRow[];
   /** Every form waiting in the copy. */
   count: number;
   /** The ones this page cannot read without the unlock. */
   sealed: number;
-  /** Whether the unlock to send is offered: a live session, a fingerprint copy, sealed items. */
+  /** Whether the unlock to send is offered: a live session, this account's copy, sealed items. */
   canUnlock: boolean;
   busy: boolean;
   failure: string | null;
@@ -95,6 +118,8 @@ export const PendingSendsSheetView = ({
   onEditResend: (row: PendingSendRow) => void;
   onDelete: (row: PendingSendRow) => void;
   onClose: () => void;
+  /** A PIN copy's unlock (S3b), in place of the fingerprint; null for a fingerprint copy. */
+  pin?: SheetPin | null | undefined;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -118,7 +143,7 @@ export const PendingSendsSheetView = ({
             <p className="text-sm text-slate-700 dark:text-slate-200">
               {t('platform.offline.queue.unlockToSend', { count: sealed })}
             </p>
-            {canUnlock && (
+            {canUnlock && pin === null && (
               <Button
                 className="w-full justify-center"
                 loading={busy}
@@ -127,6 +152,18 @@ export const PendingSendsSheetView = ({
               >
                 {t('platform.offline.unlock.passkey')}
               </Button>
+            )}
+            {canUnlock && pin !== null && (
+              <PinUnlockFields
+                id="offline-send-pin"
+                value={pin.value}
+                gate={pin.gate}
+                wrong={pin.wrong}
+                count={count}
+                busy={busy}
+                onChange={pin.onChange}
+                onSubmit={pin.onSubmit}
+              />
             )}
           </div>
         )}
@@ -205,6 +242,18 @@ export const pendingSendRows = (
 const credentialsGet = (options: CredentialRequestOptions): Promise<Credential | null> =>
   navigator.credentials.get(options);
 
+/** The copy's unlock the sheet offers: the account's own copy, by its method; null for none. */
+export const sheetUnlock = (
+  header: CopyHeader | null,
+  userId: string | null,
+): 'passkey' | 'pin' | null => {
+  if (header === null || userId === null || header.userId !== userId) return null;
+  if (header.unlockMethod === 'passkey') {
+    return header.boundCredentialId === undefined ? null : 'passkey';
+  }
+  return header.pinSalt === undefined || header.pbkdf2Iterations === undefined ? null : 'pin';
+};
+
 /** The shown account, also where the store holds no session at all. */
 const shownAccount = (state: RootState): string | null =>
   (state as Partial<RootState>).auth?.me?.id ?? null;
@@ -221,6 +270,9 @@ export const PendingSendsSheet = ({ onClose }: { onClose: () => void }): JSX.Ele
   const [header, setHeader] = useState<CopyHeader | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [pin, setPin] = useState('');
+  const [wrongPin, setWrongPin] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -241,12 +293,20 @@ export const PendingSendsSheet = ({ onClose }: { onClose: () => void }): JSX.Ele
   const rows = mine
     ? pendingSendRows(snapshot.items, { online, signedIn }, (key) => t(key), locale)
     : [];
-  const canUnlock =
-    signedIn &&
-    header !== null &&
-    header.userId === userId &&
-    header.unlockMethod === 'passkey' &&
-    header.boundCredentialId !== undefined;
+  const method = signedIn ? sheetUnlock(header, userId) : null;
+  const canUnlock = method !== null;
+
+  // A PIN copy's wait: the field is enabled again when it ends, by the phone's clock.
+  const waitEnds = method === 'pin' && header !== null ? header.pinRetryNotBefore : null;
+  useEffect(() => {
+    if (waitEnds === null) return undefined;
+    const left = waitEnds - Date.now();
+    if (left <= 0) return undefined;
+    const timer = setTimeout(() => {
+      if (mounted.current) setNow(Date.now());
+    }, left + 50);
+    return () => clearTimeout(timer);
+  }, [waitEnds]);
 
   const onUnlock = (): void => {
     if (header === null || busy) return;
@@ -279,6 +339,51 @@ export const PendingSendsSheet = ({ onClose }: { onClose: () => void }): JSX.Ele
       );
   };
 
+  const onPinUnlock = (typed: string): void => {
+    if (header === null || busy) return;
+    setBusy(true);
+    setFailure(null);
+    // Typed again after every try, right or wrong.
+    setPin('');
+    void unlockKeyWithPin(typed)
+      .then(async (answer) => {
+        // The key in memory, the status unchanged; then the queue goes.
+        if (answer.kind === 'held') await runSendQueue();
+        return answer;
+      })
+      .then(
+        (answer) => {
+          if (!mounted.current) return;
+          setBusy(false);
+          if (answer.kind === 'wiped') {
+            // The 5th wrong PIN (or a try after a 5th cut short) wiped the copy and its forms. The
+            // session stays; the PIN limit's notice, drawn by App, says how many forms went.
+            onClose();
+            return;
+          }
+          setNow(Date.now());
+          setWrongPin(answer.kind === 'wrong');
+          setHeader((kept) => (kept === null ? kept : afterPinTry(kept, answer)));
+        },
+        (error: unknown) => {
+          if (!mounted.current) return;
+          setBusy(false);
+          setWrongPin(false);
+          // Not six digits: not a try, and nothing to say.
+          if (error instanceof PinError && error.failure === 'shape') return;
+          setFailure(t('platform.auth.passkey.deviceFailed'));
+          // A failure after the try was counted, or after a right PIN started the count again (a
+          // send that failed): the tries are read again from the header.
+          void readHeader().then(
+            (found) => {
+              if (mounted.current) setHeader(found);
+            },
+            () => undefined,
+          );
+        },
+      );
+  };
+
   return (
     <PendingSendsSheetView
       rows={rows}
@@ -288,6 +393,17 @@ export const PendingSendsSheet = ({ onClose }: { onClose: () => void }): JSX.Ele
       busy={busy}
       failure={failure}
       onUnlock={onUnlock}
+      pin={
+        method === 'pin' && header !== null
+          ? {
+              value: pin,
+              gate: pinGate(header, now),
+              wrong: wrongPin,
+              onChange: setPin,
+              onSubmit: onPinUnlock,
+            }
+          : null
+      }
       onEditResend={(row) => {
         if (row.editPath === null) return;
         onClose();

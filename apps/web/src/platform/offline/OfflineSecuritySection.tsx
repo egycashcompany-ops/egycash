@@ -6,13 +6,20 @@
 // THIS PHONE:
 //   · it holds this account's copy: whether the browser keeps it (`persist()`'s answer,
 //     `security.persisted` or `security.notPersisted`), and [`turnOff`]: the queue sent first, this
-//     phone's grant revoked (the session in use stays), then the copy wiped (`enrol.ts`);
+//     phone's grant revoked (the session in use stays), then the copy wiped (`enrol.ts`). When the
+//     copy still holds forms in its send queue, it asks first (`TurnOffUnsentDialog`: `turnOffUnsent`
+//     and `wipe.unsentWarning` with their count, read from the header within the sign-out's own
+//     wait; the owner's decision of 2026-12-06, «أيوه، نفس التحذير»), answered by a button, never by
+//     a stray click; a cancel changes nothing, and a header that cannot be read in time turns
+//     nothing off. With none waiting, nothing is asked. Either method's copy, the same;
 //   · EVICTED: the list holds a grant marked `current` (the one the session in use last issued or
 //     renewed) and this phone holds no header. A browser evicts an origin's storage whole, so the
-//     server's list is how it is noticed (`evicted`); turning it on again first revokes that grant;
-//   · otherwise, what the welcome card offers (`enrol.ts` `enrolOffer`): [`method.passkey`] to turn
-//     it on, `offer.addPasskeyFirst` (the passkey card above adds one), `offer.installFirst`, or
-//     nothing where the fingerprint path is unavailable (the PIN is S3b's).
+//     server's list is how it is noticed (`evicted`); turning it on again, by either method, first
+//     revokes that grant;
+//   · otherwise, what the welcome card offers (`enrol.ts` `enrolOffer`, `use-offline-phone.ts`
+//     `shownOffer`): [`method.passkey`] to turn it on, [`method.pin`] and the PIN's form
+//     (`PinSetupForm.tsx`, S3b) where the fingerprint path is unavailable or a passkey gave no PRF
+//     result, `offer.addPasskeyFirst` (the passkey card above adds one), or `offer.installFirst`.
 // THE PHONES (`security.devices`, `GET /auth/offline/grants`), on any device, so a lost phone can be
 // removed from a computer: each with its label, `security.enabledAt`, `security.lastContact` and
 // `security.until`; this phone's marked, and every other one with [`security.revoke`]
@@ -22,21 +29,36 @@
 // `UNNAMED_DEVICE_LABEL`) is shown in the person's language.
 // TURNED OFF here, this phone's grant leaves the list at once (`withoutThisPhone`), before the list
 // is read again, so the section never reads the copy it just wiped as `evicted`.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Locale, type MeDto, type OfflineGrantDto } from '@ecms/contracts';
 import { useAppSelector } from '../../store';
 import { Badge } from '../../shared/ui/Badge';
 import { Button } from '../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../shared/ui/Card';
+import { Dialog } from '../../shared/ui/Dialog';
 import { FingerprintIcon } from '../../shared/ui/icons';
+import { ApiError, unansweredAs } from '../../shared/lib/api-client';
 import { errorMessage } from '../../shared/lib/errors';
 import { formatDateTime } from '../../shared/lib/format';
 import { requestPersist } from '../../shared/lib/idb';
 import { useT } from '../localization/useT';
-import { UNNAMED_DEVICE_LABEL, turnOffThisPhone, type EnrolOffer } from './enrol';
+import { readHeader, type CopyHeader } from './copy-store';
+import {
+  UNNAMED_DEVICE_LABEL,
+  turnOffThisPhone,
+  type EnrolOffer,
+  type TurnOffOutcome,
+} from './enrol';
 import { listOfflineGrants, revokeOfflineGrant } from './grant-api';
-import { OFFLINE_GRANTS_QUERY_KEY, copyUntil, useOfflinePhone } from './use-offline-phone';
+import { NO_PIN, PinOfferView, type PinOffer } from './PinSetupForm';
+import {
+  OFFLINE_GRANTS_QUERY_KEY,
+  copyUntil,
+  useOfflinePhone,
+  type Translate,
+} from './use-offline-phone';
+import { WIPE_STEP_WAIT_MS, within } from './wipe';
 
 /** This phone, as the section sees it. */
 export type SectionPhone =
@@ -59,6 +81,110 @@ export const withoutThisPhone = (
 
 /** The Sessions card's list (`SecurityPage.tsx`), which removing another phone's copy changes. */
 const SESSIONS_QUERY_KEY = ['platform', 'auth', 'sessions'] as const;
+
+/**
+ * The header for turning off: read within the sign-out's own wait (`wipe.ts` `WIPE_STEP_WAIT_MS`,
+ * as `copyOfAccount` reads it), and a refusal when it has not answered by then, so a turn-off never
+ * goes on without the count it may have to ask about: nothing is turned off.
+ */
+export const headerWithin = async (
+  read: () => Promise<CopyHeader | null> = readHeader,
+  ms: number = WIPE_STEP_WAIT_MS,
+): Promise<CopyHeader | null> => {
+  const header = await within<CopyHeader | null | 'unread'>(read, ms, 'unread');
+  if (header === 'unread') throw new Error('The saved copy could not be read in time.');
+  return header;
+};
+
+/** The question turning off asks while forms wait, and the one way it is answered. */
+export interface TurnOffQuestion {
+  /** The forms waiting in the copy (the header's `queueCount`). */
+  unsent: number;
+  answer: (turnOff: boolean) => void;
+}
+
+/**
+ * The turn-off's `confirmUnsent` (`enrol.ts` `TurnOffEnv`): put the question on screen (`show`)
+ * and wait for its answer, `true` to turn off and `false` for a cancel. Answered once: a later
+ * answer changes nothing.
+ */
+export const askToTurnOff =
+  (show: (question: TurnOffQuestion | null) => void) =>
+  (unsent: number): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      let open = true;
+      show({
+        unsent,
+        answer: (turnOff) => {
+          if (!open) return;
+          open = false;
+          show(null);
+          resolve(turnOff);
+        },
+      });
+    });
+
+/**
+ * Why turning off did not: the server's refusal, or a request that met no answer, in the app's own
+ * words; anything else (the phone's storage, a header not read in time) is the device's.
+ */
+export const turnOffNotice = (
+  outcome: TurnOffOutcome,
+  t: Translate,
+  locale: Locale,
+): string | null => {
+  if (outcome.kind !== 'failed') return null;
+  const { error } = outcome;
+  return error instanceof ApiError || error instanceof TypeError || unansweredAs(error) !== null
+    ? errorMessage(error, locale)
+    : t('platform.auth.passkey.deviceFailed');
+};
+
+/**
+ * The question turning off asks while this phone's copy holds forms in its send queue (the owner's
+ * decision of 2026-12-06): the copy goes (`turnOffUnsent`), and those forms with it
+ * (`wipe.unsentWarning`, with their count). Answered by a button, never by a stray click.
+ */
+export const TurnOffUnsentDialog = ({
+  unsent,
+  onConfirm,
+  onCancel,
+}: {
+  unsent: number;
+  onConfirm: () => void;
+  onCancel: () => void;
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <Dialog
+      open
+      dismissOnOutsideClick={false}
+      onClose={onCancel}
+      size="sm"
+      title={t('platform.offline.turnOff')}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onCancel}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="danger" onClick={onConfirm} data-turn-off-unsent="confirm">
+            {t('platform.offline.turnOff')}
+          </Button>
+        </div>
+      }
+    >
+      <p data-turn-off-question="unsent" className="text-sm text-[var(--color-text-muted)]">
+        {t('platform.offline.turnOffUnsent')}
+      </p>
+      <p
+        data-unsent-warning={unsent}
+        className="mt-2 text-sm font-medium text-red-700 dark:text-red-300"
+      >
+        {t('platform.offline.wipe.unsentWarning', { count: unsent })}
+      </p>
+    </Dialog>
+  );
+};
 
 /** This phone's state, from the copy and the list (see the top of this file). */
 export const sectionPhone = (
@@ -84,6 +210,7 @@ export const OfflineSecuritySectionView = ({
   onEnable,
   onTurnOff,
   onRemove,
+  pin = NO_PIN,
 }: {
   phone: SectionPhone;
   offer: EnrolOffer;
@@ -99,9 +226,12 @@ export const OfflineSecuritySectionView = ({
   onEnable: () => void;
   onTurnOff: () => void;
   onRemove: (grantId: string) => void;
+  /** The PIN's part, for `offerPin`. */
+  pin?: PinOffer | undefined;
 }): JSX.Element => {
   const t = useT();
   const working = busy !== null;
+  const turnOnWithPin = <PinOfferView pin={pin} busy={busy === 'enable'} size="sm" />;
   const turnOn = (
     <Button
       size="sm"
@@ -154,16 +284,17 @@ export const OfflineSecuritySectionView = ({
                 {t('platform.offline.evicted')}
               </p>
               {offer === 'offer' && turnOn}
+              {offer === 'offerPin' && turnOnWithPin}
             </>
           )}
           {phone === 'none' && enabledUntil === null && (
             <>
-              {offer === 'offer' && (
+              {(offer === 'offer' || offer === 'offerPin') && (
                 <>
                   <p className="text-sm text-slate-600 dark:text-slate-300">
                     {t('platform.offline.offer.body')}
                   </p>
-                  {turnOn}
+                  {offer === 'offer' ? turnOn : turnOnWithPin}
                 </>
               )}
               {offer === 'addPasskeyFirst' && (
@@ -252,6 +383,16 @@ const Section = ({ me }: { me: MeDto }): JSX.Element => {
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<SectionBusy>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pinOpen, setPinOpen] = useState(false);
+  // The turn-off's question while it is open; answered as a cancel if the section goes first.
+  const [question, setQuestion] = useState<TurnOffQuestion | null>(null);
+  const asking = useRef<TurnOffQuestion | null>(null);
+  useEffect(
+    () => () => {
+      asking.current?.answer(false);
+    },
+    [],
+  );
 
   const { copy } = phoneState;
   const phone = sectionPhone(
@@ -274,19 +415,30 @@ const Section = ({ me }: { me: MeDto }): JSX.Element => {
 
   const current = grants.data?.find((grant) => grant.current);
 
+  // The evicted copy's grant goes first, inside the enrolment (after the passkey's prompt, or once
+  // the PIN's form is sent).
+  const revokeFirst = (): { revokeFirst?: string | undefined } =>
+    phone === 'evicted' ? { revokeFirst: current?.id } : {};
+
   const enable = (): void => {
     setNotice(null);
-    // The evicted copy's grant goes first, inside the enrolment (after the passkey's prompt).
-    phoneState.enable(phone === 'evicted' ? { revokeFirst: current?.id } : {});
+    phoneState.enable(revokeFirst());
   };
+
+  const confirmUnsent = askToTurnOff((open) => {
+    asking.current = open;
+    setQuestion(open);
+  });
 
   const turnOff = (): void => {
     setBusy('turnOff');
     setNotice(null);
-    void turnOffThisPhone().then((outcome) => {
+    void turnOffThisPhone({ readHeader: () => headerWithin(), confirmUnsent }).then((outcome) => {
       setBusy(null);
+      // Kept, with its unsent forms: nothing changed, and nothing is read again.
+      if (outcome.kind === 'cancelled') return;
       if (outcome.kind === 'failed') {
-        setNotice(errorMessage(outcome.error, locale));
+        setNotice(turnOffNotice(outcome, t, locale));
       } else {
         // Off: this phone's grant is revoked, so it leaves the list before the header is read
         // again, and the copy just wiped is never read as one the phone removed (`evicted`).
@@ -312,21 +464,41 @@ const Section = ({ me }: { me: MeDto }): JSX.Element => {
   };
 
   return (
-    <OfflineSecuritySectionView
-      phone={phone}
-      offer={phoneState.offer}
-      persisted={persisted}
-      enabledUntil={
-        phoneState.enabled === null ? null : copyUntil(phoneState.enabled, Date.now(), locale)
-      }
-      grants={grants.data}
-      busy={phoneState.busy ? 'enable' : busy}
-      notice={phoneState.notice ?? notice}
-      locale={locale}
-      onEnable={enable}
-      onTurnOff={turnOff}
-      onRemove={remove}
-    />
+    <>
+      <OfflineSecuritySectionView
+        phone={phone}
+        offer={phoneState.offer}
+        persisted={persisted}
+        enabledUntil={
+          phoneState.enabled === null ? null : copyUntil(phoneState.enabled, Date.now(), locale)
+        }
+        grants={grants.data}
+        busy={phoneState.busy ? 'enable' : busy}
+        notice={phoneState.notice ?? notice}
+        locale={locale}
+        onEnable={enable}
+        onTurnOff={turnOff}
+        onRemove={remove}
+        pin={{
+          fallback: phoneState.pinFallback,
+          open: pinOpen,
+          totpEnabled: me.totpEnabled,
+          username: me.email ?? me.username ?? '',
+          onOpen: setPinOpen,
+          onSubmit: (input) => {
+            setNotice(null);
+            return phoneState.enablePin(input, revokeFirst());
+          },
+        }}
+      />
+      {question !== null && (
+        <TurnOffUnsentDialog
+          unsent={question.unsent}
+          onConfirm={() => question.answer(true)}
+          onCancel={() => question.answer(false)}
+        />
+      )}
+    </>
   );
 };
 

@@ -4,8 +4,11 @@
 // What it scrubs, and how (DEC-34): `@sentry/node` attaches incoming request bodies to error events
 // by default (`maxIncomingRequestBodySize: 'medium'`), and `captureError` runs on every unexpected
 // error. So the HTTP integration never captures a body on the ATM register's routes (entries and
-// the workbook upload — combinations and key codes), and `beforeSend` removes the register's secret
-// field names from every event, at any depth, in case one reached `extra` or `contexts` another way.
+// the workbook upload — combinations and key codes), and `scrubSentryEvent` removes the register's
+// secret field names from every event, at any depth, in case one reached `extra` or `contexts`
+// another way. It runs as `beforeSend`, which the SDK calls for error events only, AND as
+// `beforeSendTransaction`: a sampled transaction (`tracesSampleRate`) carries the request's body
+// too (`requestDataIntegration` copies it onto every event), and `beforeSend` never sees it.
 // The Pino redaction PATHS are not read here; only the field names are shared with the logger.
 //
 // The maintenance mailbox (/atm/settings, 2026-10-28) is the same case: `PUT /atm/mailbox` carries
@@ -20,7 +23,10 @@
 // Offline use on an enrolled phone (ADR-043) is the same case for a bearer secret: `POST
 // …/auth/offline/check` and `POST …/auth/offline/grants/:id/renew` carry the grant's check secret,
 // of which the server keeps only the SHA-256. `checkSecret` is scrubbed wherever else it might
-// turn up.
+// turn up. The PIN's issue (`POST …/auth/offline/grants`, offline-mode design §3.11) carries the
+// current password and the TOTP code for its step-up, so `totpCode` is scrubbed by name as well
+// (the passwords are on the personal-data list below). `code` is not on the list: it would also
+// remove the error codes events carry.
 //
 // The 2026-12 security review widened both halves. NO BODY of any route under `/api/v1/auth`
 // (sign-in, passwords, two-step codes, passkeys, offline use) or `/api/v1/fleet/fuel-cards` (a card's
@@ -46,6 +52,7 @@ const SECRET_NAMES: ReadonlySet<string> = new Set([
   ...REGISTER_SECRET_FIELD_NAMES,
   'clientSecret',
   'checkSecret',
+  'totpCode',
 ]);
 
 /**
@@ -164,7 +171,9 @@ export const initSentry = (processName: 'api' | 'worker'): void => {
     serverName: processName,
     tracesSampleRate: 0.1,
     integrations: [Sentry.httpIntegration({ ignoreIncomingRequestBody: isSecretBodyUrl })],
+    // Errors, and the sampled transactions, which carry the request's body too.
     beforeSend: scrubSentryEvent,
+    beforeSendTransaction: scrubSentryEvent,
   });
 };
 

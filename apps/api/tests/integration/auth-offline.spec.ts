@@ -7,8 +7,10 @@
 // decision about a phone or an account revokes the grants it should, with the reason its caller
 // passes, where that decision is made — and that the closes which are NOT such a decision (the
 // inactivity rule, the stolen-cookie check, a plain logout) leave the grant alone, as the owner
-// approved (§8 Q1).
+// approved (§8 Q1). And, from S3b, the PIN grant's step-up (§3.3, §3.11): the current password, and
+// the TOTP code where the account has one, checked and counted as passkey registration checks them.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { authenticator } from 'otplib';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Types } from 'mongoose';
@@ -181,6 +183,62 @@ const issue = async (
   expect(res.status).toBe(201);
   return res.body.data as IssuedOfflineGrantDto;
 };
+
+/** A PIN grant's issue, as the phone sends it: the current password (and the TOTP code if any). */
+const issuePinRaw = (
+  token: string,
+  proof: { password?: string; totpCode?: string } = { password: PASSWORD },
+  deviceLabel = 'هاتف أندرويد',
+) =>
+  request(app)
+    .post('/api/v1/auth/offline/grants')
+    .set(bearer(token))
+    .send({ deviceLabel, unlockMethod: 'pin', ...proof });
+
+/**
+ * A code that will not expire on its way: the step-up checks the password (argon2) before the code,
+ * and a code made in the last seconds of its 30-second step can be refused as the step turns.
+ */
+const freshCode = async (secret: string): Promise<string> => {
+  while (authenticator.timeRemaining() < 5) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return authenticator.generate(secret);
+};
+
+/** A six-digit code that is not the current one. */
+const wrongCode = (secret: string): string =>
+  String((Number(authenticator.generate(secret)) + 1) % 1_000_000).padStart(6, '0');
+
+/** An account with TOTP, signed in through its TOTP step (one guess of its bucket spent). */
+const signInWithTotp = async () => {
+  const account = await makeAccount();
+  const secret = authenticator.generateSecret();
+  await userService.setTotp(account.id, { enabled: true, secret, backupCodeHashes: [] });
+  await getCache().del(userSnapshotKey(account.id));
+  const login = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ identifier: account.email, password: PASSWORD });
+  expect(login.body.data.totpRequired).toBe(true);
+  const challengeToken = login.body.data.challengeToken as string;
+  const totp = await request(app)
+    .post('/api/v1/auth/totp/challenge')
+    .send({ challengeToken, code: await freshCode(secret) });
+  expect(totp.status).toBe(200);
+  return { account, secret, challengeToken, token: totp.body.data.accessToken as string };
+};
+
+const failedLoginsOf = async (userId: string): Promise<number> =>
+  (await UserModel.findById(userId).lean().exec())?.security.failedLogins ?? -1;
+
+/** The `step` each of these audit rows names. */
+const stepsOf = (rows: { changes?: { field: string; new?: unknown }[] }[]): unknown[] =>
+  rows.map((row) => row.changes?.find((change) => change.field === 'step')?.new);
+
+const grantsOf = (userId: string) =>
+  OfflineGrantModel.find({ userId: new Types.ObjectId(userId) })
+    .lean<OfflineGrantDoc[]>()
+    .exec();
 
 interface Phone extends Signed {
   account: Account;
@@ -423,7 +481,7 @@ describe('turning offline use on, and the routes around a grant', () => {
     expect(await trail(account.id, 'offlineGrantRevoked')).toHaveLength(0);
   });
 
-  it('refuses what is not eligible, a passkey that is not the caller’s, the PIN, and no session', async () => {
+  it('refuses what is not eligible, a passkey that is not the caller’s, a PIN without its password, and no session', async () => {
     // No employee behind the account (the system super-admin's shape).
     const noEmployee = await makeAccount({ employee: false });
     const noEmployeeToken = (await signIn(noEmployee)).token;
@@ -450,7 +508,8 @@ describe('turning offline use on, and the routes around a grant', () => {
     expect(notMine.status).toBe(422);
     expect(notMine.body.error.code).toBe(ErrorCodes.AUTH_OFFLINE_CREDENTIAL_UNKNOWN);
 
-    // The PIN unlock arrives with its step-up (S3b); a passkey unlock must name its passkey.
+    // A PIN unlock carries the password for its step-up (S3b, below); a passkey unlock must name its
+    // passkey.
     const pin = await request(app)
       .post('/api/v1/auth/offline/grants')
       .set(bearer(signed.token))
@@ -625,6 +684,243 @@ describe('turning offline use on, and the routes around a grant', () => {
     await SessionModel.deleteOne({ _id: new Types.ObjectId(phone.sessionId) }).exec();
     expect((await check(phone.grant)).action).toBe('keep');
     await expectKept(phone.grant);
+  });
+});
+
+// ── The PIN grant and its step-up (S3b, §3.3, §3.11) ────────────────────────
+
+describe('a PIN grant, issued on the step-up', () => {
+  it('issues on the current password: 201, bound to no passkey, and no password kept anywhere', async () => {
+    const account = await makeAccount();
+    const signed = await signIn(account);
+    const res = await issuePinRaw(signed.token);
+    expect(res.status).toBe(201);
+    const grant = res.body.data as IssuedOfflineGrantDto;
+    expect(grant.checkSecret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(Date.parse(grant.expiresAt) - Date.parse(grant.serverTime)).toBe(
+      OFFLINE_MAX_HOURS * HOUR,
+    );
+
+    // The account has no passkey: a PIN grant needs none, and binds none.
+    expect(await PasskeyModel.countDocuments({ userId: new Types.ObjectId(account.id) })).toBe(0);
+    const row = await rowOf(grant.grantId);
+    expect(row).toMatchObject({
+      userId: new Types.ObjectId(account.id),
+      sessionId: new Types.ObjectId(signed.sessionId),
+      deviceLabel: 'هاتف أندرويد',
+      unlockMethod: 'pin',
+      boundCredentialId: null,
+      revokedAt: null,
+    });
+    const listed = await request(app).get('/api/v1/auth/offline/grants').set(bearer(signed.token));
+    expect(
+      (listed.body.data as OfflineGrantDto[]).map((g) => [g.id, g.unlockMethod, g.current]),
+    ).toEqual([[grant.grantId, 'pin', true]]);
+    expect(await check(grant)).toMatchObject({ action: 'keep', reason: null });
+
+    // Audited with its method; the password is in neither the grant nor any audit row.
+    await vi.waitFor(async () =>
+      expect(await trail(account.id, 'offlineGrantIssued')).toHaveLength(1),
+    );
+    const [issued] = await trail(account.id, 'offlineGrantIssued');
+    expect(issued?.changes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'unlockMethod', new: 'pin' })]),
+    );
+    expect(JSON.stringify(row)).not.toContain(PASSWORD);
+    const everything = await AuditLogModel.find({ 'entityRef.entityId': account.id }).lean().exec();
+    expect(JSON.stringify(everything)).not.toContain(PASSWORD);
+    // A right password counts nothing, and writes no failed sign-in.
+    expect(await failedLoginsOf(account.id)).toBe(0);
+    expect(await trail(account.id, 'loginFailed')).toHaveLength(0);
+  });
+
+  it('issues with passkeys switched off: the PIN is the path then (ADR-036)', async () => {
+    const organization = { userId: null, branchId: null };
+    const before = await settingsService.resolve<boolean>(
+      SettingKeys.PasskeysEnabled,
+      organization,
+    );
+    await settingsService.set(settingsCtx, {
+      key: SettingKeys.PasskeysEnabled,
+      scope: 'organization',
+      value: false,
+    });
+    try {
+      const signed = await signIn(await makeAccount());
+      // The passkey switch is off: adding a passkey is refused before its step-up…
+      const registration = await request(app)
+        .post('/api/v1/auth/passkeys/registration/options')
+        .set(bearer(signed.token))
+        .send({ password: PASSWORD });
+      expect(registration.status).toBe(403);
+      expect(registration.body.error.code).toBe(ErrorCodes.AUTH_PASSKEYS_DISABLED);
+      // …and the PIN's step-up, which reads no switch, still runs.
+      const res = await issuePinRaw(signed.token);
+      expect(res.status).toBe(201);
+      expect((await rowOf((res.body.data as IssuedOfflineGrantDto).grantId)).unlockMethod).toBe(
+        'pin',
+      );
+    } finally {
+      await settingsService.set(settingsCtx, {
+        key: SettingKeys.PasskeysEnabled,
+        scope: 'organization',
+        value: before,
+      });
+    }
+  });
+
+  it('refuses a wrong password (401), writes no grant, and counts it toward the lockout as offline-pin-step-up', async () => {
+    const account = await makeAccount();
+    const signed = await signIn(account);
+    const wrong = 'Wr0ng#Guess!';
+    const res = await issuePinRaw(signed.token, { password: wrong });
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe(ErrorCodes.AUTH_INVALID_CREDENTIALS);
+    expect(await grantsOf(account.id)).toEqual([]);
+    expect(await failedLoginsOf(account.id)).toBe(1);
+    await vi.waitFor(async () =>
+      expect(stepsOf(await trail(account.id, 'loginFailed'))).toEqual(['offline-pin-step-up']),
+    );
+    const everything = await AuditLogModel.find({ 'entityRef.entityId': account.id }).lean().exec();
+    expect(JSON.stringify(everything)).not.toContain(wrong);
+  });
+
+  it('locks the account at the threshold, as the sign-in page would; then even the right password is refused', async () => {
+    const maxAttempts = await settingsService.resolve<number>(SettingKeys.LockoutMaxAttempts, {
+      userId: null,
+      branchId: null,
+    });
+    const account = await makeAccount();
+    const signed = await signIn(account);
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const res = await issuePinRaw(signed.token, { password: `Wr0ng#${String(attempt)}` });
+      expect(res.body.error.code).toBe(ErrorCodes.AUTH_INVALID_CREDENTIALS);
+    }
+    await vi.waitFor(async () => {
+      expect(stepsOf(await trail(account.id, 'loginFailed'))).toHaveLength(maxAttempts - 1);
+      expect(stepsOf(await trail(account.id, 'lockout'))).toEqual(['offline-pin-step-up']);
+    });
+    expect(new Set(stepsOf(await trail(account.id, 'loginFailed')))).toEqual(
+      new Set(['offline-pin-step-up']),
+    );
+
+    const locked = await issuePinRaw(signed.token);
+    expect(locked.status).toBe(401);
+    expect(locked.body.error.code).toBe(ErrorCodes.AUTH_ACCOUNT_LOCKED);
+    expect(await grantsOf(account.id)).toEqual([]);
+    // One lockout: the sign-in page is locked too.
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: account.email, password: PASSWORD });
+    expect(login.status).toBe(401);
+    expect(login.body.error.code).toBe(ErrorCodes.AUTH_ACCOUNT_LOCKED);
+  });
+
+  it('asks a TOTP account for its code: missing or wrong refused with a row, the right one issued', async () => {
+    const { account, secret, token } = await signInWithTotp();
+    const missing = await issuePinRaw(token, { password: PASSWORD });
+    expect(missing.status).toBe(401);
+    expect(missing.body.error.code).toBe(ErrorCodes.AUTH_TOTP_INVALID);
+    const wrong = await issuePinRaw(token, { password: PASSWORD, totpCode: wrongCode(secret) });
+    expect(wrong.status).toBe(401);
+    expect(wrong.body.error.code).toBe(ErrorCodes.AUTH_TOTP_INVALID);
+    // The password is checked first: a wrong one is refused as such, whatever the code.
+    const badPassword = await issuePinRaw(token, {
+      password: 'Wr0ng#Guess!',
+      totpCode: await freshCode(secret),
+    });
+    expect(badPassword.body.error.code).toBe(ErrorCodes.AUTH_INVALID_CREDENTIALS);
+    expect(await grantsOf(account.id)).toEqual([]);
+    await vi.waitFor(async () =>
+      expect(stepsOf(await trail(account.id, 'loginFailed'))).toEqual([
+        'offline-pin-step-up-totp',
+        'offline-pin-step-up-totp',
+        'offline-pin-step-up',
+      ]),
+    );
+
+    const res = await issuePinRaw(token, { password: PASSWORD, totpCode: await freshCode(secret) });
+    expect(res.status).toBe(201);
+    expect((await rowOf((res.body.data as IssuedOfflineGrantDto).grantId)).unlockMethod).toBe(
+      'pin',
+    );
+  });
+
+  it('answers the eleventh code guess 429, in the bucket the sign-in’s TOTP step uses', async () => {
+    const { account, secret, challengeToken, token } = await signInWithTotp();
+    // The sign-in's own TOTP step spent one guess; four more wrong ones there…
+    for (let i = 0; i < 4; i += 1) {
+      const guess = await request(app)
+        .post('/api/v1/auth/totp/challenge')
+        .send({ challengeToken, code: wrongCode(secret) });
+      expect(guess.body.error.code).toBe(ErrorCodes.AUTH_TOTP_INVALID);
+    }
+    // …and five at the PIN's step-up make ten.
+    for (let i = 0; i < 5; i += 1) {
+      const guess = await issuePinRaw(token, { password: PASSWORD, totpCode: wrongCode(secret) });
+      expect(guess.body.error.code).toBe(ErrorCodes.AUTH_TOTP_INVALID);
+    }
+    // The eleventh is refused even with the right code: six issues, under the route's own ten.
+    const eleventh = await issuePinRaw(token, {
+      password: PASSWORD,
+      totpCode: await freshCode(secret),
+    });
+    expect(eleventh.status).toBe(429);
+    expect(eleventh.body.error.code).toBe(ErrorCodes.RATE_LIMITED);
+    expect(await grantsOf(account.id)).toEqual([]);
+    // One bucket: the sign-in's TOTP step is now refused too.
+    const signInStep = await request(app)
+      .post('/api/v1/auth/totp/challenge')
+      .send({ challengeToken, code: await freshCode(secret) });
+    expect(signInStep.status).toBe(429);
+  });
+
+  it('refuses a malformed PIN issue (400) before any password is checked or counted', async () => {
+    const account = await makeAccount();
+    const signed = await signIn(account);
+    const send = (body: Record<string, unknown>) =>
+      request(app).post('/api/v1/auth/offline/grants').set(bearer(signed.token)).send(body);
+    const bodies: Record<string, unknown>[] = [
+      // No password.
+      { deviceLabel: 'هاتف', unlockMethod: 'pin' },
+      { deviceLabel: 'هاتف', unlockMethod: 'pin', password: '' },
+      { deviceLabel: 'هاتف', unlockMethod: 'pin', password: 'x'.repeat(257) },
+      // A passkey named on a PIN grant.
+      { deviceLabel: 'هاتف', unlockMethod: 'pin', password: PASSWORD, boundCredentialId: 'AAAA' },
+      // A code that is not six ASCII digits.
+      { deviceLabel: 'هاتف', unlockMethod: 'pin', password: PASSWORD, totpCode: '12345' },
+      { deviceLabel: 'هاتف', unlockMethod: 'pin', password: 'Wr0ng#Guess!', totpCode: '١٢٣٤٥٦' },
+      // A password or a code on a fingerprint grant.
+      { deviceLabel: 'هاتف', unlockMethod: 'passkey', boundCredentialId: 'AAAA', password: 'x' },
+      {
+        deviceLabel: 'هاتف',
+        unlockMethod: 'passkey',
+        boundCredentialId: 'AAAA',
+        totpCode: '123456',
+      },
+    ];
+    for (const body of bodies) {
+      const res = await send(body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(await failedLoginsOf(account.id)).toBe(0);
+    expect(await trail(account.id, 'loginFailed')).toHaveLength(0);
+    expect(await grantsOf(account.id)).toEqual([]);
+  });
+
+  it('proves the person before the grant’s own checks: a refused grant still counts a wrong password', async () => {
+    // The design's order (§3.11): the controller runs the step-up, then the service checks the
+    // account, eligibility and the switch.
+    await setOffline(false);
+    const account = await makeAccount();
+    const signed = await signIn(account);
+    const wrong = await issuePinRaw(signed.token, { password: 'Wr0ng#Guess!' });
+    expect(wrong.body.error.code).toBe(ErrorCodes.AUTH_INVALID_CREDENTIALS);
+    expect(await failedLoginsOf(account.id)).toBe(1);
+    const off = await issuePinRaw(signed.token);
+    expect(off.status).toBe(403);
+    expect(off.body.error.code).toBe(ErrorCodes.AUTH_OFFLINE_DISABLED);
+    expect(await grantsOf(account.id)).toEqual([]);
   });
 });
 
@@ -892,11 +1188,17 @@ describe('what revokes a grant (§3.8), and what keeps it', () => {
   it('the bulk passkey removal on its own: every passkey-bound grant, with its reason; a PIN grant untouched', async () => {
     const account = await makeAccount();
     const bound = await enrolPhone(account);
-    const pin = await enrolPhone(account);
-    await OfflineGrantModel.updateOne(
-      { _id: new Types.ObjectId(pin.grant.grantId) },
-      { $set: { unlockMethod: 'pin', boundCredentialId: null } },
-    ).exec();
+    // A real PIN grant (S3b), from another phone's session, which also added a passkey: the PIN
+    // grant is bound to none of the account's passkeys, so their removal does not reach it.
+    const pinSigned = await signIn(account);
+    await addPasskey(pinSigned.token, new SoftAuthenticator());
+    const pinIssued = await issuePinRaw(pinSigned.token);
+    expect(pinIssued.status).toBe(201);
+    const pin = { grant: pinIssued.body.data as IssuedOfflineGrantDto };
+    expect(await rowOf(pin.grant.grantId)).toMatchObject({
+      unlockMethod: 'pin',
+      boundCredentialId: null,
+    });
 
     expect(await passkeyStore.removeAllForUser(account.id, 'user-active')).toBe(2);
     await expectRevoked(bound.grant, 'user-active');

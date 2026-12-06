@@ -323,9 +323,12 @@ const valueStore = <T>(initial: T): ValueStore<T> => {
   };
 };
 
-/** The reason screen of a wipe the server answered (step 4). */
+/**
+ * The reason screen of a wipe: one the server answered (step 4), with its reason, or the PIN limit
+ * (`pinLimit`, S3b: the 5th wrong PIN, or a try after a 5th cut short, wiped the copy, `pin.ts`).
+ */
 export interface WipeNoticeState {
-  reason: OfflineWipeReason;
+  reason: OfflineWipeReason | 'pinLimit';
 }
 
 export type ReconnectOutcome =

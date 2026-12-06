@@ -1,7 +1,9 @@
 // The copy's storage (offline-mode design §3.5, §6): the `ecms-offline` database v1 with its
 // `header` and `records` stores; the header and the records round-trip; nothing is created on a
 // phone with no copy, and no record is written without a header; a copy's fixed fields stay fixed;
-// one copy per phone; deleting the database.
+// one copy per phone; deleting the database. From S3b, a header holds its method's key fields and
+// only those, both ways: a fingerprint copy its relying party, bound passkey and PRF salt; a PIN
+// copy its 32-byte salt and whole PBKDF2 count.
 //
 // IndexedDB is `fake-indexeddb`, a fresh factory per test. What another tab would hold is played
 // with the factory directly.
@@ -86,6 +88,27 @@ const HEADER: CopyHeader = {
   failedPinAttempts: 0,
   pinRetryNotBefore: null,
   queueCount: 0,
+};
+
+/** A PIN copy's header (S3b): its salt and count, and nothing of the passkey. */
+const PIN_HEADER: CopyHeader = (() => {
+  const { rpId, boundCredentialId, prfSalt, ...rest } = HEADER;
+  void rpId;
+  void boundCredentialId;
+  void prfSalt;
+  return {
+    ...rest,
+    unlockMethod: 'pin',
+    pinSalt: new Uint8Array(32).fill(4),
+    pbkdf2Iterations: 1_230_000,
+  };
+})();
+
+/** `header` without `field`, as a header written without it would read. */
+const without = (header: CopyHeader, field: keyof CopyHeader): CopyHeader => {
+  const copy = { ...header };
+  delete copy[field];
+  return copy;
 };
 
 const envelope = (shape: number, fill: number): RecordEnvelope => ({
@@ -237,6 +260,74 @@ describe('the header', () => {
 
   it('reads a stored row of another form as an error, never as a copy', async () => {
     await rawPut('header', 'header', { ...HEADER, v: 2 });
+    await expectStoreFailure(readHeader(), 'format');
+  });
+});
+
+describe('the method’s key fields (S3b)', () => {
+  it('a PIN copy round-trips: its salt and its count, and nothing of the passkey', async () => {
+    await createCopy(PIN_HEADER);
+    const read = await readHeader();
+    expect(read).toEqual(PIN_HEADER);
+    expect(read?.pinSalt).toBeInstanceOf(Uint8Array);
+    expect(read?.pbkdf2Iterations).toBe(1_230_000);
+    for (const field of ['rpId', 'boundCredentialId', 'prfSalt'] as const) {
+      expect(read !== null && field in read, field).toBe(false);
+    }
+  });
+
+  it('a fingerprint copy holds its relying party, bound passkey and PRF salt, and nothing of the PIN', async () => {
+    for (const header of [
+      without(HEADER, 'rpId'),
+      without(HEADER, 'boundCredentialId'),
+      without(HEADER, 'prfSalt'),
+      { ...HEADER, pinSalt: new Uint8Array(32).fill(4) },
+      { ...HEADER, pbkdf2Iterations: 600_000 },
+    ]) {
+      await expect(createCopy(header)).rejects.toThrow(TypeError);
+    }
+    expect(await databaseNames()).toEqual([]);
+  });
+
+  it('a PIN copy holds a 32-byte salt and a whole count of at least 1, and nothing of the passkey', async () => {
+    for (const header of [
+      without(PIN_HEADER, 'pinSalt'),
+      without(PIN_HEADER, 'pbkdf2Iterations'),
+      { ...PIN_HEADER, pinSalt: new Uint8Array(16).fill(4) },
+      { ...PIN_HEADER, pbkdf2Iterations: 0 },
+      { ...PIN_HEADER, pbkdf2Iterations: 1.5 },
+      { ...PIN_HEADER, rpId: 'ecms.example.com' },
+      { ...PIN_HEADER, boundCredentialId: 'Y3JlZGVudGlhbC1pZA' },
+      { ...PIN_HEADER, prfSalt: new Uint8Array(32).fill(1) },
+    ]) {
+      await expect(createCopy(header)).rejects.toThrow(TypeError);
+    }
+    expect(await databaseNames()).toEqual([]);
+  });
+
+  it('keeps a PIN copy’s salt and count for its life, and moves its counters', async () => {
+    await createCopy(PIN_HEADER);
+    for (const fixed of [
+      { pbkdf2Iterations: 6_000_000 },
+      { pinSalt: new Uint8Array(32).fill(9) },
+      { unlockMethod: 'passkey' },
+    ]) {
+      await expect(updateHeader(() => fixed as unknown as HeaderUpdate)).rejects.toThrow(TypeError);
+    }
+    await expect(readHeader()).resolves.toEqual(PIN_HEADER);
+    const written = await updateHeader(() => ({
+      failedPinAttempts: 3,
+      pinRetryNotBefore: CONTACT + 30_000,
+    }));
+    expect(written).toEqual({
+      ...PIN_HEADER,
+      failedPinAttempts: 3,
+      pinRetryNotBefore: CONTACT + 30_000,
+    });
+  });
+
+  it('reads a stored header whose key fields are not its method’s as an error, never as a copy', async () => {
+    await rawPut('header', 'header', { ...PIN_HEADER, boundCredentialId: 'Y3JlZA' });
     await expectStoreFailure(readHeader(), 'format');
   });
 });

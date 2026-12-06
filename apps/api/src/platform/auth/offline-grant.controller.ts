@@ -4,10 +4,13 @@
 // grants and checks no permission, and a grant of another account is found exactly as a missing one
 // is (404 on revoke; `wipe`/`closed` on renew). The check is anonymous and secret-bearing.
 //
-// The service decides everything about a grant. What sits here is the one step that spans two
-// services: removing another phone's copy also closes that phone's session, through
-// `authService.revokeOwnSession`, so the grant service never imports the auth service (§3.11's
-// dependency direction).
+// The service decides everything about a grant. What sits here are the two steps that span two
+// services, so the grant service never imports the auth service (§3.11's dependency direction):
+// - a PIN grant is issued only after the step-up (`authService.stepUp`, `offline-pin-step-up`: the
+//   current password, and the TOTP code where the account has one), whose receipt is handed to
+//   `offlineGrantService.issue`;
+// - removing another phone's copy also closes that phone's session, through
+//   `authService.revokeOwnSession`.
 import { type Request, type Response } from 'express';
 import {
   type IssueOfflineGrant,
@@ -22,10 +25,31 @@ import { authContext } from './auth.middleware';
 import { authService } from './auth.service';
 import { offlineGrantService } from './offline-grant.service';
 
-/** Turn offline use on for this phone. The check secret is in this answer and nowhere else. */
+/**
+ * Turn offline use on for this phone. The check secret is in this answer and nowhere else.
+ *
+ * A PIN grant proves the person first, before anything about the grant is checked: a wrong
+ * password is refused and counted toward the lockout, a wrong TOTP code refused under the sign-in's
+ * own bucket (`step-up.ts`). The password and the code go no further than the step-up: the service
+ * is given the grant's own fields and the step-up's receipt. A fingerprint grant needs no step-up,
+ * its proof being the account's own user-verified passkey answer on the phone (§3.3), and the
+ * contract refuses a password or a code on it.
+ */
 export const issueOfflineGrant = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body } = validated<IssueOfflineGrant>(req);
-  created(res, await offlineGrantService.issue(authContext(req), body));
+  const { password, totpCode, ...grant } = body;
+  const receipt =
+    grant.unlockMethod === 'pin'
+      ? (
+          await authService.stepUp(
+            ctx,
+            { password: password ?? '', totpCode },
+            'offline-pin-step-up',
+          )
+        ).receipt
+      : null;
+  created(res, await offlineGrantService.issue(ctx, grant, receipt));
 };
 
 /**

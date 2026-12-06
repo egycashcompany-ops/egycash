@@ -58,6 +58,8 @@ export const PII_REDACTION_PATHS = [
   '*.refreshToken',
   ...CONTACT_PHONE_PATHS,
   '*.secret',
+  // A TOTP code sent with a password for a step-up (adding a passkey, setting an offline PIN).
+  '*.totpCode',
   // An offline grant's check secret (ADR-043): a bearer value, of which only its SHA-256 is kept.
   '*.checkSecret',
   // Root, one level and two levels deep — 15 paths.

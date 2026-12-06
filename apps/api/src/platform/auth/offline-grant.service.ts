@@ -24,9 +24,11 @@
 //   also while the retry and the first request overlap.
 //
 // Dependency direction (§3.11): this file imports its model, `PasskeyModel` (to check the bound
-// credential), `SessionModel` (only for the issue's race with a revocation, below), and the user
-// and settings lookups. It imports nothing from `auth.service.ts` or `passkey.store.ts`; they call
-// into it, through the hooks at the end of the class.
+// credential), `SessionModel` (only for the issue's race with a revocation, below), the user and
+// settings lookups, and the step-up's receipt TYPE (`step-up.ts`). It imports nothing from
+// `auth.service.ts` or `passkey.store.ts`; they call into it, through the hooks at the end of the
+// class. The PIN's step-up (the password, and the TOTP code where the account has one) is run by
+// the controller through `authService.stepUp`, which hands this service its receipt.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Types, type FilterQuery } from 'mongoose';
 import {
@@ -53,6 +55,7 @@ import { settingsService } from '../settings';
 import { userService, type UserDoc } from '../users';
 import { PasskeyModel } from './passkey.model';
 import { SessionModel, type SessionDoc } from './session.model';
+import type { SteppedUp } from './step-up';
 import {
   OfflineGrantModel,
   offlineGrantIndexesReady,
@@ -211,15 +214,24 @@ export class OfflineGrantService {
 
   /**
    * Turn offline use on for the caller's phone. Refused unless the account is active and eligible
-   * and the switch is on for it (`isSwitchedOnFor`); a fingerprint grant must name one of the
-   * caller's own passkeys. Returns the check secret this once.
+   * and the switch is on for it (`isSwitchedOnFor`). A fingerprint grant must name one of the
+   * caller's own passkeys. A PIN grant names none (`boundCredentialId: null`, so no passkey removal
+   * reaches it) and needs `steppedUp`, the receipt of this caller's `offline-pin-step-up`, which the
+   * controller runs first through `authService.stepUp` (§3.3, §3.11): without one it is refused, so
+   * a later caller that forgets the step-up cannot issue a PIN grant on a session alone. Returns
+   * the check secret this once.
    *
-   * The PIN unlock is refused until slice S3b, whose controller runs the password and TOTP step-up
-   * before calling here; the contract refuses it too.
+   * The password and the code are not this service's: the controller takes them off the request
+   * before calling here, so they reach neither the grant nor its audit row.
    */
-  async issue(ctx: AuthContext, input: IssueOfflineGrant): Promise<IssuedOfflineGrantDto> {
+  async issue(
+    ctx: AuthContext,
+    input: Omit<IssueOfflineGrant, 'password' | 'totpCode'>,
+    steppedUp: SteppedUp | null = null,
+  ): Promise<IssuedOfflineGrantDto> {
     // When the request began, before anything it waits on: it orders the session's grants
-    // (`replaceInSession`), so it is the grant's `createdAt` and first `lastContactAt`.
+    // (`replaceInSession`), so it is the grant's `createdAt` and first `lastContactAt`. For a PIN
+    // grant the controller's step-up has already run, so it is taken after the step-up.
     const now = this.clock.now();
     const user = await userService.findByIdSystem(ctx.userId);
     if (!isActive(user)) {
@@ -236,22 +248,10 @@ export class OfflineGrantService {
     if (!(await this.isSwitchedOnFor(user))) {
       throw new AppError(ErrorCodes.AUTH_OFFLINE_DISABLED, 403, 'Offline use is switched off');
     }
-    if (input.unlockMethod !== 'passkey') {
-      throw new BusinessRuleError('The PIN unlock is not available yet');
-    }
-    // The WebAuthn credential id, among the caller's own passkeys — never another account's.
-    const boundCredentialId = input.boundCredentialId ?? '';
-    const passkey =
-      boundCredentialId === ''
-        ? null
-        : await PasskeyModel.exists({ credentialId: boundCredentialId, userId: user._id }).exec();
-    if (passkey === null) {
-      throw new AppError(
-        ErrorCodes.AUTH_OFFLINE_CREDENTIAL_UNKNOWN,
-        422,
-        'That passkey is not one of yours',
-      );
-    }
+    const boundCredentialId =
+      input.unlockMethod === 'pin'
+        ? this.pinNeedsItsStepUp(ctx, steppedUp)
+        : await this.ownPasskey(user, input.boundCredentialId);
 
     const secret = randomBytes(SECRET_BYTES);
     const expiresAt = new Date(now.getTime() + MAX_MS);
@@ -266,7 +266,7 @@ export class OfflineGrantService {
         userAgent: context?.actor?.userAgent ?? null,
         ip: context?.actor?.ip ?? null,
         checkSecretHash: createHash('sha256').update(secret).digest('hex'),
-        unlockMethod: 'passkey',
+        unlockMethod: input.unlockMethod,
         boundCredentialId,
         permissionVersion: user.security.permissionVersion,
         createdAt: now,
@@ -303,6 +303,38 @@ export class OfflineGrantService {
   }
 
   /**
+   * A PIN grant binds no passkey, and is issued only on the receipt of this caller's own
+   * `offline-pin-step-up` (`step-up.ts`). Answers the `boundCredentialId` it is written with: null.
+   */
+  private pinNeedsItsStepUp(ctx: AuthContext, steppedUp: SteppedUp | null): null {
+    if (
+      steppedUp === null ||
+      steppedUp.userId !== ctx.userId ||
+      steppedUp.step !== 'offline-pin-step-up'
+    ) {
+      throw new BusinessRuleError('A PIN unlock needs the password step-up first');
+    }
+    return null;
+  }
+
+  /** The WebAuthn credential id, among the caller's own passkeys — never another account's. */
+  private async ownPasskey(user: UserDoc, credentialId: string | undefined): Promise<string> {
+    const boundCredentialId = credentialId ?? '';
+    const passkey =
+      boundCredentialId === ''
+        ? null
+        : await PasskeyModel.exists({ credentialId: boundCredentialId, userId: user._id }).exec();
+    if (passkey === null) {
+      throw new AppError(
+        ErrorCodes.AUTH_OFFLINE_CREDENTIAL_UNKNOWN,
+        422,
+        'That passkey is not one of yours',
+      );
+    }
+    return boundCredentialId;
+  }
+
+  /**
    * A revocation that ran while this issue was between its checks and its insert. The hooks find
    * the grants to revoke, and that find can run before the insert lands; nothing would then reach
    * the new grant. Both kinds of hook change their own row first (the passkey is deleted, the
@@ -310,18 +342,21 @@ export class OfflineGrantService {
    * revocation whose find missed it, and revokes the new grant with that hook's reason. The first
    * reason stays (`revokeOne` is conditional), so a hook that did find it changes nothing here.
    * Who decided is not known here, so no person is recorded, as for `status()`'s own decisions.
+   * A PIN grant (`boundCredentialId` null) is bound to no passkey, so only its session is read.
    */
   private async revokedMeanwhile(
     created: OfflineGrantDoc,
-    boundCredentialId: string,
+    boundCredentialId: string | null,
   ): Promise<boolean> {
-    const passkeyLeft = await PasskeyModel.exists({
-      credentialId: boundCredentialId,
-      userId: created.userId,
-    }).exec();
-    if (passkeyLeft === null) {
-      await this.revokeOne(created, 'passkey-removed', null, noPersonActor());
-      return true;
+    if (boundCredentialId !== null) {
+      const passkeyLeft = await PasskeyModel.exists({
+        credentialId: boundCredentialId,
+        userId: created.userId,
+      }).exec();
+      if (passkeyLeft === null) {
+        await this.revokeOne(created, 'passkey-removed', null, noPersonActor());
+        return true;
+      }
     }
     return this.sessionClosedMeanwhile(created);
   }

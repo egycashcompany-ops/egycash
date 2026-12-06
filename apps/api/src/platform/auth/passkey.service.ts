@@ -21,7 +21,6 @@
 //   (`AUTH_PASSKEY_EXPIRED`); account states are named only after the signature, to its holder.
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
-import { authenticator } from 'otplib';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -43,17 +42,14 @@ import {
 } from '@ecms/contracts';
 import { getContext } from '../../infrastructure/http/request-context';
 import { getCache } from '../../infrastructure/redis/cache';
-import { consumeRateLimit, hashedKey } from '../../infrastructure/redis/rate-limiter';
 import {
   AppError,
   BusinessRuleError,
   ConflictError,
   NotFoundError,
-  RateLimitedError,
   UnauthenticatedError,
 } from '../../shared/errors';
 import { type AuthContext } from '../../shared/types';
-import { verifyPassword } from '../../shared/utils/passwords';
 import { auditService } from '../audit';
 import { settingsService } from '../settings';
 import { userService, type UserDoc } from '../users';
@@ -90,9 +86,6 @@ export { acceptableAttestation, relyingParty };
  */
 const userHandle = (userId: string): Uint8Array<ArrayBuffer> =>
   new Uint8Array(createHash('sha256').update(`ecms-passkey-user:${userId}`).digest());
-
-/** Wrong TOTP codes at the step-up share the sign-in's per-account bucket (`/totp/challenge`). */
-const TOTP_GUESS_LIMIT = { name: 'auth-totp', windowSeconds: 300, max: 10 };
 
 const signInKey = (challenge: string): string => `passkey:auth:${challenge}`;
 const registrationKey = (sessionId: string): string => `passkey:reg:${sessionId}`;
@@ -304,9 +297,12 @@ class PasskeyService {
   }
 
   /**
-   * Prove the person again, then a registration challenge bound to this session (ADR-035 §5). A
-   * wrong password counts toward the account lockout exactly as at the sign-in page — otherwise
-   * this would be a way to try passwords that the lockout does not see.
+   * Prove the person again, then a registration challenge bound to this session (ADR-035 §5). The
+   * proof is the step-up the offline PIN shares (`authService.stepUp`, `step-up.ts`): a locked
+   * account refused, a wrong password counted toward the lockout exactly as at the sign-in page —
+   * otherwise this would be a way to try passwords that the lockout does not see — and the TOTP
+   * code under the sign-in's own bucket. The passkey switch is checked first, as ever, so with
+   * passkeys off no password is checked here.
    */
   async registrationOptions(
     ctx: AuthContext,
@@ -314,36 +310,7 @@ class PasskeyService {
   ): Promise<PasskeyCreationOptionsDto> {
     await this.assertEnabled();
     this.assertAudience(ctx);
-    const user = await userService.getById(ctx.userId);
-    // A locked account is locked here too: otherwise, once the lockout tripped, this screen would
-    // go on checking passwords that the sign-in page has stopped checking.
-    if (user.security.lockedUntil !== null && user.security.lockedUntil > new Date()) {
-      throw new UnauthenticatedError(ErrorCodes.AUTH_ACCOUNT_LOCKED, 'Account temporarily locked');
-    }
-    if (user.passwordHash === null || !(await verifyPassword(user.passwordHash, proof.password))) {
-      if (user.passwordHash !== null)
-        await authService.countFailedPassword(user, 'passkey-step-up');
-      throw new UnauthenticatedError(
-        ErrorCodes.AUTH_INVALID_CREDENTIALS,
-        'Current password is wrong',
-      );
-    }
-    const totp = user.security.totp;
-    if (totp.enabled && totp.secret !== null) {
-      // Ten codes per account per five minutes, in the same bucket as the sign-in's TOTP step —
-      // keyed on the account, not the access token, which every renewal replaces.
-      const guess = await consumeRateLimit(TOTP_GUESS_LIMIT, hashedKey(`account:${ctx.userId}`));
-      if (!guess.allowed) throw new RateLimitedError(guess.retryAfter);
-      const code = proof.totpCode ?? '';
-      if (!/^\d{6}$/.test(code) || !authenticator.verify({ token: code, secret: totp.secret })) {
-        await auditService.record({
-          entityRef: userRef(ctx.userId),
-          action: 'loginFailed',
-          changes: [{ field: 'step', old: null, new: 'passkey-step-up-totp' }],
-        });
-        throw new UnauthenticatedError(ErrorCodes.AUTH_TOTP_INVALID, 'Invalid TOTP code');
-      }
-    }
+    const { user } = await authService.stepUp(ctx, proof, 'passkey-step-up');
 
     const existing = await passkeyStore.listForUser(ctx.userId);
     if (existing.length >= PASSKEYS_PER_ACCOUNT) {

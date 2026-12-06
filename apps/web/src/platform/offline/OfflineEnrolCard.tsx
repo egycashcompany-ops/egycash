@@ -4,19 +4,26 @@
 // IT IS DRAWN ONLY while a session is live, `me.offlineEnabled` is true (the server's switch,
 // `auth.offline.enabled`, which ships off — or, while it is off, the account named in
 // `auth.offline.pilotAccounts` — and an eligible account), eligibility answers `offer` or
-// `installFirst`, the fingerprint path is available (passkeys on, a platform authenticator: the
-// PIN is S3b's), this phone holds no copy, and «ليس الآن» has not hidden it in the last thirty days
+// `installFirst`, this phone holds no copy, and «ليس الآن» has not hidden it in the last thirty days
 // (`ecms.offlineOffer.<userId>`, which the platform sign-out forgets). With the switch off for the
 // account (off, and the account not a pilot), or hidden by «ليس الآن», it mounts nothing at all: no
 // header read and no request. On a phone that holds a copy it reads the header and asks the server
 // nothing (`use-offline-phone.ts`).
 //
-// What it says (`enrol.ts` `enrolOffer`):
+// What it says (`enrol.ts` `enrolOffer`, then `use-offline-phone.ts` `shownOffer`):
 //   · `offer`: `offer.body`, and [`method.passkey`]: the enrolment, whose passkey prompt opens from
 //     the tap itself (`enrol.ts` `enrolThisPhone`), then `enabled` with the time it lasts until;
+//   · `offerPin` (S3b), where the fingerprint path is unavailable (passkeys off, no platform
+//     authenticator, a relying party that is not this page's address; one that cannot be had,
+//     asked twice, offers nothing):
+//     `offer.body`, and [`method.pin`], which opens the PIN's form (`PinSetupForm.tsx`: the PIN
+//     twice, the current password, and the TOTP code where the account has one). After a passkey
+//     that gave no PRF result, the card says so (`method.noPrf`), offers the PIN in its place
+//     (`method.noPrfPin`) and shows the form at once;
 //   · `addPasskeyFirst`: the person has no sign-in passkey yet, which the Security page adds after
 //     asking for the password again; the card links there, and the section there turns it on;
 //   · `installFirst`: the app is a browser tab (iOS Safari): a Home Screen app keeps its own storage.
+//     Said wherever eligibility answers it: installed, the PIN at least is offered.
 // Each says `offer.notNow`, which hides it for thirty days.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -27,10 +34,11 @@ import { Card, CardHeader } from '../../shared/ui/Card';
 import { FingerprintIcon } from '../../shared/ui/icons';
 import { useT } from '../localization/useT';
 import { declineOfflineOffer, offlineOfferSuppressed } from './enrol';
+import { NO_PIN, PinOfferView, type PinOffer } from './PinSetupForm';
 import { copyUntil, useOfflinePhone } from './use-offline-phone';
 
 /** What the card draws. */
-export type EnrolCardStep = 'offer' | 'addPasskeyFirst' | 'installFirst' | 'enabled';
+export type EnrolCardStep = 'offer' | 'offerPin' | 'addPasskeyFirst' | 'installFirst' | 'enabled';
 
 /** The card, drawn from what it is given. */
 export const OfflineEnrolCardView = ({
@@ -40,6 +48,7 @@ export const OfflineEnrolCardView = ({
   until,
   onEnable,
   onNotNow,
+  pin = NO_PIN,
 }: {
   step: EnrolCardStep;
   busy: boolean;
@@ -49,6 +58,8 @@ export const OfflineEnrolCardView = ({
   until: string | null;
   onEnable: () => void;
   onNotNow: () => void;
+  /** The PIN's part, for `offerPin`. */
+  pin?: PinOffer | undefined;
 }): JSX.Element => {
   const t = useT();
   return (
@@ -85,6 +96,7 @@ export const OfflineEnrolCardView = ({
                 {notice}
               </p>
             )}
+            {step === 'offerPin' && <PinOfferView pin={pin} busy={busy} />}
             <div className="flex flex-col gap-2 sm:flex-row">
               {step === 'offer' && (
                 <Button
@@ -119,6 +131,7 @@ const ShownCard = ({ me, onNotNow }: { me: MeDto; onNotNow: () => void }): JSX.E
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
   const phone = useOfflinePhone(me, t, locale);
+  const [pinOpen, setPinOpen] = useState(false);
 
   // Turned on here: said once, while this page is open.
   if (phone.enabled !== null) {
@@ -143,6 +156,14 @@ const ShownCard = ({ me, onNotNow }: { me: MeDto; onNotNow: () => void }): JSX.E
       until={null}
       onEnable={() => phone.enable()}
       onNotNow={onNotNow}
+      pin={{
+        fallback: phone.pinFallback,
+        open: pinOpen,
+        totpEnabled: me.totpEnabled,
+        username: me.email ?? me.username ?? '',
+        onOpen: setPinOpen,
+        onSubmit: (input) => phone.enablePin(input),
+      }}
     />
   );
 };

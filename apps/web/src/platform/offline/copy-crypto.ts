@@ -8,9 +8,17 @@
 // leaves `makeCopyKey`, which also opens its own wrap before handing anything back, so enrolment
 // never writes a wrap it cannot open.
 //
-// THE KEK is HKDF-SHA256 of the passkey's PRF result, salted with `header.prfSalt`, info
-// `ecms-offline-kek-v1` (§3.4): a non-extractable AES-GCM-256 key that wraps and unwraps and is
-// never stored. The PIN's PBKDF2 KEK arrives with the PIN (S3b).
+// THE KEK is a non-extractable AES-GCM-256 key that wraps and unwraps and is never stored, from
+// whichever unlock the copy was made with (§3.4, §3.5):
+//   · the passkey's: HKDF-SHA256 of its PRF result, salted with `header.prfSalt`, info
+//     `ecms-offline-kek-v1` (`kekFromPrf`);
+//   · the PIN's (S3b): PBKDF2-SHA256 over the UTF-8 of the six ASCII digits, salted with
+//     `header.pinSalt` (32 random bytes), with the iteration count recorded in
+//     `header.pbkdf2Iterations` (`kekFromPin`). The PIN's bytes are zeroed once imported. The
+//     count is the phone's own, calibrated when the PIN is set (`pin.ts`, the owner's decision of
+//     2026-12-06); what it may be is `pin.ts`'s policy, not this file's, so here any whole number
+//     of at least 1 derives. `pbkdf2Probe` is that calibration's measure: the same primitive and
+//     output size over a random password and salt, never the PIN.
 //
 // EACH RECORD IS SEALED WITH HPKE (RFC 9180), base mode, single-shot: DHKEM(P-256, HKDF-SHA256),
 // HKDF-SHA256, AES-256-GCM. `info` is `ecms-offline-v1` and the associated data is the UTF-8 string
@@ -391,6 +399,10 @@ export const ENVELOPE_VERSION = 1;
 /** A PRF result, and the salt it was evaluated on, are 32 bytes each (§3.3). */
 const PRF_BYTES = 32;
 const WRAP_IV_BYTES = 12;
+/** The PIN's PBKDF2 salt (`header.pinSalt`): 32 random bytes, as the PRF salt is (§3.5). */
+export const PIN_SALT_BYTES = 32;
+/** What `kekFromPin` derives from: six ASCII digits, folded by the caller (`pin.ts`). */
+const PIN_DIGITS = /^[0-9]{6}$/;
 
 export type CopyCryptoFailure =
   /** The KEK did not open the wrapped key: another PRF result (or PIN), or a wrap changed. */
@@ -500,6 +512,82 @@ export const kekFromPrf = async (prfFirst: BufferSource, prfSalt: Bytes): Promis
   return subtle().deriveKey(
     { name: 'HKDF', hash: 'SHA-256', salt: prfSalt, info: utf8(KEK_INFO) },
     ikm,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['wrapKey', 'unwrapKey'],
+  );
+};
+
+// ── PBKDF2-SHA256 (the PIN, S3b) ────────────────────────────────────────────────────────────────
+
+const isIterations = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+
+/** The PBKDF2 parameters of both the PIN's KEK and the calibration's probe: SHA-256, as given. */
+const pbkdf2Params = (salt: Bytes, iterations: number): Pbkdf2Params => ({
+  name: 'PBKDF2',
+  hash: 'SHA-256',
+  salt,
+  iterations,
+});
+
+/** PBKDF2-SHA256's first `length` bits of `password`, salted with `salt`, after `iterations`. */
+const pbkdf2Bits = async (
+  password: Bytes,
+  salt: Bytes,
+  iterations: number,
+  length: number,
+): Promise<Bytes> => {
+  if (!isIterations(iterations)) throw new TypeError('An iteration count is a whole number');
+  const base = await subtle().importKey('raw', password, 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await subtle().deriveBits(pbkdf2Params(salt, iterations), base, length));
+};
+
+/**
+ * PBKDF2-SHA256 as raw bits, exported for RFC 7914 §11's published vector only, which pins the
+ * parameters the PIN's KEK and the probe share. The copy never derives the PIN's bits: its KEK
+ * comes from `kekFromPin`, as a key that cannot be read.
+ */
+export const pbkdf2 = { bits: pbkdf2Bits } as const;
+
+/**
+ * The calibration's measure (`pin.ts`): one PBKDF2-SHA256 derivation of 256 bits, the KEK's size,
+ * with `iterations`, over a fresh random password and salt. It takes nothing else, so it never
+ * sees the PIN, and what it derives is dropped.
+ */
+export const pbkdf2Probe = async (iterations: number): Promise<void> => {
+  const password = crypto.getRandomValues(new Uint8Array(PIN_SALT_BYTES));
+  const salt = crypto.getRandomValues(new Uint8Array(PIN_SALT_BYTES));
+  (await pbkdf2Bits(password, salt, iterations, 256)).fill(0);
+};
+
+/**
+ * The KEK from the PIN (§3.4, §3.5): PBKDF2-SHA256 over the UTF-8 of `pin` (six ASCII digits:
+ * the caller folds what was typed, `pin.ts` `normalizePin`), salted with the 32-byte `pinSalt`,
+ * with `iterations` (the count recorded in the header). The same PIN, salt and count always give
+ * the same KEK; it is non-extractable and only wraps and unwraps. The PIN's bytes are zeroed once
+ * imported. Another PIN, salt or count gives a KEK that does not open the wrap (`unwrap`).
+ */
+export const kekFromPin = async (
+  pin: string,
+  pinSalt: Bytes,
+  iterations: number,
+): Promise<CryptoKey> => {
+  if (!PIN_DIGITS.test(pin)) throw new TypeError('A PIN is six ASCII digits');
+  if (!isBytes(pinSalt) || pinSalt.length !== PIN_SALT_BYTES) {
+    throw new TypeError('The PIN salt is 32 bytes');
+  }
+  if (!isIterations(iterations)) throw new TypeError('An iteration count is a whole number');
+  const digits = utf8(pin);
+  let base: CryptoKey;
+  try {
+    base = await subtle().importKey('raw', digits, 'PBKDF2', false, ['deriveKey']);
+  } finally {
+    digits.fill(0);
+  }
+  return subtle().deriveKey(
+    pbkdf2Params(pinSalt, iterations),
+    base,
     { name: 'AES-GCM', length: 256 },
     false,
     ['wrapKey', 'unwrapKey'],

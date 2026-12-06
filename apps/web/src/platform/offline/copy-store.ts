@@ -18,7 +18,13 @@
 // A COPY'S IDENTITY IS FIXED AT ENROLMENT: its grant, account, method, salts and key material.
 // `updateHeader` changes only what moves during its life (the contact times, the expiry, the
 // inactivity window, the PIN counters, the chunk build and the queue count). Changing the method
-// is turning offline use off and on again (§3.3), which wipes and makes a new copy.
+// is turning offline use off and on again (§3.3), which wipes and makes a new copy. The PIN's
+// PBKDF2 count (`pbkdf2Iterations`) is fixed with it, so a later change of the floor locks no one
+// out: the copy always opens with the count it was made with (S3b, `pin.ts`).
+//
+// THE METHOD DECIDES WHICH KEY FIELDS A HEADER HOLDS (`isCopyHeader`), both ways: a fingerprint
+// copy holds `rpId`, `boundCredentialId` and `prfSalt`, and nothing of the PIN; a PIN copy holds a
+// 32-byte `pinSalt` and a whole `pbkdf2Iterations` of at least 1, and nothing of the passkey.
 //
 // THE COUNT OF QUEUED FORMS (`header.queueCount`, S4) is kept here, never by a caller: the send
 // queue writes and deletes its `queue:<uuid>` records through `writeQueueRecord` and
@@ -30,7 +36,7 @@
 // deletes the database, never waits on a connection held here.
 import { OFFLINE_UNLOCK_METHODS, type OfflineUnlockMethod } from '@ecms/contracts';
 import { deleteDatabase, inTransaction, openDatabase, type IdbUpgrade } from '../../shared/lib/idb';
-import { isRecordEnvelope, type Bytes, type RecordEnvelope } from './copy-crypto';
+import { PIN_SALT_BYTES, isRecordEnvelope, type Bytes, type RecordEnvelope } from './copy-crypto';
 
 /** The copy's database. Only `platform/offline` names it (the guard of §6). */
 export const COPY_DATABASE = 'ecms-offline';
@@ -49,12 +55,15 @@ export interface CopyHeader {
   /** The grant's bearer secret (§3.8), kept for the check and the wipe report. */
   checkSecret: string;
   userId: string;
-  rpId: string;
+  /** The passkeys' relying party: a fingerprint copy's only (`prf.ts`). */
+  rpId?: string;
   /** The build whose offline chunks were all fetched (§3.6); null until a warm finishes. */
   chunksBuild: string | null;
   unlockMethod: OfflineUnlockMethod;
+  /** A fingerprint copy's: the passkey whose PRF result releases the KEK, and its PRF salt. */
   boundCredentialId?: string;
   prfSalt?: Bytes;
+  /** A PIN copy's (S3b): the PBKDF2 salt (32 bytes) and the count calibrated when it was made. */
   pinSalt?: Bytes;
   pbkdf2Iterations?: number;
   wrappedPrivateKey: Bytes;
@@ -192,9 +201,41 @@ const isPublicJwk = (value: unknown): boolean => {
   );
 };
 
+const isPinSalt = (value: unknown): boolean =>
+  value instanceof Uint8Array && value.length === PIN_SALT_BYTES;
+const isIterations = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+
+/**
+ * The key fields the method holds, and only those: a fingerprint copy names its relying party, its
+ * bound passkey and its PRF salt, and holds nothing of the PIN; a PIN copy holds its salt and its
+ * count, and nothing of the passkey.
+ */
+const holdsItsMethod = (header: Record<string, unknown>): boolean => {
+  const absent = (...fields: string[]): boolean =>
+    fields.every((field) => header[field] === undefined);
+  if (header.unlockMethod === 'passkey') {
+    return (
+      isText(header.rpId) &&
+      isText(header.boundCredentialId) &&
+      isBytes(header.prfSalt) &&
+      absent('pinSalt', 'pbkdf2Iterations')
+    );
+  }
+  if (header.unlockMethod === 'pin') {
+    return (
+      isPinSalt(header.pinSalt) &&
+      isIterations(header.pbkdf2Iterations) &&
+      absent('rpId', 'boundCredentialId', 'prfSalt')
+    );
+  }
+  return false;
+};
+
 /**
  * Whether `value` has the header's form, field by field, and no field besides: the header is in
- * plain text, so a name, a response, a PRF result or a private key spread into it is refused.
+ * plain text, so a name, a response, a PRF result or a private key spread into it is refused. Its
+ * key fields are its method's, and only those (`holdsItsMethod`).
  */
 export const isCopyHeader = (value: unknown): value is CopyHeader => {
   if (typeof value !== 'object' || value === null) return false;
@@ -205,13 +246,14 @@ export const isCopyHeader = (value: unknown): value is CopyHeader => {
     isText(header.grantId) &&
     isText(header.checkSecret) &&
     isText(header.userId) &&
-    isText(header.rpId) &&
+    optional(header.rpId, isText) &&
     (header.chunksBuild === null || isText(header.chunksBuild)) &&
     (OFFLINE_UNLOCK_METHODS as readonly unknown[]).includes(header.unlockMethod) &&
     optional(header.boundCredentialId, isText) &&
     optional(header.prfSalt, isBytes) &&
     optional(header.pinSalt, isBytes) &&
     optional(header.pbkdf2Iterations, isCount) &&
+    holdsItsMethod(header) &&
     isBytes(header.wrappedPrivateKey) &&
     isBytes(header.wrapIv) &&
     isPublicJwk(header.publicKeyJwk) &&

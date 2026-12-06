@@ -1,6 +1,7 @@
 // The offline grant's five routes (offline-mode design §3.11–§3.12): each request function sends
-// the method, path and body the server's route takes, through the shared api client, and hands
-// back its answer. `fetch` is stubbed; nothing reaches a server.
+// the method, path and body the server's route takes (a PIN grant's step-up fields included, S3b),
+// through the shared api client, and hands back its answer. `fetch` is stubbed; nothing reaches a
+// server.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '../../shared/lib/api-client';
 import {
@@ -69,6 +70,33 @@ describe('the grant routes', () => {
         authorization: 'Bearer access-token',
       },
     ]);
+  });
+
+  it('issue of a PIN grant (S3b): the step-up’s password and TOTP code, as given, and no PIN', async () => {
+    setAccessToken('access-token');
+    await issueOfflineGrant({
+      deviceLabel: 'Android',
+      unlockMethod: 'pin',
+      password: 'MARKER-PASSWORD',
+      totpCode: '123456',
+    });
+    expect(sent).toEqual([
+      {
+        path: '/auth/offline/grants',
+        method: 'POST',
+        body: {
+          deviceLabel: 'Android',
+          unlockMethod: 'pin',
+          password: 'MARKER-PASSWORD',
+          totpCode: '123456',
+        },
+        authorization: 'Bearer access-token',
+      },
+    ]);
+    // Without TOTP on the account, no code is sent at all.
+    sent = [];
+    await issueOfflineGrant({ deviceLabel: 'Android', unlockMethod: 'pin', password: 'p' });
+    expect(sent[0]?.body).toEqual({ deviceLabel: 'Android', unlockMethod: 'pin', password: 'p' });
   });
 
   it('renew: POST /auth/offline/grants/:id/renew with the check secret', async () => {

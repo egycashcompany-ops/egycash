@@ -76,6 +76,9 @@ describe('isSecretBodyUrl', () => {
     );
     expect(isSecretBodyUrl('http://localhost:4000/API/V1/Auth/Offline/Check')).toBe(true);
     expect(isSecretBodyUrl('http://localhost:4000/api/v1//auth/offline/check')).toBe(true);
+    // The issue: a PIN grant carries the current password and the TOTP code for its step-up.
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/auth/offline/grants')).toBe(true);
+    expect(isSecretBodyUrl('https://ecms.example/ecms/API/v1/auth/Offline/Grants')).toBe(true);
   });
 
   // Security review 2026-12: sign-in, password changes, two-step codes and passkeys all carry
@@ -193,6 +196,84 @@ describe('scrubSentryEvent', () => {
     expect(scrubbed.request?.data).toBeUndefined();
     expect(scrubbed.extra?.input).toEqual({ wiped: true });
     expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
+  });
+
+  it('drops the whole body of a PIN grant’s issue, password and code with it', () => {
+    const event: Event = {
+      request: {
+        method: 'POST',
+        url: 'http://localhost:4000/api/v1/auth/offline/grants',
+        data: JSON.stringify({
+          deviceLabel: 'Android',
+          unlockMethod: 'pin',
+          password: FAKE,
+          totpCode: '123456',
+        }),
+      },
+    };
+    const scrubbed = scrubSentryEvent(event);
+    expect(scrubbed.request?.data).toBeUndefined();
+    expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
+    expect(JSON.stringify(scrubbed)).not.toContain('123456');
+  });
+
+  // Every auth body carries a password or a code: none of them is ever captured.
+  it.each([
+    ['the sign-in', '/api/v1/auth/login', { identifier: 'someone', password: FAKE }],
+    [
+      'a passkey’s step-up',
+      '/api/v1/auth/passkeys/registration/options',
+      { password: FAKE, totpCode: '654321' },
+    ],
+    [
+      'a password change',
+      '/api/v1/auth/password/change',
+      { currentPassword: FAKE, newPassword: `${FAKE}-new` },
+    ],
+    ['the account setup', '/api/v1/auth/activate', { token: 't-1', password: FAKE }],
+  ])('drops the whole body of %s, password and TOTP code with it', (_l, path, body) => {
+    const event: Event = {
+      request: {
+        method: 'POST',
+        url: `http://localhost:4000${path}`,
+        data: JSON.stringify(body),
+      },
+    };
+    const scrubbed = scrubSentryEvent(event);
+    expect(scrubbed.request?.data).toBeUndefined();
+    expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
+    expect(JSON.stringify(scrubbed)).not.toContain('654321');
+  });
+
+  // A TOTP code is not on the personal-data list: it is scrubbed by name, at any depth, on any
+  // route, and so are the passwords.
+  it('scrubs a TOTP code in the body of a route whose body is captured', () => {
+    const scrubbed = scrubSentryEvent({
+      request: {
+        method: 'POST',
+        url: 'http://localhost:4000/api/v1/hr/employees',
+        data: JSON.stringify({ code: 'E-1', totpCode: '445566', nested: { totpCode: '445566' } }),
+      },
+    });
+    expect(JSON.stringify(scrubbed)).not.toContain('445566');
+    expect(JSON.parse(String(scrubbed.request?.data))).toEqual({ code: 'E-1', nested: {} });
+  });
+
+  it('scrubs passwords and TOTP codes from extra and contexts at any depth, and keeps `code`', () => {
+    const event: Event = {
+      extra: {
+        code: 'AUTH_INVALID_CREDENTIALS',
+        input: { password: FAKE, totpCode: '112233', deep: { currentPassword: FAKE } },
+      },
+      contexts: { change: { newPassword: FAKE, rows: [{ password: FAKE, at: 1 }] } },
+    };
+    const scrubbed = scrubSentryEvent(event);
+    expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
+    expect(JSON.stringify(scrubbed)).not.toContain('112233');
+    // An error code is not a secret: `code` is not on the list.
+    expect(scrubbed.extra?.code).toBe('AUTH_INVALID_CREDENTIALS');
+    expect(scrubbed.extra?.input).toEqual({ deep: {} });
+    expect(scrubbed.contexts?.change).toEqual({ rows: [{ at: 1 }] });
   });
 
   it('drops the whole body of a sign-in and of a fuel-card save', () => {

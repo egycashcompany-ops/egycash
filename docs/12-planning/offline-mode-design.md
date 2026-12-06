@@ -1,4 +1,4 @@
-# Offline mode — Design (v1.5, ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10)
+# Offline mode — Design (v1.6, ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10)
 
 > **Status: ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10; ADR-043 Proposed pending
 > S0; ADR-044 Accepted.** The owner answered §8 on 2026-12-01 (Q1, Q2 and Q5 as recommended; Q3
@@ -9,7 +9,11 @@
 > (accepted), Q1's reading «اللي ما اتصلش من أطول مدة» (the phone least recently in contact with
 > the server), Q2's reading «موافق». On 2026-12-02 he settled where OM10's trial runs: there is no
 > staging, so it runs in production on named test accounts (`auth.offline.pilotAccounts`) while the
-> switch stays off for everyone else (OM10, §3.13, §8).
+> switch stays off for everyone else (OM10, §3.13, §8). On 2026-12-06 he replaced S0's
+> measurement of the PIN's PBKDF2 cost with a calibration on each phone when the PIN is set
+> («الموبايل يقيس نفسه», §3.5, §8), and had turning offline use off on a phone warn first when its
+> copy still holds unsent forms, as the sign-out does («أيوه، نفس التحذير», §3.3, §3.8, §8); a
+> PIN typed in Arabic digits is read as the same PIN (§3.3).
 > [ADR-043](../03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md) stays Proposed until
 > slice S0's results are in (its acceptance condition 2; conditions 1 and 3 hold).
 > [ADR-044](../03-decisions/ADR-044-mutations-fail-offline.md) (engineering-only) was accepted on
@@ -258,8 +262,17 @@ deliberate sign-out, which forgets the account on the phone (S1 item 4). A secti
    - `method.passkey` when passkeys are switched on (`GET /auth/passkeys` meta `enabled`) and
      `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()`.
    - `method.pin` only when that path is unavailable: no platform authenticator, no PRF result
-     (step 2), or passkeys switched off (§3.13). The PIN ships in its own slice (S3b, §7). Until
-     then, a phone or a deployment where the fingerprint path is unavailable is shown no offer.
+     (step 2), or passkeys switched off (§3.13). From S3b the path also counts as unavailable
+     where the page is not the relying party's address (`pageMatchesRelyingParty`, below), since
+     `get()` could only fail there: the PIN is offered instead. A request for the relying party's
+     options that fails (a network blip, a deploy's `5xx`, a `429` from the renewal ceiling an
+     office behind one address shares) says nothing of the phone: it is asked once more after
+     3 s, and failing again nothing is offered on that page, as before S3b; the next page asks
+     again (`use-offline-phone.ts` `readRelyingParty`, re-review of S3b). The PIN is never put in
+     the fingerprint's place for it, since it would lock that copy by a PIN for its whole life
+     on a phone the fingerprint could unlock (§4: the PIN only where PRF is unavailable). The PIN
+     ships in its own slice (S3b, §7); before it, a phone or a deployment where the fingerprint
+     path is unavailable was shown no offer.
 2. **Fingerprint path.**
    - The person needs a sign-in passkey. Without one, the card shows `offer.addPasskeyFirst` with a
      link to the Security page. Adding a passkey there asks for the password again, and the TOTP
@@ -291,19 +304,49 @@ deliberate sign-out, which forgets the account on the phone (S1 item 4). A secti
      (`PasskeySignIn.tsx:350-355`). The removal revokes no grant: a passkey that gave no PRF result
      has none bound to it.
 3. **PIN path** (S3b).
-   - Six digits, entered twice.
+   - Six digits, entered twice. The digits are folded to ASCII before anything else is done with
+     them (`asciiDigits` from `@ecms/contracts`, the owner's decision of 2026-12-06): a phone set
+     to Arabic types `٠`–`٩`, so a PIN set in one script opens in the other, and is never counted
+     as a wrong try (§3.4) for being typed the other way.
    - Refused (`pin.weak`): one digit repeated, an ascending or descending run, the last six digits
      of the employee code, and the birth date as `ddmmyy` or `yymmdd` (from the cached summary).
+     *As built (S3b, `pin.ts` `pinWeakness`):* a run wraps around (`890123` and `098765` are
+     runs); the employee code means its digits, the last six, padded with zeros when shorter; and
+     where the summary cannot be read, only the two patterns are checked. A weak PIN is refused
+     before the enrolment awaits the calibration, derives or sends anything (the form may already
+     have started the calibration, below, which only times random bytes).
    - The person proves they are present: the current password, and the TOTP code where the account
      has one, entered in `OfflineEnrolCard` or `OfflineSecuritySection` and sent with the grant
      (step 4). Otherwise anyone holding an unattended phone with a live session could set a PIN of
      their own on the owner's copy. The fingerprint path needs no such step: its proof is the
-     account's own user-verified passkey answer (step 2).
+     account's own user-verified passkey answer (step 2). *As built (S3b, review):* the PIN's
+     fields are text fields, never password fields, and a hidden, read-only field marked
+     `autocomplete="username"` stands before the password, holding the account's email (else its
+     username): Chrome and iOS AutoFill take a login form's username from that field, or else from
+     the last text field before the password, which would be the PIN typed again (Chrome does not
+     honour `autocomplete="off"` there). So no "save password?" prompt names the six digits, and
+     nothing is filled into the PIN's fields. It is never typed, disabled or sent.
+   - When the PIN is set, the phone calibrates PBKDF2's iteration count for itself (§3.5: about
+     1 s on that phone, never below 600,000 iterations), and this takes a few seconds: the
+     calibration starts in the background when the form is shown and is awaited at submit, so a
+     mistyped password does not run it again, and the KEK is derived from the PIN with the count
+     it found. The form says `pin.settingUp` meanwhile. The count, the salt and the KEK are made
+     before the grant is issued (step 4), so a phone whose WebCrypto fails leaves no grant.
+     *As built (re-review of S3b):* the form makes them ahead (`enrol.ts` `preparePinKey`), once
+     its two PINs agree and are not easy to guess, while the password and the code are typed, and
+     the enrolment uses that key when it was made for the PIN sent (otherwise it makes its own,
+     before the issue, as above). The derivation takes about a second by design, and the server
+     takes a TOTP code only within its own 30-second step (otplib's default window of 0, as at
+     the sign-in page), so a code typed last would otherwise reach it a second or more later, be
+     refused more often in the last seconds of its step, and spend one of the ten guesses the
+     sign-in shares, with a `loginFailed` row. The key made ahead is held with the form, dropped
+     with it, and never used for a second copy.
 4. **Grant.** `POST /auth/offline/grants` sends
    `{ deviceLabel, unlockMethod, boundCredentialId?, password?, totpCode? }` and receives
    `{ grantId, checkSecret, serverTime, expiresAt }`. The server checks that `boundCredentialId` is
    one of the caller's passkeys, and for a `pin` grant runs the step-up that adding a passkey uses
-   (§3.11). No challenge is needed: the proof and the grant travel in one request.
+   (§3.11). No challenge is needed: the proof and the grant travel in one request. A `passkey`
+   grant carries no password or code, and a `pin` grant names no passkey (§3.12).
 5. **The copy** (§3.5).
    - Build the key pair and wrap its private half.
    - Write the header.
@@ -312,9 +355,13 @@ deliberate sign-out, which forgets the account on the phone (S1 item 4). A secti
    - Prefetch the allow-listed queries.
    - Show `enabled` ("Offline use is on…").
 
-**Turning it off** (`turnOff`) sends any queued form first, then calls
-`DELETE /auth/offline/grants/:id` for this phone's own grant, which revokes the grant and not the
-session in use (§3.11), and wipes. **Changing the method** is turning it off and on again.
+**Turning it off** (`turnOff`) first asks, when this phone's copy still holds forms in its send
+queue, with the warning the sign-out gives (§3.8): `turnOffUnsent` and `wipe.unsentWarning`, with
+their count read from the header before anything is sent, and a cancel changes nothing (the
+owner's decision of 2026-12-06, «أيوه، نفس التحذير», §8; a copy of either method). It then sends
+any queued form, calls `DELETE /auth/offline/grants/:id` for this phone's own grant, which revokes
+the grant and not the session in use (§3.11), and wipes. **Changing the method** is turning it off
+and on again.
 
 *As built (S3a.4).* The card is `OfflineEnrolCard.tsx`, the section `OfflineSecuritySection.tsx`,
 and what they decide and do is `enrol.ts` (`enrolOffer`, `enrolThisPhone`, `turnOffThisPhone`).
@@ -323,7 +370,9 @@ with the switch off for the account (off, and the account not a pilot, §3.13) n
 no request is made.
 - `installFirst` and `addPasskeyFirst` are also shown only where the fingerprint path is
   available (passkeys on and a platform authenticator), since until S3b installing gives nothing
-  else. «Not now» hides the card in each of its forms.
+  else. «Not now» hides the card in each of its forms. From S3b, `installFirst` is shown wherever
+  eligibility answers it, the passkeys unasked, since installing then always gives something;
+  `addPasskeyFirst` stays the fingerprint path's.
 - `rpId` is fetched before the tap, and nothing is offered on a page that is not the address the
   passkeys answer on (`pageMatchesRelyingParty`), where `get()` could only fail. The passkey list
   and `rpId` are asked for only once the header says this phone holds no copy, and only where
@@ -356,6 +405,38 @@ no request is made.
   just wiped is never read as `evicted`; and `enabled` is said only while the copy that tap made
   is still on the phone, so a turn-off in the same visit shows the offer again.
 
+*As built (S3b), what the card and the section decide and do* (`enrol.ts`):
+- `enrolOffer`, in this order: nothing unless the switch is on for the account and eligibility
+  answers; `installFirst` straight from eligibility; nothing while the passkeys or the platform
+  authenticator are still unknown, so nothing flickers; the fingerprint path (`addPasskeyFirst`
+  for an account with no passkey, else `offer`) where passkeys are on and the phone has a platform
+  authenticator; otherwise `offerPin`. The screens also turn `offer` into the PIN where the
+  relying party is not the page's address, and after a passkey that gave no PRF result
+  (`method.noPrf`, then `method.noPrfPin` and the form), the Security section in its `evicted`
+  state too. A relying party that cannot be had, asked twice, shows nothing (step 1).
+- `enrolThisPhoneWithPin(me, { pin, password, totpCode?, facts }, { revokeFirst? })` never
+  rejects. The PIN is folded and judged first: `weakPin` with nothing done, and a PIN that is not
+  six digits once folded is `failed`. Then, under the same Web Lock `ecms-offline-enrol` as the
+  fingerprint path: a phone already holding a copy enrols nothing (`exists`), and an evicted
+  copy's grant is revoked first; the phone's count (`pin.ts` `pinIterations`, the calibration the
+  form started), a fresh 32-byte salt and the KEK; the issue
+  `{ deviceLabel, unlockMethod: 'pin', password, totpCode? }`, the code folded to ASCII and left
+  out when empty; then `makeCopy` with `pinSalt` and `pbkdf2Iterations`, and the steps after it as
+  for the fingerprint (persistent storage, the warm, `me`, the first prefetch). The two methods
+  share every step from the issue on (`enrolWithKek`), so a lost reply revokes the unseen grant,
+  and a copy that cannot be made is discarded and its grant revoked, the same way for both. The
+  step-up's refusals (`AUTH_INVALID_CREDENTIALS`, `AUTH_TOTP_INVALID`, `AUTH_ACCOUNT_LOCKED`,
+  `RATE_LIMITED`) are `failed` with their `ApiError`, and made nothing; the screens word them as
+  the sign-in page does. The password goes in the issue's body alone and is kept nowhere; the PIN
+  becomes the KEK and is never stored or sent.
+- `turnOffThisPhone` reads the header first and, when its `queueCount` is above 0, asks
+  `confirmUnsent(count)` before anything is sent; a cancel answers `cancelled`, with nothing
+  changed. Answered, it reads the header again (another tab may have changed the copy), then sends
+  the queue, revokes and wipes as before. The Security section passes its question,
+  `turnOffUnsent` and `wipe.unsentWarning` with that count, as the online sign-out asks
+  `signOutUnsent` (§3.8). The count is the one read before the send, so a form the send then
+  delivers is counted in the warning although it is not lost.
+
 ### 3.4 Unlock and lock
 
 **The unlock screen** (`UnlockScreen.tsx`) is rendered by `RequireAuth` for every protected route
@@ -380,10 +461,30 @@ no name and no photo, because the plain header holds no personal data beyond the
     KEK unwraps the private key as **non-extractable**, into memory only. The assertion's signature
     is not checked, and the assertion never leaves the phone (ADR-035 §6, superseded in part by
     ADR-043, §5.1).
-  - PIN (S3b): `PBKDF2-SHA256(PIN, pinSalt, pbkdf2Iterations)` unwraps it. Failures:
-    - the 3rd wrong PIN starts a 30-second wait (`pin.wait`);
-    - the 4th warns that the next wrong PIN deletes the copy and its unsent forms (`unlock.lastTry`);
-    - the 5th wipes the copy.
+  - PIN (S3b): `unlock.pin`, the PIN pad and [`unlock.pinAction`], and no `unlock.iosHint`. The
+    digits typed are folded to ASCII (§3.3), and `PBKDF2-SHA256(PIN, pinSalt, pbkdf2Iterations)`
+    unwraps the key, with the count recorded when the copy was made, whatever it is: a copy made
+    under an older floor still opens, and its count rises only when the copy is next made (turned
+    off and on, §3.5). Failures:
+    - the 3rd wrong PIN starts a 30-second wait (`pin.wait`), with the pad disabled until it ends;
+    - the 4th warns that the next wrong PIN deletes the copy and its unsent forms (`unlock.lastTry`,
+      with their count), and so does the screen opened after four wrong tries;
+    - the 5th wipes the copy, leaving the wipe report (§3.8). The page goes to the sign-in page
+      with the notice drawn over it (`pin.wiped`, with `wipe.discarded` and the count when forms
+      went with it). `pin.wiped` says the code was entered five times without opening the copy,
+      which also holds for the wipe of a spent count (below).
+
+    The counter and the wait are the header's (`failedPinAttempts`, `pinRetryNotBefore`), so the
+    unlock screen, `PendingSendsSheet` (§3.7) and every tab share them. Every try is counted in one
+    read and write of the header BEFORE its PIN is derived (review of S3b), so tries made at once,
+    from tabs or from both screens, are each counted before any is answered and together never get
+    past five, and a reload while a PIN is derived undoes nothing (the try stays counted: it fails
+    closed); a try while the wait runs is answered at once, with nothing derived and nothing
+    counted; a count of 5 or more already stored (spent: a 5th try cut short, even a right one,
+    or a wipe that did not finish) wipes the copy on the next try, whatever its PIN, without
+    deriving it, and the screens say so first (`unlock.spent`: the next try deletes the copy and
+    its unsent forms, with their count, even with the right code), never `unlock.lastTry`, whose
+    «a wrong code» would not hold (re-review of S3b); a right PIN starts the count again.
   - Then the clock rules run (§3.9), `me` and the query records are decrypted and hydrated (§3.6),
     and the status becomes `offline`.
 
@@ -420,6 +521,36 @@ no name and no photo, because the plain header holds no personal data beyond the
   `start.ts` would never drop since the status has already left both); an open that rejects (an
   IndexedDB error, a record that would not open) drops the key, and clears what it hydrated unless
   a session came meanwhile.
+
+*As built (S3b), the PIN's tries* (`pin.ts`, which the screens call):
+- `unlockKeyWithPin(typed)`, the sheet's, holds the copy key in memory and changes no status;
+  `unlockCopyWithPin(typed)`, the unlock screen's, does the same and then `copy.ts` `openCopy`.
+  They answer `held` (or the open's own outcome), `wrong` (`left`, the wait it started, `lastTry`),
+  `wait` or `wiped` (with the forms discarded). What is not six digits once folded is refused
+  (`PinError` `shape`) and counted as no try; a copy that is not a PIN copy is `method`.
+- `pinGate(header, now)` says where the tries stand on the phone's clock, for the screens and the
+  count: how many are `left` and `lastTry`, the wait and its end, or `spent`. A stored count of 5
+  or more is `spent`, whatever wait is stored with it: the next try wipes, whatever its PIN
+  (above), and the screens draw `unlock.spent` alone (`PinPad.tsx` `pinTryLines`), never
+  `unlock.lastTry` or `unlock.wrongPin`. A wait that would end more than 30 s from now was set
+  before the phone's clock went back, and is over: the wait is a pause, not a lock.
+- The count (`countTry`) is one `updateHeader`: refused while the wait runs, the wipe at a stored 5
+  or more, otherwise one more try, with the wait from the 3rd (so the wait runs from the 3rd try,
+  about a second before its answer). A count that cannot be written is no try: it rejects, and
+  nothing is derived. A derivation that fails after the count leaves the try counted.
+- At the 5th wrong PIN, and at a stored 5 or more, the forms still queued are counted from the
+  header, the copy is wiped through `wipe.ts` with its report (sent at once when online), and the
+  notice is set on `reconnect.ts` (`{ reason: 'pinLimit' }`, with that count) before the answer
+  `wiped` comes back. A copy made again while the PIN was derived (another tab turned offline use
+  off and on) is not the one tried: it is answered `noCopy` and not wiped, and a right PIN resets
+  nothing of it.
+- A right PIN whose reset of the count cannot be written still holds the key, and its try stays
+  counted: the next right PIN resets it, unless that try was the 5th, when the count is spent and
+  the next try wipes the copy, whatever its PIN (fail closed).
+- The screens keep the header as each answer left it (`PinPad.tsx` `afterPinTry`). After a right
+  PIN they show the tries starting again even when the open (the unlock screen) or the send (the
+  sheet) then fails, and after a try that failed for another reason (the device, the storage) they
+  read the header again, since the try may have been counted.
 
 **Online, the sign-in page is the screen.** With a copy and no live session, while the server is
 reachable, the status is `signedOut` and the sign-in page shows. No new offline unlock is offered
@@ -566,6 +697,14 @@ the only file that calls `indexedDB` (§6, guards).
   - `lastContactServerAt`, `lastContactDeviceAt`, `expiresAt`, `highWaterDeviceAt`, `expired`;
   - `idleMinutes`, `failedPinAttempts`, `pinRetryNotBefore`;
   - `queueCount`.
+
+  *As built (S3b), `copy-store.ts` `isCopyHeader`:* the method decides the key fields, both ways.
+  A fingerprint header holds `rpId`, `boundCredentialId` and `prfSalt`, and nothing of the PIN; a
+  PIN header holds a 32-byte `pinSalt` and a whole `pbkdf2Iterations` of at least 1, and nothing
+  of the passkey, `rpId` included (it is optional in the type, and `prf.ts` refuses a header
+  without it as `notPasskey`). A header that breaks either rule is refused as not a header
+  (`format`). The method, the salts and the count are fixed for the copy's life; of the PIN's
+  fields only the two counters move (`updateHeader`).
 - **`records`**: key → envelope `{ v: 1, shape, enc, ct }`: `shape` is the shape version of the
   entry that wrote it (§3.6), `enc` the HPKE encapsulated key and `ct` the sealed bytes. There is
   no build stamp and no separate IV. The keys are:
@@ -605,6 +744,51 @@ copy would be refreshed only on the opens where the person unlocks it, and never
   the UTF-8 JSON `{"shape":<n>,"value":<record>}`, so a `shape` changed in the clear does not
   open, while the associated data stays the string above. A query record's `value` is the read
   that wrote it, the phone's time of the write and TanStack's dehydrated query (§3.6).
+
+**The PIN's KEK (S3b; the owner's decision of 2026-12-06, «الموبايل يقيس نفسه», §8).** The KEK of a
+PIN copy is a non-extractable AES-GCM-256 key that only wraps and unwraps, derived by
+PBKDF2-SHA256 over the UTF-8 of the six ASCII digits (folded from what was typed, §3.3), salted
+with `pinSalt` (32 random bytes, made for each copy), with `pbkdf2Iterations` iterations
+(`copy-crypto.ts` `kekFromPin`; the PIN's bytes are zeroed once imported). The iteration count is
+not a constant: each phone calibrates its own when the PIN is set, and the header records it.
+There is no measured constant, and S0 measures nothing for it (§7).
+- **The bounds** (`pin.ts`): `PIN_PBKDF2_TARGET_MS = 1000`, the time the count should take on the
+  phone that sets the PIN; `PIN_PBKDF2_MIN_ITERATIONS = 600,000`, the owner's floor (OWASP's 2023
+  figure for PBKDF2-HMAC-SHA256), so a slow phone takes longer than 1 s rather than less; and
+  `PIN_PBKDF2_MAX_ITERATIONS = 6,000,000`, ten times the floor. The cap is an engineering choice
+  made with S3b, not the owner's: the copy is only ever opened on the phone that calibrated it, so
+  the cap bounds a probe that measured wrong (a coarse or broken timer, a short burst of speed),
+  the same phone running slower at an unlock than at enrolment (battery saving, heat), and the
+  length of the five tries. Above it, the person's wait would grow exactly as fast as a guesser's
+  cost, while the residual of §4 is the size of the keyspace.
+- **The calibration** (`calibratePinIterations`), over a fresh random 32-byte password and salt,
+  never the PIN: each probe (`copy-crypto.ts` `pbkdf2Probe`) derives 256 bits with PBKDF2-SHA256,
+  the KEK's own primitive and size, and is timed with `performance.now()`, which is monotonic
+  (never `Date.now()`, which the person can move). It starts at 100,000 iterations and grows,
+  `n = min(cap, n × clamp(ceil(300 ms / elapsed), 2, 8))`, while a probe takes under 250 ms, the
+  cap is not reached, fewer than 8 probes have run and less than 4 s has passed. At the final size
+  two more probes run, within the 4 s, and the fastest of the three counts (jank only adds time;
+  at 250 ms a 1 ms timer is off by under 0.5%). The count is `n × 1000 / fastest`, rounded down
+  to a multiple of 10,000 and held between the floor and the cap. The cap reached still under
+  250 ms gives the cap; the 4 s spent before any probe reached 250 ms gives an estimate from the
+  longest probe when it took 50 ms or more, and the floor otherwise. No clock, a reading that is
+  not a number or runs backwards, or a failed probe gives the floor, and so does the cap reached
+  with a reading of zero (no clock measures that). It never fails the enrolment. *As built (S3b,
+  review):* only time in view counts (`document.visibilityState`). A probe waits while the page is
+  out of view, and one the page left view during (the person switched to a password manager to
+  copy the password, or the page was frozen) is timed again, up to 8 times, past which the count
+  is the floor; the time out of view is left out of the 4 s. Without this, a probe that spanned a
+  minute in the background would read as a very slow phone and give the floor for the copy's
+  life.
+- **When it runs.** Once per page (`pinIterations`): the PIN form starts it in the background when
+  it is shown and awaits it at submit (§3.3). It takes about a second; the KEK's derivation then
+  takes about one more.
+- **The unlock** always uses the recorded count, whatever it is, as long as it is a whole number
+  of at least 1: a copy made under an older floor still opens, and one above the cap too, since it
+  is what the copy was made with. The count is never raised in place: re-wrapping would need the
+  private key in a form that can be exported, which `copy-crypto.ts` rules out. It rises the next
+  time the copy is made (turned off and on). Changing the count in the header is out of the threat
+  model (someone who can write the origin's storage, §4).
 
 **Never stored:**
 - the access token, or anything else token-like (the refresh cookie is unreadable anyway);
@@ -888,7 +1072,13 @@ session and items waiting, `OfflineBanner` (in `AppShell.tsx` and `PhoneShell.ts
 a sign-in too) shows `queue.unlockToSend`, online as well, and opens `PendingSendsSheet`. The sheet
 runs the copy's own unlock: the bound-credential `get()` of `prf.ts` (S4) or `PinPad` (S3b). Then
 `copy.ts`'s `unwrapKey(kek)` puts the key in memory without changing the status, and
-`runQueue()` sends.
+`runQueue()` sends. For a PIN copy of this account, with a live session (S3b), the sheet shows the
+pad and [`unlock.pinAction`] in place of the fingerprint and calls `pin.ts` `unlockKeyWithPin`,
+which counts its tries on the header's counter and wait, shared with the unlock screen (§3.4):
+`held` sends, and a wrong PIN, the wait and the last try read as on the unlock screen. The 5th
+wrong PIN wipes the copy there too, the owner's own case (§8 Q1, «إدخال رمز التطبيق خطأً خمس
+مرات»), although the person has just signed in with the password: the session stays, and the
+notice says what went (`pin.wiped`, `wipe.discarded`).
 
 **`PendingSendsSheet`** (`send-queue/PendingSendsSheet.tsx`) opens from the banner's `queue.chip`
 or `queue.unlockToSend`. It lists the items, each with its date and state (`queue.waiting`,
@@ -1260,9 +1450,12 @@ It is called from:
   a portal account's included (no portal account is eligible, §3.2), is the platform's and touches
   no copy;
 - a `wipe` answer;
-- the PIN limit, leaving the wipe report;
+- the PIN limit (the 5th wrong PIN, on the unlock screen or in `PendingSendsSheet`, §3.4), leaving
+  the wipe report, sent at once when online;
 - an open more than 7 days after expiry (§3.9), leaving the wipe report;
-- turning offline use off;
+- turning offline use off (§3.3), and, when the copy still holds forms not yet sent, only once the
+  person has confirmed `turnOffUnsent` with `wipe.unsentWarning` (the owner's decision of
+  2026-12-06, «أيوه، نفس التحذير», below);
 - an account switch, leaving the wipe report.
 
 It is **not** called from `IdleSessionGuard`'s countdown or from `onAuthLost`: `onAuthLost` keeps
@@ -1364,6 +1557,22 @@ A different account never inherits the copy, the queue or the grant.
   person reads, so activity there renews the session, and with nobody answering by the end of the
   window the guard takes the question down unanswered, a cancel, and signs out as its countdown
   does, the copy kept.
+- **Turning offline use off warns the same way** (S3b, the owner's decision of 2026-12-06,
+  «أيوه، نفس التحذير», §8), for a copy of either method. On the Security page, when this phone's
+  copy still holds forms in its send queue (the header's `queueCount`, as above), `turnOff` asks
+  before anything is sent: `turnOffUnsent` (that turning it off deletes the saved copy) and
+  `wipe.unsentWarning` with the count read from that header; a cancel changes nothing (no send, no
+  revoke, no wipe). Confirmed, it goes on as before: the queue sent, this phone's grant revoked,
+  the copy wiped (§3.3). Before, it wiped without a word whatever its page could not send: sealed
+  forms awaiting the unlock, and refused or forbidden ones not yet edited.
+- **Who wipes says so first, never after** (`wipe.ts`'s rule): `wipe.unsentWarning` before a
+  sign-out made without the network (`signOutOffline`), before one made online while forms wait
+  (`signOutUnsent`), before turning offline use off while forms wait (`turnOffUnsent`), and
+  before an account switch; `unlock.lastTry`, with the count, before the 5th wrong PIN, and
+  `unlock.spent`, with the count, before a try on a spent count (§3.4). Two say it after, with
+  `wipe.discarded` and the count: the reason screen of a wipe the server answered, which nobody on
+  the phone decides, and the PIN limit's notice (`pin.wiped`), whose warning was the last try's
+  (or the spent count's).
 - **The sign-in page asks about the copy before the passkey offer**: a password sign-in of another
   account meets the switch first, and after a confirmed switch the offer waits for the next
   sign-in.
@@ -1538,10 +1747,50 @@ per-account bucket (`RATE_LIMITED` past it) and a wrong one refused (`AUTH_TOTP_
 with passkeys switched off (ADR-036); passkey registration still checks the switch first, as
 today.
 
+*As built (S3b).*
+- **Where it lives.** The body is `apps/api/src/platform/auth/step-up.ts` `proveItIsThem(user,
+  proof, step, countFailedPassword)`, behind `authService.stepUp(ctx, proof, step)`, which reads
+  the account (`getById`) and passes the auth service's own `countFailedPassword`, so the lockout
+  policy stays in one place. Its order is the registration's, unchanged: a locked account is
+  refused (`AUTH_ACCOUNT_LOCKED`) with no audit row and nothing counted; no password hash, or a
+  wrong password, is refused (`AUTH_INVALID_CREDENTIALS`), and counted with its step only when a
+  hash exists; for an account with TOTP, one guess is taken from the sign-in's per-account bucket
+  (`TOTP_GUESS_LIMIT`: `auth-totp`, 10 per 5 minutes, keyed on `account:<id>`; moved there from
+  `passkey.service.ts`), `RATE_LIMITED` past it, and a missing, malformed or wrong code is refused
+  (`AUTH_TOTP_INVALID`) with a `loginFailed` row. It reads no setting, and a successful step-up
+  clears no failed-password count, as before.
+- **Its audit.** The steps are `passkey-step-up` (unchanged) and `offline-pin-step-up`. A wrong
+  password writes `loginFailed`, or `lockout` at the threshold, with `{ step }`, and emits
+  `AuthLoginFailed` with the reason `<step>-bad-password` or `locked`; a wrong or missing code
+  writes `loginFailed` with `<step>-totp`. A locked account and `RATE_LIMITED` write no row. A
+  PIN grant's success is the `offlineGrantIssued` row, with `unlockMethod: pin`. No code reads the
+  step or reason strings.
+- **Its receipt.** The step-up answers `SteppedUp { userId, step }`, a branded type that only
+  `proveItIsThem` makes. The controller takes the proof off the body
+  (`const { password, totpCode, ...grant } = body`), runs
+  `authService.stepUp(ctx, { password: password ?? '', totpCode }, 'offline-pin-step-up')` for a
+  `pin` grant, and hands its receipt to `offlineGrantService.issue(ctx, grant, receipt)`. `issue`
+  refuses a `pin` grant without a receipt, or with another account's or another step's
+  (`BusinessRuleError`, 422), so a later caller that forgets the step-up cannot issue one on a
+  session alone. The password and the code reach neither the grant nor its audit row.
+- **The PIN grant.** It is written with `unlockMethod: 'pin'` and `boundCredentialId: null`, with
+  no passkey look-up, so no passkey removal reaches it; the check that a revocation raced the
+  insert (`revokedMeanwhile`) reads only its session. The cap of three, the per-session replace
+  and `offlineGrantIssued` are as for a fingerprint grant, across the two methods: a PIN
+  enrolment from a session replaces that session's fingerprint grant, and back.
+- **The order.** The step-up runs before the grant's own checks (eligibility, the switch), as
+  this section orders it, so a switched-off or ineligible account still has its password checked
+  and counted, which is harmless. The issue's `now`, which orders a session's grants, is therefore
+  taken after the step-up.
+- `passkeyService.registrationOptions` is `assertEnabled`, `assertAudience`, then
+  `authService.stepUp(ctx, proof, 'passkey-step-up')`, the rest unchanged: with passkeys switched
+  off it checks no password.
+
 **Dependency direction.** `offline-grant.service.ts` imports its model, `PasskeyModel` (to check
 `boundCredentialId`), `SessionModel` (only to read a session's close after an issue or renew, the
-race above), and the user and settings lookups; it imports nothing from `auth.service.ts`
-or `passkey.store.ts`, which call into it. `DELETE /offline/grants/:id` for another phone is
+race above), and the user and settings lookups, and from S3b the step-up's receipt type
+(`step-up.ts`, a type only); it imports nothing from `auth.service.ts` or `passkey.store.ts`,
+which call into it. `DELETE /offline/grants/:id` for another phone is
 orchestrated by `offline-grant.controller.ts`: `offlineGrantService.revoke`, then
 `authService.revokeOwnSession(ctx, grant.sessionId)` (`auth.service.ts:328`), whose hook finds the
 grant already revoked. As built (S2), the controller calls it only while that session is among the
@@ -1604,9 +1853,15 @@ and `sessionId` indexes.
   reason stays on the server (§3.8).
 - `IssueOfflineGrantSchema`
   `{ deviceLabel (1–80), unlockMethod, boundCredentialId?, password?, totpCode? }`, refined so
-  `passkey` ⇒ `boundCredentialId` and `pin` ⇒ `password` (S2 ships the schema without `password`
-  and `totpCode`, and its refinement refuses `pin` outright, as the service does; S3b adds them with
+  `passkey` ⇒ `boundCredentialId` and `pin` ⇒ `password` (S2 shipped the schema without `password`
+  and `totpCode`, its refinement refusing `pin` outright, as the service did; S3b adds them with
   the PIN). `deviceLabel` is trimmed; `boundCredentialId` is base64url, at most 1364 characters.
+  *As built (S3b):* `password` (1–256 characters) and `totpCode` (six digits) are passkey
+  registration's own fields (`PasskeyRegistrationOptionsSchema.shape`), so the two step-ups take
+  the same proof. The refinements, each issued on its own field's path: `passkey` ⇒
+  `boundCredentialId`, and no `password` or `totpCode` (the passkey is the proof, and a stray
+  password would be one more secret in a request that does not need it); `pin` ⇒ `password`, and
+  no `boundCredentialId`. The schema stays strict.
 - `IssuedOfflineGrantDto` `{ grantId, checkSecret, serverTime, expiresAt }`.
 - `OfflineCheckSchema` `{ grantId, checkSecret, wiped?: true }`.
 - `OfflineRenewSchema` `{ checkSecret }`. The secret is 43 base64url characters (32 bytes).
@@ -1728,7 +1983,17 @@ the error and the person files again; a queued item is marked `refused` and offe
   is ever captured (the check and the renew carry the check secret), `checkSecret` is scrubbed from
   every event at any depth, and the logger redacts `*.checkSecret` as a backstop
   (`apps/api/src/infrastructure/logging/logger.ts`). The server keeps only the secret's SHA-256,
-  and nothing it sends elsewhere holds more.
+  and nothing it sends elsewhere holds more. As built (S3b): the PIN's issue
+  (`POST …/auth/offline/grants`) carries the current password and the TOTP code; no body under
+  `/api/v1/auth/` is ever captured (the 2026-12 security review, which also scrubs the passwords
+  and the personal-data names by name, at any depth). S3b adds `totpCode` to the names scrubbed,
+  and runs the scrub as `beforeSend` and as `beforeSendTransaction` (review of S3b): the SDK calls
+  `beforeSend` for error events only, while a sampled transaction (`tracesSampleRate: 0.1`)
+  carries the request's body too (`requestDataIntegration` copies it onto every event), so until
+  then about one request in ten on a route whose body is captured reached Sentry unscrubbed.
+  `sentry-init.spec.ts` pins both hooks. `code` is not on the list: it would also remove the error
+  codes events carry. The logger, which already redacted `*.password`, now redacts `*.totpCode`
+  too.
 
 ### 3.14 Strings
 
@@ -1753,6 +2018,13 @@ is needed.
 | `method.readd` (only if S0 calls for it, §3.3) | احذف جهاز الدخول بالبصمة لهذا الهاتف من صفحة الأمان، ثم أضفه مرة أخرى وأعد المحاولة. | Remove this phone's fingerprint sign-in on the Security page, add it again, then try again. |
 | `pin.weak` | هذا الرمز سهل التخمين. اختر رمزًا آخر. | This code is easy to guess. Choose another. |
 | `pin.wait` | محاولات كثيرة. انتظر 30 ثانية ثم حاول مرة أخرى. | Too many tries. Wait 30 seconds and try again. |
+| `pin.choose` (S3b, the PIN form's first field) | اختر رمزًا من 6 أرقام | Choose a 6-digit code |
+| `pin.confirm` (S3b, its second) | أعد إدخال الرمز | Enter the code again |
+| `pin.mismatch` (S3b) | الرمزان غير متطابقين. أدخلهما مرة أخرى. | The two codes do not match. Enter them again. |
+| `pin.stepUp` (S3b, above the password, with `platform.auth.gate.current` and, where the account has TOTP, `platform.auth.login.totpCode` for the fields) | أكّد هويتك أولًا بكلمة المرور الحالية. | Confirm it is you first with your current password. |
+| `pin.submit` (S3b) | التفعيل بهذا الرمز | Turn on with this code |
+| `pin.settingUp` (S3b, while the phone calibrates and derives, §3.3) | جارٍ إعداد النسخة المحفوظة، وقد يستغرق ذلك بضع ثوانٍ. | Setting up the saved copy. This can take a few seconds. |
+| `pin.wiped` (S3b, the PIN limit's notice, with `wipe.discarded` when forms went with it; worded to hold for a spent count too, re-review of S3b) | أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة، فحُذفت من هذا الهاتف. | The code was entered five times without opening the saved copy, so it was deleted from this phone. |
 | `enabled` | تم التفعيل. يمكنك فتح التطبيق دون إنترنت حتى {{until}}. | Offline use is on. You can open the app without internet until {{until}}. |
 | `turnOff` | إيقاف الاستخدام دون اتصال على هذا الهاتف | Turn off offline use on this phone |
 | `openCopy` | فتح النسخة المحفوظة | Open the saved copy |
@@ -1760,8 +2032,11 @@ is needed.
 | `unlock.until` | متاح دون اتصال حتى {{until}} | Available offline until {{until}} |
 | `unlock.passkey` | افتح بالبصمة أو قفل الشاشة | Unlock with fingerprint or screen lock |
 | `unlock.iosHint` | سيعرض الهاتف طلب "تسجيل الدخول"؛ وهذا يفتح النسخة المحفوظة على هذا الهاتف فقط. | The phone will show a "Sign in" prompt; it only opens the copy saved on this phone. |
+| `unlock.pin` (S3b, over the PIN pad) | أدخل الرمز المكوّن من 6 أرقام | Enter your 6-digit code |
+| `unlock.pinAction` (S3b, on the unlock screen and in `PendingSendsSheet`) | افتح بالرمز | Unlock with the code |
 | `unlock.wrongPin` | الرمز غير صحيح. المحاولات المتبقية: {{left}}. | Wrong code. Tries left: {{left}}. |
 | `unlock.lastTry` | محاولة أخيرة: الرمز الخاطئ الآن يحذف النسخة المحفوظة والطلبات غير المرسلة ({{count}}). | Last try: a wrong code now deletes the saved copy and the unsent requests ({{count}}). |
+| `unlock.spent` (S3b re-review, five tries already counted: a 5th cut short, §3.4) | أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة. المحاولة التالية تحذفها مع الطلبات غير المرسلة ({{count}})، حتى بالرمز الصحيح. | The code was entered five times without opening the saved copy. The next try deletes it and the unsent requests ({{count}}), even with the right code. |
 | `afterUpdate` | حُدّث التطبيق بعد آخر حفظ لبياناتك. اتصل بالإنترنت وسجّل الدخول لتحديثها. | The app was updated after your data was last saved. Connect and sign in to refresh it. |
 | `bannerPlain` (S1, before any copy exists) | أنت تعمل دون اتصال | You are offline |
 | `banner` | أنت تعمل دون اتصال · آخر تحديث {{at}} | You are offline · last updated {{at}} |
@@ -1801,10 +2076,11 @@ is needed.
 | `wipe.closed` | أُغلق الدخول على هذا الهاتف، فحُذفت البيانات المحفوظة عليه. | Access on this phone was closed, so its saved data was deleted. |
 | `wipe.accountStopped` | حسابك لم يعد نشطًا، لذلك حُذفت البيانات المحفوظة على هذا الهاتف. | Your account is no longer active, so the data saved on this phone was deleted. |
 | `wipe.discarded` | حُذفت معها طلبات لم تُرسل ({{count}}). | Unsent requests were deleted with it ({{count}}). |
-| `wipe.unsentWarning` (under `switchAccount` and `signOutOffline` when forms wait, and under `signOutUnsent`) | ستُحذف معها طلبات لم تُرسل ({{count}}). | Unsent requests will be deleted with it ({{count}}). |
+| `wipe.unsentWarning` (under `switchAccount` and `signOutOffline` when forms wait, and under `signOutUnsent`; from S3b also under `turnOffUnsent`) | ستُحذف معها طلبات لم تُرسل ({{count}}). | Unsent requests will be deleted with it ({{count}}). |
 | `switchAccount` | على هذا الهاتف نسخة محفوظة لحساب آخر. الدخول بحساب آخر يحذفها. | This phone holds a saved copy for another account. Signing in with another account deletes it. |
 | `signOutOffline` | لا يوجد اتصال. سيُحذف كل ما على هذا الهاتف الآن، ويُغلق الدخول على الخادم عند أول اتصال. | No connection. Everything on this phone will be deleted now, and the server session is closed at the next connection. |
 | `signOutUnsent` (2026-12-06, the online sign-out while forms wait, §3.8; with `platform.shell.signOut` for its title and button and `common.cancel`) | تسجيل الخروج يحذف النسخة المحفوظة على هذا الهاتف. | Signing out deletes the saved copy on this phone. |
+| `turnOffUnsent` (S3b, the owner's decision of 2026-12-06: the question turning offline use off asks while forms wait, over `wipe.unsentWarning`, §3.3, §3.8) | إيقاف الاستخدام دون اتصال يحذف النسخة المحفوظة على هذا الهاتف. | Turning off offline use deletes the saved copy on this phone. |
 | `lockNow` | قفل الآن | Lock now |
 | `security.title` | الاستخدام دون اتصال | Offline use |
 | `security.devices` | الهواتف التي تحمل نسخة محفوظة | Phones holding a saved copy |
@@ -1830,8 +2106,9 @@ is needed.
 | Fork | Rejected option | Why it was rejected |
 |---|---|---|
 | What releases the copy key | A separate, local-only WebAuthn credential made just for the copy | It would be a second «ECMS» passkey in the phone's password manager that the server does not know, so signing in with it fails and people cannot tell the two apart; the one touch could not both sign in and unlock; and ADR-035 §8's removals (an administrator's reset, a suspension) would not reach it. |
-| What releases the copy key | PRF only, with no PIN | Phones without PRF would get no offline mode, against OM9 «ولكل الموظفين» and the PIN accepted in OM2. The PIN is built after the fingerprint path instead (slice S3b), sized by slice S0's matrix. |
-| What releases the copy key | A longer passcode, or Argon2id now | A passcode long enough to resist offline guessing (§4) would be typed at every open; a six-digit PIN is the phone's own habit and deters casual use. Argon2id needs a WebAssembly build and raises the cost of 10^6 guesses by a constant only; it is deferred until the matrix shows how slow the slowest phone is. |
+| What releases the copy key | PRF only, with no PIN | Phones without PRF would get no offline mode, against OM9 «ولكل الموظفين» and the PIN accepted in OM2. The PIN is built after the fingerprint path instead (slice S3b), with its PBKDF2 cost calibrated on each phone at enrolment (§3.5). |
+| What releases the copy key | A longer passcode, or Argon2id now | A passcode long enough to resist offline guessing (§4) would be typed at every open; a six-digit PIN is the phone's own habit and deters casual use. Argon2id needs a WebAssembly build and raises the cost of 10^6 guesses by a constant only; it is deferred (§7), and each phone's own calibration sets the PBKDF2 cost meanwhile. |
+| The PIN's cost | One PBKDF2 count, measured by S0's matrix on the slowest phone and kept as a constant in `pin.ts` | The owner chose a count each phone measures for itself when the PIN is set (2026-12-06, «الموبايل يقيس نفسه», §8): a constant fit for the slowest phone takes far less than 1 s on a fast one, so each guess there costs less, and S3b would wait for the matrix. The floor keeps a slow phone from going below 600,000 iterations (§3.5). |
 | How the server reaches the phone | Extend the session row, or keep sessions alive for 72 hours | A session is a credential: keeping one alive would keep a refresh cookie valid on the phone and supersede ADR-039. The session row is also TTL-deleted at `expiresAt`, so its reason does not outlive it. The grant is a record, never accepted as a sign-in or a session; its check secret is a bearer secret scoped to one grant. |
 | How the server reaches the phone | Let the anonymous check slide the 72 hours | A thief could keep the copy alive by going online. |
 | How the server reaches the phone | No cap on active grants | Each grant is a phone holding personal data. Three unrevoked, unexpired grants cover a phone, a tablet and a replacement; beyond that the least recently contacted is `replaced`, so a phone still in daily use is not the one emptied (the owner confirmed this reading of his "oldest phone" on 2026-12-01, §8). |
@@ -1860,7 +2137,7 @@ is needed.
 | Shared phone | One copy per phone; an account switch wipes it after a warning; the user-handle check binds the passkey to the account; a colleague's own passkey signs in, but only the bound one releases the copy key | Anyone who knows the phone's screen lock passes PRF user verification, as ADR-035 already accepts for passkeys. On a PIN copy, anyone who can unlock the phone can also attach a debugger and guess the PIN on a computer (next row; accepted by the owner, §8 Q6) |
 | Fired or suspended employee offline | The server revokes sessions and grants at once; the copy is own-data only | Read access to their own copy until contact or 72 hours; their queued forms are discarded |
 | Clock moved back, or kept slow | The high-water mark and the suspect rule while the app runs; a clock wrong at the last contact cancels out; the server's clock at every contact | A clock set back while the app is closed stretches the limit until the next contact (§3.9, §8 Q5) |
-| PIN guessed from copied files | PRF preferred; the PIN only where PRF is unavailable; trivial PINs refused; the password and TOTP step-up to set one (§3.3); PBKDF2 tuned in slice S0 | Anyone who can unlock the phone and attach a debugger, no root needed (Android's USB debugging, Safari's Web Inspector on the installed app), colleagues on a shared phone included, can reset the attempt count in the plain header and copy the wrapped key and its salt. Each guess costs about 1 s of the slowest phone's time, so the 10^6 PINs take about 11 days on one such phone and far less on a computer working in parallel: the small keyspace, not the cost, is the limit. The attempt counter is a casual deterrent only. The owner accepted this residual (§8 Q6, «موافق», 2026-12-01), so S3b may be built. Argon2id (CSP already allows `'wasm-unsafe-eval'`, `app.ts:166-178`) is a later upgrade. |
+| PIN guessed from copied files | PRF preferred; the PIN only where PRF is unavailable; trivial PINs refused; the password and TOTP step-up to set one (§3.3); PBKDF2 calibrated on each phone at enrolment to about 1 s, never below 600,000 iterations (§3.5) | Anyone who can unlock the phone and attach a debugger, no root needed (Android's USB debugging, Safari's Web Inspector on the installed app), colleagues on a shared phone included, can reset the attempt count in the plain header and copy the wrapped key and its salt. Each guess costs about 1 s of that phone's own time (the count it calibrated, never below 600,000 iterations), so the 10^6 PINs take about 11 days on that phone and far less on a computer working in parallel: the small keyspace, not the cost, is the limit. The attempt counter is a casual deterrent only. The owner accepted this residual (§8 Q6, «موافق», 2026-12-01), so S3b may be built. Argon2id (CSP already allows `'wasm-unsafe-eval'`, `app.ts:166-178`) is a later upgrade. |
 | XSS | CSP `script-src 'self'` and the raw-HTML ban stay the control; keys are non-extractable; lock on idle and when hidden; nothing token-like stored | Script in an unlocked page reads what is decrypted. Because writes need only the public key, script on the origin can also, at any time and on a locked page, add queue items or forge records; queued items are then sent under the person's name after their next unlock |
 | Someone who can write the origin's storage | Out of model: they could rewrite the cached app code too | — |
 | Stale RBAC on the phone | Own data only; a fixed list of offline routes; every queued item re-authorized at send; `permissionsChanged` deletes the reads | Offline `<Can>` gates may show a button the server will refuse (a 403 shown to the person). `permissionVersion` rises on any change to a widely held role, and on a deploy whose start-up role syncs change one (§3.8), so such a change empties the reads of every holder's copy at their next contact, even when the copy's own data is unchanged |
@@ -1934,7 +2211,10 @@ path is given; §7 says which slice adds each.
 `packages/contracts/src/platform/auth.spec.ts`, both new;
 `packages/contracts/src/modules/hr-attendance.spec.ts`):
 - the schemas are strict;
-- `passkey` ⇒ `boundCredentialId`; from S3b, `pin` ⇒ `password`;
+- `passkey` ⇒ `boundCredentialId`; from S3b, `pin` ⇒ `password` (with or without a six-digit
+  code), a `pin` grant naming a passkey and a `passkey` grant carrying a password or a code
+  refused, each on its own field's path, the code six digits and the password 1–256 characters,
+  as passkey registration takes them;
 - `OFFLINE_MAX_HOURS === 72`;
 - a non-UUID `clientRequestId` is refused, and so is a `clientRequestId` with `employeeId`; the
   queue kind's schema refuses `employeeId`.
@@ -1953,9 +2233,19 @@ path is given; §7 says which slice adds each.
   - a passkey removal or a revoking session close that raced the insert still revokes the new
     grant, with its reason; a close that keeps grants does not (S2 review);
   - the secret is returned once and stored hashed;
-  - from S3b, the PIN step-up: a locked account refused, a wrong password refused and counted
-    toward the lockout, a wrong or missing TOTP code refused under the sign-in's per-account
-    bucket, and the step-up run with passkeys switched off.
+  - from S3b, a PIN grant issued on the step-up's receipt, bound to no passkey and needing none;
+    refused without a receipt, or with another person's or another step's; the account,
+    eligibility and the switch checked for it as for any grant; a revoking session close that
+    raced its insert still revoking it, with no passkey read, and a `logout` close keeping it;
+    the cap of three and the per-session replace across both methods.
+- **The step-up** (`apps/api/src/platform/auth/step-up.spec.ts`, new in S3b; audit mocked, the
+  real in-memory rate limiter): a locked account refused with no password checked and nothing
+  counted, and checked again once the lock has run out; a wrong password refused and counted with
+  its step; a password an administrator cleared refused and not counted; the password checked
+  before the code, so a wrong password spends no code guess; a missing, malformed or wrong code
+  refused with a `<step>-totp` row; the 11th code guess `RATE_LIMITED`, in the bucket the
+  sign-in's TOTP step uses; the right password on an account without TOTP passing, any code
+  ignored and no guess spent; and no setting read.
 - **`status()`:** every row of the §3.8 answer table, in its order, by an injected clock; a
   suspended account answers `accountStopped` even when its grant was revoked first by a passkey
   removal; a deleted account answers `accountStopped`; an account no longer eligible answers
@@ -1984,8 +2274,15 @@ path is given; §7 says which slice adds each.
   - passkey removal, and a deleted account;
   - the bulk passkey removal on its own (`passkeyStore.removeAllForUser`), PIN grants untouched
     (S2 review);
-- from S3b, a `pin` issue with the step-up: the password and TOTP code checked, the lockout
-  counted, and a locked account refused;
+- from S3b, a `pin` issue with the step-up: `201` on the current password, bound to no passkey,
+  with no password kept in the grant or its audit row; `201` with passkeys switched off; a wrong
+  password answered `401` `AUTH_INVALID_CREDENTIALS`, with no grant written, `failedLogins`
+  raised and the row's step `offline-pin-step-up`; the lockout at the threshold (a `lockout`
+  row), after which even the right password is refused `AUTH_ACCOUNT_LOCKED`; for a TOTP account,
+  a missing or wrong code refused with its row and the right one issued, and the 11th guess
+  answered `429`, sharing the bucket with `/totp/challenge`; a malformed issue answered `400`
+  before any password is checked; and the step-up before the grant's own checks, so a refused
+  grant still counts a wrong password;
 - `DELETE` of another phone's grant revoking its linked session; `DELETE` of the caller's current
   grant leaving the session in use;
 - the check working after the session row is deleted;
@@ -1997,7 +2294,18 @@ path is given; §7 says which slice adds each.
 
 **Passkeys and regularization:**
 - `apps/api/src/platform/auth/passkey.service.spec.ts`: registration options carry `extensions.prf`;
-  verification still ignores extension results; sign-in options are unchanged.
+  verification still ignores extension results; sign-in options are unchanged. From S3b its
+  step-up cases run the real `step-up.ts` through the stubbed `authService.stepUp`, under the
+  step names `passkey-step-up` and `passkey-step-up-totp`, and with passkeys switched off, or for
+  an account that may not use them, no password is checked.
+- `apps/api/src/infrastructure/observability/sentry.spec.ts` and
+  `apps/api/src/infrastructure/logging/logger.spec.ts` (S3b): the issue's body is never captured,
+  nor the sign-in's, the passkey step-up's, the password change's or the account setup's;
+  `totpCode` is scrubbed from a captured body and from `extra` and `contexts` at any depth, while
+  `code` is kept; the logger redacts `*.totpCode`. New
+  `apps/api/src/infrastructure/observability/sentry-init.spec.ts` (review of S3b): `initSentry`
+  hands the scrub to the SDK as `beforeSend` and as `beforeSendTransaction`; a sampled sign-in
+  transaction leaves without its body, and one on another route without its password or TOTP code.
 - The regularization cases of `apps/api/tests/integration/hr-attendance.spec.ts`:
   - `ux_clientRequestId` is built before the first create that carries an id;
   - a same-filer replay answers 200 with the existing request, after a decision too;
@@ -2028,21 +2336,66 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   returns the browser's answer; `idbAvailable()`.
 - `copy-store.spec.ts`: the header and the records round-trip; deleting the database. *As built
   (S3a.2), also:* a header with a field besides its own, or a key with more than the public half,
-  is refused; a row this build cannot read reads as null, row by row, for hydration.
+  is refused; a row this build cannot read reads as null, row by row, for hydration. *From S3b:*
+  the method's key fields, both ways (a fingerprint header with its relying party, bound passkey
+  and PRF salt and nothing of the PIN; a PIN header with a 32-byte salt and a whole count of at
+  least 1 and nothing of the passkey), a stored header that breaks them read as an error, never as
+  a copy, and a PIN copy's salt and count kept for its life while its counters move.
 - `copy-crypto.spec.ts`, on real Node WebCrypto:
   - RFC 9180's published DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM base-mode test
     vectors (as built, S3a.2: the entry of the vectors' JSON, run with `COPY_AEAD`, and Appendix
     A.3's AES-128-GCM vector besides, §3.5);
   - envelope round trip, with `info` `ecms-offline-v1`;
   - associated-data binding: another record key or another grant fails;
-  - a wrong PIN fails;
+  - a wrong PIN fails; as built (S3b), the PIN's KEK is deterministic, equals PBKDF2-SHA256 of
+    the PIN's UTF-8 with the salt and the count as 256 AES-GCM bits (checked against an
+    independent derivation, itself checked against RFC 7914 §11's published PBKDF2-SHA256
+    vectors), does not unwrap under another PIN, salt or count (`unwrap`), is non-extractable and
+    only wraps and unwraps, zeroes the PIN's bytes once imported, and refuses a PIN that is not six
+    ASCII digits, a salt that is not 32 bytes and a count that is not a whole number of at least
+    1; the calibration's probe derives 256 bits with the count it is given, over fresh random
+    bytes;
   - the PRF KEK is deterministic (as built, S3a.2: and is HKDF-SHA256 of the PRF result under
     `ecms-offline-kek-v1`, checked against a KEK derived independently);
   - the unwrapped key is non-extractable.
 - `apps/web/src/modules/hr/attendance/mobile/lib/device-key.spec.ts`: the punch key survives a
   round trip through `idb.ts`; two concurrent makes keep the first.
 - `copy.spec.ts`: an unlock (KEK, then a non-extractable key, the clock rules, hydration and
-  `offline`); `unwrapKey` without a status change; a lock dropping the key.
+  `offline`); `unwrapKey` without a status change; a lock dropping the key. From S3b, a PIN copy
+  made with its salt and count and nothing of the passkey, which its KEK opens.
+- `pin.spec.ts` (S3b, new):
+  - the PIN folded from Arabic-Indic (and extended Arabic-Indic) digits, anything else dropped;
+  - the weak PINs: one digit repeated, runs up and down with wrap-around, the employee code's last
+    six digits (a shorter code padded with zeros), the birth date as `ddmmyy` and `yymmdd`, a PIN
+    typed in Arabic digits judged as the one it opens with, and only the patterns without the
+    summary;
+  - the gate: the count down to the last try, a stored 5 or more `spent` (whatever wait is stored
+    with it), the wait, and a wait set more than 30 s ahead (a clock set back) over;
+  - the tries: the 1st and 2nd wrong PIN leaving 4 and 3, each counted before it is answered; the
+    3rd starting the wait, during which a try neither derives nor counts; the 4th the last try;
+    the 5th wiping the copy for real on `fake-indexeddb`, its report sent at once online and left
+    for the next contact offline, with the notice and the forms that went; the right PIN holding
+    the key with no status changed and starting the count again; a PIN typed in Arabic digits
+    opening a copy set in ASCII; a count below the floor still opening; two wrong tries at once
+    counted twice; what is not six digits not counted; a fingerprint copy (`method`) and no copy
+    (`noCopy`) refused; the unlock screen's try opening the copy;
+  - every try counted before its PIN is derived (review of S3b): the counters read during the
+    derivation already hold the try; eight tries at once derive three and the other five wait,
+    the right PIN among them untried; at the last try, the other of two at once wipes the copy
+    untried, even the right PIN; a stored count of 5 or more wiping on the next try, whatever its
+    PIN, untried; a count that cannot be written rejecting with nothing derived; a right PIN whose
+    reset cannot be written still holding the key, its try counted until the next right PIN; and
+    a copy made again while a PIN was derived neither wiped by the 5th (`noCopy`) nor reset by a
+    right PIN;
+  - the calibration, on a fake clock and probe: about 1 s of the phone's own PBKDF2, probes
+    growing to 250 ms and then three at that size; rounding down to 10,000; the floor on a slow
+    phone and the cap on a fast one; the cap reached under 250 ms; a 100 ms coarse timer within
+    two thirds and one and a half times the truth; one janky sample passed over; no timer, or one
+    with no usable reading, the floor; the 4-second budget spent before 250 ms; the samples within
+    the budget; a probe the page left view during timed again, out of the budget; a page out of
+    view waiting to be back before it probes; the floor past 8 timings again; the phone's own
+    clock (`performance.now()`, stubbed) used when none is given; the probe never given the PIN;
+    and one calibration per page.
 - `clock.spec.ts`: expired, back by more than 5 minutes, forward then back, a clock wrong at the
   last contact cancelling out, a time-zone change that is not a jump, and each answer, check or
   renew, setting `highWaterDeviceAt = lastContactDeviceAt`. *As built (S3a.2), also:* back by more
@@ -2064,7 +2417,41 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
     loads the very module App.tsx lazy-loads for it; and App.tsx imports each module's
     `registerOffline()` eagerly and calls it at the top level.
 - `grant-api.spec.ts` (as built, S3a.2): each of the five grant routes sends its method, path and
-  body through the api client, the check with no session.
+  body through the api client, the check with no session. From S3b, a PIN grant's issue sends the
+  step-up's password and TOTP code as given, and no PIN.
+- `enrol.spec.ts` (S3a.4; from S3b): the offer's table (the fingerprint path where passkeys are on
+  and the phone has a platform authenticator, the PIN otherwise, `installFirst` in a browser tab
+  whatever its passkeys); the enrolment by PIN (a weak PIN refused before the enrolment awaits the
+  calibration, derives or sends anything, and taking no lock; a PIN that is not six digits refused
+  before anything runs; the count, the salt and the KEK before the issue, then the copy,
+  persistence and the prefetch, the header carrying the calibrated count; given no count of its
+  own, the page's calibration (`pinIterations`, which the form started) awaited and recorded; a
+  key made ahead for this PIN (`preparePinKey`) used, with nothing calibrated or derived between
+  the form sent and the issue, and one made for another PIN, or that failed, not used; a key made
+  ahead only for a PIN; the TOTP code sent folded to ASCII; a failed derivation
+  issuing nothing; a refused step-up making nothing; a lost reply revoking this session's grant; a
+  copy that could not be made deleted and its grant revoked or reported; `revokeFirst` and
+  `exists`; and no PIN or password in IndexedDB or `localStorage`); and turning off while forms
+  wait, for a copy of either method (asked first with their count, a cancel changing nothing,
+  confirmed the queue, the revoke and the wipe; nothing asked with none waiting; a copy gone while
+  asked is off, with nothing revoked).
+- The screens (S3b): `offline-screens.spec.tsx` (a PIN copy offered the pad in place of the
+  fingerprint, replacing S3a.3's case that offered it nothing; a wrong PIN, the wait with the pad
+  disabled, the last try with its count, also when the screen opens after four; after five
+  already counted, `unlock.spent` alone, never the last try or the tries left; expiry and the
+  clock still blocking; after a right PIN the tries shown start again whatever the open answered,
+  and after a failure the header is read again); `offline-enrol-screens.spec.tsx` (the `offerPin`
+  form, its TOTP field only for an account with TOTP; after `noPrf`, `noPrfPin` and the form; a
+  mismatch, a weak PIN, and the step-up's refusals in the sign-in page's words; what the form sends
+  (`pinEnrolInput`: the PIN folded, the password, the code only with TOTP, the facts, and the key
+  made ahead only when it was made for that PIN); the key made ahead once the two PINs agree and
+  are not easy to guess (`pinToPrepare`); the relying party read before any tap, asked once more
+  after a failure and `unknown` (nothing offered, never the PIN) when that fails too
+  (`readRelyingParty`, `shownOffer`); and the hidden `autocomplete="username"` field naming the
+  account just before the password);
+  `send-queue/queue-screens.spec.tsx` (the sheet's PIN unlock, the header read again after a try
+  that failed; and the turn-off question with the count, its cancel, asked once, the header read
+  in time, and the section's wiring); and `reconnect-screens.spec.tsx` (the `pinLimit` notice).
 - `persist.spec.ts`: only allowed successful queries are written, one record per key, stamped with
   their entry's shape version; a cache emptied at sign-in never overwrites a key it has not
   fetched; a record with an undeclared shape version is not hydrated, and the others are; an
@@ -2140,6 +2527,7 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   take it down, which is a cancel) and as it closes, before the answer is given back, and is
   answered once.
 - `prf.spec.ts`:
+  - from S3b, a header with no relying party is `notPasskey`;
   - the salt is a `Uint8Array`;
   - a user-handle mismatch is refused;
   - the PRF result is kept only for the bound credential;
@@ -2216,7 +2604,11 @@ stripper on samples of each):
 - the string `ecms-offline` appears only under `apps/web/src/platform/offline/`;
 - no file under `apps/web/src/platform/offline/` imports a path containing `/modules/`;
 - no file under `apps/web/src/modules/hr/attendance/mobile/` imports a path containing
-  `send-queue`.
+  `send-queue`;
+- from S3b, `kekFromPin` is named only under `apps/web/src/platform/offline/`, and PBKDF2 (in any
+  case, the names `pbkdf2Probe`, `pbkdf2Iterations` and `PIN_PBKDF2_*` aside) only in
+  `copy-crypto.ts`, whose raw bits (`pbkdf2`, exported for RFC 7914's vectors) no other file
+  reads.
 
 `installable.spec.ts`, `idle-session-wiring.spec.ts`, `it-mobile-quality.spec.tsx` and the
 operations mobile specs stay green **unedited**, and so does `service-worker.spec.ts` until S3a.3
@@ -2230,7 +2622,15 @@ slice is tried on phones only after it merges):
 - open in airplane mode;
 - open an allow-listed page more than 5 minutes after unlocking: its data is still there;
 - unlock by fingerprint and by PIN;
+- set a PIN (S3b): record the count the phone picked (the header's `pbkdf2Iterations`, read
+  through the remote inspector) and how long an unlock takes, on the slowest phone at hand too;
+  the phone does not offer to save the PIN as a password, and Chrome on Android shows no "save
+  password?" prompt carrying the PIN as the username once the PIN is set (it names the account);
+  a PIN typed in Arabic digits opens the copy; two tabs (or the unlock screen and the sheet) given
+  wrong PINs at once still wipe at the fifth in all;
 - five wrong PINs;
+- turning offline use off on the Security page with forms waiting: asked first with their count,
+  and a cancel keeps everything;
 - expiry by a clock moved forward, and the suspect rule by one moved back;
 - reconnect after more than the inactivity window: one touch, then the queue sends;
 - an online idle sign-out, then a sign-in: the copy and the queue are still there;
@@ -2264,7 +2664,8 @@ the file it tests, in `apps/web/src/platform/offline/` unless a path is given), 
 spec the PR creates.
 
 **Order.** S1 runs on its own: items 1–3 at any time, and item 4, the platform sign-out, as its
-own PR before S2. The rest is one chain: S0 → S2 → S3a → S4 → S3b.
+own PR before S2. The rest is one chain: S0 → S2 → S3a → S4 → S3b. S3b waits for nothing of S0
+since 2026-12-06: each phone calibrates its own PIN cost (§3.5), so the matrix measures none.
 S3b comes last because its last exit case, a password sign-in followed by the PIN to send, needs
 S4's queue. Until S4, `reconnect.ts` calls a `runQueue()` that resolves at once, and
 `header.queueCount` stays 0; S4 registers the runner's through `setRunQueue(run)` from `start.ts`,
@@ -2277,7 +2678,13 @@ so `reconnect.ts` does not change.
 - S3a: every other key, except those below;
 - S4: `queue.*`, `punchRegularize`, `expiry.last`, `expiry.endedQueue`, `reconnect.queue`,
   `wipe.discarded`, `wipe.unsentWarning`; after it, `signOutUnsent` (2026-12-06, §8);
-- S3b: `method.pin`, `method.noPrfPin`, `pin.*`, `unlock.wrongPin`, `unlock.lastTry`.
+- S3b: `method.pin`, `method.noPrfPin`, `pin.*` (`pin.weak` and `pin.wait`, and, new with S3b,
+  `pin.choose`, `pin.confirm`, `pin.mismatch`, `pin.stepUp`, `pin.submit`, `pin.settingUp` and
+  `pin.wiped`), `unlock.pin`, `unlock.pinAction`, `unlock.wrongPin`, `unlock.lastTry`,
+  `unlock.spent` (its re-review), and `turnOffUnsent` (the owner's decision of 2026-12-06). It reuses `platform.auth.gate.current`,
+  `platform.auth.login.totpCode` and the sign-in page's own refusals (`platform.auth.login.*`),
+  `platform.auth.passkey.deviceFailed`, `common.cancel`, `queue.unlockToSend`, `wipe.discarded`
+  and `wipe.unsentWarning`.
 
 ### S0 — Docs and the device matrix (no product code merged)
 
@@ -2314,9 +2721,10 @@ so `reconnect.ts` does not change.
   - an assertion in airplane mode;
   - whether a prompt needs a gesture;
   - `persist()`'s answer, and `navigator.locks`;
-  - the PBKDF2-SHA256 iterations that take about 1 s on the slowest phone. They become the
-    constant `PIN_PBKDF2_ITERATIONS` in `pin.ts` (S3b); each header records the count it was made
-    with (`pbkdf2Iterations`), so a later raise does not lock out an existing copy;
+  - not the PIN's PBKDF2 cost, which is no longer measured here (the owner's decision of
+    2026-12-06, «الموبايل يقيس نفسه», §8): each phone calibrates its own when a PIN is set (§3.5),
+    `pin.ts` has no measured constant, and S3b's phone QA records each phone's count and unlock
+    time. The slowest model stays in the matrix for its PRF results;
   - the size of each record: the probe seals the real JSON of the allow-listed reads of a test
     employee with the §3.5 envelope.
 
@@ -2788,32 +3196,87 @@ from the matrix, in production with `auth.offline.enabled` off and the testers' 
 ### S3b — The PIN
 
 Built last (see Order), and only once the owner has accepted §8 Q6, the PIN residual: he accepted
-it on 2026-12-01 («موافق»), so S3b may be built. Its PBKDF2 iteration count
-is the one S0's matrix measured (`PIN_PBKDF2_ITERATIONS`). It is offered only where the
-fingerprint path is unavailable (§3.3), passkeys switched off included.
+it on 2026-12-01 («موافق»), so S3b may be built. Its PBKDF2 iteration count is calibrated on each
+phone when the PIN is set, to about 1 s there, between `PIN_PBKDF2_MIN_ITERATIONS` (600,000) and
+`PIN_PBKDF2_MAX_ITERATIONS` (6,000,000), and recorded in `pbkdf2Iterations` (the owner's decision
+of 2026-12-06, «الموبايل يقيس نفسه», §3.5, §8), so S3b depends on S0 for nothing. It is offered
+only where the fingerprint path is unavailable (§3.3), passkeys switched off included. With it
+comes his second decision of that day, «أيوه، نفس التحذير»: turning offline use off on a phone
+warns first when its copy still holds unsent forms (§3.8). The switch `auth.offline.enabled`
+stays off, so the PIN reaches the pilot accounts only (OM10).
 
 - **Files:**
-  - In `apps/web/src/platform/offline/`: new `pin.ts` and `PinPad.tsx`; `copy.ts` (the PBKDF2
-    wrap); `OfflineEnrolCard.tsx` and `OfflineSecuritySection.tsx` (the PIN method, with the
-    password and TOTP step, §3.3); `UnlockScreen.tsx` (the PIN method);
-    `send-queue/PendingSendsSheet.tsx` (`PinPad` for a PIN copy's unlock to send, §3.7); `wipe.ts`
-    (the PIN limit); `grant-api.ts` (the step-up fields).
-  - `apps/api/src/platform/auth/auth.service.ts`: the step-up taken out of
-    `passkeyService.registrationOptions` into one function (§3.11);
-    `apps/api/src/platform/auth/passkey.service.ts` calls it;
-    `apps/api/src/platform/auth/offline-grant.controller.ts` runs it before a `pin` issue.
-  - `apps/web/src/platform/localization/i18n.ts`: the S3b keys.
+  - Server:
+    - New `apps/api/src/platform/auth/step-up.ts`: the step-up taken out of
+      `passkeyService.registrationOptions` (`proveItIsThem`; `TOTP_GUESS_LIMIT`, moved there; the
+      types `StepUpProof`, `StepUpStep` and the branded receipt `SteppedUp`, §3.11).
+    - `apps/api/src/platform/auth/auth.service.ts`: `stepUp(ctx, proof, step)`;
+      `countFailedPassword`'s comment covers both steps.
+    - `apps/api/src/platform/auth/passkey.service.ts`: `registrationOptions` calls
+      `authService.stepUp(ctx, proof, 'passkey-step-up')` after the switch and the audience; the
+      imports nothing uses any more go.
+    - `apps/api/src/platform/auth/offline-grant.controller.ts`: the step-up before a `pin` issue,
+      with the password and the code taken off the body and the receipt handed to `issue`.
+    - `apps/api/src/platform/auth/offline-grant.service.ts`: `issue(ctx, input, steppedUp)`; a
+      `pin` grant needs the receipt and binds no passkey (`pinNeedsItsStepUp`); the passkey check
+      moved into `ownPasskey`; `revokedMeanwhile` reads only a PIN grant's session.
+    - `apps/api/src/platform/auth/auth.routes.ts`: a comment (the issue checks a password for a
+      PIN grant; its limits are unchanged).
+    - `apps/api/src/infrastructure/observability/sentry.ts` (`totpCode` scrubbed by name, and the
+      scrub run on transactions too: `beforeSendTransaction` beside `beforeSend`) and
+      `apps/api/src/infrastructure/logging/logger.ts` (`*.totpCode`), §3.13.
+  - Web, in `apps/web/src/platform/offline/`:
+    - new `pin.ts`: what a PIN is, the weak PINs, the calibration, the tries and the PIN limit
+      (§3.3–§3.5);
+    - `copy-crypto.ts`: `kekFromPin`, `pbkdf2Probe` and `PIN_SALT_BYTES`;
+    - `copy-store.ts`: `rpId` optional, and the method's key fields, both ways (§3.5);
+    - `copy.ts`: `makeCopy` for either method (`PasskeyCopyInput` or `PinCopyInput`);
+    - `prf.ts`: a header without `rpId` is `notPasskey`;
+    - `enrol.ts`: `offerPin`, `enrolThisPhoneWithPin`, the steps both methods share
+      (`enrolWithKek`), and `turnOffThisPhone`'s question (`confirmUnsent`, §3.3);
+    - `reconnect.ts`: the notice's reason `pinLimit`;
+    - `wipe.ts`, `grant-api.ts` and `sign-in-copy.ts`: comments;
+    - new `PinPad.tsx`: one masked digits field (`type="text"`, `inputMode="numeric"`,
+      `autoComplete="off"`, never `type="password"`, so a password manager neither saves the PIN
+      nor offers it in place of the account's password), which folds Arabic digits and submits at
+      six;
+    - new `PinSetupForm.tsx`: the PIN twice, the current password and, for an account with TOTP,
+      the code; it starts the calibration when it mounts, and reads the employee code and the
+      birth date from the cached summary for the weak-PIN check; a hidden, read-only
+      `autocomplete="username"` field naming the account stands before the password, so no
+      password manager takes the PIN for a username. The card and the section both use it;
+    - `OfflineEnrolCard.tsx` and `OfflineSecuritySection.tsx`: `offerPin`, the PIN after
+      `noPrf`, and `installFirst` wherever eligibility answers it; in the section, the PIN in its
+      `evicted` state too, and the turn-off's question when forms wait (`turnOffUnsent`, with
+      `wipe.unsentWarning` and the count);
+    - `use-offline-phone.ts`: the relying party's options unavailable, or not the page's address,
+      turn the offer into the PIN; a passkey answered `noPrf` falls back to it; the step-up's
+      refusals are worded as the sign-in page words them;
+    - `UnlockScreen.tsx`: the PIN method (§3.4); `send-queue/PendingSendsSheet.tsx`: the PIN
+      unlock to send (§3.7); `WipeNotice.tsx`: the `pinLimit` notice (`pin.wiped`).
+  - `apps/web/src/platform/localization/i18n.ts`: the S3b keys (above).
 - **Contracts:** `packages/contracts/src/platform/auth-offline.ts`: `IssueOfflineGrantSchema` gains
-  `password` and `totpCode?`, refined so `pin` ⇒ `password` (§3.12).
-- **Tests:** new `pin.spec.ts` (the weak PINs, the attempt counter, the 30-second wait, the fifth
-  try wiping and leaving the report); the wrong-PIN case of `copy-crypto.spec.ts`; the step-up
-  cases of `offline-grant.service.spec.ts`, `auth-offline.spec.ts` and
-  `apps/api/src/platform/auth/passkey.service.spec.ts` (registration keeps its step-up);
-  `packages/contracts/src/platform/auth-offline.spec.ts` (`pin` ⇒ `password`).
+  `password` and `totpCode?`, passkey registration's own fields, refined so `pin` ⇒ `password` and
+  no `boundCredentialId`, and `passkey` ⇒ no `password` or `totpCode` (§3.12). No error code is
+  added.
+- **Tests** (§6): `packages/contracts/src/platform/auth-offline.spec.ts`, its case refusing the
+  PIN replaced by the PIN's own; new `apps/api/src/platform/auth/step-up.spec.ts`; the step-up
+  cases of `apps/api/src/platform/auth/passkey.service.spec.ts`, run on the real `step-up.ts`;
+  the PIN grant in `offline-grant.service.spec.ts` and
+  `apps/api/tests/integration/auth-offline.spec.ts`, each in place of its case refusing the PIN;
+  `sentry.spec.ts`, new `sentry-init.spec.ts` and `logger.spec.ts`; new `pin.spec.ts` (the folded
+  digits, the weak PINs, the attempt counter counted before the derivation, the 30-second wait,
+  the fifth try wiping and leaving the report, and the calibration); the PIN's KEK and the probe in `copy-crypto.spec.ts`; `copy-store.spec.ts`,
+  `copy.spec.ts`, `prf.spec.ts` and `grant-api.spec.ts`; `enrol.spec.ts` (the offer's table in
+  place of its fingerprint-only case, the enrolment by PIN, the turn-off's question); the S3b
+  guards of `offline-guards.spec.ts`; and the screens' specs.
 - **Done when:** the phone QA script's PIN cases pass on a phone without PRF, or with passkeys
-  switched off: enrolment with the password (and the TOTP code where the account has one), unlock
-  by PIN, five wrong PINs, and a password sign-in followed by the PIN in `PendingSendsSheet` to
-  send.
+  switched off, in production on the pilot accounts (OM10): enrolment with the password (and the
+  TOTP code where the account has one); unlock by PIN, typed in either script; five wrong PINs; a
+  password sign-in followed by the PIN in `PendingSendsSheet` to send; and turning offline use off
+  with forms waiting, asked first. The QA records, for each phone, the count it calibrated (the
+  header's `pbkdf2Iterations`, read through the remote inspector) and how long an unlock takes,
+  the slowest phone at hand among them.
 
 ### Rollback and turning it off
 
@@ -2876,6 +3339,28 @@ in it, without a word (§7 S4). Asked whether it should warn first, the owner an
 «أيوه، حذّر قبل المسح» (yes, warn before the wipe): when forms wait, the sign-out shows their count
 before it signs out, like the question a sign-out without the network asks, and a cancel changes
 nothing at all. As built: `signOutUnsent` (§3.8, §3.14).
+
+**Decided on 2026-12-06: the PIN's cost is set on each phone, its Arabic digits are read as the
+same PIN, and turning offline use off warns first.** These came with S3b, and the owner settled
+them that day.
+- **The PIN's cost.** The design had S0's matrix measure, on the slowest phone, the PBKDF2 count
+  that takes about 1 s there, and every phone use that one constant. Asked how the cost should be
+  set, the owner answered «الموبايل يقيس نفسه» (the phone measures itself). As built: each phone
+  calibrates the count when the PIN is set, to about 1 s on itself, never below 600,000
+  iterations, his floor, and records it with the copy, which always opens with the count it was
+  made with. There is no measured constant, and S3b waits for nothing of S0 (§3.5, §7). The cap,
+  6,000,000 (ten times the floor), is an engineering choice made with S3b, not one of his
+  decisions. Q6's residual is unchanged: each guess costs about 1 s of that phone's own time, and
+  the keyspace, not the cost, is the limit (§4).
+- **Turning offline use off.** Turning offline use off on this phone from the Security page
+  deleted the copy's unsent forms without a word, for a copy of either method (as S3a.4 and S4
+  built it), and with the PIN it would meet the person who forgot theirs. Asked whether it should
+  give the warning the sign-out gives (the decision above), he answered «أيوه، نفس التحذير» (yes,
+  the same warning): when forms wait, it asks first, with their count (`wipe.unsentWarning`), and
+  a cancel changes nothing (§3.3, §3.8).
+- **Arabic digits.** A phone set to Arabic types `٠`–`٩`. He decided that they are folded to ASCII
+  (`asciiDigits`) before a PIN is judged or derived, so a PIN set in one script opens in the
+  other and is never counted as a wrong try for being typed the other way (§3.3, §3.4).
 
 **Put to him on 2026-12-01, answered the same day.** The design review of ADR-043 and ADR-044
 (Review trail) ran after he had answered, and raised three points: Q6, the PIN residual, which was
@@ -3211,6 +3696,46 @@ on named test accounts with the switch off (OM10 as built: `auth.offline.pilotAc
 in the header, OM9, OM10, §3.2, §3.3, §3.8's answer table, §3.12, §3.13, §3.14, §3.15, §6, §7
 (S3a, rollback) and §8. S0's probe page still names staging's origin; where it runs is not settled
 here.
+
+v1.6 (2026-12-06): slice S3b, the PIN, and the owner's decisions that came with it, each recorded
+in §8: the PIN's PBKDF2 cost is calibrated on each phone when the PIN is set, about 1 s there and
+never below 600,000 iterations, in place of S0's measured constant («الموبايل يقيس نفسه»);
+turning offline use off on a phone warns first when its copy still holds unsent forms, as the
+sign-out does («أيوه، نفس التحذير»); and a PIN's Arabic-Indic digits are folded to ASCII before
+anything is done with them. Recorded in the header, §3.3 (the PIN path, the
+offer, the turn-off), §3.4 (the PIN's tries), §3.5 (the header's key fields, and the PIN's KEK and
+its calibration), §3.7, §3.8 (the turn-off's warning, and who wipes says so first), §3.11 (the
+step-up as built), §3.12, §3.13 (error tracking), §3.14, §3.15, §4, §6, §7 (Order, strings, S0,
+S3b) and §8. Where S3b's build plan and this design differed, the plan's choices were taken and
+are written here as built: the step-up's body in `step-up.ts` behind `authService.stepUp`, with a
+receipt `issue` requires; the step-up before the grant's own checks; a passkey grant refusing a
+password or a code; the header's key fields decided by the method, `rpId` optional; a run that
+wraps around and the employee code's last six digits zero-padded; a wait set more than 30 s ahead
+read as over; the cap of 6,000,000; Sentry scrubbing passwords and TOTP codes by name, which also
+keeps a password sent to the sign-in or the password change out of error tracking. ADR-043
+(decisions 5 and 6, the alternatives and the consequences) was revised with it, still Proposed.
+
+Its code review (2026-12-06) changed, as built: every PIN try is counted in one write before its
+PIN is derived, and a count of 5 or more already stored wipes on the next try without deriving it
+(§3.4; until then tries made at once from tabs, or from both screens, each passed the gate before
+any was counted, and a right PIN among them reset the count); Sentry's scrub runs on sampled
+transactions too (`beforeSendTransaction`), which until then left a captured body unscrubbed in
+about one request in ten (§3.13); a hidden `autocomplete="username"` field names the
+account before the PIN form's password, so a password manager never takes the PIN for a username
+(§3.3); the calibration counts only time in view, so a phone put aside while it ran is not given
+the floor (§3.5); and the screens show the tries reset after a right PIN whose open or send failed,
+and read the header again after any other failure (§3.4).
+
+Its re-review (2026-12-06) changed, as built: a stored count of 5 or more is its own state
+(`pinGate` `spent`), which the screens draw as `unlock.spent` (the next try deletes the copy, even
+with the right code) rather than as the last try, whose «a wrong code» did not hold there, and
+`pin.wiped` now says the code was entered five times without opening the copy, which holds for
+both; a right PIN whose reset cannot be written, at the 5th try, leaves the count spent (§3.4);
+a request for the relying party that fails is asked once more and, failing again, offers nothing
+on that page, as before S3b, never the PIN in the fingerprint's place (§3.3 step 1); and the PIN
+form makes the PIN's key ahead, once its two PINs agree, so the TOTP code typed last reaches the
+server within its 30-second step as at the sign-in page (§3.3 step 3). The server's TOTP window
+is unchanged.
 
 The two records were drafted as ADR-042 and ADR-043. Main took ADR-042 the same day (weapon
 licences), so they were renumbered before merging: the offline copy is ADR-043 and the

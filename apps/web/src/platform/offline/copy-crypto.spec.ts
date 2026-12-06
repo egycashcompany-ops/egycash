@@ -8,8 +8,14 @@
 //   `shape`, another copy key;
 // - the copy key's wrap: a round trip, a KEK that is not the one (another PRF result: what a wrong
 //   PIN will be in S3b) refused, a changed wrap refused, and the unwrapped key non-extractable;
-// - the PRF KEK deterministic, and HKDF-SHA256 of the PRF result under `ecms-offline-kek-v1`.
-import { describe, expect, it } from 'vitest';
+// - the PRF KEK deterministic, and HKDF-SHA256 of the PRF result under `ecms-offline-kek-v1`;
+// - the PIN KEK (S3b): deterministic; PBKDF2-SHA256 over the PIN's UTF-8 with the salt and the
+//   count, as an independent derivation gives it, whose parameters RFC 7914 §11's published
+//   PBKDF2-SHA256 vectors pin; another PIN, salt or count does not unwrap; non-extractable, wrap
+//   and unwrap only; a PIN, salt or count of the wrong shape refused. Counts are small here, to
+//   keep the suite fast: the floor is `pin.ts`'s policy, not this file's;
+// - the calibration's probe: PBKDF2 over random bytes, with the count it is given.
+import { describe, expect, it, vi } from 'vitest';
 import {
   AES_128_GCM,
   COPY_AEAD,
@@ -17,17 +23,22 @@ import {
   ENVELOPE_VERSION,
   HPKE_INFO,
   KEK_INFO,
+  PIN_SALT_BYTES,
   hpke,
   isRecordEnvelope,
+  kekFromPin,
   kekFromPrf,
   makeCopyKey,
   openRecord,
+  pbkdf2,
+  pbkdf2Probe,
   recordAad,
   sealRecord,
   unwrapCopyKey,
   type Bytes,
   type RecordEnvelope,
 } from './copy-crypto';
+import { PIN, SHORT_PIN } from './pin-fixtures';
 
 const hex = (text: string): Bytes =>
   Uint8Array.from(text.match(/../g) ?? [], (b) => parseInt(b, 16));
@@ -575,5 +586,226 @@ describe('the KEK from the PRF result', () => {
   it('takes a 32-byte result and a 32-byte salt', async () => {
     await expect(kekFromPrf(new Uint8Array(16), SALT)).rejects.toThrow(TypeError);
     await expect(kekFromPrf(prfResult(1), new Uint8Array(16))).rejects.toThrow(TypeError);
+  });
+});
+
+// ── The PIN (S3b) ───────────────────────────────────────────────────────────────────────────────
+
+// RFC 7914 §11, "Test Vectors for PBKDF2 with HMAC-SHA-256": P, S, c, dkLen = 64, and the 64 bytes
+// it publishes. The second is computed with c = 80000, as the RFC prints it.
+const RFC7914_PBKDF2 = [
+  {
+    password: 'passwd',
+    salt: 'salt',
+    iterations: 1,
+    derived:
+      '55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc' +
+      '49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783',
+  },
+  {
+    password: 'Password',
+    salt: 'NaCl',
+    iterations: 80000,
+    derived:
+      '4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56' +
+      'a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d',
+  },
+] as const;
+
+const PIN_SALT = new Uint8Array(32).fill(5);
+/** A small count: the derivation is the same at any count, and the suite stays fast. */
+const COUNT = 1_000;
+
+/** The PIN's KEK derived here on its own, as bits, then imported as the AES-GCM key it must be. */
+const independentPinKek = async (pin: string, salt: Bytes, iterations: number) => {
+  const base = await crypto.subtle.importKey('raw', utf8(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    base,
+    256,
+  );
+  return crypto.subtle.importKey('raw', bits, { name: 'AES-GCM' }, false, ['unwrapKey']);
+};
+
+describe('PBKDF2-SHA256: RFC 7914 §11', () => {
+  it.each(RFC7914_PBKDF2)(
+    'derives the published bytes of P=$password, S=$salt, c=$iterations',
+    async ({ password, salt, iterations, derived }) => {
+      expect(toHex(await pbkdf2.bits(utf8(password), utf8(salt), iterations, 512))).toBe(derived);
+    },
+  );
+
+  it('the independent derivation this spec checks the PIN KEK against gives them too', async () => {
+    const [first] = RFC7914_PBKDF2;
+    const base = await crypto.subtle.importKey('raw', utf8(first.password), 'PBKDF2', false, [
+      'deriveBits',
+    ]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash: 'SHA-256', salt: utf8(first.salt), iterations: first.iterations },
+      base,
+      512,
+    );
+    expect(toHex(new Uint8Array(bits))).toBe(first.derived);
+  });
+});
+
+describe('the KEK from the PIN', () => {
+  it('is deterministic: the same PIN, salt and count give a KEK that opens the wrap', async () => {
+    const { wrapped } = await makeCopyKey(await kekFromPin(PIN, PIN_SALT, COUNT));
+    const again = await kekFromPin(PIN, new Uint8Array(PIN_SALT), COUNT);
+    await expect(unwrapCopyKey(wrapped, again)).resolves.toBeDefined();
+  });
+
+  it('is PBKDF2-SHA256 of the PIN’s UTF-8, with the salt and the count, as 256 AES-GCM bits', async () => {
+    // Derived here on its own: it opens the wrap `kekFromPin`'s KEK made, so a changed hash, salt,
+    // count, length or encoding fails here.
+    const { wrapped } = await makeCopyKey(await kekFromPin(PIN, PIN_SALT, COUNT));
+    await expect(
+      unwrapCopyKey(wrapped, await independentPinKek(PIN, PIN_SALT, COUNT)),
+    ).resolves.toBeDefined();
+    // And the other way: what the independent key wraps, the PIN's KEK opens.
+    const base = await crypto.subtle.importKey('raw', utf8(PIN), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash: 'SHA-256', salt: PIN_SALT, iterations: COUNT },
+      base,
+      256,
+    );
+    const wrapping = await crypto.subtle.importKey('raw', bits, { name: 'AES-GCM' }, false, [
+      'wrapKey',
+      'unwrapKey',
+    ]);
+    const { wrapped: theirs } = await makeCopyKey(wrapping);
+    await expect(
+      unwrapCopyKey(theirs, await kekFromPin(PIN, PIN_SALT, COUNT)),
+    ).resolves.toBeDefined();
+  });
+
+  it('does not unwrap under another PIN, another salt or another count', async () => {
+    const { wrapped } = await makeCopyKey(await kekFromPin(PIN, PIN_SALT, COUNT));
+    await expectFailure(
+      unwrapCopyKey(wrapped, await kekFromPin('402918', PIN_SALT, COUNT)),
+      'unwrap',
+    );
+    await expectFailure(
+      unwrapCopyKey(wrapped, await kekFromPin(PIN, new Uint8Array(32).fill(6), COUNT)),
+      'unwrap',
+    );
+    await expectFailure(
+      unwrapCopyKey(wrapped, await kekFromPin(PIN, PIN_SALT, COUNT + 1)),
+      'unwrap',
+    );
+  });
+
+  it('is non-extractable and only wraps and unwraps', async () => {
+    const kek = await kekFromPin(PIN, PIN_SALT, COUNT);
+    expect(kek.extractable).toBe(false);
+    expect(kek.algorithm).toMatchObject({ name: 'AES-GCM', length: 256 });
+    expect([...kek.usages].sort()).toEqual(['unwrapKey', 'wrapKey']);
+    await expect(crypto.subtle.exportKey('raw', kek)).rejects.toThrow();
+  });
+
+  it('zeroes the PIN’s bytes once they are imported, and keeps none', async () => {
+    const imported: Uint8Array[] = [];
+    const importKey = crypto.subtle.importKey.bind(crypto.subtle);
+    const spy = vi
+      .spyOn(crypto.subtle, 'importKey')
+      .mockImplementation((format, keyData, algorithm, extractable, usages) => {
+        if (keyData instanceof Uint8Array) imported.push(keyData);
+        return importKey(
+          format as 'raw',
+          keyData as BufferSource,
+          algorithm as Algorithm,
+          extractable,
+          usages as KeyUsage[],
+        );
+      });
+    try {
+      await kekFromPin(PIN, PIN_SALT, COUNT);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(imported).toHaveLength(1);
+    expect(imported[0]?.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('takes six ASCII digits, a 32-byte salt and a whole count of at least 1', async () => {
+    expect(PIN_SALT_BYTES).toBe(32);
+    // Folding Arabic-Indic digits is the caller's (`pin.ts`): here they are not a PIN.
+    for (const pin of [SHORT_PIN, '4029170', '40291a', '٤٠٢٩١٧', ' 402917', '']) {
+      await expect(kekFromPin(pin, PIN_SALT, COUNT)).rejects.toThrow(TypeError);
+    }
+    await expect(kekFromPin(PIN, new Uint8Array(16), COUNT)).rejects.toThrow(TypeError);
+    await expect(kekFromPin(PIN, new Array(32).fill(1) as unknown as Bytes, COUNT)).rejects.toThrow(
+      TypeError,
+    );
+    for (const count of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(kekFromPin(PIN, PIN_SALT, count)).rejects.toThrow(TypeError);
+    }
+    // No floor here: a count of 1 derives (the unlock always uses the count recorded).
+    await expect(kekFromPin(PIN, PIN_SALT, 1)).resolves.toBeDefined();
+  });
+});
+
+describe('the calibration’s probe', () => {
+  it('derives 256 bits with the count it is given, over a fresh random password and salt', async () => {
+    const asked: Array<{
+      password: Uint8Array;
+      salt: Uint8Array;
+      iterations: number;
+      length: number;
+    }> = [];
+    const importKey = crypto.subtle.importKey.bind(crypto.subtle);
+    const deriveBits = crypto.subtle.deriveBits.bind(crypto.subtle);
+    const passwords: Uint8Array[] = [];
+    const importing = vi
+      .spyOn(crypto.subtle, 'importKey')
+      .mockImplementation((format, keyData, algorithm, extractable, usages) => {
+        if (keyData instanceof Uint8Array) passwords.push(new Uint8Array(keyData));
+        return importKey(
+          format as 'raw',
+          keyData as BufferSource,
+          algorithm as Algorithm,
+          extractable,
+          usages as KeyUsage[],
+        );
+      });
+    const deriving = vi
+      .spyOn(crypto.subtle, 'deriveBits')
+      .mockImplementation((algorithm, baseKey, length) => {
+        const params = algorithm as Pbkdf2Params;
+        asked.push({
+          password: passwords.at(-1) ?? new Uint8Array(),
+          salt: new Uint8Array(params.salt as ArrayBuffer),
+          iterations: params.iterations,
+          length: length ?? 0,
+        });
+        return deriveBits(algorithm, baseKey, length);
+      });
+    try {
+      await pbkdf2Probe(COUNT);
+      await pbkdf2Probe(COUNT * 2);
+    } finally {
+      importing.mockRestore();
+      deriving.mockRestore();
+    }
+    expect(asked.map(({ iterations, length }) => ({ iterations, length }))).toEqual([
+      { iterations: COUNT, length: 256 },
+      { iterations: COUNT * 2, length: 256 },
+    ]);
+    const [first, second] = asked;
+    expect(first?.password).toHaveLength(32);
+    expect(first?.salt).toHaveLength(32);
+    expect(toHex(first?.password ?? new Uint8Array())).not.toBe(
+      toHex(second?.password ?? new Uint8Array()),
+    );
+    expect(toHex(first?.salt ?? new Uint8Array())).not.toBe(
+      toHex(second?.salt ?? new Uint8Array()),
+    );
+  });
+
+  it('refuses a count that is not a whole number of at least 1', async () => {
+    for (const count of [0, -5, 2.5, Number.NaN]) {
+      await expect(pbkdf2Probe(count)).rejects.toThrow(TypeError);
+    }
   });
 });

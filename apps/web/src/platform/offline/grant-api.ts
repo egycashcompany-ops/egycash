@@ -3,6 +3,9 @@
 //
 //   · issue  — `POST /auth/offline/grants`, from a live session. Its answer holds the check secret,
 //              given this once; the phone keeps it in the copy's header (§3.5) and nowhere else.
+//              A PIN grant (S3b) also carries the current `password`, and the `totpCode` where the
+//              account has TOTP: the server's step-up, as adding a passkey asks (§3.3, §3.11). They
+//              are sent as given and kept nowhere; the PIN itself is never sent.
 //   · renew  — `POST /auth/offline/grants/:id/renew`, beside a live session, with the secret.
 //              Restarts the 72 hours.
 //   · list   — `GET /auth/offline/grants`: the person's own phones, `current` marking this one.
@@ -26,7 +29,7 @@ const GRANTS = '/auth/offline/grants';
 /** A grant id as a path segment. */
 const grantPath = (grantId: string): string => `${GRANTS}/${encodeURIComponent(grantId)}`;
 
-/** Turn offline use on for this phone. */
+/** Turn offline use on for this phone: a passkey grant, or a PIN grant with its step-up. */
 export const issueOfflineGrant = (body: IssueOfflineGrant): Promise<IssuedOfflineGrantDto> =>
   post<IssuedOfflineGrantDto>(GRANTS, body);
 

@@ -867,6 +867,62 @@ describe('recruitment — return to an earlier stage (RW13/A8)', () => {
     expect(retired.length).toBeGreaterThanOrEqual(2);
   });
 
+  // «متقدّم» — the very start. The owner could not get a candidate back to a freshly-registered
+  // state: the earliest target offered was «الفرز المبدئي», and the screening they had already
+  // passed still read «مقبول» afterwards. Both of those were the two bugs above, not a missing
+  // target: the screening's own record was the one the return refused to retire, and the queue
+  // read it anyway. With those fixed, the earliest target IS the fresh start.
+  it('returns a candidate to the very start — screening pending again, nothing passed, papers intact', async () => {
+    const applicant = await readyApplicant();
+    const phase = await phaseByKey('securityCheck');
+    await open(applicant.id, phase.id);
+    const before = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const was = before.body.data as ApplicantDto;
+
+    const ret = await returnTo(
+      applicant.id,
+      { kind: 'screening' },
+      { reason: 'يبدأ من جديد', version: await applicantVersion(applicant.id) },
+    );
+    expect(ret.status).toBe(200);
+
+    // Screening is open again, pending, on a fresh attempt — and it is the ONLY live one.
+    const screenings = await request(app)
+      .get('/api/v1/hr/screenings')
+      .query({ applicantId: applicant.id, pageSize: 50 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const live = screenings.body.data as ScreeningDto[];
+    expect(live).toHaveLength(1);
+    expect(live[0]?.status).toBe('waiting');
+    expect(live[0]?.attempt).toBeGreaterThan(1);
+
+    // Nothing anywhere reads as passed: not an interview, not a check.
+    const state = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}/workflow-state`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const workflow = state.body.data as {
+      stage: { kind: string } | null;
+      stageRecords: { passed: boolean }[];
+    };
+    expect(workflow.stage?.kind).toBe('screening');
+    expect(workflow.stageRecords.some((r) => r.passed)).toBe(false);
+
+    // The person is untouched — this undoes decisions, never the candidate's own record.
+    const after = (
+      await request(app)
+        .get(`/api/v1/hr/applicants/${applicant.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+    ).body.data as ApplicantDto;
+    expect(after.fullNameAr).toBe(was.fullNameAr);
+    expect(after.birthDate).toBe(was.birthDate);
+    expect(after.nationality).toBe(was.nationality);
+    expect(after.attachmentCount).toBe(was.attachmentCount);
+    // Job and branch stay by the owner's ruling: a return undoes stages, not the placement.
+    expect(after.placement).toEqual(was.placement);
+  });
+
   it('refuses a target that is not behind the applicant', async () => {
     // A newly registered applicant stands AT screening, so screening is not behind them and
     // there is nothing to undo.

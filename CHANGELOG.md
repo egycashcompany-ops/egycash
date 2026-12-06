@@ -26,8 +26,8 @@ its entry here in the same PR.
   column), «تراجع», «تبديل», the save with its version, live updates between desks and the absence
   warnings. Not carried: «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and
   the «محصنات» counts. `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
-  one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», so the
-  leaders' pool is empty until roles are set there. The card «موظفو الصراف الآلي — قائمة القائد» now
+  one press, saved at once; a person not set yet reads his job title's role, marked «حسب الوظيفة»
+  (see «Changed»: the crew job titles). The card «موظفو الصراف الآلي — قائمة القائد» now
   says its ticks choose the crew board's people too, and its save refreshes both screens. New keys
   `atmCrew.view` / `atmCrew.plan` (super-admin only) and two navigation rows; collections
   `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles`. Run `db:sync-indexes` (the boot also
@@ -700,6 +700,24 @@ its entry here in the same PR.
   الثابت», «إدارات العمليات», «حضور الطاقم» and «تسليم المحصنات»'s captain card are unchanged. An
   account without the crews permission sees «توزيع المحصنات» as before (a question for the owner,
   G-25).
+
+- **The crew boards offer only the owner's crew job titles, and say no «يوم التشغيلة»**
+  (`docs/12-planning/atm-crew-board.md` §18, slice S10; the owner: «شيل كلمة يوم التشغيلة دى / دى
+  انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى نقل الاموال و الصراف الالى»). The day box
+  of «لوحة التشغيلة» and «لوحة تشغيلة الصراف الآلي» shows the date and its calendar without the words
+  beside it (a screen reader still hears them; «توزيع المحصنات» and «تسليم المحصنات» keep theirs). A
+  person is crew by his HR job title: on cash transfer «قائد طاقم», or any title starting with «أخصائي
+  نقل أموال»; on ATM «قائد طاقم صراف آلي», or any title starting with «أخصائي صراف آلي» — read by name
+  however it is spelled with or without hamza, ى/ي, ة/ه, tatweel, marks or spaces; anybody else, or
+  nobody without a title, is not offered. Each board keeps its other rules (branch, departments, ATM
+  apart). Cash transfer: «لوحة التشغيلة», «الطاقم الثابت», «كشف الأطقم», «حضور الطاقم», «إدارات
+  العمليات»'s count and the three crew-picking screens list the titled only; the board's and the
+  standing crew's saves refuse anybody else newly placed (`OPERATIONS_CREW_MEMBER_JOB_TITLE`), and
+  somebody already on a row stays, named. ATM: the board and «القادة والأخصائيون» list the titled
+  only; the save refuses anybody else newly placed («ليس من طاقم الصراف الآلي في هذا الفرع»); the
+  role is the one set on «القادة والأخصائيون», else the title's («قائد طاقم صراف آلي» leads), so
+  the leaders' pool is full from the start — the screen marks a role taken from the title «حسب
+  الوظيفة». The cash-transfer slot rule still reads «كشف الأطقم»'s flags (G-27).
 
 - **Crew boards — shared groundwork, no change to any screen**
   (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch

@@ -946,10 +946,10 @@ are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows
   «الدور» — «قائد» / «أخصائي», saved at the press, one person at a time; a refusal puts the role back
   and says why. A person with no role yet reads «أخصائي» on the board and here, marked «لم يُحدَّد
   بعد»; the toolbar counts the leaders, the specialists and those not set, so the leaders' pool
-  reads empty until roles are set. **Since 2026-12-06** (`atm-crew-board.md` §18) the board and this
-  screen list only the holders of an ATM crew job title («قائد طاقم صراف آلي», or a title starting
-  with «أخصائي صراف آلي»), and a person with no role yet takes his title's, marked «حسب الوظيفة» — the
-  leaders' pool is no longer empty. A role never edits a saved crew row: a leader already seated in
+  reads empty until roles are set. **Since 2026-12-06** (`atm-crew-board.md` §20; the owner: «هيعلم
+  على الناس بس اللى عنده ان يكون قائد او اخصائى») the board's pools hold only those whose role is set
+  here — a person not set yet is in neither pool, the save refuses him newly placed, and this screen
+  says so; no job title decides anything. A role never edits a saved crew row: a leader already seated in
   a specialist's slot keeps the seat, and the board marks it.
 - **Not carried in v1** (told to the owner): «الطاقم الثابت» (ATM has none yet), «ألوان الأنواع»
   (the type colours stay editable on «البيانات المرجعية» → «أنواع التشغيل»), the direction box's

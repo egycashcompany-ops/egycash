@@ -26,8 +26,9 @@ its entry here in the same PR.
   column), «تراجع», «تبديل», the save with its version, live updates between desks and the absence
   warnings. Not carried: «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and
   the «محصنات» counts. `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
-  one press, saved at once; a person not set yet reads his job title's role, marked «حسب الوظيفة»
-  (see «Changed»: the crew job titles). The card «موظفو الصراف الآلي — قائمة القائد» now
+  one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», and the
+  board offers him in neither pool until his role is set there (see «Changed»: the crew roles set by
+  hand). The card «موظفو الصراف الآلي — قائمة القائد» now
   says its ticks choose the crew board's people too, and its save refreshes both screens. New keys
   `atmCrew.view` / `atmCrew.plan` (super-admin only) and two navigation rows; collections
   `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles`. Run `db:sync-indexes` (the boot also
@@ -702,29 +703,27 @@ its entry here in the same PR.
   account without the crews permission sees «توزيع المحصنات» as before (a question for the owner,
   G-25).
 
-- **The crew boards offer only the owner's crew job titles, and say no «يوم التشغيلة»**
-  (`docs/12-planning/atm-crew-board.md` §18, slice S10; the owner: «شيل كلمة يوم التشغيلة دى / دى
-  انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى نقل الاموال و الصراف الالى»). The day box
-  of «لوحة التشغيلة» and «لوحة تشغيلة الصراف الآلي» shows the date and its calendar without the words
-  beside it (a screen reader still hears them; «توزيع المحصنات» and «تسليم المحصنات» keep theirs). A
-  person is crew by his HR job title, one of the seven the owner showed: on cash transfer «قائد
-  طاقم», «أخصائي نقل أموال» or «اخصائى نقل اموال مندوب خ…»; on ATM «قائد طاقم صراف آلي», «اخصائى
-  صراف الى», «اخصائى صراف الى ( تحميل )» or «اخصائى صراف الى ( موتوسيـ…» — the two his screen cut
-  off by their start, every other one exactly (a title that only starts with a specialist's name,
-  such as «اخصائى صراف الى ( صيانة )», is not crew) — read by name however it is spelled with or
-  without hamza, ى/ي, ة/ه, tatweel, marks or spaces; anybody else, or nobody without a title, is not
-  offered. Each board keeps its other rules (branch, departments, ATM
-  apart). Cash transfer: «لوحة التشغيلة», «الطاقم الثابت», «كشف الأطقم», «حضور الطاقم», «إدارات
-  العمليات»'s count and the three crew-picking screens list the titled only; the board's and the
-  standing crew's saves refuse anybody else newly placed (`OPERATIONS_CREW_MEMBER_JOB_TITLE`), and
-  somebody already on a row stays, named. ATM: the board and «القادة والأخصائيون» list the titled
-  only; the save refuses anybody else newly placed («ليس من طاقم الصراف الآلي في هذا الفرع»); the
-  role is the one set on «القادة والأخصائيون», else the title's («قائد طاقم صراف آلي» leads), so
-  the leaders' pool is full from the start — the screen marks a role taken from the title «حسب
-  الوظيفة». The hints of «إدارات العمليات» and of «موظفو الصراف الآلي — قائمة القائد», and the two
-  settings' descriptions on System settings, say that only their departments' titled employees are
-  crew. The cash-transfer slot rule still reads «كشف
-  الأطقم»'s flags (G-27).
+- **The crew roles are set by hand — no job title decides anything — and the crew boards say no
+  «يوم التشغيلة»** (`docs/12-planning/atm-crew-board.md` §20, with §18's day box; the owner: «شيل كلمة
+  يوم التشغيلة دى», then «احنا عاملين ان الاداره اللى يعلم عليها الناس اللى فيها تظهر فى التشغيله …
+  انت بقى المفروض تروح تشوف القادة والاخصائيين وتعلم عليهم فى الشاشة عشان يظهر سواء اى ايا كان بقى
+  المسمى» and, for ATM, «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»). The day box of «لوحة
+  التشغيلة» and «لوحة تشغيلة الصراف الآلي» shows the date and its calendar without the words beside
+  it (a screen reader still hears them; «توزيع المحصنات» and «تسليم المحصنات» keep theirs). Cash
+  transfer: «كشف الأطقم» lists everybody of the departments ticked on «إدارات العمليات» in the
+  branch, whatever his job title; on «لوحة التشغيلة» and «الطاقم الثابت» the captains' pool holds
+  those ticked «قائد» there (the captain-specialists last) and the specialists' pool those ticked
+  «أخصائي» alone — somebody ticked neither is in neither pool nor any slot's list until he is ticked,
+  «تحميل الطاقم الثابت» leaves him off, and the saves refuse him newly placed in any slot
+  (`OPERATIONS_CREW_MEMBER_WRONG_SLOT`; a specialist's slot took him before); somebody already seated
+  stays. A pool empty because nobody is ticked for it says so, with a link to «كشف الأطقم». ATM: the
+  board and «القادة والأخصائيون» list ATM's staff of the branch as before; a person's role is only the
+  one set on «القادة والأخصائيون» — until then he is in neither pool of the board and its save refuses
+  him newly placed (`ATM_CREW_PERSON_REFUSED` `NO_ROLE`, with its own words); with nobody of the
+  branch set, the pools say so with a link there, and «القادة والأخصائيون» marks him «لم يُحدَّد بعد»
+  and says he is not on the board until set. The hints of «إدارات العمليات» and of «موظفو الصراف الآلي
+  — قائمة القائد», and the two settings' descriptions on System settings, say so. Before the boards
+  are used, mark the roles on both screens.
 
 - **The crew screens open with their branch's data at once; «الفرع» stays to switch**
   (`docs/12-planning/atm-crew-board.md` §19, slice S11; the owner: «مش عاوز انا لما اختار الفرع يجيب

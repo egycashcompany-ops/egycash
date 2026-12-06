@@ -13,8 +13,10 @@
 //     (`offline-lock.ts` `onOfflineMessage`);
 //   · the send queue's forms go with it, and so does the plain text this page held of them
 //     (`send-queue/queue.ts` `forgetQueuedItems`, S4). Who wipes says so first, never after:
-//     `wipe.unsentWarning` before a sign-out made without the network and before an account switch,
-//     `wipe.discarded` on the reason screen of a wipe the server answered (§3.8).
+//     `wipe.unsentWarning` before a sign-out made without the network (`signOutOffline`), before
+//     one made online while forms wait (`signOutUnsent`, the owner's decision of 2026-12-06) and
+//     before an account switch, `wipe.discarded` on the reason screen of a wipe the server
+//     answered (§3.8).
 // It NEVER touches `ecms-attendance` (the phone's check-in key, one per phone and not per person),
 // the service worker's caches, the theme, the language, or the account's `localStorage` keys: those
 // are the sign-out's to clear (S1 item 4, `useSignOut.ts`), not the wipe's.

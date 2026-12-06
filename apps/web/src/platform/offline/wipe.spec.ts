@@ -8,17 +8,28 @@
 //     online, asked first, then the wipe and a report beside the platform's pending sign-out; it
 //     fails closed (a header that cannot be read is the account's copy, for one that can hold it),
 //     and a header slower than the wipe still leaves its report when it answers;
+//   · online with forms not yet sent in this account's copy (the owner's decision of 2026-12-06):
+//     asked first, with their count, before anything is sent; a cancel does nothing at all, and with
+//     none waiting, another account's copy or a header that cannot be read nothing is asked;
 //   · the account switch: confirm wipes and sends its report.
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setAccessToken } from '../../shared/lib/api-client';
+import { getAccessToken, setAccessToken } from '../../shared/lib/api-client';
 import { cancelAccountSwitch, endSessionAndCopy } from '../auth/useSignOut';
 import { dropCopyKey, heldCopyKey, makeCopy, unwrapKey } from './copy';
 import { kekFromPrf, type Bytes } from './copy-crypto';
-import { COPY_DATABASE, readHeader, recordKeys, writeRecord, type CopyHeader } from './copy-store';
+import {
+  COPY_DATABASE,
+  readHeader,
+  recordKeys,
+  writeQueueRecord,
+  writeRecord,
+  type CopyHeader,
+} from './copy-store';
 import { sealRecord } from './copy-crypto';
+import { type SignOutQuestion } from './SignOutOfflineDialog';
 import { FakeStorage } from './test-fakes';
 import {
   BLOCKED_RETRY_WAIT_MS,
@@ -68,6 +79,19 @@ const enrol = async (userId = USER): Promise<{ header: CopyHeader; kek: CryptoKe
     }),
   );
   return { header, kek };
+};
+
+/** Seal `count` forms into the send queue of the copy `header` heads: its `queueCount` follows. */
+const queueForms = async (header: CopyHeader, count: number): Promise<void> => {
+  for (let form = 0; form < count; form += 1) {
+    const key = recordKeys.queue(crypto.randomUUID());
+    await writeQueueRecord(
+      key,
+      await sealRecord(header.publicKeyJwk, { grantId: header.grantId, recordKey: key }, 1, {
+        form,
+      }),
+    );
+  }
 };
 
 /** The phone's attendance key's database, which the wipe must never touch. */
@@ -486,6 +510,209 @@ describe('the deliberate sign-out (useSignOut)', () => {
   });
 });
 
+describe('the deliberate sign-out online, with forms not yet sent (the owner, 2026-12-06)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', { localStorage: storage });
+    vi.stubGlobal('BroadcastChannel', undefined);
+    setAccessToken('token-1');
+  });
+
+  it('asks first, with the count its header holds, before anything is sent; confirmed, the logout, then the wipe', async () => {
+    const { header } = await enrol();
+    await queueForms(header, 2);
+    const log = serve();
+    const asked: Array<{ question: SignOutQuestion; sent: string[] }> = [];
+    const confirm = vi.fn(async (question: SignOutQuestion) => {
+      asked.push({ question, sent: [...log] });
+      return true;
+    });
+
+    expect(await endSessionAndCopy(USER, confirm, () => true)).toBe('loggedOut');
+
+    expect(asked).toEqual([{ question: { variant: 'unsent', unsent: 2 }, sent: [] }]);
+    expect(await readHeader()).toBeNull();
+    await vi.waitFor(() =>
+      expect(log).toEqual([
+        '/auth/logout {}',
+        `/auth/offline/check ${JSON.stringify({ grantId: GRANT, checkSecret: SECRET, wiped: true })}`,
+      ]),
+    );
+    await vi.waitFor(() => expect(storage.getItem(WIPE_REPORT_KEY)).toBeNull());
+    expect(storage.getItem('ecms.pendingSignOut')).toBeNull();
+  });
+
+  it('cancelled: nothing at all is done (no logout, no wipe, nothing forgotten or announced)', async () => {
+    const { header } = await enrol();
+    await queueForms(header, 1);
+    const held = await readHeader();
+    expect(held?.queueCount).toBe(1);
+    const log = serve();
+    storage.setItem(`ecms.nav.recent.${USER}`, '[]');
+    storage.setItem(`ecms.offlineOffer.${USER}`, '1');
+    storage.setItem('ecms.session.lastActivityAt', String(NOW));
+    const before = storage.snapshot();
+    const setItem = vi.spyOn(storage, 'setItem');
+    const removeItem = vi.spyOn(storage, 'removeItem');
+
+    expect(
+      await endSessionAndCopy(
+        USER,
+        async () => false,
+        () => true,
+      ),
+    ).toBeNull();
+
+    expect(log).toEqual([]);
+    expect(await readHeader()).toEqual(held);
+    expect(storage.snapshot()).toEqual(before);
+    // Neither the pending sign-out's mark nor the word to the other tabs, written or removed.
+    expect(setItem).not.toHaveBeenCalled();
+    expect(removeItem).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBe('token-1');
+  });
+
+  it('the order: read, asked, the logout, read again, then the wipe', async () => {
+    const { header } = await enrol();
+    const log = serve();
+    const order: string[] = [];
+    const copyOf = vi.fn(async () => {
+      order.push(`read after ${log.join(',')}`);
+      return { ...header, queueCount: 3 };
+    });
+    const confirm = vi.fn(async (question: SignOutQuestion) => {
+      order.push(`asked ${JSON.stringify(question)} after ${log.join(',')}`);
+      return true;
+    });
+    const wipe = vi.fn(async () => {
+      order.push(`wipe after ${log.join(',')}`);
+    });
+
+    expect(await endSessionAndCopy(USER, confirm, () => true, true, { copyOf, wipe })).toBe(
+      'loggedOut',
+    );
+
+    expect(order).toEqual([
+      'read after ',
+      'asked {"variant":"unsent","unsent":3} after ',
+      'read after /auth/logout {}',
+      'wipe after /auth/logout {}',
+    ]);
+    expect(wipe).toHaveBeenCalledWith({ report: true, sendReport: true });
+  });
+
+  it('confirmed once the network went meanwhile: no logout is tried; it is left pending, the report beside it', async () => {
+    const { header } = await enrol();
+    await queueForms(header, 1);
+    const log = serve();
+    let online = true;
+    const confirm = vi.fn(async () => {
+      online = false;
+      return true;
+    });
+
+    expect(await endSessionAndCopy(USER, confirm, () => online)).toBe('pending');
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(log).toEqual([]);
+    expect(await readHeader()).toBeNull();
+    expect(storage.getItem('ecms.pendingSignOut')).not.toBeNull();
+    expect(readWipeReport({ storage: () => storage })).toEqual({
+      grantId: GRANT,
+      checkSecret: SECRET,
+    });
+  });
+
+  it('with none waiting, the network gone during the read: no logout is tried; it is left pending, the report beside it', async () => {
+    // The read can take up to 3 s, on a network that only says it is there: connectivity is asked
+    // again after it, never taken from before it.
+    await enrol();
+    const log = serve();
+    let online = true;
+    const copyOf = vi.fn(async (id: string | null) => {
+      const copy = await copyOfAccount(id);
+      online = false;
+      return copy;
+    });
+    const confirm = vi.fn(async () => true);
+
+    expect(await endSessionAndCopy(USER, confirm, () => online, true, { copyOf })).toBe('pending');
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(log).toEqual([]);
+    expect(await readHeader()).toBeNull();
+    expect(storage.getItem('ecms.pendingSignOut')).not.toBeNull();
+    expect(readWipeReport({ storage: () => storage })).toEqual({
+      grantId: GRANT,
+      checkSecret: SECRET,
+    });
+  });
+
+  it('with none waiting nothing is asked: the logout follows the read, then the wipe', async () => {
+    await enrol();
+    expect((await readHeader())?.queueCount).toBe(0);
+    const log = serve();
+    const confirm = vi.fn(async () => false);
+
+    expect(await endSessionAndCopy(USER, confirm, () => true)).toBe('loggedOut');
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(await readHeader()).toBeNull();
+    await vi.waitFor(() => expect(log[0]).toBe('/auth/logout {}'));
+  });
+
+  it('another account’s copy, its forms included, is not this sign-out’s: no question, no wipe', async () => {
+    const { header } = await enrol('user-2');
+    await queueForms(header, 2);
+    const held = await readHeader();
+    expect(held?.queueCount).toBe(2);
+    const log = serve();
+    const confirm = vi.fn(async () => false);
+
+    expect(await endSessionAndCopy(USER, confirm, () => true)).toBe('loggedOut');
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(log).toEqual(['/auth/logout {}']);
+    expect(await readHeader()).toEqual(held);
+    expect(storage.getItem(WIPE_REPORT_KEY)).toBeNull();
+  });
+
+  it('an account that can hold no copy: nothing is read before the logout, and nothing is asked', async () => {
+    const { header } = await enrol();
+    const log = serve();
+    const order: string[] = [];
+    const copyOf = vi.fn(async () => {
+      order.push(`read after ${log.join(',')}`);
+      return { ...header, queueCount: 2 };
+    });
+    const confirm = vi.fn(async () => false);
+    const wipe = vi.fn(async () => undefined);
+
+    expect(await endSessionAndCopy(USER, confirm, () => true, false, { copyOf, wipe })).toBe(
+      'loggedOut',
+    );
+
+    expect(order).toEqual(['read after /auth/logout {}']);
+    expect(confirm).not.toHaveBeenCalled();
+    // After the logout, as every online sign-out: its own copy found there goes.
+    expect(wipe).toHaveBeenCalledWith({ report: true, sendReport: true });
+  });
+
+  it('not online, with forms waiting: the offline question, as before, never the online one', async () => {
+    const { header } = await enrol();
+    await queueForms(header, 2);
+    const log = serve();
+    const confirm = vi.fn(async (_question: SignOutQuestion) => true);
+
+    expect(await endSessionAndCopy(USER, confirm, () => false)).toBe('pending');
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledWith({ variant: 'offline' });
+    expect(log).toEqual([]);
+    expect(await readHeader()).toBeNull();
+    expect(storage.getItem('ecms.pendingSignOut')).not.toBeNull();
+  });
+});
+
 describe('the deliberate sign-out fails closed', () => {
   beforeEach(() => {
     vi.stubGlobal('window', { localStorage: storage });
@@ -525,7 +752,9 @@ describe('the deliberate sign-out fails closed', () => {
     expect(storage.snapshot()).toEqual({});
   });
 
-  it('online: the logout at the tap, before anything is read, then the wipe', async () => {
+  it('online: a header that cannot be read asks nothing (its count is unknown); the logout, then it is read again and wiped', async () => {
+    // Read before the logout since the owner's decision of 2026-12-06 (forms waiting are asked
+    // about first), for an account that can hold a copy; unreadable, nothing is asked.
     const log = serve();
     const order: string[] = [];
     const copyOf = vi.fn(async () => {
@@ -535,12 +764,14 @@ describe('the deliberate sign-out fails closed', () => {
     const wipe = vi.fn(async () => {
       order.push('wipe');
     });
+    const confirm = vi.fn();
 
-    expect(await endSessionAndCopy(USER, vi.fn(), () => true, true, { copyOf, wipe })).toBe(
+    expect(await endSessionAndCopy(USER, confirm, () => true, true, { copyOf, wipe })).toBe(
       'loggedOut',
     );
 
-    expect(order).toEqual(['read after /auth/logout {}', 'wipe']);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(order).toEqual(['read after ', 'read after /auth/logout {}', 'wipe']);
     expect(wipe).toHaveBeenCalledWith({ report: true, sendReport: true });
   });
 

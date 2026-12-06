@@ -27,12 +27,31 @@
 //   has confirmed `signOutOffline` (`SignOutOfflineDialog`, the hook's `confirmation`), leaving the
 //   wipe report beside the pending sign-out. A cancel does nothing at all. Any other copy (another
 //   account's) and a phone with none are left as they are, and the sign-out is the one above.
-//   It FAILS CLOSED: for an account that can hold a copy (`me.offlineEnabled`), a header that cannot
-//   be read in time is read as this account's copy (asked, then wiped), never as none. Online the
-//   header is read only after the logout, so the session ends at the tap as it always did; not
-//   online it is read first, since a cancel must change nothing, and only for an account that can
-//   hold a copy: for any other account (the switch off, a portal's) the pending sign-out is left at
-//   the tap, as it always was, and any copy left from before is the server's check's to wipe.
+// - **Forms not yet sent are warned of first, online too** (the owner's decision of 2026-12-06,
+//   «أيوه، حذّر قبل المسح»). When that copy still holds forms in its send queue (its header's
+//   `queueCount`, every form there whatever its state: waiting to be sent, sealed ones awaiting
+//   the unlock among them, and refused or forbidden ones not yet edited), an online sign-out asks
+//   before anything is sent: `signOutUnsent`, in the same dialog, with the count it read. A cancel
+//   does nothing at all; confirmed, it goes on as above, unless the network went while the
+//   question was open: then the logout is not tried, and the sign-out is left pending with the
+//   wipe report beside it, as one made without the network. With none waiting nothing is asked.
+// - **The header is read before anything is sent**, for an account that can hold a copy
+//   (`me.offlineEnabled`): online to count the forms waiting, not online to ask at all, since a
+//   cancel must change nothing. With none waiting (the common case) the logout follows that read
+//   at once (tried only if the page is still online after it, since the read can take up to 3 s),
+//   and online the header is read again after the logout for the wipe, so a copy wiped or made
+//   meanwhile is the one there now. For any other account (the switch off, a portal's)
+//   nothing is read first: online the session ends at the tap, as it always did (a copy of its own
+//   found after it still goes), and not online the pending sign-out is left at the tap, as it
+//   always was, and any copy left from before is the server's check's to wipe.
+//   It FAILS CLOSED: for an account that can hold a copy, a header that cannot be read in time is
+//   read as this account's copy, never as none: not online it is asked about, then wiped; online
+//   nothing is asked, its count being unknown, and it is wiped after the logout.
+// - **While the question is open the inactivity countdown runs on beneath it** (§3.4): `signOut`
+//   tells its caller as the question opens and closes (`WhileAsking`), and the inactivity guard,
+//   whose «Sign out now» asks through this hook, keeps renewing on activity beneath it, puts no
+//   warning up over it and, with nobody answering by the end of the window, takes it down
+//   unanswered (a cancel) and signs out as its countdown does, the copy kept.
 import { createElement, useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, setAccessToken } from '../../shared/lib/api-client';
@@ -42,7 +61,7 @@ import { signedOut } from '../../store/authSlice';
 import { recentKeyOf } from '../navigation/NavPrefs';
 import { isOnline } from '../offline/connectivity';
 import { type CopyHeader } from '../offline/copy-store';
-import { SignOutOfflineDialog } from '../offline/SignOutOfflineDialog';
+import { SignOutOfflineDialog, type SignOutQuestion } from '../offline/SignOutOfflineDialog';
 import { copyOfAccount, wipeDeviceCopy, type WipeOptions } from '../offline/wipe';
 import { logoutRequest } from './api';
 import { clearActivity } from './idle-session';
@@ -139,20 +158,61 @@ export interface SignOutCopyEnv {
 }
 
 /**
- * A sign-out the person asked for, with the offline copy (§3.8): when this phone holds the
- * signed-in account's copy and is not online, `confirm` is asked first (`signOutOffline`), and a
- * cancel answers null with nothing done. Otherwise the session ends as `endSessionHere` ends it,
- * and then the copy is wiped, leaving its report: sent at once when online, and otherwise beside
- * the pending sign-out, for the next contact. Without a copy of this account it is
- * `endSessionHere` and nothing else.
+ * What `signOut`'s caller is told of its question (§3.8): as it opens, a way to take it down
+ * unanswered, which is a cancel; and null as it closes, answered or taken down, before the sign-out
+ * goes on. The inactivity guard counts on beneath the question with it (§3.4).
+ */
+export type WhileAsking = (dismiss: (() => void) | null) => void;
+
+/** The question on screen (the hook's `confirmation`), and the one way it is answered. */
+export interface OpenQuestion {
+  question: SignOutQuestion;
+  answer: (answer: boolean) => void;
+}
+
+/**
+ * Put `question` on screen (`show`) and wait for its answer: `true` to sign out, `false` for a
+ * cancel or a dismissal. `whileAsking` is told as it opens, and as it closes before the answer is
+ * given back, so a caller that let its countdown run while it was open stops it before the
+ * sign-out goes on. Answered once: a later answer (a dismissal after the person's, or the
+ * reverse) changes nothing.
+ */
+export const askQuestion = (
+  question: SignOutQuestion,
+  show: (open: OpenQuestion | null) => void,
+  whileAsking?: WhileAsking,
+): Promise<boolean> =>
+  new Promise<boolean>((resolve) => {
+    let open = true;
+    const answer = (yes: boolean): void => {
+      if (!open) return;
+      open = false;
+      show(null);
+      whileAsking?.(null);
+      resolve(yes);
+    };
+    show({ question, answer });
+    whileAsking?.(() => answer(false));
+  });
+
+/**
+ * A sign-out the person asked for, with the offline copy (§3.8). `confirm` is asked first, and a
+ * cancel answers null with nothing done (no logout, no wipe, nothing forgotten or announced):
+ * - not online, when this phone holds the signed-in account's copy (`{ variant: 'offline' }`,
+ *   `signOutOffline`);
+ * - online, when that copy still holds forms in its send queue (`{ variant: 'unsent', unsent }`,
+ *   `signOutUnsent`, with the header's `queueCount`: the owner's decision of 2026-12-06).
+ * Otherwise, or once confirmed, the session ends as `endSessionHere` ends it, and then the copy is
+ * wiped, leaving its report: sent at once when online, and otherwise beside the pending sign-out,
+ * for the next contact. Without a copy of this account it is `endSessionHere` and nothing else.
  *
  * `canHoldCopy` is `me.offlineEnabled`: for such an account a header that cannot be read in time
- * counts as its copy (fail closed). Not online, any other account is `endSessionHere` at once, with
- * nothing read first. Never rejects.
+ * counts as its copy (fail closed), and online asks nothing, its count being unknown. Any other
+ * account is `endSessionHere` at once, with nothing read first. Never rejects.
  */
 export const endSessionAndCopy = async (
   userId: string | null,
-  confirm: () => Promise<boolean>,
+  confirm: (question: SignOutQuestion) => Promise<boolean>,
   online: () => boolean = isOnline,
   canHoldCopy = true,
   given: Partial<SignOutCopyEnv> = {},
@@ -163,14 +223,24 @@ export const endSessionAndCopy = async (
   const ours = (copy: CopyHeader | null | 'unreadable'): boolean =>
     copy === 'unreadable' ? canHoldCopy : copy !== null;
   if (online()) {
-    // Nothing is asked: the session ends at the tap, as it always did, and then the copy goes.
-    const outcome = await endSessionHere(userId, true);
+    // The forms still waiting in this account's copy, read before anything is sent, since a cancel
+    // must change nothing; none read for an account that cannot hold a copy, nor counted from a
+    // header that could not be read in time.
+    const before = canHoldCopy ? await copyOf(userId) : null;
+    const unsent = before === null || before === 'unreadable' ? 0 : before.queueCount;
+    const ask = unsent > 0;
+    if (ask && !(await confirm({ variant: 'unsent', unsent }))) return null;
+    // With none waiting the session ends at once, as it always did. The network may have gone
+    // since the tap, while the header was read or the question was open: the logout is tried only
+    // if the page is still online, and otherwise left pending, as not online below.
+    const outcome = await endSessionHere(userId, online());
+    // Read again for the wipe: a copy wiped or made meanwhile (another tab) is the one there now.
     if (ours(await copyOf(userId))) await wipe({ report: true, sendReport: online() });
     return outcome;
   }
   const copy = canHoldCopy ? await copyOf(userId) : null;
   const wiping = ours(copy);
-  if (wiping && !(await confirm())) return null;
+  if (wiping && !(await confirm({ variant: 'offline' }))) return null;
   const outcome = await endSessionHere(userId, false);
   if (wiping) await wipe({ report: true, sendReport: online() });
   return outcome;
@@ -204,12 +274,17 @@ export const withoutIdleReason = (path: string): string => {
  * account, wipes this account's offline copy, signs the store out, clears the cache and goes to
  * `signInPath`. It resolves whether this call signed the page out: `false` while an earlier tap's
  * sign-out is still under way, and when the person cancels `confirmation`, so a caller that paused
- * for it (the inactivity guard) carries on. Each caller renders `confirmation`: the
- * `signOutOffline` dialog while it asks (§3.8), null otherwise.
+ * for it (the inactivity guard) carries on. Each caller renders `confirmation`: while it asks
+ * (§3.8), `SignOutOfflineDialog` with the question put (`signOutOffline` not online,
+ * `signOutUnsent` online with forms waiting); null otherwise. A caller that passes `whileAsking`
+ * is told as that question opens and closes (the inactivity guard, which counts on beneath it).
  */
 export const useSignOut = (
   signInPath: string,
-): { signOut: () => Promise<boolean>; confirmation: JSX.Element | null } => {
+): {
+  signOut: (whileAsking?: WhileAsking) => Promise<boolean>;
+  confirmation: JSX.Element | null;
+} => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const userId = useAppSelector((state) => state.auth.me?.id ?? null);
@@ -217,49 +292,49 @@ export const useSignOut = (
   const canHoldCopy = useAppSelector((state) => state.auth.me?.offlineEnabled === true);
   // A second tap while the logout is out is the same sign-out, not another one.
   const busy = useRef(false);
-  // The answer the open `signOutOffline` dialog is waiting for; null while nothing is asked.
-  const [asking, setAsking] = useState<((answer: boolean) => void) | null>(null);
+  // The question the open dialog puts, and the answer it waits for; null while nothing is asked.
+  const [asking, setAsking] = useState<OpenQuestion | null>(null);
 
   const confirm = useCallback(
-    () =>
-      new Promise<boolean>((resolve) => {
-        setAsking(() => (answer: boolean) => {
-          setAsking(null);
-          resolve(answer);
-        });
-      }),
+    (question: SignOutQuestion, whileAsking?: WhileAsking) =>
+      askQuestion(question, setAsking, whileAsking),
     [],
   );
 
-  const signOut = useCallback(async (): Promise<boolean> => {
-    if (busy.current) return false;
-    busy.current = true;
-    let outcome: 'loggedOut' | 'pending' | null = 'pending';
-    try {
-      outcome = await endSessionAndCopy(userId, confirm, isOnline, canHoldCopy);
-    } finally {
-      busy.current = false;
-      // Cancelled at the confirmation: nothing was done, and the page stays as it is.
-      if (outcome !== null) {
-        dispatch(signedOut());
-        queryClient.clear();
-        navigate(signInPath, { replace: true });
+  const signOut = useCallback(
+    async (whileAsking?: WhileAsking): Promise<boolean> => {
+      if (busy.current) return false;
+      busy.current = true;
+      let outcome: 'loggedOut' | 'pending' | null = 'pending';
+      try {
+        const ask = (question: SignOutQuestion): Promise<boolean> => confirm(question, whileAsking);
+        outcome = await endSessionAndCopy(userId, ask, isOnline, canHoldCopy);
+      } finally {
+        busy.current = false;
+        // Cancelled at the confirmation: nothing was done, and the page stays as it is.
+        if (outcome !== null) {
+          dispatch(signedOut());
+          queryClient.clear();
+          navigate(signInPath, { replace: true });
+        }
       }
-    }
-    if (outcome === null) return false;
-    // Left while the api still answers (a 5xx, a lost answer): connectivity stays `online`, so no
-    // return to it would complete it on this page. Tried once more now, then at the next open or
-    // the next return to `online`.
-    if (outcome === 'pending' && isOnline()) void completePendingSignOut();
-    return true;
-  }, [dispatch, navigate, signInPath, userId, canHoldCopy, confirm]);
+      if (outcome === null) return false;
+      // Left while the api still answers (a 5xx, a lost answer): connectivity stays `online`, so no
+      // return to it would complete it on this page. Tried once more now, then at the next open or
+      // the next return to `online`.
+      if (outcome === 'pending' && isOnline()) void completePendingSignOut();
+      return true;
+    },
+    [dispatch, navigate, signInPath, userId, canHoldCopy, confirm],
+  );
 
   const confirmation =
     asking === null
       ? null
       : createElement(SignOutOfflineDialog, {
-          onConfirm: () => asking(true),
-          onCancel: () => asking(false),
+          ...asking.question,
+          onConfirm: () => asking.answer(true),
+          onCancel: () => asking.answer(false),
         });
 
   return { signOut, confirmation };

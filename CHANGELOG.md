@@ -637,6 +637,36 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Offline use: a sign-out made online now warns before it deletes forms not yet sent.** The
+  owner's decision of 2026-12-06 («أيوه، حذّر قبل المسح»), raised by the S4 review
+  (`docs/12-planning/offline-mode-design.md` §3.8, §3.14, §7 S4, §8). Until now the deliberate
+  sign-out made online (the Topbar's, «Sign out now» in the inactivity warning) logged out at the
+  tap and then deleted this account's copy on the phone with every form still in its send queue
+  (whatever its state: waiting to be sent, sealed ones awaiting the unlock among them, and refused
+  or forbidden ones not yet edited), without a word. Now, when that copy still holds such forms, it
+  asks first, before anything is sent: «تسجيل الخروج» with
+  «تسجيل الخروج يحذف النسخة المحفوظة على هذا الهاتف.» and «ستُحذف معها طلبات لم تُرسل (n).», the
+  count read from the copy's header. Cancel changes nothing at all (no logout, no wipe, nothing
+  forgotten, no other tab signed out);
+  confirmed, the sign-out goes on as before: the logout, then the wipe, with its report sent at
+  once (or, if the network went while the header was read or the question was open, the pending
+  sign-out with the report beside it). With nothing waiting, with another account's copy, or with
+  none, nothing is asked and the logout follows at once; a header that cannot be read in time asks
+  nothing (the count is unknown) and is still wiped after the logout. Asked from «Sign out now»,
+  the inactivity countdown now runs on beneath the question, either one (the offline question
+  included), with no warning put up over it: activity there renews the session, whose clock runs
+  on the server while the person reads, and with nobody answering by the end of the window the
+  question is taken down unanswered and the session ends as the countdown ends it, the copy kept;
+  before, the countdown waited for the answer, so a question left open kept the account's screen
+  up for good. Web only, no server change: `useSignOut.ts` (`endSessionAndCopy` reads the header
+  before the logout for an account that can hold a copy; `signOut(whileAsking?)` and
+  `askQuestion` tell the caller as the question opens and closes), `IdleSessionGuard.tsx`
+  («Sign out now» passes `whileAsking`), `SignOutOfflineDialog.tsx` (the `unsent` variant),
+  `wipe.ts` (a comment), and the new key `platform.offline.signOutUnsent` in both languages.
+  Specs: the online cases of `wipe.spec.ts`, `askQuestion` in `useSignOut.spec.ts`, the source
+  pins of `sign-out-wiring.spec.ts`, and the online question in both languages in
+  `send-queue/queue-screens.spec.tsx`.
+
 - **The phone's attendance key is kept through one shared IndexedDB helper, where it always was.**
   Slice S3a.1 of the offline-mode design (`docs/12-planning/offline-mode-design.md` §3.5); nothing
   changes for anyone, and nothing new is offered.

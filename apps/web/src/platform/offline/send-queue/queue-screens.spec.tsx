@@ -10,6 +10,8 @@
 //   · the sign-in-again sheet: `reconnect.queue`; and its switch, `wipe.unsentWarning`;
 //   · a wipe: `wipe.discarded` after the server's, `wipe.unsentWarning` before a sign-out made
 //     without the network and before the account switch, so the queue goes only after a warning;
+//     and before a sign-out made online too (`signOutUnsent`, the owner's decision of 2026-12-06),
+//     with the count the sign-out read, and never a word of a missing connection;
 //   · My Attendance's table: the queued filings as rows of their own, with their state, never
 //     «قُدّم»;
 //   · the two toasts, where each is raised: `queue.saved` by the dialog once a filing is queued,
@@ -351,6 +353,40 @@ describe('a wipe discards the queue only after warning', () => {
     ).not.toContain('data-unsent-warning');
   });
 
+  it('a sign-out made online says it first too, with the count it read (`signOutUnsent`)', () => {
+    for (const locale of LOCALES) {
+      const html = render(
+        <SignOutOfflineDialog
+          variant="unsent"
+          unsent={4}
+          onConfirm={() => undefined}
+          onCancel={() => undefined}
+        />,
+        locale,
+      );
+      expect(html).toContain('data-sign-out-question="unsent"');
+      expect(html).toContain(said(locale, 'platform.offline.signOutUnsent'));
+      expect(html).toContain('data-unsent-warning="4"');
+      expect(html).toContain(said(locale, 'platform.offline.wipe.unsentWarning', { count: 4 }));
+      // Its title and buttons are the sign-out's, and the cancel.
+      expect(html).toContain(said(locale, 'platform.shell.signOut'));
+      expect(html).toContain(said(locale, 'common.cancel'));
+      // Never the question of a sign-out without the network: the page is online.
+      expect(html).not.toContain(said(locale, 'platform.offline.signOutOffline'));
+    }
+  });
+
+  it('the question made without the network stays its own', () => {
+    for (const locale of LOCALES) {
+      const html = render(
+        <SignOutOfflineDialog onConfirm={() => undefined} onCancel={() => undefined} unsent={1} />,
+        locale,
+      );
+      expect(html).toContain('data-sign-out-question="offline"');
+      expect(html).not.toContain(said(locale, 'platform.offline.signOutUnsent'));
+    }
+  });
+
   it('so does the account switch at the sign-in page', () => {
     for (const locale of LOCALES) {
       const html = render(
@@ -439,6 +475,11 @@ describe('the words are the reviewed ones (§3.14)', () => {
       'platform.offline.wipe.unsentWarning',
       'ستُحذف معها طلبات لم تُرسل ({{count}}).',
       'Unsent requests will be deleted with it ({{count}}).',
+    ],
+    [
+      'platform.offline.signOutUnsent',
+      'تسجيل الخروج يحذف النسخة المحفوظة على هذا الهاتف.',
+      'Signing out deletes the saved copy on this phone.',
     ],
     [
       'platform.offline.expiry.endedQueue',

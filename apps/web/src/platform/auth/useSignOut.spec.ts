@@ -1043,3 +1043,71 @@ describe('the offline copy (S3a.4): with none on the phone, the sign-out is the 
     expect(browser.sessions[0]?.revoked).toBe('logout');
   });
 });
+
+describe('the question, while it is open (§3.8; the inactivity guard counts on beneath it, §3.4)', () => {
+  type Open = { question: unknown; answer: (answer: boolean) => void } | null;
+
+  it('tells its caller as it opens, and as it closes before the answer is given back', async () => {
+    const tab = await openTab();
+    const events: string[] = [];
+    const seen: { open: Open } = { open: null };
+    const asked = tab.askQuestion(
+      { variant: 'unsent', unsent: 2 },
+      (open) => {
+        events.push(open === null ? 'hidden' : 'shown');
+        seen.open = open;
+      },
+      (dismiss) => events.push(dismiss === null ? 'closed' : 'open'),
+    );
+
+    expect(events).toEqual(['shown', 'open']);
+    expect(seen.open?.question).toEqual({ variant: 'unsent', unsent: 2 });
+    seen.open?.answer(true);
+    // Before the sign-out goes on: a caller that let its countdown run stops it first.
+    expect(events).toEqual(['shown', 'open', 'hidden', 'closed']);
+    expect(await asked).toBe(true);
+  });
+
+  it('taken down unanswered, it is a cancel; answered once, a later answer changes nothing', async () => {
+    const tab = await openTab();
+    const seen: { open: Open; dismiss: (() => void) | null; told: number } = {
+      open: null,
+      dismiss: null,
+      told: 0,
+    };
+    const asked = tab.askQuestion(
+      { variant: 'offline' },
+      (open) => {
+        seen.open = open;
+      },
+      (dismiss) => {
+        seen.dismiss = dismiss;
+        seen.told += 1;
+      },
+    );
+    const dismiss = seen.dismiss;
+    const answer = seen.open?.answer;
+    expect(dismiss).not.toBeNull();
+
+    dismiss?.();
+    expect(seen.open).toBeNull();
+    expect(seen.dismiss).toBeNull();
+    // The person's tap a moment late, and the dismissal again: neither is an answer now.
+    answer?.(true);
+    dismiss?.();
+
+    expect(await asked).toBe(false);
+    expect(seen.told).toBe(2);
+  });
+
+  it('with no caller listening (the Topbar), it is the question and its answer alone', async () => {
+    const tab = await openTab();
+    const seen: { open: Open } = { open: null };
+    const asked = tab.askQuestion({ variant: 'offline' }, (open) => {
+      seen.open = open;
+    });
+    seen.open?.answer(false);
+    expect(await asked).toBe(false);
+    expect(seen.open).toBeNull();
+  });
+});

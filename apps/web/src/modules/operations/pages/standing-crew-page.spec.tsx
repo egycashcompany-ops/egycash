@@ -1142,3 +1142,18 @@ describe('S8 — nothing of ATM on «الطاقم الثابت»', () => {
     }
   });
 });
+
+// §20 (docs/12-planning/atm-crew-board.md) — «الطاقم الثابت»'s pools hold the marked only, as the
+// board's: here the roster holds one ticked «قائد» and nobody ticked «أخصائي», so «الأخصائيون» says so
+// and links to «كشف الأطقم».
+describe('§20 — the standing crew’s pools hold the marked only', () => {
+  it('an empty specialists’ pool says nobody is ticked «أخصائي», with the way to «كشف الأطقم»', () => {
+    const html = renderPage();
+    const specialists = between(html, 'data-plan-pool="specialists"', '</section>');
+    expect(text(specialists)).toContain(t('operations.crew.pools.noSpecialistsFlagged'));
+    expect(specialists).toContain('href="/operations/requirements"');
+    const captains = between(html, 'data-plan-pool="captains"', '</section>');
+    expect(text(captains)).not.toContain(t('operations.crew.pools.noCaptainsFlagged'));
+    expect(captains).toContain(CAPTAIN.fullNameAr);
+  });
+});

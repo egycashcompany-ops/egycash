@@ -256,6 +256,8 @@ const resolveDay = (raw: string | null): string | null =>
 
 /** The settings screen whose card chooses the ATM crew's departments (R-5), and its grant. */
 const ATM_SETTINGS_ROUTE = '/atm/settings';
+/** «القادة والأخصائيون» — where a person's role is set (§20: the pools offer nobody else). */
+const ATM_CREW_ROLES_ROUTE = '/atm/crew-roles';
 const ATM_SETTINGS_PERMISSION = 'atmSettings.manage';
 
 /** The CIT board's table, fitted to a row of controls (`CREW_PLAN_TABLE`), and its row halo. */
@@ -1704,6 +1706,21 @@ const AtmCrewBoard = (): JSX.Element => {
       {t('atm.crew.roster.link')}
     </Link>
   ) : null;
+  // §20 — the owner, 2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». The pools
+  // hold only those whose role is recorded (`atmCrewMember`); with the branch's crew but nobody of it
+  // recorded, each pool says so, with the way to «القادة والأخصائيون» for this branch.
+  const nobodyRecorded = crew.length > 0 && people.every((one) => !one.inCrew || !one.roleRecorded);
+  const rolesHint = nobodyRecorded ? (
+    <p className={NOTICE} data-atm-crew-pool-hint="true">
+      {t('atm.crew.pools.noRoles')}{' '}
+      <Link
+        to={`${ATM_CREW_ROLES_ROUTE}?branch=${encodeURIComponent(branch ?? '')}`}
+        className="font-medium underline"
+      >
+        {t('atm.crew.pools.rolesLink')}
+      </Link>
+    </p>
+  ) : undefined;
 
   const countChip = (
     filter: ShiftTypeFilter,
@@ -2133,6 +2150,7 @@ const AtmCrewBoard = (): JSX.Element => {
                         ) : null
                       }
                       flagFilters={false}
+                      emptyHint={rolesHint}
                     />
                   );
                 })}

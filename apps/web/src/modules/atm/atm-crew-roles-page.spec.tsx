@@ -248,37 +248,32 @@ describe('the table (§10.13)', () => {
     expect(tagOf(specialist, 'data-role-option="specialist"')).toContain('aria-checked="true"');
   });
 
-  // §18 (2026-12-06): with no role recorded, the role is the job title's — the server's `role` —
-  // and the badge says so: «حسب الوظيفة», where it said «لم يُحدَّد بعد».
-  it('a person with no role recorded reads his job title’s role, with the badge «حسب الوظيفة»', () => {
+  it('a person with no role recorded reads «أخصائي», with the badge «لم يُحدَّد بعد»', () => {
     const html = render();
     const unset = html.slice(html.indexOf(`data-atm-crew-role="${U1}"`));
     expect(tagOf(unset, 'data-role-option="specialist"')).toContain('aria-checked="true"');
     expect(unset).toContain(`data-atm-crew-role-unset="${U1}"`);
     expect(unset).toContain(t('atm.crewRoles.unset'));
     expect(html.match(/data-atm-crew-role-unset=/gu)).toHaveLength(1);
-    // A leader by his title: «قائد» pressed, the same badge.
-    const byTitle = render({
-      roles: { people: [rolePerson(U1, { role: 'leader', roleRecorded: false })] },
-    });
-    const leader = byTitle.slice(byTitle.indexOf(`data-atm-crew-role="${U1}"`));
-    expect(tagOf(leader, 'data-role-option="leader"')).toContain('aria-checked="true"');
-    expect(leader).toContain(t('atm.crewRoles.unset'));
-    expect(t('atm.crewRoles.unset')).toBe('حسب الوظيفة');
-    expect(t('atm.crewRoles.unset', undefined, 'en')).toBe('By job title');
   });
 
-  it('counts the leaders and specialists set here and those by job title, and says the rule (B2)', () => {
+  // §20 — the owner, 2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». Whoever is
+  // not set yet is not on the board: the screen says so while anybody is not set.
+  it('says that whoever is not set yet is not on the board — only while somebody is not set', () => {
+    const html = render();
+    expect(html).toContain('data-atm-crew-roles-unset="true"');
+    expect(html).toContain(t('atm.crewRoles.unsetNotice'));
+    const allSet = render({
+      roles: { people: PEOPLE.map((one) => ({ ...one, roleRecorded: true })) },
+    });
+    expect(allSet).not.toContain('data-atm-crew-roles-unset');
+  });
+
+  it('counts the branch’s leaders, specialists and those not set yet, and says the rule (B2)', () => {
     expect(crewRoleCounts(PEOPLE)).toEqual({ leaders: 1, specialists: 1, unset: 1 });
     const html = render();
     expect(html).toContain(
       t('atm.crewRoles.counts', { leaders: '١', specialists: '١', unset: '١' }),
-    );
-    expect(t('atm.crewRoles.counts', { leaders: '١', specialists: '٢', unset: '٣' })).toBe(
-      'المحدَّد هنا: القادة ١ · الأخصائيون ٢ · حسب الوظيفة ٣',
-    );
-    expect(t('atm.crewRoles.counts', { leaders: '1', specialists: '2', unset: '3' }, 'en')).toBe(
-      'Set here: leaders 1 · specialists 2 · By job title 3',
     );
     expect(html).toContain(t('atm.crewRoles.rule'));
   });
@@ -342,16 +337,11 @@ describe('the notices of §10.8 item 4', () => {
     ).not.toContain('data-atm-crew-settings-link');
   });
 
-  it('departments ticked, nobody of this branch in them with an ATM crew job title', () => {
+  it('departments ticked, nobody of this branch in them', () => {
     const html = render({ roles: { people: [] } });
     expect(html).toContain('data-atm-crew-notice="emptyBranch"');
     expect(html).toContain(t('atm.crew.roster.emptyBranch'));
     expect(render()).not.toContain('data-atm-crew-notice');
-    // §18: the words say the job title too, not only the department.
-    expect(t('atm.crew.roster.emptyBranch')).toContain('قائد أو أخصائي صراف آلي');
-    expect(t('atm.crew.roster.emptyBranch', undefined, 'en')).toContain(
-      'ATM crew leader or specialist job title',
-    );
   });
 });
 

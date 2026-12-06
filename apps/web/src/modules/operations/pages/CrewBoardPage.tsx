@@ -206,7 +206,7 @@ import {
   TimePicker,
   VanPicker,
 } from '../components/CrewPlanControls';
-import { CrewPlanPool } from '../components/CrewPlanPools';
+import { CrewPlanPool, CrewPoolMarksHint } from '../components/CrewPlanPools';
 import { CrewCashNotice } from '../components/CrewCashNotice';
 import { CrewRosterNotice } from '../components/CrewRosterNotice';
 import { CrewSlotPicker } from '../components/CrewSlotPicker';
@@ -2455,6 +2455,12 @@ export const CrewBoardPage = (): JSX.Element => {
                             onReturn={() => free(selected)}
                           />
                         ) : null
+                      }
+                      // §20: empty because nobody on the roster is ticked for it on «كشف الأطقم».
+                      emptyHint={
+                        members.length > 0 && listing.total === 0 ? (
+                          <CrewPoolMarksHint pool={pool} />
+                        ) : undefined
                       }
                     />
                   );

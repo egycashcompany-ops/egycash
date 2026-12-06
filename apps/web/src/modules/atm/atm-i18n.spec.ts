@@ -423,6 +423,9 @@ const CREW_BOARD_KEYS = [
   'atm.crew.roster.emptyBranch',
   'atm.crew.pools.emptyLeaders',
   'atm.crew.pools.emptySpecialists',
+  // §20: the pools when nobody of the branch has a role set, and the way to set them.
+  'atm.crew.pools.noRoles',
+  'atm.crew.pools.rolesLink',
   'atm.crew.viewOnly',
   'atm.crew.placedTwice',
   'atm.crew.short.leader',
@@ -453,6 +456,8 @@ const CREW_ROLES_KEYS = [
   'atm.crewRoles.failed',
   'atm.crewRoles.empty',
   'atm.crewRoles.noMatch',
+  // §20: whoever is not set yet is not on the board.
+  'atm.crewRoles.unsetNotice',
 ];
 
 describe('atm i18n catalog', () => {
@@ -549,7 +554,7 @@ describe('atm i18n catalog', () => {
       ...['NOT_ACTIVE', 'NOT_ATM', 'OTHER_BRANCH', 'IN_WORKSHOP'].map(
         (code) => `atm.crew.refusal.vehicle.${code}`,
       ),
-      ...['NOT_CREW', 'EXITED', 'ABSENT', 'ON_LEAVE', 'WRONG_SLOT'].map(
+      ...['NOT_CREW', 'EXITED', 'ABSENT', 'ON_LEAVE', 'NO_ROLE', 'WRONG_SLOT'].map(
         (code) => `atm.crew.refusal.person.${code}`,
       ),
       ...[
@@ -614,41 +619,75 @@ describe('atm i18n catalog', () => {
     ).toContain(translate(locale, 'atm.nav.crewBoard'));
   });
 
-  // The code review of §18 (2026-12-06), finding 2: of the ticked departments' employees, the crew
-  // board and the roles screen offer only the ATM crew titled (JT-6); the leader list is unchanged.
+  // §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «الصراف الالى مش هيختار ادارات
+  // هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». The card's people are listed on «القادة
+  // والأخصائيون»; the ATM crew board offers only those set there; the maintenance leader list is as
+  // before.
   it.each([
     [
       'ar',
-      'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. أما لوحة تشغيلة الصراف الآلي و«القادة والأخصائيون» فلا تعرضان منهم إلا مَن يحمل وظيفة قائد أو أخصائي صراف آلي، كلٌّ في فرعه.',
+      'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا.',
     ],
     [
       'en',
-      'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited. Of them, the ATM crew board and Leaders and specialists offer only those with an ATM crew leader or specialist job title, each in their branch.',
+      'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and are listed on Leaders and specialists, each in their branch; the ATM crew board offers only those set there as a leader or a specialist.',
     ],
   ] as const)(
-    'the leader list’s hint: the crew screens offer only the ATM crew titles, in %s',
+    'the leader list’s hint: listed on «القادة والأخصائيون», offered once set (§20), in %s',
     (locale, words) => {
       expect(translate(locale, 'atm.settings.leaders.hint')).toBe(words);
     },
   );
 
-  // A leftover of §18 found by its review (§18.5, §19): the System settings description of the same
-  // setting said its departments' employees appear on the ATM crew board; only the ATM crew titled do.
+  // The System settings description of the same setting says the same.
   it.each([
     [
       'ar',
-      'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. أما لوحة تشغيلة الصراف الآلي و«القادة والأخصائيون» فلا تعرضان منهم إلا مَن يحمل وظيفة قائد أو أخصائي صراف آلي، كلٌّ في فرعه. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+      'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
     ],
     [
       'en',
-      'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited. Of them, the ATM crew board and Leaders and specialists offer only those with an ATM crew leader or specialist job title, each in their branch. When none is chosen, the department named ATM is used.',
+      'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists; the ATM crew board offers only those set there as a leader or a specialist. When none is chosen, the department named ATM is used.',
     ],
   ] as const)(
-    'the System settings description of the leader list: only the ATM crew titled are crew, in %s',
+    'the System settings description of the leader list (§20), in %s',
     (locale, words) => {
       expect(
         translate(locale, 'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds'),
       ).toBe(words);
+    },
+  );
+
+  // §20 — the board's pools and its refusal, and the roles screen's line, in both languages.
+  it.each([
+    [
+      'ar',
+      'لم يُحدَّد بعد قائد ولا أخصائي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
+      'تحديد القادة والأخصائيين',
+      'لا يوجد أخصائيون — يُحدَّدون في «القادة والأخصائيون»',
+      'N لم يُحدَّد دوره بعد في «القادة والأخصائيون»، فلا يُعيَّن على اللوحة حتى يُحدَّد',
+      'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا.',
+    ],
+    [
+      'en',
+      "Nobody of this branch's crew is set as a leader or a specialist yet; the board offers only those whose role is set on Leaders and specialists.",
+      'Set the leaders and specialists',
+      'No specialists — they are set on Leaders and specialists',
+      'N has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
+      'Anyone not set yet is not offered on the ATM crew board until set as a leader or a specialist.',
+    ],
+  ] as const)(
+    'the words of the roles set by hand (§20), in %s',
+    (locale, noRoles, link, emptySpecialists, noRole, unset) => {
+      expect(translate(locale, 'atm.crew.pools.noRoles')).toBe(noRoles);
+      expect(translate(locale, 'atm.crew.pools.rolesLink')).toBe(link);
+      expect(translate(locale, 'atm.crew.pools.emptySpecialists')).toBe(emptySpecialists);
+      expect(translate(locale, 'atm.crew.refusal.person.NO_ROLE', { name: 'N' })).toBe(noRole);
+      expect(translate(locale, 'atm.crewRoles.unsetNotice')).toBe(unset);
+      // The pre-§18 words of the badge and the counts.
+      expect(translate(locale, 'atm.crewRoles.unset')).toBe(
+        locale === 'ar' ? 'لم يُحدَّد بعد' : 'Not set yet',
+      );
     },
   );
 

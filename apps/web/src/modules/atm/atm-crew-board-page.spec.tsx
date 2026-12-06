@@ -35,6 +35,13 @@ const API = read('./api/crew-api.ts');
 
 const t = (key: string, params?: Record<string, string | number>, locale: Locale = 'ar'): string =>
   translate(locale, key, params);
+/** What a slice of markup reads as: its tags gone, the quotes read back, the spaces one. */
+const text = (html: string): string =>
+  html
+    .replace(/<[^>]+>/gu, ' ')
+    .replace(/&quot;/gu, '"')
+    .replace(/&#x27;/gu, "'")
+    .replace(/\s+/gu, ' ');
 
 const BRANCH = 'b5000000000000000000a001';
 const OTHER = 'b5000000000000000000a002';
@@ -405,6 +412,71 @@ describe('the board as drawn', () => {
     expect(html).not.toContain(`data-row-add-evening="van:${V3}"`);
     expect(html).not.toContain(`data-row-add-evening="van:${V4}"`);
     expect(PAGE).toContain('canAddEvening(rows, row, workshopIds)');
+  });
+});
+
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «الصراف الالى مش هيختار ادارات
+// هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». The pools hold only those whose role is
+// recorded on «القادة والأخصائيون»; somebody with none is in neither (D7's specialist no longer fills
+// them); with nobody of the branch recorded, the pools say so and link to «القادة والأخصائيون».
+describe('§20 — the pools hold the recorded only', () => {
+  const S2 = 'e5000000000000000000a012';
+  /** One pool's markup, by its `data-plan-pool`. */
+  const poolOf = (html: string, pool: 'captains' | 'specialists'): string => {
+    const at = html.indexOf(`data-plan-pool="${pool}"`);
+    expect(at, pool).toBeGreaterThan(-1);
+    return html.slice(at, html.indexOf('</section>', at));
+  };
+  const nameOf = (employeeId: string): string => `موظف تجريبي ${employeeId.slice(-2)}`;
+
+  it('somebody with no role recorded is in neither pool; the recorded are in theirs', () => {
+    const html = render({
+      board: {
+        people: [
+          person(L1, { role: 'leader' }),
+          person(S1),
+          person(S2, { role: 'specialist', roleRecorded: false }),
+        ],
+      },
+    });
+    expect(text(poolOf(html, 'captains'))).toContain(nameOf(L1));
+    expect(text(poolOf(html, 'specialists'))).toContain(nameOf(S1));
+    for (const pool of ['captains', 'specialists'] as const) {
+      expect(text(poolOf(html, pool)), pool).not.toContain(nameOf(S2));
+    }
+    expect(html).not.toContain('data-atm-crew-pool-hint');
+  });
+
+  it('nobody of the branch recorded: each pool says so, linking to «القادة والأخصائيون»', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({
+        locale,
+        board: {
+          people: [
+            person(L1, { role: 'specialist', roleRecorded: false }),
+            person(S1, { role: 'specialist', roleRecorded: false }),
+          ],
+        },
+      });
+      for (const pool of ['captains', 'specialists'] as const) {
+        const markup = poolOf(html, pool);
+        expect(text(markup), `${locale} ${pool}`).toContain(
+          t('atm.crew.pools.noRoles', undefined, locale),
+        );
+        expect(markup).toContain(`href="/atm/crew-roles?branch=${BRANCH}"`);
+        expect(text(markup)).toContain(t('atm.crew.pools.rolesLink', undefined, locale));
+      }
+    }
+  });
+
+  it('leaders recorded, no specialist: the specialists’ pool says where they are set', () => {
+    const html = render({
+      board: {
+        people: [person(L1, { role: 'leader' }), person(S2, { roleRecorded: false })],
+      },
+    });
+    expect(text(poolOf(html, 'specialists'))).toContain(t('atm.crew.pools.emptySpecialists'));
+    expect(html).not.toContain('data-atm-crew-pool-hint');
   });
 });
 

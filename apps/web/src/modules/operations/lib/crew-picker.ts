@@ -13,7 +13,8 @@
 // WHAT IT LISTS (Round 23) — ONLY WHO FITS THE SLOT: «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى
 // حالة انه قائد اخصائى». «قائد الطاقم» lists the captains, then the captain-specialists; «أخصائي 1» and
 // «أخصائي 2» list the specialists, then the captain-specialists — «يكونوا فى الاخر». A captain-only is
-// never offered for a specialist's slot, nor a specialist for the captain's.
+// never offered for a specialist's slot, nor a specialist for the captain's — nor (§20, «وانا اللى
+// احدد مين قائد ومين اخصائى») anybody ticked neither «قائد» nor «أخصائي» on «كشف الأطقم», for any.
 //
 // THE CAPTAIN-SPECIALISTS ARE FOLDED IN, NOT A TAB OF THEIR OWN: they close each part of the list,
 // as they close «القادة» (`inListOrder` — the pools' own tails). A tab hides the fallback behind a
@@ -35,8 +36,8 @@ import {
   EMPTY_POOL_QUERY,
   awayOf,
   countFree,
+  crewMarksFitSlot,
   crewRoleOf,
-  fitsCrewSlot,
   inListOrder,
   matchesPoolQuery,
   seatOf,
@@ -81,9 +82,8 @@ export const slotPickList = (
   target: { key: string; slot: CrewSlot },
   search: string,
 ): { options: PickOption[]; free: number } => {
-  const fitting = members.filter((member) =>
-    fitsCrewSlot(crewRoleOf(member.requirements), target.slot),
-  );
+  // §20: nobody ticked neither «قائد» nor «أخصائي» is offered — no slot takes him newly.
+  const fitting = members.filter((member) => crewMarksFitSlot(member.requirements, target.slot));
   const options = inListOrder(
     fitting.filter((member) => matchesPoolQuery(member, { ...EMPTY_POOL_QUERY, search })),
     rows,

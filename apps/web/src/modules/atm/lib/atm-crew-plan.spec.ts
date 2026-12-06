@@ -7,10 +7,11 @@ import {
   type AtmCrewPersonDto,
   type AtmCrewRowDto,
   type AtmCrewVanDto,
+  type OperationsCrewMemberDto,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { translate } from '../../../platform/localization/i18n';
-import { crewRoleOf, planPoolOf } from '../../operations/lib/crew-plan';
+import { PLAN_POOLS, crewRoleOf, listPool, planPoolOf } from '../../operations/lib/crew-plan';
 import {
   ATM_SWAP_MODEL,
   addEvening,
@@ -19,6 +20,7 @@ import {
   atmLooseNumber,
   atmPlanRefusal,
   atmReleaseVan,
+  atmRoleOfMember,
   atmRowShortfall,
   atmSeatsOf,
   atmShortWords,
@@ -816,6 +818,28 @@ describe('the people, the marks, the names', () => {
     expect(planPoolOf(specialist)).toBe('specialists');
     expect(leader).toMatchObject({ hasWeapon: false, hasLicense: false, assignedVehicleId: null });
     expect(atmCrewMember(person(S1, { availability: 'absent' })).availability).toBe('absent');
+  });
+
+  // §20 — the owner, 2026-12-06: «الصراف الالى … هيعلم على الناس بس اللى عنده ان يكون قائد او
+  // اخصائى». The role is only the one recorded on «القادة والأخصائيون»: somebody with none is in
+  // neither pool (D7's specialist no longer fills the pools), though seated he still reads red.
+  it('atmCrewMember: nobody unrecorded is in either pool; seated, he still reads a specialist (D7)', () => {
+    const unrecorded = atmCrewMember(person(S1, { role: 'specialist', roleRecorded: false }));
+    expect(planPoolOf(unrecorded)).toBeNull();
+    expect(crewRoleOf(unrecorded.requirements)).toBe('specialist');
+    expect(atmRoleOfMember(unrecorded)).toBe('specialist');
+    expect(planPoolOf(atmCrewMember(person(S1, { role: 'specialist' })))).toBe('specialists');
+    const pools = (members: OperationsCrewMemberDto[]) =>
+      PLAN_POOLS.map((pool) =>
+        listPool(members, pool, [], { search: '', flags: [] }).listed.map((m) => m.employeeId),
+      );
+    expect(
+      pools([
+        atmCrewMember(person(L1, { role: 'leader' })),
+        unrecorded,
+        atmCrewMember(person(S2, { role: 'specialist' })),
+      ]),
+    ).toEqual([[L1], [S2]]);
   });
 
   it('B2 marks only a leader in a specialist’s slot', () => {

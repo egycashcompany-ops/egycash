@@ -224,6 +224,18 @@ describe('E — the list a slot opens is the drop’s own rule', () => {
     ).toEqual(['e-0300057']);
   });
 
+  // §20 — «وانا اللى احدد مين قائد ومين اخصائى»: nobody ticked neither «قائد» nor «أخصائي» is on the
+  // board until he is ticked — no slot's list offers him, nor counts him free.
+  it('offers nobody ticked neither «قائد» nor «أخصائي», in any slot’s list', () => {
+    const unticked = person('0400001', 'رامي فاروق عادل', { hasSignature: true });
+    for (const slot of ['captain', 'specialist1', 'specialist2'] as const) {
+      const before = slotPickList(ROSTER, ROWS, { key: LOOSE.key, slot }, '');
+      const list = slotPickList([...ROSTER, unticked], ROWS, { key: LOOSE.key, slot }, '');
+      expect(ids(list.options), slot).not.toContain('e-0400001');
+      expect(list.free, slot).toBe(before.free);
+    }
+  });
+
   // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى».
   it('offers a specialist’s slot the specialists, then the captain-specialists — never a captain-only', () => {
     for (const slot of ['specialist1', 'specialist2'] as const) {
@@ -680,14 +692,15 @@ describe('Round 23 — a seat held from before the rule is marked, never removed
 
   it('says the server’s refusal in both languages, and rings him on the row it names', () => {
     const failure = new ApiError('OPERATIONS_CREW_MEMBER_WRONG_SLOT', 'wrong slot', 422);
+    // §20: the words name somebody ticked neither «قائد» nor «أخصائي» too — no slot takes him.
     expect(errorMessage(failure, 'ar')).toBe(
-      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد.',
+      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد، أو مَن لم يُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم».',
     );
     expect(errorMessage(failure, 'en')).toContain('captain in a specialist’s slot');
     const page = read('../pages/CrewBoardPage.tsx');
     expect(page).toContain("(refusal?.field === 'crew' || refusal?.field === 'slot') &&");
     expect(t('operations.crewPlan.refused.notSpecialist', { name: 'أحمد' })).toBe(
-      'أحمد قائد فقط — أخرِجه من خانة الأخصائي في هذا الصف.',
+      'أحمد ليس أخصائيًا — أخرِجه من خانة الأخصائي في هذا الصف.',
     );
   });
 });

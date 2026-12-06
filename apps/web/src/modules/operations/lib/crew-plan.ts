@@ -38,8 +38,10 @@ import {
   OPERATIONS_CREW_ROW_COLOURS,
   asciiDigits,
   canonicalCrewRowColour,
+  crewMarksFitSlot,
   crewRoleOf,
   fitsCrewSlot,
+  isCrewRoleMarked,
   type ApiErrorDetail,
   type OperationsCrewAvailability,
   type OperationsCrewBoardCrewDto,
@@ -530,9 +532,14 @@ export const parseClock = (typed: string): string | null | undefined => {
  *                    kind fit for every slot;
  *   · `specialist` — everybody else (no «قائد», or no requirements row at all): red, in الأخصائيون,
  *                    the specialists' slots only — the answer legacy gave an employee nobody ticked.
+ *
+ * §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين
+ * اخصائى». The role is only the one ticked on «كشف الأطقم»: somebody ticked neither «قائد» nor
+ * «أخصائي» (or with no row) reads red where he ALREADY sits, but is in neither pool, no slot's list
+ * offers him, and no slot takes him newly (`isCrewRoleMarked`, `crewMarksFitSlot`) — the save's rule.
  */
 export type CrewRole = OperationsCrewRole;
-export { crewRoleOf, fitsCrewSlot };
+export { crewMarksFitSlot, crewRoleOf, fitsCrewSlot, isCrewRoleMarked };
 
 /**
  * Why a slot will not take somebody of this role, in the save's own two words (its `NOT_A_CAPTAIN`
@@ -572,8 +579,18 @@ export const rowMisfits = (
 export const PLAN_POOLS = ['captains', 'specialists'] as const;
 export type PlanPool = (typeof PLAN_POOLS)[number];
 
-export const planPoolOf = (member: OperationsCrewMemberDto): PlanPool =>
-  crewRoleOf(member.requirements) === 'specialist' ? 'specialists' : 'captains';
+/**
+ * The pool a member is listed in: the ticked «قائد» (the blue among them) in القادة, the ticked
+ * «أخصائي» alone in الأخصائيون — and (§20) somebody ticked neither in NEITHER, until he is ticked on
+ * «كشف الأطقم». Somebody already on a row stays drawn on his seat (the seats read the roster, not the
+ * pools).
+ */
+export const planPoolOf = (member: OperationsCrewMemberDto): PlanPool | null =>
+  !isCrewRoleMarked(member.requirements)
+    ? null
+    : crewRoleOf(member.requirements) === 'specialist'
+      ? 'specialists'
+      : 'captains';
 
 /**
  * The requirement icons — on every chip, and as each pool's filters: EVERY flag «متطلبات الطاقم»
@@ -703,8 +720,9 @@ export const listPool = (
  * named so the load notice can say whom it left off —
  *   · `away` — HR has him absent or on leave that day (Round 22): no row takes him;
  *   · `wrongSlot` — his slot of the standing crew is one his role does not fit (Round 23 — «ممنوع
- *     ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»): written there before the rule, or
- *     before his flags changed. Loaded, he would take a new seat the save refuses.
+ *     ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»), or (§20) he is ticked neither
+ *     «قائد» nor «أخصائي»: written there before the rule, or before his flags changed. Loaded, he
+ *     would take a new seat the save refuses.
  * Each is counted as not loaded, like an absent one; the seat stays empty for the planner to fill.
  * With `notInPool: 'leave'` (a branch's board, docs/12-planning/atm-crew-board.md §7.12, DC-12), a
  * third kind: `notInPool` — somebody the branch's pool does not name.
@@ -743,7 +761,8 @@ export const standingForDay = (
           notInPool.add(employeeId);
           return false;
         }
-        if (member !== undefined && !fitsCrewSlot(crewRoleOf(member.requirements), slot)) {
+        // §20: somebody ticked neither «قائد» nor «أخصائي» fits no slot — the save's own rule.
+        if (member !== undefined && !crewMarksFitSlot(member.requirements, slot)) {
           wrongSlot.push({ employeeId, slot });
           return false;
         }
@@ -1064,10 +1083,9 @@ export type VehicleRefusal =
 
 /**
  * Why the save refused a person: away that day (`crew`), or in a slot not his (`slot`) — and, on a
- * branch's board (DC-9, `crew`), another branch's in HR, (S8, §16) of ATM's staff list, or (§18)
- * without a cash-transfer crew job title.
+ * branch's board (DC-9, `crew`), another branch's in HR or (S8, §16) of ATM's staff list.
  */
-export type PersonRefusal = CrewAway | WrongSlot | 'otherBranch' | 'atmCrew' | 'jobTitle';
+export type PersonRefusal = CrewAway | WrongSlot | 'otherBranch' | 'atmCrew';
 
 export interface PlanRefusal {
   /** The row's key on screen. */
@@ -1096,19 +1114,12 @@ const VEHICLE_CODE: Record<string, VehicleRefusal> = {
 
 /**
  * The server's words for why somebody may not go there — `OPERATIONS_CREW_MEMBER_ABSENT`'s detail
- * codes, `OPERATIONS_CREW_MEMBER_NOT_OFFERED`'s, `OPERATIONS_CREW_MEMBER_ATM`'s and (§18)
- * `OPERATIONS_CREW_MEMBER_JOB_TITLE`'s (all about the person on the row: `crew`), and
- * `OPERATIONS_CREW_MEMBER_WRONG_SLOT`'s.
+ * codes, `OPERATIONS_CREW_MEMBER_NOT_OFFERED`'s and `OPERATIONS_CREW_MEMBER_ATM`'s (all about the
+ * person on the row: `crew`), and `OPERATIONS_CREW_MEMBER_WRONG_SLOT`'s.
  */
 const PERSON_CODE: Record<PlanRefusalField, Record<string, PersonRefusal>> = {
   type: {},
-  crew: {
-    ABSENT: 'absent',
-    ON_LEAVE: 'onLeave',
-    OTHER_BRANCH: 'otherBranch',
-    ATM_CREW: 'atmCrew',
-    JOB_TITLE: 'jobTitle',
-  },
+  crew: { ABSENT: 'absent', ON_LEAVE: 'onLeave', OTHER_BRANCH: 'otherBranch', ATM_CREW: 'atmCrew' },
   slot: { NOT_A_CAPTAIN: 'notCaptain', NOT_A_SPECIALIST: 'notSpecialist' },
   vehicle: {},
   remove: {},
@@ -1161,8 +1172,7 @@ export const planRefusal = (
         ? 'type'
         : failure?.code === 'OPERATIONS_CREW_MEMBER_ABSENT' ||
             failure?.code === 'OPERATIONS_CREW_MEMBER_NOT_OFFERED' ||
-            failure?.code === 'OPERATIONS_CREW_MEMBER_ATM' ||
-            failure?.code === 'OPERATIONS_CREW_MEMBER_JOB_TITLE'
+            failure?.code === 'OPERATIONS_CREW_MEMBER_ATM'
           ? 'crew'
           : failure?.code === 'OPERATIONS_CREW_MEMBER_WRONG_SLOT'
             ? 'slot'

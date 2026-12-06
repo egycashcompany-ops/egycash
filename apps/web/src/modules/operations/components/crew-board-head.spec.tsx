@@ -42,6 +42,7 @@ import type {
   OperationsCrewBranchBoardDto,
   OperationsCrewBranchBoardRowDto,
   OperationsCrewContextDto,
+  OperationsCrewMemberDto,
 } from '@ecms/contracts';
 import type { ReactNode } from 'react';
 import { localeSlice } from '../../../store/localeSlice';
@@ -698,6 +699,8 @@ const renderBoard = (
     branchParam?: string;
     /** The branch whose board and pool are answered (the page asks only the branch it opens on). */
     boardBranch?: string;
+    /** The branch's pool (§20); nobody by default. */
+    members?: OperationsCrewMemberDto[];
   } = {},
 ): string => {
   const qc = new QueryClient({
@@ -711,7 +714,7 @@ const renderBoard = (
   );
   qc.setQueryData(listKey('operations', 'crewDirectory', { date: day, branchId: boardBranch }), {
     date: `${day}T00:00:00.000Z`,
-    members: [],
+    members: options.members ?? [],
     rosterIsDerived: true,
     branchId: boardBranch,
     seated: [],
@@ -1370,5 +1373,103 @@ describe('§18 — the day box without «يوم التشغيلة»', () => {
     );
     expect(text(hidden)).not.toContain('يوم تجريبي');
     expect(hidden).toContain('aria-label="يوم تجريبي"');
+  });
+});
+
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «انت بقى المفروض تروح تشوف القادة
+// والاخصائيين وتعلم عليهم فى الشاشة عشان يظهر». The pools hold the marked only: «القادة» the ticked
+// «قائد», «الأخصائيون» the ticked «أخصائي» alone; somebody ticked neither is in neither. A pool empty
+// because nobody on the roster is ticked for it says so, with the way to «كشف الأطقم».
+describe('§20 — the board’s pools hold the marked only', () => {
+  const crewMember = (
+    employeeId: string,
+    marks: { isCaptain?: boolean; isSpecialist?: boolean } | null,
+  ): OperationsCrewMemberDto =>
+    ({
+      employeeId,
+      code: employeeId.slice(-4),
+      fullNameAr: `موظف تجريبي ${employeeId.slice(-2)}`,
+      status: 'active',
+      jobTitle: null,
+      phone: null,
+      branchId: BRANCH,
+      hasWeapon: false,
+      hasLicense: false,
+      hasTemporaryLicense: false,
+      requirements:
+        marks === null
+          ? null
+          : {
+              id: `r-${employeeId}`,
+              employeeId,
+              isCaptain: marks.isCaptain === true,
+              isSpecialist: marks.isSpecialist === true,
+              hasWeapon: false,
+              hasSignature: false,
+              hasLicense: false,
+              hasTemporaryLicense: false,
+              isOpsAdmin: false,
+              isNewJoiner: false,
+              isAssignedSpecialTask: false,
+              isPriority: false,
+              notes: null,
+              version: 1,
+              createdAt: '',
+              updatedAt: '',
+            },
+      assignedVehicleId: null,
+      availability: null,
+    }) as OperationsCrewMemberDto;
+  /** One pool's markup, by its `data-plan-pool`. */
+  const poolOf = (html: string, pool: 'captains' | 'specialists'): string => {
+    const at = html.indexOf(`data-plan-pool="${pool}"`);
+    expect(at, pool).toBeGreaterThan(-1);
+    const next = html.indexOf('data-plan-pool="', at + 1);
+    return html.slice(at, next === -1 ? html.indexOf('data-crew-plan-table', at) : next);
+  };
+  const UNMARKED = crewMember('e0000000000000000000c001', {});
+  const ROWLESS = crewMember('e0000000000000000000c002', null);
+  const CAPTAIN = crewMember('e0000000000000000000c003', { isCaptain: true });
+
+  it('nobody marked: each pool says so and links to «كشف الأطقم» — nobody listed', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = renderBoard(AHEAD, false, locale, { members: [UNMARKED, ROWLESS] });
+      for (const [pool, words, link] of [
+        [
+          'captains',
+          'operations.crew.pools.noCaptainsFlagged',
+          'operations.crew.pools.flagCaptains',
+        ],
+        [
+          'specialists',
+          'operations.crew.pools.noSpecialistsFlagged',
+          'operations.crew.pools.flagSpecialists',
+        ],
+      ] as const) {
+        const markup = poolOf(html, pool);
+        expect(text(markup), `${locale} ${pool}`).toContain(t(words, undefined, locale));
+        expect(markup).toContain('href="/operations/requirements"');
+        expect(text(markup)).toContain(t(link, undefined, locale));
+        expect(markup).not.toContain(UNMARKED.fullNameAr);
+        expect(markup).not.toContain(ROWLESS.fullNameAr);
+      }
+    }
+  });
+
+  it('a captain marked: he is listed; the specialists’ pool, with nobody ticked «أخصائي», says so', () => {
+    const html = renderBoard(AHEAD, false, 'ar', { members: [CAPTAIN, UNMARKED] });
+    const captains = poolOf(html, 'captains');
+    expect(captains).toContain(CAPTAIN.fullNameAr);
+    expect(captains).not.toContain(UNMARKED.fullNameAr);
+    expect(text(captains)).not.toContain(t('operations.crew.pools.noCaptainsFlagged'));
+    const specialists = poolOf(html, 'specialists');
+    expect(specialists).not.toContain(UNMARKED.fullNameAr);
+    expect(text(specialists)).toContain(t('operations.crew.pools.noSpecialistsFlagged'));
+  });
+
+  it('nobody on the roster: the pools’ own empty words, and no hint', () => {
+    const html = renderBoard(AHEAD, false);
+    expect(text(poolOf(html, 'captains'))).toContain(t('operations.crewPlan.pools.empty.captains'));
+    expect(html).not.toContain('href="/operations/requirements"');
   });
 });

@@ -71,8 +71,10 @@ const member = (
 // Membership is asserted on `data-employee-id` below; the names only have to be unmistakable.
 const CAPTAIN_FREE = member('c1', 'حازم الشربيني', { isCaptain: true });
 const CAPTAIN_ON_BOARD = member('c2', 'سامح عبد الهادي', { isCaptain: true });
-const SPECIALIST = member('s1', 'نادر فوزي', { hasWeapon: true });
+const SPECIALIST = member('s1', 'نادر فوزي', { isSpecialist: true, hasWeapon: true });
 const NOTHING_RECORDED = member('n1', 'وجدي سليمان', null);
+// §20: a requirements row with neither «قائد» nor «أخصائي» ticked.
+const NOTHING_TICKED = member('u1', 'رامي فاروق', { hasSignature: true });
 
 /** The ids listed in a slice of markup, in order — what a column actually SHOWS. */
 const ids = (markup: string): string[] =>
@@ -136,7 +138,7 @@ const column = (html: string, kind: 'captains' | 'specialists'): string => {
   return html.slice(start, next === -1 ? undefined : next);
 };
 
-const ALL = [CAPTAIN_FREE, CAPTAIN_ON_BOARD, SPECIALIST, NOTHING_RECORDED];
+const ALL = [CAPTAIN_FREE, CAPTAIN_ON_BOARD, SPECIALIST, NOTHING_RECORDED, NOTHING_TICKED];
 
 describe('CrewPools — two pools, captains and specialists', () => {
   for (const locale of ['ar', 'en'] as Locale[]) {
@@ -159,14 +161,22 @@ describe('CrewPools — two pools, captains and specialists', () => {
     );
   });
 
-  it('lists each available member in exactly one pool', () => {
+  it('lists each available marked member in exactly one pool', () => {
     const html = render(ALL);
     expect(ids(column(html, 'captains'))).toEqual(['c1']);
-    // Nothing recorded means no captain flag — the specialists, as legacy had it.
-    expect(ids(column(html, 'specialists'))).toEqual(['s1', 'n1']);
+    expect(ids(column(html, 'specialists'))).toEqual(['s1']);
     // And the names are actually drawn, not just the ids.
     expect(column(html, 'captains')).toContain(CAPTAIN_FREE.fullNameAr);
-    expect(column(html, 'specialists')).toContain(NOTHING_RECORDED.fullNameAr);
+    expect(column(html, 'specialists')).toContain(SPECIALIST.fullNameAr);
+  });
+
+  // §20 — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى». Nothing recorded, or nothing
+  // ticked, is neither a captain nor a specialist: in neither column until ticked on «كشف الأطقم».
+  it('lists nobody ticked neither «قائد» nor «أخصائي» in either column', () => {
+    const html = render(ALL);
+    for (const id of ['n1', 'u1']) expect(ids(html), id).not.toContain(id);
+    expect(html).not.toContain(NOTHING_RECORDED.fullNameAr);
+    expect(html).not.toContain(NOTHING_TICKED.fullNameAr);
   });
 
   // A column that lists people is not also announcing that nobody is left.
@@ -189,7 +199,7 @@ describe('CrewPools — two pools, captains and specialists', () => {
   it('counts what each pool lists', () => {
     const html = render(ALL);
     expect(column(html, 'captains')).toContain('(1)');
-    expect(column(html, 'specialists')).toContain('(2)');
+    expect(column(html, 'specialists')).toContain('(1)');
   });
 
   // Each legacy column had its own search box; one shared box would make the two lists answer a
@@ -317,4 +327,32 @@ describe('the crew screens wait for the roster with isPending', () => {
       expect(src).not.toContain('directory.isLoading');
     });
   }
+});
+
+// §20 — the hint covers the specialists' column too, for the same reason: nobody on the roster is
+// ticked «أخصائي» (without «قائد»), so the column is empty for a reason the planner cannot see here.
+describe('CrewPools — nobody marked as a specialist (§20)', () => {
+  const html = render([CAPTAIN_FREE, NOTHING_RECORDED, NOTHING_TICKED], { rows: [] });
+
+  it('explains the empty specialists column and links to where specialists are marked', () => {
+    const specialists = column(html, 'specialists');
+    expect(specialists).toContain(translate('ar', 'operations.crew.pools.noSpecialistsFlagged'));
+    expect(specialists).toContain('href="/operations/requirements"');
+    expect(specialists).toContain(translate('ar', 'operations.crew.pools.flagSpecialists'));
+  });
+
+  it('says it in the column that looks wrong only', () => {
+    expect(column(html, 'captains')).not.toContain(
+      translate('ar', 'operations.crew.pools.noSpecialistsFlagged'),
+    );
+    expect(column(html, 'captains')).not.toContain(
+      translate('ar', 'operations.crew.pools.noCaptainsFlagged'),
+    );
+  });
+
+  it('stays quiet once anybody on the roster is ticked «أخصائي», assigned or not', () => {
+    expect(render([CAPTAIN_FREE, SPECIALIST], { rows: [] })).not.toContain(
+      translate('ar', 'operations.crew.pools.noSpecialistsFlagged'),
+    );
+  });
 });

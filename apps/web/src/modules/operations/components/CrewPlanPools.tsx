@@ -14,7 +14,14 @@
 // folded, so «احمد» finds «أحمد» — and filters by the requirement icons (AND, as legacy's buttons). Somebody
 // already on a row stays LISTED, after the free ones, dimmed, with where they sit: the pool answers
 // «where is he», and dragging him from here moves him. Dropping a chip back onto either pool frees it.
+//
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «انت بقى المفروض تروح تشوف القادة
+// والاخصائيين وتعلم عليهم فى الشاشة عشان يظهر». A pool holds the marked only (`listPool`), so a roster of
+// people nobody has marked leaves a pool empty for a reason it cannot see: the page hands it
+// `emptyHint` — why, and where to mark (`CrewPoolMarksHint` on cash transfer) — in place of its
+// empty line.
 import { type DragEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { type OperationsCrewMemberDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
@@ -98,6 +105,7 @@ export const CrewPlanPool = ({
   drop,
   returnSelected,
   flagFilters = true,
+  emptyHint,
   className,
 }: {
   pool: PlanPool;
@@ -126,6 +134,12 @@ export const CrewPlanPool = ({
    * السيرش شيله بس سيب السيرش» (A5) — and its search alone narrows the pool.
    */
   flagFilters?: boolean;
+  /**
+   * §20 — what the pool says IN PLACE of its empty line when it lists nobody and nothing narrows it:
+   * the page passes it when the pool is empty because nobody is marked for it. Opt-in: without it,
+   * the pool's own words, as before; under a search, «no match» as before.
+   */
+  emptyHint?: ReactNode;
   className?: string;
 }): JSX.Element => {
   const t = useT();
@@ -230,13 +244,14 @@ export const CrewPlanPool = ({
             {t(scopedKey(scope, 'operations.crewPlan.pools.dropBack'))}
           </p>
         )}
-        {ready && listed.length === 0 && (
+        {ready && listed.length === 0 && (narrowed || emptyHint == null) && (
           <p className="px-1 py-3 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
             {narrowed
               ? t('operations.crewPlan.pools.noMatch')
               : t(scopedKey(scope, `operations.crewPlan.pools.empty.${pool}`))}
           </p>
         )}
+        {ready && listed.length === 0 && !narrowed && emptyHint != null && emptyHint}
         {listed.map((member) => (
           <CrewPlanChip
             key={member.employeeId}
@@ -254,5 +269,33 @@ export const CrewPlanPool = ({
         ))}
       </div>
     </section>
+  );
+};
+
+/**
+ * §20 — the cash-transfer pools' `emptyHint`: nobody on the roster is ticked for this pool on «كشف
+ * الأطقم» — «قائد» for القادة, «أخصائي» without «قائد» for الأخصائيون — said with the way there (the
+ * words and link of the board's first pools, `operations.crew.pools.*`).
+ */
+export const CrewPoolMarksHint = ({ pool }: { pool: PlanPool }): JSX.Element => {
+  const t = useT();
+  return (
+    <p
+      data-crew-pool-hint={pool}
+      className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+    >
+      {t(
+        pool === 'captains'
+          ? 'operations.crew.pools.noCaptainsFlagged'
+          : 'operations.crew.pools.noSpecialistsFlagged',
+      )}{' '}
+      <Link to="/operations/requirements" className="font-medium underline">
+        {t(
+          pool === 'captains'
+            ? 'operations.crew.pools.flagCaptains'
+            : 'operations.crew.pools.flagSpecialists',
+        )}
+      </Link>
+    </p>
   );
 };

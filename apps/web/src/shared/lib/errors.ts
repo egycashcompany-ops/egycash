@@ -129,8 +129,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_MEMBER_ABSENT: 'Somebody on a row is absent or on leave on this day.',
     // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»: somebody was
     // newly put in a slot his role does not fit. The board names him on the marked row.
+    // §20 (docs/12-planning/atm-crew-board.md): or somebody marked neither «قائد» nor «أخصائي».
     OPERATIONS_CREW_MEMBER_WRONG_SLOT:
-      'Somebody is in a slot that is not their role’s — a captain in a specialist’s slot, or a specialist in the captain’s.',
+      'Somebody is in a slot that is not their role’s — a captain in a specialist’s slot, a specialist in the captain’s, or somebody marked neither «Captain» nor «Specialist» on the crew roster.',
     // Round 24 — «مكان بدون سيارة … يجيب كل السيارات اللى مش عليها طاقم واقدر اختار منهم»: a row was
     // given a vehicle the save cannot take, or a row holding محصنات was deleted.
     OPERATIONS_CREW_VEHICLE_NOT_ACTIVE:
@@ -150,9 +151,6 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_VEHICLE_ATM:
       'The vehicle is an ATM vehicle and cannot be on a cash-transfer crew.',
     OPERATIONS_CREW_MEMBER_ATM: 'The employee is ATM staff and cannot be on a cash-transfer crew.',
-    // §18 (docs/12-planning/atm-crew-board.md): the owner's crew job titles.
-    OPERATIONS_CREW_MEMBER_JOB_TITLE:
-      "The employee's job title is not a cash-transfer crew leader or specialist title, so he cannot be on a cash-transfer crew.",
     // §17 (docs/12-planning/atm-crew-board.md): a crew row from a branch the caller's crew
     // permission does not reach — the three screens that pick a crew offer one branch's.
     OPERATIONS_CREW_ROW_OUT_OF_REACH:
@@ -322,7 +320,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'أحد الاتجاهات ليس من المناطق المسجلة في البيانات المرجعية — ما زال الخادم يرفض الاتجاه المكتوب يدويًا.',
     OPERATIONS_CREW_MEMBER_ABSENT: 'على أحد الصفوف غائب أو من في إجازة في هذا اليوم.',
     OPERATIONS_CREW_MEMBER_WRONG_SLOT:
-      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد.',
+      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد، أو مَن لم يُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم».',
     OPERATIONS_CREW_VEHICLE_NOT_ACTIVE:
       'السيارة المعطاة للصف المُعلَّم ليست في الخدمة في الأسطول — اختر سيارة أخرى.',
     OPERATIONS_CREW_VEHICLE_IN_WORKSHOP:
@@ -334,8 +332,6 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_VEHICLE_ATM:
       'السيارة من سيارات الصراف الآلي، ولا تُعيَّن على أطقم نقل الأموال.',
     OPERATIONS_CREW_MEMBER_ATM: 'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
-    OPERATIONS_CREW_MEMBER_JOB_TITLE:
-      'وظيفة الموظف ليست من وظائف قادة نقل الأموال وأخصائييه، فلا يُعيَّن على أطقم نقل الأموال.',
     OPERATIONS_CREW_ROW_OUT_OF_REACH:
       'الطاقم المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر طاقمًا من فرعك.',
     OPERATIONS_CREW_VEHICLE_TAKEN:

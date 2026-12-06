@@ -8,7 +8,8 @@
 //
 // THE SPLIT DECIDES WHERE A PLANNER LOOKS. `splitPool` reads the `isCaptain` flag, exactly as legacy
 // read `leader`, and lists the captain-specialists LAST among the captains, never among the
-// specialists (Round 23 — «لو قائد واخصائى يبقى فى القايمة بتاعت القائد بس يكونوا فى الاخر»). Which
+// specialists (Round 23 — «لو قائد واخصائى يبقى فى القايمة بتاعت القائد بس يكونوا فى الاخر»); since
+// §20 the specialists are the ticked «أخصائي», and somebody ticked neither is in neither column. Which
 // slot each may take is the slot rule's (`fitsCrewSlot`, asked by the page's drop and by the save:
 // «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»). Dropping anybody back onto
 // EITHER pool takes them off the board.
@@ -205,12 +206,19 @@ export const CrewPools = ({
   const t = useT();
   const pools = splitPool(availablePool(members, rows));
 
-  // Nobody on the WHOLE roster is ticked as a captain — assigned or not. Then the split has
-  // nothing to split on: every name sits under الأخصائيين and the captains column is empty for a
-  // reason the planner cannot see from here. Said once, in the column that looks wrong, with the
-  // way to fix it.
+  // Nobody on the WHOLE roster is ticked as a captain — assigned or not. Then the captains column is
+  // empty for a reason the planner cannot see from here. Said in the column that looks wrong, with
+  // the way to fix it. §20 (docs/12-planning/atm-crew-board.md): the specialists' column holds the
+  // ticked «أخصائي» only (`splitPool`), so nobody ticked «أخصائي» without «قائد» empties it for the
+  // same reason — said there the same way.
   const nobodyFlagged =
     !loading && members.length > 0 && members.every((m) => m.requirements?.isCaptain !== true);
+  const nobodySpecialist =
+    !loading &&
+    members.length > 0 &&
+    members.every(
+      (m) => m.requirements?.isCaptain === true || m.requirements?.isSpecialist !== true,
+    );
 
   return (
     // `lg:overflow-y-auto`: from lg the pages pin this column at a fixed height, and on a short
@@ -240,6 +248,13 @@ export const CrewPools = ({
                   {t('operations.crew.pools.noCaptainsFlagged')}{' '}
                   <Link to="/operations/requirements" className="font-medium underline">
                     {t('operations.crew.pools.flagCaptains')}
+                  </Link>
+                </p>
+              ) : kind === 'specialists' && nobodySpecialist ? (
+                <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                  {t('operations.crew.pools.noSpecialistsFlagged')}{' '}
+                  <Link to="/operations/requirements" className="font-medium underline">
+                    {t('operations.crew.pools.flagSpecialists')}
                   </Link>
                 </p>
               ) : null

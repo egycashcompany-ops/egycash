@@ -279,6 +279,9 @@ const CREW_KEYS = [
   'operations.crew.pools.empty.specialists',
   'operations.crew.pools.noCaptainsFlagged',
   'operations.crew.pools.flagCaptains',
+  // §20: the specialists' column, empty because nobody is ticked «أخصائي» on «كشف الأطقم».
+  'operations.crew.pools.noSpecialistsFlagged',
+  'operations.crew.pools.flagSpecialists',
   'operations.crew.poolEmpty',
   'operations.crew.searchPool',
   'operations.crew.dropHere',
@@ -927,8 +930,6 @@ const CREW_PLAN_KEYS = [
     'refused.atmCrew',
     // S8 (§16): an ATM van refused by the save.
     'refused.vehicle.atm',
-    // §18: somebody without a cash-transfer crew job title, refused by the save.
-    'refused.jobTitle',
   ].map((key) => `operations.crewPlan.${key}`),
   // §17 — «الفرع» on the screens that pick a crew: a pick cleared by a change, and «توزيع
   // المحصنات»'s van of another branch. (The line asking for a branch is gone since §19.)
@@ -1263,13 +1264,6 @@ describe('the branch board’s refusals have words of their own', () => {
       422,
       'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
     ],
-    // §18: somebody without a cash-transfer crew job title, on the board's and the standing crew's
-    // saves.
-    [
-      'OPERATIONS_CREW_MEMBER_JOB_TITLE',
-      422,
-      'وظيفة الموظف ليست من وظائف قادة نقل الأموال وأخصائييه، فلا يُعيَّن على أطقم نقل الأموال.',
-    ],
     // §17: a crew row out of the caller's crew reach, on the three screens' saves.
     [
       'OPERATIONS_CREW_ROW_OUT_OF_REACH',
@@ -1284,38 +1278,86 @@ describe('the branch board’s refusals have words of their own', () => {
   });
 });
 
-// The code review of §18 (2026-12-06), finding 2: since §18 the crew is the employees of the chosen
-// departments who hold «قائد طاقم» or a «أخصائي نقل أموال» title (JT-4), so «إدارات العمليات» no
-// longer says that everybody hired into a chosen department appears.
-describe('«إدارات العمليات» says the crew is its departments’ titled employees', () => {
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «احنا عاملين ان الاداره اللى يعلم
+// عليها الناس اللى فيها تظهر فى التشغيله … انت بقى المفروض تروح تشوف القادة والاخصائيين وتعلم عليهم فى
+// الشاشة عشان يظهر سواء اى ايا كان بقى المسمى». The ticked departments' employees are listed on «كشف
+// الأطقم» whatever their job title, and only those marked «قائد» or «أخصائي» there are offered on the
+// board and the standing crew.
+describe('«إدارات العمليات» says who is listed on «كشف الأطقم» and who is offered (§20)', () => {
   it.each([
     [
       'ar',
-      'طاقم العمليات هو مَن يحمل من موظفي هذه الإدارات وظيفة «قائد طاقم» أو إحدى وظائف «أخصائي نقل أموال» — كشف الأطقم ولوحة التشغيلة والطاقم الثابت وقادة الشحنات كلها تأخذ منهم. تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة بإحدى هذه الوظائف يظهر تلقائيًا دون أن يضيفه أحد.',
+      'يُدرَج موظفو هذه الإدارات في «كشف الأطقم» أيًّا كانت وظائفهم، ولا تعرض لوحة التشغيلة والطاقم الثابت منهم إلا مَن عُلِّم في الكشف «قائد» أو «أخصائي». تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة يُدرَج في الكشف تلقائيًا دون أن يضيفه أحد.',
     ],
     [
       'en',
-      'The operations crew is the employees of these departments who hold a cash-transfer crew leader or specialist job title («قائد طاقم», or one of the «أخصائي نقل أموال» titles) — the crew roster, the crew board, the standing crew and the shipment captains all draw from them. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department with one of these job titles appears without anyone adding them.',
+      'The employees of these departments are listed on the crew roster, whatever their job title; the crew board and the standing crew offer only those marked «Captain» or «Specialist» there. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department is listed on the roster without anyone adding them.',
     ],
   ] as const)('%s', (locale, words) => {
     expect(translate(locale, 'operations.crew.departments.hint')).toBe(words);
   });
 
-  // A leftover of §18 found by its review (§18.5, §19): the System settings description of the same
-  // setting still said its departments' employees ARE the crew.
+  // The System settings description of the same setting says the same.
   it.each([
     [
       'ar',
-      'طاقم العمليات هو مَن يحمل من موظفي هذه الإدارات وظيفة «قائد طاقم» أو إحدى وظائف «أخصائي نقل أموال»، ويُستخدم في كشف الأطقم ولوحة التشغيلة والطاقم الثابت. وتُحتسب كل إدارة في كل فرع توجد فيه. وإن لم تُحدَّد أي إدارة، يقتصر الكشف على المسجَّلين فيه سابقًا ممن يحملون إحدى هذه الوظائف، ولا يظهر الموظفون الجدد.',
+      'يُدرَج موظفو هذه الإدارات في كشف الأطقم أيًّا كانت وظائفهم، ولا تعرض لوحة التشغيلة والطاقم الثابت منهم إلا مَن عُلِّم في الكشف «قائد» أو «أخصائي». وتُحتسب كل إدارة في كل فرع توجد فيه. وإن لم تُحدَّد أي إدارة، يقتصر الكشف على المسجَّلين فيه سابقًا ولا يظهر الموظفون الجدد.',
     ],
     [
       'en',
-      'The operations crew is the employees of these departments who hold a cash-transfer crew leader or specialist job title («قائد طاقم», or one of the «أخصائي نقل أموال» titles), used by the roster, the crew board and the standing crew. Each department counts in every branch that has it. When none is chosen, the roster keeps only people already on it who hold one of these titles, and new hires do not appear.',
+      'Employees of these departments are listed on the crew roster, whatever their job title; the crew board and the standing crew offer only those marked «Captain» or «Specialist» there. Each department counts in every branch that has it. When none is chosen, the roster keeps only people already on it, and new hires do not appear.',
     ],
   ] as const)('the System settings description, %s', (locale, words) => {
     expect(
       translate(locale, 'systemAdmin.settings.descriptions.operations.crewDepartmentIds'),
     ).toBe(words);
+  });
+});
+
+// §20 — a pool empty because nobody on the roster is ticked for it says so, and where to tick.
+describe('the pools say who they hold (§20)', () => {
+  it.each([
+    [
+      'ar',
+      'لا يظهر بين القادة إلا مَن عُلِّم «قائد» في «كشف الأطقم»، ولا يوجد أحد كذلك بعد.',
+      'لا يظهر بين الأخصائيين إلا مَن عُلِّم «أخصائي» دون «قائد» في «كشف الأطقم»، ولا يوجد أحد كذلك بعد.',
+      'علِّم الأخصائيين',
+    ],
+    [
+      'en',
+      'Only those marked «Captain» on the crew roster are listed among the captains, and nobody is marked so yet.',
+      'Only those marked «Specialist» without «Captain» on the crew roster are listed among the specialists, and nobody is marked so yet.',
+      'Mark the specialists',
+    ],
+  ] as const)('%s', (locale, captains, specialists, link) => {
+    expect(translate(locale, 'operations.crew.pools.noCaptainsFlagged')).toBe(captains);
+    expect(translate(locale, 'operations.crew.pools.noSpecialistsFlagged')).toBe(specialists);
+    expect(translate(locale, 'operations.crew.pools.flagSpecialists')).toBe(link);
+  });
+
+  // Somebody ticked neither, newly put in a specialist's slot, is refused as «not a specialist» —
+  // words true of him and of a captain-only alike.
+  it.each([
+    ['ar', 'N ليس أخصائيًا — أخرِجه من خانة الأخصائي في هذا الصف.'],
+    ['en', 'N is not a specialist — take them out of the specialist’s slot on this row.'],
+  ] as const)('the refusal of a specialist’s slot, %s', (locale, words) => {
+    expect(translate(locale, 'operations.crewPlan.refused.notSpecialist', { name: 'N' })).toBe(
+      words,
+    );
+  });
+
+  it.each([
+    [
+      'ar',
+      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد، أو مَن لم يُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم».',
+    ],
+    [
+      'en',
+      'Somebody is in a slot that is not their role’s — a captain in a specialist’s slot, a specialist in the captain’s, or somebody marked neither «Captain» nor «Specialist» on the crew roster.',
+    ],
+  ] as const)('the save’s refusal words, %s', (locale, words) => {
+    const failure = new ApiError('OPERATIONS_CREW_MEMBER_WRONG_SLOT', 'x', 422);
+    expect(errorMessage(failure, locale)).toBe(words);
   });
 });
 

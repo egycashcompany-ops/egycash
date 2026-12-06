@@ -147,7 +147,8 @@ export interface AtmPersonCheckFacts {
 
 /**
  * Step 5 — a person newly placed must be of the board's ATM crew (`NOT_CREW` — HR knows nobody by
- * that id, or he is not of the branch's crew), not have left (`EXITED`), not be away that day
+ * that id, or he is not of the branch's crew: ATM's list in the branch, and since §18 an ATM crew job
+ * title), not have left (`EXITED`), not be away that day
  * (`ABSENT`, `ON_LEAVE`) and fit the slot (`WRONG_SLOT`, B2). Named by the person's id.
  */
 export const personRefusalDetails = (

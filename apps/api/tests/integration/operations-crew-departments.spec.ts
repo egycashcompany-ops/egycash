@@ -222,9 +222,10 @@ beforeAll(async () => {
   });
   adminToken = await login('ops-crew-departments-admin@ecms.local');
 
+  // A cash-transfer crew title (the owner's «أخصائي نقل أموال», §18): the pool offers no other.
   const title = await call('post', '/platform/job-titles', {
     code: 'OPS-CD-CREW',
-    name: { ar: 'أخصائي عمليات', en: 'Ops Specialist' },
+    name: { ar: 'أخصائي نقل أموال', en: 'Ops Specialist' },
     jobGrade: 'G1',
   });
   expect(title.status).toBe(201);
@@ -348,7 +349,9 @@ describe('a department chosen once is that department in every branch', () => {
 // and the code do — through the directory seam, HR answering — named from the organization's
 // job-title catalogue, under the roster's own grant.
 describe('each member carries the seat HR placed them in', () => {
-  const HEAD = { ar: 'رئيس قسم تشغيل نقل الأموال', en: 'Head of cash transfer operations' };
+  // Another seat than the crew's own — and, since §18, still a cash-transfer crew title (the
+  // owner's «قائد طاقم»), or the pool would not offer him at all.
+  const HEAD = { ar: 'قائد طاقم', en: 'Head of cash transfer operations' };
   let headTitleId = '';
   let head = '';
 
@@ -376,7 +379,7 @@ describe('each member carries the seat HR placed them in', () => {
     expect(of(head)?.jobTitle).toEqual({ id: headTitleId, name: HEAD });
     expect(of(people.cashMohandessin)?.jobTitle).toEqual({
       id: jobTitleId,
-      name: { ar: 'أخصائي عمليات', en: 'Ops Specialist' },
+      name: { ar: 'أخصائي نقل أموال', en: 'Ops Specialist' },
     });
   });
 

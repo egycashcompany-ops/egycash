@@ -33,7 +33,7 @@ import {
   getPractisingLicenceFacts,
   getPractisingLicenceFactsBatch,
 } from '../../src/platform/directory';
-import { branchService, departmentService } from '../../src/platform/organization';
+import { branchService, departmentService, jobTitleService } from '../../src/platform/organization';
 import { settingsService } from '../../src/platform/settings';
 import { type AuthContext } from '../../src/shared/types';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
@@ -48,6 +48,11 @@ const ACTOR = new Types.ObjectId().toString();
 /** Filled in `beforeAll`: the roster is drawn from a REAL crew department, as the board draws it. */
 let BRANCH = new Types.ObjectId();
 let DEPARTMENT = new Types.ObjectId();
+/**
+ * §18 (docs/12-planning/atm-crew-board.md): the roster offers only a cash-transfer crew job title,
+ * so the guards hold one — the owner's «أخصائي نقل أموال» (its code invented).
+ */
+let CREW_TITLE = new Types.ObjectId();
 
 /** Four guards: one licensed, one whose licence lapsed, one with none, one whose cycle expired. */
 const LICENSED = new Types.ObjectId();
@@ -75,7 +80,7 @@ const employee = (id: Types.ObjectId, number: string, nameAr: string) => ({
     contact: { primaryPhone: '01000000000', email: null },
   },
   employment: {
-    jobTitleId: new Types.ObjectId(),
+    jobTitleId: CREW_TITLE,
     departmentId: DEPARTMENT,
     sectionId: null,
     branchId: BRANCH,
@@ -210,6 +215,16 @@ beforeAll(async () => {
     ACTOR,
   );
   DEPARTMENT = department._id as Types.ObjectId;
+  CREW_TITLE = (
+    await jobTitleService.create(
+      {
+        code: 'ARM-CREW',
+        name: { ar: 'أخصائي نقل أموال', en: 'SYN Cash specialist' },
+        jobGrade: 'G1',
+      },
+      ACTOR,
+    )
+  )._id as Types.ObjectId;
 
   await EmployeeModel.create([
     employee(LICENSED, '0031', 'محمود محمد محمود'),

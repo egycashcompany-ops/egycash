@@ -348,7 +348,12 @@ beforeAll(async () => {
   const title = await request(app)
     .post('/api/v1/platform/job-titles')
     .set('Authorization', `Bearer ${adminToken}`)
-    .send({ code: 'OPS-R20', name: { ar: 'أخصائي عمليات', en: 'Ops Specialist' }, jobGrade: 'G1' });
+    // A cash-transfer crew title (the owner's «أخصائي نقل أموال», §18): the pool offers no other.
+    .send({
+      code: 'OPS-R20',
+      name: { ar: 'أخصائي نقل أموال', en: 'Ops Specialist' },
+      jobGrade: 'G1',
+    });
   expect(title.status).toBe(201);
   jobTitleId = data<{ id: string }>(title).id;
   const driverDept = await request(app)

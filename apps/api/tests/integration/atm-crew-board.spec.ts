@@ -456,9 +456,11 @@ beforeAll(async () => {
     name: { ar: 'نقل الأموال', en: 'Cash Transfer' },
     branchId: A,
   });
+  // An ATM crew title (the owner's «اخصائى صراف الى», §18): the board offers no other. A
+  // specialist's, so a person with no role recorded reads «أخصائي» as before.
   jobTitleId = await post('/platform/job-titles', {
     code: 'CB-ATM-TECH',
-    name: { ar: 'فني صراف تجريبي', en: 'SYN ATM Technician' },
+    name: { ar: 'اخصائى صراف الى', en: 'SYN ATM Technician' },
     jobGrade: 'G1',
   });
 

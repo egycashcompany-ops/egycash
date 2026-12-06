@@ -5,7 +5,8 @@
 // (Q-scope «نقل الاموال و ATM كل فرع لوحده»):
 //   · A4 «العربيات اللى تظهر اللى هى متعينه ATM فقط والقادة والاخصائيين اللى متعينين من الhr انهم
 //     ATM» — the branch's active ATM vans (Fleet's «التشغيل», fleet-boundary.ts) and the people of
-//     the leader list's departments in the branch (crew-people.ts);
+//     the leader list's departments in the branch who hold an ATM crew job title (crew-people.ts;
+//     §18, the owner's titles of 2026-12-06), each with the role recorded or else his title's;
 //   · A3 / Q-shifts — a van opens as its morning row; «+» adds its evening row; a row may work
 //     «صباحي ومسائي»; the same person may work the morning and the evening (D6, atm-crew.ts);
 //   · B1 / B2 — one person per slot; a specialist may lead, a leader never takes a specialist's slot

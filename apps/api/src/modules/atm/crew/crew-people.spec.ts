@@ -7,10 +7,12 @@
 //     people are its target's);
 //   · nobody who has left; a person seated on the day who is no longer of the crew is named
 //     (`inCrew: false`) and never offered;
-//   · the role from «القادة والأخصائيون», no row = specialist (D7); leaders first, then the Arabic
-//     name, then the code.
+//   · §18 (2026-12-06) — only an ATM crew job title: «قائد طاقم صراف آلي» or a title starting with
+//     «أخصائي صراف آلي»; another title or none is not crew (seated, he is named, `inCrew: false`);
+//   · the role from «القادة والأخصائيون», else the title's (§18), else a specialist (D7); leaders
+//     first, then the Arabic name, then the code.
 // The directory, the job titles, the leader source, the roles and the links are mocked. Every id
-// and name is invented.
+// and person is invented; the titles carry the owner's names (§18) and one invented other.
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { Types } from 'mongoose';
 import { type DirectoryEmployee } from '../../../platform/directory';
@@ -21,7 +23,9 @@ const L = '64f300000000000000000003'; // works as A
 const DEPT_A = '64f3000000000000000000d1'; // «الصراف الآلي» in A
 const DEPT_B = '64f3000000000000000000d2'; // «الصراف الآلي» in B
 const DEPT_L = '64f3000000000000000000d3'; // «الصراف الآلي» in L
-const TITLE = '64f3000000000000000000e1';
+const TITLE = '64f3000000000000000000e1'; // «اخصائى صراف الى»
+const LEADER_TITLE = '64f3000000000000000000e2'; // «قائد طاقم صراف الى»
+const OTHER_TITLE = '64f3000000000000000000e3'; // «فني تجريبي»
 
 const employee = (
   id: string,
@@ -66,14 +70,14 @@ vi.mock('../../../platform/directory', () => ({
   listDirectoryEmployeesByDepartment: seams.byDepartment,
   getDirectoryEmployees: seams.employees,
 }));
+const TITLES = [
+  { _id: TITLE, name: { ar: 'اخصائى صراف الى', en: 'SYN ATM specialist' } },
+  { _id: LEADER_TITLE, name: { ar: 'قائد طاقم صراف الى', en: 'SYN ATM leader' } },
+  { _id: OTHER_TITLE, name: { ar: 'فني تجريبي', en: 'SYN Technician' } },
+];
+const titleReads = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/organization', () => ({
-  jobTitleRepository: {
-    findByIdsSystem: vi.fn(async (ids: string[]) =>
-      ids.includes(TITLE)
-        ? [{ _id: new Types.ObjectId(TITLE), name: { ar: 'فني تجريبي', en: 'SYN Technician' } }]
-        : [],
-    ),
-  },
+  jobTitleRepository: { findByIdsSystem: titleReads },
 }));
 vi.mock('../leaders/leaders.service', () => ({ atmLeadersService: { source: seams.source } }));
 vi.mock('../crew-roles/crew-role.repository', () => ({
@@ -94,6 +98,13 @@ const source = (effectiveIds: string[], kind: 'configured' | 'byName' | 'none') 
 });
 
 beforeEach(() => {
+  titleReads.mockReset();
+  titleReads.mockImplementation(async (ids: string[]) =>
+    TITLES.filter((title) => ids.includes(title._id)).map((title) => ({
+      ...title,
+      _id: new Types.ObjectId(title._id),
+    })),
+  );
   seams.links = new Map();
   seams.source.mockReset();
   seams.source.mockResolvedValue(source([DEPT_A, DEPT_B, DEPT_L], 'byName'));
@@ -176,18 +187,78 @@ describe('the seated, the roles and the order', () => {
     expect(seams.employees).toHaveBeenCalledWith([E(9), E(3)]);
   });
 
-  it('reads each role from «القادة والأخصائيون», no row a specialist not yet set (D7)', async () => {
+  it('reads each role from «القادة والأخصائيون», no row the title’s — a specialist title here (§18)', async () => {
     const named = new Map((await atmCrewPeople(A, [])).people.map((p) => [p.employeeId, p]));
     expect(named.get(E(1))).toMatchObject({ role: 'leader', roleRecorded: true });
     expect(named.get(E(2))).toMatchObject({ role: 'specialist', roleRecorded: true });
     expect(named.get(E(6))).toMatchObject({ role: 'specialist', roleRecorded: false });
     expect(named.get(E(1))?.jobTitle).toEqual({
       id: TITLE,
-      name: { ar: 'فني تجريبي', en: 'SYN Technician' },
+      name: { ar: 'اخصائى صراف الى', en: 'SYN ATM specialist' },
     });
   });
 
   it('lists leaders first, then by Arabic name, then by code', async () => {
     expect(ids((await atmCrewPeople(A, [])).people)).toEqual([E(1), E(2), E(6)]);
+  });
+});
+
+describe('§18 — only an ATM crew job title, and the title’s role', () => {
+  const titled = [
+    employee(E(11), 'هادي تجريبي', A, DEPT_A, { jobTitleId: LEADER_TITLE }),
+    employee(E(12), 'وائل تجريبي', A, DEPT_A, { jobTitleId: OTHER_TITLE }),
+    employee(E(13), 'رامي تجريبي', A, DEPT_A, { jobTitleId: null }),
+    employee(E(14), 'زكي تجريبي', A, DEPT_A, { jobTitleId: '64f3000000000000000000e9' }),
+  ];
+  beforeEach(() => {
+    seams.byDepartment.mockImplementation(async () => [...people, ...titled]);
+    seams.employees.mockImplementation(
+      async (ids: string[]) =>
+        new Map(
+          [...people, ...titled, outsider]
+            .filter((p) => ids.includes(p.employeeId))
+            .map((p) => [p.employeeId, p]),
+        ),
+    );
+  });
+
+  it('another title, no title, or a title the catalogue no longer has: not crew', async () => {
+    const crew = (await atmCrewPeople(A, [])).people;
+    expect(ids(crew)).toContain(E(11));
+    for (const id of [E(12), E(13), E(14)]) expect(ids(crew), id).not.toContain(id);
+  });
+
+  it('seated without an ATM title: named, `inCrew: false`, read from the list he is on', async () => {
+    const a = await atmCrewPeople(A, [E(12), E(13)]);
+    const named = new Map(a.people.map((p) => [p.employeeId, p]));
+    expect(named.get(E(12))).toMatchObject({ inCrew: false, fullNameAr: 'وائل تجريبي' });
+    expect(named.get(E(13))).toMatchObject({ inCrew: false, jobTitle: null, role: 'specialist' });
+    // They are of the department list: nobody is read one by one.
+    expect(seams.employees).not.toHaveBeenCalled();
+  });
+
+  it('no role recorded: the title’s — the ATM leader title leads, first in the list', async () => {
+    seams.roles.mockResolvedValue([]);
+    const crew = (await atmCrewPeople(A, [])).people;
+    expect(crew[0]).toMatchObject({ employeeId: E(11), role: 'leader', roleRecorded: false });
+    expect(crew.find((p) => p.employeeId === E(1))).toMatchObject({
+      role: 'specialist',
+      roleRecorded: false,
+    });
+  });
+
+  it('a role recorded overrides the title’s, either way', async () => {
+    seams.roles.mockResolvedValue([
+      { employeeId: new Types.ObjectId(E(11)), role: 'specialist' },
+      { employeeId: new Types.ObjectId(E(2)), role: 'leader' },
+    ]);
+    const named = new Map((await atmCrewPeople(A, [])).people.map((p) => [p.employeeId, p]));
+    expect(named.get(E(11))).toMatchObject({ role: 'specialist', roleRecorded: true });
+    expect(named.get(E(2))).toMatchObject({ role: 'leader', roleRecorded: true });
+  });
+
+  it('reads the job titles once, for the list and the seated together', async () => {
+    await atmCrewPeople(A, [E(9), E(12)]);
+    expect(titleReads).toHaveBeenCalledTimes(1);
   });
 });

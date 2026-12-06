@@ -241,9 +241,11 @@ beforeAll(async () => {
     name: { ar: 'فنيو الصيانة التجريبيون', en: 'SYN Technicians' },
     branchId: A,
   });
+  // An ATM crew title (the owner's «اخصائى صراف الى», §18): the board and this screen offer no
+  // other. A specialist's, so a person with no role recorded reads «أخصائي» as before.
   jobTitleId = await post('/platform/job-titles', {
     code: 'CR-TECH',
-    name: { ar: 'فني تجريبي', en: 'SYN Technician' },
+    name: { ar: 'اخصائى صراف الى', en: 'SYN ATM specialist' },
     jobGrade: 'G1',
   });
   atmA1 = await mkEmployee('حازم تجريبي', A, atmDeptA);
@@ -324,7 +326,7 @@ describe('«القادة والأخصائيون» (B3, D9)', () => {
       fullNameAr: 'حازم تجريبي',
       role: 'leader',
       roleRecorded: true,
-      jobTitle: { id: jobTitleId, name: { ar: 'فني تجريبي', en: 'SYN Technician' } },
+      jobTitle: { id: jobTitleId, name: { ar: 'اخصائى صراف الى', en: 'SYN ATM specialist' } },
     });
     const stored = await AtmCrewRoleModel.findOne({ employeeId: new Types.ObjectId(atmA1) })
       .lean()

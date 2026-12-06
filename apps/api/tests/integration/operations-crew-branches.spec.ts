@@ -455,9 +455,10 @@ beforeAll(async () => {
     name: { ar: 'الصراف الآلي', en: 'ATM' },
     branchId: B,
   });
+  // A cash-transfer crew title (the owner's «أخصائي نقل أموال», §18): the pool offers no other.
   jobTitleId = await post('/platform/job-titles', {
     code: 'CB-CREW',
-    name: { ar: 'أخصائي تجريبي', en: 'SYN Specialist' },
+    name: { ar: 'أخصائي نقل أموال', en: 'SYN Specialist' },
     jobGrade: 'G1',
   });
 

@@ -41,6 +41,11 @@
 // (`OPERATIONS_CREW_MEMBER_ATM`), whatever «إدارات العمليات» ticks. «إضافة سيارة» is not made cash
 // only: it offers what it offered, less the ATM vans.
 //
+// §18 — THE OWNER'S JOB TITLES (2026-12-06): «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر
+// فى نقل الاموال». Nobody is NEWLY seated without «قائد طاقم» or a title starting with «أخصائي نقل
+// أموال» (`OPERATIONS_CREW_MEMBER_JOB_TITLE`, after the ATM refusal), as the people picker offers;
+// one already on that vehicle's row stays.
+//
 // Removal is EXPLICIT and separate from saving. An absent row means "unchanged", never "deleted":
 // the board sends only changed rows, so inferring deletion from absence would empty the fleet the
 // first time someone saved a single edit.
@@ -72,6 +77,7 @@ import {
 } from '../fleet-boundary';
 import { isAtmVan } from '../crew/cash-vans';
 import { atmStaffDepartmentIds, isAtmPerson } from '../crew/crew-departments';
+import { citCrewTitled } from '../crew/crew-job-titles';
 import { slotIds } from '../crew/crew-slots';
 import { byCarForPicker, isUnidentified, uncodedOf } from '../crew/uncoded-vehicles';
 import { CREW_SLOT_FIELD, crewRolesOf, refuseWrongSlots } from '../crew/crew-roles';
@@ -315,10 +321,12 @@ class OperationsStandingCrewService {
 
     // Employee reference integrity through the directory seam: existence and not-exited. No
     // attendance or other flag check; the role a slot takes is asked below (Round 23). The one
-    // department asked is ATM's (S8): nobody of ATM's staff list is NEWLY seated on a vehicle — one
-    // already on that vehicle's standing row stays, by the day's rule.
+    // department asked is ATM's (S8): nobody of ATM's staff list is NEWLY seated on a vehicle — and
+    // (§18) nobody without a cash-transfer crew job title; one already on that vehicle's standing
+    // row stays, by the day's rule.
     const people = [...new Set(input.rows.flatMap(rowCrew))];
     const departmentOf = new Map<string, string | null>();
+    const jobTitleOf = new Map<string, string | null>();
     for (const employeeId of people) {
       const employee = await getDirectoryEmployee(employeeId);
       if (employee === null) {
@@ -330,25 +338,44 @@ class OperationsStandingCrewService {
         throw new ConflictError(`employee ${employeeId} has exited and cannot be assigned`);
       }
       departmentOf.set(employeeId, employee.departmentId);
+      jobTitleOf.set(employeeId, employee.jobTitleId ?? null);
     }
     if (people.length > 0) {
       const atmStaff = await atmStaffDepartmentIds();
+      // §18 — the job titles, by name, in one read of the catalogue (`crew/crew-job-titles.ts`).
+      const titled = await citCrewTitled(
+        [...jobTitleOf.values()].map((jobTitleId) => ({ jobTitleId })),
+      );
       const storedByVehicle = new Map(storedRows.map((row) => [String(row.vehicleId), row]));
       for (const [index, row] of input.rows.entries()) {
         const stored = storedByVehicle.get(row.vehicleId);
         const already = new Set(stored === undefined ? [] : storedCrew(stored));
-        const atm = rowCrew(row).find(
-          (employeeId) =>
-            !already.has(employeeId) && isAtmPerson(atmStaff, departmentOf.get(employeeId)),
+        const placed = rowCrew(row).filter((employeeId) => !already.has(employeeId));
+        const atm = placed.find((employeeId) =>
+          isAtmPerson(atmStaff, departmentOf.get(employeeId)),
         );
-        if (atm === undefined) continue;
+        if (atm !== undefined) {
+          throw new AppError(
+            ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
+            422,
+            `employee ${atm} is of the ATM staff list and cannot be on a cash crew`,
+            {
+              details: [
+                { field: 'employeeId', code: 'ATM_CREW', message: atm },
+                { field: 'rows', code: 'ROW_INDEX', message: String(index) },
+              ],
+            },
+          );
+        }
+        const untitled = placed.find((employeeId) => !titled(jobTitleOf.get(employeeId)));
+        if (untitled === undefined) continue;
         throw new AppError(
-          ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
+          ErrorCodes.OPERATIONS_CREW_MEMBER_JOB_TITLE,
           422,
-          `employee ${atm} is of the ATM staff list and cannot be on a cash crew`,
+          `employee ${untitled} holds no cash-transfer crew job title and cannot be on a cash crew`,
           {
             details: [
-              { field: 'employeeId', code: 'ATM_CREW', message: atm },
+              { field: 'employeeId', code: 'JOB_TITLE', message: untitled },
               { field: 'rows', code: 'ROW_INDEX', message: String(index) },
             ],
           },

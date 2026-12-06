@@ -720,7 +720,9 @@ its entry here in the same PR.
   only; the save refuses anybody else newly placed («ليس من طاقم الصراف الآلي في هذا الفرع»); the
   role is the one set on «القادة والأخصائيون», else the title's («قائد طاقم صراف آلي» leads), so
   the leaders' pool is full from the start — the screen marks a role taken from the title «حسب
-  الوظيفة». The cash-transfer slot rule still reads «كشف الأطقم»'s flags (G-27).
+  الوظيفة». The hints of «إدارات العمليات» and of «موظفو الصراف الآلي — قائمة القائد» say that only
+  their departments' titled employees are crew. The cash-transfer slot rule still reads «كشف
+  الأطقم»'s flags (G-27).
 
 - **Crew boards — shared groundwork, no change to any screen**
   (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch

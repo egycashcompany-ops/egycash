@@ -1285,3 +1285,21 @@ describe('the branch board’s refusals have words of their own', () => {
     expect(errorMessage(failure, 'en')).not.toBe(ar);
   });
 });
+
+// The code review of §18 (2026-12-06), finding 2: since §18 the crew is the employees of the chosen
+// departments who hold «قائد طاقم» or a «أخصائي نقل أموال» title (JT-4), so «إدارات العمليات» no
+// longer says that everybody hired into a chosen department appears.
+describe('«إدارات العمليات» says the crew is its departments’ titled employees', () => {
+  it.each([
+    [
+      'ar',
+      'طاقم العمليات هو مَن يحمل من موظفي هذه الإدارات وظيفة «قائد طاقم» أو إحدى وظائف «أخصائي نقل أموال» — كشف الأطقم ولوحة التشغيلة والطاقم الثابت وقادة الشحنات كلها تأخذ منهم. تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة بإحدى هذه الوظائف يظهر تلقائيًا دون أن يضيفه أحد.',
+    ],
+    [
+      'en',
+      'The operations crew is the employees of these departments who hold a cash-transfer crew leader or specialist job title («قائد طاقم», or one of the «أخصائي نقل أموال» titles) — the crew roster, the crew board, the standing crew and the shipment captains all draw from them. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department with one of these job titles appears without anyone adding them.',
+    ],
+  ] as const)('%s', (locale, words) => {
+    expect(translate(locale, 'operations.crew.departments.hint')).toBe(words);
+  });
+});

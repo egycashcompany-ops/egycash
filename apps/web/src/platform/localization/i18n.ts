@@ -13508,7 +13508,7 @@ const en: Record<string, string> = {
   'operations.crew.requirements.leaveStay': 'Stay',
   'operations.crew.departments.title': 'Operations departments',
   'operations.crew.departments.hint':
-    'The employees of these departments ARE the operations crew — the crew roster, the crew board, the standing crew and the shipment captains all draw from them. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department appears without anyone adding them.',
+    'The operations crew is the employees of these departments who hold a cash-transfer crew leader or specialist job title («قائد طاقم», or one of the «أخصائي نقل أموال» titles) — the crew roster, the crew board, the standing crew and the shipment captains all draw from them. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department with one of these job titles appears without anyone adding them.',
   'operations.crew.departments.saved': 'Operations departments saved',
   'operations.crew.departments.none': 'No active departments to choose from',
   'operations.crew.departments.optionsFailed':
@@ -16705,7 +16705,7 @@ const en: Record<string, string> = {
   'atm.settings.links.added': 'The branches were linked.',
   'atm.settings.leaders.title': 'ATM employees — the leader list',
   'atm.settings.leaders.hint':
-    'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and as leaders and specialists on the ATM crew board and on Leaders and specialists, each in their branch.',
+    'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited. Of them, the ATM crew board and Leaders and specialists offer only those with an ATM crew leader or specialist job title, each in their branch.',
   'atm.settings.leaders.byName':
     'No department is ticked, so the ATM department is used by its name.',
   'atm.settings.leaders.noneFound':
@@ -31714,7 +31714,7 @@ const ar: Record<string, string> = {
   'operations.crew.requirements.leaveStay': 'البقاء',
   'operations.crew.departments.title': 'إدارات العمليات',
   'operations.crew.departments.hint':
-    'موظفو هذه الإدارات هم طاقم العمليات — كشف الأطقم ولوحة التشغيلة والطاقم الثابت وقادة الشحنات كلها تأخذ منهم. تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة يظهر تلقائيًا دون أن يضيفه أحد.',
+    'طاقم العمليات هو مَن يحمل من موظفي هذه الإدارات وظيفة «قائد طاقم» أو إحدى وظائف «أخصائي نقل أموال» — كشف الأطقم ولوحة التشغيلة والطاقم الثابت وقادة الشحنات كلها تأخذ منهم. تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة بإحدى هذه الوظائف يظهر تلقائيًا دون أن يضيفه أحد.',
   'operations.crew.departments.saved': 'تم حفظ إدارات العمليات',
   'operations.crew.departments.none': 'لا توجد إدارات نشطة للاختيار منها',
   'operations.crew.departments.optionsFailed':
@@ -34807,7 +34807,7 @@ const ar: Record<string, string> = {
   'atm.settings.links.added': 'تم ربط الفرعين.',
   'atm.settings.leaders.title': 'موظفو الصراف الآلي — قائمة القائد',
   'atm.settings.leaders.hint':
-    'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وقادةً وأخصائيين في لوحة تشغيلة الصراف الآلي وفي «القادة والأخصائيون»، كلٌّ في فرعه.',
+    'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. أما لوحة تشغيلة الصراف الآلي و«القادة والأخصائيون» فلا تعرضان منهم إلا مَن يحمل وظيفة قائد أو أخصائي صراف آلي، كلٌّ في فرعه.',
   'atm.settings.leaders.byName': 'لم تُحدَّد أي إدارة، لذلك تُستخدم إدارة الصراف الآلي باسمها.',
   'atm.settings.leaders.noneFound':
     'لم تُحدَّد أي إدارة ولا توجد إدارة باسم الصراف الآلي، لذلك قائمة القائد فارغة. حدّد إدارة موظفي الصراف الآلي.',

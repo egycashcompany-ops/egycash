@@ -615,6 +615,24 @@ describe('atm i18n catalog', () => {
     ).toContain(translate(locale, 'atm.nav.crewBoard'));
   });
 
+  // The code review of §18 (2026-12-06), finding 2: of the ticked departments' employees, the crew
+  // board and the roles screen offer only the ATM crew titled (JT-6); the leader list is unchanged.
+  it.each([
+    [
+      'ar',
+      'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. أما لوحة تشغيلة الصراف الآلي و«القادة والأخصائيون» فلا تعرضان منهم إلا مَن يحمل وظيفة قائد أو أخصائي صراف آلي، كلٌّ في فرعه.',
+    ],
+    [
+      'en',
+      'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited. Of them, the ATM crew board and Leaders and specialists offer only those with an ATM crew leader or specialist job title, each in their branch.',
+    ],
+  ] as const)(
+    'the leader list’s hint: the crew screens offer only the ATM crew titles, in %s',
+    (locale, words) => {
+      expect(translate(locale, 'atm.settings.leaders.hint')).toBe(words);
+    },
+  );
+
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {
     const missing = ATM_SHORTCUTS.flatMap((shortcut) => [
       shortcut.titleKey,

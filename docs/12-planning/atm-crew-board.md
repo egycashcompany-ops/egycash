@@ -2294,7 +2294,8 @@ vans of the payload not held in the draft for S's van slot — group `other`, un
 
 `LeaderDepartmentsCard.tsx` and `AtmSettingsPage.tsx` are not edited. The card's hint
 `atm.settings.leaders.hint` and the system settings description of the key gain the crew board's
-name (App. A.4), because its ticks now choose the ATM board's people too; the card's save also marks
+name (App. A.4), because its ticks now choose the ATM board's people too (since §18 the hint says the
+crew screens offer only the ATM crew titles of those people, §18.5); the card's save also marks
 the crew board stale (§10.6).
 
 ### 10.15 `AtmDisplayScope` — the layout risk
@@ -3933,6 +3934,8 @@ read it. The name is folded by `foldArabic` (diacritics and tatweel dropped; أ 
 | `atm.crewRoles.unset` (changed) | حسب الوظيفة | By job title |
 | `atm.crewRoles.counts` (changed) | المحدَّد هنا: القادة {{leaders}} · الأخصائيون {{specialists}} · حسب الوظيفة {{unset}} | Set here: leaders {{leaders}} · specialists {{specialists}} · By job title {{unset}} |
 | `atm.crew.roster.emptyBranch` (changed) | لا يوجد في هذا الفرع موظفون بوظيفة قائد أو أخصائي صراف آلي في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع. | This branch has no employees with an ATM crew leader or specialist job title in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch's ATM department there. |
+| `operations.crew.departments.hint` (changed by the code review of §18: the crew is the titled, JT-4) | طاقم العمليات هو مَن يحمل من موظفي هذه الإدارات وظيفة «قائد طاقم» أو إحدى وظائف «أخصائي نقل أموال» — كشف الأطقم ولوحة التشغيلة والطاقم الثابت وقادة الشحنات كلها تأخذ منهم. تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة بإحدى هذه الوظائف يظهر تلقائيًا دون أن يضيفه أحد. | The operations crew is the employees of these departments who hold a cash-transfer crew leader or specialist job title («قائد طاقم», or one of the «أخصائي نقل أموال» titles) — the crew roster, the crew board, the standing crew and the shipment captains all draw from them. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department with one of these job titles appears without anyone adding them. |
+| `atm.settings.leaders.hint` (changed by the code review of §18: the crew screens offer the titled only, JT-6; the maintenance leader list is unchanged, JT-10) | يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. أما لوحة تشغيلة الصراف الآلي و«القادة والأخصائيون» فلا تعرضان منهم إلا مَن يحمل وظيفة قائد أو أخصائي صراف آلي، كلٌّ في فرعه. | The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited. Of them, the ATM crew board and Leaders and specialists offer only those with an ATM crew leader or specialist job title, each in their branch. |
 
 `operations.crewPlan.day` («يوم التشغيلة») is kept: it is the date's `aria-label` and tooltip.
 
@@ -3958,7 +3961,8 @@ read it. The name is folded by `foldArabic` (diacritics and tatweel dropped; أ 
 | `operations-crew-atm-separation.spec.ts`, `operations-crew-atm-separation-no-atm.spec.ts`, `operations-crew-branches.spec.ts`, `operations-crew-departments.spec.ts`, `operations-crew-pickers.spec.ts`, `operations-crew-plan.spec.ts`, `operations-crew-armed.spec.ts`, `operations-distribution.spec.ts`, `operations.spec.ts`, `atm-crew-board.spec.ts`, `atm-crew-roles.spec.ts` (fixtures) | — | their crew people hold one of the owner's titles (synthetic codes): «أخصائي نقل أموال» or «قائد طاقم» on cash transfer, «اخصائى صراف الى» on ATM; the separation spec's both-sides case swaps two people's titles for its run |
 | `apps/web/src/modules/operations/components/crew-board-head.spec.tsx` (edited, 2 cases added) | render, source | the bar without «يوم التشغيلة» in both languages, the date's `aria-label`; the shared box: its words by default, none with `hideLabel`, the name kept |
 | `crew-round32.spec.tsx`, `atm/atm-crew-board-page.spec.tsx` (edited, 1 case added) | source, render | the pinned `<DayBox … hideLabel />`; the ATM bar without the words, in both languages |
-| `operations/lib/crew-plan.spec.ts`, `operations/operations-i18n.spec.ts` (cases added) | pure | `planRefusal` for `OPERATIONS_CREW_MEMBER_JOB_TITLE` (`jobTitle`) and its words; the key in both catalogs; the code's `errors.ts` words |
+| `operations/lib/crew-plan.spec.ts`, `operations/operations-i18n.spec.ts` (cases added) | pure | `planRefusal` for `OPERATIONS_CREW_MEMBER_JOB_TITLE` (`jobTitle`) and its words; the key in both catalogs; the code's `errors.ts` words; «إدارات العمليات»'s hint in both languages (code review of §18) |
+| `atm/atm-i18n.spec.ts` (case added, code review of §18) | pure | the leader list card's hint in both languages: the crew screens offer only the ATM crew titles |
 | `atm/atm-crew-roles-page.spec.tsx` (edited) | render | the badge «حسب الوظيفة» on a specialist and on a leader by title; the counts' and the empty notice's words in both languages |
 
 ### 18.7 What §18 changes in this document
@@ -4011,6 +4015,13 @@ S8's keys and words (one new, three changed, two new error messages) are in §16
 | `refused.vehicle.otherBranch` | السيارة {{code}} تتبع فرعًا آخر. | Vehicle {{code}} belongs to another branch. |
 | `refused.otherBranch` | {{name}} يتبع فرعًا آخر، ولا يُعيَّن على تشغيلة هذا الفرع. | {{name}} belongs to another branch and cannot be assigned on this branch's crew board. |
 | `refused.atmCrew` | {{name}} يعمل في إدارة الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال. | {{name}} works in the ATM department and cannot be assigned on the cash-transfer crew board. |
+
+**Changed by the code review of §18** (full key; §18.5): «إدارات العمليات»'s hint says the crew is its
+departments' employees who hold a cash-transfer crew title (JT-4), not every employee.
+
+| Key | ar | en |
+|---|---|---|
+| `operations.crew.departments.hint` | طاقم العمليات هو مَن يحمل من موظفي هذه الإدارات وظيفة «قائد طاقم» أو إحدى وظائف «أخصائي نقل أموال» — كشف الأطقم ولوحة التشغيلة والطاقم الثابت وقادة الشحنات كلها تأخذ منهم. تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة بإحدى هذه الوظائف يظهر تلقائيًا دون أن يضيفه أحد. | The operations crew is the employees of these departments who hold a cash-transfer crew leader or specialist job title («قائد طاقم», or one of the «أخصائي نقل أموال» titles) — the crew roster, the crew board, the standing crew and the shipment captains all draw from them. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department with one of these job titles appears without anyone adding them. |
 
 `apps/web/src/shared/lib/errors.ts`, after `OPERATIONS_CREW_VEHICLE_IN_WORKSHOP` (en `:138`, ar `:295`):
 
@@ -4124,7 +4135,7 @@ CIT's `.drop.notSpecialistWhy`, which names CIT's «قائد وأخصائي مع
 
 | Key | ar (new value) | en (new value) |
 |---|---|---|
-| `atm.settings.leaders.hint` (`:16479-16480`, `:34164-34165`) | يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وقادةً وأخصائيين في لوحة تشغيلة الصراف الآلي وفي «القادة والأخصائيون»، كلٌّ في فرعه. | The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and as leaders and specialists on the ATM crew board and on Leaders and specialists, each in their branch. |
+| `atm.settings.leaders.hint` (`:16479-16480`, `:34164-34165`; **changed again by the code review of §18**, §18.5: «… أما لوحة تشغيلة الصراف الآلي و«القادة والأخصائيون» فلا تعرضان منهم إلا مَن يحمل وظيفة قائد أو أخصائي صراف آلي، كلٌّ في فرعه.») | يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وقادةً وأخصائيين في لوحة تشغيلة الصراف الآلي وفي «القادة والأخصائيون»، كلٌّ في فرعه. | The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and as leaders and specialists on the ATM crew board and on Leaders and specialists, each in their branch. |
 | `systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds` (`:12154-12155`, `:29991-29992`) | يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وفي لوحة تشغيلة الصراف الآلي. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها. | Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and on the ATM crew board. When none is chosen, the department named ATM is used. |
 
 English for the catalog uses "Sector / Sectors", never "Zone", which the ATM map uses for its polygons
@@ -4488,6 +4499,7 @@ code does.
 | # | Finding | Fix | Test | Text changed |
 |---|---|---|---|---|
 | 1 | The specialists were matched by a prefix on their full names, so any title starting with «أخصائي نقل أموال» or «أخصائي صراف آلي» was crew — «اخصائى صراف الى ( صيانة )», «أخصائي نقل أموال متدرب», «اخصائى صراف الى - مشرف» — though none is among the owner's seven and he complained of more people than there should be. | `crewJobTitleKind`: the three specialist titles shown in full exactly («أخصائي نقل أموال», «اخصائى صراف الى», «اخصائى صراف الى ( تحميل )»), folded; a prefix only for the two cut off on his screen («اخصائى نقل اموال مندوب خ», «اخصائى صراف الى ( موتوسي»). | `crew-job-titles.spec.ts`: ten titles that only start with a specialist's name, or stop short of a cut-off one, move to the near misses; the cut-off ones continued stay crew | Status, §3.1, §5.4, §5.5, §5.6, §13.1 item 7, §18.1, JT-1, §18.3, §18.6, G-28; CHANGELOG |
+| 2 | Two settings hints still said every employee of a ticked department is crew: «إدارات العمليات» («مَن يُعيَّن في إدارة مختارة يظهر تلقائيًا»), though a «سائق» hired there appears nowhere and its count counts the titled only (JT-4); and «موظفو الصراف الآلي — قائمة القائد», which named its departments' employees leaders and specialists on the two ATM crew screens, though only the ATM crew titled appear (JT-6). | `operations.crew.departments.hint` and `atm.settings.leaders.hint` reworded in both languages: the crew is the departments' employees who hold «قائد طاقم» or a «أخصائي نقل أموال» title; of the leader list's employees, the crew board and «القادة والأخصائيون» offer only an ATM crew leader or specialist title (the maintenance leader list unchanged, JT-10). Not in the finding and left as they are: the system settings' descriptions of the two keys (`systemAdmin.settings.descriptions.operations.crewDepartmentIds`, `….atm.maintenanceLeaderDepartmentIds`), which say the same of the crew. | `operations-i18n.spec.ts`, `atm-i18n.spec.ts`: the two hints' words pinned in both languages | §10.14, §18.5, §18.6, App. A.1, App. A.4 |
 
 ### Code review of §17 — 2026-12-02
 

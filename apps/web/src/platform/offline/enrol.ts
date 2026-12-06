@@ -8,12 +8,16 @@
 // with the account in `auth.offline.pilotAccounts`, the pilot accounts of OM10) and that the
 // account is eligible (§3.2), and without it neither the card nor the section is drawn. Then
 // eligibility (`eligibility.ts`): the installed app on a touch device, with Web Locks, IndexedDB
-// and WebCrypto (`offer`), or the same in a browser tab (`installFirst`). Until the PIN (S3b) only
-// the fingerprint path is offered, so passkeys must be switched on and the phone must have a
-// platform authenticator; otherwise nothing is offered. A person with no passkey is sent to add one
-// on the Security page first (`addPasskeyFirst`), whose form asks for the password again.
+// and WebCrypto (`offer`), or the same in a browser tab (`installFirst`, whatever the phone's
+// passkeys: from S3b installing always gives something). Then, once the passkeys and the platform
+// authenticator are known: the fingerprint path where passkeys are switched on and the phone has a
+// platform authenticator (`offer`; a person with no passkey is sent to add one on the Security page
+// first, `addPasskeyFirst`, whose form asks for the password again); otherwise the PIN
+// (`offerPin`, S3b). The screens also fall back to the PIN where the relying party is not the
+// page's address, and after a passkey that gave no PRF result (`method.noPrfPin`); one that cannot
+// be had, asked twice, offers nothing (`use-offline-phone.ts` `readRelyingParty`).
 //
-// THE ENROLMENT (`enrolThisPhone`), in this order:
+// THE ENROLMENT BY FINGERPRINT (`enrolThisPhone`), in this order:
 //   1. the local, discoverable `navigator.credentials.get` with the PRF extension (`prf.ts`
 //      `enrolmentKek`), CALLED BEFORE ANYTHING IS AWAITED: older iPhones drop a tap's permission
 //      across a network call. Its `rpId` was fetched before the tap. The answer counts only with a
@@ -36,11 +40,36 @@
 //      written and the first prefetch run. The copy is made by then: a failure here leaves it, to
 //      be filled by the next prefetch.
 //
-// TURNING IT OFF (`turnOffThisPhone`): the queue sent first (S4's runner, `reconnect.ts`
-// `runQueue`), then `DELETE /auth/offline/grants/:id` of this phone's own grant (the grant only:
-// the session in use stays), then the wipe, with no report since the grant is revoked. A revoke
-// that fails changes nothing on the phone.
+// THE ENROLMENT BY PIN (`enrolThisPhoneWithPin`, S3b), with the PIN typed twice and the current
+// password (and the TOTP code where the account has one) given in the same form:
+//   1. the PIN, folded to ASCII digits, is refused when it is easy to guess (`pin.ts`
+//      `pinWeakness`): then nothing else runs, nothing is calibrated and nothing is sent;
+//   2. as step 2 above, under the same Web Lock;
+//   3. the phone's PBKDF2 count (`pin.ts` `pinIterations`, started when the form was shown), a
+//      fresh 32-byte salt, and the KEK derived from the PIN (`copy-crypto.ts` `kekFromPin`): all
+//      BEFORE the issue, so a phone whose WebCrypto fails leaves no grant. The form makes them
+//      ahead (`preparePinKey`), once its two PINs agree and are not easy to guess, while the
+//      password and the code are typed: the derivation takes about a second by design, and the
+//      server takes a TOTP code only within its own 30-second step (no window), so a code typed
+//      last must go out as soon as the form is sent, as at the sign-in page. A key made ahead for
+//      another PIN, or that failed, is not used: the key is then made here;
+//   4. `POST /auth/offline/grants` with `unlockMethod: 'pin'`, the password and the TOTP code: the
+//      server's step-up (§3.11). Its refusals (a wrong password or code, a locked account, too many
+//      tries) made nothing; an answer that was lost is handled as in step 3 above;
+//   5. and 6. as steps 4 and 5 above, the header holding the salt and the count (`makeCopy`).
+// The PIN and the password are sent nowhere else and kept nowhere: the password goes in the issue's
+// body alone, and the PIN becomes the KEK, which is never stored. Both enrolments share the steps
+// from the issue on (`enrolWithKek`).
+//
+// TURNING IT OFF (`turnOffThisPhone`): when this phone's copy still holds forms in its send queue,
+// the person is asked first, with their count read from the header before anything is sent, as the
+// sign-out asks (`wipe.unsentWarning`; the owner's decision of 2026-12-06, «أيوه، نفس التحذير»),
+// and a cancel changes nothing. Then the queue is sent (S4's runner, `reconnect.ts` `runQueue`),
+// then `DELETE /auth/offline/grants/:id` of this phone's own grant (the grant only: the session in
+// use stays), then the wipe, with no report since the grant is revoked. A revoke that fails changes
+// nothing on the phone.
 import {
+  asciiDigits,
   type IssuedOfflineGrantDto,
   type IssueOfflineGrant,
   type MeDto,
@@ -50,11 +79,21 @@ import { type QueryClient } from '@tanstack/react-query';
 import { ApiError, getIdleMinutes } from '../../shared/lib/api-client';
 import { requestPersist } from '../../shared/lib/idb';
 import { queryClient } from '../../shared/lib/query-client';
-import { makeCopy, type MakeCopyInput } from './copy';
+import { makeCopy, type MakeCopyInput, type PasskeyCopyInput, type PinCopyInput } from './copy';
+import { kekFromPin, type Bytes } from './copy-crypto';
 import { CopyStoreError, readHeader, type CopyHeader } from './copy-store';
 import { type OfflineOffer } from './eligibility';
 import { issueOfflineGrant, listOfflineGrants, revokeOfflineGrant } from './grant-api';
 import { persistMe } from './persist';
+import {
+  isPin,
+  makePinSalt,
+  normalizePin,
+  pinIterations,
+  pinWeakness,
+  type PinFacts,
+  type PinWeakness,
+} from './pin';
 import { prefetchCopy } from './prefetch';
 import { PrfError, enrolmentKek, type CredentialsGet, type EnrolmentKek } from './prf';
 import { runQueue } from './reconnect';
@@ -122,17 +161,19 @@ export const declineOfflineOffer = (
 
 /** What the card or the section offers on this phone. */
 export type EnrolOffer =
-  /**
-   * Nothing: the switch off for the account, not eligible here, no fingerprint path, or not yet
-   * known.
-   */
+  /** Nothing: the switch off for the account, not eligible here, or not yet known. */
   | 'none'
   /** Add the app to the Home Screen first (`offer.installFirst`). */
   | 'installFirst'
   /** Add a fingerprint or screen-lock sign-in on the Security page first (`offer.addPasskeyFirst`). */
   | 'addPasskeyFirst'
   /** Turn it on here: the fingerprint path (`method.passkey`). */
-  | 'offer';
+  | 'offer'
+  /**
+   * Turn it on here with a PIN (`method.pin`, S3b): passkeys switched off, or no platform
+   * authenticator on this phone.
+   */
+  | 'offerPin';
 
 export interface EnrolOfferInput {
   /** The signed-in account; null without a session (the open copy has none). */
@@ -146,8 +187,12 @@ export interface EnrolOfferInput {
 }
 
 /**
- * What is offered (see the top of this file). `none` whenever anything is still unknown, so nothing
- * flickers on and off while the answers come in.
+ * What is offered (see the top of this file), in this order: nothing unless the switch is on for
+ * the account and eligibility answers; `installFirst` straight from eligibility, the passkeys
+ * unasked; `none` while the passkeys or the platform authenticator are still unknown, so nothing
+ * flickers on and off while the answers come in; the fingerprint path (`addPasskeyFirst` for an
+ * account with no passkey, else `offer`) where passkeys are on and the phone has a platform
+ * authenticator; otherwise the PIN (`offerPin`).
  */
 export const enrolOffer = ({
   me,
@@ -156,10 +201,10 @@ export const enrolOffer = ({
   platform,
 }: EnrolOfferInput): EnrolOffer => {
   if (me?.offlineEnabled !== true || eligibility === 'none') return 'none';
-  // Until S3b, only where the fingerprint path is available (§3.3).
-  if (passkeys === null || platform !== true || !passkeys.enabled) return 'none';
   if (eligibility === 'installFirst') return 'installFirst';
-  return passkeys.count === 0 ? 'addPasskeyFirst' : 'offer';
+  if (passkeys === null || platform === null) return 'none';
+  if (passkeys.enabled && platform) return passkeys.count === 0 ? 'addPasskeyFirst' : 'offer';
+  return 'offerPin';
 };
 
 // ── The phone's label ───────────────────────────────────────────────────────────────────────────
@@ -213,6 +258,10 @@ export interface EnrolEnv {
   idleMinutes: () => number;
   deviceLabel: () => string;
   now: () => number;
+  /** This phone's PBKDF2 count for a PIN (`pin.ts` `pinIterations`, once per page). */
+  calibrate: () => Promise<number>;
+  /** The PIN's KEK (`copy-crypto.ts` `kekFromPin`). */
+  deriveKek: (pin: string, pinSalt: Bytes, iterations: number) => Promise<CryptoKey>;
 }
 
 const browserLocks = (): Pick<LockManager, 'request'> | null => {
@@ -247,6 +296,8 @@ export const enrolEnv = (
         ? deviceLabelOf('')
         : deviceLabelOf(navigator.userAgent, navigator.maxTouchPoints)),
   now: given.now ?? Date.now,
+  calibrate: given.calibrate ?? (() => pinIterations()),
+  deriveKek: given.deriveKek ?? kekFromPin,
 });
 
 export type EnrolOutcome =
@@ -260,9 +311,12 @@ export type EnrolOutcome =
   | { kind: 'otherAccount' }
   /** This phone already holds a copy (another tab turned it on meanwhile): nothing was done. */
   | { kind: 'exists' }
+  /** The PIN is easy to guess (`pin.weak`): nothing was done, and nothing was sent. */
+  | { kind: 'weakPin'; weakness: PinWeakness }
   /**
-   * The prompt, the server or the storage failed: no copy is left behind, and no grant this phone
-   * could use (see step 3 for a grant whose issue was never answered).
+   * The prompt, the PIN's derivation, the server (the PIN's step-up refused among them) or the
+   * storage failed: no copy is left behind, and no grant this phone could use (see step 3 for a
+   * grant whose issue was never answered).
    */
   | { kind: 'failed'; error: unknown };
 
@@ -319,14 +373,16 @@ const refusalOf = (error: unknown): EnrolOutcome => {
   return { kind: 'failed', error };
 };
 
-/** Steps 2–5, with the passkey's answer in hand. */
-const enrolWith = async (
-  me: MeDto,
-  rpId: string,
-  key: EnrolmentKek,
-  options: { revokeFirst?: string | undefined },
-  env: EnrolEnv,
-): Promise<EnrolOutcome> => {
+/** What the enrolment may change: the evicted copy's grant, revoked first (§3.5). */
+interface EnrolOptions {
+  revokeFirst?: string | undefined;
+}
+
+/**
+ * Step 2, under the lock: a phone that already holds a copy enrols nothing (`exists`), and an
+ * evicted copy's grant goes first. Answers the outcome that ends the enrolment, or null to go on.
+ */
+const claimPhone = async (options: EnrolOptions, env: EnrolEnv): Promise<EnrolOutcome | null> => {
   // One copy per phone.
   if ((await env.readHeader()) !== null) return { kind: 'exists' };
   // An evicted copy's grant (the Security section's `evicted`) goes first, as turning off does.
@@ -335,14 +391,28 @@ const enrolWith = async (
     const first = await revokeGrant(env, options.revokeFirst);
     if (!first.done) return { kind: 'failed', error: first.error };
   }
+  return null;
+};
 
+/** The method's part of the copy: everything `makeCopy` takes but the grant and the moment. */
+type CopyOfMethod =
+  | Omit<PasskeyCopyInput, 'grant' | 'idleMinutes' | 'deviceNow'>
+  | Omit<PinCopyInput, 'grant' | 'idleMinutes' | 'deviceNow'>;
+
+/**
+ * Steps 3–5 of either method, with its KEK in hand: the issue (`body`), the copy (`copy` and the
+ * grant), then persistent storage, the warm, `me` and the first prefetch. Shared so both methods
+ * revoke a grant whose answer was lost, and discard a half copy and its grant, the same way.
+ */
+const enrolWithKek = async (
+  me: MeDto,
+  body: IssueOfflineGrant,
+  copy: CopyOfMethod,
+  env: EnrolEnv,
+): Promise<EnrolOutcome> => {
   let grant: IssuedOfflineGrantDto;
   try {
-    grant = await env.issue({
-      deviceLabel: env.deviceLabel(),
-      unlockMethod: 'passkey',
-      boundCredentialId: key.boundCredentialId,
-    });
+    grant = await env.issue(body);
   } catch (error) {
     // Refused: nothing was made. Unanswered: a grant may have been made all the same, whose secret
     // this phone never saw, so it could never use it (step 3).
@@ -353,12 +423,8 @@ const enrolWith = async (
   let header: CopyHeader;
   try {
     header = await env.makeCopy({
+      ...copy,
       grant,
-      userId: me.id,
-      rpId,
-      boundCredentialId: key.boundCredentialId,
-      prfSalt: key.prfSalt,
-      kek: key.kek,
       idleMinutes: env.idleMinutes(),
       deviceNow: env.now(),
     });
@@ -381,15 +447,45 @@ const enrolWith = async (
   return { kind: 'enabled', header, persisted };
 };
 
+/** Steps 2–5, with the passkey's answer in hand. */
+const enrolWith = async (
+  me: MeDto,
+  rpId: string,
+  key: EnrolmentKek,
+  options: EnrolOptions,
+  env: EnrolEnv,
+): Promise<EnrolOutcome> => {
+  const refused = await claimPhone(options, env);
+  if (refused !== null) return refused;
+  return enrolWithKek(
+    me,
+    {
+      deviceLabel: env.deviceLabel(),
+      unlockMethod: 'passkey',
+      boundCredentialId: key.boundCredentialId,
+    },
+    {
+      unlockMethod: 'passkey',
+      userId: me.id,
+      rpId,
+      boundCredentialId: key.boundCredentialId,
+      prfSalt: key.prfSalt,
+      kek: key.kek,
+    },
+    env,
+  );
+};
+
 /**
- * Turn offline use on for this phone (see THE ENROLMENT, above). `rpId` is the passkeys' relying
+ * Turn offline use on for this phone by fingerprint (see THE ENROLMENT BY FINGERPRINT, above).
+ * `rpId` is the passkeys' relying
  * party, fetched before the tap (`POST /auth/passkeys/authentication/options`). The passkey's
  * `get()` is called before this returns its promise. Never rejects.
  */
 export const enrolThisPhone = (
   me: MeDto,
   rpId: string,
-  options: { revokeFirst?: string | undefined } = {},
+  options: EnrolOptions = {},
   given: Partial<EnrolEnv> = {},
 ): Promise<EnrolOutcome> => {
   const env = enrolEnv(given);
@@ -410,11 +506,126 @@ export const enrolThisPhone = (
   })();
 };
 
+/**
+ * A PIN's key (step 3): the phone's PBKDF2 count, a fresh 32-byte salt, and the KEK derived from
+ * `pin` (folded) with them. Never stored: it lives as long as the form or the enrolment holding it.
+ */
+export interface PreparedPinKey {
+  pin: string;
+  pinSalt: Bytes;
+  pbkdf2Iterations: number;
+  kek: CryptoKey;
+}
+
+/** Step 3's local work: the count (this page's calibration, awaited), a fresh salt, the KEK. */
+const makePinKey = async (
+  pin: string,
+  env: Pick<EnrolEnv, 'calibrate' | 'deriveKek'>,
+): Promise<PreparedPinKey> => {
+  const pbkdf2Iterations = await env.calibrate();
+  const pinSalt = makePinSalt();
+  const kek = await env.deriveKek(pin, pinSalt, pbkdf2Iterations);
+  return { pin, pinSalt, pbkdf2Iterations, kek };
+};
+
+/**
+ * The PIN's key made ahead (see THE ENROLMENT BY PIN, step 3): the form starts it once its two PINs
+ * agree and are not easy to guess, so the enrolment sends the TOTP code as soon as the form is sent.
+ * `pin` is folded here; one that is not six digits once folded rejects (`RangeError`), as does a
+ * derivation that fails. Nothing is sent and nothing is stored.
+ */
+export const preparePinKey = (
+  pin: string,
+  given: Partial<Pick<EnrolEnv, 'calibrate' | 'deriveKek'>> = {},
+): Promise<PreparedPinKey> => {
+  const folded = normalizePin(pin);
+  if (!isPin(folded)) return Promise.reject(new RangeError('A PIN is six digits'));
+  return makePinKey(folded, enrolEnv(given));
+};
+
+/** What the PIN form gives (§3.3 step 3). */
+export interface PinEnrolInput {
+  /** The PIN as typed (twice, and the same: the form's to check); folded here. */
+  pin: string;
+  /** The current password: the server's step-up (§3.11). Sent in the issue alone, kept nowhere. */
+  password: string;
+  /** The TOTP code, where the account has TOTP (`me.totpEnabled`); folded here. */
+  totpCode?: string | undefined;
+  /** What the person's cached summary tells, for the weak-PIN check. */
+  facts: PinFacts;
+  /**
+   * The key the form made ahead (`preparePinKey`): used when it was made, and for this PIN;
+   * otherwise the key is made by the enrolment, before the issue.
+   */
+  prepared?: Promise<PreparedPinKey> | undefined;
+}
+
+/** Steps 2–6 of the PIN's enrolment, with the PIN folded and judged not weak. */
+const enrolWithPin = async (
+  me: MeDto,
+  pin: string,
+  input: PinEnrolInput,
+  options: EnrolOptions,
+  env: EnrolEnv,
+): Promise<EnrolOutcome> => {
+  const refused = await claimPhone(options, env);
+  if (refused !== null) return refused;
+  // The count, the salt and the KEK, before the issue: a phone that cannot derive leaves no grant.
+  // Made ahead by the form while the password and the code were typed, so the code goes out at
+  // once; made here when it was not, or was made for another PIN, or failed.
+  const ahead = input.prepared === undefined ? null : await input.prepared.catch(() => null);
+  const { pinSalt, pbkdf2Iterations, kek } =
+    ahead !== null && ahead.pin === pin ? ahead : await makePinKey(pin, env);
+  const totpCode = asciiDigits(input.totpCode ?? '').trim();
+  return enrolWithKek(
+    me,
+    {
+      deviceLabel: env.deviceLabel(),
+      unlockMethod: 'pin',
+      password: input.password,
+      ...(totpCode === '' ? {} : { totpCode }),
+    },
+    { unlockMethod: 'pin', userId: me.id, pinSalt, pbkdf2Iterations, kek },
+    env,
+  );
+};
+
+/**
+ * Turn offline use on for this phone with a PIN (see THE ENROLMENT BY PIN, above). `weakPin` when
+ * the PIN is easy to guess, with nothing done; a PIN that is not six digits once folded is
+ * `failed` (a `RangeError`: the form never sends one). The server's refusals of the step-up are
+ * `failed` with their `ApiError`. Never rejects.
+ */
+export const enrolThisPhoneWithPin = async (
+  me: MeDto,
+  input: PinEnrolInput,
+  options: EnrolOptions = {},
+  given: Partial<EnrolEnv> = {},
+): Promise<EnrolOutcome> => {
+  const pin = normalizePin(input.pin);
+  if (!isPin(pin)) return { kind: 'failed', error: new RangeError('A PIN is six digits') };
+  const weakness = pinWeakness(pin, input.facts);
+  if (weakness !== null) return { kind: 'weakPin', weakness };
+  const env = enrolEnv(given);
+  try {
+    return await inLock(env, () => enrolWithPin(me, pin, input, options, env));
+  } catch (error) {
+    return { kind: 'failed', error };
+  }
+};
+
 // ── Turning it off ──────────────────────────────────────────────────────────────────────────────
 
 /** What turning off acts on. The app's own by default; the specs pass their own. */
 export interface TurnOffEnv {
   readHeader: () => Promise<CopyHeader | null>;
+  /**
+   * Asked first when the copy still holds forms in its send queue, with their count: the header's
+   * `queueCount`, every form there whatever its state, read before anything is sent (the owner's
+   * decision of 2026-12-06: `wipe.unsentWarning`, as the sign-out asks). True goes on; false
+   * changes nothing. The Security section passes its dialog; by default nothing is asked.
+   */
+  confirmUnsent: (unsent: number) => Promise<boolean>;
   /** S4's runner; resolves at once until then. */
   sendQueue: () => Promise<void>;
   revoke: (grantId: string) => Promise<void>;
@@ -423,26 +634,38 @@ export interface TurnOffEnv {
 
 const turnOffEnv = (given: Partial<TurnOffEnv>): TurnOffEnv => ({
   readHeader: given.readHeader ?? readHeader,
+  confirmUnsent: given.confirmUnsent ?? (() => Promise.resolve(true)),
   sendQueue: given.sendQueue ?? runQueue,
   revoke: given.revoke ?? revokeOfflineGrant,
   wipe: given.wipe ?? ((options) => wipeDeviceCopy(options)),
 });
 
-/** What turning off came to: off, or the revoke's failure, after which nothing changed. */
-export type TurnOffOutcome = { kind: 'off' } | { kind: 'failed'; error: unknown };
+/**
+ * What turning off came to: off; `cancelled`, when the person kept the copy and its unsent forms
+ * (nothing changed); or the revoke's failure, after which nothing changed.
+ */
+export type TurnOffOutcome =
+  { kind: 'off' } | { kind: 'cancelled' } | { kind: 'failed'; error: unknown };
 
 /**
- * Turn offline use off on this phone (§3.3 `turnOff`): the queue sent first, this phone's grant
- * revoked (the session in use stays), then the copy wiped. `failed` when the revoke got no answer
- * or was refused: then nothing changed. Never rejects.
+ * Turn offline use off on this phone (§3.3 `turnOff`): asked first when forms wait (their count read
+ * from the header before anything is sent; a cancel is `cancelled`, with nothing changed), then the
+ * queue sent, this phone's grant revoked (the session in use stays), then the copy wiped. `failed`
+ * when the revoke got no answer or was refused: then nothing changed. Never rejects.
  */
 export const turnOffThisPhone = async (
   given: Partial<TurnOffEnv> = {},
 ): Promise<TurnOffOutcome> => {
   const env = turnOffEnv(given);
   try {
-    const header = await env.readHeader();
+    let header = await env.readHeader();
     if (header === null) return { kind: 'off' };
+    if (header.queueCount > 0) {
+      if (!(await env.confirmUnsent(header.queueCount))) return { kind: 'cancelled' };
+      // Read again once answered: the copy there now (another tab may have changed it) is the one.
+      header = await env.readHeader();
+      if (header === null) return { kind: 'off' };
+    }
     await env.sendQueue().catch(() => undefined);
     try {
       await env.revoke(header.grantId);

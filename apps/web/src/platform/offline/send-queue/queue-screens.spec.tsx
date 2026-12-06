@@ -15,7 +15,12 @@
 //   · My Attendance's table: the queued filings as rows of their own, with their state, never
 //     «قُدّم»;
 //   · the two toasts, where each is raised: `queue.saved` by the dialog once a filing is queued,
-//     `queue.sent` by the app's runner once forms went.
+//     `queue.sent` by the app's runner once forms went;
+//   · the PIN (S3b): a PIN copy's unlock to send in the sheet (its six digits in place of the
+//     fingerprint, the wrong PIN, the wait, the last try with the forms it would delete), and the
+//     5th wrong PIN keeping the session; and turning offline use off on the Security page, which
+//     asks first while forms wait (`turnOffUnsent`, `wipe.unsentWarning`, the owner's decision of
+//     2026-12-06), changes nothing on a cancel, and asks nothing when none wait.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type Locale, type MeDto } from '@ecms/contracts';
@@ -25,6 +30,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { RegularizationsTable } from '../../../modules/hr/attendance/components/RegularizationsTable';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { store } from '../../../store';
@@ -33,13 +40,29 @@ import { localeSlice, setLocale } from '../../../store/localeSlice';
 import { SwitchAccountStep } from '../../auth/LoginPage';
 import { translate } from '../../localization/i18n';
 import { type CopyTiming } from '../clock';
+import { type CopyHeader } from '../copy-store';
+import { turnOffThisPhone, type TurnOffEnv } from '../enrol';
 import { formatCopyTime } from '../LastUpdated';
 import { OpenCopyBannerView, QueueStripView } from '../OfflineBanner';
+import {
+  TurnOffUnsentDialog,
+  askToTurnOff,
+  headerWithin,
+  turnOffNotice,
+  type TurnOffQuestion,
+} from '../OfflineSecuritySection';
+import { PIN_WAIT_MS, pinGate } from '../pin';
 import { SignInAgainSheetView } from '../SignInAgainSheet';
 import { SignOutOfflineDialog } from '../SignOutOfflineDialog';
 import { UnlockScreenView, type UnlockFacts } from '../UnlockScreen';
 import { WipeNoticeView } from '../WipeNotice';
-import { PendingSendsSheetView, shownState, type PendingSendRow } from './PendingSendsSheet';
+import {
+  PendingSendsSheetView,
+  sheetUnlock,
+  shownState,
+  type PendingSendRow,
+  type SheetPin,
+} from './PendingSendsSheet';
 import { announceQueueSent } from './runner';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -256,6 +279,126 @@ describe('the pending-sends sheet', () => {
   });
 });
 
+describe('the pending-sends sheet of a PIN copy (S3b)', () => {
+  const pinOf = (failedPinAttempts: number, pinRetryNotBefore: number | null, wrong = false) =>
+    ({
+      value: '',
+      gate: pinGate({ failedPinAttempts, pinRetryNotBefore }, NOW),
+      wrong,
+      onChange: () => undefined,
+      onSubmit: () => undefined,
+    }) satisfies SheetPin;
+  const sheet = (
+    pin: SheetPin | null,
+    locale: Locale = 'en',
+    { sealed = 2, canUnlock = true } = {},
+  ) =>
+    render(
+      <PendingSendsSheetView
+        rows={[]}
+        count={sealed + 1}
+        sealed={sealed}
+        canUnlock={canUnlock}
+        busy={false}
+        failure={null}
+        onUnlock={() => undefined}
+        onEditResend={() => undefined}
+        onDelete={() => undefined}
+        onClose={() => undefined}
+        pin={pin}
+      />,
+      locale,
+    );
+  const padOf = (html: string): string =>
+    /<input[^>]*data-pin-pad="true"[^>]*>/.exec(html)?.[0] ?? '';
+
+  it('unlocks to send with the six digits, in place of the fingerprint, in either language', () => {
+    for (const locale of LOCALES) {
+      const html = sheet(pinOf(0, null), locale);
+      expect(html).toContain(said(locale, 'platform.offline.queue.unlockToSend', { count: 2 }));
+      expect(html).toContain('data-pin-pad="true"');
+      expect(html).toContain(said(locale, 'platform.offline.unlock.pin'));
+      expect(html).toContain(said(locale, 'platform.offline.unlock.pinAction'));
+      expect(html).not.toContain(said(locale, 'platform.offline.unlock.passkey'));
+    }
+    // Not offered without a session or another account's copy, as the fingerprint is not.
+    expect(sheet(pinOf(0, null), 'en', { canUnlock: false })).not.toContain('data-pin-pad');
+    // A fingerprint copy's sheet is as it was.
+    const passkey = sheet(null);
+    expect(passkey).toContain(said('en', 'platform.offline.unlock.passkey'));
+    expect(passkey).not.toContain('data-pin-pad');
+  });
+
+  it('says a wrong PIN, the wait (the field disabled), and the last try with the forms it would delete', () => {
+    for (const locale of LOCALES) {
+      const wrong = sheet(pinOf(1, null, true), locale);
+      expect(wrong).toContain(said(locale, 'platform.offline.unlock.wrongPin', { left: 4 }));
+      expect(padOf(wrong)).not.toContain('disabled=""');
+      const waiting = sheet(pinOf(3, NOW + PIN_WAIT_MS, true), locale);
+      expect(waiting).toContain(said(locale, 'platform.offline.unlock.wrongPin', { left: 2 }));
+      expect(waiting).toContain(said(locale, 'platform.offline.pin.wait'));
+      expect(padOf(waiting)).toContain('disabled=""');
+      // The count is every form the copy holds: the sheet's own.
+      const last = sheet(pinOf(4, null), locale);
+      expect(last).toContain('data-pin-notice="lastTry"');
+      expect(last).toContain(said(locale, 'platform.offline.unlock.lastTry', { count: 3 }));
+      // Five already counted (a 5th cut short): the next try deletes them whatever the code.
+      const spent = sheet(pinOf(5, null), locale);
+      expect(spent).toContain('data-pin-notice="spent"');
+      expect(spent).toContain(said(locale, 'platform.offline.unlock.spent', { count: 3 }));
+      expect(spent).not.toContain('data-pin-notice="lastTry"');
+    }
+  });
+
+  it('offers the copy’s own unlock: this account’s, by its method', () => {
+    const passkey = {
+      userId: 'user-1',
+      unlockMethod: 'passkey',
+      boundCredentialId: 'c',
+    } as CopyHeader;
+    const pin = {
+      userId: 'user-1',
+      unlockMethod: 'pin',
+      pinSalt: new Uint8Array(32),
+      pbkdf2Iterations: 600_000,
+    } as CopyHeader;
+    expect(sheetUnlock(passkey, 'user-1')).toBe('passkey');
+    expect(sheetUnlock(pin, 'user-1')).toBe('pin');
+    expect(sheetUnlock(pin, 'user-2')).toBeNull();
+    expect(sheetUnlock(pin, null)).toBeNull();
+    expect(sheetUnlock(null, 'user-1')).toBeNull();
+    // A header missing what its method needs offers nothing.
+    const noSalt = { userId: 'user-1', unlockMethod: 'pin', pbkdf2Iterations: 600_000 };
+    expect(sheetUnlock(noSalt as CopyHeader, 'user-1')).toBeNull();
+    const noCredential = { userId: 'user-1', unlockMethod: 'passkey' };
+    expect(sheetUnlock(noCredential as CopyHeader, 'user-1')).toBeNull();
+  });
+
+  it('a right PIN holds the key and sends; the 5th wrong one keeps the session and closes the sheet', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('./PendingSendsSheet.tsx', import.meta.url)),
+      'utf8',
+    ).replace(/^\s*\/\/.*$/gm, '');
+    expect(source).toContain('void unlockKeyWithPin(typed)');
+    expect(source).toContain("if (answer.kind === 'held') await runSendQueue();");
+    expect(source).toMatch(/if \(answer\.kind === 'wiped'\) \{\s*onClose\(\);\s*return;\s*\}/);
+    // Nothing here signs out or changes the status: the session stays.
+    expect(source).not.toContain('signedOut(');
+    expect(source).not.toContain('dispatch(');
+  });
+
+  it('after a PIN try that failed (a device failure, or a send after the right PIN), the tries are read again', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('./PendingSendsSheet.tsx', import.meta.url)),
+      'utf8',
+    ).replace(/^\s*\/\/.*$/gm, '');
+    const onPinUnlock = /const onPinUnlock = [\s\S]*?\n {2}\};/.exec(source)?.[0] ?? '';
+    expect(onPinUnlock).toMatch(
+      /setFailure\(t\('platform\.auth\.passkey\.deviceFailed'\)\);\s*void readHeader\(\)\.then\(\s*\(found\) => \{\s*if \(mounted\.current\) setHeader\(found\);/,
+    );
+  });
+});
+
 describe('the unlock screen', () => {
   const facts = (expiresIn: number, queueCount: number, expired = false): UnlockFacts => ({
     unlockMethod: 'passkey',
@@ -415,6 +558,152 @@ describe('a wipe discards the queue only after warning', () => {
     expect(
       render(<WipeNoticeView reason="accountStopped" onDone={() => undefined} />),
     ).not.toContain('data-wipe-discarded');
+  });
+});
+
+describe('turning offline use off on the Security page warns first while forms wait (2026-12-06)', () => {
+  const header = (queueCount: number): CopyHeader =>
+    ({ grantId: 'g-1', userId: 'user-1', queueCount }) as CopyHeader;
+  /** The turn-off, on fakes, with the section's own question; what it asked and did. */
+  const turnOff = (headers: (CopyHeader | null)[], answers: boolean[] = []) => {
+    const asked: TurnOffQuestion[] = [];
+    const did: string[] = [];
+    const reads = [...headers];
+    const env: Partial<TurnOffEnv> = {
+      readHeader: () =>
+        Promise.resolve(reads.length > 1 ? (reads.shift() ?? null) : (reads[0] ?? null)),
+      confirmUnsent: askToTurnOff((question) => {
+        if (question === null) return;
+        asked.push(question);
+        const answer = answers.shift() ?? false;
+        queueMicrotask(() => question.answer(answer));
+      }),
+      sendQueue: () => {
+        did.push('send');
+        return Promise.resolve();
+      },
+      revoke: (grantId) => {
+        did.push(`revoke ${grantId}`);
+        return Promise.resolve();
+      },
+      wipe: () => {
+        did.push('wipe');
+        return Promise.resolve({ wiped: true } as never);
+      },
+    };
+    return { outcome: turnOffThisPhone(env), asked, did };
+  };
+
+  it('asks, in either language, with the forms’ count: the copy goes, and they with it', () => {
+    for (const locale of LOCALES) {
+      const html = render(
+        <TurnOffUnsentDialog unsent={2} onConfirm={() => undefined} onCancel={() => undefined} />,
+        locale,
+      );
+      expect(html).toContain('data-turn-off-question="unsent"');
+      expect(html).toContain(said(locale, 'platform.offline.turnOffUnsent'));
+      expect(html).toContain('data-unsent-warning="2"');
+      expect(html).toContain(said(locale, 'platform.offline.wipe.unsentWarning', { count: 2 }));
+      // Its title and its button are the turn-off's, beside the cancel.
+      expect(html).toContain(said(locale, 'platform.offline.turnOff'));
+      expect(html).toContain(said(locale, 'common.cancel'));
+      expect(html).toContain('data-turn-off-unsent="confirm"');
+      // Never the sign-out's words.
+      expect(html).not.toContain(said(locale, 'platform.offline.signOutUnsent'));
+    }
+  });
+
+  it('a cancel changes nothing: nothing sent, revoked or wiped', async () => {
+    const run = turnOff([header(2)], [false]);
+    expect(await run.outcome).toEqual({ kind: 'cancelled' });
+    expect(run.asked.map((question) => question.unsent)).toEqual([2]);
+    expect(run.did).toEqual([]);
+  });
+
+  it('confirmed, it goes on as before: the queue sent, the grant revoked, the copy wiped', async () => {
+    const run = turnOff([header(3), header(3)], [true]);
+    expect(await run.outcome).toEqual({ kind: 'off' });
+    expect(run.asked.map((question) => question.unsent)).toEqual([3]);
+    expect(run.did).toEqual(['send', 'revoke g-1', 'wipe']);
+  });
+
+  it('with none waiting it asks nothing, as today', async () => {
+    const run = turnOff([header(0)]);
+    expect(await run.outcome).toEqual({ kind: 'off' });
+    expect(run.asked).toEqual([]);
+    expect(run.did).toEqual(['send', 'revoke g-1', 'wipe']);
+  });
+
+  it('is answered once: a second answer changes nothing', async () => {
+    let open: TurnOffQuestion | null = null;
+    const ask = askToTurnOff((question) => {
+      if (question !== null) open = question;
+    });
+    const answered = ask(1);
+    const question = open as TurnOffQuestion | null;
+    question?.answer(false);
+    question?.answer(true);
+    expect(await answered).toBe(false);
+  });
+
+  it('a header not read in time turns nothing off, and says the device could not', async () => {
+    const never = (): Promise<CopyHeader | null> => new Promise(() => undefined);
+    await expect(headerWithin(never, 5)).rejects.toThrow();
+    const asked: TurnOffQuestion[] = [];
+    const did: string[] = [];
+    const outcome = await turnOffThisPhone({
+      readHeader: () => headerWithin(never, 5),
+      confirmUnsent: askToTurnOff((question) => {
+        if (question !== null) asked.push(question);
+      }),
+      sendQueue: () => {
+        did.push('send');
+        return Promise.resolve();
+      },
+      revoke: () => {
+        did.push('revoke');
+        return Promise.resolve();
+      },
+      wipe: () => {
+        did.push('wipe');
+        return Promise.resolve({ wiped: true } as never);
+      },
+    });
+    expect(outcome.kind).toBe('failed');
+    expect(asked).toEqual([]);
+    expect(did).toEqual([]);
+    for (const locale of LOCALES) {
+      expect(turnOffNotice(outcome, (key) => translate(locale, key), locale)).toBe(
+        translate(locale, 'platform.auth.passkey.deviceFailed'),
+      );
+    }
+    // A header read in time is the header.
+    await expect(headerWithin(() => Promise.resolve(header(1)), 50)).resolves.toEqual(header(1));
+  });
+
+  it('a refused revoke is said in the app’s own words; a turn-off that went or was kept says nothing', () => {
+    const refused = new ApiError('FORBIDDEN', 'x', 403);
+    expect(turnOffNotice({ kind: 'failed', error: refused }, (key) => key, 'en')).toBe(
+      errorMessage(refused, 'en'),
+    );
+    expect(turnOffNotice({ kind: 'off' }, (key) => key, 'en')).toBeNull();
+    expect(turnOffNotice({ kind: 'cancelled' }, (key) => key, 'en')).toBeNull();
+  });
+
+  it('the section asks through its dialog, reads the header in time, and leaves everything on a cancel', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('../OfflineSecuritySection.tsx', import.meta.url)),
+      'utf8',
+    ).replace(/^\s*\/\/.*$/gm, '');
+    expect(source).toContain(
+      'void turnOffThisPhone({ readHeader: () => headerWithin(), confirmUnsent }).then((outcome) => {',
+    );
+    expect(source).toMatch(
+      /\.then\(\(outcome\) => \{\s*setBusy\(null\);\s*if \(outcome\.kind === 'cancelled'\) return;/,
+    );
+    expect(source).toMatch(/<TurnOffUnsentDialog\s+unsent=\{question\.unsent\}/);
+    // Answered by a button, never by a stray click.
+    expect(source).toMatch(/<Dialog\s+open\s+dismissOnOutsideClick=\{false\}/);
   });
 });
 

@@ -14,17 +14,25 @@
 //     and calls `navigator.credentials.get` from inside it, before anything is awaited
 //     (`copy.ts` `unlockCopy` → `prf.ts` `unlockKek`): older iPhones drop a tap's permission
 //     across an await. The header it needs is read when the screen mounts, never after the tap.
-//     The PIN's is slice S3b's.
+//     The PIN's (S3b): `unlock.pin`, the six digits (`PinPad.tsx`) and [`unlock.pinAction`]
+//     (`pin.ts` `unlockCopyWithPin`). The tries are the header's, shared with `PendingSendsSheet`
+//     and every tab: a wrong PIN says `unlock.wrongPin` with the tries left; the 3rd starts a
+//     30-second wait (`pin.wait`), during which the field is disabled, enabled again by a timer
+//     when it ends; with one try left `unlock.lastTry` says the next wrong PIN deletes the copy
+//     and its unsent forms (their count), also on a screen opened after four (after five already
+//     counted, a 5th cut short, `unlock.spent`: the next try deletes them even with the right
+//     code); and the 5th wipes the copy (`pin.ts`), signs the page out and leaves the PIN limit's
+//     notice (`WipeNotice`, drawn by App over the sign-in page). No iPhone hint: no prompt opens.
 //   · the count of forms waiting in the send queue (S4), from the plain header (`queueCount`), as
 //     `queue.chip`; under `expiry.ended`, when forms wait, `expiry.endedQueue` (they are kept, and
 //     sent after the next sign-in); and in the last 6 hours `expiry.last`, which counts them, in
 //     place of `expiry.soon`.
 //
 // What an unlock can answer, said here: the clock rules (`clock`; `expiry.ended`, after which no
-// unlock is offered), a copy whose `me` was not saved (`notSaved`) or was saved by a build this one
-// does not read (`afterUpdate`), a phone whose passkey gives no PRF result (`method.noPrf`), and
-// anything else the device refused (`platform.auth.passkey.deviceFailed`). A dismissed prompt says
-// nothing. An open that succeeds sets the status `offline`, and `RequireAuth` then draws the route.
+// unlock is offered, by either method), a copy whose `me` was not saved (`notSaved`) or was saved by
+// a build this one does not read (`afterUpdate`), a phone whose passkey gives no PRF result
+// (`method.noPrf`), and anything else the device refused (`platform.auth.passkey.deviceFailed`). A
+// dismissed prompt says nothing, and so does a PIN that is not six digits (it is not a try). An open that succeeds sets the status `offline`, and `RequireAuth` then draws the route.
 // A phone whose copy has gone (wiped from another tab) is signed out: the sign-in page is the screen.
 import { useEffect, useRef, useState } from 'react';
 import { OFFLINE_MAX_HOURS, type Locale } from '@ecms/contracts';
@@ -39,6 +47,8 @@ import { readClock, type ClockVerdict, type CopyTiming } from './clock';
 import { unlockCopy, type OpenOutcome } from './copy';
 import { CopyStoreError, readHeader, type CopyHeader } from './copy-store';
 import { LastUpdatedView, formatCopyTime } from './LastUpdated';
+import { PinError, pinGate, unlockCopyWithPin, type PinGate, type PinOpen } from './pin';
+import { PinUnlockFields, afterPinTry } from './PinPad';
 import { PrfError } from './prf';
 
 /** Something the screen says after an unlock, or before one. */
@@ -65,7 +75,21 @@ export interface UnlockFacts {
   timing: CopyTiming;
   /** How many forms wait in the send queue (S4); none when not given. */
   queueCount?: number | undefined;
+  /** A PIN copy's wrong tries so far (S3b); none when not given. */
+  failedPinAttempts?: number | undefined;
+  /** When a PIN copy's wait ends, on the phone's clock (S3b); none when not given. */
+  pinRetryNotBefore?: number | null | undefined;
 }
+
+/** Where a PIN copy's tries stand at `now` (`pin.ts` `pinGate`), from what the screen was given. */
+export const gateOf = (facts: UnlockFacts, now: number): PinGate =>
+  pinGate(
+    {
+      failedPinAttempts: facts.failedPinAttempts ?? 0,
+      pinRetryNotBefore: facts.pinRetryNotBefore ?? null,
+    },
+    now,
+  );
 
 /** The clock rules' verdict before a tap: an expired copy, or a suspect clock, offers no unlock. */
 const blockingNotice = (verdict: ClockVerdict): UnlockNotice | null => {
@@ -83,6 +107,10 @@ export const UnlockScreenView = ({
   iosHint,
   onUnlock,
   timeZone,
+  pin = '',
+  wrongPin = false,
+  onPinChange = () => undefined,
+  onPinUnlock = () => undefined,
 }: {
   /** Null while the header is being read. */
   facts: UnlockFacts | null;
@@ -94,6 +122,12 @@ export const UnlockScreenView = ({
   iosHint: boolean;
   onUnlock: () => void;
   timeZone?: string | undefined;
+  /** A PIN copy's field: what is typed so far. */
+  pin?: string | undefined;
+  /** The last PIN tried was wrong (`unlock.wrongPin`). */
+  wrongPin?: boolean | undefined;
+  onPinChange?: ((pin: string) => void) | undefined;
+  onPinUnlock?: ((pin: string) => void) | undefined;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -103,6 +137,8 @@ export const UnlockScreenView = ({
   const until =
     reading === null ? null : formatCopyTime(reading.untilDeviceAt, now, locale, timeZone);
   const offersPasskey = facts?.unlockMethod === 'passkey' && blocked === null;
+  // A PIN copy the clock rules do not block: where its tries stand.
+  const gate = facts?.unlockMethod === 'pin' && blocked === null ? gateOf(facts, now) : null;
   const queued = facts?.queueCount ?? 0;
   return (
     <div
@@ -180,6 +216,18 @@ export const UnlockScreenView = ({
             )}
           </div>
         )}
+        {gate !== null && (
+          <PinUnlockFields
+            id="offline-unlock-pin"
+            value={pin}
+            gate={gate}
+            wrong={wrongPin}
+            count={queued}
+            busy={busy}
+            onChange={onPinChange}
+            onSubmit={onPinUnlock}
+          />
+        )}
       </div>
     </div>
   );
@@ -226,6 +274,16 @@ export const noticeOfError = (error: unknown): UnlockNotice | 'signOut' | null =
   return 'failed';
 };
 
+/**
+ * What a refused PIN try says: nothing for a PIN that is not six digits (not a try); `signOut` when
+ * the copy has gone (or was made again meanwhile); the device's failure otherwise.
+ */
+export const noticeOfPinError = (error: unknown): UnlockNotice | 'signOut' | null => {
+  if (error instanceof PinError && error.failure === 'shape') return null;
+  if (error instanceof CopyStoreError && error.failure === 'noCopy') return 'signOut';
+  return 'failed';
+};
+
 const credentialsGet = (options: CredentialRequestOptions): Promise<Credential | null> =>
   navigator.credentials.get(options);
 
@@ -236,6 +294,8 @@ export const UnlockScreen = (): JSX.Element => {
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState<UnlockNotice | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pin, setPin] = useState('');
+  const [wrongPin, setWrongPin] = useState(false);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -261,6 +321,7 @@ export const UnlockScreen = (): JSX.Element => {
       if (document.visibilityState !== 'visible') return;
       setNow(Date.now());
       setNotice(null);
+      setWrongPin(false);
       read();
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -269,6 +330,31 @@ export const UnlockScreen = (): JSX.Element => {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [dispatch]);
+
+  // A PIN copy's wait: the field is enabled again when it ends, by the phone's clock.
+  const waitEnds =
+    header?.unlockMethod === 'pin' && header.pinRetryNotBefore !== null
+      ? header.pinRetryNotBefore
+      : null;
+  useEffect(() => {
+    if (waitEnds === null) return undefined;
+    const left = waitEnds - Date.now();
+    if (left <= 0) return undefined;
+    const timer = setTimeout(() => {
+      if (mounted.current) setNow(Date.now());
+    }, left + 50);
+    return () => clearTimeout(timer);
+  }, [waitEnds]);
+
+  /** The header read again, where an answer changed it in ways the screen cannot tell. */
+  const readAgain = (): void => {
+    void readHeader().then(
+      (found) => {
+        if (mounted.current && found !== null) setHeader(found);
+      },
+      () => undefined,
+    );
+  };
 
   const settle = (said: UnlockNotice | 'signOut' | null): void => {
     if (!mounted.current) return;
@@ -280,14 +366,7 @@ export const UnlockScreen = (): JSX.Element => {
     }
     setNotice(said);
     // An expired copy's header now says so: read it again, so no unlock is offered any more.
-    if (said === 'expired') {
-      void readHeader().then(
-        (found) => {
-          if (mounted.current && found !== null) setHeader(found);
-        },
-        () => undefined,
-      );
-    }
+    if (said === 'expired') readAgain();
   };
 
   const onUnlock = (): void => {
@@ -302,6 +381,46 @@ export const UnlockScreen = (): JSX.Element => {
     );
   };
 
+  /** What a PIN try came to: the tries said and the header kept as it left them, or the open's. */
+  const settlePin = (answer: PinOpen): void => {
+    if (!mounted.current) return;
+    if ('outcome' in answer) {
+      // The PIN was right, so its tries start again, whatever the open then answered.
+      setWrongPin(false);
+      setHeader((kept) => (kept === null ? kept : afterPinTry(kept, { kind: 'held' })));
+      settle(noticeOfOutcome(answer.outcome));
+      return;
+    }
+    if (answer.kind === 'wiped') {
+      // The 5th wrong PIN (or a try after a 5th cut short) wiped the copy, and left the PIN
+      // limit's notice (drawn by App).
+      dispatch(signedOut());
+      return;
+    }
+    setBusy(false);
+    setNow(Date.now());
+    setNotice(null);
+    setWrongPin(answer.kind === 'wrong');
+    setHeader((kept) => (kept === null ? kept : afterPinTry(kept, answer)));
+  };
+
+  const onPinUnlock = (typed: string): void => {
+    if (header === null || busy) return;
+    setBusy(true);
+    setNotice(null);
+    // Typed again after every try, right or wrong.
+    setPin('');
+    void unlockCopyWithPin(typed).then(settlePin, (error: unknown) => {
+      if (!mounted.current) return;
+      setWrongPin(false);
+      const said = noticeOfPinError(error);
+      settle(said);
+      // A failure after the try was counted, or after a right PIN started the count again (an open
+      // that failed): the tries are read again from the header.
+      if (said === 'failed') readAgain();
+    });
+  };
+
   return (
     <UnlockScreenView
       facts={
@@ -311,6 +430,8 @@ export const UnlockScreen = (): JSX.Element => {
               unlockMethod: header.unlockMethod,
               timing: header,
               queueCount: header.queueCount,
+              failedPinAttempts: header.failedPinAttempts,
+              pinRetryNotBefore: header.pinRetryNotBefore,
             }
       }
       now={now}
@@ -318,6 +439,10 @@ export const UnlockScreen = (): JSX.Element => {
       busy={busy}
       iosHint={typeof navigator !== 'undefined' && isAppleMobile(navigator)}
       onUnlock={onUnlock}
+      pin={pin}
+      wrongPin={wrongPin}
+      onPinChange={setPin}
+      onPinUnlock={onPinUnlock}
     />
   );
 };

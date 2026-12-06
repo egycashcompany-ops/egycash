@@ -82,7 +82,7 @@ export interface PasskeyAnswer {
 }
 
 export type PrfFailure =
-  /** The copy is not a passkey copy: no bound credential or no PRF salt. */
+  /** The copy is not a passkey copy: no relying party, no bound credential or no PRF salt. */
   | 'notPasskey'
   /** The person dismissed the prompt or it timed out, or nothing answered. */
   | 'cancelled'
@@ -242,12 +242,20 @@ export type UnlockHeader = Pick<
   'unlockMethod' | 'rpId' | 'userId' | 'boundCredentialId' | 'prfSalt'
 >;
 
-/** A passkey copy's header, its bound credential and salt there; otherwise `notPasskey`. */
+/**
+ * A passkey copy's header, its relying party, bound credential and salt there; otherwise
+ * `notPasskey` (a PIN copy holds none of them, S3b).
+ */
 const passkeyCopy = (
   header: UnlockHeader,
 ): { rpId: string; userId: string; boundCredentialId: string; prfSalt: Bytes } => {
   const { unlockMethod, rpId, userId, boundCredentialId, prfSalt } = header;
-  if (unlockMethod !== 'passkey' || boundCredentialId === undefined || prfSalt === undefined) {
+  if (
+    unlockMethod !== 'passkey' ||
+    rpId === undefined ||
+    boundCredentialId === undefined ||
+    prfSalt === undefined
+  ) {
     throw new PrfError('notPasskey');
   }
   return { rpId, userId, boundCredentialId, prfSalt };

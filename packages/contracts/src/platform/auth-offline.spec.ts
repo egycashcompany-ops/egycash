@@ -2,9 +2,9 @@
 // phone may send to turn offline use on, renew its grant, or ask whether to keep its copy.
 //
 // Every schema is strict, because the check is anonymous and the issue sits behind a session: a
-// field the server does not know is refused rather than carried into a write. The PIN unlock is
-// refused until its step-up exists (slice S3b): a PIN grant without the password would let anyone
-// holding an unattended, signed-in phone set a PIN of their own on its owner's copy.
+// field the server does not know is refused rather than carried into a write. A PIN grant carries
+// the password (and the TOTP code where the account has one) for the step-up (slice S3b): without
+// it anyone holding an unattended, signed-in phone could set a PIN of their own on its owner's copy.
 import { describe, expect, it } from 'vitest';
 import {
   IssueOfflineGrantSchema,
@@ -58,24 +58,64 @@ describe('IssueOfflineGrantSchema', () => {
     if (!parsed.success) expect(parsed.error.issues[0]?.path).toEqual(['boundCredentialId']);
   });
 
-  it('refuses the PIN unlock until its password step-up exists (S3b)', () => {
+  const pin = { deviceLabel: 'Android', unlockMethod: 'pin', password: 'Str0ng#Pass!' };
+
+  const pathsOf = (input: unknown): (string | number)[][] => {
+    const parsed = IssueOfflineGrantSchema.safeParse(input);
+    expect(parsed.success).toBe(false);
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path);
+  };
+
+  it('accepts a PIN grant carrying the password, with or without a six-digit code', () => {
+    const bare = IssueOfflineGrantSchema.safeParse(pin);
+    expect(bare.success).toBe(true);
+    if (bare.success) expect(bare.data).toEqual(pin);
+    const withCode = IssueOfflineGrantSchema.safeParse({ ...pin, totpCode: '123456' });
+    expect(withCode.success).toBe(true);
+    if (withCode.success) expect(withCode.data).toEqual({ ...pin, totpCode: '123456' });
+  });
+
+  it('refuses a PIN grant without the password, and says so on that field alone', () => {
+    expect(pathsOf({ deviceLabel: 'Android', unlockMethod: 'pin' })).toEqual([['password']]);
+    // A code alone is not the step-up either.
+    expect(pathsOf({ deviceLabel: 'Android', unlockMethod: 'pin', totpCode: '123456' })).toEqual([
+      ['password'],
+    ]);
+  });
+
+  it('refuses a PIN grant naming a passkey, on boundCredentialId', () => {
+    expect(pathsOf({ ...pin, boundCredentialId: CREDENTIAL })).toEqual([['boundCredentialId']]);
+  });
+
+  it('refuses a passkey grant carrying a password or a code, each on its own field', () => {
+    expect(pathsOf({ ...passkey, password: 'Str0ng#Pass!' })).toEqual([['password']]);
+    expect(pathsOf({ ...passkey, totpCode: '123456' })).toEqual([['totpCode']]);
+    expect(pathsOf({ ...passkey, password: 'Str0ng#Pass!', totpCode: '123456' })).toEqual([
+      ['password'],
+      ['totpCode'],
+    ]);
+    // Without its passkey as well: every problem is named.
     expect(
-      IssueOfflineGrantSchema.safeParse({ deviceLabel: 'Android', unlockMethod: 'pin' }).success,
-    ).toBe(false);
-    // The step-up's fields are not part of this slice's contract: strict refuses them too.
-    expect(
-      IssueOfflineGrantSchema.safeParse({
-        deviceLabel: 'Android',
-        unlockMethod: 'pin',
-        password: 'Str0ng#Pass!',
-      }).success,
-    ).toBe(false);
-    expect(
-      IssueOfflineGrantSchema.safeParse({ ...passkey, password: 'Str0ng#Pass!' }).success,
-    ).toBe(false);
-    expect(IssueOfflineGrantSchema.safeParse({ ...passkey, totpCode: '123456' }).success).toBe(
+      pathsOf({ deviceLabel: 'iPhone', unlockMethod: 'passkey', password: 'Str0ng#Pass!' }),
+    ).toEqual([['boundCredentialId'], ['password']]);
+  });
+
+  it('takes the code as six digits and the password as 1–256 characters, as registration does', () => {
+    for (const totpCode of ['12345', '1234567', '12345a', '١٢٣٤٥٦', '']) {
+      expect(IssueOfflineGrantSchema.safeParse({ ...pin, totpCode }).success).toBe(false);
+    }
+    expect(IssueOfflineGrantSchema.safeParse({ ...pin, password: '' }).success).toBe(false);
+    expect(IssueOfflineGrantSchema.safeParse({ ...pin, password: 'x'.repeat(256) }).success).toBe(
+      true,
+    );
+    expect(IssueOfflineGrantSchema.safeParse({ ...pin, password: 'x'.repeat(257) }).success).toBe(
       false,
     );
+  });
+
+  it('is strict for a PIN grant too', () => {
+    expect(IssueOfflineGrantSchema.safeParse({ ...pin, pin: '0000' }).success).toBe(false);
+    expect(IssueOfflineGrantSchema.safeParse({ ...pin, userId: GRANT_ID }).success).toBe(false);
   });
 
   it('is strict', () => {

@@ -3,7 +3,8 @@
 // write wins a race, which grants a filter reaches, which indexes exist before the first write.
 //
 // The promises:
-//   · issue: an active, eligible account, the switch on, and one of the caller's OWN passkeys; the
+//   · issue: an active, eligible account, the switch on, and one of the caller's OWN passkeys — or,
+//     for a PIN grant, no passkey and the receipt of the caller's own PIN step-up; the
 //     secret is returned once and only its SHA-256 is kept; at most three active grants, a fourth
 //     replacing the one least recently in contact — also when two issues race for the last place;
 //     one grant per session, the one whose request began last, and a session counted once, so
@@ -39,6 +40,7 @@ import {
 import { runWithContext } from '../../infrastructure/http/request-context';
 import { type AuthContext } from '../../shared/types';
 import { type UserDoc } from '../users';
+import type { SteppedUp, StepUpStep } from './step-up';
 
 interface AuditRow {
   action: string;
@@ -166,6 +168,21 @@ const passkeyInput = async (user: UserDoc, deviceLabel = 'iPhone'): Promise<Issu
   unlockMethod: 'passkey',
   boundCredentialId: await addPasskey(user),
 });
+
+/**
+ * What `authService.stepUp` hands the controller once the person proved it is them (`step-up.ts`
+ * mints it; the step-up itself is tested there, and over HTTP in `auth-offline.spec.ts`).
+ */
+const receiptFor = (user: UserDoc, step: StepUpStep = 'offline-pin-step-up'): SteppedUp =>
+  ({ userId: String(user._id), step }) as SteppedUp;
+
+/** A PIN grant, issued as the controller issues it: after the step-up, with its receipt. */
+const enrolPin = async (user: UserDoc, ctx = ctxOf(user), deviceLabel = 'Android') => {
+  const issued = await actingAs(ctx.userId, () =>
+    service.issue(ctx, { deviceLabel, unlockMethod: 'pin' }, receiptFor(user)),
+  );
+  return { ...issued, ctx };
+};
 
 /** Holds the next issue right after its insert, at its audit row, until `release` is called. */
 const holdAfterInsert = () => {
@@ -505,13 +522,141 @@ describe('issue', () => {
     expect(await OfflineGrantModel.countDocuments().exec()).toBe(0);
   });
 
-  it('refuses the PIN unlock until its step-up exists (S3b)', async () => {
+  // S3b: the PIN unlock, on the receipt of the caller's own step-up (the password, and the TOTP
+  // code where the account has one), which the controller runs first.
+  it('issues a PIN grant on the step-up’s receipt: bound to no passkey, and needing none', async () => {
+    const user = makeUser({}, { permissionVersion: 2 });
+    const ctx = ctxOf(user);
+    const exists = vi.spyOn(PasskeyModel, 'exists');
+    // The account has no passkey at all.
+    expect(await PasskeyModel.countDocuments({ userId: user._id }).exec()).toBe(0);
+    const { grantId, checkSecret, serverTime, expiresAt } = await enrolPin(user, ctx);
+
+    expect(checkSecret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(serverTime).toBe(at().toISOString());
+    expect(expiresAt).toBe(new Date(nowMs + MAX).toISOString());
+    const grant = await grantOf(grantId);
+    expect(grant).toMatchObject({
+      deviceLabel: 'Android',
+      unlockMethod: 'pin',
+      boundCredentialId: null,
+      permissionVersion: 2,
+      revokedAt: null,
+    });
+    expect(String(grant.sessionId)).toBe(ctx.sessionId);
+    expect(grant.checkSecretHash).toBe(
+      createHash('sha256').update(Buffer.from(checkSecret, 'base64url')).digest('hex'),
+    );
+    // No passkey was looked for, at the check or after the insert (`revokedMeanwhile`).
+    expect(exists).not.toHaveBeenCalled();
+
+    const issued = world.audit.filter((row) => row.action === 'offlineGrantIssued');
+    expect(issued.map((row) => row.changes)).toEqual([
+      [
+        { field: 'grantId', old: null, new: grantId },
+        { field: 'deviceLabel', old: null, new: 'Android' },
+        { field: 'unlockMethod', old: null, new: 'pin' },
+      ],
+    ]);
+    expect((await service.list(ctx)).map((row) => [row.id, row.unlockMethod, row.current])).toEqual(
+      [[grantId, 'pin', true]],
+    );
+    // Answered keep at its contact, like any grant.
+    expect((await service.check({ grantId, checkSecret })).action).toBe('keep');
+  });
+
+  it('refuses a PIN grant without the step-up’s receipt, or with one of another person or step', async () => {
     const user = makeUser();
-    expect(
-      (await failure(service.issue(ctxOf(user), { deviceLabel: 'Android', unlockMethod: 'pin' })))
-        .code,
-    ).toBe(ErrorCodes.BUSINESS_RULE_VIOLATION);
+    const colleague = makeUser();
+    const pin = { deviceLabel: 'Android', unlockMethod: 'pin' } as const;
+    for (const receipt of [
+      undefined,
+      null,
+      receiptFor(colleague),
+      receiptFor(user, 'passkey-step-up'),
+    ]) {
+      expect(
+        await failure(
+          receipt === undefined
+            ? service.issue(ctxOf(user), pin)
+            : service.issue(ctxOf(user), pin, receipt),
+        ),
+        JSON.stringify(receipt),
+      ).toEqual({ code: ErrorCodes.BUSINESS_RULE_VIOLATION, status: 422 });
+    }
     expect(await OfflineGrantModel.countDocuments().exec()).toBe(0);
+    expect(world.audit).toEqual([]);
+  });
+
+  it('checks the account, eligibility and the switch for a PIN grant as for any other', async () => {
+    const stopped = makeUser({ status: 'suspended' });
+    expect((await failure(enrolPin(stopped))).code).toBe(ErrorCodes.AUTH_ACCOUNT_NOT_ACTIVE);
+    const noEmployee = makeUser({ employeeId: null });
+    expect((await failure(enrolPin(noEmployee))).code).toBe(ErrorCodes.AUTH_OFFLINE_NOT_ELIGIBLE);
+    world.enabled = false;
+    expect((await failure(enrolPin(makeUser()))).code).toBe(ErrorCodes.AUTH_OFFLINE_DISABLED);
+    // A pilot account issues one with the switch off (OM10), as it would a fingerprint grant.
+    const pilot = makeUser({ username: 'pin.pilot' });
+    world.pilots = ['PIN.Pilot'];
+    expect((await grantOf((await enrolPin(pilot)).grantId)).unlockMethod).toBe('pin');
+    expect(await OfflineGrantModel.countDocuments().exec()).toBe(1);
+  });
+
+  it.each(['admin-force-logout', 'password-changed', 'user-revoked'])(
+    'revokes a new PIN grant when its session was closed as %s meanwhile, reading no passkey',
+    async (reason) => {
+      const user = makeUser();
+      const ctx = ctxOf(user);
+      await closedSession(ctx, reason);
+      const exists = vi.spyOn(PasskeyModel, 'exists');
+      const { grantId } = await enrolPin(user, ctx);
+      const grant = await grantOf(grantId);
+      expect(grant.revokedReason).toBe(reason);
+      expect(grant.revokedBy).toBeNull();
+      expect(revokedRows(grantId)[0]?.actor).toEqual({ userId: null, ...ACTOR });
+      expect(exists).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a new PIN grant when its session closed as logout meanwhile, as that close does', async () => {
+    const user = makeUser();
+    const ctx = ctxOf(user);
+    await closedSession(ctx, 'logout');
+    const { grantId } = await enrolPin(user, ctx);
+    expect((await grantOf(grantId)).revokedAt).toBeNull();
+  });
+
+  it('counts PIN grants toward three, and a fourth of either method replaces the least recently contacted', async () => {
+    const user = makeUser();
+    const a = await enrolPin(user, ctxOf(user), 'A');
+    advance(HOUR);
+    const b = await enrol(user, ctxOf(user), 'B');
+    advance(HOUR);
+    const c = await enrolPin(user, ctxOf(user), 'C');
+    advance(HOUR);
+    const d = await enrolPin(user, ctxOf(user), 'D');
+    expect(await activeIdsOf(user)).toEqual([b.grantId, c.grantId, d.grantId].sort());
+    expect((await grantOf(a.grantId)).revokedReason).toBe('replaced');
+    advance(HOUR);
+    const e = await enrol(user, ctxOf(user), 'E');
+    expect(await activeIdsOf(user)).toEqual([c.grantId, d.grantId, e.grantId].sort());
+    expect((await grantOf(b.grantId)).revokedReason).toBe('replaced');
+  });
+
+  it('keeps one grant per session across methods: a PIN enrolment replaces the session’s fingerprint grant, and back', async () => {
+    const user = makeUser();
+    const other = await enrol(user, ctxOf(user), 'other phone');
+    advance(HOUR);
+    const here = ctxOf(user);
+    const fingerprint = await enrol(user, here, 'here');
+    advance(1000);
+    const pin = await enrolPin(user, here, 'here');
+    expect(await activeIdsOf(user)).toEqual([other.grantId, pin.grantId].sort());
+    expect((await grantOf(fingerprint.grantId)).revokedReason).toBe('replaced');
+    advance(1000);
+    const again = await enrol(user, here, 'here');
+    expect(await activeIdsOf(user)).toEqual([other.grantId, again.grantId].sort());
+    expect((await grantOf(pin.grantId)).revokedReason).toBe('replaced');
   });
 
   it('replaces, at a fourth grant, the active one least recently in contact — not the first enrolled', async () => {

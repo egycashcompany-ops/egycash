@@ -22,6 +22,9 @@
 // - From S4 (§3.10), the punch isolation guard: nothing under `modules/hr/attendance/mobile/`
 //   imports a path containing `send-queue`, so a check-in can never be queued for later (its time is
 //   the server's). The punch card opens the regularization dialog, which is outside that folder.
+// - From S3b (§3.4, §3.5): a PIN becomes a key only in the copy's own code (`kekFromPin` is named
+//   only under `platform/offline/`), and PBKDF2 is named in `copy-crypto.ts` alone, whose raw bits
+//   (`pbkdf2`, exported for RFC 7914's vector) no other file reads.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -212,6 +215,23 @@ describe('the offline guards', () => {
     );
     expect(deriving.length).toBeGreaterThan(0);
     expect(deriving.filter((path) => !path.startsWith('platform/offline/'))).toEqual([]);
+  });
+
+  it('turns a PIN into a key only in the copy’s own code, and names PBKDF2 in copy-crypto.ts alone (S3b)', () => {
+    const deriving = FILES.filter((file) => /\bkekFromPin\b/.test(file.code)).map(
+      (file) => file.path,
+    );
+    expect(deriving).toContain('platform/offline/copy-crypto.ts');
+    expect(deriving.filter((path) => !path.startsWith('platform/offline/'))).toEqual([]);
+    // WebCrypto reads an algorithm's name in any case, so any case counts; the names of the probe,
+    // of the header's count and of `pin.ts`'s cost constants are not the algorithm's.
+    const naming = FILES.filter((file) =>
+      /PBKDF2/i.test(file.code.replace(/pbkdf2Probe|pbkdf2Iterations|PIN_PBKDF2_\w+/g, '')),
+    ).map((file) => file.path);
+    expect(naming).toEqual(['platform/offline/copy-crypto.ts']);
+    // The raw bits, exported for the published vector, are read by no other file.
+    const bits = FILES.filter((file) => /\bpbkdf2\b/.test(file.code)).map((file) => file.path);
+    expect(bits).toEqual(['platform/offline/copy-crypto.ts']);
   });
 
   it('issues a grant only from the enrolment', () => {

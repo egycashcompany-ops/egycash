@@ -16,6 +16,7 @@ import { authSlice, copyLocked, signedIn, signedOut } from '../../store/authSlic
 import { ME_SHAPE_VERSION } from './allow-list';
 import {
   CopyCryptoError,
+  kekFromPin,
   kekFromPrf,
   sealRecord,
   type Bytes,
@@ -47,6 +48,7 @@ import { openCopyFacts } from './open-copy';
 import { persistMe, writeQueryRecordNow } from './persist';
 import { PrfError, enrolmentKek } from './prf';
 import { fakeCredentialsGet, fakePasskeyCredential } from './test-fakes';
+import { PIN } from './pin-fixtures';
 
 const NOW = Date.parse('2026-12-15T10:00:00.000Z');
 const MINUTE = 60_000;
@@ -207,6 +209,44 @@ describe('made at enrolment', () => {
   it('is refused on a phone that already holds a copy', async () => {
     await enrol();
     await expect(enrol()).rejects.toMatchObject({ failure: 'exists' });
+  });
+
+  it('a PIN copy (S3b): the salt and the count, nothing of the passkey, and its KEK opens it', async () => {
+    const pinSalt: Bytes = crypto.getRandomValues(new Uint8Array(32));
+    const kek = await kekFromPin(PIN, pinSalt, 1_000);
+    const header = await makeCopy({
+      unlockMethod: 'pin',
+      grant: GRANT_ANSWER,
+      userId: ME.id,
+      pinSalt,
+      pbkdf2Iterations: 1_000,
+      kek,
+      idleMinutes: 30,
+      deviceNow: NOW,
+    });
+    expect(await readHeader()).toEqual(header);
+    expect(header).toMatchObject({
+      grantId: GRANT,
+      checkSecret: SECRET,
+      userId: ME.id,
+      unlockMethod: 'pin',
+      pbkdf2Iterations: 1_000,
+      failedPinAttempts: 0,
+      pinRetryNotBefore: null,
+      queueCount: 0,
+    });
+    expect(header.pinSalt).toBe(pinSalt);
+    for (const field of ['rpId', 'boundCredentialId', 'prfSalt'] as const) {
+      expect(field in header, field).toBe(false);
+    }
+    // The PIN's KEK, derived again from the PIN, opens the key; another PIN's does not.
+    await unwrapKey(await kekFromPin(PIN, pinSalt, 1_000));
+    expect(heldCopyKey()).not.toBeNull();
+    dropCopyKey();
+    await expect(unwrapKey(await kekFromPin('402918', pinSalt, 1_000))).rejects.toBeInstanceOf(
+      CopyCryptoError,
+    );
+    expect(heldCopyKey()).toBeNull();
   });
 });
 

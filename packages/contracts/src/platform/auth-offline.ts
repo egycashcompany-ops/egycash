@@ -8,6 +8,7 @@
 // API input is strict (mass-assignment defense, Security Architecture §4).
 import { z } from 'zod';
 import { objectId } from '../common/index.js';
+import { PasskeyRegistrationOptionsSchema } from './auth.js';
 
 /**
  * How long a phone may open its copy offline: 72 hours after the last authenticated contact with
@@ -46,31 +47,65 @@ const credentialId = z
  *
  * A `passkey` grant names the sign-in passkey whose PRF result unlocks the copy
  * (`boundCredentialId`, the WebAuthn credential id); the server checks it is one of the caller's,
- * and the passkey's removal revokes the grant. The PIN unlock is not offered yet: its grant must
- * carry the current password (and the TOTP code where the account has one) for the step-up, and
- * those fields arrive with it (slice S3b). Until then a `pin` grant is refused here.
+ * and the passkey's removal revokes the grant. It carries no password: the passkey itself is the
+ * proof, and a stray password would only be one more secret in a request that does not need it.
+ *
+ * A `pin` grant names no passkey. It carries the current `password`, and the `totpCode` where the
+ * account has TOTP: the same step-up, and the same fields, as passkey registration's options
+ * (design §3.3, §3.11). A session alone is not enough, or anyone holding an unattended, signed-in
+ * phone could set a PIN of their own on its owner's copy. The server checks the password and the
+ * code; the schema only requires the password to be there. The PIN itself never leaves the phone.
+ *
+ * Each refusal is issued on its own field's path.
  */
 export const IssueOfflineGrantSchema = z
   .object({
     deviceLabel: z.string().trim().min(1).max(80),
     unlockMethod: z.enum(OFFLINE_UNLOCK_METHODS),
     boundCredentialId: credentialId.optional(),
+    password: PasskeyRegistrationOptionsSchema.shape.password.optional(),
+    totpCode: PasskeyRegistrationOptionsSchema.shape.totpCode,
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (value.unlockMethod === 'passkey' && value.boundCredentialId === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['boundCredentialId'],
-        message: 'A passkey unlock names the passkey that opens the copy',
-      });
+    if (value.unlockMethod === 'passkey') {
+      if (value.boundCredentialId === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['boundCredentialId'],
+          message: 'A passkey unlock names the passkey that opens the copy',
+        });
+      }
+      if (value.password !== undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['password'],
+          message: 'A passkey unlock carries no password',
+        });
+      }
+      if (value.totpCode !== undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['totpCode'],
+          message: 'A passkey unlock carries no TOTP code',
+        });
+      }
     }
     if (value.unlockMethod === 'pin') {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['unlockMethod'],
-        message: 'The PIN unlock is not available yet',
-      });
+      if (value.password === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['password'],
+          message: 'A PIN unlock carries the current password for the step-up',
+        });
+      }
+      if (value.boundCredentialId !== undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['boundCredentialId'],
+          message: 'A PIN unlock names no passkey',
+        });
+      }
     }
   });
 export type IssueOfflineGrant = z.infer<typeof IssueOfflineGrantSchema>;

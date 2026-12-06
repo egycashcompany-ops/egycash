@@ -1,7 +1,9 @@
 // The reconnect's screens as markup (offline-mode design §3.8, §3.14): the reason screen of a wipe,
 // the sign-in-again sheet over an open copy, and the question a sign-out without a connection asks.
 // This suite has no DOM: nothing is tapped and no effect runs; what each does is `reconnect.spec.ts`'s,
-// `wipe.spec.ts`'s and `sign-out-wiring.spec.ts`'s. What is held here is what each SAYS, in both
+// `wipe.spec.ts`'s, `pin.spec.ts`'s and `sign-out-wiring.spec.ts`'s. The reason screen also says the
+// PIN limit (S3b: `pin.wiped`, with the forms that went), whose wipe is the PIN's try, not the
+// sequence's. What is held here is what each SAYS, in both
 // languages (the design's own words), and when each is drawn at all: never on a phone holding no
 // copy, whose sequence asks for neither; and, read as source, that the sheet's switch is the
 // sequence's (`reconnect.ts` `switchAccount`, `keepCopy`).
@@ -128,6 +130,46 @@ describe('the reason screen of a wipe', () => {
     expect(render(<WipeNotice />)).toBe('');
     reconnect.notice.set({ reason: 'accountStopped' });
     expect(render(<WipeNotice />)).toContain('data-wipe-notice="accountStopped"');
+  });
+
+  it.each(LOCALES)(
+    'says the PIN limit, and how many forms went with the copy (S3b, %s)',
+    (locale) => {
+      const html = render(<WipeNoticeView reason="pinLimit" discarded={2} onDone={noop} />, {
+        locale,
+      });
+      expect(html).toContain('data-wipe-notice="pinLimit"');
+      expect(html).toContain(inMarkup(translate(locale, 'platform.offline.pin.wiped')));
+      expect(html).toContain(
+        inMarkup(translate(locale, 'platform.offline.wipe.discarded', { count: 2 })),
+      );
+      expect(html).toContain(inMarkup(translate(locale, 'common.continue')));
+      expect(html).not.toContain(inMarkup(translate(locale, 'platform.offline.wipe.closed')));
+      expect(html).not.toContain(ME.name.firstName[locale]);
+      // None went: only the reason.
+      expect(render(<WipeNoticeView reason="pinLimit" onDone={noop} />, { locale })).not.toContain(
+        'data-wipe-discarded',
+      );
+    },
+  );
+
+  it('draws the PIN limit’s notice over a page signed out by it, and over one whose session stays', () => {
+    reconnect.notice.set({ reason: 'pinLimit' });
+    // The unlock screen's 5th wrong PIN signs the page out; the sheet's keeps the session.
+    for (const status of ['signedOut', 'signedIn'] as const) {
+      expect(render(<WipeNotice />, { status })).toContain('data-wipe-notice="pinLimit"');
+    }
+  });
+
+  it('`pin.wiped`, in both languages', () => {
+    // Five tries that did not open the copy: true of five wrong PINs, and of a try after a 5th cut
+    // short, which wipes whatever its PIN.
+    expect(translate('ar', 'platform.offline.pin.wiped')).toBe(
+      'أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة، فحُذفت من هذا الهاتف.',
+    );
+    expect(translate('en', 'platform.offline.pin.wiped')).toBe(
+      'The code was entered five times without opening the saved copy, so it was deleted from this phone.',
+    );
   });
 });
 

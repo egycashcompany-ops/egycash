@@ -99,6 +99,22 @@ describe('an offline grant’s check secret (ADR-043)', () => {
   });
 });
 
+describe('a password and a TOTP code sent for a step-up (a passkey, an offline PIN)', () => {
+  it('are redacted one level deep', () => {
+    const line = captureLine((log) => {
+      log.info(
+        { body: { deviceLabel: 'Android', unlockMethod: 'pin', password: FAKE, totpCode: FAKE } },
+        'issue',
+      );
+    });
+    const body = line.body as Record<string, unknown>;
+    expect(body.password).toBe('[REDACTED]');
+    expect(body.totpCode).toBe('[REDACTED]');
+    expect(body.unlockMethod).toBe('pin');
+    expect(JSON.stringify(line)).not.toContain(FAKE);
+  });
+});
+
 describe('a contact person’s phone, one array deeper than `*.phone` reaches', () => {
   it('is on the list at three depths', () => {
     for (const path of CONTACT_PHONE_PATHS) expect(PII_REDACTION_PATHS).toContain(path);

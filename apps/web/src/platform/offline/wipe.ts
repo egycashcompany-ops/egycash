@@ -14,9 +14,12 @@
 //   · the send queue's forms go with it, and so does the plain text this page held of them
 //     (`send-queue/queue.ts` `forgetQueuedItems`, S4). Who wipes says so first, never after:
 //     `wipe.unsentWarning` before a sign-out made without the network (`signOutOffline`), before
-//     one made online while forms wait (`signOutUnsent`, the owner's decision of 2026-12-06) and
-//     before an account switch, `wipe.discarded` on the reason screen of a wipe the server
-//     answered (§3.8).
+//     one made online while forms wait (`signOutUnsent`, the owner's decision of 2026-12-06),
+//     before turning offline use off while forms wait (`enrol.ts` `turnOffThisPhone`, the owner's
+//     decision of 2026-12-06, «أيوه، نفس التحذير») and before an account switch; `unlock.lastTry`
+//     before the 5th wrong PIN, and `unlock.spent` before a try on a spent count (S3b);
+//     `wipe.discarded` on the reason screen of a wipe the server answered (§3.8), and of the PIN
+//     limit's (`pinLimit`).
 // It NEVER touches `ecms-attendance` (the phone's check-in key, one per phone and not per person),
 // the service worker's caches, the theme, the language, or the account's `localStorage` keys: those
 // are the sign-out's to clear (S1 item 4, `useSignOut.ts`), not the wipe's.
@@ -33,9 +36,10 @@
 // Who calls the wipe: the deliberate sign-out (`useSignOut.ts`), a `wipe` answer (`reconnect.ts`
 // step 4), an account switch (`confirmAccountSwitch`, below), an open more than 7 days after expiry
 // (`start.ts`), turning offline use off (`enrol.ts` `turnOffThisPhone`, from the Security section)
-// and the PIN limit (S3b). Never the inactivity countdown, and never an auth loss: those keep the
-// copy (§8 Q1). An enrolment that failed discards what it made through `discardHalfCopy` (below):
-// the copy's database is deleted here and nowhere else.
+// and the PIN limit (`pin.ts`: the 5th wrong PIN, on the unlock screen or in `PendingSendsSheet`,
+// leaving the report, sent at once when online). Never the inactivity countdown, and never an auth
+// loss: those keep the copy (§8 Q1). An enrolment that failed discards what it made through
+// `discardHalfCopy` (below): the copy's database is deleted here and nowhere else.
 //
 // Everything it acts on comes in one environment, the app's own by default, so `wipe.spec.ts` runs
 // it on `fake-indexeddb` and in-memory fakes.

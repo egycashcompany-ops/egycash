@@ -310,6 +310,10 @@ export const buildAuthRouter = (): Router => {
   // Offline use on an enrolled phone (ADR-043, offline-mode design §3.11). Identity-owned: the
   // subject is always the caller's own grant. Issue and renew are limited per access token before
   // `authenticate`, like the passkey registration steps, under the sign-in ceiling per address.
+  // The issue checks a password for a PIN grant, as the registration options do (the step-up,
+  // `step-up.ts`): its wrong passwords count toward the account lockout, and its TOTP codes share
+  // the sign-in's per-account bucket (`/totp/challenge` above), so this limit is not what bounds
+  // guessing either.
   router.post(
     '/offline/grants',
     perIpCeiling('auth-offline-issue', authIpMax),

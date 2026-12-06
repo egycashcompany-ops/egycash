@@ -84,6 +84,102 @@ its entry here in the same PR.
 
 ### Added
 
+- **Offline use on an enrolled phone: the PIN, for phones the fingerprint cannot unlock** (slice
+  S3b of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.3–§3.5, §3.7, §3.8,
+  §3.11–§3.15, §4, §7 S3b, §8; ADR-043 decisions 5 and 6, still Proposed). The switch
+  `auth.offline.enabled` still ships off, so only the pilot accounts of
+  `auth.offline.pilotAccounts` are offered any of it.
+  - **The server: one step-up, for adding a passkey and for setting a PIN.** The proof that adding
+    a passkey asked for is taken out into `apps/api/src/platform/auth/step-up.ts`
+    (`proveItIsThem`, behind `authService.stepUp`), in the same order: a locked account refused
+    (`AUTH_ACCOUNT_LOCKED`) with nothing counted; a wrong password refused
+    (`AUTH_INVALID_CREDENTIALS`) and counted toward the account lockout as at the sign-in page; for
+    an account with TOTP, the code checked under the sign-in's own per-account bucket (ten per five
+    minutes, `RATE_LIMITED` past it) and a wrong or missing one refused (`AUTH_TOTP_INVALID`) with
+    a `loginFailed` row. It reads no setting. `POST /auth/offline/grants` with
+    `unlockMethod: 'pin'` now carries the current `password` and, where the account has TOTP, the
+    `totpCode` (passkey registration's own fields), and is issued only on that step-up (step
+    `offline-pin-step-up`, beside `passkey-step-up`), so a live session alone cannot set a PIN on
+    someone's copy: the grant service refuses a PIN grant without the step-up's receipt. A PIN
+    grant binds no passkey. The password and the code reach neither the grant nor its audit row. A
+    passkey grant carrying a password or a code, and a PIN grant naming a passkey, are refused
+    (`400`). Passkey registration checks the passkey switch first, as before; the PIN's step-up
+    runs with passkeys switched off, where the PIN is the path.
+  - **Error tracking and logs keep the TOTP code out, and transactions are scrubbed too.** The
+    PIN's issue body, like every body under `/api/v1/auth/`, is never captured (the 2026-12
+    security review). `totpCode` is now also scrubbed by name, at any depth, beside the passwords
+    and the personal-data names, and the scrub now runs on Sentry's sampled transactions as well
+    (`beforeSendTransaction`, beside `beforeSend`, which the SDK never calls for a transaction):
+    until now a sampled transaction (one request in ten) on a route whose body is captured kept
+    that body unscrubbed. `code` is left alone, so error codes stay. The logger redacts
+    `*.totpCode` beside `*.password`.
+  - **The PIN.** Offered where the fingerprint path is unavailable: passkeys switched off, no
+    platform authenticator, a passkey that gives no PRF result («يمكنك استخدام رمز من 6 أرقام بدلًا
+    من ذلك.»), or a page that is not the passkeys' address. A request for the passkeys' address
+    that fails is asked once more, and failing again offers nothing on that page, as before: never
+    the PIN in the fingerprint's place on a phone the fingerprint could unlock. «Add to the Home
+    Screen first» is now shown wherever the phone could use offline use once installed. The person
+    types six digits twice, then the current password and, where the account has one, the
+    authenticator code. A hidden, read-only field names the account (its email, else its username)
+    to password managers before the password, so none takes the PIN for a username or offers to
+    save it.
+    Digits typed in Arabic (`٠`–`٩`) are read as the same digits, so a PIN set in one script opens
+    in the other. One digit repeated, a run up or down (wrapping round), the last six digits of the
+    employee code and the birth date as `ddmmyy` or `yymmdd` are refused as easy to guess, with
+    nothing sent. The PIN is never stored or sent: it becomes the key that unlocks the copy
+    (PBKDF2-SHA256 over a fresh 32-byte salt, non-extractable), made before the grant is asked
+    for, so a phone that cannot derive it leaves no grant. The form makes it ahead, once the two
+    PINs agree, while the password and the code are typed, so the authenticator code typed last
+    reaches the server within its 30-second step as at the sign-in page, rather than a second or
+    more later.
+  - **Its cost, measured on each phone** (the owner's decision of 2026-12-06, «الموبايل يقيس
+    نفسه»). There is no PBKDF2 constant: when the PIN is set, the phone times PBKDF2 on itself,
+    over random bytes and never the PIN, with its monotonic clock, from 100,000 iterations growing
+    until a probe takes 250 ms, then the fastest of three, within 4 s, and picks the count that
+    takes about 1 s there, rounded down to 10,000, never below 600,000 iterations (his floor) and
+    never above 6,000,000. Only time in view counts: a probe waits while the page is out of view,
+    and one the page left view during (the password copied from another app) is timed again, so a
+    phone put aside meanwhile is not given the floor. It starts when the form is shown and runs
+    once per page, and the enrolment awaits it. The count is recorded in the copy's header, and
+    the copy always opens with it, so a later change locks no one out.
+  - **The tries.** The unlock screen and the pending-sends sheet (the unlock to send after a
+    password sign-in) share one counter and one wait, in the copy's header. Every try is counted
+    in one write BEFORE its PIN is derived, so tries made at once from two tabs or both screens
+    never get past five, and a reload meanwhile undoes nothing («الرمز غير صحيح. المحاولات
+    المتبقية: n.»); the 3rd starts a 30-second wait, during which nothing is tried; the 4th warns
+    that the next wrong one deletes the copy and its unsent forms, with their count; the 5th
+    deletes the copy («إدخال رمز التطبيق خطأً خمس مرات», the owner's own case), leaving its report
+    so the grant is revoked at once online or at the next contact, and says how many forms went
+    with it. A count of five already stored (a 5th try cut short, even a right one) deletes the
+    copy on the next try, whatever PIN is typed, without trying it, and the screens say so first
+    («أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة. المحاولة التالية تحذفها مع الطلبات غير المرسلة
+    (n)، حتى بالرمز الصحيح.»), never «a wrong code now deletes…»; the notice after the wipe says
+    the code was entered five times without opening the copy, true of both. A right PIN starts the
+    count again, and the screens show it even when the open or the send then fails. The copy's
+    header now holds only its method's key fields: a fingerprint copy's passkey fields, or a PIN
+    copy's salt and count.
+  - **Turning offline use off warns first** (the owner's decision of 2026-12-06,
+    «أيوه، نفس التحذير»). On the Security page, when this phone's copy still holds forms in its
+    send queue, turning it off now asks first, as the sign-out does: «إيقاف الاستخدام دون اتصال
+    يحذف النسخة المحفوظة على هذا الهاتف.» and «ستُحذف معها طلبات لم تُرسل (n).», the count read
+    from the copy's header before anything is sent. Cancel changes nothing; confirmed, the forms
+    are sent where they can be, the grant revoked and the copy deleted, as before. Until now the
+    forms it could not send went without a word. Both methods.
+  - **Strings:** the S3b keys of §3.14 (`method.pin`, `method.noPrfPin`, `pin.*`, `unlock.pin`,
+    `unlock.pinAction`, `unlock.wrongPin`, `unlock.lastTry`, `unlock.spent`, `turnOffUnsent`), in
+    both languages.
+  - Specs: new `step-up.spec.ts` and `pin.spec.ts`; the PIN grant in `offline-grant.service.spec.ts`
+    and `apps/api/tests/integration/auth-offline.spec.ts`; `passkey.service.spec.ts` running the
+    real step-up; `sentry.spec.ts`, the new `sentry-init.spec.ts` (both hooks handed to the SDK)
+    and `logger.spec.ts`; the contract's refinements; the PIN's key against RFC 7914's published
+    PBKDF2-SHA256 vectors in `copy-crypto.spec.ts`; the header's
+    method rules, the enrolment by PIN and the turn-off's question in `copy-store.spec.ts`,
+    `copy.spec.ts` and `enrol.spec.ts`; two new guards in `offline-guards.spec.ts` (`kekFromPin`
+    only under `platform/offline/`, PBKDF2 named in `copy-crypto.ts` alone); and the screens'
+    specs. The specs' synthetic PINs live in `apps/web/src/platform/offline/pin-fixtures.ts`, the
+    one file `scripts/check-secrets.allowlist.json` names for `pin-field`: a six-digit PIN that is
+    not weak cannot take the reserved `0000`.
+
 - **«لوحة تشغيلة الصراف الآلي» — the ATM crew board — and «القادة والأخصائيون»**
   (`docs/12-planning/atm-crew-board.md`, slices S4 to S7). `/atm/crew-board` shows one branch and
   one day, «الفرع» first in the bar as on «لوحة التشغيلة», and the day tomorrow unless one is

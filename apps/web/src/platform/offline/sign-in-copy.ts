@@ -5,7 +5,8 @@
 // BEFORE A SIGN-IN (`signInPrfOf`): while a FINGERPRINT copy is on the phone, the page's passkey
 // button and its username autofill also ask for the copy's PRF result: its salt, its bound
 // credential and its account's passkey user handle (`PasskeySignIn.tsx` `PasskeyPrf`). A PIN copy
-// (S3b), or none, asks for nothing, and the sign-in is today's.
+// (S3b), or none, asks for nothing, and the sign-in is today's: a PIN copy's key is released only
+// by its PIN, after the sign-in (`PendingSendsSheet`, `pin.ts` `unlockKeyWithPin`).
 //
 // AT A SIGN-IN (`copyAtSignIn`), read from the header as it is then, never as the page found it:
 //   · NO COPY: today's sign-in.
@@ -13,7 +14,8 @@
 //     its bound credential (the passkey sign-in's one touch), the KEK is derived from it and the copy
 //     key unwrapped into memory, before the session is shown: one touch yields a session and the
 //     copy key. The PRF result is zeroed here whatever happens, and a key that does not open (a
-//     copy made again meanwhile, under another salt) only means the key is not held.
+//     copy made again meanwhile, under another salt) only means the key is not held. A PIN copy
+//     of this account is kept as it is, with no key held (`keyHeld: false`).
 //   · ANOTHER ACCOUNT'S: ONE COPY PER PHONE. The page puts `switchAccount` to the person before
 //     anything of the new account is shown (`LoginPage.tsx`): confirmed, the previous copy goes,
 //     its report sent at once (`wipe.ts` `confirmAccountSwitch`), and only then is the new account

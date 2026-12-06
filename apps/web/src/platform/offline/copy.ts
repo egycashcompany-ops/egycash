@@ -2,10 +2,12 @@
 // at enrolment, unlocked, locked, expired; and the one place its key is held.
 //
 // MADE (`makeCopy`, S3a.4's enrolment calls it once the grant is issued): the copy key pair, its
-// private half wrapped under the KEK the passkey released (`prf.ts` `enrolmentKek`), and the plain
-// header written beside it (`copy-store.ts` `createCopy`). The 72 hours start from the issue's own
-// answer (`clock.ts` `timingAtContact`). Enrolment does not keep the key: nothing needs it until an
-// unlock, and a key held is a key that can be used.
+// private half wrapped under the KEK the unlock method released, and the plain header written
+// beside it (`copy-store.ts` `createCopy`) with that method's own fields: for the fingerprint, the
+// passkey's (`prf.ts` `enrolmentKek`: the relying party, the bound credential and the PRF salt);
+// for the PIN (S3b), the PBKDF2 salt and the count the phone calibrated (`pin.ts`). The 72 hours
+// start from the issue's own answer (`clock.ts` `timingAtContact`). Enrolment does not keep the
+// key: nothing needs it until an unlock, and a key held is a key that can be used.
 //
 // UNLOCKED, in two steps, so the one touch of the sign-in page (S3a.4) can take the first alone:
 //   · `unwrapKey(kek)` opens the wrapped private half with the KEK and holds it here, as a
@@ -17,7 +19,9 @@
 //     Any refusal or failure drops the key: the copy stays locked, with nothing decrypted. So
 //     does an open that finds the status no longer `locked`, unless the status is one that may
 //     hold the key (`KEY_HOLDERS`: a session, or the copy already open).
-//   `unlockCopy(header, get)` is the unlock screen's whole tap: the passkey's KEK, then both steps.
+//   `unlockCopy(header, get)` is the unlock screen's whole tap for a fingerprint copy: the
+//   passkey's KEK, then both steps. A PIN copy's is `pin.ts` `unlockCopyWithPin`, which counts the
+//   tries around the same two steps.
 //
 // LOCKED (`offline-lock.ts`): the status `locked`, the key dropped here, the cache cleared. The key is
 // also dropped whenever the status leaves `signedIn` or `offline` (`start.ts`), and by a wipe.
@@ -26,8 +30,9 @@
 // deleted; the key wraps, the queue and the drafts kept, so the same person's forms are still sent
 // after their next online sign-in. Marked first, so no write lands in a copy whose reads are going.
 //
-// The KEK and the PRF result are never stored, and never held here: the KEK is a non-extractable
-// key that lives only as long as the call that uses it.
+// The KEK, the PRF result and the PIN are never stored, and never held here: the KEK is a
+// non-extractable key that lives only as long as the call that uses it (or, for a PIN's enrolment,
+// the PIN form that made it ahead, `enrol.ts` `preparePinKey`).
 import { type IssuedOfflineGrantDto, type MeDto } from '@ecms/contracts';
 import { type QueryClient } from '@tanstack/react-query';
 import { type UnknownAction } from '@reduxjs/toolkit';
@@ -106,15 +111,12 @@ const holdCopyKey = (key: CopyKey, grantId: string): number => {
 
 // ── Made ────────────────────────────────────────────────────────────────────────────────────────
 
-/** What enrolment brings to make the copy (§3.3 steps 2, 4 and 5). */
-export interface MakeCopyInput {
+/** What enrolment brings to make the copy, whatever its method (§3.3 steps 4 and 5). */
+interface MakeCopyBase {
   /** The issue's answer: the grant, its check secret (kept here only), and the anchor. */
   grant: Pick<IssuedOfflineGrantDto, 'grantId' | 'checkSecret' | 'serverTime' | 'expiresAt'>;
   userId: string;
-  rpId: string;
-  /** The passkey whose PRF result releases the KEK (`prf.ts` `enrolmentKek`). */
-  boundCredentialId: string;
-  prfSalt: Bytes;
+  /** The KEK the method released; the private half is wrapped under it. */
   kek: CryptoKey;
   /** The inactivity window the last refresh answered (`getIdleMinutes()`), for the offline lock. */
   idleMinutes: number;
@@ -122,9 +124,44 @@ export interface MakeCopyInput {
   deviceNow?: number;
 }
 
+/** A fingerprint copy (§3.3 step 2): what the passkey's answer gave (`prf.ts` `enrolmentKek`). */
+export interface PasskeyCopyInput extends MakeCopyBase {
+  unlockMethod?: 'passkey';
+  rpId: string;
+  /** The passkey whose PRF result releases the KEK. */
+  boundCredentialId: string;
+  prfSalt: Bytes;
+}
+
+/** A PIN copy (§3.3 step 3, S3b): the PBKDF2 salt and the count this phone calibrated. */
+export interface PinCopyInput extends MakeCopyBase {
+  unlockMethod: 'pin';
+  pinSalt: Bytes;
+  pbkdf2Iterations: number;
+}
+
+export type MakeCopyInput = PasskeyCopyInput | PinCopyInput;
+
+/** The header's fields of the copy's method, and none of the other's. */
+const methodFields = (
+  input: MakeCopyInput,
+): Pick<
+  CopyHeader,
+  'unlockMethod' | 'rpId' | 'boundCredentialId' | 'prfSalt' | 'pinSalt' | 'pbkdf2Iterations'
+> =>
+  input.unlockMethod === 'pin'
+    ? { unlockMethod: 'pin', pinSalt: input.pinSalt, pbkdf2Iterations: input.pbkdf2Iterations }
+    : {
+        unlockMethod: 'passkey',
+        rpId: input.rpId,
+        boundCredentialId: input.boundCredentialId,
+        prfSalt: input.prfSalt,
+      };
+
 /**
- * Make the copy (§3.3 step 5): the key pair, its private half wrapped under `kek`, and the header.
- * Refused (`CopyStoreError` `exists`) when the phone already holds one. Answers the header written.
+ * Make the copy (§3.3 step 5): the key pair, its private half wrapped under `kek`, and the header
+ * with the method's own fields. Refused (`CopyStoreError` `exists`) when the phone already holds
+ * one. Answers the header written.
  */
 export const makeCopy = async (input: MakeCopyInput): Promise<CopyHeader> => {
   const { wrapped } = await makeCopyKey(input.kek);
@@ -133,11 +170,8 @@ export const makeCopy = async (input: MakeCopyInput): Promise<CopyHeader> => {
     grantId: input.grant.grantId,
     checkSecret: input.grant.checkSecret,
     userId: input.userId,
-    rpId: input.rpId,
     chunksBuild: null,
-    unlockMethod: 'passkey',
-    boundCredentialId: input.boundCredentialId,
-    prfSalt: input.prfSalt,
+    ...methodFields(input),
     ...wrapped,
     ...timingAtContact(input.grant, input.deviceNow ?? Date.now()),
     expired: false,

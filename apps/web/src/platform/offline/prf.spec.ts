@@ -46,7 +46,7 @@ const header = (change: Partial<UnlockHeader> = {}): UnlockHeader => ({
 });
 
 /** The header without one of its optional fields. */
-const without = (field: 'prfSalt' | 'boundCredentialId'): UnlockHeader => {
+const without = (field: 'prfSalt' | 'boundCredentialId' | 'rpId'): UnlockHeader => {
   const copy = header();
   delete copy[field];
   return copy;
@@ -220,6 +220,9 @@ describe('the unlock', () => {
     expect(await failureOf(unlockKek(without('boundCredentialId'), credentials.get))).toBe(
       'notPasskey',
     );
+    // A PIN copy (S3b) names no relying party: a header without one is no passkey copy either.
+    expect(await failureOf(unlockKek(without('rpId'), credentials.get))).toBe('notPasskey');
+    expect(() => unlockRequest(without('rpId'))).toThrow(PrfError);
     expect(credentials.calls).toHaveLength(0);
   });
 

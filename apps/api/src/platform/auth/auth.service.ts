@@ -63,6 +63,7 @@ import { userSnapshotKey } from './user-snapshot-cache';
 import { passkeyStore } from './passkey.store';
 import { offlineGrantService } from './offline-grant.service';
 import { SessionModel, type SessionDoc } from './session.model';
+import { proveItIsThem, type StepUpProof, type StepUpStep, type SteppedUp } from './step-up';
 
 const USED_HASHES_KEPT = 20;
 const CHALLENGE_TTL_SECONDS = 5 * 60;
@@ -489,9 +490,12 @@ class AuthService {
   }
 
   /**
-   * A wrong password typed somewhere other than the sign-in page — the step-up before adding a
-   * passkey (ADR-035 §5) — counted toward the account lockout like one typed there, so that no
-   * screen behind the sign-in becomes a place to try passwords the lockout does not see.
+   * A wrong password typed somewhere other than the sign-in page — a step-up (`step-up.ts`): before
+   * adding a passkey (ADR-035 §5, `passkey-step-up`) or setting an offline PIN (offline-mode design
+   * §3.11, `offline-pin-step-up`) — counted toward the account lockout like one typed there, so
+   * that no screen behind the sign-in becomes a place to try passwords the lockout does not see.
+   * Audited as `lockout` or `loginFailed` with its step, and emitted as `AuthLoginFailed` with the
+   * reason `locked` or `<step>-bad-password`.
    */
   async countFailedPassword(user: UserDoc, step: string): Promise<void> {
     const policy = await this.loginPolicy();
@@ -511,6 +515,24 @@ class AuthService {
       email: user.email,
       reason: locked ? 'locked' : `${step}-bad-password`,
     });
+  }
+
+  /**
+   * The signed-in person proves it is them again — the current password, and the TOTP code where
+   * the account has one (`step-up.ts`, which says what is checked and counted, in its order) —
+   * before a change a live session alone must not make: adding a passkey, or setting an offline PIN.
+   * Answers the account as read for it, and the receipt the offline grant service asks for.
+   */
+  async stepUp(
+    ctx: AuthContext,
+    proof: StepUpProof,
+    step: StepUpStep,
+  ): Promise<{ user: UserDoc; receipt: SteppedUp }> {
+    const user = await userService.getById(ctx.userId);
+    const receipt = await proveItIsThem(user, proof, step, (failed, failedStep) =>
+      this.countFailedPassword(failed, failedStep),
+    );
+    return { user, receipt };
   }
 
   /**

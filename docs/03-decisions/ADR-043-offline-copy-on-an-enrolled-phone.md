@@ -1,7 +1,9 @@
 # ADR-043: Offline use on an enrolled phone: a locked, encrypted copy of one's own data for 72 hours from the last authenticated contact, and one closed send queue
 
 **Status:** Proposed; accepted once the three conditions below hold (since 2026-12-01 only
-condition 2, the S0 results, is open). · **Date:** 2026-11-30 ·
+condition 2, the S0 results, is open); revised 2026-12-06: the PIN's PBKDF2 count is calibrated on
+each phone, and turning offline use off warns first when unsent forms would go (the owner's
+decisions). · **Date:** 2026-11-30 ·
 **Supersedes in part, once accepted:** [ADR-006](ADR-006-jwt-refresh-tokens.md)'s bound on
 revocation (its "Revocation" bullet and its 15-minute consequence), for data already on an enrolled
 phone; [ADR-035](ADR-035-passkey-sign-in.md) §6–§8, as applied to the local unlock only ·
@@ -66,7 +68,7 @@ and 12) is how far "carry on working" goes in v1 (see "Not in v1").
 | OM9 | «ولكل الموظفين» (every employee) | decision 1 |
 | OM10 | «مقفولة لحد التجربة» (kept closed until the trial): the switch ships off, and is turned on for everyone only once the phone QA has passed on one iPhone and one Android phone; with no staging, that trial runs in production on the pilot accounts (2026-12-02) | decision 11 |
 
-**The owner's answers** (§8, 2026-12-01):
+**The owner's answers** (§8, 2026-12-01; the last two rows 2026-12-06):
 
 | Question | His answer | What it settles here |
 |---|---|---|
@@ -76,6 +78,8 @@ and 12) is how far "carry on working" goes in v1 (see "Not in v1").
 | Q6: the PIN residual, raised by this record's design review after he had answered §8 and put to him on 2026-12-01 | «موافق» (accepted), the same day | The PIN of decision 5 is built (S3b), and its residual in Consequences stands. |
 | Q3: may the latest payslip be read offline | Not put to him; the default (no) stands | Not in v1 (decision 3). Adding it later is its own reviewed change, made when he asks for it. |
 | Q4: may the IT car list be kept on the phones of those who file the vehicle check | Not put to him; the default (no) stands | Not in v1 (decisions 3 and 12), on the same terms as Q3. |
+| The PIN's cost (2026-12-06, with slice S3b): how the PIN's PBKDF2 iteration count is set, the design having had S0 measure one count on the slowest phone | «الموبايل يقيس نفسه» (the phone measures itself) | Decision 5: each phone calibrates its own count when the PIN is set, about 1 s there and never below 600,000 iterations, his floor; S0 measures none. The cap, ten times the floor, is an engineering choice, not his. |
+| Turning offline use off while unsent forms wait (2026-12-06, with slice S3b): should it warn first, as the online sign-out has done since that same day | «أيوه، نفس التحذير» (yes, the same warning) | Decision 6: it asks first, with the count of forms that would go, and a cancel changes nothing. |
 
 **Still open:** nothing with the owner. Q6, the PIN residual (Consequences), which this record's
 design review raised after he had answered §8, was put to him on 2026-12-01 with the two readings
@@ -202,8 +206,13 @@ What constrains the answer:
      enrolment the answer counts only when its user handle is this account's, so a colleague's
      passkey on a shared phone never becomes this account's key. The assertion never leaves the
      phone.
-   - The PIN (slice S3b) derives the KEK by PBKDF2-SHA256, refuses trivial PINs, and wipes the copy,
-     unsent forms included, at the fifth wrong PIN.
+   - The PIN (slice S3b), six digits (Arabic-Indic digits read as their ASCII equals), derives the
+     KEK by PBKDF2-SHA256 with an iteration count each phone calibrates for itself when the PIN is
+     set (about 1 s on that phone, never below 600,000; the owner's decision of 2026-12-06),
+     recorded with the copy so it always opens with the count it was made with. It refuses
+     trivial PINs, and wipes the copy, unsent forms included, at the fifth wrong PIN. Each try is
+     counted before its PIN is tried, so tries made at once, from tabs or from two screens, never
+     get past five, and a count of five already recorded wipes on the next try, untried.
    - **One touch.** Online, with a copy and no session, the app shows the sign-in page. A passkey
      sign-in there with the bound passkey also releases the copy key, so one touch yields a session
      and the copy. The PRF output is removed from the answer before it is sent.
@@ -224,7 +233,7 @@ What constrains the answer:
      | A deliberate sign-out (decision 10) | deleted | deleted | deleted | revoked by the phone's report |
      | Another account signs in on the phone, after a warning that shows the unsent forms | deleted | deleted | deleted | revoked by the phone's report |
      | The fifth wrong PIN | deleted | deleted | deleted | revoked by the phone's report |
-     | The person turns offline use off on this phone | deleted | deleted | sent first, then deleted | revoked |
+     | The person turns offline use off on this phone, after a warning that shows the unsent forms (2026-12-06) | deleted | deleted | sent first, then deleted | revoked |
      | A `wipe` answer (decisions 7 and 8) | deleted | deleted | sent first only on decision 8's condition, then deleted | already revoked |
      | The browser evicts the storage | lost | lost | lost | kept until it expires (Consequences) |
 7. **The offline grant is a record on the server, not a session** (§3.8, §3.11).
@@ -435,7 +444,10 @@ The design weighs each in §3.15, and the server-held escrow key in its Review t
   «ولكل الموظفين» (every employee) and the PIN accepted in OM2.
 - **A longer passcode, or Argon2id now.** A passcode long enough to resist offline guessing would be
   typed at every open. Argon2id needs a WebAssembly build and raises the cost of 10^6 guesses by a
-  constant only; it waits for S0's measure of the slowest phone.
+  constant only; it is deferred, and each phone's own calibration sets the PBKDF2 cost meanwhile.
+- **One PBKDF2 count for every phone, measured by S0 on the slowest.** It would take far less than
+  1 s on a fast phone, so each guess there would cost less, and the PIN would wait for the
+  matrix. The owner chose a count each phone sets for itself (2026-12-06).
 - **One symmetric data key, wrapped under the KEK.** Simpler than a public-key write, but a record
   could then be written only while the copy is unlocked. Most online opens resume through the
   cookie with no unlock, so the copy would be refreshed only on the opens where the person unlocks
@@ -496,9 +508,9 @@ The design weighs each in §3.15, and the server-held escrow key in its Review t
   unlock the phone, colleagues on a shared phone included, can attach a computer's debugger to the
   installed app without root (Android's USB debugging, Safari's Web Inspector), reset the attempt
   count in the plain header and copy the wrapped key and its salt. Each guess costs about 1 s of
-  the slowest phone's time (S0 sets the PBKDF2 count), so the 10^6 PINs take about 11 days on one
-  such phone and far less on a computer working in parallel: the small keyspace, not the cost, is
-  the limit.
+  the phone's own time (the count it calibrated, never below 600,000 iterations), so the 10^6 PINs
+  take about 11 days on that phone and far less on a computer working in parallel: the small
+  keyspace, not the cost, is the limit.
 - Because a write needs only the public key, script running on the origin can, even on a locked
   page, forge cached records and add queue items; the items are sent under the person's name after
   their next unlock. CSP `script-src 'self'` stays the control.

@@ -633,6 +633,28 @@ const en: Record<string, string> = {
   'platform.offline.wipe.unsentWarning': 'Unsent requests will be deleted with it ({{count}}).',
   // The owner's decision of 2026-12-06: a sign-out made online warns first when forms still wait.
   'platform.offline.signOutUnsent': 'Signing out deletes the saved copy on this phone.',
+  // Slice S3b: the PIN, where the fingerprint path is unavailable. And, by the owner's decision of
+  // 2026-12-06 («أيوه، نفس التحذير»), turning offline use off warns first when forms still wait.
+  'platform.offline.method.pin': 'A 6-digit code',
+  'platform.offline.method.noPrfPin': 'You can use a 6-digit code instead.',
+  'platform.offline.pin.weak': 'This code is easy to guess. Choose another.',
+  'platform.offline.pin.wait': 'Too many tries. Wait 30 seconds and try again.',
+  'platform.offline.unlock.wrongPin': 'Wrong code. Tries left: {{left}}.',
+  'platform.offline.unlock.lastTry':
+    'Last try: a wrong code now deletes the saved copy and the unsent requests ({{count}}).',
+  'platform.offline.unlock.spent':
+    'The code was entered five times without opening the saved copy. The next try deletes it and the unsent requests ({{count}}), even with the right code.',
+  'platform.offline.unlock.pin': 'Enter your 6-digit code',
+  'platform.offline.unlock.pinAction': 'Unlock with the code',
+  'platform.offline.pin.choose': 'Choose a 6-digit code',
+  'platform.offline.pin.confirm': 'Enter the code again',
+  'platform.offline.pin.mismatch': 'The two codes do not match. Enter them again.',
+  'platform.offline.pin.stepUp': 'Confirm it is you first with your current password.',
+  'platform.offline.pin.submit': 'Turn on with this code',
+  'platform.offline.pin.settingUp': 'Setting up the saved copy. This can take a few seconds.',
+  'platform.offline.pin.wiped':
+    'The code was entered five times without opening the saved copy, so it was deleted from this phone.',
+  'platform.offline.turnOffUnsent': 'Turning off offline use deletes the saved copy on this phone.',
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -19157,6 +19179,27 @@ const ar: Record<string, string> = {
   'platform.offline.wipe.unsentWarning': 'ستُحذف معها طلبات لم تُرسل ({{count}}).',
   // The owner's decision of 2026-12-06: a sign-out made online warns first when forms still wait.
   'platform.offline.signOutUnsent': 'تسجيل الخروج يحذف النسخة المحفوظة على هذا الهاتف.',
+  // Slice S3b: the PIN, and the warning before turning offline use off while forms wait.
+  'platform.offline.method.pin': 'رمز من 6 أرقام',
+  'platform.offline.method.noPrfPin': 'يمكنك استخدام رمز من 6 أرقام بدلًا من ذلك.',
+  'platform.offline.pin.weak': 'هذا الرمز سهل التخمين. اختر رمزًا آخر.',
+  'platform.offline.pin.wait': 'محاولات كثيرة. انتظر 30 ثانية ثم حاول مرة أخرى.',
+  'platform.offline.unlock.wrongPin': 'الرمز غير صحيح. المحاولات المتبقية: {{left}}.',
+  'platform.offline.unlock.lastTry':
+    'محاولة أخيرة: الرمز الخاطئ الآن يحذف النسخة المحفوظة والطلبات غير المرسلة ({{count}}).',
+  'platform.offline.unlock.spent':
+    'أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة. المحاولة التالية تحذفها مع الطلبات غير المرسلة ({{count}})، حتى بالرمز الصحيح.',
+  'platform.offline.unlock.pin': 'أدخل الرمز المكوّن من 6 أرقام',
+  'platform.offline.unlock.pinAction': 'افتح بالرمز',
+  'platform.offline.pin.choose': 'اختر رمزًا من 6 أرقام',
+  'platform.offline.pin.confirm': 'أعد إدخال الرمز',
+  'platform.offline.pin.mismatch': 'الرمزان غير متطابقين. أدخلهما مرة أخرى.',
+  'platform.offline.pin.stepUp': 'أكّد هويتك أولًا بكلمة المرور الحالية.',
+  'platform.offline.pin.submit': 'التفعيل بهذا الرمز',
+  'platform.offline.pin.settingUp': 'جارٍ إعداد النسخة المحفوظة، وقد يستغرق ذلك بضع ثوانٍ.',
+  'platform.offline.pin.wiped': 'أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة، فحُذفت من هذا الهاتف.',
+  'platform.offline.turnOffUnsent':
+    'إيقاف الاستخدام دون اتصال يحذف النسخة المحفوظة على هذا الهاتف.',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',

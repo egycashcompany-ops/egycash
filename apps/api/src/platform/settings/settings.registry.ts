@@ -11,6 +11,13 @@ export interface SettingDeclaration<T = unknown> {
   defaultValue: T;
   /** Which hierarchy levels may override (ADR-015: organization → branch → user). */
   allowedScopes: SettingScope[];
+  /**
+   * Sent by `GET /settings/me` only to a caller who holds `setting.view`, the settings page's own
+   * permission; every other caller's answer leaves it out. For a value that no other screen reads
+   * and that names accounts (`auth.offline.pilotAccounts`). The server's own reads (`resolve`) are
+   * not affected.
+   */
+  viewersOnly?: boolean;
 }
 
 const registry = new Map<string, SettingDeclaration>();

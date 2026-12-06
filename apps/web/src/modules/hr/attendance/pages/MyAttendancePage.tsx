@@ -7,27 +7,79 @@
 // the ones on the employee's page; what is missing is the acting — no decide button, and no export
 // unless the login happens to hold `attendance.export`. One view rather than a quieter copy, so
 // the two can never tell the same person two different things about their own month.
+//
+// THE PHONE'S QUEUED FILINGS (offline-mode design §3.7): the person's own regularizations still
+// waiting in the send queue are drawn after the filed ones, each with its state in the queue
+// (`useQueuedItems`); and `?resend=<id>` (`queue.editResend`, from the pending-sends sheet) opens
+// the dialog on that refused item's form, under a new id.
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
+import {
+  refusalText,
+  useQueuedItems,
+  type QueueItem,
+} from '../../../../platform/offline/send-queue/queue';
 import { useAppSelector } from '../../../../store';
 import { useCan } from '../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import { Button, EmptyState } from '../../../../shared/ui';
 import { PlusIcon } from '../../../../shared/ui/icons';
+import { LastUpdated } from '../../../../platform/offline/LastUpdated';
 import { EmployeePeriodView, type PeriodState } from '../components/EmployeePeriodView';
-import { RegularizationsTable } from '../components/RegularizationsTable';
-import { RegularizationDialog } from '../components/RegularizationDialog';
+import {
+  RegularizationsTable,
+  type QueuedRegularizationRow,
+} from '../components/RegularizationsTable';
+import {
+  RegularizationDialog,
+  type RegularizationResend,
+} from '../components/RegularizationDialog';
+import { REGULARIZATION_QUEUE_KIND } from '../../offline';
 import { periodRange } from '../components/period';
 import {
+  cachedMyPeriods,
+  myAttendancePeriodQuery,
+  myAttendanceSummaryQuery,
+  myRegularizationsQuery,
   useMyAttendancePeriod,
   useMyAttendanceSummary,
   useMyRegularizations,
 } from '../api/attendance-queries';
-import { useMyEmployeeSummary, useMyPhotoUrl } from '../../../../platform/home/home-api';
+import {
+  MY_SUMMARY_KEY,
+  useMyEmployeeSummary,
+  useMyPhotoUrl,
+} from '../../../../platform/home/home-api';
 
 // No page size any more: `/days/employee-period` answers one entry per calendar DATE rather than a
 // page of stored rows, so there is no page to size and no tail to lose.
+
+/** A queued filing as the table draws it; null for a body that is not one (another build's). */
+const queuedRow = (item: QueueItem, locale: Locale): QueuedRegularizationRow | null => {
+  const body = item.body as Record<string, unknown> | null;
+  const { workDate, proposedInAt, proposedOutAt, reason } = body ?? {};
+  if (
+    typeof workDate !== 'string' ||
+    typeof proposedInAt !== 'string' ||
+    typeof proposedOutAt !== 'string' ||
+    typeof reason !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    id: item.id,
+    workDate: workDate.slice(0, 10),
+    state: item.state,
+    createdAtDevice: item.createdAtDevice,
+    proposedInAt,
+    proposedOutAt,
+    reason,
+    message: item.lastError === null ? null : refusalText(item.lastError, locale),
+  };
+};
 
 export const MyAttendancePage = (): JSX.Element => {
   const t = useT();
@@ -40,15 +92,53 @@ export const MyAttendancePage = (): JSX.Element => {
     ...periodRange('thisMonth'),
   }));
   const [filing, setFiling] = useState<string | null>(null);
+  // `queue.editResend`: the refused queued filing named in `?resend=`, while it is in the queue.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const resendId = searchParams.get('resend');
+  const queuedItems = useQueuedItems(REGULARIZATION_QUEUE_KIND);
+  const queued = useMemo(
+    () =>
+      queuedItems.flatMap((item) => {
+        const row = queuedRow(item, locale);
+        return row === null ? [] : [row];
+      }),
+    [queuedItems, locale],
+  );
+  const resendItem =
+    resendId === null ? null : (queuedItems.find((item) => item.id === resendId) ?? null);
+  const resend: RegularizationResend | null =
+    resendItem === null ? null : { itemId: resendItem.id, body: resendItem.body };
+  const resendDay = resendItem === null ? null : (queuedRow(resendItem, locale)?.workDate ?? null);
+  const closeResend = (): void => {
+    setSearchParams(
+      (params) => {
+        params.delete('resend');
+        return params;
+      },
+      { replace: true },
+    );
+  };
+
+  // While the offline copy is open (offline-mode design §3.6), only the periods it holds can be
+  // shown, under their cached keys: the one chosen when it is held, else the latest held.
+  // `thisMonth` ends today, so today's is held only once a prefetch ran today. Signed in, nothing
+  // changes.
+  const offline = useAppSelector((state) => state.auth.status === 'offline');
+  const queryClient = useQueryClient();
+  const saved = offline ? cachedMyPeriods(queryClient) : null;
+  const latestSaved = saved?.[0];
+  const shown: PeriodState =
+    saved === null ||
+    latestSaved === undefined ||
+    saved.some((range) => range.from === period.from && range.to === period.to)
+      ? period
+      : { key: 'custom', ...latestSaved };
 
   // One entry per calendar DATE of the period, not a page of stored rows — so a date with no row
   // is still drawn, and a period longer than one page no longer loses its tail.
-  const dayFilters = useMemo(
-    () => ({ from: period.from, to: period.to }),
-    [period.from, period.to],
-  );
+  const dayFilters = useMemo(() => ({ from: shown.from, to: shown.to }), [shown.from, shown.to]);
   const days = useMyAttendancePeriod(dayFilters);
-  const summary = useMyAttendanceSummary({ from: period.from, to: period.to });
+  const summary = useMyAttendanceSummary({ from: shown.from, to: shown.to });
   const regularizations = useMyRegularizations({ page: 1, pageSize: 25 });
   // The caller's own card — the photo, the code and where they sit. The welcome page's endpoints,
   // own-scope like everything else here, and the card answers null rather than failing for a login
@@ -89,7 +179,7 @@ export const MyAttendancePage = (): JSX.Element => {
             <Button
               size="sm"
               leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => setFiling(period.to)}
+              onClick={() => setFiling(shown.to)}
             >
               {t('attendance.my.fileRegularization')}
             </Button>
@@ -97,26 +187,44 @@ export const MyAttendancePage = (): JSX.Element => {
         }
       />
 
-      <EmployeePeriodView
-        employeeId={employeeId}
-        header={{
-          name,
-          code: profile?.code ?? '',
-          photoUrl: photo.url,
-          department: profile?.department?.[locale] ?? null,
-          branch: profile?.branch?.[locale] ?? null,
-          jobTitle: profile?.jobTitle?.[locale] ?? null,
-        }}
-        rows={days.data ?? []}
-        summary={summary.data}
-        loading={days.isLoading || summary.isLoading}
-        error={summary.isError ? summary.error : days.isError ? days.error : undefined}
-        period={period}
-        onPeriodChange={setPeriod}
-        // Nobody decides their own attendance — the server refuses it (C7), and the screen does
-        // not offer what the server would refuse.
-        canDecide={false}
-      />
+      {/* Offline, when what is drawn was saved, and that reader scans may be missing since. */}
+      {offline && (
+        <LastUpdated
+          queryKeys={[
+            myAttendancePeriodQuery(dayFilters).queryKey,
+            myAttendanceSummaryQuery(dayFilters).queryKey,
+            myRegularizationsQuery({ page: 1, pageSize: 25 }).queryKey,
+            MY_SUMMARY_KEY,
+          ]}
+          note={t('platform.offline.attendanceNote')}
+        />
+      )}
+
+      {saved !== null && saved.length === 0 ? (
+        <EmptyState title={t('platform.offline.notSaved')} />
+      ) : (
+        <EmployeePeriodView
+          employeeId={employeeId}
+          header={{
+            name,
+            code: profile?.code ?? '',
+            photoUrl: photo.url,
+            department: profile?.department?.[locale] ?? null,
+            branch: profile?.branch?.[locale] ?? null,
+            jobTitle: profile?.jobTitle?.[locale] ?? null,
+          }}
+          rows={days.data ?? []}
+          summary={summary.data}
+          loading={days.isLoading || summary.isLoading}
+          error={summary.isError ? summary.error : days.isError ? days.error : undefined}
+          period={shown}
+          onPeriodChange={setPeriod}
+          // Nobody decides their own attendance — the server refuses it (C7), and the screen does
+          // not offer what the server would refuse.
+          canDecide={false}
+          savedPeriods={saved ?? undefined}
+        />
+      )}
 
       <section className="mt-6 space-y-2">
         <h3 className="text-sm font-semibold">{t('attendance.my.requests')}</h3>
@@ -126,11 +234,16 @@ export const MyAttendancePage = (): JSX.Element => {
           error={regularizations.isError ? regularizations.error : undefined}
           onRetry={() => void regularizations.refetch()}
           empty={<EmptyState title={t('attendance.my.noRequests')} />}
+          queued={queued}
         />
       </section>
 
-      {filing !== null && (
-        <RegularizationDialog workDate={filing} onClose={() => setFiling(null)} />
+      {resend !== null && resendDay !== null ? (
+        <RegularizationDialog workDate={resendDay} resend={resend} onClose={closeResend} />
+      ) : (
+        filing !== null && (
+          <RegularizationDialog workDate={filing} onClose={() => setFiling(null)} />
+        )
       )}
     </PageContainer>
   );

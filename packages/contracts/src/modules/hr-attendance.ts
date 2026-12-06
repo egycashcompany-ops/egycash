@@ -1335,8 +1335,17 @@ export type AttendanceRegularizationStatus = z.infer<typeof AttendanceRegulariza
  * and the day is recomputed — never hand-edited. `employeeId` is for the D7 HR direct edit only:
  * a caller holding `attendance.decideRegularization` files for someone else and the request applies
  * immediately, with the mandatory reason audited.
+ *
+ * `clientRequestId` makes a self-service filing idempotent (offline-mode design §3.11): the form
+ * makes one when it opens, and a send repeated with it — a reply lost on a weak network, or the
+ * phone's send queue sending again — is answered with the request it already filed, never a second
+ * one. Only a filing for oneself carries it: a direct edit is a decision, so it is never queued or
+ * replayed, and the two are refused together.
+ *
+ * The object before its refinements, so the send queue's kind can drop `employeeId` from it and
+ * apply the same refinements again (`QueuedAttendanceRegularizationSchema`).
  */
-export const CreateAttendanceRegularizationSchema = z
+export const CreateAttendanceRegularizationObject = z
   .object({
     workDate: z.coerce.date(),
     proposedInAt: z.coerce.date(),
@@ -1344,13 +1353,45 @@ export const CreateAttendanceRegularizationSchema = z
     reason: z.string().trim().min(3).max(500),
     /** HR direct edit (D7): omit to file for yourself. */
     employeeId: objectId().optional(),
+    /** Made once per filing by the form; a repeat answers with the request it filed. */
+    clientRequestId: z.string().uuid().optional(),
   })
-  .strict()
-  .refine((v) => v.proposedOutAt > v.proposedInAt, {
-    path: ['proposedOutAt'],
-    message: 'the proposed out must be after the proposed in',
-  });
+  .strict();
+
+const proposedOutAfterIn = (v: { proposedInAt: Date; proposedOutAt: Date }): boolean =>
+  v.proposedOutAt > v.proposedInAt;
+const PROPOSED_OUT_AFTER_IN = {
+  path: ['proposedOutAt'],
+  message: 'the proposed out must be after the proposed in',
+};
+const notADirectEditWithAnId = (v: {
+  employeeId?: string | undefined;
+  clientRequestId?: string | undefined;
+}): boolean => v.employeeId === undefined || v.clientRequestId === undefined;
+const NOT_A_DIRECT_EDIT_WITH_AN_ID = {
+  path: ['clientRequestId'],
+  message:
+    'employeeId and clientRequestId are never sent together: a direct edit is never replayed',
+};
+
+export const CreateAttendanceRegularizationSchema = CreateAttendanceRegularizationObject.refine(
+  proposedOutAfterIn,
+  PROPOSED_OUT_AFTER_IN,
+).refine(notADirectEditWithAnId, NOT_A_DIRECT_EDIT_WITH_AN_ID);
 export type CreateAttendanceRegularization = z.infer<typeof CreateAttendanceRegularizationSchema>;
+
+/**
+ * The body of the phone's queued regularization (the send queue's `attendanceRegularization` kind,
+ * offline-mode design §3.7): the self-service filing, with no `employeeId` — strict, so one is
+ * refused — and the same refinements applied again. The queue item's own id is the
+ * `clientRequestId` it is sent with.
+ */
+export const QueuedAttendanceRegularizationSchema = CreateAttendanceRegularizationObject.omit({
+  employeeId: true,
+})
+  .refine(proposedOutAfterIn, PROPOSED_OUT_AFTER_IN)
+  .refine(notADirectEditWithAnId, NOT_A_DIRECT_EDIT_WITH_AN_ID);
+export type QueuedAttendanceRegularization = z.infer<typeof QueuedAttendanceRegularizationSchema>;
 
 export const DecideAttendanceRegularizationSchema = z
   .object({

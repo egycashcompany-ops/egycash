@@ -1112,8 +1112,9 @@ class AuthService {
       totpEnabled: user.security.totp.enabled,
       external: await this.externalIdentity(user),
       // Whether offline use may be offered to this account (ADR-043, offline-mode design §3.2):
-      // the switch on, an employee behind it, and no external identity. Always filled; the phone
-      // shapes the offer, and the server enforces it again at issue and at every contact.
+      // the switch on for it (on, or off with the account a pilot, OM10), an employee behind it,
+      // and no external identity. Always filled; the phone shapes the offer, and the server
+      // enforces it again at issue and at every contact.
       offlineEnabled: await offlineGrantService.offeredTo(user),
     };
   }

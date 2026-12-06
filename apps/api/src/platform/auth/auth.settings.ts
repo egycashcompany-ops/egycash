@@ -1,7 +1,7 @@
 // Auth-owned configurable values, declared into the settings registry at boot
 // (Platform Core §1: password policy is settings-driven).
 import { z } from 'zod';
-import { SettingKeys } from '@ecms/contracts';
+import { SettingKeys, UsernameSchema } from '@ecms/contracts';
 import { declareSetting } from '../settings';
 
 /**
@@ -23,6 +23,54 @@ import { declareSetting } from '../settings';
  * like the lockout, whose floor is likewise above zero. 1440 minutes (a day) is the ceiling.
  */
 export const SESSION_IDLE_MINUTES = { min: 10, max: 24 * 60, default: 30 } as const;
+
+/**
+ * At most this many pilot accounts (`auth.offline.pilotAccounts`, OM10 as built): the owner's own
+ * test accounts for the phone QA, not a way to roll the mode out by hand.
+ */
+export const OFFLINE_PILOT_ACCOUNTS_MAX = 20;
+
+/**
+ * The pilot accounts: trimmed usernames by the account rules (`UsernameSchema`), at most
+ * `OFFLINE_PILOT_ACCOUNTS_MAX`, and none twice. Usernames are stored lowercase and compared without
+ * regard to case (`offline-grant.service.ts`, `isSwitchedOnFor`), so «Ali» and «ali» are one
+ * account, and the list refuses them together rather than keeping a second spelling that changes
+ * nothing.
+ *
+ * Every refusal of an entry names that entry: the settings page shows only the first refusal
+ * (`settings.service.ts` `set`), and in a list of twenty the rule alone would not say which one
+ * broke it. So the username rules are applied entry by entry in the refinement, not as the element
+ * type, whose own refusal would carry only the rule. The refinement keeps the declared type an
+ * array (`settings.service.ts` `typeOf`), so the settings screen edits it as a comma-separated
+ * list.
+ */
+const OfflinePilotAccountsSchema = z
+  .array(z.string().trim())
+  .max(OFFLINE_PILOT_ACCOUNTS_MAX)
+  .superRefine((usernames, ctx) => {
+    const seen = new Set<string>();
+    usernames.forEach((username, index) => {
+      const verdict = UsernameSchema.safeParse(username);
+      if (!verdict.success) {
+        const rule = verdict.error.issues[0]?.message ?? 'not a username';
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [index],
+          message: `"${username}" is not a username (${rule})`,
+        });
+        return;
+      }
+      const folded = verdict.data.toLowerCase();
+      if (seen.has(folded)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [index],
+          message: `"${username}" is listed twice (usernames are compared without regard to case)`,
+        });
+      }
+      seen.add(folded);
+    });
+  });
 
 export const registerAuthSettings = (): void => {
   declareSetting({
@@ -95,15 +143,34 @@ export const registerAuthSettings = (): void => {
     defaultValue: true,
     allowedScopes: ['organization'],
   });
-  // SHIPS OFF (OM10): it is turned on in production only once the phone QA has passed on one
-  // iPhone and one Android phone on staging. Turned on for a test there, it would offer the mode to
-  // every employee, and turning it off again would wipe whoever had enrolled.
+  // SHIPS OFF (OM10): it is turned on for everyone only once the phone QA has passed on one iPhone
+  // and one Android phone. There is no staging (the owner's decision of 2026-12-02), so that trial
+  // runs in production with this switch OFF and the test accounts named in the setting below.
+  // Turned on for a test, it would offer the mode to every employee, and turning it off again
+  // would wipe whoever had enrolled.
   declareSetting({
     key: SettingKeys.OfflineEnabled,
     description:
-      "Allow offline use on employees' phones — ADR-043. Off refuses turning it on, and every phone's copy is wiped at its next contact; turning it back on restores nothing.",
+      "Allow offline use on employees' phones — ADR-043. Off refuses turning it on (but for the accounts in auth.offline.pilotAccounts), and every other phone's copy is wiped at its next contact; turning it back on restores nothing.",
     schema: z.boolean(),
     defaultValue: false,
     allowedScopes: ['organization'],
+  });
+  // OM10 as built: the phone QA in production, on the owner's own test accounts only. While the
+  // switch above is off, an account named here is treated exactly as if it were on, and every
+  // other account exactly as with it off. Nothing remembers who was listed: an account taken off
+  // the list (or the list emptied) answers `wipe` at its phones' next contact, as
+  // `offline-disabled`. So while it holds anyone the emergency off is the switch off AND the list
+  // emptied, and the list is emptied when the switch goes on for everyone (OM10's go-live step).
+  // It names production accounts and no screen but the settings page reads it, so only that page's
+  // readers (`setting.view`) are sent it by `GET /settings/me` (`viewersOnly`).
+  declareSetting({
+    key: SettingKeys.OfflinePilotAccounts,
+    description:
+      'Usernames of the test accounts that may use offline mode while auth.offline.enabled is off — OM10, the phone QA in production. Removing an account wipes its phones at their next contact. Ignored while the switch is on. At most 20, compared without regard to case.',
+    schema: OfflinePilotAccountsSchema,
+    defaultValue: [],
+    allowedScopes: ['organization'],
+    viewersOnly: true,
   });
 };

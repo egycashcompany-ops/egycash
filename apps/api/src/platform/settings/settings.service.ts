@@ -2,6 +2,7 @@
 // resolution chain user → branch → organization → code default. Values are
 // Zod-validated against the declared type; unknown keys are rejected.
 import { Types } from 'mongoose';
+import { type ZodTypeAny } from 'zod';
 import {
   ErrorCodes,
   PlatformEvents,
@@ -29,6 +30,25 @@ import {
 import { SettingValueModel, type SettingValueDoc } from './setting-value.model';
 
 const CACHE_TTL_SECONDS = 60;
+
+/**
+ * The type a definition reports, from the Zod type name (`ZodArray` → `array`); the settings screen
+ * picks its editor from it. A refinement (`.refine`, `.superRefine`) only checks a value of the
+ * type it wraps, so it reports that type: a list refused for a duplicate is still edited as a list.
+ * A transform or a preprocess changes what is stored, and reports itself (`effects`, read-only on
+ * the screen).
+ */
+const typeOf = (schema: ZodTypeAny): string => {
+  // Zod keeps the type name in _def; the public API has no accessor for it.
+  const def = schema._def as {
+    typeName?: string;
+    effect?: { type?: string };
+    schema?: ZodTypeAny;
+  };
+  const refined = def.typeName === 'ZodEffects' && def.effect?.type === 'refinement';
+  if (refined && def.schema !== undefined) return typeOf(def.schema);
+  return (def.typeName ?? 'unknown').replace(/^Zod/, '').toLowerCase();
+};
 
 export interface SettingSubject {
   userId: string | null;
@@ -137,12 +157,21 @@ class SettingsService {
    * the single-key read uses (`pickResolved`). The query may return a row at a scope one
    * declaration does not allow (another one does); that declaration's candidates never name it,
    * so it is never read — exactly as before.
+   *
+   * A declaration marked `viewersOnly` is answered only when the reader holds `setting.view`
+   * (`reader.settingViewer`); otherwise it is left out, and not asked for. Left out unless the
+   * caller says otherwise, so a new caller cannot hand it on by omission.
    */
-  async resolveAll(subject: SettingSubject): Promise<ResolvedSettingDto[]> {
-    const plans = listSettingDeclarations().map((declaration) => ({
-      declaration,
-      candidates: candidatesFor(declaration, subject),
-    }));
+  async resolveAll(
+    subject: SettingSubject,
+    reader: { settingViewer: boolean } = { settingViewer: false },
+  ): Promise<ResolvedSettingDto[]> {
+    const plans = listSettingDeclarations()
+      .filter((declaration) => reader.settingViewer || declaration.viewersOnly !== true)
+      .map((declaration) => ({
+        declaration,
+        candidates: candidatesFor(declaration, subject),
+      }));
     const keys = plans.filter((p) => p.candidates.length > 0).map((p) => p.declaration.key);
     // One candidate per scope: a scope's reference is the subject's, whichever declaration names it.
     const scopes = new Map<SettingScope, ScopeCandidate>();
@@ -268,10 +297,7 @@ class SettingsService {
     return listSettingDeclarations().map((declaration) => ({
       key: declaration.key,
       description: declaration.description,
-      // Zod keeps the type name in _def; the public API has no accessor for it.
-      type: ((declaration.schema._def as { typeName?: string }).typeName ?? 'unknown')
-        .replace(/^Zod/, '')
-        .toLowerCase(),
+      type: typeOf(declaration.schema),
       defaultValue: declaration.defaultValue,
       allowedScopes: declaration.allowedScopes,
     }));

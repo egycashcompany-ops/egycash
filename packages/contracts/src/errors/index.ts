@@ -54,7 +54,10 @@ export const ErrorCodes = {
   AUTH_PASSKEY_NOT_ALLOWED: 'AUTH_PASSKEY_NOT_ALLOWED',
   /** The account already holds `PASSKEYS_PER_ACCOUNT` passkeys. */
   AUTH_PASSKEY_LIMIT: 'AUTH_PASSKEY_LIMIT',
-  /** 403 (ADR-043) — offline use is switched off (`auth.offline.enabled`): no grant is issued. */
+  /**
+   * 403 (ADR-043) — offline use is switched off for this account (`auth.offline.enabled` off, and
+   * the account not in `auth.offline.pilotAccounts`): no grant is issued.
+   */
   AUTH_OFFLINE_DISABLED: 'AUTH_OFFLINE_DISABLED',
   /**
    * 403 (ADR-043) — this account may not use the app offline: it has no employee behind it, or it
@@ -1007,6 +1010,14 @@ export const ErrorCodes = {
   MOBILE_DEVICE_TAKEN: 'MOBILE_DEVICE_TAKEN',
   /** 409 — the punch challenge was used, expired or belongs to another session or kind. Not kept. */
   MOBILE_PUNCH_CHALLENGE_EXPIRED: 'MOBILE_PUNCH_CHALLENGE_EXPIRED',
+
+  // ── HR attendance: regularizations (docs/12-planning/offline-mode-design.md §3.11) ─────────────
+  /**
+   * 409 — another user already filed a regularization with this `clientRequestId`. Nothing was
+   * written; the form makes a new id. The same filer repeating it gets 200 with the request that
+   * exists, whatever has been decided on it since.
+   */
+  ATTENDANCE_REGULARIZATION_REQUEST_REUSED: 'ATTENDANCE_REGULARIZATION_REQUEST_REUSED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

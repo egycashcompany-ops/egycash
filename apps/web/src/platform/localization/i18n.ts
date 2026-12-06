@@ -543,6 +543,94 @@ const en: Record<string, string> = {
   'platform.offline.pageNotSaved': 'This page is not saved on this device.',
   'platform.offline.punch':
     'Checking in needs an internet connection, because the time is taken from the server.',
+  // Slice S3a.3: the copy's unlock and lock, its banner, and the pages drawn from it.
+  'platform.offline.banner': 'You are offline · last updated {{at}}',
+  'platform.offline.lockNow': 'Lock now',
+  'platform.offline.unlock.title': 'The copy saved on this phone',
+  'platform.offline.unlock.until': 'Available offline until {{until}}',
+  'platform.offline.unlock.passkey': 'Unlock with fingerprint or screen lock',
+  'platform.offline.unlock.iosHint':
+    'The phone will show a "Sign in" prompt; it only opens the copy saved on this phone.',
+  'platform.offline.method.noPrf': 'This phone cannot unlock offline with a fingerprint.',
+  'platform.offline.afterUpdate':
+    'The app was updated after your data was last saved. Connect and sign in to refresh it.',
+  'platform.offline.lastUpdated': 'Last updated at {{time}}',
+  'platform.offline.stale': 'This data may not be current.',
+  'platform.offline.attendanceNote':
+    'Reader scans after this time may not show until the connection returns.',
+  'platform.offline.notSaved': 'This data has not been saved on this phone yet.',
+  'platform.offline.profileNeedsConnection': 'The rest of the profile needs a connection.',
+  'platform.offline.pageNeedsConnection': 'This page needs an internet connection.',
+  'platform.offline.leaveNeedsConnection': 'Requesting leave needs an internet connection.',
+  'platform.offline.expiry.soon':
+    'Offline use ends {{until}}. Sign in while connected before then to renew it.',
+  'platform.offline.expiry.ended':
+    'Offline use has ended (72 hours). Connect and sign in to continue.',
+  'platform.offline.clock': "The phone's clock is wrong. Connect to the internet to continue.",
+  // Slice S3a.4: reconnect, the wipe, the sign-out without a connection, the account switch.
+  'platform.offline.wipe.closed': 'Access on this phone was closed, so its saved data was deleted.',
+  'platform.offline.wipe.accountStopped':
+    'Your account is no longer active, so the data saved on this phone was deleted.',
+  'platform.offline.reconnect.signIn':
+    'You are back online. Confirm it is you to refresh your data and renew offline use.',
+  'platform.offline.reconnect.passkey': 'Continue with fingerprint',
+  'platform.offline.reconnect.password': 'Sign in with password',
+  'platform.offline.reconnect.later': 'Later',
+  'platform.offline.switchAccount':
+    'This phone holds a saved copy for another account. Signing in with another account deletes it.',
+  'platform.offline.signOutOffline':
+    'No connection. Everything on this phone will be deleted now, and the server session is closed at the next connection.',
+  // Slice S3a.4: the offer, turning offline use on and off, and the phones that hold a copy.
+  'platform.offline.offer.title': 'Use the app without internet',
+  'platform.offline.offer.body':
+    'Open the app on this phone and see your last saved data when the internet is down, for up to 72 hours after you last signed in while connected. Check-in, approvals and anything involving money always need a connection.',
+  'platform.offline.offer.installFirst':
+    'Add the app to your Home Screen first to use it without internet.',
+  'platform.offline.offer.notNow': 'Not now',
+  'platform.offline.offer.addPasskeyFirst':
+    'First add fingerprint or screen-lock sign-in on the Security page, then turn on offline use on the same page.',
+  'platform.offline.method.passkey': 'Fingerprint or screen lock',
+  'platform.offline.enabled':
+    'Offline use is on. You can open the app without internet until {{until}}.',
+  'platform.offline.turnOff': 'Turn off offline use on this phone',
+  'platform.offline.openCopy': 'Open the saved copy',
+  'platform.offline.security.title': 'Offline use',
+  'platform.offline.security.devices': 'Phones holding a saved copy',
+  'platform.offline.security.enabledAt': 'Turned on',
+  'platform.offline.security.lastContact': 'Last contact',
+  'platform.offline.security.until': 'Available until',
+  'platform.offline.security.revoke': 'Remove the copy on this phone',
+  'platform.offline.security.persisted':
+    'The phone keeps the saved copy and will not remove it to free space.',
+  'platform.offline.security.notPersisted':
+    'The phone may remove the saved copy if it needs space.',
+  'platform.offline.evicted':
+    'The saved copy is no longer on this phone; the phone may have removed it to free space.',
+  // Slice S4: the send queue, the regularization filed offline, and what the other screens say of
+  // the forms waiting in it.
+  'platform.offline.punchRegularize': 'If you missed it, you can file a correction request.',
+  'platform.offline.queue.saved':
+    'Saved on this phone. It will be sent when the connection returns; you may be asked to confirm it is you first. Your manager has not received it yet.',
+  'platform.offline.queue.sameDay':
+    'You already have a correction request under review for this day.',
+  'platform.offline.queue.waiting': 'Waiting to send',
+  'platform.offline.queue.chip': 'Waiting to send ({{count}})',
+  'platform.offline.queue.awaitingSignIn': 'Waiting for you to confirm it is you',
+  'platform.offline.queue.sent': 'The waiting requests were sent ({{count}}).',
+  'platform.offline.queue.refused': 'Not accepted: {{message}}',
+  'platform.offline.queue.forbidden': 'You no longer have permission to file this request.',
+  'platform.offline.queue.editResend': 'Edit and send again',
+  'platform.offline.queue.delete': 'Delete',
+  'platform.offline.queue.unlockToSend':
+    'You have unsent requests ({{count}}). Unlock to send them.',
+  'platform.offline.reconnect.queue':
+    'You have requests waiting to send ({{count}}); they are sent once you confirm it is you.',
+  'platform.offline.expiry.last':
+    'Offline use ends {{until}}, and you have unsent requests ({{count}}). Sign in while connected before then.',
+  'platform.offline.expiry.endedQueue':
+    'What you filled in is kept and will be sent after you sign in.',
+  'platform.offline.wipe.discarded': 'Unsent requests were deleted with it ({{count}}).',
+  'platform.offline.wipe.unsentWarning': 'Unsent requests will be deleted with it ({{count}}).',
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -12134,6 +12222,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'Allow sign-in with fingerprint or face (passkeys)',
   'systemAdmin.settings.keys.auth.offline.enabled': "Allow offline use on employees' phones",
+  'systemAdmin.settings.keys.auth.offline.pilotAccounts': 'Test accounts for offline use',
   'systemAdmin.settings.keys.auth.password.minLength': 'Minimum password length (characters)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'Require complex passwords',
   'systemAdmin.settings.keys.auth.totp.enforcedForPrivileged':
@@ -12247,7 +12336,9 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.auth.passkeys.enabled':
     'When off, nobody can sign in with a passkey or add a new device, and everyone signs in with their password. Devices already added are kept and work again when this is switched back on.',
   'systemAdmin.settings.descriptions.auth.offline.enabled':
-    'When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, no phone can turn offline use on, and the copy on each phone is deleted the next time that phone connects.',
+    'When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, only the accounts listed in «Test accounts for offline use» can turn offline use on, and the copy on every other phone is deleted the next time that phone connects.',
+  'systemAdmin.settings.descriptions.auth.offline.pilotAccounts':
+    "While «Allow offline use on employees' phones» is off, only the accounts whose usernames are listed here can use the app offline, so that it can be tried on real phones before every employee gets it. Separate usernames with commas, up to 20. Removing an account from the list deletes the copy on its phones the next time each of them connects. While the main switch is on, every employee can use it and this list is ignored.",
   'systemAdmin.settings.descriptions.auth.password.minLength':
     'The fewest characters a new password may have, from 8 to 64. It applies when a password is set or changed; existing passwords keep working.',
   'systemAdmin.settings.descriptions.auth.password.requireComplexity':
@@ -18961,6 +19052,85 @@ const ar: Record<string, string> = {
   'platform.offline.pageNotSaved': 'هذه الصفحة غير محفوظة على هذا الجهاز.',
   'platform.offline.punch':
     'تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل يؤخذ من الخادم.',
+  'platform.offline.banner': 'أنت تعمل دون اتصال · آخر تحديث {{at}}',
+  'platform.offline.lockNow': 'قفل الآن',
+  'platform.offline.unlock.title': 'النسخة المحفوظة على هذا الهاتف',
+  'platform.offline.unlock.until': 'متاح دون اتصال حتى {{until}}',
+  'platform.offline.unlock.passkey': 'افتح بالبصمة أو قفل الشاشة',
+  'platform.offline.unlock.iosHint':
+    'سيعرض الهاتف طلب "تسجيل الدخول"؛ وهذا يفتح النسخة المحفوظة على هذا الهاتف فقط.',
+  'platform.offline.method.noPrf': 'لا يدعم هذا الهاتف الفتح بالبصمة دون اتصال.',
+  'platform.offline.afterUpdate':
+    'حُدّث التطبيق بعد آخر حفظ لبياناتك. اتصل بالإنترنت وسجّل الدخول لتحديثها.',
+  'platform.offline.lastUpdated': 'آخر تحديث الساعة {{time}}',
+  'platform.offline.stale': 'قد لا تكون هذه البيانات حديثة.',
+  'platform.offline.attendanceNote':
+    'قد لا تظهر بصمات أجهزة الحضور المسجلة بعد هذا الوقت قبل عودة الاتصال.',
+  'platform.offline.notSaved': 'لم تُحفظ هذه البيانات على هذا الهاتف بعد.',
+  'platform.offline.profileNeedsConnection': 'بقية الملف تحتاج إلى اتصال.',
+  'platform.offline.pageNeedsConnection': 'هذه الصفحة تحتاج إلى اتصال بالإنترنت.',
+  'platform.offline.leaveNeedsConnection': 'تقديم طلب الإجازة يحتاج إلى اتصال بالإنترنت.',
+  'platform.offline.expiry.soon':
+    'ينتهي الاستخدام دون اتصال {{until}}. سجّل الدخول وأنت متصل قبل ذلك لتجديده.',
+  'platform.offline.expiry.ended':
+    'انتهت مدة الاستخدام دون اتصال (72 ساعة). اتصل بالإنترنت وسجّل الدخول للمتابعة.',
+  'platform.offline.clock': 'ساعة الهاتف غير مضبوطة. اتصل بالإنترنت للمتابعة.',
+  'platform.offline.wipe.closed': 'أُغلق الدخول على هذا الهاتف، فحُذفت البيانات المحفوظة عليه.',
+  'platform.offline.wipe.accountStopped':
+    'حسابك لم يعد نشطًا، لذلك حُذفت البيانات المحفوظة على هذا الهاتف.',
+  'platform.offline.reconnect.signIn':
+    'عاد الاتصال. أكّد دخولك لتحديث بياناتك وتجديد مدة الاستخدام دون اتصال.',
+  'platform.offline.reconnect.passkey': 'تابع بالبصمة',
+  'platform.offline.reconnect.password': 'الدخول بكلمة المرور',
+  'platform.offline.reconnect.later': 'لاحقًا',
+  'platform.offline.switchAccount':
+    'على هذا الهاتف نسخة محفوظة لحساب آخر. الدخول بحساب آخر يحذفها.',
+  'platform.offline.signOutOffline':
+    'لا يوجد اتصال. سيُحذف كل ما على هذا الهاتف الآن، ويُغلق الدخول على الخادم عند أول اتصال.',
+  'platform.offline.offer.title': 'استخدم التطبيق دون إنترنت',
+  'platform.offline.offer.body':
+    'يمكنك فتح التطبيق على هذا الهاتف ورؤية آخر بياناتك المحفوظة عند انقطاع الإنترنت، لمدة تصل إلى 72 ساعة من آخر دخول لك وأنت متصل. تسجيل الحضور والموافقات وكل ما يتعلق بالمال يحتاج دائمًا إلى اتصال.',
+  'platform.offline.offer.installFirst':
+    'ثبّت التطبيق على الشاشة الرئيسية أولًا لاستخدامه دون إنترنت.',
+  'platform.offline.offer.notNow': 'ليس الآن',
+  'platform.offline.offer.addPasskeyFirst':
+    'أضف أولًا الدخول بالبصمة أو قفل الشاشة في صفحة الأمان، ثم فعّل الاستخدام دون اتصال من الصفحة نفسها.',
+  'platform.offline.method.passkey': 'البصمة أو قفل الشاشة',
+  'platform.offline.enabled': 'تم التفعيل. يمكنك فتح التطبيق دون إنترنت حتى {{until}}.',
+  'platform.offline.turnOff': 'إيقاف الاستخدام دون اتصال على هذا الهاتف',
+  'platform.offline.openCopy': 'فتح النسخة المحفوظة',
+  'platform.offline.security.title': 'الاستخدام دون اتصال',
+  'platform.offline.security.devices': 'الهواتف التي تحمل نسخة محفوظة',
+  'platform.offline.security.enabledAt': 'فُعّل في',
+  'platform.offline.security.lastContact': 'آخر اتصال',
+  'platform.offline.security.until': 'متاح حتى',
+  'platform.offline.security.revoke': 'إلغاء النسخة على هذا الهاتف',
+  'platform.offline.security.persisted':
+    'يحتفظ الهاتف بالنسخة المحفوظة ولا يحذفها لتوفير المساحة.',
+  'platform.offline.security.notPersisted': 'قد يحذف الهاتف النسخة المحفوظة إذا احتاج إلى مساحة.',
+  'platform.offline.evicted':
+    'لم تعد النسخة المحفوظة موجودة على هذا الهاتف، وربما حذفها الهاتف لتوفير المساحة.',
+  // Offline mode, slice S4 (docs/12-planning/offline-mode-design.md §3.14): the send queue.
+  'platform.offline.punchRegularize': 'إذا فاتك التسجيل، يمكنك تقديم طلب تصحيح.',
+  'platform.offline.queue.saved':
+    'حُفظ الطلب على هذا الهاتف، وسيُرسل عند عودة الاتصال، وقد يُطلب منك تأكيد دخولك أولًا. لم يصل إلى مديرك بعد.',
+  'platform.offline.queue.sameDay': 'لديك طلب تصحيح قيد المراجعة لهذا اليوم.',
+  'platform.offline.queue.waiting': 'بانتظار الإرسال',
+  'platform.offline.queue.chip': 'بانتظار الإرسال ({{count}})',
+  'platform.offline.queue.awaitingSignIn': 'بانتظار تأكيد الدخول',
+  'platform.offline.queue.sent': 'تم إرسال الطلبات المنتظرة ({{count}}).',
+  'platform.offline.queue.refused': 'لم يقبله النظام: {{message}}',
+  'platform.offline.queue.forbidden': 'لم تعد تملك صلاحية تقديم هذا الطلب.',
+  'platform.offline.queue.editResend': 'تعديل وإعادة الإرسال',
+  'platform.offline.queue.delete': 'حذف',
+  'platform.offline.queue.unlockToSend': 'لديك طلبات لم تُرسل ({{count}}). افتح القفل لإرسالها.',
+  'platform.offline.reconnect.queue':
+    'لديك طلبات بانتظار الإرسال ({{count}})، وتُرسل بعد تأكيد دخولك.',
+  'platform.offline.expiry.last':
+    'ينتهي الاستخدام دون اتصال {{until}}، ولديك طلبات لم تُرسل ({{count}}). سجّل الدخول وأنت متصل قبل ذلك.',
+  'platform.offline.expiry.endedQueue': 'ما ملأته محفوظ وسيُرسل بعد الدخول.',
+  'platform.offline.wipe.discarded': 'حُذفت معها طلبات لم تُرسل ({{count}}).',
+  'platform.offline.wipe.unsentWarning': 'ستُحذف معها طلبات لم تُرسل ({{count}}).',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',
@@ -30304,6 +30474,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'السماح بالدخول بالبصمة أو الوجه (مفاتيح المرور)',
   'systemAdmin.settings.keys.auth.offline.enabled': 'السماح بالاستخدام دون اتصال على هواتف الموظفين',
+  'systemAdmin.settings.keys.auth.offline.pilotAccounts': 'حسابات تجربة الاستخدام دون اتصال',
   'systemAdmin.settings.keys.auth.password.minLength': 'الحد الأدنى لطول كلمة المرور (بالأحرف)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'اشتراط تعقيد كلمة المرور',
   'systemAdmin.settings.keys.auth.totp.enforcedForPrivileged':
@@ -30420,7 +30591,9 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.auth.passkeys.enabled':
     'عند الإيقاف، لا يمكن لأحد الدخول بالبصمة أو الوجه ولا إضافة جهاز جديد، ويدخل الجميع بكلمة المرور. الأجهزة المضافة مسبقًا تبقى محفوظة وتعمل مجددًا عند إعادة التفعيل.',
   'systemAdmin.settings.descriptions.auth.offline.enabled':
-    'عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال على أي هاتف، وتُحذف النسخة من كل هاتف عند أول اتصال له.',
+    'عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال إلا للحسابات المدرجة في «حسابات تجربة الاستخدام دون اتصال»، وتُحذف النسخة من كل هاتف آخر عند أول اتصال له.',
+  'systemAdmin.settings.descriptions.auth.offline.pilotAccounts':
+    'أثناء إيقاف «السماح بالاستخدام دون اتصال على هواتف الموظفين»، لا يتاح الاستخدام دون اتصال إلا للحسابات المدرجة أسماء مستخدميها هنا، وذلك لتجربته على هواتف فعلية قبل إتاحته لجميع الموظفين. افصل بين أسماء المستخدمين بفواصل، بحد أقصى 20 حسابًا. وعند حذف حساب من القائمة تُحذف النسخة من هواتفه عند أول اتصال لكل منها. وأثناء تفعيل الإعداد الرئيسي يمكن لكل موظف استخدامه، ولا يُعتد بهذه القائمة.',
   'systemAdmin.settings.descriptions.auth.password.minLength':
     'أقل عدد من الأحرف تقبله كلمة المرور الجديدة، من 8 إلى 64. يُطبَّق عند تعيين كلمة المرور أو تغييرها، وتبقى كلمات المرور الحالية صالحة.',
   'systemAdmin.settings.descriptions.auth.password.requireComplexity':

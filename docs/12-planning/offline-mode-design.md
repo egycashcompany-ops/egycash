@@ -1,4 +1,4 @@
-# Offline mode — Design (v1.4, ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10)
+# Offline mode — Design (v1.5, ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10)
 
 > **Status: ACCEPTED as to §8 Q1–Q6, its two confirmations and OM10; ADR-043 Proposed pending
 > S0; ADR-044 Accepted.** The owner answered §8 on 2026-12-01 (Q1, Q2 and Q5 as recommended; Q3
@@ -7,7 +7,9 @@
 > asked him to confirm how two of his answers are read (Q1's "oldest phone", Q2's steps); both were
 > put to him on 2026-12-01, and he answered the same day, each as recommended: Q6 «موافق»
 > (accepted), Q1's reading «اللي ما اتصلش من أطول مدة» (the phone least recently in contact with
-> the server), Q2's reading «موافق».
+> the server), Q2's reading «موافق». On 2026-12-02 he settled where OM10's trial runs: there is no
+> staging, so it runs in production on named test accounts (`auth.offline.pilotAccounts`) while the
+> switch stays off for everyone else (OM10, §3.13, §8).
 > [ADR-043](../03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md) stays Proposed until
 > slice S0's results are in (its acceptance condition 2; conditions 1 and 3 hold).
 > [ADR-044](../03-decisions/ADR-044-mutations-fail-offline.md) (engineering-only) was accepted on
@@ -55,8 +57,8 @@ and can neither read their attendance and leave nor file a correction until the 
 | **OM6** | Accepted: forms that will be synced are filled offline and sent automatically when the network returns. | One closed **send queue** («بانتظار الإرسال», §3.7). v1 holds the attendance regularization request. It is sent from the open app as soon as a session is live. After a short drop there is no step while the app stays open, and one unlock after a reload. After a drop longer than the inactivity window the person first confirms it is them: one fingerprint touch, or the password (then the authenticator code where the account has one) and then, for a PIN copy with forms waiting, the PIN — approved by the owner in §8 Q2 («لمسة بصمة واحدة», 2026-12-01). He named only the fingerprint touch, so this reading was put back to him the same day, and he confirmed it: «موافق» (§8, confirmation 2). | ADR-039 is kept: offline use never moves the server's inactivity clock, so the session is closed when the person returns after the window, and something must reopen it. |
 | **OM7** | Accepted: never offline — the phone check-in (the time must be the server's; an offline punch would trust a phone clock the employee can change), approvals, anything with money, anything that needs an immediate server answer. | Every mutation fails at once offline (`networkMode: 'always'`, ADR-044); only the send queue defers a write, and its list of kinds is closed by a spec (§3.10). | Before S1, TanStack Query paused **every** mutation while offline and resent it on reconnect, approvals and money screens included (§2). |
 | **OM8** | «72 ساعة» | Offline access ends **72 hours after the last authenticated contact with the server**, counted from the server's time at that contact; offline, the phone counts the time since then with its own clock, under the rules of §3.9. After that an online sign-in is required. Every authenticated contact (a sign-in, or an online open that resumes a live session) slides the window; an anonymous check does not. `OFFLINE_MAX_HOURS = 72` is a contracts constant, not a setting. | The owner fixed the number. A person who signs in at least once every 72 hours never meets the limit. |
-| **OM9** | «ولكل الموظفين» | Every account with an employee behind it and no external identity (ADR-017, ADR-027), with no role gating, in the installed app on a phone or tablet. The copy is the same set for an ordinary employee and an HR director. One organization switch, `auth.offline.enabled`, turns the mode on and is the emergency off; it ships off (OM10). | Because the copy is own-data only, no role carries more onto a phone than the person's own data, which is why the mode needs no role gating. The system super-admin (no employee), gold customers and applicants are out. |
-| **OM10** | «مقفولة لحد التجربة» (2026-12-01), on being told the mode needs trying on real iPhone and Android phones before everyone gets it, and that the build cannot be tried on a phone from here | `auth.offline.enabled` ships **off** (default `false`). The owner, or IT on his behalf, runs the phone QA script (§6) on one iPhone and one Android phone **on staging**, with the switch turned on there for the test. Production's switch stays off until that trial passes; then it is turned on for everyone on the settings page. Nothing is offered to anyone while it is off. | The mode depends on what each phone's browser supports (PRF, persistent storage, Web Locks), which only real phones show (S0's matrix). |
+| **OM9** | «ولكل الموظفين» | Every account with an employee behind it and no external identity (ADR-017, ADR-027), with no role gating, in the installed app on a phone or tablet. The copy is the same set for an ordinary employee and an HR director. One organization switch, `auth.offline.enabled`, turns the mode on for everyone; it ships off (OM10), and while it is off only the pilot accounts of `auth.offline.pilotAccounts` have the mode. The emergency off is the switch off with that list emptied (§3.13). | Because the copy is own-data only, no role carries more onto a phone than the person's own data, which is why the mode needs no role gating. The system super-admin (no employee), gold customers and applicants are out. |
+| **OM10** | «مقفولة لحد التجربة» (2026-12-01), on being told the mode needs trying on real iPhone and Android phones before everyone gets it, and that the build cannot be tried on a phone from here; and on 2026-12-02, on being told there is no staging environment (Railway has production only), that the trial runs in production on his own phones with named test accounts only (§8) | `auth.offline.enabled` ships **off** (default `false`). *As built (the decision of 2026-12-02):* the owner, or IT on his behalf, runs the phone QA script (§6) on one iPhone and one Android phone **in production**, with the switch **off**, on the test accounts named in `auth.offline.pilotAccounts` (up to 20 usernames, §3.13). While the switch is off, a listed account is treated exactly as if it were on, and every other employee is offered nothing. Once the trial passes, the switch is turned on for everyone on the settings page, and the list is emptied in the same visit, so that afterwards the switch alone is the emergency off (§3.13). Removing an account from the list, or emptying it while the switch is off, wipes its phones at their next contact. | The mode depends on what each phone's browser supports (PRF, persistent storage, Web Locks), which only real phones show (S0's matrix). With no staging, the switch itself cannot be turned on for a trial without offering the mode to every employee; the list keeps the trial to the testers. |
 
 Decided on security and engineering grounds, recorded in ADR-043 and ADR-044 (§5), with the options
 weighed in §3.15:
@@ -137,7 +139,8 @@ lazy loader, the same `import()` that `App.tsx` lazy-loads, so Vite emits one ch
 export interface OfflineRead {
   id: string; // pinned by allow-list.spec.ts
   shapeVersion: number; // raised with any change to the entry's contract type (§3.6)
-  matches: (queryKey: QueryKey, me: MeDto) => boolean; // an exact predicate, never a prefix
+  // an exact predicate, never a prefix; as built (S3a.2), asked about a moment, `now`
+  matches: (queryKey: QueryKey, me: MeDto, now: number) => boolean;
   prefetch: (client: QueryClient, me: MeDto) => Promise<void>;
 }
 export const ME_SHAPE_VERSION: number; // the platform's version for the `me` record
@@ -168,23 +171,58 @@ version fails CI; specs are exempt from the
 import guard (§6). `platform/offline` is the only code that touches the `ecms-offline` database,
 and a source-guard spec says so.
 
+*As built (S3a.2).* Each `modules/<module>/offline.ts` exports `registerOffline()`, the name the pin
+spec calls, and `App.tsx` calls HR's beside `registerRecruitmentNavProviders()`. A read's predicate
+takes the moment it is asked about (`now`), because HR's attendance months move with the Cairo day
+(§3.6): the persister asks about the time of the write, the prefetch about the moment it starts
+(a read's `prefetch` is given that moment and fetches the keys of it, never of a clock read after
+its chunk has loaded) and its sweep about the time it runs, and hydration about the time the
+record was written. A key two reads claim is claimed by
+neither, so an ambiguous key is never written. A read registered again under its id replaces the
+earlier one. The fetches the prefetches make are the screens' own: the hooks of the nine keys
+take their key and fetch from one `…Query()` value beside them (`queryOptions`), in
+`attendance-queries.ts`, `leave-queries.ts`, `home-api.ts` and `me-applications-queries.ts`, so
+the copy is written under the very key the screen reads.
+
 **Start-up.** Every offline trigger that is not a screen's starts in one place, `startOffline()`
 (`apps/web/src/platform/offline/start.ts`), called once from `main.tsx` after
 `startConnectivity()`. From S3a.3 it starts the `BroadcastChannel('ecms-offline')` listener (lock
 every tab; close connections on `wipe`), the clock rules at boot and on `visibilitychange` (§3.9),
-and the chunk warm (§3.6). From S3a.4 it adds `persist()` at each launch (§3.5), `persist.ts`'s
-cache subscription, the prefetch after each move to `signedIn` with a copy and every 15 minutes
-while online and visible (§3.6), and the reconnect sequence on connectivity's return to `online`
-(§3.8). From S4 it registers the send runner (`setRunQueue`, §3.7) and its triggers.
+the open copy's lock for as long as the status is `offline` (§3.4), and the chunk warm (§3.6). From
+S3a.4 it adds `persist()` at each launch (§3.5), `persist.ts`'s cache subscription, the prefetch
+after each move to `signedIn` with a copy and every 15 minutes while online and visible (§3.6), and
+the reconnect sequence on connectivity's return to `online` (§3.8). From S4 it registers the send
+runner (`setRunQueue`, §3.7) and its triggers.
 `start.spec.ts` pins each trigger with injected fakes, and that `main.tsx` calls `startOffline()`
 once.
+
+*As built (S3a.3).* `RequireAuth` draws what `route-gate.ts` answers for the status and the
+location's path, and decides nothing itself; the statuses that existed before answer as they did
+(nothing while `unknown`, the sign-in redirect, the first-login gate, and the session with
+`IdleSessionGuard` and `PresenceHeartbeat`). An offline route matches as the router matches it: the
+whole path, never a prefix, with the letter case and a trailing slash ignored. The first-login gate
+is not asked while `offline`: it is a session's rule, and there is none. The two reducers make only
+the moves the diagram draws (`copyLocked` from `unknown`, `signedOut`, `offline` and `locked`;
+`copyUnlocked` only from `locked`) and ignore any other, so a lock another tab broadcasts never
+locks a signed-in page. A locked page whose copy has gone (wiped from another tab) dispatches
+`signedOut`: with no copy, the sign-in page is the screen.
+
+*As built (S3a.3), the start-up chunk.* The unlock, the lock and what they import (`copy.ts`,
+`prf.ts`, HPKE, the IndexedDB helpers, the unlock screen) are in the entry script, for every user,
+on purpose: `start.ts` must run at boot, and `RequireAuth` must draw the unlock screen on a page
+opened with no network. Offline, the shell is kept only with the files it names (§3.6), so the code
+a locked page needs must be among them; in a lazy chunk, a deploy's new shell could be kept before
+that chunk was cached, and the locked page would never open.
 
 ### 3.2 Who, where, and the switch
 
 The offer depends on three conditions:
 1. `me.offlineEnabled === true`. This is a new optional MeDto field, `offlineEnabled?: boolean`,
-   which `buildMe` always fills: true when the setting is on, `employeeId !== null` and
-   `external === null` (the test `useHasEmployee` already makes, `apps/web/src/platform/home/home-api.ts:22-27`).
+   which `buildMe` always fills: true when the switch is on for the account, `employeeId !== null`
+   and `external === null` (the test `useHasEmployee` already makes, `apps/web/src/platform/home/home-api.ts:22-27`).
+   The switch is on for the account when `auth.offline.enabled` is on, or, while it is off, when
+   the account's username is in `auth.offline.pilotAccounts` (OM10 as built, §3.13); one server
+   function decides it (`offline-grant.service.ts` `isSwitchedOnFor`).
    It is optional so that the web specs that build a MeDto literal without a cast (about twenty,
    `topbar-responsive.spec.tsx:29` among them) compile unchanged; absent reads as false.
 2. The installed app on a touch device: `matchMedia('(display-mode: standalone)')` or
@@ -197,11 +235,14 @@ The offer depends on three conditions:
 
 When all three hold, the offer is shown. When the first and third hold but the app is not installed
 (for example on iOS in a Safari tab), the card shows `offer.installFirst` instead, because a Home
-Screen app keeps its own storage. Otherwise nothing is shown.
+Screen app keeps its own storage. Otherwise nothing is shown. *As built (S3a.2):* `installFirst` is
+answered on a touch device only (`pointer: coarse`); a desktop browser, installed or not, is
+offered nothing, since the mode is for phones and the string asks for the Home Screen.
 
 The server enforces the first condition itself when it issues a grant, and again at every contact
-(§3.8: the switch off, a stopped account, lost eligibility). It cannot see the second or third,
-which only shape the offer.
+(§3.8: the switch off for the account, a stopped account, lost eligibility), each through the same
+`isSwitchedOnFor`, so the offer, the issue, the check and the renew cannot disagree about one
+account. It cannot see the second or third, which only shape the offer.
 
 ### 3.3 Enrolment (`offer.title`, «استخدم التطبيق دون إنترنت»)
 
@@ -275,6 +316,46 @@ deliberate sign-out, which forgets the account on the phone (S1 item 4). A secti
 `DELETE /auth/offline/grants/:id` for this phone's own grant, which revokes the grant and not the
 session in use (§3.11), and wipes. **Changing the method** is turning it off and on again.
 
+*As built (S3a.4).* The card is `OfflineEnrolCard.tsx`, the section `OfflineSecuritySection.tsx`,
+and what they decide and do is `enrol.ts` (`enrolOffer`, `enrolThisPhone`, `turnOffThisPhone`).
+Each component draws nothing at all unless a session is live and `me.offlineEnabled` is true, so
+with the switch off for the account (off, and the account not a pilot, §3.13) no header is read and
+no request is made.
+- `installFirst` and `addPasskeyFirst` are also shown only where the fingerprint path is
+  available (passkeys on and a platform authenticator), since until S3b installing gives nothing
+  else. «Not now» hides the card in each of its forms.
+- `rpId` is fetched before the tap, and nothing is offered on a page that is not the address the
+  passkeys answer on (`pageMatchesRelyingParty`), where `get()` could only fail. The passkey list
+  and `rpId` are asked for only once the header says this phone holds no copy, and only where
+  something can be offered (`rpId` only where turning it on is), so a phone that holds a copy asks
+  the server nothing here. A card hidden by «Not now» mounts nothing at all: no header read and no
+  request.
+- After the passkey's answer (`get()` is called inside the tap, before anything is awaited), steps
+  4–5 run under the Web Lock `ecms-offline-enrol`, and a phone that already holds a copy enrols
+  nothing. A copy that cannot be made deletes the database (`wipe.ts` `discardHalfCopy`, so the
+  database is still deleted in one file) and revokes the grant. A revoke that gets no answer leaves
+  the grant as a wipe report (step 0 of §3.8), which revokes it at the next contact, so no grant is
+  orphaned there.
+- An issue whose answer was lost (no answer, or a `5xx`) may still have made a grant, whose secret
+  the phone never saw. The enrolment lists the person's grants and revokes the one marked
+  `current` (this session's; the phone holds no copy, read under the lock). If that also gets no
+  answer, the grant stays listed until it expires or the next enrolment from this session replaces
+  it (`replaced`, §3.11).
+- The evicted grant's revoke (`revokeFirst`), when it fails, is the failure told to the person, in
+  the app's own words for the network or the server, never as the device's.
+- The warm and the first prefetch are started and not awaited, so a slow network does not hold
+  `enabled` back. `me` is written before `enabled` shows.
+- A grant's `deviceLabel` is the kind of phone read from the browser (`iPhone`, `iPad`,
+  `Android · <model>`, else `Phone`), never anything of the person. An iPad, whose Safari and Home
+  Screen apps name a Mac by default, is told by its touch screen (`navigator.maxTouchPoints`). The
+  fallback `Phone` (`UNNAMED_DEVICE_LABEL`), which the server needs non-blank, is shown on the
+  Security page as `account.security.unknownDevice` in the person's language, never as stored.
+- `turnOff`, whose revoke fails or gets no answer, changes nothing on the phone and says why. A
+  revoke answered `404` (the grant already gone) is off all the same. Once off, this phone's grant
+  leaves the section's list at once, before the header and the list are read again, so the copy
+  just wiped is never read as `evicted`; and `enabled` is said only while the copy that tap made
+  is still on the phone, so a turn-off in the same visit shows the offer again.
+
 ### 3.4 Unlock and lock
 
 **The unlock screen** (`UnlockScreen.tsx`) is rendered by `RequireAuth` for every protected route
@@ -305,6 +386,40 @@ no name and no photo, because the plain header holds no personal data beyond the
     - the 5th wipes the copy.
   - Then the clock rules run (§3.9), `me` and the query records are decrypted and hydrated (§3.6),
     and the status becomes `offline`.
+
+*As built (S3a.3).*
+- The last update the unlock screen shows is the copy's last **authenticated** contact,
+  `expiresAt − 72 h` read on the phone's clock: every issue and renew sets `expiresAt` to the
+  server's time plus 72 hours, and the anonymous check moves neither. The records that would date
+  it exactly are sealed until the unlock, and the header's `lastContact*` fields move at a check
+  too, which refreshes no data. The line follows `LastUpdated`'s rule (amber past 24 hours).
+- The count of queued forms is not drawn until S4: it is always 0, and its words (`queue.chip`)
+  are S4's.
+- The clock rules are read from the header before the tap too, and again when the page comes back
+  into view: an expired copy shows `expiry.ended`, a suspect clock `clock`, and neither offers the
+  unlock. After a tap the screen says `notSaved`, `afterUpdate`, `method.noPrf` (a passkey that
+  gave no PRF result) or, for any other refusal, `platform.auth.passkey.deviceFailed`; a dismissed
+  prompt says nothing. `unlock.iosHint` is shown on iOS and iPadOS only, and `expiry.soon` as on
+  the banner (§3.9).
+- The unlock names the bound credential alone, and CTAP 2.1 then lets the authenticator leave the
+  user handle out: an answer with none is accepted, because its credential id is checked and the
+  handle was checked for that credential at enrolment, and one with a handle must name this
+  account (`prf.ts`). Enrolment's discoverable request still requires the handle (§3.3).
+- The banner's facts (the header's timing fields and the oldest `dataUpdatedAt` hydrated) are
+  handed over by `openCopy` just before the status becomes `offline`, and dropped with the key
+  (`open-copy.ts`), so the banner reads no header; it draws them only while the status is
+  `offline`.
+- The open copy's lock (`offline-lock.ts` `watchOfflineLock`) runs from `start.ts` for as long as
+  the status is `offline`, on every route: not only the protected ones, since a copy left open on a
+  route `RequireAuth` does not wrap (the sign-in page, which S3a.4's way into the saved copy leaves
+  in the history) must lock too. It fails closed: a window it cannot read from the header, or clock
+  rules that fail, lock the copy (`unreadable`) rather than leave it open while in view.
+- Beyond an unlock under way, the key is held only while the status is `signedIn` or `offline`
+  (`KEY_HOLDERS` in `copy.ts`). An open that finds the status no longer `locked` keeps the key
+  under those two and drops it under any other (a sign-out while the prompt was open, which
+  `start.ts` would never drop since the status has already left both); an open that rejects (an
+  IndexedDB error, a record that would not open) drops the key, and clears what it hydrated unless
+  a session came meanwhile.
 
 **Online, the sign-in page is the screen.** With a copy and no live session, while the server is
 reachable, the status is `signedOut` and the sign-in page shows. No new offline unlock is offered
@@ -338,6 +453,19 @@ there; a copy already open stays readable (§3.8, step 2).
   once to send them (`queue.unlockToSend`, in `PendingSendsSheet` from the banner, §3.7): a PIN
   user types the PIN, a fingerprint user gives one touch.
 
+*As built (S3a.4).* `passkeyAssertion` takes the PRF result out through `prf.ts` `takePrf`, only
+from an answer that names its user (a discoverable request always does) and only when it is
+32 bytes. The hook keeps it for the callback only when the answer is the bound credential's with
+the account's handle (`boundPrfFirst`), and zeroes it otherwise. The sign-in page reads the header
+and turns the result into the copy key (`sign-in-copy.ts` `copyAtSignIn`, which re-reads the
+header at the sign-in) before it dispatches `signedIn`. A result that does not open the key, or a
+header that cannot be read within 3 s, signs in as today, except while this page holds the copy
+key (the copy open, or its one touch under a session): then whose copy it is comes from the
+store's `me`, with nothing read, and another account's sign-in is the switch at once. When
+`prf` arrives while the autofill's field is in use, the hook re-arms the autofill at the next
+freshness check once the field is free (`rearmsForPrf`). The library's own type of the extension
+inputs predates `prf`, so the request is typed with the DOM's own type.
+
 **Locking keeps the copy.** The copy locks:
 - after the inactivity window the last refresh answered (`idleMinutes` in its body, read by
   `rotateOnce` in `api-client.ts`), stored as `header.idleMinutes` and counted on the same
@@ -351,14 +479,16 @@ Locking, in this order:
 - awaits every save registered with `offline-lock.ts`'s
   `onBeforeLock(save: () => Promise<void>): () => void`, each for at most 2 s, so a save that
   hangs never keeps the copy open. An open regularization dialog registers one (S4), which saves its
-  form as an encrypted draft (`draft:<kind>`), never sent and restored when the dialog reopens. The
+  form as an encrypted draft (`draft:<kind>`), never sent and restored when a dialog for the same
+  day reopens. The
   saves run first because the status change below makes `RequireAuth` render `UnlockScreen`,
   which unmounts the dialog;
 - sets the status to `locked`, drops the private key and calls `queryClient.clear()`;
 - broadcasts on `BroadcastChannel('ecms-offline')`, so every tab locks the same way.
 
-While `offline`, `RequireAuth` mounts `OfflineIdleLock` instead of `IdleSessionGuard` and
-`PresenceHeartbeat`.
+While `offline`, `RequireAuth` mounts neither `IdleSessionGuard` nor `PresenceHeartbeat`. The
+copy's own lock runs from `start.ts` (§3.1) for as long as the status is `offline`, whatever the
+route.
 
 **`IdleSessionGuard` (S1 item 4).** Its one exit, `endSession`, served both the countdown (the
 tick's `expired` branch) and the warning's «Sign out now» (`auth.idle.signOutNow`;
@@ -428,8 +558,8 @@ the only file that calls `indexedDB` (§6, guards).
   - `me` (the MeDto);
   - `query:<queryHash>` (one dehydrated allow-listed query each, §3.6);
   - `queue:<uuid>` (one queued form each);
-  - `draft:<kind>` (a form left open at a lock; never sent, deleted when the form is sent or
-    dismissed).
+  - `draft:<kind>` (a form left open at a lock; never sent, deleted once its own form takes it
+    back, on opening or on filing; another form, a regularization of another day, leaves it).
 
 **Public-key encryption, so the online app keeps the copy fresh without asking for an unlock.**
 Most online opens resume through the cookie with no ceremony. If writing needed the unlock, the
@@ -448,6 +578,19 @@ copy would be refreshed only on the opens where the person unlocks it, and never
 - HPKE is built in `copy-crypto.ts` on WebCrypto, with no new dependency, and checked against RFC
   9180's published DHKEM(P-256) test vectors (`copy-crypto.spec.ts`). WebCrypto is in Node 22 too,
   so the round-trip specs run in the node-only test suite (`apps/web/vitest.config.ts:1-16`).
+- *As built (S3a.2).* RFC 9180's text prints the DHKEM(P-256, HKDF-SHA256), HKDF-SHA256 base-mode
+  vector with AES-128-GCM only (Appendix A.3), but the JSON its Appendix A publishes the vectors in
+  ([TestVectors]: `test-vectors.json` at commit `5f503c5` of `cfrg/draft-irtf-cfrg-hpke`) also holds
+  the copy's own suite, AES-256-GCM (`mode 0, kem_id 16, kdf_id 1, aead_id 2`). The spec checks
+  both, every intermediate value (the key pairs, `enc`, the shared secret, the key schedule, the
+  first ciphertext and its opening); the AES-256-GCM vector runs with `COPY_AEAD` itself, so it
+  pins what A.3 cannot, the AEAD's id in the suite id and the 32-byte key. The AEAD is a parameter
+  of `copy-crypto.ts`'s HPKE so that A.3 runs through the same KEM, KDF and key schedule. Both
+  vectors are copied byte for byte from that JSON; A.3's also agree with the appendix as printed
+  in the CFRG draft's source (the RFC Editor's site could not be reached). The sealed bytes are
+  the UTF-8 JSON `{"shape":<n>,"value":<record>}`, so a `shape` changed in the clear does not
+  open, while the associated data stays the string above. A query record's `value` is the read
+  that wrote it, the phone's time of the write and TanStack's dehydrated query (§3.6).
 
 **Never stored:**
 - the access token, or anything else token-like (the refresh cookie is unreadable anyway);
@@ -466,6 +609,14 @@ only while the session that last renewed the grant is still the one in use. Afte
 that phone, the evicted grant is listed as another phone's until it expires, and the person can
 remove it.
 
+*As built (S3a.4).* The section lists the phones on any device, so a lost phone can be removed
+from a computer. This phone's row is marked and carries no `security.revoke`: there `turnOff`
+stands for it, since it also wipes the copy here. The section asks `persist()` again when it is
+shown on a phone holding the copy (the answer is the browser's, as at launch). Turning it on
+again after `evicted` revokes the evicted grant inside the enrolment, after the passkey's answer,
+so that no network call stands between the tap and `get()`. Removing another phone's copy also
+closes that phone's session on the server, so the Sessions card beside the section is read again.
+
 ### 3.6 What the copy holds, and what it never holds
 
 **Allow-list.** Each entry is an exact key predicate, never a prefix; the persister checks the
@@ -481,6 +632,11 @@ signed-in `me`; a spec pins the registered set. Entries 1–2 are the platform's
 | 5 | `['hr','attendanceMyRegularizations','list',{page:1,pageSize:25}]` | `/hr/attendance/regularizations/me` | The controller drops every employee filter (`apps/api/src/modules/hr/attendance/regularizations/regularization.controller.ts:50-58`) |
 | 6 | `['hr','leave','balances',<employeeId>,'current']` when `employeeId === me.employeeId`, and `['hr','leaveTypes','list',{}]` | `/hr/employees/:id/leave-balances`, `/hr/leave-types` | Own balances; the types are a catalog needed to label them (`apps/web/src/modules/hr/leave-management/api/leave-queries.ts:22,64`) |
 
+*As built (S3a.2).* Each key of rows 4 and 6 is a read of its own, because each holds its own
+contract type and so its own shape version: `platform.myApplications` (row 2), `hr.mySummary`,
+`hr.myAttendancePeriod`, `hr.myAttendanceSummary`, `hr.myRegularizations`, `hr.myLeaveBalances` and
+`hr.leaveTypes`, each at version 1, and `ME_SHAPE_VERSION` 1.
+
 **Persisting** (`persist.ts`) uses TanStack's own `dehydrate`/`hydrate` from
 `@tanstack/react-query` 5.101.2 on the one `QueryClient` (ADR-013: TanStack Query is the only cache
 of server state). `@tanstack/query-persist-client-core` is not used: its persister writes the whole
@@ -495,6 +651,28 @@ and the version check.
   `queryClient.clear()`, `LoginPage.tsx:56`) never overwrites a key it has not fetched again. `me`
   is written at every bootstrap and sign-in, stamped with `ME_SHAPE_VERSION`. When a prefetch
   finishes, records whose key is no longer allowed (a month that has left the window) are deleted.
+  *As built (S3a.2):* nothing is written unless, at the write, a session is live, `me.offlineEnabled`
+  is true, the phone holds a copy whose `header.userId` is `me.id` (another account never writes
+  into it), the copy is not `expired` (its reads are rebuilt only once the flag is cleared, §3.8
+  step 3b), and the query is not a `gcTime: 0` one; with no copy, no database is made. The sweep
+  reads each key back from its record key, so it needs no unlock. It deletes nothing before what
+  replaces it is written: once every prefetch has succeeded, the prefetch writes, at one moment
+  (`writeQueryRecordNow`, without the persister's 2 s, which a page closed or a session ended
+  within them would never reach; the persister then writes the same data again), the record of
+  each key that succeeded during its run and that the allow-list claims at its start or at that
+  moment, under the conditions above but for the `me` it was run for, as `persistMe` writes the
+  `me` it is given, and sweeps at that same moment only once every one of them is written. The
+  reads fetch the keys of the prefetch's start, so when the Cairo day turns during the run, in
+  either order against a read's chunk loading, the `thisMonth` it fetched is no longer allowed,
+  is not written, and nothing is swept; a key worked out from a clock read after the day turned
+  is claimed at the end, is written, and is what replaces yesterday's month. So nothing is deleted
+  when a prefetch fails, when a record is not written (the copy expired or went meanwhile, a write
+  failed, the Cairo day turned after the months were worked out): the record it would have
+  replaced stays until a prefetch succeeds, so the copy is never left without the current
+  month. Every write of a query record, the persister's and the prefetch's, goes through one chain
+  per key, so two writes of a key never land out of order. The header holds its own fields and
+  nothing else: `createCopy` refuses any other field, and a `publicKeyJwk` that is not exactly
+  `{ kty: 'EC', crv: 'P-256', x, y }`.
 - **Reading.** After an unlock, each record whose `shape` is a version the running build declares
   for its entry is hydrated, with `defaultOptions.queries.gcTime: Infinity`, so a restored query
   with no observer is never garbage-collected while the copy is unlocked; the lock's
@@ -504,7 +682,15 @@ and the version check.
   record. A page whose record was not hydrated shows `notSaved` in place of that data until an
   online open with a session rewrites it. If `me`'s version is not declared, the unlock screen
   shows `afterUpdate` and the copy stays locked until such an open. A deploy that raises no
-  version leaves the copy usable.
+  version leaves the copy usable. *As built (S3a.2):* a record's entry is the read whose id it
+  sealed, and that read must still claim the record's key for the copy's `me` as of the time it was
+  written, so yesterday's `thisMonth` opens offline today under its own key; a record whose read is
+  gone, or that does not open (moved to another key, another grant, another copy key), is left
+  stored and not hydrated; so is one in an envelope this build cannot read (another envelope
+  version, written by a newer build while this shell was kept), one record at a time, so it never
+  fails the whole unlock. A missing `me` record, or one of another account, shows nothing
+  (`notSaved`); a `me` in an envelope this build cannot read is treated as an undeclared version
+  (`afterUpdate`). `hydrateCopy` answers which records were hydrated, for S3a.3's unlock.
 
 **Keeping it fresh.** After each move to `signedIn` with a copy, and at most every 15 minutes
 while online and visible (`start.ts`, §3.1), `prefetch.ts` runs every registered prefetch. That
@@ -512,6 +698,10 @@ includes both months via `periodRange('thisMonth')` and `periodRange('lastMonth'
 (`apps/web/src/modules/hr/attendance/components/period.ts:70-80`), so the copy holds pages the
 person did not open that day. `thisMonth` ends **today**, so its key changes daily. Offline, My
 Attendance therefore offers only the periods present in the cache, under their cached keys.
+*As built (S3a.2):* every prefetch is a request even when the cache holds the key fresh
+(`fetchForCopy`, `staleTime: 0`), so a copy made after the screen was read still gets its record;
+and the prefetch asks for nothing unless the phone holds an unexpired copy of `me`'s account and
+`me.offlineEnabled` is true.
 
 **Offline routes:** `/` (the platform's), and `/attendance`, `/attendance/me`, `/leave`,
 `/employees/me` (registered by HR). Every other route renders `OfflineRouteBlocked`
@@ -528,6 +718,22 @@ shows the oldest of their `dataUpdatedAt` as `lastUpdated` («آخر تحديث 
 added when it is not today. When that time is more than 24 hours old, the line turns amber and adds
 `stale`. My Attendance adds `attendanceNote` under it on every offline view. This amber is about
 the age of the data; the expiry warning of §3.9 is a separate notice.
+
+*As built (S3a.3).*
+- `OfflineRouteBlocked` replaces the shell, as `pageNotSaved` does, and offers `common.backHome`
+  (through the router, never a load) and `lockNow`, since the banner that carries the lock is the
+  shell's.
+- My Attendance offers each month the cache holds whole (its days and its figures, both under
+  `me: 1`), the latest key of each month (yesterday's `thisMonth` and today's can both be held),
+  newest first, labelled by its month, with no arrows, presets or typed range. The period it opens
+  on falls back to the newest held, and with none held the page says `notSaved`. My Leave does not
+  ask for its request list while `offline` (`useLeaveRequests` takes `enabled`). My Profile's card
+  shows the code, the name, the job title, the department and the site, with the initials for the
+  photo.
+- `LastUpdated` draws nothing for keys that hold no data, and draws `stale` as a sentence of its
+  own under the line. The home page `/` draws it above the greeting, for the summary card and the
+  applications it shows. The banner's `banner` line is dated by the oldest `dataUpdatedAt` of what
+  the unlock hydrated, and is `bannerPlain` when nothing dated was.
 
 **Never in the copy**, each excluded by the allow-list spec:
 - the full profile `GET /hr/employees/me`: masked national ID, addresses, religion, and salary for
@@ -562,6 +768,18 @@ assets it names under `BASE/assets/` (its entry script, stylesheets and `modulep
 fetches each into `ASSET_CACHE`, and only then `cache.put(SHELL_URL, …)`. If any fetch fails, the
 previous shell stays cached; the current navigation still gets the new response. `VERSION` is
 unchanged, and the worker still caches no API response.
+
+*As built (S3a.3).* The shell is kept only when the answer is `ok` and this origin's own (`basic`),
+and names at least one script under `BASE/assets/`, so an error or maintenance page served with a
+200 never replaces it. Files that did arrive stay in `ASSET_CACHE` when another fails, so the next
+open fetches only what is missing. The navigation waits for the check, as it waited for the
+`cache.put` before; and a shell whose body breaks off after its headers fails the navigation over
+to the cached shell, as the `cache.put` that read it did. **Left open:** the `install` handler
+still adds the network's shell unchecked when a new `sw.js` installs (with `VERSION` unchanged it
+lands in the same cache). S3a.3 changes only `networkFirstShell`, as this section says, so that
+handler waits for the next change to `sw.js`; until then the window is a deploy that also changes
+`sw.js` and drops before the page's own asset requests have filled `ASSET_CACHE`. `sw.js`'s header
+says so beside its rule.
 
 **Size.** Estimated at a few dozen kilobytes per record (two months of attendance days are about 62
 rows), well under 0.5 MB in all; slice S0 measures it on real data.
@@ -627,7 +845,8 @@ in memory, so they can be sent without an unlock.
   `send-queue/queue.ts`'s `useQueuedItems('attendanceRegularization')`; HR's queue page and the
   employee tab pass nothing, so they never show the HR user's own queue.
 - While open in self-service mode it registers `onBeforeLock` (§3.4) to save its form with
-  `queue.ts`'s `saveDraft(kind, values)`, and on opening it restores `takeDraft(kind)`.
+  `queue.ts`'s `saveDraft(kind, values)`, and on opening it restores
+  `takeDraft(kind, userId, accept)`, which deletes only a draft `accept` takes as the form's own.
 
 **Sending** (`send-queue/runner.ts`):
 - **Where.** Only from an open page with a live session: `signedIn`, after a renewal or a sign-in,
@@ -663,6 +882,55 @@ or `queue.unlockToSend`. It lists the items, each with its date and state (`queu
 `queue.editResend` and `queue.delete` on a refused one. `queue.editResend` goes to the kind's
 `editPath` (§3.1); HR's is `/attendance/me?resend=<id>`, where My Attendance opens
 `RegularizationDialog` on the item's body with a new id.
+
+*As built (S4), where the code departs from the text above or the text is silent.*
+- **The kind's interface** (`send-queue/kinds.ts`). `schema` is a `BodySchema<Body>`, the
+  `safeParse` a contracts schema answers, not `ZodType<Body>`: the web holds no zod of its own, and
+  importing it would be a new dependency. A kind also names `titleKey`, the i18n key of its form's
+  title, which `PendingSendsSheet` names an item by.
+- **`header.queueCount`** is kept by `copy-store.ts` alone: the queue writes and deletes its
+  records through `writeQueueRecord` and `deleteQueueRecords`, which count the `queue:` records
+  again in their own transaction. `writeRecord` and `deleteRecords` are unchanged.
+- **The plain text this page holds** is that of the items added in this page session, kept across
+  a lock as this section says, and forgotten at a wipe (`wipe.ts`); any other item is read only
+  while the copy key is held, and what the key opened is dropped with it. Each plain text is kept
+  with the envelope it was read from or written as, and stands only while the record is still that
+  envelope (each seal is a fresh HPKE encapsulation, so any tab's write makes a new one; the
+  channel carries nothing of an item). A record another tab has written since (its runner marked
+  the item `refused` or `forbidden`, or counted an attempt) is opened again with the key, and
+  without the key it is sealed to this page: counted, offered the unlock, and never sent from the
+  stale copy (S4 review).
+- **Order** is the phone's `createdAtDevice`, ties by id, so every tab sends in the same order.
+- **The runner sends only while online** (`notOnline` otherwise): a send could only fail, and the
+  return to `online` runs the reconnect, which sends. A refusal is any 4xx but 401, 403, 408 and
+  429 (the table names 400, 404, 409 and 422); an answer that is not one is retried as no answer.
+  A refusal stops nothing behind it; no answer, a 5xx, 408, 429 or 401 stops the run. A body the
+  running build's schema no longer takes is marked refused without a send, under the contract's
+  `VALIDATION_FAILED`, which reads «بعض الحقول تحتاج إلى مراجعة.» (never «try again»: only
+  `queue.editResend` or `queue.delete` moves it).
+- **The server's message** kept with a refused item is the API's own text, as the online dialog
+  shows it; an empty one reads as the app's wording of its code.
+- **The sheet** offers `queue.delete` on a `forbidden` item too (editing it would not help), and
+  reads a waiting item as `queue.awaitingSignIn` on a page that is online with no session.
+- **The banner** draws the queue on a line of its own with a session and no copy open, online as
+  well: `queue.chip`, or `queue.unlockToSend` when some items are sealed.
+- **The dialog's rules** are in `modules/hr/attendance/components/regularization-form.ts` (the IT
+  vehicle check's `vehicle-check-form.ts` is the precedent). A self-service filing that should wait
+  but finds no copy of this account on the phone is sent, and offline that fails at once. HR's
+  direct edit goes through the same `filingRoute`, which always answers `send` for it. A draft is
+  taken only by a dialog of the draft's own day (`takeDraftOfDay`, through `takeDraft`'s
+  `accept`), which restores it on opening and deletes it once that day is filed. A dialog opened
+  for another day, from the punch card's `punchRegularize` or another row of My Attendance, files
+  the day it was opened for, and leaves the draft as stored, neither restored nor deleted, opening
+  or filing, for the dialog of its own day (S4 re-review: deleting it lost what was typed). There
+  is one draft per kind, so a lock in that other dialog replaces it. Without the copy key nothing is
+  taken, opening or filing: the draft stays for the unlock.
+- **The punch card** imports the dialog statically, so it opens on `/` with no network: the
+  attendance queries and api are in the start-up chunk through it, and `modules/hr/offline.ts`
+  imports them statically too (an `import()` there would move nothing, and Vite warned so). It
+  offers `punchRegularize` only where a filing could wait: the phone holds a copy of this account
+  (`useFilingCanWait`, the queue's snapshot of the copy's plain header). Elsewhere, every account
+  while the switch is off, the card says `punch` alone, as in S1.
 
 ### 3.8 Reconnect, revocation and wipe
 
@@ -889,10 +1157,12 @@ load) and once step 0 has settled. On `null`, App drops any token the renewal le
    - d. Otherwise: status `signedIn`, `onlineManager` online, realtime keys marked stale (ADR-029),
      send the queue (`runQueue()`), prefetch.
 4. **Wipe.**
-   - If this page holds a live session **and** the copy key, send the queue first (`runQueue()`).
-     Only a wipe that leaves this phone's session live can find both: the setting turned off, lost
-     eligibility, the bound passkey removed, or the grant replaced by a newer phone's. Every other
-     wipe also closes the sessions.
+   - If this page holds a live session, send the queue first (`runQueue()`). Only a wipe that
+     leaves this phone's session live can: the setting turned off, lost eligibility, the bound
+     passkey removed, or the grant replaced by a newer phone's. Every other wipe also closes the
+     sessions. As built (S4 review): the runner sends what this page can read, the forms added in
+     this page session (§3.7) and, with the copy key in memory, the rest; the step no longer asks
+     for the key itself.
    - Then show the reason screen (`wipe.closed`, or `wipe.accountStopped` when the answer's reason
      is `accountStopped`), with `wipe.discarded` and the count when forms were discarded (S4), never
      their content.
@@ -908,7 +1178,7 @@ renew), checked in this order:
 | Account not active (computed live; a deleted account counts as not active) | `wipe`, and the grant is revoked (`user-not-active`) | `accountStopped` |
 | Grant revoked | `wipe` | `closed` |
 | Account no longer eligible: no employee, or an external identity (§3.2) | `wipe`, and the grant is revoked (`not-eligible`) | `closed` |
-| `auth.offline.enabled` off | `wipe`, and the grant is revoked (`offline-disabled`) | `closed` |
+| `auth.offline.enabled` off for the account: off, and its username not in `auth.offline.pilotAccounts` (OM10) | `wipe`, and the grant is revoked (`offline-disabled`) | `closed` |
 | Server now > `expiresAt` | `keep`, `expired: true` | — |
 | The user's `permissionVersion` ≠ the grant's | `keep`, `permissionsChanged: true` | — |
 | Otherwise | `keep` | — |
@@ -980,7 +1250,8 @@ It is called from:
 - an account switch, leaving the wipe report.
 
 It is **not** called from `IdleSessionGuard`'s countdown or from `onAuthLost`: `onAuthLost` keeps
-clearing memory and, with a copy, starts the sequence.
+clearing memory and, with a copy, starts the sequence (as built, only on a page with a session:
+see «An auth loss» in the as-built notes below).
 
 **One copy per phone.** When `LoginPage.finish` (`LoginPage.tsx:51-58`) finds
 `me.id !== header.userId`, it shows `switchAccount` (with `wipe.unsentWarning` when forms wait, S4)
@@ -989,6 +1260,80 @@ before dispatching `signedIn`.
 - Confirm wipes, and its report (`check { wiped: true }`) is sent at once.
 
 A different account never inherits the copy, the queue or the grant.
+
+*As built (S3a.4), where the code departs from the text above or the text is silent.*
+- **The account switch at the sign-in page** is asked for any account on the staff sign-in page
+  (`LoginPage.tsx`), before anything of the new account is shown. Its cancel ends the new session
+  through `useSignOut.ts` `endSessionHere` (its logout, or the pending sign-out when the server
+  cannot be reached), not a bare `logoutRequest()`, so a cancel without a network still closes
+  that session. **At an open**, a resumed session of another account than the copy's is not
+  resumed: the status becomes `signedOut` and the bootstrap's token is dropped (below), nothing is
+  logged out or wiped, and the sign-in page puts the switch to the person. This applies only when
+  `me.offlineEnabled` is true, so a portal or ineligible account resumes as before.
+- **The bootstrap's token is the bootstrap's to drop**, not App's on `null`. A renewal whose
+  `GET /auth/me` failed drops the token it set in `bootstrapSession` (`api.ts`
+  `dropBootstrapToken`), and the account switch at an open drops it the same way. Neither drops a
+  token a sign-in has set since the bootstrap began: `/login` is open while the bootstrap is out
+  (its renewal retries for seconds on a weak network), and a sign-in there can set its token and
+  still be finishing (its copy read, its passkey offer) when the bootstrap answers. A `null`
+  bootstrap leaves any token alone, with or without a copy. So does a wipe on a page with no
+  session (step 4): every way to such a page drops the page's own token (a refusal, a renewal
+  whose `me` failed, another account's session, a sign-out), so one it holds is a sign-in's still
+  under way, on the sign-in page or the sheet, which is not the copy's to end.
+- **Step 1 at a reconnect** uses the renewal without presence (`presence: false`), so it never
+  counts as activity (ADR-039), and is skipped while a sign-out is pending.
+- **Step 2, `keep`, on an open copy whose reads were just deleted** (`expired`,
+  `permissionsChanged`): the copy closes to the sign-in page (`signedOut`, the key dropped, the
+  cache cleared) rather than staying `offline` with reads the phone no longer holds. With its
+  reads still there, it stays `offline` with the sheet, as above.
+- **A renew whose answer never came** (no answer, or a `5xx`) may have spent the server's
+  once-only `permissionsChanged` (S2 review), so this page reads the next answer it hears for that
+  grant as `permissionsChanged`.
+- **Step 4 with a live session** (the switch turned off, lost eligibility, the bound passkey
+  removed, the grant replaced) shows the reason screen and wipes, but stays on the page instead of
+  going to `/login`: those wipes close no session.
+- **Two tabs** share each answer on the channel `ecms-offline-reconnect`: a tab whose turn comes
+  after another tab's answer, heard after it asked, takes that answer instead of asking again.
+  Each tab still renews its own access token. Before and after are the tab's own count of runs
+  and of answers heard, never the phone's clock (§3.9): a clock set back can neither hand a run an
+  old answer nor stop its refresh. The answers on the channel carry no time.
+- **A blocked delete.** The wipe empties the header and the records first (`copy-store.ts`
+  `clearCopy`), so a delete another connection blocks leaves nothing to read. It then tells the
+  other tabs and asks for the delete once more, waiting at most 3 s. A header read slower than
+  the wipe's 3 s still leaves the report when it answers (unless another report is waiting by
+  then), so the grant of a wipe the phone decided is still revoked at the next contact.
+- **An auth loss** (`main.tsx` `onAuthLost`) on a page with a session clears memory (`signedOut`,
+  the cache) and starts the sequence, as above. On a page showing the copy (`offline`, `locked`)
+  it changes nothing and starts nothing: that page holds no session, and the refused refresh was
+  made for it (step 1's own, or the pending sign-out's completion), whose trigger runs the
+  sequence. Starting it again there would refresh again, be refused again, and loop. The sequence
+  also takes a refusal it heard after a run was asked as that run's answer (as it takes a check's
+  answer), so no wiring can make it refresh twice for one refusal. That order is the tab's count of
+  runs, as above, so a clock set back after a refusal never stops a later run's refresh.
+- **The sign-in-again sheet's sign-in** is the copy's account's only when it is the account of the
+  copy open on the page (its `me`, no read needed). With no copy open the header says, and a header
+  that cannot be read within 2 s is read as another account's: the switch is asked, never a sign-in
+  over the copy. The switch is the sequence's (`reconnect.ts` `switchAccount`: the wipe, its report
+  sent at once, the cache cleared, then `signedIn`; `keepCopy`: `cancelAccountSwitch`).
+- **The deliberate sign-out fails closed.** For an account that can hold a copy
+  (`me.offlineEnabled`), a header that cannot be read within 3 s is read as its copy: not online
+  it is asked about, and the wipe runs either way (on a phone with none it deletes nothing). Online,
+  the logout is sent at the tap, as before S3a.4, and the header is read after it. Not online, the
+  header is read first, since a cancel must change nothing, and only for an account that can hold a
+  copy: any other account leaves the pending sign-out at the tap, as S1 item 4 does, and a copy of
+  its own left from before (the switch turned off since) is wiped by the next contact's check.
+- **The sign-in page asks about the copy before the passkey offer**: a password sign-in of another
+  account meets the switch first, and after a confirmed switch the offer waits for the next
+  sign-in.
+- **Reading the header costs a wait** where IndexedDB is slow: a null bootstrap waits for it (at
+  most 2 s) before `signedOut`, since that read decides between `signedOut`, `locked` and the check;
+  and every staff sign-in waits for it (at most 3 s) before the session is shown, since the switch
+  must come first. It is milliseconds where IndexedDB is healthy; no synchronous signal says
+  whether a copy is there.
+- **A renew's `permissionsChanged` or `expired` whose reads could not be deleted** is read as
+  `permissionsChanged` at the next answer for that grant (the renew spent the server's flag). A
+  check's delete that fails moves the page as if it had worked (an open copy closes): the check
+  spends nothing, so the next one says it again.
 
 **A lost phone.**
 - The employee: the Security section lists `security.devices` with label, `security.enabledAt`,
@@ -1025,6 +1370,11 @@ clock put right at a contact is not then read as one set back.
 - In the last 6 hours: red; `expiry.last`, with the count, when forms wait (S4), and `expiry.soon`
   otherwise.
 
+*As built (S3a.3).* The banner says `unlock.until` and warns while the status is `offline`, whatever
+the connectivity: the copy stays open until it locks or a session returns. `expiry.soon` is a line
+under the strip, amber in the last 24 hours and red in the last 6, read again every minute. The
+time shown is `expiresAt` as the phone's own clock will read it, with the day when it is not today.
+
 **At expiry:**
 - lock;
 - delete `me` and the query records;
@@ -1052,7 +1402,7 @@ The owner accepted this residual (§8 Q5, «مقبول», 2026-12-01).
 
 | Action | How it is kept online |
 |---|---|
-| The phone check-in | It needs a server challenge bound to the session and purpose, the WebAuthn assertion and the device signature (`apps/api/src/modules/hr/attendance/mobile/mobile-punch.service.ts:633-693`). It never goes through the queue: a spec forbids `apps/web/src/modules/hr/attendance/mobile/**` from importing `platform/offline/send-queue`. Offline, the card (`apps/web/src/modules/hr/attendance/mobile/components/MobilePunchCard.tsx`, drawn by `MobilePunchCardView.tsx`) shows `punch` (S1) and, from S4, `punchRegularize`, which opens the queueable regularization. |
+| The phone check-in | It needs a server challenge bound to the session and purpose, the WebAuthn assertion and the device signature (`apps/api/src/modules/hr/attendance/mobile/mobile-punch.service.ts:633-693`). It never goes through the queue: a spec forbids `apps/web/src/modules/hr/attendance/mobile/**` from importing `platform/offline/send-queue`. Offline, the card (`apps/web/src/modules/hr/attendance/mobile/components/MobilePunchCard.tsx`, drawn by `MobilePunchCardView.tsx`) shows `punch` (S1) and, from S4, `punchRegularize`, which opens the queueable regularization, where the phone holds a copy of this account (the filing can wait there; elsewhere it would fail at once offline, so `punch` stands alone). |
 | Approvals and decisions, HR's direct regularization edit among them; anything with money (loans, adjustments, payroll, fuel and Fleet money, purchase requests, gold); the captain's stops; the security routes; leave requests; IT tickets; cancellations | `defaultOptions.mutations.networkMode = 'always'` in `apps/web/src/shared/lib/query-client.ts` (ADR-044): offline they fail at once with `actionNeedsConnection` and are never replayed. The kind registry is closed: `send-queue/kinds.spec.ts` pins the registered kinds to `['attendanceRegularization']`, so a new kind needs an edit to the spec and a review against the rule of §3.7. |
 | Anything that needs an immediate server answer | Same two controls. |
 
@@ -1179,7 +1529,10 @@ and `sessionId` indexes.
   it there for both.
 - `regularization.service.ts` `create`: a given `clientRequestId` is looked up **first** in the
   service, after the route's `authenticate` and `validate` and before the service's permission
-  checks and the pending-day guard (rule 4 of §3.7: a repeat is answered before any rule).
+  checks and the pending-day guard (rule 4 of §3.7: a repeat is answered before any rule). As built
+  (S4 review): the look-up's filter is `{ clientRequestId: { $eq: id, $type: 'string' } }`
+  (`byClientRequestId`, beside the model), so MongoDB matches it to the partial index; an equality
+  alone does not imply the index's `$type` condition and was read by scanning the collection.
   - The same filer (`createdBy`) gets 200 with the existing request, whatever was decided since.
   - Anyone else gets 409 `ATTENDANCE_REGULARIZATION_REQUEST_REUSED`.
   - A pending request for the day that the pending-day guard finds carrying the same id is that
@@ -1227,7 +1580,7 @@ Other files:
 | File | Change |
 |---|---|
 | `packages/contracts/src/platform/auth.ts` | `MeDto.offlineEnabled?: boolean` (optional, §3.2); `PasskeyCreationOptionsDto.extensions?: { prf: Record<string, never> }` |
-| `packages/contracts/src/platform/settings.ts` | `SettingKeys.OfflineEnabled = 'auth.offline.enabled'` |
+| `packages/contracts/src/platform/settings.ts` | `SettingKeys.OfflineEnabled = 'auth.offline.enabled'`; as built (2026-12-02, OM10), `SettingKeys.OfflinePilotAccounts = 'auth.offline.pilotAccounts'` |
 | `packages/contracts/src/platform/audit.ts` | `AUDIT_ACTIONS` gains `offlineGrantIssued` and `offlineGrantRevoked` (§3.13) |
 | `packages/contracts/src/index.ts` | exports `./platform/auth-offline.js` |
 | `packages/contracts/src/errors/index.ts` | S2: `AUTH_OFFLINE_DISABLED` (403), `AUTH_OFFLINE_NOT_ELIGIBLE` (403), `AUTH_OFFLINE_CREDENTIAL_UNKNOWN` (422). S4: `ATTENDANCE_REGULARIZATION_REQUEST_REUSED` (409). The PIN step-up (S3b) uses the existing `AUTH_ACCOUNT_LOCKED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_TOTP_INVALID` and `RATE_LIMITED` |
@@ -1250,22 +1603,65 @@ the error and the person files again; a queued item is marked `refused` and offe
   - No page or nav row is added: the new UI sits on the welcome and Security pages, so the
     page-registry and nav counts do not move.
 - **Setting.** `auth.offline.enabled`: boolean, default `false`, organization scope. It ships off
-  (OM10); the phone QA runs on staging with the switch turned on there, and production's switch
-  stays off until it passes. Turned on in production for a test, it would offer the mode to every
-  employee, and turning it off again would wipe whoever had enrolled. It is declared
+  (OM10). As built (the owner's decision of 2026-12-02): there is no staging, so the phone QA runs
+  in production with the switch **off**, on the pilot accounts below, and the switch is turned on
+  for everyone once it passes. Turned on for a test, it would offer the mode to every employee,
+  and turning it off again would wipe whoever had enrolled. It is declared
   in `apps/api/src/platform/auth/auth.settings.ts` beside `auth.passkeys.enabled`, so it shows
   under «الدخول وكلمات المرور». Every setting needs a title and a description in both locales
   (`apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:294-309`); §3.14 gives
   them. Two specs pin the declared set: `apps/api/src/platform/settings/settings-inventory.spec.ts`
   (64 settings, the auth keys listed in `EXPECTED.auth`) and `SettingsPage.spec.tsx` (73 keys,
   each with a `SHAPES` entry); S2 moves them to 65 and 74.
-  - Off: issue is refused, `offlineEnabled` is false, and every grant answers `wipe` at its next
-    contact. A phone still holding a live session and the key sends its queue first.
+  - **The pilot accounts** (as built, 2026-12-02, OM10): `auth.offline.pilotAccounts`, a list of
+    usernames, default `[]`, organization scope, declared beside the switch. Each entry is
+    trimmed and must be a username by the account rules (`UsernameSchema`), at most 20, and none
+    twice when compared without regard to case; a refused list is a 422 `SETTING_INVALID_VALUE`
+    naming the entry and the rule. The settings page edits it as its comma-separated list field
+    (the username and duplicate checks are a refinement, and `settings.service.ts` `typeOf`
+    reports the array under it, so the row keeps the list editor). The counts above move to 66
+    and 75.
+    - On: everyone eligible, as before; the list is not read.
+    - Off, and the account's username in the list (case-insensitive): the account is treated
+      exactly as if the switch were on. It is offered the mode, may issue, and its grants answer
+      `keep` or `wipe` by the rest of `status()`.
+    - Off, and the account not in the list, or the list empty: exactly the switch off, below.
+    - Eligibility (§3.2) applies on top: a listed account with no employee behind it, or with an
+      external identity, is refused as `AUTH_OFFLINE_NOT_ELIGIBLE` and wiped as `not-eligible`.
+    - The server keeps no copy of who was listed. Taking an account off the list, emptying it, or
+      renaming a listed account to a username not on it reads as the switch off for that account:
+      its grants answer `wipe` at their next contact, recorded as `offline-disabled`, and putting
+      it back restores nothing.
+    - Every read goes through one function, `offline-grant.service.ts` `isSwitchedOnFor(user)`:
+      the offer (`offeredTo`), the issue, and `status()`, which the check and the renew share.
+    - A change is audited as every setting is: the settings module's `settingChanged` row on
+      `platform/setting/auth.offline.pilotAccounts`, with the old and the new list. Nothing new.
+    - While the switch is off, the list is the only other way in, so while the list holds anyone
+      the emergency off is the switch off **and** the list emptied: the switch off alone leaves
+      the listed accounts their offline use. **Going live** (OM10): when the trial passes, the
+      switch is turned on for everyone and the list is emptied in the same visit. With the switch
+      on the list is not read, so emptying it changes nothing for anyone, and afterwards the switch
+      alone is the emergency off again.
+    - `GET /settings/me`, open to every session, sends the list only to a holder of
+      `setting.view`, the settings page's own permission (`viewersOnly` on the declaration,
+      `settings.registry.ts`): it names production accounts, and no other screen reads it. The
+      server's own reads (`settingsService.resolve`) are not affected.
+    - A refused entry is named in the 422 (`"pilot two" is not a username (…)`, `"Ali" is listed
+      twice …`), since the page shows only the first refusal and the list may hold twenty; the
+      message is the server's English, as for every setting.
+    - A change reaches every read within the settings cache's minute (`settings.service.ts`,
+      `CACHE_TTL_SECONDS` = 60): a read that races the save can keep the old list cached that long,
+      as it can for the switch itself. A contact in that minute may still answer `keep` (and a
+      renew move `expiresAt`); the first contact after it answers `wipe`.
+  - Off (for an account not in the pilot list): issue is refused, `offlineEnabled` is false, and
+    every grant answers `wipe` at its next contact. A phone still holding a live session sends its
+    queue first (what its page can read, §3.8 step 4).
   - Turning it off **cannot be undone for the phones**: turning it back on restores nothing, and
     every phone enrols again. Unsent forms are discarded on every phone that, at that contact,
-    holds no live session or has its copy locked, as it is after any reload until the next
-    unlock. Any holder of `setting.edit` can turn it off (`settings.routes.ts:22`). It is the
-    emergency off, for when the copies must leave the phones (§3.15).
+    holds no live session, and on one that does, those its page cannot read: sealed, as every
+    form is after a reload until the next unlock. Any holder of `setting.edit` can turn it off (`settings.routes.ts:22`). With the pilot
+    list emptied (above), it is the emergency off, for when the copies must leave the phones
+    (§3.15).
   - **The passkey switch (ADR-036) does not govern the local unlock of a phone already set up**,
     which is not a sign-in. With passkeys off, a phone can be set up with the PIN only, because
     fingerprint setup needs the passkey endpoints the switch closes (ADR-036 decision 1), and
@@ -1382,7 +1778,9 @@ is needed.
 | `AUTH_OFFLINE_DISABLED` (S2, in `errors.ts`'s `FRIENDLY` table) | الاستخدام دون اتصال غير مفعّل في إعدادات الشركة. | Offline use is turned off in the company’s settings. |
 | `AUTH_OFFLINE_NOT_ELIGIBLE` (S2, in `errors.ts`'s `FRIENDLY` table) | لا يمكن استخدام التطبيق دون اتصال بهذا الحساب. | This account cannot use the app offline. |
 | `AUTH_OFFLINE_CREDENTIAL_UNKNOWN` (S2, in `errors.ts`'s `FRIENDLY` table) | جهاز الدخول بالبصمة هذا غير مسجّل لحسابك. أضفه من صفحة الأمان، ثم أعد المحاولة. | This fingerprint sign-in device is not registered to your account. Add it on the Security page, then try again. |
-| `systemAdmin.settings.descriptions.auth.offline.enabled` (S2, the setting's description) | عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال على أي هاتف، وتُحذف النسخة من كل هاتف عند أول اتصال له. | When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, no phone can turn offline use on, and the copy on each phone is deleted the next time that phone connects. |
+| `systemAdmin.settings.descriptions.auth.offline.enabled` (S2, the setting's description; its second sentence as changed on 2026-12-02, OM10) | عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال إلا للحسابات المدرجة في «حسابات تجربة الاستخدام دون اتصال»، وتُحذف النسخة من كل هاتف آخر عند أول اتصال له. | When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, only the accounts listed in «Test accounts for offline use» can turn offline use on, and the copy on every other phone is deleted the next time that phone connects. |
+| `systemAdmin.settings.keys.auth.offline.pilotAccounts` (2026-12-02, OM10, the setting's title) | حسابات تجربة الاستخدام دون اتصال | Test accounts for offline use |
+| `systemAdmin.settings.descriptions.auth.offline.pilotAccounts` (2026-12-02, OM10, the setting's description) | أثناء إيقاف «السماح بالاستخدام دون اتصال على هواتف الموظفين»، لا يتاح الاستخدام دون اتصال إلا للحسابات المدرجة أسماء مستخدميها هنا، وذلك لتجربته على هواتف فعلية قبل إتاحته لجميع الموظفين. افصل بين أسماء المستخدمين بفواصل، بحد أقصى 20 حسابًا. وعند حذف حساب من القائمة تُحذف النسخة من هواتفه عند أول اتصال لكل منها. وأثناء تفعيل الإعداد الرئيسي يمكن لكل موظف استخدامه، ولا يُعتد بهذه القائمة. | While «Allow offline use on employees' phones» is off, only the accounts whose usernames are listed here can use the app offline, so that it can be tried on real phones before every employee gets it. Separate usernames with commas, up to 20. Removing an account from the list deletes the copy on its phones the next time each of them connects. While the main switch is on, every employee can use it and this list is ignored. |
 
 ### 3.15 Alternatives considered
 
@@ -1405,7 +1803,7 @@ is needed.
 | Platform | A native wrapper with the OS keystore and a monotonic clock | It would close the clock gap of §3.9, but it is a new app per platform, store distribution and a second codebase, while the installed web app is what the company uses, the phone check-in included. |
 | Security closes | Lock and keep the queue on every close | The remaining wipes are deliberate decisions that the phone be emptied, or a stopped account that will not sign in again to send (OM5). Only the closes that are not a decision about the phone keep it (§3.8, §8 Q1 approved). |
 | Security closes | Revoke the grant whenever its session is revoked, with a sign-out marker (`logout { idle: true }`) for the inactivity countdown | It needs a change to the logout contract and a reason the client claims, only to spare the grant that the hook would otherwise revoke. The deliberate sign-out already reports its own wipe (§3.8), so only decisions about a phone or an account revoke a grant, each where it is made. |
-| The off switch | A reversible switch that only suspends the copies, with the wipe a separate step | The switch is the emergency off, for when the copies must leave the phones; a suspended copy would stay on them. Its cost, that it cannot be undone for the phones, is stated in §3.13. |
+| The off switch | A reversible switch that only suspends the copies, with the wipe a separate step | The switch, with the pilot list emptied (§3.13), is the emergency off, for when the copies must leave the phones; a suspended copy would stay on them. Its cost, that it cannot be undone for the phones, is stated in §3.13. |
 | Wording a failure with no answer | Word every `TypeError` as `OFFLINE` while `navigator.onLine` is false | A write whose reply was lost as the signal dropped would read as not done, and repeating it can create a second record, because the `Idempotency-Key` store is not built. The api client records at send time whether the request left (§3.8, ADR-044). |
 | Leaving `online` | One request with no answer is enough | One route's failure, such as a gateway's 504 on a heavy report, would pause every query and show the banner; the reconnect would refetch that query, it would fail again, and the page would go round that loop. The probe decides instead (§3.8, ADR-044). |
 
@@ -1585,14 +1983,18 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
 - `apps/web/src/shared/lib/idb.spec.ts`: `inTransaction` settles when the transaction completes;
   `versionchange` closes the connection; `deleteDatabase` answers `blocked`; `requestPersist()`
   returns the browser's answer; `idbAvailable()`.
-- `copy-store.spec.ts`: the header and the records round-trip; deleting the database.
+- `copy-store.spec.ts`: the header and the records round-trip; deleting the database. *As built
+  (S3a.2), also:* a header with a field besides its own, or a key with more than the public half,
+  is refused; a row this build cannot read reads as null, row by row, for hydration.
 - `copy-crypto.spec.ts`, on real Node WebCrypto:
   - RFC 9180's published DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM base-mode test
-    vectors;
+    vectors (as built, S3a.2: the entry of the vectors' JSON, run with `COPY_AEAD`, and Appendix
+    A.3's AES-128-GCM vector besides, §3.5);
   - envelope round trip, with `info` `ecms-offline-v1`;
   - associated-data binding: another record key or another grant fails;
   - a wrong PIN fails;
-  - the PRF KEK is deterministic;
+  - the PRF KEK is deterministic (as built, S3a.2: and is HKDF-SHA256 of the PRF result under
+    `ecms-offline-kek-v1`, checked against a KEK derived independently);
   - the unwrapped key is non-extractable.
 - `apps/web/src/modules/hr/attendance/mobile/lib/device-key.spec.ts`: the punch key survives a
   round trip through `idb.ts`; two concurrent makes keep the first.
@@ -1600,7 +2002,9 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   `offline`); `unwrapKey` without a status change; a lock dropping the key.
 - `clock.spec.ts`: expired, back by more than 5 minutes, forward then back, a clock wrong at the
   last contact cancelling out, a time-zone change that is not a jump, and each answer, check or
-  renew, setting `highWaterDeviceAt = lastContactDeviceAt`.
+  renew, setting `highWaterDeviceAt = lastContactDeviceAt`. *As built (S3a.2), also:* back by more
+  than 5 minutes before the contact with the high water below it, so the contact's own bound
+  decides.
 - `eligibility.spec.ts`: each of the three conditions alone; `installFirst`; nothing offered.
 - `allow-list.spec.ts`:
   - imports every `apps/web/src/modules/*/offline.ts` and pins the registered set;
@@ -1611,23 +2015,45 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   - the HR `me`-less variants fail;
   - balances pass for the own employee only;
   - every excluded key of §3.6 fails.
+  - *As built (S3a.2):* the fixtures are complete at every depth (`Complete<Dto>`, a deep
+    `Required`), the hash is of the fixture's shape (field names and JSON kinds, not values); the
+    months turn at midnight in Cairo; a key two reads claim is claimed by none; every route
+    loads the very module App.tsx lazy-loads for it; and App.tsx imports each module's
+    `registerOffline()` eagerly and calls it at the top level.
+- `grant-api.spec.ts` (as built, S3a.2): each of the five grant routes sends its method, path and
+  body through the api client, the check with no session.
 - `persist.spec.ts`: only allowed successful queries are written, one record per key, stamped with
   their entry's shape version; a cache emptied at sign-in never overwrites a key it has not
   fetched; a record with an undeclared shape version is not hydrated, and the others are; an
   undeclared `me` version keeps the copy locked with `afterUpdate`; a hydrated query with no
-  observer survives past 5 minutes while unlocked, and the lock removes it.
+  observer survives past 5 minutes while unlocked, and the lock removes it. *As built (S3a.2),
+  also:* nothing written without a copy (and no database made), into another account's or an
+  expired copy, with no session or offline use off, or for a `gcTime: 0` query; a record moved to
+  another key or grant does not open; an allowed query whose refetch failed before its write is
+  not written, and a record whose query had not succeeded, or that another read id now claims,
+  is not hydrated; a record, or `me`, in an envelope this build cannot read leaves the unlock
+  `opened` (that record not hydrated) or `afterUpdate`; and the never-stored list of §3.5 (no
+  token, PRF output or KEK, and no response in plain text), asserted on the raw IndexedDB
+  contents.
 - `prefetch.spec.ts`: every registered prefetch runs, both months included; records whose key left
-  the window are deleted.
+  the window are deleted. *As built (S3a.2), also:* nothing is asked for without a copy of the
+  account's; a failed prefetch deletes nothing; what replaces a month is written before it is
+  deleted, with no persister running; nothing is deleted when a fetched record is not written
+  (the copy expired meanwhile, a write failed) or the Cairo day turns during the prefetch, after
+  the reads worked their months out or before (they fetch the months of the prefetch's moment);
+  and a key a read worked out from a clock read after the day turned is written before the day
+  before's is deleted.
 - `warm-chunks.spec.ts`: every registered `load()` and the document's script and `modulepreload`
   URLs are fetched; `header.chunksBuild` is set only when every fetch answered.
-- `start.spec.ts`: each trigger of §3.1's start-up calls its module; and, read as source,
-  `main.tsx` calls `startOffline()` once, after `startConnectivity()`.
+- `start.spec.ts`: each trigger of §3.1's start-up calls its module, the open copy's lock running
+  exactly while the status is `offline`; and, read as source, `main.tsx` calls `startOffline()`
+  once, after `startConnectivity()`.
 - `route-gate.spec.ts`: `locked` renders the unlock screen on every protected route; `offline`
-  renders a registered route with `OfflineIdleLock` and any other as `OfflineRouteBlocked`;
-  `signedIn` and `signedOut` as today.
+  renders a registered route and any other as `OfflineRouteBlocked`; `signedIn` and `signedOut` as
+  today.
 - `apps/web/src/platform/router/require-auth-wiring.spec.ts` (a source spec): `RequireAuth`
   goes through `route-gate.ts`; `IdleSessionGuard` and `PresenceHeartbeat` only on the signed-in
-  branch, `OfflineIdleLock` only on the offline one.
+  branch, and no idle lock of the copy on any.
 - `apps/web/src/store/authSlice.spec.ts`: every transition of §3.1 that the slice makes, and
   `me` cleared on `locked`.
 - `offline-lock.spec.ts`: idle on `header.idleMinutes`, 5 minutes hidden, `lockNow`, the 72 hours,
@@ -1669,7 +2095,8 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   posted, carries no `prf`; without a salt (the gold portal) no extension is sent; the hook re-arms
   the autofill when `prf` arrives.
 - `send-queue/queue.spec.ts`: add, list and remove; `useQueuedItems`; `header.queueCount`; a draft
-  saved through `onBeforeLock` at a lock and restored with `takeDraft`.
+  saved through `onBeforeLock` at a lock and restored with `takeDraft`; one its form declines
+  stays as stored.
 - `send-queue/runner.spec.ts`: FIFO, the answer table, never without a live session, the lock.
 - `send-queue/kinds.spec.ts`: imports every `apps/web/src/modules/*/offline.ts`; the registered
   kinds are exactly `['attendanceRegularization']`; the kind's schema has no `employeeId`.
@@ -1725,8 +2152,13 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx` (both existing): the new
   setting (§3.13).
 
-**Guards** (`apps/web/src/platform/offline/offline-guards.spec.ts`, new). It reads the source tree
-of `apps/web/src`, `*.spec.*` files excluded, and strips comments before it matches:
+**Guards** (`apps/web/src/platform/offline/offline-guards.spec.ts`, new; as built, S3a.2 creates it
+with the first three guards below and a fourth, that `test-fakes.ts` is imported by specs only; S4
+adds the punch isolation guard). It reads the source tree
+of `apps/web/src`, `*.spec.*` files excluded, and strips comments before it matches (as built,
+S3a.2: the comments are found with TypeScript's own parser, so a `/*` or `//` inside a string, a
+template, a regular expression or JSX text never hides the code after it; the spec checks its
+stripper on samples of each):
 - `/\bindexedDB\b/` matches only in `apps/web/src/shared/lib/idb.ts`;
 - the string `ecms-offline` appears only under `apps/web/src/platform/offline/`;
 - no file under `apps/web/src/platform/offline/` imports a path containing `/modules/`;
@@ -1737,9 +2169,11 @@ of `apps/web/src`, `*.spec.*` files excluded, and strips comments before it matc
 operations mobile specs stay green **unedited**, and so does `service-worker.spec.ts` until S3a.3
 adds the shell cases above. An edit to any of them otherwise is a regression signal.
 
-**The phone QA script** (on real phones: slice S0's matrix, then QA before each slice merges; on
-staging, with `auth.offline.enabled` turned on there for the test, while production's stays off,
-OM10):
+**The phone QA script** (on real phones: slice S0's matrix, then QA of each slice once it is
+merged and deployed; in production, with `auth.offline.enabled` **off** and the testers' own
+accounts named in `auth.offline.pilotAccounts`, so no other employee is offered anything — OM10 as
+built, the owner's decision of 2026-12-02. Production deploys from `main`, so with no staging a
+slice is tried on phones only after it merges):
 - open in airplane mode;
 - open an allow-listed page more than 5 minutes after unlocking: its data is still there;
 - unlock by fingerprint and by PIN;
@@ -2065,7 +2499,8 @@ is available (§3.3).
       `ME_SHAPE_VERSION`, and `isAllowed(queryKey, me)`;
     - `persist.ts`: the cache subscription that writes records stamped with their shape version,
       and hydration by declared version, with `gcTime: Infinity`, after an unlock (§3.6);
-    - `prefetch.ts`: runs every registered prefetch;
+    - `prefetch.ts`: runs every registered prefetch (as built: writes what it fetched, then
+      sweeps the keys that left the window, §3.6);
     - `clock.ts`: the rules of §3.9;
     - `eligibility.ts`: the three conditions of §3.2, from its injected environment, answering
       `offer`, `installFirst` or `none`;
@@ -2074,8 +2509,16 @@ is available (§3.3).
       only by specs.
   - New `apps/web/src/modules/hr/offline.ts`: HR's reads, prefetch and routes with their loaders
     (§3.1); `apps/web/src/platform/app/App.tsx` calls it at start-up.
+  - *As built:* `apps/web/src/modules/hr/attendance/api/attendance-queries.ts`,
+    `apps/web/src/modules/hr/leave-management/api/leave-queries.ts`,
+    `apps/web/src/platform/home/home-api.ts` and
+    `apps/web/src/platform/navigation/me-applications-queries.ts`: each hook of an allow-listed key
+    takes its key and fetch from a `…Query()` value beside it, which the prefetch uses too (§3.1);
+    the hooks are otherwise unchanged.
 - **Tests:** new `copy-crypto.spec.ts`, `copy-store.spec.ts`, `clock.spec.ts`,
-  `eligibility.spec.ts`, `allow-list.spec.ts`, `persist.spec.ts` and `prefetch.spec.ts` (§6).
+  `eligibility.spec.ts`, `allow-list.spec.ts`, `persist.spec.ts` and `prefetch.spec.ts` (§6). *As
+  built, also:* new `grant-api.spec.ts`, `test-fakes.spec.ts` (the fakes' own behaviour), and
+  `offline-guards.spec.ts` with its first four guards (§6, Guards).
 
 **S3a.3 — Unlock and lock.**
 - **Files:**
@@ -2087,8 +2530,8 @@ is available (§3.3).
       locked; and the in-memory key holder;
     - `route-gate.ts`: what `RequireAuth` renders for a status and a path;
     - `offline-lock.ts`: when the copy locks, `onBeforeLock`, and the lock's order (§3.4);
-    - `warm-chunks.ts`; `start.ts` with its S3a.3 triggers (§3.1); `UnlockScreen.tsx`,
-      `OfflineIdleLock.tsx`, `OfflineRouteBlocked.tsx`, `LastUpdated.tsx`.
+    - `warm-chunks.ts`; `start.ts` with its S3a.3 triggers (§3.1), the open copy's lock among
+      them; `UnlockScreen.tsx`, `OfflineRouteBlocked.tsx`, `LastUpdated.tsx`.
   - `apps/web/public/sw.js`: `networkFirstShell` replaces the cached shell only once the assets it
     names are in `ASSET_CACHE` (§3.6); `VERSION` unchanged.
   - `apps/web/src/platform/offline/OfflineBanner.tsx`: `banner` with the last update,
@@ -2097,8 +2540,8 @@ is available (§3.3).
   - `apps/web/src/main.tsx`: `startOffline()`, after `startConnectivity()`.
   - `apps/web/src/store/authSlice.ts`: `locked`, `offline`.
   - `apps/web/src/platform/router/RequireAuth.tsx`: through `route-gate.ts`, `UnlockScreen` when
-    `locked`, the registered routes and `OfflineIdleLock` when `offline`; `<IdleSessionGuard>`
-    keeps its place on the signed-in branch.
+    `locked`, the registered routes when `offline`; `<IdleSessionGuard>` keeps its place on the
+    signed-in branch.
   - `apps/web/src/modules/hr/attendance/pages/MyAttendancePage.tsx`: cached periods, `LastUpdated`,
     and `attendanceNote`.
   - `apps/web/src/modules/hr/leave-management/pages/MyLeavePage.tsx`: the list hidden and the
@@ -2110,6 +2553,16 @@ is available (§3.3).
   `warm-chunks.spec.ts` and `start.spec.ts`; new `apps/web/src/store/authSlice.spec.ts` and
   `apps/web/src/platform/router/require-auth-wiring.spec.ts`; the shell cases of
   `apps/web/src/platform/app/service-worker.spec.ts` (§6).
+- *As built:* new also `open-copy.ts` (the open copy's facts for the banner, §3.4), and
+  `apps/web/src/modules/hr/attendance/api/attendance-queries.ts` (`cachedMyPeriods`),
+  `apps/web/src/modules/hr/attendance/components/EmployeePeriodView.tsx` (`savedPeriods`) and
+  `apps/web/src/modules/hr/leave-management/api/leave-queries.ts` (`useLeaveRequests` takes
+  `enabled`) for the pages, and `apps/web/src/platform/home/WelcomePage.tsx` (`LastUpdated` on
+  `/`). `route-gate.spec.ts` holds the gate as a table; the rendered screens, the banner and
+  `RequireAuth` for each status are new `offline-screens.spec.tsx`, the three HR pages new
+  `apps/web/src/modules/hr/offline-pages.spec.tsx`, and `/` a case of
+  `apps/web/src/platform/home/welcome.spec.tsx`. No `OfflineIdleLock.tsx`: the open copy's lock is
+  `start.ts`'s (§3.4).
 
 **S3a.4 — Reconnect, wipe, the account switch and the offer.**
 - **Files:**
@@ -2135,13 +2588,30 @@ is available (§3.3).
   - `apps/web/src/platform/localization/i18n.ts`.
 - **Unchanged:** the gold portal (`apps/web/src/modules/gold/portal/PortalLoginPage.tsx`) passes no
   `prf`.
-- **Tests:** new `reconnect.spec.ts`, `wipe.spec.ts` and `offline-guards.spec.ts`; `start.spec.ts`
-  (the S3a.4 triggers); `apps/web/src/platform/auth/passkeys.spec.tsx` (§6).
+- **Tests:** new `reconnect.spec.ts` and `wipe.spec.ts`; `offline-guards.spec.ts` (made in S3a.2);
+  `start.spec.ts` (the S3a.4 triggers); `apps/web/src/platform/auth/passkeys.spec.tsx` (§6).
+- *As built:* new also `enrol.ts` (the offer's rules, the enrolment and turning off, §3.3),
+  `sign-in-copy.ts` (what the sign-in page does with the copy, §3.4, §3.8) and
+  `use-offline-phone.ts` (what the card and the section read), and `copy-store.ts` `clearCopy`.
+  New specs: `enrol.spec.ts`, `sign-in-copy.spec.ts`, `reconnect-screens.spec.tsx`,
+  `offline-enrol-screens.spec.tsx` and `apps/web/src/platform/auth/login-offline.spec.tsx`.
+  Extended: `useSignOut.spec.ts`, `sign-out-wiring.spec.ts`,
+  `apps/web/src/platform/app/bootstrap.spec.ts` and `apps/web/src/platform/home/welcome.spec.tsx`.
+  `offline-guards.spec.ts` adds these guards:
+  - the copy's database is deleted in `wipe.ts` only, and the wipe report is named there only;
+  - neither the inactivity guard nor the auth loss wipes: neither names `wipeDeviceCopy`,
+    `endSessionAndCopy` or `confirmAccountSwitch` (and `sign-out-wiring.spec.ts` holds the
+    countdown's `endSession` and `main.tsx`'s auth loss to the same);
+  - a passkey sign-in is posted only through `passkeys.ts`, from the sign-in hook;
+  - a PRF result becomes a key only under `platform/offline/`;
+  - a grant is issued only by `enrol.ts`;
+  - the card and the section are mounted only on their two pages, each behind `me.offlineEnabled`.
 
 **Contracts:** none beyond S2.
 
 **Done when:** these cases of the phone QA script (§6) pass on one iPhone and one Android phone
-from the matrix, on staging with the switch turned on there:
+from the matrix, in production with `auth.offline.enabled` off and the testers' accounts in
+`auth.offline.pilotAccounts` (OM10 as built, 2026-12-02):
 - open, unlock and lock in airplane mode;
 - expiry, and the clock rules;
 - a revoked grant wiped before any unlock;
@@ -2172,7 +2642,7 @@ from the matrix, on staging with the switch turned on there:
   - `apps/web/src/modules/hr/offline.ts`: registers the regularization kind, with its `editPath`.
   - `apps/web/src/modules/hr/attendance/components/RegularizationDialog.tsx`: in self-service mode,
     the `clientRequestId` made on opening, the queue when not online, and the draft saved through
-    `onBeforeLock` and restored on opening (§3.7).
+    `onBeforeLock` and restored on opening for its own day (§3.7).
   - `apps/web/src/modules/hr/attendance/components/RegularizationsTable.tsx`: the optional `queued`
     prop (§3.7).
   - `apps/web/src/modules/hr/attendance/pages/MyAttendancePage.tsx`: passes `queued`, and opens the
@@ -2206,6 +2676,30 @@ from the matrix, on staging with the switch turned on there:
   - a lost reply followed by a resend creates no second regularization;
   - a refusal is shown with the server's message and never retried by itself;
   - an HR direct edit in airplane mode fails at once and is never queued.
+- *As built:* the reconnect sequence changed after all, in three places. Its step 4 counts the
+  forms still queued once the queue was sent, before it wipes (`reconnect.ts` `discarded`), because
+  the reason screen that says `wipe.discarded` is the one the sequence sets; the notice itself keeps
+  its shape. After the S4 review, step 4 sends the queue whenever the page holds a live session,
+  key or no key (§3.8), and a tab that takes another tab's renew answer still sends its own queue:
+  the forms a tab added are in plain text in its memory alone, sealed to the tab that renewed.
+  `wipe.unsentWarning` is read from the copy's plain header by `SignOutOfflineDialog.tsx` and
+  `LoginPage.tsx`'s `SwitchAccountStep` as each is shown, so `useSignOut.ts` and
+  `LoginPage.finish` are unchanged; the sign-in-again sheet's switch says it too. New also:
+  `modules/hr/attendance/components/regularization-form.ts` (the dialog's rules) and the specs
+  `send-queue/queue-screens.spec.tsx` (every S4 string where it is drawn, My Attendance's queued
+  rows included, and the two toasts where each is raised: `queue.saved` by the dialog, pinned from
+  its source, and `queue.sent` by the app's runner) and `RegularizationDialog.spec.tsx`. The
+  done-when cases run in `send-queue/runner.spec.ts` through the real reconnect sequence; the HR
+  direct edit's runs `fileRegularization` in `RegularizationDialog.spec.tsx` through the app's own
+  mutation defaults, and the same spec pins from the dialog's source that the dialog hands its
+  `employeeId` to that call.
+- *Open for the owner (S4 review):* the online deliberate sign-out (`useSignOut.ts`
+  `endSessionAndCopy`, online) asks nothing and wipes the copy with every form still queued: the
+  sealed ones awaiting `queue.unlockToSend`, and the `refused` and `forbidden` ones not yet edited.
+  §3.14 names `wipe.unsentWarning` only before the offline sign-out and the account switch, so this
+  is as designed, but it departs from `wipe.ts`'s own rule that who wipes says so first. Whether the
+  online sign-out should also warn when forms wait (a dialog like `signOutOffline`, with new
+  words) is the owner's decision; nothing was changed.
 
 ### S3b — The PIN
 
@@ -2239,13 +2733,15 @@ fingerprint path is unavailable (§3.3), passkeys switched off included.
 
 ### Rollback and turning it off
 
-1. Turn `auth.offline.enabled` off. Grant issue is refused, and every phone is answered `wipe` at
-   its next contact; a phone that still holds a live session and the in-memory copy key sends its
-   queue first, and every other phone discards its unsent forms. This cannot be undone for the
-   phones: turning the switch back on restores nothing, and every phone enrols again (§3.13).
-2. Keep S2, S3a, S4 and S3b deployed for ten days after the switch goes off: 72 hours for every
-   grant to expire, then 7 days for a phone that stays offline to wipe its expired copy at its
-   first open (§3.9).
+1. Turn `auth.offline.enabled` off, and empty `auth.offline.pilotAccounts` (while the switch is
+   off, a listed account keeps offline use, §3.13). Grant issue is refused, and every phone is
+   answered `wipe` at its next contact; a phone that still holds a live session sends first what
+   its page can read (§3.8 step 4), and every other phone discards its unsent forms. This cannot be
+   undone for the phones: turning the switch back on restores nothing, and every phone enrols again
+   (§3.13).
+2. Keep S2, S3a, S4 and S3b deployed for ten days after the switch goes off and the list is
+   emptied: 72 hours for every grant to expire, then 7 days for a phone that stays offline to wipe
+   its expired copy at its first open (§3.9).
 3. Only then revert, if wanted, in reverse order: S3b, S4, S3a, S2. S1 stands alone. A full revert
    also needs a new ADR superseding ADR-043, and S0's and S2's document edits reverted
    (security-architecture §1, §3 and §5, the api-standards §6 note, account-lifecycle and
@@ -2278,6 +2774,17 @@ is never reverted while the switch is on: an older API refuses `clientRequestId`
 **Answered on 2026-12-01.** Q1: «موافق». Q2: «لمسة بصمة واحدة». Q5: «مقبول». He also set the
 rollout (OM10): «مقفولة لحد التجربة». Q3 and Q4 were not put to him: their defaults (no payslip and
 no car list offline) stand, and each stays deferred (§7) until he asks for it.
+
+**Decided on 2026-12-02: where the trial runs (OM10).** The trial was to run on staging with the
+switch turned on there. There is no staging environment: Railway has production only. The owner
+decided that offline use is tried in production, on his own phones, with named test accounts
+only, while every other employee sees nothing; once the phone QA passes, he turns
+`auth.offline.enabled` on for everyone. As built: the switch stays off, and
+`auth.offline.pilotAccounts` names the test accounts (up to 20 usernames). A listed account is
+treated exactly as if the switch were on; every other account exactly as with it off, so taking an
+account off the list, or emptying it, wipes its phones at their next contact (§3.13). When the
+switch goes on for everyone the list is emptied in the same visit, so that the switch alone is the
+emergency off afterwards (OM10, §3.13).
 
 **Put to him on 2026-12-01, answered the same day.** The design review of ADR-043 and ADR-044
 (Review trail) ran after he had answered, and raised three points: Q6, the PIN residual, which was
@@ -2607,6 +3114,12 @@ changes:
   (§3.8, §3.14, §6, §7).
 
 v1.4 (2026-12-01): the owner's answers to §8 Q6 and the two confirmations (each as recommended), and ADR-044 accepted after its design review, recorded in the header, OM6, §3.15, §4, §5, §7 (S0, S1, S3b), §8 and the escalation list below.
+
+v1.5 (2026-12-02): the owner's decision that there is no staging, so the trial runs in production
+on named test accounts with the switch off (OM10 as built: `auth.offline.pilotAccounts`), recorded
+in the header, OM9, OM10, §3.2, §3.3, §3.8's answer table, §3.12, §3.13, §3.14, §3.15, §6, §7
+(S3a, rollback) and §8. S0's probe page still names staging's origin; where it runs is not settled
+here.
 
 The two records were drafted as ADR-042 and ADR-043. Main took ADR-042 the same day (weapon
 licences), so they were renumbered before merging: the offline copy is ADR-043 and the

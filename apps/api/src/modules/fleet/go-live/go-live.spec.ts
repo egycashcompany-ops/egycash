@@ -102,7 +102,28 @@ describe('the long-running processes are what import the vehicle registry', () =
     'startReadingsFixGoLive',
     'startDealershipBackfillGoLive',
   ];
+  /**
+   * The steps the api starts and the worker must NOT: they store files the app serves, and a store
+   * local to a container is not shared between the two services (ADR-020) — a worker that won the
+   * claim would put every file where the app cannot read it.
+   */
+  const API_ONLY_STARTERS = ['startFuelCardThumbsToFilesGoLive'];
   const cases = LONG_RUNNING.flatMap((path) => STARTERS.map((starter) => [path, starter]));
+
+  it.each(API_ONLY_STARTERS)('src/server.ts starts %s after booting, not awaited', (starter) => {
+    const source = code('src/server.ts');
+    const goLive = source.indexOf(`${starter}()`);
+    expect(goLive, `src/server.ts starts ${starter}`).toBeGreaterThan(-1);
+    expect(goLive, 'after the boot').toBeGreaterThan(source.indexOf('bootPlatform('));
+    expect(source).not.toContain(`await ${starter}()`);
+  });
+
+  it.each(API_ONLY_STARTERS)(
+    'src/worker.ts does not start %s — the app serves what it stores',
+    (starter) => {
+      expect(code('src/worker.ts')).not.toContain(starter);
+    },
+  );
 
   it.each(cases)('%s starts %s after booting', (path, starter) => {
     const source = code(path);
@@ -135,7 +156,7 @@ describe('the long-running processes are what import the vehicle registry', () =
       .filter((name) => code(join('src', name)).includes('bootPlatform('));
     expect(shortLived.length, 'the short-lived boot entrypoints are still there').toBeGreaterThan(0);
     for (const name of shortLived) {
-      for (const starter of STARTERS) {
+      for (const starter of [...STARTERS, ...API_ONLY_STARTERS]) {
         expect(code(join('src', name)), `${name} must not start ${starter}`).not.toContain(starter);
       }
     }
@@ -143,7 +164,9 @@ describe('the long-running processes are what import the vehicle registry', () =
 
   it('the module seed does not start either of them', () => {
     const seed = code('src/modules/fleet/fleet.seed.ts');
-    for (const starter of STARTERS) expect(seed).not.toContain(`${starter}(`);
+    for (const starter of [...STARTERS, ...API_ONLY_STARTERS]) {
+      expect(seed).not.toContain(`${starter}(`);
+    }
   });
 
   it('every refusal is checked BEFORE the run is claimed, so a fix can be redeployed', () => {

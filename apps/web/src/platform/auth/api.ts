@@ -24,6 +24,27 @@ import { hasPendingSignOut, signInTurn } from './pending-sign-out';
 
 // Every answer that opens a session sets the refresh cookie, so each sign-in below is sent in its
 // turn with a sign-out still owed from an offline sign-out, and drops it (`pending-sign-out.ts`).
+// Each also counts itself (`sessionsOpened`), so the bootstrap never drops a token one of them set.
+
+/**
+ * The sessions the sign-ins below have opened on this page, each with its own token. The sign-in
+ * page is open while the bootstrap is still out (its renewal retries for seconds on a weak
+ * network), and a sign-in there can set its token before the bootstrap answers.
+ */
+let sessionsOpened = 0;
+
+/** `sessionsOpened` when this page's bootstrap began. */
+let openedAtBootstrap = 0;
+
+/**
+ * Drop the token the bootstrap's renewal left: a session this page does not show (a renewal whose
+ * `GET /auth/me` failed, or another account's than the offline copy's, `reconnect.ts`). Unless a
+ * sign-in has opened a session since the bootstrap began: the token is then that sign-in's, and the
+ * sign-in still under way (its copy read, its passkey offer) comes in with it.
+ */
+export const dropBootstrapToken = (): void => {
+  if (sessionsOpened === openedAtBootstrap) setAccessToken(null);
+};
 
 /** Login by ANY enabled identifier — username, employee code, or email (auth design 4.3). */
 export const loginRequest = async (identifier: string, password: string): Promise<LoginResponse> => {
@@ -33,6 +54,7 @@ export const loginRequest = async (identifier: string, password: string): Promis
   if (!response.totpRequired) {
     setAccessToken(response.accessToken);
     setIdleMinutes(response.idleMinutes);
+    sessionsOpened += 1;
   }
   return response;
 };
@@ -47,6 +69,7 @@ export const totpChallengeRequest = async (
   if (!response.totpRequired) {
     setAccessToken(response.accessToken);
     setIdleMinutes(response.idleMinutes);
+    sessionsOpened += 1;
   }
   return response;
 };
@@ -85,6 +108,7 @@ export const completePortalChallenge = async (
   if (!response.totpRequired) {
     setAccessToken(response.accessToken);
     setIdleMinutes(response.idleMinutes);
+    sessionsOpened += 1;
   }
   return response;
 };
@@ -107,6 +131,7 @@ export const passkeyAuthenticationVerifyRequest = async (response: unknown): Pro
   if (!result.totpRequired) {
     setAccessToken(result.accessToken);
     setIdleMinutes(result.idleMinutes);
+    sessionsOpened += 1;
   }
   return result;
 };
@@ -175,10 +200,13 @@ export const bootstrapSession = async (): Promise<MeDto | null> => {
   // A sign-out made without the network is still owed: the cookie is the session that was signed
   // out, and it is never resumed (`pending-sign-out.ts`).
   if (hasPendingSignOut()) return null;
+  openedAtBootstrap = sessionsOpened;
   if ((await refreshAtBootstrap()) !== 'renewed') return null;
   try {
     return await fetchMe();
   } catch {
+    // A renewal whose `me` failed is no session to show: its token goes, a sign-in's stays.
+    dropBootstrapToken();
     return null;
   }
 };

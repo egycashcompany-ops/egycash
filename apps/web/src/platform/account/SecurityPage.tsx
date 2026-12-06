@@ -1,6 +1,8 @@
 // Self-service Security page (frozen auth design §6.3): change password, manage the
 // authenticator (enroll with QR / disable), the devices that sign in with a fingerprint or face
-// (ADR-035), and review + revoke active sessions.
+// (ADR-035), offline use on the phones that hold a saved copy (ADR-043, offline-mode design §3.3,
+// §3.5: drawn only while the server's switch is on for the account, `me.offlineEnabled`), and
+// review + revoke active sessions.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
@@ -15,6 +17,7 @@ import { formatDateTime } from '../../shared/lib/format';
 import { usePasswordPolicy } from '../auth/password-policy';
 import { PasswordRequirements } from '../auth/PasswordRequirements';
 import { PasskeysCard } from './PasskeysCard';
+import { OfflineSecuritySection } from '../offline/OfflineSecuritySection';
 import {
   changePasswordRequest,
   fetchMe,
@@ -263,6 +266,7 @@ export const SecurityPage = (): JSX.Element => {
         <ChangePasswordCard />
         <TotpCard />
         <PasskeysCard />
+        <OfflineSecuritySection />
         <SessionsCard />
       </div>
     </PageContainer>

@@ -162,9 +162,10 @@ export interface MeDto {
   external: { moduleId: string; subjectType: string; subjectId: string; label: string | null } | null;
   /**
    * Offline use may be offered to this account (ADR-043, offline-mode design §3.2): the
-   * organization switch `auth.offline.enabled` is on, the account has an employee behind it, and no
-   * external identity. The server fills it on every `me`; optional so that a `me` built without it
-   * (a fixture, an older server) reads as false.
+   * organization switch `auth.offline.enabled` is on for it (on, or off with the account's username
+   * in `auth.offline.pilotAccounts`), the account has an employee behind it, and no external
+   * identity. The server fills it on every `me`; optional so that a `me` built without it (a
+   * fixture, an older server) reads as false.
    */
   offlineEnabled?: boolean;
 }

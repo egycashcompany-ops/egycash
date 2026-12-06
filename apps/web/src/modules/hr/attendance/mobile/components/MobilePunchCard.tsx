@@ -18,6 +18,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useConnectivity } from '../../../../../platform/offline/connectivity';
+import { useCan } from '../../../../../platform/rbac/Can';
 import { useAppSelector } from '../../../../../store';
 import { errorMessage } from '../../../../../shared/lib/errors';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
@@ -39,6 +40,9 @@ import { isPhone } from '../lib/this-device';
 import { optionsExpired, refusalOf, registerThisPhone, runPunch } from '../lib/punch-flow';
 import { cairoClock, derivePunchCard, type PunchBusy } from './punch-card-view';
 import { MobilePunchCardView } from './MobilePunchCardView';
+import { cairoToday } from '../../components/period';
+import { RegularizationDialog } from '../../components/RegularizationDialog';
+import { useFilingCanWait } from '../../components/regularization-form';
 
 /** How often the card re-reads the clock while a punch can be made (fix age, challenge expiry). */
 const TICK_MS = 5_000;
@@ -71,6 +75,14 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   const afterWrite = useAfterMyAttendanceWrite();
   // A check-in needs the server's clock: not online, the card says so and offers none (§3.10).
   const online = useConnectivity() === 'online';
+  // What is offered instead (S4, `punchRegularize`): the employee's own correction request, whose
+  // dialog queues it on the phone until the network returns. Only where it can wait: on a phone that
+  // holds a copy of this account; elsewhere a filing with no network fails at once, so the card
+  // offers nothing more than it did before S4. The check-in is never queued: this card hands the
+  // dialog nothing but the day.
+  const canRegularize = useCan()('attendance.requestRegularization');
+  const filingCanWait = useFilingCanWait();
+  const [regularizing, setRegularizing] = useState<string | null>(null);
 
   const [phone, setPhone] = useState<boolean | null>(null);
   const [localKeyId, setLocalKeyId] = useState<string | null | undefined>(undefined);
@@ -385,16 +397,26 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     locationPermission().then(setPermission, () => undefined);
   };
 
+  // The day the card shows, or Cairo's today before the card has read one.
+  const shownDay =
+    view.state === 'loading' || view.state === 'error' ? cairoToday() : view.workDate;
+
   return (
-    <MobilePunchCardView
-      view={view}
-      className={className}
-      onRegister={() => void register()}
-      onPunch={() => void punch()}
-      onAllowLocation={allowLocation}
-      onRetryLocation={retryLocation}
-      onRetryLoad={() => void refetch()}
-      offline={!online}
-    />
+    <>
+      <MobilePunchCardView
+        view={view}
+        className={className}
+        onRegister={() => void register()}
+        onPunch={() => void punch()}
+        onAllowLocation={allowLocation}
+        onRetryLocation={retryLocation}
+        onRetryLoad={() => void refetch()}
+        offline={!online}
+        onRegularize={canRegularize && filingCanWait ? () => setRegularizing(shownDay) : undefined}
+      />
+      {regularizing !== null && (
+        <RegularizationDialog workDate={regularizing} onClose={() => setRegularizing(null)} />
+      )}
+    </>
   );
 };

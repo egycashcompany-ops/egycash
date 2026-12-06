@@ -38,8 +38,13 @@ import { useReturnToStage, useReturnToStagePreview } from '../api/applicant-quer
 /** Only stages a candidate can be sent BACK to — the two terminal rails are not stages. */
 const RETURNABLE_KINDS = new Set(['screening', 'interview', 'evaluation', 'jobOffer']);
 
-const stageLabel = (stage: StageCountDto, locale: Locale, t: (key: string) => string): string =>
-  stage.name === null ? t(`recruitment.nav.${stage.kind}`) : localized(stage.name, locale);
+const stageLabel = (stage: StageCountDto, locale: Locale, t: (key: string) => string): string => {
+  // Screening is the earliest thing a candidate can be sent back to, and sending them there puts
+  // them where a freshly registered applicant stands — so the option says «من البداية» rather
+  // than naming the stage and leaving the reader to work out what it undoes.
+  if (stage.kind === 'screening') return t('applicants.returnToStage.fromStart');
+  return stage.name === null ? t(`recruitment.nav.${stage.kind}`) : localized(stage.name, locale);
+};
 
 export const ReturnToStageDialog = ({
   applicant,

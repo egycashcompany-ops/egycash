@@ -176,6 +176,7 @@ class JobOfferService {
       search: query.search,
       respondedFrom: query.respondedFrom,
       respondedTo: query.respondedTo,
+      includeSuperseded: query.includeSuperseded,
     };
   }
 

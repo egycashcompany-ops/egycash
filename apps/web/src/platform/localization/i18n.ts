@@ -962,6 +962,10 @@ const en: Record<string, string> = {
   'applicants.returnToStage.body':
     'Send this candidate back to an earlier stage. Nothing is deleted: later records are marked superseded and the target re-opens on a new attempt.',
   'applicants.returnToStage.target': 'Return to',
+  // The earliest target IS the fresh start — screening re-opens pending and nothing ahead of it
+  // stays passed — so the picker says so, rather than naming a stage and leaving the reader to
+  // work out that it resets everything.
+  'applicants.returnToStage.fromStart': 'From the start (Applicant)',
   'applicants.returnToStage.confirm': 'Confirm return',
   'applicants.returnToStage.done': 'Candidate returned',
   'applicants.returnToStage.newAttempt': 'The stage will re-open as attempt {{n}}.',
@@ -19520,6 +19524,7 @@ const ar: Record<string, string> = {
   'applicants.returnToStage.body':
     'إرجاع المتقدم إلى مرحلة سابقة. لا يُحذف أي شيء: تُوسم السجلات اللاحقة بأنها متجاوَزة وتُفتح المرحلة المستهدفة بمحاولة جديدة.',
   'applicants.returnToStage.target': 'الإرجاع إلى',
+  'applicants.returnToStage.fromStart': 'من البداية (متقدّم)',
   'applicants.returnToStage.confirm': 'تأكيد الإرجاع',
   'applicants.returnToStage.done': 'تم إرجاع المتقدم',
   'applicants.returnToStage.newAttempt': 'ستُفتح المرحلة بوصفها المحاولة رقم {{n}}.',

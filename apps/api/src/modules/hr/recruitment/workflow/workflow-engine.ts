@@ -187,8 +187,17 @@ class RecruitmentWorkflowEngine {
 
     // The live record is the highest attempt that has not been superseded. When it is terminal
     // (a cancelled round, a withdrawn offer) the stage re-opens on the NEXT attempt.
+    //
+    // IN THE CALLER'S SESSION, or this read happens outside the transaction and answers with the
+    // world as it was before it. A return supersedes the target's attempt and then asks for the
+    // stage to re-open: without the session that supersede is invisible here, the retired record
+    // comes back as «still live», and whether a fresh attempt is created at all comes down to
+    // whether its old status happens to be terminal. It is for a finished interview
+    // (`completed`), and it is NOT for an accepted screening or a decided check — so a return to
+    // those two opened nothing, and the candidate was left with no live stage at all.
     const latest = await input.binding.model
       .findOne(stageFilter)
+      .session(session ?? null)
       .sort({ attempt: -1 })
       .lean<T>()
       .exec();

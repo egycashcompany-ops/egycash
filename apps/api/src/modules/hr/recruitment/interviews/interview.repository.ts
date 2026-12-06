@@ -23,6 +23,12 @@ export interface InterviewListFilter {
   scheduledTo?: Date | undefined;
   /** Free text over the denormalized applicant code and name — the queue's search box. */
   search?: string | undefined;
+  /**
+   * Include the retired attempts. Default FALSE everywhere: a superseded record is history, and a
+   * queue, a stage page or a counter that counts one shows a decision the candidate has been sent
+   * back from. Only the candidate's own history asks for them.
+   */
+  includeSuperseded?: boolean | undefined;
 }
 
 /** Interviews at a stage that are not cancelled — i.e. that "occupy" the round. */
@@ -107,6 +113,7 @@ class InterviewRepository extends BaseRepository<InterviewDoc> {
 
   private buildFilter(f: InterviewListFilter): FilterQuery<InterviewDoc> {
     const clauses: FilterQuery<InterviewDoc>[] = [];
+    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as FilterQuery<InterviewDoc>);
     if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
     if (f.outcome !== undefined) clauses.push({ outcome: { $in: f.outcome } });
     if (f.applicantId !== undefined) clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });

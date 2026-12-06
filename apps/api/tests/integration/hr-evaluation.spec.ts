@@ -574,10 +574,13 @@ describe('recruitment — return to an earlier stage (RW13/A8)', () => {
     return (res.body.data as ApplicantDto).version;
   };
 
-  const evaluationsOf = async (applicantId: string): Promise<EvaluationDto[]> => {
+  const evaluationsOf = async (
+    applicantId: string,
+    includeSuperseded = false,
+  ): Promise<EvaluationDto[]> => {
     const res = await request(app)
       .get('/api/v1/hr/evaluations')
-      .query({ applicantId, pageSize: 50 })
+      .query({ applicantId, pageSize: 50, ...(includeSuperseded ? { includeSuperseded: true } : {}) })
       .set('Authorization', `Bearer ${adminToken}`);
     return res.body.data as EvaluationDto[];
   };
@@ -647,7 +650,10 @@ describe('recruitment — return to an earlier stage (RW13/A8)', () => {
     // evaluation phase refuses to open until they clear them again. The retired record is still
     // listed — superseded, never deleted.
     expect((await open(applicant.id, phase.id)).status).toBe(422);
-    expect((await evaluationsOf(applicant.id)).map((e) => e.id)).toContain(evaluation.id);
+    // ARCHIVED, not deleted: the retired attempt is gone from the queue's own list — a superseded
+    // decision must not count as passed anywhere — and is still there when the archive is asked for.
+    expect((await evaluationsOf(applicant.id)).map((e) => e.id)).not.toContain(evaluation.id);
+    expect((await evaluationsOf(applicant.id, true)).map((e) => e.id)).toContain(evaluation.id);
   });
 
   it('makes the retired attempt read-only for ORDINARY writes too, not just transitions (I1)', async () => {
@@ -751,12 +757,13 @@ describe('recruitment — return to an earlier stage (RW13/A8)', () => {
     // …and the security check opens again, on its own next attempt.
     const again = await open(applicant.id, phase.id);
     expect(again.status, JSON.stringify(again.body)).toBe(201);
-    // Two records for the phase now — the retired one and a fresh live one, never one overwritten.
-    const forPhase = (await evaluationsOf(applicant.id)).filter((e) => e.phaseId === phase.id);
-    expect(forPhase).toHaveLength(2);
-    const live = forPhase.filter((e) => e.supersededAt === null);
+    // One LIVE record for the phase, and the retired one still in the archive beside it.
+    const live = (await evaluationsOf(applicant.id)).filter((e) => e.phaseId === phase.id);
     expect(live).toHaveLength(1);
     expect(live[0]?.id).not.toBe(check.id);
+    expect(live[0]?.supersededAt).toBeNull();
+    const archived = (await evaluationsOf(applicant.id, true)).filter((e) => e.phaseId === phase.id);
+    expect(archived).toHaveLength(2);
 
     // The job and branch are the candidate's, not the stage's: a return never touches them.
     const after = await request(app)
@@ -793,6 +800,127 @@ describe('recruitment — return to an earlier stage (RW13/A8)', () => {
     expect(entry?.reason).toBe(reason);
     // A person did this, and history names them — not «system».
     expect(entry?.actorKind).toBe('user');
+  });
+
+  // THE BUG THIS FILE MISSED. Sending a candidate at «الفحص الأمني» back to «المقابلة الأولى» left
+  // the first interview's OWN earlier attempt live: the stage page kept showing it, wearing
+  // «انتقل المتقدم إلى مرحلة تالية، وهذه المرحلة سجل للقراءة فقط» and its old «مقبول», while the
+  // fresh attempt sat behind it unseen. Returning someone to a stage means they do it AGAIN, so
+  // the attempt they already have there is history like everything in front of it.
+  it('leaves nothing live AT the target stage either — the old attempt is history too', async () => {
+    const applicant = await readyApplicant();
+    const phase = await phaseByKey('securityCheck');
+    const check = mutated<EvaluationDto>(await open(applicant.id, phase.id));
+    const stage1 = await stageId('firstInterview');
+    const stage2 = await stageId('secondInterview');
+
+    expect(
+      (await returnTo(
+        applicant.id,
+        { kind: 'interview', refId: stage1 },
+        { reason: 'إعادة المقابلة الأولى', version: await applicantVersion(applicant.id) },
+      )).status,
+    ).toBe(200);
+
+    // The target: exactly ONE live record, and it is the fresh attempt — not the old «مقبول».
+    const live = async (stage: string): Promise<InterviewDto[]> => {
+      const res = await request(app)
+        .get('/api/v1/hr/interviews')
+        .query({ applicantId: applicant.id, stageId: stage, pageSize: 50 })
+        .set('Authorization', `Bearer ${adminToken}`);
+      return res.body.data as InterviewDto[];
+    };
+    const atTarget = await live(stage1);
+    expect(atTarget).toHaveLength(1);
+    expect(atTarget[0]?.status).toBe('waiting');
+    expect(atTarget[0]?.outcome).toBe('pending');
+    expect(atTarget[0]?.attempt).toBeGreaterThan(1);
+
+    // After the target: nothing live at all — the second round and the check are both retired.
+    expect(await live(stage2)).toHaveLength(0);
+    const evaluations = await request(app)
+      .get('/api/v1/hr/evaluations')
+      .query({ applicantId: applicant.id, pageSize: 50 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect((evaluations.body.data as EvaluationDto[]).map((e) => e.id)).not.toContain(check.id);
+
+    // The workflow state agrees: the candidate stands at the first interview, and no record at or
+    // after it reads as passed. This is what the stage bar draws its ticks from.
+    const state = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}/workflow-state`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(state.status).toBe(200);
+    const workflow = state.body.data as {
+      stage: { key: string } | null;
+      stageRecords: { key: string; passed: boolean }[];
+    };
+    expect(workflow.stage?.key).toBe(`interview:${stage1}`);
+    const forward = workflow.stageRecords.filter((r) => r.key !== 'screening');
+    expect(forward.some((r) => r.passed)).toBe(false);
+
+    // The retired attempts are still readable — archived, never deleted.
+    const all = await request(app)
+      .get('/api/v1/hr/interviews')
+      .query({ applicantId: applicant.id, includeSuperseded: true, pageSize: 50 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const retired = (all.body.data as InterviewDto[]).filter((i) => i.supersededAt !== null);
+    expect(retired.length).toBeGreaterThanOrEqual(2);
+  });
+
+  // «متقدّم» — the very start. The owner could not get a candidate back to a freshly-registered
+  // state: the earliest target offered was «الفرز المبدئي», and the screening they had already
+  // passed still read «مقبول» afterwards. Both of those were the two bugs above, not a missing
+  // target: the screening's own record was the one the return refused to retire, and the queue
+  // read it anyway. With those fixed, the earliest target IS the fresh start.
+  it('returns a candidate to the very start — screening pending again, nothing passed, papers intact', async () => {
+    const applicant = await readyApplicant();
+    const phase = await phaseByKey('securityCheck');
+    await open(applicant.id, phase.id);
+    const before = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const was = before.body.data as ApplicantDto;
+
+    const ret = await returnTo(
+      applicant.id,
+      { kind: 'screening' },
+      { reason: 'يبدأ من جديد', version: await applicantVersion(applicant.id) },
+    );
+    expect(ret.status).toBe(200);
+
+    // Screening is open again, pending, on a fresh attempt — and it is the ONLY live one.
+    const screenings = await request(app)
+      .get('/api/v1/hr/screenings')
+      .query({ applicantId: applicant.id, pageSize: 50 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const live = screenings.body.data as ScreeningDto[];
+    expect(live).toHaveLength(1);
+    expect(live[0]?.status).toBe('waiting');
+    expect(live[0]?.attempt).toBeGreaterThan(1);
+
+    // Nothing anywhere reads as passed: not an interview, not a check.
+    const state = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}/workflow-state`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const workflow = state.body.data as {
+      stage: { kind: string } | null;
+      stageRecords: { passed: boolean }[];
+    };
+    expect(workflow.stage?.kind).toBe('screening');
+    expect(workflow.stageRecords.some((r) => r.passed)).toBe(false);
+
+    // The person is untouched — this undoes decisions, never the candidate's own record.
+    const after = (
+      await request(app)
+        .get(`/api/v1/hr/applicants/${applicant.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+    ).body.data as ApplicantDto;
+    expect(after.fullNameAr).toBe(was.fullNameAr);
+    expect(after.birthDate).toBe(was.birthDate);
+    expect(after.nationality).toBe(was.nationality);
+    expect(after.attachmentCount).toBe(was.attachmentCount);
+    // Job and branch stay by the owner's ruling: a return undoes stages, not the placement.
+    expect(after.placement).toEqual(was.placement);
   });
 
   it('refuses a target that is not behind the applicant', async () => {

@@ -173,6 +173,13 @@ export const ListJobOffersQuerySchema = PaginationQuerySchema.extend({
   /** «النشطة فقط»: offers still under way — ready for an offer, drafted, or sent. */
   active: booleanQuery().optional(),
   /**
+   * Include the retired attempts. Default FALSE, as on every other stage list: a superseded offer
+   * is history. The candidate's own stage bar is the one reader that wants them — and until this
+   * existed it asked a `.strict()` schema for a key it did not declare, so that request was
+   * refused and the bar drew its offer step from nothing at all.
+   */
+  includeSuperseded: booleanQuery().default(false),
+  /**
    * When the candidate answered the offer. This is the date the Employees Ready queue sorts by,
    * so it is the one a user filtering that queue means by "accepted between".
    */

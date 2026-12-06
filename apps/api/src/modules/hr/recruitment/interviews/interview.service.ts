@@ -302,6 +302,7 @@ class InterviewService {
       scheduledFrom: query.scheduledFrom,
       scheduledTo: query.scheduledTo,
       search: query.search,
+       includeSuperseded: query.includeSuperseded,
     };
   }
 

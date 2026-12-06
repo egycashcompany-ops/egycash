@@ -32,7 +32,8 @@ export const registerAtmSettings = (): void => {
     key: AtmSettingKeys.MaintenanceLeaderDepartmentIds,
     description:
       'HR department ids whose employees populate the leader pickers (the maintenance close and ' +
-      'both kinds of edit dialog) and, each in their branch, the ATM crew board and «القادة ' +
+      'both kinds of edit dialog) and, each in their branch and only those holding an ATM crew ' +
+      'leader or specialist job title (`isAtmCrewJobTitle`), the ATM crew board and «القادة ' +
       'والأخصائيون». The legacy hardcoded the department NAME "الصراف الالى" ' +
       '(contad_app.js:1110-1112). Empty means that rule: every active department named for ATM ' +
       '("الصراف الآلي", "ATM"). A non-empty list replaces it — only the departments listed are ' +

@@ -13,7 +13,7 @@
 //   • membership freezes at issue — afterwards an item is only ever VOIDED with a reason.
 //
 // Cross-feature access goes through the stage barrels (ADR-003).
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import {
   type DrivingTestGrade,
   HrEvaluationBatchEvents,
@@ -35,7 +35,7 @@ import {
   type UploadBatchResult,
   type VoidBatchItem,
 } from '@ecms/contracts';
-import { BusinessRuleError, NotFoundError, ValidationError } from '../../../../shared/errors';
+import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
@@ -646,6 +646,93 @@ class EvaluationBatchService {
       input.version,
       input.grade ?? null,
     );
+  }
+
+  /**
+   * SYSTEM: which still-open batches hold a live item for one of these evaluations.
+   *
+   * The return-to-stage preview asks this so the confirmation names the batch BEFORE the act —
+   * «this also takes them off دفعة س-2026-0004» is exactly the consequence a reader would not
+   * otherwise guess from «supersedes the security check».
+   */
+  async openBatchesHoldingEvaluationsSystem(
+    evaluationIds: readonly string[],
+  ): Promise<{ id: string; code: string; status: string }[]> {
+    const batches = await evaluationBatchRepository.openHoldingEvaluationsSystem(evaluationIds);
+    return batches.map((b) => ({ id: String(b._id), code: b.code, status: b.status }));
+  }
+
+  /**
+   * SYSTEM: retire this candidate's live items in every open batch sent out for an evaluation the
+   * return is superseding — inside the return's own transaction, so the batch and the stage records
+   * move together or not at all.
+   *
+   * VOIDED, the batch's own word for a membership that should no longer be acted on («candidate
+   * withdrew, sent in error…»). The item is kept with its reason, the counts are recomputed, and
+   * the package builder already filters voided items out, so a rebuilt list drops them.
+   *
+   * The EVALUATION is deliberately not detached from the batch the way `voidItem` detaches it: by
+   * the time this runs that record is superseded — history — and «sent out in batch X» is true of
+   * it forever. Rewriting it would be the one thing a return must never do.
+   */
+  async voidItemsForReturnSystem(
+    evaluationIds: readonly string[],
+    reason: string,
+    actorUserId: string,
+    session: ClientSession,
+  ): Promise<{ id: string; code: string; issued: boolean }[]> {
+    const wanted = new Set(evaluationIds.map(String));
+    const batches = await evaluationBatchRepository.openHoldingEvaluationsSystem(evaluationIds, session);
+    const now = new Date();
+    const touched: { id: string; code: string; issued: boolean }[] = [];
+    for (const batch of batches) {
+      const items = batch.items.map((i) =>
+        wanted.has(String(i.evaluationId)) && i.result === 'pending'
+          ? {
+              ...i,
+              result: 'voided' as const,
+              reason,
+              decidedBy: new Types.ObjectId(actorUserId),
+              decidedAt: now,
+            }
+          : i,
+      );
+      const issued = batch.status === 'issued';
+      const ok = await evaluationBatchRepository.replaceItemsSystem(
+        String(batch._id),
+        batch.__v,
+        items,
+        countsOf(items),
+        session,
+        issued,
+      );
+      // A batch edited between the read and this write aborts the whole return: better that the
+      // user retries than that the candidate is sent back while still live in a list.
+      if (!ok) throw new ConflictError('a batch holding this candidate changed — try again');
+      touched.push({ id: String(batch._id), code: batch.code, issued });
+    }
+    return touched;
+  }
+
+  /**
+   * Rebuild the printed list of every issued batch a return just took someone off — AFTER the
+   * return has committed, because a build reads the batch and must not read it mid-transaction.
+   *
+   * The same shape as «اسم الأم» changing on an issued batch: the package is re-queued and the
+   * builder, which already skips voided items, produces a list without them. The earlier list is
+   * not touched — it stays in Files as the record of what actually went out.
+   */
+  async requeueIssuedPackagesSystem(
+    batches: readonly { id: string; code: string; issued: boolean }[],
+    actorUserId: string,
+  ): Promise<void> {
+    for (const batch of batches.filter((b) => b.issued)) {
+      await emit(
+        HrEvaluationBatchEvents.BatchGenerated,
+        { batchId: batch.id, code: batch.code },
+        { reliable: true, actorId: actorUserId },
+      );
+    }
   }
 
   /** Retire an item without deleting it (candidate withdrew, sent in error…). */

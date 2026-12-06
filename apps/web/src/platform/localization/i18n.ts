@@ -913,7 +913,7 @@ const en: Record<string, string> = {
   'applicants.returnToStage.body':
     'Send this candidate back to an earlier stage. Nothing is deleted: later records are marked superseded and the target re-opens on a new attempt.',
   'applicants.returnToStage.target': 'Return to',
-  'applicants.returnToStage.confirm': 'Return candidate',
+  'applicants.returnToStage.confirm': 'Confirm return',
   'applicants.returnToStage.done': 'Candidate returned',
   'applicants.returnToStage.newAttempt': 'The stage will re-open as attempt {{n}}.',
   'applicants.returnToStage.supersedes': 'Will be superseded',
@@ -19220,7 +19220,7 @@ const ar: Record<string, string> = {
   'applicants.returnToStage.body':
     'إرجاع المتقدم إلى مرحلة سابقة. لا يُحذف أي شيء: تُوسم السجلات اللاحقة بأنها متجاوَزة وتُفتح المرحلة المستهدفة بمحاولة جديدة.',
   'applicants.returnToStage.target': 'الإرجاع إلى',
-  'applicants.returnToStage.confirm': 'إرجاع المتقدم',
+  'applicants.returnToStage.confirm': 'تأكيد الإرجاع',
   'applicants.returnToStage.done': 'تم إرجاع المتقدم',
   'applicants.returnToStage.newAttempt': 'ستُفتح المرحلة بوصفها المحاولة رقم {{n}}.',
   'applicants.returnToStage.supersedes': 'ستُوسم بأنها متجاوَزة',

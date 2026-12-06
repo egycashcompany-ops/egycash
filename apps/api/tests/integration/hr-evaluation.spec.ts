@@ -38,6 +38,8 @@ let app: Express;
 let adminToken: string;
 let aliceToken: string;
 let interviewerId: string;
+/** The super-admin's own user id — needed to skip them off a panel `/start` seated them on. */
+let adminId: string;
 let interviewerToken: string;
 let phoneCounter = 60_000_000;
 
@@ -178,7 +180,7 @@ beforeAll(async () => {
     { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
     [...platformPermissions, ...hrPermissions].map((p) => p.key),
   );
-  const adminId = await mkUser('admin@ecms.local');
+  adminId = await mkUser('admin@ecms.local');
   await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
   await mkUser('alice@ecms.local');
 
@@ -685,6 +687,112 @@ describe('recruitment — return to an earlier stage (RW13/A8)', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect((after.body.data as EvaluationDto).recommendationNote).toBe(retired.recommendationNote);
     expect((after.body.data as EvaluationDto).version).toBe(retired.version);
+  });
+
+  // The owner's own scenario, end to end: «الفحص الأمني» back to «المقابلة الثانية», interviewed
+  // again, and forward. A return that strands the candidate in a stage they cannot leave would be
+  // worse than no return at all, so the test does not stop at the supersede markers.
+  it('sends a candidate at the security check back to the second interview, and they move forward again', async () => {
+    const applicant = await readyApplicant();
+    const phase = await phaseByKey('securityCheck');
+    const check = mutated<EvaluationDto>(await open(applicant.id, phase.id));
+    const stage2 = await stageId('secondInterview');
+    const before = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const placementBefore = (before.body.data as ApplicantDto).placement;
+
+    const res = await returnTo(
+      applicant.id,
+      { kind: 'interview', refId: stage2 },
+      { reason: 'طلبت اللجنة إعادة المقابلة الثانية', version: await applicantVersion(applicant.id) },
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+    // The second round re-opened on a fresh attempt, and the check is retired but still there.
+    const rounds = await request(app)
+      .get('/api/v1/hr/interviews')
+      .query({ applicantId: applicant.id, stageId: stage2, pageSize: 50 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect((rounds.body.data as InterviewDto[]).filter((i) => i.status === 'waiting')).toHaveLength(1);
+    const retired = await request(app)
+      .get(`/api/v1/hr/evaluations/${check.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(retired.status).toBe(200);
+
+    // FORWARD AGAIN. The round the return re-opened is WAITING, so it is started in place —
+    // `POST /interviews` would be asking for a second round the candidate does not need.
+    const startRes = await request(app)
+      .post('/api/v1/hr/interviews/start')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ applicantId: applicant.id, stageId: stage2, interviewerIds: [interviewerId] });
+    expect(startRes.status).toBe(201);
+    const started = mutated<InterviewDto>(startRes);
+
+    const submitted = mutated<InterviewDto>(
+      await request(app)
+        .post(`/api/v1/hr/interviews/${started.id}/evaluations`)
+        .set('Authorization', `Bearer ${interviewerToken}`)
+        .send({ recommendation: 'recommend', version: started.version }),
+    );
+    // `/start` always seats the caller too, so the admin is on this panel and has nothing to say;
+    // skipping is the sanctioned way past «every interviewer must submit or be skipped».
+    const skipped = await request(app)
+      .post(`/api/v1/hr/interviews/${started.id}/panel/skip`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ interviewerId: adminId, reason: 'لم يحضر', version: submitted.version });
+    expect(skipped.status, JSON.stringify(skipped.body)).toBe(200);
+
+    const passed = await request(app)
+      .post(`/api/v1/hr/interviews/${started.id}/decide`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ outcome: 'passed', version: mutated<InterviewDto>(skipped).version });
+    expect(passed.status, JSON.stringify(passed.body)).toBe(200);
+    // …and the security check opens again, on its own next attempt.
+    const again = await open(applicant.id, phase.id);
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    // Two records for the phase now — the retired one and a fresh live one, never one overwritten.
+    const forPhase = (await evaluationsOf(applicant.id)).filter((e) => e.phaseId === phase.id);
+    expect(forPhase).toHaveLength(2);
+    const live = forPhase.filter((e) => e.supersededAt === null);
+    expect(live).toHaveLength(1);
+    expect(live[0]?.id).not.toBe(check.id);
+
+    // The job and branch are the candidate's, not the stage's: a return never touches them.
+    const after = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect((after.body.data as ApplicantDto).placement).toEqual(placementBefore);
+  });
+
+  it('writes the return on the timeline with the reason, the target and who did it', async () => {
+    const applicant = await readyApplicant();
+    const phase = await phaseByKey('securityCheck');
+    await open(applicant.id, phase.id);
+    const stage2 = await stageId('secondInterview');
+    const reason = 'المستندات غير مكتملة — إعادة للمقابلة الثانية';
+
+    expect(
+      (await returnTo(
+        applicant.id,
+        { kind: 'interview', refId: stage2 },
+        { reason, version: await applicantVersion(applicant.id) },
+      )).status,
+    ).toBe(200);
+
+    const timeline = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}/timeline`)
+      .query({ limit: 200 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(timeline.status).toBe(200);
+    const entry = (
+      timeline.body.data as { type: string; reason: string | null; actorKind: string }[]
+    ).find((e) => e.type === 'returnedToStage');
+    expect(entry, 'the return is not on the candidate’s history').toBeDefined();
+    // The reason is the whole point of asking for one: a return with no «why» is unreviewable.
+    expect(entry?.reason).toBe(reason);
+    // A person did this, and history names them — not «system».
+    expect(entry?.actorKind).toBe('user');
   });
 
   it('refuses a target that is not behind the applicant', async () => {

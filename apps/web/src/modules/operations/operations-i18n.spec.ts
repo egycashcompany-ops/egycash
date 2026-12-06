@@ -1300,6 +1300,23 @@ describe('«إدارات العمليات» says the crew is its departments’ 
   ] as const)('%s', (locale, words) => {
     expect(translate(locale, 'operations.crew.departments.hint')).toBe(words);
   });
+
+  // A leftover of §18 found by its review (§18.5, §19): the System settings description of the same
+  // setting still said its departments' employees ARE the crew.
+  it.each([
+    [
+      'ar',
+      'طاقم العمليات هو مَن يحمل من موظفي هذه الإدارات وظيفة «قائد طاقم» أو إحدى وظائف «أخصائي نقل أموال»، ويُستخدم في كشف الأطقم ولوحة التشغيلة والطاقم الثابت. وتُحتسب كل إدارة في كل فرع توجد فيه. وإن لم تُحدَّد أي إدارة، يقتصر الكشف على المسجَّلين فيه سابقًا ممن يحملون إحدى هذه الوظائف، ولا يظهر الموظفون الجدد.',
+    ],
+    [
+      'en',
+      'The operations crew is the employees of these departments who hold a cash-transfer crew leader or specialist job title («قائد طاقم», or one of the «أخصائي نقل أموال» titles), used by the roster, the crew board and the standing crew. Each department counts in every branch that has it. When none is chosen, the roster keeps only people already on it who hold one of these titles, and new hires do not appear.',
+    ],
+  ] as const)('the System settings description, %s', (locale, words) => {
+    expect(
+      translate(locale, 'systemAdmin.settings.descriptions.operations.crewDepartmentIds'),
+    ).toBe(words);
+  });
 });
 
 // §19 (2026-12-06) — the owner: «مش عاوز انا لما اختار الفرع يجيب الداتا انا عاوز يجيب على طول». A

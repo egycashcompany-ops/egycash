@@ -12306,7 +12306,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'The Outlook category put on a maintenance mail to show which branch it was filed under. Used only for a branch that has no category of its own in ATM Settings; with none, the mail is still marked read.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
-    'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and on the ATM crew board. When none is chosen, the department named ATM is used.',
+    'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited. Of them, the ATM crew board and Leaders and specialists offer only those with an ATM crew leader or specialist job title, each in their branch. When none is chosen, the department named ATM is used.',
   'systemAdmin.settings.descriptions.atm.display':
     'The text size, bold or not, and how dark the tables\' lines are on every ATM page. Set in ATM settings, under «How the pages read».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -12450,7 +12450,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.operations.cashTransferOperationIds':
     'The record ids of Fleet «Operations» catalog items, separated by commas. Active vehicles whose Operation is one of them are offered for the standing crew; when the list is empty, every active vehicle is offered.',
   'systemAdmin.settings.descriptions.operations.crewDepartmentIds':
-    'Employees of these departments make up the operations crew used by the roster, the crew board and the standing crew. Each department counts in every branch that has it. When none is chosen, the roster keeps only people already on it, and new hires do not appear.',
+    'The operations crew is the employees of these departments who hold a cash-transfer crew leader or specialist job title («قائد طاقم», or one of the «أخصائي نقل أموال» titles), used by the roster, the crew board and the standing crew. Each department counts in every branch that has it. When none is chosen, the roster keeps only people already on it who hold one of these titles, and new hires do not appear.',
 
   // P9-A — the setup link an administrator delivers by hand.
   'systemAdmin.users.actions.setupLink': 'Copy setup link',
@@ -30562,7 +30562,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'التصنيف الذي يُضاف في Outlook إلى رسالة الصيانة ليبيّن الفرع الذي سُجِّلت عليه. يُستخدم فقط للفرع الذي ليس له تصنيف في «إعدادات الصراف الآلي»، وإن لم يوجد تصنيف تُعلَّم الرسالة مقروءة دون تصنيف.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
-    'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وفي لوحة تشغيلة الصراف الآلي. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+    'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. أما لوحة تشغيلة الصراف الآلي و«القادة والأخصائيون» فلا تعرضان منهم إلا مَن يحمل وظيفة قائد أو أخصائي صراف آلي، كلٌّ في فرعه. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
   'systemAdmin.settings.descriptions.atm.display':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول في كل صفحات الصراف الآلي. يُضبط من إعدادات الصراف الآلي، في «شكل الصفحات».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -30706,7 +30706,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.operations.cashTransferOperationIds':
     'معرّفات سجلات عناصر قائمة «التشغيل» في الحركة، مفصولة بفواصل. تُعرض للطاقم الثابت المركبات النشطة التي يكون «التشغيل» الخاص بها أحد هذه العناصر، وإن كانت القائمة فارغة تُعرض كل المركبات النشطة.',
   'systemAdmin.settings.descriptions.operations.crewDepartmentIds':
-    'موظفو هذه الإدارات هم طاقم العمليات الذي يُستخدم في كشف الأطقم ولوحة التشغيلة والطاقم الثابت. وتُحتسب كل إدارة في كل فرع توجد فيه. وإن لم تُحدَّد أي إدارة، يقتصر الكشف على المسجَّلين فيه سابقًا ولا يظهر الموظفون الجدد.',
+    'طاقم العمليات هو مَن يحمل من موظفي هذه الإدارات وظيفة «قائد طاقم» أو إحدى وظائف «أخصائي نقل أموال»، ويُستخدم في كشف الأطقم ولوحة التشغيلة والطاقم الثابت. وتُحتسب كل إدارة في كل فرع توجد فيه. وإن لم تُحدَّد أي إدارة، يقتصر الكشف على المسجَّلين فيه سابقًا ممن يحملون إحدى هذه الوظائف، ولا يظهر الموظفون الجدد.',
 
   // P9-A — رابط الإعداد الذي يسلّمه المشرف يدويًا
   'systemAdmin.users.actions.setupLink': 'نسخ رابط الإعداد',

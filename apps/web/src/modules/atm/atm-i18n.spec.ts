@@ -632,6 +632,26 @@ describe('atm i18n catalog', () => {
     },
   );
 
+  // A leftover of §18 found by its review (§18.5, §19): the System settings description of the same
+  // setting said its departments' employees appear on the ATM crew board; only the ATM crew titled do.
+  it.each([
+    [
+      'ar',
+      'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. أما لوحة تشغيلة الصراف الآلي و«القادة والأخصائيون» فلا تعرضان منهم إلا مَن يحمل وظيفة قائد أو أخصائي صراف آلي، كلٌّ في فرعه. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+    ],
+    [
+      'en',
+      'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited. Of them, the ATM crew board and Leaders and specialists offer only those with an ATM crew leader or specialist job title, each in their branch. When none is chosen, the department named ATM is used.',
+    ],
+  ] as const)(
+    'the System settings description of the leader list: only the ATM crew titled are crew, in %s',
+    (locale, words) => {
+      expect(
+        translate(locale, 'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds'),
+      ).toBe(words);
+    },
+  );
+
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {
     const missing = ATM_SHORTCUTS.flatMap((shortcut) => [
       shortcut.titleKey,

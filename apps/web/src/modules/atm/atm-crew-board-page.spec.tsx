@@ -501,6 +501,30 @@ describe('§20 — nobody with no role recorded is seated anew', () => {
     expect(say).toContain('refusedAsNoRole(decision.reason)');
     expect(say).toContain("t('atm.crew.refusal.person.NO_ROLE', vars)");
   });
+
+  // Second review of §20's fixes, finding 2: §20.3 and the CHANGELOG said every gesture refuses
+  // «in NO_ROLE's words». Only the toast of a drop, a pick or «ضع هنا» does; «تبديل» and the slot
+  // under a drag say it in the shared words of §20.5 — what the documents say now.
+  it('«تبديل» and the slot under a drag say it in the shared words; the toast alone in NO_ROLE’s', () => {
+    expect(PAGE.match(/'atm\.crew\.refusal\.person\.NO_ROLE'/gu)).toHaveLength(1);
+    const swap = PAGE.slice(PAGE.indexOf('<CrewSwapDialog<AtmPlanRow>'));
+    expect(swap.slice(0, swap.indexOf('/>\n'))).toContain('rules={swapRules}');
+    expect(read('../operations/components/CrewSwapDialog.tsx')).toContain(
+      't(`operations.crewPlan.swap.reason.${reason}`, { row: toRow })',
+    );
+    expect(PAGE).toContain('overDecision={overDecision}');
+    expect(read('../operations/components/CrewPlanSlot.tsx')).toContain(
+      'refusedAsNoRole(overDecision.reason)',
+    );
+    expect(t('operations.crewPlan.swap.reason.noRole')).toBe(
+      'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
+    );
+    expect(t('operations.crewPlan.wrongSlot.over.noRole')).toBe('لم يُحدَّد دوره بعد');
+    expect(t('operations.crewPlan.swap.reason.noRole', undefined, 'en')).toBe(
+      'no role set yet — takes no new slot until one is set',
+    );
+    expect(t('operations.crewPlan.wrongSlot.over.noRole', undefined, 'en')).toBe('No role set yet');
+  });
 });
 
 describe('the notices of §10.8 item 4', () => {

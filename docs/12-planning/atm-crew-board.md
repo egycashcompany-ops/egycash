@@ -4280,10 +4280,10 @@ branch (§19) stay.
 | Screen | Now | Code |
 |---|---|---|
 | «كشف الأطقم» (`/operations/requirements`) | Everybody of the ticked departments in reach, whatever his title (as before §18); the flags as before. | `pool()` |
-| «لوحة التشغيلة» | «القادة» the ticked «قائد» (blue last), «الأخصائيون» the ticked «أخصائي» alone; the unmarked in neither, in no slot's list; a pool empty for want of marks says so with a link to «كشف الأطقم». The save refuses the unmarked newly placed in any slot, and so does every gesture (the review's finding 3): seated, he moves to no other slot or row, and his row without a van gets none. The bar keeps no «يوم التشغيلة». | `listPool`, `slotPickList`, `CrewPoolMarksHint`, `refuseWrongSlots`, `resolveDrop` (`marked`), `SwapRules.marked` |
+| «لوحة التشغيلة» | «القادة» the ticked «قائد» (blue last), «الأخصائيون» the ticked «أخصائي» alone; the unmarked in neither, in no slot's list; a pool empty for want of marks says so with a link to «كشف الأطقم». The save refuses the unmarked newly placed in any slot, and so does every gesture (the review's finding 3): seated, he moves to no other slot or row, and his row without a van gets none, said in his own words (`vanNoRoleWho`) whichever slot he holds. The bar keeps no «يوم التشغيلة». | `listPool`, `slotPickList`, `CrewPoolMarksHint`, `refuseWrongSlots`, `resolveDrop` (`marked`), `SwapRules.marked` |
 | «الطاقم الثابت» | The same pools and hint; its save the same refusal, and its gestures — a captain's riders included — the same rule. | `StandingCrewPage.tsx`, `refuseWrongSlots`, `mayTakeNewSeat` |
 | «تحميل الطاقم الثابت» on the board | Somebody unmarked is left off and counted as a seat that does not fit him. | `standingForDay` |
-| «لوحة تشغيلة الصراف الآلي» | People: ATM's staff of the branch, whatever their title. Pools: the recorded only; nobody recorded → both pools say so with a link to «القادة والأخصائيون». The save refuses an unrecorded person newly placed (`NO_ROLE`), and so does every gesture, in `NO_ROLE`'s words. The bar keeps no «يوم التشغيلة». | `atmCrewMember`, `atmSlotPickList`, `personRefusalDetails`, `atmResolveDrop` (`recorded`) |
+| «لوحة تشغيلة الصراف الآلي» | People: ATM's staff of the branch, whatever their title. Pools: the recorded only; nobody recorded → both pools say so with a link to «القادة والأخصائيون». The save refuses an unrecorded person newly placed (`NO_ROLE`), and so does every gesture: a drop, a pick or «ضع هنا» in `NO_ROLE`'s words (its toast), «تبديل» in `swap.reason.noRole`'s and the slot under a drag in `wrongSlot.over.noRole`'s (§20.5; the second review of §20's fixes, finding 2). The bar keeps no «يوم التشغيلة». | `atmCrewMember`, `atmSlotPickList`, `personRefusalDetails`, `atmResolveDrop` (`recorded`), `SwapRules.marked` |
 | «القادة والأخصائيون» | Every ATM person of the branch; «لم يُحدَّد بعد» for the unrecorded; the counts as before §18; the line that the unset are not on the board. | `AtmCrewRolesPage.tsx` |
 | «إدارات العمليات», «موظفو الصراف الآلي — قائمة القائد», System settings | The hints and descriptions say the new rule (§20.5). | `i18n.ts`, `operations.settings.ts`, `atm.settings.ts` |
 
@@ -4308,7 +4308,9 @@ branch (§19) stay.
   refuses `noRole`), passed by «لوحة التشغيلة» and «الطاقم الثابت»; «الطاقم الثابت»'s captain's riders
   by `mayTakeNewSeat`; `SwapRules.marked` (`lib/crew-swap.ts`: the other row is a new seat); the
   board's `giveVan` refuses a row holding somebody unmarked (a van makes its seats new,
-  `crew.service.ts` `seatedOf`). ATM — `atmResolveDrop`'s `recorded` and `SwapRules.marked`, from
+  `crew.service.ts` `seatedOf`), asked before Round 23's misfit check: in «قائد الطاقم» he reads as
+  a specialist, and that check's «انقله إلى خانة تناسبه» is a move refused him (the second review of
+  §20's fixes, finding 1). ATM — `atmResolveDrop`'s `recorded` and `SwapRules.marked`, from
   `roleRecorded`. The held seat answers `stay` as before. `heldWordsOf` (`lib/crew-plan.ts`, finding
   4) words a held seat's ring by the slot, or — ticked neither — by his marks.
 
@@ -4338,9 +4340,9 @@ branch (§19) stay.
 | `operations.crewPlan.drop.noRoleWhy` (new, finding 3) | لا يأخذ خانة جديدة إلا مَن عُلِّم «قائد» أو «أخصائي»؛ علِّمه في «كشف الأطقم» أولًا. | Only somebody marked «Captain» or «Specialist» takes a new slot; mark them on the crew roster first. |
 | `operations.crewPlan.wrongSlot.over.noRole` (new, finding 3: over the slot, on the three boards) | لم يُحدَّد دوره بعد | No role set yet |
 | `operations.crewPlan.swap.reason.noRole` (new, finding 3: «تبديل», on both boards) | لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد | no role set yet — takes no new slot until one is set |
-| `operations.crewPlan.vanNoRoleWho` (new, finding 3: a van refused to his row, under `vanWrongSlot`) | {{names}} — غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم». أخرِجه من الصف أولًا، أو علِّمه في الكشف. | {{names}} — marked neither «Captain» nor «Specialist» on the crew roster. Take them off the row first, or mark them on the roster. |
+| `operations.crewPlan.vanNoRoleWho` (new, finding 3: a van refused to his row, under `vanWrongSlot`; whichever slot he holds, «قائد الطاقم» included — the second review, finding 1) | {{names}} — غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم». أخرِجه من الصف أولًا، أو علِّمه في الكشف. | {{names}} — marked neither «Captain» nor «Specialist» on the crew roster. Take them off the row first, or mark them on the roster. |
 | `operations.crewPlan.wrongSlot.held.noRole` (new, finding 4: the held seat of somebody ticked neither, in place of `held.notCaptain`'s «انقله إلى خانة أخصائي») | غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم» — بقي في هذه الخانة من قبل. أخرِجه، أو علِّمه في الكشف. | Marked neither «Captain» nor «Specialist» on the crew roster — kept in this slot from before. Take them out, or mark them on the roster. |
-| ATM's refused gesture (finding 3) | `atm.crew.refusal.person.NO_ROLE`, as the save's | |
+| ATM's refused drop, pick or «ضع هنا» (finding 3), its toast | `atm.crew.refusal.person.NO_ROLE`, as the save's; «تبديل» and the slot under a drag say `swap.reason.noRole` and `wrongSlot.over.noRole` (above), as on cash transfer (the second review of §20's fixes, finding 2) | |
 | `operations.crewPlan.refused.jobTitle` | **removed** | |
 
 The server's own registry descriptions say the same (`GET /settings` prints them when the catalog
@@ -4372,6 +4374,7 @@ there.
 | `atm/atm-crew-board-page.spec.tsx` (3 cases), `atm/atm-crew-roles-page.spec.tsx` (1 case; §18's cases back) | render | the unrecorded in neither pool; nobody recorded → both pools' hint and link to `/atm/crew-roles?branch=`; leaders only → the specialists' empty words; the roles screen's line while anybody is unset |
 | `operations/operations-i18n.spec.ts`, `atm/atm-i18n.spec.ts` | pure | every new key in both catalogs; every changed word of §20.5 pinned in both languages; `NO_ROLE`'s words; the pre-§18 badge |
 | The code review of §20 (Review log) | pure, render, source, real HTTP | `crew-role-marks.spec.ts` (2 cases: ids in capitals); `apps/api/.../crew/crew-roles.spec.ts` (new: `refuseWrongSlots` with capitals, the model's head); `crew-drag.spec.ts`, `crew-plan.spec.ts`, `crew-swap.spec.ts`, `standing-crew.spec.ts`, `atm-crew-drag.spec.ts` (no new seat for the unmarked or unrecorded); page pins in `crew-drag.spec.ts`, `standing-crew-page.spec.tsx`, `atm-crew-board-page.spec.tsx`; the held words (`heldWordsOf`, a rendered ring, `operations-i18n.spec.ts`); the comments' pins in `operations-crew-plan.spec.ts`, `crew-people.spec.ts`, `atm-crew-roles-page.spec.tsx` |
+| The second review of §20's fixes (Review log) | source, pure, real HTTP | `crew-drag.spec.ts` (the van's refusal asks the marks before Round 23); `atm-crew-board-page.spec.tsx` (the ATM board's words per gesture); `crew-role-marks.spec.ts` (the standing crew refuses the unmarked sent in capitals) |
 
 ### 20.7 What §20 changes in this document
 
@@ -4903,6 +4906,18 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Second review of §20's fixes — 2026-12-06
+
+Three verified findings of a review of the fixes above. The behaviour fix was written test first
+(the test seen failing for the defect, then green); the two documents' fixes are pinned by tests of
+what they now say. None was found not to be a defect.
+
+| # | Finding | Fix | Test | Text changed |
+|---|---|---|---|---|
+| 1 | A van given on «لوحة التشغيلة» to a row holding somebody ticked neither in «قائد الطاقم»: Round 23's misfit check (`rowMisfits`, `crewRoleOf` reading him a specialist) ran first and told the planner to move him to a slot that fits (`vanWrongSlotWho`) — a move `resolveDrop` (`noRole`) and the save refuse him. The class of finding 4, fixed then for the ring only. | `giveVan` asks the §20 check (`mayBeSeatedAnew`, `vanNoRoleWho`) before Round 23's; the refusal and its first line unchanged. | `crew-drag.spec.ts` (the misfit and the refused move, on the libs; the order, on the page — seen failing on the old order) | §20.3, §20.4, §20.5, §20.6; CHANGELOG |
+| 2 | §20.3 and the CHANGELOG said every ATM gesture refuses an unrecorded person «in `NO_ROLE`'s words»; only the toast of a drop, a pick or «ضع هنا» does — «تبديل» says `swap.reason.noRole` and the slot under a drag `wrongSlot.over.noRole`, as §20.5 lists. The behaviour was right. | Words only: §20.3's ATM row and §20.5's ATM gesture row name the three; the CHANGELOG the same. | `atm-crew-board-page.spec.tsx` (the toast alone names `NO_ROLE`; the swap and the slot the shared keys, both languages) | §20.3, §20.5, §20.6; CHANGELOG |
+| 3 | The Review log's finding 2 said `crew-role-marks.spec.ts`'s standing-crew case refuses the unmarked sent in capitals; it checked only a 200. The server refused him (`refuseWrongSlots`, pinned pure in `crew-roles.spec.ts`). | The case now sends somebody marked neither in capitals to a new seat and expects `NOT_A_SPECIALIST` with the id as sent; the Review log's words stand. | `crew-role-marks.spec.ts` | §20.6 |
 
 ### Code review of §20 — 2026-12-06
 

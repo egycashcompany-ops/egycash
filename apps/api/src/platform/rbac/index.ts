@@ -11,6 +11,7 @@ export {
   keysAdded,
   type DelegatedGrantsCopied,
   type GrantAlongsidePair,
+  type GrantAlongsideReach,
   type GrantsAlongsideResult,
   type RoleGrantsCopied,
 } from './grant-alongside';

@@ -1818,7 +1818,8 @@ export interface OperationsVaultHeldReportDto {
 //      assigned exactly as in legacy. (Owner decision, carried since PR 1.)
 //      ROUND 23 — the owner reversed it for the two role flags, and only those: «ممنوع ان اعين قائد
 //      مكان اخصائى والعكس الا فى حالة انه قائد اخصائى». «قائد» and «أخصائي» now decide which SLOT a
-//      person may newly take (`crewRoleOf`, `fitsCrewSlot`); the other eight still gate nothing.
+//      person may newly take (`crewMarksFitSlot`: Round 23's `fitsCrewSlot` on `crewRoleOf`, and —
+//      §20 — nobody marked neither takes any slot newly); the other eight still gate nothing.
 //   2. The record is OPERATIONS-OWNED, not a set of extra columns on the HR employee. Legacy wrote
 //      them onto `employees` because it had one database and no module boundary; ECMS does. HR
 //      owns the person, Operations owns "what this person is to Operations", and the two meet
@@ -2800,9 +2801,11 @@ const crewDirection = () =>
  *   · A person NEWLY put on the row must not be away that day (the pool's `availability`: HR has
  *     them absent, or on leave) → else 422 `OPERATIONS_CREW_MEMBER_ABSENT`. Somebody already on the
  *     row stays, so a planner can still save the row's other changes.
- *   · Round 23 — a person NEWLY put in a slot must fit it (`fitsCrewSlot`: «قائد الطاقم» a captain
- *     or a dual, «أخصائي 1/2» a specialist or a dual) → else 422 `OPERATIONS_CREW_MEMBER_WRONG_SLOT`.
- *     Somebody already in that same slot of that same row stays.
+ *   · Round 23 — a person NEWLY put in a slot must fit it by his marks (`crewMarksFitSlot`: «قائد
+ *     الطاقم» a captain or a dual, «أخصائي 1/2» a specialist or a dual — and, §20, nobody marked
+ *     neither «قائد» nor «أخصائي» on «كشف الأطقم» fits any slot newly) → else 422
+ *     `OPERATIONS_CREW_MEMBER_WRONG_SLOT`. Somebody already in that same slot of that same row
+ *     stays.
  *   · Up to `CREW_SLOT_CAPACITY` people per slot (here). «من 1 ل 2 قادة و من 2 ل 4 اخصائيين» — the
  *     MINIMUMS are the board's warning (⚠), never a refusal: legacy enforced none (:2419), and a
  *     van is planned in steps.
@@ -3120,7 +3123,8 @@ const standingCrewSlot = (): z.ZodOptional<z.ZodArray<z.ZodString>> =>
 
 /**
  * One vehicle's standing crew. Beyond the shape, the server holds it to the day's own slot rule
- * (Round 23): a person NEWLY put in a slot must fit it (`fitsCrewSlot`) → else 422
+ * (Round 23): a person NEWLY put in a slot must fit it by his marks (`crewMarksFitSlot` — and, §20,
+ * nobody marked neither «قائد» nor «أخصائي» fits any slot newly) → else 422
  * `OPERATIONS_CREW_MEMBER_WRONG_SLOT`; somebody already in that slot of that vehicle's row stays.
  * The day is seeded from this row, so a seat the day would refuse must not be written here either.
  *

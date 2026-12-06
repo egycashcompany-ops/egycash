@@ -63,7 +63,7 @@ export const registerFleetSettings = (): void => {
   //
   // The three NAMES default to nothing: people's names do not belong in the code. They are what
   // the Fleet settings screen saves; the names the reports printed until this release were copied
-  // there once, by the deploy (`go-live/settings-defaults-to-db.ts`). A database with none saved
+  // there once, by the 2026-12 deploy (a one-off step, since removed). A database with none saved
   // prints the offices over blank lines (the print drops an empty line), and the screen asks for a
   // name before it saves one. The offices and the endorsement line name nobody, and stay here.
   //

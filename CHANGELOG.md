@@ -11,6 +11,27 @@ its entry here in the same PR.
 
 ### Security
 
+- **PR-1's one-off signatory copies are removed, and IT's stored run reports are masked**
+  (security step 3, the follow-up of PR-1; `docs/09-guides/railway-deployment.md` §4b–§4c).
+  - **Removed.** The two one-off steps that copied the names the papers printed into their
+    settings — Fleet's custody papers, licence-expense memo and printed reports, and the ID card's
+    signer — ran in production with the PR-1 deploy (both `done`, names written). Their files, the
+    constants that held the names, their unit and integration specs and their start calls in
+    `server.ts` are deleted. The settings they wrote stay in the database, changed from their
+    screens; the code's defaults already name nobody. No screen changes.
+  - **IT's run reports name no phone, SIM or device whole.** The one-off step
+    `go-live:it-mask-outcomes:v1` (api only, right after Fleet's masking) rewrites the outcome of
+    every `it_go_live_runs` row so each phone number, SIM serial (ICCID) and device serial, tag,
+    printed label or IMEI becomes its last four («•••• 1234»): by field name (`phoneNumber`,
+    `simSerial`, `serial`, `serialNumber`, `registerSerial`, `imei`, the branch custody's `tag` —
+    a Dell's service tag, which the register keeps as its serial — and `externalTag` …, and an
+    entry's `value`, `register`, `sheetValue`, `old` or `new` when its `field` names one of them)
+    and, inside any other text, by shape (Egyptian mobiles, 19–20-digit ICCIDs, 15-digit IMEIs).
+    Nothing else on a row changes — names, employee and asset codes, counts and dates stay — a row
+    with nothing to mask is not written, and the step's own run row keeps counts only
+    (`{ rows, masked, phones, sims, serials, failed }`). A row that cannot be written leaves the
+    run unrecorded, so the next boot retries. New `apps/api/src/modules/it/go-live/masking.ts`,
+    `mask-outcomes.ts`, their spec and `tests/integration/it-go-live-mask-outcomes.spec.ts`.
 - **The company's real data leaves the repository; it lives only in the database** (PR-1 of the
   2026-12 security remediation, `docs/09-guides/railway-deployment.md` §4b–§4c). The repository —
   public at the time — held the go-live data the deploys imported once (fuel cards with their

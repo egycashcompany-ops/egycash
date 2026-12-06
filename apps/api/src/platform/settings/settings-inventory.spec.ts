@@ -316,8 +316,8 @@ describe('the signature block on a printed Fleet report', () => {
       FleetSettingKeys.ReportApprovedByName,
       FleetSettingKeys.ReportEndorsedByName,
     ]) {
-      // People's names are what the Fleet settings screen saves; the deploy copied today's once
-      // (go-live/settings-defaults-to-db.ts).
+      // People's names are what the Fleet settings screen saves; the 2026-12 deploy copied the
+      // names the reports printed until then, once.
       expect(byKey.get(key)?.defaultValue, `${key} names nobody`).toBe('');
     }
   });

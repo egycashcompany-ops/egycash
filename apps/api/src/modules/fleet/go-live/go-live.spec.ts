@@ -92,10 +92,10 @@ describe('the long-running processes are what import the vehicle registry', () =
     'startDealershipBackfillGoLive',
   ];
   /**
-   * Started by the api alone: the one-off masking of the stored run outcomes, and the one-off copy
-   * of today's signatories into their settings (the code defaults name nobody now).
+   * Started by the api alone: the one-off masking of the stored run outcomes — Fleet's, and IT's
+   * right after it (`it/go-live/mask-outcomes.ts`).
    */
-  const API_ONLY_STARTERS = ['startMaskOutcomesGoLive', 'startFleetSignatoriesToDbGoLive'];
+  const API_ONLY_STARTERS = ['startMaskOutcomesGoLive', 'startItMaskOutcomesGoLive'];
   /**
    * The steps that read a FILE of company data — the cars, the drivers' books and scans, the
    * odometer, workshop, violations and accidents books, the fuel cards and their photos — and the

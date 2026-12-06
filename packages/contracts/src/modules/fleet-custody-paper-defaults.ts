@@ -9,10 +9,9 @@
 //
 // The NAMES are not here. People's names do not belong in the code: they are what «إعداد المذكرات»
 // saves, in the database. The names his papers printed until this file stopped carrying them were
-// copied there once, by the deploy
-// (`apps/api/src/modules/fleet/go-live/settings-defaults-to-db.ts`), so not one paper changed. A
-// database that never saved a set-up prints every block's office over a blank line, ready to be
-// filled in on the screen.
+// copied there once, by the deploy of the 2026-12 security remediation (a one-off step, removed
+// once production had run it), so not one paper changed. A database that never saved a set-up
+// prints every block's office over a blank line, ready to be filled in on the screen.
 //
 // Each memo or letter keeps the set it was made with. Every paper is its own object literal — no
 // paper shares a block with another, so a copy of one can never change another.

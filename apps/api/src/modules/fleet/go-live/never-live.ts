@@ -8,11 +8,11 @@
 // install, CI, a preview — it never will be, so every boot of the api AND the worker waited ten
 // minutes per step and then wrote a refusal and a warning, forever.
 //
-// So a repair first asks the one question `settings-defaults-to-db.ts` asks: did the vehicle
-// import, the first of every Fleet go-live step, finish here? If not, the database never went
-// live, there is nothing to repair, and the step is closed for good with a counts-only
-// `{ notLive: true }`. A database that DID go live keeps the old behaviour exactly: wait for the
-// step's own prerequisites, refuse (unclaimed) when one is missing, run once.
+// So a repair first asks one question: did the vehicle import, the first of every Fleet go-live
+// step, finish here? If not, the database never went live, there is nothing to repair, and the
+// step is closed for good with a counts-only `{ notLive: true }`. A database that DID go live
+// keeps the old behaviour exactly: wait for the step's own prerequisites, refuse (unclaimed) when
+// one is missing, run once.
 import { logger } from '../../../infrastructure/logging/logger';
 import { FleetGoLiveRunModel, claimGoLiveRun, finishGoLiveRun } from './go-live-run.model';
 import { VEHICLE_GO_LIVE_MARK } from './vehicles';

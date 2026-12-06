@@ -27,8 +27,8 @@ const copy = <T>(value: T): T => structuredClone(value);
  * What the papers are, from what is stored: each paper as saved when it still passes the
  * contract's own rule for that paper, the code's default otherwise — a paper never saved, or saved
  * under an older shape, prints the code's offices with blank names rather than half a block. The
- * names themselves are in the set-up (copied there once by `go-live:fleet-signatories-to-db:v1`),
- * never in code. Pure, for its spec.
+ * names themselves are in the set-up (copied there once by the 2026-12 deploy), never in code.
+ * Pure, for its spec.
  */
 export const mergePaperSettings = (stored: unknown): FleetCustodyPaperSet => {
   const map =

@@ -518,8 +518,9 @@ write. «إعدادات الكارنيه» on the card's panel edits it (`/api/v
 company-wide, and a stale save is a 409. The card's public artwork is unsigned; the signature's
 bytes are served `private, no-store` only to a print-grant holder, audited as a `download`, and
 drawn onto the card in that session. No signature on file means the card prints unsigned. The
-signer the cards printed until 2026-12 was copied in once by `go-live:hr-id-card-signer-to-db:v1`
-(`hr_go_live_runs`, counts only), never over a value HR had set.
+signer the cards printed until 2026-12 was copied in once by a one-off step of that month's deploy
+(`hr_go_live_runs`, counts only), never over a value HR had set; the step was removed once
+production had run it.
 
 ## 5. Data lifecycle & operations
 

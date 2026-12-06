@@ -166,7 +166,7 @@ export const ShipmentFormDialog = ({
   const crewHintId = useId();
   const crewOn = open && !editing && canSeeCrew && collectionDate !== '';
   // §17 — ONE branch's crews: «الفرع», then that branch's board and pool of the collection day;
-  // §19 — it opens on the context's default (the caller's branch), so no choice is waited for.
+  // §19 — it opens on the context's default, so no choice is waited for.
   const pick = useCrewPickBranch(open && !editing && canSeeCrew);
   const crewBoard = useOperationsCrewBranchBoard(
     crewOn ? collectionDate : null,

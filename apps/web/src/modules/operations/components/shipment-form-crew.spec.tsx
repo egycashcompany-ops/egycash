@@ -139,6 +139,12 @@ describe('the shipment form — its collection crew is one branch’s (§17)', (
     expect(html).not.toContain('data-crew-pick-branch-prompt');
   });
 
+  // Code review of §19, finding 2: the default is the top bar's branch, the caller's own or the
+  // first listed (OB-1) — not only "the caller's branch", as the form's §19 note said.
+  it('its §19 note names the context’s default, not only the caller’s branch', () => {
+    expect(FORM).not.toContain("the context's default (the caller's branch)");
+  });
+
   it('a reader without the crew grant: no «الفرع», told why as before', () => {
     const html = render({ permissions: ['operationsShipment.view', 'operationsShipment.create'] });
     expect(html).not.toContain('data-crew-pick-branch');

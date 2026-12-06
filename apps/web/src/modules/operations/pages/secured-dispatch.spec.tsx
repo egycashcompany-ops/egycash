@@ -652,6 +652,19 @@ describe('«تعيين طاقم التسليم» — the crew of the ROW’s del
     expect(html).toContain('data-assign-delivery-captain');
   });
 
+  // Code review of §19, finding 2: the file's header still said «الفرع» opens on "the top bar's
+  // branch when offered, else the only one, else the reader chooses" — the rule §19 replaced, while
+  // the same file's §19 note said it opens on the default. One rule, the context's (§19, OB-1, OB-3).
+  it('§19 — its comments state where «الفرع» opens as the context answers it, never a choice', () => {
+    const header = ASSIGN.slice(0, ASSIGN.indexOf('\nimport ')).replace(/\n\/\/ ?/g, ' ');
+    expect(header).not.toContain('else the reader chooses');
+    expect(header).toContain(
+      "(the crew board's context: the top bar's branch when offered, else the caller's own, else " +
+        'the first listed — §19; «الفرع» switches among several)',
+    );
+    expect(ASSIGN).not.toContain("the context's default (the caller's branch)");
+  });
+
   it('§17 — a crew saved from another branch still shows its names; the boxes open on no crew', () => {
     const html = renderDialog(
       <AssignDeliveryCrewDialog target={target} onClose={() => undefined} />,

@@ -21,7 +21,9 @@
 //   · THE PERSON'S CARD on every chip, on a hover;
 //   · THE SLOT RULE (Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»):
 //     every way of seating somebody asks `resolveDrop`, which refuses a slot his role does not fit,
-//     in the board's words; a seat held from before the rule is ringed and worded, never removed;
+//     in the board's words — and (§20) every slot but his own to somebody ticked neither «قائد» nor
+//     «أخصائي» (`mayBeSeatedAnew`); a seat held from before the rule is ringed and worded, never
+//     removed;
 //   · «تراجع» takes back ONE operation a press (`lib/crew-undo.ts`), and Ctrl+Z (⌘Z) outside a box;
 //   · THE FILTERS — the vehicle's code, a person's name or code, the direction — view only;
 //   · «إزالة» of a vehicle is the board's bin, a step of the draft («تراجع» takes it back); and
@@ -42,7 +44,8 @@
 //     as on the board, so the draft is always a list the server takes.
 //   · A CAPTAIN MOVES WITH HIS CREW — this screen's rule since it was built («لما أنقل قائد طاقم على
 //     سيارة جديدة يسحب الأخصائيين اللى معاه»): put in another vehicle's «قائد الطاقم», the specialists
-//     riding with him follow where they fit and there is room (`placeWithCrew`).
+//     riding with him follow where they may newly sit and there is room (`placeWithCrew`,
+//     `mayTakeNewSeat` — §20: nobody ticked neither «قائد» nor «أخصائي» follows).
 //   · «حفظ (n)» sends the vehicles taken out (one DELETE each — removal is its own act on the server)
 //     and then the changed rows in ONE PUT, whose body is `toStandingPayloadRows`' as before.
 //
@@ -58,12 +61,7 @@
 // The pools' searches and icon filters are remembered in the URL across visits, as they were.
 import { useEffect, useMemo, useRef, useState, type DragEvent, type HTMLAttributes } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-  CREW_SLOT_CAPACITY,
-  fitsCrewSlot,
-  type Locale,
-  type OperationsCrewMemberDto,
-} from '@ecms/contracts';
+import { CREW_SLOT_CAPACITY, type Locale, type OperationsCrewMemberDto } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { useT } from '../../../platform/localization/useT';
@@ -141,6 +139,8 @@ import {
   freeMember,
   isCrewClash,
   listPool,
+  mayBeSeatedAnew,
+  mayTakeNewSeat,
   patchRow,
   planRefusal,
   planRowCard,
@@ -161,6 +161,7 @@ import {
   droppedMember,
   parseTargetKey,
   refusedAsAway,
+  refusedAsNoRole,
   refusedAsWrongSlot,
   resolveDrop,
   targetKey,
@@ -369,9 +370,13 @@ const StandingCrewBoard = (): JSX.Element => {
   const rosterReady = !directory.isPending && !directory.isError;
   const roleOf = (employeeId: string): CrewRole =>
     crewRoleOf(memberOf(employeeId)?.requirements ?? null);
-  /** May this person take this slot (Round 23)? Nobody on the roster, or nobody ticked, is a specialist. */
+  /**
+   * May this person NEWLY take this slot — the save's rule (Round 23 on the marks, and §20: nobody
+   * ticked neither «قائد» nor «أخصائي» takes any)? Somebody the roster does not name is not judged
+   * here (the save reads his marks): Round 23 as a specialist, as before.
+   */
   const fits = (employeeId: string, slot: CrewSlot): boolean =>
-    fitsCrewSlot(roleOf(employeeId), slot);
+    mayTakeNewSeat(memberOf(employeeId), slot);
 
   const directions = useMemo(
     () => [...(areaNames.data ?? [])].sort((a, b) => a.localeCompare(b, 'ar')),
@@ -451,7 +456,16 @@ const StandingCrewBoard = (): JSX.Element => {
     byId.has(employeeId) || seatOf(rows, employeeId) !== null;
   /** What a drop — or a pick from a slot's list, or «ضع هنا» — does here: the board's one rule. */
   const decide = (target: DropTarget | null, employeeId: string): DropDecision | null =>
-    target === null ? null : resolveDrop(rows, target, employeeId, roleOf(employeeId), null);
+    target === null
+      ? null
+      : resolveDrop(
+          rows,
+          target,
+          employeeId,
+          roleOf(employeeId),
+          null,
+          mayBeSeatedAnew(memberOf(employeeId)),
+        );
   /** A refused drop, SAID in the board's words: what is full, or (Round 23) whom the slot takes. */
   const sayRefusal = (decision: RefusedDrop, employeeId: string): void => {
     const vars = {
@@ -466,7 +480,9 @@ const StandingCrewBoard = (): JSX.Element => {
           ? 'operations.crewPlan.drop.awayWhy'
           : refusedAsWrongSlot(decision.reason)
             ? `operations.crewPlan.drop.${decision.reason}Why`
-            : 'operations.crewPlan.drop.takeOff',
+            : refusedAsNoRole(decision.reason)
+              ? 'operations.crewPlan.drop.noRoleWhy'
+              : 'operations.crewPlan.drop.takeOff',
         vars,
       ),
     );

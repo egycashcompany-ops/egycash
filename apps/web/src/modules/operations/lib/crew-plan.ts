@@ -542,6 +542,30 @@ export type CrewRole = OperationsCrewRole;
 export { crewMarksFitSlot, crewRoleOf, fitsCrewSlot, isCrewRoleMarked };
 
 /**
+ * §20 — may the board seat this member ANEW (any seat but the one he holds)? Only when he is ticked
+ * «قائد» or «أخصائي» on «كشف الأطقم» — the save's rule (`crewMarksFitSlot` refuses him in every new
+ * slot otherwise). Somebody the roster does not name is not judged here — his marks cannot be read,
+ * and the save, which reads them, decides — as `rowMisfits` and `standingForDay` leave him. Code
+ * review of §20, finding 3: every way of seating somebody asks it (the drop, a pick, «ضع هنا», the
+ * swap, a captain's riders, a van given to a row).
+ */
+export const mayBeSeatedAnew = (member: OperationsCrewMemberDto | undefined): boolean =>
+  member === undefined || isCrewRoleMarked(member.requirements);
+
+/**
+ * §20 — may this member NEWLY take this slot: the save's own rule (`crewMarksFitSlot`) for somebody
+ * the roster names; Round 23 on `crewRoleOf(null)` for somebody it does not (not judged here, as
+ * `mayBeSeatedAnew`).
+ */
+export const mayTakeNewSeat = (
+  member: OperationsCrewMemberDto | undefined,
+  slot: CrewSlot,
+): boolean =>
+  member === undefined
+    ? fitsCrewSlot(crewRoleOf(null), slot)
+    : crewMarksFitSlot(member.requirements, slot);
+
+/**
  * Why a slot will not take somebody of this role, in the save's own two words (its `NOT_A_CAPTAIN`
  * and `NOT_A_SPECIALIST`), or null when it fits. Round 23 — the owner: «ممنوع ان اعين قائد مكان
  * اخصائى والعكس الا فى حالة انه قائد اخصائى». A REFUSAL, every way a person is put in a slot (the

@@ -31,6 +31,10 @@
 // does not fit (`wrongSlotOf`) refuses him like a full one, with its own words — «لا يُعيَّن قائد في
 // خانة أخصائي» / «لا يُعيَّن أخصائي في خانة القائد» — and a drop on the row never routes him into one.
 //
+// §20 (docs/12-planning/atm-crew-board.md) — the role is only the one marked. Somebody ticked neither
+// «قائد» nor «أخصائي» on «كشف الأطقم» (`marked` false) takes NO new seat — the save's
+// `crewMarksFitSlot` — and is refused anywhere but the slot he holds, in his own words (`noRole`).
+//
 // The page keeps the DOM half (reading the marks under the pointer, the events); everything that
 // decides is here, pure, and pinned in `crew-drag.spec.ts`.
 import {
@@ -147,8 +151,9 @@ export const parseTargetKey = (key: string): DropTarget | null => {
 /**
  * The slots a drop ON THE ROW tries, in order, for a role — the legacy board's own routing
  * (tashghela.ejs:1316-1325: a leader to the captain's column, a specialist to a specialist's, «both»
- * to either) — and, since Round 23, exactly the slots the role FITS (`fitsCrewSlot`), so a loose
- * drop never lands anybody where the save would refuse him:
+ * to either) — and, since Round 23, exactly the slots the role FITS (`fitsCrewSlot`); with §20's
+ * `marked` (`crewMarksFitSlot`: nobody marked neither takes any), a loose drop never lands anybody
+ * where the save would refuse him:
  *   · a captain → «قائد الطاقم» only — a specialist's slot refuses a captain-only, aimed at or not;
  *   · a specialist who also leads (blue) → «قائد الطاقم» first, then the specialists' — «اقدر
  *     اوظفهم ك قائد او اخصائى»;
@@ -163,12 +168,13 @@ export const rowDropSlots = (role: CrewRole): readonly CrewSlot[] =>
 
 /**
  * Why a drop is refused — each said in its own words (`operations.crewPlan.drop.*`): a slot or a
- * row full; (Round 22) the person AWAY that day — `absent` or `onLeave`, HR's two answers; or
+ * row full; (Round 22) the person AWAY that day — `absent` or `onLeave`, HR's two answers;
  * (Round 23) a slot his role does not fit — `notCaptain` (a specialist aimed at «قائد الطاقم») or
- * `notSpecialist` (a captain-only aimed at «أخصائي 1/2»).
+ * `notSpecialist` (a captain-only aimed at «أخصائي 1/2»); or (§20) `noRole` — he has no role marked
+ * (CIT: «كشف الأطقم») or recorded (ATM: «القادة والأخصائيون»), so no new seat takes him.
  */
 export type DropRefusal =
-  'full' | 'captainFull' | 'specialistsFull' | 'rowFull' | CrewAway | WrongSlot;
+  'full' | 'captainFull' | 'specialistsFull' | 'rowFull' | CrewAway | WrongSlot | 'noRole';
 
 /** Is this refusal about the person (away), not about the room on the row? */
 export const refusedAsAway = (reason: DropRefusal): reason is CrewAway =>
@@ -177,6 +183,9 @@ export const refusedAsAway = (reason: DropRefusal): reason is CrewAway =>
 /** Is this refusal the slot's role — not his to take, whatever room it has? */
 export const refusedAsWrongSlot = (reason: DropRefusal): reason is WrongSlot =>
   reason === 'notCaptain' || reason === 'notSpecialist';
+
+/** §20 — is this refusal his having no role marked (or recorded): no new seat, whatever its room? */
+export const refusedAsNoRole = (reason: DropRefusal): reason is 'noRole' => reason === 'noRole';
 
 /**
  * What a drop does — the drag's, and the same answer for a pick from a slot's list (Round 22 E) and
@@ -208,6 +217,10 @@ const FULL_ROW: Record<CrewRole, DropRefusal> = {
  * with the reason. Two moves stay open, as the server's own rule (`OPERATIONS_CREW_MEMBER_ABSENT`)
  * leaves them: off the board onto a pool, and from slot to slot on the row he ALREADY sits on —
  * somebody seated before HR recorded the absence keeps his seat until the planner takes him off.
+ *
+ * `marked` (§20, `mayBeSeatedAnew`): false for somebody ticked neither «قائد» nor «أخصائي» — the
+ * save takes him in no slot but the one he holds (`crewMarksFitSlot`), so every other slot, of his
+ * row or another, refuses him (`noRole`); he stays where he sits, and a pool takes him off.
  */
 export const resolveDrop = (
   rows: readonly PlanRow[],
@@ -215,6 +228,7 @@ export const resolveDrop = (
   employeeId: string,
   role: CrewRole,
   away: CrewAway | null = null,
+  marked = true,
 ): DropDecision => {
   if (target.kind === 'pool') {
     return seatOf(rows, employeeId) === null ? { kind: 'stay' } : { kind: 'free' };
@@ -231,6 +245,8 @@ export const resolveDrop = (
     const refusal = slotRefusal(rows, target.key, target.slot, employeeId);
     // Already in this very slot — a seat held before the rule included: nothing to do.
     if (refusal === 'here') return { kind: 'stay' };
+    // §20: no role marked — no new seat at all, whatever its room or its role.
+    if (!marked) return { kind: 'refuse', key: target.key, slots: [target.slot], reason: 'noRole' };
     // Round 23: not his role's slot — refused whatever room it has (the more lasting reason).
     const wrong = wrongSlotOf(role, target.slot);
     if (wrong !== null) {
@@ -244,6 +260,7 @@ export const resolveDrop = (
   // loose drop is no reason to move him from captain to specialist.
   if (seatOf(rows, employeeId)?.key === target.key) return { kind: 'stay' };
   const slots = rowDropSlots(role);
+  if (!marked) return { kind: 'refuse', key: target.key, slots, reason: 'noRole' };
   const open = slots.find((slot) => slotRefusal(rows, target.key, slot, employeeId) === null);
   return open === undefined
     ? { kind: 'refuse', key: target.key, slots, reason: FULL_ROW[role] }

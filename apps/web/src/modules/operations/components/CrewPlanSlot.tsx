@@ -23,6 +23,7 @@ import { cn } from '../../../shared/lib/cn';
 import { BoardIcon, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   refusedAsAway,
+  refusedAsNoRole,
   refusedAsWrongSlot,
   type DropDecision,
   type DropTarget,
@@ -119,7 +120,9 @@ export const CrewPlanSlot = ({
   const refusedWord =
     overDecision?.kind === 'refuse' && refusedAsAway(overDecision.reason)
       ? t(`operations.crewPlan.away.day.${overDecision.reason}`)
-      : overDecision?.kind === 'refuse' && refusedAsWrongSlot(overDecision.reason)
+      : overDecision?.kind === 'refuse' &&
+          // §20 — no role marked (recorded, on ATM): «لم يُحدَّد دوره بعد», as a slot of the other role.
+          (refusedAsWrongSlot(overDecision.reason) || refusedAsNoRole(overDecision.reason))
         ? t(`operations.crewPlan.wrongSlot.over.${overDecision.reason}`)
         : t('operations.crewPlan.slotFull');
   return (

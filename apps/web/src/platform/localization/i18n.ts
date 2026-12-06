@@ -13603,6 +13603,12 @@ const en: Record<string, string> = {
     '{{name}} is a captain only. The specialists’ slots take a specialist, or somebody who is both captain and specialist.',
   'operations.crewPlan.wrongSlot.over.notCaptain': 'Captains only',
   'operations.crewPlan.wrongSlot.over.notSpecialist': 'Specialists only',
+  // §20, code review finding 3: somebody with no role marked (or recorded, ATM) takes no new seat.
+  'operations.crewPlan.drop.noRole':
+    '{{name}} is marked neither «Captain» nor «Specialist» on the crew roster',
+  'operations.crewPlan.drop.noRoleWhy':
+    'Only somebody marked «Captain» or «Specialist» takes a new slot; mark them on the crew roster first.',
+  'operations.crewPlan.wrongSlot.over.noRole': 'No role set yet',
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'Not a captain',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'Not a specialist',
   'operations.crewPlan.wrongSlot.held.notCaptain':
@@ -13623,6 +13629,8 @@ const en: Record<string, string> = {
     'No vehicle for a row with somebody in a slot that is not their role’s',
   'operations.crewPlan.vanWrongSlotWho':
     '{{names}} — take them out, or move them to a slot that fits, first.',
+  'operations.crewPlan.vanNoRoleWho':
+    '{{names}} — marked neither «Captain» nor «Specialist» on the crew roster. Take them off the row first, or mark them on the roster.',
   'operations.crewPlan.card.attendance': 'Attendance',
   'operations.crewPlan.card.attendanceNone': 'No absence or leave on record',
   'operations.crewPlan.standing': 'Standing crew',
@@ -13856,6 +13864,7 @@ const en: Record<string, string> = {
     'not a captain — the captain’s slot takes captains only',
   'operations.crewPlan.swap.reason.notSpecialist':
     'not a specialist — the specialists’ slots take specialists only',
+  'operations.crewPlan.swap.reason.noRole': 'no role set yet — takes no new slot until one is set',
   'operations.crewPlan.swap.reason.captainFull': 'the captain’s slot on {{row}} is full',
   'operations.crewPlan.swap.reason.specialistsFull': 'both specialist slots on {{row}} are full',
   'operations.crewPlan.swap.reason.archivedType':
@@ -31812,6 +31821,11 @@ const ar: Record<string, string> = {
     '{{name}} قائد فقط. خانتا الأخصائيين للأخصائي، أو لمن هو قائد وأخصائي معًا.',
   'operations.crewPlan.wrongSlot.over.notCaptain': 'للقادة فقط',
   'operations.crewPlan.wrongSlot.over.notSpecialist': 'للأخصائيين فقط',
+  // §20، المراجعة البند 3: مَن لم يُعلَّم دوره (أو لم يُحدَّد في الصراف الآلي) لا يأخذ خانة جديدة.
+  'operations.crewPlan.drop.noRole': '{{name}} غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم»',
+  'operations.crewPlan.drop.noRoleWhy':
+    'لا يأخذ خانة جديدة إلا مَن عُلِّم «قائد» أو «أخصائي»؛ علِّمه في «كشف الأطقم» أولًا.',
+  'operations.crewPlan.wrongSlot.over.noRole': 'لم يُحدَّد دوره بعد',
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'ليس قائدًا',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'ليس أخصائيًا',
   'operations.crewPlan.wrongSlot.held.notCaptain':
@@ -31828,6 +31842,8 @@ const ar: Record<string, string> = {
     '{{names}} — أطول من {{max}} حرفًا وليس أسماء مناطق. اكتبه على المركبة.',
   'operations.crewPlan.vanWrongSlot': 'لا تُعطى سيارة لصف عليه من يجلس في خانة لا تناسبه',
   'operations.crewPlan.vanWrongSlotWho': '{{names}} — أخرِجه أو انقله إلى خانة تناسبه أولًا.',
+  'operations.crewPlan.vanNoRoleWho':
+    '{{names}} — غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم». أخرِجه من الصف أولًا، أو علِّمه في الكشف.',
   'operations.crewPlan.card.attendance': 'الحضور',
   'operations.crewPlan.card.attendanceNone': 'لم يُسجَّل غياب ولا إجازة',
   'operations.crewPlan.standing': 'الطاقم الثابت',
@@ -32055,6 +32071,7 @@ const ar: Record<string, string> = {
   'operations.crewPlan.swap.reason.onLeave': 'في إجازة في هذا اليوم',
   'operations.crewPlan.swap.reason.notCaptain': 'ليس قائدًا — خانة القائد للقادة فقط',
   'operations.crewPlan.swap.reason.notSpecialist': 'ليس أخصائيًا — خانتا الأخصائيين للأخصائيين فقط',
+  'operations.crewPlan.swap.reason.noRole': 'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
   'operations.crewPlan.swap.reason.captainFull': 'خانة القائد في {{row}} ممتلئة',
   'operations.crewPlan.swap.reason.specialistsFull': 'خانتا الأخصائيين في {{row}} ممتلئتان',
   'operations.crewPlan.swap.reason.archivedType': 'نوع مؤرشف — لا يُعطى لسيارة أخرى',

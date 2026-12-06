@@ -37,6 +37,8 @@ import {
   listPool,
   loadStandingIntoPlan,
   looseRowNumber,
+  mayBeSeatedAnew,
+  mayTakeNewSeat,
   NO_SHIFT_TYPE,
   SHIFT_TYPE_LIST,
   matchesShiftType,
@@ -296,6 +298,27 @@ describe('crewRoleOf — green, BLUE, red', () => {
     expect(planPoolOf(member('2', { isSpecialist: true }))).toBe('specialists');
     expect(planPoolOf(member('3', {}))).toBeNull();
     expect(planPoolOf(member('4', null))).toBeNull();
+  });
+
+  // Code review of §20, finding 3: every way of seating somebody anew asks the save's rule
+  // (`crewMarksFitSlot`) — somebody ticked neither, or with no row, takes no new seat; somebody the
+  // roster does not name is not judged here (the save reads his marks), as before.
+  it('who may be seated anew, and in which slot — the save’s own rule', () => {
+    expect(mayBeSeatedAnew(member('1', { isCaptain: true }))).toBe(true);
+    expect(mayBeSeatedAnew(member('2', { isSpecialist: true }))).toBe(true);
+    expect(mayBeSeatedAnew(member('3', {}))).toBe(false);
+    expect(mayBeSeatedAnew(member('4', null))).toBe(false);
+    expect(mayBeSeatedAnew(undefined)).toBe(true);
+    for (const slot of CREW_SLOTS) {
+      expect(mayTakeNewSeat(member('3', {}), slot), slot).toBe(false);
+      expect(mayTakeNewSeat(member('4', null), slot), slot).toBe(false);
+      expect(mayTakeNewSeat(member('5', { isCaptain: true, isSpecialist: true }), slot)).toBe(true);
+      expect(mayTakeNewSeat(undefined, slot), slot).toBe(slot !== 'captain');
+    }
+    expect(mayTakeNewSeat(member('1', { isCaptain: true }), 'captain')).toBe(true);
+    expect(mayTakeNewSeat(member('1', { isCaptain: true }), 'specialist1')).toBe(false);
+    expect(mayTakeNewSeat(member('2', { isSpecialist: true }), 'specialist2')).toBe(true);
+    expect(mayTakeNewSeat(member('2', { isSpecialist: true }), 'captain')).toBe(false);
   });
 
   // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى».

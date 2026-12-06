@@ -353,7 +353,9 @@ describe('Round 27 — what stays the standing crew’s own', () => {
 
   it('reads the roster without the day’s facts, and asks the drop with nobody away', () => {
     expect(PAGE).toContain('(directory.data?.members ?? []).map(standingMember)');
-    expect(PAGE).toContain('resolveDrop(rows, target, employeeId, roleOf(employeeId), null)');
+    expect(PAGE).toMatch(
+      /resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*null,/u,
+    );
   });
 
   it('the person’s card: «في الطاقم الثابت», and no attendance line', () => {
@@ -1155,5 +1157,21 @@ describe('§20 — the standing crew’s pools hold the marked only', () => {
     const captains = between(html, 'data-plan-pool="captains"', '</section>');
     expect(text(captains)).not.toContain(t('operations.crew.pools.noCaptainsFlagged'));
     expect(captains).toContain(CAPTAIN.fullNameAr);
+  });
+});
+
+// Code review of §20, finding 3 (case 1): every way of seating somebody anew on «الطاقم الثابت» —
+// the drop, a pick, «ضع هنا», and the crew that rides with a captain — asks the save's rule: somebody
+// ticked neither «قائد» nor «أخصائي» takes no new seat. Before, `fits` read him as a specialist.
+describe('§20 — «الطاقم الثابت» seats nobody marked neither anew', () => {
+  it('the drop and the captain’s riders ask the marks — never the bare Round 23 role', () => {
+    expect(PAGE).toContain('mayTakeNewSeat(memberOf(employeeId), slot)');
+    expect(PAGE).not.toContain('fitsCrewSlot(roleOf(employeeId), slot)');
+    expect(PAGE).toMatch(
+      /resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*null,\s*mayBeSeatedAnew\(memberOf\(employeeId\)\),\s*\)/u,
+    );
+    expect(PAGE).toContain("'operations.crewPlan.drop.noRoleWhy'");
+    // The head no longer says that nobody ticked is a specialist.
+    expect(PAGE).not.toContain('nobody ticked, is a specialist');
   });
 });

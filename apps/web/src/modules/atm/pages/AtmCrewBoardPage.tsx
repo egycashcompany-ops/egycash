@@ -145,6 +145,7 @@ import {
   droppedMember,
   parseTargetKey,
   refusedAsAway,
+  refusedAsNoRole,
   refusedAsWrongSlot,
   targetKey,
   type DropDecision,
@@ -598,6 +599,14 @@ const AtmCrewBoard = (): JSX.Element => {
     byId.get(employeeId) ?? unknownMember(employeeId, t('operations.crewPlan.unknownPerson'));
   const roleOf = (employeeId: string): AtmCrewRole =>
     personById.get(employeeId)?.role ?? 'specialist';
+  /**
+   * §20 — is his role recorded on «القادة والأخصائيون»? Without it the save refuses him in any slot
+   * he does not hold (`NO_ROLE`): D7's specialist (`roleOf`) is only for a seat already held, so
+   * every way of seating him anew — the drop, a pick, «ضع هنا», «تبديل» — refuses him. Somebody the
+   * board does not name is not judged here (the save is).
+   */
+  const recordedOf = (employeeId: string): boolean =>
+    personById.get(employeeId)?.roleRecorded !== false;
   const rosterReady = board.data !== undefined;
 
   // ── The catalogs, in the board's own answer (D5: ATM readers need only the ATM key) ─────────
@@ -743,6 +752,7 @@ const AtmCrewBoard = (): JSX.Element => {
           roleOf(employeeId),
           awayOf(memberOf(employeeId)),
           from,
+          recordedOf(employeeId),
         );
   /** A refused drop, SAID — the CIT board's words, the ATM board's slot names. */
   const sayRefusal = (decision: RefusedDrop, employeeId: string): void => {
@@ -752,6 +762,11 @@ const AtmCrewBoard = (): JSX.Element => {
       row: row === undefined ? '—' : rowLabel(row),
       name: shownMember(employeeId).fullNameAr,
     };
+    // §20 — no role recorded: the save's own words for it (`NO_ROLE`), which say where it is set.
+    if (refusedAsNoRole(decision.reason)) {
+      toast.error(t('atm.crew.refusal.person.NO_ROLE', vars));
+      return;
+    }
     toast.error(
       t(`operations.crewPlan.drop.${decision.reason}`, vars),
       t(
@@ -1164,6 +1179,8 @@ const AtmCrewBoard = (): JSX.Element => {
   const swapRules: SwapRules = {
     roleOf: (employeeId) => (byId.has(employeeId) ? citRoleOf(roleOf(employeeId)) : null),
     awayOf: (employeeId) => awayOf(memberOf(employeeId)),
+    // §20 — the other row is a new seat: nobody with no role recorded takes one (`NO_ROLE`).
+    marked: recordedOf,
     typeMayGo: (shiftTypeId, toKey) => {
       const type = shiftTypes.find((candidate) => candidate.id === shiftTypeId);
       return (

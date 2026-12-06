@@ -712,8 +712,9 @@ describe('Round 23 — «الطاقم الثابت»: the same slot rule, and th
     // Round 27 — the board's twin: every way of seating somebody asks the board's own rule
     // (`resolveDrop`, which refuses a slot his role does not fit), and a refusal is said by the
     // board's own words, «لا يُعيَّن …» then whom the slot takes.
-    expect(page).toContain(
-      'target === null ? null : resolveDrop(rows, target, employeeId, roleOf(employeeId), null);',
+    // (§20 — with his marks: nobody ticked neither «قائد» nor «أخصائي» takes a new seat.)
+    expect(page).toMatch(
+      /target === null\s*\?\s*null\s*:\s*resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*null,\s*mayBeSeatedAnew\(memberOf\(employeeId\)\),\s*\);/u,
     );
     const drop = page.slice(page.indexOf('onDrop: (event) => {'), page.indexOf(': {};'));
     expect(drop).toContain('decide(targetAt(event.target), employeeId)');
@@ -721,9 +722,10 @@ describe('Round 23 — «الطاقم الثابت»: the same slot rule, and th
     const say = page.slice(page.indexOf('const sayRefusal ='), page.indexOf('const phone ='));
     expect(say).toContain('t(`operations.crewPlan.drop.${decision.reason}`, vars)');
     expect(say).toContain('`operations.crewPlan.drop.${decision.reason}Why`');
-    // A captain moving with his crew leaves behind a companion the slot no longer fits.
+    // A captain moving with his crew leaves behind a companion the slot no longer fits — or (§20)
+    // one ticked neither «قائد» nor «أخصائي»: the save's rule for a new seat.
     expect(page).toContain('(current) => placeWithCrew(current, key, slot, employeeId, fits).rows');
-    expect(page).toContain('fitsCrewSlot(roleOf(employeeId), slot)');
+    expect(page).toContain('mayTakeNewSeat(memberOf(employeeId), slot)');
   });
 
   it('says the save’s slot refusal in its own words', () => {

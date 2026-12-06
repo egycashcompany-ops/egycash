@@ -480,6 +480,29 @@ describe('§20 — the pools hold the recorded only', () => {
   });
 });
 
+// Code review of §20, finding 3 (case 3): the save refuses somebody newly placed with no role
+// recorded (`NO_ROLE`), so every way of seating him anew — the drop, a pick, «ضع هنا», «تبديل» —
+// asks `roleRecorded`, and says the refusal in the save's own words.
+describe('§20 — nobody with no role recorded is seated anew', () => {
+  it('the drop, a pick and «ضع هنا» ask whether his role is recorded; the swap keeps him on his row', () => {
+    expect(PAGE).toContain('const recordedOf = (employeeId: string): boolean =>');
+    expect(PAGE).toContain('personById.get(employeeId)?.roleRecorded !== false');
+    expect(PAGE).toMatch(
+      /atmResolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
+    );
+    expect(PAGE).toContain('marked: recordedOf,');
+  });
+
+  it('says it in NO_ROLE’s words, not B2’s', () => {
+    const say = PAGE.slice(
+      PAGE.indexOf('const sayRefusal = ('),
+      PAGE.indexOf("// ── A slot's list (P3)"),
+    );
+    expect(say).toContain('refusedAsNoRole(decision.reason)');
+    expect(say).toContain("t('atm.crew.refusal.person.NO_ROLE', vars)");
+  });
+});
+
 describe('the notices of §10.8 item 4', () => {
   it('no ATM vans in the branch', () => {
     expect(render({ board: { vans: [] } })).toContain('data-atm-crew-notice="noVans"');

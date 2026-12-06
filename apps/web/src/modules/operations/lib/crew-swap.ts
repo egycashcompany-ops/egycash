@@ -27,6 +27,8 @@
 //     «أخصائي» slot or, that one full, to the other (`SLOT_PATH`);
 //   · Round 23 (`fitsCrewSlot`): a slot his role does not fit is a new seat the save refuses — a
 //     seat held outside his role before the rule stays where it is, named;
+//   · §20 (`SwapRules.marked`): somebody with no role marked (CIT) or recorded (ATM) takes no new
+//     seat — the other row is one — so he stays where he is, named (`noRole`);
 //   · Round 22 (`awayOf`): somebody HR has away that day goes on no other row — he stays, named;
 //   · capacity (`CREW_SLOT_CAPACITY` a slot): a person with no room left stays, named. The room is
 //     the room AFTER the operation — the people leaving a slot make room for the ones arriving;
@@ -190,6 +192,12 @@ export const NO_PICKS: SwapPicks = { a: [], b: [] };
 export interface SwapRules {
   roleOf: (employeeId: string) => CrewRole | null;
   awayOf: (employeeId: string) => CrewAway | null;
+  /**
+   * §20 (optional; absent, everybody is): has he a role marked on «كشف الأطقم» (CIT,
+   * `mayBeSeatedAnew`) or recorded on «القادة والأخصائيون» (ATM)? Without one the save takes him in
+   * no new seat, and the other row is one — he stays, named (`noRole`).
+   */
+  marked?: (employeeId: string) => boolean;
   typeMayGo: (shiftTypeId: string, toKey: string) => boolean;
   fieldMayGo?: (field: string, value: string, toKey: string) => boolean;
 }
@@ -202,6 +210,7 @@ export interface SwapRules {
 export type SwapRefusal =
   | CrewAway
   | WrongSlot
+  | 'noRole'
   | 'captainFull'
   | 'specialistsFull'
   | 'archivedType'
@@ -313,8 +322,8 @@ export const planSwap = <R extends PlanRow>(
   const replaced: SwapReplaced<R>[] = [];
 
   // ── The people ──────────────────────────────────────────────────────────────────────────────
-  // Who is ticked to cross, less whom a rule of the PERSON keeps back (away that day, a slot his
-  // role does not fit) — those stay put whatever room there is.
+  // Who is ticked to cross, less whom a rule of the PERSON keeps back (away that day, no role
+  // marked, a slot his role does not fit) — those stay put whatever room there is.
   const movers: Mover[] = [];
   for (const side of ['a', 'b'] as const) {
     for (const slot of CREW_SLOTS) {
@@ -324,6 +333,11 @@ export const planSwap = <R extends PlanRow>(
         const away = rules.awayOf(employeeId);
         if (away !== null) {
           refused.push({ from: side, item, reason: away });
+          continue;
+        }
+        // §20 — no role marked or recorded: no new seat, and the other row is one.
+        if (rules.marked?.(employeeId) === false) {
+          refused.push({ from: side, item, reason: 'noRole' });
           continue;
         }
         const role = rules.roleOf(employeeId);

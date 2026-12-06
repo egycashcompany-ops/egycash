@@ -137,6 +137,7 @@ class EvaluationService {
       createdTo: query.createdTo,
       branchId: query.branchId,
       search: query.search,
+       includeSuperseded: query.includeSuperseded,
     };
   }
 

@@ -268,7 +268,11 @@ class ReturnToStageService {
       if (superseded) return;
       furthest = Math.max(furthest, rank);
       if (rank === target.rank) targetAttempts = Math.max(targetAttempts, attempt);
-      if (rank <= target.rank) return;
+      // AT the target too, not only after it. Returning someone to a stage means they do it
+      // again, so the attempt they already have there is history like everything in front of it —
+      // left live, it stayed the record every stage page showed, wearing «انتقل المتقدم إلى مرحلة
+      // تالية» and its old «مقبول», while the fresh attempt sat behind it unseen.
+      if (rank < target.rank) return;
       supersedes.push(record);
       if (CLOSE_FIRST[record.kind]?.statuses.includes(record.status) === true) closes.push(record);
     };

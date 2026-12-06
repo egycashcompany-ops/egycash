@@ -4,18 +4,19 @@
 // listing exactly seven titles:
 //   · «قائد طاقم» — the cash-transfer leader, EXACTLY;
 //   · «قائد طاقم صراف الى» — the ATM leader, EXACTLY (any spelling of آلي);
-//   · «أخصائي نقل أموال», «اخصائى نقل اموال مندوب خ…» — cash-transfer specialists: every title that
-//     STARTS WITH «أخصائي نقل أموال»;
-//   · «اخصائى صراف الى», «اخصائى صراف الى ( تحميل )», «اخصائى صراف الى ( موتوسيـ…» — ATM
-//     specialists: every title that STARTS WITH «أخصائي صراف آلي».
-// Prefixes for the specialists because two of the titles are cut off on the owner's screen: their
-// whole names are not known here, and a prefix takes them as HR wrote them. A prefix ends at a word's
-// end — «أخصائي صراف آلية» is not «أخصائي صراف آلي». Read with the folding `isAtmDepartmentName`
+//   · «أخصائي نقل أموال» EXACTLY, and «اخصائى نقل اموال مندوب خ…» (cut off) — cash-transfer
+//     specialists;
+//   · «اخصائى صراف الى» and «اخصائى صراف الى ( تحميل )» EXACTLY, and «اخصائى صراف الى ( موتوسيـ…»
+//     (cut off) — ATM specialists.
+// The five titles the screen shows in full are matched exactly; only the two it cuts off are
+// matched by their start as shown, because their whole names are not known here (JT-1). Anything
+// else that starts with a specialist's name — «أخصائي نقل أموال - خزينة», «اخصائى صراف الى
+// ( صيانة )» — is not one of the seven, so not crew. Read with the folding `isAtmDepartmentName`
 // uses (hamza forms, final ya / alef maqsura, ta marbuta, diacritics, tatweel, spaces), and the
 // brackets' spacing.
 //
 // Every title below is either one of the owner's seven (as seen, a cut one cut where the screen cut
-// it) or an invented spelling or near miss.
+// it), a cut one continued (invented), or an invented spelling or near miss.
 import { describe, expect, it } from 'vitest';
 import {
   atmCrewRoleOfJobTitle,
@@ -70,15 +71,17 @@ describe('the leaders — exactly the title, in any spelling', () => {
   });
 });
 
-describe('the specialists — every title that starts with the owner’s', () => {
+describe('the specialists — three shown in full exactly, the two cut off by their start', () => {
   it.each([
     'أخصائي نقل أموال',
     'اخصائى نقل اموال',
     'إخصائي نقل أموال',
     'أخصّائي نقل أمـوال',
+    '  أخصائي   نقل أموال ',
     'اخصائي نقل اموال مندوب خ',
-    'أخصائي نقل أموال - خزينة',
-    'أخصائي نقل أموال(خزينة)',
+    // The cut title continued (invented): its whole name is not known, so its start decides.
+    'اخصائى نقل اموال مندوب خزينة',
+    'اخصائى نقل اموال مندوب خارجي',
   ])('cash-transfer specialist: «%s»', (name) => {
     expect(crewJobTitleKind(name)).toBe('citSpecialist');
   });
@@ -89,8 +92,11 @@ describe('the specialists — every title that starts with the owner’s', () =>
     'اخصائى صراف الى ( تحميل )',
     'اخصائى صراف الى (تحميل)',
     'اخصائى صراف الى(تحميل)',
+    'إخصائي صراف آلى ( تحميل )',
     'اخصائى صراف الى ( موتوسيـ',
-    'إخصائي صراف آلى - تحميل',
+    // The cut title continued (invented): its whole name is not known, so its start decides.
+    'اخصائى صراف الى ( موتوسيكل )',
+    'اخصائى صراف الى (موتوسيكل)',
   ])('ATM specialist: «%s»', (name) => {
     expect(crewJobTitleKind(name)).toBe('atmSpecialist');
   });
@@ -101,9 +107,20 @@ describe('the specialists — every title that starts with the owner’s', () =>
     'أخصائي نقل موظفين',
     'أخصائي نقل الأموال',
     'أخصائي نقل أموالي',
+    // A title that only starts with a specialist's full name is not one of the seven (JT-1).
+    'أخصائي نقل أموال - خزينة',
+    'أخصائي نقل أموال(خزينة)',
+    'أخصائي نقل أموال متدرب',
+    'اخصائى نقل اموال مندوب',
+    'اخصائى نقل اموال مندوب حركة',
     'أخصائي صراف',
     'أخصائي صراف آلية',
     'أخصائي صرافات آلية',
+    'إخصائي صراف آلى - تحميل',
+    'اخصائى صراف الى ( صيانة )',
+    'اخصائى صراف الى - مشرف',
+    'اخصائى صراف الى ( تحميل ) مسائي',
+    'اخصائى صراف الى ( موتو',
     'مشرف أخصائي نقل أموال',
     'سائق',
     'سائق نقل أموال',

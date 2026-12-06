@@ -83,8 +83,8 @@
 // refuses them with their own codes (`OPERATIONS_CREW_VEHICLE_ATM`, `OPERATIONS_CREW_MEMBER_ATM`).
 //
 // §18 — THE OWNER'S JOB TITLES (2026-12-06): «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر
-// فى نقل الاموال». A branch's board newly seats only «قائد طاقم» or a title starting with «أخصائي نقل
-// أموال» (`crew-job-titles.ts`, the pool's own rule): anybody else, nobody without a title included,
+// فى نقل الاموال». A branch's board newly seats only «قائد طاقم» or a cash-transfer specialist
+// title (`crew-job-titles.ts`, the pool's own rule): anybody else, nobody without a title included,
 // is refused (`OPERATIONS_CREW_MEMBER_JOB_TITLE`); somebody already on that row stays.
 import {
   ErrorCodes,
@@ -1143,7 +1143,7 @@ class OperationsCrewService {
               },
             );
           }
-          // §18 — «قائد طاقم» or a title starting with «أخصائي نقل أموال»; no title is none.
+          // §18 — «قائد طاقم» or a cash-transfer specialist title; no title is none.
           if (!citTitled(placed?.jobTitleId)) {
             throw new AppError(
               ErrorCodes.OPERATIONS_CREW_MEMBER_JOB_TITLE,

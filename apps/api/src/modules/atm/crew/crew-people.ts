@@ -16,10 +16,10 @@
 //
 // §18 — THE OWNER'S JOB TITLES (2026-12-06): «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر
 // فى نقل الاموال و الصراف الالى». Of the leader list's people, the crew is only who holds «قائد طاقم
-// صراف آلي» or a title starting with «أخصائي صراف آلي» (`isAtmCrewJobTitle`, by the title's name in
-// the organization catalogue); nobody without a title. His role: the one recorded on «القادة
-// والأخصائيون» when there is one, else the title's — the leader title «قائد», a specialist title
-// «أخصائي» — so the leaders' pool no longer waits for roles to be set.
+// صراف آلي» or one of the owner's three ATM specialist titles (`isAtmCrewJobTitle`, by the title's
+// name in the organization catalogue); nobody without a title. His role: the one recorded on
+// «القادة والأخصائيون» when there is one, else the title's — the leader title «قائد», a specialist
+// title «أخصائي» — so the leaders' pool no longer waits for roles to be set.
 import {
   atmCrewRoleOf,
   atmCrewRoleOfJobTitle,
@@ -101,7 +101,7 @@ export const atmCrewPeople = async (
     employee.jobTitleId == null ? undefined : titleOf.get(employee.jobTitleId)?.ar;
 
   // §18 — the owner, 2026-12-06: «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى ...
-  // الصراف الالى». Only «قائد طاقم صراف آلي» or a title starting with «أخصائي صراف آلي» is the crew;
+  // الصراف الالى». Only «قائد طاقم صراف آلي» or an ATM specialist title of the owner's is the crew;
   // somebody of the list with another title, or none, is not — seated, he is named as an outsider.
   const crew = new Map(
     [...candidates].filter(([, employee]) => isAtmCrewJobTitle(titleNameOf(employee))),

@@ -30,8 +30,9 @@ pool and «حضور الطاقم», which no screen the owner named reads (CP-11
 gaps are new (G-25, G-26). The code review of §17 (2026-12-02, Review log) changed CP-8, CP-10 and
 CP-11. **§18 is built too (S10, after the merge of PR #859):** on 2026-12-06 the owner asked to take
 «يوم التشغيلة» off the boards' bar and named the seven HR job titles that are crew — both boards now
-offer only the holders of their own titles (one pure rule on the title's name, the two leaders exactly,
-the specialists by their titles' start), the saves refuse anybody else newly placed
+offer only the holders of their own titles (one pure rule on the title's name: the five titles shown
+in full exactly, the two cut off on his screen by their start — narrowed so by the code review of §18),
+the saves refuse anybody else newly placed
 (`OPERATIONS_CREW_MEMBER_JOB_TITLE` on cash transfer, `NOT_CREW` on ATM), the ATM role is the title's
 unless one is recorded (K-8 closed), and two gaps are new (G-27, G-28).
 What is left is the release work of §13.1–§13.2: the data checks, the deploy and the by-hand check of
@@ -469,7 +470,7 @@ the date), and HR's «الوظيفة» filter listing «قائد طاقم», «�
 | # | Words | What it decides |
 |---|---|---|
 | JT-words | «شيل كلمة يوم التشغيلة دى» | The day box of both crew boards draws no «يوم التشغيلة»; the date keeps its accessible name (§18, JT-9). |
-| JT-titles | «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى نقل الاموال و الصراف الالى انت مدخل عدد اكبر من اللى المفروض يكون موجود ف عدل الجزائيه» | Both boards offer only the seven titles' holders, each on his board — the leaders exactly, the specialists by their titles' start; the saves refuse anybody else newly placed; the ATM role is the title's unless one is recorded (§18, JT-1…JT-8). |
+| JT-titles | «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى نقل الاموال و الصراف الالى انت مدخل عدد اكبر من اللى المفروض يكون موجود ف عدل الجزائيه» | Both boards offer only the seven titles' holders, each on his board — the five titles shown in full exactly, the two cut off by their start (JT-1, as narrowed by the code review of §18); the saves refuse anybody else newly placed; the ATM role is the title's unless one is recorded (§18, JT-1…JT-8). |
 
 **Approvals, 2026-12-01.** «انطلق» (after the first requests: go). «كمّل، ولما الـ CI يخضر أدمجه»
 (continue, and merge once CI is green): the approval to build this scope and merge the pull request
@@ -800,8 +801,9 @@ pool(X) = ( configured crew list                         crew-requirements.servi
 Since S8 (§16): `pool(X) = (configured crew list | fallback) − { departmentId ∈ atmStaffDepartmentIds() }
 ∩ { HR branchId === X } − { holds a live row another branch owns today }`.
 
-Since §18 (JT-4): `… ∩ { the job title is «قائد طاقم» or starts with «أخصائي نقل أموال» }`, on every
-pool, the unbranched one too; the saves ask it of a new seat (JT-5).
+Since §18 (JT-4): `… ∩ { the job title is «قائد طاقم» or «أخصائي نقل أموال», or starts with «اخصائى
+نقل اموال مندوب خ» }` (JT-1), on every pool, the unbranched one too; the saves ask it of a new seat
+(JT-5).
 
 - **X-5.** Pool and save filter on the employee's HR branch (`DirectoryEmployee.branchId`). HR keeps
   branch and department in one placement
@@ -860,8 +862,9 @@ pool, the unbranched one too; the saves ask it of a new seat (JT-5).
   (`listDirectoryEmployeesByDepartment`, `platform/directory/index.ts:473-478`). With ticked units,
   which are raw, a branch whose ATM department copy is not ticked has nobody (DA-19, K-10). The
   derivation lives once in `atm/crew/crew-people.ts`; the board and the roles screen both call it
-  (§8.6 step 8). **Since §18 (JT-6)** only those whose job title is «قائد طاقم صراف آلي» or starts
-  with «أخصائي صراف آلي»; one of the list seated with another title is named, `inCrew: false`.
+  (§8.6 step 8). **Since §18 (JT-6)** only those whose job title is «قائد طاقم صراف آلي», «اخصائى
+  صراف الى» or «اخصائى صراف الى ( تحميل )», or starts with «اخصائى صراف الى ( موتوسي» (JT-1); one of
+  the list seated with another title is named, `inCrew: false`.
 
 ### 5.6 Leader or specialist — the two boards decide differently
 
@@ -869,7 +872,7 @@ pool, the unbranched one too; the saves ask it of a new seat (JT-5).
 |---|---|---|
 | Fact | Operations' requirement flags `isCaptain` / `isSpecialist` on «متطلبات الطاقم» (`crew.routes.ts:66-86`; `crew-requirements.service.ts:155-195`) | `atm_crew_roles.role`, set on «القادة والأخصائيون» (§9) |
 | Roles | captain, specialist, dual (`crewRoleOf`, `operations.ts:2115-2122`) | leader, specialist |
-| No row | specialist | specialist (D7); **since §18 (JT-7)** the job title's role — «قائد طاقم صراف آلي» a leader, «أخصائي صراف آلي…» a specialist — else a specialist |
+| No row | specialist | specialist (D7); **since §18 (JT-7)** the job title's role — «قائد طاقم صراف آلي» a leader, an ATM specialist title (§18.3) a specialist — else a specialist |
 | Slot rule | `fitsCrewSlot`: captain slot ← captain or dual; specialist slots ← specialist or dual (`operations.ts:2132-2133`) | `atmCrewSlotFits`: leader slot ← either; specialist slots ← specialist only (B2) |
 
 **Four things called "leader".** (1) The ATM board's «قائد»: role `leader` in `atm_crew_roles`, the
@@ -2939,7 +2942,7 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
    van-less rows on one day, and of active cars.
 7. **Job titles (§18, G-28).** List every job title of the organization catalogue (active, inactive,
    deleted) with `crewJobTitleKind`'s answer: the seven of the owner's screen read as he named them,
-   and no other title reads as crew. Count, per board, the people its pool offered before the deploy
+   and no other title reads as crew (only one that continues a cut-off title can, G-28). Count, per board, the people its pool offered before the deploy
    who hold none of its titles (they leave the pools; anybody already on a row stays there), and the
    ATM people whose recorded role differs from their title's (the recorded one wins, JT-7).
 
@@ -3844,7 +3847,8 @@ cash transfer and on ATM; you have put in more than there should be, so fix that
 | «اخصائى ص» | «اخصائى صراف الى ( تحميل )» | ATM | specialist |
 | «اخصائى ص» | «اخصائى صراف الى ( موتوسيـ…» (cut off) | ATM | specialist |
 
-**What he was told would be built** (built exactly so):
+**What he was told would be built** (built so; item 2's specialists narrowed by the code review of
+§18, JT-1):
 
 1. The visible words «يوم التشغيلة» leave the day box of both crew boards («لوحة التشغيلة», «لوحة تشغيلة
    الصراف الآلي»). The box is shared with other screens: only the two boards change, and the date keeps
@@ -3853,6 +3857,8 @@ cash transfer and on ATM; you have put in more than there should be, so fix that
    answers its kind: the cash-transfer leader is exactly «قائد طاقم», the ATM leader exactly «قائد طاقم
    صراف آلي» (any spelling of آلي/الى); a cash-transfer specialist is any title starting with «أخصائي نقل
    أموال», an ATM specialist any title starting with «أخصائي صراف آلي»; anything else is no crew title.
+   *(As built since the code review of §18: the three specialist titles shown in full are matched
+   exactly too, and only the two cut off on the screen by their start — JT-1.)*
 3. The cash-transfer pool keeps its department, branch and ATM rules and offers only a cash-transfer
    leader or specialist title. Its saves refuse a person newly placed without one, with a code and
    formal-Arabic words of their own; somebody already on a row stays.
@@ -3867,7 +3873,7 @@ cash transfer and on ATM; you have put in more than there should be, so fix that
 
 | # | Decision | Reason | Replaces |
 |---|---|---|---|
-| JT-1 | **The rule** (§18.3): the two leaders EXACTLY; the specialists by PREFIX, the prefix ending at a word's end (no letter or digit after it); the Arabic name only; the fold of `isAtmDepartmentName` and the brackets' spacing. | Item 2. Prefixes because two of the seven are cut off on the owner's screen: their whole names are not known here, and a prefix takes them as HR wrote them without inventing the rest. The word's end keeps «أخصائي صراف آلية» out. The Arabic name is the one HR's list shows. | — |
+| JT-1 | **The rule** (§18.3): the five titles the screen shows in full EXACTLY — the two leaders, «أخصائي نقل أموال», «اخصائى صراف الى» and «اخصائى صراف الى ( تحميل )»; the two it cuts off by PREFIX, their start as shown — «اخصائى نقل اموال مندوب خ» and «اخصائى صراف الى ( موتوسي» (the cut's tatweel dropped by the fold); the Arabic name only; the fold of `isAtmDepartmentName` and the brackets' spacing. | Item 2, and «انت مدخل عدد اكبر من اللى المفروض»: the owner named seven titles, so a title that only starts with a specialist's name («أخصائي نقل أموال - خزينة», «اخصائى صراف الى ( صيانة )») is not one of them. Prefixes only where the screen cuts a name off: those whole names are not known here, and their start takes them as HR wrote them without inventing the rest. The Arabic name is the one HR's list shows. | The first rule of §18: every title starting with «أخصائي نقل أموال» or «أخصائي صراف آلي», the start ending at a word's end (code review of §18, finding 1) |
 | JT-2 | **Where it lives.** `packages/contracts/src/modules/crew-job-titles.ts` (exported), beside the department test; the fold `foldArabic` moved unchanged from `atm-departments.ts` to `arabic-name-fold.ts`, which the package does not export. | Operations and ATM both ask; neither imports the other (§2.3's fence unchanged). One fold, so one spelling cannot read two ways. | — |
 | JT-3 | **The names.** By `DirectoryEmployee.jobTitleId` in the organization catalogue (`jobTitleRepository.findByIdsSystem`, the read «الوظيفة» already makes, Round 19), so a title is read as «الوظيفة» shows it, retired or not; an id the catalogue does not have, or none, is no crew title. Read ONCE per request: the pool reads them for the crew list and the board's seated outsiders together (`pool()`, which now draws a seated person from the crew list when he is on it and reads only the others); each cash-transfer save once (`citCrewTitled`, `operations/crew/crew-job-titles.ts`); the ATM people once (`atmCrewPeople`). | Item 5. | — |
 | JT-4 | **The cash-transfer pool** (`crew-requirements.service.ts` `pool()`): the crew list (configured or fallback), the branch, ATM's staff list (S8) — then the title (`isCitCrewJobTitle`). Every reader of the pool: the board, «كشف الأطقم», «الطاقم الثابت»'s people, «إدارات العمليات»'s count, «حضور الطاقم», and the pickers' pool (§17). Somebody on a branch board's row without a crew title is named among the seated (`seated`). | Item 3. | — |
@@ -3881,7 +3887,8 @@ cash transfer and on ATM; you have put in more than there should be, so fix that
 ### 18.3 The rule — `packages/contracts/src/modules/crew-job-titles.ts`
 
 `crewJobTitleKind(name)` answers `'citLeader' | 'citSpecialist' | 'atmLeader' | 'atmSpecialist' |
-null` for a title's Arabic name; `isCitCrewJobTitle`, `isAtmCrewJobTitle` and `atmCrewRoleOfJobTitle`
+null` for a title's Arabic name: one of the five titles shown in full, folded, exactly; or a name that
+starts with one of the two cut-off titles as shown (JT-1); `isCitCrewJobTitle`, `isAtmCrewJobTitle` and `atmCrewRoleOfJobTitle`
 read it. The name is folded by `foldArabic` (diacritics and tatweel dropped; أ إ آ ٱ → ا; ى → ي; ة →
 ه; runs of spaces one; trimmed), then «( x )», «(x)» and «x(y)» are spaced alike.
 
@@ -3889,8 +3896,12 @@ read it. The name is folded by `foldArabic` (diacritics and tatweel dropped; أ 
 |---|---|---|
 | «قائد طاقم», «قائـد طاقم», «قَائِد طَاقَم» | cash-transfer leader | exactly the title, folded |
 | «قائد طاقم صراف الى», «… آلي», «… آلى», «… ألي» | ATM leader | exactly the title, any spelling of آلي |
-| «أخصائي نقل أموال», «اخصائى نقل اموال مندوب خ», «… - خزينة» | cash-transfer specialist | starts with the title |
-| «اخصائى صراف الى», «… ( تحميل )», «…(تحميل)», «… ( موتوسيـ» | ATM specialist | starts with the title |
+| «أخصائي نقل أموال», «اخصائى نقل اموال», «إخصائي نقل أموال» | cash-transfer specialist | exactly the title, folded |
+| «اخصائى نقل اموال مندوب خ», «… مندوب خزينة» | cash-transfer specialist | starts with the cut-off title as shown |
+| «اخصائى صراف الى», «… ( تحميل )», «…(تحميل)», «إخصائي صراف آلى ( تحميل )» | ATM specialist | exactly a title, folded |
+| «اخصائى صراف الى ( موتوسيـ», «… ( موتوسيكل )» | ATM specialist | starts with the cut-off title as shown |
+| «أخصائي نقل أموال - خزينة», «…(خزينة)», «… متدرب», «اخصائى صراف الى ( صيانة )», «… - مشرف», «إخصائي صراف آلى - تحميل», «… ( تحميل ) مسائي» | none | only starts with a specialist's name — not one of the seven (JT-1) |
+| «اخصائى نقل اموال مندوب», «اخصائى صراف الى ( موتو» | none | shorter than the cut-off title |
 | «قائد», «قائد طاقم نقل», «قائد طاقم صراف», «قائد طاقم صراف آلي ( تحميل )», «نائب قائد طاقم» | none | a leader is the title exactly; «قائد طاقم نقل» is judged a near miss — the owner's cash-transfer leader is «قائد طاقم» alone |
 | «أخصائي», «أخصائي نقل», «أخصائي نقل موظفين», «أخصائي صراف», «أخصائي صراف آلية», «أخصائي صرافات آلية» | none | not the title, or the title's last word continues |
 | «أخصائي نقل الأموال», «قايد طاقم» | none | outside the fold (the article; ي for ئ) — G-28 |
@@ -3940,7 +3951,7 @@ read it. The name is folded by `foldArabic` (diacritics and tatweel dropped; أ 
 
 | Spec | Seam | Covers |
 |---|---|---|
-| `packages/contracts/src/modules/crew-job-titles.spec.ts` (new, 56 cases) | pure | the seven titles as shown; each kind in several spellings (hamza, ى, tatweel, diacritics, spaces, brackets); the near misses of §18.3; nothing, spaces, an English name; the board and the ATM role of each |
+| `packages/contracts/src/modules/crew-job-titles.spec.ts` (new, 69 cases) | pure | the seven titles as shown; each kind in several spellings (hamza, ى, tatweel, diacritics, spaces, brackets); the two cut-off titles continued; the near misses of §18.3, a title that only starts with a specialist's name among them; nothing, spaces, an English name; the board and the ATM role of each |
 | `packages/contracts/src/modules/atm-crew.spec.ts` (case added) | pure | `atmCrewRoleOf`: the title's role when none is recorded, the recorded one over it, else a specialist |
 | `apps/api/src/modules/atm/crew/crew-people.spec.ts` (edited, 5 cases added) | `vi.mock` of the directory, the catalogue, the source, the roles | another title, none, or a title the catalogue lacks: not crew; seated without one: named `inCrew: false`, read from the list; the title's role, the leader first; the recorded role over it; the titles read once |
 | `apps/api/tests/integration/crew-job-titles.spec.ts` (new, 16 cases) | real HTTP, RBAC, database | the branch pool, «كشف الأطقم», the pickers' pool for a day and «حضور الطاقم»: the three cash-transfer titled only (not «سائق», no title, an ATM title); the fallback asks the title too; the board's save refuses another title, none and an ATM title on the row that placed him, ATM's staff keep `…_MEMBER_ATM`, the titled save; the standing crew's save; somebody already on a board row stays and is named among the seated, moved to another row he is refused; the standing crew keeps him; the ATM board: the four ATM-titled of ATM's department only, the role from the title, the save refusing another title, none and a cash title (`NOT_CREW`) and the title's leader in a specialist slot (`WRONG_SLOT`), somebody already on a row kept and named; «القادة والأخصائيون»: the four with their title's role, a recorded role over it on the screen and the board, a role refused for another title or none |
@@ -3962,7 +3973,7 @@ legend.
 | # | Gap | What §18 does until answered | Who decides |
 |---|---|---|---|
 | G-27 | **The cash-transfer role does not follow the title.** The CIT slot rule (Round 23) reads «كشف الأطقم»'s «قائد» / «أخصائي» flags (`crewRolesOf`): a «قائد طاقم» with no «قائد» flag is a specialist there, refused in the captain's slot (`OPERATIONS_CREW_MEMBER_WRONG_SLOT`) until his flag is ticked, and a «أخصائي نقل أموال» ticked «قائد» may lead. The owner named the leader kinds of both boards; what he was told for cash transfer (§18.1 item 3) is who appears, and for ATM (item 4) the role too. | Unchanged: the flags decide the CIT slots (JT-10). Two paths, neither chosen: (a) the title sets the CIT role where no flag is recorded, as on ATM; (b) the flags stay the only CIT role. | Owner |
-| G-28 | **Spellings outside the fold, and the prefixes' reach.** The rule reads names: «قايد طاقم» (ي for ئ) and «أخصائي نقل الأموال» (with the article) are no crew title; and any title starting with a specialist prefix is crew, whatever follows (the price of the two cut-off titles). | §13.1 item 7 lists every job title with the rule's answer before the deploy; a title the owner calls crew that the rule refuses is renamed in HR or brought to him, never guessed into the rule. | Data check, then owner |
+| G-28 | **Spellings outside the fold, and the cut-off titles' reach.** The rule reads names: «قايد طاقم» (ي for ئ) and «أخصائي نقل الأموال» (with the article) are no crew title; and any title starting with one of the two cut-off titles as shown («اخصائى نقل اموال مندوب خ», «اخصائى صراف الى ( موتوسي») is crew, whatever follows (the price of their whole names not being known). A title that only starts with a full specialist name is not crew (JT-1, since the code review of §18). | §13.1 item 7 lists every job title with the rule's answer before the deploy; a title the owner calls crew that the rule refuses is renamed in HR or brought to him, never guessed into the rule. | Data check, then owner |
 
 ---
 
@@ -4467,6 +4478,16 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Code review of §18 — 2026-12-06
+
+Verified findings of a code review of §18 (S10). Each fix was written test first (the test seen
+failing for the defect, then green). Where the text described the behaviour, it now says what the
+code does.
+
+| # | Finding | Fix | Test | Text changed |
+|---|---|---|---|---|
+| 1 | The specialists were matched by a prefix on their full names, so any title starting with «أخصائي نقل أموال» or «أخصائي صراف آلي» was crew — «اخصائى صراف الى ( صيانة )», «أخصائي نقل أموال متدرب», «اخصائى صراف الى - مشرف» — though none is among the owner's seven and he complained of more people than there should be. | `crewJobTitleKind`: the three specialist titles shown in full exactly («أخصائي نقل أموال», «اخصائى صراف الى», «اخصائى صراف الى ( تحميل )»), folded; a prefix only for the two cut off on his screen («اخصائى نقل اموال مندوب خ», «اخصائى صراف الى ( موتوسي»). | `crew-job-titles.spec.ts`: ten titles that only start with a specialist's name, or stop short of a cut-off one, move to the near misses; the cut-off ones continued stay crew | Status, §3.1, §5.4, §5.5, §5.6, §13.1 item 7, §18.1, JT-1, §18.3, §18.6, G-28; CHANGELOG |
 
 ### Code review of §17 — 2026-12-02
 

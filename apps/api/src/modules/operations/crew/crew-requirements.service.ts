@@ -25,9 +25,10 @@
 // §18 — THE OWNER'S JOB TITLES (2026-12-06): «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر
 // فى نقل الاموال و الصراف الالى انت مدخل عدد اكبر من اللى المفروض يكون موجود ف عدل الجزائيه». Every
 // read of the pool also asks the job title, by its name in the organization catalogue: only «قائد
-// طاقم» or a title starting with «أخصائي نقل أموال» is offered (`isCitCrewJobTitle`), nobody without
-// one. Somebody already on a branch board's row with another title is named among the seated. The
-// flag write is no placement and asks no title: a row it writes offers nobody the pool would not.
+// طاقم», «أخصائي نقل أموال» or «اخصائى نقل اموال مندوب خ…» is offered (`isCitCrewJobTitle`), nobody
+// without one. Somebody already on a branch board's row with another title is named among the
+// seated. The flag write is no placement and asks no title: a row it writes offers nobody the pool
+// would not.
 import {
   ErrorCodes,
   OperationsSettingKeys,
@@ -329,8 +330,8 @@ class OperationsCrewRequirementsService {
     const notAtm = (employee: DirectoryEmployee): boolean =>
       !isAtmPerson(atmStaff, employee.departmentId);
     // §18 — the owner, 2026-12-06: «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى نقل
-    // الاموال». Only a cash-transfer crew title: «قائد طاقم», or a title starting with «أخصائي نقل
-    // أموال» (`isCitCrewJobTitle`). Nobody without a job title.
+    // الاموال». Only a cash-transfer crew title: «قائد طاقم», «أخصائي نقل أموال» or «اخصائى نقل
+    // اموال مندوب خ…» (`isCitCrewJobTitle`). Nobody without a job title.
     const crewTitled = (employee: DirectoryEmployee): boolean =>
       isCitCrewJobTitle(jobTitleOf(employee.jobTitleId)?.name.ar);
     const roster =

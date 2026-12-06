@@ -42,8 +42,8 @@
 // only: it offers what it offered, less the ATM vans.
 //
 // §18 — THE OWNER'S JOB TITLES (2026-12-06): «دى انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر
-// فى نقل الاموال». Nobody is NEWLY seated without «قائد طاقم» or a title starting with «أخصائي نقل
-// أموال» (`OPERATIONS_CREW_MEMBER_JOB_TITLE`, after the ATM refusal), as the people picker offers;
+// فى نقل الاموال». Nobody is NEWLY seated without «قائد طاقم» or a cash-transfer specialist title
+// (`OPERATIONS_CREW_MEMBER_JOB_TITLE`, after the ATM refusal), as the people picker offers;
 // one already on that vehicle's row stays.
 //
 // Removal is EXPLICIT and separate from saving. An absent row means "unchanged", never "deleted":

@@ -7,8 +7,9 @@
 //     people are its target's);
 //   · nobody who has left; a person seated on the day who is no longer of the crew is named
 //     (`inCrew: false`) and never offered;
-//   · §18 (2026-12-06) — only an ATM crew job title: «قائد طاقم صراف آلي» or a title starting with
-//     «أخصائي صراف آلي»; another title or none is not crew (seated, he is named, `inCrew: false`);
+//   · §18 (2026-12-06) — only an ATM crew job title: «قائد طاقم صراف آلي» or one of the owner's
+//     three «اخصائى صراف الى» titles; another title or none is not crew (seated, he is named,
+//     `inCrew: false`);
 //   · the role from «القادة والأخصائيون», else the title's (§18), else a specialist (D7); leaders
 //     first, then the Arabic name, then the code.
 // The directory, the job titles, the leader source, the roles and the links are mocked. Every id

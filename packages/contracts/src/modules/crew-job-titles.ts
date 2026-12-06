@@ -9,11 +9,13 @@
 //   · «أخصائي نقل أموال», «اخصائى نقل اموال مندوب خ…» — cash-transfer specialists;
 //   · «اخصائى صراف الى», «اخصائى صراف الى ( تحميل )», «اخصائى صراف الى ( موتوسيـ…» — ATM specialists.
 //
-// THE RULE. The two leaders are their titles EXACTLY. A specialist is any title that STARTS WITH
-// «أخصائي نقل أموال» (cash transfer) or «أخصائي صراف آلي» (ATM), the start ending at a word's end
-// («أخصائي صراف آلية» is no ATM specialist). Prefixes because two of the seven are cut off on the
-// owner's screen: their whole names are not known here, and a prefix takes them as HR wrote them
-// without inventing the rest. Anything else — no title included — is no crew title.
+// THE RULE. The five titles the screen shows in full are matched EXACTLY: the two leaders,
+// «أخصائي نقل أموال», «اخصائى صراف الى» and «اخصائى صراف الى ( تحميل )». The two it cuts off are
+// matched by their START as shown — «اخصائى نقل اموال مندوب خ» and «اخصائى صراف الى ( موتوسي» —
+// because their whole names are not known here, and a start takes them as HR wrote them without
+// inventing the rest. Anything else — a title that only starts with a specialist's name
+// («أخصائي نقل أموال - خزينة»), no title — is no crew title: the owner asked for these seven and no
+// more.
 //
 // THE SPELLING. The Arabic name (HR's list shows it), folded as `isAtmDepartmentName` folds a
 // department's (`arabic-name-fold.ts`: diacritics and tatweel dropped, the hamza forms, final ya /
@@ -39,15 +41,19 @@ const foldTitle = (name: string): string =>
     .replace(/\s*\)/g, ')')
     .trim();
 
-/** The owner's titles, folded once. */
+/** The owner's titles shown in full, folded once: each is matched exactly. */
 const CIT_LEADER = foldTitle('قائد طاقم');
 const ATM_LEADER = foldTitle('قائد طاقم صراف آلي');
 const CIT_SPECIALIST = foldTitle('أخصائي نقل أموال');
-const ATM_SPECIALIST = foldTitle('أخصائي صراف آلي');
+const ATM_SPECIALISTS = [foldTitle('أخصائي صراف آلي'), foldTitle('أخصائي صراف آلي ( تحميل )')];
 
-/** Does `folded` start with `prefix`, the prefix ending at a word's end (no letter or digit next)? */
-const startsWithWord = (folded: string, prefix: string): boolean =>
-  folded.startsWith(prefix) && !/^[\p{L}\p{N}]/u.test(folded.slice(prefix.length));
+/**
+ * The two titles the owner's screen cuts off, as far as it shows them — «اخصائى نقل اموال مندوب خ…»
+ * and «اخصائى صراف الى ( موتوسيـ…» — spelled formally (the fold reads both alike; the cut's tatweel
+ * goes).
+ */
+const CIT_SPECIALIST_CUT = foldTitle('أخصائي نقل أموال مندوب خ');
+const ATM_SPECIALIST_CUT = foldTitle('أخصائي صراف آلي ( موتوسيـ');
 
 /** What a job title's Arabic name makes its holder: a crew leader or specialist of a board, or none. */
 export const crewJobTitleKind = (name: string | null | undefined): CrewJobTitleKind | null => {
@@ -56,18 +62,20 @@ export const crewJobTitleKind = (name: string | null | undefined): CrewJobTitleK
   if (folded === '') return null;
   if (folded === ATM_LEADER) return 'atmLeader';
   if (folded === CIT_LEADER) return 'citLeader';
-  if (startsWithWord(folded, CIT_SPECIALIST)) return 'citSpecialist';
-  if (startsWithWord(folded, ATM_SPECIALIST)) return 'atmSpecialist';
+  if (folded === CIT_SPECIALIST || folded.startsWith(CIT_SPECIALIST_CUT)) return 'citSpecialist';
+  if (ATM_SPECIALISTS.includes(folded) || folded.startsWith(ATM_SPECIALIST_CUT)) {
+    return 'atmSpecialist';
+  }
   return null;
 };
 
-/** A cash-transfer crew title: «قائد طاقم», or a title starting with «أخصائي نقل أموال». */
+/** A cash-transfer crew title: «قائد طاقم», «أخصائي نقل أموال» or «اخصائى نقل اموال مندوب خ…». */
 export const isCitCrewJobTitle = (name: string | null | undefined): boolean => {
   const kind = crewJobTitleKind(name);
   return kind === 'citLeader' || kind === 'citSpecialist';
 };
 
-/** An ATM crew title: «قائد طاقم صراف آلي», or a title starting with «أخصائي صراف آلي». */
+/** An ATM crew title: «قائد طاقم صراف آلي», or one of the three «اخصائى صراف الى» titles. */
 export const isAtmCrewJobTitle = (name: string | null | undefined): boolean => {
   const kind = crewJobTitleKind(name);
   return kind === 'atmLeader' || kind === 'atmSpecialist';

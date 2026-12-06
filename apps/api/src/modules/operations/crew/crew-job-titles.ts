@@ -1,7 +1,7 @@
 // §18 (docs/12-planning/atm-crew-board.md) — who holds a cash-transfer crew job title, for the two
 // crew saves (the day's board and the standing crew). The owner, 2026-12-06: «دى انواع القادة وانواع
 // الاخصائيين اللى انا عاوزخم يظهر فى نقل الاموال». The rule is the contracts' (`isCitCrewJobTitle`:
-// «قائد طاقم», or a title starting with «أخصائي نقل أموال»), read on the title's NAME in the
+// «قائد طاقم», «أخصائي نقل أموال» or «اخصائى نقل اموال مندوب خ…»), read on the title's NAME in the
 // organization catalogue — the names the pool's «الوظيفة» shows (`crew-requirements.service.ts`), so
 // the pool and the saves cannot disagree. Nobody without a job title holds one.
 import { isCitCrewJobTitle } from '@ecms/contracts';

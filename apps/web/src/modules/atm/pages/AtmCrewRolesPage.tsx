@@ -8,8 +8,9 @@
 // sets each one «قائد» or «أخصائي». The board reads it: the leader's slot takes either, a
 // specialist's slot never a leader (B2, the line under the search). Since §18 (the owner's job titles,
 // 2026-12-06) the people are only those with an ATM crew job title, and a person with no role
-// recorded has his title's — «قائد طاقم صراف آلي» a leader, «أخصائي صراف آلي…» a specialist — which
-// the server sends as his `role`; he reads it here, marked «حسب الوظيفة» until a role is pressed.
+// recorded has his title's — «قائد طاقم صراف آلي» a leader, an ATM specialist title a specialist —
+// which the server sends as his `role`; he reads it here, marked «حسب الوظيفة» until a role is
+// pressed.
 //
 // A press saves at once, one person at a time, as «متطلبات الطاقم» does on the CIT board (DA-13): the
 // role shows before the answer, and a refusal puts it back and says why. A role never edits a crew

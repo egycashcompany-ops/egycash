@@ -706,10 +706,13 @@ its entry here in the same PR.
   انواع القادة وانواع الاخصائيين اللى انا عاوزخم يظهر فى نقل الاموال و الصراف الالى»). The day box
   of «لوحة التشغيلة» and «لوحة تشغيلة الصراف الآلي» shows the date and its calendar without the words
   beside it (a screen reader still hears them; «توزيع المحصنات» and «تسليم المحصنات» keep theirs). A
-  person is crew by his HR job title: on cash transfer «قائد طاقم», or any title starting with «أخصائي
-  نقل أموال»; on ATM «قائد طاقم صراف آلي», or any title starting with «أخصائي صراف آلي» — read by name
-  however it is spelled with or without hamza, ى/ي, ة/ه, tatweel, marks or spaces; anybody else, or
-  nobody without a title, is not offered. Each board keeps its other rules (branch, departments, ATM
+  person is crew by his HR job title, one of the seven the owner showed: on cash transfer «قائد
+  طاقم», «أخصائي نقل أموال» or «اخصائى نقل اموال مندوب خ…»; on ATM «قائد طاقم صراف آلي», «اخصائى
+  صراف الى», «اخصائى صراف الى ( تحميل )» or «اخصائى صراف الى ( موتوسيـ…» — the two his screen cut
+  off by their start, every other one exactly (a title that only starts with a specialist's name,
+  such as «اخصائى صراف الى ( صيانة )», is not crew) — read by name however it is spelled with or
+  without hamza, ى/ي, ة/ه, tatweel, marks or spaces; anybody else, or nobody without a title, is not
+  offered. Each board keeps its other rules (branch, departments, ATM
   apart). Cash transfer: «لوحة التشغيلة», «الطاقم الثابت», «كشف الأطقم», «حضور الطاقم», «إدارات
   العمليات»'s count and the three crew-picking screens list the titled only; the board's and the
   standing crew's saves refuse anybody else newly placed (`OPERATIONS_CREW_MEMBER_JOB_TITLE`), and

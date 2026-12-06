@@ -110,9 +110,19 @@ downloadable PDF is skipped.
    ```
 
    This creates the super-admin/HR logins from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`
-   (+ `SEED_HR_*`) — override them as service variables **before** seeding, then sign in
-   and change them. Boot-time seeds (permissions, navigation, notification templates,
-   settings) run automatically and idempotently on every deploy.
+   (+ `SEED_HR_*`). **Set both passwords as service variables before seeding**, each to a
+   password of its own: the defaults are published in the repository (`env.ts`, `.env.example`),
+   and with `NODE_ENV=production` the seed refuses them — and refuses one password for both
+   accounts — before it writes anything. In production the seed also leaves «two-step sign-in
+   enforced for privileged accounts» ON; outside production it switches that off so the dev
+   logins work without an authenticator. Sign in, enrol two-step sign-in, and change both
+   passwords. Boot-time seeds (permissions, navigation, notification templates, settings) run
+   automatically and idempotently on every deploy.
+
+   **`HR_ONLY_USER_IDENTIFIERS`** (api **and** worker): the comma-separated e-mails of the
+   accounts confined to the HR module (`apps/api/src/hr-only-access.ts`). It has **no default** —
+   the accounts are named in the service variables, never in the repository — and an empty value
+   confines nobody. Set it before the first deploy of a release that relies on it.
 
 3. Open `https://<app-domain>` → log in with the seeded admin.
 
@@ -167,60 +177,47 @@ a shorter one can stop the step before its own ten-minute limit, and the deploy 
 duplicates, conflicts, drifted indexes and TTL counts above all — then set `INDEX_SYNC_MODE=apply`
 on the **app** service. Every deploy after that builds whatever a code change declared.
 
-## 4b. Fleet go-live imports
+## 4b. Go-live imports — finished, and no longer in the build
 
-> **THE DEPLOY DOES THIS. There is normally nothing to run here.**
+> **NOTHING TO RUN, AND NO DATA SHIPS.** The Fleet, IT and Operations go-live imports read the
+> owner's sheets and scans from `apps/api/assets/`, which the build copied into `dist/`. They all
+> ran in production (every `go-live:*` mark `done` on `GET /api/v1/fleet/go-live`, and in
+> `it_go_live_runs` / `operations_go_live_runs`), and with PR-1 of the 2026-12 security
+> remediation the folder, the copy (`publicDir`) and their start calls are gone: no build carries
+> company data and no boot imports it into an empty database. The rows live in MongoDB, the scans
+> and photos in Files behind each module's access checks.
 >
-> Four go-live steps run by themselves, and each is versioned so that repeating one is a code
-> change somebody reviews, never a side effect of a redeploy:
+> **What still starts at boot** reads only the database: the Fleet repairs (`accidents-clear`,
+> `violations-restore`, `odometer-fix`, `readings-fix`, `dealership-backfill`), the one-off clean
+> of the stored run reports (`go-live:mask-outcomes:v1`: a full card number in an outcome becomes
+> its last four), the one-off copies of the signatories into their settings
+> (`go-live:fleet-signatories-to-db:v1`: custody papers, licence-expense memo, Fleet reports) and of
+> the ID card's signer into HR's ID-card settings (`go-live:hr-id-card-signer-to-db:v1`) — each
+> writes only where no value is stored and keeps counts only — IT's register restart, consumable
+> types and screen grants, and HR's working-hours grants. Each is versioned and leased in its run collection, so a redeploy repeats
+> none of them; each writes its outcome (counts only) where `GET /api/v1/fleet/go-live` or its own
+> collection shows it. The Fleet seed also still runs the reset (`go-live:reset:v2`, once per
+> database) and the house vocabulary (create-if-missing, every boot); both read only code. On a
+> database that never went live (a developer's, a fresh install, CI), the five Fleet repairs and the
+> Fleet signatories copy close at once as `notLive` and write nothing; the ID card's signer copy
+> does the same on a database where no company ID card was ever printed. Both copies are audited
+> under the seeding admin, with a `source` line naming their run.
 >
-> 1. **The reset** (`go-live/reset.ts`, `go-live:reset:v2`) — once per database, first thing in
->    the Fleet seed: clears the test data off `/fleet/odometer`, `/maintenance`,
->    `/maintenance-alarms`, `/roster`, `/fixed-roster`, `/accidents`, `/violations`, `/catalogs`
->    and — since v2 — the vehicle registry itself. Spared, untouched: violation **types**, the
->    drivers registry, the three driver catalogs (job / specialization / licence) and the vehicle
->    **types**.
-> 2. **The vocabulary** (167 names, Arabic + English) — every boot, create-if-missing, in the
->    Fleet seed after the reset. Like the driver catalogs beside it.
-> 3. **The vehicle registry** (209 cars and their licence scans) — from data committed at
->    `apps/api/assets/fleet-go-live/` and copied into `dist/` by the build, started after boot by
->    whichever of `server.ts` / `worker.ts` claims it. The claim is a **lease**
->    (`fleet_go_live_runs`, key `go-live:vehicles:v3`): a run that finishes is `done` for good; a
->    run that is killed part-way leaves a lease that expires after 30 minutes, and the next boot
->    after that takes it over and finishes it. Every car already in is an update, so a take-over
->    is safe.
-> 4. **The drivers' licence scans** (`go-live/driver-photos.ts`, key `go-live:driver-photos:v2`)
->    — one file per driver in `assets/fleet-go-live/driver-license-photos/`, named for the
->    driver's **employee code** (`0100026.jpg` is employee `0100026`). Each is matched to a
->    driving-seat employee by that code and attached to their profile, which is opened if the
->    driver was not yet on file. A scan whose code is nobody's is listed on the run and skipped.
->    Same lease as the cars; a take-over skips every scan that already landed.
+> **An import in the future** reads a file the operator places on the service's private volume
+> for the run, or an upload screen — never a file committed to git. `scripts/check-secrets.mjs`
+> fails CI on a tracked `*-go-live/` folder, an owner's file (`xlsx`, `csv`, `docx`, `zip`, `gz`,
+> a database export …), a file named by a card or phone number, a picture that is not an approved
+> file, and on card numbers that pass Luhn, PIN fields and SIM serials anywhere in the tree. Phones,
+> national IDs and other 16-digit numbers fail when a change ADDS them: on a pull request and on a
+> push to `main` / `develop`, it reads every commit, every added blob and every commit message.
 >
-> Deploy, wait, refresh.
->
-> **EVERY STEP WRITES WHAT HAPPENED WHERE YOU CAN SEE IT.** The vehicles screen and the drivers
-> screen print a notice — for whoever may create vehicles or manage drivers — whenever the step
-> for that screen refused to start, failed part-way, is still running, or finished with something
-> to note. It prints the step's own reasons verbatim (a branch name, a car code, a file name, the
-> validation detail), and disappears when the step finished cleanly. The same rows are readable at
-> `GET /api/v1/fleet/go-live`. Read that notice before this table; every case in it is named there.
->
-> | the notice (or the log) says | what to do |
-> |---|---|
-> | «مرفوض، لم يبدأ» with **branches the system does not have** | Add them in /system under the company's own codes, then redeploy. Spelling is matched with the hamza, tashkeel and taa-marbuta folded («أسيوط» in the data finds «اسيوط» in /system), so only a genuinely absent branch is named here. Nothing is claimed, so the next boot imports everything. |
-> | «مرفوض، لم يبدأ» with **deactivated branches** | Re-activate them in /system (the branch list's «تفعيل»). This is the check every car fails inside the service (`assertBranch`); the planner now refuses on it before claiming. The next boot imports everything. |
-> | «مرفوض، لم يبدأ» with **numbers another vehicle already holds** | Resolve the plate / chassis / motor number on the vehicle named, then redeploy. |
-> | «فشل جزئيًا» with a list of failures | Each line is `code: reason`, with the validation field named. The run is left **unfinished**: its lease expires in 30 minutes and the next boot after that retries it — an existing car is an update, so the retry completes the job. Fix whatever the reasons name; to retry sooner, redeploy after the lease is up. |
-> | «تم، مع ملاحظات» on the drivers screen | Scans this step could not place, told apart: **no employee at all** with that code (add them in HR), **an employee whose job title does not require a driving test** (flag the title in /system — that is what puts them on the drivers registry), or one who has **left**. Fix the HR side; the scan is attached at the next key bump. |
-> | nothing at all, and the registry is empty | The build shipped without its assets, or the seeded admin is missing. Both are named in the log; fix and redeploy. |
-> | the dropdowns filled but the registry did not | The v1 shape: a run cut off between the types and the cars, under a mark that could not be retried. Since v2 the claim is a lease; since v3 the reasons are on the row and on the screen. |
->
-> Correcting the source data after a finished import is a deliberate act: bump
-> `VEHICLE_GO_LIVE_MARK` in `modules/fleet/go-live/vehicles.ts`. Repeating the reset likewise:
-> `GO_LIVE_RESET_MARK` in `go-live/reset.ts`. Nothing does either by accident.
+> **A non-production database** that booted the api before PR-1 (a developer's volume, a staging
+> or preview environment) imported the real data automatically: drop it, or wipe the fleet and IT
+> collections and their Files.
 
-The commands below remain the manual path — for applying the data early, for dry-running it against
-the live database before a deploy, and for finishing a run that stopped part-way.
+The commands below are the manual path for a future import — a dry run against the live database
+first, then the write. Their input file is placed on the service's private volume for the run and
+deleted afterwards; it is never committed.
 
 Both are **dry-run by default** — they read, resolve every name against the live database, print
 exactly what they would do, and write nothing. `--write` is the only thing that applies them, and
@@ -242,7 +239,7 @@ absent and the `npm run …` forms work only on a developer machine.
 node apps/api/dist/fleet-vocabulary.cli.js
 node apps/api/dist/fleet-vocabulary.cli.js --write
 
-# 2. The vehicles. Upload cars.json and the photo folder to the service first.
+# 2. The vehicles. Upload cars.json and the photo folder to the private volume first; delete both after.
 #    REFUSES and names them if any branch in the data is missing from /system — add those first,
 #    under the company's own branch codes; the importer will not invent one.
 node apps/api/dist/fleet-vehicles-import.cli.js --file ./cars.json --photos ./cars_license_photos
@@ -258,6 +255,46 @@ it rather than reading the last line.
 Afterwards, set each vehicle type's maintenance interval on `/fleet/settings`. The importer creates
 them with `0`, which is how the alarm engine says «no service distance» — so the maintenance alarm
 stays silent for every imported car until the number is filled in.
+
+## 4c. Company data never goes into git — and the checks after the 2026-12 remediation deploy
+
+**The rule.** A sheet, scan, statement or export from the owner — and any value copied out of one
+(a card number, PIN, phone, SIM serial, account, plate, chassis or engine number, serial, terminal,
+employee code or person's name) — never enters the repository: not as data a deploy imports, not
+in a spec, fixture, comment, document, CHANGELOG line or commit message. Real data reaches the
+product only through the database: an import reads a file the operator places on the service's
+private volume for the run (the operator CLIs below, `--file`), or an upload screen. Specs and
+examples use the reserved synthetic shapes in the header of `scripts/check-secrets.mjs`; CI runs
+that guard over the tree and, on a pull request, over every commit and commit message. Names the
+papers print (signatories, the ID card's signer) are settings, saved from their screens.
+
+**Before deploying PR-1** (the release that removed the data):
+
+1. `HR_ONLY_USER_IDENTIFIERS` is set on the api **and** the worker (§4): the code no longer names
+   anybody, and an empty value confines nobody.
+2. Every file-reading go-live mark is `done` (Fleet on `GET /api/v1/fleet/go-live`, IT in
+   `it_go_live_runs`, Operations in `operations_go_live_runs`), including
+   `go-live:fuel-card-thumbs-files:v1`: a step whose file is gone can never finish.
+3. Production has printed at least one company ID card (an employee with `idCard.printCount` above
+   0): the ID card's signer is copied only into a database that printed it. Without one the copy
+   closes as `notLive`, and HR types the signer once in «إعدادات الكارنيه».
+
+**After the deploy**, on production:
+
+1. The boot logs show no `the go-live data is not in this build` line and no go-live error.
+2. `GET /api/v1/fleet/go-live` lists `go-live:mask-outcomes:v1` and
+   `go-live:fleet-signatories-to-db:v1` as `done` (counts only), and no outcome shows more than a
+   card's last four, and neither signatories run says `notLive`; `hr_go_live_runs` holds
+   `go-live:hr-id-card-signer-to-db:v1` as `done`, without `notLive`.
+3. A user who may view fuel cards but not reveal them still sees every go-live card's thumbnail
+   (they are read from Files only now).
+4. The custody papers («إعداد المذكرات»), a licence-expense memo and a printed Fleet report show the
+   same signatories as before — now from their settings screens.
+5. An HR-only account still reaches HR only.
+6. An ID card prints with the same signer name and title, unsigned; after HR uploads the signature
+   from «إعدادات الكارنيه» (on any card, `employee.editPersonal` company-wide), a card printed by a
+   holder of the print grant carries it.
+7. «تصحيح أرقام الكروت» still reads every unit as done.
 
 ## 5. Serving under a subpath — `https://egycash.com.eg/ecms`
 

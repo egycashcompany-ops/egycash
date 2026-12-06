@@ -125,12 +125,12 @@ const FILE: Pick<AioOctoberFile, 'branch' | 'template' | 'devices'> = {
     category: 'allInOne',
   },
   devices: [
-    { key: 'SN ايجي كاش صف 1', serial: 'MP30EPF4' },
+    { key: 'SN ايجي كاش صف 1', serial: 'MPBBBB2M' },
     // Registered by the IT team since the sheet was sent — the register spells it in lower case.
-    { key: 'SN ايجي كاش صف 2', serial: 'MP30EPF3' },
-    { key: 'SN ايجي كاش صف 3', serial: 'MP30EPF2' },
+    { key: 'SN ايجي كاش صف 2', serial: 'MPBBBB2L' },
+    { key: 'SN ايجي كاش صف 3', serial: 'MPBBBB2K' },
     // Scanned in by the IT team since — the register spells it as the barcode does, with its «S».
-    { key: 'SN ايجي كاش صف 5', serial: 'MP30EPE9' },
+    { key: 'SN ايجي كاش صف 5', serial: 'MPBBBB1U' },
   ],
 };
 
@@ -149,7 +149,7 @@ beforeAll(async () => {
   await plantAsset(
     'AST-00116',
     {
-      serialNumber: 'MP30EPDA',
+      serialNumber: 'MPBBBB0Z',
       status: 'assigned',
       currentAssignmentId: new Types.ObjectId(),
       description: 'جهاز الاستقبال',
@@ -171,7 +171,7 @@ beforeAll(async () => {
   );
   // Its twin, edited later but with no specifications — not the one the owner means.
   await plantAsset('AST-00117', {
-    serialNumber: 'MP30EPD2',
+    serialNumber: 'MPBBBB0R',
     accessories: ['Keyboard'],
     updatedAt: new Date('2026-10-20T09:00:00.000Z'),
   });
@@ -194,13 +194,13 @@ beforeAll(async () => {
   // One of the batch, registered by hand since the sheet was sent.
   await plantAsset('AST-00900', {
     name: 'كمبيوتر AIO',
-    serialNumber: 'mp30epf3',
+    serialNumber: 'mpbbbb2l',
     branchId: OCTOBER,
   });
   // Another, scanned in from its barcode, which prints an «S» before the serial.
   await plantAsset('AST-00901', {
     name: 'كمبيوتر AIO',
-    serialNumber: 'SMP30EPE9',
+    serialNumber: 'SMPBBBB1U',
     branchId: OCTOBER,
   });
 }, 120_000);
@@ -235,14 +235,14 @@ describe('registering the October all-in-ones', () => {
       template: { assetCode: 'AST-00116' },
       category: { id: String(AIO_CATEGORY), name: 'كمبيوتر All' },
       skippedSerials: [
-        { key: 'SN ايجي كاش صف 2', serial: 'MP30EPF3', existing: 'AST-00900' },
-        { key: 'SN ايجي كاش صف 5', serial: 'MP30EPE9', existing: 'AST-00901' },
+        { key: 'SN ايجي كاش صف 2', serial: 'MPBBBB2L', existing: 'AST-00900' },
+        { key: 'SN ايجي كاش صف 5', serial: 'MPBBBB1U', existing: 'AST-00901' },
       ],
     });
 
     // «بنفس مواصفات»: the category, maker, model, specifications and accessories of AST-00116 —
     // and none of what is that one machine's own.
-    const copy = await assetBySerial('MP30EPF4');
+    const copy = await assetBySerial('MPBBBB2M');
     expect(copy).toMatchObject({
       assetCode: 'AST-00001',
       name: NAME,
@@ -259,7 +259,7 @@ describe('registering the October all-in-ones', () => {
     });
     expect(String(copy?.categoryId)).toBe(String(AIO_CATEGORY));
     expect(String(copy?.branchId)).toBe(String(OCTOBER));
-    expect((await assetBySerial('MP30EPF2'))?.assetCode).toBe('AST-00002');
+    expect((await assetBySerial('MPBBBB2K'))?.assetCode).toBe('AST-00002');
 
     // «ومش متسلم لحد»: in stock, nobody holds them, no paper.
     expect(copy).toMatchObject({ status: 'inStock', currentAssignmentId: null });
@@ -274,15 +274,15 @@ describe('registering the October all-in-ones', () => {
     // The device copied and the device already registered are left as they were.
     expect(await ItAssetModel.findById(TEMPLATE).lean().exec()).toMatchObject({
       __v: 0,
-      serialNumber: 'MP30EPDA',
+      serialNumber: 'MPBBBB0Z',
       status: 'assigned',
     });
     expect(
-      await ItAssetModel.countDocuments({ serialNumber: { $in: ['MP30EPF3', 'mp30epf3'] } }).exec(),
+      await ItAssetModel.countDocuments({ serialNumber: { $in: ['MPBBBB2L', 'mpbbbb2l'] } }).exec(),
     ).toBe(1);
     expect(
       await ItAssetModel.countDocuments({
-        serialNumber: { $in: ['MP30EPE9', 'SMP30EPE9'] },
+        serialNumber: { $in: ['MPBBBB1U', 'SMPBBBB1U'] },
       }).exec(),
     ).toBe(1);
     const run = await ItGoLiveRunModel.findOne({ key: IT_AIO_OCTOBER_MARK }).lean().exec();
@@ -299,7 +299,7 @@ describe('registering the October all-in-ones', () => {
 describe('when the register holds no device by that name', () => {
   const LATER: Pick<AioOctoberFile, 'branch' | 'template' | 'devices'> = {
     ...FILE,
-    devices: [{ key: 'SN ايجي كاش صف 4', serial: 'MP30EPF1' }],
+    devices: [{ key: 'SN ايجي كاش صف 4', serial: 'MPBBBB2J' }],
   };
   const categories = { _id: { $in: [AIO_CATEGORY, DESKTOP_CATEGORY] } };
 
@@ -316,7 +316,7 @@ describe('when the register holds no device by that name', () => {
 
     expect(outcome.status).toBe('refused');
     expect(outcome.status === 'refused' ? outcome.reason : '').toContain('no asset category');
-    expect(await assetBySerial('MP30EPF1')).toBeNull();
+    expect(await assetBySerial('MPBBBB2J')).toBeNull();
     expect(await ItGoLiveRunModel.countDocuments({ key: IT_AIO_OCTOBER_MARK }).exec()).toBe(0);
 
     await ItCatalogItemModel.updateMany(categories, { $set: { isDeleted: false } }).exec();
@@ -334,7 +334,7 @@ describe('when the register holds no device by that name', () => {
       category: { id: String(AIO_CATEGORY), name: 'كمبيوتر All' },
       skippedSerials: [],
     });
-    const asset = await assetBySerial('MP30EPF1');
+    const asset = await assetBySerial('MPBBBB2J');
     expect(asset).toMatchObject({
       name: NAME,
       manufacturer: 'Lenovo',

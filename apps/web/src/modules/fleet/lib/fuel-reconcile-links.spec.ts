@@ -80,11 +80,11 @@ const on = (code: string): Partial<FleetFuelCardDto> => ({
   vehicleCode: code,
 });
 
-// His rows (sample F1/07): «سفر 1» onto 285 while 285's card goes to «سفر 1»; the 0849 pair
+// His rows (sample F1/07): «سفر 1» onto 285 while 285's card goes to «سفر 1»; the repair pair
 // 283↔530 (waiting for the repair); MG 2↔172 (the chassis says the system is right); 231's card to
 // «اسبير»; an unknown «جيلى» on the كولراى card.
 const A = link({
-  card: card('a', 'EGYCASH-8598-S783212', { label: 'سفر 1' }),
+  card: card('a', 'EGYCASH-9001-S900001', { label: 'سفر 1' }),
   kind: 'attach',
   sheetRow: 10,
   sheetCode: '285',
@@ -93,7 +93,7 @@ const A = link({
   pairWith: 'b',
 });
 const B = link({
-  card: card('b', 'EGYCASH-8598-783212', on('285')),
+  card: card('b', 'EGYCASH-9001-900001', on('285')),
   kind: 'detach',
   sheetRow: 11,
   sheetCode: 'سفر 1',
@@ -103,7 +103,7 @@ const B = link({
   pairWith: 'a',
 });
 const P1 = link({
-  card: card('p1', 'EGYCASH-1137-401485', on('283')),
+  card: card('p1', 'EGYCASH-9002-900002', on('283')),
   kind: 'move',
   sheetRow: 20,
   sheetCode: '530',
@@ -113,7 +113,7 @@ const P1 = link({
   inRepair: true,
 });
 const P2 = link({
-  card: card('p2', 'EGYCASH-8616-783211', on('530')),
+  card: card('p2', 'EGYCASH-9003-900003', on('530')),
   kind: 'move',
   sheetRow: 21,
   sheetCode: '283',
@@ -123,7 +123,7 @@ const P2 = link({
   inRepair: true,
 });
 const M1 = link({
-  card: card('m1', 'EGYCASH-4489-MB060216', on('MG 2')),
+  card: card('m1', 'EGYCASH-9004-MB090004', on('MG 2')),
   kind: 'move',
   sheetRow: 30,
   sheetCode: '172',
@@ -132,7 +132,7 @@ const M1 = link({
   pairWith: 'm2',
 });
 const M2 = link({
-  card: card('m2', 'EGYCASH-3675-B253813', on('172')),
+  card: card('m2', 'EGYCASH-3675-B900005', on('172')),
   kind: 'move',
   sheetRow: 31,
   sheetCode: 'm g 2',
@@ -142,7 +142,7 @@ const M2 = link({
   pairWith: 'm1',
 });
 const D = link({
-  card: card('d', 'EGYCASH-7576-312521', on('231')),
+  card: card('d', 'EGYCASH-9005-900006', on('231')),
   kind: 'detach',
   sheetRow: 40,
   sheetCode: 'اسبير',
@@ -151,7 +151,7 @@ const D = link({
   chassisCar: '231',
 });
 const U = link({
-  card: card('u', 'EGYCASH-4857-501205', { label: 'كولراى' }),
+  card: card('u', 'EGYCASH-9006-900007', { label: 'كولراى' }),
   kind: 'unknownCode',
   sheetRow: 50,
   sheetCode: 'جيلى',
@@ -183,7 +183,7 @@ describe('the groups', () => {
     expect(isSwap(attach!.units[0]!)).toBe(false);
   });
 
-  it('the 0849 pair waits for the card-number repair — its ✓ is off', () => {
+  it('the repair pair waits for the card-number repair — its ✓ is off', () => {
     const [, move] = linkGroupsOf(LINKS);
     expect(unitInRepair(move!.units[0]!)).toBe(true);
     expect(unitInRepair(move!.units[1]!)).toBe(false);
@@ -199,7 +199,7 @@ describe('the chassis in the card’s name — evidence only', () => {
     expect(chassisToneOf({ ...D, chassisCar: null })).toBe('none');
     // An unknown code has no car of the sheet's to weigh it against: a pointer, never a warning.
     expect(chassisToneOf(U)).toBe('info');
-    expect(chassisOfName('EGYCASH-8598-S783212')).toBe('S783212');
+    expect(chassisOfName('EGYCASH-9001-S900001')).toBe('S900001');
   });
 });
 
@@ -306,9 +306,9 @@ describe('the refusals', () => {
   it('«إضافة» is not offered on a row the server would refuse — as it reads the name', () => {
     // A Wataniya sheet of mixed prefixes: the Chill Out row — the longer prefix wins.
     expect(addCardBlockOf({ name: 'EGYCASHTCS-STRAY' }, 'wataniya')).toBe('nameOtherCompany');
-    expect(addCardBlockOf({ name: ' egycash-1781 ' }, 'chillout')).toBe('nameOtherCompany');
-    expect(addCardBlockOf({ name: 'EGYCASHTCS-1781-312986' }, 'chillout')).toBeNull();
-    expect(addCardBlockOf({ name: 'EGYCASH-1781' }, 'wataniya')).toBeNull();
+    expect(addCardBlockOf({ name: ' egycash-9007 ' }, 'chillout')).toBe('nameOtherCompany');
+    expect(addCardBlockOf({ name: 'EGYCASHTCS-9007-900008' }, 'chillout')).toBeNull();
+    expect(addCardBlockOf({ name: 'EGYCASH-9007' }, 'wataniya')).toBeNull();
     // No company prefix: nothing to refuse on it.
     expect(addCardBlockOf({ name: 'TRAVEL 1' }, 'wataniya')).toBeNull();
     // `FleetFuelCardNameSchema`: at most 120.
@@ -320,7 +320,7 @@ describe('the refusals', () => {
 describe('«إضافة» filled from the sheet', () => {
   const row = (over: Partial<FleetFuelReconcileNewCardDto> = {}): FleetFuelReconcileNewCardDto => ({
     sheetRow: 60,
-    name: 'EGYCASHTCS-1781-312986',
+    name: 'EGYCASHTCS-9007-900008',
     number: '548**********7791',
     numberIsFull: false,
     balance: 4305.09,
@@ -344,7 +344,7 @@ describe('«إضافة» filled from the sheet', () => {
       row: 60,
       file: 'رصيد شل اوت 1-11-2026.xlsx',
       company: 'chillout',
-      name: 'EGYCASHTCS-1781-312986',
+      name: 'EGYCASHTCS-9007-900008',
       number: '548**********7791',
       numberIsFull: false,
       prefix: '548',

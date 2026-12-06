@@ -4,18 +4,20 @@
 //
 // The files were read and reviewed with the owner BEFORE anything was written: every line given
 // its branch, the employee or the car that holds it, and its state on the network. What came out of
-// that review is `assets/it-go-live/mobile-lines-2026-10.json`, and this file is the part of the
-// go-live that is pure: the file's shape and the rules a reviewed row keeps. The writing is
-// `mobile-lines.ts`.
+// that review was the step's file (`mobile-lines-2026-10.json`), read once by the deploy, and this
+// file is the part of the go-live that is pure: the file's shape and the rules a reviewed row keeps.
+// The writing is `mobile-lines.ts`.
 //
-// NOTHING FROM HR IS IN THE FILE BUT A CODE, AND NO PERSON IS NAMED IN IT. The repository is
-// public, so the file carries what the company's register needs and nobody's name: a line handed
-// to an employee names them by employee code, and the name, the national ID and the rest of the
-// acknowledgment are read from HR when it is written, as every hand-over's are. A line in stock
-// that the network has registered to somebody HR knows — a leaver, a likely match the review left
-// unsettled, the holder of a suspended line — carries that person's code as `registeredToCode`,
-// and the import writes their name from HR into the line's notes. Somebody HR does not know is
-// described in the row's `note`, never named.
+// THE FILE WAS PERSONAL AND COMPANY DATA, AND IS NOT IN THE REPOSITORY ANY MORE. It named no person
+// — a line handed to an employee carries their employee code, and the name, the national ID and the
+// rest of the acknowledgment are read from HR when it is written, as every hand-over's are — but it
+// held every company number, its SIM serial, its network account and the cars' plates: data that
+// never belongs in git, public or not. The run is done and nothing starts the step; its tests use
+// numbers in the reserved `0100000…` range, SIM serials of the reserved `8920 0…` shape and codes
+// outside the company's range. A line in stock that the network has registered to somebody HR knows
+// — a leaver, a likely match the review left unsettled, the holder of a suspended line — carries
+// that person's code as `registeredToCode`, and the import writes their name from HR into the
+// line's notes. Somebody HR does not know is described in the row's `note`, never named.
 import { z } from 'zod';
 import { IT_MOBILE_NETWORKS, IT_MOBILE_SIM_KINDS, normalizeEgyptianPhone } from '@ecms/contracts';
 import { INVENTORY_BRANCHES } from './inventory-import';

@@ -68,7 +68,7 @@ const plantEmployee = async (
     employeeNumber: code.slice(-4),
     code,
     status,
-    personal: { fullNameAr, nationalId: '28001010101010' },
+    personal: { fullNameAr, nationalId: '29001010100013' },
     employment: {
       jobTitleId: new Types.ObjectId(),
       departmentId: DEPARTMENT,
@@ -118,7 +118,7 @@ const device = (key: string, over: Partial<InventoryDevice>): InventoryDevice =>
   ...over,
 });
 
-const settled = { holderCode: '0100006', holder: 'حازم رأفت' };
+const settled = { holderCode: '9900006', holder: 'حازم رأفت' };
 const DEVICES: InventoryDevice[] = [
   device('HQ PC#3', {
     ...settled,
@@ -147,7 +147,7 @@ const DEVICES: InventoryDevice[] = [
     name: 'Dell Latitude 5520',
     model: 'Latitude 5520',
     serial: 'LT0001',
-    holderCode: '0100001',
+    holderCode: '9900001',
     holder: 'شريف ممدوح',
   }),
   // Registered by the IT team since the sheet was made.
@@ -166,8 +166,8 @@ const DEVICES: InventoryDevice[] = [
     model: 'LaserJet Pro MFP M428fdn',
     serial: 'PR0001',
     branch: 'أسيوط',
-    holder: 'عقيد/أسامة محمد علي',
-    notes: 'في الجرد مع: عقيد/أسامة محمد علي',
+    holder: 'عقيد/مجدي فهمي سلامة',
+    notes: 'في الجرد مع: عقيد/مجدي فهمي سلامة',
   }),
   device('HQ PC#140', {
     category: 'screen',
@@ -187,8 +187,8 @@ beforeAll(async () => {
   await plantBranch(HQ, 'HQ', 'المهندسين');
   // The organisation spells it without the hamza; the sheet with it.
   await plantBranch(ASSIUT, 'AST', 'اسيوط');
-  await plantEmployee(EMPLOYEE, '0100006', 'حازم رأفت حازم عبد الوهاب', 'active');
-  await plantEmployee(LEAVER, '0100001', 'شريف ممدوح فاروق عزمي', 'exited');
+  await plantEmployee(EMPLOYEE, '9900006', 'حازم رأفت حازم عبد الوهاب', 'active');
+  await plantEmployee(LEAVER, '9900001', 'شريف ممدوح فاروق عزمي', 'exited');
   await plantCategory(AIO_CATEGORY, 'كمبيوتر All');
   await plantCategory(SCREEN_CATEGORY, 'شاشه');
   await ItAssetModel.collection.insertOne({
@@ -242,7 +242,7 @@ describe('importing the IT inventory', () => {
       lastReceipt: 1,
       byBranch: { المهندسين: 5, أسيوط: 1 },
       skippedSerials: [{ key: 'IP Phone#9', serial: 'TAKEN01', existing: 'AST-00900' }],
-      held: [{ key: 'LapTop#16', holderCode: '0100001', reason: 'leftCompany' }],
+      held: [{ key: 'LapTop#16', holderCode: '9900001', reason: 'leftCompany' }],
     });
 
     // Handed over: the asset, its open interval and its history all say so.
@@ -272,7 +272,7 @@ describe('importing the IT inventory', () => {
     const [receipt] = await ItCustodyReceiptModel.find({}).lean().exec();
     expect(receipt).toMatchObject({
       formNumber: 1,
-      employeeCode: '0100006',
+      employeeCode: '9900006',
       employeeName: 'حازم رأفت حازم عبد الوهاب',
       issuedByUserId: null,
     });

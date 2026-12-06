@@ -1,6 +1,7 @@
 // Pino is the only logger (ADR-012); console.* is lint-banned.
 // PII fields are redacted here (Review R31). Sentry scrubs its own events — it does not read this
-// list as a path list (see observability/sentry.ts), only the register field names below.
+// list as a path list (see observability/sentry.ts), only the field NAMES below: the personal-data
+// names and the register's secret names, one list each, read by both.
 import { pino } from 'pino';
 import { env, isTest } from '../config/env';
 import { getRequestId } from '../http/request-context';
@@ -20,6 +21,25 @@ export const REGISTER_SECRET_FIELD_NAMES = [
 ] as const;
 
 /**
+ * Personal data and credentials by FIELD NAME — ONE list, read by the logger (redacted one level
+ * deep, `*.<name>`) and by Sentry (removed at any depth from every event). A fuel card's PIN
+ * travels as `password` (`pin` where a form names it so); a line's SIM serial and its carrier
+ * account, a person's national ID and phones are what the 2026-12 security review found reaching
+ * logs and error reports. Adding a name here covers both.
+ */
+export const PERSONAL_DATA_FIELD_NAMES = [
+  'password',
+  'newPassword',
+  'currentPassword',
+  'pin',
+  'nationalId',
+  'phone',
+  'phone2',
+  'simSerial',
+  'accountNumber',
+] as const;
+
+/**
  * A phone inside a list of contact people — an Administrative Affairs supplier's `contacts`
  * (administration-module-design-flows.md §6.8). `*.phone` reaches one level only, so a phone one
  * array deeper is listed at the same three depths as the register's names.
@@ -33,13 +53,9 @@ export const CONTACT_PHONE_PATHS = [
 export const PII_REDACTION_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
-  '*.password',
-  '*.newPassword',
-  '*.currentPassword',
+  ...PERSONAL_DATA_FIELD_NAMES.map((name) => `*.${name}`),
   '*.passwordHash',
   '*.refreshToken',
-  '*.nationalId',
-  '*.phone',
   ...CONTACT_PHONE_PATHS,
   '*.secret',
   // An offline grant's check secret (ADR-043): a bearer value, of which only its SHA-256 is kept.

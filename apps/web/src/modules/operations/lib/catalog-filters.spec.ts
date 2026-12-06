@@ -403,7 +403,7 @@ describe('what the search found, marked in the row', () => {
 
   it('folds as the server folds — the hamza, the taa marbuta, the tashkeel — and any case', () => {
     expect(hits('الإسكندرية - سموحة', 'الاسكندريه')).toEqual(['الإسكندرية']);
-    expect(hits('مُحَمَّد فريد', 'محمد')).toEqual(['مُحَمَّد']);
+    expect(hits('مُحَمَّد البلتاجي', 'محمد')).toEqual(['مُحَمَّد']);
     expect(hits('National Bank of Egypt', 'bank')).toEqual(['Bank']);
   });
 

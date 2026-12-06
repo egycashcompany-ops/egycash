@@ -56,7 +56,7 @@ counter** (`hr_sequences` key `employee:global`, `$inc` in a transaction), four 
 reused, never changed. The counter is what makes it unique; `employeeNumber` carries a plain index,
 not a unique one (see ADR-017 §3 for the two legacy numbers that settled this).
 
-The **Employee Code** is `<BranchCodeAtHire><GlobalEmployeeNumber>` (e.g. `0100004`), **composed once
+The **Employee Code** is `<BranchCodeAtHire><GlobalEmployeeNumber>` (e.g. `9900004`), **composed once
 at hire by `buildEmployeeCode` and then frozen**. Nothing recomputes it — not a transfer, not a
 rehire into another branch, not a super-admin correcting the branch's code. It records which branch
 *hired* the employee; `branchId` records where they are *now*, and only that moves. `code` carries

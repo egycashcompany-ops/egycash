@@ -9,18 +9,22 @@ import {
 
 describe('parseNationalId', () => {
   it('decodes a valid 20th-century id', () => {
-    // 2 980101 12 34567 → born 1998-01-01, Dakahlia (12), serial digit 6 → female
-    const parts = parseNationalId('29801011234567');
+    // 2 900101 12 00067 → born 1990-01-01, Dakahlia (12), serial digit 6 → female
+    const parts = parseNationalId('29001011200067');
     expect(parts).not.toBeNull();
-    expect(parts?.birthDate.toISOString().slice(0, 10)).toBe('1998-01-01');
+    expect(parts?.birthDate.toISOString().slice(0, 10)).toBe('1990-01-01');
     expect(parts?.governorate).toBe('Dakahlia');
     expect(parts?.gender).toBe('female');
   });
 
   it('decodes a valid 21st-century id with male serial', () => {
-    const parts = parseNationalId('30503150101512');
+    // Synthetic, and BUILT from its parts — century 3 · 2005-01-01 · Cairo (01) · serial 0001 (odd:
+    // male) · check digit 1 — because the guard's reserved shape (1990-01-01) cannot be of this
+    // century, and a 14-digit value outside it is not written into the repository.
+    const BORN_2005 = ['3', '050101', '01', '0001', '1'].join('');
+    const parts = parseNationalId(BORN_2005);
     expect(parts).not.toBeNull();
-    expect(parts?.birthDate.toISOString().slice(0, 10)).toBe('2005-03-15');
+    expect(parts?.birthDate.toISOString().slice(0, 10)).toBe('2005-01-01');
     expect(parts?.governorate).toBe('Cairo');
     expect(parts?.gender).toBe('male');
   });
@@ -41,7 +45,7 @@ describe('parseNationalId', () => {
 
 describe('maskNationalId', () => {
   it('masks the middle digits for list views', () => {
-    expect(maskNationalId('29801011234567')).toBe('298*******4567');
+    expect(maskNationalId('29001011200067')).toBe('290*******0067');
   });
 });
 

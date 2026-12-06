@@ -234,7 +234,7 @@ describe('Round 26b — the captain’s box, after the van’s code', () => {
     vehicleCode: '112',
     direction: 'الجيزة',
     captains: [
-      { fullNameAr: 'عبد الرحمن محمد الشناوي', code: 'BR-107' },
+      { fullNameAr: 'عبد الرحمن محمد الشماع', code: 'BR-107' },
       { fullNameAr: 'مصطفى إبراهيم حسين', code: 'BR-108' },
     ],
   };
@@ -248,7 +248,7 @@ describe('Round 26b — the captain’s box, after the van’s code', () => {
   const only = (captain: string) => ({ ...EMPTY_VAN_FILTER, captain });
 
   it('finds a van by its FIRST captain — or by its SECOND, whom the card does not show', () => {
-    expect(vanMatchesCaptain(V112, 'الشناوي')).toBe(true);
+    expect(vanMatchesCaptain(V112, 'الشماع')).toBe(true);
     expect(vanMatchesCaptain(V112, 'مصطفى')).toBe(true);
     expect(vanMatchesCaptain(V112, 'إبراهيم حسين')).toBe(true);
     expect(vanMatchesCaptain(V112, 'كريم')).toBe(false);
@@ -275,7 +275,7 @@ describe('Round 26b — the captain’s box, after the van’s code', () => {
         'رحمه',
       ),
     ).toBe(true); // ة typed as ه
-    expect(vanMatchesCaptain(V112, '  الشناوى  ')).toBe(true);
+    expect(vanMatchesCaptain(V112, '  الشماع  ')).toBe(true);
   });
 
   it('R26b critic — a compound name written with or without its space, a code with a space: «عبدالرحمن», «br 108»', () => {
@@ -299,7 +299,7 @@ describe('Round 26b — the captain’s box, after the van’s code', () => {
   });
 
   it('R26b critic — says WHICH captain answered: the first (the card shows him), the second, or none', () => {
-    expect(vanCaptainMatch(V112, 'الشناوي')).toBe(0);
+    expect(vanCaptainMatch(V112, 'الشماع')).toBe(0);
     expect(vanCaptainMatch(V112, 'BR-107')).toBe(0);
     expect(vanCaptainMatch(V112, 'مصطفي')).toBe(1);
     expect(vanCaptainMatch(V112, 'br 108')).toBe(1);

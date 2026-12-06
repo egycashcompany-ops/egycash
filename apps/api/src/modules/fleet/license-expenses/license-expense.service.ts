@@ -38,12 +38,16 @@ import {
 } from './license-expense.model';
 import { settlementField, settlementOf } from './license-expense-lock';
 
-/** The names the department's own sheets carry — what the set-up starts from. */
+/**
+ * What a new memo's signatures start from before the set-up is saved: nobody. People's names do
+ * not belong in the code — they are what «إعداد نماذج مصروفات التراخيص» saves; the names the memos
+ * carried until this release were copied there once, by the deploy
+ * (`go-live/settings-defaults-to-db.ts`).
+ */
 export const DEFAULT_LICENSE_EXPENSE_SIGNATURES: FleetLicenseExpenseSignatures = {
-  agent: 'طلعت جابر بحيري',
-  director: 'عميد / إيهاب عبد السلام',
-  generalManager:
-    'لواء أ ح / جمال أحمد أبو إسماعيل\nالمدير العام التنفيذي\nشركة النيل لنقل الأموال (إيجي كاش)',
+  agent: '',
+  director: '',
+  generalManager: '',
 };
 
 const SETTINGS_KEY = 'default';

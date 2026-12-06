@@ -113,7 +113,7 @@ const STORE = [
 const KEEPER = [...STORE, 'itAsset.view'];
 
 const WALEED = '64b000000000000000000001';
-const WALEED_LABEL = 'وليد صفوت جلال (0100052)';
+const WALEED_LABEL = 'وليد صفوت جلال (9910052)';
 
 const type = (id: string, code: string, ar: string, counts: boolean): ItCatalogItemDto => ({
   id,
@@ -163,7 +163,7 @@ const PRINTER = {
   branchId: 'b-hq',
   holder: {
     employeeId: WALEED,
-    employeeCode: '0100052',
+    employeeCode: '9910052',
     employeeName: 'وليد صفوت جلال',
     assignedAt: '2026-09-01T08:00:00.000Z',
   },
@@ -594,7 +594,7 @@ describe('the ledger’s «قراءة العداد»', () => {
     consumableName: TONER.name,
     typeId: INK.id,
     employeeId: WALEED,
-    employeeCode: '0100052',
+    employeeCode: '9910052',
     employeeName: 'وليد صفوت جلال',
     ...NO_DEPARTMENT,
     assetId: PRINTER.id,

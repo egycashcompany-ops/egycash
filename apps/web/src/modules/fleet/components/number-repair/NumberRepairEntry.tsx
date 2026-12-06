@@ -10,7 +10,7 @@ import { useCan } from '../../../../platform/rbac/Can';
 import { BoardIcon, NUM } from '../FuelCardBoard';
 import { Filled } from '../fuel-reconcile/reconcile-cells';
 import { useNumberRepair } from '../../api/fuel-number-repair-queries';
-import { NUMBER_REPAIR_PATH, entryShows } from '../../lib/fuel-number-repair';
+import { NUMBER_REPAIR_PATH, entryShows, pairWordsOf } from '../../lib/fuel-number-repair';
 import { N } from '../../lib/fuel-number-repair-words';
 import { ICON, ymdOf } from './repair-parts';
 
@@ -42,6 +42,11 @@ export const NumberRepairEntryBox = ({
               values={{
                 records: String(repair.counts.records),
                 crossed: String(repair.counts.crossed),
+                last4: (
+                  <span dir="ltr" className={NUM}>
+                    {pairWordsOf(repair).last4}
+                  </span>
+                ),
                 day: (
                   <span dir="ltr" className={NUM}>
                     {ymdOf(repair.goLiveDay)}

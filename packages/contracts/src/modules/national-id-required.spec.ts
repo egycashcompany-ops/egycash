@@ -13,7 +13,7 @@ import {
   UpdateEmployeePersonalSchema,
 } from '../index.js';
 
-const VALID_NID = '29801011234567';
+const VALID_NID = '29001011200067';
 
 const identity = (nationalId?: string): Record<string, unknown> => ({
   fullNameAr: 'أحمد محمد على حسن',

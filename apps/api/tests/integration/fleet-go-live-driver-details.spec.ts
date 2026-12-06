@@ -75,13 +75,14 @@ const mkUser = async (email: string): Promise<string> => {
 };
 
 let nid = 0;
-let phone = 60_000_000;
+let phone = 1_000;
 /** An HR employee through the real direct-registration endpoint. Returns id, CODE and phone. */
 const mkEmployee = async (
   fullNameAr: string,
   title: string,
 ): Promise<{ id: string; code: string; phone: string }> => {
-  const primaryPhone = `010${String(phone++).padStart(8, '0')}`;
+  // The reserved test shape: «0100000» and four digits.
+  const primaryPhone = `0100000${String(phone++).padStart(4, '0')}`;
   const res = await request(app)
     .post('/api/v1/hr/employees/direct')
     .set('Authorization', `Bearer ${adminToken}`)
@@ -165,7 +166,7 @@ const writeBooks = async (extraDetails: object[] = []): Promise<void> => {
     },
     {
       employee_id: alreadyTyped.code,
-      employee_name: 'كريم فتحى محمد عيسى',
+      employee_name: 'مدحت رفعت شاكر زيدان',
       employee_title: 'سائق صراف الى',
       license: 'أولى',
       license_date: null,
@@ -185,7 +186,7 @@ const writeBooks = async (extraDetails: object[] = []): Promise<void> => {
       deleted: 0,
     },
     {
-      employee_id: '0109999',
+      employee_id: '9909999',
       employee_name: 'لا أحد',
       employee_title: 'سائق',
       license: 'أولى',
@@ -210,7 +211,7 @@ const writeBooks = async (extraDetails: object[] = []): Promise<void> => {
       _id: { $oid: '6671fff29dce98ef71d0f9c4' },
       Column1: 'سائق ترك الشركة من زمان',
       Column3: 'أولى',
-      Column10: 1234567890,
+      Column10: 1000009999,
       Column13: 0,
     },
   ];
@@ -282,7 +283,7 @@ beforeAll(async () => {
   });
   fromRegister = await mkEmployee('حامد السيد حامد عبد الله', jobTitleId);
   fromBook = await mkEmployee('ماجد سعيد محمود', jobTitleId);
-  alreadyTyped = await mkEmployee('كريم فتحى محمد عيسى', jobTitleId);
+  alreadyTyped = await mkEmployee('مدحت رفعت شاكر زيدان', jobTitleId);
   office = await mkEmployee('موظف مكتب', officeTitleId);
 
   // Somebody already set this driver's «الوظيفة» on the screen, to «سائق ب».
@@ -371,8 +372,9 @@ describe('the run that can proceed', () => {
       enrolled: 2,
       keptOnScreen: [`${alreadyTyped.code}: jobId`],
       notDrivers: [`${office.code} — موظف مكتب`],
-      unknownCodes: ['0109999 — لا أحد'],
-      unmatchedLegacy: ['سائق ترك الشركة من زمان — 01234567890'],
+      unknownCodes: ['9909999 — لا أحد'],
+      // Named by the last four of its phone: the row is read by people the phone is not for.
+      unmatchedLegacy: ['سائق ترك الشركة من زمان — •••• 9999'],
       catalogCreated: ['driverJob: سائق', 'driverSpecialization: Operation'],
     });
   });

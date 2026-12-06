@@ -239,7 +239,7 @@ describe('the reference picker', () => {
 
 const person = (over: Partial<AdministrationPersonDto>): AdministrationPersonDto => ({
   employeeId: 'e-1',
-  code: '0100052',
+  code: '9910052',
   fullNameAr: 'سامح عادل منير',
   status: 'active',
   branchId: 'b-cai',
@@ -250,7 +250,7 @@ const person = (over: Partial<AdministrationPersonDto>): AdministrationPersonDto
 const keeper = (value = '', error = false): ReactElement => (
   <EmployeePicker
     value={value}
-    valueLabel={value === '' ? '' : 'سامح عادل منير (0100052)'}
+    valueLabel={value === '' ? '' : 'سامح عادل منير (9910052)'}
     onChange={() => undefined}
     error={error}
   />
@@ -271,7 +271,7 @@ describe('the keeper box on it — drawn as before', () => {
             person({}),
             person({
               employeeId: 'e-2',
-              code: '0100077',
+              code: '9910077',
               fullNameAr: 'هالة فوزي رشدي',
               status: 'exited',
             }),
@@ -283,7 +283,7 @@ describe('the keeper box on it — drawn as before', () => {
     expect(kept).toContain('aria-pressed="true"');
     expect(kept).toContain(
       '<span class="flex items-center gap-2"><span>سامح عادل منير</span></span>' +
-        '<span class="font-mono text-xs text-slate-500 dark:text-slate-400" dir="ltr">0100052</span>',
+        '<span class="font-mono text-xs text-slate-500 dark:text-slate-400" dir="ltr">9910052</span>',
     );
     expect(left).toContain('aria-pressed="false"');
     expect(left).toContain('<span>هالة فوزي رشدي</span><span class="inline-flex');
@@ -295,7 +295,7 @@ describe('the keeper box on it — drawn as before', () => {
     const refused = markup(keeper('e-1', true));
     expect(refused).toContain('border-red-300 bg-red-50');
     expect(refused).toContain(
-      '<span class="text-red-800 dark:text-red-200">سامح عادل منير (0100052)</span>',
+      '<span class="text-red-800 dark:text-red-200">سامح عادل منير (9910052)</span>',
     );
     expect(markup(keeper('e-1'))).not.toContain('border-red-300');
   });

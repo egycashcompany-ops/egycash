@@ -134,7 +134,7 @@ describe('the culprit search', () => {
     const rx = clauses[0]?.['culprit'] as RegExp;
     expect(rx).toBeInstanceOf(RegExp);
     expect(rx.flags).toContain('i');
-    expect(rx.test('اشرف نصحى'), 'a substring match').toBe(true);
+    expect(rx.test('اشرف الدمنهوري'), 'a substring match').toBe(true);
     expect(rx.test('احمد السيد')).toBe(false);
   });
 

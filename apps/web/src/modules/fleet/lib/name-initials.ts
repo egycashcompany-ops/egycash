@@ -1,6 +1,6 @@
 /**
  * The letters a person's round badge shows: the first letter of the first two words, and «السيد»
- * gives «س», not «ا» — the article is not the name. «ابراهيم السيد» → «اس».
+ * gives «س», not «ا» — the article is not the name. «ادهم السيد» → «اس».
  *
  * Two letters side by side read as a word. A few pairs are rude words in Egyptian Arabic, and a
  * real name gives them easily: «كريم السيد» → «كس», «زكي بدوي» → «زب», «طارق زكي» → «طز». For those

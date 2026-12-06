@@ -145,7 +145,7 @@ export const custodySourceLabel = (
       });
 
 /**
- * «الكارت وطنية •••• 2231» or «العهدة» («العهدة (شل أوت)» with its company). A card that is not on
+ * «الكارت وطنية •••• 0003» or «العهدة» («العهدة (شل أوت)» with its company). A card that is not on
  * the receipt's own car — «كارت اخر» — says where it sits: «(كارت 160)», or its name on no car
  * «(سفر 1)».
  */

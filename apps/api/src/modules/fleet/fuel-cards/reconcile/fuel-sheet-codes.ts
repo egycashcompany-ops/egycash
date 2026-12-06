@@ -1,10 +1,10 @@
 // The fuel companies' car codes, as their sheets spell them — the go-live table and «تذكّر هذا
 // الكود».
 //
-// The go-live sheet (`assets/fleet-go-live/fuel-cards-2026-10-04.json`) keeps beside each card the
-// code the company printed (`sheetCode`) and the registry car it was matched to: 43 of its 426
-// cards differ — another spelling of a car, or a card on no car under a label. Those spellings are
-// the table below (25, once each); `fuel-sheet-codes.spec.ts` pins it to the asset. They are seeded
+// The go-live sheet kept beside each card the code the company printed and the registry car it was
+// matched to: 43 of its 426 cards differ — another spelling of a car, or a card on no car under a
+// label. Those spellings are the table below (25, once each; `fuel-sheet-codes.spec.ts` pins it).
+// The sheet itself is not in the repository — it held card numbers and PINs. The table is seeded
 // at boot INSERT-ONLY: a spelling already on file — above all one the owner taught — is never
 // touched, and a re-run writes nothing.
 import { type ClientSession, Types } from 'mongoose';

@@ -1512,7 +1512,7 @@ describe('a day shows its own board, and only its own', () => {
 // and rendered the other raw would pass every test in that file.
 describe('each driver list has its own search', () => {
   const index = new Map([
-    [E1, { employeeId: E1, nameAr: 'محمد حاتم', nameEn: 'Mohamed Hatem', code: 'DRV-1' }],
+    [E1, { employeeId: E1, nameAr: 'محمد القليوبي', nameEn: 'Mohamed Qalyoubi', code: 'DRV-1' }],
     [E2, { employeeId: E2, nameAr: 'علي سعيد', nameEn: 'Ali Said', code: 'DRV-2' }],
     [E3, { employeeId: E3, nameAr: 'سامي فؤاد', nameEn: 'Sami Fouad', code: 'DRV-3' }],
   ]);
@@ -1533,7 +1533,7 @@ describe('each driver list has its own search', () => {
   });
 
   it('matches part of a name, in either language, and the code', () => {
-    for (const term of ['حات', 'hate', 'HATE', 'drv-1']) {
+    for (const term of ['قليو', 'qalyo', 'QALYO', 'drv-1']) {
       expect(
         filterDrivers(available, index, term).map((d) => d.employeeId),
         term,

@@ -253,7 +253,7 @@ describe('POST /hr/employees/external', () => {
   });
 
   /**
-   * «آخر كود مسجَّل … 2942 وسجلت بعده موظف بكود C2 لما بضيف موظف جديد بكود 02002943 … هذا الرقم
+   * «آخر كود مسجَّل … 2942 وسجلت بعده موظف بكود C2 لما بضيف موظف جديد بكود 99200042 … هذا الرقم
    * مسجَّل بالفعل للموظف C2 … المفروض لا يحجز هذه الأكواد». Registering external people takes
    * nothing from the company's counter: the next number it hands out is the one it would have
    * handed out anyway, and the register screen still reports it free.
@@ -380,7 +380,7 @@ describe('the code HR types', () => {
           identity: {
             fullNameAr: 'موظف أصيل',
             fullNameEn: 'Hired Person',
-            nationalId: '29003070118801',
+            nationalId: '29001010100025',
             nationality: 'Egyptian',
           },
           contact: { primaryPhone: '01020000801' },

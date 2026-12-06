@@ -29,7 +29,7 @@ describe('csvEscape', () => {
 
 describe('maskChangeValue', () => {
   it('masks the nationalId field per the Security Architecture default masking rule', () => {
-    expect(maskChangeValue('nationalId', '29801011234567')).toBe('298*******4567');
+    expect(maskChangeValue('nationalId', '29001011200067')).toBe('290*******0067');
   });
 
   it('leaves every other field untouched', () => {
@@ -47,7 +47,7 @@ describe('rowToCsv', () => {
     _id: new Types.ObjectId('64b1f0aaaaaaaaaaaaaaaaaa'),
     entityRef: { moduleId: 'platform', entityType: 'user', entityId: 'u1' },
     action: 'update',
-    changes: [{ field: 'nationalId', old: '29801011234567', new: '29801019876543' }],
+    changes: [{ field: 'nationalId', old: '29001011200067', new: '29801019876543' }],
     actor: { userId: new Types.ObjectId('64b1f0bbbbbbbbbbbbbbbbbb'), ip: '10.0.0.1', userAgent: 'test' },
     requestId: 'req-1',
     at: new Date('2026-07-09T12:00:00.000Z'),
@@ -58,8 +58,8 @@ describe('rowToCsv', () => {
     expect(row).toContain('64b1f0aaaaaaaaaaaaaaaaaa');
     expect(row).toContain('platform');
     expect(row).toContain('update');
-    expect(row).not.toContain('29801011234567');
-    expect(row).toContain('298*******4567');
+    expect(row).not.toContain('29001011200067');
+    expect(row).toContain('290*******0067');
   });
 
   it('renders empty fields for a system actor (no userId/ip)', () => {

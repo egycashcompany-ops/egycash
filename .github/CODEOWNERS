@@ -16,5 +16,13 @@
 /.github/workflows/ @egycashcompany-ops
 /docker-compose.yml @egycashcompany-ops
 
+# The secrets and personal-data guard, its reviewed exceptions, and what git must never track:
+# an allowlist entry is a decision that a value is not real, so a maintainer reads every one.
+/scripts/check-secrets.mjs @egycashcompany-ops
+/scripts/check-secrets.d.mts @egycashcompany-ops
+/scripts/check-secrets.allowlist.json @egycashcompany-ops
+/.gitignore @egycashcompany-ops
+/.github/CODEOWNERS @egycashcompany-ops
+
 # Architecture decisions:
 /docs/03-decisions/ @egycashcompany-ops

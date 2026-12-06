@@ -23,7 +23,7 @@ const row = (over: Partial<CustodyDashboardRow> = {}): CustodyDashboardRow => ({
   vehicleId: 'v-160',
   vehicleCode: '160',
   driverEmployeeId: null,
-  driverName: 'محمد رأفت',
+  driverName: 'محمد الشبراوي',
   fuelType: 'petrol92',
   company: null,
   litres: 20,
@@ -174,19 +174,25 @@ describe('custodyDashboard', () => {
         litres: null,
         amount: 50,
       }),
-      row({ driverName: '  محمد   رأفت ', amount: 100 }),
-      row({ source: 'tyres', driverName: 'محمد رأفت', fuelType: null, litres: null, amount: 900 }),
+      row({ driverName: '  محمد   الشبراوي ', amount: 100 }),
+      row({
+        source: 'tyres',
+        driverName: 'محمد الشبراوي',
+        fuelType: null,
+        litres: null,
+        amount: 900,
+      }),
       row({ source: 'wash', driverName: '  ', fuelType: null, litres: null, amount: 40 }),
       row({ source: 'tyres', driverName: null, fuelType: null, litres: null, amount: 60 }),
       // «صيانة» names its driver as tyres and washing do.
-      maintenance({ driverName: 'محمد رأفت', amount: 850 }),
+      maintenance({ driverName: 'محمد الشبراوي', amount: 850 }),
       maintenance({ driverName: null, amount: 75 }),
     ];
     const out = custodyDashboard(rows, {});
     expect(out.drivers).toEqual([
       {
         driverEmployeeId: null,
-        driverName: 'محمد رأفت',
+        driverName: 'محمد الشبراوي',
         maintenance: 850,
         fuel: 100,
         tyres: 900,

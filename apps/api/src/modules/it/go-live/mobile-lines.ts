@@ -12,7 +12,7 @@
 // never created; a missing or inactive one refuses the whole run before anything is written, and
 // the next boot tries again. An employee HR does not know, or who has left, gets nothing — the line
 // stays in stock and says who it was registered to. That name, like every name the line's notes
-// give, is HR's, read here: the committed file names nobody (`mobile-lines-import.ts`). A number
+// give, is HR's, read here: the file carried a code, never a name (`mobile-lines-import.ts`). A number
 // or a SIM serial the register already holds is a line somebody registered since the files were
 // made: it is left alone, and reported — never an insert that fails the transaction on every boot
 // for ever.
@@ -69,9 +69,10 @@ export const MOBILE_LINES_FILE = 'mobile-lines-2026-10.json';
 export const MOBILE_LINES_NOTE = 'من ملفات خطوط المحمول للشبكات الثلاث — أكتوبر 2026';
 
 /**
- * Where the committed file sits at run time: beside the bundle in the deployed image (`tsup`'s
- * `publicDir` copies `assets/` into `dist/`), four levels up under `tsx` — the inventory's two
- * places, each checked before it is used.
+ * Where the step looked for its file: beside the bundle, or four levels up under `tsx`. The step
+ * ran once, and its file is in neither the repository nor the build any more (`tsup` copies no
+ * `assets/`): this answers null, so a step started by mistake reports «not in the build» and
+ * writes nothing.
  */
 const DATA_DIR_CANDIDATES = ['it-go-live', '../../../../assets/it-go-live'];
 
@@ -166,7 +167,7 @@ type Entry = {
 
 /**
  * Run the import. Exported so a test can drive it against a real database with a file of its own;
- * the boot reads the committed one (`runItMobileLinesGoLive`).
+ * the boot read the reviewed one (`runItMobileLinesGoLive`).
  */
 export const importItMobileLines = async (
   rows: readonly MobileLineRow[],
@@ -476,7 +477,7 @@ export const importItMobileLines = async (
   return { status: 'done', ...run.outcome };
 };
 
-/** Read the committed file and run it once; say what happened. Exported so a test can await it. */
+/** Read the reviewed file and run it once; say what happened. Exported so a test can await it. */
 export const runItMobileLinesGoLive = async (): Promise<void> => {
   const file = resolveMobileLinesFile();
   if (file === null) {

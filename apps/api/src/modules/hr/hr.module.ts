@@ -60,6 +60,10 @@ import {
   employeeActionService,
 } from './employee-management/employee-actions';
 import {
+  buildIdCardSettingsRouter,
+  hrIdCardSignatureFileAuthorizers,
+} from './employee-management/employees/id-card';
+import {
   buildHiringDocumentTypesRouter,
   buildHiringDocumentsRouter,
   registerEmployeeDocumentsSeam,
@@ -1852,6 +1856,8 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/employees', router: buildSettlementRouter() },
     { prefix: '/hr/employees', router: buildLeaveBalancesRouter() },
     { prefix: '/hr/employees', router: buildEmployeesRouter() },
+    // «إعدادات الكارنيه» — the ID card's signer and its private signature, behind the print grant.
+    { prefix: '/hr/id-card', router: buildIdCardSettingsRouter() },
     // P-HR-APP §5 — two prefixes, two audiences. The candidate's router is mounted under the ONE
     // prefix their write surface declares, and it is the only router in ECMS an external applicant
     // account can reach; HR's review surface is an ordinary permissioned HR route.
@@ -1984,6 +1990,8 @@ export const hrModule: ModuleManifest = {
     'hr_training_nominations',
     'hr_training_enrollments',
     'hr_training_records',
+    // The ID card's signer and its private signature (one row).
+    'hr_id_card_settings',
     // Operational bookkeeping, not business data (ADR-025) — the owner's one-off changes to the
     // live data, each done once (go-live/go-live-run.model.ts).
     'hr_go_live_runs',
@@ -2010,6 +2018,9 @@ export const hrModule: ModuleManifest = {
     // ask for a medical key. Not the employee's, and not the training record's: this is the one
     // file category in HR that no personnel-file permission reaches.
     ...hrMedicalDocumentAuthorizers,
+    // The ID card's signature: reading is the card's print grant; changing it, that grant
+    // company-wide.
+    ...hrIdCardSignatureFileAuthorizers,
   ],
   eventSubscriptions: [
     {

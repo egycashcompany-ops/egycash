@@ -140,7 +140,7 @@ const van = (code: string, over: Partial<PlanRow> = {}): PlanRow => ({
 });
 
 const NAMES: Record<string, string> = {
-  c1: 'أحمد سيد بركة',
+  c1: 'أحمد سيد فهيم',
   c2: 'محمد عبد الواحد',
   s1: 'وائل صلاح بشير',
   s2: 'شهاب عزمي محمد',

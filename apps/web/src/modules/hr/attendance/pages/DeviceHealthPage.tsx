@@ -7,7 +7,7 @@
 // sheet now says how many there are; this is where they are dealt with.
 //
 // NOTHING IS LINKED BY GUESSING. An exact code match is SUGGESTED — machine `100052` beside ECMS
-// `0100052` — and a person confirms it, because the rule is not safe on its own: machine `102815`
+// `0910052` — and a person confirms it, because the rule is not safe on its own: machine `102815`
 // belongs to `0102818`, so a screen that auto-linked by it would file one employee's attendance
 // under another. The suggestion is a shortcut for the eye, never an action.
 import { useMemo, useState } from 'react';

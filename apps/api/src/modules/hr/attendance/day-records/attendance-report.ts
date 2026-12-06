@@ -254,7 +254,7 @@ export const reportCells = (row: ReportRow, locale: ReportLocale): string[] => [
  *  · EVERY value is quoted, by the owner's instruction, not only the ones that would otherwise
  *    break the file. Selective quoting looks accidental, and it would land on exactly the columns
  *    that matter — an Arabic name or a note is far likelier to contain a comma than a code is.
- *  · Quoting stops a spreadsheet re-typing «0100052» as 100052 and destroying the leading zero,
+ *  · Quoting stops a spreadsheet re-typing «0990052» as 990052 and destroying the leading zero,
  *    which is the commonest way an employee code dies between an export and a lookup.
  *  · A cell beginning with `=` `+` `-` or `@` is prefixed so a spreadsheet shows it instead of
  *    running it (the register export's guard, DEC-17, reused rather than rewritten).

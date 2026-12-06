@@ -350,7 +350,11 @@ export const LicenseExpenseEditorPage = (): JSX.Element => {
     renewal: emptyDraft(),
     extension: emptyDraft(),
   });
-  const [signatures, setSignatures] = useState<LicenseExpenseSignatures>(DEFAULT_SIGNATURES);
+  // The names are the set-up's, never the code's (its defaults are blank): a new memo opens on
+  // them when the set-up is already read, and takes them the moment it arrives otherwise.
+  const [signatures, setSignatures] = useState<LicenseExpenseSignatures>(
+    () => (editingId === '' ? settings.data?.signatures : undefined) ?? DEFAULT_SIGNATURES,
+  );
 
   // A saved memo fills the form once; a new one starts from the set-up's signatures, until the
   // writer changes them.

@@ -37,8 +37,8 @@ describe('counting name parts', () => {
   it('binds the compounds that END in their second word too', () => {
     // «نور الدين» and «فتح الله» are one part each, like «عبد الله».
     expect(countNameParts('أحمد نور الدين محمد')).toBe(3);
-    expect(countNameParts('محمد فتح الله علي حسن')).toBe(4);
-    expect(countNameParts('زين العابدين محمد علي حسن')).toBe(4);
+    expect(countNameParts('محمد فتح الله سرور حسن')).toBe(4);
+    expect(countNameParts('زين العابدين تجريبي وهدان الصاوي')).toBe(4);
     expect(nameParts('أحمد نور الدين عبد الله حسن')).toEqual([
       'أحمد',
       'نور الدين',
@@ -64,8 +64,8 @@ describe('counting name parts', () => {
 describe('the first parts of a name — «الاسم الثلاثي»', () => {
   it('takes the first three parts of a longer name', () => {
     // «مش لازم رباعي ممكن ثلاثي فقط تحت عند الإمضاء».
-    expect(leadingNameParts('بسام هشام رضوان محمد حسنين', 3)).toBe('بسام هشام رضوان');
-    expect(leadingNameParts('مصطفى عثمان محمود عثمان', 3)).toBe('مصطفى عثمان محمود');
+    expect(leadingNameParts('باسل نشات صفوت رمزي فهمي', 3)).toBe('باسل نشات صفوت');
+    expect(leadingNameParts('مصطفى رسلان محمود رسلان', 3)).toBe('مصطفى رسلان محمود');
   });
 
   it('never cuts a compound part in half', () => {

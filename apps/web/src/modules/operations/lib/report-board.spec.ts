@@ -309,7 +309,7 @@ describe('foldReportName / reportNameMatches — a name typed the way an Arabic 
   });
 
   it('matches a part of the name, anywhere in it — and nothing that is not in it', () => {
-    expect(reportNameMatches('شادي محمد أحمد', 'احمد')).toBe(true);
+    expect(reportNameMatches('زاهر محمد أحمد', 'احمد')).toBe(true);
     expect(reportNameMatches('الأهلي المتحد', 'المتحد')).toBe(true);
     expect(reportNameMatches('الأهلي', 'مصر')).toBe(false);
   });
@@ -417,7 +417,7 @@ describe('reportView — the rows the name leaves, and the total that FOLLOWS th
     },
     {
       key: 'e2',
-      label: 'شادي محمد أحمد',
+      label: 'زاهر محمد أحمد',
       unattributed: false,
       totals: totals(38, [line('egp', 'مصري', 700)]),
     },

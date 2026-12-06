@@ -1,7 +1,7 @@
 // «تصحيح أرقام الكروت» (/fleet/fuel-cards/reconcile/numbers, 6d) — the one-time, reviewed repair,
 // reached from «مطابقة أرصدة الكروت» while it is pending. The go-live sheet put 15 Wataniya card
 // NUMBERS on the wrong records, in three closed cycles, and swapped the NAME and opening balance of
-// the 0849 pair. The owner's answer decides the repair: the physical card IS the number — its PIN,
+// the repair pair. The owner's answer decides the repair: the physical card IS the number — its PIN,
 // photo and expiry travel with it; the name, car, balance and log stay. The pair keeps number, car,
 // photo, expiry and PIN, and swaps the name and the go-live opening.
 //
@@ -121,8 +121,8 @@ export const FuelNumberRepairPage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
   const count = useReconcileCount();
-  const unitName = useUnitName();
   const query = useNumberRepair();
+  const unitName = useUnitName(query.data);
   const execute = useExecuteNumberRepair();
   const [confirming, setConfirming] = useState(false);
   const [reviewed, setReviewed] = useState(false);

@@ -44,7 +44,7 @@ const TODAY = cairoYmd(new Date());
 
 const person = (over: Partial<FleetPersonDto> & { employeeId: string }): FleetPersonDto => ({
   code: 'HR-D1',
-  fullNameAr: 'ابراهيم السيد رزق جابر',
+  fullNameAr: 'ادهم السيد نصار صفوت',
   status: 'active',
   branchId: CAIRO,
   address: null,
@@ -59,7 +59,7 @@ const PEOPLE = [
   person({
     employeeId: D2,
     code: 'HR-D2',
-    fullNameAr: 'محمد الشحات صادق',
+    fullNameAr: 'محمد الشحات الفيومي',
     phone: null,
     branchId: null,
   }),
@@ -193,7 +193,7 @@ describe('the shared name renderers carry the card on a name Fleet knows', () =>
       render(<EmployeeName employeeId={D1} />),
       render(<DriverName employeeId={D1} name={null} />),
     ]) {
-      expect(tagOf(markup, 'ابراهيم السيد رزق جابر')).toContain(MARK);
+      expect(tagOf(markup, 'ادهم السيد نصار صفوت')).toContain(MARK);
       expect(markup).toContain('tabindex="0"');
     }
     const option = render(<EmployeeName employeeId={D1} card={false} />);
@@ -209,7 +209,7 @@ describe('the shared name renderers carry the card on a name Fleet knows', () =>
     expect(chip, 'the chip keeps its own mark').toContain(`data-driver-chip="${D1}"`);
     const option = render(<DriverChip employeeId={D1} card={false} />);
     expect(option).not.toContain('data-driver-hover');
-    expect(option, 'the option keeps its title').toContain('title="ابراهيم السيد رزق جابر"');
+    expect(option, 'the option keeps its title').toContain('title="ادهم السيد نصار صفوت"');
   });
 
   it('on the picked driver in a form’s box, by hover — the box keeps the focus and Enter', () => {
@@ -248,7 +248,7 @@ describe('the name and its code keep a gap in either direction', () => {
         ['an option button’s', render(<EmployeeName employeeId={D1} card={false} />, { locale })],
         ['through DriverName', render(<DriverName employeeId={D1} name={null} />, { locale })],
       ] as const) {
-        expect(markup, what).toContain(`ابراهيم السيد رزق جابر${GAP}`);
+        expect(markup, what).toContain(`ادهم السيد نصار صفوت${GAP}`);
         expect(markup, `${what}: the old face is gone`).not.toContain(OLD);
         const wrap = markup.slice(markup.indexOf('<span class="ms-2'));
         expect(
@@ -260,9 +260,7 @@ describe('the name and its code keep a gap in either direction', () => {
   }
 
   it('keeps the rest as it was: the card on the name, none on an option, the bare id muted', () => {
-    expect(tagOf(render(<EmployeeName employeeId={D1} />), 'ابراهيم السيد رزق جابر')).toContain(
-      MARK,
-    );
+    expect(tagOf(render(<EmployeeName employeeId={D1} />), 'ادهم السيد نصار صفوت')).toContain(MARK);
     expect(render(<EmployeeName employeeId={D1} card={false} />)).not.toContain(
       'data-driver-hover',
     );
@@ -287,7 +285,7 @@ describe('the card says the five facts', () => {
 
   it('the whole name, the code, the phone, today’s car and the branch', () => {
     const markup = body();
-    expect(markup).toContain('ابراهيم السيد رزق جابر');
+    expect(markup).toContain('ادهم السيد نصار صفوت');
     expect(markup).toContain(t('fleet.drivers.columns.employeeCode'));
     expect(markup).toContain('HR-D1');
     expect(markup).toContain(t('fleet.drivers.columns.phone'));
@@ -322,8 +320,8 @@ describe('the card says the five facts', () => {
 
   it('one block per driver — an accident with two of ours at fault', () => {
     const markup = body({}, PEOPLE);
-    expect(markup).toContain('ابراهيم السيد رزق جابر');
-    expect(markup).toContain('محمد الشحات صادق');
+    expect(markup).toContain('ادهم السيد نصار صفوت');
+    expect(markup).toContain('محمد الشحات الفيومي');
     expect(markup.match(/data-driver-card-person=/gu)).toHaveLength(2);
   });
 

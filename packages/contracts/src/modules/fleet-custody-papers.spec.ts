@@ -1,7 +1,8 @@
-// The custody papers' signature blocks («إعداد المذكرات») and the names each paper starts with —
-// his own papers, word for word. These pin what a careless edit would lose silently: a paper's
-// blocks in print order, the memo blocks that always print, his inner double spaces, and the
-// spellings that differ from paper to paper on purpose.
+// The custody papers' signature blocks («إعداد المذكرات») and what each paper starts with — his
+// offices and review lines, word for word, and no name (the names are saved settings, in the
+// database). These pin what a careless edit would lose silently: a paper's blocks in print order,
+// the memo blocks that always print, his inner double spaces, and the offices that differ from
+// paper to paper on purpose.
 import { describe, expect, it } from 'vitest';
 import {
   FLEET_CUSTODY_LETTERS,
@@ -115,15 +116,13 @@ describe('the custody papers and their signature blocks', () => {
     const parsed = FleetCustodySignBlockSchema.parse({
       role: 'director',
       office: '  مدير إدارة  الحركة  ',
-      name: ' لواء ا . ح  : جمال أبو إسماعيل ',
+      name: ' لواء ا . ح  : سمير أبو النصر ',
       on: true,
     });
     expect(parsed.office).toBe('مدير إدارة  الحركة');
-    expect(parsed.name).toBe('لواء ا . ح  : جمال أبو إسماعيل');
+    expect(parsed.name).toBe('لواء ا . ح  : سمير أبو النصر');
     const saved = SaveFleetCustodyPaperSettingsSchema.parse({ papers: DEFAULTS }).papers;
     expect(saved.tyres.blocks[1]!.office).toBe('مدير إدارة  الحركة');
-    expect(saved.tyres.blocks[2]!.name).toContain('أبواسماعيل  -  المدير العام');
-    expect(saved.charge.blocks[2]!.name).toBe('لواء ا . ح  : جمال أبو إسماعيل');
   });
 
   it('holds its length limits and refuses anything else', () => {
@@ -163,7 +162,7 @@ describe('the custody papers and their signature blocks', () => {
   });
 });
 
-describe('the names each paper starts with — his papers, word for word', () => {
+describe('what each paper starts with — his offices, word for word, and no name', () => {
   it('the washing memo is his tyres paper — its names too', () => {
     expect(DEFAULTS.wash).toEqual(DEFAULTS.tyres);
     expect(DEFAULTS.wash).not.toBe(DEFAULTS.tyres);
@@ -183,12 +182,10 @@ describe('the names each paper starts with — his papers, word for word', () =>
     }
   });
 
-  it('spells the finance manager as each letter does — «الأستاذ» on the charge, «الاستاذ» elsewhere', () => {
-    const finance = (paper: 'replenish' | 'settle' | 'charge') =>
-      DEFAULTS[paper].blocks.find((block) => block.role === 'finance')!.name;
-    expect(finance('charge')).toBe('الأستاذ : مصطفى حسب الله');
-    expect(finance('replenish')).toBe('الاستاذ : مصطفى حسب الله');
-    expect(finance('settle')).toBe('الاستاذ : مصطفى حسب الله');
+  it('names nobody — the names are «إعداد المذكرات»’s, in the database', () => {
+    for (const paper of FLEET_CUSTODY_PAPERS) {
+      for (const block of DEFAULTS[paper].blocks) expect(block.name, paper).toBe('');
+    }
   });
 
   it('the memos keep his review line, except fuel; the letters have none', () => {
@@ -200,10 +197,7 @@ describe('the names each paper starts with — his papers, word for word', () =>
     for (const paper of FLEET_CUSTODY_LETTERS) expect(DEFAULTS[paper].note).toBe('');
   });
 
-  it('keeps each paper’s own spelling of the same people', () => {
-    expect(DEFAULTS.tyres.blocks[1]!.name).toBe('عميد / ايهاب عبد السلام سليمان');
-    expect(DEFAULTS.maintenance.blocks[1]!.name).toBe('عميد / إيهاب عبدالسلام سليمان');
-    expect(DEFAULTS.fuel.blocks[1]!.name).toBe('عميد / ايهاب');
+  it('keeps each paper’s own office for the general manager', () => {
     expect(DEFAULTS.tyres.blocks[2]!.office).toBe('');
     expect(DEFAULTS.maintenance.blocks[2]!.office).toBe('');
     expect(DEFAULTS.fuel.blocks[2]!.office).toBe('السيد مدير عام الشركه');

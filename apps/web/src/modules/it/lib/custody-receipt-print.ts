@@ -113,7 +113,7 @@ export const receiptDate = (iso: string): string => {
 };
 
 /**
- * «٢٩٨٠١٠١١٢٣٤٥٦٧» — a number written in the form's digits, character by character: a national ID
+ * «٢٩٠٠١٠١١٢٠٠٠٦٧» — a number written in the form's digits, character by character: a national ID
  * is a string of digits, not a quantity, so nothing may be dropped, grouped or rounded.
  */
 export const formDigits = (value: string): string =>

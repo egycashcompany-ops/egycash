@@ -15,7 +15,7 @@ const doc = (over: Partial<SecurityProfessionalLicenceDoc>): SecurityProfessiona
   ({
     _id: new Types.ObjectId(),
     employeeId: new Types.ObjectId(),
-    employeeCode: '0100031',
+    employeeCode: '9910031',
     branchId: null,
     status: 'notStarted',
     kind: null,

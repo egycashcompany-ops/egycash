@@ -26,7 +26,11 @@ import { fleetOdometerRepository } from '../../src/modules/fleet/odometer/odomet
 import { fleetOdometerService } from '../../src/modules/fleet/odometer/odometer.service';
 import { FleetGoLiveRunModel } from '../../src/modules/fleet/go-live/go-live-run.model';
 import { runVehicleGoLive } from '../../src/modules/fleet/go-live/vehicles';
-import { CARS_LOG_FILE, ODOMETER_GO_LIVE_MARK, runOdometerGoLive } from '../../src/modules/fleet/go-live/odometer';
+import {
+  CARS_LOG_FILE,
+  ODOMETER_GO_LIVE_MARK,
+  runOdometerGoLive,
+} from '../../src/modules/fleet/go-live/odometer';
 import {
   applyOdometerImport,
   type ChainRow,
@@ -54,7 +58,7 @@ const car = (code: string) => ({
 });
 
 /** Two employees in HR's own collection, planted through the seam's declared source. */
-const DRIVER_FULL = 'مصطفى عثمان محمود عثمان';
+const DRIVER_FULL = 'فاروق سليم منصور سليم';
 const employeeIds = { full: new Types.ObjectId(), short: new Types.ObjectId() };
 
 /** The book: rows in the handover's own shape, one car with every repair, one car that meets the new screen. */
@@ -74,9 +78,25 @@ const log = (over: Record<string, unknown>) => ({
 const BOOK = [
   // ODO-1: a closed row with a driver by full name, an open row closed by the next, a «0» closing
   // reading, a row with no opening reading, a deleted row, and an open tail with a short name.
-  log({ date: { $date: '2025-11-25T00:00:00.000Z' }, out_num: '1000', in_num: '1050', km: '50', driver: DRIVER_FULL }),
-  log({ date: { $date: '2025-11-26T00:00:00.000Z' }, out_num: '1050', in_num: '', driver: 'احتياطى' }),
-  log({ date: { $date: '2025-11-27T00:00:00.000Z' }, out_num: '1100', in_num: '0', driver: 'سائق غير موجود' }),
+  log({
+    date: { $date: '2025-11-25T00:00:00.000Z' },
+    out_num: '1000',
+    in_num: '1050',
+    km: '50',
+    driver: DRIVER_FULL,
+  }),
+  log({
+    date: { $date: '2025-11-26T00:00:00.000Z' },
+    out_num: '1050',
+    in_num: '',
+    driver: 'احتياطى',
+  }),
+  log({
+    date: { $date: '2025-11-27T00:00:00.000Z' },
+    out_num: '1100',
+    in_num: '0',
+    driver: 'سائق غير موجود',
+  }),
   log({ date: { $date: '2025-11-28T00:00:00.000Z' }, out_num: '', in_num: '1150' }),
   log({
     date: { $date: '2025-11-29T00:00:00.000Z' },
@@ -85,13 +105,34 @@ const BOOK = [
     deleted: 1,
     deleted_date: { $date: '2025-12-05T00:00:00.000Z' },
   }),
-  log({ date: { $date: '2025-11-30T00:00:00.000Z' }, out_num: '1150', in_num: '', driver: 'عمرو عنتر', notes: 'اسوان' }),
+  log({
+    date: { $date: '2025-11-30T00:00:00.000Z' },
+    out_num: '1150',
+    in_num: '',
+    driver: 'طارق شعبان',
+    notes: 'اسوان',
+  }),
   // ODO-2: the company has recorded a reading on the new screen AFTER the book — the tail joins it.
-  log({ car_code: 'ODO-2', date: { $date: '2025-12-01T00:00:00.000Z' }, out_num: '500', in_num: '' }),
+  log({
+    car_code: 'ODO-2',
+    date: { $date: '2025-12-01T00:00:00.000Z' },
+    out_num: '500',
+    in_num: '',
+  }),
   // ODO-3: the company's open reading is dated BEFORE the book — the tail cannot be joined.
-  log({ car_code: 'ODO-3', date: { $date: '2025-12-01T00:00:00.000Z' }, out_num: '700', in_num: '' }),
+  log({
+    car_code: 'ODO-3',
+    date: { $date: '2025-12-01T00:00:00.000Z' },
+    out_num: '700',
+    in_num: '',
+  }),
   // A car the registry does not have.
-  log({ car_code: 'تويوتا1', date: { $date: '2025-12-01T00:00:00.000Z' }, out_num: '1', in_num: '2' }),
+  log({
+    car_code: 'تويوتا1',
+    date: { $date: '2025-12-01T00:00:00.000Z' },
+    out_num: '1',
+    in_num: '2',
+  }),
 ];
 
 const resolveMongoUri = async (): Promise<string> => {
@@ -106,14 +147,28 @@ const run = async () =>
     .exec();
 
 const vehicleId = async (code: string): Promise<Types.ObjectId> => {
-  const doc = await FleetVehicleModel.findOne({ code }, { _id: 1 }).lean<{ _id: Types.ObjectId }>().exec();
+  const doc = await FleetVehicleModel.findOne({ code }, { _id: 1 })
+    .lean<{ _id: Types.ObjectId }>()
+    .exec();
   return (doc as { _id: Types.ObjectId })._id;
 };
 
 const chainOf = async (code: string) =>
   FleetOdometerLogModel.find({ vehicleId: await vehicleId(code), isDeleted: false })
     .sort({ date: 1 })
-    .lean<{ _id: Types.ObjectId; date: Date; outReading: number; inReading: number | null; km: number | null; driver1EmployeeId: Types.ObjectId | null; driver1Name: string | null; notes: string | null; createdBy: Types.ObjectId | null }[]>()
+    .lean<
+      {
+        _id: Types.ObjectId;
+        date: Date;
+        outReading: number;
+        inReading: number | null;
+        km: number | null;
+        driver1EmployeeId: Types.ObjectId | null;
+        driver1Name: string | null;
+        notes: string | null;
+        createdBy: Types.ObjectId | null;
+      }[]
+    >()
     .exec();
 
 let adminId = '';
@@ -157,10 +212,12 @@ beforeAll(async () => {
     departmentId: new Types.ObjectId(),
     personal: { fullNameAr, searchName: fullNameAr },
   });
-  await mongoose.connection.collection((source as { collection: string }).collection).insertMany([
-    employee(employeeIds.full, '0100001', 'مصطفى عثمان محمود عثمان', 'exited'),
-    employee(employeeIds.short, '0100002', 'عمرو عنتر علي علي سالم', 'active'),
-  ]);
+  await mongoose.connection
+    .collection((source as { collection: string }).collection)
+    .insertMany([
+      employee(employeeIds.full, '9900001', 'فاروق سليم منصور سليم', 'exited'),
+      employee(employeeIds.short, '9900002', 'طارق شعبان علي علي سالم', 'active'),
+    ]);
 }, 120_000);
 
 afterAll(async () => {
@@ -176,7 +233,9 @@ describe('it waits for the cars', () => {
     const doc = await run();
     expect(doc?.status).toBe('running');
     expect(doc?.outcome).toMatchObject({ refused: true, reason: 'vehicles-not-done' });
-    expect((doc?.leaseUntil as Date).getTime(), 'and nothing to wait out').toBeLessThanOrEqual(Date.now());
+    expect((doc?.leaseUntil as Date).getTime(), 'and nothing to wait out').toBeLessThanOrEqual(
+      Date.now(),
+    );
   });
 });
 
@@ -188,8 +247,20 @@ describe('the run that can proceed', () => {
     // What the company typed on the new screen before the book arrived: a later open reading on
     // ODO-2, an EARLIER one on ODO-3.
     await FleetOdometerLogModel.create([
-      { vehicleId: await vehicleId('ODO-2'), date: new Date('2026-01-10T00:00:00.000Z'), outReading: 620, inReading: null, km: null },
-      { vehicleId: await vehicleId('ODO-3'), date: new Date('2025-06-01T00:00:00.000Z'), outReading: 100, inReading: null, km: null },
+      {
+        vehicleId: await vehicleId('ODO-2'),
+        date: new Date('2026-01-10T00:00:00.000Z'),
+        outReading: 620,
+        inReading: null,
+        km: null,
+      },
+      {
+        vehicleId: await vehicleId('ODO-3'),
+        date: new Date('2025-06-01T00:00:00.000Z'),
+        outReading: 100,
+        inReading: null,
+        km: null,
+      },
     ]);
 
     await runOdometerGoLive(dataDir);
@@ -225,21 +296,41 @@ describe('the run that can proceed', () => {
       [1100, 1150, 50], // the row the book left with NO opening reading, opened where the car was
       [1150, null, null], // the tail stays open
     ]);
-    expect(String(chain[0]?.driver1EmployeeId), 'the full name, an exited employee still').toBe(String(employeeIds.full));
+    expect(String(chain[0]?.driver1EmployeeId), 'the full name, an exited employee still').toBe(
+      String(employeeIds.full),
+    );
     expect(chain[1]?.driver1EmployeeId, '«احتياطى» is nobody').toBeNull();
     expect(chain[2]?.driver1EmployeeId, 'a name HR does not have is no employee').toBeNull();
-    expect(chain[2]?.driver1Name, '…but the name is KEPT on the row, as text').toBe('سائق غير موجود');
+    expect(chain[2]?.driver1Name, '…but the name is KEPT on the row, as text').toBe(
+      'سائق غير موجود',
+    );
     expect(chain[0]?.driver1Name, 'never beside an employee').toBeNull();
     // The row the old system had deleted is THERE — off the chain, off the screen, and keeping
     // the day it was deleted on: «عاوزها موجوده والdeleted 1 زى ما هى».
-    const gone = await FleetOdometerLogModel.find({ vehicleId: await vehicleId('ODO-1'), isDeleted: true })
-      .lean<{ outReading: number; inReading: number | null; deletedAt: Date | null; deletedBy: Types.ObjectId | null }[]>()
+    const gone = await FleetOdometerLogModel.find({
+      vehicleId: await vehicleId('ODO-1'),
+      isDeleted: true,
+    })
+      .lean<
+        {
+          outReading: number;
+          inReading: number | null;
+          deletedAt: Date | null;
+          deletedBy: Types.ObjectId | null;
+        }[]
+      >()
       .exec();
     expect(gone.map((row) => [row.outReading, row.inReading])).toEqual([[9999, 9999]]);
-    expect(gone[0]?.deletedAt, 'the day the old system deleted it').toEqual(new Date('2025-12-05T00:00:00.000Z'));
+    expect(gone[0]?.deletedAt, 'the day the old system deleted it').toEqual(
+      new Date('2025-12-05T00:00:00.000Z'),
+    );
     expect(gone[0]?.deletedBy, 'by somebody this system has no user for').toBeNull();
     // The car the registry never had: its row is kept, by the book's code and no vehicle.
-    const orphan = await FleetOdometerLogModel.find({ vehicleId: null, vehicleCode: 'تويوتا1', isDeleted: false })
+    const orphan = await FleetOdometerLogModel.find({
+      vehicleId: null,
+      vehicleCode: 'تويوتا1',
+      isDeleted: false,
+    })
       .lean<{ outReading: number; inReading: number | null }[]>()
       .exec();
     expect(orphan.map((row) => [row.outReading, row.inReading])).toEqual([[1, 2]]);
@@ -247,7 +338,9 @@ describe('the run that can proceed', () => {
       chain[3]?.driver1EmployeeId,
       'the row the book left with no opening reading carries no driver either — it named none',
     ).toBeNull();
-    expect(String(chain[4]?.driver1EmployeeId), 'two of four names, matched as a prefix').toBe(String(employeeIds.short));
+    expect(String(chain[4]?.driver1EmployeeId), 'two of four names, matched as a prefix').toBe(
+      String(employeeIds.short),
+    );
     expect(chain[4]?.notes).toBe('اسوان');
     expect(String(chain[0]?.createdBy), 'authored by the seeded admin').toBe(adminId);
   });
@@ -259,10 +352,16 @@ describe('the run that can proceed', () => {
       [620, null],
     ]);
     const conflict = await chainOf('ODO-3');
-    expect(conflict.map((row) => [row.outReading, row.inReading]), 'nothing was invented to join them').toEqual([[100, null]]);
+    expect(
+      conflict.map((row) => [row.outReading, row.inReading]),
+      'nothing was invented to join them',
+    ).toEqual([[100, null]]);
     // …and the book's row is not lost for it: it is written DELETED, so the car keeps its one
     // open period and the reading is still there to go back to — «بس ميحصلش تعارض».
-    const parked = await FleetOdometerLogModel.find({ vehicleId: await vehicleId('ODO-3'), isDeleted: true })
+    const parked = await FleetOdometerLogModel.find({
+      vehicleId: await vehicleId('ODO-3'),
+      isDeleted: true,
+    })
       .lean<{ outReading: number; inReading: number | null }[]>()
       .exec();
     expect(parked.map((row) => [row.outReading, row.inReading])).toEqual([[700, null]]);
@@ -272,12 +371,21 @@ describe('the run that can proceed', () => {
     // The list the screen reads, unfiltered: every row it can show, for every car.
     const page = await fleetOdometerService.list({ page: 1, pageSize: 200, sortDir: 'desc' });
     expect(await FleetOdometerLogModel.countDocuments({}).exec(), 'in the database').toBe(11);
-    expect(await FleetOdometerLogModel.countDocuments({ isDeleted: true }).exec(), 'two of them deleted').toBe(2);
+    expect(
+      await FleetOdometerLogModel.countDocuments({ isDeleted: true }).exec(),
+      'two of them deleted',
+    ).toBe(2);
     expect(page.meta.totalItems, 'and the screen shows neither').toBe(9);
-    expect(page.items.some((row) => row.isDeleted), 'not one deleted row on the page').toBe(false);
+    expect(
+      page.items.some((row) => row.isDeleted),
+      'not one deleted row on the page',
+    ).toBe(false);
     // The alarm engine measures from the same rows the screen shows — and no others.
     const latest = await fleetOdometerRepository.latestReadings([String(await vehicleId('ODO-1'))]);
-    expect(latest.get(String(await vehicleId('ODO-1')))?.reading, 'never the deleted row’s 9999').toBe(1150);
+    expect(
+      latest.get(String(await vehicleId('ODO-1')))?.reading,
+      'never the deleted row’s 9999',
+    ).toBe(1150);
   });
 
   it('a later boot writes nothing at all', async () => {
@@ -292,7 +400,14 @@ describe('a run that died is finished by the next boot, without writing a row tw
   it('takes over an expired lease, skips what landed, writes what did not', async () => {
     await FleetGoLiveRunModel.updateOne(
       { key: ODOMETER_GO_LIVE_MARK },
-      { $set: { status: 'running', leaseUntil: new Date(Date.now() - 60_000), finishedAt: null, outcome: null } },
+      {
+        $set: {
+          status: 'running',
+          leaseUntil: new Date(Date.now() - 60_000),
+          finishedAt: null,
+          outcome: null,
+        },
+      },
     ).exec();
     // One row removed underneath it — the shape a run killed mid-car leaves behind.
     await FleetOdometerLogModel.deleteOne({
@@ -303,10 +418,15 @@ describe('a run that died is finished by the next boot, without writing a row tw
 
     await runOdometerGoLive(dataDir);
 
-    expect((await chainOf('ODO-1')).map((row) => row.outReading)).toEqual([1000, 1050, 1100, 1100, 1150]);
+    expect((await chainOf('ODO-1')).map((row) => row.outReading)).toEqual([
+      1000, 1050, 1100, 1100, 1150,
+    ]);
     const doc = await run();
     expect(doc?.status).toBe('done');
-    expect(doc?.outcome, 'the deleted row counts as written too, or it would land twice').toMatchObject({
+    expect(
+      doc?.outcome,
+      'the deleted row counts as written too, or it would land twice',
+    ).toMatchObject({
       imported: 1,
       alreadyThere: 8,
     });
@@ -315,11 +435,21 @@ describe('a run that died is finished by the next boot, without writing a row tw
   it('fills the book’s name into a row an earlier run wrote with the driver empty — and nothing else', async () => {
     // The shape v1 left behind: the row is there, HR did not know the spelling, the driver is empty.
     const [, , third] = await chainOf('ODO-1');
-    await FleetOdometerLogModel.updateOne({ _id: third!._id }, { $set: { driver1Name: null } }).exec();
+    await FleetOdometerLogModel.updateOne(
+      { _id: third!._id },
+      { $set: { driver1Name: null } },
+    ).exec();
     expect(third?.outReading, 'the row whose driver HR does not know').toBe(1100);
     await FleetGoLiveRunModel.updateOne(
       { key: ODOMETER_GO_LIVE_MARK },
-      { $set: { status: 'running', leaseUntil: new Date(Date.now() - 60_000), finishedAt: null, outcome: null } },
+      {
+        $set: {
+          status: 'running',
+          leaseUntil: new Date(Date.now() - 60_000),
+          finishedAt: null,
+          outcome: null,
+        },
+      },
     ).exec();
 
     await runOdometerGoLive(dataDir);
@@ -380,7 +510,9 @@ describe('a second run whose book now has a row AFTER the one the last run left 
 
     // What the earlier run wrote: one row, left open, because the book closed it with nothing.
     await applyOdometerImport(planFor(id, [chainRow({})]), adminId);
-    expect((await chainOf('ODO-4')).map((row) => [row.outReading, row.inReading])).toEqual([[100, null]]);
+    expect((await chainOf('ODO-4')).map((row) => [row.outReading, row.inReading])).toEqual([
+      [100, null],
+    ]);
 
     // This run's book has the row that follows it.
     const outcome = await applyOdometerImport(
@@ -391,7 +523,10 @@ describe('a second run whose book now has a row AFTER the one the last run left 
       adminId,
     );
 
-    expect(outcome.relinked, 'the row the last run left open is closed by the one that follows it').toBe(1);
+    expect(
+      outcome.relinked,
+      'the row the last run left open is closed by the one that follows it',
+    ).toBe(1);
     expect(outcome.openConflicts, 'so the new tail is NOT a second open period').toEqual([]);
     expect(outcome.imported).toBe(1);
     expect((await chainOf('ODO-4')).map((row) => [row.outReading, row.inReading, row.km])).toEqual([
@@ -399,7 +534,10 @@ describe('a second run whose book now has a row AFTER the one the last run left 
       [150, null, null],
     ]);
     expect(
-      await FleetOdometerLogModel.countDocuments({ vehicleId: new Types.ObjectId(id), isDeleted: true }).exec(),
+      await FleetOdometerLogModel.countDocuments({
+        vehicleId: new Types.ObjectId(id),
+        isDeleted: true,
+      }).exec(),
       'and not one reading was buried',
     ).toBe(0);
   });
@@ -436,7 +574,10 @@ describe('a second run whose book now has a row AFTER the one the last run left 
       [300, null],
     ]);
     expect(
-      await FleetOdometerLogModel.countDocuments({ vehicleId: new Types.ObjectId(id), isDeleted: true }).exec(),
+      await FleetOdometerLogModel.countDocuments({
+        vehicleId: new Types.ObjectId(id),
+        isDeleted: true,
+      }).exec(),
     ).toBe(0);
   });
 
@@ -457,7 +598,9 @@ describe('a second run whose book now has a row AFTER the one the last run left 
       adminId,
     );
 
-    expect(outcome.restored, 'a person’s deletion is a decision, not a bookkeeping mistake').toBe(0);
+    expect(outcome.restored, 'a person’s deletion is a decision, not a bookkeeping mistake').toBe(
+      0,
+    );
     expect((await chainOf('ODO-4')).map((row) => row.outReading)).toEqual([100, 300]);
   });
 });

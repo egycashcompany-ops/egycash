@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { buildPlan, type SourceRow } from './plan';
 
 const row = (over: Partial<SourceRow> & Pick<SourceRow, 'sheet' | 'rowNumber'>): SourceRow => ({
-  code: '0100004',
-  nationalId: '28106012104454',
+  code: '0990004',
+  nationalId: '29001010100001',
   fullNameAr: 'جمال احمد محمد',
   fullNameEn: null,
   hiredAt: new Date('2020-01-05T00:00:00.000Z'),
@@ -12,7 +12,7 @@ const row = (over: Partial<SourceRow> & Pick<SourceRow, 'sheet' | 'rowNumber'>):
   departmentName: 'الصراف الالى',
   sectionName: 'التشغيل',
   jobTitleName: 'اخصائى صراف الى',
-  primaryPhone: '01125232225',
+  primaryPhone: '01000000099',
   emergencyPhone: null,
   addressLine: null,
   governorate: null,
@@ -68,10 +68,10 @@ const exited = (over: Partial<SourceRow> & Pick<SourceRow, 'rowNumber'>): Source
 
 describe('identity — who is this person', () => {
   it('takes the employee code apart into the branch that hired them and their number', () => {
-    const { people } = buildPlan([row({ sheet: 'master', rowNumber: 2, code: '0401250' })]);
+    const { people } = buildPlan([row({ sheet: 'master', rowNumber: 2, code: '0971250' })]);
     expect(people).toHaveLength(1);
-    expect(people[0]?.code).toBe('0401250'); // verbatim — never recomposed
-    expect(people[0]?.branchCodeAtHire).toBe('040');
+    expect(people[0]?.code).toBe('0971250'); // verbatim — never recomposed
+    expect(people[0]?.branchCodeAtHire).toBe('097');
     expect(people[0]?.employeeNumber).toBe('1250');
   });
 
@@ -82,19 +82,19 @@ describe('identity — who is this person', () => {
    */
   it('joins the two sheets by national ID, not by code', () => {
     const { people } = buildPlan([
-      exited({ rowNumber: 40, code: '0100226', nationalId: '29902011601475' }),
+      exited({ rowNumber: 40, code: '0990226', nationalId: '29001012100011' }),
       row({
         sheet: 'master',
         rowNumber: 88,
-        code: '0502001',
-        nationalId: '29902011601475',
+        code: '0952001',
+        nationalId: '29001012100011',
         // A genuine rehire starts AFTER the exit — true of 25 of the 28 who appear on both sheets.
         hiredAt: new Date('2023-06-01T00:00:00.000Z'),
       }),
     ]);
     expect(people).toHaveLength(1);
     // Their code today is the one the company knows them by today.
-    expect(people[0]?.code).toBe('0502001');
+    expect(people[0]?.code).toBe('0952001');
     expect(people[0]?.spells).toHaveLength(2);
     expect(people[0]?.serving).toBe(true);
   });
@@ -111,23 +111,23 @@ describe('identity — who is this person', () => {
    */
   it('imports a person the company holds no national ID for, recording it as absent', () => {
     const { people, rejected } = buildPlan([
-      row({ sheet: 'master', rowNumber: 5, code: '0100000', nationalId: null }),
+      row({ sheet: 'master', rowNumber: 5, code: '0990000', nationalId: null }),
     ]);
     expect(rejected).toHaveLength(0);
     expect(people).toHaveLength(1);
     expect(people[0]?.nationalId).toBeNull();
-    expect(people[0]?.code).toBe('0100000');
+    expect(people[0]?.code).toBe('0990000');
   });
 
   /** With no national ID to join on, the employee code is the identity — it is unique, so two rows
    *  carrying one are the same person's two spells, not two people. */
   it('joins the sheets by code when neither row has a national ID', () => {
     const { people } = buildPlan([
-      exited({ rowNumber: 40, code: '0100000', nationalId: null }),
+      exited({ rowNumber: 40, code: '0990000', nationalId: null }),
       row({
         sheet: 'master',
         rowNumber: 88,
-        code: '0100000',
+        code: '0990000',
         nationalId: null,
         hiredAt: new Date('2023-06-01T00:00:00.000Z'),
       }),
@@ -141,11 +141,11 @@ describe('identity — who is this person', () => {
    *  one — even if the digits were ever to line up. */
   it('keeps a person with no national ID separate from one who has one', () => {
     const { people } = buildPlan([
-      row({ sheet: 'master', rowNumber: 5, code: '0100000', nationalId: null }),
-      row({ sheet: 'master', rowNumber: 6, code: '0100001', nationalId: '28106012104454' }),
+      row({ sheet: 'master', rowNumber: 5, code: '0990000', nationalId: null }),
+      row({ sheet: 'master', rowNumber: 6, code: '0990001', nationalId: '29001010100001' }),
     ]);
     expect(people).toHaveLength(2);
-    expect(people.map((p) => p.nationalId)).toEqual([null, '28106012104454']);
+    expect(people.map((p) => p.nationalId)).toEqual([null, '29001010100001']);
   });
 
   /**
@@ -155,13 +155,13 @@ describe('identity — who is this person', () => {
    */
   it('keeps two people who share a global number, with their own codes', () => {
     const { people } = buildPlan([
-      exited({ rowNumber: 100, code: '0501651', nationalId: '30002170202136' }),
-      exited({ rowNumber: 200, code: '0101651', nationalId: '29608050104556' }),
+      exited({ rowNumber: 100, code: '0951651', nationalId: '29001010100021' }),
+      exited({ rowNumber: 200, code: '0991651', nationalId: '29001012100031' }),
     ]);
     expect(people).toHaveLength(2);
-    expect(people.map((p) => p.nationalId).sort()).toEqual(['29608050104556', '30002170202136']);
+    expect(people.map((p) => p.nationalId).sort()).toEqual(['29001010100021', '29001012100031']);
     expect(people.map((p) => p.employeeNumber)).toEqual(['1651', '1651']);
-    expect(people.map((p) => p.code).sort()).toEqual(['0101651', '0501651']);
+    expect(people.map((p) => p.code).sort()).toEqual(['0951651', '0991651']);
   });
 });
 
@@ -245,7 +245,7 @@ describe('refusal — rows that cannot become anything true', () => {
     const { rejected } = buildPlan([
       exited({
         rowNumber: 70,
-        code: '0200810',
+        code: '0980810',
         hiredAt: new Date('2024-10-23T00:00:00.000Z'),
         exit: {
           type: 'resignation',
@@ -313,8 +313,8 @@ describe('repeated rows — one copy is kept and the person goes in', () => {
    */
   it('takes one of two identical copies and lets the person in', () => {
     const { people, rejected, disagreeing } = buildPlan([
-      exited({ rowNumber: 3, code: '0102544' }),
-      exited({ rowNumber: 39, code: '0102544' }),
+      exited({ rowNumber: 3, code: '0992544' }),
+      exited({ rowNumber: 39, code: '0992544' }),
     ]);
     expect(rejected).toHaveLength(0);
     expect(people).toHaveLength(1);
@@ -326,40 +326,40 @@ describe('repeated rows — one copy is kept and the person goes in', () => {
   /**
    * Copies that DISAGREE. The person still goes in — the owner was explicit that a repeat must not
    * keep the data out — and the LAST copy is the one kept: in a list pasted twice the lower copy is
-   * the later paste. The real case: row 15 says «انقطاع», row 51 says «استقالة».
+   * the later paste. The case: an earlier row says «انقطاع», a later one «استقالة».
    */
   it('keeps the last of two copies that disagree, and names both rows', () => {
     const { people, rejected, disagreeing } = buildPlan([
-      exited({ rowNumber: 15, code: '0101845', exit: leaving('termination', '2026-09-01', 'انقطاع') }),
-      exited({ rowNumber: 51, code: '0101845', exit: leaving('resignation', '2026-09-01', 'استقالة') }),
+      exited({ rowNumber: 12, code: '0991845', exit: leaving('termination', '2026-09-01', 'انقطاع') }),
+      exited({ rowNumber: 48, code: '0991845', exit: leaving('resignation', '2026-09-01', 'استقالة') }),
     ]);
     expect(rejected).toHaveLength(0);
-    expect(people[0]?.spells.map((s) => s.rowNumber)).toEqual([51]);
+    expect(people[0]?.spells.map((s) => s.rowNumber)).toEqual([48]);
     expect(people[0]?.current.exit?.type).toBe('resignation');
     expect(disagreeing).toEqual([
       {
-        code: '0101845',
+        code: '0991845',
         name: 'جمال احمد محمد',
-        kept: { sheet: 'resignation', rowNumber: 51 },
-        dropped: [{ sheet: 'resignation', rowNumber: 15 }],
+        kept: { sheet: 'resignation', rowNumber: 48 },
+        dropped: [{ sheet: 'resignation', rowNumber: 12 }],
       },
     ]);
   });
 
   it('picks by row number, not by the order the rows arrive in', () => {
     const { people } = buildPlan([
-      exited({ rowNumber: 51, code: '0101845', exit: leaving('resignation', '2026-09-01', 'استقالة') }),
-      exited({ rowNumber: 15, code: '0101845', exit: leaving('termination', '2026-09-01', 'انقطاع') }),
+      exited({ rowNumber: 48, code: '0991845', exit: leaving('resignation', '2026-09-01', 'استقالة') }),
+      exited({ rowNumber: 12, code: '0991845', exit: leaving('termination', '2026-09-01', 'انقطاع') }),
     ]);
-    expect(people[0]?.spells.map((s) => s.rowNumber)).toEqual([51]);
+    expect(people[0]?.spells.map((s) => s.rowNumber)).toEqual([48]);
   });
 
   /** A blank cell against a filled one is still a disagreement — the screen says which was used. */
   it('lists copies that differ only in a cell one of them left blank', () => {
-    const blank = exited({ rowNumber: 2, code: '0102689' });
+    const blank = exited({ rowNumber: 2, code: '0992689' });
     const filled = exited({
       rowNumber: 38,
-      code: '0102689',
+      code: '0992689',
       insurance: { ...blank.insurance, status: 'notInsured' },
     });
     const { people, disagreeing } = buildPlan([blank, filled]);
@@ -376,10 +376,10 @@ describe('repeated rows — one copy is kept and the person goes in', () => {
   it('reads someone on both sheets with one hire date as hired and then left', () => {
     const hired = day('2026-09-07');
     const { people, rejected, disagreeing } = buildPlan([
-      row({ sheet: 'master', rowNumber: 90, code: '0102724', hiredAt: hired }),
+      row({ sheet: 'master', rowNumber: 90, code: '0992724', hiredAt: hired }),
       exited({
         rowNumber: 5,
-        code: '0102724',
+        code: '0992724',
         hiredAt: hired,
         exit: leaving('termination', '2026-09-24', 'انقطاع'),
       }),
@@ -396,10 +396,10 @@ describe('repeated rows — one copy is kept and the person goes in', () => {
   it('flags a both-sheets pair that differs somewhere other than the ending', () => {
     const hired = day('2026-09-08');
     const { people, disagreeing } = buildPlan([
-      row({ sheet: 'master', rowNumber: 16, code: '0702733', hiredAt: hired, primaryPhone: '01000000001' }),
+      row({ sheet: 'master', rowNumber: 16, code: '0942733', hiredAt: hired, primaryPhone: '01000000001' }),
       exited({
         rowNumber: 89,
-        code: '0702733',
+        code: '0942733',
         hiredAt: hired,
         primaryPhone: '01000000002',
         exit: leaving('resignation', '2026-09-30', 'استقالة'),
@@ -408,7 +408,7 @@ describe('repeated rows — one copy is kept and the person goes in', () => {
     expect(people[0]?.serving).toBe(false);
     expect(disagreeing).toEqual([
       {
-        code: '0702733',
+        code: '0942733',
         name: 'جمال احمد محمد',
         kept: { sheet: 'resignation', rowNumber: 89 },
         dropped: [{ sheet: 'master', rowNumber: 16 }],

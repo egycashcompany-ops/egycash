@@ -12,7 +12,7 @@ const LAST: ItAssetDto = {
   description: 'كمبيوتر مكتبي All in One',
   categoryId: 'cat-pc',
   status: 'assigned',
-  serialNumber: 'MP30EPER',
+  serialNumber: 'MPBBBB2A',
   model: 'ThinkCentre neo 50a 24 gen 5',
   manufacturer: 'Lenovo',
   externalTag: 'TAG-016',

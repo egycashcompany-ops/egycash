@@ -1263,7 +1263,7 @@ describe('the next round of reports, as rules the markup carries', () => {
     expect(panel, 'and is not capped to a fixed width').not.toContain('w-[6.5rem]');
     // Wide is safe BECAUSE of `overflow-wrap:anywhere`: it drops the cell's min-content width to a
     // single character, so a name kept from the old book with the phone number joined onto it
-    // («محمد الشحات صادق عباس0502302» is ONE token) still cannot set the width of the table.
+    // («محمد الكحال ضياء عوني0910000» is ONE token) still cannot set the width of the table.
     // Not `break-all`, which splits ordinary Arabic words mid-letter.
     expect(panel).toContain('[overflow-wrap:anywhere]');
     expect(panel, 'and never broken letter by letter').not.toContain('break-all');
@@ -1464,11 +1464,11 @@ describe('loading, empty and error are each said differently', () => {
 
 const SIGN: ReportSignatories = {
   preparedByTitle: 'القائم بالأعمال',
-  preparedByName: 'م / محمد حسين محمد',
+  preparedByName: 'م / كريم سعد خليل',
   approvedByTitle: 'مدير إدارة الحركة',
-  approvedByName: 'عميد / إيهاب عبد السلام سليمان',
+  approvedByName: 'عميد / أيمن عبد الباسط الشرقاوي',
   endorsementNote: 'يُرجى المراجعة والتصديق على إجمالي المصروفات',
-  endorsedByName: 'لواء أ ح / جمال أحمد أبواسماعيل',
+  endorsedByName: 'لواء أ ح / سمير فؤاد أبوالنصر',
 };
 
 const report = (over: Partial<Parameters<typeof buildFleetReportHtml>[0]> = {}) =>

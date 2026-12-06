@@ -16,7 +16,7 @@ const DEFAULTS: RecruitmentFormField[] = [
   builtin('educationLevel'),
 ];
 
-const NID = '29801011234567';
+const NID = '29001011200067';
 
 describe('missingRequired', () => {
   it('names the fields a candidate left blank', () => {

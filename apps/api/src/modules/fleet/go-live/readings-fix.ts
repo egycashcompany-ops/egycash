@@ -46,6 +46,7 @@ import {
   recordGoLiveRefusal,
   waitForGoLiveRuns,
 } from './go-live-run.model';
+import { closeIfFleetNeverWentLive } from './never-live';
 import { noteWith } from './legacy-row';
 import { MAINTENANCE_SYNC_GO_LIVE_MARK } from './maintenance-sync';
 import { ODOMETER_SYNC_GO_LIVE_MARK } from './odometer-sync';
@@ -515,6 +516,9 @@ export const applyReadingsFix = async (
 
 /** Run the step, once. Exported so a test can await it; the boot uses the starter below. */
 export const runReadingsFixGoLive = async (): Promise<void> => {
+  // A database that never went live has nothing to repair: closed at once (`never-live.ts`).
+  if (await closeIfFleetNeverWentLive(READINGS_FIX_GO_LIVE_MARK, READINGS_FIX_GO_LIVE_LEASE_MS))
+    return;
   // Both books' second exports are what the four cars' rows came from; on production they finished
   // weeks ago and this is one query.
   if (!(await waitForGoLiveRuns([ODOMETER_SYNC_GO_LIVE_MARK, MAINTENANCE_SYNC_GO_LIVE_MARK]))) {

@@ -72,7 +72,10 @@ const me = (permissions: string[]): MeDto =>
     totpEnabled: true,
   }) as unknown as MeDto;
 
-const HEAD = { id: 'jt-head', name: { ar: 'رئيس قسم تشغيل نقل الاموال', en: 'Head of operations' } };
+const HEAD = {
+  id: 'jt-head',
+  name: { ar: 'رئيس قسم تشغيل نقل الاموال', en: 'Head of operations' },
+};
 const SENIOR = { id: 'jt-senior', name: { ar: 'اخصائى اول نقل اموال', en: 'Senior specialist' } };
 
 const flags = (
@@ -120,12 +123,12 @@ const member = (
   ...over,
 });
 
-// The legacy screen's own rows — its codes, names and titles.
-const AYMAN = member('e-07', '0100007', 'ايمن اسماعيل عبد العظيم رافع', {
+// Rows shaped like the legacy screen's — codes, names and titles; invented people.
+const AYMAN = member('e-07', '0970007', 'ايهم اسماعيل عبد الودود صقر', {
   jobTitle: HEAD,
   requirements: flags('e-07', { isCaptain: true }),
 });
-const MAHMOUD = member('e-18', '0100018', 'محمود محمد محمود محمد اسد', {
+const MAHMOUD = member('e-18', '0970018', 'محمود صبحي محمود صبحي غنيم', {
   jobTitle: SENIOR,
   // He holds a weapon licence — said on the member, because the register answers it (SEC-4b).
   // He holds a weapon licence and the full practising one — both said on the MEMBER, because the
@@ -134,11 +137,11 @@ const MAHMOUD = member('e-18', '0100018', 'محمود محمد محمود محم
   hasLicense: true,
   requirements: flags('e-18', { isCaptain: true, hasSignature: true }),
 });
-const AHMED = member('e-35', '0100035', 'احمد سيد محمود محمود', {
+const AHMED = member('e-35', '0970035', 'احمد سيد شعبان شعبان', {
   jobTitle: SENIOR,
   requirements: flags('e-35', { isSpecialist: true, hasLicense: true }),
 });
-const NEWCOMER = member('e-64', '0300064', 'عبد الغنى ظهير محمد');
+const NEWCOMER = member('e-64', '0990064', 'عبد الهادى صفوت محمد');
 
 const ROSTER: OperationsCrewDirectoryDto = {
   date: '2026-11-15',
@@ -204,7 +207,9 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
     const html = render();
     expect(html).toMatch(/<h1[^>]*>كشف طاقم العمليات<\/h1>/);
     const hint = html.slice(html.indexOf('data-requirements-hint'));
-    expect(hint.slice(0, hint.indexOf('</p>'))).toContain(ar('operations.crew.requirements.notAGate'));
+    expect(hint.slice(0, hint.indexOf('</p>'))).toContain(
+      ar('operations.crew.requirements.notAGate'),
+    );
     // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»: the hint says
     // what the two role flags now decide, and no longer that anybody may take any slot.
     expect(ar('operations.crew.requirements.notAGate')).toContain('«قائد الطاقم»');
@@ -237,10 +242,10 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
 
   it('prints each member’s code, name and job title, the rows by code as legacy ran by ID', () => {
     const html = render();
-    expect(codes(html)).toEqual(['0100007', '0100018', '0100035', '0300064']);
+    expect(codes(html)).toEqual(['0970007', '0970018', '0970035', '0990064']);
     expect(html).toContain(HEAD.name.ar);
     expect(html).toContain(SENIOR.name.ar);
-    expect(html).toContain('ايمن اسماعيل عبد العظيم رافع');
+    expect(html).toContain('ايهم اسماعيل عبد الودود صقر');
   });
 
   it('starts each row with the person: the name — the card’s trigger — then the code, small, beside it', () => {
@@ -249,15 +254,15 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
       (m) => m[1] as string,
     );
     expect(firstCells).toHaveLength(ROSTER.members.length);
-    const ayman = firstCells.find((cell) => cell.includes('data-roster-person="0100007"')) ?? '';
+    const ayman = firstCells.find((cell) => cell.includes('data-roster-person="0970007"')) ?? '';
     // The name first, reachable with Tab; the code after it in the same cell.
     expect(ayman.indexOf(AYMAN.fullNameAr)).toBeGreaterThan(-1);
-    expect(ayman.indexOf('>0100007<')).toBeGreaterThan(ayman.indexOf(AYMAN.fullNameAr));
+    expect(ayman.indexOf('>0970007<')).toBeGreaterThan(ayman.indexOf(AYMAN.fullNameAr));
     const name = /<span\b[^>]*data-roster-hover="true"[^>]*>/.exec(ayman)?.[0] ?? '';
     expect(name).toContain('tabindex="0"');
     // The code: a figure in the boards' figures face (`NUM`), isolated left to right, small, muted.
     const code = /<span\b[^>]*data-roster-code="true"[^>]*>([^<]*)<\/span>/.exec(ayman);
-    expect(code?.[1]).toBe('0100007');
+    expect(code?.[1]).toBe('0970007');
     expect(code?.[0]).toContain('dir="ltr"');
     expect(code?.[0]).toContain('Azeret_Mono');
     expect(code?.[0]).toContain('tabular-nums');
@@ -272,7 +277,9 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
     const all = switches(html);
     expect(all).toHaveLength(ROSTER.members.length * REQUIREMENT_FLAGS.length);
     const of = (flag: string, name: string): string | undefined =>
-      all.find((tag) => tag.includes(`aria-label="${ar(`operations.crew.flag.${flag}`)} — ${name}"`));
+      all.find((tag) =>
+        tag.includes(`aria-label="${ar(`operations.crew.flag.${flag}`)} — ${name}"`),
+      );
     expect(of('isCaptain', AYMAN.fullNameAr)).toContain('aria-checked="true"');
     // A member with no row yet shows every flag off — nothing recorded.
     for (const flag of REQUIREMENT_FLAGS) {
@@ -348,24 +355,27 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
     const html = render({
       path: `/operations/requirements?job=${SENIOR.id}&flags=isCaptain`,
     });
-    expect(codes(html)).toEqual(['0100018']);
+    expect(codes(html)).toEqual(['0970018']);
     // n / total: what the filters left, of the whole roster.
     expect(figure(html, 'members')).toContain(`${n(1)} / ${n(4)}`);
     expect(figure(html, 'captains')).toContain(n(1));
     // The chosen title and flag are named in their boxes.
-    const bar = html.slice(html.indexOf('data-requirements-filters'), html.indexOf('data-requirements-table'));
+    const bar = html.slice(
+      html.indexOf('data-requirements-filters'),
+      html.indexOf('data-requirements-table'),
+    );
     expect(bar).toContain(SENIOR.name.ar);
     expect(bar).toContain(ar('operations.crew.flag.isCaptain'));
   });
 
   it('finds a code and a folded name typed into the ONE box', () => {
-    expect(codes(render({ path: '/operations/requirements?q=0035' }))).toEqual(['0100035']);
+    expect(codes(render({ path: '/operations/requirements?q=0035' }))).toEqual(['0970035']);
     // Either keyboard's digits.
-    expect(codes(render({ path: `/operations/requirements?q=${encodeURIComponent('٠٠٣٥')}` }))).toEqual([
-      '0100035',
-    ]);
-    // «عبد الغني» finds «عبد الغنى»; «إيمن» is not a spelling anybody has.
-    expect(codes(render({ path: '/operations/requirements?q=عبد%20الغني' }))).toEqual(['0300064']);
+    expect(
+      codes(render({ path: `/operations/requirements?q=${encodeURIComponent('٠٠٣٥')}` })),
+    ).toEqual(['0970035']);
+    // «عبد الهادي» finds «عبد الهادى»; «إيهم» is not a spelling anybody has.
+    expect(codes(render({ path: '/operations/requirements?q=عبد%20الهادي' }))).toEqual(['0990064']);
     // The box says what it holds.
     const box = /<input\b[^>]*data-requirements-search="true"[^>]*>/.exec(
       render({ path: '/operations/requirements?q=0035' }),
@@ -375,9 +385,9 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
 
   it('opens a view remembered with the two old boxes on their text in the one', () => {
     // A link or a remembered view from before Round 19b: the code typed, or the name.
-    expect(codes(render({ path: '/operations/requirements?code=0035' }))).toEqual(['0100035']);
-    expect(codes(render({ path: '/operations/requirements?name=عبد%20الغني' }))).toEqual([
-      '0300064',
+    expect(codes(render({ path: '/operations/requirements?code=0035' }))).toEqual(['0970035']);
+    expect(codes(render({ path: '/operations/requirements?name=عبد%20الهادي' }))).toEqual([
+      '0990064',
     ]);
     const box = /<input\b[^>]*data-requirements-search="true"[^>]*>/.exec(
       render({ path: '/operations/requirements?code=0035' }),
@@ -387,7 +397,10 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
 
   it('puts the filters in the columns’ order: «الاسم أو الكود», «الوظيفة», «يحمل» — and no code box', () => {
     const html = render();
-    const bar = html.slice(html.indexOf('data-requirements-filters'), html.indexOf('data-requirements-table'));
+    const bar = html.slice(
+      html.indexOf('data-requirements-filters'),
+      html.indexOf('data-requirements-table'),
+    );
     const at = (needle: string): number => bar.indexOf(needle);
     const search = at(`placeholder="${ar('operations.crew.requirements.search')}"`);
     const job = at(ar('operations.crew.requirements.jobTitle'));
@@ -417,7 +430,7 @@ describe('«كشف طاقم العمليات» — the legacy roster in the boar
   it('offers «بلا وظيفة مسجَّلة» among the titles only when somebody has none', () => {
     expect(ar('operations.crew.requirements.noJobTitle')).toBe('بلا وظيفة مسجَّلة');
     const html = render({ path: '/operations/requirements?job=none' });
-    expect(codes(html)).toEqual(['0300064']);
+    expect(codes(html)).toEqual(['0990064']);
     expect(html).toContain(ar('operations.crew.requirements.noJobTitle'));
   });
 

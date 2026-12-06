@@ -89,7 +89,7 @@ const VAN: OperationsDayBoardVehicleCrewDto = {
   vehicleId: 'v-249',
   vehicleCode: '249',
   drivers: [],
-  captains: [P('c1', 'عبد الرحمن محمد عبد العزيز الشناوي', 'BR-1')],
+  captains: [P('c1', 'عبد الودود محمد عبد الصبور الشماع', 'BR-1')],
   specialist1: [P('s1', 'وليد سيد فوزي')],
   specialist2: [],
   direction: 'السادس من أكتوبر - الشيخ زايد - الواحات البحرية',
@@ -213,7 +213,7 @@ describe('Round 25 — the captain’s line, the count FIRST; Round 26b — each
     expect(line).not.toContain('data-count-kind');
     expect(line).toMatch(
       new RegExp(
-        `data-captain-mark="true"[^>]*>[\\s\\S]*?${tr('ar', 'operations.crewPlan.role.captain')}</span><span data-van-person="c1" class="min-w-0 truncate[^"]*" tabindex="0" dir="auto">عبد الرحمن محمد عبد العزيز الشناوي</span>`,
+        `data-captain-mark="true"[^>]*>[\\s\\S]*?${tr('ar', 'operations.crewPlan.role.captain')}</span><span data-van-person="c1" class="min-w-0 truncate[^"]*" tabindex="0" dir="auto">عبد الودود محمد عبد الصبور الشماع</span>`,
       ),
     );
     // Round 31 — «واسم القائد برضو يكون جمب الاشارة الخضرة»: his mark, then his name on the SAME
@@ -751,7 +751,7 @@ describe('Round 31 — «العدد والكلام على صف واحد مش ص�
 
   it('a cut captain’s name keeps its START in view on either screen — the name’s own direction, not the box’s', () => {
     // On the English (LTR) screen an Arabic name cut by the box's direction lost its first letters
-    // («احمد سيد بركة محمد» → «…يد بركة محمد»); `dir="auto"` gives the name its own (Arabic) side,
+    // («احمد سيد فهيم محمد» → «…يد فهيم محمد»); `dir="auto"` gives the name its own (Arabic) side,
     // so the «…» stands where the name ENDS — on the Arabic screen as on the English one.
     for (const locale of ['ar', 'en'] as const) {
       expect(lineOf(card(VAN, { locale }))).toMatch(

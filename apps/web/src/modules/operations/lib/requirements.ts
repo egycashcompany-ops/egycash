@@ -235,7 +235,7 @@ export const hasRosterFilter = (filters: RosterFilters): boolean =>
 
 /**
  * «الاسم أو الكود»: the typed text is in the name OR in the code — folded as every board folds a
- * search (hamza forms, ى/ي, ة/ه, diacritics, and either keyboard's digits: «٠٠٣٥» finds «0100035»).
+ * search (hamza forms, ى/ي, ة/ه, diacritics, and either keyboard's digits: «٠٠٣٥» finds «0970035»).
  * One box for the two because the table now prints them as one thing, the person; a reader who
  * knows the code types digits, and no member's name has any.
  */
@@ -252,7 +252,7 @@ export const searchFromOldBoxes = (code: string | null, name: string | null): st
   return typedCode !== '' ? typedCode : (name?.trim() ?? '');
 };
 
-/** Codes in their number order: «0100007» before «0100016», and a short code before a long one. */
+/** Codes in their number order: «0970007» before «0970016», and a short code before a long one. */
 const byCode = (a: OperationsCrewMemberDto, b: OperationsCrewMemberDto): number =>
   a.code.localeCompare(b.code, 'en', { numeric: true });
 
@@ -273,8 +273,7 @@ export const rosterRows = (
     .filter(
       (member) =>
         matchesNameOrCode(member, filters.search) &&
-        (filters.jobs.length === 0 ||
-          filters.jobs.includes(member.jobTitle?.id ?? NO_JOB_TITLE)) &&
+        (filters.jobs.length === 0 || filters.jobs.includes(member.jobTitle?.id ?? NO_JOB_TITLE)) &&
         filters.flags.every((flag) => memberHolds(member, flag)),
     )
     .sort(byCode);

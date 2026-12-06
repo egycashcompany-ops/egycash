@@ -51,7 +51,7 @@ const accident = (over: Partial<FleetAccidentDto> = {}): FleetAccidentDto => ({
   occurredAt: '2026-03-09T00:00:00.000Z',
   culpritEmployeeId: null,
   culpritEmployeeIds: [],
-  culprit: 'محمود محمد فهمى محمود',
+  culprit: 'محمود محمد فادي محمود',
   statement: 'فنوس شمال امامى',
   companyCost: 0,
   amountCollected: 1500,

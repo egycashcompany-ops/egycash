@@ -1,7 +1,9 @@
-// The consumables' opening stock reaches the company by DEPLOYING, and what it writes is the
-// reviewed file — «دخّل الأرصدة». The file is held to the review here, with the deploy's caller, the
-// types it waits for, and the rules a row keeps. The writing itself is proved against a real mongo
-// in `tests/integration/it-go-live-consumables-opening.spec.ts`.
+// The consumables' opening stock reached the company by DEPLOYING — once: the run row is done in
+// production («دخّل الأرصدة»). Its file went with the rest of the go-live data, which is not in the
+// repository any more, so neither process starts the step (a build carries no data, and an empty
+// database gets none). What stays is held here: the types it waits for, and the file's shape and
+// the rules a row keeps, on a SYNTHETIC file. The writing itself is proved against a real mongo in
+// `tests/integration/it-go-live-consumables-opening.spec.ts`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,14 +14,9 @@ import {
   matchStoreItems,
   parseConsumablesOpening,
   type ConsumableOpeningItem,
-  type ConsumablesOpeningFile,
   type LiveStoreItem,
 } from './consumables-opening-import';
-import {
-  CONSUMABLES_OPENING_FILE,
-  IT_CONSUMABLES_OPENING_MARK,
-  resolveConsumablesOpeningFile,
-} from './consumables-opening';
+import { IT_CONSUMABLES_OPENING_MARK, resolveConsumablesOpeningFile } from './consumables-opening';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API_ROOT = join(HERE, '..', '..', '..', '..');
@@ -30,23 +27,14 @@ const code = (path: string): string =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
 
-const raw = (): string => {
-  const file = resolveConsumablesOpeningFile();
-  if (file === null) throw new Error(`${CONSUMABLES_OPENING_FILE} is not where the go-live looks`);
-  return readFileSync(file, 'utf8');
-};
+describe('the opening stock was entered by the deploy — once, and is not any more', () => {
+  it.each(['src/server.ts', 'src/worker.ts'])('%s does not start it', (file) => {
+    // Not even imported: the step is dormant, callable only by a test that hands it items.
+    expect(code(file)).not.toContain('startItConsumablesOpeningGoLive');
+  });
 
-const committed = (): ConsumablesOpeningFile => parseConsumablesOpening(JSON.parse(raw()));
-
-describe('the opening stock is entered by the deploy', () => {
-  it.each(['src/server.ts', 'src/worker.ts'])('%s starts it, after the types', (file) => {
-    const source = code(file);
-    const types = source.indexOf('startItConsumableTypesGoLive();');
-    const opening = source.indexOf('startItConsumablesOpeningGoLive();');
-    expect(opening).toBeGreaterThan(-1);
-    // Started second, so its wait for this boot's seeding has something to wait on.
-    expect(types).toBeGreaterThan(-1);
-    expect(types).toBeLessThan(opening);
+  it('finds no file in this tree — the data is not in the build', () => {
+    expect(resolveConsumablesOpeningFile()).toBeNull();
   });
 
   it('runs once per version of the file', () => {
@@ -61,36 +49,34 @@ describe('the opening stock is entered by the deploy', () => {
   });
 });
 
-describe('the committed file is the reviewed one', () => {
-  const file = committed();
+describe('a file in the reviewed shape — SYNTHETIC', () => {
+  const file = parseConsumablesOpening({
+    source: 'جرد الأجهزة — test',
+    branch: 'المهندسين',
+    items: [
+      { key: 'جرد الأجهزة — SSD', name: 'SSD', type: 'storage', unit: 'قطعة', qty: 2 },
+      { key: 'جرد الأجهزة — Mouse', name: 'Mouse', type: 'mice', unit: 'قطعة', qty: 7 },
+      {
+        key: 'جرد الأجهزة — HDMI 1 m',
+        name: 'HDMI Cable 1 m',
+        type: 'cables',
+        unit: 'قطعة',
+        qty: 1,
+      },
+    ],
+  });
 
-  it('counts ten items in the head office’s store', () => {
+  it('is read item for item, counted in the head office’s store', () => {
     expect(file.branch).toBe('المهندسين');
     expect(file.items.map((item) => [item.name, item.qty])).toEqual([
-      ['SSD', 3],
-      ['RAM 8 GB', 5],
-      ['Keyboard', 23],
-      ['Mouse', 13],
-      ['Patch Cord 1 m', 21],
-      ['Patch Cord 3 m', 24],
-      ['Power Cable', 5],
-      ['HDMI Cable 10 m', 2],
-      ['HDMI Cable 3 m', 11],
+      ['SSD', 2],
+      ['Mouse', 7],
       ['HDMI Cable 1 m', 1],
     ]);
-    expect(file.items.reduce((sum, item) => sum + item.qty, 0)).toBe(108);
   });
 
   it('files every item under a type the seed writes', () => {
     for (const item of file.items) expect(IT_CONSUMABLE_TYPE_CODES).toContain(item.type);
-    const byType: Record<string, number> = {};
-    for (const item of file.items) byType[item.type] = (byType[item.type] ?? 0) + 1;
-    expect(byType).toEqual({ storage: 1, memory: 1, keyboards: 1, mice: 1, cables: 6 });
-  });
-
-  it('counts in pieces, and says where the counts came from', () => {
-    expect(new Set(file.items.map((item) => item.unit))).toEqual(new Set(['قطعة']));
-    expect(file.source).toContain('جرد الأجهزة');
   });
 });
 

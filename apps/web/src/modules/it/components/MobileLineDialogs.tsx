@@ -804,7 +804,7 @@ const LineEvents = ({ lineId }: { lineId: string }): JSX.Element => {
   const [page, setPage] = useState(1);
   const history = useItMobileLineHistory(lineId, { page, pageSize: HISTORY_PAGE_SIZE });
 
-  /** «إلى: محمد أحمد (0100052)» or «إلى: سيارة 204 — س ص 63» for a hand-over. */
+  /** «إلى: محمد أحمد (9900001)» or «إلى: سيارة 204 — س ص 63» for a hand-over. */
   const holderOf = (entry: ItMobileLineHistoryEntryDto): string | null => {
     if (entry.type !== 'assigned') return null;
     const meta = entry.metadata;

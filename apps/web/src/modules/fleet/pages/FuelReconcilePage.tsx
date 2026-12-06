@@ -14,7 +14,7 @@
 //      the sheet only, in the system only, last four digits that differ, repeated rows, equal.
 //   A sheet whose names are the OTHER company's stops at the header, with one click to read it as
 //   that company.
-//   6d: while «تصحيح أرقام الكروت» is pending, a yellow box above step 1 leads to it; the 0849 pair's
+//   6d: while «تصحيح أرقام الكروت» is pending, a yellow box above step 1 leads to it; the repair pair's
 //   lines keep ✗ but not ✓ («ضمن تصحيح الأرقام») until it has run.
 //
 // The owner's safety rule: a ✓ is all or nothing, and it is refused (409, nothing written) when a
@@ -213,7 +213,7 @@ export const ReconcileResult = ({
           if (decision === 'apply' && !isOpen(selection, id)) return;
           // 6a: a ✓ that asks about a charge or a request opens the confirm for this row.
           const line = lines.find((one) => one.card.id.toLowerCase() === id);
-          // 6d: the 0849 pair's ✓ waits for «تصحيح أرقام الكروت».
+          // 6d: the repair pair's ✓ waits for «تصحيح أرقام الكروت».
           if (decision === 'apply' && line !== undefined && waitsForRepair(line)) return;
           if (decision === 'apply' && line !== undefined && asksFirst(line)) {
             setChoices({});

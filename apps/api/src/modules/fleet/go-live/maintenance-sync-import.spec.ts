@@ -1,12 +1,12 @@
 // The owner's second workshop export, compared with the first and decided field by field — on
-// rows, with no database: what the new export adds and changes, which rule each change meets on
-// ECMS, and exactly what it adds and changes on the real book.
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+// rows, with no database: what the new export adds and changes, and which rule each change meets
+// on ECMS. Every row is SYNTHETIC, in the export's own shape; the drivers are invented.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Types } from 'mongoose';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { parseVisits, planMaintenanceImport, type ParsedVisit } from './maintenance-import';
 import {
   bookKeysOf,
@@ -30,8 +30,6 @@ import {
   MAINTENANCE_SYNC_NEW_FILE,
   MAINTENANCE_SYNC_OLD_FILE,
 } from './maintenance-sync';
-import { resolveGoLiveDataDir } from './vehicles';
-import { parseCars } from './vehicles-import';
 
 /** One legacy row in the export's own shape. */
 const legacy = (over: Record<string, unknown>) => ({
@@ -39,14 +37,14 @@ const legacy = (over: Record<string, unknown>) => ({
   in_date: '2026-09-13',
   out_date: null,
   car_code: '507',
-  driver: 'محمد عبد الله محمد عبد المحسن',
+  driver: 'نادر عبد الباسط نادر عبد المنعم',
   driver2: '',
   destination: 'مصنع قادر',
   works: 'إصلاح',
   spare_parts: [],
   notes: '',
   counter: '',
-  added_by: 'naser',
+  added_by: 'clerk-1',
   out_by: null,
   deleted: 0,
   deleted_by: null,
@@ -74,9 +72,9 @@ describe('the three-way rule', () => {
   });
 
   it('a driver is the employee HR knows by the spelling OR the spelling kept as text — either proves it', () => {
-    const next = ['employee:e1', 'name:اسلام اشرف'];
+    const next = ['employee:e1', 'name:سامح رشاد'];
     expect(decideSyncChange('employee:e1', [null], next)).toBe('alreadyThere');
-    expect(decideSyncChange('name:اسلام اشرف', [null], next)).toBe('alreadyThere');
+    expect(decideSyncChange('name:سامح رشاد', [null], next)).toBe('alreadyThere');
     // Another employee checked it out on ECMS: theirs.
     expect(decideSyncChange('employee:e2', [null], next)).toBe('keptEcmsEdit');
     // HR has learned the old spelling since the import kept it as text: still untouched.
@@ -87,8 +85,8 @@ describe('the three-way rule', () => {
     expect(
       decideSyncChange(
         'anything',
-        ['employee:e1', 'name:اشرف نصحى'],
-        ['employee:e1', 'name:أشرف نصحي'],
+        ['employee:e1', 'name:انور رشدى'],
+        ['employee:e1', 'name:أنور رشدي'],
       ),
     ).toBe('unchanged');
   });
@@ -131,8 +129,8 @@ describe('comparing the two exports', () => {
       [
         legacy({
           out_date: '2026-09-22',
-          driver2: 'مروان احمد خيرى ابو سريع ',
-          out_by: 'mohamed hussein',
+          driver2: 'مروان فهمى شكرى الشافعى ',
+          out_by: 'clerk-2',
         }),
         legacy({ _id: '6aab7fb79b4450de756cb2bd', car_code: '296', in_date: '2026-09-16' }),
       ],
@@ -172,7 +170,7 @@ describe('comparing the two exports', () => {
   });
 
   it('a column that does not travel — `out_by` — is counted and changes nothing', () => {
-    const plan = planMaintenanceSync([legacy({})], [legacy({ out_by: 'mohamed hussein' })]);
+    const plan = planMaintenanceSync([legacy({})], [legacy({ out_by: 'clerk-2' })]);
     expect(plan.changes).toEqual([]);
     expect(plan.columnsChanged).toEqual({ out_by: 1 });
   });
@@ -302,7 +300,7 @@ const idOf = (key: string): string => {
   return ids.get(key) as string;
 };
 const DRIVERS = new Map(
-  [['اسلام اشرف', 'e1']].map(([name, id]) => [name as string, idOf(id as string)]),
+  [['سامح رشاد', 'e1']].map(([name, id]) => [name as string, idOf(id as string)]),
 );
 const names: SyncNames = {
   catalogId: (kind, name) => idOf(`${kind}:${catalogWord(name)}`),
@@ -335,7 +333,7 @@ describe('ECMS’s side, and what is written', () => {
       out_date: '2026-09-22',
       spare_parts: ['فلتر جاز', 'زيت'],
       counter: '99860',
-      driver2: 'اسلام اشرف',
+      driver2: 'سامح رشاد',
       notes: ' محرك ',
     }),
   ]).visits as [ParsedVisit];
@@ -354,7 +352,7 @@ describe('ECMS’s side, and what is written', () => {
         idOf(`sparePart:${catalogWord('فلتر جاز')}`),
       ]),
       counter: '99860',
-      driverIn: 'name:محمد عبد الله محمد عبد المحسن',
+      driverIn: 'name:نادر عبد الباسط نادر عبد المنعم',
       driverOut: `employee:${idOf('e1')}`,
       notes: 'محرك',
       deleted: 'live',
@@ -416,70 +414,111 @@ describe('ECMS’s side, and what is written', () => {
   });
 });
 
-describe('the two real exports', () => {
-  const dir = resolveGoLiveDataDir() as string;
+describe('two exports, as the step reads them', () => {
+  // SYNTHETIC exports in the files' own shape, written to a temp folder: every kind of change the
+  // second export brought — a visit closed, a day out moved, parts added, a counter written where
+  // the old book had none, a note extended, a driver out — one key held by two rows, and new
+  // visits, one of them already deleted. The owner's real exports are in the database only.
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-maintenance-sync-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const id = (n: number): string => `0000000000000000000000${String(n).padStart(2, '0')}`;
+  const OLD_ROWS = [
+    legacy({
+      _id: id(1),
+      car_code: '501',
+      in_date: '2026-09-10',
+      works: 'صيانة',
+      destination: 'mcv',
+    }),
+    legacy({
+      _id: id(2),
+      car_code: '295',
+      in_date: '2026-09-09',
+      out_date: '2026-09-10',
+      spare_parts: ['زيت'],
+    }),
+    legacy({ _id: id(3), car_code: '161', in_date: '2026-08-18', notes: 'محرك' }),
+    legacy({ _id: id(4), car_code: '503' }),
+    // The same car, day, workshop and work as the row above — deleted in the old system.
+    legacy({ _id: id(5), car_code: '503', deleted: 1, notes: 'ضبط أبواب' }),
+    legacy({ _id: id(6), car_code: '502', in_date: '2026-09-01', out_date: '2026-09-02' }),
+  ];
+  const NEW_ROWS = [
+    {
+      ...OLD_ROWS[0],
+      out_date: '2026-09-20',
+      counter: '99860',
+      driver2: 'مروان',
+      out_by: 'clerk-2',
+    },
+    { ...OLD_ROWS[1], out_date: '2026-09-20', spare_parts: ['زيت', 'فلتر جاز'] },
+    { ...OLD_ROWS[2], notes: 'محرك - متابعة السمكرة' },
+    { ...OLD_ROWS[3], out_date: '2026-09-22', driver2: 'سامح رشاد' },
+    OLD_ROWS[4],
+    OLD_ROWS[5],
+    legacy({ _id: id(7), car_code: '502', in_date: '2026-09-16' }),
+    legacy({
+      _id: id(8),
+      car_code: '503',
+      in_date: '2026-09-17',
+      deleted: 1,
+      deleted_date: { $date: '2026-09-18T08:00:00.000Z' },
+    }),
+    legacy({ _id: id(9), car_code: '501', in_date: '2026-09-29', works: 'صيانة' }),
+  ];
+  writeFileSync(join(dir, MAINTENANCE_SYNC_OLD_FILE), JSON.stringify(OLD_ROWS));
+  writeFileSync(join(dir, MAINTENANCE_SYNC_NEW_FILE), JSON.stringify(NEW_ROWS));
   const oldRaw: unknown = JSON.parse(readFileSync(join(dir, MAINTENANCE_SYNC_OLD_FILE), 'utf8'));
   const newRaw: unknown = JSON.parse(readFileSync(join(dir, MAINTENANCE_SYNC_NEW_FILE), 'utf8'));
   const plan = planMaintenanceSync(oldRaw, newRaw);
   const byId = new Map(plan.changes.map((change) => [change.id, change]));
 
-  it('both read cleanly — 1,938 rows then, 1,981 now, and not one of the old ones missing', () => {
-    expect(parseVisits(oldRaw).visits).toHaveLength(1938);
-    expect(plan.rows).toBe(1981);
+  it('both read cleanly, and not one of the old rows is missing', () => {
+    expect(parseVisits(oldRaw).visits).toHaveLength(6);
+    expect(plan.rows).toBe(9);
     expect(plan.rejected).toEqual([]);
     expect(plan.goneFromExport).toEqual([]);
     expect(
       [...plan.claimed.values()].reduce((sum, visits) => sum + visits.length, 0),
       'every old row claims its visit',
-    ).toBe(1938);
+    ).toBe(6);
   });
 
-  it('adds 43 visits, 16 to 29 September — one of them already deleted in the old system, none unreadable', () => {
-    expect(plan.added).toHaveLength(43);
+  it('adds the new visits — one of them already deleted in the old system, none unreadable', () => {
+    expect(plan.added.map((visit) => visit.id)).toEqual([id(7), id(8), id(9)]);
     const days = plan.added.map((visit) => visit.inDate.toISOString().slice(0, 10)).sort();
     expect([days[0], days[days.length - 1]]).toEqual(['2026-09-16', '2026-09-29']);
     expect(plan.keptDeleted).toBe(1);
-    expect(plan.added.filter(plannedDeleted).map((v) => [v.id, v.code])).toEqual([
-      ['6aab9dd19b4450de756cba93', '300'],
-    ]);
+    expect(plan.added.filter(plannedDeleted).map((v) => [v.id, v.code])).toEqual([[id(8), '503']]);
     expect(plan.unreadable).toEqual([]);
   });
 
-  it('changes ten rows — in the export’s own columns: 9 out-dates, 7 out_by, 7 driver2, 3 spare_parts, 1 counter, 1 notes', () => {
-    expect(plan.changes).toHaveLength(10);
+  it('counts the changes in the export’s own columns, and on the visits — `out_by` does not travel', () => {
+    expect(plan.changes).toHaveLength(4);
     expect(plan.columnsChanged).toEqual({
-      out_date: 9,
-      out_by: 7,
-      driver2: 7,
-      spare_parts: 3,
+      out_date: 3,
+      out_by: 1,
+      driver2: 2,
+      spare_parts: 1,
       counter: 1,
       notes: 1,
     });
-  });
-
-  it('…which is, on the visits: 9 days out, 7 drivers out, 3 parts lists, 1 counter, 1 note — `out_by` does not travel', () => {
     expect(plan.inExport).toEqual({
-      outDate: 9,
-      driverOut: 7,
-      spareParts: 3,
+      outDate: 3,
+      driverOut: 2,
+      spareParts: 1,
       counter: 1,
       notes: 1,
     });
     expect(plan.changes.map((change) => [change.code, change.date, change.fields])).toEqual([
-      ['269', '2025-11-17', ['outDate']],
-      ['151', '2026-08-04', ['outDate', 'driverOut']],
-      ['188', '2026-07-14', ['outDate', 'driverOut']],
-      ['161', '2026-08-18', ['notes']],
+      ['501', '2026-09-10', ['outDate', 'counter', 'driverOut']],
       ['295', '2026-09-09', ['outDate', 'spareParts']],
-      ['166', '2026-09-10', ['outDate', 'driverOut']],
-      ['507', '2026-09-13', ['outDate', 'driverOut']],
-      ['501', '2026-09-15', ['outDate', 'counter', 'driverOut']],
-      ['527', '2026-09-16', ['outDate', 'spareParts', 'driverOut']],
-      ['247', '2026-09-16', ['outDate', 'spareParts', 'driverOut']],
+      ['161', '2026-08-18', ['notes']],
+      ['503', '2026-09-13', ['outDate', 'driverOut']],
     ]);
   });
 
-  it('seven of the nine close a visit the old book had open; two move a day out it had already written', () => {
+  it('a day out closes a visit the old book had open, or moves one it had already written', () => {
     const outDates = plan.changes
       .filter((change) => change.fields.includes('outDate'))
       .map((change) => [
@@ -488,15 +527,9 @@ describe('the two real exports', () => {
         change.next.outDate?.toISOString().slice(0, 10),
       ]);
     expect(outDates).toEqual([
-      ['269', '2025-12-21', '2026-09-20'],
-      ['151', null, '2026-09-22'],
-      ['188', null, '2026-09-21'],
-      ['295', '2026-09-10', '2026-09-20'],
-      ['166', null, '2026-09-14'],
-      ['507', null, '2026-09-22'],
       ['501', null, '2026-09-20'],
-      ['527', null, '2026-09-16'],
-      ['247', null, '2026-09-21'],
+      ['295', '2026-09-10', '2026-09-20'],
+      ['503', null, '2026-09-22'],
     ]);
     // None of them leaves before it went in, and none reopens a visit.
     expect(
@@ -508,33 +541,31 @@ describe('the two real exports', () => {
       plan.changes.every((change) => change.old.outDate === null || change.next.outDate !== null),
     ).toBe(true);
     // The 161 visit is still open, with the note extended.
-    expect(byId.get('6a84636c97ddad125adb59bb')?.next.notes).toBe('محرك - متابعة السمكرة');
+    expect(byId.get(id(3))?.next.notes).toBe('محرك - متابعة السمكرة');
   });
 
-  it('507 on 13 September is the FIRST of its two rows under one key — the other is the one the old system deleted', () => {
-    expect(byId.get('6aa65d669b4450de756c8705')?.slot).toBe(0);
-    const every = plan.changes.filter((change) => change.id !== '6aa65d669b4450de756c8705');
-    expect(
-      every.every((change) => change.slot === 0),
-      'every other change is alone under its key',
-    ).toBe(true);
+  it('503 is the FIRST of its two rows under one key — the other is the one the old system deleted', () => {
+    expect(byId.get(id(4))?.slot).toBe(0);
+    expect(plan.changes.every((change) => change.slot === 0)).toBe(true);
   });
 
   it('the one counter is car 501’s, written in where the old book had none', () => {
-    const change = byId.get('6aa916499b4450de756c96c3');
+    const change = byId.get(id(1));
     expect([change?.old.counter, change?.next.counter]).toEqual([null, 99860]);
   });
 
   it('the new rows plan cleanly with the import’s own planner — every car known, none in two workshops', () => {
-    const cars = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
     const registry = new Map(
-      cars.cars.map((car, index) => [car.code, index.toString(16).padStart(24, '0')]),
+      ['501', '502', '503', '161', '295'].map((code, index) => [
+        code,
+        index.toString(16).padStart(24, '0'),
+      ]),
     );
     const added = planMaintenanceImport(plan.added, registry, new Map());
     expect(added.unknownCars).toEqual([]);
     expect(added.outBeforeIn).toEqual([]);
     expect(added.deleted).toBe(1);
-    expect(added.vehicles).toHaveLength(36);
+    expect(added.vehicles).toHaveLength(3);
     expect(added.blanks).toEqual({ workshop: 0, workType: 0 });
     for (const vehicle of added.vehicles) {
       const open = vehicle.visits.filter((visit) => !visit.deleted && visit.outDate === null);
@@ -549,7 +580,7 @@ describe('the two real exports', () => {
           v.visits.filter((visit) => !visit.deleted && visit.outDate === null).map(() => v.code),
         )
         .sort(),
-    ).toEqual(['271', '273', '280', '297', '502', '504', '506']);
+    ).toEqual(['501', '502']);
   });
 
   it('no new row shares a car, day, workshop and work with an old one — nothing is claimed away from it', () => {
@@ -564,7 +595,7 @@ describe('the two real exports', () => {
     expect(plan.added.filter((visit) => old.has(keyOf(visit)))).toEqual([]);
   });
 
-  describe('each real change, against ECMS', () => {
+  describe('each change, against ECMS', () => {
     const STAND_IN = 99000;
     const decide = (change: VisitChange, visit: EcmsVisit) =>
       decideVisitChange(change, visit, names, { old: [STAND_IN], next: [] }).map((d) => [
@@ -590,7 +621,7 @@ describe('the two real exports', () => {
     });
 
     it('a visit somebody checked out on ECMS keeps THEIR day and THEIR driver — listed, never overwritten', () => {
-      const change = byId.get('6a771c24220af001debe4148') as VisitChange; // 151, out 2026-09-22
+      const change = byId.get(id(4)) as VisitChange; // 503, out 2026-09-22
       const typed = {
         ...written(change.old, STAND_IN),
         outDate: new Date('2026-09-21T00:00:00.000Z'),
@@ -603,10 +634,10 @@ describe('the two real exports', () => {
     });
 
     it('…and one checked out on the same day by the same employee is already there', () => {
-      const change = byId.get('6aa2acdde1445148b81e89b7') as VisitChange; // 166, out 2026-09-14, «اسلام اشرف»
+      const change = byId.get(id(4)) as VisitChange; // 503, out 2026-09-22, «سامح رشاد»
       const typed = {
         ...written(change.old, STAND_IN),
-        outDate: new Date('2026-09-14T00:00:00.000Z'),
+        outDate: new Date('2026-09-22T00:00:00.000Z'),
         driverOutEmployeeId: new Types.ObjectId(idOf('e1')),
       } as EcmsVisit;
       expect(decide(change, typed)).toEqual([
@@ -616,7 +647,7 @@ describe('the two real exports', () => {
     });
 
     it('501’s counter is applied over the import’s stand-in — and kept where a person typed their own', () => {
-      const change = byId.get('6aa916499b4450de756c96c3') as VisitChange;
+      const change = byId.get(id(1)) as VisitChange;
       const untouched = written(change.old, STAND_IN);
       expect(decide(change, untouched).find(([f]) => f === 'counter')).toEqual([
         'counter',
@@ -637,7 +668,7 @@ describe('the two real exports', () => {
     });
 
     it('a parts list somebody edited on ECMS is kept; the same parts in another order are already there', () => {
-      const change = byId.get('6aa0fdc897ddad125adc10f6') as VisitChange; // 295: فلتر جاز added
+      const change = byId.get(id(2)) as VisitChange; // 295: فلتر جاز added
       const untouched = written(change.old, STAND_IN);
       const reordered = {
         ...untouched,
@@ -667,24 +698,11 @@ describe('the step itself — its payload and its order', () => {
   const source = readFileSync(join(HERE, 'maintenance-sync.ts'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
-  const dir = resolveGoLiveDataDir() as string;
-  const sha256 = (file: string): string =>
-    createHash('sha256')
-      .update(readFileSync(join(dir, file)))
-      .digest('hex');
-
-  it('carries BOTH exports byte for byte — the old one is the rule’s old side and never edited', () => {
-    // `car-maintenance.json` is what `go-live:maintenance:v3` imported. Edit it and every
-    // «ECMS = OLD» stops meaning «nobody touched this since the import» — so it is pinned.
+  it('reads its two exports by these names — the old one is the rule’s old side', () => {
+    // `car-maintenance.json` is what `go-live:maintenance:v3` imported; the new one is the owner's
+    // file as sent on 2026-09-29. Both are in the database now, and neither is in the repository.
     expect(MAINTENANCE_SYNC_OLD_FILE).toBe('car-maintenance.json');
-    expect(sha256(MAINTENANCE_SYNC_OLD_FILE)).toBe(
-      '93caa5c0df77f0e2ccf726aea0155511cdab076c69b1bef0a08fc63d3d0da7aa',
-    );
-    // The owner's file as sent on 2026-09-29, unedited.
     expect(MAINTENANCE_SYNC_NEW_FILE).toBe('car-maintenance-2026-09-29.json');
-    expect(sha256(MAINTENANCE_SYNC_NEW_FILE)).toBe(
-      '6ca259ba09469ceac08ec10cfc505cff35a558fe0418a36fcf98cd59c17b0453',
-    );
   });
 
   it('is its own run, versioned, and waits for the workshop book, both steps it stands on, and the new odometer export', () => {

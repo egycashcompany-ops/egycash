@@ -1,20 +1,23 @@
-// The IT inventory reaches the company by DEPLOYING, and what it writes is the reviewed file — the
-// file is held to the review here, the deploy's caller like the asset restart's, and the matching
-// of branches and categories on spellings. The writing itself is proved against a real mongo in
-// `tests/integration/it-go-live-inventory.spec.ts`.
+// The IT inventory reached the company by DEPLOYING — once: its run row is done in production. Its
+// file held the company's serials and the sheet's names for whoever had a device, so it is not in
+// the repository any more and neither process starts the step (a build carries no data, and an
+// empty database gets none). What stays is held here: the file's shape and rules, on a SYNTHETIC
+// file of invented devices, and the matching of branches and categories on spellings. The writing
+// itself is proved against a real mongo in `tests/integration/it-go-live-inventory.spec.ts`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  InventoryFileSchema,
   foldName,
   matchBranches,
   matchCategories,
   parseInventory,
-  type InventoryFile,
+  type InventoryDevice,
   type LiveBranch,
 } from './inventory-import';
-import { INVENTORY_FILE, resolveInventoryFile } from './inventory';
+import { resolveInventoryFile } from './inventory';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API_ROOT = join(HERE, '..', '..', '..', '..');
@@ -25,15 +28,14 @@ const code = (path: string): string =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
 
-const committed = (): InventoryFile => {
-  const file = resolveInventoryFile();
-  if (file === null) throw new Error(`${INVENTORY_FILE} is not where the go-live looks`);
-  return parseInventory(JSON.parse(readFileSync(file, 'utf8')));
-};
+describe('the inventory was imported by the deploy — once, and is not any more', () => {
+  it.each(['src/server.ts', 'src/worker.ts'])('%s does not start it', (file) => {
+    // Not even imported: the step is dormant, callable only by a test that hands it devices.
+    expect(code(file)).not.toContain('startItInventoryGoLive');
+  });
 
-describe('the inventory is imported by the deploy', () => {
-  it.each(['src/server.ts', 'src/worker.ts'])('%s starts it', (file) => {
-    expect(code(file)).toContain('startItInventoryGoLive();');
+  it('finds no file in this tree — the data is not in the build', () => {
+    expect(resolveInventoryFile()).toBeNull();
   });
 
   it('waits for the asset restart, which would otherwise delete what it wrote', () => {
@@ -42,71 +44,78 @@ describe('the inventory is imported by the deploy', () => {
   });
 });
 
-describe('the committed file is the reviewed one', () => {
-  const { devices } = committed();
-  const count = (pick: (d: (typeof devices)[number]) => boolean) => devices.filter(pick).length;
+describe('a file in the reviewed shape — SYNTHETIC', () => {
+  // Invented devices: `TEST-` serials, a code outside the company's range, a made-up holder.
+  const device = (over: Partial<InventoryDevice>): InventoryDevice => ({
+    key: 'HQ PC#1',
+    category: 'desktop',
+    name: 'Dell OptiPlex 3080',
+    manufacturer: 'Dell',
+    model: 'OptiPlex 3080',
+    serial: 'TEST-INV-01',
+    branch: 'المهندسين',
+    holderCode: null,
+    holder: null,
+    location: null,
+    accessories: [],
+    storage: null,
+    notes: null,
+    ...over,
+  });
+  const file = (devices: InventoryDevice[]) => ({ source: 'test', devices });
+  const accepts = (devices: InventoryDevice[]) =>
+    InventoryFileSchema.safeParse(file(devices)).success;
+  const devices = [
+    // A head-office device the review settled: handed over by code alone.
+    device({ holderCode: '9900001', holder: 'سامح ابوالفتوح' }),
+    // One it did not settle: in stock, saying who the sheet had it with.
+    device({
+      key: 'HQ PC#2',
+      serial: 'TEST-INV-02',
+      holder: 'عقيد/نبيل عبدالقادر',
+      notes: 'في الجرد مع: عقيد/نبيل عبدالقادر',
+    }),
+    // A branch device: in its branch's stock, whoever the sheet had it with.
+    device({ key: 'Tanta#1', serial: 'TEST-INV-03', branch: 'طنطا', holder: 'وجدي الفرماوي' }),
+    // The second of a repeated serial: registered without one.
+    device({ key: 'IP Phone#1', category: 'ipPhone', name: 'Yealink T31P', serial: null }),
+  ];
 
-  it('holds every device of the ten sheets, each in its branch', () => {
-    expect(devices).toHaveLength(454);
-    const byBranch = Object.fromEntries(
-      [...new Set(devices.map((d) => d.branch))].map((b) => [b, count((d) => d.branch === b)]),
-    );
-    expect(byBranch).toEqual({
-      المهندسين: 254,
-      أسيوط: 31,
-      طنطا: 35,
-      الإسكندرية: 29,
-      بورسعيد: 35,
-      // «وصال هو فرع الشروق فعلاً».
-      الشروق: 20,
-      أكتوبر: 50,
-    });
+  it('is read as the review wrote it', () => {
+    const { devices: read } = parseInventory(file(devices));
+    expect(read.map((d) => [d.key, d.branch, d.holderCode])).toEqual([
+      ['HQ PC#1', 'المهندسين', '9900001'],
+      ['HQ PC#2', 'المهندسين', null],
+      ['Tanta#1', 'طنطا', null],
+      ['IP Phone#1', 'المهندسين', null],
+    ]);
+    expect(read[1]?.notes).toContain('في الجرد مع: عقيد/نبيل عبدالقادر');
   });
 
-  it('hands over only what the review settled: 170 head-office devices to 57 employees', () => {
-    const handed = devices.filter((d) => d.holderCode !== null);
-    expect(handed).toHaveLength(170);
-    expect(new Set(handed.map((d) => d.holderCode)).size).toBe(57);
-    expect(handed.every((d) => d.branch === 'المهندسين')).toBe(true);
-    // The IT store is never handed to anybody.
-    expect(handed.some((d) => d.holder?.includes('مخزن'))).toBe(false);
+  it('hands over in the head office only — a branch device stays in its branch’s stock', () => {
+    expect(accepts(devices)).toBe(true);
+    expect(accepts([device({ branch: 'طنطا', holderCode: '9900001' })])).toBe(false);
   });
 
-  it('leaves the unsettled holders in stock, saying who the sheet had them with', () => {
-    const unsettled = devices.find((d) => d.key === 'HQ PC#57'); // عقيد/تامر محمد — unconfirmed
-    expect(unsettled?.holderCode).toBeNull();
-    expect(unsettled?.notes).toContain('في الجرد مع: عقيد/تامر محمد');
-    const branch = devices.find((d) => d.key === 'Tanta#3');
-    expect(branch?.holderCode).toBeNull();
-    expect(branch?.notes).toContain('في الجرد مع: خالد عثمان');
+  it('gives a serial to one device only, and leaves the other without one', () => {
+    expect(accepts([device({}), device({ key: 'HQ PC#2' })])).toBe(false);
+    expect(accepts([device({}), device({ key: 'HQ PC#2', serial: null })])).toBe(true);
+    expect(accepts([device({}), device({ serial: 'TEST-INV-02' })])).toBe(false);
   });
 
-  it('gives a repeated serial to one device only, and the other none', () => {
-    const serials = devices.flatMap((d) => d.serial ?? []);
-    expect(new Set(serials).size).toBe(serials.length);
-    for (const key of ['HQ PC#132', 'IP Phone#29', 'IP Phone#57', 'Wesal#23']) {
-      expect(devices.find((d) => d.key === key)?.serial).toBeNull();
-    }
-    expect(count((d) => d.serial === null)).toBe(5);
+  it('carries a code from HR and nothing else of the person — no national ID, no other field', () => {
+    expect(accepts([device({ holderCode: '29001010100001' })])).toBe(false);
+    expect(
+      InventoryFileSchema.safeParse(
+        file([{ ...device({}), nationalId: '29001010100001' } as InventoryDevice]),
+      ).success,
+    ).toBe(false);
   });
 
-  it('carries codes from HR and nothing else — no national ID is in the file', () => {
-    const raw = readFileSync(resolveInventoryFile() ?? '', 'utf8');
-    expect(raw).not.toMatch(/\b[23]\d{13}\b/u);
-  });
-
-  it('files the kinds the sheets hold', () => {
-    const kinds = Object.fromEntries(
-      [...new Set(devices.map((d) => d.category))].map((k) => [k, count((d) => d.category === k)]),
-    );
-    expect(kinds).toEqual({
-      desktop: 166,
-      allInOne: 2,
-      screen: 147,
-      laptop: 28,
-      ipPhone: 63,
-      printer: 48,
-    });
+  it('files only the kinds the sheets hold', () => {
+    expect(
+      accepts([device({ category: 'tablet' as unknown as InventoryDevice['category'] })]),
+    ).toBe(false);
   });
 });
 

@@ -39,13 +39,13 @@ describe('repeated rows the importer chose between', () => {
         expect(translate(locale, `employees.roster.${key}`)).not.toBe(`employees.roster.${key}`);
       }
       const line = translate(locale, 'employees.roster.copiesLine', {
-        name: 'كريم حسن محمد سليمان',
-        code: '0101845',
+        name: 'نشات ظافر محمد الجمال',
+        code: '0911845',
         kept: 'K',
         dropped: 'D',
       });
       expect(line).not.toContain('{{');
-      expect(line).toContain('0101845');
+      expect(line).toContain('0911845');
       expect(line).toContain('K');
       expect(line).toContain('D');
     }

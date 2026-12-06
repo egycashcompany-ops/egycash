@@ -3,10 +3,11 @@
 //
 // The sheet was read and reviewed with the owner BEFORE anything was written: each consumable it
 // counts was given a plain name, the type it is filed under (a code of
-// `consumable-type-defaults.ts`) and its unit. What came out of that review is
-// `assets/it-go-live/consumables-opening-2026-10.json`, and this file is the part of the go-live that
-// is pure: the file's shape, the rules a reviewed row keeps, and how a row finds the item the store
-// may already keep. The writing is `consumables-opening.ts`.
+// `consumable-type-defaults.ts`) and its unit. What came out of that review was the step's file
+// (`consumables-opening-2026-10.json`), read once by the deploy; like every go-live file it is not
+// in the repository any more (the run is done, and nothing starts the step). This file is the part
+// of the go-live that is pure: the file's shape, the rules a reviewed row keeps, and how a row finds
+// the item the store may already keep. The writing is `consumables-opening.ts`.
 //
 // ONE STORE. «Each branch keeps its own stock» (the plan the owner approved), and the sheet counts
 // one of them: the file names its branch once, from the list the IT go-live already finds by name.

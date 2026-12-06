@@ -213,12 +213,14 @@ export const printMemos = (docs: readonly LicenseExpenseMemoDoc[]): void => {
   if (openPrintDocument(html) === null) throw new Error('popup blocked');
 };
 
-/** The department's names as the samples carry them — the settings start from these. */
+/**
+ * The signatures a new memo holds until the set-up's arrive: blank. The names are the set-up's,
+ * read from the server (`GET /fleet/license-expenses/settings`) — never the code's.
+ */
 export const DEFAULT_SIGNATURES: LicenseExpenseSignatures = {
-  agent: 'طلعت جابر بحيري',
-  director: 'عميد / إيهاب عبد السلام',
-  generalManager:
-    'لواء أ ح / جمال أحمد أبو إسماعيل\nالمدير العام التنفيذي\nشركة النيل لنقل الأموال (إيجي كاش)',
+  agent: '',
+  director: '',
+  generalManager: '',
 };
 
 /** The memos a saved record prints as — the renewal first, as the department files them. */

@@ -65,10 +65,10 @@ const line = (over: Partial<ItMobileLineDto> = {}): ItMobileLineDto => ({
   id: 'l-1',
   network: 'etisalat',
   phoneNumber: '01112345678',
-  accountNumber: '6.293541',
+  accountNumber: '9.000003',
   ratePlan: 'Business 500',
   simKind: 'physical',
-  simSerial: '8920011234567890123',
+  simSerial: '8920000000000050000',
   status: 'inStock',
   branchId: 'b-hq',
   notes: null,
@@ -90,7 +90,7 @@ const HELD = line({
     assignmentId: 'a-2',
     kind: 'employee',
     employeeId: 'e-1',
-    employeeCode: '0100052',
+    employeeCode: '9910052',
     employeeName: 'محمد أحمد علي',
     vehicleCode: null,
     vehiclePlate: null,
@@ -138,7 +138,7 @@ const summary: ItMobileLinesSummaryDto = {
       assigned: 268,
       suspended: 4,
       accounts: [
-        { value: '6.293541', count: 300 },
+        { value: '9.000003', count: 300 },
         { value: null, count: 12 },
       ],
       ratePlans: [],
@@ -274,7 +274,7 @@ describe('the network cards are the network filter', () => {
       expect(vodafone).toContain(ar(`it.mobileLines.status.${status}`));
     }
     // The account numbers the lines are billed on — as written, not as a quantity.
-    expect(vodafone).toContain('6.293541');
+    expect(vodafone).toContain('9.000003');
     expect(vodafone).toContain(ar('it.mobileLines.card.noAccount'));
   });
 
@@ -309,7 +309,7 @@ describe('the network cards are the network filter', () => {
       expect(compactHtml).toContain(`data-network-count="${status}"`);
       expect(compactHtml).toContain(ar(`it.mobileLines.status.${status}`));
     }
-    expect(compactHtml).toContain('6.293541');
+    expect(compactHtml).toContain('9.000003');
     expect(compactHtml).toContain(ar('it.mobileLines.card.noAccount'));
     expect(compactHtml).not.toContain('data-network-accounts-more');
   });
@@ -375,7 +375,7 @@ describe('the register’s rows', () => {
   it('writes the number and the ICCID as the network does — never re-digited', () => {
     const body = tableBody(render({ rows: [line()] }));
     expect(body).toContain('01112345678');
-    expect(body).toContain('8920011234567890123');
+    expect(body).toContain('8920000000000050000');
     expect(body).toContain('Business 500');
   });
 
@@ -384,7 +384,7 @@ describe('the register’s rows', () => {
     const body = tableBody(render({ permissions: [...ALL, 'itAsset.view'], rows: [HELD, IN_CAR] }));
     expect(body).toContain('href="/it/employees/e-1"');
     expect(body).toContain('محمد أحمد علي');
-    expect(body).toContain('0100052');
+    expect(body).toContain('9910052');
     expect(body).toContain('data-line-holder="vehicle"');
     expect(body).toContain(ar('it.mobileLines.holderKind.vehicle'));
     expect(body).toContain('204');

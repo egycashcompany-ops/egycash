@@ -65,7 +65,7 @@ const interval: ItAssetAssignmentDto = {
   assetId: 'asset-1',
   ...EMPLOYEE_INTERVAL,
   assignedToEmployeeId: 'e-1',
-  assignedToEmployeeCode: '0100052',
+  assignedToEmployeeCode: '9910052',
   assignedToEmployeeName: 'محمد أحمد علي',
   assetCode: 'AST-00012',
   assetName: 'لاب توب Lenovo',
@@ -108,7 +108,7 @@ const asset = {
   accessories: [],
   holder: {
     employeeId: 'e-1',
-    employeeCode: '0100052',
+    employeeCode: '9910052',
     employeeName: 'محمد أحمد علي',
     assignedAt: '2026-10-07T09:00:00.000Z',
   },

@@ -6,8 +6,9 @@ export default defineConfig({
    * on the deployed machine at all.
    *
    * The image installs with `--omit=dev`, so `tsx` is not there and `npm run import:vehicles`
-   * cannot run; the only things that exist are the files listed here. The go-live imports are run
-   * ONCE, from the service shell, exactly the way the deployment guide already runs the seed:
+   * cannot run; the only things that exist are the files listed here. An import is run ONCE, from
+   * the service shell, exactly the way the deployment guide already runs the seed, with the owner's
+   * file placed on the service's private volume for the run — never committed:
    *
    *   node apps/api/dist/fleet-vocabulary.cli.js --write
    *   node apps/api/dist/fleet-vehicles-import.cli.js --file ./cars.json --photos ./photos --write
@@ -36,18 +37,14 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   /**
-   * THE GO-LIVE DATA SHIPS WITH THE BUILD — `assets/fleet-go-live/` is copied into `dist/`.
+   * NO DATA SHIPS WITH THE BUILD — there is no `publicDir`, and there must never be one again.
    *
-   * It is 209 cars and 56 licence scans, and this copy is the only way they reach the running
-   * machine: nobody uploads them, and the boot seed that imports them reads them from beside
-   * itself (`go-live/vehicles.ts` resolves `dist/fleet-go-live` first, then the source tree for
-   * `tsx`). Bundling would not do it — esbuild inlines what is imported, and 23MB of JPEG is read
-   * from disk by path, not imported.
-   *
-   * Drop this line and the boot logs «the vehicle data is not in this build» and imports nothing,
-   * which is the honest failure but still a failure.
+   * Until PR-1 of the 2026-12 security remediation, `publicDir: 'assets'` copied the go-live data
+   * (fuel cards with their PINs and photos, drivers' details and licence scans, mobile lines, IT
+   * custody) into `dist/` and so into every image, and every boot imported it into any empty
+   * database. The rows now live in the database and the scans in Files; a future import reads a
+   * file the operator places on the private volume (`--file … --photos …` above), never git.
    */
-  publicDir: 'assets',
   // The contracts workspace package is compiled into the bundle so the runtime
   // image needs only the api's own node_modules.
   noExternal: ['@ecms/contracts'],

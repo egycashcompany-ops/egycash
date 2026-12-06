@@ -618,7 +618,7 @@ auth middleware through a generic seam, `registerAuthContextRefiner(prefix, refi
 link to itself, a source on two rows, a chain (the target is itself a source) and a branch that does
 not exist or is not active are each a 400.
 
-**What the link does not move (2026-10-28).** The owner's report: machine 27720226 shows on
+**What the link does not move (2026-10-28).** The owner's report: machine 99990026 shows on
 `/atm/machines` only under «كل الشركة» and vanishes under «المهندسين»; its replenishment and
 maintenance fail in Mohandessin; its mail shows only under «كل الشركة»; and `/atm/register` calls it
 Mohandessin's while its branch filter brings the machines under October — «أنا عايز كل ماكينه تظهر

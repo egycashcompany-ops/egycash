@@ -67,7 +67,7 @@ export const inputRuleReason = (rule: InputRule, value: string): InputRuleReason
     case 'english':
       return ARABIC_LETTER.test(value) ? 'englishOnly' : null;
     case 'plate':
-      // «ج ك ق 4719»: Arabic letters, digits and spaces.
+      // «ا ب ج 1234»: Arabic letters, digits and spaces.
       return LATIN_LETTER.test(value) ? 'plateOnly' : null;
     default:
       return null;

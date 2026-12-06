@@ -53,11 +53,12 @@ const requirements = (
   ...over,
 });
 
-// The legacy roster's own row: «محمود محمد محمود محمد اسد», 0100018, «رئيس مجموعة نقل اموال».
+// A row shaped like the legacy roster's: «محمود صبحي محمود صبحي غنيم», 0970018, «رئيس مجموعة نقل
+// اموال» (an invented person, with the legacy title's spelling).
 const MAHMOUD: OperationsCrewMemberDto = {
   employeeId: EMPLOYEE,
-  code: '0100018',
-  fullNameAr: 'محمود محمد محمود محمد اسد',
+  code: '0970018',
+  fullNameAr: 'محمود صبحي محمود صبحي غنيم',
   status: 'active',
   jobTitle: {
     id: 'jt-group',
@@ -132,7 +133,7 @@ describe('the member card — the Fleet driver card’s facts, then what they ho
     expect(html).toContain('data-roster-card="true"');
     expect(html).toContain(MAHMOUD.fullNameAr);
     expect(facts(html)).toEqual([
-      [t('fleet.drivers.columns.employeeCode'), '0100018'],
+      [t('fleet.drivers.columns.employeeCode'), '0970018'],
       [t('operations.crew.requirements.jobTitle'), 'رئيس مجموعة نقل اموال'],
       [t('fleet.drivers.columns.phone'), '01001234567'],
       [t('fleet.drivers.columns.branch'), 'المهندسين'],
@@ -147,7 +148,7 @@ describe('the member card — the Fleet driver card’s facts, then what they ho
 
   it('sets the code and the phone as figures — left to right, in the figures’ face', () => {
     const html = render(<RosterMemberCardBody member={MAHMOUD} mayReadCrew />);
-    expect(html).toContain('<span dir="ltr" class="font-figures">0100018</span>');
+    expect(html).toContain('<span dir="ltr" class="font-figures">0970018</span>');
     expect(html).toContain('<span dir="ltr" class="font-figures">01001234567</span>');
   });
 

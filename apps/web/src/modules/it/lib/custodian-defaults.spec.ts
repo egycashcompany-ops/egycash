@@ -114,7 +114,7 @@ describe('the fields’ own rules, as ONE next value', () => {
     departmentId: 'd-it-hq',
     locationId: 'l-hq',
     responsibleEmployeeId: 'e-sherif',
-    responsibleLabel: 'شريف ممدوح فاروق (0100077)',
+    responsibleLabel: 'شريف ممدوح فاروق (9910077)',
   };
   const follow = (over: Partial<Parameters<typeof custodianFollowUp<typeof value>>[0]>) =>
     custodianFollowUp({

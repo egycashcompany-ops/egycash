@@ -1,7 +1,9 @@
-// The devices' specifications reach the company by DEPLOYING, and what they add is the reviewed
-// file — the file is held to the owner's review here («موافق على كل اقتراحاتك، طبّق الأربعة»), with
-// the deploy's caller and the rule «وتزودها»: added where the device has none, never overwritten.
-// The writing itself is proved against a real mongo in
+// The devices' specifications reached the company by DEPLOYING — once: the run row is done in
+// production. Their file held the company's serials, so it is not in the repository any more and
+// neither process starts the step (a build carries no data, and an empty database gets none). What
+// stays is held here: the file's shape and the owner's review («موافق على كل اقتراحاتك، طبّق
+// الأربعة») on a SYNTHETIC file of `TEST-` serials, and the rule «وتزودها»: added where the device
+// has none, never overwritten. The writing itself is proved against a real mongo in
 // `tests/integration/it-go-live-asset-specs.spec.ts`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,18 +16,10 @@ import {
   planAssetSpecs,
   sameSpec,
   targetSerial,
-  type AssetSpecsFile,
   type AssetSpecsRow,
   type RegisterDevice,
 } from './asset-specs-import';
-import {
-  ASSET_SPECS_FILE,
-  IT_ASSET_SPECS_MARK,
-  resolveAssetSpecsFile,
-  specsHistoryNote,
-} from './asset-specs';
-import { parseInventory } from './inventory-import';
-import { resolveInventoryFile } from './inventory';
+import { IT_ASSET_SPECS_MARK, resolveAssetSpecsFile, specsHistoryNote } from './asset-specs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API_ROOT = join(HERE, '..', '..', '..', '..');
@@ -36,17 +30,14 @@ const code = (path: string): string =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
 
-const raw = (): string => {
-  const file = resolveAssetSpecsFile();
-  if (file === null) throw new Error(`${ASSET_SPECS_FILE} is not where the go-live looks`);
-  return readFileSync(file, 'utf8');
-};
+describe('the devices’ specifications were added by the deploy — once, and are not any more', () => {
+  it.each(['src/server.ts', 'src/worker.ts'])('%s does not start it', (file) => {
+    // Not even imported: the step is dormant, callable only by a test that hands it rows.
+    expect(code(file)).not.toContain('startItAssetSpecsGoLive');
+  });
 
-const committed = (): AssetSpecsFile => parseAssetSpecs(JSON.parse(raw()));
-
-describe('the devices’ specifications are added by the deploy', () => {
-  it.each(['src/server.ts', 'src/worker.ts'])('%s starts it', (file) => {
-    expect(code(file)).toContain('startItAssetSpecsGoLive();');
+  it('finds no file in this tree — the data is not in the build', () => {
+    expect(resolveAssetSpecsFile()).toBeNull();
   });
 
   it('runs once per version of the file', () => {
@@ -67,74 +58,47 @@ describe('the devices’ specifications are added by the deploy', () => {
   });
 });
 
-describe('the committed file is the reviewed one', () => {
-  const { devices } = committed();
-
-  it('holds the 38 devices of the sheet the register has', () => {
-    expect(devices).toHaveLength(38);
-    // Every one of them on the register as the inventory registered it — under its own spelling.
-    const file = resolveInventoryFile();
-    if (file === null) throw new Error('the inventory file is not where the go-live looks');
-    const registered = new Set(
-      parseInventory(JSON.parse(readFileSync(file, 'utf8'))).devices.flatMap(
-        (device) => device.serial?.toUpperCase() ?? [],
-      ),
-    );
-    expect(devices.filter((row) => !registered.has(targetSerial(row).toUpperCase()))).toEqual([]);
+describe('a file in the reviewed shape — SYNTHETIC', () => {
+  const sheetRow = (n: number, over: Partial<AssetSpecsRow> = {}): AssetSpecsRow => ({
+    key: `جرد الأجهزة صف ${String(n)}`,
+    serial: `TEST-SN-${String(n).padStart(2, '0')}`,
+    registerSerial: null,
+    processor: 'Intel Core i5',
+    memory: '8 GB',
+    storage: 'SSD',
+    ...over,
+  });
+  const { devices } = parseAssetSpecs({
+    source: 'test',
+    devices: [
+      sheetRow(2),
+      sheetRow(3, { processor: 'Intel Core i7', memory: '16 GB', storage: 'HDD' }),
+      // A serial the sheet mistyped, looked for under the register's spelling.
+      sheetRow(4, { serial: 'TEST-SN-O4', registerSerial: 'TEST-SN-04' }),
+    ],
   });
 
-  it('looks for the four the sheet mistyped under the register’s spelling — and only those', () => {
-    const corrected = Object.fromEntries(
-      devices.flatMap((row) =>
-        row.registerSerial === null ? [] : [[row.serial, row.registerSerial]],
-      ),
-    );
-    expect(corrected).toEqual({
-      JSJSZXMS3: 'JSZXMS3',
-      JZ24WF3: 'JZ24VF3',
-      '8VPL8F3': 'BVPL8F3',
-      '8WVGNQT3': '8WVGNJ3',
-    });
-  });
-
-  it('writes each value one way', () => {
-    const values = (pick: (row: AssetSpecsRow) => string) => [...new Set(devices.map(pick))].sort();
-    expect(values((row) => row.processor)).toEqual(['Intel Core i5', 'Intel Core i7']);
-    expect(values((row) => row.memory)).toEqual(['12 GB', '16 GB', '8 GB']);
-    expect(values((row) => row.storage)).toEqual(['HDD', 'SSD']);
+  it('looks for a mistyped serial under the register’s spelling — and only that one', () => {
+    expect(devices.map(targetSerial)).toEqual(['TEST-SN-02', 'TEST-SN-03', 'TEST-SN-04']);
   });
 
   // The sheet says whose desk and which department; none of it travels.
   it('carries the device and nothing else — no employee, department or national ID', () => {
-    expect(raw()).not.toMatch(/\b[23]\d{13}\b/u);
-    for (const row of devices) {
-      expect(Object.keys(row).sort()).toEqual([
-        'key',
-        'memory',
-        'processor',
-        'registerSerial',
-        'serial',
-        'storage',
-      ]);
-      expect(row.key).toMatch(/^جرد الأجهزة صف \d+$/u);
-      // Nothing in Arabic but the row's key: a name or a department would be.
-      for (const value of [
-        row.serial,
-        row.registerSerial ?? '',
-        row.processor,
-        row.memory,
-        row.storage,
-      ]) {
-        expect(value).toMatch(/^[A-Za-z0-9 ]*$/u);
-      }
-    }
+    const named = { ...sheetRow(5), employee: 'سامح ابوالفتوح' } as AssetSpecsRow;
+    expect(AssetSpecsFileSchema.safeParse({ source: 'test', devices: [named] }).success).toBe(
+      false,
+    );
+    const placed = { ...sheetRow(5), department: 'الحسابات' } as AssetSpecsRow;
+    expect(AssetSpecsFileSchema.safeParse({ source: 'test', devices: [placed] }).success).toBe(
+      false,
+    );
   });
 });
 
 describe('a file keeps the register’s rules', () => {
   const row = (over: Partial<AssetSpecsRow>): AssetSpecsRow => ({
     key: 'جرد الأجهزة صف 2',
-    serial: 'B6K1QD3',
+    serial: 'TEST-SN-01',
     registerSerial: null,
     processor: 'Intel Core i7',
     memory: '8 GB',
@@ -145,16 +109,16 @@ describe('a file keeps the register’s rules', () => {
     AssetSpecsFileSchema.safeParse({ source: 'test', devices }).success;
 
   it('refuses a repeated row, or two rows for one device', () => {
-    expect(accepts([row({}), row({ key: 'b', serial: 'DQ8L933' })])).toBe(true);
-    expect(accepts([row({}), row({ serial: 'DQ8L933' })])).toBe(false);
-    expect(accepts([row({}), row({ key: 'b', serial: 'b6k1qd3' })])).toBe(false);
-    expect(accepts([row({}), row({ key: 'b', serial: 'X', registerSerial: 'B6K1QD3' })])).toBe(
+    expect(accepts([row({}), row({ key: 'b', serial: 'TEST-SN-02' })])).toBe(true);
+    expect(accepts([row({}), row({ serial: 'TEST-SN-02' })])).toBe(false);
+    expect(accepts([row({}), row({ key: 'b', serial: 'test-sn-01' })])).toBe(false);
+    expect(accepts([row({}), row({ key: 'b', serial: 'X', registerSerial: 'TEST-SN-01' })])).toBe(
       false,
     );
   });
 
   it('refuses a correction that changes nothing', () => {
-    expect(accepts([row({ registerSerial: 'b6k1qd3' })])).toBe(false);
+    expect(accepts([row({ registerSerial: 'test-sn-01' })])).toBe(false);
   });
 });
 
@@ -179,7 +143,7 @@ describe('«وتزودها» — added where the device has none, never overwrit
   });
 
   it('fills every row of a device that has no specifications at all', () => {
-    const [decision] = planAssetSpecs([row('B6K1QD3')], [device('B6K1QD3', null)]);
+    const [decision] = planAssetSpecs([row('TEST-SN-01')], [device('TEST-SN-01', null)]);
     expect(decision).toMatchObject({
       kind: 'found',
       fill: { processor: 'Intel Core i7', memory: '8 GB', storage: 'SSD' },
@@ -188,15 +152,19 @@ describe('«وتزودها» — added where the device has none, never overwrit
   });
 
   it('keeps a typed value, reporting it only when the sheet disagrees', () => {
-    const typed = device('DQ8L933', { processor: 'Intel Core i5', memory: '  ', storage: 'ssd' });
-    const [decision] = planAssetSpecs([row('DQ8L933')], [typed]);
+    const typed = device('TEST-SN-02', {
+      processor: 'Intel Core i5',
+      memory: '  ',
+      storage: 'ssd',
+    });
+    const [decision] = planAssetSpecs([row('TEST-SN-02')], [typed]);
     expect(decision).toMatchObject({
       kind: 'found',
       fill: { memory: '8 GB' },
       kept: [
         {
-          key: 'row DQ8L933',
-          assetCode: 'AST-DQ8L933',
+          key: 'row TEST-SN-02',
+          assetCode: 'AST-TEST-SN-02',
           field: 'processor',
           kept: 'Intel Core i5',
           sheet: 'Intel Core i7',
@@ -214,12 +182,12 @@ describe('«وتزودها» — added where the device has none, never overwrit
 
   it('finds a device without case, under the register’s spelling of a mistyped serial', () => {
     const decisions = planAssetSpecs(
-      [row('4S58033'), row('JSJSZXMS3', { registerSerial: 'JSZXMS3' })],
-      [device('4s58033', null), device('JSZXMS3', null), device('JSJSZXMS3', null)],
+      [row('TEST-SN-03'), row('TEST-SN-O4', { registerSerial: 'TEST-SN-04' })],
+      [device('test-sn-03', null), device('TEST-SN-04', null), device('TEST-SN-O4', null)],
     );
     expect(decisions.map((d) => (d.kind === 'found' ? d.device.assetCode : d.kind))).toEqual([
-      'AST-4s58033',
-      'AST-JSZXMS3',
+      'AST-test-sn-03',
+      'AST-TEST-SN-04',
     ]);
   });
 

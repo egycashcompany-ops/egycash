@@ -94,7 +94,7 @@ export const clearEveryPick = (
  *
  * The trigger's summary and the panel's chips both answer this, and they must answer it the same
  * way: the chips used to print the value itself, which is right only where the value IS its own
- * label. A vehicle code is; an employee id is not, so a bar naming «محمد حاتم» in the list showed
+ * label. A vehicle code is; an employee id is not, so a bar naming «محمد القليوبي» in the list showed
  * «6a9c87ff7ae99d20407ded49» on the chip beside it. One function, so the two cannot drift again.
  *
  * A chosen value the current options do not carry — a server-backed list has moved on — is still

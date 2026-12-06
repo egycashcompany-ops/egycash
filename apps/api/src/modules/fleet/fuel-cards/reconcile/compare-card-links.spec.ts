@@ -1,11 +1,10 @@
-// «ربط الكروت بالسيارات» — every rule of the pure link comparison, on his own rows: the 0849 pair
+// «ربط الكروت بالسيارات» — every rule of the pure link comparison, on his own rows: the 0003 pair
 // (283 ↔ 530, the chassis agrees, held for the repair), MG 2 ↔ 172 (the chassis contradicts the
 // sheet), «suz 62» through the go-live alias, «m g 3» through the fold, «سفر 1», an unknown «305»,
 // a held slot, and «سفر 1» onto 285 while 285's card goes to «سفر 1».
 import { describe, expect, it } from 'vitest';
 import { foldSheetCode } from './compare-fuel-sheet';
 import {
-  FUEL_CARD_LINKS_IN_REPAIR,
   bareChassis,
   compareCardLinks,
   isLabelWord,
@@ -21,16 +20,16 @@ import { type FuelSheetRow } from './read-fuel-sheet';
 
 const VEHICLES: LinkVehicle[] = (
   [
-    ['62', '259771'],
-    ['150', '250541'],
-    ['172', '253813'],
-    ['209', '312986'],
-    ['231', '312521'],
-    ['283', '783211'],
-    ['285', '783212'],
-    ['530', '401485'],
-    ['MG 2', '60216'],
-    ['MG 3', '89433'],
+    ['62', '900001'],
+    ['150', '900002'],
+    ['172', '900003'],
+    ['209', '900004'],
+    ['231', '900005'],
+    ['283', '900006'],
+    ['285', '900007'],
+    ['530', '900008'],
+    ['MG 2', '90009'],
+    ['MG 3', '90010'],
   ] as const
 ).map(([code, chassisNumber]) => ({ id: `v-${code}`, code, chassisNumber }));
 
@@ -80,16 +79,18 @@ const worldOf = (cards: LinkCard[], aliases = ALIASES): LinkWorld => ({
 
 describe('his two swaps on the 4-10 statement', () => {
   it('283 ↔ 530: moved together, the chassis agrees with the sheet — held for the repair', () => {
-    const p283 = card('p283', '5485640006880849', '283');
-    const p530 = card('p530', '5485640006210849', '530');
+    const p283 = card('p283', '5485640000000002', '283');
+    const p530 = card('p530', '5485640000000003', '530');
     const { links } = compareCardLinks({
       matches: [
-        { cardId: 'p283', sheet: row('EGYCASH-1137-401485', '530') },
-        { cardId: 'p530', sheet: row('EGYCASH-8616-783211', '283') },
+        { cardId: 'p283', sheet: row('EGYCASH-9001-900008', '530') },
+        { cardId: 'p530', sheet: row('EGYCASH-9002-900006', '283') },
       ],
       sheetOnly: [],
       carColumn: true,
       world: worldOf([p283, p530]),
+      // The pair's numbers while the card-number repair has not run — the service reads them live.
+      inRepair: [p530.number, p283.number],
     });
     expect(links.map((l) => [l.cardId, l.kind, l.from.vehicleCode, l.to?.vehicleCode])).toEqual([
       ['p283', 'move', '283', '530'],
@@ -99,16 +100,26 @@ describe('his two swaps on the 4-10 statement', () => {
       ['530', 'p530', null, true],
       ['283', 'p283', null, true],
     ]);
-    expect(FUEL_CARD_LINKS_IN_REPAIR).toEqual(['5485640006210849', '5485640006880849']);
+    // Once it ran nothing is held: no number is in repair unless the caller names it.
+    const after = compareCardLinks({
+      matches: [
+        { cardId: 'p283', sheet: row('EGYCASH-9001-900008', '530') },
+        { cardId: 'p530', sheet: row('EGYCASH-9002-900006', '283') },
+      ],
+      sheetOnly: [],
+      carColumn: true,
+      world: worldOf([p283, p530]),
+    });
+    expect(after.links.map((l) => l.inRepair)).toEqual([false, false]);
   });
 
   it('MG 2 ↔ 172: «m g 2» through the alias — the chassis in each name says the system is right', () => {
-    const mg2 = card('mg2', '5485640006881714', 'MG 2');
-    const c172 = card('c172', '5485640005971714', '172');
+    const mg2 = card('mg2', '5485640000000004', 'MG 2');
+    const c172 = card('c172', '5485640000000005', '172');
     const { links } = compareCardLinks({
       matches: [
-        { cardId: 'mg2', sheet: row('EGYCASH-4489-MB060216', '172') },
-        { cardId: 'c172', sheet: row('EGYCASH-3675-B253813', 'm g 2') },
+        { cardId: 'mg2', sheet: row('EGYCASH-9003-MB090009', '172') },
+        { cardId: 'c172', sheet: row('EGYCASH-3675-B900003', 'm g 2') },
       ],
       sheetOnly: [],
       carColumn: true,
@@ -185,10 +196,10 @@ describe('resolving the sheet’s code', () => {
   });
 
   it('the chassis: letter prefix and leading zeros tolerated; the column first, else the name', () => {
-    expect(bareChassis('MB060216')).toBe('60216');
-    expect(bareChassis(' b257539 ')).toBe('257539');
-    expect(resolver.chassisCar(row('EGYCASH-4489-MB060216', null))).toBe('MG 2');
-    expect(resolver.chassisCar(row('EGYCASH', null, { chassis: '0401485' }))).toBe('530');
+    expect(bareChassis('MB090009')).toBe('90009');
+    expect(bareChassis(' b900011 ')).toBe('900011');
+    expect(resolver.chassisCar(row('EGYCASH-9003-MB090009', null))).toBe('MG 2');
+    expect(resolver.chassisCar(row('EGYCASH', null, { chassis: '0900008' }))).toBe('530');
     expect(resolver.chassisCar(row('EGYCASH-1', null))).toBeNull();
     expect(isLabelWord('سفر 3')).toBe(true);
     expect(isLabelWord('اسبير')).toBe(true);
@@ -202,8 +213,8 @@ describe('the kinds', () => {
     const c285 = card('c285', '2', '285');
     const { links } = compareCardLinks({
       matches: [
-        { cardId: 'trip1', sheet: row('EGYCASH-8598-S783212', '285') },
-        { cardId: 'c285', sheet: row('EGYCASH-8598-783212', 'سفر 1') },
+        { cardId: 'trip1', sheet: row('EGYCASH-9004-S900007', '285') },
+        { cardId: 'c285', sheet: row('EGYCASH-9004-900007', 'سفر 1') },
       ],
       sheetOnly: [],
       carColumn: true,
@@ -244,7 +255,7 @@ describe('the kinds', () => {
 
   it('no car-code column: no links; sheet-only rows still say where the sheet puts them', () => {
     const c209 = card('c209', '5', '209');
-    const sheetOnly = [row('EGYCASHTCS-1781-312986', '209'), row('EGYCASHTCS-6482-818014', '305')];
+    const sheetOnly = [row('EGYCASHTCS-9005-900004', '209'), row('EGYCASHTCS-6482-818014', '305')];
     const without = compareCardLinks({
       matches: [{ cardId: 'c209', sheet: row('EGYCASH-E', '150') }],
       sheetOnly,

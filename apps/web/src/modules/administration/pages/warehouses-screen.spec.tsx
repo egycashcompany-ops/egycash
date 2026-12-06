@@ -62,7 +62,7 @@ const LEFT = warehouse({
   name: { ar: 'مخزن الأدوات', en: 'Tools store' },
   type: 'sub',
   responsibleEmployeeId: 'e-2',
-  keeper: { employeeId: 'e-2', code: '0100077', fullNameAr: 'هالة فوزي رشدي', status: 'exited' },
+  keeper: { employeeId: 'e-2', code: '9910077', fullNameAr: 'هالة فوزي رشدي', status: 'exited' },
   canEdit: false,
 });
 const UNKNOWN = warehouse({
@@ -144,7 +144,7 @@ describe('the warehouse register', () => {
     const html = render();
     const kept = rowOf(html, 'CAI-01')[4] ?? '';
     expect(kept).toContain('سامح عادل منير');
-    expect(kept).toContain('0100052');
+    expect(kept).toContain('9910052');
     expect(kept).not.toContain(ar('administration.people.exited'));
     const left = rowOf(html, 'CAI-02')[4] ?? '';
     expect(left).toContain('هالة فوزي رشدي');
@@ -348,13 +348,13 @@ describe('the warehouse form', () => {
 
   it('shows the stored keeper on its chip — as one who left, or flagged when HR does not know them', () => {
     const t = (key: string): string => ar(key);
-    expect(storedKeeperLabel(KEPT, t)).toBe('سامح عادل منير (0100052)');
+    expect(storedKeeperLabel(KEPT, t)).toBe('سامح عادل منير (9910052)');
     expect(storedKeeperLabel(LEFT, t)).toBe(
-      `هالة فوزي رشدي (0100077) — ${ar('administration.people.exited')}`,
+      `هالة فوزي رشدي (9910077) — ${ar('administration.people.exited')}`,
     );
     expect(storedKeeperLabel(UNKNOWN, t)).toBe(ar('administration.warehouses.keeperUnknown'));
     expect(storedKeeperLabel(NONE, t)).toBe('');
-    expect(dialog(['administrationWarehouse.edit'], KEPT)).toContain('سامح عادل منير (0100052)');
+    expect(dialog(['administrationWarehouse.edit'], KEPT)).toContain('سامح عادل منير (9910052)');
   });
 
   it('asks for the code in the contract’s pattern, the kind from the contract’s list, and no other field', () => {

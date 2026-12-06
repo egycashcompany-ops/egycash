@@ -139,7 +139,7 @@ const ROSTER_TABLE = cn(
 
 /**
  * A name or a title that may wrap rather than widen its column (the table's cells are `nowrap`) —
- * onto two lines at most for the legacy roster's longest («عبد الغنى ظهير محمدالامين عبد الله»,
+ * onto two lines at most for the legacy roster's longest («عبد الهادى صفوت محمدالسيد عبد الودود»,
  * «رئيس قسم تشغيل نقل الاموال»), so a phone's rows stay a toggle high rather than three lines.
  *
  * The person cell holds the column's least width (`PERSON_CELL`), not the name: the code sits
@@ -231,9 +231,12 @@ export const RequirementsPage = (): JSX.Element => {
     const savedText = t(pluralKey('operations.crew.requirements.saved', locale, saved), {
       count: formatNumber(saved, locale),
     });
-    const notSavedText = t(pluralKey('operations.crew.requirements.notSaved', locale, failed.size), {
-      count: formatNumber(failed.size, locale),
-    });
+    const notSavedText = t(
+      pluralKey('operations.crew.requirements.notSaved', locale, failed.size),
+      {
+        count: formatNumber(failed.size, locale),
+      },
+    );
     if (failed.size === 0) toast.success(savedText);
     else if (saved === 0) toast.error(notSavedText);
     else toast.warning(savedText, notSavedText);
@@ -501,7 +504,10 @@ export const RequirementsPage = (): JSX.Element => {
                 data-requirements-search="true"
               />
             </FilterWithIcon>
-            <FilterWithIcon icon={FILTER_ICON.operation} tone="text-violet-600 dark:text-violet-300">
+            <FilterWithIcon
+              icon={FILTER_ICON.operation}
+              tone="text-violet-600 dark:text-violet-300"
+            >
               <MultiSelect
                 clearable
                 fullWidth

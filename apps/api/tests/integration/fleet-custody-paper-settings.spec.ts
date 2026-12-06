@@ -1,6 +1,6 @@
-// «إعداد المذكرات» against a real mongo, over HTTP — the names his seven papers print with: his own
-// until somebody saves; read by whoever sees the custody screen; saved only by whoever may also
-// edit custody receipts; round-tripped space for space; versioned; audited.
+// «إعداد المذكرات» against a real mongo, over HTTP — the names his seven papers print with: none
+// until somebody saves (his offices only); read by whoever sees the custody screen; saved only by
+// whoever may also edit custody receipts; round-tripped space for space; versioned; audited.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -104,13 +104,15 @@ const withNames = (papers: FleetCustodyPaperSet): FleetCustodyPaperSet => {
 };
 
 describe('«إعداد المذكرات»', () => {
-  it('before anybody saved: his own names on all seven papers, version null', async () => {
+  it('before anybody saved: his offices on all seven papers and no name, version null', async () => {
     const res = await request(app).get(URL_).set('Authorization', `Bearer ${viewerToken}`);
     expect(res.status).toBe(200);
-    expect(data<FleetCustodyPaperSettingsDto>(res)).toEqual({
-      papers: DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES,
-      version: null,
-    });
+    const read = data<FleetCustodyPaperSettingsDto>(res);
+    expect(read).toEqual({ papers: DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES, version: null });
+    // People's names are the set-up's, never the code's: a database nobody saved names nobody.
+    for (const paper of Object.values(read.papers)) {
+      for (const block of paper.blocks) expect(block.name).toBe('');
+    }
   });
 
   it('reading needs the custody screen’s grant — the receipts’ alone is not enough', async () => {
@@ -205,7 +207,7 @@ describe('«إعداد المذكرات»', () => {
     expect(updates).toBe(1);
   });
 
-  it('a paper stored under an older shape prints his names, the others as saved', async () => {
+  it('a paper stored under an older shape prints the code default (offices, blank names), the others as saved', async () => {
     await FleetCustodyPaperSettingsModel.updateOne(
       { key: 'default' },
       { $set: { 'papers.wash': { agent: 'old' } } },

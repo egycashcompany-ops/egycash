@@ -720,7 +720,7 @@ rule surprising should be able to see it was a decision and whose.
 | ~~Q5~~ | «تحت الإصلاح» — a third movement or a state? | **Neither: an exit reason the report counts** (§3.4) |
 | ~~Q6~~ | «مؤمنة» vs «مؤقتة» | **Two stages of one licence** — «مؤقتة» first, «مؤمنة» when the full one comes through, so `kind` moves on a row rather than splitting it in two (§3.2). The owner's legacy system carried `mozawla` and `mozawla_mo` as two flags on one person, which is the shape of a progression |
 | ~~Q7~~ | Retention — the relatives form, and the gate log | Relatives form: kept while its licence is live, deleted when a newer form replaces it, and within **six months** of the employee leaving (§4.1). Gate log: **one year** (§3.3) |
-| ~~Q8~~ | «motorcycle» on the employee record | **A data-entry slip** — one row in 254 (employee `0300772`, no expiry, no rank, no profession licence). Not copied by the backfill; SEC-3c removes the value with the field |
+| ~~Q8~~ | «motorcycle» on the employee record | **A data-entry slip** — one row in 254 (one employee, no expiry, no rank, no profession licence). Not copied by the backfill; SEC-3c removes the value with the field |
 | ~~Q9~~ | Does a **personal** weapon licence carry an expiry? | **Yes, both halves do** (§3.2). Raised by the live data, not by the sheet: 123 of 192 personal licences hold one |
 | ~~Q10~~ | Operations' three manual flags duplicate this module's records | **They read the Security register through the platform seam** (§2.3) rather than being maintained by hand |
 

@@ -57,7 +57,7 @@ const asset = (over: Partial<ItAssetDto> = {}): ItAssetDto => ({
   description: null,
   categoryId: 'c-pc',
   status: 'assigned',
-  serialNumber: 'MP30EPER',
+  serialNumber: 'MPBBBB2A',
   model: null,
   manufacturer: null,
   externalTag: null,
@@ -74,7 +74,7 @@ const asset = (over: Partial<ItAssetDto> = {}): ItAssetDto => ({
     kind: 'employee',
     ...NO_DEPARTMENT,
     employeeId: 'e-1',
-    employeeCode: '0100052',
+    employeeCode: '9910052',
     employeeName: 'محمد أحمد علي',
     assignedAt: '2026-10-07T09:00:00.000Z',
   },
@@ -256,7 +256,7 @@ describe('the holder’s column', () => {
     const cell = rowOf(html, 'AST-00012')[holderAt] ?? '';
     expect(cell).toContain('href="/it/employees/e-1"');
     expect(cell).toContain('محمد أحمد علي');
-    expect(cell).toContain('0100052');
+    expect(cell).toContain('9910052');
   });
 
   it('shows a holder HR cannot name by the id the row carries — still a link', () => {

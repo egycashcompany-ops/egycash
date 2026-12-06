@@ -9,9 +9,9 @@ import { parseCars } from './fleet-vehicles-import';
 const row = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   car_code: '150',
   car_type: 'مرسيدس اسبرانتر 515',
-  plate_num: 'ف ع 8344',
-  chassis_num: '250541',
-  motor_num: '301866',
+  plate_num: 'ا ب 0001',
+  chassis_num: 'TEST-CH-0001',
+  motor_num: 'TEST-EN-0001',
   joining_date: { $date: '2020-10-12T00:00:00.000Z' },
   expiry_date: { $date: '2026-09-04T00:00:00.000Z' },
   licens: 'برقاش م',
@@ -24,9 +24,9 @@ const row = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 
 describe('reading the legacy cars export', () => {
   it('drops the rows the export marks deleted, and counts them', () => {
-    // All four carry code «3333» with plates like «255555555555555» — somebody's tests. Left in,
-    // the registry's unique index on `code` would reject three of them MID-RUN, after real cars
-    // had already been written.
+    // All four carry code «3333» with plates that are one digit typed over and over — somebody's
+    // tests. Left in, the registry's unique index on `code` would reject three of them MID-RUN,
+    // after real cars had already been written.
     const result = parseCars([
       row(),
       row({ car_code: '3333', deleted: 1 }),
@@ -42,11 +42,11 @@ describe('reading the legacy cars export', () => {
     // class beside «برقاش ت»: two rows that look identical in the dropdown, and two halves of
     // every filter that uses one. Two plates and one code arrived padded too.
     const [car] = parseCars([
-      row({ car_code: 'فورتشنر 2 ', licens: 'برقاش ت ', plate_num: ' ج ى 3243' }),
+      row({ car_code: 'فورتشنر 2 ', licens: 'برقاش ت ', plate_num: ' ا ب 0002' }),
     ]).cars;
     expect(car?.code).toBe('فورتشنر 2');
     expect(car?.licenseClass).toBe('برقاش ت');
-    expect(car?.plateNumber).toBe('ج ى 3243');
+    expect(car?.plateNumber).toBe('ا ب 0002');
   });
 
   it('turns an absent optional into null, never into an empty string', () => {

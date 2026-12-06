@@ -122,7 +122,7 @@ const movement = (over: Partial<ItDashboardActivityItemDto>): ItDashboardActivit
   assetName: 'Lenovo ThinkCentre neo 50a 24',
   branchId: B_OCT,
   employeeId: 'e-1',
-  employeeCode: '0100052',
+  employeeCode: '9910052',
   employeeName: 'محمد أحمد علي',
   ...NO_DEPARTMENT_ACTIVITY,
   fromBranchId: null,
@@ -150,7 +150,7 @@ const ACTIVITY = {
       branchId: B_HQ,
       // A holder HR has no name for: the line names them by their code.
       employeeId: 'e-3',
-      employeeCode: '0100077',
+      employeeCode: '9910077',
       employeeName: null,
       fromBranchId: B_OCT,
       toBranchId: B_HQ,
@@ -523,7 +523,7 @@ describe('the figures', () => {
     expect(text(block(html, 'data-activity="assigned"'))).toContain('إلى محمد أحمد علي');
     expect(text(block(html, 'data-activity="returned"'))).toContain('من وليد صفوت جلال صفوت');
     expect(text(block(html, 'data-activity="transferred"'))).toContain(
-      'إلى 0100077 — أكتوبر ← المهندسين',
+      'إلى 9910077 — أكتوبر ← المهندسين',
     );
     // A department holder, with its place — «آخر الحركات» names the department.
     expect(text(block(html, 'AST-00900'))).toContain('إلى إدارة تقنية المعلومات — غرفة السيرفرات');

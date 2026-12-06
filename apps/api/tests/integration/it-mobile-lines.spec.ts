@@ -111,7 +111,7 @@ const plantEmployee = async (
     employeeNumber: code.slice(-4),
     code,
     status,
-    personal: { fullNameAr, nationalId: '28001010101010' },
+    personal: { fullNameAr, nationalId: '29001010100013' },
     employment: {
       jobTitleId: new Types.ObjectId(),
       departmentId: department,
@@ -151,7 +151,7 @@ const register = async (overrides: Record<string, unknown> = {}): Promise<ItMobi
   const res = await api.post('/mobile-lines', {
     network: 'vodafone',
     phoneNumber: nextNumber(),
-    accountNumber: '8.29280625.1',
+    accountNumber: '9.00000002.1',
     ratePlan: '2025 Business Flex 80',
     branchId: branchAId,
     ...overrides,
@@ -256,8 +256,8 @@ beforeAll(async () => {
     null,
   );
 
-  await plantEmployee(EMPLOYEE, '0101002', 'وليد صفوت جلال', 'active');
-  await plantEmployee(LEAVER, '0100001', 'شريف ممدوح فاروق', 'exited');
+  await plantEmployee(EMPLOYEE, '9911002', 'وليد صفوت جلال', 'active');
+  await plantEmployee(LEAVER, '9910001', 'شريف ممدوح فاروق', 'exited');
 
   // A device category, for the one-series check against a device receipt.
   const category = await api.post('/catalog-items', {
@@ -279,14 +279,14 @@ describe('the register', () => {
       network: 'vodafone',
       // Arabic-Indic digits, as somebody types them on an Arabic keyboard.
       phoneNumber: '٠١٠٩٩٨٨٧٧٦٦',
-      simSerial: '8920 0220 2271 2847 788',
+      simSerial: '8920 0000 0000 0050 031',
       branchId: branchAId,
     });
     expect(res.status).toBe(201);
     const line = data<ItMobileLineDto>(res);
     expect(line).toMatchObject({
       phoneNumber: '01099887766',
-      simSerial: '8920022022712847788',
+      simSerial: '8920000000000050031',
       simKind: 'physical',
       status: 'inStock',
       currentAssignmentId: null,
@@ -304,7 +304,7 @@ describe('the register', () => {
     const sameCard = await api.post('/mobile-lines', {
       network: 'vodafone',
       phoneNumber: nextNumber(),
-      simSerial: '8920022022712847788',
+      simSerial: '8920000000000050031',
       branchId: branchAId,
     });
     expect(sameCard.status).toBe(409);
@@ -322,7 +322,7 @@ describe('the register', () => {
       network: 'etisalat',
       phoneNumber: nextNumber(),
       simKind: 'esim',
-      simSerial: '8920022022712840000',
+      simSerial: '8920000000000050012',
       branchId: branchAId,
     });
     expect(esim.status).toBe(400);
@@ -340,7 +340,7 @@ describe('handing a line to an employee', () => {
     expect(preview.status).toBe(200);
     const paper = data<ItMobileLineReceiptDocumentDto>(preview);
     expect(Number.isInteger(paper.formNumber) && (paper.formNumber ?? 0) > 0).toBe(true);
-    expect(paper.employeeCode).toBe('0101002');
+    expect(paper.employeeCode).toBe('9911002');
     expect(paper.line).toMatchObject({
       lineId: line.id,
       assignmentId: null,
@@ -360,7 +360,7 @@ describe('handing a line to an employee', () => {
     expect(held.holder).toMatchObject({
       kind: 'employee',
       employeeId: String(EMPLOYEE),
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       vehicleCode: null,
       receiptId: receipt?.id,
@@ -388,7 +388,7 @@ describe('handing a line to an employee', () => {
     expect(open).toMatchObject({
       phoneNumber: line.phoneNumber,
       network: 'vodafone',
-      assignedToEmployeeCode: '0101002',
+      assignedToEmployeeCode: '9911002',
       receiptId: receipt?.id,
       receiptSigned: false,
     });
@@ -422,7 +422,7 @@ describe('handing a line to an employee', () => {
     expect(history.map((entry) => entry.type)).toEqual(['returned', 'assigned', 'registered']);
     expect(history[1]?.metadata).toMatchObject({
       holderKind: 'employee',
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       receiptId: receipt?.id,
       formNumber: paper.formNumber,
     });
@@ -645,7 +645,7 @@ describe('editing a line', () => {
     );
     expect(closed?.branchId).toBe(branchBId);
 
-    const withSerial = await register({ simSerial: '8920022022712841111' });
+    const withSerial = await register({ simSerial: '8920000000000050013' });
     const esimKeepingSerial = await api.patch(`/mobile-lines/${withSerial.id}`, {
       simKind: 'esim',
       version: withSerial.version,
@@ -770,16 +770,16 @@ describe('the lines’ own grants', () => {
     expect(
       (await api.post(`/assets/${phone.id}/assign`, { employeeId: String(EMPLOYEE) })).status,
     ).toBe(200);
-    const asAdmin = data<ItPersonDto[]>(await api.get('/people?search=0101002'));
+    const asAdmin = data<ItPersonDto[]>(await api.get('/people?search=9911002'));
     expect(
       asAdmin.find((p) => p.employeeId === String(EMPLOYEE))?.openCustodyCount,
     ).toBeGreaterThan(0);
 
     // The holder box: found, on the lines' grant — and told nothing of the devices they hold.
-    const found = await api.get('/people?search=0101002&status=employed', linesKeeperToken);
+    const found = await api.get('/people?search=9911002&status=employed', linesKeeperToken);
     expect(found.status).toBe(200);
     const person = data<ItPersonDto[]>(found).find((p) => p.employeeId === String(EMPLOYEE));
-    expect(person).toMatchObject({ code: '0101002', openCustodyCount: 0 });
+    expect(person).toMatchObject({ code: '9911002', openCustodyCount: 0 });
     const one = await api.get(`/people/${String(EMPLOYEE)}`, linesKeeperToken);
     expect(one.status).toBe(200);
     expect(data<ItPersonDto>(one).openCustodyCount).toBe(0);
@@ -816,7 +816,7 @@ describe('the lines’ own grants', () => {
       nationalIdVisible: false,
     });
     expect(await preview(linesIdReaderToken)).toMatchObject({
-      nationalId: '28001010101010',
+      nationalId: '29001010100013',
       nationalIdVisible: true,
     });
 
@@ -827,7 +827,7 @@ describe('the lines’ own grants', () => {
     const asReader = data<ItMobileLineReceiptDto>(
       await api.get(`/mobile-line-receipts/${receiptId}`, linesIdReaderToken),
     );
-    expect(asReader).toMatchObject({ nationalId: '28001010101010', nationalIdVisible: true });
+    expect(asReader).toMatchObject({ nationalId: '29001010100013', nationalIdVisible: true });
     const asKeeper = data<ItMobileLineReceiptDto>(
       await api.get(`/mobile-line-receipts/${receiptId}`, linesKeeperAssetIdToken),
     );

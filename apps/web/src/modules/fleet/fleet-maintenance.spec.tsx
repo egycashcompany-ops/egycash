@@ -663,9 +663,9 @@ describe('the maintenance table’s look', () => {
   });
 
   it('writes a long name whole, wrapping instead of cutting it', () => {
-    const qc = client([visit({ driverInName: 'ابراهيم محمد محفوظ اسماعيل صيام' })]);
+    const qc = client([visit({ driverInName: 'ابراهيم محمد مأمون المرصفي كساب' })]);
     const markup = render({ qc });
-    expect(cells(markup)[COLUMN.drivers]).toContain('ابراهيم محمد محفوظ اسماعيل صيام');
+    expect(cells(markup)[COLUMN.drivers]).toContain('ابراهيم محمد مأمون المرصفي كساب');
     expect(cellTag(markup, COLUMN.drivers)).toContain('whitespace-normal');
     expect(cellTag(markup, COLUMN.drivers)).not.toContain('truncate');
   });

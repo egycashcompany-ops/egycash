@@ -16,8 +16,9 @@
 //
 // One card per company per car (`ux_fuel_card_vehicle_company`): a target car whose card does not
 // move away is `slotHeldBy` it; a card that frees this one's slot (a swap, a chain) is `pairWith`.
-// The 0849 pair waits for the card-number repair (`inRepair`): its names and balances sit on the
-// wrong records, so a move by the sheet would put each number on the wrong car.
+// The repair pair waits for the card-number repair (`inRepair`, read live by the service): its names
+// and balances sit on the wrong records, so a move by the sheet would put each number on the wrong
+// car.
 import {
   FleetFuelCardLabelSchema,
   type FleetFuelLinkKind,
@@ -25,15 +26,6 @@ import {
 } from '@ecms/contracts';
 import { foldSheetCode } from './compare-fuel-sheet';
 import { type FuelSheetRow } from './read-fuel-sheet';
-
-/**
- * The two full numbers of the 0849 pair (go-live asset `fuel-cards-2026-10-04.json`) — until the
- * card-number repair (6d) runs, then emptied. Their links are shown, never applied.
- */
-export const FUEL_CARD_LINKS_IN_REPAIR: readonly string[] = [
-  '5485640006210849',
-  '5485640006880849',
-];
 
 /** Where a card is, or where the sheet puts it. */
 export interface LinkPlace {
@@ -73,7 +65,7 @@ export const isLabelWord = (code: string): boolean => {
   return key.startsWith('سفر') || key === 'اسبير';
 };
 
-/** A chassis compared without its letter prefix and leading zeros («MB060216» = «60216»). */
+/** A chassis compared without its letter prefix and leading zeros («MB0012345» = «12345»). */
 export const bareChassis = (chassis: string): string =>
   chassis
     .normalize('NFKC')
@@ -227,10 +219,11 @@ export const compareCardLinks = (input: {
   carColumn: boolean;
   world: LinkWorld;
   resolver?: LinkResolver;
+  /** The full numbers still waiting for the card-number repair — none by default. */
   inRepair?: readonly string[];
 }): { links: CardLink[]; newCards: SheetNewCard[] } => {
   const resolver = input.resolver ?? linkResolver(input.world);
-  const repair = new Set((input.inRepair ?? FUEL_CARD_LINKS_IN_REPAIR).map(digitsOf));
+  const repair = new Set((input.inRepair ?? []).map(digitsOf));
   const cardById = new Map(input.world.cards.map((card) => [card.id, card]));
   const holderOf = new Map(
     input.world.cards.flatMap((card) => (card.vehicleId === null ? [] : [[card.vehicleId, card]])),

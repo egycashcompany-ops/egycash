@@ -38,7 +38,7 @@ import {
 const cairo = (time: string): string => `2026-11-18T${time}:00.000Z`;
 
 const row = (over: Partial<ReportRow> = {}): ReportRow => ({
-  employeeCode: '0100052',
+  employeeCode: '0910052',
   employeeName: 'محمد أحمد علي',
   branch: { ar: 'المهندسين', en: 'Mohandessin' },
   department: { ar: 'الأمن', en: 'Security' },
@@ -277,7 +277,7 @@ describe('the status words', () => {
 
 describe('a cell, written as CSV', () => {
   it('is always quoted — including the employee code, whose leading zero depends on it', () => {
-    expect(csvCell('0100052')).toBe('"0100052"');
+    expect(csvCell('0910052')).toBe('"0910052"');
     expect(csvCell('')).toBe('""');
   });
 

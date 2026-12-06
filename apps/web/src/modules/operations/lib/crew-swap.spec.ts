@@ -812,7 +812,7 @@ describe('Round 34 D — the window’s presses: steps replayed on the two rows'
 });
 
 // Round 34 D critic — «moved there and back is no change» held only for a slot of one: the person came
-// home at the END of his slot (213's «أخصائي 1» [0300012, 0300014] came back [0300014, 0300012]), or
+// home at the END of his slot (213's «أخصائي 1» [0990012, 0990014] came back [0990014, 0990012]), or
 // in the other «أخصائي» when somebody else had come into his meanwhile — unmarked, «تطبيق» live, and
 // «حفظ» counting the row. Going home he takes his own seat back.
 describe('Round 34 D critic — moved there and back: home to his own seat', () => {
@@ -886,7 +886,7 @@ describe('Round 34 D critic — moved there and back: home to his own seat', () 
   });
 
   it('his own slot taken meanwhile: home in the other «أخصائي» — a change, and said so «من أخصائي 1»', () => {
-    // The critic's sequence: 0300012 to 255, 0200026 to 213 (into the room he left), 0300012 back.
+    // The critic's sequence: 0990012 to 255, 0980026 to 213 (into the room he left), 0990012 back.
     const steps = [
       step('aToB', [personItem('s12')]),
       step('bToA', [], [personItem('s26')]),
@@ -899,9 +899,9 @@ describe('Round 34 D critic — moved there and back: home to his own seat', () 
     const seats = swapSlotChanges({ a: V213B, b: V255 }, after);
     expect([...seats.a]).toEqual([['s12', 'specialist1']]);
     expect([...seats.b]).toEqual([]);
-    // He is home: no «من 255»; 0200026 is the one that came from 255.
+    // He is home: no «من 255»; 0980026 is the one that came from 255.
     expect([...swapArrivals({ a: V213B, b: V255 }, after).a]).toEqual([personItem('s26')]);
-    // 0200026 back to 255 too: 0300012 stays where he is now — still marked; moved there and back
+    // 0980026 back to 255 too: 0990012 stays where he is now — still marked; moved there and back
     // once more, he takes his own seat again and nothing is left changed.
     const home = replaySwap(
       V213B,

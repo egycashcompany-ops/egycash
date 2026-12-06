@@ -29,7 +29,7 @@ const LAPTOP: ItCustodyReceiptLineDto = {
   assignmentId: null,
   assetCode: 'AST-00001',
   name: 'Dell Inspiron N4050',
-  serialNumber: 'B600DN3',
+  serialNumber: 'TEST-AAAMMM03',
   conditionOnIssue: 'N',
   notes: null,
   deviceType: 'لاب توب',
@@ -53,7 +53,7 @@ const SCREEN: ItCustodyReceiptLineDto = {
   assignmentId: null,
   assetCode: 'AST-00002',
   name: 'Dell Screen',
-  serialNumber: '49WNRS3',
+  serialNumber: 'TEST-BBBHHH0D',
   conditionOnIssue: 'N',
   notes: null,
   deviceType: 'شاشة',
@@ -70,9 +70,9 @@ const paper = (
   issuedAt: '2023-08-30T09:00:00.000Z',
   employeeId: '000000000000000000000a01',
   employeeName: 'وليد صفوت جلال صفوت',
-  employeeCode: '0100026',
+  employeeCode: '9910026',
   jobTitle: { ar: 'محاسب', en: 'Accountant' },
-  nationalId: '29801011234567',
+  nationalId: '29001011200067',
   nationalIdVisible: true,
   section: { ar: 'التسويات', en: 'Settlements' },
   department: { ar: 'الإدارة المالية', en: 'Finance' },
@@ -97,9 +97,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
   });
 
   it('fills the statement in the form’s red with what the system knows', () => {
-    expect(html).toContain(
-      'أقر أنا / <span class="fill"><bdi>وليد صفوت جلال صفوت</bdi></span>',
-    );
+    expect(html).toContain('أقر أنا / <span class="fill"><bdi>وليد صفوت جلال صفوت</bdi></span>');
     expect(html).toContain('بوظيفة <span class="fill"><bdi>محاسب</bdi></span>');
     // «شيل كلمة لتكنولوجيا … وخليها للحلول النقدية على طول».
     expect(html).toContain('بشركة إيجي كاش للحلول النقدية،');
@@ -110,7 +108,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
       'بأنني قد استلمت <span class="kind">لاب توب</span> <span class="fill whole"><bdi>Dell / N4050</bdi></span>',
     );
     expect(html).toContain(
-      'برقم مسلسل <span class="fill whole"><bdi>B600DN3</bdi></span> ومواصفاته كالتالي:',
+      'برقم مسلسل <span class="fill whole"><bdi>TEST-AAAMMM03</bdi></span> ومواصفاته كالتالي:',
     );
     expect(html).toMatch(/\.fill \{ color: #f00;/u);
     // A serial, an ID, a date or a device's kind is read whole; a name or a job title wraps like
@@ -237,14 +235,14 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
   it('fills the employee code right after the company — «عايز بردو أضيف كود الموظف هنا»', () => {
     // Whole, and in the form's digits, like the national ID after it.
     expect(html).toContain(
-      'بشركة إيجي كاش للحلول النقدية، كود <span class="fill whole"><bdi>٠١٠٠٠٢٦</bdi></span>، بطاقة رقم قومي',
+      'بشركة إيجي كاش للحلول النقدية، كود <span class="fill whole"><bdi>٩٩١٠٠٢٦</bdi></span>، بطاقة رقم قومي',
     );
   });
 
   it('fills the national ID from the system, straight into «بأنني قد استلمت»', () => {
     // «مفروض تملأها تلقائي من النظام … ورقمه القومي».
     expect(html).toContain(
-      'بطاقة رقم قومي <span class="fill whole"><bdi>٢٩٨٠١٠١١٢٣٤٥٦٧</bdi></span> بأنني قد استلمت',
+      'بطاقة رقم قومي <span class="fill whole"><bdi>٢٩٠٠١٠١١٢٠٠٠٦٧</bdi></span> بأنني قد استلمت',
     );
   });
 
@@ -264,7 +262,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
       LABELS,
     );
     expect(withheld).toMatch(/بطاقة رقم قومي <span class="fill whole">\.{8,}<\/span> بأنني/u);
-    expect(withheld).not.toContain('٢٩٨٠١٠١١٢٣٤٥٦٧');
+    expect(withheld).not.toContain('٢٩٠٠١٠١١٢٠٠٠٦٧');
   });
 
   it('prints the specifications table the form has, its rows in its own words', () => {
@@ -293,9 +291,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
     expect(html).toContain('<div class="by">المقر بما فيه</div>');
     // Three parts under the signature — «ممكن ثلاثي فقط تحت عند الإمضاء» — the full name above.
     expect(html).toContain('<div>الاسم: وليد صفوت جلال</div>');
-    expect(html).toContain(
-      'أقر أنا / <span class="fill"><bdi>وليد صفوت جلال صفوت</bdi></span>',
-    );
+    expect(html).toContain('أقر أنا / <span class="fill"><bdi>وليد صفوت جلال صفوت</bdi></span>');
     expect(html).toContain('<div>التوقيع:</div>');
     expect(html).toContain('<div>التاريخ: ٣٠ / ٨ / ٢٠٢٣</div>');
     // In a right-to-left page the left half is reached by padding the RIGHT one.
@@ -316,15 +312,17 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
     // «عند تسليم أكثر من أصل يتم عمل إيصال لكل أصل على حدي أنا عايز يتطبعوا فى ورقه واحده».
     const two = buildCustodyReceiptHtml(paper({ lines: [LAPTOP, SCREEN] }), LABELS);
     expect(pages(two)).toHaveLength(1);
-    expect(two).toContain('>B600DN3<');
-    expect(two).toContain('>49WNRS3<');
+    expect(two).toContain('>TEST-AAAMMM03<');
+    expect(two).toContain('>TEST-BBBHHH0D<');
     expect(two).toContain('EGYCASH-IT-F-14-0007</span>\n    <span class="block"></span>');
     expect(two).not.toMatch(/<span class="block">\d+\/\d+<\/span>/u);
   });
 
   it('a device with nothing on file prints no table and no accessories — the sentence ends there', () => {
     const [bare] = pages(buildCustodyReceiptHtml(paper({ lines: [SCREEN] }), LABELS));
-    expect(bare).toContain('برقم مسلسل <span class="fill whole"><bdi>49WNRS3</bdi></span>.</p>');
+    expect(bare).toContain(
+      'برقم مسلسل <span class="fill whole"><bdi>TEST-BBBHHH0D</bdi></span>.</p>',
+    );
     // A screen is «هي», so neither lead is checked by its masculine alone: in no gender at all.
     expect(bare).not.toContain('ومواصفات');
     expect(bare).not.toContain('<table');
@@ -388,7 +386,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
   });
 
   it('writes a national ID digit for digit — nothing dropped, grouped or rounded', () => {
-    expect(formDigits('29801011234567')).toBe('٢٩٨٠١٠١١٢٣٤٥٦٧');
+    expect(formDigits('29001011200067')).toBe('٢٩٠٠١٠١١٢٠٠٠٦٧');
     expect(formDigits('30001010000007')).toBe('٣٠٠٠١٠١٠٠٠٠٠٠٧');
   });
 
@@ -575,7 +573,7 @@ describe('a department custody paper', () => {
   };
   const signer = {
     employeeName: 'شريف ممدوح فاروق',
-    employeeCode: '0100077',
+    employeeCode: '9910077',
     jobTitle: { ar: 'مهندس شبكات', en: 'Network engineer' },
   };
   const html = buildCustodyReceiptHtml(paper({ ...signer, custodian }), LABELS);
@@ -586,7 +584,7 @@ describe('a department custody paper', () => {
       '، بصفتي المسؤول عن إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بأنني قد استلمت',
     );
     expect(html).toContain(
-      'برقم مسلسل <span class="fill whole"><bdi>B600DN3</bdi></span> ليكون في عهدة إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بموقع <span class="fill"><bdi>غرفة السيرفرات</bdi></span> ومواصفاته كالتالي:',
+      'برقم مسلسل <span class="fill whole"><bdi>TEST-AAAMMM03</bdi></span> ليكون في عهدة إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بموقع <span class="fill"><bdi>غرفة السيرفرات</bdi></span> ومواصفاته كالتالي:',
     );
   });
 
@@ -671,7 +669,7 @@ describe('a paper of several devices, on one sheet', () => {
     expect(laptop).toContain(
       '<td class="n">١</td><td>لاب توب</td><td class="en"><bdi>Dell / N4050</bdi></td>',
     );
-    expect(laptop).toContain('<td class="en serial">B600DN3</td>');
+    expect(laptop).toContain('<td class="en serial">TEST-AAAMMM03</td>');
     expect(laptop).toContain(
       '<div><b>CPU:</b> Intel® Core™ i3-2330M CPU @ 2.10GHZ 3MB Cache</div><div><b>RAM:</b> 4.00 GB RAM</div>',
     );

@@ -35,7 +35,7 @@ export interface ParsedPhotoName {
   stem: string;
   /** The codes the name could mean, most likely first. */
   candidates: string[];
-  /** The candidates made by putting back zeros a spreadsheet dropped (`101469` → `0101469`). */
+  /** The candidates made by putting back zeros a spreadsheet dropped (`911469` → `0911469`). */
   padded: string[];
   /** What is left once the likeliest code is taken out: the employee's name, as typed. */
   nameInFile: string;
@@ -78,7 +78,7 @@ export const nameBeside = (stem: string, code: string | null): string =>
  *
  * Every run of digits is a candidate, longest first — the employee's code is the long number in the
  * name. A run one or two digits SHORTER than a code is also tried with the zeros a spreadsheet drops
- * in front of it (`101469` → `0101469`), because no code is that short, so the padded one is the
+ * in front of it (`911469` → `0911469`), because no code is that short, so the padded one is the
  * only thing it can mean — unless the name already holds a full-length number; a shorter run (a
  * copy's «(2)») is not padded, and a run longer than any code (a time stamp) is not tried.
  *
@@ -99,7 +99,7 @@ export const parsePhotoName = (fileName: string): ParsedPhotoName => {
     if (code !== '' && !candidates.includes(code)) candidates.push(code);
   };
   // A name that holds a full-length number already has its code (or a camera's date): nothing in it
-  // lost its zeros, so no short run is padded — `20231105_101845` is no `0101845`.
+  // lost its zeros, so no short run is padded — `20231105_911845` is no `0911845`.
   const hasFullRun = runs.some((run) => run.length >= EMPLOYEE_CODE_MIN_DIGITS);
   for (const run of [...runs].sort((a, b) => b.length - a.length)) {
     for (const word of words) if (word.includes(run)) add(word);

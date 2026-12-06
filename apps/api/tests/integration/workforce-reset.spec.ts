@@ -124,8 +124,8 @@ const seed = async (): Promise<void> => {
   await db()
     .collection('hr_employees')
     .insertMany([
-      { _id: EMPLOYEE, code: '0100004', employeeNumber: '0004', isDeleted: false },
-      { _id: ADMIN_EMPLOYEE, code: '0100005', employeeNumber: '0005', isDeleted: false },
+      { _id: EMPLOYEE, code: '9910004', employeeNumber: '0004', isDeleted: false },
+      { _id: ADMIN_EMPLOYEE, code: '9910005', employeeNumber: '0005', isDeleted: false },
     ] as never);
 
   // Employee-scoped rows, which go.

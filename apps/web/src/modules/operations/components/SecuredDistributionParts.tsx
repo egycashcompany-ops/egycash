@@ -978,7 +978,7 @@ const PersonName = ({
         {...hover.triggerProps}
         // R31 review — the name's own direction (an Arabic name, even on the English screen): cut
         // beside the mark, it loses its END under the «…», never its start — on an LTR screen the
-        // box's direction cut «احمد سيد بركة محمد» to «…يد بركة محمد».
+        // box's direction cut «احمد سيد فهيم محمد» to «…يد فهيم محمد».
         dir="auto"
         onPointerDown={(event) => {
           pointer.current = event.pointerType;

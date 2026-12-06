@@ -30,7 +30,7 @@ describe('registerSearchPattern', () => {
 
   it('matches an employee code typed with its leading zeros', () => {
     // What Security's weapon register keys on — the code a guard is known by outside the system.
-    expect(registerSearchPattern('0100026')?.test('0100026')).toBe(true);
-    expect(registerSearchPattern('0100026')?.test('٠١٠٠٠٢٦')).toBe(true);
+    expect(registerSearchPattern('9910026')?.test('9910026')).toBe(true);
+    expect(registerSearchPattern('9910026')?.test('٩٩١٠٠٢٦')).toBe(true);
   });
 });

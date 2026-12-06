@@ -47,6 +47,7 @@ import {
   recordGoLiveRefusal,
   waitForGoLiveRuns,
 } from './go-live-run.model';
+import { closeIfFleetNeverWentLive } from './never-live';
 import { MAINTENANCE_GO_LIVE_MARK } from './maintenance';
 import { MAINTENANCE_SYNC_GO_LIVE_MARK } from './maintenance-sync';
 
@@ -186,6 +187,14 @@ const carried = (earlier: { opened: number; rowsCreated: number }): Record<strin
 
 /** Run the step, once. Exported so a test can await it; the boot uses the starter below. */
 export const runDealershipBackfillGoLive = async (): Promise<void> => {
+  // A database that never went live has nothing to repair: closed at once (`never-live.ts`).
+  if (
+    await closeIfFleetNeverWentLive(
+      DEALERSHIP_BACKFILL_GO_LIVE_MARK,
+      DEALERSHIP_BACKFILL_GO_LIVE_LEASE_MS,
+    )
+  )
+    return;
   if (!(await waitForGoLiveRuns([MAINTENANCE_GO_LIVE_MARK, MAINTENANCE_SYNC_GO_LIVE_MARK]))) {
     logger.warn(
       'fleet go-live: the workshop book or its second export has not finished — the dealership backfill waits for the next boot; nothing was opened and the run is NOT claimed',

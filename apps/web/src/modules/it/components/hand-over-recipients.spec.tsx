@@ -168,13 +168,13 @@ const flat = (rel: string): string =>
 
 const SHERIF: ItRecipientDto = {
   employeeId: '64b000000000000000000002',
-  code: '0100077',
+  code: '9910077',
   fullNameAr: 'شريف ممدوح فاروق',
   branchId: 'b-oct',
 };
 const WALEED: ItPersonDto = {
   employeeId: '64b000000000000000000001',
-  code: '0100052',
+  code: '9910052',
   fullNameAr: 'وليد صفوت جلال',
   status: 'active',
   branchId: 'b-hq',
@@ -244,7 +244,7 @@ describe('a hand-over’s box asks every branch, under its own key', () => {
       );
     const oct = row(SHERIF);
     expect(oct).toContain('شريف ممدوح فاروق');
-    expect(oct).toContain('0100077');
+    expect(oct).toContain('9910077');
     expect(oct).toContain(`data-picker-branch="b-oct"`);
     expect(oct).toContain(ar('it.custody.pickerBranch', { name: 'أكتوبر' }));
     expect(ar('it.custody.pickerBranch', { name: 'أكتوبر' })).toBe('الفرع: أكتوبر');
@@ -267,8 +267,8 @@ describe('a hand-over’s box asks every branch, under its own key', () => {
   });
 
   it('the pick carries the label it always did — the name and the code, not the branch', () => {
-    expect(pickerLabel(SHERIF)).toBe('شريف ممدوح فاروق (0100077)');
-    expect(pickerLabel(WALEED)).toBe('وليد صفوت جلال (0100052)');
+    expect(pickerLabel(SHERIF)).toBe('شريف ممدوح فاروق (9910077)');
+    expect(pickerLabel(WALEED)).toBe('وليد صفوت جلال (9910052)');
   });
 
   it('lists the recipients’ answer itself, and the people search’s page', () => {
@@ -357,7 +357,7 @@ describe('every other box — exactly as built', () => {
     expect(row).toBe(
       '<button type="button" aria-pressed="false" class="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-200">' +
         '<span class="flex items-center gap-2"><span>وليد صفوت جلال</span></span>' +
-        '<span class="font-mono text-xs text-slate-500" dir="ltr">0100052</span>' +
+        '<span class="font-mono text-xs text-slate-500" dir="ltr">9910052</span>' +
         '</button>',
     );
     const left = render(

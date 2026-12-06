@@ -55,8 +55,8 @@ and `organization` are **kept** (backward compatible); `section` and `department
   atomic `$inc` sequence (BD-002) on one key inside the hiring transaction, which is what makes it
   unique: uniqueness is a property of how numbers are made, not of an index. It is **four digits**
   wide, matching the numbering the company already uses, and widens past `9999` without truncating.
-- The **Employee Code** is `<BranchCodeAtHire><GlobalEmployeeNumber>` (e.g. `010` + `0004` →
-  `0100004`). It is **composed once, at hire, and stored**. It tells you which branch *hired* the
+- The **Employee Code** is `<BranchCodeAtHire><GlobalEmployeeNumber>` (e.g. `990` + `0004` →
+  `9900004`). It is **composed once, at hire, and stored**. It tells you which branch *hired* the
   employee — where they work *now* is `branchId`, and only that moves.
 - **Nothing recomputes the code afterwards.** Not a branch transfer, not a rehire into another
   branch, not a super-admin correcting the branch's own code. `buildEmployeeCode` is called by the

@@ -10,7 +10,7 @@
 // الشيت: 1,000.00 · 2026/11/01 10:05», tagged when it is after the sheet's date) and a pending
 // «طلب رصيد» the difference equals. Such a row's ✓ opens the confirm instead of writing at once.
 //
-// 6d: a line of the 0849 pair, read while «تصحيح أرقام الكروت» is pending (`inRepair`), shows
+// 6d: a line of the repair pair, read while «تصحيح أرقام الكروت» is pending (`inRepair`), shows
 // «ضمن تصحيح الأرقام» where its ✓ would be; «تحديد الكل» passes it by and the bulk ✓ leaves it out;
 // its ✗ stays. A note under the table says why.
 //
@@ -254,7 +254,7 @@ const Decision = ({
       </span>
     );
   }
-  // 6d: the 0849 pair's ✓ waits for «تصحيح أرقام الكروت» — the chip in its place; ✗ stays.
+  // 6d: the repair pair's ✓ waits for «تصحيح أرقام الكروت» — the chip in its place; ✗ stays.
   const repairing = waitsForRepair(line);
   // 6a: a ✓ that asks first says so — about the charge, or about the request.
   const apply = moved

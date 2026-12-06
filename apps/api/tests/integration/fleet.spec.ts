@@ -7539,9 +7539,19 @@ describe('accidents + violations + grievances (§4.6/§4.7, FR-9/FR-10 — FL-6)
     beforeAll(async () => {
       // Codes chosen so "FLT21" is a strict prefix of two of them and matches nothing else, and
       // so one code carries regex punctuation.
-      await file('FLT210', 'اشرف نصحى', { collected: 0, company: 350, paid: 350 }, '2026-06-08');
+      await file(
+        'FLT210',
+        'اشرف الدمنهوري',
+        { collected: 0, company: 350, paid: 350 },
+        '2026-06-08',
+      );
       await file('FLT211', 'مصطفى عثمان', { collected: 500, company: 0, paid: 0 }, '2026-03-03');
-      await file('FLT350', 'اشرف نصحى', { collected: 1500, company: 0, paid: 1500 }, '2025-02-01');
+      await file(
+        'FLT350',
+        'اشرف الدمنهوري',
+        { collected: 1500, company: 0, paid: 1500 },
+        '2025-02-01',
+      );
       await file('FLT.99', 'احمد السيد', { collected: 400, company: 500, paid: 900 }, '2026-05-10');
     });
 
@@ -10046,7 +10056,7 @@ describe('fuel cards (الفيز) — «لكل عربيه كارتين واحد 
         name: `كارت ${company}`,
         number: `5522 8810 ${cardCounter++}`,
         expiresAt: '2027-03-31',
-        password: '1234',
+        password: '0000',
         ...over,
       });
   const read = async (id: string): Promise<Card> =>
@@ -10086,7 +10096,7 @@ describe('fuel cards (الفيز) — «لكل عربيه كارتين واحد 
       .get(`/api/v1/fleet/fuel-cards/${data<Card>(wataniya).id}/password`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect(secret.status).toBe(200);
-    expect(data<{ password: string | null }>(secret).password).toBe('1234');
+    expect(data<{ password: string | null }>(secret).password).toBe('0000');
   });
 
   it('a charge request waits on the row until ✓ adds it to the balance, or ✕ takes it back', async () => {
@@ -10420,7 +10430,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
         name: 'كارت وطنية',
         number: `7045 1120 ${receiptCardCounter++}`,
         expiresAt: '2027-03-31',
-        password: '1234',
+        password: '0000',
       });
     expect(made.status).toBe(201);
     return data<Card>(made);
@@ -10815,7 +10825,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       kind: 'fuel',
       fuelType: 'petrol80',
       amount: 315,
-      driverName: 'محمد رأفت',
+      driverName: 'محمد الشبراوي',
     });
     expect(fuel.status).toBe(201);
     expect(data<Receipt>(fuel)).toMatchObject({ source: 'custody', cardId: null, litres: 20 });
@@ -10828,7 +10838,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       vehicleId: v.id,
       kind: 'maintenance',
       amount: 750,
-      driverName: 'محمد رأفت',
+      driverName: 'محمد الشبراوي',
       date: '2026-10-03',
     });
     expect(maintenance.status).toBe(201);
@@ -10840,7 +10850,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       litres: null,
       odometer: null,
       company: null,
-      driverName: 'محمد رأفت',
+      driverName: 'محمد الشبراوي',
     });
     // A private car's dealership bill on the same car, recorded with no invoice number: kept on
     // its own screen, never a movement of the fund.
@@ -10909,7 +10919,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
         id: data<Receipt>(maintenance).id,
         ref: 'receipt',
         source: 'maintenance',
-        driverName: 'محمد رأفت',
+        driverName: 'محمد الشبراوي',
         amount: 750,
       }),
     ]);
@@ -10929,13 +10939,18 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       ),
     ).toEqual(
       [
-        { ref: 'receipt', source: 'fuel', driverName: 'محمد رأفت', fuelType: 'petrol80' } as never,
+        {
+          ref: 'receipt',
+          source: 'fuel',
+          driverName: 'محمد الشبراوي',
+          fuelType: 'petrol80',
+        } as never,
       ].map((row) => expect.objectContaining(row)),
     );
     // The driver filter finds the typed name — on the fuel and on the maintenance alike.
     const byDriver = await request(app)
       .get('/api/v1/fleet/custody/movements')
-      .query({ vehicleCodes: v.code, driver: 'رأفت' })
+      .query({ vehicleCodes: v.code, driver: 'الشبراوي' })
       .set('Authorization', `Bearer ${adminToken}`);
     expect(data<{ source: string }[]>(byDriver).map((row) => row.source)).toEqual([
       'maintenance',
@@ -10950,7 +10965,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       kind: 'fuel',
       fuelType: 'petrol80',
       amount: 315,
-      driverName: 'محمد رأفت',
+      driverName: 'محمد الشبراوي',
     });
     expect(fuel.status).toBe(201);
     expect((await post({ vehicleId: v.id, kind: 'tyres', amount: 1400 })).status).toBe(201);
@@ -11051,14 +11066,14 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       kind: 'fuel',
       fuelType: 'diesel',
       amount: 500,
-      driverName: 'محمد رأفت',
+      driverName: 'محمد الشبراوي',
       date: '2026-10-03',
     });
     await made({
       vehicleId: v1.id,
       kind: 'tyres',
       amount: 1400,
-      driverName: 'محمد رأفت',
+      driverName: 'محمد الشبراوي',
       date: '2026-10-05',
     });
     await made({ vehicleId: v2.id, kind: 'wash', amount: 120, date: '2026-10-06' });
@@ -11116,7 +11131,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       { vehicleCodes: v1.code },
       { vehicleCodes: codes, source: 'fuel,wash' },
       { vehicleCodes: codes, source: 'maintenance' },
-      { vehicleCodes: codes, driver: 'رأفت' },
+      { vehicleCodes: codes, driver: 'الشبراوي' },
       { vehicleCodes: codes, driver: 'اللوحة' },
       { vehicleCodes: codes, from: '2026-10-01', to: '2026-10-31' },
     ]) {
@@ -11193,7 +11208,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
     ]);
     expect(whole.drivers).toEqual([
       expect.objectContaining({
-        driverName: 'محمد رأفت',
+        driverName: 'محمد الشبراوي',
         maintenance: 0,
         fuel: 500,
         tyres: 1400,

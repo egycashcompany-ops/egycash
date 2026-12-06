@@ -1,14 +1,13 @@
-// The new odometer export, read against the one the import shipped with — on rows, with no
-// database: what the two files say (875 new rows, 87 changed), that the chain the sync leaves is
-// the chain a fresh import of the new book would write, and every decision the three-way rule
-// makes about a reading somebody may have touched on ECMS since.
-import { readFileSync } from 'node:fs';
+// The new odometer export, read against the one the import read — on rows, with no database:
+// what two exports say (new rows, changed ones), that the chain the sync leaves is the chain a
+// fresh import of the new book would write, and every decision the three-way rule makes about a
+// reading somebody may have touched on ECMS since. Every row is SYNTHETIC; the drivers invented.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Types } from 'mongoose';
-import { describe, expect, it } from 'vitest';
-import { resolveGoLiveDataDir } from './vehicles';
-import { parseCars } from './vehicles-import';
+import { afterAll, describe, expect, it } from 'vitest';
 import { CARS_LOG_FILE } from './odometer';
 import { parseCarsLog, planOdometerImport, type ParsedLogRow } from './odometer-import';
 import {
@@ -178,66 +177,113 @@ describe('the step refuses before its claim, and waits for the cars and the book
 
 // ─── The two real files ──────────────────────────────────────────────────────────────────────
 
-describe('the owner’s two exports of the odometer book', () => {
-  const dir = resolveGoLiveDataDir() as string;
+describe('two exports of the odometer book, as the step reads them', () => {
+  // SYNTHETIC exports in the book's own shape, written to a temp folder: a closing reading typed
+  // in, a driver corrected, a note added, a row deleted and re-typed, an open period closed by the
+  // row that now follows it, and new rows — one already deleted. The real book is in the database.
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-odometer-sync-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const row = (n: number, code: string, day: string, out: string, inNum: string, over = {}) => ({
+    _id: { $oid: `00000000000000000000${String(n).padStart(4, '0')}` },
+    car_code: code,
+    date: { $date: `${day}T00:00:00.000Z` },
+    out_num: out,
+    in_num: inNum,
+    km: inNum === '' ? '' : String(Number(inNum) - Number(out)),
+    deleted: 0,
+    added_by: 'clerk-1',
+    driver: 'فاروق سليم',
+    driver2: '',
+    notes: '',
+    ...over,
+  });
+  const OLD_ROWS = [
+    row(1, '150', '2026-09-01', '100', '150'),
+    row(2, '150', '2026-09-02', '150', '200'),
+    row(3, '150', '2026-09-03', '200', ''),
+    row(4, '151', '2026-09-01', '500', '550'),
+    row(5, '151', '2026-09-02', '550', '600'),
+    row(6, '151', '2026-09-03', '600', ''),
+  ];
+  const NEW_ROWS = [
+    OLD_ROWS[0],
+    OLD_ROWS[1],
+    { ...OLD_ROWS[2], in_num: '260', km: '60', driver: 'هشام طلبه' },
+    { ...OLD_ROWS[3], notes: 'اسوان' },
+    {
+      ...OLD_ROWS[4],
+      deleted: 1,
+      deleted_date: { $date: '2026-09-20T08:00:00.000Z' },
+      deleted_by: 'clerk-2',
+    },
+    OLD_ROWS[5],
+    row(7, '150', '2026-09-04', '260', '300'),
+    row(8, '150', '2026-09-05', '300', ''),
+    // Re-typed after the old one was deleted: the same car, day and opening reading.
+    row(9, '151', '2026-09-02', '550', '600'),
+    row(10, '151', '2026-09-04', '650', ''),
+    row(11, '150', '2026-09-03', '999', '', {
+      deleted: 1,
+      deleted_date: { $date: '2026-09-21T08:00:00.000Z' },
+    }),
+  ];
+  writeFileSync(join(dir, ODOMETER_SYNC_OLD_FILE), JSON.stringify(OLD_ROWS));
+  writeFileSync(join(dir, ODOMETER_SYNC_NEW_FILE), JSON.stringify(NEW_ROWS));
   const oldRaw = JSON.parse(readFileSync(join(dir, ODOMETER_SYNC_OLD_FILE), 'utf8')) as unknown[];
   const newRaw = JSON.parse(readFileSync(join(dir, ODOMETER_SYNC_NEW_FILE), 'utf8')) as unknown[];
 
-  it('ships both — the one the import read, untouched, and the new one beside it', () => {
+  it('reads the one the import read as its old side, and the new one beside it', () => {
     expect(ODOMETER_SYNC_OLD_FILE, 'the old side IS what `go-live:odometer` imported').toBe(
       CARS_LOG_FILE,
     );
     expect(ODOMETER_SYNC_NEW_FILE).toBe('cars-log-2026-09-29.json');
-    expect(oldRaw.length).toBe(20_322);
-    expect(newRaw.length).toBe(21_197);
+    expect(oldRaw.length).toBe(6);
+    expect(newRaw.length).toBe(11);
     expect(ODOMETER_SYNC_GO_LIVE_MARK).toBe('go-live:odometer-sync:v1');
   });
 
-  it('differ, by the old system’s own id, in 875 new rows and 87 changed ones — and none removed', () => {
+  it('differ, by the old system’s own id, in new rows and changed ones — and none removed', () => {
     const diff = diffBooks(oldRaw, newRaw);
     expect(diff.unidentified, 'every row carries an id, once').toEqual([]);
-    expect(diff.added.length).toBe(875);
-    expect(diff.changed.length).toBe(87);
+    expect(diff.added.length).toBe(5);
+    expect(diff.changed.length).toBe(3);
     expect(diff.removed, 'no row of the first export is missing from the second').toEqual([]);
     expect(diff.fieldCounts).toEqual({
-      in_num: 75,
-      km: 72,
-      deleted: 17,
-      deleted_date: 17,
-      deleted_by: 17,
-      driver: 4,
+      in_num: 1,
+      km: 1,
+      deleted: 1,
+      deleted_date: 1,
+      deleted_by: 1,
+      driver: 1,
       notes: 1,
     });
     const newRows = parseCarsLog(newRaw).rows.filter((row) => diff.added.includes(row.id));
     const days = newRows.map((row) => row.date.toISOString().slice(0, 10)).sort();
-    expect([days[0], days[days.length - 1]]).toEqual(['2026-08-27', '2026-10-07']);
-    expect(newRows.filter((row) => row.deletion.isDeleted).length, 'ten already deleted').toBe(10);
+    expect([days[0], days[days.length - 1]]).toEqual(['2026-09-02', '2026-09-05']);
+    expect(newRows.filter((row) => row.deletion.isDeleted).length, 'one already deleted').toBe(1);
   });
 
-  const cars = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
-  const registry = new Map(
-    cars.cars.map((car, index) => [car.code, index.toString(16).padStart(24, '0')]),
-  );
+  const registry = REGISTRY;
   const parsedOld = parseCarsLog(oldRaw);
   const parsedNew = parseCarsLog(newRaw);
   const plan = planOdometerSync(parsedOld.rows, parsedNew.rows, registry, new Map());
 
-  it('plans, on the chain, 74 closing readings, 17 deletions, four drivers and a note — and nothing that moves a row', () => {
-    expect(plan.planned).toEqual({ inReading: 74, deleted: 17, driver1: 4, notes: 1 });
+  it('plans, on the chain, the closing readings, the deletion, the driver and the note — and nothing that moves a row', () => {
+    expect(plan.planned).toEqual({ inReading: 2, deleted: 1, driver1: 1, notes: 1 });
     expect(plan.movedCars).toEqual([]);
-    expect(plan.addedRows).toBe(875);
-    expect(plan.keptDeleted).toBe(10);
+    expect(plan.addedRows).toBe(5);
+    expect(plan.keptDeleted).toBe(1);
     expect(plan.unknownCars, 'every new row names a car the registry has').toEqual([]);
     // Every changed closing reading closes a car's LAST row — the one the import left open.
     const closings = plan.cars.flatMap((car) =>
       car.changes.filter((change) => change.fields.includes('inReading')),
     );
     expect(closings.every((change) => change.old.chain.in === null)).toBe(true);
-    // 66 of them by the book's own reading; eight only because a new row now follows them.
-    expect(closings.filter((change) => change.next.parsed.in === null).length).toBe(8);
+    // One by the book's own reading; one only because a new row now follows it.
+    expect(closings.filter((change) => change.next.parsed.in === null).length).toBe(1);
   });
 
-  it('fifteen new rows share a car, a day and an opening reading with an old one — thirteen of them re-typed after the old one was deleted', () => {
+  it('a new row that shares a car, a day and an opening reading with an old one was re-typed after the old one was deleted', () => {
     const keyOf = (code: string, row: { chain: { date: Date; out: number } }) =>
       `${code}|${row.chain.date.toISOString()}|${row.chain.out}`;
     const oldKeys = new Map(
@@ -246,7 +292,7 @@ describe('the owner’s two exports of the odometer book', () => {
     const shared = plan.cars.flatMap((car) =>
       car.added.filter((row) => oldKeys.has(keyOf(car.code, row))),
     );
-    expect(shared.length).toBe(15);
+    expect(shared.length).toBe(1);
     const deletedSince = new Set(
       plan.cars.flatMap((car) =>
         car.changes.filter((c) => c.fields.includes('deleted')).map((c) => c.id),
@@ -256,7 +302,7 @@ describe('the owner’s two exports of the odometer book', () => {
       plan.cars.flatMap((car) =>
         car.added.filter((row) => deletedSince.has(oldKeys.get(keyOf(car.code, row))?.id ?? '')),
       ).length,
-    ).toBe(13);
+    ).toBe(1);
   });
 
   it('leaves EXACTLY the chain a fresh import of the new book writes — and a second run writes nothing', () => {
@@ -284,11 +330,11 @@ describe('the owner’s two exports of the odometer book', () => {
         totals.changed[field] = (totals.changed[field] ?? 0) + count;
     }
     expect(totals).toEqual({
-      updates: 93, // 96 field changes on 93 rows — two rows change a closing reading AND a driver
-      inserts: 875,
-      deletedByBook: 17,
-      writtenDeleted: 10,
-      changed: { inReading: 74, driver1: 4, notes: 1 },
+      updates: 4, // 5 field changes on 4 rows — one row changes a closing reading AND a driver
+      inserts: 5,
+      deletedByBook: 1,
+      writtenDeleted: 1,
+      changed: { inReading: 2, driver1: 1, notes: 1 },
     });
 
     const signature = (row: {
@@ -351,8 +397,8 @@ describe('the owner’s two exports of the odometer book', () => {
       changesAlreadyThere += decision.changesAlreadyThere;
     }
     expect(again, 'not one write the second time').toBe(0);
-    expect(alreadyThere).toBe(875);
-    expect(changesAlreadyThere).toBe(96);
+    expect(alreadyThere).toBe(5);
+    expect(changesAlreadyThere).toBe(5);
   });
 });
 
@@ -412,18 +458,18 @@ describe('the three-way rule', () => {
 
   it('knows a driver by HR’s employee for the spelling, by the spelling kept as text, or as nobody', () => {
     const employee = new Types.ObjectId();
-    const ids = new Map([['مصطفى عثمان', String(employee)]]);
+    const ids = new Map([['فاروق سليم', String(employee)]]);
     const nobody = (name: string) => name === 'احتياطى';
-    expect(holdsDriver({ id: employee, name: null }, 'مصطفى عثمان', ids, nobody)).toBe(true);
+    expect(holdsDriver({ id: employee, name: null }, 'فاروق سليم', ids, nobody)).toBe(true);
     expect(
-      holdsDriver({ id: null, name: 'مصطفى عثمان' }, 'مصطفى عثمان', ids, nobody),
+      holdsDriver({ id: null, name: 'فاروق سليم' }, 'فاروق سليم', ids, nobody),
       'written as text before HR knew him',
     ).toBe(true);
     expect(holdsDriver({ id: null, name: 'سائق' }, 'سائق', ids, nobody)).toBe(true);
     expect(holdsDriver({ id: null, name: null }, 'احتياطى', ids, nobody)).toBe(true);
     expect(holdsDriver({ id: null, name: null }, null, ids, nobody)).toBe(true);
     expect(
-      holdsDriver({ id: new Types.ObjectId(), name: null }, 'مصطفى عثمان', ids, nobody),
+      holdsDriver({ id: new Types.ObjectId(), name: null }, 'فاروق سليم', ids, nobody),
       'another employee',
     ).toBe(false);
     expect(holdsDriver({ id: null, name: 'سائق' }, null, ids, nobody)).toBe(false);
@@ -434,7 +480,7 @@ describe('bringing a change onto the row the import wrote', () => {
   // The first export: the car's last row open, as the import left it.
   const OLD = [
     book({ id: 'a', date: d('2026-09-01'), out: 100, in: 150 }),
-    book({ id: 't', date: d('2026-09-02'), out: 150, in: null, driver: 'ايمن خليفه' }),
+    book({ id: 't', date: d('2026-09-02'), out: 150, in: null, driver: 'هشام طلبه' }),
   ];
   // The second: the old tail closed by the book's own reading, and two new days after it.
   const NEW = [
@@ -444,7 +490,7 @@ describe('bringing a change onto the row the import wrote', () => {
       date: d('2026-09-02'),
       out: 150,
       in: 190,
-      driver: 'ايمن حسن مصطفى عبد السلام',
+      driver: 'هشام فؤاد منير عبد السلام',
       notes: 'اسوان',
     }),
     book({ id: 'n1', date: d('2026-09-03'), out: 190, in: 240 }),
@@ -460,7 +506,7 @@ describe('bringing a change onto the row the import wrote', () => {
       inReading: 190,
       km: 40,
       driver1EmployeeId: null,
-      driver1Name: 'ايمن حسن مصطفى عبد السلام',
+      driver1Name: 'هشام فؤاد منير عبد السلام',
       notes: 'اسوان',
     });
     expect(decision.updates[0]?.version, 'decided against the version it read').toBe(rows[1]?.__v);
@@ -475,7 +521,7 @@ describe('bringing a change onto the row the import wrote', () => {
 
   it('writes the employee HR knows by the new spelling, where HR knows one', () => {
     const employee = String(new Types.ObjectId());
-    const drivers = new Map([['ايمن حسن مصطفى عبد السلام', employee]]);
+    const drivers = new Map([['هشام فؤاد منير عبد السلام', employee]]);
     const rows = importOf(OLD).get('150') as Stored[];
     const decision = decideCarSync(carOf(sync(OLD, NEW, drivers)), rows, drivers, AT);
     expect(String(decision.updates[0]?.set['driver1EmployeeId'])).toBe(employee);
@@ -486,7 +532,7 @@ describe('bringing a change onto the row the import wrote', () => {
     const rows = importOf(OLD).get('150') as Stored[];
     Object.assign(rows[1] as Stored, {
       inReading: 190,
-      driver1Name: 'ايمن حسن مصطفى عبد السلام',
+      driver1Name: 'هشام فؤاد منير عبد السلام',
       notes: 'اسوان',
     });
     const decision = decideCarSync(carOf(sync(OLD, NEW)), rows, new Map(), AT);

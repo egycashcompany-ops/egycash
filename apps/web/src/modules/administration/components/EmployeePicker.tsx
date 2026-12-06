@@ -29,7 +29,7 @@ export const ADMINISTRATION_PEOPLE_GRANTS = [
   'administrationWarehouse.edit',
 ] as const;
 
-/** The label a pick carries to the caller's chip — «محمد أحمد (0100052)». */
+/** The label a pick carries to the caller's chip — «محمد أحمد (9910052)». */
 export const pickerLabel = (person: Pick<AdministrationPersonDto, 'fullNameAr' | 'code'>): string =>
   `${person.fullNameAr} (${person.code})`;
 

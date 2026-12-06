@@ -14,6 +14,7 @@ import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { FleetViolationModel } from '../../src/modules/fleet/violations/violation.model';
 import { FleetGoLiveRunModel } from '../../src/modules/fleet/go-live/go-live-run.model';
+import { VEHICLE_GO_LIVE_MARK } from '../../src/modules/fleet/go-live/vehicles';
 import {
   VIOLATIONS_RELOAD_CUTOFF,
   VIOLATIONS_RELOAD_MARK,
@@ -119,6 +120,17 @@ let yearBlock: Types.ObjectId[] = [];
 
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  // A database that went live: on one that never did, the repair closes at once (`never-live.ts`,
+  // fleet-go-live-never-live.spec.ts), and nothing below would be exercised.
+  const now = new Date();
+  await FleetGoLiveRunModel.create({
+    key: VEHICLE_GO_LIVE_MARK,
+    status: 'done',
+    leaseUntil: now,
+    startedAt: now,
+    finishedAt: now,
+    outcome: {},
+  });
 
   // 1. Ticked on the 25th.
   ticked = await pair(1, { collected: true });

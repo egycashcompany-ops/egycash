@@ -75,9 +75,10 @@ export const INVENTORY_FILE = 'inventory-2026-10.json';
 export const INVENTORY_NOTE = 'من جرد أجهزة تقنية المعلومات — أكتوبر 2026';
 
 /**
- * Where the committed file sits at run time: beside the bundle in the deployed image (`tsup`'s
- * `publicDir` copies `assets/` into `dist/`), four levels up under `tsx` — the fleet import's two
- * places, each checked before it is used.
+ * Where the step looked for its file: beside the bundle, or four levels up under `tsx`. The step
+ * ran once, and its file is in neither the repository nor the build any more (`tsup` copies no
+ * `assets/`): this answers null, so a step started by mistake reports «not in the build» and
+ * writes nothing.
  */
 const DATA_DIR_CANDIDATES = ['it-go-live', '../../../../assets/it-go-live'];
 
@@ -129,7 +130,7 @@ const joinNotes = (...parts: (string | null)[]): string | null => {
 
 /**
  * Run the import. Exported so a test can drive it against a real database with a file of its own;
- * the boot reads the committed one (`runItInventoryGoLive`).
+ * the boot read the reviewed one (`runItInventoryGoLive`).
  */
 export const importItInventory = async (
   devices: readonly InventoryDevice[],
@@ -238,7 +239,7 @@ export const importItInventory = async (
     };
 
     // A serial the register already holds is a device registered since the sheet was made —
-    // compared without case, because the sheet's «57l6033» is the label's «57L6033».
+    // compared without case, because a sheet may type a label in small letters.
     const registered = await ItAssetModel.find({
       isDeleted: false,
       serialNumber: { $type: 'string' },
@@ -465,7 +466,7 @@ export const importItInventory = async (
   return { status: 'done', ...run.outcome };
 };
 
-/** Read the committed file and run it once; say what happened. Exported so a test can await it. */
+/** Read the reviewed file and run it once; say what happened. Exported so a test can await it. */
 export const runItInventoryGoLive = async (): Promise<void> => {
   const file = resolveInventoryFile();
   if (file === null) {

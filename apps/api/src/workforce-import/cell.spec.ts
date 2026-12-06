@@ -114,12 +114,12 @@ describe('date — three encodings live in the same column', () => {
 
 describe('nationalId', () => {
   it('accepts the fourteen digits and drops separators', () => {
-    expect(nationalId('28106012104454')).toBe('28106012104454');
-    expect(nationalId(' 281-0601-2104454 ')).toBe('28106012104454');
+    expect(nationalId('29001010100041')).toBe('29001010100041');
+    expect(nationalId(' 290-01010-100041 ')).toBe('29001010100041');
   });
 
   it('refuses anything that is not fourteen digits', () => {
-    expect(nationalId('2810601210445')).toBeNull();
+    expect(nationalId('2900101010004')).toBeNull();
     expect(nationalId('ـ')).toBeNull();
     expect(nationalId(null)).toBeNull();
   });
@@ -127,10 +127,10 @@ describe('nationalId', () => {
 
 describe('phone', () => {
   it('normalizes the prefixes the sheet mixes', () => {
-    expect(phone('01125232225')).toBe('01125232225');
-    expect(phone('+201125232225')).toBe('01125232225');
-    expect(phone('00201125232225')).toBe('01125232225');
-    expect(phone('1125232225')).toBe('01125232225');
+    expect(phone('01000000123')).toBe('01000000123');
+    expect(phone('+201000000123')).toBe('01000000123');
+    expect(phone('00201000000123')).toBe('01000000123');
+    expect(phone('1000000123')).toBe('01000000123');
   });
 
   it('drops anything that is not a mobile number rather than guessing', () => {

@@ -214,7 +214,7 @@ export interface EmployeeDoc extends BaseDocFields {
    */
   employeeNumber: string;
   /**
-   * The Employee Code — `<BranchCodeAtHire><employeeNumber>`, e.g. `0100004`. COMPOSED ONCE AT HIRE
+   * The Employee Code — `<BranchCodeAtHire><employeeNumber>`, e.g. `0910004`. COMPOSED ONCE AT HIRE
    * AND FROZEN: no transfer, rehire or branch-code correction rewrites it (ADR-017).
    *
    * Do NOT treat it as derivable from this document. Re-composing it from the employee's CURRENT

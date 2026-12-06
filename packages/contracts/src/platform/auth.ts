@@ -94,8 +94,8 @@ export type ActivateAccount = z.infer<typeof ActivateAccountSchema>;
  * own leave, attendance and loan requests.
  *
  * Digits are accepted in any shape the keyboard produced — Arabic-Indic numerals, spaces, dashes
- * and a country code on the mobile — and normalized before they are compared. Refusing «٠١٠٠٩٨٦»
- * for not looking like «0100986» would be refusing the employee's own alphabet.
+ * and a country code on the mobile — and normalized before they are compared. Refusing «٩٩١٠٩٨٦»
+ * for not looking like «9910986» would be refusing the employee's own alphabet.
  */
 export const SelfActivationSchema = z
   .object({

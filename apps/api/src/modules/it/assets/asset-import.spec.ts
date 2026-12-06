@@ -1500,14 +1500,14 @@ describe('warnings — writable, but not ticked', () => {
   });
 
   it('productNumber: no serial, and the tag is HP’s product number', () => {
-    expect(only(line(2, { kind: 'كمبيوتر مكتبي', tag: 'L8T14AV' }), [])).toMatchObject({
+    expect(only(line(2, { kind: 'كمبيوتر مكتبي', tag: 'AAA00AV' }), [])).toMatchObject({
       decision: 'new',
       warnings: ['productNumber'],
       selectable: true,
       selected: false,
     });
     expect(
-      only(line(2, { kind: 'كمبيوتر مكتبي', serial: 'CZC7RT52', tag: 'L8T14AV' }), []).warnings,
+      only(line(2, { kind: 'كمبيوتر مكتبي', serial: 'CZC7RT52', tag: 'AAA00AV' }), []).warnings,
     ).toEqual([]);
   });
 });

@@ -34,7 +34,7 @@ const paper = (
   issuedAt: '2026-10-20T09:00:00.000Z',
   employeeId: '000000000000000000000e01',
   employeeName: 'وليد صفوت جلال صفوت',
-  employeeCode: '0100026',
+  employeeCode: '9910026',
   jobTitle: { ar: 'محاسب', en: 'Accountant' },
   custodian: null,
   issuedByName: 'أحمد محمود سالم عبد الله',
@@ -101,10 +101,10 @@ describe('the consumables memo (مذكرة صرف مستهلكات)', () => {
 
   it('states what was received in the approved wording, the employee filled in', () => {
     expect(statement(html)).toBe(
-      'أقر أنا / وليد صفوت جلال صفوت بوظيفة محاسب كود ٠١٠٠٠٢٦ بأنني قد استلمت من قطاع تكنولوجيا المعلومات الأصناف الموضحة أدناه:',
+      'أقر أنا / وليد صفوت جلال صفوت بوظيفة محاسب كود ٩٩١٠٠٢٦ بأنني قد استلمت من قطاع تكنولوجيا المعلومات الأصناف الموضحة أدناه:',
     );
     // The filled-in parts in the form's red; the code kept on one line.
-    expect(html).toContain('<span class="fill whole"><bdi>٠١٠٠٠٢٦</bdi></span>');
+    expect(html).toContain('<span class="fill whole"><bdi>٩٩١٠٠٢٦</bdi></span>');
   });
 
   it('prints no national ID — the memo has no line for one', () => {
@@ -229,7 +229,7 @@ describe('the consumables memo (مذكرة صرف مستهلكات)', () => {
         issuedAt: '2026-10-20T09:00:00.000Z',
         employeeId: '000000000000000000000e01',
         employeeName: 'وليد صفوت جلال صفوت',
-        employeeCode: '0100026',
+        employeeCode: '9910026',
         jobTitle: { ar: 'محاسب', en: 'Accountant' },
         nationalId: null,
         nationalIdVisible: false,
@@ -269,7 +269,7 @@ describe('a department memo', () => {
   const html = buildConsumableMemoHtml(
     paper({
       employeeName: 'شريف ممدوح فاروق',
-      employeeCode: '0100077',
+      employeeCode: '9910077',
       jobTitle: { ar: 'مهندس شبكات', en: 'Network engineer' },
       custodian: {
         departmentId: '000000000000000000000d01',
@@ -283,7 +283,7 @@ describe('a department memo', () => {
 
   it('receives for the department, at its place', () => {
     expect(html).toContain(
-      'كود <span class="fill whole"><bdi>٠١٠٠٠٧٧</bdi></span> بصفتي المسؤول عن إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بأنني قد استلمت من قطاع تكنولوجيا المعلومات الأصناف الموضحة أدناه لصالح إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بموقع <span class="fill"><bdi>غرفة السيرفرات</bdi></span>:',
+      'كود <span class="fill whole"><bdi>٩٩١٠٠٧٧</bdi></span> بصفتي المسؤول عن إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بأنني قد استلمت من قطاع تكنولوجيا المعلومات الأصناف الموضحة أدناه لصالح إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بموقع <span class="fill"><bdi>غرفة السيرفرات</bdi></span>:',
     );
   });
 

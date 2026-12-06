@@ -10,10 +10,7 @@
 // holds. Round 19b («والغى السيرش بالكود خليه مكان واحد للاسم والكود سوا»): the name and the code
 // are searched from ONE box, and the member's card says what they hold.
 import { describe, expect, it } from 'vitest';
-import {
-  type OperationsCrewMemberDto,
-  type OperationsCrewRequirementsDto,
-} from '@ecms/contracts';
+import { type OperationsCrewMemberDto, type OperationsCrewRequirementsDto } from '@ecms/contracts';
 import {
   CREW_FLAGS,
   NO_JOB_TITLE,
@@ -41,7 +38,9 @@ import {
   type RosterFilters,
 } from './requirements';
 
-const existing = (over: Partial<OperationsCrewRequirementsDto> = {}): OperationsCrewRequirementsDto => ({
+const existing = (
+  over: Partial<OperationsCrewRequirementsDto> = {},
+): OperationsCrewRequirementsDto => ({
   id: 'r1',
   employeeId: 'e1',
   isCaptain: true,
@@ -63,7 +62,10 @@ const existing = (over: Partial<OperationsCrewRequirementsDto> = {}): Operations
   ...over,
 });
 
-const HEAD = { id: 'jt-head', name: { ar: 'رئيس قسم تشغيل نقل الاموال', en: 'Head of operations' } };
+const HEAD = {
+  id: 'jt-head',
+  name: { ar: 'رئيس قسم تشغيل نقل الاموال', en: 'Head of operations' },
+};
 const SENIOR = { id: 'jt-senior', name: { ar: 'اخصائى اول نقل اموال', en: 'Senior specialist' } };
 
 const member = (
@@ -71,7 +73,7 @@ const member = (
   over: Partial<OperationsCrewMemberDto> = {},
 ): OperationsCrewMemberDto => ({
   employeeId,
-  code: `01000${employeeId}`,
+  code: `09700${employeeId}`,
   fullNameAr: `موظف ${employeeId}`,
   status: 'active',
   jobTitle: null,
@@ -133,7 +135,11 @@ describe('toFlagPayload / toRowPayload — what a save sends', () => {
   });
 
   it('applies several ticks of one row at once over the saved row', () => {
-    const payload = toRowPayload(existing(), { isCaptain: false, isSpecialist: true, isPriority: true });
+    const payload = toRowPayload(existing(), {
+      isCaptain: false,
+      isSpecialist: true,
+      isPriority: true,
+    });
     expect(payload).toMatchObject({
       isCaptain: false,
       isSpecialist: true,
@@ -194,7 +200,10 @@ describe('the ticks waiting for «حفظ»', () => {
     const requests = toSaveRequests(pendingRows([ahmed, fresh], pending));
     expect(requests.map((request) => request.employeeId)).toEqual(['16', '18']);
     // Ahmed's other flags and his notes travel with the one tick.
-    expect(requests[0]?.body).toEqual({ ...toRowPayload(ahmed.requirements, {}), isSpecialist: true });
+    expect(requests[0]?.body).toEqual({
+      ...toRowPayload(ahmed.requirements, {}),
+      isSpecialist: true,
+    });
     // A member with no row yet: all-false, the tick over it.
     expect(requests[1]?.body).toEqual({ ...toRowPayload(null, {}), isCaptain: true });
   });
@@ -243,22 +252,22 @@ describe('saveRowsInTurn — «حفظ (n)» runs down the rows one after the oth
 describe('the filters — الاسم أو الكود · الوظيفة · يحمل', () => {
   const roster = [
     member('20', {
-      fullNameAr: 'أحمد سيد بركة محمد فياض',
+      fullNameAr: 'أحمد سيد فهيم محمد نوار',
       jobTitle: SENIOR,
       hasWeapon: true,
       requirements: existing({ employeeId: '20', isCaptain: true }),
     }),
     member('07', {
-      fullNameAr: 'ايمن اسماعيل عبد العظيم رافع',
+      fullNameAr: 'ايهم اسماعيل عبد الودود صقر',
       jobTitle: HEAD,
       requirements: existing({ employeeId: '07', isCaptain: true }),
     }),
     member('35', {
-      fullNameAr: 'احمد سيد محمود محمود',
+      fullNameAr: 'احمد سيد شعبان شعبان',
       jobTitle: SENIOR,
       requirements: existing({ employeeId: '35', isCaptain: false, isSpecialist: true }),
     }),
-    member('64', { fullNameAr: 'عبد الغنى ظهير محمد', code: '0300064' }),
+    member('64', { fullNameAr: 'عبد الهادى صفوت محمد', code: '0990064' }),
   ];
   const ids = (filters: Partial<RosterFilters>): string[] =>
     rosterRows(roster, { ...NO_FILTERS, ...filters }).map((row) => row.employeeId);
@@ -269,26 +278,26 @@ describe('the filters — الاسم أو الكود · الوظيفة · يحم
 
   it('finds a code from part of it in the one box, typed on either keyboard', () => {
     expect(ids({ search: '0020' })).toEqual(['20']);
-    expect(ids({ search: '٠٣٠٠' })).toEqual(['64']);
+    expect(ids({ search: '٠٩٩٠' })).toEqual(['64']);
     // Every code on this roster starts «0»: a digit typed is the codes', not nobody's.
     expect(ids({ search: '0' })).toEqual(['07', '20', '35', '64']);
   });
 
   it('finds a name in the same box the way an Arabic typist writes it — hamza, ى/ي, ة/ه folded', () => {
-    // «احمد» finds «أحمد» and «احمد» alike; «ايمن اسماعيل» finds the row however it is spelled.
+    // «احمد» finds «أحمد» and «احمد» alike; «ايهم اسماعيل» finds the row however it is spelled.
     expect(ids({ search: 'احمد سيد' })).toEqual(['20', '35']);
     expect(ids({ search: 'إسماعيل' })).toEqual(['07']);
-    expect(ids({ search: 'عبد الغني' })).toEqual(['64']);
+    expect(ids({ search: 'عبد الهادي' })).toEqual(['64']);
     // Surrounding spaces are not part of what was meant.
-    expect(ids({ search: '  عبد الغني ' })).toEqual(['64']);
+    expect(ids({ search: '  عبد الهادي ' })).toEqual(['64']);
   });
 
   it('matches the name OR the code — never a text that is in neither', () => {
     const ayman = roster[1] as OperationsCrewMemberDto;
     expect(matchesNameOrCode(ayman, '')).toBe(true);
-    expect(matchesNameOrCode(ayman, 'رافع')).toBe(true);
-    expect(matchesNameOrCode(ayman, '٠٠٠٠٧')).toBe(true);
-    expect(matchesNameOrCode(ayman, 'رافع 0100007')).toBe(false);
+    expect(matchesNameOrCode(ayman, 'صقر')).toBe(true);
+    expect(matchesNameOrCode(ayman, '٠٠٠٧')).toBe(true);
+    expect(matchesNameOrCode(ayman, 'صقر 0970007')).toBe(false);
     expect(matchesNameOrCode(ayman, '999')).toBe(false);
     expect(ids({ search: 'لا أحد' })).toEqual([]);
   });

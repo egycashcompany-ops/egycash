@@ -51,12 +51,12 @@ const row = (id: string, lines: { currencyId: string; amount: number }[]): Opera
   ({ id, lines }) as unknown as OperationsShipmentDto;
 
 describe('OtherCurrenciesList — «كبرها وحسن الشكل»: a band, then a card per currency', () => {
-  // The owner's screenshot: 55m مصري, 300k دولار, 450k يورو — plus pound sterling on another row.
+  // A day's figures (round, invented): 12m مصري, 100k دولار, 200k يورو — plus pound sterling on another row.
   const rows = [
     row('a', [
-      { currencyId: 'egp', amount: 55_000_000 },
-      { currencyId: 'usd', amount: 300_000 },
-      { currencyId: 'eur', amount: 450_000 },
+      { currencyId: 'egp', amount: 12_000_000 },
+      { currencyId: 'usd', amount: 100_000 },
+      { currencyId: 'eur', amount: 200_000 },
     ]),
     row('b', [{ currencyId: 'eur', amount: 50_000 }]),
     row('c', [{ currencyId: 'gbp', amount: 60_000 }]),
@@ -78,12 +78,12 @@ describe('OtherCurrenciesList — «كبرها وحسن الشكل»: a band, th
     expect(cards).toContain('جنيه استرليني');
     expect(cards).not.toContain('data-other-currency="egp"');
     expect(cards).not.toContain('data-other-currency="usd"');
-    expect(cards).not.toContain('55,000,000');
+    expect(cards).not.toContain('12,000,000');
   });
 
   it('puts the figure itself on the band: the sum, how many currencies, how many shipments', () => {
     const band = html.slice(html.indexOf('data-other-currencies-total'), html.indexOf('<ul'));
-    expect(band).toContain('560,000');
+    expect(band).toContain('310,000');
     expect(band).toContain(translate('ar', 'operations.board.figures.currencyCount.two'));
     expect(band).toContain(
       translate('ar', 'operations.board.figures.inShipments.few', { count: formatNumber(3, 'ar') }),
@@ -93,7 +93,7 @@ describe('OtherCurrenciesList — «كبرها وحسن الشكل»: a band, th
   it('lists the cards in the catalog’s order — «على حسب ترتيبها ف شاشة البيانات المرجعية»', () => {
     // Nobody has arranged this catalog, so its codes decide: «3» يورو before «GBP».
     expect(cards.indexOf('يورو')).toBeLessThan(cards.indexOf('جنيه استرليني'));
-    expect(cards).toContain('500,000');
+    expect(cards).toContain('250,000');
     expect(cards).toContain('60,000');
     // Dragged on the reference-data screen, pound sterling above the euro: the dialog follows,
     // although the euro's sum is the larger.
@@ -126,19 +126,19 @@ describe('OtherCurrenciesList — «كبرها وحسن الشكل»: a band, th
       cards.indexOf('data-other-currency="gbp"'),
     );
     expect(euro).toContain(translate('ar', 'operations.board.figures.inShipments.two'));
-    // 500,000 of 560,000.
-    expect(euro).toContain('89%');
-    expect(euro).toContain('width:89.28');
+    // 250,000 of 310,000.
+    expect(euro).toContain('81%');
+    expect(euro).toContain('width:80.64');
   });
 
   it('prints an alphabetic code as the unit, never a legacy number', () => {
     expect(cards).toContain('>GBP<');
-    // The euro is coded «3» in the catalog: a «3» beside 500,000 would read as a figure.
+    // The euro is coded «3» in the catalog: a «3» beside 250,000 would read as a figure.
     expect(cards).not.toContain('>3<');
   });
 
   it('draws its numbers left to right in the figures font, inside the Arabic page', () => {
-    expect(cards).toMatch(/dir="ltr" class="[^"]*Azeret_Mono[^"]*">500,000</);
+    expect(cards).toMatch(/dir="ltr" class="[^"]*Azeret_Mono[^"]*">250,000</);
   });
 
   it('says so when the shipments shown carry no other currency', () => {

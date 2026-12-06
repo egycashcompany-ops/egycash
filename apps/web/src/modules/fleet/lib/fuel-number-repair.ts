@@ -156,6 +156,18 @@ export const pairBalancesOf = (
       }
     : { before: row.balance, after: row.balanceAfter };
 
+/**
+ * What the pair's sentences name — the last four its two numbers share and its two cars — read from
+ * the dry run, never written in the catalogue: «زوج {{last4}}», «سيارتا {{carA}} و{{carB}}».
+ */
+export const pairWordsOf = (
+  repair: Pick<FleetFuelNumberRepairDto, 'pair'>,
+): { last4: string; carA: string; carB: string } => ({
+  last4: repair.pair.rows[0].numberLast4,
+  carA: repair.pair.rows[0].car,
+  carB: repair.pair.rows[1].car,
+});
+
 // ── A record changed by hand ────────────────────────────────────────────────────────────────────
 
 /** What a change's «expected» / «now» is, so the screen writes it in its own form. */

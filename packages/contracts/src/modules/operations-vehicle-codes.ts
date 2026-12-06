@@ -5,7 +5,8 @@
 // «دى مشكلة بيظهر عربيات ايه الاصفار دى».
 //
 // WHAT THOSE CARS ARE. Not the legacy fleet: neither export the go-live import read
-// (`apps/api/assets/fleet-go-live/cars.json`, `cars-2026-09-29.json` — 213 rows, 4 deleted, 209 live)
+// (the two cars books, `cars.json` and `cars-2026-09-29.json`, no longer in the repository — 213
+// rows, 4 deleted, 209 live)
 // holds a code made only of zeros, and the import invents no code — it refuses an empty one and a
 // repeated one, writing nothing (`fleet/go-live/vehicles-import.ts` `parseCars`). The only other
 // writer of a Fleet car is the registry's own «إضافة سيارة» / «تعديل» (`POST`/`PATCH /fleet/vehicles`),

@@ -33,7 +33,7 @@ beforeEach(() => {
     items: [
       {
         employeeId: EMPLOYEE,
-        code: '0100026',
+        code: '9910026',
         fullNameAr: 'كريم سامح فؤاد منير حمدي',
         status: 'active',
         departmentId: 'dep-1',
@@ -42,7 +42,7 @@ beforeEach(() => {
     ],
   });
   mocks.getDirectoryIdentityFacts.mockResolvedValue({
-    nationalId: '29801011234567',
+    nationalId: '29001011200067',
     sectionId: 'sec-1',
   });
   mocks.jobTitles.mockResolvedValue([
@@ -57,7 +57,7 @@ describe('the receipt’s holder', () => {
     const holder = await readReceiptHolder(EMPLOYEE);
     expect(holder.employeeName).toBe('كريم سامح فؤاد منير حمدي');
     expect(holder.jobTitle).toEqual({ ar: 'أخصائي تسويات', en: 'Settlements specialist' });
-    expect(holder.nationalId).toBe('29801011234567');
+    expect(holder.nationalId).toBe('29001011200067');
     expect(holder.section).toEqual({ ar: 'التسويات', en: 'Settlements' });
     expect(holder.department).toEqual({ ar: 'الإدارة المالية', en: 'Finance' });
     expect(mocks.getDirectoryIdentityFacts).toHaveBeenCalledWith(EMPLOYEE);

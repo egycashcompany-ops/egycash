@@ -27,7 +27,7 @@ FIXTURES = ROOT / "fixtures" / "synthetic"
 
 def _fake_badge(_path, _recognizer, *_rest):
     result = ExtractionResult()
-    result.fields["employeeCode"] = {"value": "0100004", "confidence": "high"}
+    result.fields["employeeCode"] = {"value": "9910004", "confidence": "high"}
     result.diagnostics["badgeCheck"] = {
         "verdict": "egycash_badge", "companyFound": True, "employeeCodeValid": True,
         "nationalIdValid": False, "labelled": [],

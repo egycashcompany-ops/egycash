@@ -247,7 +247,7 @@ describe('one tile per car, Wataniya above Chill Out', () => {
 describe('the card photo — «صوره كل فيزا»', () => {
   const photo = {
     fileId: 'f-1',
-    fileName: '5485640006880021.jpg',
+    fileName: '5485640000000001.jpg',
     mime: 'image/jpeg',
     size: 1000,
     uploadedAt: '2026-10-04T00:00:00.000Z',
@@ -271,11 +271,11 @@ describe('the card photo — «صوره كل فيزا»', () => {
 describe('a filter on the card leaves the other slot out, not «empty»', () => {
   it('a number search shows the card it found and no «لا يوجد كارت» beside it', () => {
     const html = render('cards', {
-      search: '?number=5485640006436766',
+      search: '?number=5485640000000002',
       filters: {
         vehicleCodes: undefined,
         company: undefined,
-        number: '5485640006436766',
+        number: '5485640000000002',
         expiresBefore: undefined,
       },
     });
@@ -832,7 +832,7 @@ describe('the card log — the company sheet’s two lines, and who made each li
       <Provider store={store}>
         <QueryClientProvider client={qc}>
           <FuelCardHistoryDialog
-            card={card({ name: 'EGYCASH-9932-438728' })}
+            card={card({ name: 'EGYCASH-9001-900001' })}
             cards={[card()]}
             onClose={() => undefined}
           />
@@ -914,7 +914,7 @@ describe('the card log — the company sheet’s two lines, and who made each li
 
   it('the strip shows the card’s name — what the company’s sheet calls it — over its number', () => {
     const html = logOf([]);
-    expect(html).toContain('data-fuel-history-name="EGYCASH-9932-438728"');
-    expect(html.indexOf('EGYCASH-9932-438728<')).toBeLessThan(html.indexOf('7045 1120 0098 2231'));
+    expect(html).toContain('data-fuel-history-name="EGYCASH-9001-900001"');
+    expect(html.indexOf('EGYCASH-9001-900001<')).toBeLessThan(html.indexOf('7045 1120 0098 2231'));
   });
 });

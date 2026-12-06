@@ -62,10 +62,10 @@ describe('an insurance notice', () => {
     const id = String(created._id);
     const edited = await fleetNoticeService.update(
       id,
-      { values: { driverName: 'منير على' }, version: created.__v },
+      { values: { driverName: 'كمال تجريبي' }, version: created.__v },
       ACTOR,
     );
-    expect(toNoticeDto(edited).values).toEqual({ driverName: 'منير على' });
+    expect(toNoticeDto(edited).values).toEqual({ driverName: 'كمال تجريبي' });
     await expect(
       fleetNoticeService.update(id, { values: {}, version: created.__v }, ACTOR),
     ).rejects.toThrow();

@@ -129,12 +129,12 @@ const WALEED = '64b000000000000000000001';
 const SHERIF = '64b000000000000000000002';
 /** A third person, whose device is picked through «جهاز آخر». */
 const HANY = '64b000000000000000000003';
-const WALEED_LABEL = 'وليد صفوت جلال (0100052)';
-const SHERIF_LABEL = 'شريف ممدوح فاروق (0100077)';
+const WALEED_LABEL = 'وليد صفوت جلال (9910052)';
+const SHERIF_LABEL = 'شريف ممدوح فاروق (9910077)';
 
 const person = (over: Partial<ItPersonDto> = {}): ItPersonDto => ({
   employeeId: WALEED,
-  code: '0100052',
+  code: '9910052',
   fullNameAr: 'وليد صفوت جلال',
   status: 'active',
   branchId: 'b-hq',
@@ -157,7 +157,7 @@ const asset = (over: Partial<ItAssetDto>): ItAssetDto =>
     branchId: 'b-hq',
     holder: {
       employeeId: WALEED,
-      employeeCode: '0100052',
+      employeeCode: '9910052',
       employeeName: 'وليد صفوت جلال',
       assignedAt: '2026-10-01T08:00:00.000Z',
     },
@@ -181,7 +181,7 @@ const SHERIFS = asset({
     kind: 'employee',
     ...NO_DEPARTMENT,
     employeeId: SHERIF,
-    employeeCode: '0100077',
+    employeeCode: '9910077',
     employeeName: 'شريف ممدوح فاروق',
     assignedAt: '2026-10-01T08:00:00.000Z',
   },
@@ -195,7 +195,7 @@ const HANYS = asset({
     kind: 'employee',
     ...NO_DEPARTMENT,
     employeeId: HANY,
-    employeeCode: '0100091',
+    employeeCode: '9910091',
     employeeName: 'هاني رأفت سليم',
     assignedAt: '2026-09-01T08:00:00.000Z',
   },
@@ -383,7 +383,7 @@ describe('the person first — «مركّب على» lists only their devices', 
     expect(before).toContain(WALEED_LABEL);
     expect(dataAttr(before, 'data-issue-line-holder')).toEqual([HANY]);
     expect(before).toContain(
-      ar('it.consumables.issue.deviceHeldByOther', { name: 'هاني رأفت سليم (0100091)' }),
+      ar('it.consumables.issue.deviceHeldByOther', { name: 'هاني رأفت سليم (9910091)' }),
     );
     expect(getPerson).not.toHaveBeenCalled();
 

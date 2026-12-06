@@ -28,9 +28,9 @@ const VAN: OperationsDayBoardVehicleCrewDto = {
     { employeeId: 'd1', fullNameAr: 'أيمن فاروق شحاتة' },
     { employeeId: 'd2', fullNameAr: 'طارق محمود سليمان' },
   ],
-  captains: [P('c7', 'عبد الرحمن الشناوي', 'BR-107'), P('c8', 'كريم سمير علي', 'BR-108')],
+  captains: [P('c7', 'عبد الرحمن الشماع', 'BR-107'), P('c8', 'كريم سمير علي', 'BR-108')],
   specialist1: [P('s1', 'وليد سيد فوزي', 'SP-1'), P('s3', 'ياسر عبد الحميد', 'SP-3')],
-  specialist2: [P('s4', 'إسلام مسعد عويس', 'SP-4')],
+  specialist2: [P('s4', 'إسلام نصار عويضة', 'SP-4')],
   direction: 'الشيخ زايد',
   plannedTime: '07:15',
 };
@@ -49,7 +49,7 @@ describe('the van’s hover card — everyone on it', () => {
     expect(captains?.state).toBe('people');
     expect(captains?.people.map((one) => one.employeeId)).toEqual(['c7', 'c8']);
     expect(captains?.people.map((one) => one.shown)).toEqual([true, false]);
-    expect(captains?.people[0]).toMatchObject({ name: 'عبد الرحمن الشناوي', code: 'BR-107' });
+    expect(captains?.people[0]).toMatchObject({ name: 'عبد الرحمن الشماع', code: 'BR-107' });
   });
 
   it('both specialist slots, everyone in each, then the drivers by name only', () => {

@@ -30,6 +30,7 @@ import {
   recordGoLiveRefusal,
   waitForGoLiveRuns,
 } from './go-live-run.model';
+import { closeIfFleetNeverWentLive } from './never-live';
 
 /** The run key — versioned like every go-live step's, so a second clearing is a decision. */
 export const ACCIDENTS_CLEAR_GO_LIVE_MARK = 'go-live:accidents-clear:v1';
@@ -57,6 +58,11 @@ export const clearAccidents = async (at: Date = new Date()): Promise<number> => 
  * the next boot re-checks, and it must not leave a lease to wait out.
  */
 export const runAccidentsClearGoLive = async (): Promise<void> => {
+  // A database that never went live has nothing to repair: closed at once (`never-live.ts`).
+  if (
+    await closeIfFleetNeverWentLive(ACCIDENTS_CLEAR_GO_LIVE_MARK, ACCIDENTS_CLEAR_GO_LIVE_LEASE_MS)
+  )
+    return;
   if (!(await waitForGoLiveRuns([ACCIDENTS_GO_LIVE_MARK]))) {
     logger.warn(
       'fleet go-live: the accidents book has not finished importing — the accidents screen is cleared on the next boot; nothing was deleted and the run is NOT claimed',

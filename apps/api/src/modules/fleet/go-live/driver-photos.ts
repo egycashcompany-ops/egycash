@@ -7,11 +7,11 @@
 // can fail a boot». `vehicles.ts` explains each of those at length; this file explains only what
 // is different about a person.
 //
-// THE CODE IS THE JOIN. A scan is `0100026.jpg` because the company's employee codes are
-// `0100026` — branch `010` and number `0026`, `employee-number.ts` — and the registry answers «who
-// is a driver» from the org chart (`drivingSeatRoster`): everyone in a seat whose job title
-// requires a driving test. Each file is matched to a driving-seat employee by its stem and by
-// nothing else: not a name, not a guess. A stem that is nobody's code is REPORTED and skipped,
+// THE CODE IS THE JOIN. A scan is `9900026.jpg` because the company's employee codes are seven
+// digits like `9900026` — a branch part and a number, `employee-number.ts` — and the registry
+// answers «who is a driver» from the org chart (`drivingSeatRoster`): everyone in a seat whose
+// job title requires a driving test. Each file is matched to a driving-seat employee by its stem
+// and by nothing else: not a name, not a guess. A stem that is nobody's code is REPORTED and skipped,
 // because the employee is an HR fact this step may not invent — and a run that waited for HR
 // would retry on every boot for as long as one scan had nobody to belong to.
 //
@@ -81,7 +81,13 @@ export const planDriverPhotos = (
   roster: readonly DirectoryEmployee[],
 ): DriverPhotoPlan => {
   const byCode = new Map(roster.map((employee) => [employee.code, employee]));
-  const plan: DriverPhotoPlan = { matched: [], unmatched: [], exited: [], notImages: [], duplicates: [] };
+  const plan: DriverPhotoPlan = {
+    matched: [],
+    unmatched: [],
+    exited: [],
+    notImages: [],
+    duplicates: [],
+  };
   const seen = new Set<string>();
   for (const file of [...files].sort()) {
     if (MIME[extname(file).toLowerCase()] === undefined) {
@@ -171,7 +177,9 @@ export const applyDriverPhotos = async (
   const outcome: DriverPhotoOutcome = { attached: 0, kept: 0, enrolled: 0, failures: [] };
   for (const { file, code, employee } of plan.matched) {
     try {
-      const existing = await fleetDriverProfileRepository.findDriverByEmployeeId(employee.employeeId);
+      const existing = await fleetDriverProfileRepository.findDriverByEmployeeId(
+        employee.employeeId,
+      );
       if (existing === null) outcome.enrolled += 1;
       const profile =
         existing ??
@@ -233,7 +241,10 @@ export const runDriverPhotosGoLive = async (dataDir?: string): Promise<void> => 
       { email: env.SEED_ADMIN_EMAIL },
       'fleet go-live: no seeded admin to author the driver scans — run the seed first; nothing was attached and the run is NOT claimed',
     );
-    await recordGoLiveRefusal(DRIVER_PHOTOS_GO_LIVE_MARK, { reason: 'no-admin', email: env.SEED_ADMIN_EMAIL });
+    await recordGoLiveRefusal(DRIVER_PHOTOS_GO_LIVE_MARK, {
+      reason: 'no-admin',
+      email: env.SEED_ADMIN_EMAIL,
+    });
     return;
   }
 

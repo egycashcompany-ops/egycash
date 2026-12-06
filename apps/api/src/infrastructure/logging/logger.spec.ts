@@ -5,7 +5,12 @@
 import { Writable } from 'node:stream';
 import { pino, type Logger } from 'pino';
 import { describe, expect, it } from 'vitest';
-import { CONTACT_PHONE_PATHS, PII_REDACTION_PATHS, REGISTER_SECRET_FIELD_NAMES } from './logger';
+import {
+  CONTACT_PHONE_PATHS,
+  PERSONAL_DATA_FIELD_NAMES,
+  PII_REDACTION_PATHS,
+  REGISTER_SECRET_FIELD_NAMES,
+} from './logger';
 
 const captureLine = (log: (instance: Logger) => void): Record<string, unknown> => {
   const chunks: string[] = [];
@@ -109,5 +114,31 @@ describe('a contact person’s phone, one array deeper than `*.phone` reaches', 
     });
     expect(JSON.stringify(line)).not.toContain(FAKE);
     expect(JSON.stringify(line)).toContain('[REDACTED]');
+  });
+});
+
+describe('personal data by field name — the list Sentry reads too (security review, 2026-12)', () => {
+  it('lists every name one level deep', () => {
+    for (const name of PERSONAL_DATA_FIELD_NAMES)
+      expect(PII_REDACTION_PATHS).toContain(`*.${name}`);
+    for (const name of ['pin', 'phone2', 'simSerial', 'accountNumber']) {
+      expect(PERSONAL_DATA_FIELD_NAMES).toContain(name);
+    }
+  });
+
+  it('redacts a card PIN, a SIM serial, a carrier account, a national ID and phones', () => {
+    const line = captureLine((log) => {
+      log.info(
+        { input: Object.fromEntries(PERSONAL_DATA_FIELD_NAMES.map((name) => [name, FAKE])) },
+        'personal',
+      );
+    });
+    const input = line.input as Record<string, unknown>;
+    for (const name of PERSONAL_DATA_FIELD_NAMES) expect(input[name]).toBe('[REDACTED]');
+    expect(JSON.stringify(line)).not.toContain(FAKE);
+  });
+
+  it('accepts the whole path list — no duplicate path, which pino would reject or repeat', () => {
+    expect(new Set(PII_REDACTION_PATHS).size).toBe(PII_REDACTION_PATHS.length);
   });
 });

@@ -168,7 +168,7 @@ describe('labels', () => {
 const machine = (
   over: Partial<MoveMachineRow> & Pick<MoveMachineRow, 'id' | 'side'>,
 ): MoveMachineRow => ({
-  machineCode: '27720226',
+  machineCode: '99990026',
   isActive: true,
   holdsOpenEntry: false,
   holdsOpenOperation: false,
@@ -182,7 +182,7 @@ describe('machine twins — one code held by a live master in each branch', () =
       machine({ id: 't', side: 'target', isActive: false }),
     ]);
     expect(plan.retire).toEqual([
-      { id: 't', machineCode: '27720226', side: 'target', survivorId: 's' },
+      { id: 't', machineCode: '99990026', side: 'target', survivorId: 's' },
     ]);
     expect(twinBlockers(plan)).toEqual([]);
   });
@@ -193,7 +193,7 @@ describe('machine twins — one code held by a live master in each branch', () =
       machine({ id: 't', side: 'target' }),
     ]);
     expect(plan.retire).toEqual([
-      { id: 's', machineCode: '27720226', side: 'source', survivorId: 't' },
+      { id: 's', machineCode: '99990026', side: 'source', survivorId: 't' },
     ]);
   });
 
@@ -238,10 +238,10 @@ describe('machine twins — one code held by a live master in each branch', () =
       machine({ id: 's', side: 'source', holdsOpenEntry: true }),
       machine({ id: 't', side: 'target', holdsOpenOperation: true }),
     ]);
-    expect(entry.twinOpen).toEqual(['27720226']);
-    expect(operation.twinOpen).toEqual(['27720226']);
+    expect(entry.twinOpen).toEqual(['99990026']);
+    expect(operation.twinOpen).toEqual(['99990026']);
     expect(entry.retire).toEqual([]);
-    expect(twinBlockers(operation)).toEqual([{ kind: 'machineTwinOpen', codes: ['27720226'] }]);
+    expect(twinBlockers(operation)).toEqual([{ kind: 'machineTwinOpen', codes: ['99990026'] }]);
   });
 
   it('a code only one branch holds is no twin, and the codes come back in their natural order', () => {

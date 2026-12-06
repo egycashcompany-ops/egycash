@@ -1,5 +1,5 @@
 // /atm/settings — «نقل البيانات» (2026-10-28): a linked source branch's ATM data moved to the
-// branch it works as, from the links card. The owner's report: machine 27720226 shown only under
+// branch it works as, from the links card. The owner's report: machine 99990026 shown only under
 // «كل الشركة», its mail too — what was filed under October before the link stays there until it is
 // moved. Rendered from a pre-filled query cache like settings-page.spec.tsx, plus the pure rules
 // under the dialog. It pins:
@@ -133,7 +133,7 @@ const BLOCKED: AtmBranchMovePreviewDto = {
   ...PREVIEW,
   blockers: [
     { kind: 'machineActiveInBoth', codes: CODES },
-    { kind: 'machineTwinOpen', codes: ['27720226'] },
+    { kind: 'machineTwinOpen', codes: ['99990026'] },
     { kind: 'planSerialCollision', bankCodes: ['BRK'] },
     { kind: 'planSameDay', items: [{ bankCode: 'NBE', replenishDate: '2026-10-28' }] },
     { kind: 'zoneCaps', zones: 214, points: 20_500 },
@@ -375,7 +375,7 @@ describe('the move dialog', () => {
       }),
     );
     expect(box).not.toContain('99990010');
-    expect(box).toContain(t('atm.settings.move.blocker.machineTwinOpen', { codes: '27720226' }));
+    expect(box).toContain(t('atm.settings.move.blocker.machineTwinOpen', { codes: '99990026' }));
     // Banks by their names, days as the papers print them.
     expect(box).toContain(
       t('atm.settings.move.blocker.planSerialCollision', { banks: 'بنك البركة' }),

@@ -421,7 +421,7 @@ export const FuelCardNameCell = ({ card }: { card: FleetFuelCardDto }): JSX.Elem
  * tablet or a phone, too narrow for it, lets the line wrap.
  *
  * The widths, measured in Azeret Mono (another figures font means measuring again):
- *   · the card            13.75rem — a 28px logo, 6px, the longest name «EGYCASHTCS-8344-250541»
+ *   · the card            13.75rem — a 28px logo, 6px, the longest name «EGYCASHTCS-9999-000001»
  *                         at 13px (186px)
  *   · the number          14.5rem — 19 characters at 16px with `tracking-wider` (212.8px), `px-2`
  *                         and the border; the copy button rides on the caption line

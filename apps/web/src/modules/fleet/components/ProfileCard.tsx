@@ -239,7 +239,7 @@ export const GlassTile = ({
 );
 
 /**
- * The first letters of a name — «ابراهيم السيد» gives «ا س»: the article is not the name. A pair
+ * The first letters of a name — «ادهم السيد» gives «ا س»: the article is not the name. A pair
  * that reads as a rude word shows its first letter alone (`nameInitials`).
  */
 export const initialsOf = (name: string): string => nameInitials(name, ' ');

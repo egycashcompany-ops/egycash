@@ -51,7 +51,7 @@ export const IT_DEPARTMENT = {
   locationId: 'l-servers',
   locationName: { ar: 'غرفة السيرفرات', en: 'Server room' },
   responsibleEmployeeId: 'e-sherif',
-  responsibleEmployeeCode: '0100077',
+  responsibleEmployeeCode: '9910077',
   responsibleEmployeeName: 'شريف ممدوح فاروق',
 } as const;
 

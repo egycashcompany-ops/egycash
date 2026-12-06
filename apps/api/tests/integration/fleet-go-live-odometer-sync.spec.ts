@@ -57,7 +57,7 @@ const car = (code: string) => ({
 });
 
 /** An employee in HR's own collection, planted through the seam's declared source. */
-const DRIVER_FULL = 'مصطفى عثمان محمود عثمان';
+const DRIVER_FULL = 'فاروق سليم منصور سليم';
 const employeeId = new Types.ObjectId();
 
 const id = (): string => new Types.ObjectId().toHexString();
@@ -107,7 +107,7 @@ const OLD = [
     km: '50',
     driver: DRIVER_FULL,
   }),
-  log('r2', { date: on('2026-09-15'), out_num: '1050', driver: 'ايمن خليفه' }),
+  log('r2', { date: on('2026-09-15'), out_num: '1050', driver: 'هشام طلبه' }),
   log('r3', { date: on('2026-09-16'), out_num: '1100' }),
   // OS-2: its last row, open — a person will record the next reading on the new screen.
   log('s1', { car_code: 'OS-2', date: on('2026-09-16'), out_num: '500' }),
@@ -133,7 +133,7 @@ const NEW = [
   log('r2', {
     date: on('2026-09-15'),
     out_num: '1050',
-    driver: 'ايمن حسن مصطفى عبد السلام',
+    driver: 'هشام فؤاد منير عبد السلام',
     notes: 'اسوان',
   }),
   // The last row, closed by the book's own reading now.
@@ -166,7 +166,7 @@ const NEW = [
     out_num: '750',
     deleted: 1,
     deleted_date: DELETED_AT,
-    deleted_by: 'mohamed hussein',
+    deleted_by: 'clerk one',
   }),
   log('u2b', { car_code: 'OS-3', date: on('2026-09-16'), out_num: '750', in_num: '790', km: '40' }),
   log('u3', { car_code: 'OS-3', date: on('2026-09-17'), out_num: '790' }),
@@ -178,7 +178,7 @@ const NEW = [
     driver: 'سائق قديم',
     deleted: 1,
     deleted_date: DELETED_AT,
-    deleted_by: 'rabie osman',
+    deleted_by: 'clerk two',
   }),
   log('w2', { car_code: 'OS-4', date: on('2026-09-17'), out_num: '330' }),
   log('k1', { car_code: 'تويوتا1', date: on('2026-09-16'), out_num: '1', in_num: '2', km: '1' }),
@@ -264,7 +264,7 @@ beforeAll(async () => {
   expect(source, 'HR has declared where names live').not.toBeNull();
   await mongoose.connection.collection((source as { collection: string }).collection).insertOne({
     _id: employeeId,
-    code: '0100001',
+    code: '9900001',
     status: 'active',
     isDeleted: false,
     branchId: new Types.ObjectId(),
@@ -382,7 +382,7 @@ describe('the run that can proceed', () => {
       keptDeleted: 1,
       unreadable: [],
       unknownCars: ['تويوتا1 (1)'],
-      unmatchedDrivers: ['ايمن حسن مصطفى عبد السلام'],
+      unmatchedDrivers: ['هشام فؤاد منير عبد السلام'],
       ambiguousDrivers: [],
       placeholders: [],
     });
@@ -397,7 +397,7 @@ describe('the run that can proceed', () => {
     ]);
     const os1 = await rowsOf('OS-1', false);
     expect(os1[1]?.driver1Name, 'the driver as the old system spells him now').toBe(
-      'ايمن حسن مصطفى عبد السلام',
+      'هشام فؤاد منير عبد السلام',
     );
     expect(os1[1]?.notes).toBe('اسوان');
     expect(os1[2]?.km).toBe(80);

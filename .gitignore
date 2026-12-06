@@ -29,6 +29,54 @@ apps/api/storage/
 dump.rdb
 *.rdb
 
+# Company and personal data — NEVER in git (scripts/check-secrets.mjs fails a tracked one too).
+# An owner's sheet, export or archive is read from a private volume or an upload, never committed;
+# a go-live import reads its file from a path the operator gives it.
+apps/api/assets/
+**/*-go-live/
+*.xlsx
+*.xlsm
+*.xls
+*.ods
+*.csv
+*.rar
+*.zip
+*.7z
+*.msg
+*.eml
+*.bson
+*.sql
+# Owner documents, mail stores, archives and database exports.
+*.doc
+*.docx
+*.docm
+*.ppt
+*.pptx
+*.odt
+*.odp
+*.rtf
+*.pst
+*.tar
+*.gz
+*.tgz
+*.bz2
+*.xz
+*.sqlite
+*.sqlite3
+*.db
+*.archive
+*.dump
+*.parquet
+*.mdb
+*.accdb
+
+# Agents' working notes — local only.
+.wip-notes/
+
+# Keys and certificates.
+*.pem
+*.key
+
 # Python bytecode
 __pycache__/
 *.py[co]

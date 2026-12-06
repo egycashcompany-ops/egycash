@@ -122,3 +122,29 @@ export const resolveWorkBranch = async (
   }
   return { branchId: null, blocked: candidates.length > 1 ? 'chooseBranch' : 'noBranch' };
 };
+
+/**
+ * What a one-branch page offers: the readable branches, each with whether the page's own plan rule
+ * passes there, and where the page opens — the top bar's branch when offered, else the only one,
+ * else none (resolveWorkBranch's order; an organization-wide caller placed in a branch chooses).
+ *
+ * Both inputs are the module's own (docs/12-planning/atm-crew-board.md §7.1): `readable` because
+ * the module decides what `own` reads, and `canPlan` because the plan rule is a business rule and
+ * this file takes none — the CIT board passes its `cashCrewPlansInBranch`, the ATM board
+ * `keyReachesBranch` on its plan key. The write rule above is not changed by it.
+ */
+export const branchChoices = (
+  ctx: AuthContext,
+  readable: readonly string[],
+  canPlan: (branchId: string) => boolean,
+): { branches: { id: string; canPlan: boolean }[]; defaultBranchId: string | null } => {
+  const active = ctx.activeBranchId ?? null;
+  const only = readable[0];
+  const defaultBranchId =
+    active !== null && readable.includes(active)
+      ? active
+      : readable.length === 1 && only !== undefined
+        ? only
+        : null;
+  return { branches: readable.map((id) => ({ id, canPlan: canPlan(id) })), defaultBranchId };
+};

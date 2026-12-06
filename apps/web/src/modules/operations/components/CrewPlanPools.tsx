@@ -97,6 +97,7 @@ export const CrewPlanPool = ({
   chips,
   drop,
   returnSelected,
+  flagFilters = true,
   className,
 }: {
   pool: PlanPool;
@@ -119,13 +120,19 @@ export const CrewPlanPool = ({
   };
   /** A seated chip is picked up: the keyboard's way to send it back. */
   returnSelected: ReactNode;
+  /**
+   * The requirement icons as filters, under the search (P1, docs/12-planning/atm-crew-board.md
+   * §10.4). The ATM board turns them off — «الجزء بتاع الفلاتر اللى فوق الاخصائيين والقادة اللى تحت
+   * السيرش شيله بس سيب السيرش» (A5) — and its search alone narrows the pool.
+   */
+  flagFilters?: boolean;
   className?: string;
 }): JSX.Element => {
   const t = useT();
   const scope = useCrewPlanScope();
   const locale = useAppSelector((state) => state.locale.locale);
   const title = t(`operations.crewPlan.pools.${pool}`);
-  const narrowed = query.search.trim() !== '' || query.flags.length > 0;
+  const narrowed = query.search.trim() !== '' || (flagFilters && query.flags.length > 0);
 
   const toggle = (flag: PlanFlag): void =>
     onQueryChange({
@@ -187,22 +194,24 @@ export const CrewPlanPool = ({
         </div>
         {/* The icons as filters — each named WITH its pool: the page has two of every filter. One
             row whatever the pool's width: eight equal cells. */}
-        <div
-          className="grid grid-cols-8 gap-0.5"
-          role="group"
-          aria-label={t('operations.crewPlan.pools.filters')}
-        >
-          {PLAN_FLAGS.map((flag) => (
-            <PoolFlagFilter
-              key={flag}
-              flag={flag}
-              on={query.flags.includes(flag)}
-              label={`${t(`operations.crew.flag.${flag}`)} — ${title}`}
-              quiet={chips.dragging !== null}
-              onToggle={() => toggle(flag)}
-            />
-          ))}
-        </div>
+        {flagFilters && (
+          <div
+            className="grid grid-cols-8 gap-0.5"
+            role="group"
+            aria-label={t('operations.crewPlan.pools.filters')}
+          >
+            {PLAN_FLAGS.map((flag) => (
+              <PoolFlagFilter
+                key={flag}
+                flag={flag}
+                on={query.flags.includes(flag)}
+                label={`${t(`operations.crew.flag.${flag}`)} — ${title}`}
+                quiet={chips.dragging !== null}
+                onToggle={() => toggle(flag)}
+              />
+            ))}
+          </div>
+        )}
       </header>
 
       <div
@@ -225,7 +234,7 @@ export const CrewPlanPool = ({
           <p className="px-1 py-3 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
             {narrowed
               ? t('operations.crewPlan.pools.noMatch')
-              : t(`operations.crewPlan.pools.empty.${pool}`)}
+              : t(scopedKey(scope, `operations.crewPlan.pools.empty.${pool}`))}
           </p>
         )}
         {listed.map((member) => (

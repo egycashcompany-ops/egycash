@@ -11,6 +11,7 @@
 //     renaming a bank changes what every branch row displays.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  MAX_PAGE_SIZE,
   type AssignSecuredDeliveryLeg,
   type CancelVaultReceipt,
   type CompleteOperationsShipment,
@@ -20,6 +21,7 @@ import {
   type CreateOperationsBank,
   type CreateOperationsBankBranch,
   type CreateOperationsCurrency,
+  type CreateOperationsSector,
   type CreateOperationsShipment,
   type CreateOperationsShiftType,
   type DispatchSecuredShipments,
@@ -34,6 +36,7 @@ import {
   type OperationsVaultSealCheckDto,
   type Paginated,
   type OrderOperationsCurrencies,
+  type OrderOperationsSectors,
   type OrderOperationsShiftTypes,
   type PlanOperationsCrew,
   type SetOperationsStandingCrew,
@@ -43,6 +46,7 @@ import {
   type UpdateOperationsBank,
   type UpdateOperationsBankBranch,
   type UpdateOperationsCurrency,
+  type UpdateOperationsSector,
   type UpdateOperationsShipment,
   type UpdateOperationsShiftType,
   type UndoOperationsDelivery,
@@ -104,6 +108,8 @@ const operationsKeys = {
   // id only and names it from THIS list, so a renamed or recoloured type re-reads one list and
   // nothing of the board's.
   shiftTypes: featureKey(MODULE, 'shiftTypes'),
+  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع», reference data like the shift types.
+  sectors: featureKey(MODULE, 'sectors'),
   vaultReport: featureKey(MODULE, 'vaultReport'),
   reportCaptains: featureKey(MODULE, 'reportCaptains'),
   crewAttendance: featureKey(MODULE, 'crewAttendance'),
@@ -665,6 +671,56 @@ export const useOperationsCrewDirectory = (date: string | null, enabled = true) 
     enabled,
   });
 
+/**
+ * S8 (docs/12-planning/atm-crew-board.md §16) — the crew list «كشف الأطقم», «الطاقم الثابت» and
+ * «إدارات العمليات» share: the pool for no day, which never holds ATM's staff (the server leaves them
+ * out of every pool). Under the pool's prefix, so a plan, a flag write or a settings save stales it
+ * with the pool.
+ */
+export const useOperationsCrewList = (enabled = true) => useOperationsCrewDirectory(null, enabled);
+
+/**
+ * «الفرع» (docs/12-planning/atm-crew-board.md §10.1): the branches the board may be read for. The
+ * board page asks it first and nothing else until it answers. Grants change rarely, and a switch of
+ * the top bar's branch reloads the page.
+ */
+export const useOperationsCrewContext = (
+  /** §17 — the crew-picking dialogs ask it only for a reader of the crew board (its own grant). */
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'crewContext', {}),
+    queryFn: () => api.getCrewContext(),
+    staleTime: 5 * 60_000,
+    enabled,
+  });
+
+/**
+ * ONE branch's board (§7.5). Under the board's own prefix, so a save, a realtime crew event and
+ * every other staling of the board reach it as they reach the company-wide read above.
+ */
+export const useOperationsCrewBranchBoard = (
+  date: string | null,
+  branchId: string | null,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'crewBoard', { date: date ?? 'tomorrow', branchId }),
+    queryFn: () => api.getCrewBranchBoard(date, branchId ?? ''),
+    enabled: enabled && branchId !== null,
+  });
+
+/**
+ * ONE branch's pool, for the board's day (§7.11) — never asked without the day or the branch: the
+ * pool says who is away, a fact about one day (see the board page).
+ */
+export const useOperationsCrewBranchDirectory = (date: string | null, branchId: string | null) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'crewDirectory', { date, branchId }),
+    queryFn: () => api.getCrewBranchDirectory(date ?? '', branchId ?? ''),
+    enabled: date !== null && branchId !== null,
+  });
+
 export const useOperationsCrewRequirements = (
   params: ListOperationsCrewRequirementsQuery,
   enabled = true,
@@ -1096,10 +1152,14 @@ export const useDispatchSecured = () => {
  * (`invalidation-registry.ts`), for a treasurer who hears nothing else. One entry per day; `null` is
  * the server's today.
  */
-const securedDistributionKey = (date: string | null): readonly unknown[] => [
+const securedDistributionKey = (
+  date: string | null,
+  /** §17 — «توزيع المحصنات»'s «الفرع»: one branch's read, its own entry in the same subtree. */
+  branchId: string | null = null,
+): readonly unknown[] => [
   ...featureKey(MODULE, 'dayBoard'),
   'securedDistribution',
-  { date: date ?? 'today' },
+  branchId === null ? { date: date ?? 'today' } : { date: date ?? 'today', branchId },
 ];
 
 /**
@@ -1115,10 +1175,12 @@ export const useOperationsSecuredDistribution = (
   date: string | null,
   enabled = true,
   poll = false,
+  /** §17 (CP-3) — the branch whose vans are read; the server checks it against the crew reach. */
+  branchId: string | null = null,
 ) =>
   useQuery({
-    queryKey: securedDistributionKey(date === '' ? null : date),
-    queryFn: () => api.getSecuredDistribution(date === '' ? null : date),
+    queryKey: securedDistributionKey(date === '' ? null : date, branchId),
+    queryFn: () => api.getSecuredDistribution(date === '' ? null : date, branchId),
     enabled,
     retry: retryUnless4xx,
     refetchInterval: poll ? VAULT_QUEUE_POLL_MS : false,
@@ -1253,6 +1315,14 @@ export const useAskOperationsShiftTypes = (params: OperationsListParams) => {
     });
 };
 
+/**
+ * The ATM crew board's read (docs/12-planning/atm-crew-board.md §11.3, DA-21): it carries the sectors,
+ * the types and the areas (its directions) in its own answer, so a write of any of them here stales
+ * it too — named by its key alone, as the realtime registry names it: Operations imports nothing of
+ * ATM (§10.3).
+ */
+const ATM_CREW_BOARD = featureKey('atm', 'crewBoard');
+
 /** The form words its own refusal (a name already taken → 409), so the global notifier is quiet. */
 export const useCreateOperationsShiftType = () => {
   const qc = useQueryClient();
@@ -1260,6 +1330,7 @@ export const useCreateOperationsShiftType = () => {
     mutationFn: (body: CreateOperationsShiftType) => api.createOperationsShiftType(body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
     },
     onError: formOwnsTheError,
   });
@@ -1273,6 +1344,7 @@ export const useUpdateOperationsShiftType = () => {
       api.updateOperationsShiftType(id, body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
     },
     onError: formOwnsTheError,
   });
@@ -1317,6 +1389,7 @@ export const useRecolourOperationsShiftType = () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes }),
         qc.invalidateQueries({ queryKey: operationsKeys.crewBoard }),
+        qc.invalidateQueries({ queryKey: ATM_CREW_BOARD }),
       ]);
     },
     onError: formOwnsTheError,
@@ -1331,7 +1404,69 @@ export const useOrderOperationsShiftTypes = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: OrderOperationsShiftTypes) => api.orderOperationsShiftTypes(body),
-    onSettled: () => qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
+      return qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
+    },
+    onError: formOwnsTheError,
+  });
+};
+
+// ── «القطاعات» (2026-12-01) ─────────────────────────────────────────────────────────────────
+
+/**
+ * «القطاعات» as the reference tab asks for it: the WHOLE catalog on one page, archived sectors
+ * included, in the catalog's own order (no `sortBy` — the server's default IS the dragged order).
+ */
+export const SECTOR_LIST = { page: 1, pageSize: MAX_PAGE_SIZE } as const;
+
+/** The sectors, archived ones included — the tab lists them to restore. */
+export const useOperationsSectors = (params: OperationsListParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'sectors', params),
+    queryFn: () => api.listOperationsSectors(params),
+    enabled,
+  });
+
+/** The form words its own refusal (a name already taken → 409), so the global notifier is quiet. */
+export const useCreateOperationsSector = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateOperationsSector) => api.createOperationsSector(body),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: operationsKeys.sectors });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
+    },
+    onError: formOwnsTheError,
+  });
+};
+
+/** An edit, and the tab's archive / restore (`isActive`), which says its own outcome too. */
+export const useUpdateOperationsSector = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateOperationsSector }) =>
+      api.updateOperationsSector(id, body),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: operationsKeys.sectors });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
+    },
+    onError: formOwnsTheError,
+  });
+};
+
+/**
+ * The sectors' dragged order — `useOrderOperationsShiftTypes` exactly: refreshed whatever the
+ * answer, the refresh RETURNED so the tab lets go of the order it shows only once there is a newer one.
+ */
+export const useOrderOperationsSectors = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: OrderOperationsSectors) => api.orderOperationsSectors(body),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
+      return qc.invalidateQueries({ queryKey: operationsKeys.sectors });
+    },
     onError: formOwnsTheError,
   });
 };
@@ -1342,6 +1477,7 @@ export const useCreateOperationsArea = () => {
     mutationFn: (body: CreateOperationsArea) => api.createOperationsArea(body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.areas });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
       // Branch rows do not reference an area by id, but the branch FORM suggests from this list,
       // so a new area must be offerable straight away.
       await qc.invalidateQueries({ queryKey: operationsKeys.branches });
@@ -1356,6 +1492,7 @@ export const useUpdateOperationsArea = () => {
       api.updateOperationsArea(id, body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.areas });
+      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
       await qc.invalidateQueries({ queryKey: operationsKeys.branches });
     },
   });

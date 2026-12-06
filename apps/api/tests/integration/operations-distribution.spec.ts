@@ -105,6 +105,12 @@ const EMPTY = shift(46);
 const iso = (ymd: string): string => `${ymd}T00:00:00.000Z`;
 
 let branchId = '';
+/**
+ * The fixture's «التشغيل» item «نقل أموال» — every van here runs it, so each is a cash van of the
+ * fixture branch, the only vans the crew board per branch offers and saves
+ * (docs/12-planning/atm-crew-board.md D3, App. C.1).
+ */
+let cashOperationId = '';
 let departmentId = '';
 let jobTitleId = '';
 let typeId = '';
@@ -256,6 +262,7 @@ const mkVehicle = async (code: string): Promise<string> => {
       joinedAt: '2024-01-01T00:00:00.000Z',
       licenseExpiresAt: '2027-01-01T00:00:00.000Z',
       branchId,
+      operationId: cashOperationId,
     });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return data<FleetVehicleDto>(res).id;
@@ -283,7 +290,7 @@ const planDay = async (
   const plan = await request(app)
     .post('/api/v1/operations/crew-board')
     .set('Authorization', `Bearer ${adminToken}`)
-    .send({ date, rows: rows.map((r) => ({ shiftTypeId: securedTypeId, ...r })) });
+    .send({ date, branchId, rows: rows.map((r) => ({ shiftTypeId: securedTypeId, ...r })) });
   expect(plan.status, JSON.stringify(plan.body)).toBe(200);
   const ids = new Map<string, string>();
   for (const row of data<OperationsCrewBoardDto>(plan).rows) {
@@ -536,6 +543,12 @@ beforeAll(async () => {
     });
   expect(type.status).toBe(201);
   typeId = data<FleetVehicleTypeDto>(type).id;
+  const operation = await request(app)
+    .post('/api/v1/fleet/catalog-items')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ kind: 'operation', name: { ar: 'نقل أموال', en: 'Cash transfer' } });
+  expect(operation.status, JSON.stringify(operation.body)).toBe(201);
+  cashOperationId = data<{ id: string }>(operation).id;
 
   // Round 25 — the seeded «محصنة» type (the boot seeds the legacy nine).
   const types = await request(app)
@@ -1860,6 +1873,7 @@ describe('Round 24 — a row WITHOUT A VAN takes محصنات like a van', () =>
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: LOOSE_DAY,
+        branchId,
         ...body,
         rows: body.rows.map((row) => ({ shiftTypeId: securedTypeId, ...row })),
       });
@@ -2190,7 +2204,7 @@ describe('Round 25 — «اللى نوعها محصنة بس ولازم اكون
     request(app)
       .post('/api/v1/operations/crew-board')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ date: R25_DAY, rows });
+      .send({ date: R25_DAY, branchId, rows });
   const typeNamed = async (name: string): Promise<{ id: string; version: number }> => {
     const res = await request(app)
       .get('/api/v1/operations/shift-types?page=1&pageSize=100')
@@ -2523,6 +2537,7 @@ describe('Round 25 — `assign-delivery` keeps the «محصنة» rule too', () 
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         date: R25B_DAY,
+        branchId,
         rows: [
           {
             vehicleId: vanT,

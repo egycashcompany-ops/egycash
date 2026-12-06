@@ -11,6 +11,36 @@ its entry here in the same PR.
 
 ### Added
 
+- **«لوحة تشغيلة الصراف الآلي» — the ATM crew board — and «القادة والأخصائيون»**
+  (`docs/12-planning/atm-crew-board.md`, slices S4 to S7). `/atm/crew-board` shows one branch and
+  one day, «الفرع» first in the bar as on «لوحة التشغيلة», and the day tomorrow unless one is
+  chosen. It offers only the branch's ATM vans (Fleet's «التشغيل») and only its ATM staff — the
+  people of «موظفو الصراف الآلي — قائمة القائد», the same list the leader pickers offer, each in
+  their branch. The columns are «السيارة», «القائد», «أخصائي 1», «أخصائي 2», «القطاع» (from the new
+  «القطاعات» list) before «الاتجاه», then «التوقيت», «النوع» and «اللون»; there are no notes. Each
+  van opens as its «صباحي» row, and «+» beside the bin adds its «مسائي» row under it, in the night
+  tone and taking no colour; a row may instead work «صباحي ومسائي». One person per slot: a specialist
+  may sit in the leader's slot, a leader never in a specialist's. A person may work a morning row
+  and an evening row, never two rows of one shift. The pools keep their search only. Carried from
+  «لوحة التشغيلة»: a past day as a record, the counts, a row without a van, Excel (with a «الوردية»
+  column), «تراجع», «تبديل», the save with its version, live updates between desks and the absence
+  warnings. Not carried: «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and
+  the «محصنات» counts. `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
+  one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», so the
+  leaders' pool is empty until roles are set there. The card «موظفو الصراف الآلي — قائمة القائد» now
+  says its ticks choose the crew board's people too, and its save refreshes both screens. New keys
+  `atmCrew.view` / `atmCrew.plan` (super-admin only) and two navigation rows; collections
+  `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles`. Run `db:sync-indexes` (the boot also
+  builds their indexes).
+
+- **«القطاعات» — a new list on «البيانات المرجعية», its last tab**
+  (`docs/12-planning/atm-crew-board.md`, slice S1): `/operations/sectors`, `operations_sectors`,
+  read by the ATM crew board. Built as «أنواع التشغيل» without the colour: a name and an English
+  name, dragged into order, archived and restored but never deleted, and no seed — the sectors are
+  the owner's to add. Read and written under `operationsCatalog.manage` only. It goes after «أنواع
+  التشغيل», so every bookmarked tab keeps its place. Run `db:sync-indexes` (the boot also builds the
+  unique name).
+
 - **Offline use on an enrolled phone: the send queue and the regularization filed offline** (slice
   S4 of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.7, §3.10–§3.12,
   §3.14; ADR-043 decision 9). An employee can now file their own attendance correction request
@@ -667,6 +697,67 @@ its entry here in the same PR.
   pins of `sign-out-wiring.spec.ts`, and the online question in both languages in
   `send-queue/queue-screens.spec.tsx`.
 
+- **«لوحة التشغيلة» shows one branch at a time, chosen in «الفرع»**
+  (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). «الفرع» is the first box of the bar,
+  kept in the address (`?branch=`) and remembered like a filter; the day is not. It offers only the
+  branches the account reaches — a branch desk sees its own, an account with company-wide access
+  every branch (or the one the top bar names) — and holds the name when there is one. The board, its
+  pools and «حفظ» all name the branch shown, and the server checks each against the account's grants
+  (a branch outside them is refused, never widened). Another branch with work unsaved asks first, as
+  another day does; a draft never moves to another branch. Every crew row is filed under a branch
+  (back-filled at boot from its van, else its first crew member). «بدون سيارة (n)» keeps the day's
+  number, every branch counted, as «توزيع المحصنات» prints it. «الطاقم الثابت» loads only the
+  branch's standing crews and says how many of their people are not in the branch's crew. The two
+  dialogs that read the board, and every screen after it, still read the whole day. With «الفرع» in
+  the bar, «المعروض N من M» stands at the end of the totals' line up to 1535px wide (from 1536 at the
+  bar's end, as before), so a filter still adds no line.
+
+- **The three cash-transfer screens that pick a crew show one branch's crews**
+  (`docs/12-planning/atm-crew-board.md` §17, slice S9; the owner's answer «يتقسموا بالفرع في نفس
+  الشغل ده»). «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع المحصنات»'s
+  vans each open with «الفرع», chosen as on «لوحة التشغيلة» (the top bar's branch when offered, else
+  the only one, else the account chooses), and offer only that branch's crews and people — on
+  «توزيع المحصنات» too the server sends only that branch's vans (`?branchId=`). Another branch
+  clears the crew picked on the one left, and says so; a screen whose branch has no crew says the
+  branch has none, not the day. A crew already saved from another branch keeps its names: the
+  dialogs say it, and «توزيع المحصنات» keeps that van, marked «من فرع آخر», for what is saved on it
+  — it takes no new one. The saves refuse a crew outside the account's crew reach
+  (`OPERATIONS_CREW_ROW_OUT_OF_REACH`) — the crew row's own branch; a captain seated on one of the
+  account's rows is taken with it, wherever HR places him. A row filed under no branch is for
+  company-wide access only. The crew board's read that names no branch now answers an account
+  without company-wide access only its own branches' crews (and names a free roster van's drivers
+  only where it would list that van); company-wide accounts see no change. «كشف الأطقم», «الطاقم
+  الثابت», «إدارات العمليات», «حضور الطاقم» and «تسليم المحصنات»'s captain card are unchanged. An
+  account without the crews permission sees «توزيع المحصنات» as before (a question for the owner,
+  G-25).
+
+- **Crew boards — shared groundwork, no change to any screen**
+  (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch
+  page offers, with each board's plan rule passed in. Fleet's `vehicle-kinds.ts`: the one
+  active-vehicle walker and facts reader; Operations' two vehicle reads are wrappers over it, with
+  their answers unchanged. The ATM department-name test, the attendance decision and the
+  uncoded-car helpers move to `@ecms/contracts`, re-exported where they were.
+
+- **Fleet — the go-live fuel-card photos' thumbnails move into Files.** Until now each go-live
+  card's thumbnail was read at request time from the folder committed beside the photos
+  (`fuel-card-photo-thumbs/`), and no go-live card had `image.thumb`. That folder is to leave the
+  repository, so a one-off boot step (`go-live:fuel-card-thumbs-files:v1`, after
+  `go-live:fuel-card-photos:v1`) stores each one as an uploaded thumbnail is stored: checked by
+  `validateThumb`, kept as a private `fuelCardThumb` file behind the cards' view grant, and linked
+  from `image.thumb`. It is started by the api only, not the worker: the app serves the
+  thumbnails, and a container-local store is not shared between the two services (ADR-020).
+  - A card is a go-live card when its photo's file name and byte size are the manifest's, the rule
+    the request-time fallback uses. A card that already has a thumbnail, a photo uploaded since, a
+    deleted card and a card with no photo are left alone; no other field changes and nothing is
+    deleted. `setThumb` takes an optional guard (`onlyFor`), so the step never replaces a
+    thumbnail sent after it read the card.
+  - The run is `done` only when no live go-live card is left without a thumbnail: it reads the
+    cards again, tries once more a card that changed under its write, and otherwise leaves the run
+    unfinished for the next boot, as a failure does. The row and the log hold counts only. The
+    request-time fallback stays until the folder is removed.
+  - Specs on synthetic cards and generated JPEGs only: `fuel-card-thumbs-to-files.spec.ts` and
+    `fleet-go-live-fuel-card-thumbs-files.spec.ts`.
+
 - **The phone's attendance key is kept through one shared IndexedDB helper, where it always was.**
   Slice S3a.1 of the offline-mode design (`docs/12-planning/offline-mode-design.md` §3.5); nothing
   changes for anyone, and nothing new is offered.
@@ -840,6 +931,34 @@ its entry here in the same PR.
   the ZIP with the other attachments.
 
 ### Fixed
+
+- **«لوحة التشغيلة» offered every car and every crew department's staff**
+  (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). It now offers only cash vans (Fleet's
+  «التشغيل»: the setting when set, else Fleet's own classification) and only the branch's staff of
+  the departments ticked on «إدارات العمليات» (or, with none ticked, whoever holds a requirements
+  row), never an ATM van nor anyone of ATM's staff (the next entry, S8). A row already saved on
+  another car stays, tagged «ليست نقل أموال» and counted in a
+  notice until it is cleared or deleted; a branch with no cash van says where a vehicle's
+  «التشغيل» is set (a link to the vehicles for whoever may open them). An old row with no branch is
+  shown, tagged «بلا فرع», to company-wide accounts only, and is filed under the branch by its next
+  save. A save that gives a van not cash or of another branch, or seats somebody of another branch or
+  of ATM, is refused in words on its row.
+
+- **The cash-transfer crew screens could still show ATM's vans and people**
+  (`docs/12-planning/atm-crew-board.md` §16, slice S8). The owner: «كشف الطاقم والطاقم الثابت
+  متغيروش ليه ؟ انا اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس». On every
+  cash-transfer crew screen — «لوحة التشغيلة» (its rows, «بدون سيارة», the standing crew it loads, its
+  pool and its save), «الطاقم الثابت» (its rows, «إضافة سيارة», its people and its save) and «كشف
+  الأطقم» (its list and its flag write) — an ATM van is never listed, offered or accepted, and
+  neither is anyone of ATM's staff. An ATM van is one whose «التشغيل» Fleet classifies as ATM, even
+  when «تشغيل مركبات نقل الأموال» names that operation; ATM's staff are the people the ATM crew board
+  offers — the departments ticked on «موظفو الصراف الآلي — قائمة القائد», or with none ticked every
+  active department named for ATM — even when «إدارات العمليات» ticks the same department. So nothing
+  is offered on both boards. A save is refused in its own words (`OPERATIONS_CREW_VEHICLE_ATM`,
+  `OPERATIONS_CREW_MEMBER_ATM`). «إضافة سيارة» still offers every other vehicle, not only cash ones.
+  «إدارات العمليات» counts the crew list without ATM's staff. The dialogs and the screens after the
+  board («توزيع المحصنات», «تسليم المحصنات», the day board, the captain's app) are unchanged. Not
+  done: splitting «الطاقم الثابت» and «كشف الأطقم» by branch.
 
 - **mongoose 8.24.8 → 8.24.10.** A new advisory turned the dependency gate red for every
   pipeline, main included: [GHSA-xfcm-rmv3-crmq](https://github.com/advisories/GHSA-xfcm-rmv3-crmq)

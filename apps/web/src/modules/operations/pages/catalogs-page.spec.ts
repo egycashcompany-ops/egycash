@@ -23,19 +23,22 @@ describe('resolveCatalogKind', () => {
     expect(resolveCatalogKind('')).toBe('banks');
   });
 
-  it('offers the four kinds the legacy /data_edit screen maintained, then «أنواع التشغيل»', () => {
+  it('offers the four kinds the legacy /data_edit screen maintained, then «أنواع التشغيل», then «القطاعات»', () => {
     // B1 shipped three and recorded cities as read by nothing. B6 corrected that: the legacy view
     // renders them into the `<datalist>` behind a branch's area field (data_edit.ejs:924), so
     // they ARE consumed — as suggestions for a free-text field, which is what `areas` maintains.
     // Round 20 adds the crew board's «النوع», a fixed list in the legacy template that the owner
     // asked to be reference data («انا عاوز النوع يكون بيضاف من البيانات المرجعيه») — LAST, so every
-    // bookmarked tab keeps its place.
+    // bookmarked tab keeps its place. «القطاعات» (the ATM crew board's «القطاع», 2026-12-01:
+    // «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو») follows the same rule — LAST,
+    // after «أنواع التشغيل» (docs/12-planning/atm-crew-board.md X-14).
     expect([...OPERATIONS_CATALOG_KINDS]).toEqual([
       'banks',
       'branches',
       'currencies',
       'areas',
       'shiftTypes',
+      'sectors',
     ]);
   });
 });

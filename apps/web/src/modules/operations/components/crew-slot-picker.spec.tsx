@@ -601,7 +601,9 @@ describe('F — away that day, drawn', () => {
       page.indexOf('const giveVan ='),
     );
     // The day's filter is `standingForDay` (lib/crew-plan.ts, pinned there): away, or not his slot.
-    expect(standing).toContain('standingForDay(standingSources, memberOf)');
+    expect(standing).toContain(
+      "standingForDay(standingSources, poolMemberOf, { notInPool: 'leave' })",
+    );
     expect(read('../lib/crew-plan.ts')).toContain('if (awayOf(member) !== null) {');
     expect(standing).toContain("t('operations.crewPlan.standingAway')");
     const van = page.slice(page.indexOf('const giveVan ='), page.indexOf('const exportExcel ='));
@@ -616,10 +618,10 @@ describe('F — away that day, drawn', () => {
     // a fact about one day, so the pool must be asked for the day the board shows (and the save checks).
     const page = read('../pages/CrewBoardPage.tsx');
     expect(page).toContain("const day = date ?? (board.data?.date ?? '').slice(0, 10);");
-    expect(page).toContain("useOperationsCrewDirectory(day === '' ? null : day, day !== '')");
+    expect(page).toContain("useOperationsCrewBranchDirectory(day === '' ? null : day, branch)");
     expect(page).not.toContain('useOperationsCrewDirectory(date)');
     expect(page.indexOf('const day = date')).toBeLessThan(
-      page.indexOf('useOperationsCrewDirectory('),
+      page.indexOf('useOperationsCrewBranchDirectory('),
     );
   });
 });

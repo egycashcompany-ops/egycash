@@ -215,12 +215,20 @@ export const isLockedRefusal = (error: unknown): boolean =>
   error instanceof ApiError && error.code === ErrorCodes.OPERATIONS_SECURED_LOCKED;
 
 /**
+ * §17 (docs/12-planning/atm-crew-board.md): the crew picked is of a branch the account's crew
+ * permission does not reach — every value typed is right, and `errorMessage` words the reason
+ * (errors.ts). Not in `NOT_ABOUT_THE_VALUES`, which the branch form shares: this is the crew's.
+ */
+const WORDED_BY_ERROR_MESSAGE = new Set<string>([ErrorCodes.OPERATIONS_CREW_ROW_OUT_OF_REACH]);
+
+/**
  * The i18n key for a refused shipment save, or `null` when the refusal is not about the values —
  * then the caller shows `errorMessage(error, locale)`.
  */
 export const shipmentSaveErrorKey = (error: unknown): string | null => {
   const known = error instanceof ApiError ? SAVE_ERRORS[error.code] : undefined;
   if (known !== undefined) return known;
+  if (error instanceof ApiError && WORDED_BY_ERROR_MESSAGE.has(error.code)) return null;
   return isAboutSomethingElse(error) ? null : 'operations.shipment.saveFailed';
 };
 

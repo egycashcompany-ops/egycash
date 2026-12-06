@@ -1,0 +1,363 @@
+// «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون» — the pure rules and the wire (module `atm`;
+// docs/12-planning/atm-crew-board.md §8.1, §8.5–§8.7, §9.1, App. B.5).
+//
+// «operations/crew-board — الشاشة دى عاوز زيها بس للATM بس مع بعض التغيرات». One branch, one day.
+// The owner's changes, each a rule below:
+//   · B1 «القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس» — one person per slot: each slot
+//     is an id or null on the wire, never an array;
+//   · B2 «وممكن احط اخصائى مكان القائد لكن العكس لا» — the leader's slot takes a leader or a
+//     specialist, a specialist's slot a specialist only (`atmCrewSlotFits`); a person with no role
+//     recorded is a specialist (D7, the CIT convention);
+//   · A3 / Q-shifts — a van opens as its morning row, «+» adds its evening row, or one row works
+//     «صباحي ومسائي»; «ممكن حد يتكرر الصبح وبليل عادى»: morning and evening may repeat a person,
+//     and a van holds at most one main row and one evening row (D6, `atmCrewPlanIssues`);
+//   · A1 «القطاع» before «الاتجاه», from «القطاعات»; A2 «الملاحظات هنشيلها» — no notes anywhere.
+//
+// "Pure" means no I/O: the board's wire lives here too, so the API and the web read one shape. It
+// is the first ATM contracts file to import an Operations one — the palette, the direction tidier,
+// the catalogs' DTOs and the uncoded-car DTO — the contract-level face of the documented web
+// exception (§10.3): the ATM board is assembled from the CIT board's pieces.
+import { z } from 'zod';
+import { isYmd, objectId, type LocalizedString } from '../common/index.js';
+import {
+  OperationsCrewRowColourSchema,
+  normalizeOperationsDirection,
+  type OperationsCrewRowColourSetting,
+  type OperationsSectorDto,
+  type OperationsShiftTypeDto,
+} from './operations.js';
+import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
+import { ATM_BRANCH_LINKS_MAX, type AtmLeaderDepartmentsSource } from './atm-settings.js';
+
+// ── The vocabularies ────────────────────────────────────────────────────────────────────────────
+
+/** «صباحي» «مسائي» «صباحي ومسائي». */
+export const ATM_CREW_SHIFTS = ['morning', 'evening', 'both'] as const;
+export type AtmCrewShift = (typeof ATM_CREW_SHIFTS)[number];
+/** «قائد» «أخصائي». */
+export const ATM_CREW_ROLES = ['leader', 'specialist'] as const;
+export type AtmCrewRole = (typeof ATM_CREW_ROLES)[number];
+/** «القائد» «أخصائي 1» «أخصائي 2» — one person each (B1). */
+export const ATM_CREW_SLOTS = ['leader', 'specialist1', 'specialist2'] as const;
+export type AtmCrewSlot = (typeof ATM_CREW_SLOTS)[number];
+/** A van's two rows of a day: its main row (morning or both) and its evening row (X-7). */
+export const ATM_CREW_VAN_SLOTS = ['main', 'evening'] as const;
+export type AtmCrewVanSlot = (typeof ATM_CREW_VAN_SLOTS)[number];
+
+/**
+ * D10 — what the two words mean, on the Cairo wall clock: ATM's own two shift windows, the leader
+ * cascade's 06:00–16:00 / 16:00–06:00 (`UpdateAtmReplenishmentSchema`, atm.ts;
+ * apps/api/src/modules/atm/shared/cairo-time.ts).
+ */
+export const ATM_CREW_SHIFT_WINDOWS = {
+  morning: ['06:00', '16:00'],
+  evening: ['16:00', '06:00'],
+} as const;
+
+/**
+ * A day that exists — '2026-02-30' and '2026-2-3' refused: `isYmd`, the pattern and a Date.UTC
+ * round-trip (common/cairo-date.ts). ATM keys days as strings (DA-1).
+ */
+export const CrewDate: z.ZodType<string> = z
+  .string()
+  .refine(isYmd, { message: 'must be a real YYYY-MM-DD date' });
+
+// ── The rules (App. B.5) ────────────────────────────────────────────────────────────────────────
+
+/** D7 — a person with no role recorded is a specialist. */
+export const atmCrewRoleOf = (recorded: AtmCrewRole | null | undefined): AtmCrewRole =>
+  recorded ?? 'specialist';
+
+/** B2 — the leader's slot takes either role; a specialist's slot, a specialist only. */
+export const atmCrewSlotFits = (role: AtmCrewRole, slot: AtmCrewSlot): boolean =>
+  slot === 'leader' || role === 'specialist';
+
+/** The shifts a row works: «صباحي ومسائي» works both. */
+export const atmShiftCovers = (shift: AtmCrewShift): readonly ('morning' | 'evening')[] =>
+  shift === 'both' ? ['morning', 'evening'] : [shift];
+
+/** Do two rows' shifts share a covered shift? morning–evening do not; every other pair does. */
+export const atmShiftsClash = (a: AtmCrewShift, b: AtmCrewShift): boolean =>
+  atmShiftCovers(a).some((s) => atmShiftCovers(b).includes(s));
+
+/** A row's place on its van: morning and «صباحي ومسائي» are the van's main row (X-7). */
+export const atmVanSlotOf = (shift: AtmCrewShift): AtmCrewVanSlot =>
+  shift === 'evening' ? 'evening' : 'main';
+
+// ── The save (§8.7) ─────────────────────────────────────────────────────────────────────────────
+
+const slot = () => objectId().nullable();
+
+/** One row of the board's plan for the day. No `notes` (A2): the schema is strict. */
+export const SaveAtmCrewRowSchema = z
+  .object({
+    /** A saved row of this board and date; absent → a new row. */
+    id: objectId().optional(),
+    /** Null — a row without a van. */
+    vehicleId: objectId().nullable(),
+    shift: z.enum(ATM_CREW_SHIFTS),
+    /** «القطاع» → «القطاعات» (operations_sectors). */
+    sectorId: objectId().nullable(),
+    /** «الاتجاه» — tidied as the CIT board tidies it; its store rule is the CIT one (§8.3). */
+    direction: z.string().min(1).transform(normalizeOperationsDirection).nullable(),
+    /** «التوقيت» — free text, as on the CIT board. */
+    plannedTime: z.string().min(1).max(40).nullable(),
+    /** «النوع» → «أنواع التشغيل» (operations_shift_types). */
+    shiftTypeId: objectId().nullable(),
+    /** As on the CIT board; never on an evening row (DA-10). */
+    rowColour: OperationsCrewRowColourSchema.nullable(),
+    leaderEmployeeId: slot(),
+    specialist1EmployeeId: slot(),
+    specialist2EmployeeId: slot(),
+  })
+  .strict();
+export type SaveAtmCrewRow = z.infer<typeof SaveAtmCrewRowSchema>;
+
+export type AtmCrewPlanIssueCode =
+  | 'DUPLICATE_ROW_ID'
+  | 'SAME_PERSON_IN_ROW'
+  | 'VAN_SHIFT_TAKEN'
+  | 'PERSON_SHIFT_TAKEN'
+  | 'EVENING_ROW_COLOUR';
+export interface AtmCrewPlanIssue {
+  path: ['rows', number, string];
+  code: AtmCrewPlanIssueCode;
+}
+
+/** The three slots of a row, as the wire names them. */
+export const ATM_CREW_SLOT_FIELDS = [
+  'leaderEmployeeId',
+  'specialist1EmployeeId',
+  'specialist2EmployeeId',
+] as const;
+export type AtmCrewSlotField = (typeof ATM_CREW_SLOT_FIELDS)[number];
+/** Each slot's field on the wire. */
+export const ATM_CREW_SLOT_FIELD: Readonly<Record<AtmCrewSlot, AtmCrewSlotField>> = {
+  leader: 'leaderEmployeeId',
+  specialist1: 'specialist1EmployeeId',
+  specialist2: 'specialist2EmployeeId',
+};
+
+/**
+ * §8.1 — every issue of a plan, in this order: a saved row named twice, one person in two slots of
+ * a row, a van's two clashing rows (D6's van half), one person in two clashing rows (its person
+ * half), an evening row with a row colour (DA-10). A clash names the LATER row (or slot). The plan
+ * schema's `superRefine` and the web's pre-save check run this one function. Ids are compared as the
+ * server stores them — lowercased: `objectId()` takes capitals, and the save lowercases every id
+ * after this check, so one id spelled in two cases is one row, one van, one person.
+ */
+export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanIssue[] => {
+  const issues: AtmCrewPlanIssue[] = [];
+  const add = (i: number, field: string, code: AtmCrewPlanIssueCode): void => {
+    issues.push({ path: ['rows', i, field], code });
+  };
+  const same = (id: string | null): string | null => (id === null ? null : id.toLowerCase());
+  const ids = new Set<string>();
+  rows.forEach((row, i) => {
+    if (row.id === undefined) return;
+    const id = row.id.toLowerCase();
+    if (ids.has(id)) add(i, 'id', 'DUPLICATE_ROW_ID');
+    ids.add(id);
+  });
+  rows.forEach((row, i) => {
+    const inRow = new Set<string>();
+    for (const field of ATM_CREW_SLOT_FIELDS) {
+      const person = same(row[field]);
+      if (person === null) continue;
+      if (inRow.has(person)) add(i, field, 'SAME_PERSON_IN_ROW');
+      inRow.add(person);
+    }
+  });
+  rows.forEach((row, i) => {
+    const van = same(row.vehicleId);
+    if (van === null) return;
+    const earlier = rows.slice(0, i);
+    if (earlier.some((r) => same(r.vehicleId) === van && atmShiftsClash(r.shift, row.shift))) {
+      add(i, 'shift', 'VAN_SHIFT_TAKEN');
+    }
+  });
+  rows.forEach((row, i) => {
+    const earlier = rows.slice(0, i).filter((r) => atmShiftsClash(r.shift, row.shift));
+    for (const field of ATM_CREW_SLOT_FIELDS) {
+      const person = same(row[field]);
+      if (
+        person !== null &&
+        earlier.some((r) => ATM_CREW_SLOT_FIELDS.some((f) => same(r[f]) === person))
+      ) {
+        add(i, field, 'PERSON_SHIFT_TAKEN');
+      }
+    }
+  });
+  rows.forEach((row, i) => {
+    if (row.shift === 'evening' && row.rowColour !== null)
+      add(i, 'rowColour', 'EVENING_ROW_COLOUR');
+  });
+  return issues;
+};
+
+/**
+ * The plan schema's `superRefine`. The validation edge reports a custom issue's code as `CUSTOM`
+ * (apps/api/src/infrastructure/http/validate.ts), so the plan code travels in `message` — ATM's
+ * convention (apps/web/src/modules/atm/lib/map-errors.ts); the field is `body.` + the path.
+ */
+export const atmCrewPlanIssuesToZod = (
+  body: { rows: readonly SaveAtmCrewRow[] },
+  ctx: z.RefinementCtx,
+): void => {
+  for (const issue of atmCrewPlanIssues(body.rows)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: issue.path, message: issue.code });
+  }
+};
+
+/**
+ * `POST /atm/crew-board` — the whole day of one branch (§8.7). The rows are the board's plan for the
+ * date: a saved row no `id` names is deleted. `version` is the board branch's day head as read;
+ * `filedAs` is the board's, sent back exactly — a link changed since the read answers 409 stale.
+ */
+export const SaveAtmCrewPlanSchema = z
+  .object({
+    branchId: objectId(),
+    date: CrewDate,
+    version: z.number().int().min(0),
+    /** The board's `filedAs`, sent back (§8.7 step 1). A target and at most every source linked to it. */
+    filedAs: z
+      .array(objectId())
+      .min(1)
+      .max(ATM_BRANCH_LINKS_MAX + 1),
+    rows: z.array(SaveAtmCrewRowSchema).max(500),
+  })
+  .strict()
+  .superRefine(atmCrewPlanIssuesToZod);
+export type SaveAtmCrewPlan = z.infer<typeof SaveAtmCrewPlanSchema>;
+
+// ── The reads (§8.5, §8.6, §9.1) ────────────────────────────────────────────────────────────────
+
+/** `GET /atm/crew-board` — `branchId` required: the page sends the address's or the context's. */
+export const AtmCrewBoardQuerySchema = z
+  .object({ date: CrewDate.optional(), branchId: objectId() })
+  .strict();
+export type AtmCrewBoardQuery = z.infer<typeof AtmCrewBoardQuerySchema>;
+
+/** `GET /atm/crew-roles` — `branchId` required, as on the board. */
+export const AtmCrewRolesQuerySchema = z.object({ branchId: objectId() }).strict();
+export type AtmCrewRolesQuery = z.infer<typeof AtmCrewRolesQuerySchema>;
+
+/** `PUT /atm/crew-roles/:employeeId` — B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد». */
+export const SetAtmCrewRoleSchema = z
+  .object({ branchId: objectId(), role: z.enum(ATM_CREW_ROLES) })
+  .strict();
+export type SetAtmCrewRole = z.infer<typeof SetAtmCrewRoleSchema>;
+
+/** `GET /atm/crew-board/context` — the branches the board and the roles screen may be read for. */
+export interface AtmCrewContextDto {
+  /** In the top bar's order, named as the top bar names them; a linked source is its target. */
+  branches: { id: string; name: LocalizedString; canPlan: boolean }[];
+  /** Where the page opens when the address names no offered branch (`branchChoices`). */
+  defaultBranchId: string | null;
+}
+
+/** One saved row of the board. */
+export interface AtmCrewRowDto {
+  id: string;
+  vehicleId: string | null;
+  shift: AtmCrewShift;
+  sectorId: string | null;
+  direction: string | null;
+  plannedTime: string | null;
+  shiftTypeId: string | null;
+  rowColour: OperationsCrewRowColourSetting | null;
+  leaderEmployeeId: string | null;
+  specialist1EmployeeId: string | null;
+  specialist2EmployeeId: string | null;
+  /** ISO instant — the van-less rows' creation order (DA-24). */
+  createdAt: string;
+}
+
+/** One van of the board: a roster van, or a van a saved row holds (§8.6 step 4). */
+export interface AtmCrewVanDto {
+  vehicleId: string;
+  vehicleCode: string;
+  /** Named by its plate when its code names nothing (Round 32's rule). */
+  uncoded: OperationsUncodedVehicleDto | null;
+  /** Fleet has a duty row («تعيين السيارات») for it that day. */
+  onRoster: boolean;
+  /** Fleet's drivers that day, by name only (as on the CIT board). */
+  drivers: { employeeId: string; fullNameAr: string | null }[];
+  /** False → «لم تعد سيارة صراف آلي في هذا الفرع» (DA-14): shown, kept, never offered. */
+  isAtmVan: boolean;
+  /** Its saved morning or «صباحي ومسائي» row. */
+  main: AtmCrewRowDto | null;
+  evening: AtmCrewRowDto | null;
+}
+
+/** A van a van-less row may take: the branch's ATM vans no row of the board holds. */
+export interface AtmCrewFreeVanDto {
+  vehicleId: string;
+  vehicleCode: string;
+  uncoded: OperationsUncodedVehicleDto | null;
+  inWorkshop: boolean;
+}
+
+/** A person of the board: the branch's ATM crew, and anybody seated on its rows. */
+export interface AtmCrewPersonDto {
+  employeeId: string;
+  code: string;
+  fullNameAr: string;
+  status: string;
+  jobTitle: { id: string; name: LocalizedString } | null;
+  phone: string | null;
+  branchId: string | null;
+  role: AtmCrewRole;
+  /** False — no role set yet on «القادة والأخصائيون»: read as a specialist (D7). */
+  roleRecorded: boolean;
+  /** False — seated on a row of the day but no longer of the branch's ATM crew (DA-14). */
+  inCrew: boolean;
+  availability: 'absent' | 'onLeave' | null;
+}
+
+/** `GET /atm/crew-board` — one branch, one day (§8.6). */
+export interface AtmCrewBoardDto {
+  /** 'YYYY-MM-DD' — the Cairo day (DA-1). */
+  date: string;
+  /** ISO midnight UTC of Cairo today — what the web's `isCrewRecord` reads. */
+  today: string;
+  past: boolean;
+  branch: { id: string; name: LocalizedString };
+  canPlan: boolean;
+  /** The board branch's day head; 0 before its first save. */
+  version: number;
+  /** The board branch, then every source linked to it — sent back by the save (§8.7 step 1). */
+  filedAs: string[];
+  vans: AtmCrewVanDto[];
+  vehiclelessRows: AtmCrewRowDto[];
+  freeVans: AtmCrewFreeVanDto[];
+  workshopVehicleIds: string[];
+  /** Free ATM vans whose code and plate both name nothing — left out of `freeVans`, counted. */
+  unidentifiedVehicles: number;
+  people: AtmCrewPersonDto[];
+  peopleSource: AtmLeaderDepartmentsSource;
+  sectors: OperationsSectorDto[];
+  directions: string[];
+  shiftTypes: OperationsShiftTypeDto[];
+}
+
+/** `POST /atm/crew-board`'s answer: the board as saved, and how many rows the save wrote. */
+export type AtmCrewPlanResultDto = AtmCrewBoardDto & { changedCount: number };
+
+/** One person of «القادة والأخصائيون». */
+export interface AtmCrewRolePersonDto {
+  employeeId: string;
+  code: string;
+  fullNameAr: string;
+  jobTitle: { id: string; name: LocalizedString } | null;
+  role: AtmCrewRole;
+  roleRecorded: boolean;
+}
+
+/** `GET /atm/crew-roles` — every ATM person of the branch (§9.1). */
+export interface AtmCrewRolesDto {
+  branch: { id: string; name: LocalizedString };
+  canPlan: boolean;
+  peopleSource: AtmLeaderDepartmentsSource;
+  people: AtmCrewRolePersonDto[];
+}

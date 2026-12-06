@@ -73,10 +73,7 @@ import { DesignCancel, DesignDialog, DesignSave } from '../../fleet/components/D
 import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIcon';
 import { FleetPager } from '../../fleet/components/FleetPager';
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
-import {
-  useOperationsCrewDirectory,
-  useSaveCrewRequirementsBatch,
-} from '../api/operations-queries';
+import { useOperationsCrewList, useSaveCrewRequirementsBatch } from '../api/operations-queries';
 import { BoardFigurePill, FIGURE_TONE } from '../components/BoardFigures';
 import { ChooseCrewDepartments } from '../components/CrewRosterNotice';
 import { RosterFlagMark, RosterFlagToggle } from '../components/RosterFlagToggle';
@@ -159,9 +156,10 @@ export const RequirementsPage = (): JSX.Element => {
   // Today's `canPlan` rule: setting a flag is a planning decision, on the crew board's grant.
   const canPlan = can('operationsCrew.plan');
 
-  // The roster is day-independent; `null` is the read «إدارات العمليات» and the standing crew make
-  // too, so the three screens share one answer.
-  const directory = useOperationsCrewDirectory(null);
+  // The roster is day-independent: the crew list «إدارات العمليات» and the standing crew read too, so
+  // the three screens share one answer — without ATM's staff since S8 (§16): «ميبقاش ف اوبشن ان نقل
+  // اموال تظهرلها اى حاجة منatm».
+  const directory = useOperationsCrewList();
   const save = useSaveCrewRequirementsBatch();
   const members = directory.data?.members ?? [];
   const loaded = directory.data !== undefined;

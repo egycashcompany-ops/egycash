@@ -39,6 +39,16 @@ import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shar
 
 export interface OperationsCrewAssignmentDoc extends BaseDocFields {
   operationsDayId: Types.ObjectId;
+  /**
+   * The branch whose board the row is on (docs/12-planning/atm-crew-board.md §7.4, D2, DC-6): Q-scope
+   * «نقل الاموال و ATM كل فرع لوحده». Written by every save that creates the row or files one that had
+   * none; the boot back-fill (`migrateCrewRowBranches`) gives the rows before it their van's Fleet
+   * branch, else their first crew member's HR branch, else null — UNATTRIBUTED, shown only to an
+   * organization-wide reader. Optional because a `.lean()` read of a row the back-fill has not
+   * reached returns `undefined`: every reader tests `== null`. Read by the board, its pool and its
+   * save only — every reader after the board keeps reading every row of the day (D2).
+   */
+  branchId?: Types.ObjectId | null;
   /** Null for a row without a van (Round 20). */
   vehicleId: Types.ObjectId | null;
   /**
@@ -93,6 +103,9 @@ const crewSlot = {
 const crewAssignmentSchema = new Schema<OperationsCrewAssignmentDoc>(
   {
     operationsDayId: { type: Schema.Types.ObjectId, required: true },
+    // No index: the board, its pool and its save read the whole day (`findForDay`), because Q11,
+    // `crewed` and the day-wide «بدون سيارة (n)» need every branch's rows (§7.4).
+    branchId: { type: Schema.Types.ObjectId, default: null },
     vehicleId: { type: Schema.Types.ObjectId, default: null },
     fleetDutyAssignmentId: { type: Schema.Types.ObjectId, default: null },
     shiftTypeId: { type: Schema.Types.ObjectId, default: null },

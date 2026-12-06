@@ -88,4 +88,16 @@ describe('atmIndexedModels', () => {
     const listed = new Map(atmIndexedModels().map((entry) => [entry.collection, entry.rowsInLog]));
     expect(listed.get('atm_branch_move_runs')).toBe(true);
   });
+
+  // The crew board (docs/12-planning/atm-crew-board.md §8.2, §11.4): `ux_date_vehicle_slot` (one main
+  // and one evening row per van and day), `ux_branch_date` (the day head's compare-and-set) and
+  // `ux_employee` (one role per person) must exist in production, where nothing else builds them,
+  // and each collection before its first insert inside a save's transaction. Their keys are ids and
+  // days, never a K or S value, so their rows may be logged.
+  it('lists the crew board’s three collections with their rows allowed in the log', () => {
+    const listed = new Map(atmIndexedModels().map((entry) => [entry.collection, entry.rowsInLog]));
+    for (const collection of ['atm_crew_assignments', 'atm_crew_days', 'atm_crew_roles']) {
+      expect(listed.get(collection), collection).toBe(true);
+    }
+  });
 });

@@ -20,6 +20,7 @@ import {
   type CreateOperationsBank,
   type CreateOperationsBankBranch,
   type CreateOperationsCurrency,
+  type CreateOperationsSector,
   type CreateOperationsShipment,
   type CreateOperationsShiftType,
   type DispatchSecuredShipments,
@@ -34,6 +35,9 @@ import {
   type OperationsCaptainReportDto,
   type OperationsCrewAttendanceDayDto,
   type OperationsCrewBoardDto,
+  type OperationsCrewBranchBoardDto,
+  type OperationsCrewBranchDirectoryDto,
+  type OperationsCrewContextDto,
   type OperationsCrewDirectoryDto,
   type OperationsCrewRequirementsDto,
   type OperationsCurrencyDto,
@@ -41,6 +45,7 @@ import {
   type OperationsDeletedShipmentsDto,
   type OperationsExecutionResultDto,
   type OperationsMobileDayDto,
+  type OperationsSectorDto,
   type OperationsShipmentDto,
   type OperationsShipmentHistoryDto,
   type OperationsShipmentType,
@@ -56,6 +61,7 @@ import {
   type OperationsVaultHeldReportDto,
   type OperationsVaultQueueDto,
   type OrderOperationsCurrencies,
+  type OrderOperationsSectors,
   type OrderOperationsShiftTypes,
   type Paginated,
   type PlanOperationsCrew,
@@ -67,6 +73,7 @@ import {
   type UpdateOperationsBank,
   type UpdateOperationsBankBranch,
   type UpdateOperationsCurrency,
+  type UpdateOperationsSector,
   type UpdateOperationsShipment,
   type UpdateOperationsShiftType,
   type ConfirmOperationsDelivery,
@@ -309,25 +316,58 @@ export const deleteShipmentReceiptImage = (id: string): Promise<OperationsShipme
 
 // ── Crew board, roster and requirements (B3 — legacy /tashghela + /requirement) ─────────────
 
-/** The board for a day. No date → TOMORROW, resolved server-side (legacy :2239-2247). */
+/**
+ * The board for a day, the whole company's. No date → TOMORROW, resolved server-side (legacy
+ * :2239-2247). Read by the two dialogs that pick a crew («تعيين طاقم التسليم», the shipment form);
+ * the board page reads one branch's (`getCrewBranchBoard`).
+ */
 export const getCrewBoard = (date: string | null): Promise<OperationsCrewBoardDto> =>
   get<OperationsCrewBoardDto>(
     `/operations/crew-board${date === null ? '' : buildQuery({ date })}`,
   );
 
 /**
+ * «الفرع» (docs/12-planning/atm-crew-board.md §7.2, §7.3): the branches the board may be read for,
+ * and where it opens — decided on the server from the caller's grants and the top bar's branch.
+ */
+export const getCrewContext = (): Promise<OperationsCrewContextDto> =>
+  get<OperationsCrewContextDto>('/operations/crew-board/context');
+
+/**
+ * ONE branch's board for a day (§7.5) — the branch is checked on the server against the caller's
+ * reach (400 `OUT_OF_REACH` outside it). No date → TOMORROW, as above.
+ */
+export const getCrewBranchBoard = (
+  date: string | null,
+  branchId: string,
+): Promise<OperationsCrewBranchBoardDto> =>
+  get<OperationsCrewBranchBoardDto>(`/operations/crew-board${buildQuery({ date, branchId })}`);
+
+/**
  * Saving the board answers with the refreshed board in the same round trip, so the screen never
- * has to guess what the server made of the plan.
+ * has to guess what the server made of the plan — the board of the branch the save named (§7.6).
  */
 export const planCrew = (
   body: PlanOperationsCrew,
-): Promise<OperationsCrewBoardDto & { changedCount: number }> =>
-  post<OperationsCrewBoardDto & { changedCount: number }>('/operations/crew-board', body);
+): Promise<OperationsCrewBranchBoardDto & { changedCount: number }> =>
+  post<OperationsCrewBranchBoardDto & { changedCount: number }>('/operations/crew-board', body);
 
-/** The pool: the roster, with flags, and who is already taken on the requested day. */
+/**
+ * The pool: the roster, with flags, and who is already taken on the requested day. Never ATM's staff
+ * (S8, docs/12-planning/atm-crew-board.md §16): the server leaves them out of every pool.
+ */
 export const getCrewDirectory = (date: string | null): Promise<OperationsCrewDirectoryDto> =>
   get<OperationsCrewDirectoryDto>(
     `/operations/crew-board/directory${date === null ? '' : buildQuery({ date })}`,
+  );
+
+/** ONE branch's pool for the board's day (§7.11), and the people on its rows the pool leaves out. */
+export const getCrewBranchDirectory = (
+  date: string,
+  branchId: string,
+): Promise<OperationsCrewBranchDirectoryDto> =>
+  get<OperationsCrewBranchDirectoryDto>(
+    `/operations/crew-board/directory${buildQuery({ date, branchId })}`,
   );
 
 export const listCrewRequirements = (
@@ -501,13 +541,19 @@ export const dispatchSecured = (body: DispatchSecuredShipments): Promise<unknown
 /**
  * One read for both screens — the day's vans and its محصنات, each with its delivery leg as it stands
  * and the vans its area points at. `date` null → the server's today (Cairo); never an empty `date=`
- * (a 400).
+ * (a 400). §17 — `branchId`: «توزيع المحصنات»'s «الفرع», that branch's vans only (the server checks
+ * it against the crew reach); null → no branch named («تسليم المحصنات», a reader the screen does
+ * not split).
  */
 export const getSecuredDistribution = (
   date: string | null,
+  branchId: string | null = null,
 ): Promise<OperationsSecuredDistributionDto> =>
   get<OperationsSecuredDistributionDto>(
-    `/operations/secured/distribution${buildQuery(date === null || date === '' ? {} : { date })}`,
+    `/operations/secured/distribution${buildQuery({
+      ...(date === null || date === '' ? {} : { date }),
+      ...(branchId === null || branchId === '' ? {} : { branchId }),
+    })}`,
   );
 
 /** «حفظ» — every change of the screen in ONE request, all or nothing (`distributionSaveBody`). */
@@ -573,6 +619,30 @@ export const updateOperationsShiftType = (
 /** The types' dragged order, as the currencies' (`orderCurrencies`): the ids in order; 204. */
 export const orderOperationsShiftTypes = (body: OrderOperationsShiftTypes): Promise<void> =>
   put<void>('/operations/shift-types/order', body);
+
+/**
+ * «القطاعات» (2026-12-01) — the ATM crew board's «القطاع» as reference data: «قبل الاتجاه هيكون فيه
+ * القطاع هيجى من البيانات المرجعيه برضو». The shift types' four calls without the colour, every one
+ * under `operationsCatalog.manage`. Listed in the catalog's dragged order when no `sortBy` is asked
+ * for, archived sectors included unless `isActive` filters them out. No DELETE.
+ */
+export const listOperationsSectors = (
+  params: OperationsListParams,
+): Promise<Paginated<OperationsSectorDto>> =>
+  getPage<OperationsSectorDto>(`/operations/sectors${buildQuery(params)}`);
+
+export const createOperationsSector = (
+  body: CreateOperationsSector,
+): Promise<OperationsSectorDto> => post<OperationsSectorDto>('/operations/sectors', body);
+
+export const updateOperationsSector = (
+  id: string,
+  body: UpdateOperationsSector,
+): Promise<OperationsSectorDto> => patch<OperationsSectorDto>(`/operations/sectors/${id}`, body);
+
+/** The sectors' dragged order, as the shift types': the ids in order; 204. */
+export const orderOperationsSectors = (body: OrderOperationsSectors): Promise<void> =>
+  put<void>('/operations/sectors/order', body);
 
 /**
  * «تقرير البنوك» (Round 14) — the legacy `/vault1_reports`, the vault roll-up that shipped as «تجميع

@@ -33,10 +33,19 @@
 //     a per-DAY fact and this row has no day; demanding it would make the permanent crew of a
 //     vehicle un-editable on any day Fleet had not yet rostered it.
 //
+// S8 — NOTHING OF ATM (docs/12-planning/atm-crew-board.md §16). The owner, 2026-12-01: «كشف الطاقم
+// والطاقم الثابت متغيروش ليه ؟ انا اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm». An
+// ATM van (Fleet's «التشغيل» classified ATM, even when the cash setting names it) is never listed in
+// the rows nor offered by «إضافة سيارة», and the save refuses one added (`OPERATIONS_CREW_VEHICLE_ATM`);
+// somebody of ATM's staff list (the one the ATM board offers) is refused a seat
+// (`OPERATIONS_CREW_MEMBER_ATM`), whatever «إدارات العمليات» ticks. «إضافة سيارة» is not made cash
+// only: it offers what it offered, less the ATM vans.
+//
 // Removal is EXPLICIT and separate from saving. An absent row means "unchanged", never "deleted":
 // the board sends only changed rows, so inferring deletion from absence would empty the fleet the
 // first time someone saved a single edit.
 import {
+  ErrorCodes,
   MAX_PAGE_SIZE,
   OperationsEvents,
   OperationsSettingKeys,
@@ -48,7 +57,7 @@ import {
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { logger } from '../../../infrastructure/logging/logger';
-import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors';
+import { AppError, ConflictError, NotFoundError, ValidationError } from '../../../shared/errors';
 import { auditService } from '../../../platform/audit';
 import { getDirectoryEmployee } from '../../../platform/directory';
 import { emit } from '../../../platform/kernel/event-bus';
@@ -56,7 +65,13 @@ import { unitOfWork } from '../../../platform/kernel/unit-of-work';
 import { diffChanges } from '../../../shared/utils/diff';
 // §9.4 (frozen fleet design): Operations reads the Fleet registry and never writes it.
 import { settingsService } from '../../../platform/settings';
-import { fleetVehicleRepository, fleetVehicleTypeNames } from '../fleet-boundary';
+import {
+  fleetOperationIdsOfKind,
+  fleetVehicleRepository,
+  fleetVehicleTypeNames,
+} from '../fleet-boundary';
+import { isAtmVan } from '../crew/cash-vans';
+import { atmStaffDepartmentIds, isAtmPerson } from '../crew/crew-departments';
 import { slotIds } from '../crew/crew-slots';
 import { byCarForPicker, isUnidentified, uncodedOf } from '../crew/uncoded-vehicles';
 import { CREW_SLOT_FIELD, crewRolesOf, refuseWrongSlots } from '../crew/crew-roles';
@@ -157,18 +172,28 @@ class OperationsStandingCrewService {
 
   /** The standing crew, plus the Fleet vehicles that could still join it. */
   async board(): Promise<OperationsStandingCrewBoardDto> {
-    const [stored, vehicles, cashTransferOperationIds, typeNames] = await Promise.all([
-      operationsStandingCrewRepository.findAll(),
-      this.allVehicles(),
-      settingsService.resolve<string[]>(
-        OperationsSettingKeys.CashTransferOperationIds,
-        ORG_SUBJECT,
-      ),
-      fleetVehicleTypeNames(),
-    ]);
+    const [all, vehicles, cashTransferOperationIds, typeNames, atmOperationIds] = await Promise.all(
+      [
+        operationsStandingCrewRepository.findAll(),
+        this.allVehicles(),
+        settingsService.resolve<string[]>(
+          OperationsSettingKeys.CashTransferOperationIds,
+          ORG_SUBJECT,
+        ),
+        fleetVehicleTypeNames(),
+        // S8 — Fleet's own ATM operations: their vans are never listed nor offered here.
+        fleetOperationIdsOfKind('atm'),
+      ],
+    );
 
     const byId = new Map(vehicles.map((vehicle) => [String(vehicle._id), vehicle]));
-    const inCrew = new Set(stored.map((row) => String(row.vehicleId)));
+    const atmOperations = new Set(atmOperationIds);
+    const isAtm = (vehicle: { operationId: Types.ObjectId | null } | undefined): boolean =>
+      vehicle !== undefined &&
+      isAtmVan(atmOperations, vehicle.operationId == null ? null : String(vehicle.operationId));
+    // S8 — a standing crew on an ATM van is never listed (the owner: none has been entered).
+    const stored = all.filter((row) => !isAtm(byId.get(String(row.vehicleId))));
+    const inCrew = new Set(all.map((row) => String(row.vehicleId)));
     const cashOperations = new Set(cashTransferOperationIds);
     const named = (vehicle: RegistryVehicle) => ({
       vehicleCode: vehicle.code,
@@ -204,8 +229,12 @@ class OperationsStandingCrewService {
     //
     // Unconfigured means UNFILTERED. A filter nobody set up must not quietly hide the fleet, so an
     // install that has not named its cash-transfer operation sees every vehicle and is told why.
+    //
+    // S8 — and never an ATM van, filtered or not: Fleet's ATM operation stays out even when the
+    // setting names it. The list is NOT made cash-only — only the ATM vans leave it.
     const designated = (vehicle: { operationId: Types.ObjectId | null }): boolean =>
-      cashOperations.size === 0 || cashOperations.has(String(vehicle.operationId));
+      (cashOperations.size === 0 || cashOperations.has(String(vehicle.operationId))) &&
+      !isAtm(vehicle);
 
     // ...AND IT HAS TO BE A VEHICLE THAT STILL RUNS. `outOfService` and `disposed` are Fleet
     // saying this van cannot carry anything; offering it a permanent crew would be planning work
@@ -231,7 +260,8 @@ class OperationsStandingCrewService {
       // Round 32 critic — two uncoded cars by their PLATE (their zeros say nothing).
       .sort(byCarForPicker);
 
-    // A vehicle ALREADY in the standing crew is never removed from `rows` by either filter. Fleet
+    // A vehicle ALREADY in the standing crew is never removed from `rows` by either filter — save
+    // an ATM van's (S8, above), which is never a cash crew's. Fleet
     // re-classifying or retiring a van does not un-crew it behind Operations' back — the row is
     // Operations' own statement, and taking it out is Operations' own act. What it DOES mean is
     // that a van sold last week keeps showing its crew until somebody removes it, which is the
@@ -253,21 +283,42 @@ class OperationsStandingCrewService {
     // demands that vehicle's row in the payload before its crew can be released, so a blanket
     // rejection made that crew permanently unmovable and the vehicle permanently unremovable. An
     // unknown vehicle is refused only when somebody is trying to ADD one.
-    const known = new Set(
-      (await operationsStandingCrewRepository.findAll()).map((row) => String(row.vehicleId)),
-    );
-    for (const row of input.rows) {
+    const storedRows = await operationsStandingCrewRepository.findAll();
+    const known = new Set(storedRows.map((row) => String(row.vehicleId)));
+    // S8 — a vehicle ADDED is never an ATM van (Fleet's «التشغيل»; one already held is not asked
+    // again). Fleet's ATM operations are read once, only when the save adds a vehicle.
+    let atmOperations: ReadonlySet<string> | null = null;
+    for (const [index, row] of input.rows.entries()) {
       if (known.has(row.vehicleId)) continue;
-      if ((await fleetVehicleRepository.findById(row.vehicleId)) === null) {
+      const vehicle = await fleetVehicleRepository.findById(row.vehicleId);
+      if (vehicle === null) {
         throw new ValidationError([
           { field: 'body.rows', code: 'UNKNOWN', message: `vehicle ${row.vehicleId} not found` },
         ]);
       }
+      atmOperations ??= new Set(await fleetOperationIdsOfKind('atm'));
+      const operationId = vehicle.operationId == null ? null : String(vehicle.operationId);
+      if (isAtmVan(atmOperations, operationId)) {
+        throw new AppError(
+          ErrorCodes.OPERATIONS_CREW_VEHICLE_ATM,
+          422,
+          `vehicle ${row.vehicleId} is an ATM vehicle (Fleet «التشغيل») — never in the standing crew`,
+          {
+            details: [
+              { field: 'vehicleId', code: 'ATM_VEHICLE', message: row.vehicleId },
+              { field: 'rows', code: 'ROW_INDEX', message: String(index) },
+            ],
+          },
+        );
+      }
     }
 
     // Employee reference integrity through the directory seam: existence and not-exited. No
-    // department, attendance or other flag check; the role a slot takes is asked below (Round 23).
+    // attendance or other flag check; the role a slot takes is asked below (Round 23). The one
+    // department asked is ATM's (S8): nobody of ATM's staff list is NEWLY seated on a vehicle — one
+    // already on that vehicle's standing row stays, by the day's rule.
     const people = [...new Set(input.rows.flatMap(rowCrew))];
+    const departmentOf = new Map<string, string | null>();
     for (const employeeId of people) {
       const employee = await getDirectoryEmployee(employeeId);
       if (employee === null) {
@@ -277,6 +328,31 @@ class OperationsStandingCrewService {
       }
       if (employee.status === 'exited') {
         throw new ConflictError(`employee ${employeeId} has exited and cannot be assigned`);
+      }
+      departmentOf.set(employeeId, employee.departmentId);
+    }
+    if (people.length > 0) {
+      const atmStaff = await atmStaffDepartmentIds();
+      const storedByVehicle = new Map(storedRows.map((row) => [String(row.vehicleId), row]));
+      for (const [index, row] of input.rows.entries()) {
+        const stored = storedByVehicle.get(row.vehicleId);
+        const already = new Set(stored === undefined ? [] : storedCrew(stored));
+        const atm = rowCrew(row).find(
+          (employeeId) =>
+            !already.has(employeeId) && isAtmPerson(atmStaff, departmentOf.get(employeeId)),
+        );
+        if (atm === undefined) continue;
+        throw new AppError(
+          ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
+          422,
+          `employee ${atm} is of the ATM staff list and cannot be on a cash crew`,
+          {
+            details: [
+              { field: 'employeeId', code: 'ATM_CREW', message: atm },
+              { field: 'rows', code: 'ROW_INDEX', message: String(index) },
+            ],
+          },
+        );
       }
     }
 

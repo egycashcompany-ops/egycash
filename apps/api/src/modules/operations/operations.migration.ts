@@ -17,14 +17,17 @@
 // field", not "the list disagrees with the scalar": the scalar is frozen at its pre-migration
 // value, so a disagreement is the NORMAL state of every row edited after the migration ran, and a
 // migration that reconciled them would undo real work on every restart.
-import { type Model, type Types } from 'mongoose';
+import { Types, type Model } from 'mongoose';
 import { OPERATIONS_LEGACY_CREW_ROW_COLOURS } from '@ecms/contracts';
 import { logger } from '../../infrastructure/logging/logger';
+import { getDirectoryEmployees } from '../../platform/directory';
 import { reconcileDeclaredIndexes } from '../../shared/base/index-drift';
 import {
   OperationsCrewAssignmentModel,
   type OperationsCrewAssignmentDoc,
 } from './crew/crew-assignment.model';
+import { crewMembers } from './crew/crew-slots';
+import { fleetVehicleFactsByIds } from './fleet-boundary';
 
 /**
  * A pre-capacity row as it comes back from `lean()`.
@@ -208,8 +211,116 @@ export const migrateCrewRowColoursToPalette = async (): Promise<{ rowsUpdated: n
   return { rowsUpdated };
 };
 
+/** A crew row as the branch back-fill reads it: its van and its people, nothing else. */
+type BranchlessCrewRow = Pick<
+  OperationsCrewAssignmentDoc,
+  '_id' | 'captainEmployeeIds' | 'specialist1EmployeeIds' | 'specialist2EmployeeIds'
+> & { vehicleId?: Types.ObjectId | null };
+
+/**
+ * The crew board per branch (docs/12-planning/atm-crew-board.md §7.4, D2, DC-6) — every crew row is
+ * filed under a branch (`branchId`), and this fills it on the rows written before the field existed,
+ * under this file's three rules:
+ *
+ *   1. NOTHING IS DELETED, NOTHING ELSE IS TOUCHED: one field, set where it is absent.
+ *   2. NOTHING IS INVENTED. The branch is the van's Fleet branch (a deleted or inactive van too: a
+ *      saved row's van may have been retired since), else — a row with no van, a van Fleet holds no
+ *      branch for, or one Fleet does not know — the HR branch of the first crew member in
+ *      `crewMembers` order (captains, then specialist 1, then specialist 2), else NULL: the row is
+ *      UNATTRIBUTED (G-2), shown only to an organization-wide reader, and filed by its next save.
+ *   3. RE-RUNNING CHANGES NOTHING. Pending is "has no field"; null is an answer, never read again.
+ *
+ * Every row, soft-deleted ones included (the slots' reason: history the captain report and the
+ * audit trail still reach). Batches of `BATCH` by an `_id` cursor; per batch ONE Fleet read for the
+ * vans and ONE directory read for the first members. The write repeats the pending condition, so a
+ * save that stamped the row meanwhile wins, and leaves `updatedAt` alone (`timestamps: false`).
+ *
+ * HR's directory seam is registered when HR's module loads, before any module seed runs, so the
+ * HR branches read here are real. A row an old instance writes during a rolling deploy has no
+ * field; it reads as unattributed until the next boot files it.
+ */
+export const migrateCrewRowBranches = async (): Promise<{
+  rowsFiled: number;
+  rowsUnattributed: number;
+}> => {
+  const pendingFilter = { branchId: { $exists: false } };
+  const projection = {
+    _id: 1,
+    vehicleId: 1,
+    captainEmployeeIds: 1,
+    specialist1EmployeeIds: 1,
+    specialist2EmployeeIds: 1,
+  };
+  let rowsFiled = 0;
+  let rowsUnattributed = 0;
+  let after: unknown = null;
+  for (;;) {
+    const pending = await OperationsCrewAssignmentModel.find(
+      after === null ? pendingFilter : { $and: [pendingFilter, { _id: { $gt: after } }] },
+      projection,
+    )
+      .sort({ _id: 1 })
+      .limit(BATCH)
+      .lean<BranchlessCrewRow[]>()
+      .exec();
+    if (pending.length === 0) break;
+    after = pending[pending.length - 1]?._id ?? after;
+
+    const vans = await fleetVehicleFactsByIds([
+      ...new Set(pending.flatMap((row) => (row.vehicleId == null ? [] : [String(row.vehicleId)]))),
+    ]);
+    const vanBranchOf = (row: BranchlessCrewRow): string | null =>
+      row.vehicleId == null ? null : (vans.get(String(row.vehicleId))?.branchId ?? null);
+    const firstMemberOf = (row: BranchlessCrewRow): string | undefined => crewMembers(row)[0];
+    const people = await getDirectoryEmployees([
+      ...new Set(
+        pending.flatMap((row) => {
+          const first = vanBranchOf(row) === null ? firstMemberOf(row) : undefined;
+          return first === undefined ? [] : [first];
+        }),
+      ),
+    ]);
+    const branchOf = (row: BranchlessCrewRow): string | null => {
+      const van = vanBranchOf(row);
+      if (van !== null) return van;
+      const first = firstMemberOf(row);
+      return first === undefined ? null : (people.get(first)?.branchId ?? null);
+    };
+
+    const write = (rows: { row: BranchlessCrewRow; branchId: string | null }[]) =>
+      rows.length === 0
+        ? Promise.resolve(0)
+        : OperationsCrewAssignmentModel.bulkWrite(
+            rows.map(({ row, branchId }) => ({
+              updateOne: {
+                filter: { _id: row._id, ...pendingFilter },
+                update: {
+                  $set: { branchId: branchId === null ? null : new Types.ObjectId(branchId) },
+                },
+                timestamps: false,
+              },
+            })),
+          ).then((result) => result.modifiedCount);
+    const decided = pending.map((row) => ({ row, branchId: branchOf(row) }));
+    // Two writes, so the boot can say how many it filed and how many it left unattributed.
+    rowsFiled += await write(decided.filter((entry) => entry.branchId !== null));
+    rowsUnattributed += await write(decided.filter((entry) => entry.branchId === null));
+    if (pending.length < BATCH) break;
+  }
+
+  if (rowsFiled > 0 || rowsUnattributed > 0) {
+    logger.info(
+      { rowsFiled, rowsUnattributed },
+      'operations: crew rows filed under a branch (unattributed: no van branch and no crew member)',
+    );
+  }
+  return { rowsFiled, rowsUnattributed };
+};
+
 export const runOperationsMigrations = async (): Promise<void> => {
   await migrateCrewSlotsToArrays();
+  // Right after the slots: the branch back-fill reads the slot lists.
+  await migrateCrewRowBranches();
   await migrateCrewAssignmentIndexes();
   await migrateCrewRowColoursToPalette();
 };

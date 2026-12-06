@@ -1206,12 +1206,31 @@ class FleetFuelCardService {
   /**
    * A thumbnail for the photo the card already has — the back-fill of a photo uploaded before 6d,
    * sent by the screen of an editor who may see the full photo. Replaces any thumbnail it had.
+   *
+   * `onlyFor` is the go-live move's (`go-live/fuel-card-thumbs-to-files.ts`): the thumbnail goes on
+   * only while the card still holds THAT photo and no thumbnail. Otherwise 409 before anything is
+   * stored, so a thumbnail somebody sent since the move read the card is never replaced; a write
+   * landing between this read and the card's update is caught by the card's version.
    */
-  async setThumb(ctx: AuthContext, id: string, thumb: UploadedBinary): Promise<FuelCardWithCode> {
+  async setThumb(
+    ctx: AuthContext,
+    id: string,
+    thumb: UploadedBinary,
+    onlyFor: { fileId: string; fileName: string; size: number } | null = null,
+  ): Promise<FuelCardWithCode> {
     validateThumb(thumb.buffer);
     const before = await fleetFuelCardRepository.getById(id);
     const image = before.image ?? null;
     if (image === null) throw new ConflictError('this card has no photo to make a thumbnail of');
+    if (
+      onlyFor !== null &&
+      (image.thumb != null ||
+        String(image.fileId) !== onlyFor.fileId ||
+        image.fileName !== onlyFor.fileName ||
+        image.size !== onlyFor.size)
+    ) {
+      throw new ConflictError('this card has another photo, or a thumbnail already');
+    }
     const { file } = await this.uploadThumb(ctx, id, thumb);
     let updated: FleetFuelCardDoc;
     try {

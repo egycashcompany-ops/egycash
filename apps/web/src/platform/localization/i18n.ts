@@ -12308,7 +12308,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'The Outlook category put on a maintenance mail to show which branch it was filed under. Used only for a branch that has no category of its own in ATM Settings; with none, the mail is still marked read.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
-    'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited. When none is chosen, the department named ATM is used.',
+    'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and on the ATM crew board. When none is chosen, the department named ATM is used.',
   'systemAdmin.settings.descriptions.atm.display':
     'The text size, bold or not, and how dark the tables\' lines are on every ATM page. Set in ATM settings, under «How the pages read».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -12918,7 +12918,7 @@ const en: Record<string, string> = {
   'operations.shipment.vehicle': 'Vehicle',
   'operations.shipment.noCrew': 'Assign later',
   'operations.shipment.noCrewForDay':
-    'No crew is planned for this collection date yet — book the shipment now and assign it from the crew board.',
+    'No crew is planned for this branch on this collection date yet — book the shipment now and assign it from the crew board.',
   'operations.shipment.collectionDate': 'Collection date',
   'operations.shipment.deliveryDate': 'Delivery date',
   'operations.shipment.deliveryDateHint':
@@ -13096,6 +13096,8 @@ const en: Record<string, string> = {
     'This day holds more than {{max}} secured shipments — more than one screen can show.',
   'operations.distribution.noVans':
     'No saved rows of the «محصنة» type on this day — only those are listed here. Give a row that type on the crew board, then save.',
+  'operations.distribution.noVansBranch':
+    'No saved rows of the «محصنة» type for this branch on this day — only those are listed here. Give a row that type on the crew board, then save.',
   'operations.distribution.dropHere': 'Drag shipments here',
   'operations.distribution.emptyVan': 'Nothing on this van',
   'operations.distribution.emptyCrew': 'Nothing on this crew',
@@ -13115,6 +13117,14 @@ const en: Record<string, string> = {
   'operations.distribution.typeIs': 'type «{{type}}»',
   'operations.distribution.notSecuredHint':
     'This row is of type «{{type}}». It is listed only because it already carries secured shipments; it takes no new ones.',
+  // §17 — a van of another branch than «الفرع»'s, listed only for what is saved on it.
+  'operations.distribution.otherBranch': 'Another branch',
+  'operations.distribution.otherBranchHint':
+    'A vehicle of another branch with a saved secured shipment on it: shown with what it carries; it takes no new one from this branch.',
+  'operations.distribution.otherBranchDrop':
+    'This vehicle is of another branch and takes no new secured shipment from this branch.',
+  'operations.distribution.branchCleared':
+    'The branch changed, so the unsaved moves onto the previous branch’s vehicles were cleared.',
   'operations.distribution.notSecuredHintNoType':
     'This row has no type. It is listed only because it already carries secured shipments; it takes no new ones.',
   'operations.distribution.notSecuredDrop':
@@ -13353,7 +13363,7 @@ const en: Record<string, string> = {
     'Who normally crews each cash-transfer vehicle. Each day\u2019s board is seeded from this, and can still be changed for that day.',
   'operations.standingCrew.addVehicle': 'Add a vehicle',
   'operations.standingCrew.unfiltered':
-    'Every active vehicle is offered because no cash-transfer operation is chosen yet. To narrow the list, set “Cash-transfer vehicle operations” under Operations in System settings.',
+    'Every active vehicle except ATM vehicles is offered because no cash-transfer operation is chosen yet. To narrow the list, set “Cash-transfer vehicle operations” under Operations in System settings.',
   'operations.standingCrew.removeFailed': 'Could not remove this vehicle',
   'operations.standingCrew.saveFailed':
     'Could not save. Someone may already hold a standing place on another vehicle.',
@@ -13387,7 +13397,8 @@ const en: Record<string, string> = {
   'operations.standingCrew.picker.filtered': 'Not in the list yet',
   'operations.standingCrew.picker.search': 'Search by vehicle code',
   'operations.standingCrew.columns.actions': 'Remove',
-  'operations.standingCrew.picker.unfiltered': 'Every active vehicle — no operation chosen yet',
+  'operations.standingCrew.picker.unfiltered':
+    'Every active vehicle except ATM vehicles — no operation chosen yet',
   'operations.standingCrew.picker.none': 'No other vehicle can be added',
   'operations.standingCrew.undo.place': 'moving {{name}} to {{where}}',
   'operations.standingCrew.undo.moveCrew': 'moving {{name}} with his crew to {{where}}',
@@ -13847,6 +13858,10 @@ const en: Record<string, string> = {
   'operations.crewPlan.swap.reason.specialistsFull': 'both specialist slots on {{row}} are full',
   'operations.crewPlan.swap.reason.archivedType':
     'an archived type — it is not given to another vehicle',
+  'operations.crewPlan.swap.reason.archivedSector':
+    'an archived sector — it is not given to another vehicle',
+  'operations.crewPlan.swap.reason.archivedSectorPair':
+    'the sector on {{row}} is archived and stays there — so the two sectors are not exchanged',
   'operations.crewPlan.swap.summary': 'Moved: {{moved}} — Kept back: {{kept}}',
   'operations.crewPlan.swap.summaryReplaced':
     'Moved: {{moved}} — Replaced: {{replaced}} — Kept back: {{kept}}',
@@ -13896,6 +13911,37 @@ const en: Record<string, string> = {
   'operations.crewPlan.filter.shownShort': '{{shown}} of {{total}}',
   'operations.crewPlan.filter.clear': 'Clear filters',
   'operations.crewPlan.countsHint': 'Counts every row of the day, whatever the filters show',
+  // The board per branch (docs/12-planning/atm-crew-board.md App. A.1): «الفرع», the cash notices and
+  // the row tags, the standing crew left off for the branch's pool, and the four new refusals.
+  'operations.crewPlan.branch': 'Branch',
+  'operations.crewPlan.branchSelect': 'Choose the branch',
+  'operations.crewPlan.branchChoose': 'Choose a branch to see its crew board.',
+  'operations.crewPlan.branchNone': 'Your account reaches no branch on the crew board.',
+  // §17 — «الفرع» on the screens that pick a crew (the two dialogs, «توزيع المحصنات»).
+  'operations.crewBranch.choose': 'Choose the branch to see its crews.',
+  'operations.crewBranch.cleared':
+    'The branch changed, so the crew chosen before was cleared: it is of another branch.',
+  'operations.crewPlan.cash.none':
+    'This branch has no vehicle whose operation is cash transfer. Each vehicle\'s operation is set in its "Operation" field on the Fleet vehicles screen.',
+  'operations.crewPlan.cash.noneLink': 'Open vehicles',
+  'operations.crewPlan.cash.noneElsewhere': 'Fleet sets it.',
+  'operations.crewPlan.cash.saved':
+    '{{count}} saved row(s) on a vehicle that is not cash transfer. Clear or delete them.',
+  'operations.crewPlan.cash.tag': 'Not cash transfer',
+  'operations.crewPlan.unattributed':
+    '{{count}} row(s) with no branch this day are shown because your access is company-wide; saving files them under this branch.',
+  'operations.crewPlan.unattributedTag': 'No branch',
+  'operations.crewPlan.standingNotInPool':
+    "{{count}} standing-crew member(s) are not in this branch's crew and were not loaded.",
+  'operations.crewPlan.refused.vehicle.notCash': 'Vehicle {{code}} is not a cash-transfer vehicle.',
+  'operations.crewPlan.refused.vehicle.otherBranch': 'Vehicle {{code}} belongs to another branch.',
+  'operations.crewPlan.refused.otherBranch':
+    "{{name}} belongs to another branch and cannot be assigned on this branch's crew board.",
+  'operations.crewPlan.refused.atmCrew':
+    '{{name}} is ATM staff and cannot be assigned on the cash-transfer crew board.',
+  // S8 (docs/12-planning/atm-crew-board.md §16): an ATM van, refused by the save.
+  'operations.crewPlan.refused.vehicle.atm':
+    'Vehicle {{code}} is an ATM vehicle and cannot be on the cash-transfer crew board.',
   // ── Operations B4 — the four secured screens
   'operations.nav.secured': 'Secured shipments',
   'operations.cards.secured': 'The open secured backlog — everything not yet delivered',
@@ -14023,7 +14069,7 @@ const en: Record<string, string> = {
   'operations.secured.receive.print.receivedBy': 'Received by',
   'operations.secured.receive.print.receivedAt': 'Received at',
   // «صرف الخزينة» (Round 10 — every secured shipment in the vault, on the boards' board).
-  'operations.secured.dispatch.noCrew': 'No vehicle on this day has a captain yet.',
+  'operations.secured.dispatch.noCrew': 'No vehicle of this branch has a captain on this day yet.',
   'operations.secured.dispatch.assigned': 'Assigned to the vehicle',
   'operations.secured.dispatch.release': 'Release {{count}}',
   'operations.secured.dispatch.done': 'Released {{count}} shipment(s)',
@@ -14268,6 +14314,27 @@ const en: Record<string, string> = {
   'operations.catalogs.shiftType.colours.cyan': 'Cyan',
   'operations.catalogs.shiftType.colours.pink': 'Pink',
   'operations.catalogs.shiftType.colours.olive': 'Olive',
+  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع» as reference data. "Sectors", never
+  // "Zones": the ATM map's polygons are the zones.
+  'operations.catalogs.tab.sectors': 'Sectors',
+  'operations.catalogs.sector.add': 'Add a sector',
+  'operations.catalogs.sector.edit': 'Edit the sector',
+  'operations.catalogs.sector.empty': 'No sectors yet',
+  'operations.catalogs.sector.name': 'Name (Arabic)',
+  'operations.catalogs.sector.nameEn': 'Name (English)',
+  'operations.catalogs.sector.nameTaken': 'Another sector has this name.',
+  'operations.catalogs.sector.dragToOrder': 'Drag the row to change its order',
+  'operations.catalogs.sector.moveUp': 'Move up',
+  'operations.catalogs.sector.moveDown': 'Move down',
+  'operations.catalogs.sector.orderSaved': 'The order was saved',
+  'operations.catalogs.sector.orderHint':
+    'Drag the rows into the order in which the ATM crew board lists the sectors.',
+  'operations.catalogs.sector.archive': 'Archive',
+  'operations.catalogs.sector.restore': 'Restore',
+  'operations.catalogs.sector.archived':
+    'The sector was archived — the rows that hold it keep it, and it is not offered for a new row.',
+  'operations.catalogs.sector.restored':
+    'The sector was restored — the ATM crew board offers it again.',
   'operations.nav.captainReport': 'Captain report',
   'operations.cards.captainReport': "The period's completed shipments, by captain",
   'operations.nav.bankReport': 'Bank report',
@@ -16637,7 +16704,7 @@ const en: Record<string, string> = {
   'atm.settings.links.added': 'The branches were linked.',
   'atm.settings.leaders.title': 'ATM employees — the leader list',
   'atm.settings.leaders.hint':
-    'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited.',
+    'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and as leaders and specialists on the ATM crew board and on Leaders and specialists, each in their branch.',
   'atm.settings.leaders.byName':
     'No department is ticked, so the ATM department is used by its name.',
   'atm.settings.leaders.noneFound':
@@ -17346,6 +17413,121 @@ const en: Record<string, string> = {
     "The new system cannot read this source's database. Ask the administrator to grant read access, then try again.",
   'atm.settings.legacy.error.moveRunning':
     'A branch data move is running. Wait until it finishes, then try again.',
+  // ── The ATM crew board's words on the shared crew pieces (docs/12-planning/atm-crew-board.md
+  // §10.4 P4, App. A.3): the four keys `ATM_WORDS` says in the board's place. The rest of
+  // `atm.crew.*` arrives with the board's page.
+  'atm.crew.columns.leader': 'Leader',
+  'atm.crew.pools.emptyLeaders': 'No leaders — they are set on Leaders and specialists',
+  'atm.crew.pools.emptySpecialists': "No specialists in the branch's crew",
+  'atm.crew.viewOnly': 'You do not have permission to plan this board in this branch — view only',
+  // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3, S6) ──
+  'atm.nav.crewBoard': 'ATM crew board',
+  'atm.cards.crewBoard':
+    "Each day's ATM van crews: leader, specialists, sector and direction, morning and evening.",
+  'atm.crew.title': 'ATM crew board',
+  'atm.crew.branch': 'Branch',
+  'atm.crew.branchSelect': 'Choose the branch',
+  'atm.crew.branchChoose': 'Choose a branch to see its crew board.',
+  'atm.crew.branchNone': 'Your account reaches no branch on the ATM crew board.',
+  'atm.crew.columns.vehicle': 'Vehicle',
+  'atm.crew.columns.specialist1': 'Specialist 1',
+  'atm.crew.columns.specialist2': 'Specialist 2',
+  'atm.crew.columns.sector': 'Sector',
+  'atm.crew.columns.direction': 'Direction',
+  'atm.crew.columns.time': 'Time',
+  'atm.crew.columns.type': 'Type',
+  'atm.crew.columns.actions': 'Colour',
+  'atm.crew.columns.shift': 'Shift',
+  'atm.crew.shift.morning': 'Morning',
+  'atm.crew.shift.evening': 'Evening',
+  'atm.crew.shift.both': 'Morning and evening',
+  'atm.crew.shift.window.morning': 'From 06:00 to 16:00',
+  'atm.crew.shift.window.evening': 'From 16:00 to 06:00 the next day',
+  'atm.crew.shift.change': 'Change the shift',
+  'atm.crew.shift.eveningExists':
+    'Delete the evening row first to make this row morning and evening',
+  'atm.crew.shift.personClash':
+    '{{name}} is on another row in the same shift — take them off it first',
+  'atm.crew.row.addEvening': 'Add an evening row — {{van}}',
+  'atm.crew.row.removeEvening': 'Delete the evening row',
+  'atm.crew.row.removeBoth': 'Delete the row and its evening row',
+  'atm.crew.sector.choose': 'Choose the sector',
+  'atm.crew.sector.none': 'No sector',
+  'atm.crew.sector.archived': '{{name}} (archived)',
+  'atm.crew.sector.empty': 'No sectors yet — add them on Reference data → Sectors',
+  'atm.crew.vehicles.title': 'ATM vehicles',
+  'atm.crew.vehicles.subtitle': "The branch's vehicles with no crew in this shift",
+  'atm.crew.vehicles.none': 'No other ATM vehicle is free in this branch',
+  'atm.crew.vehicles.search': 'Search by vehicle code or plate',
+  'atm.crew.vehicles.notAtm': 'No longer an ATM vehicle of this branch',
+  'atm.crew.noVans':
+    'This branch has no ATM vehicles. This is set in Fleet, in each vehicle\'s "Operation" field.',
+  'atm.crew.people.notCrew': 'Not ATM crew in this branch',
+  'atm.crew.roster.none':
+    'There is no ATM crew department: none is ticked in "ATM employees — the leader list" on ATM settings, and no department is named for ATM.',
+  'atm.crew.roster.link': 'ATM settings',
+  'atm.crew.roster.emptyBranch':
+    'This branch has no employees in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch\'s ATM department there.',
+  'atm.crew.placedTwice': '{{morning}} morning · {{evening}} evening',
+  'atm.crew.short.leader': 'No leader yet',
+  'atm.crew.undo.kind.addEvening': 'Add an evening row for vehicle {{row}}',
+  'atm.crew.undo.kind.removeEvening': 'Delete the evening row of vehicle {{row}}',
+  'atm.crew.undo.kind.shift': 'Change the shift of row {{row}}',
+  'atm.crew.undo.kind.sector': 'Change the sector of row {{row}}',
+  'atm.crew.saved': 'ATM crew plan saved ({{count}})',
+  'atm.crew.error.ATM_CREW_PLAN_STALE':
+    'The board changed while you worked: another desk saved it, or the branch links changed. Its changes are now shown with yours; review them, then save again.',
+  'atm.crew.error.ATM_CREW_DAY_IN_PAST': 'This day has passed — its board is view only',
+  'atm.crew.error.ATM_CREW_VEHICLE_TAKEN':
+    'Vehicle {{code}} is assigned in the same shift in another branch',
+  'atm.crew.error.ATM_CREW_PERSON_TAKEN':
+    '{{name}} is assigned in the same shift in another branch',
+  'atm.crew.error.ATM_CREW_UNKNOWN_SECTOR': 'The chosen sector is archived — choose another',
+  'atm.crew.error.ATM_CREW_UNKNOWN_SHIFT_TYPE': 'The chosen type is archived — choose another',
+  'atm.crew.error.ATM_CREW_VEHICLE_REFUSED': 'Could not save: check the marked row',
+  'atm.crew.error.ATM_CREW_PERSON_REFUSED': 'Could not save: check the marked row',
+  'atm.crew.refusal.vehicle.NOT_ACTIVE': 'Vehicle {{code}} is not active in Fleet',
+  'atm.crew.refusal.vehicle.NOT_ATM': 'Vehicle {{code}} is not an ATM vehicle in Fleet',
+  'atm.crew.refusal.vehicle.OTHER_BRANCH': 'Vehicle {{code}} belongs to another branch',
+  'atm.crew.refusal.vehicle.IN_WORKSHOP': 'Vehicle {{code}} is in the workshop on this day',
+  'atm.crew.refusal.person.NOT_CREW': '{{name}} is not ATM crew in this branch',
+  'atm.crew.refusal.person.EXITED': '{{name}} no longer works for the company',
+  'atm.crew.refusal.person.ABSENT': '{{name}} is absent on this day',
+  'atm.crew.refusal.person.ON_LEAVE': '{{name}} is on leave on this day',
+  'atm.crew.refusal.person.WRONG_SLOT': "{{name}} is a leader and cannot take a specialist's slot",
+  'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'The vehicle has another row in the same shift',
+  'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} is on two rows in the same shift',
+  'atm.crew.refusal.plan.EVENING_ROW_COLOUR': 'An evening row takes no colour',
+  'atm.crew.refusal.plan.DUPLICATE_ROW_ID':
+    'The same row is listed twice — refresh the page, then save',
+  'atm.crew.refusal.plan.SAME_PERSON_IN_ROW': '{{name}} is in two slots of the same row',
+  'atm.crew.refusal.plan.UNKNOWN_ROW':
+    "The row is no longer on this branch's board — refresh the page",
+  'atm.crew.refusal.plan.TOO_SMALL': 'A direction must contain at least one letter or digit',
+  'atm.crew.refusal.plan.TOO_BIG': 'A direction typed by hand is at most 80 characters',
+  'atm.crew.refusal.OUT_OF_REACH':
+    'This branch is outside your access — refresh the page and choose a branch',
+  'atm.crew.fileStem': 'atm-crew-board',
+  // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2, A.4, S7) ──
+  'atm.nav.crewRoles': 'Leaders and specialists',
+  'atm.cards.crewRoles': 'Set who leads and who is a specialist on the ATM crews.',
+  'atm.crewRoles.title': 'Leaders and specialists',
+  'atm.crewRoles.columns.serial': 'No.',
+  'atm.crewRoles.columns.code': 'Code',
+  'atm.crewRoles.columns.name': 'Name',
+  'atm.crewRoles.columns.jobTitle': 'Job title',
+  'atm.crewRoles.columns.role': 'Role',
+  'atm.crewRoles.role.leader': 'Leader',
+  'atm.crewRoles.role.specialist': 'Specialist',
+  'atm.crewRoles.unset': 'Not set yet',
+  'atm.crewRoles.search': 'Search by name or code',
+  'atm.crewRoles.counts': 'Leaders {{leaders}} · Specialists {{specialists}} · Not set {{unset}}',
+  'atm.crewRoles.rule': "A leader takes the leader's slot only; a specialist takes any slot",
+  'atm.crewRoles.saved.leader': 'Done: {{name}} is a leader',
+  'atm.crewRoles.saved.specialist': 'Done: {{name}} is a specialist',
+  'atm.crewRoles.failed': 'Could not save the role of {{name}}',
+  'atm.crewRoles.empty': "No employees in this branch's ATM crew",
+  'atm.crewRoles.noMatch': 'No results for "{{term}}"',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.
@@ -30383,7 +30565,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'التصنيف الذي يُضاف في Outlook إلى رسالة الصيانة ليبيّن الفرع الذي سُجِّلت عليه. يُستخدم فقط للفرع الذي ليس له تصنيف في «إعدادات الصراف الآلي»، وإن لم يوجد تصنيف تُعلَّم الرسالة مقروءة دون تصنيف.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
-    'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+    'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وفي لوحة تشغيلة الصراف الآلي. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
   'systemAdmin.settings.descriptions.atm.display':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول في كل صفحات الصراف الآلي. يُضبط من إعدادات الصراف الآلي، في «شكل الصفحات».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -30971,7 +31153,7 @@ const ar: Record<string, string> = {
   'operations.shipment.vehicle': 'المركبة',
   'operations.shipment.noCrew': 'التعيين لاحقًا',
   'operations.shipment.noCrewForDay':
-    'لا توجد تشغيلة مخطَّطة لتاريخ التحصيل هذا بعد — سجّل الشحنة الآن وعيّنها من لوحة التشغيلة.',
+    'لا توجد تشغيلة مخطَّطة لهذا الفرع في تاريخ التحصيل هذا بعد — سجّل الشحنة الآن وعيّنها من لوحة التشغيلة.',
   'operations.shipment.collectionDate': 'تاريخ التحصيل',
   'operations.shipment.deliveryDate': 'تاريخ التسليم',
   'operations.shipment.deliveryDateHint': 'يوم الخروج للتسليم — اليوم التالي للاستلام ما لم يُغيَّر.',
@@ -31138,6 +31320,8 @@ const ar: Record<string, string> = {
     'محصنات هذا اليوم أكثر من {{max}} — أكثر مما يمكن عرضه مرة واحدة.',
   'operations.distribution.noVans':
     'لا توجد صفوف محفوظة من نوع «محصنة» لهذا اليوم، ولا يُعرض هنا غيرها. اجعل نوع الصف «محصنة» في لوحة التشغيلة ثم اضغط «حفظ».',
+  'operations.distribution.noVansBranch':
+    'لا توجد صفوف محفوظة من نوع «محصنة» لهذا الفرع في هذا اليوم، ولا يُعرض هنا غيرها. اجعل نوع الصف «محصنة» في لوحة التشغيلة ثم اضغط «حفظ».',
   'operations.distribution.dropHere': 'اسحب المحصنات إلى هنا',
   'operations.distribution.emptyVan': 'لا توجد محصنات على هذه السيارة',
   'operations.distribution.emptyCrew': 'لا توجد محصنات على هذا الطاقم',
@@ -31156,6 +31340,13 @@ const ar: Record<string, string> = {
   'operations.distribution.typeIs': 'النوع «{{type}}»',
   'operations.distribution.notSecuredHint':
     'نوع هذا الصف «{{type}}»، ويُعرض لأنه يحمل محصنات وُضعت عليه من قبل، ولا يأخذ محصنات جديدة.',
+  'operations.distribution.otherBranch': 'من فرع آخر',
+  'operations.distribution.otherBranchHint':
+    'سيارة من فرع آخر عليها محصنة محفوظة؛ تبقى معروضة بما عليها، ولا تأخذ محصنة جديدة من هذا الفرع.',
+  'operations.distribution.otherBranchDrop':
+    'هذه السيارة من فرع آخر، فلا تأخذ محصنة جديدة من هذا الفرع.',
+  'operations.distribution.branchCleared':
+    'تغيّر الفرع، فأُلغي ما لم يُحفظ من توزيع على سيارات الفرع السابق.',
   'operations.distribution.notSecuredHintNoType':
     'هذا الصف بلا نوع، ويُعرض لأنه يحمل محصنات وُضعت عليه من قبل، ولا يأخذ محصنات جديدة.',
   'operations.distribution.notSecuredDrop': 'هذا الصف ليس من نوع محصنة، فلا يأخذ محصنات جديدة.',
@@ -31383,7 +31574,7 @@ const ar: Record<string, string> = {
     'مَن يقود كل مركبة من مركبات نقل الأموال في المعتاد. تشغيلة كل يوم تنزل من هنا، ويظل تعديلها لذلك اليوم ممكنًا.',
   'operations.standingCrew.addVehicle': 'إضافة سيارة',
   'operations.standingCrew.unfiltered':
-    'كل المركبات النشطة معروضة لأنه لم يُحدَّد بعد تشغيل نقل الأموال. لتضييق القائمة، حدِّد «تشغيل مركبات نقل الأموال» في إعدادات النظام ضمن العمليات.',
+    'كل المركبات النشطة عدا سيارات الصراف الآلي معروضة لأنه لم يُحدَّد بعد تشغيل نقل الأموال. لتضييق القائمة، حدِّد «تشغيل مركبات نقل الأموال» في إعدادات النظام ضمن العمليات.',
   'operations.standingCrew.removeFailed': 'تعذّر إزالة هذه المركبة',
   'operations.standingCrew.saveFailed':
     'تعذّر الحفظ. قد يكون أحد الأفراد له مكان ثابت على مركبة أخرى.',
@@ -31416,7 +31607,8 @@ const ar: Record<string, string> = {
   'operations.standingCrew.picker.filtered': 'لم تُضف إلى القائمة بعد',
   'operations.standingCrew.picker.search': 'بحث بكود السيارة',
   'operations.standingCrew.columns.actions': 'إزالة',
-  'operations.standingCrew.picker.unfiltered': 'كل السيارات النشطة — لم يُحدَّد التشغيل بعد',
+  'operations.standingCrew.picker.unfiltered':
+    'كل السيارات النشطة عدا سيارات الصراف الآلي — لم يُحدَّد التشغيل بعد',
   'operations.standingCrew.picker.none': 'لا توجد سيارة أخرى يمكن إضافتها',
   'operations.standingCrew.undo.place': 'نقل {{name}} إلى {{where}}',
   'operations.standingCrew.undo.moveCrew': 'نقل {{name}} مع طاقمه إلى {{where}}',
@@ -31856,6 +32048,9 @@ const ar: Record<string, string> = {
   'operations.crewPlan.swap.reason.captainFull': 'خانة القائد في {{row}} ممتلئة',
   'operations.crewPlan.swap.reason.specialistsFull': 'خانتا الأخصائيين في {{row}} ممتلئتان',
   'operations.crewPlan.swap.reason.archivedType': 'نوع مؤرشف — لا يُعطى لسيارة أخرى',
+  'operations.crewPlan.swap.reason.archivedSector': 'قطاع موقوف — لا يُعطى لسيارة أخرى',
+  'operations.crewPlan.swap.reason.archivedSectorPair':
+    'قطاع {{row}} موقوف ويبقى عليها — فلا يُبادَل القطاعان',
   'operations.crewPlan.swap.summary': 'نُقل: {{moved}} — بقي: {{kept}}',
   'operations.crewPlan.swap.summaryReplaced':
     'نُقل: {{moved}} — استُبدل: {{replaced}} — بقي: {{kept}}',
@@ -31905,6 +32100,35 @@ const ar: Record<string, string> = {
   'operations.crewPlan.filter.shownShort': '{{shown}} من {{total}}',
   'operations.crewPlan.filter.clear': 'مسح التصفية',
   'operations.crewPlan.countsHint': 'تَعُدّ كل صفوف اليوم أيًّا كانت التصفية',
+  // اللوحة لكل فرع (docs/12-planning/atm-crew-board.md App. A.1): «الفرع»، وتنبيهات نقل الأموال
+  // وعلامتا الصف، ومن تُرك من الطاقم الثابت خارج طاقم الفرع، والرفض الجديد.
+  'operations.crewPlan.branch': 'الفرع',
+  'operations.crewPlan.branchSelect': 'اختر الفرع',
+  'operations.crewPlan.branchChoose': 'اختر فرعًا لعرض تشغيلته.',
+  'operations.crewPlan.branchNone': 'لا يصل حسابك إلى أي فرع في لوحة التشغيلة.',
+  'operations.crewBranch.choose': 'اختر الفرع لعرض طواقمه.',
+  'operations.crewBranch.cleared': 'تغيّر الفرع، فأُلغي اختيار الطاقم السابق لأنه من فرع آخر.',
+  'operations.crewPlan.cash.none':
+    'لا توجد في هذا الفرع سيارة تشغيلها «نقل الأموال». يُحدَّد تشغيل كل سيارة في حقل «التشغيل» على شاشة السيارات في «الحركة».',
+  'operations.crewPlan.cash.noneLink': 'فتح السيارات',
+  'operations.crewPlan.cash.noneElsewhere': 'يعدّله قسم الحركة.',
+  'operations.crewPlan.cash.saved':
+    '{{count}} صف محفوظ على سيارة تشغيلها ليس «نقل الأموال». يُرجى تفريغه أو حذفه.',
+  'operations.crewPlan.cash.tag': 'ليست نقل أموال',
+  'operations.crewPlan.unattributed':
+    '{{count}} صف بلا فرع في هذا اليوم يظهر هنا لأن صلاحيتك على مستوى الشركة؛ يُسجَّل في هذا الفرع عند حفظه.',
+  'operations.crewPlan.unattributedTag': 'بلا فرع',
+  'operations.crewPlan.standingNotInPool':
+    '{{count}} من الطاقم الثابت ليسوا ضمن طاقم هذا الفرع، فلم يُحمَّلوا.',
+  'operations.crewPlan.refused.vehicle.notCash': 'السيارة {{code}} ليست من سيارات نقل الأموال.',
+  'operations.crewPlan.refused.vehicle.otherBranch': 'السيارة {{code}} تتبع فرعًا آخر.',
+  'operations.crewPlan.refused.otherBranch':
+    '{{name}} يتبع فرعًا آخر، ولا يُعيَّن على تشغيلة هذا الفرع.',
+  'operations.crewPlan.refused.atmCrew':
+    '{{name}} من موظفي الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال.',
+  // S8 (§16): سيارة صراف آلي يرفضها الحفظ.
+  'operations.crewPlan.refused.vehicle.atm':
+    'السيارة {{code}} من سيارات الصراف الآلي، ولا تُعيَّن على تشغيلة نقل الأموال.',
   // ── العمليات B4 — شاشات المحصنات الأربع
   'operations.nav.secured': 'الشحنات المحصنة',
   'operations.cards.secured': 'سجل المحصنات المفتوح — كل ما لم يُسلَّم بعد',
@@ -32024,7 +32248,7 @@ const ar: Record<string, string> = {
   'operations.secured.receive.print.receivedBy': 'المستلم',
   'operations.secured.receive.print.receivedAt': 'وقت الاستلام',
   // «صرف الخزينة» (الجولة 10 — كل المحصنات التي بالخزينة، بشكل لوحات الشحنات).
-  'operations.secured.dispatch.noCrew': 'لا توجد مركبة لها قائد في هذا اليوم.',
+  'operations.secured.dispatch.noCrew': 'لا توجد مركبة لها قائد في هذا الفرع في هذا اليوم.',
   'operations.secured.dispatch.assigned': 'تم التعيين على المركبة',
   'operations.secured.dispatch.release': 'صرف {{count}}',
   'operations.secured.dispatch.done': 'تم صرف {{count}} شحنة',
@@ -32258,6 +32482,26 @@ const ar: Record<string, string> = {
   'operations.catalogs.shiftType.colours.cyan': 'سماوي فاتح',
   'operations.catalogs.shiftType.colours.pink': 'وردي فاتح',
   'operations.catalogs.shiftType.colours.olive': 'زيتوني',
+  // «القطاعات» (2026-12-01) — «القطاع» في لوحة تشغيلة الصراف الآلي كبيانات مرجعية.
+  'operations.catalogs.tab.sectors': 'القطاعات',
+  'operations.catalogs.sector.add': 'إضافة قطاع',
+  'operations.catalogs.sector.edit': 'تعديل قطاع',
+  'operations.catalogs.sector.empty': 'لا توجد قطاعات بعد',
+  'operations.catalogs.sector.name': 'الاسم (عربي)',
+  'operations.catalogs.sector.nameEn': 'الاسم (إنجليزي)',
+  'operations.catalogs.sector.nameTaken': 'يوجد قطاع آخر بهذا الاسم.',
+  'operations.catalogs.sector.dragToOrder': 'اسحب الصف لتغيير ترتيبه',
+  'operations.catalogs.sector.moveUp': 'نقل لأعلى',
+  'operations.catalogs.sector.moveDown': 'نقل لأسفل',
+  'operations.catalogs.sector.orderSaved': 'تم حفظ الترتيب',
+  'operations.catalogs.sector.orderHint':
+    'اسحب الصفوف بالترتيب الذي تعرض به لوحة تشغيلة الصراف الآلي القطاعات.',
+  'operations.catalogs.sector.archive': 'إيقاف',
+  'operations.catalogs.sector.restore': 'تفعيل',
+  'operations.catalogs.sector.archived':
+    'تم إيقاف القطاع — تحتفظ به الصفوف التي تحمله، ولا يُختار لصف جديد.',
+  'operations.catalogs.sector.restored':
+    'تم تفعيل القطاع — يُعرض في لوحة تشغيلة الصراف الآلي من جديد.',
   'operations.nav.captainReport': 'تقرير القادة',
   'operations.cards.captainReport': 'الشحنات المكتملة خلال الفترة، حسب القائد',
   'operations.nav.bankReport': 'تقرير البنوك',
@@ -34560,7 +34804,7 @@ const ar: Record<string, string> = {
   'atm.settings.links.added': 'تم ربط الفرعين.',
   'atm.settings.leaders.title': 'موظفو الصراف الآلي — قائمة القائد',
   'atm.settings.leaders.hint':
-    'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة.',
+    'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، وقادةً وأخصائيين في لوحة تشغيلة الصراف الآلي وفي «القادة والأخصائيون»، كلٌّ في فرعه.',
   'atm.settings.leaders.byName': 'لم تُحدَّد أي إدارة، لذلك تُستخدم إدارة الصراف الآلي باسمها.',
   'atm.settings.leaders.noneFound':
     'لم تُحدَّد أي إدارة ولا توجد إدارة باسم الصراف الآلي، لذلك قائمة القائد فارغة. حدّد إدارة موظفي الصراف الآلي.',
@@ -35253,6 +35497,112 @@ const ar: Record<string, string> = {
     'لا يستطيع النظام الجديد قراءة قاعدة بيانات هذا المصدر. اطلب من المسؤول منح صلاحية القراءة، ثم أعد المحاولة.',
   'atm.settings.legacy.error.moveRunning':
     'يجري الآن نقل بيانات فرع. انتظر حتى ينتهي، ثم أعد المحاولة.',
+  // ── كلمات لوحة تشغيلة الصراف الآلي على أجزاء التشغيلة المشتركة (`ATM_WORDS`) ──
+  'atm.crew.columns.leader': 'القائد',
+  'atm.crew.pools.emptyLeaders': 'لا يوجد قادة — يُحدَّدون في «القادة والأخصائيون»',
+  'atm.crew.pools.emptySpecialists': 'لا يوجد أخصائيون في طاقم الفرع',
+  'atm.crew.viewOnly': 'لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط',
+  // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3، S6) ──
+  'atm.nav.crewBoard': 'لوحة تشغيلة الصراف الآلي',
+  'atm.cards.crewBoard':
+    'أطقم سيارات الصراف الآلي لكل يوم: القائد والأخصائيان والقطاع والاتجاه، صباحًا ومساءً.',
+  'atm.crew.title': 'لوحة تشغيلة الصراف الآلي',
+  'atm.crew.branch': 'الفرع',
+  'atm.crew.branchSelect': 'اختر الفرع',
+  'atm.crew.branchChoose': 'اختر فرعًا لعرض تشغيلته.',
+  'atm.crew.branchNone': 'لا يصل حسابك إلى أي فرع في لوحة تشغيلة الصراف الآلي.',
+  'atm.crew.columns.vehicle': 'السيارة',
+  'atm.crew.columns.specialist1': 'أخصائي 1',
+  'atm.crew.columns.specialist2': 'أخصائي 2',
+  'atm.crew.columns.sector': 'القطاع',
+  'atm.crew.columns.direction': 'الاتجاه',
+  'atm.crew.columns.time': 'التوقيت',
+  'atm.crew.columns.type': 'النوع',
+  'atm.crew.columns.actions': 'اللون',
+  'atm.crew.columns.shift': 'الوردية',
+  'atm.crew.shift.morning': 'صباحي',
+  'atm.crew.shift.evening': 'مسائي',
+  'atm.crew.shift.both': 'صباحي ومسائي',
+  'atm.crew.shift.window.morning': 'من 06:00 إلى 16:00',
+  'atm.crew.shift.window.evening': 'من 16:00 إلى 06:00 من اليوم التالي',
+  'atm.crew.shift.change': 'تغيير الوردية',
+  'atm.crew.shift.eveningExists': 'احذف الصف المسائي أولًا لجعل الصف صباحيًا ومسائيًا',
+  'atm.crew.shift.personClash': '{{name}} معيَّن على صف آخر في الوردية نفسها — أخرجه منه أولًا',
+  'atm.crew.row.addEvening': 'إضافة صف مسائي — {{van}}',
+  'atm.crew.row.removeEvening': 'حذف الصف المسائي',
+  'atm.crew.row.removeBoth': 'حذف الصف وصفه المسائي',
+  'atm.crew.sector.choose': 'اختر القطاع',
+  'atm.crew.sector.none': 'بدون قطاع',
+  'atm.crew.sector.archived': '{{name}} (موقوف)',
+  'atm.crew.sector.empty': 'لا توجد قطاعات بعد — تُضاف من «البيانات المرجعية» ← «القطاعات»',
+  'atm.crew.vehicles.title': 'سيارات الصراف الآلي',
+  'atm.crew.vehicles.subtitle': 'سيارات الفرع التي لا طاقم عليها في هذه الوردية',
+  'atm.crew.vehicles.none': 'لا توجد سيارة صراف آلي أخرى متاحة في هذا الفرع',
+  'atm.crew.vehicles.search': 'بحث بكود السيارة أو لوحتها',
+  'atm.crew.vehicles.notAtm': 'لم تعد سيارة صراف آلي في هذا الفرع',
+  'atm.crew.noVans':
+    'لا توجد سيارات صراف آلي في هذا الفرع. يُحدَّد ذلك في «الحركة» من حقل «التشغيل» لكل سيارة.',
+  'atm.crew.people.notCrew': 'ليس من طاقم الصراف الآلي في هذا الفرع',
+  'atm.crew.roster.none':
+    'لا توجد إدارة لطاقم الصراف الآلي: لم تُحدَّد إدارة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي»، ولا توجد إدارة باسم «الصراف الآلي».',
+  'atm.crew.roster.link': 'إعدادات الصراف الآلي',
+  'atm.crew.roster.emptyBranch':
+    'لا يوجد في هذا الفرع موظفون في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع.',
+  'atm.crew.placedTwice': '{{morning}} صباحي · {{evening}} مسائي',
+  'atm.crew.short.leader': 'لا يوجد قائد بعد',
+  'atm.crew.undo.kind.addEvening': 'إضافة صف مسائي للسيارة {{row}}',
+  'atm.crew.undo.kind.removeEvening': 'حذف الصف المسائي للسيارة {{row}}',
+  'atm.crew.undo.kind.shift': 'تغيير وردية الصف {{row}}',
+  'atm.crew.undo.kind.sector': 'تغيير قطاع الصف {{row}}',
+  'atm.crew.saved': 'تم حفظ تشغيلة الصراف الآلي ({{count}})',
+  'atm.crew.error.ATM_CREW_PLAN_STALE':
+    'تغيّرت اللوحة في أثناء عملك: حفظها مكتب آخر، أو تغيّر ربط الفروع. عُرضت تغييراتها مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
+  'atm.crew.error.ATM_CREW_DAY_IN_PAST': 'هذا يوم مضى — لوحته للعرض فقط',
+  'atm.crew.error.ATM_CREW_VEHICLE_TAKEN': 'السيارة {{code}} معيَّنة في الوردية نفسها في فرع آخر',
+  'atm.crew.error.ATM_CREW_PERSON_TAKEN': '{{name}} معيَّن في الوردية نفسها في فرع آخر',
+  'atm.crew.error.ATM_CREW_UNKNOWN_SECTOR': 'القطاع المختار موقوف — اختر قطاعًا آخر',
+  'atm.crew.error.ATM_CREW_UNKNOWN_SHIFT_TYPE': 'النوع المختار موقوف — اختر نوعًا آخر',
+  'atm.crew.error.ATM_CREW_VEHICLE_REFUSED': 'تعذَّر الحفظ: راجع الصف المحدَّد',
+  'atm.crew.error.ATM_CREW_PERSON_REFUSED': 'تعذَّر الحفظ: راجع الصف المحدَّد',
+  'atm.crew.refusal.vehicle.NOT_ACTIVE': 'السيارة {{code}} ليست نشطة في «الحركة»',
+  'atm.crew.refusal.vehicle.NOT_ATM': 'السيارة {{code}} ليست سيارة صراف آلي في «الحركة»',
+  'atm.crew.refusal.vehicle.OTHER_BRANCH': 'السيارة {{code}} تابعة لفرع آخر',
+  'atm.crew.refusal.vehicle.IN_WORKSHOP': 'السيارة {{code}} في الصيانة في هذا اليوم',
+  'atm.crew.refusal.person.NOT_CREW': '{{name}} ليس من طاقم الصراف الآلي في هذا الفرع',
+  'atm.crew.refusal.person.EXITED': '{{name}} لم يعد يعمل في الشركة',
+  'atm.crew.refusal.person.ABSENT': '{{name}} غائب في هذا اليوم',
+  'atm.crew.refusal.person.ON_LEAVE': '{{name}} في إجازة في هذا اليوم',
+  'atm.crew.refusal.person.WRONG_SLOT': '{{name}} قائد، فلا يوضع في خانة الأخصائي',
+  'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'للسيارة صف آخر في الوردية نفسها',
+  'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} على صفين في الوردية نفسها',
+  'atm.crew.refusal.plan.EVENING_ROW_COLOUR': 'الصف المسائي لا يُلوَّن',
+  'atm.crew.refusal.plan.DUPLICATE_ROW_ID': 'الصف نفسه مذكور مرتين — حدّث الصفحة ثم احفظ',
+  'atm.crew.refusal.plan.SAME_PERSON_IN_ROW': '{{name}} في خانتين من الصف نفسه',
+  'atm.crew.refusal.plan.UNKNOWN_ROW': 'الصف لم يعد في لوحة هذا الفرع — حدّث الصفحة',
+  'atm.crew.refusal.plan.TOO_SMALL': 'يجب أن يحتوي الاتجاه على حرف أو رقم واحد على الأقل',
+  'atm.crew.refusal.plan.TOO_BIG': 'الاتجاه المكتوب يدويًا 80 حرفًا على الأكثر',
+  'atm.crew.refusal.OUT_OF_REACH': 'هذا الفرع خارج صلاحيتك — حدّث الصفحة واختر فرعًا',
+  'atm.crew.fileStem': 'atm-crew-board',
+  // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2، A.4، S7) ──
+  'atm.nav.crewRoles': 'القادة والأخصائيون',
+  'atm.cards.crewRoles': 'تحديد من يعمل قائدًا ومن يعمل أخصائيًا في أطقم الصراف الآلي.',
+  'atm.crewRoles.title': 'القادة والأخصائيون',
+  'atm.crewRoles.columns.serial': 'م',
+  'atm.crewRoles.columns.code': 'الكود',
+  'atm.crewRoles.columns.name': 'الاسم',
+  'atm.crewRoles.columns.jobTitle': 'الوظيفة',
+  'atm.crewRoles.columns.role': 'الدور',
+  'atm.crewRoles.role.leader': 'قائد',
+  'atm.crewRoles.role.specialist': 'أخصائي',
+  'atm.crewRoles.unset': 'لم يُحدَّد بعد',
+  'atm.crewRoles.search': 'بحث بالاسم أو الكود',
+  'atm.crewRoles.counts': 'القادة {{leaders}} · الأخصائيون {{specialists}} · لم يُحدَّد {{unset}}',
+  'atm.crewRoles.rule': 'القائد يوضع في خانة القائد فقط، والأخصائي في أي خانة',
+  'atm.crewRoles.saved.leader': 'تم: {{name}} قائدًا',
+  'atm.crewRoles.saved.specialist': 'تم: {{name}} أخصائيًا',
+  'atm.crewRoles.failed': 'تعذَّر حفظ دور {{name}}',
+  'atm.crewRoles.empty': 'لا يوجد موظفون في طاقم الصراف الآلي لهذا الفرع',
+  'atm.crewRoles.noMatch': 'لا توجد نتائج لـ «{{term}}»',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.

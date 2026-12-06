@@ -4,6 +4,8 @@
 // operational name until something else happens to refetch it. Nothing throws, nothing logs — the
 // operator simply reads a stale value and believes it. So the invalidation fan-out is asserted
 // directly, against a real QueryClient.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorCodes } from '@ecms/contracts';
@@ -20,6 +22,11 @@ import {
   __vaultQueueKey,
   __vaultSealCheckKey,
 } from './operations-queries';
+
+const read = (rel: string): string =>
+  readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+const SOURCE = read('./operations-queries.ts');
+const API_SOURCE = read('./operations-api.ts');
 
 /** Seed one cache entry per feature so "did it become stale?" is answerable per feature. */
 const seed = (qc: QueryClient): void => {
@@ -416,6 +423,24 @@ describe('crew board write fan-out (B3)', () => {
     await qc.invalidateQueries({ queryKey: __operationsKeys.crewDirectory });
 
     expect(isStale(qc, __operationsKeys.dayBoard)).toBe(false);
+  });
+
+  // S8 (docs/12-planning/atm-crew-board.md §16): the crew list «كشف الأطقم», «الطاقم الثابت» and
+  // «إدارات العمليات» read is the pool's read for no day — the server leaves ATM's staff out of every
+  // pool, so there is no second read to keep apart (code review 2026-12-02). It rides the pool's
+  // subtree: a plan, a flag write or a settings save stales it with the pool.
+  it('reads the crew list as the pool for no day — one key, staled with the pool', async () => {
+    const qc = new QueryClient();
+    seedCrew(qc);
+    const list = listKey('operations', 'crewDirectory', { date: 'tomorrow' });
+    qc.setQueryData(list, { members: [] });
+    await qc.invalidateQueries({ queryKey: __operationsKeys.crewDirectory });
+    expect(qc.getQueryState(list)?.isInvalidated).toBe(true);
+    expect(SOURCE).toMatch(
+      /export const useOperationsCrewList = \(enabled = true\) =>\s*useOperationsCrewDirectory\(null, enabled\);/u,
+    );
+    expect(SOURCE).not.toContain('withoutAtm');
+    expect(API_SOURCE).not.toContain('withoutAtm');
   });
 
   it('keeps board, pool and roster on separate subtrees', () => {

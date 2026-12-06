@@ -1,10 +1,12 @@
 // The manifest guards: the module registers cleanly, and its surfaces are exactly what the
 // shipped slices claim. The pin-the-numbers block (pages.spec precedent) moves with every slice:
-// 15 permissions (Round 10 added `operationsVault.cancelReceipt`), 5 pages, 13 route prefixes,
-// 12 collections (Round 20 added `/operations/shift-types` and `operations_shift_types`). B6 adds `/operations/areas` and
+// 15 permissions (Round 10 added `operationsVault.cancelReceipt`), 5 pages, 14 route prefixes,
+// 14 collections (Round 20 added `/operations/shift-types` and `operations_shift_types`). B6 adds `/operations/areas` and
 // `operations_areas` — the legacy /data_edit city list — under the EXISTING catalog grants, and
 // the vault roll-up joins the EXISTING reports prefix, so no permission or page moves. Round 29b
 // adds the 13th collection, `operations_go_live_runs` — the deploy's one-time loads' run rows.
+// «القطاعات» (2026-12-01, docs/12-planning/atm-crew-board.md §6) adds the 14th prefix and the
+// 14th collection, `/operations/sectors` and `operations_sectors`, under the EXISTING catalog grant.
 import { describe, expect, it } from 'vitest';
 import { platformSatisfies, validateManifest } from '../../platform/kernel/module-registry';
 import { operationsModule, operationsPages, operationsPermissions } from './operations.module';
@@ -56,6 +58,7 @@ describe('operations module manifest (B6)', () => {
       '/operations/days',
       '/operations/mobile',
       '/operations/reports',
+      '/operations/sectors',
       '/operations/secured',
       '/operations/shift-types',
       '/operations/shipments',
@@ -70,6 +73,7 @@ describe('operations module manifest (B6)', () => {
       'operations_currencies',
       'operations_days',
       'operations_go_live_runs',
+      'operations_sectors',
       'operations_shift_types',
       'operations_shipment_assignments',
       'operations_shipments',

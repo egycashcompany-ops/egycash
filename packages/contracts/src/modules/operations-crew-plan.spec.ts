@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CREW_SLOT_CAPACITY,
+  CreateOperationsSectorSchema,
   CreateOperationsShiftTypeSchema,
   OPERATIONS_CREW_AVAILABILITIES,
   OPERATIONS_CREW_FREE_VEHICLE_GROUPS,
@@ -16,9 +17,11 @@ import {
   OPERATIONS_LEGACY_CREW_ROW_COLOURS,
   OPERATIONS_SHIFT_TYPE_COLOURS,
   OperationsCrewAssignmentChangedPayloadV1,
+  OrderOperationsSectorsSchema,
   OrderOperationsShiftTypesSchema,
   PlanOperationsCrewSchema,
   SetOperationsStandingCrewSchema,
+  UpdateOperationsSectorSchema,
   UpdateOperationsShiftTypeSchema,
   canonicalCrewRowColour,
   canonicalOperationsDirection,
@@ -32,8 +35,9 @@ import {
 import { ErrorCodes } from '../errors/index.js';
 
 const oid = (n: number): string => n.toString(16).padStart(24, '0');
+// The board sends the branch it plans with every save (docs/12-planning/atm-crew-board.md §7.13).
 const plan = (body: Record<string, unknown>) =>
-  PlanOperationsCrewSchema.safeParse({ date: '2026-08-18', ...body });
+  PlanOperationsCrewSchema.safeParse({ date: '2026-08-18', branchId: oid(0xb1), ...body });
 
 describe('the shift-type catalog («أنواع التشغيل»)', () => {
   it('takes a name, an optional English name and a colour of the palette', () => {
@@ -66,6 +70,68 @@ describe('the shift-type catalog («أنواع التشغيل»)', () => {
       false,
     );
     expect(OrderOperationsShiftTypesSchema.safeParse({ ids: [] }).success).toBe(false);
+  });
+});
+
+// «القطاعات» (2026-12-01, the ATM crew board's «القطاع») — «قبل الاتجاه هيكون فيه القطاع هيجى من
+// البيانات المرجعيه برضو»: built as «أنواع التشغيل» is, without the colour.
+describe('the sector catalog («القطاعات»)', () => {
+  it('takes a trimmed name of at most 60 characters and an optional English name', () => {
+    expect(CreateOperationsSectorSchema.parse({ name: ' القطاع الشمالي ' })).toEqual({
+      name: 'القطاع الشمالي',
+      nameEn: null,
+    });
+    expect(
+      CreateOperationsSectorSchema.parse({ name: 'القطاع الشمالي', nameEn: ' North ' }),
+    ).toEqual({ name: 'القطاع الشمالي', nameEn: 'North' });
+    expect(CreateOperationsSectorSchema.safeParse({ name: '' }).success).toBe(false);
+    expect(CreateOperationsSectorSchema.safeParse({ name: '   ' }).success).toBe(false);
+    expect(CreateOperationsSectorSchema.safeParse({ name: 'س'.repeat(60) }).success).toBe(true);
+    expect(CreateOperationsSectorSchema.safeParse({ name: 'س'.repeat(61) }).success).toBe(false);
+    expect(
+      CreateOperationsSectorSchema.safeParse({ name: 'س', nameEn: 'N'.repeat(61) }).success,
+    ).toBe(false);
+    expect(CreateOperationsSectorSchema.safeParse({ name: 'س', sortOrder: 3 }).success).toBe(true);
+    expect(CreateOperationsSectorSchema.safeParse({ name: 'س', sortOrder: -1 }).success).toBe(
+      false,
+    );
+  });
+
+  it('is strict — no colour, no seed key, nothing the catalog does not hold', () => {
+    expect(CreateOperationsSectorSchema.safeParse({ name: 'س', colour: 'rose' }).success).toBe(
+      false,
+    );
+    expect(CreateOperationsSectorSchema.safeParse({ name: 'س', isActive: false }).success).toBe(
+      false,
+    );
+    expect(UpdateOperationsSectorSchema.safeParse({ seedKey: 'x', version: 0 }).success).toBe(
+      false,
+    );
+    expect(UpdateOperationsSectorSchema.safeParse({ colour: 'rose', version: 0 }).success).toBe(
+      false,
+    );
+  });
+
+  it('edits by version, archives with isActive, and has no delete', () => {
+    expect(UpdateOperationsSectorSchema.safeParse({ isActive: false }).success).toBe(false);
+    expect(UpdateOperationsSectorSchema.safeParse({ isActive: false, version: 0 }).success).toBe(
+      true,
+    );
+    expect(UpdateOperationsSectorSchema.parse({ name: ' جنوب ', version: 2 })).toEqual({
+      name: 'جنوب',
+      version: 2,
+    });
+  });
+
+  it('orders by a list of distinct ids, kept in the order given', () => {
+    const ids = [oid(3), oid(1), oid(2)];
+    expect(OrderOperationsSectorsSchema.parse({ ids })).toEqual({ ids });
+    expect(OrderOperationsSectorsSchema.safeParse({ ids: [oid(1), oid(1)] }).success).toBe(false);
+    expect(OrderOperationsSectorsSchema.safeParse({ ids: [] }).success).toBe(false);
+    expect(OrderOperationsSectorsSchema.safeParse({ ids: ['north'] }).success).toBe(false);
+    expect(OrderOperationsSectorsSchema.safeParse({ ids: [oid(1)], extra: true }).success).toBe(
+      false,
+    );
   });
 });
 

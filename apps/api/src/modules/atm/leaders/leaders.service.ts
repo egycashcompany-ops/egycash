@@ -9,6 +9,7 @@
 // service, so it is audited (`platform.setting`) like every other ATM setting.
 import {
   AtmSettingKeys,
+  atmStaffDepartments,
   type AtmLeaderDepartmentDto,
   type AtmLeaderDepartmentsDto,
   type AtmLeaderDepartmentsSource,
@@ -26,7 +27,7 @@ import { isAtmDepartmentName, toLeaderOptions } from './leader-list';
 
 const ORG_SUBJECT = { userId: null, branchId: null };
 
-interface LeaderSource {
+export interface LeaderSource {
   configuredIds: string[];
   /** Every active department, org-wide. */
   departments: OrgUnitOptionDto[];
@@ -36,23 +37,22 @@ interface LeaderSource {
 }
 
 class AtmLeadersService {
-  /** The ticked departments, or — none ticked — the ATM department(s) found by name. */
-  private async source(): Promise<LeaderSource> {
+  /**
+   * The ticked departments, or — none ticked — the ATM department(s) found by name. Public since the
+   * ATM crew board and «القادة والأخصائيون» read the same list (docs/12-planning/atm-crew-board.md
+   * §5.5, R-5): "who staffs the ATM department is one fact about the company" (atm.settings.ts), so
+   * the leader pickers and the crew board offer one population, read one way. Since S8 every
+   * cash-transfer crew screen takes the same population away (docs/12-planning/atm-crew-board.md §16).
+   */
+  async source(): Promise<LeaderSource> {
     const configuredIds = await settingsService.resolve<string[]>(
       AtmSettingKeys.MaintenanceLeaderDepartmentIds,
       ORG_SUBJECT,
     );
     const departments = await departmentService.options();
-    if (configuredIds.length > 0) {
-      return { configuredIds, departments, effectiveIds: configuredIds, source: 'configured' };
-    }
-    const byName = departments.filter((unit) => isAtmDepartmentName(unit.name)).map((u) => u.id);
-    return {
-      configuredIds,
-      departments,
-      effectiveIds: byName,
-      source: byName.length > 0 ? 'byName' : 'none',
-    };
+    // S8 (§16): the resolution is `@ecms/contracts`' pure `atmStaffDepartments`, the one the
+    // cash-transfer crew screens call to leave these same people out — one list, read one way.
+    return { configuredIds, departments, ...atmStaffDepartments(configuredIds, departments) };
   }
 
   /** The pickers' names — `[]` when no department is ticked and none is named for ATM. */

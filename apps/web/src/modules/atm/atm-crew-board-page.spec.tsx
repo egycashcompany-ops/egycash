@@ -35,6 +35,13 @@ const API = read('./api/crew-api.ts');
 
 const t = (key: string, params?: Record<string, string | number>, locale: Locale = 'ar'): string =>
   translate(locale, key, params);
+/** What a slice of markup reads as: its tags gone, the quotes read back, the spaces one. */
+const text = (html: string): string =>
+  html
+    .replace(/<[^>]+>/gu, ' ')
+    .replace(/&quot;/gu, '"')
+    .replace(/&#x27;/gu, "'")
+    .replace(/\s+/gu, ' ');
 
 const BRANCH = 'b5000000000000000000a001';
 const OTHER = 'b5000000000000000000a002';
@@ -152,6 +159,8 @@ const PLANNER = ['atmCrew.view', 'atmCrew.plan', 'atmSettings.manage'];
 const render = (
   options: {
     board?: Partial<AtmCrewBoardDto>;
+    /** The branch whose board is answered (the page asks only the branch it opens on). */
+    boardBranch?: string;
     context?: AtmCrewContextDto;
     permissions?: readonly string[];
     locale?: Locale;
@@ -161,7 +170,7 @@ const render = (
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   qc.setQueryData(atmCrewContextKey(), options.context ?? ONE_BRANCH);
-  qc.setQueryData(atmCrewBoardKey(DAY, BRANCH), boardOf(options.board));
+  qc.setQueryData(atmCrewBoardKey(DAY, options.boardBranch ?? BRANCH), boardOf(options.board));
   const locale = options.locale ?? 'ar';
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
@@ -273,6 +282,25 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
 });
 
 describe('the board as drawn', () => {
+  // §18 — the owner, 2026-12-06: «شيل كلمة يوم التشغيلة دى». The day box draws no words on the bar;
+  // the date keeps its name for a screen reader.
+  it('the day box draws no «يوم التشغيلة», in both languages; the date keeps its name', () => {
+    expect(PAGE.replace(/\s+/gu, ' ')).toContain(
+      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} hideLabel />',
+    );
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({ locale });
+      const bar = html.slice(html.indexOf('data-crew-plan-bar="true"'));
+      const words = t('operations.crewPlan.day', undefined, locale);
+      expect(tagOf(bar, 'data-distribution-day="true"')).toContain(`aria-label="${words}"`);
+      const shown = bar
+        .slice(0, bar.indexOf('<table'))
+        .replace(/<[^>]+>/gu, ' ')
+        .replace(/\s+/gu, ' ');
+      expect(shown).not.toContain(words);
+    }
+  });
+
   it('«الفرع» is the bar’s first control', () => {
     const html = render();
     const bar = html.slice(html.indexOf('data-crew-plan-bar="true"'));
@@ -387,6 +415,118 @@ describe('the board as drawn', () => {
   });
 });
 
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «الصراف الالى مش هيختار ادارات
+// هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». The pools hold only those whose role is
+// recorded on «القادة والأخصائيون»; somebody with none is in neither (D7's specialist no longer fills
+// them); with nobody of the branch recorded, the pools say so and link to «القادة والأخصائيون».
+describe('§20 — the pools hold the recorded only', () => {
+  const S2 = 'e5000000000000000000a012';
+  /** One pool's markup, by its `data-plan-pool`. */
+  const poolOf = (html: string, pool: 'captains' | 'specialists'): string => {
+    const at = html.indexOf(`data-plan-pool="${pool}"`);
+    expect(at, pool).toBeGreaterThan(-1);
+    return html.slice(at, html.indexOf('</section>', at));
+  };
+  const nameOf = (employeeId: string): string => `موظف تجريبي ${employeeId.slice(-2)}`;
+
+  it('somebody with no role recorded is in neither pool; the recorded are in theirs', () => {
+    const html = render({
+      board: {
+        people: [
+          person(L1, { role: 'leader' }),
+          person(S1),
+          person(S2, { role: 'specialist', roleRecorded: false }),
+        ],
+      },
+    });
+    expect(text(poolOf(html, 'captains'))).toContain(nameOf(L1));
+    expect(text(poolOf(html, 'specialists'))).toContain(nameOf(S1));
+    for (const pool of ['captains', 'specialists'] as const) {
+      expect(text(poolOf(html, pool)), pool).not.toContain(nameOf(S2));
+    }
+    expect(html).not.toContain('data-atm-crew-pool-hint');
+  });
+
+  it('nobody of the branch recorded: each pool says so, linking to «القادة والأخصائيون»', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({
+        locale,
+        board: {
+          people: [
+            person(L1, { role: 'specialist', roleRecorded: false }),
+            person(S1, { role: 'specialist', roleRecorded: false }),
+          ],
+        },
+      });
+      for (const pool of ['captains', 'specialists'] as const) {
+        const markup = poolOf(html, pool);
+        expect(text(markup), `${locale} ${pool}`).toContain(
+          t('atm.crew.pools.noRoles', undefined, locale),
+        );
+        expect(markup).toContain(`href="/atm/crew-roles?branch=${BRANCH}"`);
+        expect(text(markup)).toContain(t('atm.crew.pools.rolesLink', undefined, locale));
+      }
+    }
+  });
+
+  it('leaders recorded, no specialist: the specialists’ pool says where they are set', () => {
+    const html = render({
+      board: {
+        people: [person(L1, { role: 'leader' }), person(S2, { roleRecorded: false })],
+      },
+    });
+    expect(text(poolOf(html, 'specialists'))).toContain(t('atm.crew.pools.emptySpecialists'));
+    expect(html).not.toContain('data-atm-crew-pool-hint');
+  });
+});
+
+// Code review of §20, finding 3 (case 3): the save refuses somebody newly placed with no role
+// recorded (`NO_ROLE`), so every way of seating him anew — the drop, a pick, «ضع هنا», «تبديل» —
+// asks `roleRecorded`, and says the refusal in the save's own words.
+describe('§20 — nobody with no role recorded is seated anew', () => {
+  it('the drop, a pick and «ضع هنا» ask whether his role is recorded; the swap keeps him on his row', () => {
+    expect(PAGE).toContain('const recordedOf = (employeeId: string): boolean =>');
+    expect(PAGE).toContain('personById.get(employeeId)?.roleRecorded !== false');
+    expect(PAGE).toMatch(
+      /atmResolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
+    );
+    expect(PAGE).toContain('marked: recordedOf,');
+  });
+
+  it('says it in NO_ROLE’s words, not B2’s', () => {
+    const say = PAGE.slice(
+      PAGE.indexOf('const sayRefusal = ('),
+      PAGE.indexOf("// ── A slot's list (P3)"),
+    );
+    expect(say).toContain('refusedAsNoRole(decision.reason)');
+    expect(say).toContain("t('atm.crew.refusal.person.NO_ROLE', vars)");
+  });
+
+  // Second review of §20's fixes, finding 2: §20.3 and the CHANGELOG said every gesture refuses
+  // «in NO_ROLE's words». Only the toast of a drop, a pick or «ضع هنا» does; «تبديل» and the slot
+  // under a drag say it in the shared words of §20.5 — what the documents say now.
+  it('«تبديل» and the slot under a drag say it in the shared words; the toast alone in NO_ROLE’s', () => {
+    expect(PAGE.match(/'atm\.crew\.refusal\.person\.NO_ROLE'/gu)).toHaveLength(1);
+    const swap = PAGE.slice(PAGE.indexOf('<CrewSwapDialog<AtmPlanRow>'));
+    expect(swap.slice(0, swap.indexOf('/>\n'))).toContain('rules={swapRules}');
+    expect(read('../operations/components/CrewSwapDialog.tsx')).toContain(
+      't(`operations.crewPlan.swap.reason.${reason}`, { row: toRow })',
+    );
+    expect(PAGE).toContain('overDecision={overDecision}');
+    expect(read('../operations/components/CrewPlanSlot.tsx')).toContain(
+      'refusedAsNoRole(overDecision.reason)',
+    );
+    expect(t('operations.crewPlan.swap.reason.noRole')).toBe(
+      'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
+    );
+    expect(t('operations.crewPlan.wrongSlot.over.noRole')).toBe('لم يُحدَّد دوره بعد');
+    expect(t('operations.crewPlan.swap.reason.noRole', undefined, 'en')).toBe(
+      'no role set yet — takes no new slot until one is set',
+    );
+    expect(t('operations.crewPlan.wrongSlot.over.noRole', undefined, 'en')).toBe('No role set yet');
+  });
+});
+
 describe('the notices of §10.8 item 4', () => {
   it('no ATM vans in the branch', () => {
     expect(render({ board: { vans: [] } })).toContain('data-atm-crew-notice="noVans"');
@@ -409,19 +549,53 @@ describe('the notices of §10.8 item 4', () => {
     expect(render()).not.toContain('data-atm-crew-notice="emptyBranch"');
   });
 
-  it('no branch chosen, or none in reach — one line, and no table', () => {
-    const several: AtmCrewContextDto = {
-      branches: [
-        { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' }, canPlan: true },
-        { id: OTHER, name: { ar: 'فرع تجريبي آخر', en: 'Other test branch' }, canPlan: false },
-      ],
-      defaultBranchId: null,
-    };
-    const choose = render({ context: several });
-    expect(choose).toContain(t('atm.crew.branchChoose'));
-    expect(choose).not.toContain('data-crew-plan-grid');
+  it('none in reach — one line, and no table', () => {
     const none = render({ context: { branches: [], defaultBranchId: null } });
     expect(none).toContain(t('atm.crew.branchNone'));
+    expect(none).not.toContain('data-crew-plan-grid');
+  });
+});
+
+describe('several branches: the page opens with data at once (§19)', () => {
+  const branches: AtmCrewContextDto['branches'] = [
+    { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' }, canPlan: true },
+    { id: OTHER, name: { ar: 'فرع تجريبي آخر', en: 'Other test branch' }, canPlan: true },
+  ];
+  /** «الفرع»: its tag, and its options as [value, selected]. */
+  const branchSelect = (html: string) => {
+    const at = html.indexOf('data-crew-branch="true"');
+    const select = html.slice(html.lastIndexOf('<', at), html.indexOf('</select>', at));
+    return {
+      tag: tagOf(html, 'data-crew-branch="true"'),
+      options: [...select.matchAll(/<option value="([^"]*)"( selected="")?/gu)].map((m) => [
+        m[1],
+        m[2] !== undefined,
+      ]),
+    };
+  };
+
+  it('opens on the context’s default — the caller’s branch — with its board drawn, no choice asked', () => {
+    const html = render({ context: { branches, defaultBranchId: OTHER }, boardBranch: OTHER });
+    expect(html).toContain('data-crew-plan-grid');
+    expect(html).toContain('ATM-T52');
+    expect(html).not.toContain('data-crew-branch-prompt');
+    // «الفرع» stays, open, listing both in the server's order — the default chosen in it.
+    const select = branchSelect(html);
+    expect(select.tag).not.toContain(' disabled=""');
+    expect(select.options).toEqual([
+      [BRANCH, false],
+      [OTHER, true],
+    ]);
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
+    const html = render({ context: { branches, defaultBranchId: null } });
+    expect(html).toContain('data-crew-plan-grid');
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(branchSelect(html).options).toEqual([
+      [BRANCH, true],
+      [OTHER, false],
+    ]);
   });
 });
 

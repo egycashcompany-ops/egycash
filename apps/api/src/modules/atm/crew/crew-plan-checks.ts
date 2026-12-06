@@ -143,12 +143,16 @@ export interface AtmPersonCheckFacts {
   status: string;
   inCrew: boolean;
   role: AtmCrewRole;
+  /** A role is set for him on «القادة والأخصائيون» (§20). */
+  roleRecorded: boolean;
 }
 
 /**
  * Step 5 — a person newly placed must be of the board's ATM crew (`NOT_CREW` — HR knows nobody by
  * that id, or he is not of the branch's crew), not have left (`EXITED`), not be away that day
- * (`ABSENT`, `ON_LEAVE`) and fit the slot (`WRONG_SLOT`, B2). Named by the person's id.
+ * (`ABSENT`, `ON_LEAVE`), have a role recorded on «القادة والأخصائيون» (`NO_ROLE`, §20 — the owner,
+ * 2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»; D7's specialist is only for a
+ * seat he already holds) and fit the slot (`WRONG_SLOT`, B2). Named by the person's id.
  */
 export const personRefusalDetails = (
   placed: readonly PlacedPerson[],
@@ -169,9 +173,11 @@ export const personRefusalDetails = (
               ? 'ABSENT'
               : availability === 'onLeave'
                 ? 'ON_LEAVE'
-                : !atmCrewSlotFits(person.role, slot)
-                  ? 'WRONG_SLOT'
-                  : null;
+                : !person.roleRecorded
+                  ? 'NO_ROLE'
+                  : !atmCrewSlotFits(person.role, slot)
+                    ? 'WRONG_SLOT'
+                    : null;
     return code === null
       ? []
       : [{ field: `body.rows.${index}.${field}`, code, message: employeeId }];

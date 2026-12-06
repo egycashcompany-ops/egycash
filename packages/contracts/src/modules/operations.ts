@@ -1818,7 +1818,8 @@ export interface OperationsVaultHeldReportDto {
 //      assigned exactly as in legacy. (Owner decision, carried since PR 1.)
 //      ROUND 23 — the owner reversed it for the two role flags, and only those: «ممنوع ان اعين قائد
 //      مكان اخصائى والعكس الا فى حالة انه قائد اخصائى». «قائد» and «أخصائي» now decide which SLOT a
-//      person may newly take (`crewRoleOf`, `fitsCrewSlot`); the other eight still gate nothing.
+//      person may newly take (`crewMarksFitSlot`: Round 23's `fitsCrewSlot` on `crewRoleOf`, and —
+//      §20 — nobody marked neither takes any slot newly); the other eight still gate nothing.
 //   2. The record is OPERATIONS-OWNED, not a set of extra columns on the HR employee. Legacy wrote
 //      them onto `employees` because it had one database and no module boundary; ECMS does. HR
 //      owns the person, Operations owns "what this person is to Operations", and the two meet
@@ -2283,6 +2284,25 @@ export const fitsCrewSlot = (role: OperationsCrewRole, slot: OperationsCrewSlot)
   role === 'dual' || (slot === 'captain' ? role === 'captain' : role === 'specialist');
 
 /**
+ * §20 (docs/12-planning/atm-crew-board.md) — is he marked on «كشف الأطقم»: «قائد», «أخصائي», or both?
+ * The owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى». Somebody marked neither — or with no
+ * requirements row — is on neither column of the board and the standing crew until he is marked.
+ */
+export const isCrewRoleMarked = (
+  requirements: { isCaptain: boolean; isSpecialist: boolean } | null | undefined,
+): boolean => requirements?.isCaptain === true || requirements?.isSpecialist === true;
+
+/**
+ * §20 — may somebody with these marks NEWLY take this slot? Round 23's rule on his role
+ * (`fitsCrewSlot`), and nobody marked neither «قائد» nor «أخصائي» takes any slot: `crewRoleOf` reads
+ * him as a specialist (the answer for a seat he already holds), but the role is only the one marked.
+ */
+export const crewMarksFitSlot = (
+  requirements: { isCaptain: boolean; isSpecialist: boolean } | null | undefined,
+  slot: OperationsCrewSlot,
+): boolean => isCrewRoleMarked(requirements) && fitsCrewSlot(crewRoleOf(requirements), slot);
+
+/**
  * Round 20 — the row's tint on the crew board: «وعاوز زرا يبقى فى كذا لون اقدر الون به الصف». A
  * planner's mark, nothing more: no rule reads it.
  *
@@ -2648,14 +2668,21 @@ export interface OperationsCrewBranchBoardDto extends Omit<OperationsCrewBoardDt
 }
 
 /**
- * `GET /operations/crew-board/context` (§7.3): the branches the board may be read for, and where the
- * page opens. Decided on the server from the caller's grants and the top bar's branch; a branch the
- * browser sends is only ever checked against this.
+ * `GET /operations/crew-board/context` (§7.3): the branches the board — and the three crew-picking
+ * screens (§17) — may be read for, and where the page opens. Decided on the server from the caller's
+ * grants, the top bar's branch and his own HR branch; a branch the browser sends is only ever checked
+ * against this.
  */
 export interface OperationsCrewContextDto {
   /** The branches the board may be read for (DC-3), by code — named as the top bar names them. */
   branches: { id: string; name: LocalizedString; canPlan: boolean }[];
-  /** Where the page opens when the address names no offered branch (`branchChoices`, §7.1). */
+  /**
+   * Where the page opens when the address names no offered branch (`branchChoices`, §7.1, §19): the
+   * top bar's branch when it is offered, else the caller's own HR branch when it is offered, else
+   * the FIRST of `branches` (the first entry «الفرع» lists) — so the page opens with data at once,
+   * and «الفرع» switches among several. Null only when `branches` is empty. Never a security fact:
+   * the server checks every read and save against the caller's grants.
+   */
   defaultBranchId: string | null;
 }
 
@@ -2774,9 +2801,11 @@ const crewDirection = () =>
  *   · A person NEWLY put on the row must not be away that day (the pool's `availability`: HR has
  *     them absent, or on leave) → else 422 `OPERATIONS_CREW_MEMBER_ABSENT`. Somebody already on the
  *     row stays, so a planner can still save the row's other changes.
- *   · Round 23 — a person NEWLY put in a slot must fit it (`fitsCrewSlot`: «قائد الطاقم» a captain
- *     or a dual, «أخصائي 1/2» a specialist or a dual) → else 422 `OPERATIONS_CREW_MEMBER_WRONG_SLOT`.
- *     Somebody already in that same slot of that same row stays.
+ *   · Round 23 — a person NEWLY put in a slot must fit it by his marks (`crewMarksFitSlot`: «قائد
+ *     الطاقم» a captain or a dual, «أخصائي 1/2» a specialist or a dual — and, §20, nobody marked
+ *     neither «قائد» nor «أخصائي» on «كشف الأطقم» fits any slot newly) → else 422
+ *     `OPERATIONS_CREW_MEMBER_WRONG_SLOT`. Somebody already in that same slot of that same row
+ *     stays.
  *   · Up to `CREW_SLOT_CAPACITY` people per slot (here). «من 1 ل 2 قادة و من 2 ل 4 اخصائيين» — the
  *     MINIMUMS are the board's warning (⚠), never a refusal: legacy enforced none (:2419), and a
  *     van is planned in steps.
@@ -3094,7 +3123,8 @@ const standingCrewSlot = (): z.ZodOptional<z.ZodArray<z.ZodString>> =>
 
 /**
  * One vehicle's standing crew. Beyond the shape, the server holds it to the day's own slot rule
- * (Round 23): a person NEWLY put in a slot must fit it (`fitsCrewSlot`) → else 422
+ * (Round 23): a person NEWLY put in a slot must fit it by his marks (`crewMarksFitSlot` — and, §20,
+ * nobody marked neither «قائد» nor «أخصائي» fits any slot newly) → else 422
  * `OPERATIONS_CREW_MEMBER_WRONG_SLOT`; somebody already in that slot of that vehicle's row stays.
  * The day is seeded from this row, so a seat the day would refuse must not be written here either.
  *

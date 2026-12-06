@@ -290,29 +290,17 @@ describe('«القادة والأخصائيون» (B3, D9)', () => {
     expect(listed.people.every((p) => p.role === 'specialist' && !p.roleRecorded)).toBe(true);
     expect((await roles(A, token.aViewer)).canPlan).toBe(false);
 
-    // A saved row seats atmA1 as a specialist; his role change must not touch it.
-    const read = await board(A);
-    const saveRes = await call('post', '/atm/crew-board', token.org, {
-      branchId: A,
+    // A saved row seats atmA1 as a specialist; his role change must not touch it. Written straight
+    // in: since §20 the board's save newly seats nobody whose role is not recorded, and he is held
+    // before any role is set.
+    await AtmCrewAssignmentModel.create({
+      branchId: new Types.ObjectId(A),
       date: DAY,
-      version: read.version,
-      filedAs: read.filedAs,
-      rows: [
-        {
-          vehicleId: null,
-          shift: 'morning',
-          sectorId: null,
-          direction: null,
-          plannedTime: '07:00',
-          shiftTypeId: null,
-          rowColour: null,
-          leaderEmployeeId: null,
-          specialist1EmployeeId: atmA1,
-          specialist2EmployeeId: null,
-        },
-      ],
+      vehicleId: null,
+      shift: 'morning',
+      plannedTime: '07:00',
+      specialist1EmployeeId: new Types.ObjectId(atmA1),
     });
-    expect(saveRes.status, JSON.stringify(saveRes.body)).toBe(200);
     const [rowBefore] = await AtmCrewAssignmentModel.find({ date: DAY, isDeleted: false })
       .lean()
       .exec();

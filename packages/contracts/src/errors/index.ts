@@ -216,10 +216,14 @@ export const ErrorCodes = {
    * 422 — Round 23: a crew-board save, or a standing-crew save, NEWLY put somebody in a slot his
    * role does not fit (`fitsCrewSlot`): «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد
    * اخصائى». A captain-only in a specialist's slot, or a specialist — or somebody with no requirements
-   * row — in the captain's; a captain-specialist fits every slot. Somebody already in that same slot
-   * of that same row before the save stays. Details: `field` 'employeeId' (`code` 'NOT_A_CAPTAIN' or
-   * 'NOT_A_SPECIALIST', `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX',
-   * `message` the row's index in the save).
+   * row — in the captain's; a captain-specialist fits every slot. Since §20
+   * (docs/12-planning/atm-crew-board.md, the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى»)
+   * the slot reads only the marks of «كشف الأطقم»: somebody marked neither «قائد» nor «أخصائي» (or
+   * with no requirements row) fits NO slot — `NOT_A_CAPTAIN` in the captain's, `NOT_A_SPECIALIST` in
+   * a specialist's (`crewMarksFitSlot`). Somebody already in that same slot of that same row before
+   * the save stays. Details: `field` 'employeeId' (`code` 'NOT_A_CAPTAIN' or 'NOT_A_SPECIALIST',
+   * `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index
+   * in the save).
    */
   OPERATIONS_CREW_MEMBER_WRONG_SLOT: 'OPERATIONS_CREW_MEMBER_WRONG_SLOT',
   /**
@@ -619,7 +623,10 @@ export const ErrorCodes = {
   ATM_CREW_VEHICLE_TAKEN: 'ATM_CREW_VEHICLE_TAKEN',
   /**
    * 422 — a person newly placed is not one this slot may take: `{ field: 'body.rows.i.<slot>',
-   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'WRONG_SLOT', message: <employee id> }`.
+   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'NO_ROLE' | 'WRONG_SLOT', message:
+   * <employee id> }`. `NO_ROLE` (§20, docs/12-planning/atm-crew-board.md): of the branch's crew, but
+   * no role recorded for him on «القادة والأخصائيون» yet — the board offers nobody until his role is
+   * set there.
    */
   ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
   /** 409 — another branch's row seats the person in that shift. */

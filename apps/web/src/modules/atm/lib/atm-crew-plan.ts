@@ -967,7 +967,10 @@ export const atmPlanRefusal = (
  * The one adapter from an ATM person to what the CIT board's pieces read (§10.7): a leader is
  * «قائد» (`isCaptain`), anybody else a specialist (D7), and no other requirement is held — ATM's crew
  * has no «متطلبات الطاقم» record (A5) — so every chip, pool and card reads a green leader or a red
- * specialist (`CrewPlanChip`), with no flag.
+ * specialist (`CrewPlanChip`), with no flag. §20 (the owner, 2026-12-06: «هيعلم على الناس بس اللى
+ * عنده ان يكون قائد او اخصائى»): «أخصائي» (`isSpecialist`) only when it is RECORDED on «القادة
+ * والأخصائيون» — somebody with no role recorded holds neither mark, so he is in neither pool and no
+ * slot's list offers him; where he already sits he still reads red (D7).
  */
 export const atmCrewMember = (person: AtmCrewPersonDto): OperationsCrewMemberDto => ({
   employeeId: person.employeeId,
@@ -981,7 +984,7 @@ export const atmCrewMember = (person: AtmCrewPersonDto): OperationsCrewMemberDto
     id: `atm-role:${person.employeeId}`,
     employeeId: person.employeeId,
     isCaptain: person.role === 'leader',
-    isSpecialist: person.role === 'specialist',
+    isSpecialist: person.role === 'specialist' && person.roleRecorded,
     hasWeapon: false,
     hasSignature: false,
     hasLicense: false,

@@ -3,6 +3,8 @@
 // and colour, rows WITHOUT A VAN («وعاوز اقدر اضيف صف ميكونش ليه عربيه»), and the direction read
 // against the areas — Round 20's «لازم اختار من الاتجاهات اللى موجوده بتاعت البنوك», reversed in Round
 // 28 («عاوز الاتجاه اقدر اكتبه بايدى لو مش موجود فى الليست»): a hand-typed direction is taken.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   CREW_SLOT_CAPACITY,
@@ -25,8 +27,10 @@ import {
   UpdateOperationsShiftTypeSchema,
   canonicalCrewRowColour,
   canonicalOperationsDirection,
+  crewMarksFitSlot,
   crewRoleOf,
   fitsCrewSlot,
+  isCrewRoleMarked,
   normalizeOperationsDirection,
   operationsDirectionNamesSomething,
   type OperationsCrewMemberDto,
@@ -540,6 +544,64 @@ describe('Round 23 — who may take which slot («ممنوع ان اعين قا�
 
   it('names the refusal of somebody newly put in a slot his role does not fit', () => {
     expect(ErrorCodes.OPERATIONS_CREW_MEMBER_WRONG_SLOT).toBe('OPERATIONS_CREW_MEMBER_WRONG_SLOT');
+  });
+});
+
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين
+// اخصائى». The role is only the one marked on «كشف الأطقم»: somebody marked neither «قائد» nor
+// «أخصائي» is on neither column of the board until marked, and no slot takes him newly. Round 23's
+// rule stands for the marked.
+describe('§20 — the slot reads only the marks', () => {
+  const flags = (isCaptain: boolean, isSpecialist: boolean) => ({ isCaptain, isSpecialist });
+
+  it('is marked when «قائد», «أخصائي» or both are ticked — never with neither, or no row', () => {
+    expect(isCrewRoleMarked(flags(true, false))).toBe(true);
+    expect(isCrewRoleMarked(flags(false, true))).toBe(true);
+    expect(isCrewRoleMarked(flags(true, true))).toBe(true);
+    expect(isCrewRoleMarked(flags(false, false))).toBe(false);
+    expect(isCrewRoleMarked(null)).toBe(false);
+    expect(isCrewRoleMarked(undefined)).toBe(false);
+  });
+
+  it('seats the marked by Round 23, and somebody marked neither in no slot', () => {
+    const fits = (marks: { isCaptain: boolean; isSpecialist: boolean } | null): string =>
+      OPERATIONS_CREW_SLOTS.filter((slot) => crewMarksFitSlot(marks, slot)).join(' ');
+    expect(fits(flags(true, false))).toBe('captain');
+    expect(fits(flags(false, true))).toBe('specialist1 specialist2');
+    expect(fits(flags(true, true))).toBe('captain specialist1 specialist2');
+    expect(fits(flags(false, false))).toBe('');
+    expect(fits(null)).toBe('');
+  });
+
+  // Code review of §20, finding 1: the contracts' words name the rule the saves ask — never
+  // `fitsCrewSlot` alone, which seats somebody marked neither as a specialist.
+  it('the two saves’ contracts and the requirements’ head name `crewMarksFitSlot`', () => {
+    const source = readFileSync(fileURLToPath(new URL('./operations.ts', import.meta.url)), 'utf8');
+    const docOf = (name: string): string => {
+      const at = source.indexOf(`export const ${name} = z`);
+      expect(at, name).toBeGreaterThan(-1);
+      return source.slice(source.lastIndexOf('/**', at), at);
+    };
+    for (const name of ['PlanOperationsCrewRowSchema', 'SetOperationsStandingCrewRowSchema']) {
+      const doc = docOf(name);
+      expect(doc, name).toContain('`crewMarksFitSlot`');
+      expect(doc, name).toContain('§20');
+      expect(doc, name).not.toContain('(`fitsCrewSlot`');
+    }
+    const head = source.slice(
+      source.indexOf('// ── Crew requirements (B3'),
+      source.indexOf('export interface OperationsCrewRequirementsDto'),
+    );
+    expect(head).toContain('`crewMarksFitSlot`');
+  });
+
+  it('the ATM rules’ head says D7’s specialist is for a seat already held, and NO_ROLE', () => {
+    const head = readFileSync(
+      fileURLToPath(new URL('./atm-crew.ts', import.meta.url)),
+      'utf8',
+    ).slice(0, 2000);
+    expect(head).not.toContain('recorded is a specialist (D7, the CIT convention)');
+    expect(head).toContain('`NO_ROLE`');
   });
 });
 

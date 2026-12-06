@@ -42,6 +42,7 @@ import type {
   OperationsCrewBranchBoardDto,
   OperationsCrewBranchBoardRowDto,
   OperationsCrewContextDto,
+  OperationsCrewMemberDto,
 } from '@ecms/contracts';
 import type { ReactNode } from 'react';
 import { localeSlice } from '../../../store/localeSlice';
@@ -71,7 +72,7 @@ import {
 } from './CrewPlanFrame';
 import { CrewPlanScopeProvider } from './crew-plan-scope';
 import { PLAN_ICON } from './crew-plan-icons';
-import { dayText } from './SecuredDistributionParts';
+import { DayBox, dayText } from './SecuredDistributionParts';
 
 const read = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -696,21 +697,26 @@ const renderBoard = (
     context?: OperationsCrewContextDto;
     permissions?: readonly string[];
     branchParam?: string;
+    /** The branch whose board and pool are answered (the page asks only the branch it opens on). */
+    boardBranch?: string;
+    /** The branch's pool (§20); nobody by default. */
+    members?: OperationsCrewMemberDto[];
   } = {},
 ): string => {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
+  const boardBranch = options.boardBranch ?? BRANCH;
   qc.setQueryData(listKey('operations', 'crewContext', {}), options.context ?? ONE_BRANCH);
   qc.setQueryData(
-    listKey('operations', 'crewBoard', { date: day, branchId: BRANCH }),
-    boardOn(day, past, options.board),
+    listKey('operations', 'crewBoard', { date: day, branchId: boardBranch }),
+    boardOn(day, past, { branchId: boardBranch, ...options.board }),
   );
-  qc.setQueryData(listKey('operations', 'crewDirectory', { date: day, branchId: BRANCH }), {
+  qc.setQueryData(listKey('operations', 'crewDirectory', { date: day, branchId: boardBranch }), {
     date: `${day}T00:00:00.000Z`,
-    members: [],
+    members: options.members ?? [],
     rosterIsDerived: true,
-    branchId: BRANCH,
+    branchId: boardBranch,
     seated: [],
   });
   qc.setQueryData(listKey('operations', 'standingCrew', {}), {
@@ -1105,16 +1111,14 @@ const barOf = (html: string): string => {
   const grid = html.indexOf('data-crew-plan-grid="true"');
   return html.slice(at, grid === -1 ? undefined : grid);
 };
+const TRIAL = 'b0000000000000000000a002';
 const TWO_BRANCHES: OperationsCrewContextDto = {
   branches: [
     { id: BRANCH, name: { ar: 'فرع الاختبار', en: 'Test branch' }, canPlan: true },
-    {
-      id: 'b0000000000000000000a002',
-      name: { ar: 'فرع التجربة', en: 'Trial branch' },
-      canPlan: false,
-    },
+    { id: TRIAL, name: { ar: 'فرع التجربة', en: 'Trial branch' }, canPlan: false },
   ],
-  defaultBranchId: null,
+  // The server's default (§19): here the caller's own branch, the second listed.
+  defaultBranchId: TRIAL,
 };
 
 describe('The board per branch — «الفرع» first in the bar', () => {
@@ -1124,9 +1128,9 @@ describe('The board per branch — «الفرع» first in the bar', () => {
     expect(head).toContain('className="w-full shrink-0 sm:w-36"');
     expect(head).toContain("aria-label={t('operations.crewPlan.branch')}");
     expect(head).toContain('onChange={(event) => setBranch(event.target.value)}');
-    // The day box itself is unchanged (pinned by crew-round32.spec.tsx).
-    expect(BAR).toContain(
-      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} />',
+    // The day box itself is pinned by crew-round32.spec.tsx — without its words since §18.
+    expect(BAR.replace(/\s+/gu, ' ')).toContain(
+      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} hideLabel />',
     );
   });
 
@@ -1147,22 +1151,28 @@ describe('The board per branch — «الفرع» first in the bar', () => {
     expect(renderBoard(AHEAD, false)).toContain('data-crew-plan-grid="true"');
   });
 
-  it('several offered and none chosen: «اختر الفرع», why — and no grid, pools or acts', () => {
-    const html = renderBoard(AHEAD, false, 'ar', { context: TWO_BRANCHES });
+  it('several offered, none in the address: opens at once on the default — its grid, «الفرع» kept to switch (§19)', () => {
+    const html = renderBoard(AHEAD, false, 'ar', { context: TWO_BRANCHES, boardBranch: TRIAL });
     const select = tagOf(barOf(html), 'data-crew-branch="true"');
     expect(select).not.toContain('disabled=""');
-    expect(html).toContain(
-      `<option value="" selected="">${t('operations.crewPlan.branchSelect')}</option>`,
-    );
-    expect(html).toContain('<option value="b0000000000000000000a002">فرع التجربة</option>');
-    expect(html).toContain(t('operations.crewPlan.branchChoose'));
-    expect(html).not.toContain('data-crew-plan-grid="true"');
-    expect(html).not.toContain('data-crew-plan-save');
+    expect(html).toContain(`<option value="${BRANCH}">فرع الاختبار</option>`);
+    expect(html).toContain(`<option value="${TRIAL}" selected="">فرع التجربة</option>`);
+    expect(html).not.toContain(t('operations.crewPlan.branchSelect'));
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(html).toContain('data-crew-plan-grid="true"');
     // A branch in the address that the context offers is the one shown.
     const chosen = renderBoard(AHEAD, false, 'ar', { context: TWO_BRANCHES, branchParam: BRANCH });
     expect(chosen).toContain(`<option value="${BRANCH}" selected="">فرع الاختبار</option>`);
-    expect(chosen).not.toContain(t('operations.crewPlan.branchChoose'));
     expect(chosen).toContain('data-crew-plan-grid="true"');
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
+    const html = renderBoard(AHEAD, false, 'ar', {
+      context: { ...TWO_BRANCHES, defaultBranchId: null },
+    });
+    expect(html).toContain(`<option value="${BRANCH}" selected="">فرع الاختبار</option>`);
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(html).toContain('data-crew-plan-grid="true"');
   });
 
   it('a branch the context does not offer gives way to its default — never asked of the server', () => {
@@ -1177,7 +1187,6 @@ describe('The board per branch — «الفرع» first in the bar', () => {
         context: { branches: [], defaultBranchId: null },
       });
       expect(html).toContain(t('operations.crewPlan.branchNone', undefined, locale));
-      expect(html).not.toContain(t('operations.crewPlan.branchChoose', undefined, locale));
       expect(html).not.toContain('data-crew-plan-grid="true"');
     }
   });
@@ -1337,5 +1346,130 @@ describe('The board per branch — the bar at 1280 with one more control', () =>
     expect(BOARD).toContain(
       'const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) && barRoom });',
     );
+  });
+});
+
+// §18 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «شيل كلمة يوم التشغيلة دى». The
+// day box on the board's bar keeps the date and its calendar, and draws no words beside them; the
+// date keeps its name for a screen reader and its tooltip (`aria-label`, `title`), which draw nothing
+// on the bar. The shared box keeps its words on every other screen (`hideLabel` is opt-in).
+describe('§18 — the day box without «يوم التشغيلة»', () => {
+  it('the bar draws the date without the words, in both languages; the date keeps its name', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const bar = barOf(renderBoard(AHEAD, false, locale));
+      const words = t('operations.crewPlan.day', undefined, locale);
+      const day = tagOf(bar, 'data-distribution-day="true"');
+      expect(day).toContain(`aria-label="${words}"`);
+      expect(text(bar)).not.toContain(words);
+    }
+  });
+
+  it('the shared box: its words by default, none when asked — the name stays', () => {
+    const shown = render(<DayBox label="يوم تجريبي" value="2099-01-15" onChange={() => {}} />);
+    expect(text(shown)).toContain('يوم تجريبي');
+    expect(shown).toContain('title="يوم تجريبي"');
+    const hidden = render(
+      <DayBox label="يوم تجريبي" value="2099-01-15" onChange={() => {}} hideLabel />,
+    );
+    expect(text(hidden)).not.toContain('يوم تجريبي');
+    expect(hidden).toContain('aria-label="يوم تجريبي"');
+  });
+});
+
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «انت بقى المفروض تروح تشوف القادة
+// والاخصائيين وتعلم عليهم فى الشاشة عشان يظهر». The pools hold the marked only: «القادة» the ticked
+// «قائد», «الأخصائيون» the ticked «أخصائي» alone; somebody ticked neither is in neither. A pool empty
+// because nobody on the roster is ticked for it says so, with the way to «كشف الأطقم».
+describe('§20 — the board’s pools hold the marked only', () => {
+  const crewMember = (
+    employeeId: string,
+    marks: { isCaptain?: boolean; isSpecialist?: boolean } | null,
+  ): OperationsCrewMemberDto =>
+    ({
+      employeeId,
+      code: employeeId.slice(-4),
+      fullNameAr: `موظف تجريبي ${employeeId.slice(-2)}`,
+      status: 'active',
+      jobTitle: null,
+      phone: null,
+      branchId: BRANCH,
+      hasWeapon: false,
+      hasLicense: false,
+      hasTemporaryLicense: false,
+      requirements:
+        marks === null
+          ? null
+          : {
+              id: `r-${employeeId}`,
+              employeeId,
+              isCaptain: marks.isCaptain === true,
+              isSpecialist: marks.isSpecialist === true,
+              hasWeapon: false,
+              hasSignature: false,
+              hasLicense: false,
+              hasTemporaryLicense: false,
+              isOpsAdmin: false,
+              isNewJoiner: false,
+              isAssignedSpecialTask: false,
+              isPriority: false,
+              notes: null,
+              version: 1,
+              createdAt: '',
+              updatedAt: '',
+            },
+      assignedVehicleId: null,
+      availability: null,
+    }) as OperationsCrewMemberDto;
+  /** One pool's markup, by its `data-plan-pool`. */
+  const poolOf = (html: string, pool: 'captains' | 'specialists'): string => {
+    const at = html.indexOf(`data-plan-pool="${pool}"`);
+    expect(at, pool).toBeGreaterThan(-1);
+    const next = html.indexOf('data-plan-pool="', at + 1);
+    return html.slice(at, next === -1 ? html.indexOf('data-crew-plan-table', at) : next);
+  };
+  const UNMARKED = crewMember('e0000000000000000000c001', {});
+  const ROWLESS = crewMember('e0000000000000000000c002', null);
+  const CAPTAIN = crewMember('e0000000000000000000c003', { isCaptain: true });
+
+  it('nobody marked: each pool says so and links to «كشف الأطقم» — nobody listed', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = renderBoard(AHEAD, false, locale, { members: [UNMARKED, ROWLESS] });
+      for (const [pool, words, link] of [
+        [
+          'captains',
+          'operations.crew.pools.noCaptainsFlagged',
+          'operations.crew.pools.flagCaptains',
+        ],
+        [
+          'specialists',
+          'operations.crew.pools.noSpecialistsFlagged',
+          'operations.crew.pools.flagSpecialists',
+        ],
+      ] as const) {
+        const markup = poolOf(html, pool);
+        expect(text(markup), `${locale} ${pool}`).toContain(t(words, undefined, locale));
+        expect(markup).toContain('href="/operations/requirements"');
+        expect(text(markup)).toContain(t(link, undefined, locale));
+        expect(markup).not.toContain(UNMARKED.fullNameAr);
+        expect(markup).not.toContain(ROWLESS.fullNameAr);
+      }
+    }
+  });
+
+  it('a captain marked: he is listed; the specialists’ pool, with nobody ticked «أخصائي», says so', () => {
+    const html = renderBoard(AHEAD, false, 'ar', { members: [CAPTAIN, UNMARKED] });
+    const captains = poolOf(html, 'captains');
+    expect(captains).toContain(CAPTAIN.fullNameAr);
+    expect(captains).not.toContain(UNMARKED.fullNameAr);
+    expect(text(captains)).not.toContain(t('operations.crew.pools.noCaptainsFlagged'));
+    const specialists = poolOf(html, 'specialists');
+    expect(specialists).not.toContain(UNMARKED.fullNameAr);
+    expect(text(specialists)).toContain(t('operations.crew.pools.noSpecialistsFlagged'));
+  });
+
+  it('nobody on the roster: the pools’ own empty words, and no hint', () => {
+    const html = renderBoard(AHEAD, false);
+    expect(text(poolOf(html, 'captains'))).toContain(t('operations.crewPlan.pools.empty.captains'));
+    expect(html).not.toContain('href="/operations/requirements"');
   });
 });

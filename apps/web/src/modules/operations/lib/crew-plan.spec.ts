@@ -32,11 +32,14 @@ import {
   discardRow,
   flagsOf,
   freeMember,
+  heldWordsOf,
   isBlankRow,
   isCrewClash,
   listPool,
   loadStandingIntoPlan,
   looseRowNumber,
+  mayBeSeatedAnew,
+  mayTakeNewSeat,
   NO_SHIFT_TYPE,
   SHIFT_TYPE_LIST,
   matchesShiftType,
@@ -289,11 +292,34 @@ describe('crewRoleOf — green, BLUE, red', () => {
     expect(crewRoleOf(null)).toBe('specialist');
   });
 
-  it('puts the blue in القادة — only there — and the red, and nobody ticked, in الأخصائيون', () => {
+  // §20 — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى». The pools hold only the
+  // marked: nobody ticked, or with no requirements row, is in neither until he is ticked.
+  it('puts the blue in القادة — only there — the red in الأخصائيون, and nobody ticked in neither', () => {
     expect(planPoolOf(member('1', { isCaptain: true, isSpecialist: true }))).toBe('captains');
     expect(planPoolOf(member('2', { isSpecialist: true }))).toBe('specialists');
-    expect(planPoolOf(member('3', {}))).toBe('specialists');
-    expect(planPoolOf(member('4', null))).toBe('specialists');
+    expect(planPoolOf(member('3', {}))).toBeNull();
+    expect(planPoolOf(member('4', null))).toBeNull();
+  });
+
+  // Code review of §20, finding 3: every way of seating somebody anew asks the save's rule
+  // (`crewMarksFitSlot`) — somebody ticked neither, or with no row, takes no new seat; somebody the
+  // roster does not name is not judged here (the save reads his marks), as before.
+  it('who may be seated anew, and in which slot — the save’s own rule', () => {
+    expect(mayBeSeatedAnew(member('1', { isCaptain: true }))).toBe(true);
+    expect(mayBeSeatedAnew(member('2', { isSpecialist: true }))).toBe(true);
+    expect(mayBeSeatedAnew(member('3', {}))).toBe(false);
+    expect(mayBeSeatedAnew(member('4', null))).toBe(false);
+    expect(mayBeSeatedAnew(undefined)).toBe(true);
+    for (const slot of CREW_SLOTS) {
+      expect(mayTakeNewSeat(member('3', {}), slot), slot).toBe(false);
+      expect(mayTakeNewSeat(member('4', null), slot), slot).toBe(false);
+      expect(mayTakeNewSeat(member('5', { isCaptain: true, isSpecialist: true }), slot)).toBe(true);
+      expect(mayTakeNewSeat(undefined, slot), slot).toBe(slot !== 'captain');
+    }
+    expect(mayTakeNewSeat(member('1', { isCaptain: true }), 'captain')).toBe(true);
+    expect(mayTakeNewSeat(member('1', { isCaptain: true }), 'specialist1')).toBe(false);
+    expect(mayTakeNewSeat(member('2', { isSpecialist: true }), 'specialist2')).toBe(true);
+    expect(mayTakeNewSeat(member('2', { isSpecialist: true }), 'captain')).toBe(false);
   });
 
   // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى».
@@ -310,6 +336,15 @@ describe('crewRoleOf — green, BLUE, red', () => {
     expect(wrongSlotOf('captain', 'captain')).toBeNull();
     expect(wrongSlotOf('specialist', 'specialist2')).toBeNull();
     for (const slot of CREW_SLOTS) expect(wrongSlotOf('dual', slot)).toBeNull();
+  });
+
+  // Code review of §20, finding 4: the held seat's advice «انقله إلى خانة أخصائي» is a move the save
+  // refuses to somebody ticked neither — he has his own words.
+  it('words a held seat by the slot, or — ticked neither — by his marks', () => {
+    expect(heldWordsOf(member('3', {}), 'notCaptain')).toBe('noRole');
+    expect(heldWordsOf(member('4', null), 'notCaptain')).toBe('noRole');
+    expect(heldWordsOf(member('1', { isCaptain: true }), 'notSpecialist')).toBe('notSpecialist');
+    expect(heldWordsOf(member('2', { isSpecialist: true }), 'notCaptain')).toBe('notCaptain');
   });
 
   it('finds the seats held outside their role on a row — by who, where and why', () => {
@@ -588,10 +623,30 @@ describe('listPool — free first, the placed after them, the BLUE after the gre
     expect(
       listPool(roster, 'captains', [], { search: '', flags: [] }).listed.map((m) => m.employeeId),
     ).toEqual(['g1', 'g2', 'b1', 'b2']);
+    // §20: «s2» has no requirements row — ticked neither, he is in neither pool.
     const specialists = listPool(roster, 'specialists', [], { search: '', flags: [] });
-    expect(specialists.listed.map((m) => m.employeeId)).toEqual(['s1', 's2']);
-    expect(specialists.total).toBe(2);
+    expect(specialists.listed.map((m) => m.employeeId)).toEqual(['s1']);
+    expect(specialists.total).toBe(1);
     expect(specialists.listed.some((m) => crewRoleOf(m.requirements) === 'dual')).toBe(false);
+  });
+
+  // §20 — «وانا اللى احدد مين قائد ومين اخصائى»: the leaders' pool is the ticked «قائد» (the blue
+  // last), the specialists' the ticked «أخصائي» alone; a person ticked neither — a row with no role
+  // ticked, or none — is in neither, nor counted, until he is ticked on «كشف الأطقم».
+  it('lists nobody ticked neither «قائد» nor «أخصائي» in either pool, nor counts him', () => {
+    const roster = [
+      member('u1', { hasSignature: true }),
+      member('g1', { isCaptain: true }),
+      member('n1', null),
+      member('s1', { isSpecialist: true }),
+      member('b1', { isCaptain: true, isSpecialist: true }),
+    ];
+    const captains = listPool(roster, 'captains', [], { search: '', flags: [] });
+    const specialists = listPool(roster, 'specialists', [], { search: '', flags: [] });
+    expect(captains.listed.map((m) => m.employeeId)).toEqual(['g1', 'b1']);
+    expect(specialists.listed.map((m) => m.employeeId)).toEqual(['s1']);
+    expect(captains).toMatchObject({ total: 2, free: 2 });
+    expect(specialists).toMatchObject({ total: 1, free: 1 });
   });
 
   it('keeps the order a search or an icon leaves, and leaves «الأخصائيون» in the server’s order', () => {
@@ -600,7 +655,8 @@ describe('listPool — free first, the placed after them, the BLUE after the gre
       member('g1', { isCaptain: true, hasWeapon: true }, 'محمد سيد'),
       member('s2', { isSpecialist: true }, 'محمد علي'),
       member('s1', { isSpecialist: true, hasWeapon: true }, 'محمد ذكي'),
-      member('s3', null, 'محمد عبده'),
+      // §20: a specialist is ticked «أخصائي» — nobody ticked neither is in either pool.
+      member('s3', { isSpecialist: true }, 'محمد عبده'),
     ];
     expect(
       listPool(roster, 'captains', [], { search: 'محمد', flags: ['hasWeapon'] }).listed.map(
@@ -649,7 +705,7 @@ describe('listPool — free first, the placed after them, the BLUE after the gre
     const reds = [
       away(member('s1', { isSpecialist: true }), 'absent'),
       member('s2', { isSpecialist: true }),
-      member('s3', null),
+      member('s3', { isSpecialist: true }),
     ];
     expect(
       listPool(reds, 'specialists', [], { search: '', flags: [] }).listed.map((m) => m.employeeId),
@@ -908,6 +964,40 @@ describe('the standing crew on this board', () => {
         }),
       ).toEqual([]);
     }
+  });
+
+  // §20 — nobody ticked neither «قائد» nor «أخصائي» takes a slot newly, so the load leaves him off
+  // and names him with the wrong seats, as the save would refuse him.
+  it('leaves off somebody of the standing crew ticked neither «قائد» nor «أخصائي» — named, not loaded', () => {
+    const roster = new Map(
+      [
+        member('red', { isSpecialist: true }),
+        member('unticked', { hasSignature: true }),
+        member('rowless', null),
+      ].map((m) => [m.employeeId, m]),
+    );
+    const day = standingForDay(
+      [
+        {
+          vehicleId: 'v-1',
+          captainEmployeeIds: ['rowless'],
+          specialist1EmployeeIds: ['red', 'unticked'],
+          specialist2EmployeeIds: ['rowless'],
+          direction: null,
+        },
+      ],
+      (employeeId) => roster.get(employeeId),
+    );
+    expect(day.sources[0]).toMatchObject({
+      captainEmployeeIds: [],
+      specialist1EmployeeIds: ['red'],
+      specialist2EmployeeIds: [],
+    });
+    expect(day.wrongSlot).toEqual([
+      { employeeId: 'rowless', slot: 'captain' },
+      { employeeId: 'unticked', slot: 'specialist1' },
+      { employeeId: 'rowless', slot: 'specialist2' },
+    ]);
   });
 
   // The branch board (docs/12-planning/atm-crew-board.md §7.12, DC-12): judged against the branch's

@@ -90,7 +90,8 @@ const SEVERAL: AtmCrewContextDto = {
     { id: BRANCH, name: BRANCH_NAME, canPlan: true },
     { id: OTHER, name: { ar: 'فرع تجريبي آخر', en: 'Other test branch' }, canPlan: false },
   ],
-  defaultBranchId: null,
+  // The server's default (§19): here the caller's own branch, the second listed.
+  defaultBranchId: OTHER,
 };
 
 const me = (permissions: readonly string[]): MeDto =>
@@ -103,6 +104,8 @@ const PLANNER = ['atmCrew.view', 'atmCrew.plan', 'atmSettings.manage'];
 const render = (
   options: {
     roles?: Partial<AtmCrewRolesDto>;
+    /** The branch whose list is answered (the page asks only the branch it opens on). */
+    rolesBranch?: string;
     context?: AtmCrewContextDto;
     permissions?: readonly string[];
     query?: string;
@@ -113,7 +116,7 @@ const render = (
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   qc.setQueryData(atmCrewContextKey(), options.context ?? ONE_BRANCH);
-  qc.setQueryData(atmCrewRolesKey(BRANCH), rolesOf(options.roles));
+  qc.setQueryData(atmCrewRolesKey(options.rolesBranch ?? BRANCH), rolesOf(options.roles));
   const locale = options.locale ?? 'ar';
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
@@ -188,14 +191,30 @@ describe('«الفرع» (§10.1, DA-22)', () => {
     expect(html).toContain(`<option value="${BRANCH}" selected="">${BRANCH_NAME.ar}</option>`);
   });
 
-  it('several offered: a list to choose from; none chosen — the line says why, and no table', () => {
+  it('several offered: a list to switch; the address’s branch, when offered, wins', () => {
     const chosen = render({ context: SEVERAL, query: `?branch=${BRANCH}` });
     expect(tagOf(chosen, 'data-crew-branch="true"')).not.toMatch(DISABLED);
     expect(chosen).toContain('فرع تجريبي آخر');
-    const choose = render({ context: SEVERAL });
-    expect(choose).toContain(t('atm.crew.branchSelect'));
-    expect(choose).toContain(t('atm.crew.branchChoose'));
-    expect(choose).not.toContain('data-atm-crew-roles-table');
+    expect(chosen).toContain(`<option value="${BRANCH}" selected="">${BRANCH_NAME.ar}</option>`);
+    expect(chosen).toContain('data-atm-crew-roles-table');
+  });
+
+  it('several offered, no branch in the address: opens at once on the default, its list drawn (§19)', () => {
+    const html = render({ context: SEVERAL, rolesBranch: OTHER });
+    expect(html).toContain('data-atm-crew-roles-table');
+    expect(html).toContain('موظف تجريبي أول');
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(html).not.toContain(t('atm.crew.branchSelect'));
+    // «الفرع» stays open to switch, the default chosen in it.
+    expect(tagOf(html, 'data-crew-branch="true"')).not.toMatch(DISABLED);
+    expect(html).toContain(`<option value="${OTHER}" selected="">فرع تجريبي آخر</option>`);
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
+    const html = render({ context: { ...SEVERAL, defaultBranchId: null } });
+    expect(html).toContain('data-atm-crew-roles-table');
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(html).toContain(`<option value="${BRANCH}" selected="">${BRANCH_NAME.ar}</option>`);
   });
 
   it('none in reach — one line, and nothing more is asked', () => {
@@ -236,6 +255,18 @@ describe('the table (§10.13)', () => {
     expect(unset).toContain(`data-atm-crew-role-unset="${U1}"`);
     expect(unset).toContain(t('atm.crewRoles.unset'));
     expect(html.match(/data-atm-crew-role-unset=/gu)).toHaveLength(1);
+  });
+
+  // §20 — the owner, 2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». Whoever is
+  // not set yet is not on the board: the screen says so while anybody is not set.
+  it('says that whoever is not set yet is not on the board — only while somebody is not set', () => {
+    const html = render();
+    expect(html).toContain('data-atm-crew-roles-unset="true"');
+    expect(html).toContain(t('atm.crewRoles.unsetNotice'));
+    const allSet = render({
+      roles: { people: PEOPLE.map((one) => ({ ...one, roleRecorded: true })) },
+    });
+    expect(allSet).not.toContain('data-atm-crew-roles-unset');
   });
 
   it('counts the branch’s leaders, specialists and those not set yet, and says the rule (B2)', () => {
@@ -389,5 +420,19 @@ describe('a press saves at once — optimistic, rolled back on a refusal (DA-13,
     expect(PAGE).toContain('t(SAVED_KEY[role], { name: person.fullNameAr })');
     expect(PAGE).toContain("t('atm.crewRoles.failed', { name: person.fullNameAr })");
     expect(PAGE).toContain("t('atm.crew.refusal.person.NOT_CREW', { name })");
+  });
+});
+
+// Code review of §20, finding 5: the page's head no longer calls its people «the people the crew
+// board offers» — since §20 the board offers only those whose role is set here (RM-5).
+describe('§20 — the head says whom the board offers', () => {
+  it('every ATM person of the branch here; on the board only those set here', () => {
+    const head =
+      PAGE.split('\nimport ')[0]
+        ?.replace(/\n\/\/ ?/gu, ' ')
+        .replace(/\s+/gu, ' ') ?? '';
+    expect(head).not.toContain('the people the crew board offers');
+    expect(head).toContain('the crew board offers only those whose role is set here');
+    expect(head).toContain('a seat he already holds');
   });
 });

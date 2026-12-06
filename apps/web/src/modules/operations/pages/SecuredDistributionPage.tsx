@@ -269,7 +269,8 @@ export const SecuredDistributionPage = (): JSX.Element => {
 
   // §17 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-02: «يتقسموا بالفرع في نفس الشغل
   // ده». For a reader of the crew board, the vans are ONE branch's, chosen in «الفرع» as «لوحة
-  // التشغيلة» chooses it (its context), and the SERVER answers them (`?branchId=`, its reach checked:
+  // التشغيلة» chooses it (its context; since §19 the screen opens on the context's default, with data
+  // at once — «أيوه اعمل نفس الكلام في نقل الأموال»), and the SERVER answers them (`?branchId=`, its reach checked:
   // CP-3) — with, marked `otherBranch`, another branch's van a saved محصنة rides, which takes no new
   // one (CP-5). With no branch shown, the read names none (the server narrows it for a crew desk) and
   // gives the shipments on no van; while the context is out, nothing is read yet. A reader without
@@ -300,7 +301,11 @@ export const SecuredDistributionPage = (): JSX.Element => {
   const allVans = data?.crews ?? [];
   // The server's day — the one the vans and the shipments are of.
   const day = data?.date.slice(0, 10) ?? date ?? today;
-  /** Several branches offered and none chosen yet: the vans column asks, and nothing is placed. */
+  /**
+   * No branch shown — the context still out or refused, or no branch offered (§19: an offered branch
+   * is always shown, the screen opening on the context's default): the vans column says why, and
+   * nothing is placed.
+   */
   const branchMissing = split && pick.branch === null;
   const vans: OperationsSecuredDistributionCrewDto[] = branchMissing ? [] : allVans;
   // Round 30 — a past day is its RECORD: read only, for everyone. R30 critic: once the read is in,

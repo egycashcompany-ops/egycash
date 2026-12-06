@@ -216,8 +216,9 @@ its entry here in the same PR.
   column), «تراجع», «تبديل», the save with its version, live updates between desks and the absence
   warnings. Not carried: «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and
   the «محصنات» counts. `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
-  one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», so the
-  leaders' pool is empty until roles are set there. The card «موظفو الصراف الآلي — قائمة القائد» now
+  one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», and the
+  board offers him in neither pool until his role is set there (see «Changed»: the crew roles set by
+  hand). The card «موظفو الصراف الآلي — قائمة القائد» now
   says its ticks choose the crew board's people too, and its save refreshes both screens. New keys
   `atmCrew.view` / `atmCrew.plan` (super-admin only) and two navigation rows; collections
   `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles`. Run `db:sync-indexes` (the boot also
@@ -905,8 +906,9 @@ its entry here in the same PR.
 - **The three cash-transfer screens that pick a crew show one branch's crews**
   (`docs/12-planning/atm-crew-board.md` §17, slice S9; the owner's answer «يتقسموا بالفرع في نفس
   الشغل ده»). «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع المحصنات»'s
-  vans each open with «الفرع», chosen as on «لوحة التشغيلة» (the top bar's branch when offered, else
-  the only one, else the account chooses), and offer only that branch's crews and people — on
+  vans each open with «الفرع», chosen as on «لوحة التشغيلة» (since §19 on the top bar's branch when
+  offered, else the account's own branch, else the first listed — see the entry below), and offer
+  only that branch's crews and people — on
   «توزيع المحصنات» too the server sends only that branch's vans (`?branchId=`). Another branch
   clears the crew picked on the one left, and says so; a screen whose branch has no crew says the
   branch has none, not the day. A crew already saved from another branch keeps its names: the
@@ -920,6 +922,47 @@ its entry here in the same PR.
   الثابت», «إدارات العمليات», «حضور الطاقم» and «تسليم المحصنات»'s captain card are unchanged. An
   account without the crews permission sees «توزيع المحصنات» as before (a question for the owner,
   G-25).
+
+- **The crew roles are set by hand — no job title decides anything — and the crew boards say no
+  «يوم التشغيلة»** (`docs/12-planning/atm-crew-board.md` §20, with §18's day box; the owner: «شيل كلمة
+  يوم التشغيلة دى», then «احنا عاملين ان الاداره اللى يعلم عليها الناس اللى فيها تظهر فى التشغيله …
+  انت بقى المفروض تروح تشوف القادة والاخصائيين وتعلم عليهم فى الشاشة عشان يظهر سواء اى ايا كان بقى
+  المسمى» and, for ATM, «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»). The day box of «لوحة
+  التشغيلة» and «لوحة تشغيلة الصراف الآلي» shows the date and its calendar without the words beside
+  it (a screen reader still hears them; «توزيع المحصنات» and «تسليم المحصنات» keep theirs). Cash
+  transfer: «كشف الأطقم» lists everybody of the departments ticked on «إدارات العمليات» in the
+  branch, whatever his job title; on «لوحة التشغيلة» and «الطاقم الثابت» the captains' pool holds
+  those ticked «قائد» there (the captain-specialists last) and the specialists' pool those ticked
+  «أخصائي» alone — somebody ticked neither is in neither pool nor any slot's list until he is ticked,
+  «تحميل الطاقم الثابت» leaves him off, and the saves refuse him newly placed in any slot
+  (`OPERATIONS_CREW_MEMBER_WRONG_SLOT`; a specialist's slot took him before); somebody already seated
+  stays, but moves to no other slot or row — a drop, a pick, «ضع هنا», «تبديل» or a captain moved on
+  «الطاقم الثابت» refuses it, and his row without a vehicle is given none — and the vehicle's refusal,
+  wherever he sits on the row, and a held captain's slot tell to take him out or mark him on «كشف
+  الأطقم». A marked person sent to the two saves by an id in capitals is found as he is.
+  A pool empty because nobody is ticked for it says so, with a link to
+  «كشف الأطقم». ATM: the board and «القادة والأخصائيون» list ATM's staff of the branch as before; a
+  person's role is only the one set on «القادة والأخصائيون» — until then he is in neither pool of the
+  board and its save refuses him newly placed (`ATM_CREW_PERSON_REFUSED` `NO_ROLE`, with its own
+  words), and seated he moves to no other seat by any gesture (a drop, a pick or «ضع هنا» says so in
+  the same words, «تبديل» and the slot under a drag «لم يُحدَّد دوره بعد»); with nobody of the
+  branch set, the pools say so with a link there, and «القادة والأخصائيون» marks him «لم يُحدَّد بعد»
+  and says he is not on the board until set. The hints of «إدارات العمليات» and of «موظفو الصراف الآلي
+  — قائمة القائد», and the two settings' descriptions on System settings, say so. Before the boards
+  are used, mark the roles on both screens.
+
+- **The crew screens open with their branch's data at once; «الفرع» stays to switch**
+  (`docs/12-planning/atm-crew-board.md` §19, slice S11; the owner: «مش عاوز انا لما اختار الفرع يجيب
+  الداتا انا عاوز يجيب على طول على حسب الفرع بتاعه … لو اكتر من فرع يقدر يفلتر», and for cash
+  transfer «أيوه اعمل نفس الكلام في نقل الأموال»). «لوحة التشغيلة», «لوحة تشغيلة الصراف الآلي»,
+  «القادة والأخصائيون», «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع
+  المحصنات» no longer wait for a branch to be chosen. With no offered branch in the address, each
+  opens on the top bar's branch when it is offered, else on the account's own HR branch when it is
+  offered, else on the first branch «الفرع» lists (by code) — and shows that branch's crews at once.
+  «الفرع» stays on each, open when the account reaches several branches; a branch in the address
+  that is offered still wins; an account that reaches no branch sees the same line as before. The
+  server still checks every read and save against the account's grants: this decides only where a
+  screen opens. The lines «اختر فرعًا لعرض تشغيلته.» and «اختر الفرع لعرض طواقمه.» are gone.
 
 - **Crew boards — shared groundwork, no change to any screen**
   (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch

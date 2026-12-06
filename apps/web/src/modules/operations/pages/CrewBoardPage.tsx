@@ -39,7 +39,9 @@
 // hovers), a drop on the row routes him only into slots he fits, a slot's list offers only who fits
 // it (the blue ones last), «اختر ثم ضع هنا» arms only those slots, and the standing crew leaves out a
 // seat its person no longer fits. Somebody seated so BEFORE the rule — or before his flags changed —
-// keeps the seat, marked, until the planner takes him out, and a row holding him gets no van. And
+// keeps the seat, marked, until the planner takes him out, and a row holding him gets no van. §20:
+// somebody ticked neither «قائد» nor «أخصائي» takes no NEW seat by any of these ways, nor by
+// «تبديل» (`mayBeSeatedAnew`, the save's `crewMarksFitSlot`); he keeps the one he holds. And
 // in the pools a captain-specialist is listed in «القادة» only, at its end: «لو قائد واخصائى يبقى فى
 // القايمة بتاعت القائد بس يكونوا فى الاخر».
 //
@@ -206,7 +208,7 @@ import {
   TimePicker,
   VanPicker,
 } from '../components/CrewPlanControls';
-import { CrewPlanPool } from '../components/CrewPlanPools';
+import { CrewPlanPool, CrewPoolMarksHint } from '../components/CrewPlanPools';
 import { CrewCashNotice } from '../components/CrewCashNotice';
 import { CrewRosterNotice } from '../components/CrewRosterNotice';
 import { CrewSlotPicker } from '../components/CrewSlotPicker';
@@ -231,6 +233,7 @@ import {
   crewShortfall,
   discardRow,
   freeMember,
+  heldWordsOf,
   isBlankRow,
   isCrewClash,
   isRemovableRow,
@@ -238,6 +241,7 @@ import {
   loadStandingIntoPlan,
   looseRowNumber,
   matchesShiftType,
+  mayBeSeatedAnew,
   patchRow,
   placeMember,
   planChanges,
@@ -271,6 +275,7 @@ import {
   droppedMember,
   parseTargetKey,
   refusedAsAway,
+  refusedAsNoRole,
   refusedAsWrongSlot,
   resolveDrop,
   targetKey,
@@ -686,12 +691,20 @@ export const CrewBoardPage = (): JSX.Element => {
   const decide = (target: DropTarget | null, employeeId: string): DropDecision | null =>
     target === null
       ? null
-      : resolveDrop(rows, target, employeeId, roleOf(employeeId), awayOf(memberOf(employeeId)));
+      : resolveDrop(
+          rows,
+          target,
+          employeeId,
+          roleOf(employeeId),
+          awayOf(memberOf(employeeId)),
+          mayBeSeatedAnew(memberOf(employeeId)),
+        );
   /**
    * A refused drop, SAID: what is full — the slot (the first of the row's, for a drop on the row) on
    * which row — then what to do about it, on the toast's second line. Somebody away that day: who,
    * and why nobody away goes on a row. A slot not his role's (Round 23): «لا يُعيَّن قائد في خانة
-   * أخصائي» / «لا يُعيَّن أخصائي في خانة القائد», then whom that slot takes.
+   * أخصائي» / «لا يُعيَّن أخصائي في خانة القائد», then whom that slot takes. No role marked (§20):
+   * that he is marked neither, then where to mark him.
    */
   const sayRefusal = (decision: RefusedDrop, employeeId: string): void => {
     const row = rows.find((candidate) => candidate.key === decision.key);
@@ -707,7 +720,9 @@ export const CrewBoardPage = (): JSX.Element => {
           ? 'operations.crewPlan.drop.awayWhy'
           : refusedAsWrongSlot(decision.reason)
             ? `operations.crewPlan.drop.${decision.reason}Why`
-            : 'operations.crewPlan.drop.takeOff',
+            : refusedAsNoRole(decision.reason)
+              ? 'operations.crewPlan.drop.noRoleWhy'
+              : 'operations.crewPlan.drop.takeOff',
         vars,
       ),
     );
@@ -1193,6 +1208,7 @@ export const CrewBoardPage = (): JSX.Element => {
    * A row without a van is given one — a roster van's blank row it merges into, or (Round 24) any
    * other car with no crew that day, which it takes where it stands. Not while somebody on it is away that day: the van would put
    * him on a van, which the save refuses (Round 22) — said now, by name, rather than at «حفظ». Nor
+   * (§20) while somebody on it is ticked neither «قائد» nor «أخصائي»: no new seat takes him — nor
    * while somebody on it holds a seat his role does not fit (Round 23): on the van's row that seat
    * is a new one, which the save refuses too.
    */
@@ -1207,7 +1223,23 @@ export const CrewBoardPage = (): JSX.Element => {
       );
       return;
     }
-    // Only people the roster names: whose requirements the board cannot read, the save judges.
+    // §20 — ticked neither «قائد» nor «أخصائي»: the van makes his seat a new one, which he takes in no
+    // slot. Only people the roster names: whose marks the board cannot read, the save judges. Asked
+    // BEFORE Round 23's check (second review of §20, finding 1): in «قائد الطاقم» he reads as a
+    // specialist, and «انقله إلى خانة تناسبه» would be a move the board and the save refuse him.
+    const unmarked = rowPeople(row).filter(
+      (employeeId) => byId.has(employeeId) && !mayBeSeatedAnew(memberOf(employeeId)),
+    );
+    if (unmarked.length > 0) {
+      toast.error(
+        t('operations.crewPlan.vanWrongSlot'),
+        t('operations.crewPlan.vanNoRoleWho', {
+          names: unmarked.map((employeeId) => shownMember(employeeId).fullNameAr).join('، '),
+        }),
+      );
+      return;
+    }
+    // Only people the roster names, as above.
     const misfits = rowMisfits(row, (employeeId) =>
       byId.has(employeeId) ? roleOf(employeeId) : null,
     );
@@ -1274,6 +1306,8 @@ export const CrewBoardPage = (): JSX.Element => {
     // Somebody the roster no longer names is judged by the save, as when a van is given.
     roleOf: (employeeId) => (byId.has(employeeId) ? roleOf(employeeId) : null),
     awayOf: (employeeId) => awayOf(memberOf(employeeId)),
+    // §20 — the other row is a new seat: nobody ticked neither «قائد» nor «أخصائي» takes one.
+    marked: (employeeId) => mayBeSeatedAnew(memberOf(employeeId)),
     // A type archived since its row took it stays there: the save takes only an ACTIVE type newly
     // given to a row — or one the receiving row's saved row holds already. A catalog not read yet
     // judges nothing (the save does).
@@ -1457,11 +1491,13 @@ export const CrewBoardPage = (): JSX.Element => {
       overDecision.key === row.key &&
       overDecision.slots.includes(slot);
     // Why it refuses, over the slot: full — the person away that day, in his own words — or
-    // (Round 23) a slot for the other role: «للقادة فقط» / «للأخصائيين فقط».
+    // (Round 23) a slot for the other role: «للقادة فقط» / «للأخصائيين فقط» — or (§20) no role
+    // marked: «لم يُحدَّد دوره بعد».
     const refusedWord =
       overDecision?.kind === 'refuse' && refusedAsAway(overDecision.reason)
         ? t(`operations.crewPlan.away.day.${overDecision.reason}`)
-        : overDecision?.kind === 'refuse' && refusedAsWrongSlot(overDecision.reason)
+        : overDecision?.kind === 'refuse' &&
+            (refusedAsWrongSlot(overDecision.reason) || refusedAsNoRole(overDecision.reason))
           ? t(`operations.crewPlan.wrongSlot.over.${overDecision.reason}`)
           : t('operations.crewPlan.slotFull');
     return (
@@ -1507,7 +1543,8 @@ export const CrewBoardPage = (): JSX.Element => {
                   : {
                       why: wrong,
                       badge: t(`operations.crewPlan.wrongSlot.badge.${wrong}`),
-                      reason: t(`operations.crewPlan.wrongSlot.held.${wrong}`),
+                      // §20 — somebody marked neither has his own advice (`heldWordsOf`).
+                      reason: t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`),
                     }
               }
               refused={
@@ -2277,7 +2314,13 @@ export const CrewBoardPage = (): JSX.Element => {
             </Select>
           </FilterWithIcon>
           {/* Any day, a past one too — it opens as its record (Round 32). */}
-          <DayBox label={t('operations.crewPlan.day')} value={day} min="" onChange={setDay} />
+          <DayBox
+            label={t('operations.crewPlan.day')}
+            value={day}
+            min=""
+            onChange={setDay}
+            hideLabel
+          />
           {/* «يفلتر ب كود عربيه»: the board's vans by code, and «بدون سيارة». */}
           <FilterWithIcon
             icon={FILTER_ICON.car}
@@ -2369,7 +2412,8 @@ export const CrewBoardPage = (): JSX.Element => {
           )}
         </div>
 
-        {/* No branch shown (§10.1 step 4): why, in one line — and nothing more is asked or drawn. */}
+        {/* No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch
+            offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
         {branch === null ? (
           <p
             className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200"
@@ -2388,10 +2432,8 @@ export const CrewBoardPage = (): JSX.Element => {
                   {t('common.retry')}
                 </button>
               </>
-            ) : branches.length === 0 ? (
-              t('operations.crewPlan.branchNone')
             ) : (
-              t('operations.crewPlan.branchChoose')
+              t('operations.crewPlan.branchNone')
             )}
           </p>
         ) : (
@@ -2450,6 +2492,12 @@ export const CrewBoardPage = (): JSX.Element => {
                             onReturn={() => free(selected)}
                           />
                         ) : null
+                      }
+                      // §20: empty because nobody on the roster is ticked for it on «كشف الأطقم».
+                      emptyHint={
+                        members.length > 0 && listing.total === 0 ? (
+                          <CrewPoolMarksHint pool={pool} />
+                        ) : undefined
                       }
                     />
                   );

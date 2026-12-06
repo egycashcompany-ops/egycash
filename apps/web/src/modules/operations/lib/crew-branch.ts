@@ -2,11 +2,18 @@
 // DC-2). The owner: «نقل الاموال و ATM كل فرع لوحده».
 //
 // THE SERVER DECIDES WHAT MAY BE READ. The page asks its context first — the branches the caller's
-// grants reach, narrowed by the top bar, and where the page opens (`branchChoices` on the server) —
-// and the address only picks inside that list. A branch in the address that the context does not
-// offer (a stale bookmark, another desk's link, a grant taken away since) is never sent to the
-// server: the page opens on the context's default instead, or asks the desk to choose. A branch
-// the browser sends is never a security fact; the server checks every read and save again.
+// grants reach, narrowed by the top bar, and where the page opens (`branchChoices` on the server:
+// the top bar's branch, else the caller's own, else the first listed) — and the address only picks
+// inside that list. A branch in the address that the context does not offer (a stale bookmark,
+// another desk's link, a grant taken away since) is never sent to the server: the page opens on the
+// context's default instead. A branch the browser sends is never a security fact; the server checks
+// every read and save again.
+//
+// §19 — the owner, 2026-12-06: «مش عاوز انا لما اختار الفرع يجيب الداتا انا عاوز يجيب على طول على
+// حسب الفرع بتاعه … لو اكتر من فرع يقدر يفلتر». The page never waits for a choice while a branch is
+// offered: it opens with data at once, and «الفرع» stays to switch. The branches are drawn in the
+// context's order, unsorted, so the server's "first" is the select's first entry; an answer that
+// names no default while it offers branches (none should) opens on that first entry too.
 //
 // Shared by the CIT board and the ATM pages (§10.3): it reads only the shape both contexts have.
 
@@ -18,7 +25,7 @@ export interface BoardBranchContext {
 
 /**
  * The branch the page shows: the address's when the context offers it, else the context's default,
- * else none (several offered and none chosen, none offered, or the context not answered yet).
+ * else the first offered (§19) — none only when nothing is offered or the context has not answered.
  */
 export const pickBoardBranch = (
   param: string | null,
@@ -26,5 +33,5 @@ export const pickBoardBranch = (
 ): string | null => {
   if (context === undefined) return null;
   if (param !== null && context.branches.some((branch) => branch.id === param)) return param;
-  return context.defaultBranchId;
+  return context.defaultBranchId ?? context.branches[0]?.id ?? null;
 };

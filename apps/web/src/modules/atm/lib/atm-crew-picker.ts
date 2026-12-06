@@ -10,8 +10,14 @@
 //   · ON THE BOARD — a seat in the row's shift (another row, or another slot of this one): picking
 //     him moves him;
 //   · AWAY that day — listed last, closed.
-// Whoever already sits in this very slot is not offered.
-import { atmCrewSlotFits, atmShiftsClash, type OperationsCrewMemberDto } from '@ecms/contracts';
+// Whoever already sits in this very slot is not offered, nor (§20) anybody whose role is not
+// recorded on «القادة والأخصائيون».
+import {
+  atmCrewSlotFits,
+  atmShiftsClash,
+  isCrewRoleMarked,
+  type OperationsCrewMemberDto,
+} from '@ecms/contracts';
 import {
   awayOf,
   matchesPoolQuery,
@@ -41,8 +47,11 @@ export const atmSlotPickList = (
 ): { options: PickOption[]; free: number } => {
   const row = rows.find((candidate) => candidate.key === target.key);
   if (row === undefined) return { options: [], free: 0 };
-  const fitting = members.filter((member) =>
-    atmCrewSlotFits(atmRoleOfMember(member), ATM_SLOT_OF[target.slot]),
+  // §20: nobody whose role is not recorded on «القادة والأخصائيون» (no mark, `atmCrewMember`).
+  const fitting = members.filter(
+    (member) =>
+      isCrewRoleMarked(member.requirements) &&
+      atmCrewSlotFits(atmRoleOfMember(member), ATM_SLOT_OF[target.slot]),
   );
   const options = fitting
     .filter((member) => matchesPoolQuery(member, { search, flags: [] }))

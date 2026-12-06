@@ -224,6 +224,18 @@ describe('E — the list a slot opens is the drop’s own rule', () => {
     ).toEqual(['e-0990057']);
   });
 
+  // §20 — «وانا اللى احدد مين قائد ومين اخصائى»: nobody ticked neither «قائد» nor «أخصائي» is on the
+  // board until he is ticked — no slot's list offers him, nor counts him free.
+  it('offers nobody ticked neither «قائد» nor «أخصائي», in any slot’s list', () => {
+    const unticked = person('0400001', 'رامي فاروق عادل', { hasSignature: true });
+    for (const slot of ['captain', 'specialist1', 'specialist2'] as const) {
+      const before = slotPickList(ROSTER, ROWS, { key: LOOSE.key, slot }, '');
+      const list = slotPickList([...ROSTER, unticked], ROWS, { key: LOOSE.key, slot }, '');
+      expect(ids(list.options), slot).not.toContain('e-0400001');
+      expect(list.free, slot).toBe(before.free);
+    }
+  });
+
   // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى».
   it('offers a specialist’s slot the specialists, then the captain-specialists — never a captain-only', () => {
     for (const slot of ['specialist1', 'specialist2'] as const) {
@@ -676,20 +688,24 @@ describe('Round 23 — a seat held from before the rule is marked, never removed
     // Not for somebody the roster no longer names — his requirements cannot be read.
     expect(page).toContain('const wrong = byId.has(employeeId)');
     expect(page).toContain('badge: t(`operations.crewPlan.wrongSlot.badge.${wrong}`)');
-    expect(page).toContain('reason: t(`operations.crewPlan.wrongSlot.held.${wrong}`)');
+    // §20 (code review, finding 4): somebody marked neither has his own advice.
+    expect(page).toContain(
+      'reason: t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`)',
+    );
     expect(page).not.toContain('outOfRole');
   });
 
   it('says the server’s refusal in both languages, and rings him on the row it names', () => {
     const failure = new ApiError('OPERATIONS_CREW_MEMBER_WRONG_SLOT', 'wrong slot', 422);
+    // §20: the words name somebody ticked neither «قائد» nor «أخصائي» too — no slot takes him.
     expect(errorMessage(failure, 'ar')).toBe(
-      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد.',
+      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد، أو مَن لم يُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم».',
     );
     expect(errorMessage(failure, 'en')).toContain('captain in a specialist’s slot');
     const page = read('../pages/CrewBoardPage.tsx');
     expect(page).toContain("(refusal?.field === 'crew' || refusal?.field === 'slot') &&");
     expect(t('operations.crewPlan.refused.notSpecialist', { name: 'أحمد' })).toBe(
-      'أحمد قائد فقط — أخرِجه من خانة الأخصائي في هذا الصف.',
+      'أحمد ليس أخصائيًا — أخرِجه من خانة الأخصائي في هذا الصف.',
     );
   });
 });
@@ -701,8 +717,9 @@ describe('Round 23 — «الطاقم الثابت»: the same slot rule, and th
     // Round 27 — the board's twin: every way of seating somebody asks the board's own rule
     // (`resolveDrop`, which refuses a slot his role does not fit), and a refusal is said by the
     // board's own words, «لا يُعيَّن …» then whom the slot takes.
-    expect(page).toContain(
-      'target === null ? null : resolveDrop(rows, target, employeeId, roleOf(employeeId), null);',
+    // (§20 — with his marks: nobody ticked neither «قائد» nor «أخصائي» takes a new seat.)
+    expect(page).toMatch(
+      /target === null\s*\?\s*null\s*:\s*resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*null,\s*mayBeSeatedAnew\(memberOf\(employeeId\)\),\s*\);/u,
     );
     const drop = page.slice(page.indexOf('onDrop: (event) => {'), page.indexOf(': {};'));
     expect(drop).toContain('decide(targetAt(event.target), employeeId)');
@@ -710,9 +727,10 @@ describe('Round 23 — «الطاقم الثابت»: the same slot rule, and th
     const say = page.slice(page.indexOf('const sayRefusal ='), page.indexOf('const phone ='));
     expect(say).toContain('t(`operations.crewPlan.drop.${decision.reason}`, vars)');
     expect(say).toContain('`operations.crewPlan.drop.${decision.reason}Why`');
-    // A captain moving with his crew leaves behind a companion the slot no longer fits.
+    // A captain moving with his crew leaves behind a companion the slot no longer fits — or (§20)
+    // one ticked neither «قائد» nor «أخصائي»: the save's rule for a new seat.
     expect(page).toContain('(current) => placeWithCrew(current, key, slot, employeeId, fits).rows');
-    expect(page).toContain('fitsCrewSlot(roleOf(employeeId), slot)');
+    expect(page).toContain('mayTakeNewSeat(memberOf(employeeId), slot)');
   });
 
   it('says the save’s slot refusal in its own words', () => {

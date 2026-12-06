@@ -345,29 +345,36 @@ describe('filterPool — the legacy icon filters', () => {
 describe('splitPool — the two legacy pools, captains and specialists', () => {
   const members = [
     member('c1', { requirements: flags({ isCaptain: true }) }),
-    member('s1', { hasWeapon: true, requirements: flags({}) }),
+    member('s1', { hasWeapon: true, requirements: flags({ isSpecialist: true }) }),
     member('c2', { hasWeapon: true, requirements: flags({ isCaptain: true }) }),
     member('n1', { requirements: null }),
+    member('u1', { hasWeapon: true, requirements: flags({}) }),
   ];
 
-  it('puts the captain-flagged in one pool and everyone else in the other', () => {
+  // §20 — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى». The leaders' column is the
+  // ticked «قائد», the specialists' the ticked «أخصائي»; somebody ticked neither is in neither.
+  it('puts the captain-flagged in one pool, the specialist-flagged in the other, and nobody else', () => {
     const pools = splitPool(members);
     expect(pools.captains.map((m) => m.employeeId)).toEqual(['c1', 'c2']);
-    expect(pools.specialists.map((m) => m.employeeId)).toEqual(['s1', 'n1']);
+    expect(pools.specialists.map((m) => m.employeeId)).toEqual(['s1']);
   });
 
-  // Nobody is lost and nobody is listed twice: the two pools together are the pool.
-  it('partitions — every member in exactly one pool', () => {
+  // Nobody is listed twice; the only ones left out are those ticked neither.
+  it('lists every marked member in exactly one pool, and the unmarked in none', () => {
     const pools = splitPool(members);
-    expect([...pools.captains, ...pools.specialists]).toHaveLength(members.length);
-    expect(new Set([...pools.captains, ...pools.specialists].map((m) => m.employeeId)).size).toBe(
-      members.length,
-    );
+    const listed = [...pools.captains, ...pools.specialists].map((m) => m.employeeId);
+    expect(new Set(listed).size).toBe(listed.length);
+    expect([...listed].sort()).toEqual(['c1', 'c2', 's1']);
   });
 
-  // A member with no requirements row has no flag, so legacy would not have called them a leader.
-  it('sends a member with nothing recorded to the specialists', () => {
-    expect(poolKindOf(member('n1', { requirements: null }))).toBe('specialists');
+  // A member with no requirements row has no flag: before §20 the specialists took him, as legacy
+  // read an employee nobody had ticked; now neither pool does until he is ticked.
+  it('sends a member with nothing recorded, or nothing ticked, to neither pool', () => {
+    expect(poolKindOf(member('n1', { requirements: null }))).toBeNull();
+    expect(poolKindOf(member('u1', { requirements: flags({}) }))).toBeNull();
+    expect(poolKindOf(member('s1', { requirements: flags({ isSpecialist: true }) }))).toBe(
+      'specialists',
+    );
   });
 
   it('keeps the order it was given inside each pool', () => {

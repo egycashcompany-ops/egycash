@@ -75,6 +75,7 @@ const rulesWith = (
     unknown?: readonly string[];
     archived?: readonly string[];
     heldBy?: Record<string, string>;
+    unmarked?: readonly string[];
   } = {},
 ): SwapRules => ({
   roleOf: (id) =>
@@ -88,6 +89,9 @@ const rulesWith = (
   awayOf: (id) => over.away?.[id] ?? null,
   typeMayGo: (typeId, toKey) =>
     over.archived?.includes(typeId) !== true || over.heldBy?.[typeId] === toKey,
+  ...(over.unmarked === undefined
+    ? {}
+    : { marked: (id: string) => over.unmarked?.includes(id) !== true }),
 });
 const RULES = rulesWith();
 
@@ -324,6 +328,28 @@ describe('the board’s rules keep an item where it is — named, never applied'
     ]);
     expect(result.a.slots).toEqual({ captain: ['c1'], specialist1: ['s1'], specialist2: [] });
     expect(result.b.slots.specialist2).toEqual(['s2']);
+  });
+
+  // Code review of §20, finding 3: the other row is a new seat, which the save refuses to somebody
+  // ticked neither «قائد» nor «أخصائي» (CIT) — or with no role recorded (ATM) — in any slot.
+  it('§20 — somebody marked neither stays: the other row would be a new seat the save refuses', () => {
+    const rules = rulesWith({ unmarked: ['s1'] });
+    const result = planSwap(V150, V213, picks(quickPick(V150, 'crew')), 'aToB', rules);
+    expect(result.refused).toEqual([{ from: 'a', item: 'person:s1', reason: 'noRole' }]);
+    expect(result.a.slots).toEqual({ captain: [], specialist1: ['s1'], specialist2: [] });
+    expect(result.b.slots).toEqual({
+      captain: ['c2', 'c1'],
+      specialist1: ['s3'],
+      specialist2: ['s2'],
+    });
+    for (const locale of ['ar', 'en'] as const) {
+      expect(translate(locale, 'operations.crewPlan.swap.reason.noRole')).not.toContain(
+        'operations.',
+      );
+    }
+    expect(translate('ar', 'operations.crewPlan.swap.reason.noRole')).toBe(
+      'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
+    );
   });
 
   it('somebody the roster no longer names is not judged here (the save reads his requirements)', () => {

@@ -145,6 +145,7 @@ import {
   droppedMember,
   parseTargetKey,
   refusedAsAway,
+  refusedAsNoRole,
   refusedAsWrongSlot,
   targetKey,
   type DropDecision,
@@ -256,6 +257,8 @@ const resolveDay = (raw: string | null): string | null =>
 
 /** The settings screen whose card chooses the ATM crew's departments (R-5), and its grant. */
 const ATM_SETTINGS_ROUTE = '/atm/settings';
+/** «القادة والأخصائيون» — where a person's role is set (§20: the pools offer nobody else). */
+const ATM_CREW_ROLES_ROUTE = '/atm/crew-roles';
 const ATM_SETTINGS_PERMISSION = 'atmSettings.manage';
 
 /** The CIT board's table, fitted to a row of controls (`CREW_PLAN_TABLE`), and its row halo. */
@@ -596,6 +599,14 @@ const AtmCrewBoard = (): JSX.Element => {
     byId.get(employeeId) ?? unknownMember(employeeId, t('operations.crewPlan.unknownPerson'));
   const roleOf = (employeeId: string): AtmCrewRole =>
     personById.get(employeeId)?.role ?? 'specialist';
+  /**
+   * §20 — is his role recorded on «القادة والأخصائيون»? Without it the save refuses him in any slot
+   * he does not hold (`NO_ROLE`): D7's specialist (`roleOf`) is only for a seat already held, so
+   * every way of seating him anew — the drop, a pick, «ضع هنا», «تبديل» — refuses him. Somebody the
+   * board does not name is not judged here (the save is).
+   */
+  const recordedOf = (employeeId: string): boolean =>
+    personById.get(employeeId)?.roleRecorded !== false;
   const rosterReady = board.data !== undefined;
 
   // ── The catalogs, in the board's own answer (D5: ATM readers need only the ATM key) ─────────
@@ -741,6 +752,7 @@ const AtmCrewBoard = (): JSX.Element => {
           roleOf(employeeId),
           awayOf(memberOf(employeeId)),
           from,
+          recordedOf(employeeId),
         );
   /** A refused drop, SAID — the CIT board's words, the ATM board's slot names. */
   const sayRefusal = (decision: RefusedDrop, employeeId: string): void => {
@@ -750,6 +762,11 @@ const AtmCrewBoard = (): JSX.Element => {
       row: row === undefined ? '—' : rowLabel(row),
       name: shownMember(employeeId).fullNameAr,
     };
+    // §20 — no role recorded: the save's own words for it (`NO_ROLE`), which say where it is set.
+    if (refusedAsNoRole(decision.reason)) {
+      toast.error(t('atm.crew.refusal.person.NO_ROLE', vars));
+      return;
+    }
     toast.error(
       t(`operations.crewPlan.drop.${decision.reason}`, vars),
       t(
@@ -1162,6 +1179,8 @@ const AtmCrewBoard = (): JSX.Element => {
   const swapRules: SwapRules = {
     roleOf: (employeeId) => (byId.has(employeeId) ? citRoleOf(roleOf(employeeId)) : null),
     awayOf: (employeeId) => awayOf(memberOf(employeeId)),
+    // §20 — the other row is a new seat: nobody with no role recorded takes one (`NO_ROLE`).
+    marked: recordedOf,
     typeMayGo: (shiftTypeId, toKey) => {
       const type = shiftTypes.find((candidate) => candidate.id === shiftTypeId);
       return (
@@ -1704,6 +1723,21 @@ const AtmCrewBoard = (): JSX.Element => {
       {t('atm.crew.roster.link')}
     </Link>
   ) : null;
+  // §20 — the owner, 2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». The pools
+  // hold only those whose role is recorded (`atmCrewMember`); with the branch's crew but nobody of it
+  // recorded, each pool says so, with the way to «القادة والأخصائيون» for this branch.
+  const nobodyRecorded = crew.length > 0 && people.every((one) => !one.inCrew || !one.roleRecorded);
+  const rolesHint = nobodyRecorded ? (
+    <p className={NOTICE} data-atm-crew-pool-hint="true">
+      {t('atm.crew.pools.noRoles')}{' '}
+      <Link
+        to={`${ATM_CREW_ROLES_ROUTE}?branch=${encodeURIComponent(branch ?? '')}`}
+        className="font-medium underline"
+      >
+        {t('atm.crew.pools.rolesLink')}
+      </Link>
+    </p>
+  ) : undefined;
 
   const countChip = (
     filter: ShiftTypeFilter,
@@ -1954,7 +1988,13 @@ const AtmCrewBoard = (): JSX.Element => {
               ))}
             </Select>
           </FilterWithIcon>
-          <DayBox label={t('operations.crewPlan.day')} value={day} min="" onChange={setDay} />
+          <DayBox
+            label={t('operations.crewPlan.day')}
+            value={day}
+            min=""
+            onChange={setDay}
+            hideLabel
+          />
           <FilterWithIcon
             icon={FILTER_ICON.car}
             tone="text-emerald-600 dark:text-emerald-400"
@@ -2041,7 +2081,8 @@ const AtmCrewBoard = (): JSX.Element => {
           )}
         </div>
 
-        {/* No branch shown (§10.1 step 4): why, in one line — and nothing more is asked or drawn. */}
+        {/* No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch
+            offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
         {branch === null ? (
           <p
             className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200"
@@ -2060,10 +2101,8 @@ const AtmCrewBoard = (): JSX.Element => {
                   {t('common.retry')}
                 </button>
               </>
-            ) : branches.length === 0 ? (
-              t('atm.crew.branchNone')
             ) : (
-              t('atm.crew.branchChoose')
+              t('atm.crew.branchNone')
             )}
           </p>
         ) : (
@@ -2128,6 +2167,7 @@ const AtmCrewBoard = (): JSX.Element => {
                         ) : null
                       }
                       flagFilters={false}
+                      emptyHint={rolesHint}
                     />
                   );
                 })}

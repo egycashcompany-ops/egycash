@@ -249,6 +249,20 @@ const mkCaptain = async (fullNameAr: string): Promise<string> => {
   return employeeId;
 };
 
+/**
+ * A SPECIALIST — ticked «أخصائي» on «متطلبات الطاقم». §20 (docs/12-planning/atm-crew-board.md): the
+ * role is only the one marked, and somebody marked neither takes no slot newly.
+ */
+const mkSpecialist = async (fullNameAr: string): Promise<string> => {
+  const employeeId = await mkEmployee(fullNameAr);
+  const res = await request(app)
+    .put(`/api/v1/operations/crew-board/requirements/${employeeId}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isSpecialist: true });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return employeeId;
+};
+
 const mkVehicle = async (code: string): Promise<string> => {
   const res = await request(app)
     .post('/api/v1/fleet/vehicles')
@@ -566,8 +580,8 @@ beforeAll(async () => {
   capA = await mkCaptain('قائد أول');
   capB = await mkCaptain('قائد ثان');
   capC = await mkCaptain('قائد ثالث');
-  spec1 = await mkEmployee('أخصائي أول');
-  spec2 = await mkEmployee('أخصائي ثان');
+  spec1 = await mkSpecialist('أخصائي أول');
+  spec2 = await mkSpecialist('أخصائي ثان');
 
   // The areas the vans head for — since Round 20 a crew row's «الاتجاه» must name ACTIVE operations
   // areas («لازم اختار من الاتجاهات اللى موجوده بتاعت البنوك»); «المعادي - حلوان» names two.

@@ -264,6 +264,20 @@ const mkCaptain = async (
   await tickCaptain(employeeId, both);
   return employeeId;
 };
+/**
+ * A SPECIALIST — ticked «أخصائي» on «متطلبات الطاقم». §20 (docs/12-planning/atm-crew-board.md, the
+ * owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى»): the role is only the one ticked, and
+ * somebody ticked neither takes no slot newly — so everybody this file seats as a specialist is one.
+ */
+const mkSpecialist = async (seat: Parameters<typeof mkEmployee>[0] = {}): Promise<string> => {
+  const employeeId = await mkEmployee(seat);
+  const res = await request(app)
+    .put(`/api/v1/operations/crew-board/requirements/${employeeId}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isSpecialist: true });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return employeeId;
+};
 
 let shipmentCounter = 0;
 const mkShipment = async (
@@ -463,8 +477,8 @@ beforeAll(async () => {
   offRosterVehicleId = await mkVehicle(3);
 
   captainId = await mkCaptain();
-  specialist1Id = await mkEmployee();
-  specialist2Id = await mkEmployee();
+  specialist1Id = await mkSpecialist();
+  specialist2Id = await mkSpecialist();
 
   // Fleet roster rows for the planning date — the §9.4 anchor rows (vehicle A and B only;
   // vehicle 3 stays OFF the roster to prove the gate).
@@ -1227,8 +1241,8 @@ describe('crew board — the tashghela workflow on the Fleet boundary (OP-3)', (
 
     beforeAll(async () => {
       coCaptainId = await mkCaptain();
-      extraSpecialist1Id = await mkEmployee();
-      extraSpecialist2Id = await mkEmployee();
+      extraSpecialist1Id = await mkSpecialist();
+      extraSpecialist2Id = await mkSpecialist();
     });
 
     const fullCrew = () => ({
@@ -1608,10 +1622,10 @@ describe('the standing crew — the permanent crew of each cash-transfer vehicle
   beforeAll(async () => {
     standingCaptainId = await mkCaptain();
     standingCoCaptainId = await mkCaptain();
-    standingSpecialistId = await mkEmployee();
-    standingSpecialist1bId = await mkEmployee();
-    standingSpecialist2aId = await mkEmployee();
-    standingSpecialist2bId = await mkEmployee();
+    standingSpecialistId = await mkSpecialist();
+    standingSpecialist1bId = await mkSpecialist();
+    standingSpecialist2aId = await mkSpecialist();
+    standingSpecialist2bId = await mkSpecialist();
 
     const role = await rbacService.createRole(
       { name: { en: 'Crew viewer', ar: 'قارئ الطاقم' }, permissionKeys: ['operationsCrew.view'] },
@@ -1903,7 +1917,8 @@ describe('the standing crew — the permanent crew of each cash-transfer vehicle
     // «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى». The day is seeded from this
     // row, so a seat the day would refuse is refused here too — with the day's own code.
     const onlyCaptain = await mkCaptain();
-    const rowless = await mkEmployee(); // no requirements row: a specialist
+    const rowless = await mkEmployee(); // no requirements row: ticked neither
+    const onlySpecialist = await mkSpecialist();
     const both = await mkCaptain({}, true);
     const reflagged = await mkCaptain({}, true);
     const errorOf = (res: request.Response) =>
@@ -1927,6 +1942,14 @@ describe('the standing crew — the permanent crew of each cash-transfer vehicle
       code: 'NOT_A_CAPTAIN',
       message: rowless,
     });
+    // §20 — ticked neither, he takes no specialist's slot either: the role is only the one ticked.
+    const unmarked = await save([{ vehicleId: vehicleBId, specialist1EmployeeIds: [rowless] }]);
+    expect(unmarked.status).toBe(422);
+    expect(errorOf(unmarked).details?.[0]).toEqual({
+      field: 'employeeId',
+      code: 'NOT_A_SPECIALIST',
+      message: rowless,
+    });
     // Nothing was written: vehicle B is still not in the standing crew.
     expect(
       data<OperationsStandingCrewBoardDto>(await standing()).rows.map((r) => r.vehicleId),
@@ -1937,7 +1960,7 @@ describe('the standing crew — the permanent crew of each cash-transfer vehicle
       {
         vehicleId: vehicleBId,
         captainEmployeeIds: [onlyCaptain, both],
-        specialist1EmployeeIds: [rowless],
+        specialist1EmployeeIds: [onlySpecialist],
         specialist2EmployeeIds: [reflagged],
       },
     ]);
@@ -1949,7 +1972,7 @@ describe('the standing crew — the permanent crew of each cash-transfer vehicle
       {
         vehicleId: vehicleBId,
         captainEmployeeIds: [onlyCaptain, both],
-        specialist1EmployeeIds: [rowless],
+        specialist1EmployeeIds: [onlySpecialist],
         specialist2EmployeeIds: [reflagged],
         plannedTime: '06:30',
       },
@@ -1961,7 +1984,7 @@ describe('the standing crew — the permanent crew of each cash-transfer vehicle
         vehicleId: vehicleBId,
         captainEmployeeIds: [onlyCaptain, both],
         specialist1EmployeeIds: [reflagged],
-        specialist2EmployeeIds: [rowless],
+        specialist2EmployeeIds: [onlySpecialist],
       },
     ]);
     expect(moved.status).toBe(422);
@@ -5378,7 +5401,7 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
     expect(other.members.find((m) => m.employeeId === memberA)?.assignedVehicleId).toBeNull();
   });
 
-  it('requirements gate nothing but the SLOT — a flagless employee is a specialist (Round 23)', async () => {
+  it('requirements gate nothing but the SLOT — a flagless employee takes no slot (§20)', async () => {
     const flagless = await mkEmployee();
     expect((await setRequirements(flagless, {})).status).toBe(200);
 
@@ -5393,19 +5416,25 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ date: shift(242), branchId, rows });
 
-    // No weapon, no signature, no licence — and a specialist's slot takes him: those flags still
-    // gate nothing. But nobody ticked «قائد» is no captain, and the captain's slot refuses him.
+    // No weapon, no signature, no licence: those flags still gate nothing. But the role is only the
+    // one ticked (§20, the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى»): nobody ticked
+    // «قائد» is no captain and nobody ticked «أخصائي» no specialist, so every slot refuses him —
+    // until «أخصائي» is ticked, and a specialist's slot takes him.
+    for (const slot of ['captainEmployeeIds', 'specialist1EmployeeIds']) {
+      const refused = await plan([{ vehicleId: vehicleAId, [slot]: [flagless] }]);
+      expect(refused.status, slot).toBe(422);
+      expect(errorCode(refused)).toBe(ErrorCodes.OPERATIONS_CREW_MEMBER_WRONG_SLOT);
+    }
+    expect((await setRequirements(flagless, { isSpecialist: true })).status).toBe(200);
     expect(
       (await plan([{ vehicleId: vehicleAId, specialist1EmployeeIds: [flagless] }])).status,
     ).toBe(200);
-    const asCaptain = await plan([{ vehicleId: vehicleAId, captainEmployeeIds: [flagless] }]);
-    expect(asCaptain.status).toBe(422);
-    expect(errorCode(asCaptain)).toBe(ErrorCodes.OPERATIONS_CREW_MEMBER_WRONG_SLOT);
   });
 
-  it('an employee with NO roster row at all can still be crewed — as a specialist', async () => {
+  it('an employee with NO roster row at all is crewed in no slot (§20)', async () => {
     // Membership is for the pool and the requirement screen; it is not an eligibility gate either.
-    // With no row he has no «قائد»: a specialist, as legacy read an employee nobody had ticked.
+    // With no row he has neither «قائد» nor «أخصائي»: Round 23 read him as a specialist, as legacy
+    // read an employee nobody had ticked; since §20 the role is only the one ticked.
     const stranger = await mkEmployee();
     const roster = await request(app)
       .post('/api/v1/fleet/roster')
@@ -5417,12 +5446,11 @@ describe('crew roster and requirements — legacy /requirement (B3)', () => {
         .post('/api/v1/operations/crew-board')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ date: shift(243), branchId, rows });
-    expect(
-      (await plan([{ vehicleId: vehicleAId, specialist2EmployeeIds: [stranger] }])).status,
-    ).toBe(200);
-    const asCaptain = await plan([{ vehicleId: vehicleAId, captainEmployeeIds: [stranger] }]);
-    expect(asCaptain.status).toBe(422);
-    expect(errorCode(asCaptain)).toBe(ErrorCodes.OPERATIONS_CREW_MEMBER_WRONG_SLOT);
+    for (const slot of ['captainEmployeeIds', 'specialist2EmployeeIds']) {
+      const refused = await plan([{ vehicleId: vehicleAId, [slot]: [stranger] }]);
+      expect(refused.status, slot).toBe(422);
+      expect(errorCode(refused)).toBe(ErrorCodes.OPERATIONS_CREW_MEMBER_WRONG_SLOT);
+    }
   });
 
   it('refuses an unknown employee, and one who has exited', async () => {

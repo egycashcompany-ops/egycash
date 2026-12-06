@@ -214,8 +214,9 @@ const mkEmployee = async (
 /**
  * «متطلبات الطاقم» for one employee, through its own screen's route. Since Round 23 the two role
  * flags decide which slot a person may newly take («ممنوع ان اعين قائد مكان اخصائى والعكس الا فى
- * حالة انه قائد اخصائى»), so every captain this file seats is ticked «قائد»; a specialist needs no
- * row at all — nobody ticked is a specialist.
+ * حالة انه قائد اخصائى»), so every captain this file seats is ticked «قائد»; since §20
+ * (docs/12-planning/atm-crew-board.md) every specialist is ticked «أخصائي» too — somebody ticked
+ * neither takes no slot newly.
  */
 const flag = async (
   employeeId: string,
@@ -397,8 +398,10 @@ beforeAll(async () => {
   spec3 = await mkEmployee('أخصائي التشغيلة الثالث');
   drv1 = await mkEmployee('سائق التشغيلة الأول', driverSeat);
   drv2 = await mkEmployee('سائق التشغيلة الثاني', driverSeat);
-  // Round 23: a captain's slot takes a captain — the three are ticked «قائد» on «متطلبات الطاقم».
+  // Round 23: a captain's slot takes a captain — the three are ticked «قائد» on «متطلبات الطاقم»;
+  // §20: a specialist's slot, somebody ticked «أخصائي».
   for (const captain of [cap1, cap2, cap3]) await flag(captain, { isCaptain: true });
+  for (const specialist of [spec1, spec2, spec3]) await flag(specialist, { isSpecialist: true });
 
   for (const date of [DAY, OTHER]) {
     const roster = await request(app)
@@ -1921,7 +1924,7 @@ describe('Round 23 — a captain’s slot takes a captain, a specialist’s a sp
     expect(dto.vehiclelessRows).toEqual([]);
   });
 
-  it('counts nobody ticked, and nobody with no requirements row, as a specialist', async () => {
+  it('seats nobody ticked, and nobody with no requirements row, in any slot (§20)', async () => {
     for (const employeeId of [unticked, rowless]) {
       const res = await save(
         { rows: [{ vehicleId: van2, captainEmployeeIds: [employeeId] }] },
@@ -1934,20 +1937,20 @@ describe('Round 23 — a captain’s slot takes a captain, a specialist’s a sp
         message: employeeId,
       });
     }
-    // …and a specialist's slot takes them both.
-    const planned = await saved(
-      {
-        rows: [
-          { vehicleId: van2, specialist1EmployeeIds: [unticked], specialist2EmployeeIds: [rowless] },
-        ],
-      },
-      ROLE_DAY,
-    );
-    expect(vanRow(planned, van2)?.crew).toMatchObject({
-      specialist1EmployeeIds: [unticked],
-      specialist2EmployeeIds: [rowless],
-    });
-    await saved({ rows: [{ vehicleId: van2 }] }, ROLE_DAY);
+    // §20 (the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى») — and no specialist's slot
+    // takes them either: the role is only the one ticked. Round 23 read them as specialists.
+    for (const employeeId of [unticked, rowless]) {
+      for (const slot of ['specialist1EmployeeIds', 'specialist2EmployeeIds']) {
+        const res = await save({ rows: [{ vehicleId: van2, [slot]: [employeeId] }] }, ROLE_DAY);
+        expect(res.status, JSON.stringify(res.body)).toBe(422);
+        expect(errorOf(res).details?.[0], slot).toEqual({
+          field: 'employeeId',
+          code: 'NOT_A_SPECIALIST',
+          message: employeeId,
+        });
+      }
+    }
+    expect(vanRow(await board(ROLE_DAY), van2)?.crew).toBeNull();
   });
 
   it('seats a captain-specialist anywhere — the captain’s slot, either specialist’s', async () => {
@@ -2113,7 +2116,7 @@ describe('Round 23 — a captain’s slot takes a captain, a specialist’s a sp
       await saved(
         {
           rows: [
-            { vehicleId: van2, captainEmployeeIds: [onlyCaptain], specialist1EmployeeIds: [rowless] },
+            { vehicleId: van2, captainEmployeeIds: [onlyCaptain], specialist1EmployeeIds: [spec1] },
             { vehicleId: van3, captainEmployeeIds: [both], specialist2EmployeeIds: [onlySpecialist] },
           ],
         },
@@ -2121,7 +2124,7 @@ describe('Round 23 — a captain’s slot takes a captain, a specialist’s a sp
       );
       expect(read).toHaveBeenCalledTimes(1);
       expect([...(read.mock.calls[0]?.[0] ?? [])].sort()).toEqual(
-        [onlyCaptain, rowless, both, onlySpecialist].sort(),
+        [onlyCaptain, spec1, both, onlySpecialist].sort(),
       );
     } finally {
       read.mockRestore();
@@ -2226,6 +2229,8 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
       });
     expect(roster.status, JSON.stringify(roster.body)).toBe(200);
     specialistOnly = await mkEmployee('أخصائي الجولة الرابعة والعشرين');
+    // §20: a specialist is ticked «أخصائي» — nobody ticked neither takes a slot newly.
+    await flag(specialistOnly, { isSpecialist: true });
   });
 
   afterAll(async () => {

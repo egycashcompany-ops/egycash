@@ -14,7 +14,8 @@
 // read by a legacy server query; the rest were pool decoration and browser filters.
 // ROUND 23 — but for the two ROLE flags: «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد
 // اخصائى». `isCaptain` and `isSpecialist` decide which crew slot a person may newly take
-// (`crewRoleOf` / `fitsCrewSlot` in the contracts, `crew-roles.ts` here); the other eight gate nothing.
+// (`crewMarksFitSlot` in the contracts: Round 23's `fitsCrewSlot` on `crewRoleOf`, and — §20 —
+// nobody marked neither takes any slot newly; `crew-roles.ts` here); the other eight gate nothing.
 import { Schema, model, type Types } from 'mongoose';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 

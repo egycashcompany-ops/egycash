@@ -86,6 +86,20 @@ describe('atmSlotPickList', () => {
     expect(free).toBe(2);
   });
 
+  // §20 — nobody whose role is not recorded on «القادة والأخصائيون» is offered, in any slot's list.
+  it('offers nobody whose role is not recorded, nor counts him free', () => {
+    const unrecorded = person('e7000000000000000000a021', 'specialist', { roleRecorded: false });
+    for (const slot of ['captain', 'specialist1', 'specialist2'] as const) {
+      const before = atmSlotPickList(members, rows, { key: morning.key, slot }, '');
+      const list = atmSlotPickList([...members, unrecorded], rows, { key: morning.key, slot }, '');
+      expect(
+        list.options.map((one) => one.member.employeeId),
+        slot,
+      ).not.toContain(unrecorded.employeeId);
+      expect(list.free, slot).toBe(before.free);
+    }
+  });
+
   it('a specialist’s list never offers a leader', () => {
     const { options } = atmSlotPickList(
       members,

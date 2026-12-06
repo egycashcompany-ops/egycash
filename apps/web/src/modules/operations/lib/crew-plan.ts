@@ -38,8 +38,10 @@ import {
   OPERATIONS_CREW_ROW_COLOURS,
   asciiDigits,
   canonicalCrewRowColour,
+  crewMarksFitSlot,
   crewRoleOf,
   fitsCrewSlot,
+  isCrewRoleMarked,
   type ApiErrorDetail,
   type OperationsCrewAvailability,
   type OperationsCrewBoardCrewDto,
@@ -530,9 +532,38 @@ export const parseClock = (typed: string): string | null | undefined => {
  *                    kind fit for every slot;
  *   · `specialist` — everybody else (no «قائد», or no requirements row at all): red, in الأخصائيون,
  *                    the specialists' slots only — the answer legacy gave an employee nobody ticked.
+ *
+ * §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين
+ * اخصائى». The role is only the one ticked on «كشف الأطقم»: somebody ticked neither «قائد» nor
+ * «أخصائي» (or with no row) reads red where he ALREADY sits, but is in neither pool, no slot's list
+ * offers him, and no slot takes him newly (`isCrewRoleMarked`, `crewMarksFitSlot`) — the save's rule.
  */
 export type CrewRole = OperationsCrewRole;
-export { crewRoleOf, fitsCrewSlot };
+export { crewMarksFitSlot, crewRoleOf, fitsCrewSlot, isCrewRoleMarked };
+
+/**
+ * §20 — may the board seat this member ANEW (any seat but the one he holds)? Only when he is ticked
+ * «قائد» or «أخصائي» on «كشف الأطقم» — the save's rule (`crewMarksFitSlot` refuses him in every new
+ * slot otherwise). Somebody the roster does not name is not judged here — his marks cannot be read,
+ * and the save, which reads them, decides — as `rowMisfits` and `standingForDay` leave him. Code
+ * review of §20, finding 3: every way of seating somebody asks it (the drop, a pick, «ضع هنا», the
+ * swap, a captain's riders, a van given to a row).
+ */
+export const mayBeSeatedAnew = (member: OperationsCrewMemberDto | undefined): boolean =>
+  member === undefined || isCrewRoleMarked(member.requirements);
+
+/**
+ * §20 — may this member NEWLY take this slot: the save's own rule (`crewMarksFitSlot`) for somebody
+ * the roster names; Round 23 on `crewRoleOf(null)` for somebody it does not (not judged here, as
+ * `mayBeSeatedAnew`).
+ */
+export const mayTakeNewSeat = (
+  member: OperationsCrewMemberDto | undefined,
+  slot: CrewSlot,
+): boolean =>
+  member === undefined
+    ? fitsCrewSlot(crewRoleOf(null), slot)
+    : crewMarksFitSlot(member.requirements, slot);
 
 /**
  * Why a slot will not take somebody of this role, in the save's own two words (its `NOT_A_CAPTAIN`
@@ -549,6 +580,18 @@ export type WrongSlot = 'notCaptain' | 'notSpecialist';
 
 export const wrongSlotOf = (role: CrewRole, slot: CrewSlot): WrongSlot | null =>
   fitsCrewSlot(role, slot) ? null : slot === 'captain' ? 'notCaptain' : 'notSpecialist';
+
+/**
+ * Code review of §20, finding 4 — the words of a held seat's mark (`wrongSlot.held.*`): the slot's
+ * (`notCaptain` / `notSpecialist`, each with the move that answers it), but for somebody ticked
+ * neither «قائد» nor «أخصائي» his own (`noRole`): no slot takes him newly, so «انقله إلى خانة أخصائي»
+ * would be a move the save refuses — he is taken out, or marked on «كشف الأطقم». The ATM board's
+ * marks never reach it: only a recorded leader is ringed there (`atmWrongSlotOf`).
+ */
+export const heldWordsOf = (
+  member: Pick<OperationsCrewMemberDto, 'requirements'>,
+  why: WrongSlot,
+): WrongSlot | 'noRole' => (isCrewRoleMarked(member.requirements) ? why : 'noRole');
 
 /**
  * The people on a row who sit in a slot their role does not fit — held seats, by who and where.
@@ -572,8 +615,18 @@ export const rowMisfits = (
 export const PLAN_POOLS = ['captains', 'specialists'] as const;
 export type PlanPool = (typeof PLAN_POOLS)[number];
 
-export const planPoolOf = (member: OperationsCrewMemberDto): PlanPool =>
-  crewRoleOf(member.requirements) === 'specialist' ? 'specialists' : 'captains';
+/**
+ * The pool a member is listed in: the ticked «قائد» (the blue among them) in القادة, the ticked
+ * «أخصائي» alone in الأخصائيون — and (§20) somebody ticked neither in NEITHER, until he is ticked on
+ * «كشف الأطقم». Somebody already on a row stays drawn on his seat (the seats read the roster, not the
+ * pools).
+ */
+export const planPoolOf = (member: OperationsCrewMemberDto): PlanPool | null =>
+  !isCrewRoleMarked(member.requirements)
+    ? null
+    : crewRoleOf(member.requirements) === 'specialist'
+      ? 'specialists'
+      : 'captains';
 
 /**
  * The requirement icons — on every chip, and as each pool's filters: EVERY flag «متطلبات الطاقم»
@@ -703,8 +756,9 @@ export const listPool = (
  * named so the load notice can say whom it left off —
  *   · `away` — HR has him absent or on leave that day (Round 22): no row takes him;
  *   · `wrongSlot` — his slot of the standing crew is one his role does not fit (Round 23 — «ممنوع
- *     ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»): written there before the rule, or
- *     before his flags changed. Loaded, he would take a new seat the save refuses.
+ *     ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»), or (§20) he is ticked neither
+ *     «قائد» nor «أخصائي»: written there before the rule, or before his flags changed. Loaded, he
+ *     would take a new seat the save refuses.
  * Each is counted as not loaded, like an absent one; the seat stays empty for the planner to fill.
  * With `notInPool: 'leave'` (a branch's board, docs/12-planning/atm-crew-board.md §7.12, DC-12), a
  * third kind: `notInPool` — somebody the branch's pool does not name.
@@ -743,7 +797,8 @@ export const standingForDay = (
           notInPool.add(employeeId);
           return false;
         }
-        if (member !== undefined && !fitsCrewSlot(crewRoleOf(member.requirements), slot)) {
+        // §20: somebody ticked neither «قائد» nor «أخصائي» fits no slot — the save's own rule.
+        if (member !== undefined && !crewMarksFitSlot(member.requirements, slot)) {
           wrongSlot.push({ employeeId, slot });
           return false;
         }

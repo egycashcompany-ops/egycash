@@ -187,13 +187,27 @@ describe('step 4 — the vans newly placed (ATM_CREW_VEHICLE_REFUSED)', () => {
 });
 
 describe('step 5 — the people newly placed (ATM_CREW_PERSON_REFUSED)', () => {
+  // `roleRecorded`: set on «القادة والأخصائيون» — every one of them but P4 (§20).
+  const P4 = '64f4000000000000000000c7';
+  const person = (
+    status: string,
+    inCrew: boolean,
+    role: 'leader' | 'specialist',
+    roleRecorded = true,
+  ) => ({
+    status,
+    inCrew,
+    role,
+    roleRecorded,
+  });
   const people = new Map([
-    [P1, { status: 'active', inCrew: true, role: 'leader' as const }],
-    [P2, { status: 'active', inCrew: true, role: 'specialist' as const }],
-    [P3, { status: 'active', inCrew: false, role: 'specialist' as const }],
-    ['64f4000000000000000000c4', { status: 'exited', inCrew: false, role: 'specialist' as const }],
-    ['64f4000000000000000000c5', { status: 'active', inCrew: true, role: 'specialist' as const }],
-    ['64f4000000000000000000c6', { status: 'active', inCrew: true, role: 'specialist' as const }],
+    [P1, person('active', true, 'leader')],
+    [P2, person('active', true, 'specialist')],
+    [P3, person('active', false, 'specialist')],
+    ['64f4000000000000000000c4', person('exited', false, 'specialist')],
+    ['64f4000000000000000000c5', person('active', true, 'specialist')],
+    ['64f4000000000000000000c6', person('active', true, 'specialist')],
+    [P4, person('active', true, 'specialist', false)],
   ]);
   const away = new Map([
     ['64f4000000000000000000c5', 'absent' as const],
@@ -248,10 +262,27 @@ describe('step 5 — the people newly placed (ATM_CREW_PERSON_REFUSED)', () => {
     ]);
   });
 
-  it('lets a specialist lead (B2), and an unrecorded person sit in a specialist slot (D7)', () => {
+  it('lets a recorded specialist lead (B2), and sit in a specialist slot', () => {
     expect(
       personRefusalDetails([at(0, 'leader', P2), at(1, 'specialist2', P2)], people, away),
     ).toEqual([]);
+  });
+
+  // §20 — the owner, 2026-12-06: «الصراف الالى … هيعلم على الناس بس اللى عنده ان يكون قائد او
+  // اخصائى». D7 reads him as a specialist, but the board offers nobody whose role is not recorded on
+  // «القادة والأخصائيون», and no slot takes him newly.
+  it('refuses somebody of the crew whose role is not recorded, in every slot (`NO_ROLE`)', () => {
+    expect(
+      personRefusalDetails(
+        [at(0, 'leader', P4), at(1, 'specialist1', P4), at(2, 'specialist2', P4)],
+        people,
+        away,
+      ),
+    ).toEqual([
+      { field: 'body.rows.0.leaderEmployeeId', code: 'NO_ROLE', message: P4 },
+      { field: 'body.rows.1.specialist1EmployeeId', code: 'NO_ROLE', message: P4 },
+      { field: 'body.rows.2.specialist2EmployeeId', code: 'NO_ROLE', message: P4 },
+    ]);
   });
 
   it('asks nothing of a kept seat: a leader kept in a specialist slot, a kept person away today', () => {

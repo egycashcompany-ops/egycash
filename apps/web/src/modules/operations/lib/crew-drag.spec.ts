@@ -21,6 +21,7 @@ import {
   droppedMember,
   parseTargetKey,
   refusedAsAway,
+  refusedAsNoRole,
   refusedAsWrongSlot,
   resolveDrop,
   rowDropSlots,
@@ -36,6 +37,7 @@ import {
   planChanges,
   placeMember,
   rebaseDraft,
+  rowMisfits,
   type CrewRole,
   type PlanRow,
 } from './crew-plan';
@@ -335,8 +337,8 @@ describe('a drop on the row goes where the role sits (candidate 2: «على ال
 
   it('the page decides every drop and pick with his day, and says the reason on the slot and in the toast', () => {
     const page = read('../pages/CrewBoardPage.tsx');
-    expect(page).toContain(
-      'resolveDrop(rows, target, employeeId, roleOf(employeeId), awayOf(memberOf(employeeId)))',
+    expect(page).toMatch(
+      /resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),/u,
     );
     // A slot is armed by the same decision — nothing lights up that would then refuse.
     expect(page).toContain(
@@ -548,5 +550,176 @@ describe('Round 23 — «ممنوع ان اعين قائد مكان اخصائى
     // The old «a captain may go in a specialist's slot» advice is gone with the rule it described.
     expect(page).not.toContain('captainElsewhere');
     expect(page).not.toContain('outOfRole');
+  });
+});
+
+// Code review of §20, finding 3 — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى».
+// Somebody ticked neither «قائد» nor «أخصائي» on «كشف الأطقم» (`marked` false) takes no NEW seat: the
+// save refuses him in every slot (`crewMarksFitSlot`) but the one he already holds. Seated from
+// before §20, he read as a specialist and every drop, pick and «ضع هنا» let him move.
+describe('§20 — somebody marked neither takes no new seat, by any gesture', () => {
+  const held = [
+    row('van:249', { slots: slots([], ['un']) }),
+    row('van:250', { slots: slots(['un2']) }),
+    row('van:251'),
+  ];
+
+  it('refuses him aimed at a slot of another row, the captain’s included — `noRole`, not his room', () => {
+    for (const slot of CREW_SLOTS) {
+      expect(
+        resolveDrop(held, { kind: 'slot', key: 'van:251', slot }, 'un', 'specialist', null, false),
+        slot,
+      ).toEqual({ kind: 'refuse', key: 'van:251', slots: [slot], reason: 'noRole' });
+    }
+  });
+
+  it('refuses him from one slot to another of his own row; a drop on another row too', () => {
+    expect(
+      resolveDrop(
+        held,
+        { kind: 'slot', key: 'van:249', slot: 'specialist2' },
+        'un',
+        'specialist',
+        null,
+        false,
+      ),
+    ).toEqual({ kind: 'refuse', key: 'van:249', slots: ['specialist2'], reason: 'noRole' });
+    expect(
+      resolveDrop(held, { kind: 'row', key: 'van:251' }, 'un', 'specialist', null, false),
+    ).toEqual({
+      kind: 'refuse',
+      key: 'van:251',
+      slots: ['specialist1', 'specialist2'],
+      reason: 'noRole',
+    });
+  });
+
+  it('leaves him where he sits — his own slot, his own row — and lets him off the board', () => {
+    expect(
+      resolveDrop(
+        held,
+        { kind: 'slot', key: 'van:249', slot: 'specialist1' },
+        'un',
+        'specialist',
+        null,
+        false,
+      ),
+    ).toEqual({ kind: 'stay' });
+    expect(
+      resolveDrop(held, { kind: 'row', key: 'van:249' }, 'un', 'specialist', null, false),
+    ).toEqual({ kind: 'stay' });
+    expect(
+      resolveDrop(held, { kind: 'pool', pool: 'specialists' }, 'un', 'specialist', null, false),
+    ).toEqual({ kind: 'free' });
+    // Somebody away is refused for that first, as before.
+    expect(
+      resolveDrop(
+        held,
+        { kind: 'slot', key: 'van:251', slot: 'specialist1' },
+        'un',
+        'specialist',
+        'absent',
+        false,
+      ),
+    ).toMatchObject({ kind: 'refuse', reason: 'absent' });
+    // Marked (the default): Round 23 as before.
+    expect(
+      resolveDrop(held, { kind: 'slot', key: 'van:251', slot: 'specialist1' }, 'un', 'specialist'),
+    ).toEqual({ kind: 'place', key: 'van:251', slot: 'specialist1' });
+  });
+
+  it('is not a wrong slot nor an absence — its own reason, worded in both languages', () => {
+    expect(refusedAsNoRole('noRole')).toBe(true);
+    expect(refusedAsNoRole('notSpecialist')).toBe(false);
+    expect(refusedAsWrongSlot('noRole')).toBe(false);
+    expect(refusedAsAway('noRole')).toBe(false);
+    expect(translate('ar', 'operations.crewPlan.drop.noRole', { name: 'س' })).toBe(
+      'س غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم»',
+    );
+    expect(translate('ar', 'operations.crewPlan.drop.noRoleWhy')).toBe(
+      'لا يأخذ خانة جديدة إلا مَن عُلِّم «قائد» أو «أخصائي»؛ علِّمه في «كشف الأطقم» أولًا.',
+    );
+    expect(translate('ar', 'operations.crewPlan.wrongSlot.over.noRole')).toBe(
+      'لم يُحدَّد دوره بعد',
+    );
+    expect(translate('en', 'operations.crewPlan.drop.noRole', { name: 'S' })).toBe(
+      'S is marked neither «Captain» nor «Specialist» on the crew roster',
+    );
+    expect(translate('en', 'operations.crewPlan.drop.noRoleWhy')).toBe(
+      'Only somebody marked «Captain» or «Specialist» takes a new slot; mark them on the crew roster first.',
+    );
+    expect(translate('en', 'operations.crewPlan.wrongSlot.over.noRole')).toBe('No role set yet');
+  });
+
+  it('the board asks every drop, pick and «ضع هنا» with his marks, and says it on the slot and in the toast', () => {
+    const page = read('../pages/CrewBoardPage.tsx');
+    expect(page).toMatch(
+      /resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*mayBeSeatedAnew\(memberOf\(employeeId\)\),\s*\)/u,
+    );
+    expect(page).toContain("'operations.crewPlan.drop.noRoleWhy'");
+    expect(page).toContain('refusedAsNoRole(overDecision.reason)');
+    expect(read('../components/CrewPlanSlot.tsx')).toContain(
+      'refusedAsNoRole(overDecision.reason)',
+    );
+    // The head's promise is kept again: a loose drop lands nobody where the save would refuse him.
+    expect(read('./crew-drag.ts')).toContain('crewMarksFitSlot');
+  });
+
+  it('the board rings a held seat of somebody marked neither with his own words (finding 4)', () => {
+    const page = read('../pages/CrewBoardPage.tsx');
+    expect(page).toContain('t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`)');
+    expect(read('../components/CrewPlanSlot.tsx')).toContain(
+      't(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`)',
+    );
+  });
+
+  it('the board’s swap keeps him on his row, and no van is given to a row he holds a seat on', () => {
+    const page = read('../pages/CrewBoardPage.tsx');
+    // «تبديل»: the other row is a new seat.
+    expect(page).toContain('marked: (employeeId) => mayBeSeatedAnew(memberOf(employeeId)),');
+    // A row without a van given one: its seats are new to the save (crew.service.ts, `seatedOf`).
+    const giveVan = page.slice(
+      page.indexOf('const giveVan = ('),
+      page.indexOf('const dropVan = ('),
+    );
+    expect(giveVan).toContain('!mayBeSeatedAnew(memberOf(employeeId))');
+    expect(giveVan).toContain("t('operations.crewPlan.vanNoRoleWho', {");
+    expect(translate('ar', 'operations.crewPlan.vanNoRoleWho', { names: 'س' })).toBe(
+      'س — غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم». أخرِجه من الصف أولًا، أو علِّمه في الكشف.',
+    );
+    expect(translate('en', 'operations.crewPlan.vanNoRoleWho', { names: 'S' })).toBe(
+      'S — marked neither «Captain» nor «Specialist» on the crew roster. Take them off the row first, or mark them on the roster.',
+    );
+  });
+
+  // Second review of §20's fixes, finding 1: in «قائد الطاقم» he reads as a specialist
+  // (`crewRoleOf`), so Round 23's check named him first and told the planner to move him to a slot
+  // that fits — a move the board and the save refuse him. The §20 check is asked first.
+  it('a van for a row with him in «قائد الطاقم»: his own words, not a move the board refuses', () => {
+    const captainHeld = row('loose:c9', { slots: slots(['un']) });
+    // Round 23 alone reads him as a misfit in the captain's slot ...
+    expect(rowMisfits(captainHeld, () => 'specialist')).toEqual([
+      { employeeId: 'un', slot: 'captain', why: 'notCaptain' },
+    ]);
+    // ... but «انقله إلى خانة تناسبه» is refused him: no other slot takes him newly.
+    expect(
+      resolveDrop(
+        [captainHeld],
+        { kind: 'slot', key: 'loose:c9', slot: 'specialist1' },
+        'un',
+        'specialist',
+        null,
+        false,
+      ),
+    ).toMatchObject({ kind: 'refuse', reason: 'noRole' });
+    const page = read('../pages/CrewBoardPage.tsx');
+    const giveVan = page.slice(
+      page.indexOf('const giveVan = ('),
+      page.indexOf('const dropVan = ('),
+    );
+    expect(giveVan.indexOf("t('operations.crewPlan.vanNoRoleWho', {")).toBeGreaterThan(-1);
+    expect(giveVan.indexOf("t('operations.crewPlan.vanNoRoleWho', {")).toBeLessThan(
+      giveVan.indexOf('rowMisfits('),
+    );
   });
 });

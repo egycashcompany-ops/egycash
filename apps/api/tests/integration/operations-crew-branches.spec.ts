@@ -143,6 +143,7 @@ const token = {
   deptPlanner: '', // department-scoped planner placed in A, no reach list
   aViewer: '', // branch viewer placed in A, no plan
   ownViewer: '', // own-scoped viewer placed in A
+  orgPlacedB: '', // organization-wide reader placed in B (§19: the page opens on his own branch)
 };
 
 const resolveMongoUri = async (): Promise<string> => {
@@ -531,6 +532,13 @@ beforeAll(async () => {
   const orgId = await mkUser('ops-cb-org@ecms.local', {}, 'ar');
   await rbacService.ensureAssignment(orgId, await role('CB org planner', planKeys), 'organization');
   token.org = await login('ops-cb-org@ecms.local');
+  const orgBId = await mkUser('ops-cb-org-b@ecms.local', { branchId: B });
+  await rbacService.ensureAssignment(
+    orgBId,
+    await role('CB org viewer', ['operationsCrew.view']),
+    'organization',
+  );
+  token.orgPlacedB = await login('ops-cb-org-b@ecms.local');
   const aId = await mkUser('ops-cb-a@ecms.local', { branchId: A, departmentId: cashDeptA });
   await rbacService.ensureAssignment(aId, await role('CB A planner', planKeys), 'branch');
   token.aPlanner = await login('ops-cb-a@ecms.local');
@@ -581,11 +589,24 @@ describe('A — reach and validation', () => {
       [C, true],
     ]);
     expect(org.branches.find((b) => b.id === A)?.name).toEqual({ ar: 'فرع تجريبي أ', en: 'SYN A' });
-    expect(org.defaultBranchId).toBeNull();
+    // §19: placed nowhere and no top bar branch — the page opens on the FIRST branch «الفرع» lists
+    // (the server's order, by code), never on none.
+    expect(org.branches.map((b) => b.id)).toEqual([A, B, C]);
+    expect(org.defaultBranchId).toBe(A);
     // The top bar narrows an organization-wide grant to its branch.
     const narrowed = await context(token.org, A);
     expect(narrowed.branches.map((b) => b.id)).toEqual([A]);
     expect(narrowed.defaultBranchId).toBe(A);
+    // §19: an organization-wide reader placed in B opens on B — his own branch, not the first;
+    // the top bar's branch still comes first.
+    const placedB = await context(token.orgPlacedB);
+    expect(names(placedB)).toEqual([
+      [A, false],
+      [B, false],
+      [C, false],
+    ]);
+    expect(placedB.defaultBranchId).toBe(B);
+    expect((await context(token.orgPlacedB, C)).defaultBranchId).toBe(C);
 
     const aPlanner = await context(token.aPlanner);
     expect(aPlanner.branches.map((b) => [b.id, b.canPlan])).toEqual([[A, true]]);
@@ -595,6 +616,8 @@ describe('A — reach and validation', () => {
       [A, true],
       [B, true],
     ]);
+    // §19: several branches, no top bar branch — his own HR branch (A).
+    expect(delegate.defaultBranchId).toBe(A);
     expect((await context(token.aViewer)).branches.map((b) => [b.id, b.canPlan])).toEqual([
       [A, false],
     ]);

@@ -7,7 +7,8 @@
 //     is an id or null on the wire, never an array;
 //   · B2 «وممكن احط اخصائى مكان القائد لكن العكس لا» — the leader's slot takes a leader or a
 //     specialist, a specialist's slot a specialist only (`atmCrewSlotFits`); a person with no role
-//     recorded is a specialist (D7, the CIT convention);
+//     recorded reads as a specialist (D7) only on a seat he already holds — since §20 the save
+//     refuses him newly placed in any slot (`NO_ROLE`);
 //   · A3 / Q-shifts — a van opens as its morning row, «+» adds its evening row, or one row works
 //     «صباحي ومسائي»; «ممكن حد يتكرر الصبح وبليل عادى»: morning and evening may repeat a person,
 //     and a van holds at most one main row and one evening row (D6, `atmCrewPlanIssues`);
@@ -64,7 +65,11 @@ export const CrewDate: z.ZodType<string> = z
 
 // ── The rules (App. B.5) ────────────────────────────────────────────────────────────────────────
 
-/** D7 — a person with no role recorded is a specialist. */
+/**
+ * D7 — a person with no role recorded is a specialist. Since §20 (the owner, 2026-12-06: «هيعلم على
+ * الناس بس اللى عنده ان يكون قائد او اخصائى») that answer is only for somebody ALREADY seated: the
+ * board's pools offer nobody unrecorded, and the save newly seats nobody unrecorded (`NO_ROLE`).
+ */
 export const atmCrewRoleOf = (recorded: AtmCrewRole | null | undefined): AtmCrewRole =>
   recorded ?? 'specialist';
 
@@ -252,7 +257,13 @@ export type SetAtmCrewRole = z.infer<typeof SetAtmCrewRoleSchema>;
 export interface AtmCrewContextDto {
   /** In the top bar's order, named as the top bar names them; a linked source is its target. */
   branches: { id: string; name: LocalizedString; canPlan: boolean }[];
-  /** Where the page opens when the address names no offered branch (`branchChoices`). */
+  /**
+   * Where the page opens when the address names no offered branch (`branchChoices`, §19): the top
+   * bar's branch when it is offered, else the caller's own HR branch (a linked source's target) when
+   * it is offered, else the FIRST of `branches` (the first entry «الفرع» lists) — so the page opens
+   * with data at once, and «الفرع» switches among several. Null only when `branches` is empty. Never
+   * a security fact: the server checks every read and save against the caller's grants.
+   */
   defaultBranchId: string | null;
 }
 
@@ -308,7 +319,10 @@ export interface AtmCrewPersonDto {
   phone: string | null;
   branchId: string | null;
   role: AtmCrewRole;
-  /** False — no role set yet on «القادة والأخصائيون»: read as a specialist (D7). */
+  /**
+   * False — no role set yet on «القادة والأخصائيون»: on neither of the board's pools, and refused
+   * newly seated (`NO_ROLE`, §20); somebody already seated reads as a specialist (D7).
+   */
   roleRecorded: boolean;
   /** False — seated on a row of the day but no longer of the branch's ATM crew (DA-14). */
   inCrew: boolean;

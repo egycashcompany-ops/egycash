@@ -170,3 +170,95 @@ describe('a drop on the row (DA-6) and on a pool', () => {
     });
   });
 });
+
+// Code review of §20, finding 3 (case 3): the save refuses somebody newly placed with no role
+// recorded on «القادة والأخصائيون» (`NO_ROLE`), in any slot (B2 is for the recorded); he keeps the
+// seat he holds. So the drop, a pick and «ضع هنا» refuse him anywhere else (`recorded` false).
+describe('§20 — somebody with no role recorded takes no new seat', () => {
+  it.each(['captain', 'specialist1', 'specialist2'] as const)(
+    'aimed at %s of another row → refused `noRole`',
+    (slot) => {
+      expect(
+        atmResolveDrop(
+          rows,
+          { kind: 'slot', key: empty.key, slot },
+          S1,
+          'specialist',
+          null,
+          { key: led.key, slot: 'specialist1' },
+          false,
+        ),
+      ).toEqual({ kind: 'refuse', key: empty.key, slots: [slot], reason: 'noRole' });
+    },
+  );
+
+  it('refused from his slot to another of his row, and dropped on another row', () => {
+    expect(
+      atmResolveDrop(
+        rows,
+        { kind: 'slot', key: led.key, slot: 'specialist2' },
+        S1,
+        'specialist',
+        null,
+        { key: led.key, slot: 'specialist1' },
+        false,
+      ),
+    ).toEqual({ kind: 'refuse', key: led.key, slots: ['specialist2'], reason: 'noRole' });
+    expect(
+      atmResolveDrop(
+        rows,
+        { kind: 'row', key: empty.key },
+        S1,
+        'specialist',
+        null,
+        { key: led.key, slot: 'specialist1' },
+        false,
+      ),
+    ).toEqual({
+      kind: 'refuse',
+      key: empty.key,
+      slots: ['specialist1', 'specialist2'],
+      reason: 'noRole',
+    });
+  });
+
+  it('stays where he sits, and a pool frees his seat', () => {
+    const from = { key: led.key, slot: 'specialist1' as const };
+    expect(
+      atmResolveDrop(
+        rows,
+        { kind: 'slot', key: led.key, slot: 'specialist1' },
+        S1,
+        'specialist',
+        null,
+        from,
+        false,
+      ),
+    ).toEqual({ kind: 'stay' });
+    expect(
+      atmResolveDrop(rows, { kind: 'row', key: led.key }, S1, 'specialist', null, from, false),
+    ).toEqual({ kind: 'stay' });
+    expect(
+      atmResolveDrop(
+        rows,
+        { kind: 'pool', pool: 'specialists' },
+        S1,
+        'specialist',
+        null,
+        from,
+        false,
+      ),
+    ).toEqual({ kind: 'free' });
+    // Recorded (the default): B2 as before.
+    expect(
+      atmResolveDrop(
+        rows,
+        { kind: 'slot', key: empty.key, slot: 'captain' },
+        S1,
+        'specialist',
+        null,
+        from,
+      ),
+    ).toEqual({ kind: 'place', key: empty.key, slot: 'captain' });
+  });
+});

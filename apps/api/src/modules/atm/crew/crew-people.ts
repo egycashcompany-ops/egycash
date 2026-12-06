@@ -1,5 +1,6 @@
-// Who the ATM crew board and «القادة والأخصائيون» offer — written ONCE here, read by both
-// (docs/12-planning/atm-crew-board.md §5.5, §8.6 step 8, R-5, X-9, DA-14, DA-19).
+// The ATM people of a branch — whom «القادة والأخصائيون» lists and the ATM crew board names —
+// written ONCE here, read by both (docs/12-planning/atm-crew-board.md §5.5, §8.6 step 8, R-5, X-9,
+// DA-14, DA-19, §20).
 //
 // A4 «القادة والاخصائيين اللى متعينين من الhr انهم ATM». Who is ATM in HR has ONE answer in this
 // system: the leader list's (`atmLeadersService.source()`), over the existing setting
@@ -7,7 +8,10 @@
 // "who staffs the ATM department is one fact about the company" (atm.settings.ts). Ticked → exactly
 // the ticked units, RAW: a ticked unit is one branch's copy, so a branch whose copy is not ticked has
 // no ATM crew (DA-19, K-10). None ticked → every active department named for ATM, which covers every
-// branch. So the board offers the people the leader pickers offer, each in their branch.
+// branch. So these are the people the leader pickers offer, each in their branch. Of them, the
+// board's pools and slot lists offer only those whose role is recorded on «القادة والأخصائيون»
+// (§20, RM-5), and its save refuses anybody else newly placed (`NO_ROLE`): D7's specialist
+// (`atmCrewRoleOf`) holds only on a seat already held.
 //
 // "Of the branch" = HR's branch filed as the board's (`branchesFiledAs`, X-9): a linked source's
 // people are its target's, as everywhere on /atm. Nobody who has left. A person seated on the day

@@ -3,11 +3,15 @@
 //
 // THE OWNER: «شاشة ATM عاوز اعدل بس ان القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس / وممكن
 // احط اخصائى مكان القائد لكن العكس لا --- التعديلات دى فى ATM بس / وعاوز شاشى اقدر احدد برضو هو اخصائى
-// ولا قائد». So this screen lists every ATM person of the branch — the people the crew board offers:
-// the departments ticked on «موظفو الصراف الآلي — قائمة القائد», each in their branch (R-5) — and
-// sets each one «قائد» or «أخصائي». The board reads it: the leader's slot takes either, a
-// specialist's slot never a leader (B2, the line under the search). A person with no role recorded
-// is a specialist there (D7), so he reads «أخصائي» here, marked «لم يُحدَّد بعد» until one is pressed.
+// ولا قائد». So this screen lists every ATM person of the branch — the departments ticked on
+// «موظفو الصراف الآلي — قائمة القائد», each in their branch (R-5) — and sets each one «قائد» or
+// «أخصائي»; since §20 (2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى») the
+// crew board offers only those whose role is set here (RM-5). The board reads it: the leader's
+// slot takes either, a specialist's slot never a leader (B2, the line under the search). A person
+// with no role recorded reads as a specialist there (D7) only on a seat he already holds, so he
+// reads «أخصائي» here, marked «لم يُحدَّد بعد» until one is pressed; the board offers him in
+// neither pool until then, and its save refuses him newly placed (`NO_ROLE`) — which the line
+// under the counts says.
 //
 // A press saves at once, one person at a time, as «متطلبات الطاقم» does on the CIT board (DA-13): the
 // role shows before the answer, and a refusal puts it back and says why. A role never edits a crew
@@ -385,7 +389,8 @@ const AtmCrewRoles = (): JSX.Element => {
           </span>
         </div>
 
-        {/* No branch shown (§10.1 step 4): why, in one line — and nothing more is asked or drawn. */}
+        {/* No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch
+            offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
         {branch === null ? (
           <p
             className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200"
@@ -404,10 +409,8 @@ const AtmCrewRoles = (): JSX.Element => {
                   {t('common.retry')}
                 </button>
               </>
-            ) : branches.length === 0 ? (
-              t('atm.crew.branchNone')
             ) : (
-              t('atm.crew.branchChoose')
+              t('atm.crew.branchNone')
             )}
           </p>
         ) : (
@@ -421,6 +424,13 @@ const AtmCrewRoles = (): JSX.Element => {
             {roles.data?.peopleSource === 'configured' && people.length === 0 && (
               <p className={NOTICE} data-atm-crew-notice="emptyBranch">
                 {t('atm.crew.roster.emptyBranch')} {settingsLink}
+              </p>
+            )}
+            {/* §20 — «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»: whoever is not set yet
+                is not offered on the board, said while anybody is not set. */}
+            {counts.unset > 0 && (
+              <p className={NOTICE} data-atm-crew-roles-unset="true">
+                {t('atm.crewRoles.unsetNotice')}
               </p>
             )}
 

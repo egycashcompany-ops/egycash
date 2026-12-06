@@ -221,6 +221,35 @@ describe('P1 — `flagFilters={false}`: the pool keeps its search, without the r
   });
 });
 
+// §20 (docs/12-planning/atm-crew-board.md) — `emptyHint`: a pool empty because nobody is marked for
+// it says why, and where to mark, in place of its empty line. Opt-in: without it, as before.
+describe('`emptyHint` (§20): an empty pool says why, in place of its empty line', () => {
+  const hint = <span data-test-pool-hint="true">تلميح تجريبي</span>;
+
+  it('replaces the empty line when the pool lists nobody and nothing narrows it', () => {
+    const html = render(pool({ listed: [], total: 0, emptyHint: hint }));
+    expect(html).toContain('data-test-pool-hint="true"');
+    expect(text(html)).not.toContain(t('operations.crewPlan.pools.empty.captains'));
+    // Without it: the pool's own words, as before.
+    const plain = render(pool({ listed: [], total: 0 }));
+    expect(plain).not.toContain('data-test-pool-hint');
+    expect(text(plain)).toContain(t('operations.crewPlan.pools.empty.captains'));
+  });
+
+  it('says nothing while the roster has not answered, and «no match» under a search', () => {
+    expect(render(pool({ listed: [], total: 0, ready: false, emptyHint: hint }))).not.toContain(
+      'data-test-pool-hint',
+    );
+    const searched = render(
+      pool({ listed: [], total: 0, query: { search: 'حسام', flags: [] }, emptyHint: hint }),
+    );
+    expect(searched).not.toContain('data-test-pool-hint');
+    expect(text(searched)).toContain(t('operations.crewPlan.pools.noMatch'));
+    // A pool that lists people draws no hint.
+    expect(render(pool({ emptyHint: hint }))).not.toContain('data-test-pool-hint');
+  });
+});
+
 // ── P2 — a slot of one ─────────────────────────────────────────────────────────────────────────────
 
 const slot = (

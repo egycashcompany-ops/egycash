@@ -422,3 +422,17 @@ describe('a press saves at once — optimistic, rolled back on a refusal (DA-13,
     expect(PAGE).toContain("t('atm.crew.refusal.person.NOT_CREW', { name })");
   });
 });
+
+// Code review of §20, finding 5: the page's head no longer calls its people «the people the crew
+// board offers» — since §20 the board offers only those whose role is set here (RM-5).
+describe('§20 — the head says whom the board offers', () => {
+  it('every ATM person of the branch here; on the board only those set here', () => {
+    const head =
+      PAGE.split('\nimport ')[0]
+        ?.replace(/\n\/\/ ?/gu, ' ')
+        .replace(/\s+/gu, ' ') ?? '';
+    expect(head).not.toContain('the people the crew board offers');
+    expect(head).toContain('the crew board offers only those whose role is set here');
+    expect(head).toContain('a seat he already holds');
+  });
+});

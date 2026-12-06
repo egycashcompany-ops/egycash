@@ -3,13 +3,15 @@
 //
 // THE OWNER: «شاشة ATM عاوز اعدل بس ان القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس / وممكن
 // احط اخصائى مكان القائد لكن العكس لا --- التعديلات دى فى ATM بس / وعاوز شاشى اقدر احدد برضو هو اخصائى
-// ولا قائد». So this screen lists every ATM person of the branch — the people the crew board offers:
-// the departments ticked on «موظفو الصراف الآلي — قائمة القائد», each in their branch (R-5) — and
-// sets each one «قائد» or «أخصائي». The board reads it: the leader's slot takes either, a
-// specialist's slot never a leader (B2, the line under the search). A person with no role recorded
-// is a specialist there (D7), so he reads «أخصائي» here, marked «لم يُحدَّد بعد» until one is pressed —
-// and since §20 (2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى») the board offers
-// him in neither pool until then, which the line under the counts says.
+// ولا قائد». So this screen lists every ATM person of the branch — the departments ticked on
+// «موظفو الصراف الآلي — قائمة القائد», each in their branch (R-5) — and sets each one «قائد» or
+// «أخصائي»; since §20 (2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى») the
+// crew board offers only those whose role is set here (RM-5). The board reads it: the leader's
+// slot takes either, a specialist's slot never a leader (B2, the line under the search). A person
+// with no role recorded reads as a specialist there (D7) only on a seat he already holds, so he
+// reads «أخصائي» here, marked «لم يُحدَّد بعد» until one is pressed; the board offers him in
+// neither pool until then, and its save refuses him newly placed (`NO_ROLE`) — which the line
+// under the counts says.
 //
 // A press saves at once, one person at a time, as «متطلبات الطاقم» does on the CIT board (DA-13): the
 // role shows before the answer, and a refusal puts it back and says why. A role never edits a crew

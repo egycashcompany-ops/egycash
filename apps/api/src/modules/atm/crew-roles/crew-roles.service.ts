@@ -1,12 +1,14 @@
 // «القادة والأخصائيون» — who leads and who is a specialist on the ATM crew board
 // (docs/12-planning/atm-crew-board.md §9.1, B3, D9, DA-13).
 //
-// B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد». Every ATM person of the branch — the people the
-// board offers (crew/crew-people.ts: the leader list's departments, each in their branch) — with
-// «قائد» or «أخصائي». A press saves at once, one person at a time, last write wins, as «متطلبات
-// الطاقم» does on the CIT board; audited; then every desk of the branch is told (`atm.crewBoard`).
-// A person with no role recorded is a specialist (D7). A role change never edits a saved crew row: a
-// leader already in a specialist slot keeps his seat, and the board marks it.
+// B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد». Every ATM person of the branch
+// (crew/crew-people.ts: the leader list's departments, each in their branch) — with «قائد» or
+// «أخصائي». A press saves at once, one person at a time, last write wins, as «متطلبات الطاقم» does
+// on the CIT board; audited; then every desk of the branch is told (`atm.crewBoard`). Since §20
+// (RM-5) the board offers only those whose role is recorded here: a person with none reads
+// «أخصائي» here (D7), a specialist only on a seat he already holds — the save refuses him newly
+// placed (`NO_ROLE`). A role change never edits a saved crew row: a leader already in a specialist
+// slot keeps his seat, and the board marks it.
 import {
   ErrorCodes,
   type AtmCrewRolePersonDto,

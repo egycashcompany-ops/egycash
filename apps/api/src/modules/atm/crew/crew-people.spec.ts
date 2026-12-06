@@ -11,6 +11,8 @@
 //     name, then the code.
 // The directory, the job titles, the leader source, the roles and the links are mocked. Every id
 // and name is invented.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { Types } from 'mongoose';
 import { type DirectoryEmployee } from '../../../platform/directory';
@@ -189,5 +191,33 @@ describe('the seated, the roles and the order', () => {
 
   it('lists leaders first, then by Arabic name, then by code', async () => {
     expect(ids((await atmCrewPeople(A, [])).people)).toEqual([E(1), E(2), E(6)]);
+  });
+});
+
+// Code review of §20, finding 5: the heads of the two ATM people files no longer say the board
+// offers whom «القادة والأخصائيون» lists, nor that a person with no role recorded is a specialist —
+// since §20 the board offers only the recorded (RM-5), and D7's specialist is for a seat held.
+describe('the heads say who the board offers since §20', () => {
+  /** A head's prose as one line — its `//` marks and line ends gone. */
+  const headOf = (rel: string): string =>
+    readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
+      .split('\nimport ')[0]
+      ?.replace(/\n\/\/ ?/gu, ' ')
+      .replace(/\s+/gu, ' ') ?? '';
+
+  it('crew-people.ts: the people of the branch; the board offers the recorded only', () => {
+    const head = headOf('./crew-people.ts');
+    expect(head).not.toContain('So the board offers the people the leader pickers offer');
+    expect(head).not.toContain('Who the ATM crew board and «القادة والأخصائيون» offer');
+    expect(head).toContain('only those whose role is recorded');
+    expect(head).toContain('`NO_ROLE`');
+  });
+
+  it('crew-roles.service.ts: every ATM person of the branch; D7 only for a seat already held', () => {
+    const head = headOf('../crew-roles/crew-roles.service.ts');
+    expect(head).not.toContain('the people the board offers');
+    expect(head).not.toContain('A person with no role recorded is a specialist (D7).');
+    expect(head).toContain('only those whose role is recorded');
+    expect(head).toContain('a seat he already holds');
   });
 });

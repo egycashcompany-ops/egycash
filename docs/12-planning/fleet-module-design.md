@@ -633,6 +633,10 @@ queryable; Accounting subscribes when it exists.
 **9.4 OPS (future):** OPS reads `fleet_duty_assignments` by date and attaches work orders to
 `assignmentId`; mission-type catalog is Fleet-owned, OPS-readable. Fleet never knows what the
 mission did.
+Which cars run as cash and which as ATM, by «التشغيل», is Fleet's own answer, exported for both
+crew boards (Operations' CIT board, ATM's crew board) by `vehicles/vehicle-kinds.ts` — the one
+walker of the active cars and the one reader of named cars' facts, read only
+(`docs/12-planning/atm-crew-board.md` §5.1).
 **9.5 Automation (live):** §8 is the contract; nothing else needed.
 
 ## 10. Hidden logic found in views/controllers/JS (and its ECMS fate)

@@ -20,6 +20,7 @@
 // (docs/12-planning/atm-settlements-phase1.md).
 // And /atm/settings (the owner, 2026-10-28): the Banque Misr maintenance mailbox the central reader
 // polls, and the branches that work as one in ATM (port doc §6).
+// And the ATM crew board with «القادة والأخصائيون» (2026-12-01, docs/12-planning/atm-crew-board.md).
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { registerAuthContextRefiner } from '../../platform/auth';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
@@ -48,6 +49,8 @@ import { buildAtmLegacyHistoryRouter } from './migration/legacy-history.routes';
 import { buildAtmLeadersRouter } from './leaders/leaders.routes';
 import { buildAtmDisplayRouter } from './display/display.routes';
 import { refineAtmAuthContext } from './branch-links/link-context';
+import { buildAtmCrewRouter } from './crew/crew.routes';
+import { buildAtmCrewRolesRouter } from './crew-roles/crew-roles.routes';
 
 const replenishmentPermissions = declarePermissions(
   'atm',
@@ -339,6 +342,27 @@ const settingsPermissions = declarePermissions(
   'atm.settings',
 );
 
+// The ATM crew board (2026-12-01) — «operations/crew-board … زيها بس للATM»: one branch, one day
+// (docs/12-planning/atm-crew-board.md §11.1). One `plan` grant covers planning the board and setting
+// who leads and who is a specialist («القادة والأخصائيون», a route of the same page), as the CIT
+// board's covers «كشف الأطقم».
+const crewPermissions = declarePermissions(
+  'atm',
+  'atmCrew',
+  { en: 'ATM crew board', ar: 'لوحة تشغيلة الصراف الآلي' },
+  ['view'],
+  [
+    {
+      action: 'plan',
+      name: {
+        en: 'Plan the ATM crews and set leaders and specialists',
+        ar: 'تخطيط أطقم الصراف الآلي وتحديد القادة والأخصائيين',
+      },
+    },
+  ],
+  'atm.crew-board',
+);
+
 registerAtmSettings();
 // Opt-in and silent when no mailbox is configured (the OCR-sidecar precedent): without the four
 // `ATM_MAIL_GRAPH_*` settings and without a document saved on /atm/settings, the poll task below
@@ -366,6 +390,7 @@ export const atmPermissions: PermissionDef[] = [
   ...preparationPermissions,
   ...controlPermissions,
   ...settingsPermissions,
+  ...crewPermissions,
 ];
 
 export const atmPages: PageDef[] = [
@@ -447,6 +472,13 @@ export const atmPages: PageDef[] = [
     sortOrder: 85,
   },
   {
+    id: 'atm.crew-board',
+    moduleId: 'atm',
+    name: { en: 'ATM crew board', ar: 'لوحة تشغيلة الصراف الآلي' },
+    route: '/atm/crew-board',
+    sortOrder: 87,
+  },
+  {
     id: 'atm.settings',
     moduleId: 'atm',
     name: { en: 'ATM settings', ar: 'إعدادات الصراف الآلي' },
@@ -491,6 +523,9 @@ export const atmModule: ModuleManifest = {
     { prefix: '/atm/leaders', router: buildAtmLeadersRouter() },
     // How every ATM page reads — read by all of them, written by the /atm/settings card.
     { prefix: '/atm/display', router: buildAtmDisplayRouter() },
+    // «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §8.9, §9.1).
+    { prefix: '/atm/crew-board', router: buildAtmCrewRouter() },
+    { prefix: '/atm/crew-roles', router: buildAtmCrewRolesRouter() },
   ],
   collections: [
     'atm_machines',
@@ -521,6 +556,11 @@ export const atmModule: ModuleManifest = {
     // «استيراد السجل القديم» (migration/legacy-history-run.model.ts): one row per run of a legacy
     // deployment's history into its branch — the run lock, its cursor and its record.
     'atm_legacy_import_runs',
+    // The ATM crew board (docs/12-planning/atm-crew-board.md §8.2): its rows, the per-(branch, day)
+    // version head its save moves, and «القادة والأخصائيون»' one role per person.
+    'atm_crew_assignments',
+    'atm_crew_days',
+    'atm_crew_roles',
   ],
   eventSubscriptions: [],
   scheduledTasks: [

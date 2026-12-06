@@ -25,6 +25,11 @@
 //     التعديل» (Round 34 D critic: they dropped every move without a word); with nothing changed they
 //     close.
 //
+// ANOTHER BOARD (P6, docs/12-planning/atm-crew-board.md §10.4): `model` — the board's capacity, slot
+// rule and fields (CIT's `CIT_SWAP_MODEL` when left out) — is what the cards list and every press
+// is judged by; a field the window does not word itself (the ATM board's «القطاع») is named by the
+// page (`fieldWords`); and the slots are named in the screen's words (`scopedKey`: «القائد» on ATM).
+//
 // THE KEYBOARD: every box is a real checkbox named by what it moves and where («نقل أحمد علي — قائد
 // الطاقم — إلى 213»); the three arrows are a toolbar (one in the Tab order, the arrow keys moving
 // among them, Enter and Space pressing; each named by what it does — «نقل المحدد من 150 إلى 213» —
@@ -53,14 +58,13 @@ import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   CREW_SLOTS,
   rowPeople,
-  wrongSlotOf,
   type CrewRowColour,
   type CrewSlot,
   type PlanRow,
 } from '../lib/crew-plan';
 import {
+  CIT_SWAP_MODEL,
   QUICK_PICKS,
-  SWAP_FIELDS,
   fieldItem,
   livePicks,
   otherSide,
@@ -70,10 +74,12 @@ import {
   swapArrivals,
   swapChanged,
   swapOperation,
+  swapMisfit,
   swapReplacedValues,
   swapSlotChanges,
   type SwapField,
   type SwapMode,
+  type SwapModel,
   type SwapRefusal,
   type SwapRules,
   type SwapSide,
@@ -92,6 +98,7 @@ import {
 import { NO_ROW_COLOUR } from '../lib/type-colours';
 import { AWAY_BADGE, ROLE_DOT } from './CrewPlanChip';
 import { PLAN_ICON } from './crew-plan-icons';
+import { scopedKey, useCrewPlanScope } from './crew-plan-scope';
 import { SwapArrows } from './crew-swap-arrows';
 import { NO_COLOUR_TONE, SHIFT_TYPE_TONE, ShiftTypeDot, shiftTypeName } from './shift-type-look';
 import { SHIPMENT_PATH } from './shipment-icons';
@@ -108,13 +115,19 @@ const TAG_KEPT =
   'bg-rose-100 text-rose-800 ring-1 ring-inset ring-rose-300 dark:bg-rose-500/15 dark:text-rose-200 dark:ring-rose-500/40';
 const TAG_QUIET = 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300';
 
-export interface CrewSwapDialogProps {
+/** How the page names a field the window does not word itself: its label, and a value in words. */
+export interface SwapFieldWords {
+  label: string;
+  text: (value: string) => string;
+}
+
+export interface CrewSwapDialogProps<R extends PlanRow = PlanRow> {
   /** The row the window was opened from — the first card. */
   aKey: string;
   /** The board's draft. */
-  rows: readonly PlanRow[];
+  rows: readonly R[];
   /** A row's name: its van's code, or «بدون سيارة (n)». */
-  rowName: (row: PlanRow) => string;
+  rowName: (row: R) => string;
   member: (employeeId: string) => OperationsCrewMemberDto;
   rules: SwapRules;
   shiftTypes: readonly OperationsShiftTypeDto[];
@@ -132,11 +145,21 @@ export interface CrewSwapDialogProps {
   onClose: () => void;
   /** Opened on two rows already (both chosen on the board) — with the window's state, if any. */
   initial?: { bKey: string } & Partial<SwapWindowState>;
+  /**
+   * The board's capacity, slot rule and fields (P6) — CIT's when left out. The cards list
+   * `model.fields`, in its order, and every press is judged by it.
+   */
+  model?: SwapModel<R>;
+  /**
+   * The words of a field of `model.fields` the window does not word itself — the ATM board's
+   * «القطاع» (`sectorId`, a sector named from its catalog). CIT's five fields are the window's own.
+   */
+  fieldWords?: Partial<Record<SwapField<R>, SwapFieldWords>>;
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
 
-export const CrewSwapDialog = ({
+export const CrewSwapDialog = <R extends PlanRow = PlanRow>({
   aKey,
   rows,
   rowName,
@@ -148,8 +171,13 @@ export const CrewSwapDialog = ({
   onApply,
   onClose,
   initial,
-}: CrewSwapDialogProps): JSX.Element | null => {
+  model: given,
+  fieldWords,
+}: CrewSwapDialogProps<R>): JSX.Element | null => {
   const t = useT();
+  // «قائد الطاقم» on the board, «القائد» on the ATM board (`scopedKey`).
+  const scope = useCrewPlanScope();
+  const model = given ?? (CIT_SWAP_MODEL as unknown as SwapModel<R>);
   const titleId = useId();
   const [bKey, setBKey] = useState<string | null>(initial?.bKey ?? null);
   const [choosing, setChoosing] = useState(initial === undefined);
@@ -158,9 +186,9 @@ export const CrewSwapDialog = ({
   // the press and its hold's clock with them (`createSwapWindow`): the pressed arrow goes back to
   // rest by itself, `SWAP_HOLD_MS` after the press; the window closing (its last watcher gone)
   // stops the clock.
-  const store = useRef<SwapWindow | null>(null);
+  const store = useRef<SwapWindow<R> | null>(null);
   if (store.current === null)
-    store.current = createSwapWindow({
+    store.current = createSwapWindow<R>({
       picks: initial?.picks ?? SWAP_WINDOW_START.picks,
       steps: initial?.steps ?? SWAP_WINDOW_START.steps,
       last: initial?.last ?? null,
@@ -210,14 +238,17 @@ export const CrewSwapDialog = ({
   if (a === undefined) return null;
   // THE WORKING COPY: the presses replayed over the two rows as the board has them now.
   const opening = b === undefined ? null : { a, b };
-  const replay = opening === null ? null : replaySwap(opening.a, opening.b, win.steps, rules);
+  const replay =
+    opening === null ? null : replaySwap(opening.a, opening.b, win.steps, rules, model);
   const work = replay === null ? null : { a: replay.a, b: replay.b };
-  const live = work === null ? { a: win.picks.a, b: [] } : livePicks(work.a, work.b, win.picks);
-  const arrivals = opening !== null && work !== null ? swapArrivals(opening, work) : null;
+  const live =
+    work === null ? { a: win.picks.a, b: [] } : livePicks(work.a, work.b, win.picks, model);
+  const arrivals = opening !== null && work !== null ? swapArrivals(opening, work, model) : null;
   const seats = opening !== null && work !== null ? swapSlotChanges(opening, work) : null;
-  const replaced = opening !== null && work !== null ? swapReplacedValues(opening, work) : [];
-  const changed = opening !== null && work !== null && swapChanged(opening, work);
-  const counts = swapWindowCounts(opening, work, win);
+  const replaced =
+    opening !== null && work !== null ? swapReplacedValues(opening, work, model) : [];
+  const changed = opening !== null && work !== null && swapChanged(opening, work, model);
+  const counts = swapWindowCounts(opening, work, win, model);
   const name = {
     a: rowName(a),
     b: b === undefined ? t('operations.crewPlan.swap.secondVan') : rowName(b),
@@ -239,21 +270,36 @@ export const CrewSwapDialog = ({
 
   const typeOf = (id: string): OperationsShiftTypeDto | undefined =>
     shiftTypes.find((type) => type.id === id);
-  const fieldLabel = (field: SwapField): string =>
-    field === 'rowColour'
+  /** The page's words for a field the window does not word itself, or none. */
+  const wordsOf = (field: SwapField<R>): SwapFieldWords | undefined => fieldWords?.[field];
+  const fieldLabel = (field: SwapField<R>): string =>
+    wordsOf(field)?.label ??
+    (field === 'rowColour'
       ? t('operations.crewPlan.swap.colour')
       : t(
-          `operations.crewPlan.columns.${
-            field === 'plannedTime' ? 'time' : field === 'shiftTypeId' ? 'type' : field
-          }`,
-        );
+          scopedKey(
+            scope,
+            `operations.crewPlan.columns.${
+              field === 'plannedTime' ? 'time' : field === 'shiftTypeId' ? 'type' : field
+            }`,
+          ),
+        ));
   /** A row colour by name — a palette colour's, or «بدون لون» (Round 34 C). */
   const rowColourText = (value: string): string =>
     value === NO_ROW_COLOUR
       ? t('operations.crewPlan.colour.none')
       : colourName(value as CrewRowColour);
   /** A field's value as the card shows it. */
-  const fieldValue = (field: SwapField, value: string): ReactNode => {
+  const fieldValue = (field: SwapField<R>, value: string): ReactNode => {
+    const words = wordsOf(field);
+    if (words !== undefined) {
+      const said = words.text(value);
+      return (
+        <span className="min-w-0 truncate font-bold" title={said} dir="auto">
+          {said}
+        </span>
+      );
+    }
     if (field === 'plannedTime') return <span className={cn(NUM, 'font-black')}>{value}</span>;
     if (field === 'shiftTypeId') {
       const type = typeOf(value);
@@ -292,23 +338,26 @@ export const CrewSwapDialog = ({
     );
   };
   /** A plain-text value, for a struck «بدلًا من» and the screen reader's names. */
-  const fieldText = (field: SwapField, value: string): string =>
-    field === 'shiftTypeId'
+  const fieldText = (field: SwapField<R>, value: string): string =>
+    wordsOf(field)?.text(value) ??
+    (field === 'shiftTypeId'
       ? ((): string => {
           const type = typeOf(value);
           return type === undefined ? '—' : shiftTypeName(type, locale);
         })()
       : field === 'rowColour'
         ? rowColourText(value)
-        : value;
+        : value);
   const reasonText = (reason: SwapRefusal, toRow: string): string =>
     t(`operations.crewPlan.swap.reason.${reason}`, { row: toRow });
   /** An item as the notice names it: the person, or the field and its value. */
   const itemName = (side: SwapSide, item: string): string => {
     if (item.startsWith('person:')) return member(item.slice('person:'.length)).fullNameAr;
-    const field = item.slice('field:'.length) as SwapField;
-    const value = (work === null ? a : work[side])[field];
-    return value === null ? fieldLabel(field) : `${fieldLabel(field)}: ${fieldText(field, value)}`;
+    const field = item.slice('field:'.length) as SwapField<R>;
+    const value = (work === null ? a : work[side])[field] as string | null | undefined;
+    return value === null || value === undefined
+      ? fieldLabel(field)
+      : `${fieldLabel(field)}: ${fieldText(field, value)}`;
   };
 
   /** One person: the role's dot, the name, the code — and why he is marked, when he is. */
@@ -316,7 +365,7 @@ export const CrewSwapDialog = ({
     const who = member(employeeId);
     const role = rules.roleOf(employeeId);
     const away = rules.awayOf(employeeId);
-    const misfit = role === null ? null : wrongSlotOf(role, slot);
+    const misfit = role === null ? null : swapMisfit(model, role, slot);
     return (
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span
@@ -347,7 +396,7 @@ export const CrewSwapDialog = ({
   // Dense, so both cards fit a 1440×900 screen: a label column, one line a person, the fields two
   // to a line (the notes a line of their own). What arrived carries «من 213»; while a press plays,
   // what it brings settles in and what a rule kept back flashes rose.
-  const pickCard = (side: SwapSide, row: PlanRow): JSX.Element => {
+  const pickCard = (side: SwapSide, row: R): JSX.Element => {
     const other = otherSide(side);
     const from = name[other];
     const arrived = arrivals?.[side] ?? NOTHING;
@@ -406,7 +455,7 @@ export const CrewSwapDialog = ({
           {seat !== undefined && (
             <span className={cn(TAG, TAG_FROM)} data-swap-reseated={id}>
               {t('operations.crewPlan.swap.fromSlot', {
-                slot: t(`operations.crewPlan.columns.${seat}`),
+                slot: t(scopedKey(scope, `operations.crewPlan.columns.${seat}`)),
               })}
             </span>
           )}
@@ -419,8 +468,8 @@ export const CrewSwapDialog = ({
         </label>
       );
     };
-    const fieldBox = (field: SwapField): JSX.Element => {
-      const value = row[field];
+    const fieldBox = (field: SwapField<R>): JSX.Element => {
+      const value = (row[field] as string | null | undefined) ?? null;
       const lost = was.get(field);
       // A value a move put out of both rows, said where it was: «بدلًا من 09:00».
       const lostTag =
@@ -515,7 +564,7 @@ export const CrewSwapDialog = ({
                     key={pick}
                     type="button"
                     data-swap-quick={`${side}:${pick}`}
-                    onClick={() => swap.send({ type: 'quick', side, row, pick })}
+                    onClick={() => swap.send({ type: 'quick', side, row, pick, model })}
                     className={QUIET_BUTTON}
                   >
                     {t(`operations.crewPlan.swap.quick.${pick}`)}
@@ -556,14 +605,14 @@ export const CrewSwapDialog = ({
         />
         <div className={SLOT_GRID}>
           {CREW_SLOTS.map((slot) => (
-            <Labelled key={slot} label={t(`operations.crewPlan.columns.${slot}`)}>
+            <Labelled key={slot} label={t(scopedKey(scope, `operations.crewPlan.columns.${slot}`))}>
               {row.slots[slot].length === 0 ? (
                 <Empty />
               ) : (
                 row.slots[slot].map((employeeId) =>
                   box(
                     personItem(employeeId),
-                    `${member(employeeId).fullNameAr} — ${t(`operations.crewPlan.columns.${slot}`)}`,
+                    `${member(employeeId).fullNameAr} — ${t(scopedKey(scope, `operations.crewPlan.columns.${slot}`))}`,
                     personLine(employeeId, slot),
                   ),
                 )
@@ -572,7 +621,7 @@ export const CrewSwapDialog = ({
           ))}
         </div>
         <div className={FIELD_GRID}>
-          {SWAP_FIELDS.map((field) => (
+          {model.fields.map((field) => (
             <Labelled key={field} label={fieldLabel(field)} wide={field === 'notes'}>
               {fieldBox(field)}
             </Labelled>
@@ -694,7 +743,7 @@ export const CrewSwapDialog = ({
   const wayName = (one: SwapMode): string =>
     t(`operations.crewPlan.swap.mode.${one}`, { a: name.a, b: name.b });
   const whyOf = (one: SwapMode): string | null => {
-    const why = swapArrowWhy(win, one, rowsNow);
+    const why = swapArrowWhy(win, one, rowsNow, model);
     if (why === null) return null;
     if (why === 'pickSecond') return t('operations.crewPlan.swap.pickSecondFirst');
     if (why === 'playing') return t('operations.crewPlan.swap.why.playing');
@@ -705,7 +754,7 @@ export const CrewSwapDialog = ({
   const press = (one: SwapMode): void => {
     if (rowsNow === null || opening === null) return;
     // The move at once, and the arrow held while it lands (`createSwapWindow`).
-    swap.press({ mode: one, rows: rowsNow, home: opening, rules });
+    swap.press({ mode: one, rows: rowsNow, home: opening, rules, model });
   };
   const arrows = (
     // The arrows (`crew-swap-arrows.tsx`): the keys move the focus in the reading direction.

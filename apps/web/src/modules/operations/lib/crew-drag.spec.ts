@@ -404,10 +404,15 @@ describe('another desk saves under an unsaved drop (candidate 5)', () => {
     expect(mine?.slots.captain).toEqual(['cap']);
   });
 
-  it('the page rebases on a same-day answer and starts again on a new day or its own save', () => {
+  it('the page rebases on a same-board answer and starts again on a new day, a new branch or its own save', () => {
     const page = read('../pages/CrewBoardPage.tsx');
+    // The branch board (docs/12-planning/atm-crew-board.md §7.8, DC-16): a draft of one branch is
+    // never rebased onto another's rows.
     expect(page).toContain(
-      'if (seen !== null && seen.day !== null && seen.day === answeredDay && !plan.isPending) {',
+      'const sameBoard = seen?.day === answeredDay && seen?.branch === answeredBranch;',
+    );
+    expect(page).toContain(
+      'if (seen !== null && seen.day !== null && sameBoard && !plan.isPending) {',
     );
     // Round 24 — the draft and its «تراجع» history, rebased the same way (`rebaseHistory`).
     expect(page).toContain(

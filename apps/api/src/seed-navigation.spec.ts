@@ -97,7 +97,9 @@ describe('the seeded navigation catalog', () => {
     // 158 → 160: the two gate logs, «حركة الزوار» and «حركة الأجهزة» (SEC-5).
     // 160 → 161: «المواقف الأمنية», the seventh report's source (SEC-5b).
     // 161 → 162: «لوحة المتابعة والتقارير», the module's dashboard and the owner's seven (SEC-6).
-    expect(rows).toHaveLength(162);
+    // 162 → 164: ATM's crew board «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون», after the
+    //   dispatch data (docs/12-planning/atm-crew-board.md §11.1).
+    expect(rows).toHaveLength(164);
   });
 
   /**

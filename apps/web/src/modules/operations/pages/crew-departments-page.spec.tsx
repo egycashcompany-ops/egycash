@@ -223,6 +223,19 @@ describe('«إدارات العمليات» — the card is the page', () => {
   });
 });
 
+// S8 (docs/12-planning/atm-crew-board.md §16): the people count reads «كشف الأطقم»'s own list — the
+// crew list without ATM's staff — so a department ticked here that ATM's card names adds nobody.
+describe('S8 — the count reads the crew list without ATM’s staff', () => {
+  it('asks the same list «كشف الأطقم» reads, one cache', () => {
+    const page = readFileSync(
+      fileURLToPath(new URL('./CrewDepartmentsPage.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(page).toContain("const directory = useOperationsCrewList(can('operationsCrew.view'));");
+    expect(page).not.toContain('useOperationsCrewDirectory(');
+  });
+});
+
 describe('«كشف الأطقم» without the card', () => {
   it('draws no department picker any more — not even for somebody who may change it', () => {
     const { html } = render(<RequirementsPage />, {

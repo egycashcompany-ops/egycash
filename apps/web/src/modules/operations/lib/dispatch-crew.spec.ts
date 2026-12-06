@@ -88,7 +88,6 @@ describe('findDispatchOption', () => {
   });
 });
 
-
 describe('choosing a crew by captain, with the vehicle following', () => {
   // v1 carries two captains, v2 one — the shape that makes captain and vehicle NOT symmetric.
   const options = dispatchCrewOptions([
@@ -131,5 +130,35 @@ describe('choosing a crew by captain, with the vehicle following', () => {
   it('round-trips: pick a captain, read his vehicle, re-pick it, get him back', () => {
     const chosen = vehicleOfCaptain(options, 'e2');
     expect(chooseVehicle(options, chosen?.vehicleId ?? '', 'e2')?.key).toBe(chosen?.key);
+  });
+});
+
+// §17 (docs/12-planning/atm-crew-board.md) — the dialogs read ONE branch's board, whose rows without
+// a van are a few of the day's: «بدون سيارة (n)» is the board's day-wide number (`looseNumbers`,
+// DC-11), never the row's place in the branch's short list.
+describe('dispatchCrewOptions — a branch board’s rows without a van keep the day’s number', () => {
+  const loose = (id: string, captains: string[]) =>
+    crewOf(id, captains) as NonNullable<OperationsCrewBoardRowDto['crew']>;
+
+  it('numbers each row without a van by the board’s day-wide number when it gives one', () => {
+    const options = dispatchCrewOptions([], [loose('l3', ['e3']), loose('l7', ['e7'])], {
+      l3: 3,
+      l7: 7,
+    });
+    expect(options.map((o) => [o.vanKey, o.looseNumber])).toEqual([
+      ['crew:l3', 3],
+      ['crew:l7', 7],
+    ]);
+  });
+
+  it('falls back to the place in the list for a row the numbers do not name, and with none', () => {
+    expect(
+      dispatchCrewOptions([], [loose('l1', ['e1']), loose('l2', ['e2'])], { l2: 9 }).map(
+        (o) => o.looseNumber,
+      ),
+    ).toEqual([1, 9]);
+    expect(
+      dispatchCrewOptions([], [loose('l1', ['e1']), loose('l2', ['e2'])]).map((o) => o.looseNumber),
+    ).toEqual([1, 2]);
   });
 });

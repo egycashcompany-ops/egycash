@@ -248,6 +248,69 @@ export const ErrorCodes = {
    */
   OPERATIONS_CREW_VEHICLE_TAKEN: 'OPERATIONS_CREW_VEHICLE_TAKEN',
   /**
+   * 422 — the crew board per branch, cash only (docs/12-planning/atm-crew-board.md DC-8, owner C1):
+   * a crew-board save NEWLY gave a row a van whose Fleet «التشغيل» is not a cash-transfer operation
+   * (the setting `operations.cashTransferOperationIds` when it names any, else Fleet's own
+   * classification — less Fleet's ATM operations, S8), or that has no «التشغيل» at all. An ATM van
+   * answers `OPERATIONS_CREW_VEHICLE_ATM` instead. A row that already holds its van keeps it.
+   * Details: `field` 'vehicleId' (`code` 'NOT_CASH', `message` the vehicle's id), then `field` 'rows'
+   * (`code` 'ROW_INDEX', `message` the row's index in the save).
+   */
+  OPERATIONS_CREW_VEHICLE_NOT_CASH: 'OPERATIONS_CREW_VEHICLE_NOT_CASH',
+  /**
+   * 422 — DC-8: a crew-board save NEWLY gave a row of branch X a van whose Fleet branch is not X. A
+   * row that already holds its van keeps it. Details: `field` 'vehicleId' (`code` 'OTHER_BRANCH',
+   * `message` the vehicle's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index).
+   */
+  OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'OPERATIONS_CREW_VEHICLE_OTHER_BRANCH',
+  /**
+   * 422 — DC-9: a crew-board save NEWLY put on a row of branch X somebody HR places in another branch
+   * (`code` 'OTHER_BRANCH'). Somebody already on that row stays. Details: `field` 'employeeId' (`code`
+   * 'OTHER_BRANCH', `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message`
+   * the row's index in the save). Before S8 it also answered `code` 'ATM_CREW' (an ATM-named
+   * department, with no CIT crew department ticked); that refusal is `OPERATIONS_CREW_MEMBER_ATM` now.
+   */
+  OPERATIONS_CREW_MEMBER_NOT_OFFERED: 'OPERATIONS_CREW_MEMBER_NOT_OFFERED',
+  /**
+   * 422 — S8 (docs/12-planning/atm-crew-board.md §16), the owner: «ميبقاش ف اوبشن ان نقل اموال
+   * تظهرلها اى حاجة منatm والعكس». A cash-transfer crew save NEWLY put an ATM van on a crew — a van
+   * whose Fleet «التشغيل» Fleet classifies as ATM, even when `operations.cashTransferOperationIds`
+   * names that operation: the crew board's save (a row given it; checked before its branch and its
+   * cash) and the standing crew's (a vehicle added to it). A row or a standing crew that already
+   * holds its van is not asked again. Details: `field` 'vehicleId' (`code` 'ATM_VEHICLE', `message`
+   * the vehicle's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index in the save).
+   */
+  OPERATIONS_CREW_VEHICLE_ATM: 'OPERATIONS_CREW_VEHICLE_ATM',
+  /**
+   * 422 — S8 (§16): a cash-transfer crew save named somebody of ATM's staff list — HR places him in a
+   * department of `atm.maintenanceLeaderDepartmentIds` or, none ticked, in an active department named
+   * for ATM: the list the ATM board offers, whatever «إدارات العمليات» ticks. The crew board's save and
+   * the standing crew's, for somebody NEWLY put on a row (somebody already on that row stays):
+   * details `field` 'employeeId' (`code` 'ATM_CREW', `message` the employee's id), then `field` 'rows'
+   * (`code` 'ROW_INDEX', `message` the row's index in the save). «كشف الأطقم»'s flag write (`PUT
+   * /operations/crew-board/requirements/:employeeId`): one detail, `field` 'params.employeeId'
+   * (`code` 'ATM_CREW', `message` the employee's id).
+   */
+  OPERATIONS_CREW_MEMBER_ATM: 'OPERATIONS_CREW_MEMBER_ATM',
+  /**
+   * 422 — the crew-picking screens per branch (docs/12-planning/atm-crew-board.md §17), the owner,
+   * 2026-12-02: «يتقسموا بالفرع في نفس الشغل ده». A save that takes a crew row from «تعيين طاقم
+   * التسليم», the shipment form or «توزيع المحصنات» named a row the caller's crew grant does not
+   * read: filed under a branch outside the branches `operationsCrew.view` reaches (`code`
+   * 'OTHER_BRANCH'), or filed under none, which only an organization-wide holder takes (`code`
+   * 'NO_BRANCH'). Asked only of a row the shipment's leg does not already ride. Details: on the
+   * delivery leg's two doors, `field` 'shipmentId' (`code` 'SHIPMENT', `message` the shipment's id)
+   * first; then `field` 'crewAssignmentId' — 'pickup.crewAssignmentId' on the shipment form — with
+   * the code and `message` the row's id.
+   */
+  OPERATIONS_CREW_ROW_OUT_OF_REACH: 'OPERATIONS_CREW_ROW_OUT_OF_REACH',
+  /**
+   * 400 — DC-1: a crew-board save named no branch (a tab opened before the board was split per
+   * branch), and the caller plans no branch or several. The message, in the caller's language, asks
+   * to refresh the page and choose the branch. Details: `field` 'body.branchId' (`code` 'REQUIRED').
+   */
+  OPERATIONS_CREW_BRANCH_REQUIRED: 'OPERATIONS_CREW_BRANCH_REQUIRED',
+  /**
    * 409 — Round 24: a crew-board save would REMOVE a row that holds محصنات — live shipment legs
    * (placed on it on «توزيع المحصنات», delivered or not): removing it would strand them on a row
    * nobody sees. Take them off on «توزيع المحصنات», or give the row a van instead (it keeps its id
@@ -536,6 +599,35 @@ export const ErrorCodes = {
   ATM_PREPARATION_LOCKED: 'ATM_PREPARATION_LOCKED',
   /** DS-16: mark prepared with values missing (422); details name bags or slots, never values. */
   ATM_PREPARATION_INCOMPLETE: 'ATM_PREPARATION_INCOMPLETE',
+
+  // ── ATM crew board «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md §8.8) ───────
+  /**
+   * 409 — another desk saved this branch's day since the draft was read (the day head's version
+   * moved), or a branch link changed which branches' rows the board holds (the `filedAs` sent back
+   * is not the current one, §8.7 step 1). Nothing written.
+   */
+  ATM_CREW_PLAN_STALE: 'ATM_CREW_PLAN_STALE',
+  /** 422 — a day before today (Cairo) is its record, view only; detail `MIN_DATE`, message today. */
+  ATM_CREW_DAY_IN_PAST: 'ATM_CREW_DAY_IN_PAST',
+  /**
+   * 422 — a van newly placed is not one this board may take; one detail per row
+   * `{ field: 'body.rows.i.vehicleId', code: 'NOT_ACTIVE' | 'NOT_ATM' | 'OTHER_BRANCH' |
+   * 'IN_WORKSHOP', message: <vehicle code> }` (an id Fleet does not know: `NOT_ACTIVE`, message the id).
+   */
+  ATM_CREW_VEHICLE_REFUSED: 'ATM_CREW_VEHICLE_REFUSED',
+  /** 409 — another branch's row holds the van in that slot (its main or its evening row). */
+  ATM_CREW_VEHICLE_TAKEN: 'ATM_CREW_VEHICLE_TAKEN',
+  /**
+   * 422 — a person newly placed is not one this slot may take: `{ field: 'body.rows.i.<slot>',
+   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'WRONG_SLOT', message: <employee id> }`.
+   */
+  ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
+  /** 409 — another branch's row seats the person in that shift. */
+  ATM_CREW_PERSON_TAKEN: 'ATM_CREW_PERSON_TAKEN',
+  /** 422 — a sector newly chosen is not a live, active sector of «القطاعات». */
+  ATM_CREW_UNKNOWN_SECTOR: 'ATM_CREW_UNKNOWN_SECTOR',
+  /** 422 — a type newly chosen is not a live, active type of «أنواع التشغيل». */
+  ATM_CREW_UNKNOWN_SHIFT_TYPE: 'ATM_CREW_UNKNOWN_SHIFT_TYPE',
 
   // ── ATM settings: moving a linked source's data (atm-settings.ts) ─────────────────────────────
   /**

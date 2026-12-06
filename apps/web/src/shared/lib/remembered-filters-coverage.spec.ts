@@ -98,6 +98,12 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/atm/pages/MailLogPage.tsx', ['from', 'to']],
   ['modules/atm/pages/RegisterPage.tsx', []],
   ['modules/atm/pages/ReplenishmentsPage.tsx', []],
+  // «لوحة تشغيلة الصراف الآلي» — «الفرع» (`branch`, docs/12-planning/atm-crew-board.md §10.1) is
+  // remembered; `date` is not: it resolves server-side to tomorrow — the day the board IS.
+  ['modules/atm/pages/AtmCrewBoardPage.tsx', ['date']],
+  // «القادة والأخصائيون» — «الفرع» and the search (`branch`, `q`) are both remembered; a role is no
+  // day's, so the screen reads nothing else (§10.1 step 3).
+  ['modules/atm/pages/AtmCrewRolesPage.tsx', []],
   ['modules/fleet/pages/AccidentsPage.tsx', []],
   ['modules/fleet/pages/AttendancePage.tsx', ['date']],
   ['modules/fleet/pages/CatalogsPage.tsx', ['kind']],
@@ -219,6 +225,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // lookup that would hide every row awaiting its ✓ if it came back (`BOARD_LOOKUP_PARAMS`).
   ['modules/operations/pages/DeliveredShipmentsPage.tsx', ['date']],
   ['modules/operations/pages/StandingCrewPage.tsx', []],
+  // «لوحة التشغيلة» — «الفرع» (`branch`, docs/12-planning/atm-crew-board.md §10.1) is remembered;
+  // `date` is not: it resolves server-side to tomorrow — the day the board IS.
+  ['modules/operations/pages/CrewBoardPage.tsx', ['date']],
   // Round 19 — «كشف طاقم العمليات» in the boards' look: its four filters remembered as the boards'
   // are. It reads no `date` any more — the roster is the same every day. Round 19b: `code` and
   // `name`, the two boxes before «الاسم أو الكود» (`q`), are read only to fold an old link or a
@@ -283,10 +292,6 @@ const EXCLUDED: readonly (readonly [string, string])[] = [
     '`kind` selects which catalogue renders \u2014 navigation, not a filter; its search and filters (`q`, `status`, `bank`, Round 34 B) belong to one kind and are dropped whenever the kind changes (`withCatalogKind`), so they live in the address bar for a reload or a shared link and never cross a visit',
   ],
   ['modules/operations/pages/CrewAttendancePage.tsx', '`date` is the day being recorded'],
-  [
-    'modules/operations/pages/CrewBoardPage.tsx',
-    '`date` resolves server-side to tomorrow \u2014 the day the board IS',
-  ],
   // Round 12 — «توزيع المحصنات» and «تسليم المحصنات»: the day IS the screen (its vans and its
   // محصنات); nothing else is read from the URL.
   [

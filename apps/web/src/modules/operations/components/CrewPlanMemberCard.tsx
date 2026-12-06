@@ -39,7 +39,13 @@ import {
 import { crewRoleOf, flagsOf, type CrewAway, type CrewRole } from '../lib/crew-plan';
 import { CardHead, PersonIcon } from './BoardCrewCards';
 import { FLAG_PATH } from './crew-plan-icons';
-import { scopedKey, showsDayFacts, useCrewPlanScope } from './crew-plan-scope';
+import {
+  crewReadKey,
+  scopedKey,
+  showsDayFacts,
+  showsRequirementFlags,
+  useCrewPlanScope,
+} from './crew-plan-scope';
 import { CardHeld, CarriesNothing, CrewPersonFacts, HeldChip } from './RosterMemberCard';
 
 /** The role in the chip's own solid colour (`ROLE_FILL`, without its hover). */
@@ -131,29 +137,32 @@ export const PlanMemberCardBody = ({
             on «الطاقم الثابت» (Round 27): a dateless list has no day for HR to answer about. */}
         {showsDayFacts(scope) ? attendance : null}
       </dl>
-      {/* «قائد» and «أخصائي» are the role above; these are the rest, as the chip's icons. */}
-      <CardHeld>
-        {flags.length === 0 ? (
-          <CarriesNothing />
-        ) : (
-          <span className="flex flex-wrap gap-1" data-plan-member-held={flags.join(' ')}>
-            {flags.map((flag) => (
-              <HeldChip
-                key={flag}
-                mark={
-                  <StrokeIcon
-                    d={FLAG_PATH[flag]}
-                    className="h-3 w-3 shrink-0 text-emerald-700 dark:text-emerald-300"
-                    width={2.2}
-                  />
-                }
-              >
-                {t(`operations.crew.flag.${flag}`)}
-              </HeldChip>
-            ))}
-          </span>
-        )}
-      </CardHeld>
+      {/* «قائد» and «أخصائي» are the role above; these are the rest, as the chip's icons. Not on
+          the ATM board (P5): its people have no «متطلبات الطاقم» record to read them from. */}
+      {showsRequirementFlags(scope) && (
+        <CardHeld>
+          {flags.length === 0 ? (
+            <CarriesNothing />
+          ) : (
+            <span className="flex flex-wrap gap-1" data-plan-member-held={flags.join(' ')}>
+              {flags.map((flag) => (
+                <HeldChip
+                  key={flag}
+                  mark={
+                    <StrokeIcon
+                      d={FLAG_PATH[flag]}
+                      className="h-3 w-3 shrink-0 text-emerald-700 dark:text-emerald-300"
+                      width={2.2}
+                    />
+                  }
+                >
+                  {t(`operations.crew.flag.${flag}`)}
+                </HeldChip>
+              ))}
+            </span>
+          )}
+        </CardHeld>
+      )}
     </div>
   );
 };
@@ -189,6 +198,8 @@ export const usePlanMemberCard = (
   }: { dragActive: boolean; seat: string | null; attendance?: ReactNode },
 ): PlanMemberCardTrigger => {
   const can = useCan();
+  // The phone is shown to a reader of the screen's own crew: `atmCrew.view` on the ATM board (P5).
+  const scope = useCrewPlanScope();
   const hover = useHoverCard(!dragActive, { focusable: false });
   const { ref, onMouseEnter, onMouseLeave, onMouseDown, onFocus, onBlur, onKeyDown } =
     hover.triggerProps;
@@ -207,7 +218,7 @@ export const usePlanMemberCard = (
       <HoverCardLayer id={hover.id} anchor={hover.anchor} mark="crew-plan">
         <PlanMemberCardBody
           member={member}
-          mayReadCrew={can('operationsCrew.view')}
+          mayReadCrew={can(crewReadKey(scope))}
           seat={seat}
           attendance={attendance}
         />

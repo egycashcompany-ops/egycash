@@ -218,6 +218,8 @@ describe('«موظفو الصراف الآلي — قائمة القائد» on 
     await save?.mutateAsync({ departmentIds: [CASH_DEPT] });
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       ['atm', 'leaders'],
+      ['atm', 'crewBoard'],
+      ['atm', 'crewRoles'],
     ]);
     expect(qc.getQueryData(atmLeaderDepartmentsKey())).toEqual(SAVED);
     // The pickers' names live under the same feature, so the save reaches them.

@@ -59,7 +59,14 @@ export type DistributionRowFacts = Pick<
 export type DistributionVan = Pick<
   OperationsDayBoardVehicleCrewDto,
   'crewAssignmentId' | 'vehicleCode' | 'captains' | 'direction'
-> & { securedType?: boolean };
+> & {
+  securedType?: boolean;
+  /**
+   * §17 — a van of another branch than «الفرع»'s, listed only for a shipment saved on it (the
+   * server's read marks it, CP-5): like a kept row, it takes no new one.
+   */
+  otherBranch?: boolean;
+};
 
 /**
  * Round 30 — «عاوز هنا يقدر يجيب اليوم اللى قبله ك رؤيى بس ميقدرش يعدل عليه او يعمل حاجه ك سجل يعنى»:
@@ -236,10 +243,21 @@ export const isStartedLeg = (row: Pick<DistributionRowFacts, 'delivery'>): boole
  * keep rule), moved off it in the draft.
  */
 export const takesShipments = (
-  van: Pick<DistributionVan, 'crewAssignmentId' | 'captains' | 'securedType'>,
+  van: Pick<DistributionVan, 'crewAssignmentId' | 'captains' | 'securedType' | 'otherBranch'>,
   savedAt: string | null = null,
 ): boolean =>
-  van.captains.length > 0 && (van.securedType !== false || van.crewAssignmentId === savedAt);
+  van.captains.length > 0 &&
+  ((van.securedType !== false && van.otherBranch !== true) || van.crewAssignmentId === savedAt);
+
+/**
+ * The captains «نقل إلى…» offers to switch a محصنة to on the van it is on (Round 25: a van with
+ * two). §17 (code review): none on a van of another branch — it takes back only what is saved on
+ * it, and a captain switch is a new placement there, which the save refuses (CP-5).
+ */
+export const switchableCaptains = <C>(van: {
+  captains: readonly C[];
+  otherBranch?: boolean | undefined;
+}): readonly C[] => (van.captains.length > 1 && van.otherBranch !== true ? van.captains : []);
 
 /** Where the shipment is on the screen now: the draft's place, else the read's. */
 export const placementOf = (
@@ -374,7 +392,10 @@ export const nextCaptain = (
  */
 export const proposeByDirection = <R extends DistributionRowFacts>(
   rows: readonly R[],
-  vans: readonly Pick<DistributionVan, 'crewAssignmentId' | 'captains' | 'securedType'>[],
+  vans: readonly Pick<
+    DistributionVan,
+    'crewAssignmentId' | 'captains' | 'securedType' | 'otherBranch'
+  >[],
   draft: DistributionDraft,
 ): DistributionDraft => {
   const taking = new Map(
@@ -407,7 +428,10 @@ export const proposeByDirection = <R extends DistributionRowFacts>(
  */
 export const openingDistributionHistory = <R extends DistributionRowFacts>(
   rows: readonly R[],
-  vans: readonly Pick<DistributionVan, 'crewAssignmentId' | 'captains' | 'securedType'>[],
+  vans: readonly Pick<
+    DistributionVan,
+    'crewAssignmentId' | 'captains' | 'securedType' | 'otherBranch'
+  >[],
   canEdit: boolean,
 ): UndoHistory<DistributionDraft> => {
   const start = startHistory(EMPTY_DRAFT);

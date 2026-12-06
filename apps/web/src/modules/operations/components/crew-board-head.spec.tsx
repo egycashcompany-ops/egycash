@@ -36,12 +36,19 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Locale, MeDto, OperationsCrewBoardDto } from '@ecms/contracts';
+import type {
+  Locale,
+  MeDto,
+  OperationsCrewBranchBoardDto,
+  OperationsCrewBranchBoardRowDto,
+  OperationsCrewContextDto,
+} from '@ecms/contracts';
 import type { ReactNode } from 'react';
 import { localeSlice } from '../../../store/localeSlice';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
+import { formatNumber } from '../../../shared/lib/format';
 import { listKey } from '../../../shared/lib/query-keys';
 import { PATH } from '../../fleet/components/FuelCardBoard';
 import { togglePress, useHoverCard } from '../../fleet/components/HoverCardLayer';
@@ -492,7 +499,11 @@ describe('Round 34 verifier — below 1280 «المعروض N من M» takes no 
   });
 
   it('the board asks it once, by the toolbar’s own width (1280), and draws the count in ONE place', () => {
-    expect(BOARD).toContain('const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) });');
+    // The board per branch (docs/12-planning/atm-crew-board.md §10.2, K-6): with «الفرع» in the bar
+    // the count has its room there from 1536 only (the case below measures it).
+    expect(BOARD).toContain(
+      'const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) && barRoom });',
+    );
     // In the toolbar: inside the totals' line (the hand's children), after the strip — a line that
     // never wraps, so the count can never add one; the acts' line keeps its width for their words.
     const hand = TOOLBAR.slice(
@@ -636,14 +647,28 @@ describe('Round 34 G — what the two heads share', () => {
   });
 });
 
-/** The board, server-rendered on a seeded cache: a day's read, its roster, the types, the areas. */
+/**
+ * The board, server-rendered on a seeded cache: the branches it may show (the context, docs/12-
+ * planning/atm-crew-board.md §10.1), a branch's day read, its pool, the types, the areas.
+ */
 const me = (permissions: readonly string[]): MeDto =>
   ({
     id: 'u-1',
     permissions: Object.fromEntries(permissions.map((key) => [key, 'organization'])),
   }) as unknown as MeDto;
 const PLANNER = ['operationsCrew.view', 'operationsCrew.plan'];
-const boardOn = (day: string, past: boolean): OperationsCrewBoardDto =>
+/** The fixture branch (an invented id and name). */
+const BRANCH = 'b0000000000000000000a001';
+const ONE_BRANCH: OperationsCrewContextDto = {
+  branches: [{ id: BRANCH, name: { ar: 'فرع الاختبار', en: 'Test branch' }, canPlan: true }],
+  defaultBranchId: BRANCH,
+};
+/** A day of one branch — with cash vans, nothing saved on another car, nothing unattributed. */
+const boardOn = (
+  day: string,
+  past: boolean,
+  over: Partial<OperationsCrewBranchBoardDto> = {},
+): OperationsCrewBranchBoardDto =>
   ({
     date: `${day}T00:00:00.000Z`,
     today: `${cairoToday()}T00:00:00.000Z`,
@@ -654,16 +679,39 @@ const boardOn = (day: string, past: boolean): OperationsCrewBoardDto =>
     workshopVehicles: [{ vehicleId: 'v-310', vehicleCode: '310' }],
     freeVehicles: [],
     unidentifiedVehicles: 0,
-  }) as unknown as OperationsCrewBoardDto;
-const renderBoard = (day: string, past: boolean, locale: Locale = 'ar'): string => {
+    branchId: BRANCH,
+    cash: { vehicles: 3 },
+    standingVehicleIds: [],
+    looseNumbers: {},
+    looseTotal: 0,
+    unattributedRowIds: [],
+    ...over,
+  }) as unknown as OperationsCrewBranchBoardDto;
+const renderBoard = (
+  day: string,
+  past: boolean,
+  locale: Locale = 'ar',
+  options: {
+    board?: Partial<OperationsCrewBranchBoardDto>;
+    context?: OperationsCrewContextDto;
+    permissions?: readonly string[];
+    branchParam?: string;
+  } = {},
+): string => {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  qc.setQueryData(listKey('operations', 'crewBoard', { date: day }), boardOn(day, past));
-  qc.setQueryData(listKey('operations', 'crewDirectory', { date: day }), {
+  qc.setQueryData(listKey('operations', 'crewContext', {}), options.context ?? ONE_BRANCH);
+  qc.setQueryData(
+    listKey('operations', 'crewBoard', { date: day, branchId: BRANCH }),
+    boardOn(day, past, options.board),
+  );
+  qc.setQueryData(listKey('operations', 'crewDirectory', { date: day, branchId: BRANCH }), {
     date: `${day}T00:00:00.000Z`,
     members: [],
     rosterIsDerived: true,
+    branchId: BRANCH,
+    seated: [],
   });
   qc.setQueryData(listKey('operations', 'standingCrew', {}), {
     rows: [],
@@ -680,14 +728,18 @@ const renderBoard = (day: string, past: boolean, locale: Locale = 'ar'): string 
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
-      auth: { me: me(PLANNER), status: 'signedIn' as const },
+      auth: { me: me(options.permissions ?? PLANNER), status: 'signedIn' as const },
       ui: { theme: 'dark' as const, sidebarOpen: false },
     },
   });
   return renderToStaticMarkup(
     <Provider store={store}>
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={[`/operations/crew-board?date=${day}`]}>
+        <MemoryRouter
+          initialEntries={[
+            `/operations/crew-board?date=${day}${options.branchParam === undefined ? '' : `&branch=${options.branchParam}`}`,
+          ]}
+        >
           <Routes>
             <Route path="/operations/crew-board" element={<CrewBoardPage />} />
           </Routes>
@@ -1009,5 +1061,281 @@ describe('Round 34 H critic — below 360 the acts’ line keeps two rows’ roo
         expect(acts).toContain('gap-1');
       }
     }
+  });
+});
+
+// ── The board per branch (docs/12-planning/atm-crew-board.md §10.1, §10.2, §7.10; §12.5) ──────────
+// «نقل الاموال و ATM كل فرع لوحده»: one branch at a time, chosen in «الفرع», the bar's first control;
+// and C1 «العربيات اللى ظاهره هناك نقل اموال بس»: a notice when the branch has no cash van, when rows
+// are already saved on another car, and (company-wide readers) when rows carry no branch — each drawn
+// only when the board's answer calls for it.
+const crewOf = (id: string): OperationsCrewBranchBoardRowDto['crew'] => ({
+  id,
+  captainEmployeeIds: [],
+  specialist1EmployeeIds: [],
+  specialist2EmployeeIds: [],
+  direction: 'حلوان',
+  plannedTime: null,
+  notes: null,
+  shiftTypeId: null,
+  rowColour: null,
+  shipments: 0,
+});
+const vanRow = (
+  vehicleId: string,
+  code: string,
+  crewId: string | null,
+  notCash: boolean,
+): OperationsCrewBranchBoardRowDto => ({
+  vehicleId,
+  vehicleCode: code,
+  fleetDutyAssignmentId: `d-${code}`,
+  driver1EmployeeId: null,
+  driver2EmployeeId: null,
+  drivers: [],
+  missionTypeId: null,
+  crew: crewId === null ? null : crewOf(crewId),
+  uncoded: null,
+  notCash,
+});
+/** The rendered bar, from its mark to the grid (or the line that stands in the grid's place). */
+const barOf = (html: string): string => {
+  const at = html.indexOf('data-crew-plan-bar="true"');
+  expect(at).toBeGreaterThan(-1);
+  const grid = html.indexOf('data-crew-plan-grid="true"');
+  return html.slice(at, grid === -1 ? undefined : grid);
+};
+const TWO_BRANCHES: OperationsCrewContextDto = {
+  branches: [
+    { id: BRANCH, name: { ar: 'فرع الاختبار', en: 'Test branch' }, canPlan: true },
+    {
+      id: 'b0000000000000000000a002',
+      name: { ar: 'فرع التجربة', en: 'Trial branch' },
+      canPlan: false,
+    },
+  ],
+  defaultBranchId: null,
+};
+
+describe('The board per branch — «الفرع» first in the bar', () => {
+  it('the selector is the bar’s first control, before the day: the branch icon, 144px from sm', () => {
+    const head = BAR.slice(0, BAR.indexOf('<DayBox'));
+    expect(head).toContain('icon={FILTER_ICON.branch}');
+    expect(head).toContain('className="w-full shrink-0 sm:w-36"');
+    expect(head).toContain("aria-label={t('operations.crewPlan.branch')}");
+    expect(head).toContain('onChange={(event) => setBranch(event.target.value)}');
+    // The day box itself is unchanged (pinned by crew-round32.spec.tsx).
+    expect(BAR).toContain(
+      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} />',
+    );
+  });
+
+  it('one branch offered: its name, held — the desk always sees which branch it plans', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const bar = barOf(renderBoard(AHEAD, false, locale));
+      const select = tagOf(bar, 'data-crew-branch="true"');
+      expect(select).toContain('disabled=""');
+      expect(bar.indexOf('data-crew-branch="true"')).toBeLessThan(
+        bar.indexOf('data-distribution-day="true"'),
+      );
+      expect(bar).toContain(
+        `<option value="${BRANCH}" selected="">${locale === 'ar' ? 'فرع الاختبار' : 'Test branch'}</option>`,
+      );
+      expect(bar).not.toContain(t('operations.crewPlan.branchSelect', undefined, locale));
+    }
+    // The board is drawn for it.
+    expect(renderBoard(AHEAD, false)).toContain('data-crew-plan-grid="true"');
+  });
+
+  it('several offered and none chosen: «اختر الفرع», why — and no grid, pools or acts', () => {
+    const html = renderBoard(AHEAD, false, 'ar', { context: TWO_BRANCHES });
+    const select = tagOf(barOf(html), 'data-crew-branch="true"');
+    expect(select).not.toContain('disabled=""');
+    expect(html).toContain(
+      `<option value="" selected="">${t('operations.crewPlan.branchSelect')}</option>`,
+    );
+    expect(html).toContain('<option value="b0000000000000000000a002">فرع التجربة</option>');
+    expect(html).toContain(t('operations.crewPlan.branchChoose'));
+    expect(html).not.toContain('data-crew-plan-grid="true"');
+    expect(html).not.toContain('data-crew-plan-save');
+    // A branch in the address that the context offers is the one shown.
+    const chosen = renderBoard(AHEAD, false, 'ar', { context: TWO_BRANCHES, branchParam: BRANCH });
+    expect(chosen).toContain(`<option value="${BRANCH}" selected="">فرع الاختبار</option>`);
+    expect(chosen).not.toContain(t('operations.crewPlan.branchChoose'));
+    expect(chosen).toContain('data-crew-plan-grid="true"');
+  });
+
+  it('a branch the context does not offer gives way to its default — never asked of the server', () => {
+    const html = renderBoard(AHEAD, false, 'ar', { branchParam: 'b0000000000000000000a0ff' });
+    expect(html).toContain(`<option value="${BRANCH}" selected="">فرع الاختبار</option>`);
+    expect(html).toContain('data-crew-plan-grid="true"');
+  });
+
+  it('a caller the board reaches nowhere: one line, nothing more', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = renderBoard(AHEAD, false, locale, {
+        context: { branches: [], defaultBranchId: null },
+      });
+      expect(html).toContain(t('operations.crewPlan.branchNone', undefined, locale));
+      expect(html).not.toContain(t('operations.crewPlan.branchChoose', undefined, locale));
+      expect(html).not.toContain('data-crew-plan-grid="true"');
+    }
+  });
+
+  it('the page reads the context first, then the branch’s board, pool and save', () => {
+    expect(BOARD).toContain("const REMEMBERED_FILTERS = ['branch'] as const;");
+    expect(BOARD).toContain('useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);');
+    expect(BOARD).toContain('const context = useOperationsCrewContext();');
+    expect(BOARD).toContain("const branch = pickBoardBranch(sp.get('branch'), context.data);");
+    expect(BOARD).toContain(
+      'const branchCanPlan = context.data?.branches.find((b) => b.id === branch)?.canPlan === true;',
+    );
+    expect(BOARD).toContain('useOperationsCrewBranchBoard(date, branch, branch !== null)');
+    expect(BOARD).toContain('plan.mutateAsync({ ...toPlan(day, changes), branchId: branch })');
+    // Another branch with work unsaved goes through the leave dialog, as another day does.
+    const setBranch = BOARD.slice(BOARD.indexOf('const setBranch ='));
+    expect(setBranch.slice(0, setBranch.indexOf('});'))).toContain('guard.confirmLeave(() => {');
+    // The two dialogs and the screens after the board keep the company-wide reads (DC-1).
+    expect(BOARD).not.toContain('useOperationsCrewBoard(');
+    expect(BOARD).not.toContain('useOperationsCrewDirectory(');
+  });
+});
+
+describe('The board per branch — the cash notices, only when the answer calls for them', () => {
+  const between = (html: string): string =>
+    html.slice(
+      html.indexOf('data-crew-plan-bar="true"'),
+      html.indexOf('data-crew-plan-grid="true"'),
+    );
+  /** The words as read: the markup's escapes of a quote and an apostrophe undone. */
+  const words = (html: string): string =>
+    text(html)
+      .replace(/&#x27;/gu, "'")
+      .replace(/&quot;/gu, '"');
+
+  it('a branch with cash vans, nothing saved on another car, nothing without a branch: no notice', () => {
+    const html = renderBoard(AHEAD, false);
+    expect(html).not.toContain('data-crew-cash-notice');
+    expect(html).not.toContain('data-van-not-cash');
+    expect(html).not.toContain('data-row-unattributed');
+    expect(BOARD.indexOf('<CrewCashNotice')).toBeGreaterThan(BOARD.indexOf('<CrewRosterNotice'));
+    expect(BOARD.indexOf('<CrewCashNotice')).toBeLessThan(
+      BOARD.indexOf('data-crew-plan-grid="true"'),
+    );
+  });
+
+  it('no cash van in the branch: where it is set — a link for whoever opens the vehicles, words for the rest', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const fleet = between(
+        renderBoard(AHEAD, false, locale, {
+          board: { cash: { vehicles: 0 } },
+          permissions: [...PLANNER, 'fleetVehicle.view'],
+        }),
+      );
+      expect(fleet).toContain('data-crew-cash-notice="none"');
+      expect(words(fleet)).toContain(t('operations.crewPlan.cash.none', undefined, locale));
+      expect(fleet).toContain(`href="/fleet/vehicles"`);
+      expect(text(fleet)).toContain(t('operations.crewPlan.cash.noneLink', undefined, locale));
+      const other = between(
+        renderBoard(AHEAD, false, locale, { board: { cash: { vehicles: 0 } } }),
+      );
+      expect(other).toContain('data-crew-cash-notice="none"');
+      expect(other).not.toContain('href="/fleet/vehicles"');
+      expect(text(other)).toContain(t('operations.crewPlan.cash.noneElsewhere', undefined, locale));
+    }
+  });
+
+  it('rows saved on a car that is not cash: counted, and each van tagged first on its second line', () => {
+    const html = renderBoard(AHEAD, false, 'ar', {
+      board: {
+        rows: [
+          vanRow('v-419', '419', 'c-419', true),
+          vanRow('v-420', '420', 'c-420', false),
+          vanRow('v-421', '421', 'c-421', true),
+        ],
+      },
+    });
+    const notice = between(html);
+    expect(notice).toContain('data-crew-cash-notice="saved"');
+    expect(text(notice)).toContain(
+      t('operations.crewPlan.cash.saved', { count: formatNumber(2, 'ar') }),
+    );
+    expect(html.match(/data-van-not-cash="true"/gu)?.length).toBe(2);
+    const line = html.slice(html.indexOf('data-van-second-line="true"'));
+    expect(line.indexOf('data-van-not-cash="true"')).toBeLessThan(line.indexOf('</span></span>'));
+    expect(html).toContain(`>${t('operations.crewPlan.cash.tag')}</span>`);
+  });
+
+  it('rows of the day with no branch (a company-wide reader): counted, each row tagged «بلا فرع»', () => {
+    const html = renderBoard(AHEAD, false, 'en', {
+      board: {
+        rows: [vanRow('v-419', '419', 'c-419', false)],
+        vehiclelessRows: [{ ...crewOf('c-loose'), shipments: 0 } as never],
+        looseNumbers: { 'c-loose': 4 },
+        looseTotal: 5,
+        unattributedRowIds: ['c-419', 'c-loose'],
+      },
+    });
+    const notice = between(html);
+    expect(notice).toContain('data-crew-cash-notice="unattributed"');
+    expect(text(notice)).toContain(
+      t('operations.crewPlan.unattributed', { count: formatNumber(2, 'en') }, 'en'),
+    );
+    expect(html.match(/data-row-unattributed="true"/gu)?.length).toBe(2);
+    expect(html).toContain(`>${t('operations.crewPlan.unattributedTag', undefined, 'en')}</span>`);
+    // «بدون سيارة (n)» reads the day-wide number the board gives (DC-11).
+    expect(html).toContain(t('operations.crewPlan.looseRow', { n: '4' }, 'en'));
+  });
+});
+
+// K-6 (docs/12-planning/atm-crew-board.md §14.1): the bar grows by one control. Its boxes' widths
+// are their classes' (Tailwind's 0.25rem step); the room is what the shell leaves at 1280 — the rail
+// (`w-14`, 56px), the page's sides (`lg:px-8`, 64px) and the bar's own (`p-3` and its border, 26px).
+// «المعروض N من M — مسح التصفية» was measured in Cairo 11.5px bold (headless Chrome): 214px in
+// Arabic, 192px in English, 223px with a three-figure count.
+describe('The board per branch — the bar at 1280 with one more control', () => {
+  const widthOf = (classes: string): number => {
+    const at1280 = /min-\[1280px\]:max-\[1365px\]:w-(\d+)/u.exec(classes);
+    const sm = /(?:^|\s)sm:w-(\d+)/u.exec(classes);
+    const plain = /(?:^|\s)w-(\d+)(?:\s|$)/u.exec(classes);
+    const step = at1280?.[1] ?? sm?.[1] ?? plain?.[1];
+    expect(step, classes).toBeDefined();
+    return Number(step) * 4;
+  };
+  const DAY_BOX = read('./SecuredDistributionParts.tsx');
+  const dayClasses = /className="(w-48 shrink-0[^"]*)"/u.exec(
+    DAY_BOX.slice(DAY_BOX.indexOf('export const DayBox')),
+  )?.[1];
+  const boxes = [...BAR.matchAll(/<FilterWithIcon[\s\S]*?className="([^"]+)"/gu)].map(
+    (m) => m[1] ?? '',
+  );
+  const ROOM_1280 = 1280 - 56 - 64 - 26;
+  const COUNT = { ar: 214, en: 192, ar3: 223 };
+
+  it('the six boxes fit one line at 1280 — the selector first, the day, the van, the person, the direction, the type', () => {
+    expect(boxes).toHaveLength(5);
+    expect(dayClasses).toBeDefined();
+    const widths = [
+      widthOf(boxes[0] ?? ''),
+      widthOf(dayClasses ?? ''),
+      ...boxes.slice(1).map(widthOf),
+    ];
+    expect(widths).toEqual([144, 192, 144, 192, 160, 160]);
+    const line = widths.reduce((sum, w) => sum + w, 0) + 8 * (widths.length - 1);
+    expect(line).toBe(1032);
+    expect(line).toBeLessThanOrEqual(ROOM_1280);
+    // With the count beside them they would not: 1032 + 8 + 214 = 1254 of 1134.
+    expect(line + 8 + COUNT.ar).toBeGreaterThan(ROOM_1280);
+  });
+
+  it('so the count stands at the end of the totals’ line until the bar has the room for it, from 1536', () => {
+    // At 1536 the person box is 224px again: 1064 + 8 + 223 of 1390 — and at 1440, 1295 of 1294.
+    const line = 144 + 192 + 144 + 224 + 160 + 160 + 8 * 5;
+    expect(line + 8 + COUNT.ar3).toBeLessThanOrEqual(1536 - 56 - 64 - 26);
+    expect(line + 8 + COUNT.ar3).toBeGreaterThan(1440 - 56 - 64 - 26);
+    expect(BOARD).toContain('const barRoom = useMinWidth(1536);');
+    expect(BOARD).toContain(
+      'const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) && barRoom });',
+    );
   });
 });

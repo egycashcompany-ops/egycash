@@ -48,6 +48,13 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // /atm/settings' mailbox card: a save refreshes the card for whoever administers it. The branch
   // links are a platform setting and are audited — and signalled — as `platform.setting`.
   'atm.mailboxConfig': { permission: 'atmSettings.manage' },
+  // The crew board (docs/12-planning/atm-crew-board.md §11.3, X-13, DA-20): a plan save audits each
+  // row and a role save its role — both read on the board's key; and after either, the branch
+  // signal `atm.crewBoard` (no audit row of its own), which carries the branch so branch-scoped
+  // desks hear it too.
+  'atm.crewAssignment': { permission: 'atmCrew.view' },
+  'atm.crewRole': { permission: 'atmCrew.view' },
+  'atm.crewBoard': { permission: 'atmCrew.view' },
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': { permission: 'goldBar.view' },
@@ -76,6 +83,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // «أنواع التشغيل» (Round 20) — a catalog of the same reference screen, on the same grant as its
   // siblings; the crew board reads the list on open and on its own save.
   'operations.shiftType': { permission: 'operationsCatalog.manage' },
+  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع», a catalog of the same reference screen
+  // on the same grant; the ATM board reads it inside its own payload.
+  'operations.sector': { permission: 'operationsCatalog.manage' },
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   'hr.employee': { permission: 'employee.view' },

@@ -36,8 +36,10 @@ reached three ways, a single grep is a hypothesis, not a result.
 
 | from | to | via | what it takes |
 |---|---|---|---|
-| `operations` | `fleet` | **`operations/fleet-boundary.ts`** | duty assignments by date, vehicle codes — read-only |
+| `operations` | `fleet` | **`operations/fleet-boundary.ts`** | duty assignments by date, vehicle codes, and Fleet's `vehicles/vehicle-kinds.ts` (cars by «التشغيل», the active-car walker, car facts; `docs/12-planning/atm-crew-board.md` §5.1) — read-only |
 | `gold` | `fleet` | **`gold/fleet-boundary.ts`** | one fact: which vehicle carried a shipment — read-only |
+| `atm` | `fleet` | **`atm/fleet-boundary.ts`** | the crew board's ATM vans through Fleet's `vehicles/vehicle-kinds.ts`, the day's roster, the workshop and the vehicle types (`docs/12-planning/atm-crew-board.md` §5.3) — read functions only, no repository; lint-fenced |
+| `atm` | `operations` | **`atm/operations-boundary.ts`** | the crew board's catalogs: «المناطق», «القطاعات», «أنواع التشغيل» and the CIT direction rule (`atm-crew-board.md` §8.3) — read functions only; lint-fenced, its imports pinned by `operations-boundary.spec.ts` |
 | `hr` | `automation` | *(no boundary file)* | `matchesFilters`, `validateTrigger` — pure functions |
 
 **The boundary file is the pattern worth naming.** Each consumer owns a file whose entire job is to
@@ -49,6 +51,24 @@ be the one place it touches another module, saying in its own words what it take
 
 That turns a dependency into something a reviewer can see in one file instead of hunting for it.
 Two of the three edges do it. **HR → Automation does not** — see F3.
+
+**A setting read across modules — one, by its contracts key (2026-12-01).** Since S8 of the crew
+boards (`docs/12-planning/atm-crew-board.md` §16), Operations reads ONE setting ATM declares:
+`atm.maintenanceLeaderDepartmentIds` («موظفو الصراف الآلي — قائمة القائد», `atm/atm.settings.ts`),
+through `platform/settings` by `AtmSettingKeys.MaintenanceLeaderDepartmentIds` from
+`@ecms/contracts` — it imports no ATM file, and the lint fence on `modules/operations` is unchanged.
+The list's resolution (ticked units as saved, else every active department named for ATM) is ONE
+pure function, `atmStaffDepartments` in `packages/contracts/src/modules/atm-departments.ts`, called
+by ATM's `AtmLeadersService.source()` and by Operations' `crew/crew-departments.ts`
+(`atmStaffDepartmentIds`). The owner asked that no cash-transfer crew screen show anything of ATM
+and the reverse («ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس»): both sides must read one
+list, or they drift. With ATM not loaded its key is undeclared; Operations asks
+`isSettingDeclared(key)` (`platform/settings`) first and falls back to the name rule — a thrown
+`SETTING_UNKNOWN_KEY` is not used as a probe.
+
+| reader | setting (owner) | via | what it takes |
+|---|---|---|---|
+| `operations` | `atm.maintenanceLeaderDepartmentIds` (`atm`) | `platform/settings` + `AtmSettingKeys` (contracts); `isSettingDeclared` first | ATM's staff list, subtracted from every cash-transfer crew screen (`atm-crew-board.md` §16) — read-only |
 
 ### 1.2 Events — three edges, and one of them is invisible to a search
 

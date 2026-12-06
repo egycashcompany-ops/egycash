@@ -41,6 +41,12 @@ export interface DispatchCrewOption {
 export const dispatchCrewOptions = (
   rows: readonly OperationsCrewBoardRowDto[],
   vehicleless: readonly OperationsCrewBoardCrewDto[] = [],
+  /**
+   * §17 (docs/12-planning/atm-crew-board.md) — a BRANCH board's numbers for its rows without a van
+   * (`looseNumbers`, the day-wide «بدون سيارة (n)», DC-11): the dialogs read one branch's board, whose
+   * list is a few of the day's. A row they do not name, or no numbers at all, keeps its place + 1.
+   */
+  looseNumbers?: Readonly<Record<string, number>>,
 ): DispatchCrewOption[] => [
   ...rows.flatMap((row) =>
     (row.crew?.captainEmployeeIds ?? []).map((captainEmployeeId) => ({
@@ -61,7 +67,7 @@ export const dispatchCrewOptions = (
       vehicleId: null,
       vehicleCode: null,
       vanKey: `crew:${crew.id}`,
-      looseNumber: index + 1,
+      looseNumber: looseNumbers?.[crew.id] ?? index + 1,
     })),
   ),
 ];

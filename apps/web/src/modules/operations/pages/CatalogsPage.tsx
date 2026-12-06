@@ -28,6 +28,10 @@
 //     list, dragged into the order the board lists them in (`PUT /operations/shift-types/order`) —
 //     with a colour from the contract's palette, and archived (`isActive: false`) and restored from
 //     the row in one click: a type is never deleted, because a saved row may still carry it.
+//   · «القطاعات» (2026-12-01) — the ATM crew board's «القطاع»: «قبل الاتجاه هيكون فيه القطاع هيجى من
+//     البيانات المرجعيه برضو». The LAST tab, so every bookmarked tab keeps its place, built as «أنواع
+//     التشغيل» without the colour: the whole list, dragged (`PUT /operations/sectors/order`),
+//     archived and restored from the row (docs/12-planning/atm-crew-board.md §6.3).
 //
 // ROUND 34 B — «وعاوز أغير اللي اوت بتاع بيانات المراجعة يكون بروفيشنال أكتر من كده، وعاوز الداتا اللي
 // تبقى كبيرة زي الفروع والمناطق والبنوك وهكذا يكون في سيرش اقدر اسيرش بيه». The screen in the
@@ -35,15 +39,17 @@
 //   · the kinds are a row of cards (`CatalogKindCards`) — each one's icon, name and how many rows it
 //     holds, still a real tab list in the address bar's `?kind=`. The counts: banks from the bank
 //     list the screen already reads whole; branches and areas from a one-row read (`COUNT_READ` —
-//     its `totalItems`); currencies and «أنواع التشغيل» from the whole lists their tabs show;
+//     its `totalItems`); currencies, «أنواع التشغيل» and «القطاعات» from the whole lists their tabs
+//     show;
 //   · banks, branches and areas get a toolbar (`CatalogToolbar`): the search, «الحالة», on the
 //     branches «البنك», the reset and «n نتيجة». The search is the SERVER's (`search`, folded there),
 //     sent ~300ms after the last key, kept in `?q=`; the rules are `lib/catalog-filters.ts`;
 //   · the table sits in a frame with its pager in the frame's foot (25 / 50 / 100 a page), its head
 //     held while the rows scroll on a computer, and an empty answer says what was searched for and
 //     offers the way back;
-//   · currencies and «أنواع التشغيل» keep their drag, their arrows and their whole list on one page,
-//     and take no search: a filter over a dragged list would hide the rows a drop lands between.
+//   · currencies, «أنواع التشغيل» and «القطاعات» keep their drag, their arrows and their whole list
+//     on one page, and take no search: a filter over a dragged list would hide the rows a drop lands
+//     between.
 //   · without `operationsCatalog.manage` (the route asks for it; the screen does not lean on that)
 //     there is no add, no import, no pen, no grip and no archive.
 //
@@ -56,6 +62,7 @@ import {
   type OperationsBankBranchDto,
   type OperationsBankDto,
   type OperationsCurrencyDto,
+  type OperationsSectorDto,
   type OperationsShiftTypeDto,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -100,6 +107,7 @@ import {
   withoutCatalogFilters,
 } from '../lib/catalog-filters';
 import {
+  SECTOR_LIST,
   useCatalogAreasPage,
   useCatalogBanksPage,
   useCatalogBranchesPage,
@@ -107,9 +115,12 @@ import {
   useOperationsBankBranches,
   useOperationsBanks,
   useOperationsCurrencies,
+  useOperationsSectors,
   useOperationsShiftTypes,
   useOrderOperationsCurrencies,
+  useOrderOperationsSectors,
   useOrderOperationsShiftTypes,
+  useUpdateOperationsSector,
   useUpdateOperationsShiftType,
 } from '../api/operations-queries';
 import {
@@ -117,6 +128,7 @@ import {
   BankBranchDialog,
   BankDialog,
   CurrencyDialog,
+  SectorDialog,
   ShiftTypeDialog,
 } from '../components/CatalogDialogs';
 import { ShiftTypeTag } from '../components/shift-type-look';
@@ -132,6 +144,8 @@ export const OPERATIONS_CATALOG_KINDS = [
   'currencies',
   'areas',
   'shiftTypes',
+  // «القطاعات» (2026-12-01) — LAST, so every bookmarked tab keeps its place.
+  'sectors',
 ] as const;
 export type OperationsCatalogKind = (typeof OPERATIONS_CATALOG_KINDS)[number];
 
@@ -336,6 +350,8 @@ export const CatalogsPage = (): JSX.Element => {
   // The board's own list (`SHIFT_TYPE_LIST` — whole, archived included, the catalog's order): one
   // cache entry, so a type dragged or recoloured here is what the board shows next.
   const shiftTypes = useOperationsShiftTypes(SHIFT_TYPE_LIST);
+  // «القطاعات»: the whole list, archived included, the catalog's order — the tab and its card's count.
+  const sectors = useOperationsSectors(SECTOR_LIST);
 
   // The branch FORM suggests areas, so that list is needed on the branches tab as well.
   const areaOptions = useOperationsAreas(
@@ -351,6 +367,7 @@ export const CatalogsPage = (): JSX.Element => {
   const [editingCurrency, setEditingCurrency] = useState<OperationsCurrencyDto | null>(null);
   const [editingArea, setEditingArea] = useState<OperationsAreaDto | null>(null);
   const [editingShiftType, setEditingShiftType] = useState<OperationsShiftTypeDto | null>(null);
+  const [editingSector, setEditingSector] = useState<OperationsSectorDto | null>(null);
   const [creating, setCreating] = useState(false);
   // Round 29 — «وعاوز جمب اضافة فرع فوق يقدر يضيف شيت ويقارن زى بتاع كروت الشحن كدا»: the branches
   // tab shows the sheet import in place of its list while this is on.
@@ -416,6 +433,31 @@ export const CatalogsPage = (): JSX.Element => {
               type.isActive
                 ? 'operations.catalogs.shiftType.archived'
                 : 'operations.catalogs.shiftType.restored',
+            ),
+          ),
+        onError: (failure) => toast.error(errorMessage(failure, locale)),
+      },
+    );
+
+  // ── «القطاعات» — «أنواع التشغيل»'s drag and archive, without the colour ─────────────────────────
+  const sectorOrder = useDragOrder(
+    sectors.data?.items ?? [],
+    useOrderOperationsSectors(),
+    t('operations.catalogs.sector.orderSaved'),
+  );
+  const sectorIds = sectorOrder.ids;
+  const archiveSector = useUpdateOperationsSector();
+  /** Archive or restore in one click — the server keeps the sector on every row that holds it. */
+  const toggleSectorActive = (sector: OperationsSectorDto): void =>
+    archiveSector.mutate(
+      { id: sector.id, body: { isActive: !sector.isActive, version: sector.version } },
+      {
+        onSuccess: () =>
+          toast.success(
+            t(
+              sector.isActive
+                ? 'operations.catalogs.sector.archived'
+                : 'operations.catalogs.sector.restored',
             ),
           ),
         onError: (failure) => toast.error(errorMessage(failure, locale)),
@@ -793,6 +835,109 @@ export const CatalogsPage = (): JSX.Element => {
     },
   ];
 
+  const sectorColumns: Column<OperationsSectorDto>[] = [
+    ...(mayOrder
+      ? [
+          {
+            key: 'drag',
+            header: '',
+            render: (row: OperationsSectorDto) => (
+              <span
+                data-drag-handle={row.id}
+                title={t('operations.catalogs.sector.dragToOrder')}
+                className="inline-flex cursor-grab rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <GripIcon className="h-4 w-4" />
+              </span>
+            ),
+          } satisfies Column<OperationsSectorDto>,
+        ]
+      : []),
+    {
+      key: 'name',
+      header: t('operations.catalogs.sector.name'),
+      render: (row) => <span data-sector-name={row.id}>{row.name}</span>,
+    },
+    {
+      key: 'nameEn',
+      header: t('operations.catalogs.sector.nameEn'),
+      render: (row) => (row.nameEn === null ? '—' : <bdi dir="ltr">{row.nameEn}</bdi>),
+    },
+    {
+      key: 'status',
+      header: t('operations.common.status'),
+      render: (row) => <ActiveBadge active={row.isActive} />,
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'end',
+      render: (row) => {
+        const at = sectorIds.indexOf(row.id);
+        const toggleLabel = t(
+          row.isActive
+            ? 'operations.catalogs.sector.archive'
+            : 'operations.catalogs.sector.restore',
+        );
+        return (
+          // The shift types' row: the pen first, then archive / restore, then the two arrows.
+          <div className={ACTION_GROUP} data-sector-actions={row.id}>
+            {mayManage && (
+              <button
+                type="button"
+                className={actionTone('edit')}
+                aria-label={t('common.edit')}
+                title={t('common.edit')}
+                onClick={() => setEditingSector(row)}
+              >
+                <SquarePenIcon className="h-4 w-4" />
+              </button>
+            )}
+            {mayOrder && (
+              <>
+                <button
+                  type="button"
+                  className={actionTone('status')}
+                  data-sector-toggle={row.isActive ? 'archive' : 'restore'}
+                  aria-label={toggleLabel}
+                  title={toggleLabel}
+                  disabled={archiveSector.isPending}
+                  onClick={() => toggleSectorActive(row)}
+                >
+                  {row.isActive ? (
+                    <PauseIcon className="h-4 w-4" />
+                  ) : (
+                    <PlayIcon className="h-4 w-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={actionTone('move')}
+                  aria-label={t('operations.catalogs.sector.moveUp')}
+                  title={t('operations.catalogs.sector.moveUp')}
+                  disabled={at <= 0}
+                  onClick={() => sectorOrder.save(stepInOrder(sectorIds, row.id, -1))}
+                >
+                  <ChevronIcon className="h-4 w-4 rotate-180" />
+                </button>
+                <button
+                  type="button"
+                  className={actionTone('move')}
+                  aria-label={t('operations.catalogs.sector.moveDown')}
+                  title={t('operations.catalogs.sector.moveDown')}
+                  disabled={at === sectorIds.length - 1}
+                  onClick={() => sectorOrder.save(stepInOrder(sectorIds, row.id, 1))}
+                >
+                  <ChevronIcon className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+
   /** The searchable kind's list on screen, or null on a dragged one. */
   const paged =
     kind === 'banks' ? banks : kind === 'branches' ? branches : kind === 'areas' ? areas : null;
@@ -811,6 +956,7 @@ export const CatalogsPage = (): JSX.Element => {
     currencies: currencies.data?.meta.totalItems ?? null,
     areas: areaCount.data?.meta.totalItems ?? null,
     shiftTypes: shiftTypes.data?.meta.totalItems ?? null,
+    sectors: sectors.data?.meta.totalItems ?? null,
   };
 
   /**
@@ -868,6 +1014,7 @@ export const CatalogsPage = (): JSX.Element => {
     currencies: 'operations.catalogs.currency.add',
     areas: 'operations.catalogs.area.add',
     shiftTypes: 'operations.catalogs.shiftType.add',
+    sectors: 'operations.catalogs.sector.add',
   };
 
   /** The dragged lists' note, on the toolbar's line — for whoever may drag. */
@@ -878,6 +1025,13 @@ export const CatalogsPage = (): JSX.Element => {
         data-currency-order-hint
       >
         {t('operations.catalogs.currency.orderHint')}
+      </p>
+    ) : kind === 'sectors' ? (
+      <p
+        className="text-xs font-semibold text-slate-500 dark:text-slate-400"
+        data-sector-order-hint
+      >
+        {t('operations.catalogs.sector.orderHint')}
       </p>
     ) : (
       <p
@@ -1058,6 +1212,24 @@ export const CatalogsPage = (): JSX.Element => {
                       minColumnWidth={6}
                     />
                   )}
+                  {kind === 'sectors' && (
+                    <DataTable
+                      columns={sectorColumns}
+                      rows={sectorOrder.rows}
+                      rowKey={(row) => row.id}
+                      loading={sectors.isLoading}
+                      error={sectors.error}
+                      onRetry={() => void sectors.refetch()}
+                      empty={<EmptyState title={t('operations.catalogs.sector.empty')} />}
+                      rowClassName={(row) =>
+                        sectorOrder.rowClassName(row) ?? (row.isActive ? undefined : 'opacity-60')
+                      }
+                      rowProps={(row) => (mayOrder ? sectorOrder.rowProps(row) : undefined)}
+                      embedded
+                      stickyHead
+                      minColumnWidth={6}
+                    />
+                  )}
                 </div>
                 {!failed && activeMeta !== undefined && activeMeta.totalItems > 0 && (
                   // The pager in the frame's foot — the numbered one the boards wear, with the
@@ -1120,6 +1292,14 @@ export const CatalogsPage = (): JSX.Element => {
         types={shiftTypes.data?.items ?? []}
         onClose={() => {
           setEditingShiftType(null);
+          setCreating(false);
+        }}
+      />
+      <SectorDialog
+        open={editingSector !== null || (creating && kind === 'sectors')}
+        sector={editingSector}
+        onClose={() => {
+          setEditingSector(null);
           setCreating(false);
         }}
       />

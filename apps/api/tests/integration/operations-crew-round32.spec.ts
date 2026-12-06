@@ -61,6 +61,12 @@ const PLANNED = shift(41);
 const RECORD = shift(-3);
 
 let branchId = '';
+/**
+ * The fixture's «التشغيل» item «نقل أموال» — every car here runs it, so each is a cash van of the
+ * fixture branch, the only cars the board per branch offers and saves (docs/12-planning/
+ * atm-crew-board.md D3, App. C.1).
+ */
+let cashOperationId = '';
 let typeId = '';
 let otherTypeId = '';
 const vans: Record<string, string> = {};
@@ -121,6 +127,7 @@ const mkVehicle = async (code: string, plateNumber: string, type = typeId): Prom
       joinedAt: '2024-01-01T00:00:00.000Z',
       licenseExpiresAt: '2027-01-01T00:00:00.000Z',
       branchId,
+      operationId: cashOperationId,
     });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return data<FleetVehicleDto>(res).id;
@@ -138,7 +145,8 @@ const save = (body: Record<string, unknown>, date: string, token = adminToken): 
   request(app)
     .post('/api/v1/operations/crew-board')
     .set('Authorization', `Bearer ${token}`)
-    .send({ date, ...body });
+    // The board saves one branch's rows: the fixture's (docs/12-planning/atm-crew-board.md §7.2).
+    .send({ date, branchId, ...body });
 
 const standing = async (): Promise<OperationsStandingCrewBoardDto> => {
   const res = await request(app)
@@ -200,6 +208,12 @@ beforeAll(async () => {
     return data<FleetVehicleTypeDto>(res).id;
   };
   typeId = await mkType('تويوتا هاي إس', 'Toyota HiAce');
+  const operation = await request(app)
+    .post('/api/v1/fleet/catalog-items')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ kind: 'operation', name: { ar: 'نقل أموال', en: 'Cash transfer' } });
+  expect(operation.status, JSON.stringify(operation.body)).toBe(201);
+  cashOperationId = data<{ id: string }>(operation).id;
   otherTypeId = await mkType('ميتسوبيشي', 'Mitsubishi');
 
   // Coded cars, created out of number order — a text sort would list «101» and «1000» before «61».

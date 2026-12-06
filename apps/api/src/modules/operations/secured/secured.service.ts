@@ -67,6 +67,7 @@ import { operationsBankBranchRepository } from '../bank-branches/bank-branch.rep
 import { operationsCrewAssignmentRepository } from '../crew/crew-assignment.repository';
 import { vehicleIdOf, type OperationsCrewAssignmentDoc } from '../crew/crew-assignment.model';
 import { isCaptainOf } from '../crew/crew-slots';
+import { assertLegCrewInReach, type CrewPickReach } from '../assignments/crew-pick-reach';
 import { operationsDayRepository } from '../days/day.repository';
 import { operationsDayService, utcDay } from '../days/day.service';
 import { canTransitionShipment } from '../shipments/shipment-status';
@@ -840,6 +841,8 @@ class OperationsSecuredService {
     shipmentId: string,
     input: AssignSecuredDeliveryLeg,
     by: string,
+    /** The caller's crew reach (§17, `crewPickReach`); null — no crew grant — is not asked (G-25). */
+    reach: CrewPickReach | null,
     now: Date = new Date(),
   ): Promise<OperationsShipmentAssignmentDoc> {
     const shipment = await operationsShipmentRepository.getById(shipmentId);
@@ -896,6 +899,10 @@ class OperationsSecuredService {
         'OPERATIONS_CREW_CAPTAIN_MISMATCH',
       );
     }
+    // §17 — «يتقسموا بالفرع»: the row this assignment newly takes, or newly takes a captain on, must
+    // be within the caller's crew reach — its stored branch (the captain is one of its, above); the
+    // dialog offers one branch's crews, and an id it sends is not trusted.
+    assertLegCrewInReach(reach, shipmentId, crew, input.captainEmployeeId, existing);
 
     const set = {
       captainEmployeeId: new Types.ObjectId(input.captainEmployeeId),

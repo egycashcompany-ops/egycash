@@ -20,6 +20,10 @@
 // draft as ONE step of its «تراجع»; «تجاهل التغييرات» (or closing with nothing changed) drops this
 // state with the window.
 //
+// A board's own swap (P6, docs/12-planning/atm-crew-board.md §10.4): a tick, a quick pick and a press
+// carry the window's `SwapModel` (CIT's when left out), as the press carries the board's rules, so
+// the ATM board's «القطاع» is an item here and its one-a-slot rule judges each press.
+//
 // Pure: the window feeds it the keys and the rows; a suite drives it with no DOM. The window holds
 // it in `createSwapWindow` — the state, the press and the hold's clock in one object (Round 34 D
 // critic: the press and the clock were wired by hand inside the component, where no suite reached
@@ -37,6 +41,7 @@ import {
   swapSlotChanges,
   type QuickPick,
   type SwapMode,
+  type SwapModel,
   type SwapMove,
   type SwapPicks,
   type SwapRefused,
@@ -84,23 +89,24 @@ export const SWAP_WINDOW_START: SwapWindowState = {
  */
 export type SwapArrowWhy = 'pickSecond' | 'playing' | 'nothingTicked';
 
-export const swapArrowWhy = (
+export const swapArrowWhy = <R extends PlanRow>(
   state: SwapWindowState,
   mode: SwapMode,
-  rows: { a: PlanRow; b: PlanRow } | null,
+  rows: { a: R; b: R } | null,
+  model?: SwapModel<R>,
 ): SwapArrowWhy | null => {
   if (rows === null) return 'pickSecond';
   if (state.held !== null) return 'playing';
-  const live = livePicks(rows.a, rows.b, state.picks);
+  const live = livePicks(rows.a, rows.b, state.picks, model);
   const sent = (side: SwapSide): number => (sendsFrom(mode, side) ? live[side].length : 0);
   return sent('a') + sent('b') === 0 ? 'nothingTicked' : null;
 };
 
-export type SwapWindowAction =
+export type SwapWindowAction<R extends PlanRow = PlanRow> =
   /** A box ticked or unticked on a card. */
   | { type: 'tick'; side: SwapSide; id: string }
-  /** «الكل» · «الطاقم فقط» · «لا شيء» on a card, as the card shows the row. */
-  | { type: 'quick'; side: SwapSide; row: PlanRow; pick: QuickPick }
+  /** «الكل» · «الطاقم فقط» · «لا شيء» on a card, as the card shows the row (its board's fields). */
+  | { type: 'quick'; side: SwapSide; row: R; pick: QuickPick; model?: SwapModel<R> }
   /**
    * An arrow pressed, on the two rows the cards show now (the working copy); `home` — the two rows
    * the window opened on, as `replaySwap` replays the presses over them (a person going back to
@@ -109,9 +115,11 @@ export type SwapWindowAction =
   | {
       type: 'press';
       mode: SwapMode;
-      rows: { a: PlanRow; b: PlanRow };
-      home?: { a: PlanRow; b: PlanRow };
+      rows: { a: R; b: R };
+      home?: { a: R; b: R };
       rules: SwapRules;
+      /** The board's capacity, slot rule and fields — CIT's when left out. */
+      model?: SwapModel<R>;
     }
   /** The hold is over: the arrow back at rest. */
   | { type: 'settle' }
@@ -128,9 +136,14 @@ export type SwapWindowAction =
  * A tick still naming what it named before the press: the person still on that row, the field
  * still holding the value it held — a value that ARRIVED on it is not what was ticked.
  */
-const untouched = (before: PlanRow, after: PlanRow, id: string): boolean => {
-  const was = swapItems(before).find((item) => item.id === id);
-  const now = swapItems(after).find((item) => item.id === id);
+const untouched = <R extends PlanRow>(
+  before: R,
+  after: R,
+  id: string,
+  model: SwapModel<R> | undefined,
+): boolean => {
+  const was = swapItems(before, model).find((item) => item.id === id);
+  const now = swapItems(after, model).find((item) => item.id === id);
   if (was === undefined || now === undefined) return false;
   return (
     was.kind === 'person' ||
@@ -138,9 +151,9 @@ const untouched = (before: PlanRow, after: PlanRow, id: string): boolean => {
   );
 };
 
-export const swapWindowReducer = (
+export const swapWindowReducer = <R extends PlanRow>(
   state: SwapWindowState,
-  action: SwapWindowAction,
+  action: SwapWindowAction<R>,
 ): SwapWindowState => {
   switch (action.type) {
     case 'tick': {
@@ -153,13 +166,13 @@ export const swapWindowReducer = (
     case 'quick':
       return {
         ...state,
-        picks: { ...state.picks, [action.side]: quickPick(action.row, action.pick) },
+        picks: { ...state.picks, [action.side]: quickPick(action.row, action.pick, action.model) },
       };
     case 'press': {
-      if (swapArrowWhy(state, action.mode, action.rows) !== null) return state;
+      if (swapArrowWhy(state, action.mode, action.rows, action.model) !== null) return state;
       const { a, b } = action.rows;
-      const picks = livePicks(a, b, state.picks);
-      const outcome = planSwap(a, b, picks, action.mode, action.rules, action.home);
+      const picks = livePicks(a, b, state.picks, action.model);
+      const outcome = planSwap(a, b, picks, action.mode, action.rules, action.home, action.model);
       const last = { mode: action.mode, moved: outcome.moved, refused: outcome.refused };
       // A press that moved nothing (everything kept back) is no step to take back — and its ticks
       // stay as they were: nothing they named has gone (Round 34 D critic: they cleared, and the
@@ -172,7 +185,7 @@ export const swapWindowReducer = (
       const kept = (side: SwapSide): readonly string[] =>
         sendsFrom(action.mode, side)
           ? []
-          : picks[side].filter((id) => untouched(action.rows[side], after[side], id));
+          : picks[side].filter((id) => untouched(action.rows[side], after[side], id, action.model));
       return {
         picks: { a: kept('a'), b: kept('b') },
         steps: [...state.steps, { picks, mode: action.mode }],
@@ -227,18 +240,19 @@ export const swapCloseStep = (
  * («من أخصائي 1»), `replaced` every value on neither row now («بدلًا من …»); `kept` what the last
  * press could not move (a rule kept it where it is — named under the arrows).
  */
-export const swapWindowCounts = (
-  opening: { a: PlanRow; b: PlanRow } | null,
-  work: { a: PlanRow; b: PlanRow } | null,
+export const swapWindowCounts = <R extends PlanRow>(
+  opening: { a: R; b: R } | null,
+  work: { a: R; b: R } | null,
   state: SwapWindowState,
+  model?: SwapModel<R>,
 ): { moved: number; replaced: number; kept: number } => {
   const kept = state.last?.refused.length ?? 0;
   if (opening === null || work === null) return { moved: 0, replaced: 0, kept };
-  const arrived = swapArrivals(opening, work);
+  const arrived = swapArrivals(opening, work, model);
   const seats = swapSlotChanges(opening, work);
   return {
     moved: arrived.a.size + arrived.b.size + seats.a.size + seats.b.size,
-    replaced: swapReplacedValues(opening, work).length,
+    replaced: swapReplacedValues(opening, work, model).length,
     kept,
   };
 };
@@ -275,22 +289,22 @@ export const createSwapHoldClock = (settle: () => void, ms = SWAP_HOLD_MS): Swap
 };
 
 /** The window's state with what acts on it: a store the component reads (`useSyncExternalStore`). */
-export interface SwapWindow {
+export interface SwapWindow<R extends PlanRow = PlanRow> {
   getState: () => SwapWindowState;
   /** The window watching; when the last watcher goes (the window closed), the hold's clock stops. */
   subscribe: (listener: () => void) => () => void;
   /** A tick, a quick pick, another second van, the close question. */
-  send: (action: Exclude<SwapWindowAction, { type: 'press' | 'settle' | 'undo' }>) => void;
+  send: (action: Exclude<SwapWindowAction<R>, { type: 'press' | 'settle' | 'undo' }>) => void;
   /** An arrow pressed: the move made at once and the arrow held; `SWAP_HOLD_MS` later it rests. */
-  press: (press: Omit<Extract<SwapWindowAction, { type: 'press' }>, 'type'>) => void;
+  press: (press: Omit<Extract<SwapWindowAction<R>, { type: 'press' }>, 'type'>) => void;
   /** «تراجع عن آخر نقل» — a hold still playing ends with it. */
   undo: () => void;
 }
 
-export const createSwapWindow = (
+export const createSwapWindow = <R extends PlanRow = PlanRow>(
   initial: SwapWindowState = SWAP_WINDOW_START,
   ms = SWAP_HOLD_MS,
-): SwapWindow => {
+): SwapWindow<R> => {
   let state = initial;
   const listeners = new Set<() => void>();
   const become = (next: SwapWindowState): void => {
@@ -308,9 +322,9 @@ export const createSwapWindow = (
         if (listeners.size === 0) clock.stop();
       };
     },
-    send: (action) => become(swapWindowReducer(state, action)),
+    send: (action) => become(swapWindowReducer<R>(state, action)),
     press: (press) => {
-      const next = swapWindowReducer(state, { type: 'press', ...press });
+      const next = swapWindowReducer<R>(state, { type: 'press', ...press });
       // An arrow that cannot act changes nothing — and holds nothing.
       if (next === state) return;
       become(next);

@@ -499,6 +499,37 @@ const directory = (date: string): OperationsCrewDirectoryDto => ({
   rosterIsDerived: false,
 });
 
+/** §17 — «الفرع»: the crew board's context (one branch offered unless told) and its branch's reads. */
+const GIZA = { id: 'b-giza', name: { ar: 'فرع الجيزة', en: 'Giza' }, canPlan: true };
+const TANTA = { id: 'b-tanta', name: { ar: 'فرع طنطا', en: 'Tanta' }, canPlan: true };
+const seedContext = (
+  qc: QueryClient,
+  branches = [GIZA],
+  defaultBranchId: string | null = 'b-giza',
+): void => {
+  qc.setQueryData(listKey('operations', 'crewContext', {}), { branches, defaultBranchId });
+};
+/** One branch's board and pool of a day — the dialogs' reads since §17. */
+const seedBranch = (
+  qc: QueryClient,
+  date: string,
+  board: OperationsCrewBoardDto,
+  pool: OperationsCrewDirectoryDto,
+  branchId = 'b-giza',
+): void => {
+  qc.setQueryData(listKey('operations', 'crewBoard', { date, branchId }), {
+    ...board,
+    branchId,
+    looseNumbers: {},
+    looseTotal: board.vehiclelessRows.length,
+  });
+  qc.setQueryData(listKey('operations', 'crewDirectory', { date, branchId }), {
+    ...pool,
+    branchId,
+    seated: [],
+  });
+};
+
 const renderDialog = (
   node: JSX.Element,
   permissions: string[],
@@ -516,14 +547,8 @@ const renderDialog = (
 describe('«تعيين طاقم التسليم» — the crew of the ROW’s delivery day', () => {
   // The late row is due on the 10th; the screen may be filtered on any day, or none.
   const seed = (qc: QueryClient): void => {
-    qc.setQueryData(
-      listKey('operations', 'crewBoard', { date: '2026-11-10' }),
-      crewBoard('2026-11-10'),
-    );
-    qc.setQueryData(
-      listKey('operations', 'crewDirectory', { date: '2026-11-10' }),
-      directory('2026-11-10'),
-    );
+    seedContext(qc);
+    seedBranch(qc, '2026-11-10', crewBoard('2026-11-10'), directory('2026-11-10'));
   };
   const target = { row: LATE, caption: 'بنك الأهلي · فرع المهندسين ← فرع الدقي · 2026-11-10' };
 
@@ -551,16 +576,17 @@ describe('«تعيين طاقم التسليم» — the crew of the ROW’s del
       />,
       FULL,
       (qc) => {
-        qc.setQueryData(listKey('operations', 'crewBoard', { date: TODAY }), {
-          ...crewBoard(TODAY),
-          rows: [],
-        });
-        qc.setQueryData(listKey('operations', 'crewDirectory', { date: TODAY }), directory(TODAY));
+        seedContext(qc);
+        seedBranch(qc, TODAY, { ...crewBoard(TODAY), rows: [] }, directory(TODAY));
       },
     );
     expect(html).toContain(ar('operations.secured.dispatch.assignAction'));
     expect(html).toContain('data-assign-delivery-no-crew="true"');
     expect(html).not.toContain('data-assign-delivery-held');
+    // Code review of §17 — one branch's board was read: the line says the branch, not the day.
+    expect(html).toContain(ar('operations.secured.dispatch.noCrew'));
+    expect(ar('operations.secured.dispatch.noCrew')).toContain('في هذا الفرع');
+    expect(translate('en', 'operations.secured.dispatch.noCrew')).toMatch(/this branch/);
   });
 
   it('tells a reader who may not read the crew board why, instead of two empty lists', () => {
@@ -570,6 +596,90 @@ describe('«تعيين طاقم التسليم» — the crew of the ROW’s del
     );
     expect(html).toContain(ar('operations.secured.dispatch.assignNoAccess'));
     expect(html).not.toContain('data-assign-delivery-captain');
+    // §17 — no «الفرع» either: the crew board's context is that grant's.
+    expect(html).not.toContain('data-crew-pick-branch');
+  });
+
+  // §17 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-02: «يتقسموا بالفرع في نفس الشغل
+  // ده». ONE branch's crews, chosen in «الفرع» as «لوحة التشغيلة» chooses it.
+  it('§17 — shows «الفرع» first in the crew part, on the context’s branch (one offered: held)', () => {
+    const html = renderDialog(
+      <AssignDeliveryCrewDialog target={target} onClose={() => undefined} />,
+      FULL,
+      seed,
+    );
+    const branch = html.indexOf('data-crew-pick-branch="b-giza"');
+    expect(branch).toBeGreaterThan(-1);
+    expect(branch).toBeLessThan(html.indexOf('data-assign-delivery-captain'));
+    expect(html).toMatch(/<option value="b-giza" selected="">فرع الجيزة<\/option>/);
+    expect(html.slice(html.lastIndexOf('<select', branch), html.indexOf('>', branch))).toContain(
+      'disabled=""',
+    );
+  });
+
+  it('§17 — several branches and no default: asks for the branch, and draws no crew box', () => {
+    const html = renderDialog(
+      <AssignDeliveryCrewDialog target={target} onClose={() => undefined} />,
+      FULL,
+      (qc) => seedContext(qc, [GIZA, TANTA], null),
+    );
+    expect(html).toContain(ar('operations.crewBranch.choose'));
+    expect(html).toContain(
+      `<option value="" selected="">${ar('operations.crewPlan.branchSelect')}</option>`,
+    );
+    expect(html).not.toContain('data-assign-delivery-captain');
+  });
+
+  it('§17 — a crew saved from another branch still shows its names; the boxes open on no crew', () => {
+    const html = renderDialog(
+      <AssignDeliveryCrewDialog target={target} onClose={() => undefined} />,
+      FULL,
+      (qc) => {
+        seedContext(qc);
+        // This branch's board of the day holds another crew; the row's ca-1 is another branch's.
+        seedBranch(
+          qc,
+          '2026-11-10',
+          {
+            ...crewBoard('2026-11-10'),
+            rows: crewBoard('2026-11-10').rows.map((row) => ({
+              ...row,
+              vehicleId: 'v-310',
+              vehicleCode: '310',
+              crew:
+                row.crew === null ? null : { ...row.crew, id: 'ca-9', captainEmployeeIds: ['e-9'] },
+            })),
+          },
+          {
+            ...directory('2026-11-10'),
+            members: [
+              {
+                employeeId: 'e-9',
+                fullNameAr: 'سعيد كامل',
+              } as OperationsCrewDirectoryDto['members'][number],
+            ],
+          },
+        );
+      },
+    );
+    // What it rides now, in its own names — the row's.
+    expect(html).toContain('data-assign-delivery-held="true"');
+    expect(html).toContain('محمود حسن');
+    // This branch's crew is offered; nothing of the other branch is picked for the reader.
+    expect(html).toContain('<option value="ca-9:e-9">سعيد كامل</option>');
+    expect(html).not.toMatch(/<option value="ca-1:e-1"/);
+    expect(html).not.toMatch(/<option value="[^"]+" selected="">(?!فرع)/);
+  });
+
+  it('§17 — a branch change clears the crew the boxes showed, says so, and goes back to the row’s own', () => {
+    // Code review of §17: judged by what the boxes SHOW, never by the row's own crew kept in the
+    // key while they show «اختر» — so moving to that crew's branch says nothing and opens on it.
+    expect(ASSIGN).toContain(
+      "const after = pickAfterBranchChange(chosen?.key ?? '', row === null ? '' : heldCrewKey(row));",
+    );
+    expect(ASSIGN).toContain('setCrewKey(after.key);');
+    expect(ASSIGN).toContain('{cleared && <CrewBranchCleared />}');
+    expect(ASSIGN).toContain('crewBoard.data?.looseNumbers');
   });
 });
 
@@ -670,7 +780,10 @@ describe('the lines a refactor could quietly undo', () => {
 
   it('crews a row from ITS delivery day, on its delivery leg’s version', () => {
     expect(ASSIGN).toContain('const day = row === null ? null : deliveryDayOf(row);');
-    expect(ASSIGN).toContain('const crewBoard = useOperationsCrewBoard(day, crewOn);');
+    // §17 — the branch's board of that day, not the company's.
+    expect(ASSIGN).toContain(
+      'const crewBoard = useOperationsCrewBranchBoard(day, pick.branch, crewOn);',
+    );
     expect(ASSIGN).toContain('version: deliveryAssignVersion(row),');
   });
 

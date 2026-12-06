@@ -7,6 +7,7 @@ import {
   type OperationsBankDto,
   type OperationsCurrencyDto,
   type OperationsDayDto,
+  type OperationsSectorDto,
   type OperationsShipmentAssignmentDto,
   type OperationsShipmentDto,
   type OperationsShiftTypeDto,
@@ -22,6 +23,7 @@ import { type OperationsBankBranchDoc } from './bank-branches/bank-branch.model'
 import { type OperationsCurrencyDoc } from './currencies/currency.model';
 import { type OperationsAreaDoc } from './areas/area.model';
 import { type OperationsShiftTypeDoc } from './shift-types/shift-type.model';
+import { type OperationsSectorDoc } from './sectors/sector.model';
 import { type OperationsShipmentDoc } from './shipments/shipment.model';
 import { type VaultCustodyView } from './treasury-boundary';
 import { type VaultSealHolderView } from './secured/secured.service';
@@ -88,6 +90,18 @@ export const toShiftTypeDto = (doc: OperationsShiftTypeDoc): OperationsShiftType
   nameEn: doc.nameEn ?? null,
   // Round 34 C — a type may have no colour.
   colour: doc.colour ?? null,
+  sortOrder: doc.sortOrder ?? null,
+  isActive: doc.isActive,
+  version: doc.__v,
+  createdAt: iso(doc.createdAt),
+  updatedAt: iso(doc.updatedAt),
+});
+
+/** «القطاعات» (2026-12-01) — the shift types' DTO without the colour. */
+export const toSectorDto = (doc: OperationsSectorDoc): OperationsSectorDto => ({
+  id: String(doc._id),
+  name: doc.name,
+  nameEn: doc.nameEn ?? null,
   sortOrder: doc.sortOrder ?? null,
   isActive: doc.isActive,
   version: doc.__v,

@@ -321,7 +321,7 @@ describe('B — the page on a record', () => {
 
   it('shuts every act through ONE gate: whoever may plan, on a day that is not a record', () => {
     expect(page).toContain("const mayPlan = can('operationsCrew.plan');");
-    expect(page).toContain('const canPlan = mayPlan && !isRecord;');
+    expect(page).toContain('const canPlan = mayPlan && branchCanPlan && !isRecord;');
     // The grant is read nowhere else: every act — drop, list, van, row, box, standing crew, undo,
     // save — asks `canPlan`.
     expect(page.match(/mayPlan/gu)?.length).toBe(2);

@@ -167,7 +167,8 @@ const render = ({
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } },
   });
-  // The roster read every crew screen shares: no day (`null` → the 'tomorrow' key).
+  // The crew list every roster screen shares: the pool for no day, which — S8 (§16) — never holds
+  // ATM's staff.
   qc.setQueryData(listKey('operations', 'crewDirectory', { date: 'tomorrow' }), roster);
   return renderToStaticMarkup(
     <Provider store={store}>
@@ -508,8 +509,16 @@ describe('what the screen is built from', () => {
   it('remembers its three filters, and reads no day', () => {
     expect(PAGE).toContain("const REMEMBERED_FILTERS = ['q', 'job', 'flags'] as const;");
     expect(PAGE).toContain('useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);');
-    expect(PAGE).toContain('useOperationsCrewDirectory(null)');
+    expect(PAGE).toContain('useOperationsCrewList()');
     expect(PAGE).not.toContain("sp.get('date')");
+  });
+
+  // S8 (docs/12-planning/atm-crew-board.md §16) — «كشف الطاقم والطاقم الثابت متغيروش ليه ؟ انا اصلا
+  // عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm»: the roster is the crew list WITHOUT
+  // ATM's staff (the server leaves them out), never the company pool the dialogs read.
+  it('reads the crew list without ATM’s staff, not the dialogs’ pool', () => {
+    expect(PAGE).not.toContain('useOperationsCrewDirectory(');
+    expect(PAGE).toContain('const directory = useOperationsCrewList();');
   });
 
   it('takes the two old boxes off the address once their text is in the one — replacing, not pushing', () => {

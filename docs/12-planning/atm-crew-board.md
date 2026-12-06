@@ -40,7 +40,10 @@ unless one is recorded (K-8 closed), and two gaps are new (G-27, G-28).
 «أيوه اعمل نفس الكلام في نقل الأموال»: both boards, «القادة والأخصائيون» and the three crew-picking
 screens open on the top bar's branch when it is offered, else the user's own HR branch when it is
 offered, else the first branch «الفرع» lists, and «الفرع» stays to switch; it supersedes re-run Z3. The
-same work rewords the two System settings descriptions §18 had left (§18.5).
+same work rewords the two System settings descriptions §18 had left (§18.5). The code review of §19
+(2026-12-06, Review log) fixed three leftovers in text, comments and descriptions: D1's row of §3.2,
+the header of «تعيين طاقم التسليم», and the server's own registry descriptions of the same two
+settings.
 What is left is the release work of §13.1–§13.2: the data checks, the deploy and the by-hand check of
 §10.15 in a browser.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
@@ -601,7 +604,7 @@ D12 Web strategy: no copy of the 2,400-line CIT page. Either (a) one board engin
 
 | D | Applied as | Where |
 |---|---|---|
-| D1 | An in-page «الفرع» selector on both boards and the roles screen, options from the server, narrowed by the top bar (R-1). Operations gains a server-side reach check from shared tools; CIT plans with `cashCrewPlansInBranch`, ATM with `keyReachesBranch` (R-2, changed above). A page opens on the top bar's branch, else the only one, and each page declares the branch it remembers (both changed by the re-run, above). | §7.1, §8.5, §10.1 |
+| D1 | An in-page «الفرع» selector on both boards and the roles screen, options from the server, narrowed by the top bar (R-1). Operations gains a server-side reach check from shared tools; CIT plans with `cashCrewPlansInBranch`, ATM with `keyReachesBranch` (R-2, changed above). A page opens on the top bar's branch, else the only one (re-run Z3), and each page declares the branch it remembers (both changed by the re-run, above); **since §19 (OB-1)** a page opens on the top bar's branch when offered, else the caller's own HR branch when offered, else the first «الفرع» lists — none only when nothing is offered. | §7.1, §8.5, §10.1, §19 |
 | D2 | `branchId` on CIT rows, back-filled at boot (DC-6); opt-in `branchId` on the reads (X-2). | §7.4–§7.9, §7.12 |
 | D3 | As written (X-1 for the contract comment). | §5.1–§5.2, §7.10 |
 | D4 | Changed above: the ATM exclusion applies to the unconfigured fallback only, by department name (DC-17); with X-4 and X-5. **Changed again by S8:** ATM's own staff list, on every install (§16, S8-2). | §5.4, §7.11, §16 |
@@ -3986,6 +3989,20 @@ read it. The name is folded by `foldArabic` (diacritics and tatweel dropped; أ 
 
 `operations.crewPlan.day` («يوم التشغيلة») is kept: it is the date's `aria-label` and tooltip.
 
+**The server's own descriptions of the same two settings** (since the code review of §19, finding 3).
+`GET /settings` sends each declaration's `description` as `definition.description`
+(`platform/settings/settings.service.ts`), and the System settings row prints it whenever the catalog
+has no words for the key (`system-admin/settings/components/SettingRow.tsx`). Both declarations still
+made the claim the two catalog rows above corrected; they now say the same:
+
+- `operations.crewDepartmentIds` (`apps/api/src/modules/operations/operations.settings.ts`): the
+  departments' employees holding a cash-transfer crew leader or specialist job title
+  (`isCitCrewJobTitle`) are the operations crew; the fallback keeps whoever already holds a
+  crew-requirements row and one of these titles (JT-4).
+- `atm.maintenanceLeaderDepartmentIds` (`apps/api/src/modules/atm/atm.settings.ts`): the leader
+  pickers unchanged (JT-10); the ATM crew board and «القادة والأخصائيون» only those holding an ATM
+  crew leader or specialist job title (`isAtmCrewJobTitle`), each in their branch (JT-6).
+
 ### 18.6 Code and tests
 
 - Contracts: `src/modules/crew-job-titles.ts` (new), `src/modules/arabic-name-fold.ts` (new, the fold
@@ -3994,7 +4011,8 @@ read it. The name is folded by `foldArabic` (diacritics and tatweel dropped; أ 
 - API: `operations/crew/crew-job-titles.ts` (new, `citCrewTitled`), `crew/crew-requirements.service.ts`
   (`pool()`), `crew/crew.service.ts` (`plan`), `standing-crew/standing-crew.service.ts` (`save`);
   `atm/crew/crew-people.ts`, `atm/crew-roles/crew-roles.service.ts` and `atm/crew/crew.service.ts`,
-  `atm/crew/crew-plan-checks.ts` (comments).
+  `atm/crew/crew-plan-checks.ts` (comments); since the code review of §19, the two settings'
+  registry descriptions, `operations/operations.settings.ts` and `atm/atm.settings.ts` (§18.5).
 - Web: `components/SecuredDistributionParts.tsx` (`hideLabel`), `pages/CrewBoardPage.tsx`,
   `atm/pages/AtmCrewBoardPage.tsx`, `atm/pages/AtmCrewRolesPage.tsx` (comments), `lib/crew-plan.ts`,
   `shared/lib/errors.ts`, `platform/localization/i18n.ts`.
@@ -4011,6 +4029,7 @@ read it. The name is folded by `foldArabic` (diacritics and tatweel dropped; أ 
 | `operations/lib/crew-plan.spec.ts`, `operations/operations-i18n.spec.ts` (cases added) | pure | `planRefusal` for `OPERATIONS_CREW_MEMBER_JOB_TITLE` (`jobTitle`) and its words; the key in both catalogs; the code's `errors.ts` words; «إدارات العمليات»'s hint in both languages (code review of §18); its System settings description in both languages (with §19) |
 | `atm/atm-i18n.spec.ts` (case added, code review of §18; one more with §19) | pure | the leader list card's hint in both languages: the crew screens offer only the ATM crew titles; its System settings description in both languages (with §19) |
 | `atm/atm-crew-roles-page.spec.tsx` (edited) | render | the badge «حسب الوظيفة» on a specialist and on a leader by title; the counts' and the empty notice's words in both languages |
+| `apps/api/src/modules/operations/operations.settings.spec.ts`, `apps/api/src/modules/atm/atm.settings.spec.ts` (new, code review of §19) | pure, the settings registry | each registry description names its title condition (`isCitCrewJobTitle`, the fallback too; `isAtmCrewJobTitle` for the two ATM crew screens); the old "ARE the operations crew" gone |
 
 ### 18.7 What §18 changes in this document
 
@@ -4018,7 +4037,8 @@ Each statement below now says so and points here: the Status line; §3.1 (the ow
 and §5.5 (the people); §5.6's «No row» row; DA-13; §10.13; App. A.4's two rows; K-8 (closed);
 §13.1 item 7 (new); §13.2 item 6; §13.3 (the CHANGELOG mapping); §14.5; the Contents and the ID
 legend; and, with §19, App. A.4's description row and the Review log's finding 2 (the two System
-settings descriptions, §18.5).
+settings descriptions, §18.5); since the code review of §19, §18.5's note on the server's own
+registry descriptions of the same two settings and §18.6's code and specs.
 
 ### 18.8 Gaps
 
@@ -4113,16 +4133,19 @@ branch, he can filter.)
 | `apps/web/src/modules/operations/lib/crew-branch.spec.ts` (edited) | pure | the context's default over the first; an answer without a default → the first offered; nothing offered or no answer → null |
 | `operations/components/crew-board-head.spec.tsx`, `atm/atm-crew-board-page.spec.tsx`, `atm/atm-crew-roles-page.spec.tsx`, `operations/components/shipment-form-crew.spec.tsx`, `operations/pages/secured-dispatch.spec.tsx`, `operations/pages/secured-distribution.spec.tsx` (edited) | render | several branches, no offered branch in the address: the default branch's grid, table, crews or vans drawn with no choice; «الفرع» open with both, the default selected, no «اختر الفرع»; an answer without a default → the first; the cases that pinned the old "several and none chosen" line replaced |
 | `operations/operations-i18n.spec.ts`, `atm/atm-i18n.spec.ts` (cases added) | pure | the three keys that asked for a branch gone from both catalogs |
+| `operations/pages/secured-dispatch.spec.tsx`, `operations/components/shipment-form-crew.spec.tsx` (a case each, code review of §19) | source | «تعيين طاقم التسليم»'s header states OB-1 (the top bar's branch, else the caller's own, else the first listed) and no "else the reader chooses"; neither file's §19 note says the default is only the caller's branch |
 
 ### 19.6 What §19 changes in this document
 
 Each statement below now says so and points here: the Status line; the Contents; the ID legend; §3.1
-(the owner's words); §3.2 (re-run Z3's row); §7.1 (`branchChoices`); §7.3; §8.5; §10.1 (the rule and
-step 4); §10.2.1 ("No branch shown"); §10.8 item 4; §10.17 (the notices); §12.2
-(`branch-choices.spec.ts`); §12.3 case 1; §12.4 case 3; §13.3 (the CHANGELOG mapping); §14.5; §15
-(S11); CP-2, CP-6, §17.4, §17.5; App. A.1, App. A.3; App. B.2; the Review log ("Superseded"). With
-it, for the two System settings descriptions §18 had left: §18.5–§18.7, App. A.4 and the Review log's
-finding 2 of the code review of §18.
+(the owner's words); §3.2 (re-run Z3's row, and D1's row of "How this spec applies them" — since the
+code review of §19); §7.1 (`branchChoices`); §7.3; §8.5; §10.1 (the rule and step 4); §10.2.1 ("No
+branch shown"); §10.8 item 4; §10.17 (the notices); §12.2 (`branch-choices.spec.ts`); §12.3 case 1;
+§12.4 case 3; §13.3 (the CHANGELOG mapping); §14.5; §15 (S11); CP-2, CP-6, §17.4, §17.5; App. A.1,
+App. A.3; App. B.2; the Review log ("Superseded"). With it, for the two System settings descriptions
+§18 had left: §18.5–§18.7, App. A.4 and the Review log's finding 2 of the code review of §18; and,
+since the code review of §19, the server's own registry descriptions of the same two settings
+(§18.5, §18.6).
 
 ### 19.7 Gaps
 
@@ -4639,6 +4662,19 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Code review of §19 — 2026-12-06
+
+Three verified findings of a code review of §19 (S11), all leftovers in text, comments and
+descriptions: none changes where a page opens, what it reads or what a save accepts. Each fix with a
+test was written test first (the test seen failing for the defect, then green); finding 1 is design
+text, which no test reads.
+
+| # | Finding | Fix | Test | Text changed |
+|---|---|---|---|---|
+| 1 | D1's row of "How this spec applies them" still said a page opens "on the top bar's branch, else the only one" — re-run Z3's rule, which §19 replaced — without pointing to §19, and §19.6 did not list it, though it says every statement §19 changes points there. (The finding placed the row in §4; it is §3.2's, under the quoted D1–D12.) | Text only: the row keeps Z3's words marked as Z3's and states OB-1 "since §19" (the top bar's branch when offered, else the caller's own HR branch when offered, else the first «الفرع» lists), with §19 among its places. | — (design text) | §3.2 (D1's row), §19.6 |
+| 2 | «تعيين طاقم التسليم»'s header said «الفرع» opens on "the top bar's branch when offered, else the only one, else the reader chooses" — the rule §19 replaced — while the same file's §19 note said it opens on the context's default; that note and the shipment form's called the default "the caller's branch", though it can be the top bar's branch or the first listed. | Comments only (`AssignDeliveryCrewDialog.tsx`, `ShipmentFormDialog.tsx`): the header states OB-1 and that «الفرع» switches among several; both notes say "the context's default". | `secured-dispatch.spec.tsx`, `shipment-form-crew.spec.tsx` (source, a case each) | §19.5 |
+| 3 | The server's own registry descriptions of `operations.crewDepartmentIds` ("whose employees ARE the operations crew", the fallback "whoever already holds a crew-requirements row") and `atm.maintenanceLeaderDepartmentIds` (its employees populate the ATM crew board and «القادة والأخصائيون», no title) still made the claim commit `092494ed` corrected in the System settings catalog. `GET /settings` sends them as `definition.description`, and the settings row prints that when the catalog lacks the key. | `operations.settings.ts`: the departments' employees holding a cash-transfer crew leader or specialist title (`isCitCrewJobTitle`) are the crew, the fallback those already on a crew-requirements row with one of these titles; `atm.settings.ts`: the leader pickers unchanged, the two ATM crew screens only an ATM crew leader or specialist title (`isAtmCrewJobTitle`), each in their branch. | `apps/api/src/modules/operations/operations.settings.spec.ts`, `apps/api/src/modules/atm/atm.settings.spec.ts` (new) | §18.5 (a note), §18.6, §18.7, §19.6, the Status line |
 
 ### Code review of §18 — 2026-12-06
 

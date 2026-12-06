@@ -1,0 +1,239 @@
+/*
+ * The gold vault's own skin — the standalone system's navy, champagne gold and glass, worn by the
+ * gold screens inside ECMS and by nothing else.
+ *
+ * WHERE IT APPLIES. Every rule here sits under `html[data-module='gold']`, which `GoldThemeScope`
+ * stamps on <html> while a gold route is mounted and removes the moment the user navigates out.
+ * The scope is on <html> rather than on a wrapper <div> for one reason: dialogs, dropdown panels,
+ * side layers and toasts are portalled to <body>, outside any page wrapper — and the receiving
+ * editor is as much a gold screen as the receiving list. `gold-theme-scope.spec.ts` fails the build
+ * on any selector in this file that is not under that scope.
+ *
+ * HOW IT WORKS. Mostly by re-pointing the palette, not by restyling components. ECMS draws its
+ * neutrals and its accent through CSS variables (`--slate-*`, `--brand-*`; see the notes in
+ * tailwind.config.ts), so redefining those eleven-plus-eleven triplets here re-dresses every card,
+ * border, label, table and button the shared kit renders — without a component knowing gold exists.
+ * Only what a palette cannot express is added by hand: the glass (translucency + blur), the
+ * vault canvas behind it, the film grain, the gold sheen on the primary action and the page title,
+ * and the two typefaces.
+ *
+ * WHERE THE VALUES COME FROM. The old system's own `frontend/src/index.css` and `tailwind.config.js`,
+ * copied rather than approximated: ink-950 #070b16, the champagne scale #fbf3d9 → #a3762a, the
+ * `gold-sheen` gradient, the two radial washes, the panel shadow, the noise tile, Tajawal and Cairo.
+ * The light theme is the old system's light theme — parchment #f1ece1 and umber #2c2414 — because
+ * it had one; ECMS's own light/dark choice decides which of the two a user sees here.
+ */
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Tokens — LIGHT (the old system's `:root[data-theme='light']`)
+   ───────────────────────────────────────────────────────────────────────────── */
+html[data-module='gold'] {
+  /* Parchment to umber. ECMS's light screens read slate-50/100 as fills, 200/300 as lines and
+     400 → 900 as text; each step lands on the role the old system gave the same job. */
+  --slate-50: 248 245 238;
+  --slate-100: 241 236 225; /* --bg-1 */
+  --slate-200: 217 211 199; /* --border over parchment */
+  --slate-300: 199 190 172;
+  --slate-400: 154 145 126;
+  --slate-500: 122 112 94; /* --text-dim */
+  --slate-600: 96 85 66;
+  --slate-700: 74 63 44;
+  --slate-800: 58 48 31;
+  --slate-900: 44 36 20; /* --text #2c2414 */
+  --slate-950: 28 22 12;
+
+  /* Champagne gold, the old `gold-*` scale stretched to eleven steps. */
+  --brand-50: 251 243 217; /* gold-100 */
+  --brand-100: 247 236 199;
+  --brand-200: 243 227 173; /* gold-200 */
+  --brand-300: 231 205 122; /* gold-300 */
+  --brand-400: 216 178 78; /* gold-400 */
+  --brand-500: 198 148 52; /* gold-500 */
+  --brand-600: 163 118 42; /* gold-600 */
+  --brand-700: 138 95 31; /* the old light theme's gold text, #8a5f1f */
+  --brand-800: 110 75 24;
+  --brand-900: 84 57 18;
+  --brand-950: 52 35 11;
+
+  /* What a palette cannot say. */
+  --gv-bg: 241 236 225;
+  --gv-grad-a: rgba(199, 148, 52, 0.18);
+  --gv-grad-b: rgba(216, 178, 78, 0.12);
+  --gv-surface: rgba(255, 255, 255, 0.78);
+  --gv-surface-2: rgba(255, 255, 255, 0.6);
+  --gv-surface-float: rgba(255, 255, 255, 0.94);
+  --gv-border: rgba(40, 30, 10, 0.12);
+  --gv-text: 44 36 20;
+  --gv-grain: 0.04;
+  --gv-shadow: 0 24px 60px -30px rgba(60, 40, 10, 0.35);
+  --gv-scroll: rgba(163, 118, 42, 0.35);
+
+  color-scheme: light;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Tokens — DARK (the old system's `:root[data-theme='dark']`, its default)
+   ───────────────────────────────────────────────────────────────────────────── */
+html.dark[data-module='gold'] {
+  /* Navy to cream. ECMS's dark screens read 950 as the page, 900/800 as surfaces, 700/600 as lines
+     and 500 → 50 as text, so the ramp turns from the old system's ink scale into its cream text
+     (#fbf3d9) at exactly the step where ECMS stops drawing surfaces and starts drawing words. The
+     text steps are that cream at the opacities the old screens used, flattened over ink-950. */
+  --slate-950: 7 11 22; /* ink-950, --bg-1 */
+  --slate-900: 11 16 32; /* ink-900 */
+  --slate-800: 17 25 51; /* ink-800 */
+  --slate-700: 26 37 71; /* ink-700 */
+  --slate-600: 38 52 95; /* ink-600 */
+  --slate-500: 105 104 100; /* cream at 40% */
+  --slate-400: 141 139 129; /* cream at 55% — the old --text-dim */
+  --slate-300: 172 169 155;
+  --slate-200: 214 208 188;
+  --slate-100: 227 220 198; /* cream at 90% — the old --text */
+  --slate-50: 251 243 217; /* cream, gold-100 */
+
+  --gv-bg: 7 11 22;
+  --gv-grad-a: rgba(216, 178, 78, 0.08);
+  --gv-grad-b: rgba(38, 52, 95, 0.45);
+  --gv-surface: rgba(11, 16, 32, 0.6);
+  --gv-surface-2: rgba(17, 25, 51, 0.4);
+  --gv-surface-float: rgba(11, 16, 32, 0.92);
+  --gv-border: rgba(255, 255, 255, 0.06);
+  --gv-text: 227 220 198;
+  --gv-grain: 0.025;
+  --gv-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.5);
+  --gv-scroll: rgba(216, 178, 78, 0.25);
+
+  color-scheme: dark;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The vault canvas — navy (or parchment), two washes of light, film grain
+   ───────────────────────────────────────────────────────────────────────────── */
+html[data-module='gold'] body {
+  color: rgb(var(--gv-text));
+  background-color: rgb(var(--gv-bg));
+  background-image:
+    radial-gradient(900px 600px at 100% -5%, var(--gv-grad-a), transparent 60%),
+    radial-gradient(700px 500px at -10% 110%, var(--gv-grad-b), transparent 55%);
+  background-attachment: fixed;
+  font-family: 'Tajawal', system-ui, sans-serif;
+}
+
+/* The old system's noise tile, unchanged. Over everything, below every click. */
+html[data-module='gold'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--gv-grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* The shell paints a flat fill over <body>; under gold it steps aside so the canvas shows. */
+html[data-module='gold'] [data-surface='canvas'] {
+  background: transparent;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Glass — the old `.glass` and `.glass-soft`
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* The chrome: sidebar and top bar, frosted over the canvas as the old ones were. */
+html[data-module='gold'] [data-surface='sidebar'],
+html[data-module='gold'] [data-surface='topbar'] {
+  background: var(--gv-surface);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  border-color: var(--gv-border);
+}
+
+/* Resting surfaces — every card the kit draws carries `shadow-card`. The old `.glass`, exactly:
+   translucent fill, 24px blur, 2xl corners, a hairline edge, the long soft shadow. */
+html[data-module='gold'] .shadow-card {
+  background: var(--gv-surface);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  border-color: var(--gv-border);
+  border-radius: 1rem;
+  box-shadow: var(--gv-shadow);
+}
+
+/* Tables sit on the softer glass the old lists used. */
+html[data-module='gold'] [data-surface='table'] {
+  background: var(--gv-surface-2);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-color: var(--gv-border);
+  border-radius: 0.75rem;
+}
+
+/* Floating surfaces — dialogs, menus, toasts, the command palette. Glass, but nearly opaque: a
+   form you are filling in should not have a table showing through it. */
+html[data-module='gold'] .shadow-elevated {
+  background: var(--gv-surface-float);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  border-color: var(--gv-border);
+  border-radius: 1rem;
+  box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.8);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Gold — the sheen on the one thing you act on, and on the page's name
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* The old `.btn-gold`: the sheen gradient, ink lettering, a warmer glow on hover. */
+html[data-module='gold'] button[data-variant='primary'] {
+  background-image: linear-gradient(135deg, #f3e3ad 0%, #d8b24e 45%, #a3762a 100%);
+  color: #070b16;
+  font-weight: 700;
+  border-radius: 0.75rem;
+  transition:
+    filter 200ms,
+    box-shadow 200ms;
+}
+html[data-module='gold'] button[data-variant='primary']:not(:disabled):hover {
+  filter: brightness(1.1);
+  box-shadow:
+    0 0 0 1px rgba(216, 178, 78, 0.15),
+    0 18px 50px -20px rgba(216, 178, 78, 0.25);
+}
+
+/* The page title, in Cairo and the old `.gold-text` sheen — the top bar's title in the old system. */
+html[data-module='gold'] [data-page-title] {
+  font-family: 'Cairo', 'Tajawal', sans-serif;
+  font-weight: 800;
+  background-image: linear-gradient(135deg, #f3e3ad 0%, #d8b24e 45%, #a3762a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Dialog titles and headings were Cairo too. */
+html[data-module='gold'] h2,
+html[data-module='gold'] h3 {
+  font-family: 'Cairo', 'Tajawal', sans-serif;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Small things a user notices
+   ───────────────────────────────────────────────────────────────────────────── */
+html[data-module='gold'] ::-webkit-scrollbar-thumb {
+  background: var(--gv-scroll);
+  border-radius: 9999px;
+}
+
+html[data-module='gold'] ::selection {
+  background: rgba(216, 178, 78, 0.3);
+}
+
+/* Paper is white, as it was. */
+@media print {
+  html[data-module='gold'] body {
+    background: #fff;
+  }
+  html[data-module='gold'] body::before {
+    display: none;
+  }
+}

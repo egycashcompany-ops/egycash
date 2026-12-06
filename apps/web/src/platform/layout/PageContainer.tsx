@@ -130,7 +130,7 @@ export const PageHeader = ({
       // instead, the actions taking a line of their own, rather than squeezing the row to nothing.
       <div className="flex flex-wrap items-center gap-3 lg:gap-4">
         <div className="order-1 flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-2 lg:order-none lg:shrink-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          <h1 data-page-title className="truncate text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
             {title}
           </h1>
           {figures}
@@ -164,12 +164,12 @@ export const PageHeader = ({
         >
           {leading}
           {leading === undefined ? (
-            <h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            <h1 data-page-title className="truncate text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
               {title}
             </h1>
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+              <h1 data-page-title className="truncate text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
                 {title}
               </h1>
               {figures}

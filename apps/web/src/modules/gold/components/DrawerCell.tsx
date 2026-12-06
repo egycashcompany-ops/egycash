@@ -24,7 +24,6 @@ export const DrawerCell = ({
   vaultMax = 0,
   showOwners = false,
   keyHolder,
-  title,
   keyTitle,
   ownerColor,
   onClick,
@@ -40,7 +39,6 @@ export const DrawerCell = ({
   showOwners?: boolean;
   /** `undefined` = this board is not showing keys at all; `null` = key not handed over. */
   keyHolder?: string | null;
-  title: string;
   keyTitle?: string;
   ownerColor: (id: string) => string;
   onClick: () => void;
@@ -58,6 +56,19 @@ export const DrawerCell = ({
   const empty = weight <= 0;
   const showKey = keyHolder !== undefined;
   const handed = showKey && keyHolder !== null;
+  // The hover line is gold's own (DrawerCell.jsx): number · weight / LIMIT (pct%) · bars. The limit
+  // is printed nowhere else on the board — the face shows only the percentage — so this is where a
+  // supervisor reads how many grams the drawer was set to take. Built here, as gold built it, because
+  // only the cell has the limit; the weight is whole grams, the same figure the face shows, and the
+  // limit is printed as it was set.
+  const grams = (value: number): string => t('gold.common.grams', { value: Math.round(value) });
+  const title = [
+    t('gold.common.drawerNumber', { number }),
+    hasLimit
+      ? `${grams(weight)} / ${t('gold.common.grams', { value: limit })} (${String(pct)}%)`
+      : grams(weight),
+    t('gold.common.barsCount', { count: barsCount }),
+  ].join(' · ');
 
   return (
     <button

@@ -1,7 +1,15 @@
 // عمليات الخروج — the delivery-order list.
+//
+// Laid out as gold's Delivery.jsx had it: «خروج جديد» at the end of the same row as the search and
+// the three filters, an unlabelled actions column, a pager only once there is a second page, and
+// the revert asked in gold's own modal rather than the browser's.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldDeliveryReceiptDto } from '@ecms/contracts';
+import {
+  type GoldDeliveryReceiptDto,
+  type GoldDocumentStatus,
+  type PageMeta,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { Can } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
@@ -18,12 +26,8 @@ import { readList, writeList } from '../../../shared/lib/list-param';
 import { useGoldDelivery, useGoldDeliveryList, useRevertGoldDelivery } from '../api/gold-queries';
 import { BranchTag } from '../components/BranchTag';
 import { DeliveryEditorDialog } from '../components/DeliveryEditorDialog';
-import {
-  docStatusLabel,
-  docStatusOptions,
-  docStatusTone,
-  metalOptions,
-} from '../components/gold-labels';
+import { docStatusLabel, docStatusTone, metalOptions } from '../components/gold-labels';
+import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { useGoldCompanyOptions } from '../components/useGoldCompanyOptions';
 import { fmtDate, fmtWeightValue } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
@@ -37,6 +41,36 @@ const REMEMBERED_FILTERS = [
 ] as const;
 
 const PAGE_SIZE = 12;
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * Gold's revert question (Delivery.jsx:132): its own modal, the button reading «تراجع» and drawn
+ * red — undoing an approved order puts its bars back in their drawers. Kept apart so a spec can
+ * pin it.
+ */
+export const deliveryRevertQuestion = (t: Translate): GoldConfirmOptions => ({
+  message: t('gold.delivery.revertPrompt'),
+  confirmLabel: t('gold.common.revert'),
+  danger: true,
+});
+
+/**
+ * The status filter's own words (Delivery.jsx:18): «مسودة / مؤكد / مُلغى» — the same words as
+ * Receiving's filter, so the keys are shared. They are not the badge's «معتمد / مُتراجَع عنه»: gold's
+ * filter and badge never agreed, and the owner asked for this screen exactly as it was.
+ */
+export const deliveryStatusOptions = (
+  t: Translate,
+): { value: GoldDocumentStatus; label: string }[] => [
+  { value: 'draft', label: t('gold.docStatus.draft') },
+  { value: 'confirmed', label: t('gold.receiving.filterConfirmed') },
+  { value: 'reverted', label: t('gold.receiving.filterReverted') },
+];
+
+/** Gold's DataTable drew its pager only when there was somewhere to page to (`pages > 1`). */
+export const deliveryHasPager = (meta: PageMeta | undefined): boolean =>
+  meta !== undefined && meta.totalPages > 1;
 
 const EditorLoader = ({
   target,
@@ -90,10 +124,11 @@ export const GoldDeliveryPage = (): JSX.Element => {
   const { data, isLoading, isError, error, refetch } = useGoldDeliveryList(params);
   const owners = useGoldCompanyOptions();
   const revert = useRevertGoldDelivery();
+  const { confirm, confirmElement } = useGoldConfirm();
   const [target, setTarget] = useState<string | null | undefined>(undefined);
 
   const onRevert = async (row: GoldDeliveryReceiptDto): Promise<void> => {
-    if (!window.confirm(t('gold.delivery.revertPrompt'))) return;
+    if (!(await confirm(deliveryRevertQuestion(t)))) return;
     try {
       await revert.mutateAsync({ id: row.id, version: row.version });
       toast.success(t('gold.common.reverted'));
@@ -106,7 +141,8 @@ export const GoldDeliveryPage = (): JSX.Element => {
     { key: 'receiptDate', header: t('gold.common.date'), render: (r) => fmtDate(r.receiptDate) },
     {
       key: 'receiptNumber',
-      header: t('gold.delivery.number'),
+      // «رقم الأمر» on the list; the editor's field keeps the longer «رقم أمر الخروج», as gold's did.
+      header: t('gold.delivery.colNumber'),
       render: (r) => (
         <span className="font-medium text-slate-900 dark:text-slate-100">
           {r.receiptNumber}
@@ -130,12 +166,14 @@ export const GoldDeliveryPage = (): JSX.Element => {
     },
     {
       key: 'printCount',
-      header: t('gold.common.print'),
+      // «طُبع», the same short head as Receiving's list — not the button's «طباعة / عرض».
+      header: t('gold.receiving.colPrinted'),
       render: (r) => t('gold.common.printedTimes', { count: r.printCount }),
     },
     {
       key: 'actions',
-      header: t('gold.common.actions'),
+      // Blank, as gold's was: the buttons name themselves.
+      header: '',
       align: 'end',
       render: (r) => (
         <div className="flex justify-end gap-1">
@@ -182,19 +220,6 @@ export const GoldDeliveryPage = (): JSX.Element => {
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.delivery') },
         ]}
-        actions={
-          <Can permission="goldDelivery.create">
-            <Button
-              size="sm"
-              leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => {
-                setTarget(null);
-              }}
-            >
-              {t('gold.delivery.new')}
-            </Button>
-          </Can>
-        }
       />
 
       <div className="space-y-4">
@@ -205,6 +230,20 @@ export const GoldDeliveryPage = (): JSX.Element => {
           onClear={() => {
             patch({ q: null, company: null, status: null, metal: null });
           }}
+          // Gold's toolbar row ended in «خروج جديد», beside the filters — not up by the title.
+          trailing={
+            <Can permission="goldDelivery.create">
+              <Button
+                size="sm"
+                leftIcon={<PlusIcon className="h-4 w-4" />}
+                onClick={() => {
+                  setTarget(null);
+                }}
+              >
+                {t('gold.delivery.new')}
+              </Button>
+            </Can>
+          }
         >
           <SearchInput
             value={search}
@@ -212,7 +251,7 @@ export const GoldDeliveryPage = (): JSX.Element => {
               patch({ q: value === '' ? null : value });
             }}
             placeholder={t('gold.delivery.searchPlaceholder')}
-            className="w-64"
+            className="min-w-[200px] flex-1"
           />
           <MultiSelect
             label={t('gold.common.allOwners')}
@@ -232,7 +271,7 @@ export const GoldDeliveryPage = (): JSX.Element => {
           />
           <MultiSelect
             label={t('gold.common.allStatuses')}
-            options={docStatusOptions(t)}
+            options={deliveryStatusOptions(t)}
             value={statuses}
             onChange={(values) => {
               patch({ status: writeList(values) });
@@ -249,7 +288,7 @@ export const GoldDeliveryPage = (): JSX.Element => {
           onRetry={() => void refetch()}
           empty={t('gold.delivery.empty')}
         />
-        {data !== undefined && data.meta.totalItems > 0 && (
+        {data !== undefined && deliveryHasPager(data.meta) && (
           <Pagination
             meta={data.meta}
             onPageChange={(p) => {
@@ -267,6 +306,7 @@ export const GoldDeliveryPage = (): JSX.Element => {
           }}
         />
       )}
+      {confirmElement}
     </PageContainer>
   );
 };

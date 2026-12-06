@@ -9,14 +9,16 @@
 // than left looking at an empty table.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { type GoldFundClosingMonthDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Button } from '../../../../shared/ui/Button';
+import { Card } from '../../../../shared/ui/Card';
 import { Field, Input, Select } from '../../../../shared/ui/form';
 import { DataTable, type Column } from '../../../../shared/ui/DataTable';
-import { EmptyState } from '../../../../shared/ui/states/EmptyState';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { PrinterIcon } from '../../../../shared/ui/icons';
-import { metalLabel } from '../../components/gold-labels';
+import { toast } from '../../../../shared/ui/toast/toast-store';
+import { metalLabel, metalOptions } from '../../components/gold-labels';
 import { fmtDecimal2, fmtNumber } from '../../lib/gold-format';
 import { printFundClosingHtml, printReportHtml } from '../../lib/gold-print';
 import {
@@ -34,8 +36,39 @@ import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilter
  */
 const REMEMBERED_FILTERS = ['metal'] as const;
 
-const METALS = ['gold', 'silver'] as const;
 const num = (value: number): string => fmtDecimal2(value);
+
+/**
+ * «نوع السبائك» — all five metals, as the old select offered them (METAL_LABELS, PortalApp.jsx:19),
+ * not just gold and silver: a customer holding platinum asks for its report like any other. It
+ * leads each report's own filter row, where the old screen had it, though the value itself lives
+ * once in the address bar for the page.
+ */
+const MetalSelect = ({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <Field label={t('gold.common.metalType')}>
+      <Select value={value} onChange={(e) => onChange(e.target.value)}>
+        {metalOptions(t).map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+};
+
+/** A blocked popup used to say so (print.js:127, :273); a print that silently does nothing does not. */
+export const announceIfBlocked = (opened: boolean, t: ReturnType<typeof useT>): void => {
+  if (!opened) toast.error(t('gold.common.popupBlocked'));
+};
 
 interface MovementRow {
   companyId: string;
@@ -49,7 +82,13 @@ interface MovementRow {
   balanceWeight: number;
 }
 
-const MovementReport = ({ metalType }: { metalType: string }): JSX.Element => {
+const MovementReport = ({
+  metalType,
+  onMetalType,
+}: {
+  metalType: string;
+  onMetalType: (value: string) => void;
+}): JSX.Element => {
   const t = useT();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -82,7 +121,7 @@ const MovementReport = ({ metalType }: { metalType: string }): JSX.Element => {
   ];
 
   const print = (): void => {
-    printReportHtml({
+    const opened = printReportHtml({
       title: t('gold.reports.movementTitle', { metal: metalLabel(t, metalType) }),
       subtitle: t('gold.reports.period', { from: fromMonth, to: toMonth, year }),
       table: {
@@ -104,6 +143,7 @@ const MovementReport = ({ metalType }: { metalType: string }): JSX.Element => {
             }),
       },
     });
+    announceIfBlocked(opened, t);
   };
 
   const columns: Column<MovementRow>[] = head.map((header, index) => ({
@@ -116,6 +156,7 @@ const MovementReport = ({ metalType }: { metalType: string }): JSX.Element => {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
+        <MetalSelect value={metalType} onChange={onMetalType} />
         <Field label={t('gold.reports.year')}>
           <Input
             type="number"
@@ -137,8 +178,10 @@ const MovementReport = ({ metalType }: { metalType: string }): JSX.Element => {
             onChange={(e) => setToMonth(Math.min(12, Math.max(1, Number(e.target.value) || 12)))}
           />
         </Field>
-        <Button variant="secondary" onClick={print} disabled={rows.length === 0}>
-          <PrinterIcon className="h-4 w-4" /> {t('gold.common.print')}
+        {/* Never disabled, as the old button never was (PortalApp.jsx:81): an empty period prints
+            as a statement that nothing moved, which the customer may want on paper. */}
+        <Button variant="secondary" onClick={print}>
+          <PrinterIcon className="h-4 w-4" /> {t('common.print')}
         </Button>
       </div>
       {query.isLoading ? (
@@ -150,7 +193,7 @@ const MovementReport = ({ metalType }: { metalType: string }): JSX.Element => {
           rowKey={(r) => r.companyId}
           empty={
             <p className="py-8 text-center text-sm text-slate-500">
-              {t('gold.portal.reports.empty')}
+              {t('gold.portal.reports.noMovement')}
             </p>
           }
         />
@@ -159,78 +202,110 @@ const MovementReport = ({ metalType }: { metalType: string }): JSX.Element => {
   );
 };
 
-const ClosingReport = ({ metalType }: { metalType: string }): JSX.Element => {
+/**
+ * The on-screen closing table carries the SAME eight columns as the printed sheet
+ * (gold-print.ts printFundClosingHtml), as the old screen did (PortalApp.jsx:112): a customer who
+ * hands the print to an auditor must be able to read it against the screen, column for column.
+ */
+const closingColumns = (t: ReturnType<typeof useT>): Column<GoldFundClosingMonthDto>[] => [
+  {
+    key: 'month',
+    header: t('gold.reports.monthYear'),
+    render: (r) => `${String(r.year)}-${String(r.month).padStart(2, '0')}`,
+  },
+  {
+    key: 'inCount',
+    header: t('gold.reports.inBars'),
+    align: 'end',
+    render: (r) => fmtNumber(r.inCount),
+  },
+  {
+    key: 'outCount',
+    header: t('gold.reports.outBars'),
+    align: 'end',
+    render: (r) => fmtNumber(r.outCount),
+  },
+  {
+    key: 'inWeight',
+    header: t('gold.reports.inWeight'),
+    align: 'end',
+    render: (r) => num(r.inWeight),
+  },
+  {
+    key: 'outWeight',
+    header: t('gold.reports.outWeight'),
+    align: 'end',
+    render: (r) => num(r.outWeight),
+  },
+  { key: 'net', header: t('gold.reports.netGrams'), align: 'end', render: (r) => num(r.netWeight) },
+  {
+    key: 'balanceCount',
+    header: t('gold.reports.barsCount'),
+    align: 'end',
+    render: (r) => fmtNumber(r.balanceCount),
+  },
+  {
+    key: 'balance',
+    header: t('gold.reports.closingBalance'),
+    align: 'end',
+    render: (r) => num(r.balanceWeight),
+  },
+];
+
+const ClosingReport = ({
+  metalType,
+  onMetalType,
+}: {
+  metalType: string;
+  onMetalType: (value: string) => void;
+}): JSX.Element => {
   const t = useT();
   const query = useGoldPortalClosing({ metalType });
   const funds = query.data?.funds ?? [];
+  const columns = closingColumns(t);
 
   const print = (): void => {
-    printFundClosingHtml({
+    const opened = printFundClosingHtml({
       metalLabel: metalLabel(t, metalType),
       funds: funds.map((fund) => ({ name: fund.name, rows: fund.rows })),
     });
+    announceIfBlocked(opened, t);
   };
 
-  if (query.isLoading) return <LoadingState />;
-
+  // The filter row stays put while the figures load, as the old section's did: only the list
+  // below gives way to the spinner.
   return (
     <div className="space-y-4">
-      <Button variant="secondary" onClick={print} disabled={funds.length === 0}>
-        <PrinterIcon className="h-4 w-4" /> {t('gold.common.print')}
-      </Button>
-      {funds.length === 0 && (
-        <EmptyState
-          title={t('gold.portal.reports.empty')}
-          description={t('gold.portal.reports.fundsOnly')}
-        />
-      )}
-      {funds.map((fund) => (
-        <div key={fund.companyId} className="space-y-2">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">{fund.name}</h3>
-          <DataTable
-            columns={[
-              {
-                key: 'month',
-                header: t('gold.reports.monthYear'),
-                render: (r: (typeof fund.rows)[number]) =>
-                  `${String(r.year)}-${String(r.month).padStart(2, '0')}`,
-              },
-              {
-                key: 'inCount',
-                header: t('gold.reports.inBars'),
-                align: 'end',
-                render: (r: (typeof fund.rows)[number]) => fmtNumber(r.inCount),
-              },
-              {
-                key: 'outCount',
-                header: t('gold.reports.outBars'),
-                align: 'end',
-                render: (r: (typeof fund.rows)[number]) => fmtNumber(r.outCount),
-              },
-              {
-                key: 'inWeight',
-                header: t('gold.reports.inWeight'),
-                align: 'end',
-                render: (r: (typeof fund.rows)[number]) => num(r.inWeight),
-              },
-              {
-                key: 'outWeight',
-                header: t('gold.reports.outWeight'),
-                align: 'end',
-                render: (r: (typeof fund.rows)[number]) => num(r.outWeight),
-              },
-              {
-                key: 'balance',
-                header: t('gold.reports.closingBalance'),
-                align: 'end',
-                render: (r: (typeof fund.rows)[number]) => num(r.balanceWeight),
-              },
-            ]}
-            rows={fund.rows}
-            rowKey={(r) => `${String(r.year)}-${String(r.month)}`}
-          />
+      <div className="flex flex-wrap items-end gap-3">
+        <MetalSelect value={metalType} onChange={onMetalType} />
+        {/* Never disabled, as the old button never was (PortalApp.jsx:103): an empty closing
+            sheet is still a record. */}
+        <Button variant="secondary" onClick={print}>
+          <PrinterIcon className="h-4 w-4" /> {t('common.print')}
+        </Button>
+      </div>
+      {query.isLoading ? (
+        <LoadingState />
+      ) : (
+        <div className="space-y-5">
+          {funds.length === 0 && (
+            <p className="py-4 text-center text-sm text-slate-500">{t('gold.reports.noData')}</p>
+          )}
+          {funds.map((fund) => (
+            <div key={fund.companyId}>
+              {/* The fund's name on the old gold banner above its table (PortalApp.jsx:110). */}
+              <div className="mb-2 rounded-lg bg-brand-400/10 px-3 py-2 font-bold text-slate-900 ring-1 ring-brand-400/30 dark:text-slate-50">
+                {fund.name}
+              </div>
+              <DataTable
+                columns={columns}
+                rows={fund.rows}
+                rowKey={(r) => `${String(r.year)}-${String(r.month)}`}
+              />
+            </div>
+          ))}
         </div>
-      ))}
+      )}
     </div>
   );
 };
@@ -262,39 +337,31 @@ export const PortalReportsPage = (): JSX.Element => {
       title={t('gold.portal.tabs.reports')}
       description={me.data?.companyType === 'fund' ? undefined : t('gold.portal.reports.fundsOnly')}
     >
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex gap-1">
-          {(['movement', 'closing'] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`rounded-lg px-3 py-1.5 text-sm ${
-                tab === key
-                  ? 'bg-brand-600 text-white'
-                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              {t(`gold.portal.reports.${key}`)}
-            </button>
-          ))}
-        </div>
-        <Field label={t('gold.common.metalType')}>
-          <Select value={metalType} onChange={(e) => setMetalType(e.target.value)}>
-            {METALS.map((metal) => (
-              <option key={metal} value={metal}>
-                {metalLabel(t, metal)}
-              </option>
-            ))}
-          </Select>
-        </Field>
+      <div className="flex flex-wrap gap-1">
+        {(['movement', 'closing'] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={`rounded-lg px-3 py-1.5 text-sm ${
+              tab === key
+                ? 'bg-brand-600 text-white'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            {t(`gold.portal.reports.${key}`)}
+          </button>
+        ))}
       </div>
 
-      {tab === 'movement' ? (
-        <MovementReport metalType={metalType} />
-      ) : (
-        <ClosingReport metalType={metalType} />
-      )}
+      {/* The report sits in its own card under the two report buttons, as the old one did. */}
+      <Card className="p-4">
+        {tab === 'movement' ? (
+          <MovementReport metalType={metalType} onMetalType={setMetalType} />
+        ) : (
+          <ClosingReport metalType={metalType} onMetalType={setMetalType} />
+        )}
+      </Card>
     </PortalSection>
   );
 };

@@ -17,12 +17,16 @@
 //   /gold/reports            goldReport.view      التقارير
 //   /gold/portal-accounts    goldPortalAccount.view  حسابات بوابة العملاء
 //
+// The whole subtree wears the old system's navy, gold and glass through `GoldThemeScope`, which is
+// on for as long as any of these routes is and off the moment the user leaves for another module.
+//
 // The receipt, delivery, transfer and key ACTIONS are not routes — they are dialogs on the record,
 // which is where the decision is actually taken. That is how the gold system worked too.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { AppShell } from '../../platform/layout/AppShell';
+import { GoldThemeScope } from './GoldThemeScope';
 import { GoldDashboardPage } from './pages/GoldDashboardPage';
 import { GoldVaultsBoardPage } from './pages/GoldVaultsBoardPage';
 import { GoldVaultSettingsPage } from './pages/GoldVaultSettingsPage';
@@ -39,104 +43,106 @@ import { GoldPortalAccountsPage } from './pages/GoldPortalAccountsPage';
 export default function GoldRoutes(): JSX.Element {
   return (
     <Routes>
-      <Route element={<AppShell />}>
-        <Route
-          index
-          element={
-            <RequirePermission permission="goldReport.view">
-              <GoldDashboardPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="vaults"
-          element={
-            <RequirePermission permission="goldVault.view">
-              <GoldVaultsBoardPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="vault-settings"
-          element={
-            <RequirePermission permission="goldVault.edit">
-              <GoldVaultSettingsPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="bars"
-          element={
-            <RequirePermission permission="goldBar.view">
-              <GoldBarsPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="receiving"
-          element={
-            <RequirePermission permission="goldReceiving.view">
-              <GoldReceivingPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="delivery"
-          element={
-            <RequirePermission permission="goldDelivery.view">
-              <GoldDeliveryPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="transfers"
-          element={
-            <RequirePermission permission="goldTransfer.view">
-              <GoldTransfersPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="keys"
-          element={
-            <RequirePermission permission="goldKey.view">
-              <GoldKeysPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="companies"
-          element={
-            <RequirePermission permission="goldCompany.view">
-              <GoldCompaniesPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="representatives"
-          element={
-            <RequirePermission permission="goldRepresentative.view">
-              <GoldRepresentativesPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="reports"
-          element={
-            <RequirePermission permission="goldReport.view">
-              <GoldReportsPage />
-            </RequirePermission>
-          }
-        />
-        <Route
-          path="portal-accounts"
-          element={
-            <RequirePermission permission="goldPortalAccount.view">
-              <GoldPortalAccountsPage />
-            </RequirePermission>
-          }
-        />
-        <Route path="*" element={<NotFoundPage />} />
+      <Route element={<GoldThemeScope />}>
+        <Route element={<AppShell />}>
+          <Route
+            index
+            element={
+              <RequirePermission permission="goldReport.view">
+                <GoldDashboardPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="vaults"
+            element={
+              <RequirePermission permission="goldVault.view">
+                <GoldVaultsBoardPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="vault-settings"
+            element={
+              <RequirePermission permission="goldVault.edit">
+                <GoldVaultSettingsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="bars"
+            element={
+              <RequirePermission permission="goldBar.view">
+                <GoldBarsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="receiving"
+            element={
+              <RequirePermission permission="goldReceiving.view">
+                <GoldReceivingPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="delivery"
+            element={
+              <RequirePermission permission="goldDelivery.view">
+                <GoldDeliveryPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="transfers"
+            element={
+              <RequirePermission permission="goldTransfer.view">
+                <GoldTransfersPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="keys"
+            element={
+              <RequirePermission permission="goldKey.view">
+                <GoldKeysPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="companies"
+            element={
+              <RequirePermission permission="goldCompany.view">
+                <GoldCompaniesPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="representatives"
+            element={
+              <RequirePermission permission="goldRepresentative.view">
+                <GoldRepresentativesPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="reports"
+            element={
+              <RequirePermission permission="goldReport.view">
+                <GoldReportsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="portal-accounts"
+            element={
+              <RequirePermission permission="goldPortalAccount.view">
+                <GoldPortalAccountsPage />
+              </RequirePermission>
+            }
+          />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
       </Route>
     </Routes>
   );

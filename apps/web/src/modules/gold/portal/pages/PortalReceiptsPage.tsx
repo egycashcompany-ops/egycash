@@ -5,11 +5,12 @@
 import { type GoldPortalReceiptDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { type Column } from '../../../../shared/ui/DataTable';
-import { docStatusLabel, docStatusTone } from '../../components/gold-labels';
+import { docStatusTone } from '../../components/gold-labels';
 import { StatusBadge } from '../../../../shared/ui/Badge';
-import { fmtDate, fmtNumber, fmtWeightValue } from '../../lib/gold-format';
+import { fmtDate, fmtDecimal2, fmtNumber } from '../../lib/gold-format';
 import { useGoldPortalDelivery, useGoldPortalReceiving } from '../api/portal-queries';
 import { PORTAL_PAGE_SIZE, PortalList, usePortalPage } from '../PortalList';
+import { portalDocStatusLabel } from '../portal-labels';
 
 const Receipts = ({ kind }: { kind: 'receiving' | 'delivery' }): JSX.Element => {
   const t = useT();
@@ -22,12 +23,16 @@ const Receipts = ({ kind }: { kind: 'receiving' | 'delivery' }): JSX.Element => 
   const delivery = useGoldPortalDelivery(params);
   const query = kind === 'receiving' ? receiving : delivery;
 
+  // The old register's headings (PortalApp.jsx:202): the person on a receipt is its «المندوب» —
+  // the keys screen's «حامل المفتاح» named the wrong thing — and the status reads in the portal's
+  // own words. «الوزن» is the port's addition and stays, as the old plain two-decimal figure the
+  // other portal tables show.
   const columns: Column<GoldPortalReceiptDto>[] = [
     { key: 'number', header: t('gold.receiving.number'), render: (r) => r.receiptNumber },
     { key: 'date', header: t('gold.common.date'), render: (r) => fmtDate(r.receiptDate) },
     {
       key: 'rep',
-      header: t('gold.keys.holder'),
+      header: t('gold.portal.representative'),
       render: (r) => r.representativeName ?? '—',
     },
     {
@@ -40,9 +45,15 @@ const Receipts = ({ kind }: { kind: 'receiving' | 'delivery' }): JSX.Element => 
       key: 'weight',
       header: t('gold.common.weight'),
       align: 'end',
-      render: (r) => t('gold.common.grams', { value: fmtWeightValue(r.totalWeight) }),
+      render: (r) => fmtDecimal2(r.totalWeight),
     },
-    { key: 'status', header: t('gold.common.status'), render: (r) => <StatusBadge tone={docStatusTone(r.status)} label={docStatusLabel(t, r.status)} /> },
+    {
+      key: 'status',
+      header: t('gold.common.status'),
+      render: (r) => (
+        <StatusBadge tone={docStatusTone(r.status)} label={portalDocStatusLabel(t, r.status)} />
+      ),
+    },
   ];
 
   return (

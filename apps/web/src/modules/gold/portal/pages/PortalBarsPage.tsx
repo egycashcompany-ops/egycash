@@ -5,8 +5,9 @@ import { useT } from '../../../../platform/localization/useT';
 import { type Column } from '../../../../shared/ui/DataTable';
 import { SearchInput } from '../../../../shared/ui/SearchInput';
 import { StatusBadge } from '../../../../shared/ui/Badge';
-import { barStatusLabel, barStatusTone, metalLabel } from '../../components/gold-labels';
-import { fmtWeightValue } from '../../lib/gold-format';
+import { barStatusTone, metalLabel } from '../../components/gold-labels';
+import { fmtDecimal2 } from '../../lib/gold-format';
+import { portalBarStatusLabel } from '../portal-labels';
 import { useGoldPortalBars } from '../api/portal-queries';
 import { PORTAL_PAGE_SIZE, PortalList, usePortalPage } from '../PortalList';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
@@ -34,19 +35,28 @@ export const PortalBarsPage = (): JSX.Element => {
     ...(search === '' ? {} : { search }),
   });
 
+  // The old tab's columns and words (PortalApp.jsx:190-191): «المعدن», not the staff screens'
+  // «نوع السبائك»; the weight as the old plain two-decimal figure; the status in the portal's own
+  // words. «العيار» is the port's addition and stays, beside the metal it qualifies.
   const columns: Column<GoldPortalBarDto>[] = [
     { key: 'serial', header: t('gold.common.serial'), render: (r) => r.serialNumber },
-    { key: 'metal', header: t('gold.common.metalType'), render: (r) => metalLabel(t, r.metalType) },
+    { key: 'metal', header: t('gold.bars.metal'), render: (r) => metalLabel(t, r.metalType) },
     { key: 'purity', header: t('gold.common.purity'), render: (r) => r.purity ?? '—' },
     {
       key: 'weight',
       header: t('gold.common.weight'),
       align: 'end',
-      render: (r) => t('gold.common.grams', { value: fmtWeightValue(r.weight) }),
+      render: (r) => fmtDecimal2(r.weight),
     },
     { key: 'vault', header: t('gold.common.vault'), render: (r) => r.vaultName ?? '—' },
     { key: 'drawer', header: t('gold.common.drawer'), render: (r) => r.drawerLabel ?? '—' },
-    { key: 'status', header: t('gold.common.status'), render: (r) => <StatusBadge tone={barStatusTone(r.status)} label={barStatusLabel(t, r.status)} /> },
+    {
+      key: 'status',
+      header: t('gold.common.status'),
+      render: (r) => (
+        <StatusBadge tone={barStatusTone(r.status)} label={portalBarStatusLabel(t, r.status)} />
+      ),
+    },
   ];
 
   return (

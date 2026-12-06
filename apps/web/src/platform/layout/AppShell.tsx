@@ -50,7 +50,7 @@ const Shell = (): JSX.Element => {
   }, []);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950">
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950" data-surface="canvas">
       <RecentTracker />
       <Topbar onOpenSearch={() => setPaletteOpen(true)} />
       {/* Not online: said once here rather than in a toast per screen (offline-mode §3.8). */}

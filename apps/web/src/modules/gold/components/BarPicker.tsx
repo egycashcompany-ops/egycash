@@ -6,12 +6,11 @@
 //
 // The list is filtered server-side by owner and metal — it only ever offers bars that are actually
 // in the vault.
-import { useState } from 'react';
-import { type GoldBarDto, type GoldMetalType } from '@ecms/contracts';
+import { useMemo, useState } from 'react';
+import { MAX_PAGE_SIZE, type GoldBarDto, type GoldMetalType } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { Button } from '../../../shared/ui/Button';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { Spinner } from '../../../shared/ui/Spinner';
 import { Textarea } from '../../../shared/ui/form';
 import { useGoldBars } from '../api/gold-queries';
 import { fmtWeightValue } from '../lib/gold-format';
@@ -33,14 +32,34 @@ export const BarPicker = ({
   const [pasteText, setPasteText] = useState('');
   const [report, setReport] = useState<{ matched: number; unmatched: string[] } | null>(null);
 
-  const { data, isFetching } = useGoldBars({
+  // The gold system asked for up to 200 in-vault bars at once (`limit: 200`), and both the list and
+  // the paste-matching worked over all of them: a pasted serial outside what was fetched lands in
+  // «غير موجود» although the bar is in the vault. The API caps a page at MAX_PAGE_SIZE (100, API
+  // Standards §4), so the second hundred is a second page — asked for only when the first says
+  // there is more, so a vault of a few dozen bars still costs one request.
+  const query = {
     status: 'in_vault',
     search: search === '' ? undefined : search,
     companyId,
     metalType,
-    pageSize: 100,
-  });
-  const bars = data?.items ?? [];
+    pageSize: MAX_PAGE_SIZE,
+  };
+  const first = useGoldBars({ ...query, page: 1 });
+  const more = (first.data?.meta.totalPages ?? 1) > 1;
+  const second = useGoldBars({ ...query, page: 2 }, more);
+  const isFetching = first.isFetching || (more && second.isFetching);
+  const firstItems = first.data?.items;
+  const secondItems = more ? second.data?.items : undefined;
+  const bars = useMemo(() => {
+    // By id: a bar received between the two requests shifts the pages by one, and the row at the
+    // seam would otherwise be offered twice.
+    const seen = new Set<string>();
+    return [...(firstItems ?? []), ...(secondItems ?? [])].filter((bar) => {
+      if (seen.has(bar.id)) return false;
+      seen.add(bar.id);
+      return true;
+    });
+  }, [firstItems, secondItems]);
 
   const emit = (ids: string[]): void => {
     onChange(
@@ -134,7 +153,12 @@ export const BarPicker = ({
       )}
 
       <div className="max-h-64 space-y-1.5 overflow-y-auto">
-        {isFetching && <Spinner />}
+        {/* Said in words, centred, as the gold picker did — not a bare spinner in the corner. */}
+        {isFetching && (
+          <p className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
+            {t('gold.common.loading')}
+          </p>
+        )}
         {!isFetching && bars.length === 0 && (
           <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
             {t('gold.barPicker.none')}
@@ -170,7 +194,11 @@ export const BarPicker = ({
                             number: bar.currentDrawerNumber ?? '—',
                           })}`,
                       bar.brand,
-                      bar.purity,
+                      // «عيار 999», labelled as the gold picker wrote it — a bare «999» at the end
+                      // of the line reads as a count as easily as a fineness.
+                      bar.purity === null || bar.purity === ''
+                        ? null
+                        : t('gold.delivery.barPurity', { purity: bar.purity }),
                     ]
                       .filter((part) => part !== null && part !== '')
                       .join(' · ')}

@@ -153,7 +153,8 @@ export const Topbar = ({ onOpenSearch }: { onOpenSearch: () => void }): JSX.Elem
     //
     // z-40, one level above the floating navigation panel (z-[35], floating-nav.ts): the bar's own
     // menus open downwards over the panel's top, and must stay above it.
-    <header className="relative z-40 flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900 md:h-14 md:flex-nowrap md:py-0">
+    <header className="relative z-40 flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900 md:h-14 md:flex-nowrap md:py-0"
+      data-surface="topbar">
       <button
         type="button"
         onClick={() => dispatch(toggleSidebar())}

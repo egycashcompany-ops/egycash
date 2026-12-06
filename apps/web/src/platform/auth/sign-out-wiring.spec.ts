@@ -12,6 +12,11 @@
 //   the session ends, and asks first (`SignOutOfflineDialog`, its `confirmation`) when not online;
 //   an auth loss keeps the copy, and on a page that had a session starts the reconnect sequence
 //   instead. Neither the countdown nor the auth loss names any wipe.
+// - From the owner's decision of 2026-12-06: online, it asks first too when that copy holds forms
+//   not yet sent (the same dialog, `signOutUnsent`, with the count read), before the session ends.
+//   While «Sign out now»'s question is open the countdown runs on beneath it, puts no warning up
+//   over it, and at the end of the window takes it down unanswered before it ends the session as
+//   the countdown does.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,15 +89,49 @@ describe('the inactivity guard: the countdown and «Sign out now» are two exits
     );
     expect(button).toContain('onClick={signOutNow}');
     const signOutNow = between(GUARD, 'const signOutNow = (): void => {', '\n  };');
-    expect(signOutNow).toContain('void signOut().then(');
+    expect(signOutNow).toContain('void signOut(whileAsking).then(');
     expect(signOutNow).not.toContain('endSession');
   });
 
   it('a sign-out the person cancels hands the countdown back, and only that', () => {
     const signOutNow = between(GUARD, 'const signOutNow = (): void => {', '\n  };');
     expect(signOutNow).toMatch(
-      /void signOut\(\)\.then\(\(done\) => \{\s+if \(!done\) signingOut\.current = false;\s+\}\);/,
+      /void signOut\(whileAsking\)\.then\(\(done\) => \{\s+if \(!done\) signingOut\.current = false;\s+\}\);/,
     );
+  });
+
+  it('while its question is open the countdown runs on beneath it, and stops again as it closes', () => {
+    // Online the server's clock runs on while the person reads: activity on the question renews.
+    // Told by the hook (`WhileAsking`): open, the tick runs; closed, it stops until the sign-out
+    // returns, so nothing renews or signs out beside a confirmed sign-out.
+    expect(GUARD).toMatch(
+      /const whileAsking: WhileAsking = \(dismiss\) => \{\s+question\.current = dismiss;\s+signingOut\.current = dismiss === null;\s+\};/,
+    );
+    expect(GUARD).toContain('const question = useRef<(() => void) | null>(null);');
+    // Only the hook's word moves it.
+    expect(GUARD.split('question.current = ').length - 1).toBe(1);
+  });
+
+  it('with nobody answering it by the end of the window, takes it down before it ends the session', () => {
+    // Taken down unanswered (a cancel: nothing wiped), that sign-out returns and hands the countdown
+    // back, and the next tick ends the session: ended at once, its return would race the logout.
+    expect(between(GUARD, "if (state.phase === 'expired') {", '}')).toMatch(
+      /if \(question\.current !== null\) question\.current\(\);\s+else endSession\(\);\s+return;/,
+    );
+    expect(GUARD.split('question.current()').length - 1).toBe(1);
+  });
+
+  it('puts no warning up over its question, so the two dialogs never close out of order', () => {
+    // Each `Dialog` saves the page's scroll as it finds it and gives it back as it closes; the
+    // question's saved it again at each render beneath the warning, and the page was left unable
+    // to scroll once both had closed. Renewal and the end of the window run on beneath it (above).
+    const tick = between(GUARD, 'const tick = (): void => {', 'const id = window.setInterval(tick');
+    expect(tick).toMatch(
+      /setWarningSeconds\(\s*state\.phase === 'warning' && question\.current === null \? secondsLeft\(state\.msLeft\) : null,?\s*\);/,
+    );
+    // That is the one place the warning is put up: everywhere else it is only taken down.
+    expect(GUARD.split('secondsLeft(').length - 1).toBe(1);
+    expect(GUARD.match(/setWarningSeconds\((?!null\))/g)).toHaveLength(1);
   });
 
   it('with the guard’s signedOutPath less ?reason=idle, so a portal’s people land on its own sign-in', () => {
@@ -132,7 +171,7 @@ describe.each([
 
 describe('the hook, once the page is signed out', () => {
   const HOOK = code('platform/auth/useSignOut.ts');
-  const signOut = between(HOOK, 'const signOut = useCallback(', '}, [dispatch, navigate');
+  const signOut = between(HOOK, 'const signOut = useCallback(', '[dispatch, navigate');
 
   it('tries a sign-out it left pending once more at once while the page is online', () => {
     // A logout refused while the api still answers changes no connectivity, so no return to
@@ -152,20 +191,42 @@ describe('the hook and the offline copy (S3a.4)', () => {
   const online = between(withCopy, 'if (online()) {', '\n  }');
   const notOnline = withCopy.slice(withCopy.indexOf(online) + online.length);
 
-  it('online: the session ends at the tap, before anything is read, and then the copy goes', () => {
-    const ended = online.indexOf('const outcome = await endSessionHere(userId, true);');
-    expect(ended).toBeGreaterThan(-1);
-    expect(online).not.toContain('confirm(');
+  it('online: asks only when this account’s copy holds forms not yet sent, before the session ends, and then the copy goes', () => {
+    // The owner's decision of 2026-12-06. Read before the logout only for an account that can hold
+    // a copy; counted only from a header read in time (an unreadable one asks nothing); one
+    // question, the online one, and the header read again after the logout for the wipe.
+    const read = online.indexOf('const before = canHoldCopy ? await copyOf(userId) : null;');
+    const counted = online.indexOf(
+      "const unsent = before === null || before === 'unreadable' ? 0 : before.queueCount;",
+    );
+    const ask = online.indexOf('const ask = unsent > 0;');
+    const asked = online.indexOf(
+      "if (ask && !(await confirm({ variant: 'unsent', unsent }))) return null;",
+    );
+    // With none waiting the session ends at once; asked or not, the logout is tried only if the
+    // page is still online after the read (up to 3 s) and any question.
+    const ended = online.indexOf('const outcome = await endSessionHere(userId, online());');
     const wiped = online.indexOf(
       'if (ours(await copyOf(userId))) await wipe({ report: true, sendReport: online() });',
     );
+    expect(read).toBeGreaterThan(-1);
+    expect(counted).toBeGreaterThan(read);
+    expect(ask).toBeGreaterThan(counted);
+    expect(asked).toBeGreaterThan(ask);
+    expect(ended).toBeGreaterThan(asked);
     expect(wiped).toBeGreaterThan(ended);
+    expect(online.split('confirm(').length - 1).toBe(1);
+    expect(online.split('endSessionHere(').length - 1).toBe(1);
+    expect(online.split('copyOf(userId)').length - 1).toBe(2);
+    expect(online).not.toContain("variant: 'offline'");
   });
 
   it('not online: asks only when this account’s copy is (or may be) here, before the session ends', () => {
     // Read only for an account that can hold a copy; any other leaves the pending sign-out at once.
     const read = notOnline.indexOf('const copy = canHoldCopy ? await copyOf(userId) : null;');
-    const asked = notOnline.indexOf('if (wiping && !(await confirm())) return null;');
+    const asked = notOnline.indexOf(
+      "if (wiping && !(await confirm({ variant: 'offline' }))) return null;",
+    );
     const ended = notOnline.indexOf('const outcome = await endSessionHere(userId, false);');
     const wiped = notOnline.indexOf(
       'if (wiping) await wipe({ report: true, sendReport: online() });',
@@ -186,12 +247,17 @@ describe('the hook and the offline copy (S3a.4)', () => {
   });
 
   it('is what the button’s sign-out runs, and a cancel signs nothing out', () => {
-    const signOut = between(HOOK, 'const signOut = useCallback(', '}, [dispatch, navigate');
+    const signOut = between(HOOK, 'const signOut = useCallback(', '[dispatch, navigate');
     expect(HOOK).toContain(
       'const canHoldCopy = useAppSelector((state) => state.auth.me?.offlineEnabled === true);',
     );
+    // Its question is the hook's `confirm`, telling the caller as it opens and closes.
+    expect(signOut).toContain('async (whileAsking?: WhileAsking): Promise<boolean> => {');
     expect(signOut).toContain(
-      'outcome = await endSessionAndCopy(userId, confirm, isOnline, canHoldCopy);',
+      'const ask = (question: SignOutQuestion): Promise<boolean> => confirm(question, whileAsking);',
+    );
+    expect(signOut).toContain(
+      'outcome = await endSessionAndCopy(userId, ask, isOnline, canHoldCopy);',
     );
     expect(signOut).toMatch(
       /if \(outcome !== null\) \{\s+dispatch\(signedOut\(\)\);\s+queryClient\.clear\(\);\s+navigate\(signInPath, \{ replace: true \}\);\s+\}/,
@@ -199,13 +265,34 @@ describe('the hook and the offline copy (S3a.4)', () => {
     expect(signOut).toContain('if (outcome === null) return false;');
   });
 
-  it('its confirmation is the signOutOffline dialog while it asks, and null otherwise', () => {
+  it('its confirmation is SignOutOfflineDialog while it asks (signOutOffline or signOutUnsent), and null otherwise', () => {
     const confirmation = between(HOOK, 'const confirmation =', 'return { signOut');
     expect(confirmation).toContain('asking === null');
     expect(confirmation).toContain('createElement(SignOutOfflineDialog, {');
     expect(code('platform/offline/SignOutOfflineDialog.tsx')).toContain(
       "t('platform.offline.signOutOffline')",
     );
+  });
+
+  it('its confirmation puts the question asked, with the count the sign-out read', () => {
+    // One element for both questions, so every caller that renders it shows the online one too.
+    const confirmation = between(HOOK, 'const confirmation =', 'return { signOut');
+    expect(confirmation).toMatch(
+      /createElement\(SignOutOfflineDialog, \{\s+\.\.\.asking\.question,\s+onConfirm: \(\) => asking\.answer\(true\),\s+onCancel: \(\) => asking\.answer\(false\),\s+\}\)/,
+    );
+    const confirm = between(HOOK, 'const confirm = useCallback(', '[],');
+    expect(confirm).toContain('(question: SignOutQuestion, whileAsking?: WhileAsking) =>');
+    expect(confirm).toContain('askQuestion(question, setAsking, whileAsking)');
+    // What `askQuestion` does is `useSignOut.spec.ts`; here, that the dialog gets the question.
+    const put = between(HOOK, 'export const askQuestion = (', '\n  });');
+    expect(put).toContain('show({ question, answer });');
+    const dialog = code('platform/offline/SignOutOfflineDialog.tsx');
+    // The online question never says there is no connection, and its count is never read again.
+    expect(dialog).toMatch(
+      /variant === 'unsent'\s+\? t\('platform\.offline\.signOutUnsent'\)\s+: t\('platform\.offline\.signOutOffline'\)/,
+    );
+    expect(dialog).toContain('const read = useUnsentCount(userId, unsent === undefined);');
+    expect(dialog).toMatch(/\{ variant: 'unsent'; unsent: number \}/);
   });
 
   it('an auth loss keeps a page showing the copy and starts nothing there; a session’s page signs out and starts the sequence', () => {

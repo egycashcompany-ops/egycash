@@ -631,6 +631,8 @@ const en: Record<string, string> = {
     'What you filled in is kept and will be sent after you sign in.',
   'platform.offline.wipe.discarded': 'Unsent requests were deleted with it ({{count}}).',
   'platform.offline.wipe.unsentWarning': 'Unsent requests will be deleted with it ({{count}}).',
+  // The owner's decision of 2026-12-06: a sign-out made online warns first when forms still wait.
+  'platform.offline.signOutUnsent': 'Signing out deletes the saved copy on this phone.',
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -19131,6 +19133,8 @@ const ar: Record<string, string> = {
   'platform.offline.expiry.endedQueue': 'ما ملأته محفوظ وسيُرسل بعد الدخول.',
   'platform.offline.wipe.discarded': 'حُذفت معها طلبات لم تُرسل ({{count}}).',
   'platform.offline.wipe.unsentWarning': 'ستُحذف معها طلبات لم تُرسل ({{count}}).',
+  // The owner's decision of 2026-12-06: a sign-out made online warns first when forms still wait.
+  'platform.offline.signOutUnsent': 'تسجيل الخروج يحذف النسخة المحفوظة على هذا الهاتف.',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',

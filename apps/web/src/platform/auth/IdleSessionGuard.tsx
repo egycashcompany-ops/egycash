@@ -36,7 +36,7 @@ import {
   secondsLeft,
   shouldRenew,
 } from './idle-session';
-import { useSignOut, withoutIdleReason } from './useSignOut';
+import { useSignOut, withoutIdleReason, type WhileAsking } from './useSignOut';
 
 /** How often the countdown is recomputed. One second, because it is shown as seconds. */
 const TICK_MS = 1_000;
@@ -62,6 +62,9 @@ export const IdleSessionGuard = ({
   const lastRenewAt = useRef<number>(Date.now());
   const signingOut = useRef(false);
   const lastWrite = useRef(0);
+  // The question of «Sign out now»'s sign-out while it is open (§3.8), as the way to take it down
+  // unanswered; null while none is.
+  const question = useRef<(() => void) | null>(null);
 
   // «Sign out now» is the person's own sign-out, the Topbar's (offline-mode design §3.4): it ends
   // the session even without the network and forgets the account. It lands on the same sign-in,
@@ -101,14 +104,28 @@ export const IdleSessionGuard = ({
   }, [dispatch, navigate, signedOutPath]);
 
   /**
-   * «Sign out now»: the countdown stops, and nothing here renews or signs out beside it. A sign-out
-   * the person cancels (the hook's confirmation, from slice S3a) hands the countdown back.
+   * Told by «Sign out now»'s sign-out as its question opens (with the way to take it down) and as
+   * it closes. While it is open the countdown runs on beneath it, with no warning put up over it
+   * (the tick): the server's clock runs on while the person reads, so activity there renews the
+   * session, and with nobody answering by the end of the window the tick takes the question down
+   * unanswered, then signs out as the countdown does (§3.4, the copy kept). Closed, answered or
+   * taken down, the countdown stops again until that sign-out returns.
+   */
+  const whileAsking: WhileAsking = (dismiss) => {
+    question.current = dismiss;
+    signingOut.current = dismiss === null;
+  };
+
+  /**
+   * «Sign out now»: the countdown stops, and nothing here renews or signs out beside it, but for
+   * the time its question is open (`whileAsking`). A sign-out the person cancels (the hook's
+   * confirmation, from slice S3a) hands the countdown back.
    */
   const signOutNow = (): void => {
     if (signingOut.current) return;
     signingOut.current = true;
     setWarningSeconds(null);
-    void signOut().then((done) => {
+    void signOut(whileAsking).then((done) => {
       if (!done) signingOut.current = false;
     });
   };
@@ -176,11 +193,22 @@ export const IdleSessionGuard = ({
       const state = idleStateAt({ lastActivityAt, now, idleMs });
 
       if (state.phase === 'expired') {
-        endSession();
+        // «Sign out now»'s question still open, nobody having answered it: taken down unanswered
+        // (a cancel, so nothing is wiped), that sign-out returns and hands the countdown back, and
+        // the next tick ends the session here. Ended now, its return would race the logout.
+        if (question.current !== null) question.current();
+        else endSession();
         return;
       }
 
-      setWarningSeconds(state.phase === 'warning' ? secondsLeft(state.msLeft) : null);
+      // No warning over «Sign out now»'s open question: that question is the person's own sign-out,
+      // already asked, and the warning would stack a second `Dialog` on it. Each saves the page's
+      // scroll as it finds it and gives it back as it closes, and the question's saves it again at
+      // every render here (its callbacks are new each time), so the two closing could leave the
+      // page unable to scroll. Activity beneath it still renews, and the window's end takes it down.
+      setWarningSeconds(
+        state.phase === 'warning' && question.current === null ? secondsLeft(state.msLeft) : null,
+      );
 
       // The renewal is what tells the server somebody is here, so it happens only when somebody
       // has been — see `shouldRenew`.

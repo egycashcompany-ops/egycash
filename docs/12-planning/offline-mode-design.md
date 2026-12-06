@@ -498,16 +498,30 @@ tick's `expired` branch) and the warning's «Sign out now» (`auth.idle.signOutN
   telling an idle sign-out from a deliberate one.
 - «Sign out now» calls `useSignOut` instead (`apps/web/src/platform/auth/useSignOut.ts`, the
   platform sign-out of §3.8, which the Topbar uses too):
-  `useSignOut(signInPath: string): { signOut: () => Promise<boolean>; confirmation: JSX.Element | null }`.
+  `useSignOut(signInPath: string): { signOut: (whileAsking?: WhileAsking) => Promise<boolean>; confirmation: JSX.Element | null }`.
   `signOut` ends the session (`logoutRequest()`, or the pending sign-out when the server cannot be
   reached), clears the account's `localStorage` keys (S1 item 4), dispatches `signedOut`, clears
   the cache and goes to `signInPath`. It resolves whether that call signed the page out: `false`
   while an earlier tap's sign-out is under way, and, from S3a, when the person cancels the
   confirmation, so the guard hands its countdown back. Each caller renders `confirmation`, which
-  stays null until S3a.4 makes it the `signOutOffline` dialog (§3.8). The Topbar passes `'/login'`;
+  stays null until S3a.4 makes it the `signOutOffline` dialog, and, from 2026-12-06, the
+  `signOutUnsent` one too (§3.8). The Topbar passes `'/login'`;
   the guard passes its `signedOutPath` with `?reason=idle` removed, so a portal's people land on
   the portal's own sign-in. A deliberate sign-out from the warning therefore, from S3a, wipes the
   copy like the Topbar's (§3.8).
+- While that confirmation is open, the guard's countdown runs on beneath it (2026-12-06), as it
+  runs beneath the Topbar's: the guard passes `whileAsking`, which the hook calls as the question
+  opens, with a way to take it down unanswered, and with null as it closes, before the sign-out
+  goes on. Open, the tick renews on activity, since online the server's clock runs on while the
+  person reads, but puts no warning up over the question: the question is the person's own
+  sign-out, already asked, and the two `Dialog`s, each saving the page's scroll as it finds it and
+  giving it back as it closes, could leave the page unable to scroll once both had closed (the
+  re-review of 2026-12-06). With nobody answering by the end of the window, the tick takes the
+  question down unanswered (a cancel: nothing wiped), that sign-out returns `false`, and the next
+  tick ends the session through `endSession`, the copy kept. Closed, answered or taken down, the
+  countdown stops again until that sign-out returns, so nothing renews or signs out beside a
+  confirmed sign-out. From the tap until the question opens (the header read, at most 3 s) it is
+  stopped too, as before.
 
 Otherwise the guard signs out as today, and it never touches IndexedDB itself: the wipe is
 `useSignOut`'s. Its one `flushSync` with its one `dispatch(signedOut())` stays, so
@@ -1239,10 +1253,12 @@ runs first. The phone is never told the recorded reason; it is told only `closed
 It is called from:
 - the deliberate sign-out, `useSignOut` (§3.4: the Topbar, and «Sign out now» in the inactivity
   warning), when this phone's copy is the signed-in account's (`header.userId === me.id`): online,
-  after `logoutRequest`, with its report sent at once; not online, after the `signOutOffline`
-  confirmation (`SignOutOfflineDialog.tsx`, the hook's `confirmation`), leaving the wipe report
-  beside the pending sign-out. Any other sign-out, a portal account's included (no portal account
-  is eligible, §3.2), is the platform's and touches no copy;
+  after `logoutRequest`, with its report sent at once, and, when that copy holds forms not yet
+  sent, only once the person has confirmed `signOutUnsent` (the owner's decision of 2026-12-06,
+  below); not online, after the `signOutOffline` confirmation (`SignOutOfflineDialog.tsx`, the
+  hook's `confirmation`), leaving the wipe report beside the pending sign-out. Any other sign-out,
+  a portal account's included (no portal account is eligible, §3.2), is the platform's and touches
+  no copy;
 - a `wipe` answer;
 - the PIN limit, leaving the wipe report;
 - an open more than 7 days after expiry (§3.9), leaving the wipe report;
@@ -1317,11 +1333,37 @@ A different account never inherits the copy, the queue or the grant.
   sent at once, the cache cleared, then `signedIn`; `keepCopy`: `cancelAccountSwitch`).
 - **The deliberate sign-out fails closed.** For an account that can hold a copy
   (`me.offlineEnabled`), a header that cannot be read within 3 s is read as its copy: not online
-  it is asked about, and the wipe runs either way (on a phone with none it deletes nothing). Online,
-  the logout is sent at the tap, as before S3a.4, and the header is read after it. Not online, the
-  header is read first, since a cancel must change nothing, and only for an account that can hold a
-  copy: any other account leaves the pending sign-out at the tap, as S1 item 4 does, and a copy of
-  its own left from before (the switch turned off since) is wiped by the next contact's check.
+  it is asked about, and the wipe runs either way (on a phone with none it deletes nothing).
+  Online, an unreadable header asks nothing (the count of forms waiting is unknown): the logout is
+  sent, then the header is read again and, still unreadable or this account's, wiped. The header
+  is read before anything is sent, and only for an account that can hold a copy: not online since
+  a cancel must change nothing, and online, from 2026-12-06, to count the forms waiting (below).
+  Any other account is signed out at the tap with nothing read first: online the logout, as before
+  S3a.4 (a copy of its own found after it still goes), and not online the pending sign-out, as S1
+  item 4 leaves it, a copy of its own left from before (the switch turned off since) being wiped by
+  the next contact's check.
+- **The online sign-out warns before it wipes forms not yet sent** (the owner's decision of
+  2026-12-06, «أيوه، حذّر قبل المسح», §8). Online, when the signed-in account's copy still holds
+  forms in its send queue (the header's `queueCount`: every form there whatever its state, the ones
+  waiting to be sent, sealed ones awaiting `queue.unlockToSend` among them, and the `refused` and
+  `forbidden` ones not yet edited), `useSignOut` asks before anything is sent: the same
+  `SignOutOfflineDialog`, its `unsent` variant, says `signOutUnsent` (that signing out deletes the
+  saved copy, never that there is no connection) and `wipe.unsentWarning` (that those forms go with
+  it) with the count read from that header, the one the decision was made on (the dialog reads it
+  nowhere else). A cancel changes nothing at all: no logout, no
+  wipe, no key forgotten, nothing announced to the other tabs, and the inactivity guard takes its
+  countdown back. Confirmed, the sign-out goes on as above: the logout, then the header read again
+  and the wipe, with its report sent at once. If the network went while the header was read or the
+  question was open, the logout is not tried: the sign-out is left pending and the wipe report
+  beside it, as one made without the network. With none waiting nothing is asked, and the logout
+  follows the read at once, so the common case still ends the session at the tap but for that read
+  (milliseconds where IndexedDB is healthy, at most 3 s). The count is the one read at the tap: a
+  form another tab queued between that read and the wipe goes with the copy unasked. While either
+  question is open from the inactivity warning's «Sign out now», the guard's countdown runs on
+  beneath it, with no warning put up over it (§3.4): online the server's clock runs on while the
+  person reads, so activity there renews the session, and with nobody answering by the end of the
+  window the guard takes the question down unanswered, a cancel, and signs out as its countdown
+  does, the copy kept.
 - **The sign-in page asks about the copy before the passkey offer**: a password sign-in of another
   account meets the switch first, and after a confirmed switch the offer waits for the next
   sign-in.
@@ -1759,9 +1801,10 @@ is needed.
 | `wipe.closed` | أُغلق الدخول على هذا الهاتف، فحُذفت البيانات المحفوظة عليه. | Access on this phone was closed, so its saved data was deleted. |
 | `wipe.accountStopped` | حسابك لم يعد نشطًا، لذلك حُذفت البيانات المحفوظة على هذا الهاتف. | Your account is no longer active, so the data saved on this phone was deleted. |
 | `wipe.discarded` | حُذفت معها طلبات لم تُرسل ({{count}}). | Unsent requests were deleted with it ({{count}}). |
-| `wipe.unsentWarning` (under `switchAccount` and `signOutOffline` when forms wait) | ستُحذف معها طلبات لم تُرسل ({{count}}). | Unsent requests will be deleted with it ({{count}}). |
+| `wipe.unsentWarning` (under `switchAccount` and `signOutOffline` when forms wait, and under `signOutUnsent`) | ستُحذف معها طلبات لم تُرسل ({{count}}). | Unsent requests will be deleted with it ({{count}}). |
 | `switchAccount` | على هذا الهاتف نسخة محفوظة لحساب آخر. الدخول بحساب آخر يحذفها. | This phone holds a saved copy for another account. Signing in with another account deletes it. |
 | `signOutOffline` | لا يوجد اتصال. سيُحذف كل ما على هذا الهاتف الآن، ويُغلق الدخول على الخادم عند أول اتصال. | No connection. Everything on this phone will be deleted now, and the server session is closed at the next connection. |
+| `signOutUnsent` (2026-12-06, the online sign-out while forms wait, §3.8; with `platform.shell.signOut` for its title and button and `common.cancel`) | تسجيل الخروج يحذف النسخة المحفوظة على هذا الهاتف. | Signing out deletes the saved copy on this phone. |
 | `lockNow` | قفل الآن | Lock now |
 | `security.title` | الاستخدام دون اتصال | Offline use |
 | `security.devices` | الهواتف التي تحمل نسخة محفوظة | Phones holding a saved copy |
@@ -2071,11 +2114,19 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
     `{grantId, checkSecret}`;
   - the deliberate sign-out: online, logout, then the wipe, with its report sent at once; not
     online, the wipe and a report, beside the platform's pending sign-out;
+  - the online sign-out with forms not yet sent (2026-12-06): asked first, with the header's count,
+    before the logout; a cancel does nothing at all; confirmed, the logout, then the wipe; no
+    question with none waiting, for another account's copy, for a header that cannot be read (wiped
+    after the logout), or for an account that cannot hold a copy (nothing read before the logout);
+    no logout tried when the network went during the read, nothing asked, or the question;
   - the account switch: cancel logs the new session out; confirm wipes and sends its report.
 - `apps/web/src/platform/auth/sign-out-wiring.spec.ts` (a source spec, S1 item 4): the countdown's
   `endSession` keeps its plain `logoutRequest()`; «Sign out now» calls `useSignOut`, never
   `endSession`, with the guard's `signedOutPath` less `?reason=idle`; the Topbar uses
-  `useSignOut('/login')`; both render its `confirmation`.
+  `useSignOut('/login')`; both render its `confirmation`; from 2026-12-06, the guard passes
+  `whileAsking`, so its tick runs while that confirmation is open and stops again as it closes,
+  puts no warning up over it, and its `expired` branch takes an open question down before it calls
+  `endSession`.
 - `apps/web/src/platform/auth/useSignOut.spec.ts` (S1 item 4): the per-account keys
   (`ecms.nav.recent.<userId>`, `ecms.offlineOffer.<userId>`, `ecms.session.lastActivityAt`) are
   cleared, and theme, locale, the passkey offer's «not now» and an ATM zone draft stay; a logout
@@ -2085,7 +2136,9 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   next bootstrap, which does not run while it is pending; another tab signs out at every
   deliberate sign-out, left pending or not; a successful sign-in drops it, and a tab whose session
   such a sign-in replaced leaves none and signs no other tab out, so the new person's session
-  survives.
+  survives; from 2026-12-06, `askQuestion` tells its caller as the question opens (with a way to
+  take it down, which is a cancel) and as it closes, before the answer is given back, and is
+  answered once.
 - `prf.spec.ts`:
   - the salt is a `Uint8Array`;
   - a user-handle mismatch is refused;
@@ -2223,7 +2276,7 @@ so `reconnect.ts` does not change.
   (`systemAdmin.settings.keys.auth.offline.enabled`, `systemAdmin.settings.descriptions.auth.offline.enabled`);
 - S3a: every other key, except those below;
 - S4: `queue.*`, `punchRegularize`, `expiry.last`, `expiry.endedQueue`, `reconnect.queue`,
-  `wipe.discarded`, `wipe.unsentWarning`;
+  `wipe.discarded`, `wipe.unsentWarning`; after it, `signOutUnsent` (2026-12-06, §8);
 - S3b: `method.pin`, `method.noPrfPin`, `pin.*`, `unlock.wrongPin`, `unlock.lastTry`.
 
 ### S0 — Docs and the device matrix (no product code merged)
@@ -2684,7 +2737,9 @@ from the matrix, in production with `auth.offline.enabled` off and the testers' 
   the forms a tab added are in plain text in its memory alone, sealed to the tab that renewed.
   `wipe.unsentWarning` is read from the copy's plain header by `SignOutOfflineDialog.tsx` and
   `LoginPage.tsx`'s `SwitchAccountStep` as each is shown, so `useSignOut.ts` and
-  `LoginPage.finish` are unchanged; the sign-in-again sheet's switch says it too. New also:
+  `LoginPage.finish` are unchanged; the sign-in-again sheet's switch says it too. (That is the
+  dialog's `offline` question, as S4 built it; since 2026-12-06 its online `unsent` question takes
+  the count the sign-out read, and `useSignOut.ts` has changed: the entry below.) New also:
   `modules/hr/attendance/components/regularization-form.ts` (the dialog's rules) and the specs
   `send-queue/queue-screens.spec.tsx` (every S4 string where it is drawn, My Attendance's queued
   rows included, and the two toasts where each is raised: `queue.saved` by the dialog, pinned from
@@ -2693,13 +2748,42 @@ from the matrix, in production with `auth.offline.enabled` off and the testers' 
   direct edit's runs `fileRegularization` in `RegularizationDialog.spec.tsx` through the app's own
   mutation defaults, and the same spec pins from the dialog's source that the dialog hands its
   `employeeId` to that call.
-- *Open for the owner (S4 review):* the online deliberate sign-out (`useSignOut.ts`
-  `endSessionAndCopy`, online) asks nothing and wipes the copy with every form still queued: the
-  sealed ones awaiting `queue.unlockToSend`, and the `refused` and `forbidden` ones not yet edited.
-  §3.14 names `wipe.unsentWarning` only before the offline sign-out and the account switch, so this
-  is as designed, but it departs from `wipe.ts`'s own rule that who wipes says so first. Whether the
-  online sign-out should also warn when forms wait (a dialog like `signOutOffline`, with new
-  words) is the owner's decision; nothing was changed.
+- *Decided by the owner on 2026-12-06 (raised by the S4 review), «أيوه، حذّر قبل المسح»:* the
+  online deliberate sign-out warns before it wipes a copy that still holds forms not yet sent. The
+  S4 review had found that it asked nothing and wiped the copy with every form still queued (the
+  sealed ones awaiting `queue.unlockToSend`, and the `refused` and `forbidden` ones not yet
+  edited), as §3.14 then had it but against `wipe.ts`'s own rule that who wipes says so first.
+  Built after S4, web only, with no server change (§3.8, «The online sign-out warns before it
+  wipes forms not yet sent»):
+  - `apps/web/src/platform/auth/useSignOut.ts`: `endSessionAndCopy`, online, reads this account's
+    header before anything is sent (an account that can hold a copy only), and with
+    `queueCount > 0` asks `confirm({ variant: 'unsent', unsent })` before the logout; a cancel
+    answers null with nothing done; asked or not, the logout is tried only if the page is still
+    online after the read. The not-online question is `confirm({ variant: 'offline' })`.
+    The hook's `confirmation` stays the one element every caller renders, now with the question
+    asked, put by `askQuestion`; `signOut(whileAsking?)` tells its caller as that question opens
+    and closes.
+  - `apps/web/src/platform/auth/IdleSessionGuard.tsx`: «Sign out now» passes `whileAsking`, so
+    the countdown runs on beneath the question, either one (§3.4): before, it waited for the answer,
+    which online left the server's clock running unrenewed and, with nobody answering, the account's
+    screen up for good. It puts no warning up over the question (a second `Dialog` over it could
+    leave the page unable to scroll once both had closed). At the end of the window the tick takes
+    the question down unanswered, and the next tick ends the session through `endSession`, the
+    copy kept.
+  - `apps/web/src/platform/offline/SignOutOfflineDialog.tsx`: the `variant` prop (`offline` by
+    default, or `unsent` with the count given), which says `signOutUnsent` instead of
+    `signOutOffline`.
+  - `apps/web/src/platform/localization/i18n.ts`: `platform.offline.signOutUnsent` (§3.14), which
+    says the saved copy goes, so that `wipe.unsentWarning` under it («ستُحذف معها…», "with it")
+    names the copy.
+  - `apps/web/src/platform/offline/wipe.ts`: its rule that who wipes says so first names the online
+    sign-out too.
+  - Tests: the online cases of `wipe.spec.ts` (asked before the logout, a cancel doing nothing,
+    the order, the network lost while asked or while the header was read, none waiting, another
+    account's copy, an unreadable header, an account that cannot hold a copy, the offline question
+    unchanged); `askQuestion` in `useSignOut.spec.ts`; the source pins of
+    `apps/web/src/platform/auth/sign-out-wiring.spec.ts`, the guard's included; and the online
+    question's words and count in both languages in `send-queue/queue-screens.spec.tsx`.
 
 ### S3b — The PIN
 
@@ -2785,6 +2869,13 @@ treated exactly as if the switch were on; every other account exactly as with it
 account off the list, or emptying it, wipes its phones at their next contact (§3.13). When the
 switch goes on for everyone the list is emptied in the same visit, so that the switch alone is the
 emergency off afterwards (OM10, §3.13).
+
+**Decided on 2026-12-06: the online sign-out warns before it wipes forms not yet sent.** The S4
+review found that a deliberate sign-out made online deleted the copy with the forms still waiting
+in it, without a word (§7 S4). Asked whether it should warn first, the owner answered
+«أيوه، حذّر قبل المسح» (yes, warn before the wipe): when forms wait, the sign-out shows their count
+before it signs out, like the question a sign-out without the network asks, and a cancel changes
+nothing at all. As built: `signOutUnsent` (§3.8, §3.14).
 
 **Put to him on 2026-12-01, answered the same day.** The design review of ADR-043 and ADR-044
 (Review trail) ran after he had answered, and raised three points: Q6, the PIN residual, which was

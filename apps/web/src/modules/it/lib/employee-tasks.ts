@@ -610,13 +610,23 @@ export const isTextField = (target: unknown): boolean => {
 /** A clipboard text that is one link and nothing else: what a browser's «Copy image» writes. */
 const LONE_LINK = /^(?:https?|data|blob|file):\S*$/iu;
 
+/** The words an HTML fragment shows — its comments, styles, scripts and tags aside. */
+const markupText = (html: string): string =>
+  html
+    .replace(/<!--[\s\S]*?-->/gu, '')
+    .replace(/<(style|script)\b[\s\S]*?<\/\1\s*>/giu, '')
+    .replace(/<[^>]*>/gu, '')
+    .replace(/&nbsp;|&#160;/giu, ' ')
+    .trim();
+
 /**
  * The images a paste adds. None when the clipboard also carries real text and the paste lands in a
  * text field: a copy from Excel or Word puts a picture of the cells beside the text, and the text is
- * what was meant, so the field's own paste runs. Real text is plain text other than a lone link — a
- * browser's «Copy image» writes the image with only its markup (`<img>`) and, outside macOS, its
- * address as the plain text, and the image is what was meant. A screenshot alone still adds its
- * image, and so does a paste outside a text field.
+ * what was meant, so the field's own paste runs. Plain text that is a lone link is not real text
+ * when the markup beside it shows no words — a browser's «Copy image» writes the image with only its
+ * `<img>` markup and, outside macOS, its address as the plain text, and the image is what was meant.
+ * A spreadsheet cell holding only a link shows that link in its markup, so it stays text. A
+ * screenshot alone still adds its image, and so does a paste outside a text field.
  */
 export const pastedImages = (
   data: {
@@ -632,7 +642,10 @@ export const pastedImages = (
   );
   if (images.length === 0) return [];
   const text = data.types.includes('text/plain') ? data.getData('text/plain').trim() : '';
-  const carriesText = text !== '' && !LONE_LINK.test(text);
+  const imageAddress =
+    LONE_LINK.test(text) &&
+    (!data.types.includes('text/html') || markupText(data.getData('text/html')) === '');
+  const carriesText = text !== '' && !imageAddress;
   return carriesText && isTextField(target) ? [] : images;
 };
 
@@ -680,6 +693,34 @@ export const taskReadIsLost = (error: unknown): boolean =>
 /** How often a task's reads poll: `everyMs`, and never again once the task is lost. */
 export const taskPollEvery = (error: unknown, everyMs: number): number | false =>
   taskReadIsLost(error) ? false : everyMs;
+
+/** A task lost to its reader: which, when, and the refusal (403 or 404). */
+export interface TaskLoss {
+  taskId: string;
+  at: number;
+  error: ApiError;
+}
+
+/**
+ * The loss that still holds for `taskId`: the latest 403 or 404 that no successful read has
+ * followed. A later failure of any other kind — a 502 while the API restarts — does not bring the
+ * task back on screen; only a read that answers it does. Hands back `previous` itself while
+ * nothing changed, so a page can keep it in state.
+ */
+export const taskLossNow = (
+  previous: TaskLoss | null,
+  taskId: string,
+  read: { error: unknown; errorUpdatedAt: number; dataUpdatedAt: number },
+): TaskLoss | null => {
+  const kept = previous !== null && previous.taskId === taskId ? previous : null;
+  const latest =
+    read.error instanceof ApiError &&
+    taskReadIsLost(read.error) &&
+    (kept === null || read.errorUpdatedAt > kept.at)
+      ? { taskId, at: read.errorUpdatedAt, error: read.error }
+      : kept;
+  return latest !== null && read.dataUpdatedAt < latest.at ? latest : null;
+};
 
 export interface TaskImageReader {
   /** The images on the page now: each not yet read, or not being read, is read — one at a time. */

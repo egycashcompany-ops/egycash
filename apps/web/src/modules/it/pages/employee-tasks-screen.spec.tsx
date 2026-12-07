@@ -149,7 +149,8 @@ const failRead = (qc: QueryClient, queryKey: readonly unknown[], error: ApiError
     ...query.state,
     status: 'error',
     error,
-    errorUpdatedAt: 1,
+    // After the last good read, as a later poll's failure is.
+    errorUpdatedAt: query.state.dataUpdatedAt + 1,
     fetchFailureCount: 1,
   });
 };

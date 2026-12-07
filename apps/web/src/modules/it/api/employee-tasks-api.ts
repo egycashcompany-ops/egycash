@@ -184,9 +184,11 @@ export const useEmployeeTask = (id: string) =>
     queryKey: employeeTaskKeys.task(id),
     queryFn: () => getEmployeeTask(id),
     enabled: id !== '',
-    // A task lost to the reader (403, 404) is not asked for again: the page says so once.
+    // A task lost to the reader (403, 404) is not asked for again — not on a timer, on focus or on
+    // reconnecting: the page says so once.
     refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
     refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
+    refetchOnReconnect: (query) => !taskReadIsLost(query.state.error),
     // A first read is fresh: a person who taps a notification sees the task as it is now.
     staleTime: 0,
     retry: false,
@@ -199,6 +201,7 @@ export const useEmployeeTaskThread = (id: string, enabled: boolean) =>
     enabled: enabled && id !== '',
     refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
     refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
+    refetchOnReconnect: (query) => !taskReadIsLost(query.state.error),
     staleTime: 0,
   });
 

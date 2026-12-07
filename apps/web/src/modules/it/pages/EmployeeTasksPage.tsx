@@ -163,7 +163,8 @@ export const EmployeeTasksPage = (): JSX.Element => {
       view: next === fallback ? null : next,
       assignee: next === 'assignedToMe' ? null : assigneeUserId || null,
     });
-  const filtered = search !== '' || programId !== '' || assigneeUserId !== '' || includeCancelled;
+  const filtered =
+    search.trim() !== '' || programId !== '' || assigneeUserId !== '' || includeCancelled;
 
   // ── The acts: a button, or a drop ────────────────────────────────────────────────────────────
   const [creating, setCreating] = useState(false);
@@ -377,7 +378,7 @@ export const EmployeeTasksPage = (): JSX.Element => {
               value={search}
               ariaLabel={t('it.employeeTasks.filters.search')}
               placeholder={t('it.employeeTasks.filters.searchPlaceholder')}
-              onChange={(value) => patch({ q: value.trim() === '' ? null : value })}
+              onChange={(value) => patch({ q: value === '' ? null : value })}
             />
           </FilterField>
           <FilterField

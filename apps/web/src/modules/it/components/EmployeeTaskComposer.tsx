@@ -9,8 +9,8 @@
 // made once per comment, so a double press posts it once.
 //
 // WHILE A COMMENT IS ON ITS WAY — posting, or its images going up — the box takes nothing new: no
-// typing, no drop, no paste, no Ctrl+Enter. While a pick is still being drawn small, typing goes on;
-// only a new drop or paste, Send and Ctrl+Enter wait for it. A comment's images are the
+// typing, no pick, drop or paste, no Ctrl+Enter. While a pick is still being drawn small, typing and
+// more images go on; only Send and Ctrl+Enter wait for it. A comment's images are the
 // ones it was posted with, exactly; they are what is sent, and what is cleared once they are up. And
 // while the box is on the page, a file let go outside it does nothing (the browser would otherwise
 // open the file in the app's place, and the draft would be lost).
@@ -79,10 +79,13 @@ export const EmployeeTaskComposer = ({
     imageIds: readonly string[];
   } | null>(null);
   const closed = isItEmployeeTaskClosed(task.status);
-  const busy = comment.isPending || uploading || images.preparing;
+  /** A comment on its way: posting, or its images going up. */
+  const sending = comment.isPending || uploading;
+  /** …or a pick still being drawn small: the comment cannot be sent yet. */
+  const busy = sending || images.preparing;
   const drop = useImageDropAndPaste(
     (files) => void images.add(files),
-    !closed && leftover === null && task.abilities.comment && !busy,
+    !closed && leftover === null && task.abilities.comment && !sending,
   );
   useEffect(() => ignoreFileDrops(window), []);
 
@@ -160,7 +163,7 @@ export const EmployeeTaskComposer = ({
         rows={3}
         value={body}
         maxLength={IT_EMPLOYEE_TASK_COMMENT_MAX}
-        disabled={leftover !== null || comment.isPending || uploading}
+        disabled={leftover !== null || sending}
         aria-label={t('it.employeeTasks.composer.label')}
         placeholder={t('it.employeeTasks.composer.placeholder')}
         onChange={(event) => setBody(event.target.value)}
@@ -186,7 +189,7 @@ export const EmployeeTaskComposer = ({
             <div className="flex items-center gap-2">
               <ImagePickButton
                 onFiles={(files) => void images.add(files)}
-                disabled={busy || images.items.length >= IT_EMPLOYEE_TASK_COMMENT_IMAGES_MAX}
+                disabled={sending || images.items.length >= IT_EMPLOYEE_TASK_COMMENT_IMAGES_MAX}
               />
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 {t('it.employeeTasks.composer.imagesHint', {

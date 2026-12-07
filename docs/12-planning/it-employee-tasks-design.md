@@ -354,9 +354,10 @@ When one assignee of several finishes, the card may stay where it is, and the to
 
 **A paste** (Ctrl+V) adds the images on the clipboard, except when it lands in a text field and the
 clipboard also holds real text. A copy from Excel or Word puts a picture of the cells beside the
-text, and the text is what was meant, so the field's own paste runs. A lone link is not real text: a
-browser's «Copy image» writes the image's address beside the image, and the image is what was
-meant. While the dialog or the comment box is open, a file let go outside its drop zone does
+text, and the text is what was meant, so the field's own paste runs. A lone link is not real text
+when the markup beside it shows no words: a browser's «Copy image» writes the image's address and
+an `<img>` beside the image, and the image is what was meant. A spreadsheet cell holding only a link
+shows that link in its markup, so it stays text. While the dialog or the comment box is open, a file let go outside its drop zone does
 nothing, so the browser cannot open the file in the app's place and lose the form.
 
 **Images upload one at a time,** each with its own progress:
@@ -367,9 +368,9 @@ If an image fails, the task or comment still stands. The dialog or composer says
 failed and offers «إضافة صورة» to try again, for 30 minutes after the post or comment was made.
 
 **While a comment is on its way** (posting, or its images going up), the comment box takes no
-typing, drop, paste or Ctrl+Enter. A comment's images are exactly those in the box when it was sent:
-they are what is uploaded, and what leaves the box once up. While a picked image is still being
-prepared (§7.3), typing goes on; only a new image, Send and Ctrl+Enter wait for it.
+typing, pick, drop, paste or Ctrl+Enter. A comment's images are exactly those in the box when it was
+sent: they are what is uploaded, and what leaves the box once up. While a picked image is still being
+prepared (§7.3), typing and more images go on; only Send and Ctrl+Enter wait for it.
 
 **Editing** changes the text, the program, the due date and the assignees. It does not change images:
 a later image goes in a comment.
@@ -824,9 +825,12 @@ itself, because it has no reach data.
     says what failed, and the next read draws it afresh.
   - A 404 or 403 on the task is final (`taskReadIsLost`): the reader was taken off it, or lost both
     keys. The page takes the task off, says «هذه المهمة لم تعد متاحة لك» for the 404 and shows the
-    error for the 403, and stops asking.
-  - The search box keeps what was typed; the query sends at most `IT_EMPLOYEE_TASK_SEARCH_MAX`
-    (100) characters of it, so a long search is cut, never refused.
+    error for the 403, and stops asking — on a timer, on focus and on reconnecting. Only a read that
+    answers brings the task back; a later failure of another kind does not (`taskLossNow`). A thread
+    read refused the same way asks for the task at once, so the page leaves without waiting.
+  - The search box and the address keep exactly what was typed, blanks included; the query sends
+    the trimmed text, at most `IT_EMPLOYEE_TASK_SEARCH_MAX` (100) characters of it, so a long
+    search is cut, never refused.
   - A person who taps a notification opens the task with a fresh read.
   - The thread is read whole, 100 entries a page, at most 20 pages (2,000 entries).
 - **Pure rules** in `lib/employee-tasks.ts`, with a spec:
@@ -956,7 +960,7 @@ audits each file it stores or deletes.
     descriptions; assignees as id, name and step) and 7 counts.
   - **When it stops:** polling stops while the tab is hidden, and for good on a task lost to its
     reader (§7.4). An image shown is fetched once per file id and then served from the browser; one
-    that failed is read again at most 10 times (§7.3).
+    that failed is read at most 10 times in all (§7.3).
 - **Storage.** Screenshots are kept as long as their task. A heavy year might bring 5,000 tasks,
   with 5 images each at about 300 KB after the browser's redraw: some 7.5 GB a year in object
   storage. The cap per post (10) and per comment (6), and the 30-minute window, bound what one person
@@ -1322,3 +1326,14 @@ that change behaviour, and where this document now says so:
 The other fixes were to tests only: the HR-only confinement's all-HR system role has its own
 fixture again, since self-service now carries an IT key; and the «المسندة إليّ» view and the empty
 picker at `own` now have tests that fail without their rule.
+
+A third review, of the second round's fixes, confirmed 4 more, fixed the same way:
+- a search of blanks only made the box and the address differ, and the page pushed the address
+  again every 300 ms; the address now keeps exactly what was typed (§7.4);
+- a paste while a pick was prepared fell to the field's own paste, typing an image's address into
+  the comment; only a comment on its way now holds images back (§3.5);
+- a spreadsheet cell holding only a link was taken as a browser's «Copy image»; a lone link counts
+  as an image's address only when the markup shows no words (§3.5);
+- a lost task was still read again on reconnecting, repeating the error, and a 502 then brought it
+  back on screen; it is no longer read on reconnecting, only a read that answers brings it back, and
+  a lost thread asks for the task at once (§7.4).

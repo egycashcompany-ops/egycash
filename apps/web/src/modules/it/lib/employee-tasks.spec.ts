@@ -47,6 +47,7 @@ import {
   takeImageFiles,
   taskImageFileName,
   taskImageRoute,
+  taskLossNow,
   taskPollEvery,
   taskReadIsLost,
   uploadTaskImagesInOrder,
@@ -743,16 +744,17 @@ describe('an edit refused as stale, rebased on the task as it is now (§5.4)', (
 describe('a paste (§3.5)', () => {
   const png = new File([new Uint8Array(8)], 'image.png', { type: 'image/png' });
   const cells = 'Branch\tAmount\nCairo\t1,200';
-  /** A clipboard: its types, its files, and the plain text it holds (Excel cells by default). */
+  /** A clipboard: its types, its files, its plain text (Excel cells by default) and its markup. */
   const clip = (
     types: string[],
     files: File[] = [png],
     text: string = types.includes('text/plain') ? cells : '',
+    html = '<img src="x.png">',
   ) => ({
     files,
     types,
     getData: (format: string): string =>
-      format === 'text/plain' ? text : format === 'text/html' ? '<img src="x.png">' : '',
+      format === 'text/plain' ? text : format === 'text/html' ? html : '',
   });
   const textarea = { tagName: 'TEXTAREA' };
 
@@ -783,6 +785,28 @@ describe('a paste (§3.5)', () => {
     expect(pastedImages(clip(['text/plain', 'Files'], [png], '  \n '), textarea)).toEqual([png]);
     // A link with words around it is text.
     expect(pastedImages(clip(['text/plain', 'Files'], [png], `See ${link}`), textarea)).toEqual([]);
+    // Chromium on Windows wraps the <img> in a fragment, with comments and no words of its own.
+    const fragment =
+      '<html><body>\r\n<!--StartFragment--><img src="https://chat.example.com/a.png" alt="Screenshot 1"/><!--EndFragment-->\r\n</body></html>';
+    expect(
+      pastedImages(clip(['text/plain', 'text/html', 'Files'], [png], link, fragment), textarea),
+    ).toEqual([png]);
+  });
+
+  it('leaves a spreadsheet cell that holds only a link to a text field: its markup shows the link', () => {
+    const cell = 'https://helpdesk.example.com/ticket/123\r\n';
+    const markup =
+      '<html><head><meta charset="utf-8"><style>td { font-family: Calibri; }</style><!--[if gte mso 9]><xml><x:ExcelWorkbook/></xml><![endif]--></head>' +
+      '<body><table><tr><td><a href="https://helpdesk.example.com/ticket/123">https://helpdesk.example.com/ticket/123</a></td></tr></table></body></html>';
+    const types = ['text/plain', 'text/html', 'text/rtf', 'Files'];
+    expect(pastedImages(clip(types, [png], cell, markup), textarea)).toEqual([]);
+    // A cell whose markup shows its words only through &nbsp; and styles is still no image's address.
+    expect(
+      pastedImages(
+        clip(types, [png], cell, '<style>p{}</style><p>&nbsp;Ticket&nbsp;</p>'),
+        textarea,
+      ),
+    ).toEqual([]);
   });
 
   it('still takes the picture where no text can go', () => {
@@ -841,6 +865,38 @@ describe('a task lost to its reader (§7.4)', () => {
     expect(taskReadIsLost(new ApiError('UNAUTHENTICATED', 'expired', 401))).toBe(false);
     expect(taskReadIsLost(new TypeError('Failed to fetch'))).toBe(false);
     expect(taskReadIsLost(null)).toBe(false);
+  });
+
+  it('stays lost until a read answers — a later failure of another kind does not bring it back', () => {
+    const gone = new ApiError('NOT_FOUND', 'gone', 404);
+    const blip = new ApiError('INTERNAL', 'Bad gateway', 502);
+    // Read at 100, refused for good at 200.
+    const lost = taskLossNow(null, 'A', { error: gone, errorUpdatedAt: 200, dataUpdatedAt: 100 });
+    expect(lost).toEqual({ taskId: 'A', at: 200, error: gone });
+    // The same refusal again: the very same loss, so a page keeping it in state settles.
+    expect(taskLossNow(lost, 'A', { error: gone, errorUpdatedAt: 200, dataUpdatedAt: 100 })).toBe(
+      lost,
+    );
+    // A 502 at 300 (a reconnect during a deploy): still lost, with the 404 to say so.
+    expect(taskLossNow(lost, 'A', { error: blip, errorUpdatedAt: 300, dataUpdatedAt: 100 })).toBe(
+      lost,
+    );
+    // A read that answers at 400: back.
+    expect(taskLossNow(lost, 'A', { error: null, errorUpdatedAt: 300, dataUpdatedAt: 400 })).toBe(
+      null,
+    );
+    // Another task is not lost by this one's loss, though its own last read is older.
+    expect(taskLossNow(lost, 'B', { error: null, errorUpdatedAt: 0, dataUpdatedAt: 50 })).toBe(
+      null,
+    );
+    // A blip alone loses nothing; a 403 does.
+    expect(taskLossNow(null, 'A', { error: blip, errorUpdatedAt: 200, dataUpdatedAt: 100 })).toBe(
+      null,
+    );
+    const denied = new ApiError('FORBIDDEN', 'no', 403);
+    expect(
+      taskLossNow(null, 'A', { error: denied, errorUpdatedAt: 200, dataUpdatedAt: 100 })?.error,
+    ).toBe(denied);
   });
 
   it('is never asked for again; a blip is', () => {

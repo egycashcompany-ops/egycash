@@ -50,19 +50,25 @@ describe('the create and edit dialog', () => {
 describe('the comment box', () => {
   const composer = source('EmployeeTaskComposer.tsx');
 
-  it('takes no drop or paste while a comment, its images or a pick are on their way', () => {
-    const busy = 'const busy = comment.isPending || uploading || images.preparing;';
-    expect(composer).toContain(busy);
+  const sending = 'const sending = comment.isPending || uploading;';
+  const busy = 'const busy = sending || images.preparing;';
+
+  it('takes no pick, drop or paste while a comment or its images are on their way', () => {
+    // A pick still being drawn small holds nothing back: a paste then would fall to the field's own
+    // paste — an image's address typed into the comment, or the image lost without a word.
+    expect(composer).toContain(sending);
+    expect(composer.indexOf(sending)).toBeLessThan(composer.indexOf('useImageDropAndPaste('));
     const hook = between(composer, 'useImageDropAndPaste(', ');');
-    expect(composer.indexOf(busy)).toBeLessThan(composer.indexOf('useImageDropAndPaste('));
-    expect(hook).toContain('!closed && leftover === null && task.abilities.comment && !busy');
+    expect(hook).toContain('!closed && leftover === null && task.abilities.comment && !sending');
+    expect(between(composer, '<ImagePickButton', '/>')).toContain('disabled={sending ||');
   });
 
   it('takes no typing while a comment or its images are on their way, and no Ctrl+Enter while busy', () => {
     // Typing goes on while a pick is drawn small: a disabled box would drop the keys and its focus.
     const textarea = between(composer, '<Textarea', '/>');
-    expect(textarea).toContain('disabled={leftover !== null || comment.isPending || uploading}');
-    expect(textarea).not.toContain('preparing');
+    expect(textarea).toContain('disabled={leftover !== null || sending}');
+    expect(textarea).not.toContain('busy');
+    expect(composer).toContain(busy);
     expect(between(composer, 'const post = async', 'try {')).toContain(
       "if (text === '' || busy) return;",
     );
@@ -102,19 +108,19 @@ describe('the board', () => {
   const board = source('../pages/EmployeeTasksPage.tsx');
 
   it('keeps the search box as typed — only the query sent is cut — so the box and the address agree', () => {
-    // A cut here leaves the box longer than the address forever, and each debounce pushes again.
+    // A box that differs from the address — cut to 100, or blanks dropped — differs forever, and
+    // each debounce pushes the address again.
     const search = between(board, '<SearchInput', '/>');
-    expect(search).toContain(
-      "onChange={(value) => patch({ q: value.trim() === '' ? null : value })}",
-    );
+    expect(search).toContain("onChange={(value) => patch({ q: value === '' ? null : value })}");
     expect(search).not.toContain('slice');
+    expect(search).not.toContain('trim');
   });
 });
 
 describe('the task and its thread', () => {
   const api = source('../api/employee-tasks-api.ts');
 
-  it('stop asking once the task is lost to the reader, and only then', () => {
+  it('stop asking once the task is lost to the reader — on a timer, on focus, on reconnecting', () => {
     for (const read of ['getEmployeeTask(id)', 'getEmployeeTaskThread(id)']) {
       const options = between(api, `queryFn: () => ${read}`, '});');
       expect(options).toContain(
@@ -123,6 +129,23 @@ describe('the task and its thread', () => {
       expect(options).toContain(
         'refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error)',
       );
+      expect(options).toContain(
+        'refetchOnReconnect: (query) => !taskReadIsLost(query.state.error)',
+      );
     }
+  });
+});
+
+describe('the task page', () => {
+  const page = source('../pages/EmployeeTaskPage.tsx');
+
+  it('keeps a lost task off the page until a read answers, and leaves when the thread is lost', () => {
+    expect(page).toContain('const lossNow = taskLossNow(loss, id, task);');
+    expect(page).toContain('if (lossNow !== loss) setLoss(lossNow);');
+    expect(page).toContain('if (task.data === undefined || lossNow !== null) {');
+    expect(page).toContain('const threadLost = taskReadIsLost(thread.error);');
+    expect(between(page, 'useEffect(() => {', '}, [threadLost, refetchTask]);')).toContain(
+      'if (threadLost) void refetchTask();',
+    );
   });
 });

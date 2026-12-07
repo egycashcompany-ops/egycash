@@ -3,10 +3,15 @@
 // precedence is pinned case by case here.
 import { describe, expect, it } from 'vitest';
 import {
+  CancelItEmployeeTaskSchema,
   CreateItEmployeeTaskCommentSchema,
   CreateItEmployeeTaskSchema,
   IT_EMPLOYEE_TASK_ASSIGNEES_MAX,
   IT_EMPLOYEE_TASK_COMMENT_MAX,
+  IT_EMPLOYEE_TASK_DESCRIPTION_MAX,
+  ItEmployeeTaskImageFieldsSchema,
+  ListItEmployeeTaskPeopleQuerySchema,
+  ListItEmployeeTaskThreadQuerySchema,
   IT_EMPLOYEE_TASK_NOTE_MAX,
   IT_EMPLOYEE_TASK_TITLE_MAX,
   ListItEmployeeTasksQuerySchema,
@@ -121,9 +126,12 @@ describe('the request shapes', () => {
     );
   });
 
-  it('takes a comment of images alone, and refuses one past the limit', () => {
+  it('needs a comment to have text, within the limit', () => {
     expect(
-      CreateItEmployeeTaskCommentSchema.safeParse({ clientRequestId: UUID, body: '' }).success,
+      CreateItEmployeeTaskCommentSchema.safeParse({ clientRequestId: UUID, body: '  ' }).success,
+    ).toBe(false);
+    expect(
+      CreateItEmployeeTaskCommentSchema.safeParse({ clientRequestId: UUID, body: 'Done' }).success,
     ).toBe(true);
     expect(
       CreateItEmployeeTaskCommentSchema.safeParse({
@@ -131,6 +139,32 @@ describe('the request shapes', () => {
         body: 'x'.repeat(IT_EMPLOYEE_TASK_COMMENT_MAX + 1),
       }).success,
     ).toBe(false);
+  });
+
+  it('caps the people and thread pages, and checks the image fields', () => {
+    expect(ListItEmployeeTaskPeopleQuerySchema.safeParse({ pageSize: '21' }).success).toBe(false);
+    expect(ListItEmployeeTaskPeopleQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
+    expect(ListItEmployeeTaskThreadQuerySchema.safeParse({ pageSize: '101' }).success).toBe(false);
+    expect(ItEmployeeTaskImageFieldsSchema.safeParse({ clientFileId: UUID }).success).toBe(true);
+    expect(ItEmployeeTaskImageFieldsSchema.safeParse({ clientFileId: 'x' }).success).toBe(false);
+    expect(
+      ItEmployeeTaskImageFieldsSchema.safeParse({ clientFileId: UUID, commentId: 'nope' }).success,
+    ).toBe(false);
+  });
+
+  it('caps the description and needs a note to cancel', () => {
+    expect(
+      CreateItEmployeeTaskSchema.safeParse({
+        clientRequestId: UUID,
+        title: 'T',
+        assigneeUserIds: [ID(1)],
+        description: 'x'.repeat(IT_EMPLOYEE_TASK_DESCRIPTION_MAX + 1),
+      }).success,
+    ).toBe(false);
+    expect(CancelItEmployeeTaskSchema.safeParse({ note: '' }).success).toBe(false);
+    expect(CancelItEmployeeTaskSchema.safeParse({ note: 'Not needed any more' }).success).toBe(
+      true,
+    );
   });
 
   it('runs a search of two characters or more only', () => {

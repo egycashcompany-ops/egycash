@@ -821,25 +821,28 @@ export const ErrorCodes = {
   IT_EMPLOYEE_TASK_NOT_UPLOADER: 'IT_EMPLOYEE_TASK_NOT_UPLOADER',
   /** 403 — a person named is outside the reach of the caller's assign key. Nothing was written. */
   IT_EMPLOYEE_TASK_OUT_OF_SCOPE: 'IT_EMPLOYEE_TASK_OUT_OF_SCOPE',
-  /**
-   * 409 — another user already used this `clientRequestId`. Nothing was written; the form makes a
-   * new id. The same user repeating it gets 200 with what exists.
-   */
-  IT_EMPLOYEE_TASK_REQUEST_REUSED: 'IT_EMPLOYEE_TASK_REQUEST_REUSED',
   /** 422 — the task is confirmed or cancelled, and so read-only. */
   IT_EMPLOYEE_TASK_CLOSED: 'IT_EMPLOYEE_TASK_CLOSED',
   /** 422 — a confirm or a return before every assignee reported «منتهية». */
   IT_EMPLOYEE_TASK_NOT_AWAITING: 'IT_EMPLOYEE_TASK_NOT_AWAITING',
-  /** 422 — the caller named themselves: nobody is given their own task, so nobody accepts their own work. */
+  /**
+   * 422 — the caller, or the task's creator, was named as an assignee: nobody is given their own
+   * task, so nobody accepts their own work.
+   */
   IT_EMPLOYEE_TASK_SELF_ASSIGN: 'IT_EMPLOYEE_TASK_SELF_ASSIGN',
   /** 422 — a person named is not an active employee login, or does not hold the view key. */
   IT_EMPLOYEE_TASK_NOT_ASSIGNABLE: 'IT_EMPLOYEE_TASK_NOT_ASSIGNABLE',
   /** 422 — «مؤجلة» was reported without saying why. */
   IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'IT_EMPLOYEE_TASK_NOTE_REQUIRED',
-  /** 422 — the post or the comment was made more than `IT_EMPLOYEE_TASK_UPLOAD_WINDOW_MINUTES` ago; no file was stored. */
+  /**
+   * 422 — the post or the comment was made more than `IT_EMPLOYEE_TASK_UPLOAD_WINDOW_MINUTES`
+   * ago; no file was stored.
+   */
   IT_EMPLOYEE_TASK_UPLOAD_WINDOW: 'IT_EMPLOYEE_TASK_UPLOAD_WINDOW',
   /** 422 — the post already holds 10 images, or the comment 6; no file was stored. */
   IT_EMPLOYEE_TASK_TOO_MANY_FILES: 'IT_EMPLOYEE_TASK_TOO_MANY_FILES',
+  /** 422 — the `programId` names no active product in the software register. Nothing was written. */
+  IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN: 'IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN',
 
   // ── IT consumables: the printer counter («عداد الطابعة», docs/12-planning/it-module-design.md §2.11)
   /**

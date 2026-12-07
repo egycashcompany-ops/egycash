@@ -136,13 +136,15 @@ Each item says what was chosen, the alternative, and what the alternative costs.
     therefore gets an IT section holding this one page; the IT home shows such a reader only its chip.
     The alternative is a self-service entry, outside IT.
 13. **Closed tasks are read-only.** Nobody can comment on or add screenshots to a confirmed or cancelled
-    task, and the thread stays as it was when the task closed. The alternative, comments after
-    closing, would let a "thank you" thread grow under every finished task.
+    task, and the thread stays as it was when the task closed; the one change a closed task allows is
+    a manager removing an image (item 15). The alternative, comments after closing, would let a
+    "thank you" thread grow under every finished task.
 14. **«مكتملة» on the board holds 30 days** of confirmed tasks; a search reaches older ones. The
     alternative, every confirmed task, would grow the board without end.
-15. **A screenshot posted by mistake can be removed** by whoever posted it, or by a manager, while the
-    task is open; its place shows «أُزيلت الصورة» (image removed). The alternative, no removal, would
-    keep a sensitive screenshot in front of every reader.
+15. **A screenshot posted by mistake can be removed:** by whoever posted it or by a manager while the
+    task is open, and by a manager after it closes, since a sensitive image may be noticed late. Its
+    place shows «أُزيلت الصورة» (image removed), and the thread records who removed it. The
+    alternative, no removal, would keep a sensitive screenshot in front of every reader.
 16. **Comments are for the people on the task:** the creator, the assignees and the managers. Someone
     who can read a task only through a wider view key reads it and does not comment. The
     alternative would let anyone with a wide view key post on every task in their scope and notify
@@ -233,7 +235,6 @@ Every string goes into the `it.employeeTasks.*` keys of the shared
 | closed | «المهمة مغلقة» | This task is closed |
 | stale | «تغيّرت المهمة — أُعيد تحميلها» | The task changed — reloaded |
 | suspended login | «الحساب موقوف» | Account suspended |
-| cannot open tasks | «لا يمكنه فتح المهام» | Cannot open tasks |
 | picker hint | «يظهر هنا من لديهم حساب على ECMS فقط» | Only people with an ECMS login appear here |
 | refused drop | «لا يمكن نقل مهمة لست مكلَّفًا بها» | You cannot move a task you are not assigned to |
 | refused drop (manager) | «يؤكّد المسؤول المهمة أو يعيدها من «بانتظار التأكيد» فقط» | A manager confirms or returns a task only from «Awaiting confirmation» |
@@ -247,8 +248,8 @@ The page's name uses «مهمات», as the owner wrote it; sentences use «ال
 
 ## 3. What the user sees
 
-`/it/employee-tasks`, «مهمات الموظفين», in the IT section of the sidebar, with the existing `clipboard`
-icon, after «شبكة أجهزة البصمة». A task opens at `/it/employee-tasks/:id`, as a ticket opens at
+`/it/employee-tasks`, «مهمات الموظفين», in the IT section of the sidebar, with the `briefcase` icon,
+which no other IT row wears, after «شبكة أجهزة البصمة». A task opens at `/it/employee-tasks/:id`, as a ticket opens at
 `/it/tickets/:id`.
 
 ### 3.1 The header
@@ -318,10 +319,8 @@ When one assignee of several finishes, the card may stay where it is, and the to
    - the code, the title, the description, the program and the due date;
    - its images, as thumbnails, each opening full size.
 2. **The people:** each assignee with their step, its time and its note.
-   - «الحساب موقوف» marks a login that is no longer active.
-   - «لا يمكنه فتح المهام» marks someone who no longer holds the view key (§9).
-
-   Either way, a manager knows to remove that person before confirming.
+   «الحساب موقوف» marks a login that is no longer active, so a manager knows to remove that person
+   before confirming.
 3. **The reader's actions:**
    - an assignee: the step buttons;
    - a manager: «تأكيد الإنجاز», «لم تنتهِ — إعادة», «تعديل» and «إلغاء المهمة».
@@ -433,10 +432,10 @@ Each hierarchical part matches one field (`assignees.branchId`, `assignees.depar
   stays out of it, and IT's own spec pins that IT's widening runs (§11).
 
 **The assign key.** No role is seeded with it. Super-admin holds every key; the owner, or an
-administrator he asks, gives it in a role at the scope of §1.3 item 17. The same role should also
-grant `itEmployeeTask.view` at that scope, because the page's route is guarded on the view key
-(§7.4); every employee already holds it at `own`. At `own` the assign key covers nobody: the picker
-is empty and a create is refused.
+administrator he asks, gives it in a role at the scope of §1.3 item 17. An account without an
+employee login also needs `itEmployeeTask.view` (at `own`) for the page and its sidebar row, which
+are guarded on the view key (§7.4); every employee login holds it through self-service. At `own`
+the assign key covers nobody: the picker is empty and a create is refused.
 
 ### 5.2 Who covers whom, and who manages
 
@@ -457,14 +456,23 @@ stored placement:
 - they are the creator, or their assign key's scope is `creatorScope` or wider and `assignCovers`
   holds for every assignee.
 
-**Choosing assignees** (create and edit) uses the picker's own read. It reads the added people
-through `userService.list` under the assign key's selector:
-- `kind: 'employee'` and `status: 'active'`, with the caller excluded (`excludedIds`);
-- the ids asked for (`holderIds`).
+The scopes here are the ones the key is *held* at (`scopeOf`). At `organization` the command bar's
+branch narrowing does not apply, so the picker, the assignee check and `assignCovers` agree.
+`creatorScope` records the held scope too.
 
-A person missing from the answer is refused, and so is one who does not hold
-`itEmployeeTask.view` (`rbacService.getEffectivePermissions`, at most 20 calls). At `own` the read
-is not run: nobody can be chosen.
+**Choosing assignees** (create and edit) reads the added people through `userService.list` under
+the assign key's held selector, with the ids asked for (`holderIds`). Then it classifies them:
+1. at `own`, nobody can be chosen and the read is not run (403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`);
+2. the caller among them → 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`;
+3. an id missing from the answer is outside the key's reach → 403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`;
+4. a person found who is not an active employee login (`kind: 'employee'`, `status: 'active'`) →
+   422 `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`;
+5. a person who does not hold `itEmployeeTask.view`, checked through
+   `rbacService.getEffectivePermissions` (at most 20 calls, cached), → the same 422. These are the
+   accounts the HR-only confinement restricts to HR (§9).
+
+The picker (`GET /people`) runs the same read with `kind: 'employee'`, `status: 'active'` and the
+caller excluded (`excludedIds`), and shows names and codes only.
 
 **Other rules:**
 - reporting a step needs the caller to be an assignee;
@@ -531,7 +539,7 @@ is not run: nobody can be chosen.
 | Field | Type | Notes |
 |---|---|---|
 | `code` | string | `TSK-00001`, from `nextSequenceValue('employeeTask:global')` (frozen §2.1); unique (`ux_code`) |
-| `clientRequestId` | string (UUID) | sent by the create form; unique with `createdBy` (`ux_creator_request`), so a double tap creates one task |
+| `clientRequestId` | string (UUID) | sent by the create form; unique with `createdBy` (`ux_creator_request`), so a double tap creates one task and returns it. Another user's id can never collide with it |
 | `title` | string | 1–200 characters |
 | `description` | string \| null | up to 4,000 characters |
 | `dueDate` | `YYYY-MM-DD` \| null | a Cairo calendar day |
@@ -589,9 +597,15 @@ The thread uses IT's shared `buildItTimelineModel`, as tickets do, and its rows 
   - `imageRemoved`.
 - **Typed columns** (the timeline's `extraFields`):
   - `actorNames: { ar, en }`, since the shared `actorName` is one string;
-  - `assigneeUserId`, `fromStep`, `toStep`;
-  - `body` (0–2,000), for a comment;
-  - `clientRequestId`, with a partial unique index on (`subjectId`, `clientRequestId`).
+  - `assigneeUserId` and `assigneeNames: { ar, en }`, for a step, an addition, a removal or a
+    return (a removed person is no longer in `assignees[]`, so their name is kept here);
+  - `fromStep`, `toStep`;
+  - `body` (1–2,000), for a comment;
+  - `fileId`, for `imageRemoved`;
+  - `clientRequestId`, with a partial unique index on (`subjectId`, `actorUserId`,
+    `clientRequestId`), so the same author's repeat is stored once and another author's id never
+    collides.
+- **A return** writes one `returned` row per person sent back, each with the note.
 - **The return, confirm and cancel note** goes in the timeline's own `notes`.
 - **A comment's images** live on the task (`images[].commentId`), so the thread read takes them
   from the task it already loaded.
@@ -606,34 +620,34 @@ The thread uses IT's shared `buildItTimelineModel`, as tickets do, and its rows 
 | Route | Grant | What it does | Refusals |
 |---|---|---|---|
 | `GET /` | view or assign | The board (`ListItEmployeeTasksQuery`, §7.2). Returns `{ cards, counts, truncated }`. **Cards:** the tasks that are not closed first, then those confirmed in the last 30 Cairo days, then (with `includeCancelled`) the cancelled ones; each group newest activity first, at most 500 in all. **Counts:** per column, from a count under the same rule and filters, so they stay right when the cards are truncated. A `search` reaches every age. | 400 |
-| `GET /people` | assign | `ListItEmployeeTaskPeopleQuery` (`search`, `page`, `pageSize` ≤ 20) → people the caller may assign (§5.2): `{ userId, name, code, canOpen }`. People with `canOpen: false` are shown disabled («لا يمكنه فتح المهام»). Empty at `own`, without a query. | 400 |
-| `GET /:id` | view or assign | The task, with `abilities` and the marks for inactive logins and for people without the view key | 404 |
+| `GET /people` | assign | `ListItEmployeeTaskPeopleQuery` (`search`, `page`, `pageSize` ≤ 20) → active employee logins the caller's assign key reaches, without the caller (§5.2): `{ userId, name, code }`. Empty at `own`, without a query. | 400 |
+| `GET /:id` | view or assign | The task, with `abilities` and each assignee's `loginActive` | 404 |
 | `GET /:id/thread` | view or assign | The thread, oldest first: `page`, `pageSize` ≤ 100 | 404 |
 | `GET /:id/images/:fileId` | view or assign | One image, in place. The file must be one of this task's images and not removed. `Cache-Control: private, max-age=31536000, immutable`, since a file id never changes | 404 |
-| `POST /` | assign | Create (`CreateItEmployeeTask`). A repeated `clientRequestId` returns the first task (200) | 400; 403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`; 409 `IT_EMPLOYEE_TASK_REQUEST_REUSED`; 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`, `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE` |
-| `PATCH /:id` | assign + manager | Edit (`UpdateItEmployeeTask`, with `version`) | 404; 403 `IT_EMPLOYEE_TASK_NOT_MANAGER`, `…_OUT_OF_SCOPE`; 409 `STALE_DOCUMENT`; 422 `IT_EMPLOYEE_TASK_CLOSED`, `…_SELF_ASSIGN`, `…_NOT_ASSIGNABLE` |
+| `POST /` | assign | Create (`CreateItEmployeeTask`). The same creator's repeated `clientRequestId` returns the first task (200) | 400; 403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`; 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`, `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`, `IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN` |
+| `PATCH /:id` | assign + manager | Edit (`UpdateItEmployeeTask`, with `version`). A `programId` sent is checked and snapshotted again; one left out is not | 404; 403 `IT_EMPLOYEE_TASK_NOT_MANAGER`, `…_OUT_OF_SCOPE`; 409 `STALE_DOCUMENT`; 422 `IT_EMPLOYEE_TASK_CLOSED`, `…_SELF_ASSIGN`, `…_NOT_ASSIGNABLE`, `…_PROGRAM_UNKNOWN` |
 | `POST /:id/step` | view + assignee | `{ step, note? }` | 404; 403 `IT_EMPLOYEE_TASK_NOT_ASSIGNEE`; 409 after three stale writes; 422 `…_CLOSED`, `IT_EMPLOYEE_TASK_NOTE_REQUIRED` (postponed without a note) |
 | `POST /:id/confirm` | assign + manager | `{ note? }` | 404; 403 `…_NOT_MANAGER`; 422 `IT_EMPLOYEE_TASK_NOT_AWAITING`, `…_CLOSED` |
 | `POST /:id/return` | assign + manager | `{ note, assigneeUserIds? }` | as confirm; 400 an id that is not a finished assignee |
 | `POST /:id/cancel` | assign + manager | `{ note }` | 404; 403 `…_NOT_MANAGER`; 422 `…_CLOSED` |
-| `POST /:id/comments` | view or assign + participant | `{ body, clientRequestId }`. `body` is 0–2,000 characters: a comment of images alone has none, and the web never sends an empty comment without images. A repeated `clientRequestId` from the same author returns the first comment (200) | 404; 403 `IT_EMPLOYEE_TASK_NOT_PARTICIPANT`; 409 `…_REQUEST_REUSED`; 422 `…_CLOSED` |
-| `POST /:id/images` | view or assign + §5.2 image rule | Multipart through IT's `signedCopyUpload()` (field `file`, one file, 15 MB outer cap): the image, `clientFileId` (UUID) and `commentId` (absent for the post). A repeated `clientFileId` adds nothing (200). At most 10 images on the post and 6 per comment. | 404; 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER`; 422 `…_CLOSED`, `IT_EMPLOYEE_TASK_UPLOAD_WINDOW` (past 30 minutes), `IT_EMPLOYEE_TASK_TOO_MANY_FILES`, `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED` |
-| `DELETE /:id/images/:fileId` | view or assign + uploader or manager | Marks the image removed, soft-deletes the file, and appends an `imageRemoved` row | 404; 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER`; 422 `…_CLOSED` |
+| `POST /:id/comments` | view or assign + participant | `{ body, clientRequestId }`, `body` 1–2,000 characters. The same author's repeated `clientRequestId` returns the first comment (200) | 404; 403 `IT_EMPLOYEE_TASK_NOT_PARTICIPANT`; 422 `…_CLOSED` |
+| `POST /:id/images` | view or assign + §5.2 image rule | Multipart through IT's `signedCopyUpload()` (field `file`, one file, 15 MB outer cap): the image, `clientFileId` (UUID) and `commentId` (absent for the post). A repeated `clientFileId` adds nothing (200). At most 10 images on the post and 6 per comment. | 404 (also a `commentId` that is not a comment of this task); 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER` (someone else's post or comment); 422 `…_CLOSED`, `IT_EMPLOYEE_TASK_UPLOAD_WINDOW` (past 30 minutes), `IT_EMPLOYEE_TASK_TOO_MANY_FILES`, `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED` |
+| `DELETE /:id/images/:fileId` | view or assign + uploader or manager | Marks the image removed (a conditional update that leaves `__v` alone), soft-deletes the file, and appends an `imageRemoved` row. On a closed task, a manager only | 404; 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER` |
 
 **Error codes:**
 - **New, in the central catalog** (`packages/contracts/src/errors/index.ts`):
   - **403**, the caller lacks that role on this task, or a person is outside the assign key's reach:
     `IT_EMPLOYEE_TASK_NOT_ASSIGNEE`, `…_NOT_MANAGER`, `…_NOT_PARTICIPANT`, `…_NOT_UPLOADER`,
     `…_OUT_OF_SCOPE`;
-  - **409**, a `clientRequestId` already used by someone else: `IT_EMPLOYEE_TASK_REQUEST_REUSED`;
   - **422:**
     - `…_CLOSED`: the task is confirmed or cancelled;
     - `…_NOT_AWAITING`: a confirm or return before every assignee finished;
-    - `…_SELF_ASSIGN`: the caller named themselves;
+    - `…_SELF_ASSIGN`: the caller, or the task's creator, named as an assignee;
     - `…_NOT_ASSIGNABLE`: the person is not an active employee login, or does not hold the view key;
     - `…_NOTE_REQUIRED`: postponed without a note;
     - `…_UPLOAD_WINDOW`: an image past the 30 minutes;
-    - `…_TOO_MANY_FILES`: past the post's 10 or a comment's 6.
+    - `…_TOO_MANY_FILES`: past the post's 10 or a comment's 6;
+    - `…_PROGRAM_UNKNOWN`: the `programId` names no active software product.
 - **Existing:** 400 validation; 409 `STALE_DOCUMENT`; 422 `FILE_TOO_LARGE` and
   `FILE_TYPE_NOT_ALLOWED`, from the file category.
 
@@ -674,7 +688,7 @@ ReportItEmployeeTaskStepSchema { step: 'received'|'working'|'postponed'|'finishe
 ConfirmItEmployeeTaskSchema { note?: string }
 ReturnItEmployeeTaskSchema  { note: string, assigneeUserIds?: objectId[] }
 CancelItEmployeeTaskSchema  { note: string }
-CreateItEmployeeTaskCommentSchema { clientRequestId: uuid, body: string(0..2000) }
+CreateItEmployeeTaskCommentSchema { clientRequestId: uuid, body: string(1..2000) }
 ItEmployeeTaskImageFieldsSchema   { clientFileId: uuid, commentId?: objectId }
 ListItEmployeeTasksQuerySchema    { view?, search?: string(2..100), programId?, assigneeUserId?,
                                     includeCancelled?: boolean }
@@ -689,15 +703,20 @@ ItEmployeeTaskCardDto { id, code, title, program: {id,name}|null, dueDate, statu
 ItEmployeeTaskBoardDto { cards: ItEmployeeTaskCardDto[], counts: Record<status, number>,
                          truncated: boolean }
 ItEmployeeTaskDto = card fields + { description, version, creatorScope,
+                    program: {id, name, publisher}|null,
                     assignees: ItEmployeeTaskAssigneeDto[], images: ItEmployeeTaskImageDto[],
                     confirmed: {by, name, at, note}|null, cancelled: {by, name, at, note}|null,
                     createdAt }
-ItEmployeeTaskAssigneeDto { userId, name, code, step, note, stepAt, loginActive, canOpen }
+ItEmployeeTaskAssigneeDto { userId, name, code, step, note, stepAt, loginActive }
 ItEmployeeTaskImageDto    { fileId, commentId, fileName, mime, size, uploadedBy, uploadedAt,
                             removed: boolean }
-ItEmployeeTaskThreadEntryDto { id, type, at, actor: {userId, name}, assigneeUserId, fromStep,
-                               toStep, body, note }
-ItEmployeeTaskPersonDto   { userId, name, code, canOpen }
+ItEmployeeTaskThreadEntryDto { id, type, at, actor: {userId, name}|null,
+                               assignee: {userId, name}|null, fromStep, toStep, body, note,
+                               fileId }
+ItEmployeeTaskPersonDto   { userId, name, code }
+ItEmployeeTaskEventName = 'it.employeeTask.created' | 'it.employeeTask.statusChanged'
+ItEmployeeTaskCreatedPayloadV1       { taskId, code, assigneeUserIds }
+ItEmployeeTaskStatusChangedPayloadV1 { taskId, code, from, to }
 // names are { ar, en }; ids are strings; dates ISO strings
 ```
 
@@ -714,12 +733,21 @@ itself, because it has no reach data.
   `FileEntityAuthorizer` sets `understandsDelete: true` and answers:
   - `read`: the caller may open the task (§5.1);
   - `write`: the caller is a participant and the task is not closed;
-  - `delete`: the caller posted that image (`images[].uploadedBy`) or manages the task, and the task
-    is not closed.
+  - `delete`: the caller manages the task, or IT's removal route has just marked one of the caller's
+    own images removed (an entry with `removedBy` = the caller whose file is still live).
+
+  The authorizer is told the task, not the file, so it cannot check one image's poster itself. That
+  is why IT's route checks the poster (§5.2), marks the image removed, and only then deletes the file.
 
   The platform's own file endpoints ask the same questions, so a reader cannot remove someone else's
-  image there either. A participant who also holds the platform's `file.edit` could rename the
-  file's display name through those endpoints. That changes nothing on the task.
+  image there either. What remains, for platform administrators only:
+  - a participant holding `file.edit` could replace, archive or relabel an image through those
+    endpoints;
+  - one holding `file.delete` could, in the moment after removing one of their own images, remove
+    another of that task's files;
+  - `file.purge`, the audited break-glass key, is asked as a write.
+
+  Self-service holds none of these keys.
 - **Uploads.** An image goes through `signedCopyUpload()`, then `fileService.upload`, then one
   conditional `$push` onto `images[]`. The `$push` requires all of these:
   - the task is not closed;
@@ -743,16 +771,13 @@ itself, because it has no reach data.
 ### 7.4 Web (`apps/web/src/modules/it/`)
 
 - **The route guard.** Both routes and the sidebar row are guarded on `itEmployeeTask.view`, which
-  every employee holds. The guard is one key because `it-routes.spec.ts` counts
-  `<RequirePermission permission="…">`.
+  every employee login holds through self-service (§5.1).
 - **The API layer:** `api/employee-tasks-api.ts`. It is one file of calls, query keys and hooks, as
   the fingerprint pages keep theirs (`api/fingerprint-fleet-api.ts`), and it has its own contract
   spec.
   - The board and the task page read again every 30 seconds while the tab is visible
     (`refetchInterval`, which React Query pauses in the background), and on focus.
-  - Their query keys (`['it', 'employeeTasks']`) join `NOTIFICATION_KEYS` in
-    `platform/realtime/invalidation-registry.ts`. Every personal notification
-    (`notification:new`) therefore marks them stale, and a person told of a task sees it at once.
+  - A person who taps a notification opens the task with a fresh read.
 - **Pure rules** in `lib/employee-tasks.ts`, with a spec:
   - the columns;
   - the next-step button;
@@ -777,14 +802,17 @@ itself, because it has no reach data.
 ### 7.5 Notifications and events
 
 **Notification templates.** The texts live in `employee-task-templates.ts`, where the formal-Arabic
-check reads them; the IT seed ensures them. Each is category `workflow`:
+check reads them; the IT seed ensures them. Each is category `workflow`, priority `normal`, with no
+expiry (`defaultExpiryHours: null`), and lists its `variables`. A template renders one `data` map into
+both languages, so a person's name is passed twice: `byAr` and `byEn`. `excerpt` is the comment's
+first 120 characters.
 
 | Key (`ItEmployeeTaskTemplates`) | To | Channels | Subject (ar / en) | Body (ar / en) |
 |---|---|---|---|---|
-| `it.employeeTask.assigned` | each assignee added, at create or edit | in-app, push | «مهمة جديدة: {{code}}» / New task: {{code}} | «أسند إليك {{by}} المهمة «{{title}}».» / {{by}} assigned you «{{title}}». |
-| `it.employeeTask.awaitingConfirmation` | the creator (§9 for a creator who can no longer manage) | in-app, push | «بانتظار تأكيدك: {{code}}» / Awaiting your confirmation: {{code}} | «أنهى جميع المكلَّفين المهمة «{{title}}».» / Everyone finished «{{title}}». |
-| `it.employeeTask.returned` | the assignees sent back | in-app, push | «أُعيدت إليك المهمة {{code}}» / {{code}} was returned to you | «أعاد {{by}} المهمة «{{title}}»: {{note}}» / {{by}} returned «{{title}}»: {{note}} |
-| `it.employeeTask.commented` | the creator and every assignee, except the comment's author | in-app | «تعليق جديد على {{code}}» / New comment on {{code}} | «{{by}}: {{excerpt}}» / {{by}}: {{excerpt}} |
+| `it.employeeTask.assigned` | each assignee added, at create or edit | in-app, push | «مهمة جديدة: {{code}}» / New task: {{code}} | «أسند إليك {{byAr}} المهمة «{{title}}».» / {{byEn}} assigned you «{{title}}». |
+| `it.employeeTask.awaitingConfirmation` | the creator | in-app, push | «بانتظار تأكيدك: {{code}}» / Awaiting your confirmation: {{code}} | «أنهى جميع المكلَّفين المهمة «{{title}}».» / Everyone finished «{{title}}». |
+| `it.employeeTask.returned` | the assignees sent back | in-app, push | «أُعيدت إليك المهمة {{code}}» / {{code}} was returned to you | «أعاد {{byAr}} المهمة «{{title}}»: {{note}}» / {{byEn}} returned «{{title}}»: {{note}} |
+| `it.employeeTask.commented` | the creator and every assignee, except the comment's author | in-app | «تعليق جديد على {{code}}» / New comment on {{code}} | «{{byAr}}: {{excerpt}}» / {{byEn}}: {{excerpt}} |
 
 - **How they are sent.** After the commit, best effort. A failure is logged at `warn` and never
   undoes the task change. Procurement's notices are also never allowed to undo their change
@@ -802,13 +830,27 @@ check reads them; the IT seed ensures them. Each is category `workflow`:
   emits nothing.
 
 They are emitted reliably, through the outbox inside the unit of work (`emit(…, { reliable: true,
-session })`), so an automation never misses one. The catalog gains the entity `employeeTask`
-(«مهمة موظف» / Employee task) in `EVENT_ENTITY_NAMES`; the action words `created` and
-`statusChanged` exist. This design adds no automation.
+session })`), so an automation never misses one.
+
+Where they are declared:
+- The names, the `ItEmployeeTaskEventName` type and the two `…PayloadV1` schemas live in the
+  module's contracts file (§7.2).
+- `catalog.ts` imports them into `IT_EVENT_PAYLOAD_SCHEMAS`, whose key type widens to `ItEventName
+  | ItEmployeeTaskEventName`, as Security's does.
+- It gains the entity `employeeTask` («مهمة موظف» / Employee task) in `EVENT_ENTITY_NAMES`; the
+  action words `created` and `statusChanged` exist.
+
+This design adds no automation.
 
 **Live updates.** There is no realtime topic. `it.employeeTask` is listed in
-`REALTIME_EXCLUDED_ENTITIES` as "polled", beside the fingerprint pages. How readers see changes is
-in §7.4.
+`REALTIME_EXCLUDED_ENTITIES` with the reason "polled — the employee tasks pages read again every 30
+seconds while visible", beside the fingerprint pages. The service writes its audit `entityRef` as a
+literal (`{ moduleId: 'it', entityType: 'employeeTask', … }`), which is what that registry's spec
+scans for. How readers see changes is in §7.4.
+
+**Audit.** The task's create, edit, steps and manager actions are audited (`create`, `update`). A
+comment, an image added and an image removed are recorded by their thread row; the Files service
+audits each file it stores or deletes.
 
 ## 8. Not built here
 
@@ -829,21 +871,18 @@ in §7.4.
   and the new unit's do not. Remedy: a manager removes the person and adds them again, which copies
   the placement afresh.
 - **The creator loses the key or leaves.** Stand-ins (§5.2) still manage the task, and super-admin
-  covers everyone. To make sure someone is told, the "every assignee finished" notice goes, when the
-  creator can no longer manage, to:
-  - the organization-scope holders of the assign key;
-  - when every assignee sits in one branch, that branch's holders
-    (`rbacService.listUserIdsWithPermission`).
-
-  Department and section holders are not looked up, because that would mean evaluating each
-  holder's reach. They see «بانتظار تأكيدك» on their board («كل المهام» is their default view).
+  covers everyone. The "every assignee finished" notice still goes only to the creator. A stand-in
+  sees «بانتظار تأكيدك» on their board, where «كل المهام» is the default view for assign-key holders.
+  Telling stand-ins directly would mean finding every holder whose reach covers the task, a check of
+  each holder's grants for a rare case.
 - **An assignee leaves, or loses the page.**
   - A login that is no longer active is marked «الحساب موقوف».
-  - An account the HR-only confinement restricts to HR (`apps/api/src/hr-only-access.ts`) loses the
-    view key, and is marked «لا يمكنه فتح المهام».
+  - An account the HR-only confinement restricts to HR (`apps/api/src/hr-only-access.ts`, a short
+    list set by the operator) loses the view key. It cannot be chosen for a new task (§5.2). If it
+    is confined after being assigned, its step simply stays at «لم تُستلم بعد».
 
-  Neither can be chosen for a new task (§5.2). A manager removes such a person, and the task can then
-  be confirmed. Nothing is removed automatically: that would record a decision nobody took.
+  Either way a manager removes the person, and the task can then be confirmed. Nothing is removed
+  automatically: that would record a decision nobody took.
 - **A removed assignee** can no longer open the task. Their earlier notification opens «هذه المهمة لم
   تعد متاحة لك».
 - **Notices are best effort.** A notice lost to a crash after the commit costs at most the 30-second
@@ -864,10 +903,11 @@ in §7.4.
   characters and the web waits for typing to pause, and no index serves it. At this size that is
   acceptable; a text index is the remedy if it is not.
 - **Security.**
-  - `GET /people` returns the name, the employee code and `canOpen` of active employee logins inside
-    the caller's assign scope. It returns no phone numbers or national IDs.
+  - `GET /people` returns the name and the employee code of active employee logins inside the
+    caller's assign scope. It returns no phone numbers or national IDs.
   - Images are private files, readable only by the task's readers.
-  - Removal is limited to the person who posted the image or a manager, on every path (§7.3).
+  - Removal is limited to the person who posted the image or a manager on IT's route. On the
+    platform's own file routes, the remaining exposure is the administrator keys listed in §7.3.
   - A thread has no internal notes: every reader of the task reads every comment.
 
 ## 10. Amendments to the frozen IT design
@@ -902,124 +942,180 @@ through a Design Review such as this one.
 
 ## 11. Delivery plan (one branch, one PR)
 
-**Gate after every step:** `npm run typecheck`, `npm run lint` and `npm run test` (every workspace)
-pass. Before the PR, also every check `.github/workflows/ci.yml` runs: `npm run build`,
-`gen-permission-matrix.mjs --check`, `check-page-registry.mjs`, `automation-templates.mjs`,
-`check-formal-arabic.mjs`, `check-flag-expiry.mjs` and `check-secrets.mjs`. Each step leaves the code green, which is why the navigation row
-and the notification route arrive with the web (step 3).
+**Gate after every step.** These pass, in every workspace:
+- `npm run typecheck`;
+- `npm run lint`;
+- `npm run test`.
 
-### Step 1 — contracts
+**Before the PR,** also every other check `.github/workflows/ci.yml` runs:
+- `npm run build`;
+- `node scripts/gen-permission-matrix.mjs --check`;
+- `node scripts/check-page-registry.mjs`;
+- `node scripts/automation-templates.mjs`;
+- `node scripts/check-formal-arabic.mjs`;
+- `node scripts/check-flag-expiry.mjs`;
+- `node scripts/check-secrets.mjs`;
+- `node scripts/dependency-audit.mjs`.
+
+**Order.** Each step leaves the code green:
+- the navigation row arrives with the web (step 3), because `it-routes.spec.ts` fails on a row
+  whose route is not declared;
+- `ENTITY_ROUTES` arrives with the web too, because every route there is one the web client
+  declares (`notification-target.ts`).
+
+### Step 1 — contracts (done)
 
 | File | Change |
 |---|---|
-| `packages/contracts/src/modules/it-employee-tasks.ts` | **Create:** §7.2 (vocabularies, limits, `deriveItEmployeeTaskStatus`, schemas, DTOs, `ItEmployeeTaskTemplates`, `ItEmployeeTaskEvents`) |
-| `packages/contracts/src/modules/it-employee-tasks.spec.ts` | **Create:** the derived-status rule's six cases and their precedence (finished + postponed → `postponed`; finished + pending → `inProgress`; all finished → `awaitingConfirmation`; received + pending → `received`; all pending → `new`; working + postponed → `inProgress`); every schema's limits; `ReportItEmployeeTaskStep` refuses `pending` |
+| `packages/contracts/src/modules/it-employee-tasks.ts` | **Create:** §7.2. Vocabularies, limits, `deriveItEmployeeTaskStatus`, schemas, DTOs, `ItEmployeeTaskTemplates`, `ItEmployeeTaskEvents`, `ItEmployeeTaskEventName`, the two event payload schemas |
+| `packages/contracts/src/modules/it-employee-tasks.spec.ts` | **Create:** the derived-status rule in its own order: all finished → `awaitingConfirmation`; working + postponed → `inProgress`; postponed + pending → `postponed`; finished + postponed → `postponed`; finished + pending → `inProgress`; received + pending → `received`; all pending → `new`. Also every schema's limits, `ReportItEmployeeTaskStep` refusing `pending`, and the people and thread page caps |
 | `packages/contracts/src/index.ts` | **Modify:** export the new file |
-| `packages/contracts/src/errors/index.ts` | **Modify:** the 13 new `IT_EMPLOYEE_TASK_*` codes (§7.1) |
+| `packages/contracts/src/errors/index.ts` | **Modify:** the 13 `IT_EMPLOYEE_TASK_*` codes of §7.1 (5 at 403, 8 at 422) |
 
 ### Step 2 — API (`apps/api/src/modules/it/employee-tasks/`)
 
 | File | Change |
 |---|---|
-| `employee-task.model.ts` | **Create:** `it_employee_tasks` (§6.1) and the thread model through `buildItTimelineModel` (§6.2) |
-| `employee-task.repository.ts` | **Create:** the read rule's `$or` (§5.1), the board read and counts, the conditional image `$push` and comment update; `collectionReady` |
-| `employee-task-rules.ts` + `.spec.ts` | **Create:** §5.3 as pure functions; the spec covers every move, every refusal, and the return's assignee list |
-| `employee-task-coverage.ts` + `.spec.ts` | **Create:** `assignCovers`, `managesTask` (§5.2). The spec covers every scope; null branch, department and section on either side; the stand-in rule (section under department refused, department over section allowed); never an assignee |
-| `employee-task-people.ts` | **Create:** the picker and the assignee check over `userService.list` (`kind`, `status`, `excludedIds`, `holderIds`); empty at `own`; `canOpen` through `rbacService.getEffectivePermissions` |
-| `employee-task-images.ts` | **Create:** the file category, the authorizer (`understandsDelete: true`), upload, read, removal |
-| `employee-task-templates.ts` | **Create:** the four templates (§7.5) |
-| `employee-task-notices.ts` | **Create:** the senders, after the commit, logging failures |
-| `employee-task.seed.ts` + `employee-task-seed.spec.ts` | **Create:** ensure the four templates; `addSystemRoleGrants('employee-self-service', ['itEmployeeTask.view'])`. The spec pins that every key a sender uses is a template the seed ensures, and that the widening is called |
-| `employee-task.service.ts`, `employee-task.mappers.ts` | **Create:** the actions, abilities, reliable events, the stale retry |
-| `employee-task.controller.ts`, `employee-task.routes.ts`, `index.ts` | **Create:** §7.1 |
-| `apps/api/src/modules/it/it.module.ts` | **Modify:** `declarePermissions('it', 'itEmployeeTask', …, ['view'], [assign])` on the page `it.employee-tasks` (`sortOrder` 120, after the fingerprint page's 110); the route prefix; the two collections; `seed`; the authorizer |
+| `employee-task.model.ts` | **Create:** `it_employee_tasks` (§6.1), and the thread model through `buildItTimelineModel` with the typed columns of §6.2 |
+| `employee-task.repository.ts` | **Create:** the read rule's `$or` (§5.1); the board read and its counts; the conditional image `$push`, the image removal and the comment update; `collectionReady` |
+| `employee-task-rules.ts` + `employee-task-rules.spec.ts` | **Create:** §5.3 as pure functions. The spec covers every move, every refusal, and the return's assignee list |
+| `employee-task-coverage.ts` + `employee-task-coverage.spec.ts` | **Create:** `assignCovers` and `managesTask` (§5.2). The spec covers every held scope; a null branch, department or section on either side; the stand-in rule (a section holder under a department creator refused, a department holder over a section creator allowed); never an assignee; organization not narrowed by the command bar |
+| `employee-task-people.ts` | **Create:** the picker, and the assignee check with its five-step classification (§5.2), over `userService.list` (`holderIds`, `excludedIds`, `kind`, `status`) and `rbacService.getEffectivePermissions` |
+| `employee-task-images.ts` | **Create:** the file category; the authorizer (`understandsDelete: true`, §7.3); upload, read, removal |
+| `employee-task-templates.ts` | **Create:** the four templates of §7.5 |
+| `employee-task-notices.ts` | **Create:** the senders, after the commit, logging failures at `warn` |
+| `employee-task.seed.ts` + `employee-task-seed.spec.ts` | **Create:** ensure the four templates, then `addSystemRoleGrants('employee-self-service', ['itEmployeeTask.view'])`. The spec pins that every template key a sender uses is one the seed ensures, and that the widening is called |
+| `employee-task.service.ts`, `employee-task.mappers.ts` | **Create:** the actions; `abilities`; the events, through the outbox (§7.5); the three-attempt retry (§5.4) |
+| `employee-task.controller.ts`, `employee-task.routes.ts`, `index.ts` | **Create:** the routes of §7.1 |
+| `apps/api/src/modules/it/it.module.ts` | **Modify:** `declarePermissions('it', 'itEmployeeTask', { en: 'Employee tasks', ar: 'مهمات الموظفين' }, ['view'], [{ action: 'assign', name: (§2.3) }], 'it.employee-tasks')`; the page (`sortOrder` 120, after the fingerprint page's 110); the route prefix `/it/employee-tasks`; the two collections; `seed`; the authorizer |
 | `apps/api/src/modules/it/software/product.routes.ts` | **Modify:** `GET /` and `GET /:id` gain `itEmployeeTask.assign` |
-| `apps/api/src/platform/realtime/realtime-registry.ts` | **Modify:** `it.employeeTask` in `REALTIME_EXCLUDED_ENTITIES` ("polled") |
-| `packages/contracts/src/events/catalog.ts` | **Modify:** the two events and their v1 payloads; `employeeTask` in `EVENT_ENTITY_NAMES` |
+| `apps/api/src/platform/realtime/realtime-registry.ts` | **Modify:** `it.employeeTask` in `REALTIME_EXCLUDED_ENTITIES`, with the reason of §7.5 |
+| `packages/contracts/src/events/catalog.ts` | **Modify:** the two payload schemas imported into `IT_EVENT_PAYLOAD_SCHEMAS`, its key type widened to `ItEventName \| ItEmployeeTaskEventName`; `employeeTask` in `EVENT_ENTITY_NAMES` |
+| `packages/contracts/src/events/catalog.spec.ts` | **Modify:** `...Object.values(ItEmployeeTaskEvents)` joins `IT_EVENT_CONSTANTS`, so "invents nothing" sees them declared |
+| `apps/api/src/org-catalog-migration/references.spec.ts` | **Modify:** the pinned list of department ids inside arrays gains `it_employee_tasks.assignees.departmentId` |
 | `apps/api/src/platform/kernel/page-registry.spec.ts` | **Modify:** pages 94 → 95; permissions 343 → 345; assigned 316 → 318; unassigned stays 27; `it` 13 → 14 |
 | `apps/web/src/modules/it/it-api-contract.spec.ts` | **Modify:** the software list's pinned gate gains the assign key |
-| `docs/06-security/permission-matrix.generated.md` | **Regenerate** with `node scripts/gen-permission-matrix.mjs` (CI runs it with `--check`) |
+| `apps/api/src/hr-only-access.ts`, `apps/api/tests/integration/hr-only-access.spec.ts` | **Modify (comments only):** self-service now also carries an IT key, which the HR-only copy drops |
 
-**The integration spec** (`apps/api/tests/integration/it-employee-tasks.spec.ts`, **Create**) uses the
-`it-mobile-lines.spec.ts` harness. Each case states its expected answer:
+**The integration spec** (`apps/api/tests/integration/it-employee-tasks.spec.ts`, **Create**).
+
+*Its fixtures* follow `it-vehicle-checks.spec.ts`:
+- a replica-set Mongo, `mkUser`, `login`;
+- branches, departments and sections created through the organization service, so placements are
+  real paths;
+- employee logins linked to an employee, holding self-service at `own`;
+- assign-key roles at `section`, `department`, `branch` and `organization`;
+- a view-only role at `branch`.
+
+Notices are asserted by counting `NotificationModel` rows per user and template, as
+`administration-purchase-requests.spec.ts` does.
+
+*Each case gives its answer* (status, then code):
 - **Scope:**
-  - a section head creates for their section (201) and is refused for another section (403
-    `OUT_OF_SCOPE`);
-  - a department manager sees and manages that task as a stand-in;
-  - the section head cannot manage a task their department manager created (403 `NOT_MANAGER`);
-  - a branch holder covers the branch;
-  - an employee sees only their own tasks;
-  - a task outside every rule answers 404 on every route;
-  - a removed assignee gets 404.
-- **People:** `GET /people` leaves out the caller, inactive logins, external accounts and other
-  scopes; it answers empty at `own`.
-- **Assigning:** `SELF_ASSIGN`; `NOT_ASSIGNABLE` for an inactive login and for one without the view
-  key; 21 assignees refused (400).
+  - a section head creates for their section → 201;
+  - a section head names someone in another section → 403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`;
+  - a department manager reads that task → 200, and confirms it once everyone finished → 200;
+  - the section head confirms a task their department manager created → 403
+    `IT_EMPLOYEE_TASK_NOT_MANAGER`;
+  - a branch holder reads every task with an assignee in the branch, and manages a section head's
+    task there;
+  - a branch view-only reader reads it, and comments → 403 `IT_EMPLOYEE_TASK_NOT_PARTICIPANT`;
+  - an employee's board holds only their own tasks;
+  - a task outside every rule → 404 on every route;
+  - a removed assignee → 404.
+- **People and assigning:**
+  - `GET /people` leaves out the caller, inactive logins, accounts that are not employee logins, and
+    other scopes. Each row carries only `userId`, `name` and `code`. It answers an empty page at
+    `own`;
+  - the caller named → 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`;
+  - an edit naming the creator → 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`;
+  - an inactive login in scope → 422 `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`;
+  - an employee without the view key (a role mirroring the HR-only copy) → 422
+    `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`;
+  - 21 assignees → 400;
+  - an unknown or inactive `programId` → 422 `IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN`;
+  - a create at `own` → 403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`;
+  - the same creator's repeated `clientRequestId` → 200, with one task; another user with the same
+    id → 201, a second task.
 - **Steps:**
-  - every step and its derived status;
-  - `postponed` without a note (422 `NOTE_REQUIRED`);
-  - two assignees reporting at once both succeed.
+  - each of the four steps → 200, with the derived status of §2.2;
+  - `postponed` without a note → 422 `IT_EMPLOYEE_TASK_NOTE_REQUIRED`;
+  - a non-assignee reporting → 403 `IT_EMPLOYEE_TASK_NOT_ASSIGNEE`;
+  - two assignees reporting at once → both 200;
+  - a step that changes no status → no `statusChanged` in the outbox.
 - **Manager actions:**
-  - confirm before everyone finished (422 `NOT_AWAITING`);
-  - return named assignees;
-  - cancel;
-  - every action on a closed task (422 `CLOSED`);
-  - a stale edit (409).
+  - confirm before everyone finished → 422 `IT_EMPLOYEE_TASK_NOT_AWAITING`;
+  - return with `assigneeUserIds` → only those go back to `working`, and one `returned` row each;
+  - cancel → 200, `cancelled`;
+  - a step, an edit, a comment or an image on a closed task → 422 `IT_EMPLOYEE_TASK_CLOSED`;
+  - an edit with an old `version` → 409 `STALE_DOCUMENT`.
+- **Abilities:** `report`, `manage`, `comment`, `confirm` and `addPostImages` as §7.2 defines them,
+  for the creator, an assignee, a stand-in, a wide view reader and an employee.
 - **Comments:**
-  - a participant comments;
-  - a reader through a wide view key cannot (403 `NOT_PARTICIPANT`);
-  - a repeated `clientRequestId` returns the first comment;
-  - another user's `clientRequestId` gets 409;
-  - a comment racing a confirm is refused (422).
+  - a participant → 201;
+  - an empty body → 400;
+  - the same author's repeated `clientRequestId` → 200, with one row;
+  - a comment while a confirm commits → 422 `IT_EMPLOYEE_TASK_CLOSED`, with no row written.
 - **Images:**
-  - post and comment images within the window;
-  - past the window (422 `UPLOAD_WINDOW`);
-  - an 11th post image (422 `TOO_MANY_FILES`);
-  - a wrong type and an oversized file;
-  - a repeated `clientFileId`;
-  - an image of another task (404);
-  - removal by the poster and by a manager, and refusal for anyone else;
-  - the same rules through the platform's `/files` routes (the authorizer's read, write and
-    delete).
-- **The board:** the 30-day window; search reaching older tasks; cancelled only when asked;
-  `truncated` and correct counts past 500.
-- **The software list:** it opens on the assign key alone.
+  - post and comment images inside the window → 201;
+  - after 30 minutes → 422 `IT_EMPLOYEE_TASK_UPLOAD_WINDOW`;
+  - an 11th post image, or a 7th on a comment → 422 `IT_EMPLOYEE_TASK_TOO_MANY_FILES`, with no live
+    file left;
+  - twelve concurrent post uploads → exactly ten images, and no live file left for the others;
+  - a PDF → 422 `FILE_TYPE_NOT_ALLOWED`;
+  - an 11 MB PNG → 422 `FILE_TOO_LARGE`;
+  - a repeated `clientFileId` → 200, adding nothing;
+  - an image on someone else's comment → 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER`;
+  - a `commentId` of another task → 404;
+  - another task's file id read here → 404;
+  - a removed image read → 404;
+  - removal by its poster → 200, and by a manager → 200, also after the task is confirmed;
+  - removal by any other participant → 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER`;
+  - through the platform's `/files` routes: the authorizer's `read` for a reader, and its `delete`
+    refused for a participant who is not a manager.
+- **The board:**
+  - the three views;
+  - the program and assignee filters;
+  - a task confirmed 31 Cairo days ago is absent, and found by a search;
+  - cancelled tasks appear only with `includeCancelled`;
+  - with 501 open tasks, 500 cards, `truncated: true`, and counts over all 501.
+- **The software list:** it opens on the assign key alone → 200.
 - **Self-service:** after the seed, the self-service role holds `itEmployeeTask.view`.
 - **Notices and events:**
-  - the four notices reach exactly their recipients;
-  - an awaiting notice goes to organization-scope holders when the creator lost the key;
-  - `created` and `statusChanged` reach the outbox.
+  - the four notices reach exactly the recipients in §7.5's "To" column;
+  - the comment's author gets none;
+  - `created` and `statusChanged` are in the outbox.
 
 ### Step 3 — web
 
 | File | Change |
 |---|---|
-| `apps/web/src/modules/it/api/employee-tasks-api.ts` + `employee-tasks-contract.spec.ts` | **Create:** calls, keys, hooks (§7.4). The spec checks every path the client calls exists on the API router with the gate §7.1 names, after `it-api-contract.spec.ts` |
-| `apps/web/src/modules/it/lib/employee-tasks.ts` + `.spec.ts` | **Create:** §7.4's pure rules; the spec covers every column drop, for an assignee, a manager and a reader; the next-step button; the image rule (PNG kept, JPEG redrawn, over 3 MB redrawn) |
-| `apps/web/src/modules/it/pages/EmployeeTasksPage.tsx`, `EmployeeTaskPage.tsx` | **Create** |
-| `apps/web/src/modules/it/components/EmployeeTask*.tsx`, `TaskPeoplePicker.tsx` | **Create** (§7.4) |
-| `apps/web/src/modules/it/pages/employee-tasks-screen.spec.tsx` | **Create:** the board and the task page in both locales: columns, a card's step button, the comment box hidden for a reader, «المهمة مغلقة» on a closed task, an empty state |
+| `apps/web/src/modules/it/api/employee-tasks-api.ts` | **Create:** calls, query keys and hooks (§7.4) |
+| `apps/web/src/modules/it/api/employee-tasks-contract.spec.ts` | **Create:** checks that every path the client calls exists on the API router, with the gate §7.1 names, in the way `it-api-contract.spec.ts` checks `it-api.ts` |
+| `apps/web/src/modules/it/lib/employee-tasks.ts` + `employee-tasks.spec.ts` | **Create:** §7.4's pure rules. The spec covers every column drop for an assignee, a manager and a reader; the next-step button; and the image rule (PNG and WebP up to 3 MB kept, JPEG redrawn, over 3 MB redrawn, undecodable refused) |
+| `apps/web/src/modules/it/pages/EmployeeTasksPage.tsx`, `apps/web/src/modules/it/pages/EmployeeTaskPage.tsx` | **Create** |
+| `apps/web/src/modules/it/components/EmployeeTaskCard.tsx`, `EmployeeTaskDialog.tsx`, `EmployeeTaskActionDialogs.tsx` (postpone, finish, confirm, return, cancel), `EmployeeTaskThread.tsx`, `EmployeeTaskComposer.tsx`, `EmployeeTaskImages.tsx`, `EmployeeTaskBadges.tsx` (step and status), `TaskPeoplePicker.tsx` | **Create** (§7.4) |
+| `apps/web/src/modules/it/pages/employee-tasks-screen.spec.tsx` | **Create:** the board and the task page in both locales: the six columns and their counts; a card's step button; the comment box absent for a reader; «المهمة مغلقة» on a closed task; the «المسندة إليّ» empty state |
 | `apps/web/src/modules/it/routes.tsx` | **Modify:** the two routes, guarded on `itEmployeeTask.view` |
 | `apps/web/src/modules/it/components/SoftwareProductPicker.tsx` | **Modify:** `allowed` also on `itEmployeeTask.assign` |
-| `apps/web/src/modules/it/pages/ItHomePage.tsx` + `it-home-screen.spec.tsx` | **Modify:** the chip, and the "has anything" check gains the view key |
-| `apps/web/src/platform/realtime/invalidation-registry.ts` | **Modify:** `['it', 'employeeTasks']` joins `NOTIFICATION_KEYS` |
-| `apps/web/src/platform/localization/i18n.ts` | **Modify:** `it.employeeTasks.*` (§2.3), English and Arabic |
-| `packages/contracts/src/platform/notification-target.ts` + its spec | **Modify:** `ENTITY_ROUTES['it/employeeTask']` |
-| `apps/api/src/seed-navigation.ts` | **Modify:** the IT row after «شبكة أجهزة البصمة», on `itEmployeeTask.view`, icon `clipboard` |
+| `apps/web/src/modules/it/pages/ItHomePage.tsx` + `apps/web/src/modules/it/pages/it-home-screen.spec.tsx` | **Modify:** the chip (label `it.employeeTasks.title`, icon `briefcase`, last in the `pages` list); the `anything` check gains the view key. The spec adds "a reader of employee tasks alone sees only its chip" |
+| `apps/web/src/shared/lib/errors.ts` | **Modify:** `FRIENDLY` text in both locales for the 13 new codes |
+| `apps/web/src/platform/localization/i18n.ts` | **Modify:** the `it.employeeTasks.*` keys of §2.3, in English and Arabic, with the prefixes `step.*`, `stepAction.*`, `status.*`, `view.*` and `event.*` |
+| `packages/contracts/src/platform/notification-target.ts` + `packages/contracts/src/platform/notification-target.spec.ts` | **Modify:** `ENTITY_ROUTES['it/employeeTask']` |
+| `apps/api/src/seed-navigation.ts` | **Modify:** the IT row after «شبكة أجهزة البصمة», on `itEmployeeTask.view`, icon `briefcase` |
 | `apps/api/src/seed-navigation.spec.ts` | **Modify:** 164 → 165 rows |
 | `apps/api/tests/integration/auth-seed-login.spec.ts` | **Modify:** `SEEDED_APPLICATIONS` 164 → 165; IT 19 → 20 in the breakdown; the row's route listed |
 | `apps/web/src/modules/it/it-routes.spec.ts` | **Modify:** the two paths and their guard |
-| `apps/web/src/modules/it/pages/it-board-scroll.spec.ts` | **Modify:** the board page in `BOARDS` |
-| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` | **Modify:** the board remembers `view`, `program`, `assignee`, `cancelled`, `q`; the task page has none |
-| `apps/web/src/modules/it/it-i18n.spec.ts` | **Modify:** the step, status and view vocabularies |
+| `apps/web/src/modules/it/pages/it-board-scroll.spec.ts` | **Modify:** both new pages in `NOT_BOARDS`. Its `BOARDS` are table registers with a pager; a column board is not one |
+| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` | **Modify:** the board remembers `view`, `program`, `assignee`, `cancelled` and `q`, the URL names of §3.1's view, program, assignee, «عرض الملغاة» and search; the task page remembers none |
+| `apps/web/src/modules/it/it-i18n.spec.ts` | **Modify:** the step, step-action, status, view and event vocabularies |
 
 ### Step 4 — documents
 
 - `docs/12-planning/it-module-design.md`: the amendments of §10.
 - `CHANGELOG.md`: an entry under `[Unreleased]`.
-- This document: §12 gains a line for anything the build changed.
 
-### Step 5 — checks and handover
+### Step 5 — checks, review and handover
 
 - **The full gate** (above).
 - **A browser check** in Arabic and English, light and dark, at desktop width and at 390 px, of
@@ -1031,70 +1127,110 @@ and the notification route arrive with the web (step 3).
   - removing an image;
   - the 30-second refresh between two signed-in users;
   - the stacked columns on a phone.
-- **A fresh-context review of the built code** (the adversarial review), its findings verified and
-  fixed, and its outcome recorded in the PR.
+- **A fresh-context review of the built code.** Each finding is verified, then fixed or recorded
+  with its reason. Any fix that changes behaviour updates this document's body in the same PR, and
+  §12 gains a line for it.
 - **The PR,** shown to the owner before merging.
 
 ## 12. Review
 
-**2026-12-07, preset Full** (the design-review skill). All reviewers ran as their own subagent
-types; none was run by fallback.
+**2026-12-07**, preset Full of the [design-review skill](../../.claude/skills/design-review/SKILL.md).
+Every reviewer ran as its own reviewer, none through a fallback. Three rounds were run:
+1. **Round 1, on the first draft** (376 lines):
+   - for scope and simplicity;
+   - for whether a newcomer understands it (reading nothing else);
+   - for design, structure and writing.
+2. **Round 2, on the rewrite** (749 lines):
+   - the newcomer and the design, structure and writing readers again;
+   - scope and simplicity, comparing with round 1;
+   - readiness, accuracy against the code, and writing, on the delivery plan.
+3. **Round 3, on the rewrite of round 2's findings** (1,100 lines): scope and simplicity, readiness,
+   accuracy against the code, and writing on the plan, as the skill re-runs a stage whose fixes
+   changed the document materially.
 
-**Round 1, on the first draft (376 lines):**
-- **Stages run:** A (zoom-out), B (comprehension), C (design, structural, style).
-- **Main findings fixed:**
-  - managers could not see the tasks they were meant to manage (the read used one key's scope);
-  - section scope could not be tested by `keyCoversUnit`;
-  - the directory has no section;
-  - FR-22 was already taken;
-  - no alternatives were weighed;
-  - the labels were in Arabic only;
-  - one person could be both assignee and manager;
-  - the derived status contradicted itself;
-  - the 500 cap was stated two ways;
-  - the program picker was reinvented;
-  - scope had crept past the request (priorities, a "blocked" status, the return counter, two
-    filters, all dropped);
-  - the risks had no remedies.
-- **Contested:** lifting compliance's `PeoplePicker` (zoom-out 10). That picker is itself a
-  per-module copy over its module's endpoint, and lifting it would change compliance.
+No finding was dropped under the skill's four rules. Every Blocker and Major was fixed unless listed
+below as contested.
 
-**The owner's second message** arrived during round 1 and was folded in: a post, comments,
-screenshots, steps.
+**Round 1:** 3 Blockers, 38 Majors and 55 Nits across five reviewers, before merging duplicates. The owner's second message arrived during it and was
+folded in. Its main fixes:
+- managers could not see the tasks they were meant to manage. Fixed by the read rule's union of the
+  view, assign and `own` scopes (§5.1);
+- `keyCoversUnit` cannot test section scope. Fixed: `assignCovers` spells out the section case
+  (§5.2);
+- the HR directory has no section. Fixed: placements are copied from the login (§6.1);
+- FR-22 was already used. Fixed: this is FR-23;
+- no alternatives were weighed. Fixed: §4, and each default in §1.3 gives its alternative;
+- the labels were Arabic only. Fixed: §2.2 and §2.3 give both languages and the code values;
+- one person could be both assignee and manager. Fixed: nobody is (§1.3 item 5);
+- the derived status contradicted itself, and the 500 cap was stated two ways. Fixed: one rule
+  (§2.2), one cap (§7.1);
+- the program picker was reinvented. Fixed: IT's `SoftwareProductPicker` and the software list are
+  reused (§7.1);
+- scope had crept past the request. Fixed: priorities, a "blocked" status, a return counter and two
+  filters are dropped;
+- the risks had no remedies. Fixed: §9 gives one for each.
 
-**Round 2, on the revised draft (749 lines):**
-- **Stages run:** B and C again, then D (zoom-out, with round 1's findings) and E
-  (implementation readiness, codebase details, style on the delivery plan).
-- **Fixed:**
-  - images have one upload path, one image per request; the multi-file comment intake is dropped;
-  - the file authorizer allowed any reader to delete through the platform's file routes, so delete
-    is now its own intent (uploader or manager);
-  - accounts confined to HR could be assigned tasks they cannot open;
-  - a narrower key could take over a wider key's task, so stand-ins need `creatorScope` or wider;
-  - null placements now fail closed;
-  - the stored `employeeId` pulled the collection into the workforce reset, so it is dropped;
-  - the software picker's route was misnamed, and its detail read and its own check also needed
-    the key;
-  - `GET /people` at `own` would have listed the accounts the caller created;
-  - a comment could land on a task that had just closed;
-  - a double tap could create two tasks;
-  - people with the same name could not be told apart, so the employee code is now shown;
-  - notifications were trimmed to four;
-  - the realtime topic was dropped for polling, plus a refresh on every notification;
-  - the events were cut to two, sent through the outbox;
-  - the image count had no source, and camera photos kept their location;
-  - the board's counts would have been wrong when truncated;
-  - wide view readers could comment and notify everyone, so comments are for participants;
-  - the delivery plan had no files, counts, gates or cases, and its steps broke specs in between;
-  - wording: answer 4 restated wrongly, author choices credited to the owner, labels without English.
-- **Contested:**
-  - "a per-user room exists, so polling is unjustified" (design 1): the notification push to a
-    user's room is used (§7.4). A per-user room for task signals would still be new.
-  - "comments never collide" was right to flag, and the claim is gone.
-- **Accepted, recorded without change:**
-  - a participant holding `file.edit` can rename an image's display name through the platform's
-    file routes (§7.3);
-  - the search is unindexed (§9).
-- **Open:** none. The defaults in §1.3 go to the owner with this design.
+**Round 2:** 4 Blockers, 53 Majors and 70 Nits across eight reviewers, before merging duplicates. Its main fixes:
+- images had two upload paths. Fixed: one image per request through IT's existing intake (§7.1);
+- the file authorizer let any reader delete through the platform's routes. Fixed: delete is its own
+  intent (§7.3);
+- accounts confined to HR could be given tasks they cannot open. Fixed: refused at assignment
+  (§5.2);
+- a narrower key could take over a wider key's task. Fixed: stand-ins need `creatorScope` or wider
+  (§5.2);
+- null placements could match each other. Fixed: they fail closed (§5.2);
+- the stored `employeeId` pulled the collection into the workforce reset. Fixed: not stored (§6.1);
+- the software list's route was misnamed, and its detail read and its picker's own check also needed
+  the key. Fixed (§7.1);
+- `GET /people` at `own` would have listed the accounts the caller created. Fixed: empty at `own`
+  (§5.2);
+- a comment could land on a task that had just closed. Fixed: the conditional update (§5.4);
+- a double tap could create two tasks. Fixed: `clientRequestId` on create (§6.1);
+- people with the same name could not be told apart. Fixed: the employee code (§2.1, §7.1);
+- seven notifications, a realtime topic and six events. Cut to four notices, polling only and two
+  events sent through the outbox (§7.4, §7.5);
+- the card's image count had no source, and camera photos kept their location. Fixed (§6.1, §7.3);
+- the board's counts were wrong when truncated. Fixed: they come from their own count (§7.1);
+- wide view readers could comment and notify everyone. Fixed: comments are for participants
+  (§1.3 item 16);
+- the delivery plan named no files, counts, gates or cases. Fixed: §11;
+- answer 4 was restated wrongly, and author choices were credited to the owner. Fixed (§1.1, §1.3).
 
-A fresh-context review of the built code follows the build (§11, step 5).
+**Round 3:** 0 Blockers, 13 Majors and 28 Nits across four reviewers, before merging duplicates. Its main fixes:
+- the fallback "every assignee finished" notice could reach people who cannot confirm. Dropped: the
+  notice goes to the creator, and stand-ins see the task on their board (§9);
+- an image noticed late could not be removed after closing. Fixed: a manager may (§1.3 item 15);
+- the authorizer cannot see which image a delete is about. Fixed: IT's route checks the poster,
+  marks the image, and the authorizer accepts only that pending removal (§7.3);
+- the single read could not tell `OUT_OF_SCOPE` from `NOT_ASSIGNABLE`, and organization scope was
+  narrowed by the command bar. Fixed: five ordered steps on the held scope (§5.2);
+- a comment of images alone could stay empty forever. Fixed: a comment always has text (§7.1);
+- the create and comment repeat rules differed, and one 409 could never happen. Fixed: one rule, per
+  author, and `REQUEST_REUSED` is gone (§6.1, §6.2);
+- the thread could not name a removed assignee or a removed image. Fixed: `assigneeNames` and
+  `fileId` columns, and one `returned` row per person (§6.2);
+- an unknown program had no refusal. Fixed: `IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN` (§7.1);
+- `canOpen` on every read, and the refresh on every notification. Dropped (§7.1, §7.4);
+- three specs the plan did not list (the event catalog's, the org-catalog references', the board
+  scroll's). Fixed in §11;
+- the icon was already worn by another IT row. Fixed: `briefcase`;
+- the integration cases now give a status and code each, and the fixtures are described (§11).
+
+**Contested:**
+- **Lifting compliance's `PeoplePicker` into a shared component** (round 1). Not acted on: that
+  picker is itself a per-module copy over its module's own endpoint, and lifting it would change
+  compliance.
+- **"A per-user room exists, so polling is unjustified"** (round 2). Not acted on: the personal
+  room carries notifications only. Signalling task changes through it would be a new kind of
+  message on the platform's socket, to save at most 30 seconds.
+
+**Accepted, recorded without change:**
+- what platform administrators' file keys can still do to an image through the platform's own
+  routes (§7.3);
+- the search is unindexed (§9);
+- §5.4 and §7.2–§7.4 keep implementation detail, as the vehicle-checks design does.
+
+**Declined (Nits only):** none recorded; the Nits not named above were fixed in the text.
+
+**Open:** none. The defaults in §1.3 went to the owner with this design. The build proceeds on
+them, and any he overturns changes this document and the code.

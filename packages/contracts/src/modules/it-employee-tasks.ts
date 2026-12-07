@@ -209,11 +209,14 @@ export type ReturnItEmployeeTask = z.infer<typeof ReturnItEmployeeTaskSchema>;
 export const CancelItEmployeeTaskSchema = z.object({ note: requiredNote() }).strict();
 export type CancelItEmployeeTask = z.infer<typeof CancelItEmployeeTaskSchema>;
 
-/** A comment of images alone has no text; the web never sends an empty one without images. */
+/**
+ * A comment always has text, so one whose images all fail to arrive is never left empty. The same
+ * author's repeated `clientRequestId` is the same comment.
+ */
 export const CreateItEmployeeTaskCommentSchema = z
   .object({
     clientRequestId: z.string().uuid(),
-    body: z.string().trim().max(IT_EMPLOYEE_TASK_COMMENT_MAX),
+    body: z.string().trim().min(1).max(IT_EMPLOYEE_TASK_COMMENT_MAX),
   })
   .strict();
 export type CreateItEmployeeTaskComment = z.infer<typeof CreateItEmployeeTaskCommentSchema>;
@@ -320,8 +323,6 @@ export interface ItEmployeeTaskAssigneeDto extends ItEmployeeTaskCardAssigneeDto
   stepAt: string | null;
   /** False once the login is no longer active — «الحساب موقوف». */
   loginActive: boolean;
-  /** False when the person no longer holds the view key — «لا يمكنه فتح المهام». */
-  canOpen: boolean;
 }
 
 export interface ItEmployeeTaskImageDto {
@@ -374,11 +375,10 @@ export interface ItEmployeeTaskThreadEntryDto {
   fileId: string | null;
 }
 
-/** Someone the assign key may give a task to, from the picker. */
+/** Someone the assign key may give a task to, from the picker: an active employee login. */
 export interface ItEmployeeTaskPersonDto extends ItEmployeeTaskPersonRefDto {
+  /** The employee code (the login's username), so two people of one name can be told apart. */
   code: string | null;
-  /** False: shown disabled — the person does not hold the view key and could not open the task. */
-  canOpen: boolean;
 }
 
 // ── Notifications and events ────────────────────────────────────────────────────────────────
@@ -396,3 +396,27 @@ export const ItEmployeeTaskEvents = {
   Created: 'it.employeeTask.created',
   StatusChanged: 'it.employeeTask.statusChanged',
 } as const;
+export type ItEmployeeTaskEventName =
+  (typeof ItEmployeeTaskEvents)[keyof typeof ItEmployeeTaskEvents];
+
+/** `it.employeeTask.created` — a task given to its first assignees. */
+export const ItEmployeeTaskCreatedPayloadV1 = z.object({
+  taskId: objectId(),
+  code: z.string(),
+  assigneeUserIds: z.array(objectId()),
+});
+export type ItEmployeeTaskCreatedPayload = z.infer<typeof ItEmployeeTaskCreatedPayloadV1>;
+
+/**
+ * `it.employeeTask.statusChanged` — the task's status moved: a derived change (a step that moved
+ * it), a return, a confirmation or a cancellation. A step that changes no status emits nothing.
+ */
+export const ItEmployeeTaskStatusChangedPayloadV1 = z.object({
+  taskId: objectId(),
+  code: z.string(),
+  from: z.enum(IT_EMPLOYEE_TASK_STATUSES),
+  to: z.enum(IT_EMPLOYEE_TASK_STATUSES),
+});
+export type ItEmployeeTaskStatusChangedPayload = z.infer<
+  typeof ItEmployeeTaskStatusChangedPayloadV1
+>;

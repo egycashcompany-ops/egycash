@@ -694,22 +694,34 @@ export const taskReadIsLost = (error: unknown): boolean =>
 export const taskPollEvery = (error: unknown, everyMs: number): number | false =>
   taskReadIsLost(error) ? false : everyMs;
 
+/** The last loss of each task query (its TanStack `Query`), until a read of it answers. */
+const lossOf = new WeakMap<object, ApiError>();
+
 /**
- * A read of the task, or of its thread, that keeps a loss: one that fails while the last failure was
- * a 403 or 404 fails as that loss, whatever its own failure — a 502 while the API restarts must not
- * make the cache forget it. The loss lives with the query, so every page opened on the task and the
- * polling's own gates see it alike, and only a read that answers clears it. `before` is the query's
- * last error, which TanStack keeps while a read is under way as long as it holds an answer.
+ * A read of the task that keeps a loss: once a read is refused for good (403, 404), a later failure
+ * of another kind — a 502 while the API restarts — fails as that loss, so every page opened on the
+ * task, and the polling's own gates, see it lost alike. Only a read that answers clears it. The loss
+ * is kept beside the query (`query()` finds it), not in its state: TanStack clears a query's error
+ * when a read starts on a query that holds no answer, as one never shown does. It goes with the query
+ * — garbage-collected, or the whole cache cleared at sign-out.
  */
 export const keepTaskLoss = async <T>(
   read: () => Promise<T>,
-  before: () => unknown,
+  query: () => object | undefined,
 ): Promise<T> => {
   try {
-    return await read();
+    const answer = await read();
+    const held = query();
+    if (held !== undefined) lossOf.delete(held);
+    return answer;
   } catch (error) {
-    const lost = before();
-    if (!taskReadIsLost(error) && taskReadIsLost(lost)) throw lost as ApiError;
+    const held = query();
+    if (error instanceof ApiError && taskReadIsLost(error)) {
+      if (held !== undefined) lossOf.set(held, error);
+      throw error;
+    }
+    const lost = held === undefined ? undefined : lossOf.get(held);
+    if (lost !== undefined) throw lost;
     throw error;
   }
 };

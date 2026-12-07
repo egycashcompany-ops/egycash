@@ -140,12 +140,18 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
   const userId = useAppSelector((state) => state.auth.me?.id ?? null);
   const taskQuery = useEmployeeTask(task.id);
   const thread = useEmployeeTaskThread(task.id, true);
-  // The thread refused for good (403, 404): the task is lost too — ask for it now, so the page leaves.
+  // The thread refused for good (403, 404): the task is lost too — ask for it now, so the page
+  // leaves. If the task answers after all, the thread's refusal was a passing one: read it again, so
+  // it never stays frozen with its polling off.
   const threadLost = taskReadIsLost(thread.error);
   const { refetch: refetchTask } = taskQuery;
+  const { refetch: refetchThread } = thread;
   useEffect(() => {
-    if (threadLost) void refetchTask();
-  }, [threadLost, refetchTask]);
+    if (!threadLost) return;
+    void refetchTask().then((result) => {
+      if (result.status === 'success') void refetchThread();
+    });
+  }, [threadLost, refetchTask, refetchThread]);
   const report = useReportEmployeeTaskStep();
   const removeImage = useRemoveEmployeeTaskImage();
   const refresh = useRefreshEmployeeTasks();

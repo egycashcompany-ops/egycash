@@ -279,11 +279,16 @@ export const usePendingImages = (max: number): PendingImages => {
   const [items, setItems] = useState<PendingImage[]>([]);
   const [preparing, setPreparing] = useState(0);
   /**
-   * The images in the box, for the cap: written at once by every change below, so a pick, drop or
-   * paste in the moment before React draws a settled pick still counts it (its reservation is gone).
+   * The images in the box. The ref is their one source: every change goes through `commit`, which
+   * writes it at once and hands React the same list. So the cap counts a settled pick in the moment
+   * before React draws it (its reservation is gone by then), no render puts back a list it has not
+   * caught up with, and the send takes the images as they are.
    */
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
+  const itemsRef = useRef<PendingImage[]>([]);
+  const commit = useCallback((next: (now: PendingImage[]) => PendingImage[]): void => {
+    itemsRef.current = next(itemsRef.current);
+    setItems(itemsRef.current);
+  }, []);
   /** Places taken by picks still being drawn, so two picks never overfill the room. */
   const reserved = useRef(0);
   /** Whether the box is on screen: a pick still being drawn when it goes makes no preview. */
@@ -297,11 +302,14 @@ export const usePendingImages = (max: number): PendingImages => {
     };
   }, []);
 
-  const patchItem = useCallback((clientFileId: string, patch: Partial<PendingImage>): void => {
-    setItems((prev) =>
-      prev.map((item) => (item.clientFileId === clientFileId ? { ...item, ...patch } : item)),
-    );
-  }, []);
+  const patchItem = useCallback(
+    (clientFileId: string, patch: Partial<PendingImage>): void => {
+      commit((now) =>
+        now.map((item) => (item.clientFileId === clientFileId ? { ...item, ...patch } : item)),
+      );
+    },
+    [commit],
+  );
 
   const add = async (files: readonly File[], limit?: number): Promise<PendingImage[]> => {
     const room = Math.min(
@@ -339,8 +347,7 @@ export const usePendingImages = (max: number): PendingImages => {
             code: null,
           };
           added.push(item);
-          itemsRef.current = [...itemsRef.current, item];
-          setItems((prev) => [...prev, item]);
+          commit((now) => [...now, item]);
         },
       });
     } finally {
@@ -350,18 +357,14 @@ export const usePendingImages = (max: number): PendingImages => {
   };
 
   const remove = (clientFileId: string): void => {
-    itemsRef.current = itemsRef.current.filter((item) => item.clientFileId !== clientFileId);
-    setItems((prev) => {
-      const gone = prev.find((item) => item.clientFileId === clientFileId);
-      if (gone !== undefined) URL.revokeObjectURL(gone.previewUrl);
-      return prev.filter((item) => item.clientFileId !== clientFileId);
-    });
+    const gone = itemsRef.current.find((item) => item.clientFileId === clientFileId);
+    if (gone !== undefined) URL.revokeObjectURL(gone.previewUrl);
+    commit((now) => now.filter((item) => item.clientFileId !== clientFileId));
   };
 
   const clear = (): void => {
     for (const item of itemsRef.current) URL.revokeObjectURL(item.previewUrl);
-    itemsRef.current = [];
-    setItems([]);
+    commit(() => []);
   };
 
   const send = async (

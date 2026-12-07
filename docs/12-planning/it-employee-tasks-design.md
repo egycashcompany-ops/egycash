@@ -829,8 +829,11 @@ itself, because it has no reach data.
     keys. The page takes the task off, says «هذه المهمة لم تعد متاحة لك» for the 404 and shows the
     error for the 403, and stops asking — on a timer, on focus and on reconnecting. Only a read that
     answers brings the task back: a later failure of another kind fails as the loss
-    (`keepTaskLoss`), so the loss lives with the query and every page opened on the task sees it. A
-    thread read refused the same way asks for the task at once, so the page leaves without waiting.
+    (`keepTaskLoss`), kept beside the task's query — whether or not the task was ever shown — so
+    every page opened on the task sees it, until the query goes (garbage-collected, or the cache
+    cleared at sign-out). The thread keeps no loss of its own: a thread read refused for good asks
+    for the task at once, so the page leaves without waiting, and if the task answers after all the
+    thread is read again, so it never stays frozen.
   - The search box and the address keep exactly what was typed, blanks included; the query sends
     the trimmed text, at most `IT_EMPLOYEE_TASK_SEARCH_MAX` (100) characters of it, so a long
     search is cut, never refused.
@@ -1368,3 +1371,12 @@ six problems, all fixed with a test that fails without the fix:
 
 Left as they are: a change of search adds one history entry, as every filter does; and at 1440 px
 beside the sidebar the sixth column is reached by the board's own sideways scroll (§3.2).
+
+A fifth review, of the fourth round's fixes, confirmed 3 more, fixed the same way:
+- the thread kept a loss too, so a reader added back to a task could find its thread frozen after
+  one failed read; only the task's read keeps a loss now, and a lost thread is read again once the
+  task answers (§7.4);
+- a task never shown lost its loss to TanStack, which clears a query's error when a read starts on
+  a query holding no answer; the loss is now kept beside the query instead of in its state (§7.4);
+- a render could put back a list of images it had not caught up with, reopening the cap's race;
+  the list now has one source, written by every change (§3.5).

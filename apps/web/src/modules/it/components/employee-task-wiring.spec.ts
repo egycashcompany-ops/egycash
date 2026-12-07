@@ -121,15 +121,15 @@ describe('the task and its thread', () => {
   const api = source('../api/employee-tasks-api.ts');
 
   it('stop asking once the task is lost to the reader — on a timer, on focus, on reconnecting', () => {
-    for (const [read, key] of [
-      ['getEmployeeTask(id)', 'employeeTaskKeys.task(id)'],
-      ['getEmployeeTaskThread(id)', 'employeeTaskKeys.thread(id)'],
-    ] as const) {
+    // The task keeps its loss, found beside its query; the thread keeps none of its own.
+    expect(between(api, 'queryKey: employeeTaskKeys.task(id),', '});')).toContain(
+      'queryFn: () => keepTaskLoss( () => getEmployeeTask(id), () => qc.getQueryCache().find({ queryKey: employeeTaskKeys.task(id), exact: true }), ),',
+    );
+    expect(between(api, 'queryKey: employeeTaskKeys.thread(id),', '});')).toContain(
+      'queryFn: () => getEmployeeTaskThread(id),',
+    );
+    for (const key of ['employeeTaskKeys.task(id)', 'employeeTaskKeys.thread(id)']) {
       const options = between(api, `queryKey: ${key},`, '});');
-      // The loss is kept with the query: a later failure of another kind fails as the loss.
-      expect(options).toContain(
-        `queryFn: () => keepTaskLoss( () => ${read}, () => qc.getQueryState(${key})?.error, ),`,
-      );
       expect(options).toContain(
         'refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS)',
       );
@@ -146,11 +146,17 @@ describe('the task and its thread', () => {
 describe('the task page', () => {
   const page = source('../pages/EmployeeTaskPage.tsx');
 
-  it('keeps a lost task off the page, and leaves when the thread is lost', () => {
+  it('keeps a lost task off the page; a lost thread asks for the task, and reads again if it answers', () => {
     expect(page).toContain('if (task.data === undefined || taskReadIsLost(task.error)) {');
     expect(page).toContain('const threadLost = taskReadIsLost(thread.error);');
-    expect(between(page, 'useEffect(() => {', '}, [threadLost, refetchTask]);')).toContain(
-      'if (threadLost) void refetchTask();',
+    const effect = between(
+      page,
+      'useEffect(() => {',
+      '}, [threadLost, refetchTask, refetchThread]);',
+    );
+    expect(effect).toContain('if (!threadLost) return;');
+    expect(effect).toContain(
+      "void refetchTask().then((result) => { if (result.status === 'success') void refetchThread(); });",
     );
   });
 });
@@ -158,14 +164,21 @@ describe('the task page', () => {
 describe('the images in a box', () => {
   const images = source('EmployeeTaskImages.tsx');
 
-  it('count a settled pick for the cap at once, before React draws it', () => {
-    // Its reservation is gone by then: a paste in between must still see it, or a seventh slips in.
-    const ready = between(images, 'ready: (prepared) => {', 'setItems((prev) => [...prev, item]);');
-    expect(ready).toContain('itemsRef.current = [...itemsRef.current, item];');
-    expect(between(images, 'const remove = ', 'setItems(')).toContain(
-      'itemsRef.current = itemsRef.current.filter((item) => item.clientFileId !== clientFileId);',
+  it('keep one source for the cap: every change writes the ref and hands React the same list', () => {
+    // A settled pick's reservation is gone before React draws it: a paste in between must still
+    // count it, and no render may put back a list it has not caught up with.
+    expect(images).toContain(
+      'const commit = useCallback((next: (now: PendingImage[]) => PendingImage[]): void => { itemsRef.current = next(itemsRef.current); setItems(itemsRef.current); }, []);',
     );
-    expect(between(images, 'const clear = ', 'setItems([]);')).toContain('itemsRef.current = [];');
+    expect(images).not.toContain('itemsRef.current = items;');
+    // `commit` is the only writer of the list.
+    expect(images.split('setItems(').length - 1).toBe(1);
+    expect(images.split('itemsRef.current =').length - 1).toBe(1);
+    expect(images).toContain('commit((now) => [...now, item]);');
+    expect(images).toContain(
+      'commit((now) => now.filter((item) => item.clientFileId !== clientFileId));',
+    );
+    expect(images).toContain('commit(() => []);');
   });
 });
 

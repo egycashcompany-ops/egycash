@@ -192,7 +192,7 @@ export const useEmployeeTask = (id: string) => {
     queryFn: () =>
       keepTaskLoss(
         () => getEmployeeTask(id),
-        () => qc.getQueryState(employeeTaskKeys.task(id))?.error,
+        () => qc.getQueryCache().find({ queryKey: employeeTaskKeys.task(id), exact: true }),
       ),
     enabled: id !== '',
     // A task lost to the reader (403, 404) is not asked for again — not on a timer, on focus or on
@@ -208,15 +208,12 @@ export const useEmployeeTask = (id: string) => {
   });
 };
 
-export const useEmployeeTaskThread = (id: string, enabled: boolean) => {
-  const qc = useQueryClient();
-  return useQuery({
+// The thread keeps no loss of its own: the task's read decides whether the page leaves. A thread
+// refused for good asks for the task, and is read again if the task answers (the task page).
+export const useEmployeeTaskThread = (id: string, enabled: boolean) =>
+  useQuery({
     queryKey: employeeTaskKeys.thread(id),
-    queryFn: () =>
-      keepTaskLoss(
-        () => getEmployeeTaskThread(id),
-        () => qc.getQueryState(employeeTaskKeys.thread(id))?.error,
-      ),
+    queryFn: () => getEmployeeTaskThread(id),
     enabled: enabled && id !== '',
     refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
     refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
@@ -225,7 +222,6 @@ export const useEmployeeTaskThread = (id: string, enabled: boolean) => {
     meta: { pageShows: taskReadIsLost },
     staleTime: 0,
   });
-};
 
 /** The picker's search, on the server; nothing is asked until something is typed. */
 export const useEmployeeTaskPeople = (search: string, enabled: boolean) =>

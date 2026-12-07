@@ -874,11 +874,12 @@ describe('a task lost to its reader (§7.4)', () => {
     const key = ['it', 'employeeTasks', 'task', 'A'];
     const gone = new ApiError('NOT_FOUND', 'gone', 404);
     const blip = new ApiError('INTERNAL', 'Bad gateway', 502);
-    const read = (answer: () => Promise<string>) =>
+    const read = (answer: () => Promise<string>, on = key) =>
       qc
         .fetchQuery({
-          queryKey: key,
-          queryFn: () => keepTaskLoss(answer, () => qc.getQueryState(key)?.error),
+          queryKey: on,
+          queryFn: () =>
+            keepTaskLoss(answer, () => qc.getQueryCache().find({ queryKey: on, exact: true })),
           staleTime: 0,
         })
         .catch(() => undefined);
@@ -900,6 +901,31 @@ describe('a task lost to its reader (§7.4)', () => {
     await read(() => Promise.reject(gone));
     await read(() => Promise.reject(denied));
     expect(qc.getQueryState(key)?.error).toBe(denied);
+  });
+
+  it('keeps the loss of a task never shown too — TanStack clears that query’s error as a read starts', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['it', 'employeeTasks', 'task', 'B'];
+    const gone = new ApiError('NOT_FOUND', 'gone', 404);
+    const blip = new ApiError('INTERNAL', 'Bad gateway', 502);
+    const read = (answer: () => Promise<string>) =>
+      qc
+        .fetchQuery({
+          queryKey: key,
+          queryFn: () =>
+            keepTaskLoss(answer, () => qc.getQueryCache().find({ queryKey: key, exact: true })),
+          staleTime: 0,
+        })
+        .catch(() => undefined);
+    // Opened from an old notification: refused at once, no answer held.
+    await read(() => Promise.reject(gone));
+    await read(() => Promise.reject(blip));
+    expect(qc.getQueryState(key)?.data).toBeUndefined();
+    expect(qc.getQueryState(key)?.error).toBe(gone);
+    // The cache cleared (sign-out): the loss goes with its query.
+    qc.clear();
+    await read(() => Promise.reject(blip));
+    expect(qc.getQueryState(key)?.error).toBe(blip);
   });
 
   it('is never asked for again; a blip is', () => {

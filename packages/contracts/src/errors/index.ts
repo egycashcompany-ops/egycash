@@ -810,6 +810,37 @@ export const ErrorCodes = {
    */
   IT_VEHICLE_CHECK_NOTES_REQUIRED: 'IT_VEHICLE_CHECK_NOTES_REQUIRED',
 
+  // ── IT employee tasks («مهمات الموظفين», FR-23 — docs/12-planning/it-employee-tasks-design.md §7.1)
+  /** 403 — the caller is not an assignee of this task, so has no step to report. */
+  IT_EMPLOYEE_TASK_NOT_ASSIGNEE: 'IT_EMPLOYEE_TASK_NOT_ASSIGNEE',
+  /** 403 — the caller does not manage this task: not its creator, and no stand-in (design §5.2). */
+  IT_EMPLOYEE_TASK_NOT_MANAGER: 'IT_EMPLOYEE_TASK_NOT_MANAGER',
+  /** 403 — only the creator, the assignees and the managers comment on a task. */
+  IT_EMPLOYEE_TASK_NOT_PARTICIPANT: 'IT_EMPLOYEE_TASK_NOT_PARTICIPANT',
+  /** 403 — this image is not the caller's to add (or remove): its poster or a manager only. */
+  IT_EMPLOYEE_TASK_NOT_UPLOADER: 'IT_EMPLOYEE_TASK_NOT_UPLOADER',
+  /** 403 — a person named is outside the reach of the caller's assign key. Nothing was written. */
+  IT_EMPLOYEE_TASK_OUT_OF_SCOPE: 'IT_EMPLOYEE_TASK_OUT_OF_SCOPE',
+  /**
+   * 409 — another user already used this `clientRequestId`. Nothing was written; the form makes a
+   * new id. The same user repeating it gets 200 with what exists.
+   */
+  IT_EMPLOYEE_TASK_REQUEST_REUSED: 'IT_EMPLOYEE_TASK_REQUEST_REUSED',
+  /** 422 — the task is confirmed or cancelled, and so read-only. */
+  IT_EMPLOYEE_TASK_CLOSED: 'IT_EMPLOYEE_TASK_CLOSED',
+  /** 422 — a confirm or a return before every assignee reported «منتهية». */
+  IT_EMPLOYEE_TASK_NOT_AWAITING: 'IT_EMPLOYEE_TASK_NOT_AWAITING',
+  /** 422 — the caller named themselves: nobody is given their own task, so nobody accepts their own work. */
+  IT_EMPLOYEE_TASK_SELF_ASSIGN: 'IT_EMPLOYEE_TASK_SELF_ASSIGN',
+  /** 422 — a person named is not an active employee login, or does not hold the view key. */
+  IT_EMPLOYEE_TASK_NOT_ASSIGNABLE: 'IT_EMPLOYEE_TASK_NOT_ASSIGNABLE',
+  /** 422 — «مؤجلة» was reported without saying why. */
+  IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'IT_EMPLOYEE_TASK_NOTE_REQUIRED',
+  /** 422 — the post or the comment was made more than `IT_EMPLOYEE_TASK_UPLOAD_WINDOW_MINUTES` ago; no file was stored. */
+  IT_EMPLOYEE_TASK_UPLOAD_WINDOW: 'IT_EMPLOYEE_TASK_UPLOAD_WINDOW',
+  /** 422 — the post already holds 10 images, or the comment 6; no file was stored. */
+  IT_EMPLOYEE_TASK_TOO_MANY_FILES: 'IT_EMPLOYEE_TASK_TOO_MANY_FILES',
+
   // ── IT consumables: the printer counter («عداد الطابعة», docs/12-planning/it-module-design.md §2.11)
   /**
    * 422 — an issue line of a type that `requiresCounterReading` («حبارات») with no printer

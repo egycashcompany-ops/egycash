@@ -400,10 +400,11 @@ describe('the four accounts are resolved and confined', () => {
   });
 
   it('replaces an all-HR SYSTEM role too — holding one is what makes an account privileged', async () => {
-    // `employee-self-service` grants leave.view + leave.request: entirely HR, and yet keeping it
+    // `employee-self-service` grants leave.view + leave.request: HR's own keys, and yet keeping it
     // would leave the holder privileged and back inside the mandatory-enrollment flow. Any of these
     // four who is also an employee gets it from the Leave module's boot migration, so this is the
-    // realistic case, not a contrived one.
+    // realistic case, not a contrived one. It also carries one IT key since IT's seed widened it
+    // (`itEmployeeTask.view`, employee tasks), which the HR-only copy below drops.
     const ess = await roleRepository.findByKey('employee-self-service');
     expect(ess?.isSystem, 'employee-self-service should be a system role').toBe(true);
 
@@ -428,9 +429,10 @@ describe('the four accounts are resolved and confined', () => {
 
     const derived = await roleRepository.findByKey(derivedHrRoleKey(String(ess?._id)));
     expect(derived?.isSystem).toBe(false);
-    // The whole ESS grant set, copied verbatim — AT-6 added the two attendance self-service keys
-    // and self-service added `employeeLoan.create`, and the confinement's job is to drop the
-    // system-ness, never the access. Asserted as the EXACT set rather than a subset: a confined
+    // The whole HR half of the ESS grant set, copied verbatim — AT-6 added the two attendance
+    // self-service keys and self-service added `employeeLoan.create`, and the confinement's job is
+    // to drop the system-ness, never the HR access. IT's `itEmployeeTask.view` is not here: it is
+    // outside HR, so the copy drops it. Asserted as the EXACT set rather than a subset: a confined
     // user silently losing one of these would be the failure, and a subset match would pass.
     expect(derived?.permissionKeys.sort()).toEqual([
       'attendance.requestRegularization',

@@ -1162,9 +1162,13 @@ describe('the permissions the API enforces are the ones the UI gates on', () => 
     expect(enforced(INSTALLATION_ROUTES)).toEqual(
       new Set(['itSoftware.view', 'itSoftware.manage']),
     );
-    // The product READ takes either grant, so a licence form's product field populates.
+    // The product READ takes either grant, so a licence form's product field populates — and the
+    // employee tasks' assign key (FR-23), so a manager names a task's program without a software
+    // grant.
     const productList = /router\.get\(\s*'\/'[\s\S]*?\);/.exec(PRODUCT_ROUTES)?.[0] ?? '';
-    expect(productList).toContain("authorizeAny('itSoftware.view', 'itLicense.view')");
+    expect(productList).toContain(
+      "authorizeAny('itSoftware.view', 'itLicense.view', 'itEmployeeTask.assign')",
+    );
     for (const verb of ['post', 'patch']) {
       const write = new RegExp(`router\\.${verb}\\([\\s\\S]*?\\);`).exec(PRODUCT_ROUTES)?.[0] ?? '';
       expect(write).toContain("authorize('itSoftware.manage')");

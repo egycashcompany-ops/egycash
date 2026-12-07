@@ -38,6 +38,14 @@ describe('a notification about a record with a screen', () => {
     ).toBe(`/administration/purchase-requests/${ID}`);
   });
 
+  it('opens an employee task on its own page, the route the IT screens declare', () => {
+    // FR-23: the four notices of a task — given, awaiting confirmation, returned, commented — open
+    // the task, never the inbox.
+    expect(
+      notificationTargetPath({ moduleId: 'it', entityType: 'employeeTask', entityId: ID }, 'n1'),
+    ).toBe(`/it/employee-tasks/${ID}`);
+  });
+
   it('opens the board for a record that has no page of its own', () => {
     expect(
       notificationTargetPath({ moduleId: 'hr', entityType: 'attendanceDay', entityId: ID }, 'n1'),

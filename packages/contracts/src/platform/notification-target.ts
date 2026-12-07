@@ -43,6 +43,10 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // it, and the record opens under `.view` or `.approve`, so an approver who holds the approve key
   // alone lands on what they decide.
   'administration/purchaseRequest': (id) => `/administration/purchase-requests/${id}`,
+  // An employee task (FR-23): given, every assignee finished, returned, commented — each opens the
+  // task's own page, as a ticket opens at `/it/tickets/:id`. A reader removed from it since lands on
+  // the page's «هذه المهمة لم تعد متاحة لك».
+  'it/employeeTask': (id) => `/it/employee-tasks/${id}`,
 };
 
 /**

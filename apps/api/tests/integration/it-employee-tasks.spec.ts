@@ -1,0 +1,1540 @@
+// «مهمات الموظفين» (FR-23) over real HTTP with real RBAC — docs/12-planning/it-employee-tasks-design.md
+// §11, "The integration spec".
+//
+// What a mocked spec cannot see: the read rule's union of `own`, the view key's scope and the
+// assign key's scope over the assignees' placements; coverage and the stand-in rule against real
+// grants on real org paths (branches, departments and sections created through the organization
+// routes); the five-step assignee classification over the user service and RBAC; the retries,
+// the conditional comment update and the conditional image `$push` against a real replica set; the
+// Files category, the authorizer on the platform's own file routes; the notices as rows; and the
+// events in the outbox.
+//
+// Every person here is invented. Employee logins are linked to an employee id planted on the user
+// (the compliance spec's way), and hold Employee Self-Service at `own`, as HR gives it.
+import { randomUUID } from 'node:crypto';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type Express } from 'express';
+import { Types } from 'mongoose';
+import {
+  ErrorCodes,
+  ItEmployeeTaskEvents,
+  ItEmployeeTaskTemplates,
+  SettingKeys,
+  platformPermissions,
+  type DataScope,
+  type ItEmployeeTaskBoardDto,
+  type ItEmployeeTaskDto,
+  type ItEmployeeTaskPersonDto,
+  type ItEmployeeTaskReportableStep,
+  type ItEmployeeTaskThreadEntryDto,
+} from '@ecms/contracts';
+import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { buildApp } from '../../src/app';
+import { moduleManifests } from '../../src/modules';
+import { itPermissions } from '../../src/modules/it/it.module';
+import {
+  ItEmployeeTaskEventModel,
+  ItEmployeeTaskModel,
+  itEmployeeTaskEventRepository,
+  itEmployeeTaskRepository,
+} from '../../src/modules/it/employee-tasks';
+import { ItSoftwareProductModel } from '../../src/modules/it/software/product.model';
+import { FileModel } from '../../src/platform/files/file.model';
+import { NotificationModel } from '../../src/platform/notifications/notification.model';
+import { OutboxModel } from '../../src/platform/kernel/outbox.model';
+import { rbacService } from '../../src/platform/rbac';
+import { roleRepository } from '../../src/platform/rbac/rbac.repository';
+import { userService } from '../../src/platform/users';
+import { UserModel } from '../../src/platform/users/user.model';
+import { settingsService } from '../../src/platform/settings';
+import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+import { type AuthContext } from '../../src/shared/types';
+
+const PASSWORD = 'Str0ng#Pass!';
+const PATH = '/api/v1/it/employee-tasks';
+let replSet: MongoMemoryReplSet | null = null;
+let app: Express;
+
+const resolveMongoUri = async (): Promise<string> => {
+  const external = process.env.MONGO_TEST_URI;
+  const dbName = `ecms-it-employee-tasks-test-${Date.now()}`;
+  if (external !== undefined && external !== '') {
+    const url = new URL(external);
+    url.pathname = `/${dbName}`;
+    return url.toString();
+  }
+  replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  return replSet.getUri(dbName);
+};
+
+const data = <T>(res: request.Response): T => (res.body as { data: T }).data;
+const errorCode = (res: request.Response): string =>
+  (res.body as { error?: { code?: string } }).error?.code ?? '';
+const answer = (res: request.Response): string => `${res.status} ${JSON.stringify(res.body)}`;
+
+/** One person of the fixture: their account id and their bearer token (when they act). */
+interface Person {
+  id: string;
+  token: string;
+  code: string;
+  name: { ar: string; en: string };
+}
+
+// ── The organization ────────────────────────────────────────────────────────────────────────
+
+let adminId: string;
+let adminToken: string;
+let branchA: string;
+let branchB: string;
+let deptA1: string; // the section head's department, two sections
+let deptA2: string;
+let deptB1: string;
+let sectionX: string; // in A1
+let sectionY: string; // in A1
+
+// ── The people ──────────────────────────────────────────────────────────────────────────────
+
+/** Section head of X: assign at `section`. */
+let secHead: Person;
+/** Department manager of A1: assign at `department`. */
+let deptMgr: Person;
+/** Branch manager of A: assign at `branch`. */
+let branchMgr: Person;
+/** A view-only reader across branch A. */
+let viewer: Person;
+/** Employees in section X, section Y, department A2 and branch B. */
+let empX1: Person;
+let empX2: Person;
+let empX3: Person;
+let empY: Person;
+let empA2: Person;
+let empB: Person;
+/** A department manager in branch B — holds the assign key, reaches none of branch A. */
+let outsider: Person;
+/** Holds assign at `own`: covers nobody. */
+let ownAssigner: Person;
+/** In section X but not assignable: suspended, not an employee login, confined to HR. */
+let suspendedX: string;
+let systemX: string;
+let confinedX: string;
+/** Organization-wide assigner of the 501-task board, and that board's one assignee. */
+let bulkCreator: Person;
+let bulkAssignee: string;
+
+let essRoleId: string;
+let programId: string;
+let retiredProgramId: string;
+
+const mkUser = async (
+  email: string,
+  options: {
+    username: string;
+    name: { first: { ar: string; en: string }; last: { ar: string; en: string } };
+    branchId: string | null;
+    departmentId?: string | null;
+    sectionId?: string | null;
+    locale?: 'ar' | 'en';
+    employee?: boolean;
+  },
+): Promise<string> => {
+  const { user } = await userService.create(
+    {
+      email,
+      username: options.username,
+      firstName: options.name.first,
+      lastName: options.name.last,
+      locale: options.locale ?? 'ar',
+      organization: {
+        branchId: options.branchId,
+        departmentId: options.departmentId ?? null,
+        sectionId: options.sectionId ?? null,
+        jobTitleId: null,
+      },
+    },
+    null,
+  );
+  const id = String(user._id);
+  await userService.setPassword(id, PASSWORD, 'passwordReset');
+  await userService.forceActivate(id);
+  if (options.employee !== false) {
+    // An employee login: linked to an employee record (planted, as the compliance spec does).
+    await UserModel.updateOne({ _id: user._id }, { $set: { employeeId: new Types.ObjectId() } });
+  }
+  return id;
+};
+
+const login = async (email: string): Promise<string> => {
+  const res = await request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
+  expect(res.status, answer(res)).toBe(200);
+  return (res.body as { data: { accessToken: string } }).data.accessToken;
+};
+
+let assignerRoleId: string;
+let viewerRoleId: string;
+let fileKeysRoleId: string;
+
+/** An employee login holding self-service at `own`, plus any roles given; logged in. */
+const person = async (
+  handle: string,
+  options: {
+    first: { ar: string; en: string };
+    last: { ar: string; en: string };
+    branchId: string | null;
+    departmentId?: string | null;
+    sectionId?: string | null;
+    locale?: 'ar' | 'en';
+    assign?: DataScope;
+    view?: DataScope;
+    fileKeys?: boolean;
+  },
+): Promise<Person> => {
+  const email = `et-${handle}@ecms.local`;
+  const code = `e-${handle}`;
+  const id = await mkUser(email, {
+    username: code,
+    name: { first: options.first, last: options.last },
+    branchId: options.branchId,
+    departmentId: options.departmentId ?? null,
+    sectionId: options.sectionId ?? null,
+    ...(options.locale === undefined ? {} : { locale: options.locale }),
+  });
+  await rbacService.ensureAssignment(id, essRoleId, 'own');
+  if (options.assign !== undefined) {
+    await rbacService.ensureAssignment(id, assignerRoleId, options.assign);
+  }
+  if (options.view !== undefined) {
+    await rbacService.ensureAssignment(id, viewerRoleId, options.view);
+  }
+  if (options.fileKeys === true) {
+    await rbacService.ensureAssignment(id, fileKeysRoleId, 'organization');
+  }
+  return {
+    id,
+    token: await login(email),
+    code,
+    name: {
+      ar: `${options.first.ar} ${options.last.ar}`,
+      en: `${options.first.en} ${options.last.en}`,
+    },
+  };
+};
+
+// ── The calls ───────────────────────────────────────────────────────────────────────────────
+
+const as = (token: string) => ({
+  get: (path: string) => request(app).get(`${PATH}${path}`).set('Authorization', `Bearer ${token}`),
+  post: (path: string, body: object = {}) =>
+    request(app).post(`${PATH}${path}`).set('Authorization', `Bearer ${token}`).send(body),
+  patch: (path: string, body: object) =>
+    request(app).patch(`${PATH}${path}`).set('Authorization', `Bearer ${token}`).send(body),
+  del: (path: string) =>
+    request(app).delete(`${PATH}${path}`).set('Authorization', `Bearer ${token}`),
+});
+
+const create = (token: string, body: Record<string, unknown>) =>
+  as(token).post('', {
+    clientRequestId: randomUUID(),
+    title: 'تحديث برنامج الحسابات',
+    description: 'تثبيت الإصدار الجديد على أجهزة القسم',
+    programId: null,
+    dueDate: null,
+    ...body,
+  });
+
+/** A task `who` gives to `assignees`, answered 201. */
+const given = async (
+  who: Person,
+  assignees: readonly (Person | string)[],
+  extra: Record<string, unknown> = {},
+): Promise<ItEmployeeTaskDto> => {
+  const res = await create(who.token, {
+    assigneeUserIds: assignees.map((a) => (typeof a === 'string' ? a : a.id)),
+    ...extra,
+  });
+  expect(res.status, answer(res)).toBe(201);
+  return data<ItEmployeeTaskDto>(res);
+};
+
+const step = (who: Person, id: string, to: ItEmployeeTaskReportableStep, note?: string) =>
+  as(who.token).post(`/${id}/step`, { step: to, ...(note === undefined ? {} : { note }) });
+
+/** Every one of `people` reports `finished`, answered 200 each; the task as the last one left it. */
+const finishAll = async (id: string, people: readonly Person[]): Promise<ItEmployeeTaskDto> => {
+  let last: ItEmployeeTaskDto | undefined;
+  for (const who of people) {
+    const res = await step(who, id, 'finished');
+    expect(res.status, answer(res)).toBe(200);
+    last = data<ItEmployeeTaskDto>(res);
+  }
+  return last as ItEmployeeTaskDto;
+};
+
+const read = async (who: Person, id: string): Promise<ItEmployeeTaskDto> => {
+  const res = await as(who.token).get(`/${id}`);
+  expect(res.status, answer(res)).toBe(200);
+  return data<ItEmployeeTaskDto>(res);
+};
+
+const board = async (who: Person, query = ''): Promise<ItEmployeeTaskBoardDto> => {
+  const res = await as(who.token).get(query === '' ? '' : `?${query}`);
+  expect(res.status, answer(res)).toBe(200);
+  return data<ItEmployeeTaskBoardDto>(res);
+};
+
+const thread = async (who: Person, id: string): Promise<ItEmployeeTaskThreadEntryDto[]> => {
+  const res = await as(who.token).get(`/${id}/thread?pageSize=100`);
+  expect(res.status, answer(res)).toBe(200);
+  return data<ItEmployeeTaskThreadEntryDto[]>(res);
+};
+
+const comment = (who: Person, id: string, body: string, clientRequestId = randomUUID()) =>
+  as(who.token).post(`/${id}/comments`, { clientRequestId, body });
+
+// A real 1×1 PNG — the server never decodes an image, but a real one keeps the test honest.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+const upload = (
+  who: Person,
+  id: string,
+  options: {
+    commentId?: string;
+    clientFileId?: string;
+    file?: { buffer: Buffer; filename: string; contentType: string };
+  } = {},
+) => {
+  let req = request(app)
+    .post(`${PATH}/${id}/images`)
+    .set('Authorization', `Bearer ${who.token}`)
+    .field('clientFileId', options.clientFileId ?? randomUUID());
+  if (options.commentId !== undefined) req = req.field('commentId', options.commentId);
+  const file = options.file ?? { buffer: PNG, filename: 'screen.png', contentType: 'image/png' };
+  return req.attach('file', file.buffer, {
+    filename: file.filename,
+    contentType: file.contentType,
+  });
+};
+
+/** The live files stored against one task. */
+const liveFiles = (taskId: string): Promise<number> =>
+  FileModel.countDocuments({
+    'entityRef.moduleId': 'it',
+    'entityRef.entityType': 'employeeTask',
+    'entityRef.entityId': taskId,
+    isDeleted: false,
+  }).exec();
+
+/** The notices of one template about one task, to one person. */
+const told = (template: string, taskId: string, userId: string): Promise<number> =>
+  NotificationModel.countDocuments({
+    templateKey: template,
+    'entityRef.entityId': taskId,
+    recipientUserId: new Types.ObjectId(userId),
+  }).exec();
+
+/** Everybody one template told about one task. */
+const recipients = async (template: string, taskId: string): Promise<string[]> =>
+  (
+    await NotificationModel.find({ templateKey: template, 'entityRef.entityId': taskId })
+      .lean()
+      .exec()
+  )
+    .map((notice) => String(notice.recipientUserId))
+    .sort();
+
+const outbox = (eventName: string, taskId: string) =>
+  OutboxModel.find({ eventName, 'payload.taskId': taskId }).lean().exec();
+
+const ids = (...people: Person[]): string[] => people.map((who) => who.id).sort();
+
+const minutesAgo = (minutes: number): Date => new Date(Date.now() - minutes * 60_000);
+
+beforeAll(async () => {
+  await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  app = buildApp();
+
+  const superAdmin = await rbacService.ensureSystemRole(
+    'super-admin',
+    { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
+    [...platformPermissions, ...itPermissions].map((p) => p.key),
+  );
+  adminId = await mkUser('et-admin@ecms.local', {
+    username: 'et-admin',
+    name: { first: { ar: 'مدير', en: 'Admin' }, last: { ar: 'النظام', en: 'User' } },
+    branchId: null,
+    employee: false,
+  });
+  await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
+  const settingsCtx: AuthContext = {
+    userId: adminId,
+    sessionId: 'seed',
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+    locale: 'en',
+    permissions: { 'setting.edit': 'organization' },
+    permissionVersion: 1,
+    isPrivileged: true,
+  };
+  await settingsService.set(settingsCtx, {
+    key: SettingKeys.TotpEnforcedForPrivileged,
+    scope: 'organization',
+    value: false,
+  });
+  adminToken = await login('et-admin@ecms.local');
+
+  const org = async (path: string, body: Record<string, unknown>): Promise<string> => {
+    const res = await request(app)
+      .post(`/api/v1/platform${path}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(body);
+    expect(res.status, `${path}: ${answer(res)}`).toBe(201);
+    return data<{ id: string }>(res).id;
+  };
+  branchA = await org('/branches', { code: 'ET-A', name: { ar: 'فرع الشروق', en: 'Shorouk' } });
+  branchB = await org('/branches', { code: 'ET-B', name: { ar: 'فرع العبور', en: 'Obour' } });
+  deptA1 = await org('/departments', {
+    code: 'ET-A1',
+    branchId: branchA,
+    name: { ar: 'الحسابات', en: 'Accounts' },
+  });
+  deptA2 = await org('/departments', {
+    code: 'ET-A2',
+    branchId: branchA,
+    name: { ar: 'المخازن', en: 'Stores' },
+  });
+  deptB1 = await org('/departments', {
+    code: 'ET-B1',
+    branchId: branchB,
+    name: { ar: 'الحسابات', en: 'Accounts' },
+  });
+  sectionX = await org('/sections', {
+    code: 'ET-X',
+    departmentId: deptA1,
+    name: { ar: 'الخزينة', en: 'Treasury' },
+  });
+  sectionY = await org('/sections', {
+    code: 'ET-Y',
+    departmentId: deptA1,
+    name: { ar: 'المراجعة', en: 'Audit' },
+  });
+
+  // Self-service, as HR's seed built it and IT's seed widened it.
+  const ess = await roleRepository.findByKey('employee-self-service');
+  expect(ess, 'the HR seed should have created Employee Self-Service').not.toBeNull();
+  essRoleId = String(ess?._id);
+  // The assign key alone, as an administrator would build the role; the scope rides each grant.
+  assignerRoleId = String(
+    (
+      await rbacService.createRole(
+        {
+          name: { en: 'Task assigner', ar: 'مسند المهام' },
+          permissionKeys: ['itEmployeeTask.assign'],
+        },
+        adminId,
+      )
+    )._id,
+  );
+  viewerRoleId = String(
+    (
+      await rbacService.createRole(
+        {
+          name: { en: 'Task viewer', ar: 'مطالع المهام' },
+          permissionKeys: ['itEmployeeTask.view'],
+        },
+        adminId,
+      )
+    )._id,
+  );
+  // The platform's own file keys — an administrator's, never self-service's.
+  fileKeysRoleId = String(
+    (
+      await rbacService.createRole(
+        {
+          name: { en: 'File keys', ar: 'مفاتيح الملفات' },
+          permissionKeys: ['file.view', 'file.delete'],
+        },
+        adminId,
+      )
+    )._id,
+  );
+
+  const inX = { branchId: branchA, departmentId: deptA1, sectionId: sectionX };
+  secHead = await person('sechead', {
+    first: { ar: 'سامي', en: 'Sami' },
+    last: { ar: 'فؤاد', en: 'Fouad' },
+    ...inX,
+    assign: 'section',
+  });
+  deptMgr = await person('deptmgr', {
+    first: { ar: 'نادية', en: 'Nadia' },
+    last: { ar: 'رمزي', en: 'Ramzy' },
+    branchId: branchA,
+    departmentId: deptA1,
+    assign: 'department',
+    locale: 'en',
+  });
+  branchMgr = await person('branchmgr', {
+    first: { ar: 'كريم', en: 'Karim' },
+    last: { ar: 'زهران', en: 'Zahran' },
+    branchId: branchA,
+    assign: 'branch',
+  });
+  viewer = await person('viewer', {
+    first: { ar: 'هالة', en: 'Hala' },
+    last: { ar: 'شاكر', en: 'Shaker' },
+    branchId: branchA,
+    departmentId: deptA2,
+    view: 'branch',
+    fileKeys: true,
+  });
+  empX1 = await person('x1', {
+    first: { ar: 'عمر', en: 'Omar' },
+    last: { ar: 'نصار', en: 'Nassar' },
+    ...inX,
+  });
+  empX2 = await person('x2', {
+    first: { ar: 'ليلى', en: 'Laila' },
+    last: { ar: 'منصور', en: 'Mansour' },
+    ...inX,
+    locale: 'en',
+    fileKeys: true,
+  });
+  empX3 = await person('x3', {
+    first: { ar: 'يوسف', en: 'Youssef' },
+    last: { ar: 'عزمي', en: 'Azmy' },
+    ...inX,
+  });
+  empY = await person('y', {
+    first: { ar: 'منى', en: 'Mona' },
+    last: { ar: 'سليم', en: 'Selim' },
+    branchId: branchA,
+    departmentId: deptA1,
+    sectionId: sectionY,
+  });
+  empA2 = await person('a2', {
+    first: { ar: 'طارق', en: 'Tarek' },
+    last: { ar: 'بدوي', en: 'Badawy' },
+    branchId: branchA,
+    departmentId: deptA2,
+  });
+  empB = await person('b', {
+    first: { ar: 'رنا', en: 'Rana' },
+    last: { ar: 'فهمي', en: 'Fahmy' },
+    branchId: branchB,
+    departmentId: deptB1,
+    fileKeys: true,
+  });
+  outsider = await person('outsider', {
+    first: { ar: 'مجدي', en: 'Magdy' },
+    last: { ar: 'عطية', en: 'Attia' },
+    branchId: branchB,
+    departmentId: deptB1,
+    assign: 'department',
+  });
+  ownAssigner = await person('own', {
+    first: { ar: 'سعاد', en: 'Soad' },
+    last: { ar: 'حلمي', en: 'Helmy' },
+    ...inX,
+    assign: 'own',
+  });
+
+  // In section X, and not assignable — each for its own reason.
+  suspendedX = await mkUser('et-suspended@ecms.local', {
+    username: 'e-suspended',
+    name: { first: { ar: 'حسن', en: 'Hassan' }, last: { ar: 'غالي', en: 'Ghaly' } },
+    ...inX,
+  });
+  await rbacService.ensureAssignment(suspendedX, essRoleId, 'own');
+  await UserModel.updateOne({ _id: suspendedX }, { $set: { status: 'suspended' } });
+  systemX = await mkUser('et-system@ecms.local', {
+    username: 'e-system',
+    name: { first: { ar: 'حساب', en: 'Service' }, last: { ar: 'خدمة', en: 'Account' } },
+    ...inX,
+    employee: false,
+  });
+  // Confined to HR: the HR-only copy of self-service keeps HR's keys and drops IT's.
+  const hrOnly = await rbacService.createRole(
+    {
+      name: { en: 'HR self-service (confined)', ar: 'الخدمة الذاتية (موارد بشرية فقط)' },
+      permissionKeys: [
+        'leave.view',
+        'leave.request',
+        'attendance.view',
+        'attendance.requestRegularization',
+        'employeeLoan.create',
+      ],
+    },
+    adminId,
+  );
+  confinedX = await mkUser('et-confined@ecms.local', {
+    username: 'e-confined',
+    name: { first: { ar: 'وفاء', en: 'Wafaa' }, last: { ar: 'عادل', en: 'Adel' } },
+    ...inX,
+  });
+  await rbacService.ensureAssignment(confinedX, String(hrOnly._id), 'own');
+
+  bulkCreator = await person('bulk', {
+    first: { ar: 'جمال', en: 'Gamal' },
+    last: { ar: 'سعد', en: 'Saad' },
+    branchId: branchB,
+    assign: 'organization',
+  });
+  bulkAssignee = await mkUser('et-bulk-x@ecms.local', {
+    username: 'e-bulk-x',
+    name: { first: { ar: 'إيمان', en: 'Iman' }, last: { ar: 'خليل', en: 'Khalil' } },
+    branchId: branchB,
+    departmentId: deptB1,
+  });
+
+  programId = String(
+    (await ItSoftwareProductModel.create({ name: 'برنامج الحسابات العامة', publisher: 'ECMS' }))
+      ._id,
+  );
+  retiredProgramId = String(
+    (await ItSoftwareProductModel.create({ name: 'Legacy Ledger', publisher: null, active: false }))
+      ._id,
+  );
+}, 300_000);
+
+afterAll(async () => {
+  await disconnectMongo();
+  if (replSet !== null) await replSet.stop();
+});
+
+// ── Scope ───────────────────────────────────────────────────────────────────────────────────
+
+describe('scope (design §5.1, §5.2)', () => {
+  it('a section head creates for their section → 201', async () => {
+    const res = await create(secHead.token, { assigneeUserIds: [empX1.id, empX2.id] });
+    expect(res.status, answer(res)).toBe(201);
+    const task = data<ItEmployeeTaskDto>(res);
+    expect(task.code).toMatch(/^TSK-\d{5,}$/);
+    expect(task.status).toBe('new');
+    expect(task.creatorScope).toBe('section');
+    expect(task.createdBy).toEqual({ userId: secHead.id, name: secHead.name });
+    expect(task.assignees.map((a) => [a.userId, a.step, a.code, a.loginActive])).toEqual([
+      [empX1.id, 'pending', empX1.code, true],
+      [empX2.id, 'pending', empX2.code, true],
+    ]);
+  });
+
+  it('a section head naming someone in another section → 403 OUT_OF_SCOPE', async () => {
+    const res = await create(secHead.token, { assigneeUserIds: [empX1.id, empY.id] });
+    expect(res.status, answer(res)).toBe(403);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_OUT_OF_SCOPE);
+  });
+
+  it('the department manager reads a section head’s task, and confirms it once everyone finished', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    expect((await read(deptMgr, task.id)).abilities.manage).toBe(true);
+    await finishAll(task.id, [empX1, empX2]);
+    const res = await as(deptMgr.token).post(`/${task.id}/confirm`, { note: 'تمت المراجعة' });
+    expect(res.status, answer(res)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(res)).toMatchObject({
+      status: 'confirmed',
+      confirmed: { by: deptMgr.id, name: deptMgr.name, note: 'تمت المراجعة' },
+    });
+  });
+
+  it('a section head confirming a task their department manager gave → 403 NOT_MANAGER', async () => {
+    const task = await given(deptMgr, [empX1]);
+    await finishAll(task.id, [empX1]);
+    // The section head reads it — its assignee is in their section — but does not manage it.
+    expect((await read(secHead, task.id)).abilities.manage).toBe(false);
+    const res = await as(secHead.token).post(`/${task.id}/confirm`, {});
+    expect(res.status, answer(res)).toBe(403);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_MANAGER);
+  });
+
+  it('a branch holder reads every task with an assignee in the branch, and manages a section head’s', async () => {
+    const mine = await given(secHead, [empX3]);
+    const other = await given(deptMgr, [empY]);
+    const cards = (await board(branchMgr)).cards.map((card) => card.id);
+    expect(cards).toEqual(expect.arrayContaining([mine.id, other.id]));
+    const res = await as(branchMgr.token).post(`/${mine.id}/cancel`, { note: 'أُلغيت للتجربة' });
+    expect(res.status, answer(res)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(res).status).toBe('cancelled');
+  });
+
+  it('a branch view-only reader reads it, and commenting → 403 NOT_PARTICIPANT', async () => {
+    const task = await given(secHead, [empX1]);
+    const seen = await read(viewer, task.id);
+    expect(seen.abilities).toEqual({
+      report: false,
+      manage: false,
+      comment: false,
+      confirm: false,
+      addPostImages: false,
+    });
+    const res = await comment(viewer, task.id, 'ملاحظة من خارج المهمة');
+    expect(res.status, answer(res)).toBe(403);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_PARTICIPANT);
+  });
+
+  it('an employee’s board holds only their own tasks', async () => {
+    await given(secHead, [empX1]);
+    const theirs = await given(secHead, [empX3]);
+    const cards = (await board(empX3)).cards;
+    expect(cards.map((card) => card.id)).toContain(theirs.id);
+    for (const card of cards) {
+      expect(card.assignees.map((a) => a.userId).includes(empX3.id)).toBe(true);
+    }
+  });
+
+  it('a task outside every rule → 404 on every route', async () => {
+    const task = await given(secHead, [empX1]);
+    const comments = await comment(empX1, task.id, 'بدأت العمل');
+    expect(comments.status).toBe(201);
+    const image = await upload(secHead, task.id);
+    expect(image.status, answer(image)).toBe(201);
+    const fileId = data<ItEmployeeTaskDto>(image).images[0]?.fileId ?? '';
+    for (const who of [empB, outsider]) {
+      const calls = [
+        as(who.token).get(`/${task.id}`),
+        as(who.token).get(`/${task.id}/thread`),
+        as(who.token).get(`/${task.id}/images/${fileId}`),
+        step(who, task.id, 'received'),
+        comment(who, task.id, 'من الخارج'),
+        upload(who, task.id),
+        as(who.token).del(`/${task.id}/images/${fileId}`),
+      ];
+      if (who === outsider) {
+        calls.push(
+          as(who.token).patch(`/${task.id}`, { version: 0, title: 'x' }),
+          as(who.token).post(`/${task.id}/confirm`, {}),
+          as(who.token).post(`/${task.id}/return`, { note: 'x' }),
+          as(who.token).post(`/${task.id}/cancel`, { note: 'x' }),
+        );
+      }
+      for (const res of await Promise.all(calls)) {
+        expect(res.status, `${who.code}: ${answer(res)}`).toBe(404);
+      }
+      expect((await board(who)).cards.map((card) => card.id)).not.toContain(task.id);
+    }
+  });
+
+  it('a removed assignee → 404', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    expect((await read(empX2, task.id)).abilities.report).toBe(true);
+    const res = await as(secHead.token).patch(`/${task.id}`, {
+      version: task.version,
+      assigneeUserIds: [empX1.id],
+    });
+    expect(res.status, answer(res)).toBe(200);
+    expect((await as(empX2.token).get(`/${task.id}`)).status).toBe(404);
+    const rows = await thread(secHead, task.id);
+    expect(rows.find((row) => row.type === 'assigneeRemoved')?.assignee).toEqual({
+      userId: empX2.id,
+      name: empX2.name,
+    });
+  });
+});
+
+// ── People and assigning ────────────────────────────────────────────────────────────────────
+
+describe('people and assigning (design §5.2)', () => {
+  const picker = async (who: Person, query = ''): Promise<ItEmployeeTaskPersonDto[]> => {
+    const res = await as(who.token).get(`/people?pageSize=20${query}`);
+    expect(res.status, answer(res)).toBe(200);
+    return data<ItEmployeeTaskPersonDto[]>(res);
+  };
+
+  it('GET /people lists the active employee logins in scope, without the caller', async () => {
+    const rows = await picker(secHead);
+    const listed = rows.map((row) => row.userId).sort();
+    // The picker reads no grants (§5.2): an account confined to HR is an active employee login in
+    // scope, so it is listed, and refused at the create (step 5, below).
+    expect(listed).toEqual([...ids(empX1, empX2, empX3, ownAssigner), confinedX].sort());
+    // Left out: the caller, a suspended login, a login that is no employee's, another section.
+    expect(listed).not.toContain(secHead.id);
+    expect(listed).not.toContain(suspendedX);
+    expect(listed).not.toContain(systemX);
+    expect(listed).not.toContain(empY.id);
+  });
+
+  it('… each row carries only userId, name and code', async () => {
+    const [row] = await picker(secHead, `&search=${encodeURIComponent('عمر')}`);
+    expect(row).toEqual({ userId: empX1.id, name: empX1.name, code: empX1.code });
+  });
+
+  it('… a department and a branch reach further; another branch’s holder reaches none of A', async () => {
+    const dept = (await picker(deptMgr)).map((row) => row.userId);
+    expect(dept).toEqual(expect.arrayContaining([empX1.id, empY.id]));
+    expect(dept).not.toContain(empA2.id);
+    expect((await picker(branchMgr)).map((row) => row.userId)).toContain(empA2.id);
+    expect((await picker(outsider)).map((row) => row.userId)).not.toContain(empX1.id);
+  });
+
+  it('… answers an empty page at own', async () => {
+    const res = await as(ownAssigner.token).get('/people');
+    expect(res.status, answer(res)).toBe(200);
+    expect(data<unknown[]>(res)).toEqual([]);
+  });
+
+  it('the caller named → 422 SELF_ASSIGN', async () => {
+    const res = await create(secHead.token, { assigneeUserIds: [empX1.id, secHead.id] });
+    expect(res.status, answer(res)).toBe(422);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN);
+  });
+
+  it('an edit naming the creator → 422 SELF_ASSIGN', async () => {
+    const task = await given(secHead, [empX1]);
+    const res = await as(deptMgr.token).patch(`/${task.id}`, {
+      version: task.version,
+      assigneeUserIds: [empX1.id, secHead.id],
+    });
+    expect(res.status, answer(res)).toBe(422);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN);
+  });
+
+  it('an inactive login in scope, or a login that is no employee’s → 422 NOT_ASSIGNABLE', async () => {
+    for (const userId of [suspendedX, systemX]) {
+      const res = await create(secHead.token, { assigneeUserIds: [empX1.id, userId] });
+      expect(res.status, answer(res)).toBe(422);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNABLE);
+    }
+  });
+
+  it('an employee without the view key (the HR-only copy) → 422 NOT_ASSIGNABLE', async () => {
+    const res = await create(secHead.token, { assigneeUserIds: [confinedX] });
+    expect(res.status, answer(res)).toBe(422);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNABLE);
+  });
+
+  it('21 assignees → 400', async () => {
+    const res = await create(secHead.token, {
+      assigneeUserIds: Array.from({ length: 21 }, () => String(new Types.ObjectId())),
+    });
+    expect(res.status, answer(res)).toBe(400);
+  });
+
+  it('an unknown or inactive programId → 422 PROGRAM_UNKNOWN', async () => {
+    for (const id of [String(new Types.ObjectId()), retiredProgramId]) {
+      const res = await create(secHead.token, { assigneeUserIds: [empX1.id], programId: id });
+      expect(res.status, answer(res)).toBe(422);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN);
+    }
+    const ok = await given(secHead, [empX1], { programId });
+    expect(ok.program).toEqual({
+      id: programId,
+      name: 'برنامج الحسابات العامة',
+      publisher: 'ECMS',
+    });
+  });
+
+  it('a create at own → 403 OUT_OF_SCOPE', async () => {
+    const res = await create(ownAssigner.token, { assigneeUserIds: [empX1.id] });
+    expect(res.status, answer(res)).toBe(403);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_OUT_OF_SCOPE);
+  });
+
+  it('the same creator’s repeated clientRequestId → 200 and one task; another user’s → 201', async () => {
+    const clientRequestId = randomUUID();
+    const first = await create(secHead.token, { clientRequestId, assigneeUserIds: [empX1.id] });
+    expect(first.status, answer(first)).toBe(201);
+    const again = await create(secHead.token, { clientRequestId, assigneeUserIds: [empX1.id] });
+    expect(again.status, answer(again)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(again).id).toBe(data<ItEmployeeTaskDto>(first).id);
+    const theirs = await create(deptMgr.token, { clientRequestId, assigneeUserIds: [empX1.id] });
+    expect(theirs.status, answer(theirs)).toBe(201);
+    expect(data<ItEmployeeTaskDto>(theirs).id).not.toBe(data<ItEmployeeTaskDto>(first).id);
+    expect(await ItEmployeeTaskModel.countDocuments({ clientRequestId }).exec()).toBe(2);
+  });
+
+  it('an edit adds and removes people, the people who stay keep their step', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    await step(empX1, task.id, 'working');
+    const res = await as(secHead.token).patch(`/${task.id}`, {
+      version: (await read(secHead, task.id)).version,
+      title: 'تحديث برنامج الحسابات — المرحلة الثانية',
+      assigneeUserIds: [empX1.id, empX3.id],
+    });
+    expect(res.status, answer(res)).toBe(200);
+    const edited = data<ItEmployeeTaskDto>(res);
+    expect(edited.assignees.map((a) => [a.userId, a.step])).toEqual([
+      [empX1.id, 'working'],
+      [empX3.id, 'pending'],
+    ]);
+    expect(edited.status).toBe('inProgress');
+    const types = (await thread(secHead, task.id)).map((row) => row.type);
+    expect(types).toEqual(
+      expect.arrayContaining([
+        'created',
+        'stepReported',
+        'edited',
+        'assigneeAdded',
+        'assigneeRemoved',
+      ]),
+    );
+  });
+});
+
+// ── Steps ───────────────────────────────────────────────────────────────────────────────────
+
+describe('steps (design §2.2, §5.3)', () => {
+  it('each of the four steps → 200, with the derived status', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    const move = async (who: Person, to: ItEmployeeTaskReportableStep, note?: string) => {
+      const res = await step(who, task.id, to, note);
+      expect(res.status, answer(res)).toBe(200);
+      return data<ItEmployeeTaskDto>(res).status;
+    };
+    expect(await move(empX1, 'received')).toBe('received');
+    expect(await move(empX1, 'working')).toBe('inProgress');
+    expect(await move(empX1, 'postponed', 'بانتظار الترخيص')).toBe('postponed');
+    expect(await move(empX1, 'finished', 'تم')).toBe('inProgress');
+    expect(await move(empX2, 'postponed', 'إجازة')).toBe('postponed');
+    expect(await move(empX2, 'finished')).toBe('awaitingConfirmation');
+    const stored = await read(secHead, task.id);
+    expect(stored.assignees.find((a) => a.userId === empX1.id)).toMatchObject({
+      step: 'finished',
+      note: 'تم',
+    });
+    expect(stored.abilities.confirm).toBe(true);
+  });
+
+  it('postponed without a note → 422 NOTE_REQUIRED', async () => {
+    const task = await given(secHead, [empX1]);
+    const res = await step(empX1, task.id, 'postponed');
+    expect(res.status, answer(res)).toBe(422);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOTE_REQUIRED);
+  });
+
+  it('a non-assignee reporting → 403 NOT_ASSIGNEE', async () => {
+    const task = await given(secHead, [empX1]);
+    const res = await step(secHead, task.id, 'received');
+    expect(res.status, answer(res)).toBe(403);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNEE);
+  });
+
+  it('two assignees reporting at once → both 200', async () => {
+    const task = await given(secHead, [empX1, empX2, empX3]);
+    const answers = await Promise.all([
+      step(empX1, task.id, 'finished'),
+      step(empX2, task.id, 'finished'),
+      step(empX3, task.id, 'working'),
+    ]);
+    for (const res of answers) expect(res.status, answer(res)).toBe(200);
+    const stored = await read(secHead, task.id);
+    expect(stored.assignees.map((a) => a.step)).toEqual(['finished', 'finished', 'working']);
+    expect(stored.status).toBe('inProgress');
+  });
+
+  it('a step that changes no status → no statusChanged in the outbox', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    await step(empX1, task.id, 'received');
+    const before = (await outbox(ItEmployeeTaskEvents.StatusChanged, task.id)).length;
+    expect(before).toBe(1);
+    const res = await step(empX2, task.id, 'received');
+    expect(data<ItEmployeeTaskDto>(res).status).toBe('received');
+    expect(await outbox(ItEmployeeTaskEvents.StatusChanged, task.id)).toHaveLength(before);
+  });
+});
+
+// ── Manager actions ─────────────────────────────────────────────────────────────────────────
+
+describe('manager actions (design §5.3)', () => {
+  it('confirm before everyone finished → 422 NOT_AWAITING', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    await step(empX1, task.id, 'finished');
+    const res = await as(secHead.token).post(`/${task.id}/confirm`, {});
+    expect(res.status, answer(res)).toBe(422);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_AWAITING);
+  });
+
+  it('return with assigneeUserIds → only those go back to working, one returned row each', async () => {
+    const task = await given(secHead, [empX1, empX2, empX3]);
+    await finishAll(task.id, [empX1, empX2, empX3]);
+    const res = await as(secHead.token).post(`/${task.id}/return`, {
+      note: 'الشاشة الثانية لم تُحدَّث',
+      assigneeUserIds: [empX1.id, empX3.id],
+    });
+    expect(res.status, answer(res)).toBe(200);
+    const returned = data<ItEmployeeTaskDto>(res);
+    expect(returned.status).toBe('inProgress');
+    expect(returned.assignees.map((a) => [a.userId, a.step])).toEqual([
+      [empX1.id, 'working'],
+      [empX2.id, 'finished'],
+      [empX3.id, 'working'],
+    ]);
+    const rows = (await thread(secHead, task.id)).filter((row) => row.type === 'returned');
+    expect(rows.map((row) => row.assignee?.userId).sort()).toEqual(ids(empX1, empX3));
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        fromStep: 'finished',
+        toStep: 'working',
+        note: 'الشاشة الثانية لم تُحدَّث',
+      });
+    }
+    // An id that is not a finished assignee of this task is a 400.
+    await finishAll(task.id, [empX1, empX3]);
+    const wrong = await as(secHead.token).post(`/${task.id}/return`, {
+      note: 'x',
+      assigneeUserIds: [empY.id],
+    });
+    expect(wrong.status, answer(wrong)).toBe(400);
+  });
+
+  it('cancel → 200, cancelled', async () => {
+    const task = await given(secHead, [empX1]);
+    const res = await as(secHead.token).post(`/${task.id}/cancel`, { note: 'لم تعد مطلوبة' });
+    expect(res.status, answer(res)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(res)).toMatchObject({
+      status: 'cancelled',
+      cancelled: { by: secHead.id, note: 'لم تعد مطلوبة' },
+    });
+  });
+
+  it('a step, an edit, a comment or an image on a closed task → 422 CLOSED', async () => {
+    const confirmed = await given(secHead, [empX1]);
+    await finishAll(confirmed.id, [empX1]);
+    expect((await as(secHead.token).post(`/${confirmed.id}/confirm`, {})).status).toBe(200);
+    const cancelled = await given(secHead, [empX1]);
+    expect((await as(secHead.token).post(`/${cancelled.id}/cancel`, { note: 'x' })).status).toBe(
+      200,
+    );
+    for (const task of [confirmed, cancelled]) {
+      const version = (await read(secHead, task.id)).version;
+      const answers = [
+        await step(empX1, task.id, 'working'),
+        await as(secHead.token).patch(`/${task.id}`, { version, title: 'تعديل' }),
+        await comment(empX1, task.id, 'شكرًا'),
+        await upload(secHead, task.id),
+        await as(secHead.token).post(`/${task.id}/cancel`, { note: 'مرة أخرى' }),
+      ];
+      for (const res of answers) {
+        expect(res.status, answer(res)).toBe(422);
+        expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_CLOSED);
+      }
+    }
+    expect(await liveFiles(confirmed.id)).toBe(0);
+  });
+
+  it('an edit with an old version → 409 STALE_DOCUMENT', async () => {
+    const task = await given(secHead, [empX1]);
+    await step(empX1, task.id, 'received');
+    const res = await as(secHead.token).patch(`/${task.id}`, { version: task.version, title: 'x' });
+    expect(res.status, answer(res)).toBe(409);
+    expect(errorCode(res)).toBe(ErrorCodes.STALE_DOCUMENT);
+  });
+});
+
+// ── Abilities ───────────────────────────────────────────────────────────────────────────────
+
+describe('abilities (design §7.2)', () => {
+  it('as the creator, an assignee, a stand-in, a wide view reader and an employee see them', async () => {
+    const task = await given(secHead, [empX1]);
+    const of = async (who: Person) => (await read(who, task.id)).abilities;
+    expect(await of(secHead)).toEqual({
+      report: false,
+      manage: true,
+      comment: true,
+      confirm: false,
+      addPostImages: true,
+    });
+    expect(await of(empX1)).toEqual({
+      report: true,
+      manage: false,
+      comment: true,
+      confirm: false,
+      addPostImages: false,
+    });
+    expect(await of(deptMgr)).toEqual({
+      report: false,
+      manage: true,
+      comment: true,
+      confirm: false,
+      addPostImages: false,
+    });
+    expect(await of(viewer)).toEqual({
+      report: false,
+      manage: false,
+      comment: false,
+      confirm: false,
+      addPostImages: false,
+    });
+    // An employee who is not on it does not even open it.
+    expect((await as(empX2.token).get(`/${task.id}`)).status).toBe(404);
+    // Once everyone finished, the managers may confirm; the card says so too.
+    await finishAll(task.id, [empX1]);
+    expect((await of(secHead)).confirm).toBe(true);
+    expect((await of(deptMgr)).confirm).toBe(true);
+    expect((await of(empX1)).report).toBe(true);
+    const card = (await board(deptMgr)).cards.find((c) => c.id === task.id);
+    expect(card?.abilities.confirm).toBe(true);
+  });
+});
+
+// ── Comments ────────────────────────────────────────────────────────────────────────────────
+
+describe('comments (design §5.4)', () => {
+  it('a participant → 201; an empty body → 400', async () => {
+    const task = await given(secHead, [empX1]);
+    const res = await comment(empX1, task.id, 'جارٍ تجهيز الأجهزة');
+    expect(res.status, answer(res)).toBe(201);
+    expect(data<ItEmployeeTaskThreadEntryDto>(res)).toMatchObject({
+      type: 'commented',
+      body: 'جارٍ تجهيز الأجهزة',
+      actor: { userId: empX1.id, name: empX1.name },
+    });
+    expect((await read(secHead, task.id)).commentCount).toBe(1);
+    const empty = await comment(empX1, task.id, '   ');
+    expect(empty.status, answer(empty)).toBe(400);
+  });
+
+  it('the same author’s repeated clientRequestId → 200, with one row', async () => {
+    const task = await given(secHead, [empX1]);
+    const clientRequestId = randomUUID();
+    expect((await comment(empX1, task.id, 'تم', clientRequestId)).status).toBe(201);
+    const again = await comment(empX1, task.id, 'تم', clientRequestId);
+    expect(again.status, answer(again)).toBe(200);
+    // Another author's same id is another comment.
+    expect((await comment(secHead, task.id, 'شكرًا', clientRequestId)).status).toBe(201);
+    const rows = (await thread(secHead, task.id)).filter((row) => row.type === 'commented');
+    expect(rows).toHaveLength(2);
+    expect((await read(secHead, task.id)).commentCount).toBe(2);
+  });
+
+  it('a comment while a confirm commits → 422 CLOSED, with no row written', async () => {
+    const task = await given(secHead, [empX1]);
+    await finishAll(task.id, [empX1]);
+    const clientRequestId = randomUUID();
+    // The confirmation lands between the comment's check and its write — the race, made exact.
+    const original = itEmployeeTaskEventRepository.append.bind(itEmployeeTaskEventRepository);
+    const spy = vi
+      .spyOn(itEmployeeTaskEventRepository, 'append')
+      .mockImplementationOnce(async (entry, options) => {
+        await ItEmployeeTaskModel.collection.updateOne(
+          { _id: new Types.ObjectId(task.id) },
+          { $set: { status: 'confirmed', confirmedAt: new Date() } },
+        );
+        return original(entry, options);
+      });
+    try {
+      const res = await comment(empX1, task.id, 'سؤال أخير', clientRequestId);
+      expect(res.status, answer(res)).toBe(422);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_CLOSED);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await ItEmployeeTaskEventModel.countDocuments({ clientRequestId }).exec()).toBe(0);
+    expect((await read(secHead, task.id)).commentCount).toBe(0);
+  });
+});
+
+// ── Images ──────────────────────────────────────────────────────────────────────────────────
+
+describe('images (design §7.3)', () => {
+  const commentOf = async (who: Person, taskId: string): Promise<string> => {
+    const res = await comment(who, taskId, 'لقطة الشاشة');
+    expect(res.status, answer(res)).toBe(201);
+    return data<ItEmployeeTaskThreadEntryDto>(res).id;
+  };
+
+  it('post and comment images inside the window → 201, and read back in place', async () => {
+    const task = await given(secHead, [empX1]);
+    const post = await upload(secHead, task.id);
+    expect(post.status, answer(post)).toBe(201);
+    const commentId = await commentOf(empX1, task.id);
+    const onComment = await upload(empX1, task.id, { commentId });
+    expect(onComment.status, answer(onComment)).toBe(201);
+    const images = data<ItEmployeeTaskDto>(onComment).images;
+    expect(images.map((image) => [image.commentId, image.uploadedBy, image.removed])).toEqual([
+      [null, secHead.id, false],
+      [commentId, empX1.id, false],
+    ]);
+    const card = (await board(secHead, 'view=createdByMe')).cards.find((c) => c.id === task.id);
+    expect(card?.imageCount).toBe(2);
+    const bytes = await as(viewer.token).get(`/${task.id}/images/${images[0]?.fileId ?? ''}`);
+    expect(bytes.status).toBe(200);
+    expect(bytes.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+    expect(bytes.headers['content-type']).toContain('image/png');
+    expect(Buffer.compare(bytes.body as Buffer, PNG)).toBe(0);
+  });
+
+  it('after 30 minutes → 422 UPLOAD_WINDOW', async () => {
+    const task = await given(secHead, [empX1]);
+    const commentId = await commentOf(empX1, task.id);
+    await ItEmployeeTaskModel.collection.updateOne(
+      { _id: new Types.ObjectId(task.id) },
+      { $set: { createdAt: minutesAgo(31) } },
+    );
+    await ItEmployeeTaskEventModel.collection.updateOne(
+      { _id: new Types.ObjectId(commentId) },
+      { $set: { at: minutesAgo(31) } },
+    );
+    for (const res of [
+      await upload(secHead, task.id),
+      await upload(empX1, task.id, { commentId }),
+    ]) {
+      expect(res.status, answer(res)).toBe(422);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_UPLOAD_WINDOW);
+    }
+    expect((await read(secHead, task.id)).abilities.addPostImages).toBe(false);
+  });
+
+  it('an 11th post image, or a 7th on a comment → 422 TOO_MANY_FILES, with no live file left', async () => {
+    const task = await given(secHead, [empX1]);
+    for (let n = 0; n < 10; n += 1) expect((await upload(secHead, task.id)).status).toBe(201);
+    const eleventh = await upload(secHead, task.id);
+    expect(eleventh.status, answer(eleventh)).toBe(422);
+    expect(errorCode(eleventh)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_TOO_MANY_FILES);
+    expect(await liveFiles(task.id)).toBe(10);
+    const commentId = await commentOf(empX1, task.id);
+    for (let n = 0; n < 6; n += 1) {
+      expect((await upload(empX1, task.id, { commentId })).status).toBe(201);
+    }
+    const seventh = await upload(empX1, task.id, { commentId });
+    expect(seventh.status, answer(seventh)).toBe(422);
+    expect(errorCode(seventh)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_TOO_MANY_FILES);
+    expect(await liveFiles(task.id)).toBe(16);
+  });
+
+  it('twelve concurrent post uploads → exactly ten images, and no live file for the others', async () => {
+    const task = await given(secHead, [empX1]);
+    const answers = await Promise.all(Array.from({ length: 12 }, () => upload(secHead, task.id)));
+    const statuses = answers.map((res) => res.status).sort();
+    expect(statuses.filter((status) => status === 201)).toHaveLength(10);
+    for (const res of answers.filter((r) => r.status !== 201)) {
+      expect(res.status, answer(res)).toBe(422);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_TOO_MANY_FILES);
+    }
+    expect((await read(secHead, task.id)).images).toHaveLength(10);
+    expect(await liveFiles(task.id)).toBe(10);
+  });
+
+  it('concurrent uploads on a comment by an author who manages nothing → six, and the rest withdrawn', async () => {
+    // The losers' files are withdrawn by their own uploader, who is no manager and has no pending
+    // removal: only IT's own withdrawal call may delete them, and it does.
+    const task = await given(secHead, [empX1]);
+    const commentId = await commentOf(empX1, task.id);
+    const answers = await Promise.all(
+      Array.from({ length: 9 }, () => upload(empX1, task.id, { commentId })),
+    );
+    expect(answers.filter((res) => res.status === 201)).toHaveLength(6);
+    for (const res of answers.filter((r) => r.status !== 201)) {
+      expect(errorCode(res), answer(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_TOO_MANY_FILES);
+    }
+    expect(await liveFiles(task.id)).toBe(6);
+  });
+
+  it('a PDF → 422 FILE_TYPE_NOT_ALLOWED; an 11 MB PNG → 422 FILE_TOO_LARGE', async () => {
+    const task = await given(secHead, [empX1]);
+    const pdf = await upload(secHead, task.id, {
+      file: {
+        buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+        filename: 'x.pdf',
+        contentType: 'application/pdf',
+      },
+    });
+    expect(pdf.status, answer(pdf)).toBe(422);
+    expect(errorCode(pdf)).toBe(ErrorCodes.FILE_TYPE_NOT_ALLOWED);
+    const big = Buffer.concat([PNG, Buffer.alloc(11 * 1024 * 1024)]);
+    const large = await upload(secHead, task.id, {
+      file: { buffer: big, filename: 'big.png', contentType: 'image/png' },
+    });
+    expect(large.status, answer(large)).toBe(422);
+    expect(errorCode(large)).toBe(ErrorCodes.FILE_TOO_LARGE);
+    expect(await liveFiles(task.id)).toBe(0);
+  });
+
+  it('a repeated clientFileId → 200, adding nothing', async () => {
+    const task = await given(secHead, [empX1]);
+    const clientFileId = randomUUID();
+    expect((await upload(secHead, task.id, { clientFileId })).status).toBe(201);
+    const again = await upload(secHead, task.id, { clientFileId });
+    expect(again.status, answer(again)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(again).images).toHaveLength(1);
+    expect(await liveFiles(task.id)).toBe(1);
+  });
+
+  it('an image on someone else’s comment, or post → 403 NOT_UPLOADER', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    const commentId = await commentOf(empX1, task.id);
+    for (const res of [await upload(empX2, task.id, { commentId }), await upload(empX2, task.id)]) {
+      expect(res.status, answer(res)).toBe(403);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_UPLOADER);
+    }
+  });
+
+  it('a commentId of another task → 404; another task’s file id read here → 404', async () => {
+    const one = await given(secHead, [empX1]);
+    const other = await given(secHead, [empX1]);
+    const foreignComment = await commentOf(empX1, other.id);
+    const res = await upload(empX1, one.id, { commentId: foreignComment });
+    expect(res.status, answer(res)).toBe(404);
+    const otherImage = data<ItEmployeeTaskDto>(await upload(secHead, other.id)).images[0];
+    const read404 = await as(secHead.token).get(`/${one.id}/images/${otherImage?.fileId ?? ''}`);
+    expect(read404.status).toBe(404);
+  });
+
+  it('removal by its poster → 200 and the image reads 404; by any other participant → 403', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    const commentId = await commentOf(empX1, task.id);
+    const fileId =
+      data<ItEmployeeTaskDto>(await upload(empX1, task.id, { commentId })).images[0]?.fileId ?? '';
+    const refused = await as(empX2.token).del(`/${task.id}/images/${fileId}`);
+    expect(refused.status, answer(refused)).toBe(403);
+    expect(errorCode(refused)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_UPLOADER);
+    const removed = await as(empX1.token).del(`/${task.id}/images/${fileId}`);
+    expect(removed.status, answer(removed)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(removed).images[0]?.removed).toBe(true);
+    expect((await as(secHead.token).get(`/${task.id}/images/${fileId}`)).status).toBe(404);
+    expect(await liveFiles(task.id)).toBe(0);
+    const row = (await thread(secHead, task.id)).find((entry) => entry.type === 'imageRemoved');
+    expect(row).toMatchObject({ fileId, actor: { userId: empX1.id } });
+    const card = (await board(secHead, 'view=createdByMe')).cards.find((c) => c.id === task.id);
+    expect(card?.imageCount).toBe(0);
+  });
+
+  it('removal by a manager → 200, also after the task is confirmed', async () => {
+    const task = await given(secHead, [empX1]);
+    const first = data<ItEmployeeTaskDto>(await upload(secHead, task.id)).images[0]?.fileId ?? '';
+    const commentId = await commentOf(empX1, task.id);
+    const second =
+      data<ItEmployeeTaskDto>(await upload(empX1, task.id, { commentId })).images[1]?.fileId ?? '';
+    expect((await as(deptMgr.token).del(`/${task.id}/images/${second}`)).status).toBe(200);
+    await finishAll(task.id, [empX1]);
+    expect((await as(secHead.token).post(`/${task.id}/confirm`, {})).status).toBe(200);
+    // Closed: the poster of the post image is its manager; any poster but a manager is refused.
+    const late = await as(secHead.token).del(`/${task.id}/images/${first}`);
+    expect(late.status, answer(late)).toBe(200);
+    expect(await liveFiles(task.id)).toBe(0);
+  });
+
+  it('through the platform’s /files routes: the authorizer reads for a reader, refuses a non-manager’s delete', async () => {
+    const task = await given(secHead, [empX2]);
+    const fileId = data<ItEmployeeTaskDto>(await upload(secHead, task.id)).images[0]?.fileId ?? '';
+    const files = (token: string) => ({
+      get: () =>
+        request(app)
+          .get(`/api/v1/platform/files/${fileId}`)
+          .set('Authorization', `Bearer ${token}`),
+      del: () =>
+        request(app)
+          .delete(`/api/v1/platform/files/${fileId}`)
+          .set('Authorization', `Bearer ${token}`),
+    });
+    // The view reader of branch A holds file.view: the authorizer's read lets them see it.
+    expect((await files(viewer.token).get()).status).toBe(200);
+    // Branch B's employee holds file.view too, and cannot open the task: not found.
+    expect((await files(empB.token).get()).status).toBe(404);
+    // A participant who does not manage the task holds file.delete — and is refused.
+    const res = await files(empX2.token).del();
+    expect(res.status, answer(res)).toBe(403);
+    expect(await liveFiles(task.id)).toBe(1);
+  });
+});
+
+// ── The board ───────────────────────────────────────────────────────────────────────────────
+
+describe('the board (design §7.1)', () => {
+  it('the three views', async () => {
+    const given1 = await given(secHead, [empX1]);
+    const given2 = await given(deptMgr, [empX1]);
+    const mine = (await board(empX1, 'view=assignedToMe')).cards.map((c) => c.id);
+    expect(mine).toEqual(expect.arrayContaining([given1.id, given2.id]));
+    const created = (await board(secHead, 'view=createdByMe')).cards;
+    expect(created.map((c) => c.id)).toContain(given1.id);
+    expect(created.map((c) => c.id)).not.toContain(given2.id);
+    expect(created.every((c) => c.createdBy.userId === secHead.id)).toBe(true);
+    const all = (await board(secHead, 'view=all')).cards.map((c) => c.id);
+    expect(all).toEqual(expect.arrayContaining([given1.id, given2.id]));
+  });
+
+  it('the program and assignee filters', async () => {
+    const withProgram = await given(secHead, [empX2], { programId });
+    const withY = await given(deptMgr, [empY]);
+    const byProgram = (await board(deptMgr, `programId=${programId}`)).cards;
+    expect(byProgram.map((c) => c.id)).toContain(withProgram.id);
+    expect(byProgram.every((c) => c.program?.id === programId)).toBe(true);
+    const byAssignee = (await board(deptMgr, `assigneeUserId=${empY.id}`)).cards;
+    expect(byAssignee.map((c) => c.id)).toContain(withY.id);
+    expect(byAssignee.every((c) => c.assignees.some((a) => a.userId === empY.id))).toBe(true);
+  });
+
+  it('a task confirmed 31 Cairo days ago is absent, and found by a search', async () => {
+    const task = await given(secHead, [empX3], { title: 'أرشفة مستندات العام الماضي' });
+    await finishAll(task.id, [empX3]);
+    expect((await as(secHead.token).post(`/${task.id}/confirm`, {})).status).toBe(200);
+    expect((await board(secHead, 'view=createdByMe')).cards.map((c) => c.id)).toContain(task.id);
+    await ItEmployeeTaskModel.collection.updateOne(
+      { _id: new Types.ObjectId(task.id) },
+      { $set: { confirmedAt: new Date(Date.now() - 31 * 24 * 60 * 60_000) } },
+    );
+    expect((await board(secHead, 'view=createdByMe')).cards.map((c) => c.id)).not.toContain(
+      task.id,
+    );
+    const byCode = await board(secHead, `search=${encodeURIComponent(task.code)}`);
+    expect(byCode.cards.map((c) => c.id)).toEqual([task.id]);
+    const byTitle = await board(secHead, `search=${encodeURIComponent('أرشفة مستندات')}`);
+    expect(byTitle.cards.map((c) => c.id)).toContain(task.id);
+    // A search is literal: a pattern character matches itself, not everything.
+    expect((await board(secHead, 'search=.*')).cards).toEqual([]);
+  });
+
+  it('cancelled tasks appear only with includeCancelled', async () => {
+    const task = await given(secHead, [empX3]);
+    expect((await as(secHead.token).post(`/${task.id}/cancel`, { note: 'x' })).status).toBe(200);
+    const without = await board(secHead, 'view=createdByMe');
+    expect(without.cards.map((c) => c.id)).not.toContain(task.id);
+    expect(without.counts.cancelled).toBe(0);
+    const withCancelled = await board(secHead, 'view=createdByMe&includeCancelled=true');
+    expect(withCancelled.cards.map((c) => c.id)).toContain(task.id);
+    expect(withCancelled.counts.cancelled).toBeGreaterThan(0);
+  });
+
+  it('with 501 open tasks, 500 cards, truncated, and counts over all 501', async () => {
+    await itEmployeeTaskRepository.ensureCollection();
+    const now = Date.now();
+    await ItEmployeeTaskModel.insertMany(
+      Array.from({ length: 501 }, (_, n) => ({
+        code: `BULK-${String(n).padStart(5, '0')}`,
+        clientRequestId: randomUUID(),
+        title: `مهمة رقم ${String(n)}`,
+        description: null,
+        dueDate: null,
+        program: null,
+        status: n % 2 === 0 ? 'new' : 'received',
+        creatorScope: 'organization',
+        assignees: [
+          {
+            userId: new Types.ObjectId(bulkAssignee),
+            name: { ar: 'إيمان خليل', en: 'Iman Khalil' },
+            code: 'e-bulk-x',
+            branchId: new Types.ObjectId(branchB),
+            departmentId: new Types.ObjectId(deptB1),
+            sectionId: null,
+            step: n % 2 === 0 ? 'pending' : 'received',
+            note: null,
+            stepAt: null,
+          },
+        ],
+        images: [],
+        createdByName: { ar: 'جمال سعد', en: 'Gamal Saad' },
+        commentCount: 0,
+        lastActivityAt: new Date(now - n * 1000),
+        createdBy: new Types.ObjectId(bulkCreator.id),
+        updatedBy: new Types.ObjectId(bulkCreator.id),
+      })),
+    );
+    const read501 = await board(bulkCreator, 'view=createdByMe');
+    expect(read501.cards).toHaveLength(500);
+    expect(read501.truncated).toBe(true);
+    expect(read501.counts.new + read501.counts.received).toBe(501);
+    expect(read501.counts).toMatchObject({ new: 251, received: 250 });
+    // Newest activity first: the oldest one is the one left out.
+    expect(read501.cards.map((c) => c.code)).not.toContain('BULK-00500');
+    expect(read501.cards[0]?.code).toBe('BULK-00000');
+  });
+});
+
+// ── The software list, self-service ─────────────────────────────────────────────────────────
+
+describe('the software list and self-service (design §5.1, §7.1)', () => {
+  it('the software list opens on the assign key alone → 200', async () => {
+    const list = await request(app)
+      .get('/api/v1/it/software-products')
+      .set('Authorization', `Bearer ${deptMgr.token}`);
+    expect(list.status, answer(list)).toBe(200);
+    const one = await request(app)
+      .get(`/api/v1/it/software-products/${programId}`)
+      .set('Authorization', `Bearer ${deptMgr.token}`);
+    expect(one.status, answer(one)).toBe(200);
+    const employee = await request(app)
+      .get('/api/v1/it/software-products')
+      .set('Authorization', `Bearer ${empX1.token}`);
+    expect(employee.status).toBe(403);
+  });
+
+  it('after the seed, the self-service role holds itEmployeeTask.view', async () => {
+    const ess = await roleRepository.findByKey('employee-self-service');
+    expect(ess?.permissionKeys).toContain('itEmployeeTask.view');
+    expect(ess?.permissionKeys).not.toContain('itEmployeeTask.assign');
+  });
+});
+
+// ── Notices and events ──────────────────────────────────────────────────────────────────────
+
+describe('notices and events (design §7.5)', () => {
+  it('the four notices reach exactly their recipients; the comment’s author gets none', async () => {
+    const task = await given(secHead, [empX1, empX2]);
+    // A task given: each assignee.
+    expect(await recipients(ItEmployeeTaskTemplates.Assigned, task.id)).toEqual(ids(empX1, empX2));
+    // An assignee added at edit: that one alone.
+    const edit = await as(secHead.token).patch(`/${task.id}`, {
+      version: task.version,
+      assigneeUserIds: [empX1.id, empX2.id, empX3.id],
+    });
+    expect(edit.status, answer(edit)).toBe(200);
+    expect(await recipients(ItEmployeeTaskTemplates.Assigned, task.id)).toEqual(
+      ids(empX1, empX2, empX3),
+    );
+    // A comment: the creator and every assignee but its author.
+    expect((await comment(empX1, task.id, 'هل نبدأ اليوم؟')).status).toBe(201);
+    expect(await recipients(ItEmployeeTaskTemplates.Commented, task.id)).toEqual(
+      ids(secHead, empX2, empX3),
+    );
+    expect(await told(ItEmployeeTaskTemplates.Commented, task.id, empX1.id)).toBe(0);
+    // Every assignee finished: the creator alone.
+    await finishAll(task.id, [empX1, empX2]);
+    expect(await recipients(ItEmployeeTaskTemplates.AwaitingConfirmation, task.id)).toEqual([]);
+    await finishAll(task.id, [empX3]);
+    expect(await recipients(ItEmployeeTaskTemplates.AwaitingConfirmation, task.id)).toEqual(
+      ids(secHead),
+    );
+    // A return: the assignees sent back.
+    const back = await as(deptMgr.token).post(`/${task.id}/return`, {
+      note: 'ينقص التقرير',
+      assigneeUserIds: [empX2.id],
+    });
+    expect(back.status, answer(back)).toBe(200);
+    expect(await recipients(ItEmployeeTaskTemplates.Returned, task.id)).toEqual(ids(empX2));
+    // Worded in the recipient's own language, the actor's name in it: an English reader.
+    const returned = await NotificationModel.findOne({
+      templateKey: ItEmployeeTaskTemplates.Returned,
+      'entityRef.entityId': task.id,
+    })
+      .lean()
+      .exec();
+    expect(returned?.body.en).toBe(`${deptMgr.name.en} returned «${task.title}»: ينقص التقرير`);
+    // …and an Arabic one.
+    const assigned = await NotificationModel.findOne({
+      templateKey: ItEmployeeTaskTemplates.Assigned,
+      'entityRef.entityId': task.id,
+      recipientUserId: new Types.ObjectId(empX1.id),
+    })
+      .lean()
+      .exec();
+    expect(assigned?.body.ar).toBe(`أسند إليك ${secHead.name.ar} المهمة «${task.title}».`);
+    expect(assigned?.title.ar).toBe(`مهمة جديدة: ${task.code}`);
+  });
+
+  it('created and statusChanged are in the outbox', async () => {
+    const task = await given(secHead, [empX1]);
+    const created = await outbox(ItEmployeeTaskEvents.Created, task.id);
+    expect(created).toHaveLength(1);
+    expect(created[0]?.payload).toEqual({
+      taskId: task.id,
+      code: task.code,
+      assigneeUserIds: [empX1.id],
+    });
+    await step(empX1, task.id, 'working');
+    await finishAll(task.id, [empX1]);
+    expect((await as(secHead.token).post(`/${task.id}/confirm`, {})).status).toBe(200);
+    const moves = (await outbox(ItEmployeeTaskEvents.StatusChanged, task.id)).map((row) => {
+      const payload = row.payload as { from: string; to: string };
+      return [payload.from, payload.to];
+    });
+    expect(moves).toEqual([
+      ['new', 'inProgress'],
+      ['inProgress', 'awaitingConfirmation'],
+      ['awaitingConfirmation', 'confirmed'],
+    ]);
+  });
+});

@@ -476,6 +476,24 @@ describe('the panels, each by its grant', () => {
     expect(html).not.toContain(ar('it.overview.noAccessTitle'));
   });
 
+  // FR-23 — «مهمات الموظفين»: every employee login holds the view key through self-service, and
+  // nothing else of IT — the home shows such a reader its one chip, not «no access».
+  it('gives a reader of employee tasks alone only its chip', () => {
+    const html = render(['itEmployeeTask.view']);
+    expect(hrefs(html)).toEqual(['/it/employee-tasks']);
+    expect(text(html)).toContain(ar('it.employeeTasks.title'));
+    expect(html).not.toContain(ar('it.overview.noAccessTitle'));
+    expect(html).not.toContain('data-kpis');
+    expect(html).not.toContain('data-help-desk');
+  });
+
+  it('lists «مهمات الموظفين» last among the pages', () => {
+    const pages = hrefs(render([...EVERYTHING, 'itEmployeeTask.view'])).filter(
+      (href) => href.startsWith('/it/') && !href.includes('?'),
+    );
+    expect(pages.at(-1)).toBe('/it/employee-tasks');
+  });
+
   it('tells a reader with no IT grant so, once, instead of a wall of errors', () => {
     const html = render([]);
     expect(html).toContain(ar('it.overview.noAccessTitle'));

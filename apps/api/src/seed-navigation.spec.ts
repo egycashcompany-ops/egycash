@@ -99,7 +99,8 @@ describe('the seeded navigation catalog', () => {
     // 161 → 162: «لوحة المتابعة والتقارير», the module's dashboard and the owner's seven (SEC-6).
     // 162 → 164: ATM's crew board «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون», after the
     //   dispatch data (docs/12-planning/atm-crew-board.md §11.1).
-    expect(rows).toHaveLength(164);
+    // 164 → 165: «مهمات الموظفين», after «شبكة أجهزة البصمة» in IT (it-employee-tasks-design.md).
+    expect(rows).toHaveLength(165);
   });
 
   /**
@@ -231,6 +232,23 @@ describe('the seeded navigation catalog', () => {
       icon: 'vehicle',
       permission: 'itVehicleCheck.create',
     });
+  });
+
+  it('offers «مهمات الموظفين» right after the fingerprint machines, on the view key', () => {
+    // FR-23: the view key every employee login holds through self-service, so the row reaches every
+    // employee; the briefcase, which no other IT row wears.
+    const itRows = rows.filter((row) => row.route.startsWith('/it'));
+    const tasks = itRows.find((row) => row.route === '/it/employee-tasks');
+    expect(tasks).toMatchObject({
+      en: 'Employee tasks',
+      ar: 'مهمات الموظفين',
+      icon: 'briefcase',
+      permission: 'itEmployeeTask.view',
+    });
+    expect(itRows.indexOf(tasks as (typeof itRows)[number])).toBe(
+      itRows.findIndex((row) => row.route === '/it/fingerprint-machines') + 1,
+    );
+    expect(itRows.filter((row) => row.icon === 'briefcase')).toHaveLength(1);
   });
 
   it('offers the machine map right after the machine list, behind its own key', () => {

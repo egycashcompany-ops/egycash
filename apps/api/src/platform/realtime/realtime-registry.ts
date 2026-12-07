@@ -438,4 +438,9 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
     'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
   'it.fingerprintServer':
     'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  // «مهمات الموظفين» (FR-23): rooms are per topic and branch, and the self-service readers — most of
+  // a task's readers — join no room at `own`, so a topic would serve only the managers, who poll
+  // anyway. The board and the task page read again every 30 seconds while visible
+  // (it-employee-tasks-design.md §4, §7.5).
+  'it.employeeTask': 'polled — the employee tasks pages read again every 30 seconds while visible',
 };

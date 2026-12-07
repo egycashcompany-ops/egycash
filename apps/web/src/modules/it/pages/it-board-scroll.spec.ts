@@ -69,6 +69,10 @@ const NOT_BOARDS = [
   // «شبكة أجهزة البصمة»: the network's dashboard (machine tiles by branch) and one machine's record.
   'FingerprintMachinesPage.tsx',
   'FingerprintMachinePage.tsx',
+  // «مهمات الموظفين» (FR-23): a board of columns that scrolls sideways and stacks on a phone — no
+  // table register with a pager — and one task, read as a post and its thread.
+  'EmployeeTasksPage.tsx',
+  'EmployeeTaskPage.tsx',
   // A settings page: two settings cards above a table of three to five priorities — pinned, the
   // cards would leave that table no room on a laptop (measured), and there is nothing to scroll.
   'HelpDeskSettingsPage.tsx',

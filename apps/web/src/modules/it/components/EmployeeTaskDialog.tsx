@@ -12,8 +12,12 @@
 //
 // AN EDIT changes the text, the program, the due date and the assignees — never the images: a later
 // image goes in a comment. It carries the `version` the form was opened on; if someone changed the
-// task since, the page reads it again, the form keeps what was typed, and «تغيّرت المهمة — أُعيد
-// تحميلها» is said, so the next press saves over the fresh task.
+// task since, the page reads it again and «تغيّرت المهمة — أُعيد تحميلها» is said. The form is rebased
+// on the fresh task (`rebaseTaskEdit`): what this user changed is kept, every other field takes the
+// fresh value, so the next press saves this user's changes and never undoes the other one's.
+//
+// While the dialog is open, a file let go outside its drop zone does nothing (`ignoreFileDrops`):
+// the browser would otherwise open the file in the app's place, and the form would be lost.
 import { useEffect, useState } from 'react';
 import {
   IT_EMPLOYEE_TASK_DESCRIPTION_MAX,
@@ -38,7 +42,7 @@ import {
   useRefreshEmployeeTasks,
   useUpdateEmployeeTask,
 } from '../api/employee-tasks-api';
-import { withinUploadWindow } from '../lib/employee-tasks';
+import { ignoreFileDrops, rebaseTaskEdit, withinUploadWindow } from '../lib/employee-tasks';
 import { newClientId } from '../lib/vehicle-check-form';
 import { SoftwareProductPicker } from './SoftwareProductPicker';
 import { TaskPeoplePicker, type TaskPerson } from './TaskPeoplePicker';
@@ -141,6 +145,8 @@ export const EmployeeTaskDialog = ({
     // Opened afresh only: a refetch of the same task while the form is open keeps what was typed.
   }, [open, task?.id]);
 
+  useEffect(() => (open ? ignoreFileDrops(window) : undefined), [open]);
+
   const drop = useImageDropAndPaste(
     (files) => void images.add(files),
     open && !editing && saved === null,
@@ -208,8 +214,11 @@ export const EmployeeTaskDialog = ({
       if (error instanceof ApiError && error.code === 'STALE_DOCUMENT' && reload !== undefined) {
         const fresh = await reload();
         if (fresh !== undefined) {
-          // The form keeps what was typed; what it is compared with is the task as it is now.
-          setOpened(formOf(fresh));
+          // What this user changed is kept; every other field takes the task as it is now, which
+          // is also what the next save is compared with.
+          const now = formOf(fresh);
+          setForm((typed) => rebaseTaskEdit(opened, typed, now));
+          setOpened(now);
           setVersion(fresh.version);
         }
         toast.warning(t('it.employeeTasks.stale'));

@@ -1,0 +1,128 @@
+// «مهمات الموظفين» — how the dialog, the comment box and the images use the rules
+// `lib/employee-tasks.spec.ts` proves (docs/12-planning/it-employee-tasks-design.md §3.5, §5.4, §7.3).
+// The web suite runs no DOM (`vitest.config.ts`): a hook's effects and a click cannot run here, so
+// the wiring is pinned in source, as `fp-sync-button.spec.tsx` pins its own.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+/** Source with comments stripped and whitespace collapsed: prose satisfies no rule here. */
+const source = (file: string): string =>
+  readFileSync(join(HERE, file), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//gu, '')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/gu, '')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//'))
+    .join('\n')
+    .replace(/\s+/gu, ' ');
+
+/** The text from `start` to the first `end` after it. */
+const between = (text: string, start: string, end: string): string => {
+  const from = text.indexOf(start);
+  expect(from, start).toBeGreaterThan(-1);
+  const to = text.indexOf(end, from + start.length);
+  expect(to, end).toBeGreaterThan(-1);
+  return text.slice(from, to);
+};
+
+describe('the create and edit dialog', () => {
+  const dialog = source('EmployeeTaskDialog.tsx');
+
+  it('rebases the form on the fresh task after a stale edit, before comparing with it', () => {
+    const stale = between(
+      dialog,
+      "error.code === 'STALE_DOCUMENT'",
+      "toast.warning(t('it.employeeTasks.stale'))",
+    );
+    expect(stale).toContain('setForm((typed) => rebaseTaskEdit(opened, typed, now));');
+    expect(stale.indexOf('rebaseTaskEdit')).toBeLessThan(stale.indexOf('setOpened(now)'));
+  });
+
+  it('holds back a file let go outside its drop zone while it is open', () => {
+    expect(dialog).toContain(
+      'useEffect(() => (open ? ignoreFileDrops(window) : undefined), [open]);',
+    );
+  });
+});
+
+describe('the comment box', () => {
+  const composer = source('EmployeeTaskComposer.tsx');
+
+  it('takes no drop or paste while a comment, its images or a pick are on their way', () => {
+    const busy = 'const busy = comment.isPending || uploading || images.preparing;';
+    expect(composer).toContain(busy);
+    const hook = between(composer, 'useImageDropAndPaste(', ');');
+    expect(composer.indexOf(busy)).toBeLessThan(composer.indexOf('useImageDropAndPaste('));
+    expect(hook).toContain('!closed && leftover === null && task.abilities.comment && !busy');
+  });
+
+  it('takes no typing while a comment or its images are on their way, and no Ctrl+Enter while busy', () => {
+    // Typing goes on while a pick is drawn small: a disabled box would drop the keys and its focus.
+    const textarea = between(composer, '<Textarea', '/>');
+    expect(textarea).toContain('disabled={leftover !== null || comment.isPending || uploading}');
+    expect(textarea).not.toContain('preparing');
+    expect(between(composer, 'const post = async', 'try {')).toContain(
+      "if (text === '' || busy) return;",
+    );
+  });
+
+  it('sends exactly the images the comment was posted with, and clears only those', () => {
+    expect(composer).toContain('images.send(task.id, commentId, toSend)');
+    expect(between(composer, 'const post = async', 'try {')).toContain(
+      "const attached = images.items.filter((image) => image.state === 'ready');",
+    );
+    expect(composer).toContain('for (const clientFileId of imageIds) images.remove(clientFileId);');
+    expect(composer).not.toContain('images.clear()');
+  });
+
+  it('holds back a file let go outside it while it is on the page', () => {
+    expect(composer).toContain('useEffect(() => ignoreFileDrops(window), []);');
+  });
+});
+
+describe('the images on their way', () => {
+  const images = source('EmployeeTaskImages.tsx');
+
+  it('makes no preview for a pick that settles after the box is gone', () => {
+    expect(images).toContain('live: () => mounted.current,');
+    const unmount = between(images, 'mounted.current = true; return () => {', '}, []);');
+    expect(unmount).toContain('mounted.current = false;');
+  });
+
+  it('leaves text with a picture beside it to a text field’s own paste', () => {
+    expect(between(images, 'onPaste: (event) => {', 'onFiles(files);')).toContain(
+      'pastedImages(event.clipboardData, event.target)',
+    );
+  });
+});
+
+describe('the board', () => {
+  const board = source('../pages/EmployeeTasksPage.tsx');
+
+  it('keeps the search box as typed — only the query sent is cut — so the box and the address agree', () => {
+    // A cut here leaves the box longer than the address forever, and each debounce pushes again.
+    const search = between(board, '<SearchInput', '/>');
+    expect(search).toContain(
+      "onChange={(value) => patch({ q: value.trim() === '' ? null : value })}",
+    );
+    expect(search).not.toContain('slice');
+  });
+});
+
+describe('the task and its thread', () => {
+  const api = source('../api/employee-tasks-api.ts');
+
+  it('stop asking once the task is lost to the reader, and only then', () => {
+    for (const read of ['getEmployeeTask(id)', 'getEmployeeTaskThread(id)']) {
+      const options = between(api, `queryFn: () => ${read}`, '});');
+      expect(options).toContain(
+        'refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS)',
+      );
+      expect(options).toContain(
+        'refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error)',
+      );
+    }
+  });
+});

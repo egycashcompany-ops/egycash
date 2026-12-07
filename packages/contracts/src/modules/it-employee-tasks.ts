@@ -115,6 +115,8 @@ export const IT_EMPLOYEE_TASK_DONE_DAYS = 30;
 export const IT_EMPLOYEE_TASK_BOARD_MAX = 500;
 /** The shortest search the board runs. */
 export const IT_EMPLOYEE_TASK_SEARCH_MIN = 2;
+/** The longest search the board takes; the web cuts a longer one to this. */
+export const IT_EMPLOYEE_TASK_SEARCH_MAX = 100;
 export const IT_EMPLOYEE_TASK_PEOPLE_PAGE_MAX = 20;
 export const IT_EMPLOYEE_TASK_THREAD_PAGE_MAX = 100;
 
@@ -238,7 +240,12 @@ export const ItEmployeeTaskFileParamSchema = z
 export const ListItEmployeeTasksQuerySchema = z
   .object({
     view: z.enum(IT_EMPLOYEE_TASK_VIEWS).optional(),
-    search: z.string().trim().min(IT_EMPLOYEE_TASK_SEARCH_MIN).max(100).optional(),
+    search: z
+      .string()
+      .trim()
+      .min(IT_EMPLOYEE_TASK_SEARCH_MIN)
+      .max(IT_EMPLOYEE_TASK_SEARCH_MAX)
+      .optional(),
     programId: objectId().optional(),
     assigneeUserId: objectId().optional(),
     includeCancelled: booleanQuery().optional(),

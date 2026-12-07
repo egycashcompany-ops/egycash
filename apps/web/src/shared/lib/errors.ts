@@ -182,7 +182,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     IT_EMPLOYEE_TASK_NOT_PARTICIPANT:
       'Only the person who gave the task, its assignees and its managers can comment on it.',
     IT_EMPLOYEE_TASK_NOT_UPLOADER:
-      'Only the person who posted this, or a manager of the task, can add or remove its images.',
+      'Images are added only by whoever wrote the post or the comment, within 30 minutes of posting. While the task is open, an image is removed by whoever added it or by a manager of the task; once the task is closed, only a manager removes it.',
     IT_EMPLOYEE_TASK_OUT_OF_SCOPE:
       'Someone chosen is outside the people your permission lets you give tasks to.',
     IT_EMPLOYEE_TASK_CLOSED:
@@ -379,7 +379,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     IT_EMPLOYEE_TASK_NOT_PARTICIPANT:
       'لا يعلّق على المهمة إلا من أسندها والمكلَّفون بها والمسؤولون عنها.',
     IT_EMPLOYEE_TASK_NOT_UPLOADER:
-      'لا يضيف صور هذا المنشور أو يزيلها إلا من نشره أو المسؤول عن المهمة.',
+      'لا يضيف الصور إلا كاتب المنشور أو التعليق، وخلال 30 دقيقة من النشر. أما إزالتها فلمن أضافها أو للمسؤول عن المهمة ما دامت المهمة مفتوحة، فإذا أُغلقت فلا يزيلها إلا المسؤول عنها.',
     IT_EMPLOYEE_TASK_OUT_OF_SCOPE: 'بين من اخترتهم من هو خارج نطاق صلاحيتك في إسناد المهام.',
     IT_EMPLOYEE_TASK_CLOSED: 'هذه المهمة مغلقة — فقد أُكِّد إنجازها أو أُلغيت — فلا يمكن تغييرها.',
     IT_EMPLOYEE_TASK_NOT_AWAITING:

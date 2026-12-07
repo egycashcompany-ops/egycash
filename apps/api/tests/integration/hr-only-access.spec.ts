@@ -20,7 +20,7 @@ import { moduleManifests } from '../../src/modules';
 import { seedDevData } from '../../src/seed-data';
 import { env } from '../../src/infrastructure/config/env';
 import { rbacService } from '../../src/platform/rbac';
-import { roleRepository } from '../../src/platform/rbac/rbac.repository';
+import { roleAssignmentRepository, roleRepository } from '../../src/platform/rbac/rbac.repository';
 import { userService } from '../../src/platform/users';
 import { userRepository } from '../../src/platform/users/user.repository';
 import { settingsService } from '../../src/platform/settings';
@@ -399,14 +399,17 @@ describe('the four accounts are resolved and confined', () => {
     expect([...new Set(modules.values())]).toEqual(['hr']);
   });
 
-  it('replaces an all-HR SYSTEM role too — holding one is what makes an account privileged', async () => {
+  it('replaces the self-service SYSTEM role — a mixed one since IT widened it — keeping its HR half', async () => {
     // `employee-self-service` grants leave.view + leave.request: HR's own keys, and yet keeping it
     // would leave the holder privileged and back inside the mandatory-enrollment flow. Any of these
     // four who is also an employee gets it from the Leave module's boot migration, so this is the
     // realistic case, not a contrived one. It also carries one IT key since IT's seed widened it
-    // (`itEmployeeTask.view`, employee tasks), which the HR-only copy below drops.
+    // (`itEmployeeTask.view`, employee tasks), which makes it MIXED — replaced for that alone,
+    // whatever `isSystem` says — and the HR-only copy below drops that key. The all-HR system role
+    // is the next case.
     const ess = await roleRepository.findByKey('employee-self-service');
     expect(ess?.isSystem, 'employee-self-service should be a system role').toBe(true);
+    expect(ess?.permissionKeys).toContain('itEmployeeTask.view');
 
     const victimId = userIds.get(CONFINED[0]?.email ?? '') ?? '';
     await rbacService.ensureAssignment(victimId, String(ess?._id), 'organization');
@@ -447,6 +450,51 @@ describe('the four accounts are resolved and confined', () => {
     const login = await doLogin(CONFINED[0]?.email ?? '');
     expect(login.body.data?.totpRequired).toBe(false);
     await setTotpEnforcement(false);
+  });
+
+  it('replaces an all-HR SYSTEM role too — holding one is what makes an account privileged', async () => {
+    // Every key HR's own, so the role is classified `hr-only` — and yet keeping it would leave the
+    // holder privileged and back inside the mandatory-enrollment flow: only `!role.isSystem` sends
+    // it to be replaced. No service creates a system role under an arbitrary key
+    // (`ensureSystemRole` takes the three platform keys), so the fixture is written the way
+    // `ensureSystemRole` writes one.
+    const allHr = await roleRepository.create(
+      {
+        key: 'hr-only-system-fixture',
+        name: { ar: 'دور نظام للموارد البشرية', en: 'HR system fixture' },
+        description: null,
+        isSystem: true,
+        permissionKeys: ['leave.view', 'leave.request'],
+      },
+      { by: null },
+    );
+    const modules = await rbacService.moduleIdsForPermissions(allHr.permissionKeys);
+    expect([...new Set(modules.values())], 'the fixture should be all-HR').toEqual(['hr']);
+
+    const victimEmail = CONFINED[1]?.email ?? '';
+    const victimId = userIds.get(victimEmail) ?? '';
+    await rbacService.ensureAssignment(victimId, String(allHr._id), 'organization');
+    let effective = await rbacService.getEffectivePermissions(
+      victimId,
+      (await userRepository.findById(victimId))?.security.permissionVersion ?? 0,
+    );
+    expect(effective.isPrivileged, 'the system role should have made them privileged').toBe(true);
+
+    await reconcileHrOnlyUsers([victimEmail], { actorId: adminId });
+
+    effective = await rbacService.getEffectivePermissions(
+      victimId,
+      (await userRepository.findById(victimId))?.security.permissionVersion ?? 0,
+    );
+    expect(effective.isPrivileged).toBe(false);
+    expect(effective.permissions['leave.view']).toBe('organization');
+    expect(effective.permissions['leave.request']).toBe('organization');
+    // Replaced by a non-system copy with the same keys, and the system role is no longer theirs.
+    const derived = await roleRepository.findByKey(derivedHrRoleKey(String(allHr._id)));
+    expect(derived?.isSystem).toBe(false);
+    expect(derived?.permissionKeys.sort()).toEqual(['leave.request', 'leave.view']);
+    const held = await roleAssignmentRepository.findActiveForUser(victimId);
+    expect(held.map((a) => String(a.roleId))).not.toContain(String(allHr._id));
   });
 
   it('derives the confined role from the SOURCE role, so a narrower user cannot be widened', async () => {

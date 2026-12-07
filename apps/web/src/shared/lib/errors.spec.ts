@@ -262,6 +262,25 @@ describe('errorMessage', () => {
       errorMessage(new ApiError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, server, 422), 'ar'),
     ).toContain('النوع');
   });
+
+  // «مهمات الموظفين» — one 403 serves two rules (employee-task-rules.ts): who adds an image (the
+  // post's or the comment's writer, within 30 minutes) and who removes one (whoever added it or a
+  // manager while the task is open, a manager only once it is closed). Its poster, refused on a
+  // task closed under them, is told the real reason — not that the poster may remove it.
+  it('words IT_EMPLOYEE_TASK_NOT_UPLOADER as the rule: who adds, who removes, and when', () => {
+    const refused = new ApiError(
+      ErrorCodes.IT_EMPLOYEE_TASK_NOT_UPLOADER,
+      'on a closed task only a manager removes an image',
+      403,
+    );
+    const en = errorMessage(refused, 'en');
+    expect(en).toContain('whoever wrote the post or the comment, within 30 minutes');
+    expect(en).toContain('once the task is closed, only a manager removes it');
+    expect(en).not.toContain('or a manager of the task, can add');
+    const ar = errorMessage(refused, 'ar');
+    expect(ar).toContain('كاتب المنشور أو التعليق، وخلال 30 دقيقة');
+    expect(ar).toContain('فإذا أُغلقت فلا يزيلها إلا المسؤول عنها');
+  });
 });
 
 // Offline-mode design §3.8, ADR-044 decision 2: a request that met no answer says what is known of

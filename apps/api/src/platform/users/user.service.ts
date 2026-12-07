@@ -566,6 +566,16 @@ class UserService {
     return userRepository.localesAmong(userIds);
   }
 
+  /**
+   * Each account's reading language and permission version, in one read (see
+   * `userRepository.readersAmong`).
+   */
+  async readersAmong(
+    userIds: readonly string[],
+  ): Promise<{ id: string; locale: 'ar' | 'en'; permissionVersion: number }[]> {
+    return userRepository.readersAmong(userIds);
+  }
+
   async findByEmail(email: string): Promise<UserDoc | null> {
     return userRepository.findByEmail(email);
   }

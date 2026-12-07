@@ -352,12 +352,24 @@ When one assignee of several finishes, the card may stay where it is, and the to
 - the due date (a native date input);
 - up to ten images for the post, picked, dropped or pasted.
 
+**A paste** (Ctrl+V) adds the images on the clipboard, except when it lands in a text field and the
+clipboard also holds real text. A copy from Excel or Word puts a picture of the cells beside the
+text, and the text is what was meant, so the field's own paste runs. A lone link is not real text: a
+browser's «Copy image» writes the image's address beside the image, and the image is what was
+meant. While the dialog or the comment box is open, a file let go outside its drop zone does
+nothing, so the browser cannot open the file in the app's place and lose the form.
+
 **Images upload one at a time,** each with its own progress:
 - the post's images right after the task is saved;
 - a comment's right after the comment is posted.
 
 If an image fails, the task or comment still stands. The dialog or composer says which image
 failed and offers «إضافة صورة» to try again, for 30 minutes after the post or comment was made.
+
+**While a comment is on its way** (posting, or its images going up), the comment box takes no
+typing, drop, paste or Ctrl+Enter. A comment's images are exactly those in the box when it was sent:
+they are what is uploaded, and what leaves the box once up. While a picked image is still being
+prepared (§7.3), typing goes on; only a new image, Send and Ctrl+Enter wait for it.
 
 **Editing** changes the text, the program, the due date and the assignees. It does not change images:
 a later image goes in a comment.
@@ -527,8 +539,11 @@ caller excluded (`excludedIds`), and shows names and codes only.
 
   The exceptions are below.
 - **An edit** carries the `version` the form was opened on. If someone changed the task since, the
-  edit gets `StaleDocumentError` (409): the page reloads the task, keeps the form's text, and says
-  «تغيّرت المهمة — أُعيد تحميلها».
+  edit gets `StaleDocumentError` (409): the page reloads the task and says «تغيّرت المهمة — أُعيد
+  تحميلها». The form is then rebased on the fresh task (`rebaseTaskEdit` in `lib/employee-tasks.ts`):
+  a field the user did not change takes the fresh value, a field they changed keeps theirs, and the
+  assignees are the fresh list with the user's own additions and removals applied. A second save
+  therefore sends only what this user meant, never an undoing of the other change.
 - **Step reports and manager actions** carry no version. They act on the task as it is now, so the
   server re-reads it and tries again on a stale write, up to three times. That is the retry of
   `apps/api/src/modules/fleet/fuel-cards/number-repair/number-repair.service.ts`. After the third
@@ -781,12 +796,18 @@ itself, because it has no reach data.
   reads it through `fileService.readEntityOwnedBuffer`.
   - The answer can be cached for a year: a file id never changes.
   - The web keeps one object URL per file id, outside the polled queries, as the vehicle-check
-    report does, because a plain `<img src>` would carry no token.
+    report does, because a plain `<img src>` would carry no token. An image shown is never read
+    again.
+  - A failed read — a virus scan still pending, a dropped connection — is read again after 2, 5
+    and 15 seconds, then every 30 seconds, at most 10 reads in all (`createTaskImageReader`). A 403
+    or 404 is final. A click on an image that could not be shown reads it again at once.
 - **In the browser,** before upload:
   - a PNG or WebP of up to 3 MB is sent as it is, so a screenshot's text stays sharp;
   - a JPEG is always redrawn, which drops a camera photo's location data;
   - any image over 3 MB is redrawn, its longest side at most 2,560 px, as a JPEG, by the shared
     `downscaleToJpeg` (`apps/web/src/shared/lib/image-downscale.ts`);
+  - a redraw lies on white, so a transparent screenshot does not turn black. The background is an
+    option of `downscaleToJpeg`; the vehicle check's callers pass none and are unchanged;
   - an image the browser cannot decode is refused with «تعذّرت قراءة الصورة».
 
 ### 7.4 Web (`apps/web/src/modules/it/`)
@@ -798,6 +819,14 @@ itself, because it has no reach data.
   spec.
   - The board and the task page read again every 30 seconds while the tab is visible
     (`refetchInterval`, which React Query pauses in the background), and on focus.
+  - A failed read with the board, the task or its thread already on screen leaves the page as it
+    is — a typed comment, its images, an open image and an open dialog with it. The global handling
+    says what failed, and the next read draws it afresh.
+  - A 404 or 403 on the task is final (`taskReadIsLost`): the reader was taken off it, or lost both
+    keys. The page takes the task off, says «هذه المهمة لم تعد متاحة لك» for the 404 and shows the
+    error for the 403, and stops asking.
+  - The search box keeps what was typed; the query sends at most `IT_EMPLOYEE_TASK_SEARCH_MAX`
+    (100) characters of it, so a long search is cut, never refused.
   - A person who taps a notification opens the task with a fresh read.
   - The thread is read whole, 100 entries a page, at most 20 pages (2,000 entries).
 - **Pure rules** in `lib/employee-tasks.ts`, with a spec:
@@ -842,7 +871,10 @@ holds the name in its recipient's language only. `excerpt` is the comment's firs
 
 - **Who is left out.** A recipient who no longer holds `itEmployeeTask.view` or
   `itEmployeeTask.assign` (for example an account the HR-only confinement restricted after it was
-  assigned, §9) gets no notice, because a notice carries the task's title and a comment's text.
+  assigned, §9) gets no notice, because a notice carries the task's title and a comment's text. A
+  deleted account gets none either. The recipients are read in one query with their language
+  (`userService.readersAmong`), and their permissions through RBAC's cache, as the assignee check
+  reads them (§5.2, step 5).
 - **How they are sent.** After the commit, best effort. A failure is logged at `warn` and never
   undoes the task change. Procurement's notices are also never allowed to undo their change
   (`purchase-request-notices.ts`), but they swallow failures without logging; the logging is new
@@ -922,8 +954,9 @@ audits each file it stores or deletes.
     is about ten to twenty indexed reads a second.
   - **Payload:** an employee's board is a handful of cards. A manager's is up to 500 slim cards (no
     descriptions; assignees as id, name and step) and 7 counts.
-  - **When it stops:** polling stops while the tab is hidden. Images are fetched once per file id
-    and then served from the browser.
+  - **When it stops:** polling stops while the tab is hidden, and for good on a task lost to its
+    reader (§7.4). An image shown is fetched once per file id and then served from the browser; one
+    that failed is read again at most 10 times (§7.3).
 - **Storage.** Screenshots are kept as long as their task. A heavy year might bring 5,000 tasks,
   with 5 images each at about 300 KB after the browser's redraw: some 7.5 GB a year in object
   storage. The cap per post (10) and per comment (6), and the 30-minute window, bound what one person
@@ -1263,3 +1296,29 @@ folded in. Its main fixes:
 
 **Open:** none. The defaults in §1.3 went to the owner with this design. The build proceeds on
 them, and any he overturns changes this document and the code.
+
+**The built code (§11 Step 5), 2026-12-07.** A fresh-context review of the built code read it for
+web, API and test correctness and for the repository's conventions; every finding then went to two
+reviewers told to refute it. 15 were confirmed, 2 were split and 8 were refuted against the code and
+this document. The 17 were fixed, each with a test that fails without its fix, and the full gate
+was run again. A second review of that fix diff confirmed 8 more, fixed the same way. The fixes
+that change behaviour, and where this document now says so:
+- a stale edit rebases the form on the fresh task instead of keeping every field as typed, which
+  would have undone another manager's change (§5.4);
+- a failed background read keeps the board, the task and its thread on screen; a 404 or 403 on the
+  task is final and stops the polling (§7.4);
+- a failed image read is read again on a backoff, and a click reads it again (§7.3, §9);
+- a redrawn image lies on white (§7.3);
+- a paste of real text beside an image into a text field adds no image; a browser's «Copy image»
+  still adds one (§3.5);
+- a file let go outside a drop zone does nothing while a form or the comment box is open (§3.5);
+- the comment box takes nothing new while a comment or its images are on their way, sends exactly
+  its own images, and lets typing go on while a pick is prepared (§3.5);
+- the board search is cut to 100 characters, never refused (§7.4);
+- the `IT_EMPLOYEE_TASK_NOT_UPLOADER` message gives the real rule: who adds images, within 30
+  minutes, and who removes them before and after closing (§7.1);
+- no notice reaches a recipient who can no longer open the task, read in one query (§7.5).
+
+The other fixes were to tests only: the HR-only confinement's all-HR system role has its own
+fixture again, since self-service now carries an IT key; and the «المسندة إليّ» view and the empty
+picker at `own` now have tests that fail without their rule.

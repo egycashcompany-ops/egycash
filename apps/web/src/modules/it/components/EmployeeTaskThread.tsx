@@ -31,6 +31,7 @@ export const EmployeeTaskThread = ({
   task,
   entries,
   urls,
+  onRetryImage,
   userId,
   onRemoveImage,
   removing,
@@ -38,6 +39,8 @@ export const EmployeeTaskThread = ({
   task: ItEmployeeTaskDto;
   entries: readonly ItEmployeeTaskThreadEntryDto[];
   urls: ReadonlyMap<string, string | null>;
+  /** A click on an image that could not be shown: read it again at once. */
+  onRetryImage: (fileId: string) => void;
   userId: string | null;
   onRemoveImage: (image: ItEmployeeTaskImageDto) => void;
   removing: string | null;
@@ -110,6 +113,7 @@ export const EmployeeTaskThread = ({
                 <TaskImageThumbs
                   images={images}
                   urls={urls}
+                  onRetry={onRetryImage}
                   canRemove={(image) => mayRemoveImage(task, image, userId)}
                   onRemove={onRemoveImage}
                   removing={removing}

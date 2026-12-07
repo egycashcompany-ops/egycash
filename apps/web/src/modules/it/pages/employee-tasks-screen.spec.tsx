@@ -1,8 +1,10 @@
 // «مهمات الموظفين» — the board and the task page, proven against what they render, in both locales
 // (docs/12-planning/it-employee-tasks-design.md §3): the six columns and their counts; a card's step
 // button; «بانتظار تأكيدك»; the views by the reader's keys; the «المسندة إليّ» empty state; the post,
-// the people and «الحساب موقوف»; the actions by abilities; the comment box absent for a reader; and
-// «المهمة مغلقة» on a closed task. What a drop means and the image rule are `lib/employee-tasks.spec.ts`.
+// the people and «الحساب موقوف»; the actions by abilities; the comment box absent for a reader;
+// «المهمة مغلقة» on a closed task; a failed background read that leaves the page as it is; and a
+// thumbnail that could not be shown, offered again. What a drop means and the image rule are
+// `lib/employee-tasks.spec.ts`.
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -25,8 +27,10 @@ import { localeSlice } from '../../../store/localeSlice';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
+import { ApiError } from '../../../shared/lib/api-client';
 import { employeeTaskKeys } from '../api/employee-tasks-api';
 import { BOARD_COLUMNS } from '../lib/employee-tasks';
+import { TaskImageThumbs } from '../components/EmployeeTaskImages';
 import { EmployeeTasksPage } from './EmployeeTasksPage';
 import { EmployeeTaskPage } from './EmployeeTaskPage';
 
@@ -137,15 +141,30 @@ const BOARD: ItEmployeeTaskBoardDto = {
   truncated: false,
 };
 
+/** A background read that failed with the last answer still held: status `error`, data kept. */
+const failRead = (qc: QueryClient, queryKey: readonly unknown[], error: ApiError): void => {
+  const query = qc.getQueryCache().find({ queryKey });
+  if (query === undefined) throw new Error(`no query ${JSON.stringify(queryKey)}`);
+  query.setState({
+    ...query.state,
+    status: 'error',
+    error,
+    errorUpdatedAt: 1,
+    fetchFailureCount: 1,
+  });
+};
+
 const renderBoard = (
   locale: Locale,
   permissions: Record<string, DataScope>,
   query: ListItEmployeeTasksQuery,
   board: ItEmployeeTaskBoardDto,
   path = '/it/employee-tasks',
+  failed?: ApiError,
 ): string => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(employeeTaskKeys.board(query), board);
+  if (failed !== undefined) failRead(qc, employeeTaskKeys.board(query), failed);
   return wrap(locale, permissions, path, '/it/employee-tasks', <EmployeeTasksPage />, qc);
 };
 
@@ -351,6 +370,20 @@ describe.each(LOCALES)('the board — %s', (locale) => {
     expect(text(html)).toContain(tr('it.employeeTasks.empty.createdByMe'));
   });
 
+  it('keeps the board on screen when a background read fails', () => {
+    const html = renderBoard(
+      locale,
+      EMPLOYEE,
+      { view: 'assignedToMe' },
+      BOARD,
+      '/it/employee-tasks',
+      new ApiError('INTERNAL', 'Bad gateway', 502),
+    );
+    expect(html).toContain('data-task-board=""');
+    expect(html).toContain('data-task-card="t-1"');
+    expect(text(html)).not.toContain(tr('common.error.title'));
+  });
+
   it('says when the 500 cards were cut short', () => {
     const html = renderBoard(
       locale,
@@ -465,10 +498,14 @@ const renderTask = (
   locale: Locale,
   permissions: Record<string, DataScope>,
   data: ItEmployeeTaskDto,
+  failed?: ApiError,
+  threadFailed?: ApiError,
 ): string => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(employeeTaskKeys.task(TASK), data);
   qc.setQueryData(employeeTaskKeys.thread(TASK), THREAD);
+  if (failed !== undefined) failRead(qc, employeeTaskKeys.task(TASK), failed);
+  if (threadFailed !== undefined) failRead(qc, employeeTaskKeys.thread(TASK), threadFailed);
   return wrap(
     locale,
     permissions,
@@ -587,5 +624,76 @@ describe.each(LOCALES)('the task page — %s', (locale) => {
     // Closed: no step, no manager's act — only an image can still be removed by a manager.
     expect(html).not.toContain('data-manager-actions');
     expect(text(block(html, 'data-task-closing="confirmed"', 'div'))).toContain('عمل ممتاز');
+  });
+
+  it('keeps the page — the post, the thread and the comment box with its draft — when a background read fails', () => {
+    // The 30-second poll answered 502 during a deploy. The comment box stays mounted, so what was
+    // typed in it, its images and any open dialog stay too; the global handling says what failed.
+    const html = renderTask(locale, EMPLOYEE, task(), new ApiError('INTERNAL', 'Bad gateway', 502));
+    expect(html).toContain(`data-task-post="${TASK}"`);
+    expect(html).toContain('data-thread=""');
+    expect(html).toContain('data-task-composer=""');
+    expect(text(html)).not.toContain(tr('common.error.title'));
+    expect(text(html)).not.toContain(tr('it.employeeTasks.unavailable'));
+  });
+
+  it('says «هذه المهمة لم تعد متاحة لك» when a later read answers 404, the task still on screen', () => {
+    // Removed from the task while it was open: the reader lost it.
+    const html = renderTask(locale, EMPLOYEE, task(), new ApiError('NOT_FOUND', 'Not found', 404));
+    expect(text(html)).toContain(tr('it.employeeTasks.unavailable'));
+    expect(html).not.toContain('data-task-composer');
+    expect(html).not.toContain('data-task-post');
+  });
+
+  it('takes the task off the page when a later read answers 403 — no live buttons left behind', () => {
+    // The reader lost both task keys while the page was open (a role change, HR-only confinement).
+    const html = renderTask(locale, EMPLOYEE, task(), new ApiError('FORBIDDEN', 'Forbidden', 403));
+    expect(text(html)).toContain(tr('common.error.title'));
+    expect(html).not.toContain('data-task-post');
+    expect(html).not.toContain('data-task-composer');
+    expect(html).not.toContain('data-thread=""');
+  });
+
+  it('keeps the thread — and an image open in it — when a background read of the thread fails', () => {
+    const html = renderTask(
+      locale,
+      EMPLOYEE,
+      task(),
+      undefined,
+      new ApiError('INTERNAL', 'Bad gateway', 502),
+    );
+    expect(html).toContain('data-thread=""');
+    expect(html).toContain('data-task-composer=""');
+    expect(text(html)).not.toContain(tr('common.error.title'));
+  });
+
+  it('offers a thumbnail that could not be shown again, at a click; one on its way waits', () => {
+    const image = task().images[0];
+    if (image === undefined) throw new Error('no image');
+    const thumbs = (url: string | null | undefined): string =>
+      block(
+        wrap(
+          locale,
+          EMPLOYEE,
+          '/',
+          '/',
+          <TaskImageThumbs
+            images={[image]}
+            urls={url === undefined ? new Map() : new Map([[image.fileId, url]])}
+            onRetry={() => undefined}
+            canRemove={() => false}
+            onRemove={() => undefined}
+          />,
+          new QueryClient(),
+        ),
+        `data-task-image="${image.fileId}"`,
+        'li',
+      );
+    const failed = thumbs(null);
+    expect(failed).toContain('data-task-image-failed=""');
+    expect(block(failed, 'type="button"', 'button')).not.toContain('disabled=""');
+    expect(failed).toContain(tr('common.retry'));
+    expect(text(failed)).toContain(tr('it.employeeTasks.images.failedToShow'));
+    expect(block(thumbs(undefined), 'type="button"', 'button')).toContain('disabled=""');
   });
 });

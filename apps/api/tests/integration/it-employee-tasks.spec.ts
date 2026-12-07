@@ -115,6 +115,8 @@ let empB: Person;
 let outsider: Person;
 /** Holds assign at `own`: covers nobody. */
 let ownAssigner: Person;
+/** An employee login `ownAssigner` created — what `own` over users would read (§12, round 2). */
+let ownMade: string;
 /** In section X but not assignable: suspended, not an employee login, confined to HR. */
 let suspendedX: string;
 let systemX: string;
@@ -137,6 +139,7 @@ const mkUser = async (
     sectionId?: string | null;
     locale?: 'ar' | 'en';
     employee?: boolean;
+    createdBy?: string;
   },
 ): Promise<string> => {
   const { user } = await userService.create(
@@ -153,7 +156,7 @@ const mkUser = async (
         jobTitleId: null,
       },
     },
-    null,
+    options.createdBy ?? null,
   );
   const id = String(user._id);
   await userService.setPassword(id, PASSWORD, 'passwordReset');
@@ -542,6 +545,15 @@ beforeAll(async () => {
     ...inX,
     assign: 'own',
   });
+  // …who created an employee login, placed where no other holder's picker is checked exactly.
+  ownMade = await mkUser('et-own-made@ecms.local', {
+    username: 'e-own-made',
+    name: { first: { ar: 'شادي', en: 'Shady' }, last: { ar: 'مراد', en: 'Morad' } },
+    branchId: branchB,
+    departmentId: deptB1,
+    createdBy: ownAssigner.id,
+  });
+  await rbacService.ensureAssignment(ownMade, essRoleId, 'own');
 
   // In section X, and not assignable — each for its own reason.
   suspendedX = await mkUser('et-suspended@ecms.local', {
@@ -770,7 +782,9 @@ describe('people and assigning (design §5.2)', () => {
     expect((await picker(outsider)).map((row) => row.userId)).not.toContain(empX1.id);
   });
 
-  it('… answers an empty page at own', async () => {
+  it('… answers an empty page at own — not the accounts the caller created', async () => {
+    const made = await UserModel.findById(ownMade).lean().exec();
+    expect(String(made?.createdBy)).toBe(ownAssigner.id);
     const res = await as(ownAssigner.token).get('/people');
     expect(res.status, answer(res)).toBe(200);
     expect(data<unknown[]>(res)).toEqual([]);
@@ -827,10 +841,12 @@ describe('people and assigning (design §5.2)', () => {
     });
   });
 
-  it('a create at own → 403 OUT_OF_SCOPE', async () => {
-    const res = await create(ownAssigner.token, { assigneeUserIds: [empX1.id] });
-    expect(res.status, answer(res)).toBe(403);
-    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_OUT_OF_SCOPE);
+  it('a create at own → 403 OUT_OF_SCOPE, even naming an account the caller created', async () => {
+    for (const userId of [empX1.id, ownMade]) {
+      const res = await create(ownAssigner.token, { assigneeUserIds: [userId] });
+      expect(res.status, answer(res)).toBe(403);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_OUT_OF_SCOPE);
+    }
   });
 
   it('the same creator’s repeated clientRequestId → 200 and one task; another user’s → 201', async () => {
@@ -1337,8 +1353,20 @@ describe('the board (design §7.1)', () => {
   it('the three views', async () => {
     const given1 = await given(secHead, [empX1]);
     const given2 = await given(deptMgr, [empX1]);
-    const mine = (await board(empX1, 'view=assignedToMe')).cards.map((c) => c.id);
-    expect(mine).toEqual(expect.arrayContaining([given1.id, given2.id]));
+    // «المسندة إليّ» narrows what a reader may read: branch A's view reader reads the branch's
+    // tasks, is on one of them, and sees under this view exactly the ones they are on.
+    const theirs = await given(branchMgr, [viewer]);
+    const readable = (await board(viewer, 'view=all')).cards;
+    expect(readable.map((c) => c.id)).toEqual(
+      expect.arrayContaining([theirs.id, given1.id, given2.id]),
+    );
+    const onIt = readable
+      .filter((c) => c.assignees.some((a) => a.userId === viewer.id))
+      .map((c) => c.id);
+    expect(onIt).toEqual([theirs.id]);
+    const mine = (await board(viewer, 'view=assignedToMe')).cards.map((c) => c.id);
+    expect(mine).toEqual(onIt);
+    expect(mine).not.toContain(given1.id);
     const created = (await board(secHead, 'view=createdByMe')).cards;
     expect(created.map((c) => c.id)).toContain(given1.id);
     expect(created.map((c) => c.id)).not.toContain(given2.id);
@@ -1513,6 +1541,24 @@ describe('notices and events (design §7.5)', () => {
       .exec();
     expect(assigned?.body.ar).toBe(`أسند إليك ${secHead.name.ar} المهمة «${task.title}».`);
     expect(assigned?.title.ar).toBe(`مهمة جديدة: ${task.code}`);
+  });
+
+  it('an assignee who can no longer open the task is told nothing; another one still is', async () => {
+    const leaving = await person('x4', {
+      first: { ar: 'شريف', en: 'Sherif' },
+      last: { ar: 'وهبة', en: 'Wahba' },
+      branchId: branchA,
+      departmentId: deptA1,
+      sectionId: sectionX,
+    });
+    const task = await given(secHead, [empX2, leaving]);
+    // Their roles lose the view key after they were assigned — as the HR-only confinement's copy of
+    // self-service drops it (§9) — so the page now refuses them.
+    await rbacService.removeAssignment(leaving.id, essRoleId, 'own');
+    expect((await as(leaving.token).get(`/${task.id}`)).status).toBe(403);
+    expect((await comment(secHead, task.id, 'رمز الدخول الجديد في الظرف المغلق')).status).toBe(201);
+    expect(await recipients(ItEmployeeTaskTemplates.Commented, task.id)).toEqual(ids(empX2));
+    expect(await told(ItEmployeeTaskTemplates.Commented, task.id, leaving.id)).toBe(0);
   });
 
   it('created and statusChanged are in the outbox', async () => {

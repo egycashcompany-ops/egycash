@@ -459,7 +459,9 @@ export const EmployeeTasksPage = (): JSX.Element => {
               <Skeleton key={column} className="h-48 w-full sm:w-72 sm:shrink-0" />
             ))}
           </div>
-        ) : board.isError ? (
+        ) : board.data === undefined ? (
+          // Only with no board to show: a failed poll keeps the board on screen (the global
+          // handling reports it), and the next read draws it afresh.
           <ErrorState error={board.error} onRetry={() => void board.refetch()} />
         ) : empty ? (
           <EmptyState

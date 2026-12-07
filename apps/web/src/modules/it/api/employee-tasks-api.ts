@@ -38,7 +38,7 @@ import {
   post,
   uploadWithProgress,
 } from '../../../shared/lib/api-client';
-import { type TaskImageUpload } from '../lib/employee-tasks';
+import { taskPollEvery, taskReadIsLost, type TaskImageUpload } from '../lib/employee-tasks';
 
 const BASE = '/it/employee-tasks';
 const KEY = ['it', 'employeeTasks'] as const;
@@ -184,8 +184,9 @@ export const useEmployeeTask = (id: string) =>
     queryKey: employeeTaskKeys.task(id),
     queryFn: () => getEmployeeTask(id),
     enabled: id !== '',
-    refetchInterval: EMPLOYEE_TASKS_POLL_MS,
-    refetchOnWindowFocus: true,
+    // A task lost to the reader (403, 404) is not asked for again: the page says so once.
+    refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
+    refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
     // A first read is fresh: a person who taps a notification sees the task as it is now.
     staleTime: 0,
     retry: false,
@@ -196,8 +197,8 @@ export const useEmployeeTaskThread = (id: string, enabled: boolean) =>
     queryKey: employeeTaskKeys.thread(id),
     queryFn: () => getEmployeeTaskThread(id),
     enabled: enabled && id !== '',
-    refetchInterval: EMPLOYEE_TASKS_POLL_MS,
-    refetchOnWindowFocus: true,
+    refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
+    refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
     staleTime: 0,
   });
 

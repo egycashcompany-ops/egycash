@@ -7,9 +7,18 @@
 // A notice that names who acted (`by`) is sent once per reading language, each group with the name
 // in its own language (see `employee-task-templates.ts` for why the template cannot carry both).
 // Each carries the task's code and title and nothing personal beyond the actor's name.
-import { ItEmployeeTaskTemplates, type LocalizedString } from '@ecms/contracts';
+//
+// Nobody who can no longer open the task is told (§7.5, "Who is left out"): each recipient whose
+// effective permissions hold neither the view key nor the assign key is dropped first.
+import {
+  IT_EMPLOYEE_TASK_ASSIGN,
+  IT_EMPLOYEE_TASK_VIEW,
+  ItEmployeeTaskTemplates,
+  type LocalizedString,
+} from '@ecms/contracts';
 import { logger } from '../../../infrastructure/logging/logger';
 import { notificationsService } from '../../../platform/notifications';
+import { rbacService } from '../../../platform/rbac';
 import { userService } from '../../../platform/users';
 import { type ItEmployeeTaskDoc } from './employee-task.model';
 
@@ -40,6 +49,42 @@ const bestEffort = async (template: string, taskId: string, send: () => Promise<
   }
 };
 
+/**
+ * The recipients who may still open the task, in the order given, each with their reading
+ * language: a notice carries its title and a comment's text, so an account that holds neither key —
+ * one the HR-only confinement restricted after it was assigned (§9), say — is told nothing, and
+ * neither is a deleted one. The accounts are read once, together; their permissions as the
+ * assignee check reads them (`employee-task-people.ts`, step 5): at the login's permission version,
+ * through RBAC's own cache. Called inside `bestEffort`, so a failed read is a `warn` line, never an
+ * error for the act.
+ */
+const whoMayOpen = async (
+  userIds: readonly string[],
+): Promise<{ id: string; locale: Language }[]> => {
+  const ids = [...new Set(userIds)];
+  const readers = new Map(
+    (await userService.readersAmong(ids)).map((reader) => [reader.id, reader]),
+  );
+  const may = await Promise.all(
+    ids.map(async (id) => {
+      const reader = readers.get(id);
+      if (reader === undefined) return false;
+      const { permissions } = await rbacService.getEffectivePermissions(
+        id,
+        reader.permissionVersion,
+      );
+      return (
+        Object.hasOwn(permissions, IT_EMPLOYEE_TASK_VIEW) ||
+        Object.hasOwn(permissions, IT_EMPLOYEE_TASK_ASSIGN)
+      );
+    }),
+  );
+  return ids.flatMap((id, index) => {
+    const reader = readers.get(id);
+    return may[index] === true && reader !== undefined ? [{ id, locale: reader.locale }] : [];
+  });
+};
+
 /** Send `template` to `userIds`, once per reading language, `data` worded for that language. */
 const sendInTheirLanguage = async (
   template: string,
@@ -47,11 +92,9 @@ const sendInTheirLanguage = async (
   userIds: readonly string[],
   data: (language: Language) => Record<string, string>,
 ): Promise<void> => {
-  const ids = [...new Set(userIds)];
-  if (ids.length === 0) return;
-  const locales = await userService.localesAmong(ids);
+  const readers = await whoMayOpen(userIds);
   for (const language of ['ar', 'en'] as const) {
-    const group = ids.filter((id) => (locales.get(id) ?? 'ar') === language);
+    const group = readers.filter((reader) => reader.locale === language).map(({ id }) => id);
     if (group.length === 0) continue;
     await notificationsService.notify({
       template,
@@ -83,6 +126,7 @@ export const notifyAwaitingConfirmation = async (task: ItEmployeeTaskDoc): Promi
   const taskId = String(task._id);
   const creatorId = String(task.createdBy);
   await bestEffort(ItEmployeeTaskTemplates.AwaitingConfirmation, taskId, async () => {
+    if ((await whoMayOpen([creatorId])).length === 0) return;
     await notificationsService.notify({
       template: ItEmployeeTaskTemplates.AwaitingConfirmation,
       to: { userIds: [creatorId] },

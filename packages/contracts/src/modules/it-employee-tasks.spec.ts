@@ -13,6 +13,7 @@ import {
   ListItEmployeeTaskPeopleQuerySchema,
   ListItEmployeeTaskThreadQuerySchema,
   IT_EMPLOYEE_TASK_NOTE_MAX,
+  IT_EMPLOYEE_TASK_SEARCH_MAX,
   IT_EMPLOYEE_TASK_TITLE_MAX,
   ListItEmployeeTasksQuerySchema,
   ReportItEmployeeTaskStepSchema,
@@ -170,6 +171,10 @@ describe('the request shapes', () => {
   it('runs a search of two characters or more only', () => {
     expect(ListItEmployeeTasksQuerySchema.safeParse({ search: 'a' }).success).toBe(false);
     expect(ListItEmployeeTasksQuerySchema.safeParse({ search: 'ab' }).success).toBe(true);
+    // At most IT_EMPLOYEE_TASK_SEARCH_MAX: the board's own box cuts a longer one to it.
+    const longest = 'x'.repeat(IT_EMPLOYEE_TASK_SEARCH_MAX);
+    expect(ListItEmployeeTasksQuerySchema.safeParse({ search: longest }).success).toBe(true);
+    expect(ListItEmployeeTasksQuerySchema.safeParse({ search: `${longest}x` }).success).toBe(false);
     expect(ListItEmployeeTasksQuerySchema.parse({ includeCancelled: 'true' })).toEqual({
       includeCancelled: true,
     });

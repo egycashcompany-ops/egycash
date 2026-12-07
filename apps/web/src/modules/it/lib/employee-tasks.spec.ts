@@ -1,10 +1,13 @@
 // «مهمات الموظفين» — the board's and the task page's rules (docs/12-planning/it-employee-tasks-design.md
 // §3.2, §3.3, §7.3, §7.4): the columns; every column drop for an assignee, a manager and a reader;
 // the next-step button; the drag's carry; the views; and the image rule (PNG and WebP up to 3 MB
-// kept, JPEG redrawn, over 3 MB redrawn, undecodable refused) and the one-at-a-time upload.
-import { describe, expect, it } from 'vitest';
+// kept, JPEG redrawn on white, over 3 MB redrawn, undecodable refused) and the one-at-a-time upload;
+// an edit rebased after a stale reload; a paste and a drop; and a stored image read again.
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  IT_EMPLOYEE_TASK_SEARCH_MAX,
   IT_EMPLOYEE_TASK_STATUSES,
+  ListItEmployeeTasksQuerySchema,
   type ItEmployeeTaskAbilitiesDto,
   type ItEmployeeTaskCardDto,
   type ItEmployeeTaskStatus,
@@ -16,6 +19,7 @@ import {
   TASK_DRAG_TYPE,
   TASK_IMAGE_KEEP_MAX_BYTES,
   TASK_IMAGE_MAX_BYTES,
+  TASK_IMAGE_READ_ATTEMPTS,
   acceptsTaskDragOver,
   beginTaskDrag,
   boardColumns,
@@ -23,24 +27,34 @@ import {
   boardQuery,
   cardsByColumn,
   columnFromMark,
+  createTaskImageReader,
   defaultView,
   droppedTask,
+  ignoreFileDrops,
   initialsOf,
   isOverdue,
+  isTextField,
   nextStepFor,
   offeredViews,
+  pastedImages,
   prepareTaskImage,
+  prepareTaskImagesInTurn,
   readView,
+  rebaseTaskEdit,
   resolveTaskDrop,
   stepChoices,
   stepNeedsDialog,
   takeImageFiles,
   taskImageFileName,
   taskImageRoute,
+  taskPollEvery,
+  taskReadIsLost,
   uploadTaskImagesInOrder,
   waitsOnOthers,
   withinUploadWindow,
+  type PreparedTaskImage,
   type TaskDrop,
+  type TaskEditFields,
 } from './employee-tasks';
 
 const MB = 1024 * 1024;
@@ -357,6 +371,19 @@ describe('the views and the filters', () => {
     });
   });
 
+  it('cuts a search to the server’s 100 characters — a pasted 150-character title, or a remembered one', () => {
+    const base = { programId: '', assigneeUserId: '', includeCancelled: false };
+    const title = `  ${'تحديث برنامج الخزينة على أجهزة الفرع '.repeat(4)}`;
+    expect(title.trim().length).toBeGreaterThan(IT_EMPLOYEE_TASK_SEARCH_MAX);
+    const query = boardQuery({ ...base, view: 'all', search: title });
+    expect(query.search).toBe(title.trim().slice(0, IT_EMPLOYEE_TASK_SEARCH_MAX).trim());
+    // What the server takes, where the uncut search was a 400.
+    expect(ListItEmployeeTasksQuerySchema.safeParse(query).success).toBe(true);
+    expect(
+      ListItEmployeeTasksQuerySchema.safeParse({ view: 'all', search: title.trim() }).success,
+    ).toBe(false);
+  });
+
   it('list the programs and assignees from the cards, keeping the names already seen', () => {
     const cards = [
       card({
@@ -561,5 +588,374 @@ describe('the upload, one image at a time', () => {
       { image: image(3), status: 'failed' },
       { image: image(4), status: 'refused', code: 'IT_EMPLOYEE_TASK_UPLOAD_WINDOW' },
     ]);
+  });
+});
+
+describe('an image drawn again lies on white (§7.3)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('paints the canvas white before a large PNG is drawn, so its transparent margin is not black', async () => {
+    const painted: string[] = [];
+    const ctx = {
+      set fillStyle(value: string) {
+        painted.push(`fillStyle ${value}`);
+      },
+      fillRect: () => painted.push('fillRect'),
+      drawImage: () => painted.push('drawImage'),
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: 'low',
+    };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ctx,
+      toBlob: (done: (blob: Blob | null) => void, type: string) =>
+        done(new Blob(['jpeg'], { type })),
+    };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    vi.stubGlobal('createImageBitmap', () =>
+      Promise.resolve({ width: 2880, height: 1800, close: () => undefined }),
+    );
+    // A Retina window screenshot: a PNG over 3 MB, with a transparent shadow round the window.
+    const png = Object.assign(new Blob([new Uint8Array(8)], { type: 'image/png' }), {
+      name: 'window.png',
+    });
+    Object.defineProperty(png, 'size', { value: TASK_IMAGE_KEEP_MAX_BYTES + 1 });
+    const out = await prepareTaskImage(png, { decodes: () => Promise.resolve(true) });
+    expect(out).toMatchObject({ ok: true, fileName: 'window.jpg', redrawn: true });
+    expect(painted).toEqual(['fillStyle #ffffff', 'fillRect', 'drawImage']);
+  });
+});
+
+describe('the picks made ready one at a time', () => {
+  const ready = (name: string): PreparedTaskImage => ({
+    ok: true,
+    blob: new Blob([name], { type: 'image/jpeg' }),
+    fileName: `${name}.jpg`,
+    redrawn: true,
+  });
+  const files = ['a', 'b', 'c'].map((name) =>
+    Object.assign(new Blob([name], { type: 'image/jpeg' }), { name }),
+  );
+
+  it('hands each on as it settles, a refused one included', async () => {
+    const got: string[] = [];
+    let settled = 0;
+    await prepareTaskImagesInTurn(files, {
+      live: () => true,
+      settled: () => {
+        settled += 1;
+      },
+      prepare: (file) =>
+        Promise.resolve(file.name === 'b' ? { ok: false, reason: 'unreadable' } : ready(file.name)),
+      ready: (image) => got.push(image.fileName),
+      refused: (reason) => got.push(reason),
+    });
+    expect(got).toEqual(['a.jpg', 'unreadable', 'c.jpg']);
+    expect(settled).toBe(3);
+  });
+
+  it('makes nothing more once the box is gone — no preview URL that nobody would let go', async () => {
+    let live = true;
+    const prepared: string[] = [];
+    const got: string[] = [];
+    await prepareTaskImagesInTurn(files, {
+      live: () => live,
+      prepare: (file) => {
+        prepared.push(file.name);
+        // The box goes while the first pick is still being drawn.
+        live = false;
+        return Promise.resolve(ready(file.name));
+      },
+      ready: (image) => got.push(image.fileName),
+      refused: (reason) => got.push(reason),
+    });
+    expect(got).toEqual([]);
+    expect(prepared).toEqual(['a']);
+  });
+});
+
+describe('an edit refused as stale, rebased on the task as it is now (§5.4)', () => {
+  type Person = { userId: string; name: string };
+  const person = (userId: string): Person => ({ userId, name: userId.toUpperCase() });
+  const form = (over: Partial<TaskEditFields<Person>> = {}): TaskEditFields<Person> => ({
+    title: 'X',
+    description: 'Old text',
+    people: [person('a'), person('b')],
+    programId: 'p-1',
+    dueDate: '',
+    ...over,
+  });
+  const ids = (fields: TaskEditFields<Person>): string[] => fields.people.map((one) => one.userId);
+
+  it('takes the fresh value of every field the user left alone, and keeps the ones they changed', () => {
+    // C opened version 3 and changed only the due date; D then renamed it and removed B.
+    const opened = form();
+    const typed = form({ dueDate: '2026-12-31' });
+    const fresh = form({ title: 'Y', people: [person('a')] });
+    expect(rebaseTaskEdit(opened, typed, fresh)).toEqual(
+      form({ title: 'Y', people: [person('a')], dueDate: '2026-12-31' }),
+    );
+  });
+
+  it('keeps the user’s own change even where the other changed the same field', () => {
+    const rebased = rebaseTaskEdit(form(), form({ title: 'Mine' }), form({ title: 'Theirs' }));
+    expect(rebased.title).toBe('Mine');
+  });
+
+  it('reads a change of spaces only as no change, as the save does', () => {
+    const rebased = rebaseTaskEdit(form(), form({ title: ' X ' }), form({ title: 'Y' }));
+    expect(rebased.title).toBe('Y');
+  });
+
+  it('applies the user’s own additions and removals to the fresh assignees', () => {
+    // The user removed B and added C; the other added Z and removed A.
+    const rebased = rebaseTaskEdit(
+      form(),
+      form({ people: [person('a'), person('c')] }),
+      form({ people: [person('b'), person('z')] }),
+    );
+    expect(ids(rebased)).toEqual(['z', 'c']);
+  });
+
+  it('never adds again someone the other removed, nor drops someone the other added', () => {
+    const rebased = rebaseTaskEdit(
+      form(),
+      form({ description: 'New text' }),
+      form({ people: [person('b'), person('z')] }),
+    );
+    expect(ids(rebased)).toEqual(['b', 'z']);
+    expect(rebased.description).toBe('New text');
+  });
+
+  it('adds no one twice when both added the same person', () => {
+    const rebased = rebaseTaskEdit(
+      form(),
+      form({ people: [person('a'), person('b'), person('c')] }),
+      form({ people: [person('a'), person('c'), person('b')] }),
+    );
+    expect(ids(rebased)).toEqual(['a', 'c', 'b']);
+  });
+});
+
+describe('a paste (§3.5)', () => {
+  const png = new File([new Uint8Array(8)], 'image.png', { type: 'image/png' });
+  const cells = 'Branch\tAmount\nCairo\t1,200';
+  /** A clipboard: its types, its files, and the plain text it holds (Excel cells by default). */
+  const clip = (
+    types: string[],
+    files: File[] = [png],
+    text: string = types.includes('text/plain') ? cells : '',
+  ) => ({
+    files,
+    types,
+    getData: (format: string): string =>
+      format === 'text/plain' ? text : format === 'text/html' ? '<img src="x.png">' : '',
+  });
+  const textarea = { tagName: 'TEXTAREA' };
+
+  it('takes a screenshot alone, wherever it is pasted', () => {
+    expect(pastedImages(clip(['Files']), textarea)).toEqual([png]);
+    expect(pastedImages(clip(['Files']), { tagName: 'DIV' })).toEqual([png]);
+  });
+
+  it('leaves text with a picture beside it — Excel cells — to a text field’s own paste', () => {
+    expect(pastedImages(clip(['text/plain', 'text/html', 'Files']), textarea)).toEqual([]);
+    expect(pastedImages(clip(['text/plain', 'Files']), { tagName: 'INPUT', type: 'text' })).toEqual(
+      [],
+    );
+    expect(pastedImages(clip(['text/plain', 'Files']), { isContentEditable: true })).toEqual([]);
+  });
+
+  it('takes an image copied from a browser («Copy image»): markup and its link are not text', () => {
+    // macOS: the image and its <img> markup, no plain text.
+    expect(pastedImages(clip(['text/html', 'Files']), textarea)).toEqual([png]);
+    expect(pastedImages(clip(['text/html', 'Files']), { tagName: 'INPUT', type: 'text' })).toEqual([
+      png,
+    ]);
+    // Windows and Linux: the image's address as the plain text too.
+    const link = 'https://chat.example.com/files/screenshot.png?size=full';
+    expect(pastedImages(clip(['text/plain', 'text/html', 'Files'], [png], link), textarea)).toEqual(
+      [png],
+    );
+    expect(pastedImages(clip(['text/plain', 'Files'], [png], '  \n '), textarea)).toEqual([png]);
+    // A link with words around it is text.
+    expect(pastedImages(clip(['text/plain', 'Files'], [png], `See ${link}`), textarea)).toEqual([]);
+  });
+
+  it('still takes the picture where no text can go', () => {
+    expect(pastedImages(clip(['text/plain', 'Files']), { tagName: 'DIV' })).toEqual([png]);
+    expect(
+      pastedImages(clip(['text/plain', 'Files']), { tagName: 'INPUT', type: 'checkbox' }),
+    ).toEqual([png]);
+  });
+
+  it('takes nothing that is not an image', () => {
+    const pdf = new File([new Uint8Array(8)], 'a.pdf', { type: 'application/pdf' });
+    expect(pastedImages(clip(['Files'], [pdf]), { tagName: 'DIV' })).toEqual([]);
+    expect(pastedImages(null, textarea)).toEqual([]);
+  });
+
+  it('knows a text field: an input, a textarea, contenteditable — not a read-only one', () => {
+    expect(isTextField({ tagName: 'INPUT' })).toBe(true);
+    expect(isTextField({ tagName: 'INPUT', type: 'search' })).toBe(true);
+    expect(isTextField({ tagName: 'TEXTAREA', readOnly: true })).toBe(false);
+    expect(isTextField({ tagName: 'BUTTON' })).toBe(false);
+    expect(isTextField(null)).toBe(false);
+  });
+});
+
+describe('a file let go outside the drop zone', () => {
+  const drag = (type: 'dragover' | 'drop', types: string[]): Event => {
+    const event = new Event(type, { cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types } });
+    return event;
+  };
+
+  it('does nothing while the form is open — the browser would open the file in the app’s place', () => {
+    const page = new EventTarget();
+    const undo = ignoreFileDrops(page);
+    for (const type of ['dragover', 'drop'] as const) {
+      const event = drag(type, ['Files']);
+      page.dispatchEvent(event);
+      expect(event.defaultPrevented, type).toBe(true);
+    }
+    // Text, a link or one of the board's cards is left alone.
+    const text = drag('drop', ['text/plain']);
+    page.dispatchEvent(text);
+    expect(text.defaultPrevented).toBe(false);
+    undo();
+    const after = drag('drop', ['Files']);
+    page.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+});
+
+describe('a task lost to its reader (§7.4)', () => {
+  it('is a 404 — taken off it — or a 403 — both keys gone; nothing else', () => {
+    expect(taskReadIsLost(new ApiError('NOT_FOUND', 'gone', 404))).toBe(true);
+    expect(taskReadIsLost(new ApiError('FORBIDDEN', 'no', 403))).toBe(true);
+    expect(taskReadIsLost(new ApiError('INTERNAL', 'Bad gateway', 502))).toBe(false);
+    expect(taskReadIsLost(new ApiError('UNAUTHENTICATED', 'expired', 401))).toBe(false);
+    expect(taskReadIsLost(new TypeError('Failed to fetch'))).toBe(false);
+    expect(taskReadIsLost(null)).toBe(false);
+  });
+
+  it('is never asked for again; a blip is', () => {
+    expect(taskPollEvery(new ApiError('NOT_FOUND', 'gone', 404), 30_000)).toBe(false);
+    expect(taskPollEvery(new ApiError('FORBIDDEN', 'no', 403), 30_000)).toBe(false);
+    expect(taskPollEvery(new ApiError('INTERNAL', 'Bad gateway', 502), 30_000)).toBe(30_000);
+    expect(taskPollEvery(null, 30_000)).toBe(30_000);
+  });
+});
+
+describe('a stored image read again (§7.3)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A reader over scripted answers: each read takes the next answer for its file. */
+  const setup = (answers: Record<string, (Blob | ApiError)[]>) => {
+    const reads: string[] = [];
+    const seen = new Map<string, string | null | undefined>();
+    const revoked: string[] = [];
+    let made = 0;
+    const reader = createTaskImageReader({
+      read: (fileId) => {
+        reads.push(fileId);
+        const next = answers[fileId]?.shift() ?? new ApiError('FILE_SCAN_PENDING', 'scan', 422);
+        return next instanceof Blob ? Promise.resolve(next) : Promise.reject(next);
+      },
+      changed: (fileId, url) => seen.set(fileId, url),
+      makeUrl: () => {
+        made += 1;
+        return `blob:${String(made)}`;
+      },
+      revokeUrl: (url) => revoked.push(url),
+    });
+    return { reader, reads, seen, revoked };
+  };
+  const image = new Blob(['png'], { type: 'image/png' });
+  const pending = (): ApiError => new ApiError('FILE_SCAN_PENDING', 'scan', 422);
+
+  it('reads a fresh upload again once its scan is done, and shows it', async () => {
+    vi.useFakeTimers();
+    const { reader, reads, seen } = setup({ f1: [pending(), image] });
+    reader.want(['f1']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen.get('f1')).toBeNull();
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(reads).toEqual(['f1']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reads).toEqual(['f1', 'f1']);
+    expect(seen.get('f1')).toBe('blob:1');
+  });
+
+  it('waits 2 s, 5 s, 15 s, then 30 s between reads, and stops after ten', async () => {
+    vi.useFakeTimers();
+    const { reader, reads } = setup({});
+    reader.want(['f1']);
+    const at: number[] = [];
+    let last = 0;
+    for (let ms = 0; ms <= 600_000; ms += 1_000) {
+      await vi.advanceTimersByTimeAsync(ms === 0 ? 0 : 1_000);
+      if (reads.length > last) {
+        at.push(ms);
+        last = reads.length;
+      }
+    }
+    expect(reads).toHaveLength(TASK_IMAGE_READ_ATTEMPTS);
+    expect(at.slice(0, 6)).toEqual([0, 2_000, 7_000, 22_000, 52_000, 82_000]);
+  });
+
+  it('takes a 403 or a 404 as final', async () => {
+    vi.useFakeTimers();
+    const { reader, reads, seen } = setup({
+      f1: [new ApiError('EXPORT_FAILED', 'gone', 404)],
+      f2: [new ApiError('EXPORT_FAILED', 'not yours', 403)],
+    });
+    reader.want(['f1', 'f2']);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(reads).toEqual(['f1', 'f2']);
+    expect(seen.get('f1')).toBeNull();
+    expect(seen.get('f2')).toBeNull();
+  });
+
+  it('reads again at once on a click, after the page stopped asking', async () => {
+    vi.useFakeTimers();
+    const { reader, reads, seen } = setup({ f1: [new ApiError('EXPORT_FAILED', 'x', 404), image] });
+    reader.want(['f1']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen.get('f1')).toBeNull();
+    reader.retry('f1');
+    // Being read again: drawn as on its way.
+    expect(seen.has('f1') && seen.get('f1') === undefined).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads).toEqual(['f1', 'f1']);
+    expect(seen.get('f1')).toBe('blob:1');
+  });
+
+  it('never reads an image again once it is shown, however often the task is read', async () => {
+    vi.useFakeTimers();
+    const { reader, reads } = setup({ f1: [image], f2: [image] });
+    reader.want(['f1']);
+    await vi.advanceTimersByTimeAsync(0);
+    reader.want(['f1', 'f2']);
+    reader.want(['f1', 'f2']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads).toEqual(['f1', 'f2']);
+  });
+
+  it('lets every URL go, and stops waiting, when the page closes', async () => {
+    vi.useFakeTimers();
+    const { reader, reads, revoked } = setup({ f1: [image], f2: [pending()] });
+    reader.want(['f1', 'f2']);
+    await vi.advanceTimersByTimeAsync(0);
+    reader.dispose();
+    expect(revoked).toEqual(['blob:1']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads).toEqual(['f1', 'f2']);
   });
 });

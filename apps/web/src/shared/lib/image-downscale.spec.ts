@@ -1,7 +1,8 @@
 // `fitWithin` — the size a phone photo is drawn at before it goes up (it-vehicle-checks-design.md
 // §6.3). `downscaleToJpeg` needs a canvas and `createImageBitmap`, which the node test environment
-// has neither of; its one rule with arithmetic in it is this one.
-import { describe, expect, it } from 'vitest';
+// has neither of; its one rule with arithmetic in it is this one. What it paints under the image is
+// checked on a stand-in canvas that writes down each call.
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { downscaleToJpeg, fitWithin } from './image-downscale';
 
 describe('fitWithin', () => {
@@ -39,5 +40,53 @@ describe('downscaleToJpeg', () => {
     // Node has no `createImageBitmap` and no `document`: the same answer as a browser that cannot
     // read a HEIC.
     await expect(downscaleToJpeg(new Blob(['x'], { type: 'image/heic' }))).resolves.toBeNull();
+  });
+});
+
+describe('downscaleToJpeg — what goes under the image', () => {
+  /** A canvas that writes down, in order, what is painted on it, and answers a small JPEG. */
+  const stubCanvas = (): string[] => {
+    const painted: string[] = [];
+    const ctx = {
+      set fillStyle(value: string) {
+        painted.push(`fillStyle ${value}`);
+      },
+      fillRect: (...box: number[]) => painted.push(`fillRect ${box.join(' ')}`),
+      drawImage: () => painted.push('drawImage'),
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: 'low',
+    };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ctx,
+      toBlob: (done: (blob: Blob | null) => void, type: string) =>
+        done(new Blob(['jpeg'], { type })),
+    };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    vi.stubGlobal('createImageBitmap', () =>
+      Promise.resolve({ width: 4000, height: 2000, close: () => undefined }),
+    );
+    return painted;
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('paints nothing under the photo unless asked — the vehicle check’s photos as before', async () => {
+    const painted = stubCanvas();
+    const out = await downscaleToJpeg(new Blob(['x'], { type: 'image/jpeg' }));
+    expect(out?.type).toBe('image/jpeg');
+    expect(painted).toEqual(['drawImage']);
+  });
+
+  it('paints the background first when asked, so a transparent margin does not turn black', async () => {
+    const painted = stubCanvas();
+    await downscaleToJpeg(new Blob(['x'], { type: 'image/png' }), {
+      maxSide: 2560,
+      background: '#ffffff',
+    });
+    expect(painted).toEqual(['fillStyle #ffffff', 'fillRect 0 0 2560 1280', 'drawImage']);
   });
 });

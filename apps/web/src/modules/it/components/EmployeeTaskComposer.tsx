@@ -7,7 +7,14 @@
 // its own progress. If one fails the comment still stands, and «إضافة صورة» sends it again, under the
 // same `clientFileId`, for 30 minutes after the comment was posted. The draft's `clientRequestId` is
 // made once per comment, so a double press posts it once.
-import { useState } from 'react';
+//
+// WHILE A COMMENT IS ON ITS WAY — posting, or its images going up — the box takes nothing new: no
+// typing, no drop, no paste, no Ctrl+Enter. While a pick is still being drawn small, typing goes on;
+// only a new drop or paste, Send and Ctrl+Enter wait for it. A comment's images are the
+// ones it was posted with, exactly; they are what is sent, and what is cleared once they are up. And
+// while the box is on the page, a file let go outside it does nothing (the browser would otherwise
+// open the file in the app's place, and the draft would be lost).
+import { useEffect, useState } from 'react';
 import {
   IT_EMPLOYEE_TASK_COMMENT_IMAGES_MAX,
   IT_EMPLOYEE_TASK_COMMENT_MAX,
@@ -25,13 +32,14 @@ import { cn } from '../../../shared/lib/cn';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber } from '../../../shared/lib/format';
 import { useCommentOnEmployeeTask, useRefreshEmployeeTasks } from '../api/employee-tasks-api';
-import { withinUploadWindow } from '../lib/employee-tasks';
+import { ignoreFileDrops, withinUploadWindow } from '../lib/employee-tasks';
 import { newClientId } from '../lib/vehicle-check-form';
 import {
   ImagePickButton,
   PendingImageList,
   useImageDropAndPaste,
   usePendingImages,
+  type PendingImage,
 } from './EmployeeTaskImages';
 
 /** «المهمة مغلقة» — in the comment box's place on a confirmed or cancelled task. */
@@ -61,33 +69,48 @@ export const EmployeeTaskComposer = ({
   const [body, setBody] = useState('');
   const [clientRequestId, setClientRequestId] = useState(newClientId);
   const [uploading, setUploading] = useState(false);
-  /** A comment posted whose images did not all go up: which, and since when it may take them. */
-  const [leftover, setLeftover] = useState<{ commentId: string; at: string } | null>(null);
+  /**
+   * A comment posted whose images did not all go up: which, since when it may take them, and the
+   * images it was posted with (their `clientFileId`s).
+   */
+  const [leftover, setLeftover] = useState<{
+    commentId: string;
+    at: string;
+    imageIds: readonly string[];
+  } | null>(null);
   const closed = isItEmployeeTaskClosed(task.status);
+  const busy = comment.isPending || uploading || images.preparing;
   const drop = useImageDropAndPaste(
     (files) => void images.add(files),
-    !closed && leftover === null && task.abilities.comment,
+    !closed && leftover === null && task.abilities.comment && !busy,
   );
+  useEffect(() => ignoreFileDrops(window), []);
 
   if (closed) return <TaskClosedNotice />;
   if (!task.abilities.comment) return null;
 
-  const busy = comment.isPending || uploading || images.preparing;
   const failed = images.items.filter((image) => image.state === 'failed');
   const canRetry = leftover !== null && failed.length > 0 && withinUploadWindow(leftover.at);
 
-  const finish = (): void => {
-    images.clear();
+  /** The comment's images are up, or given up on: they leave the box — those, and only those. */
+  const finish = (imageIds: readonly string[]): void => {
+    for (const clientFileId of imageIds) images.remove(clientFileId);
     setLeftover(null);
   };
 
-  const sendImages = async (commentId: string, at: string): Promise<void> => {
+  /** Send exactly `toSend`, of the images `imageIds` this comment was posted with. */
+  const sendImages = async (
+    commentId: string,
+    at: string,
+    imageIds: readonly string[],
+    toSend: readonly PendingImage[],
+  ): Promise<void> => {
     setUploading(true);
     try {
-      const outcomes = await images.send(task.id, commentId);
+      const outcomes = await images.send(task.id, commentId, toSend);
       refresh();
-      if (outcomes.every((outcome) => outcome.status === 'uploaded')) finish();
-      else setLeftover({ commentId, at });
+      if (outcomes.every((outcome) => outcome.status === 'uploaded')) finish(imageIds);
+      else setLeftover({ commentId, at, imageIds });
     } finally {
       setUploading(false);
     }
@@ -95,7 +118,9 @@ export const EmployeeTaskComposer = ({
 
   const post = async (): Promise<void> => {
     const text = body.trim();
-    if (text === '') return;
+    if (text === '' || busy) return;
+    // The images this comment goes with: those in the box now — it takes no other until they are up.
+    const attached = images.items.filter((image) => image.state === 'ready');
     try {
       const entry = await comment.mutateAsync({
         id: task.id,
@@ -104,7 +129,14 @@ export const EmployeeTaskComposer = ({
       setBody('');
       setClientRequestId(newClientId());
       toast.success(t('it.employeeTasks.composer.sent'));
-      if (images.items.length > 0) await sendImages(entry.id, entry.at);
+      if (attached.length > 0) {
+        await sendImages(
+          entry.id,
+          entry.at,
+          attached.map((image) => image.clientFileId),
+          attached,
+        );
+      }
     } catch (error) {
       toast.error(errorMessage(error, locale));
     }
@@ -128,7 +160,7 @@ export const EmployeeTaskComposer = ({
         rows={3}
         value={body}
         maxLength={IT_EMPLOYEE_TASK_COMMENT_MAX}
-        disabled={leftover !== null}
+        disabled={leftover !== null || comment.isPending || uploading}
         aria-label={t('it.employeeTasks.composer.label')}
         placeholder={t('it.employeeTasks.composer.placeholder')}
         onChange={(event) => setBody(event.target.value)}
@@ -179,7 +211,18 @@ export const EmployeeTaskComposer = ({
                 size="sm"
                 variant="secondary"
                 loading={uploading}
-                onClick={() => void sendImages(leftover.commentId, leftover.at)}
+                onClick={() =>
+                  void sendImages(
+                    leftover.commentId,
+                    leftover.at,
+                    leftover.imageIds,
+                    images.items.filter(
+                      (image) =>
+                        leftover.imageIds.includes(image.clientFileId) &&
+                        (image.state === 'ready' || image.state === 'failed'),
+                    ),
+                  )
+                }
                 data-retry-images=""
               >
                 {t('it.employeeTasks.addImage')}
@@ -187,7 +230,12 @@ export const EmployeeTaskComposer = ({
             ) : (
               <span />
             )}
-            <Button size="sm" variant="ghost" disabled={uploading} onClick={finish}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={uploading}
+              onClick={() => finish(leftover.imageIds)}
+            >
               {t('common.close')}
             </Button>
           </>

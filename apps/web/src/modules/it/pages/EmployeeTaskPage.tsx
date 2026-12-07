@@ -14,7 +14,12 @@
 //   5. THE COMMENT BOX, for the people on the task only; «المهمة مغلقة» on a closed task.
 //
 // A task the reader may no longer open — one they were removed from, say, reached from an earlier
-// notification — answers 404, and the page says «هذه المهمة لم تعد متاحة لك».
+// notification — answers 404, and the page says «هذه المهمة لم تعد متاحة لك»; it does so even with
+// the task on screen, since a 404 on a later read means the reader lost it. A 403 on a later read —
+// the reader lost both task keys — takes the task off the page too, for the error. Either way the
+// page stops asking (`taskReadIsLost`). Any other failed read with the task or its thread on screen
+// leaves the page as it is — a typed comment, its images, an open image and an open dialog with
+// it — and the global handling reports the failure; the next read draws it afresh.
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -56,6 +61,7 @@ import {
   personName,
   stepChoices,
   stepNeedsDialog,
+  taskReadIsLost,
   waitsOnOthers,
 } from '../lib/employee-tasks';
 import { formatYmd } from '../lib/vehicle-check-dashboard';
@@ -140,7 +146,7 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
   const [removing, setRemoving] = useState<ItEmployeeTaskImageDto | null>(null);
   const [uploadingPost, setUploadingPost] = useState(false);
 
-  const urls = useTaskImageUrls(
+  const { urls, retry: retryImage } = useTaskImageUrls(
     task.id,
     task.images.filter((image) => !image.removed).map((image) => image.fileId),
   );
@@ -307,6 +313,7 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
                 <TaskImageThumbs
                   images={postImagesStored}
                   urls={urls}
+                  onRetry={retryImage}
                   canRemove={(image) => mayRemoveImage(task, image, userId)}
                   onRemove={setRemoving}
                   removing={removeImage.isPending ? (removing?.fileId ?? null) : null}
@@ -491,19 +498,20 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
             <CardHeader title={t('it.employeeTasks.page.thread')} />
             <CardBody>
               <div className="space-y-4">
-                {thread.isPending ? (
-                  <Skeleton className="h-24 w-full" />
-                ) : thread.isError ? (
-                  <ErrorState error={thread.error} onRetry={() => void thread.refetch()} />
-                ) : (
+                {thread.data !== undefined ? (
                   <EmployeeTaskThread
                     task={task}
                     entries={thread.data}
                     urls={urls}
+                    onRetryImage={retryImage}
                     userId={userId}
                     onRemoveImage={setRemoving}
                     removing={removeImage.isPending ? (removing?.fileId ?? null) : null}
                   />
+                ) : thread.isPending ? (
+                  <Skeleton className="h-24 w-full" />
+                ) : (
+                  <ErrorState error={thread.error} onRetry={() => void thread.refetch()} />
                 )}
                 <EmployeeTaskComposer task={task} />
               </div>
@@ -554,9 +562,10 @@ export const EmployeeTaskPage = (): JSX.Element => {
       </PageContainer>
     );
   }
-  if (task.isError || task.data === undefined) {
-    // 404, never 403: a task the reader may not open is not disclosed — nor one they were removed from.
-    const gone = task.error instanceof ApiError && task.error.status === 404;
+  // 404, never 403: a task the reader may not open is not disclosed — nor one they were removed from.
+  // A 403 is the reader losing the task keys altogether: the error says so.
+  const gone = task.error instanceof ApiError && task.error.status === 404;
+  if (task.data === undefined || taskReadIsLost(task.error)) {
     return (
       <PageContainer>
         {gone ? (

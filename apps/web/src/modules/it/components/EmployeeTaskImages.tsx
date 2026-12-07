@@ -5,7 +5,9 @@
 // A STORED IMAGE IS A PRIVATE FILE. Each is read with the reader's token (`fetchEmployeeTaskImage`)
 // and shown from an object URL. The URLs are kept per file id in this page's own map, OUTSIDE the
 // polled queries: the task is read again every 30 seconds, and a file id never changes, so an image
-// is fetched once and every URL is let go when the page closes (`useTaskImageUrls`).
+// is fetched once and every URL is let go when the page closes (`useTaskImageUrls`). A read that
+// fails is not final: it is asked again a little later (a fresh upload is still being scanned for a
+// few seconds), and a click on its thumbnail asks again at once; only a 403 or a 404 is final.
 //
 // AN IMAGE ON ITS WAY is drawn small first where the rule says so (`prepareTaskImage`), shown from a
 // local preview, and sent ONE AT A TIME once its task or comment is saved, each with its own
@@ -33,82 +35,74 @@ import { formatNumber } from '../../../shared/lib/format';
 import { fetchEmployeeTaskImage, uploadEmployeeTaskImage } from '../api/employee-tasks-api';
 import {
   TASK_IMAGE_ACCEPT,
-  prepareTaskImage,
+  createTaskImageReader,
+  dragCarriesFiles,
+  pastedImages,
+  prepareTaskImagesInTurn,
   takeImageFiles,
   uploadTaskImagesInOrder,
   type TaskImageOutcome,
+  type TaskImageReader,
 } from '../lib/employee-tasks';
 import { newClientId } from '../lib/vehicle-check-form';
 
 // ── Stored images ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * One object URL per file id: a URL once fetched, `null` for one that could not be read, absent
- * while on its way. Only ids not yet asked for are fetched, so a refetch of the task fetches no
- * image again; every URL made is let go when the page closes or moves to another task.
+ * One object URL per file id: a URL once fetched, `null` for one that could not be read (yet),
+ * absent while on its way. An image read once is not read again, so a refetch of the task fetches
+ * no image again; one that failed is asked again on its own (`createTaskImageReader`), and `retry`
+ * asks at once. Every URL made is let go when the page closes or moves to another task.
  */
 export const useTaskImageUrls = (
   taskId: string,
   fileIds: readonly string[],
-): ReadonlyMap<string, string | null> => {
+): { urls: ReadonlyMap<string, string | null>; retry: (fileId: string) => void } => {
   const [urls, setUrls] = useState<ReadonlyMap<string, string | null>>(new Map());
-  const asked = useRef(new Set<string>());
-  const made = useRef<string[]>([]);
+  const reader = useRef<TaskImageReader | null>(null);
   const key = fileIds.join(',');
 
   useEffect(() => {
-    asked.current = new Set();
     setUrls(new Map());
+    if (taskId === '') return undefined;
+    const made = createTaskImageReader({
+      read: (fileId) => fetchEmployeeTaskImage(taskId, fileId),
+      changed: (fileId, url) =>
+        setUrls((prev) => {
+          const next = new Map(prev);
+          if (url === undefined) next.delete(fileId);
+          else next.set(fileId, url);
+          return next;
+        }),
+    });
+    reader.current = made;
     return () => {
-      for (const url of made.current) URL.revokeObjectURL(url);
-      made.current = [];
+      made.dispose();
+      if (reader.current === made) reader.current = null;
     };
   }, [taskId]);
 
   useEffect(() => {
-    if (taskId === '' || key === '') return undefined;
-    const wanted = key.split(',').filter((fileId) => !asked.current.has(fileId));
-    if (wanted.length === 0) return undefined;
-    for (const fileId of wanted) asked.current.add(fileId);
-    const pending = new Set(wanted);
-    let live = true;
-    const walk = async (): Promise<void> => {
-      for (const fileId of wanted) {
-        let url: string | null;
-        try {
-          const blob = await fetchEmployeeTaskImage(taskId, fileId);
-          url = URL.createObjectURL(blob);
-          if (live) made.current.push(url);
-          else URL.revokeObjectURL(url);
-        } catch {
-          url = null;
-        }
-        if (!live) return;
-        pending.delete(fileId);
-        setUrls((prev) => new Map(prev).set(fileId, url));
-      }
-    };
-    void walk();
-    return () => {
-      live = false;
-      // Not landed yet: asked again by the next run; the ones that landed are kept.
-      for (const fileId of pending) asked.current.delete(fileId);
-    };
+    reader.current?.want(key === '' ? [] : key.split(','));
   }, [taskId, key]);
 
-  return urls;
+  const retry = useCallback((fileId: string): void => reader.current?.retry(fileId), []);
+  return { urls, retry };
 };
 
 /** The stored images of the post or of one comment: thumbnails, each opening full size. */
 export const TaskImageThumbs = ({
   images,
   urls,
+  onRetry,
   canRemove,
   onRemove,
   removing = null,
 }: {
   images: readonly ItEmployeeTaskImageDto[];
   urls: ReadonlyMap<string, string | null>;
+  /** A click on an image that could not be shown: read it again at once. */
+  onRetry: (fileId: string) => void;
   canRemove: (image: ItEmployeeTaskImageDto) => boolean;
   onRemove: (image: ItEmployeeTaskImageDto) => void;
   /** The image whose removal is on its way. */
@@ -139,14 +133,17 @@ export const TaskImageThumbs = ({
             );
           }
           const url = urls.get(image.fileId);
+          // One that could not be shown is a button too: a click reads it again at once.
+          const again = url === null ? `${label} — ${t('common.retry')}` : label;
           return (
             <li key={image.fileId} className="group relative" data-task-image={image.fileId}>
               <button
                 type="button"
-                aria-label={label}
-                title={label}
-                disabled={url === undefined || url === null}
-                onClick={() => setZoomed(image.fileId)}
+                aria-label={again}
+                title={again}
+                disabled={url === undefined}
+                data-task-image-failed={url === null ? '' : undefined}
+                onClick={() => (url === null ? onRetry(image.fileId) : setZoomed(image.fileId))}
                 className="relative block h-20 w-28 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 enabled:cursor-zoom-in dark:border-slate-700 dark:bg-slate-800"
               >
                 {url === undefined ? (
@@ -285,13 +282,16 @@ export const usePendingImages = (max: number): PendingImages => {
   itemsRef.current = items;
   /** Places taken by picks still being drawn, so two picks never overfill the room. */
   const reserved = useRef(0);
+  /** Whether the box is on screen: a pick still being drawn when it goes makes no preview. */
+  const mounted = useRef(true);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       for (const item of itemsRef.current) URL.revokeObjectURL(item.previewUrl);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const patchItem = useCallback((clientFileId: string, patch: Partial<PendingImage>): void => {
     setItems((prev) =>
@@ -313,29 +313,31 @@ export const usePendingImages = (max: number): PendingImages => {
     reserved.current += taken.length;
     setPreparing((n) => n + 1);
     try {
-      for (const file of taken) {
-        const prepared = await prepareTaskImage(file);
-        reserved.current -= 1;
-        if (!prepared.ok) {
+      await prepareTaskImagesInTurn(taken, {
+        live: () => mounted.current,
+        settled: () => {
+          reserved.current -= 1;
+        },
+        refused: (reason) =>
           toast.error(
-            prepared.reason === 'unreadable'
+            reason === 'unreadable'
               ? t('it.employeeTasks.unreadableImage')
               : t('it.employeeTasks.images.tooLarge'),
-          );
-          continue;
-        }
-        const item: PendingImage = {
-          clientFileId: newClientId(),
-          blob: prepared.blob,
-          fileName: prepared.fileName,
-          previewUrl: URL.createObjectURL(prepared.blob),
-          state: 'ready',
-          percent: 0,
-          code: null,
-        };
-        added.push(item);
-        setItems((prev) => [...prev, item]);
-      }
+          ),
+        ready: (prepared) => {
+          const item: PendingImage = {
+            clientFileId: newClientId(),
+            blob: prepared.blob,
+            fileName: prepared.fileName,
+            previewUrl: URL.createObjectURL(prepared.blob),
+            state: 'ready',
+            percent: 0,
+            code: null,
+          };
+          added.push(item);
+          setItems((prev) => [...prev, item]);
+        },
+      });
     } finally {
       setPreparing((n) => n - 1);
     }
@@ -534,7 +536,8 @@ export const ImagePickButton = ({
 
 /**
  * What a box needs to take images by drop and by paste (Ctrl+V): its handlers, and whether a drag
- * is over it. A paste with no image in it is the box's own text paste, left alone.
+ * is over it. A paste with no image in it is the box's own text paste, left alone — and so is one
+ * that carries text beside its image into a text field (`pastedImages`).
  */
 export const useImageDropAndPaste = (
   onFiles: (files: File[]) => void,
@@ -549,13 +552,11 @@ export const useImageDropAndPaste = (
   };
 } => {
   const [over, setOver] = useState(false);
-  const carriesFiles = (event: DragEvent<HTMLElement>): boolean =>
-    Array.from(event.dataTransfer.types).includes('Files');
   return {
     over,
     handlers: {
       onDragOver: (event) => {
-        if (!enabled || !carriesFiles(event)) return;
+        if (!enabled || !dragCarriesFiles(event.dataTransfer)) return;
         event.preventDefault();
         if (!over) setOver(true);
       },
@@ -574,9 +575,8 @@ export const useImageDropAndPaste = (
       },
       onPaste: (event) => {
         if (!enabled) return;
-        const files = filesOf(event.clipboardData).filter(
-          (file) => file.type === '' || file.type.startsWith('image/'),
-        );
+        // Text with a picture beside it, into a text field, is the field's own text paste.
+        const files = pastedImages(event.clipboardData, event.target);
         if (files.length === 0) return;
         event.preventDefault();
         onFiles(files);

@@ -281,7 +281,8 @@ export const EmployeeTaskDialog = ({
                 ? t('it.employeeTasks.dialog.someFailed')
                 : t('it.employeeTasks.dialog.created')}
           </p>
-          <PendingImageList images={images.items} onRemove={images.remove} />
+          {/* The post's images, already sent with it: none is taken back here. */}
+          <PendingImageList images={images.items} onRemove={images.remove} locked />
           {!uploading && failedImages.length > 0 && !canRetry && (
             <p className="text-xs text-amber-700 dark:text-amber-300">
               {t('it.employeeTasks.images.windowClosed')}
@@ -364,7 +365,11 @@ export const EmployeeTaskDialog = ({
                   max: formatNumber(IT_EMPLOYEE_TASK_POST_IMAGES_MAX, locale),
                 })}
               </p>
-              <PendingImageList images={images.items} onRemove={images.remove} />
+              <PendingImageList
+                images={images.items}
+                onRemove={images.remove}
+                locked={create.isPending || update.isPending}
+              />
             </section>
           )}
         </div>

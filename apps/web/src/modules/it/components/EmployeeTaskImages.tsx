@@ -187,7 +187,7 @@ export const TaskImageThumbs = ({
           <img
             src={zoomedUrl}
             alt={t('it.employeeTasks.images.full')}
-            className="mx-auto max-h-[75vh] w-auto max-w-full object-contain"
+            className="mx-auto max-h-[calc(70vh-2rem)] w-auto max-w-full object-contain"
           />
         )}
       </Dialog>
@@ -400,13 +400,19 @@ export const usePendingImages = (max: number): PendingImages => {
   return { items, add, remove, clear, send, preparing: preparing > 0 };
 };
 
-/** The images on their way: each preview, its name and where it stands, with its own progress. */
+/**
+ * The images on their way: each preview, its name and where it stands, with its own progress. While
+ * they are being sent (`locked`) none is offered for removal: the send took them all already, so a
+ * removal there would take an image off the list and upload it all the same.
+ */
 export const PendingImageList = ({
   images,
   onRemove,
+  locked = false,
 }: {
   images: readonly PendingImage[];
   onRemove: (clientFileId: string) => void;
+  locked?: boolean;
 }): JSX.Element | null => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -482,7 +488,7 @@ export const PendingImageList = ({
               </div>
             )}
           </div>
-          {image.state === 'ready' && (
+          {image.state === 'ready' && !locked && (
             <button
               type="button"
               onClick={() => onRemove(image.clientFileId)}

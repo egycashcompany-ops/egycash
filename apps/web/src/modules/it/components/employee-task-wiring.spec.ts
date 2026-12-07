@@ -168,3 +168,35 @@ describe('the images in a box', () => {
     expect(between(images, 'const clear = ', 'setItems([]);')).toContain('itemsRef.current = [];');
   });
 });
+
+describe('what the browser check found', () => {
+  const images = source('EmployeeTaskImages.tsx');
+
+  it('fits the full-size image inside the dialog’s body (70vh, less its padding)', () => {
+    expect(images).toContain('max-h-[calc(70vh-2rem)]');
+    expect(images).not.toContain('max-h-[75vh]');
+  });
+
+  it('locks the removal of images on their way, in every box', () => {
+    expect(source('EmployeeTaskComposer.tsx')).toContain(
+      '<PendingImageList images={images.items} onRemove={images.remove} locked={sending} />',
+    );
+    const dialog = source('EmployeeTaskDialog.tsx');
+    expect(dialog).toContain(
+      '<PendingImageList images={images.items} onRemove={images.remove} locked />',
+    );
+    expect(dialog).toContain('locked={create.isPending || update.isPending}');
+    expect(source('../pages/EmployeeTaskPage.tsx')).toContain('locked={uploadingPost}');
+  });
+
+  it('names the program search box', () => {
+    const picker = between(source('SoftwareProductPicker.tsx'), '<SearchInput', '/>');
+    expect(picker).toContain("ariaLabel={ariaLabel ?? t('it.software.pickerPlaceholder')}");
+    expect(picker).not.toContain('aria-label=');
+  });
+
+  it('says a lost task once, on the page: the global handler adds no toast for it', () => {
+    const api = source('../api/employee-tasks-api.ts');
+    expect(api.split('meta: { pageShows: taskReadIsLost },').length - 1).toBe(2);
+  });
+});

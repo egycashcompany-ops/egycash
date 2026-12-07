@@ -346,7 +346,11 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
                         </Button>
                       )}
                     </div>
-                    <PendingImageList images={postImages.items} onRemove={postImages.remove} />
+                    <PendingImageList
+                      images={postImages.items}
+                      onRemove={postImages.remove}
+                      locked={uploadingPost}
+                    />
                   </div>
                 )}
                 {task.confirmed !== null && <Closing closing={task.confirmed} kind="confirmed" />}

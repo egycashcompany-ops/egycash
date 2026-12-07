@@ -175,7 +175,7 @@ export const EmployeeTaskComposer = ({
           }
         }}
       />
-      <PendingImageList images={images.items} onRemove={images.remove} />
+      <PendingImageList images={images.items} onRemove={images.remove} locked={sending} />
       {leftover !== null && !uploading && (
         <p className="text-xs text-red-700 dark:text-red-300" data-composer-leftover="">
           {canRetry

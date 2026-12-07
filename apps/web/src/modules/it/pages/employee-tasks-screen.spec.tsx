@@ -30,7 +30,7 @@ import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { employeeTaskKeys } from '../api/employee-tasks-api';
 import { BOARD_COLUMNS } from '../lib/employee-tasks';
-import { TaskImageThumbs } from '../components/EmployeeTaskImages';
+import { PendingImageList, TaskImageThumbs } from '../components/EmployeeTaskImages';
 import { EmployeeTasksPage } from './EmployeeTasksPage';
 import { EmployeeTaskPage } from './EmployeeTaskPage';
 
@@ -224,6 +224,16 @@ describe.each(LOCALES)('the board — %s', (locale) => {
   const tr = (key: string, params?: Record<string, string | number>): string =>
     translate(locale, key, params);
   const employee = (): string => renderBoard(locale, EMPLOYEE, { view: 'assignedToMe' }, BOARD);
+
+  it('keeps each card’s screen-reader text inside the card, so the page never scrolls sideways', () => {
+    const html = employee();
+    const cards = [...html.matchAll(/<article[^>]*data-task-card="[^"]*"[^>]*>/gu)].map(
+      (m) => m[0],
+    );
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of cards) expect(card).toMatch(/class="relative /u);
+    expect(html).toContain('class="sr-only"');
+  });
 
   it('draws the six columns in order, each with the server’s count', () => {
     const html = employee();
@@ -493,6 +503,15 @@ const THREAD: ItEmployeeTaskThreadEntryDto[] = [
     actor: { userId: 'u-2', name: { ar: 'هالة منير', en: 'Hala Mounir' } },
     body: 'تم رفع لقطة الشاشة.',
   }),
+  // A manager's note in the other language, inside an Arabic or an English line.
+  entry({
+    id: 'e-3',
+    type: 'returned',
+    at: '2026-12-07T10:00:00.000Z',
+    actor: { userId: 'u-boss', name: { ar: 'نادر حلمي', en: 'Nader Helmy' } },
+    assignee: { userId: ME, name: { ar: 'سامي فؤاد', en: 'Sami Fouad' } },
+    note: 'Installed on 4 PCs only',
+  }),
 ];
 
 const renderTask = (
@@ -590,6 +609,36 @@ describe.each(LOCALES)('the task page — %s', (locale) => {
     const comment = text(block(thread, 'data-thread-comment="c-1"', 'li'));
     expect(comment).toContain('تم رفع لقطة الشاشة.');
     expect(comment).toContain(locale === 'ar' ? 'هالة منير' : 'Hala Mounir');
+  });
+
+  it('keeps a note in the other language in its place: isolated inside the line', () => {
+    const html = renderTask(locale, EMPLOYEE, task());
+    const line = block(html, 'data-thread-line="returned"', 'li');
+    expect(line).toContain('«<bdi>Installed on 4 PCs only</bdi>»');
+  });
+
+  it('offers no removal of an image already on its way', () => {
+    const image = {
+      clientFileId: '6f1c2b8e-3a4d-4c5e-9f60-7a8b9c0d1e2f',
+      blob: new Blob([new Uint8Array(8)], { type: 'image/png' }),
+      fileName: 'screen.png',
+      previewUrl: 'blob:screen',
+      state: 'ready' as const,
+      percent: 0,
+      code: null,
+    };
+    const list = (locked: boolean): string =>
+      wrap(
+        locale,
+        EMPLOYEE,
+        '/',
+        '/',
+        <PendingImageList images={[image]} onRemove={() => undefined} locked={locked} />,
+        new QueryClient(),
+      );
+    expect(list(false)).toContain(`${tr('common.remove')} — screen.png`);
+    expect(list(true)).not.toContain(`${tr('common.remove')} — screen.png`);
+    expect(list(true)).toContain('screen.png');
   });
 
   it('shows no comment box to a reader who is not on the task', () => {

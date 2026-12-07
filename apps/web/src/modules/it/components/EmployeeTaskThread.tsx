@@ -144,8 +144,9 @@ export const EmployeeTaskThread = ({
               {': '}
               {what(entry)}
               {entry.note !== null && entry.note !== '' && (
-                <span className="text-slate-500 dark:text-slate-400" dir="auto">
-                  {' — '}«{entry.note}»
+                <span className="text-slate-500 dark:text-slate-400">
+                  {/* Isolated: a note in the other language must not reorder the line around it. */}
+                  {' — '}«<bdi>{entry.note}</bdi>»
                 </span>
               )}
               {' · '}

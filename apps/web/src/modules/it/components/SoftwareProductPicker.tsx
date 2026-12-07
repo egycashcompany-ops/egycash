@@ -73,7 +73,7 @@ export const SoftwareProductPicker = ({
       <SearchInput
         value={search}
         onChange={setSearch}
-        aria-label={ariaLabel ?? t('it.software.pickerPlaceholder')}
+        ariaLabel={ariaLabel ?? t('it.software.pickerPlaceholder')}
         placeholder={t('it.software.pickerPlaceholder')}
       />
       {search.trim() !== '' && (

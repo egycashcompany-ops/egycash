@@ -65,7 +65,9 @@ export const EmployeeTaskCard = ({
       onDragEnd={onDragEnd}
       aria-label={`${card.code} — ${card.title}`}
       className={cn(
-        'cursor-grab space-y-2 rounded-lg border bg-white p-3 shadow-card transition-opacity active:cursor-grabbing dark:bg-slate-900',
+        // `relative`: the card's screen-reader text is placed absolutely, and must stay inside the
+        // board's own sideways scroll rather than widen the page.
+        'relative cursor-grab space-y-2 rounded-lg border bg-white p-3 shadow-card transition-opacity active:cursor-grabbing dark:bg-slate-900',
         card.abilities.confirm
           ? 'border-violet-300 dark:border-violet-800'
           : 'border-slate-200 dark:border-slate-800',

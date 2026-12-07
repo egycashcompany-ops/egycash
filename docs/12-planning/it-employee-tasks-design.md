@@ -279,8 +279,9 @@ Under it:
 
 ### 3.2 The board
 
-The board has six columns (§2.2), each with its count. It scrolls sideways on a narrow screen; on a
-phone (under 640 px) the columns stack.
+The board has six columns (§2.2), each with its count, 288 px wide as Trello's are. When they are
+wider than the screen — on most laptops, beside the sidebar — the board scrolls sideways inside
+itself, as Trello's does, and the page never does. On a phone (under 640 px) the columns stack.
 - «مكتملة» holds the tasks confirmed in the last 30 Cairo days.
 - A search reaches every task, of any age.
 - With «عرض الملغاة», cancelled tasks appear as a seventh column at the end.
@@ -369,7 +370,8 @@ failed and offers «إضافة صورة» to try again, for 30 minutes after the
 
 **While a comment is on its way** (posting, or its images going up), the comment box takes no
 typing, pick, drop, paste or Ctrl+Enter. A comment's images are exactly those in the box when it was
-sent: they are what is uploaded, and what leaves the box once up. While a picked image is still being
+sent: they are what is uploaded, and what leaves the box once up. None of them is offered for removal
+while they go up, nor are a new task's images once it is saved. While a picked image is still being
 prepared (§7.3), typing and more images go on; only Send and Ctrl+Enter wait for it.
 
 **Editing** changes the text, the program, the due date and the assignees. It does not change images:
@@ -1345,3 +1347,24 @@ A fourth review, of those fixes, confirmed 2 more, fixed the same way:
 - with images taken while a pick is prepared, a paste in the moment before React drew a settled
   pick could slip a seventh image past the cap of six; the count the cap reads now follows every
   change at once (§3.5).
+
+**The browser check (§11 Step 5), 2026-12-07,** on a local stack with a manager and two employees,
+in Arabic and English, light and dark, at 1440 px and 390 px. Every flow of Step 5 passed: a task
+created with two pasted screenshots; each step by button and by drag, and the refused drops; return,
+finish again and confirm; a comment with images, an image removed, the full-size view; the
+30-second refresh between two users; the stacked columns on a phone; and each fix above (the
+search, a paste while a pick is prepared, the paste rules, the lost task, the stale edit). It found
+six problems, all fixed with a test that fails without the fix:
+- the page scrolled sideways once the board had cards: a card's screen-reader text, placed
+  absolutely, escaped the board's own scroll; the card now holds it (§3.2);
+- an image taken off the list while the others went up was uploaded all the same; images on their
+  way are no longer offered for removal (§3.5);
+- a note in the other language reordered the thread line around it; the note is isolated;
+- the full-size view was taller than the dialog's body; it now fits;
+- a lost task was said twice, by the page and by the global error toast; a query may now tell the
+  global handler which failures its page shows (`meta.pageShows`), and the task's reads do;
+- the program search box had no accessible name (older than this feature: the picker passed
+  `aria-label` where the search box takes `ariaLabel`).
+
+Left as they are: a change of search adds one history entry, as every filter does; and at 1440 px
+beside the sidebar the sixth column is reached by the board's own sideways scroll (§3.2).

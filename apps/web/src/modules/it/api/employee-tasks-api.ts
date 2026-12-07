@@ -200,6 +200,8 @@ export const useEmployeeTask = (id: string) => {
     refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
     refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
     refetchOnReconnect: (query) => !taskReadIsLost(query.state.error),
+    // The page says a loss in its own words; the global handler adds no toast for it.
+    meta: { pageShows: taskReadIsLost },
     // A first read is fresh: a person who taps a notification sees the task as it is now.
     staleTime: 0,
     retry: false,
@@ -219,6 +221,8 @@ export const useEmployeeTaskThread = (id: string, enabled: boolean) => {
     refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
     refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
     refetchOnReconnect: (query) => !taskReadIsLost(query.state.error),
+    // The page says a loss in its own words; the global handler adds no toast for it.
+    meta: { pageShows: taskReadIsLost },
     staleTime: 0,
   });
 };

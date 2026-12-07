@@ -176,7 +176,7 @@ export type UpdateEmployeePersonal = z.infer<typeof UpdateEmployeePersonalSchema
 //
 // WHY THAT SEPARATION IS THE WHOLE POINT. `اجر الاشتراك` and `الاجر الأساسي` are STATUTORY BRACKET
 // FIGURES — the workforce this was built for shows six distinct values of `الاجر الأساسي` across
-// 1,673 employees (2540, 2370, 2720, 2210, 1920, 0). They are what contributions are computed on,
+// all its employees. They are what contributions are computed on,
 // not what anybody is paid. Writing them into `salary` would state a false fact about somebody's
 // pay in the field payroll reads, so the two never touch.
 

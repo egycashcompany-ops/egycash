@@ -11,6 +11,52 @@ its entry here in the same PR.
 
 ### Security
 
+- **أوراق التعيين: بيانات الشركة صارت إعدادات — the hiring papers' company facts left the code**
+  (A29; `docs/12-planning/contracts-module-design.md` §13, `docs/09-guides/railway-deployment.md`
+  §4b–§4c). The contract, «نموذج رقم (1)» and the bank letter printed the company's facts from text
+  written in their code: who signs for the company and its head office, the establishment's
+  social-insurance number and address, the insured basic wage, the payroll bank and the company's
+  code there. The code keeps the wording only — the offices («رئيس مجلس الإدارة», «المدير العام
+  للشركة») stay, and the company's name stays as each paper spells it.
+  - **The card «بيانات الشركة في أوراق التعيين»** on «قوالب العقود», above the branding card: three
+    groups (the contract's first party, marked required; form 1's establishment; the bank letter), a
+    hint under each fact, each box tied to its label. The figures' boxes take the shared
+    numbers-only rule (Arabic-Indic figures folded to Latin, a pasted number's invisible marks
+    dropped, a number too long shown with its message rather than cut short); a text fact refuses
+    `< > { } &`. Read with `contractTemplate.manage`; changed with it company-wide (no new
+    permission). One row (`hr_hiring_paper_settings`), every save versioned (`409` when stale, the
+    card reads the latest copy again) and audited; a save that changes nothing writes nothing. Its
+    «تطبعها» line names the papers that print the facts; a notice above it warns about one whose
+    text HR edited, another names one still at its previous text while the copy is held, and one
+    says no contract is issued while the first party is incomplete. The route's body is kept out of
+    Sentry.
+  - **Eight placeholders** — `company.headOfficeAddress`, `company.legalRepresentativeName`,
+    `company.signatoryName` (required: a contract is not generated without its first party, and
+    «عقد جديد», the contract's «توليد» and the hiring set's note — `missingCompanyFacts` — all send HR
+    to the card; the hiring set still prints the forms. A toast's title is one line, cut short past
+    its width, so each of these toasts, and the card's «حُفظت بيانات الشركة.», is a short title with
+    the rest as its description, which wraps) and
+    `company.insuranceNumber`, `company.insuranceAddress`, `company.insuredBasicWage`,
+    `company.payrollBankName`, `company.payrollBankCode` (a dotted line or empty boxes when not set).
+    A company fact, `company.name` included, is never typed for one person: «عقد جديد», a draft's
+    «تعديل», the candidate's and the employee's paper values no longer offer one, and the server
+    ignores one sent and never stores it on a draft.
+  - **Revisions** contract 2 → 3, form 1 5 → 6, bank letter 2 → 3: the boot rewrites the rows it
+    wrote, untouched since. A generated contract keeps the values it froze.
+  - **The values the papers print today were copied once, from the database** — never from code:
+    `go-live:hr-hiring-paper-facts-to-db:v1` (api only, awaited right before the template sync)
+    reads each one from the stored template row by matching the new papers' text against it, writes
+    only empty facts, and keeps counts only. A database that never printed a hiring paper gets
+    nothing (`notLive`). A mismatch, a contract generated from the old contract row, no seeded admin
+    or an error writes nothing and holds the three revisions, so the papers keep printing as before.
+  - **The values left the hiring papers' tree** — the papers' code and comments, the hiring-papers
+    spec, this CHANGELOG, the contracts design document and a payroll comment in
+    `packages/contracts/src/modules/hr-employee.ts` that listed the insured-wage brackets; the papers
+    spec now also refuses an Arabic-Indic figure or a run of five digits anywhere in the papers. One
+    place still holds a moved fact in other words, a named follow-up: the licence letters' office
+    address (`apps/api/src/modules/security/licence-letters/letter-papers.ts`). Git history keeps
+    them until the history purge (task #35).
+
 - **PR-1's one-off signatory copies are removed, and IT's stored run reports are masked**
   (security step 3, the follow-up of PR-1; `docs/09-guides/railway-deployment.md` §4b–§4c).
   - **Removed.** The two one-off steps that copied the names the papers printed into their
@@ -2808,11 +2854,12 @@ its entry here in the same PR.
     (`contract.print`); the papers' read returns each paper's values.
 
 - **HR: «نموذج رقم (1)» carries the company's own number and address, the job's wage, and Arabic
-  figures.** «رقم المنشاه … هنثبت اول مربع و هنحط من تاني مربع الرقم دا 3338726 بالعربي من الشمال
-  لليمين و نشيل التاريخ اللي موجو في تحريرا في و عاوزين نحط الاجر داخل اشتراك و الاجر الشامل علي حسب
-  الوظيفهه … رقمها التاميني … العنوان … كل الارقام بالعربي». The scanned pages are unchanged.
-  - «رقم المنشأة»: the first of its eight boxes empty, ٣٣٣٨٧٢٦ in the other seven. Overleaf,
-    «رقمها التأميني» ٣٣٣٨٧٢٦ and «العنوان» «٩٠ د احمد عرابي المهندسين-الجيزه».
+  figures.** «رقم المنشاه … هنثبت اول مربع و هنحط من تاني مربع الرقم … بالعربي من الشمال لليمين و
+  نشيل التاريخ اللي موجو في تحريرا في و عاوزين نحط الاجر داخل اشتراك و الاجر الشامل علي حسب الوظيفهه
+  … رقمها التاميني … العنوان … كل الارقام بالعربي». The scanned pages are unchanged.
+  - «رقم المنشأة»: the first of its eight boxes empty, the establishment's number in the other seven.
+    Overleaf, «رقمها التأميني» and «العنوان». (Since A29 these come from «بيانات الشركة في أوراق
+    التعيين», never from the code.)
   - «أجر /دخل الاشتراك» and «الأجر الشامل»: the job's «الراتب الثابت» from the organization chart,
     the pounds at the end of their five boxes, the piasters in their two (variables
     `job.fixedSalaryPounds`, `job.fixedSalaryPiasters`). A job with none leaves the boxes empty.
@@ -7131,8 +7178,8 @@ its entry here in the same PR.
   the copy he sent (his 300 dpi scan, at 200 dpi in four greys), with nothing redrawn, retyped or
   moved. The record's values are written on them, each where the form keeps it: the category, the
   company, the insurance number and national ID in their boxes, name, nationality, qualification,
-  the occupation code and title at social insurance, the start date in its boxes, the basic wage of
-  2720, address, phone, email, and «تحريراً في» between its strokes. Overleaf, the company and his
+  the occupation code and title at social insurance, the start date in its boxes, the insured basic
+  wage, address, phone, email, and «تحريراً في» between its strokes. Overleaf, the company and his
   name in the declaration. An empty value writes nothing, and the form's own dots stay. The page is
   A4 like the other papers, so the Legal page stands on its full height, slightly smaller.
   - Classes `scan`, `f1p1` / `f1p2`, `at` and one per place (`contracts/form-one-scan.ts`); the

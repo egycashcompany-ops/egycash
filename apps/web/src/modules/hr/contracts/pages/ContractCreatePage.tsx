@@ -16,7 +16,8 @@ import { Field, Input } from '../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../shared/ui/SearchableSelect';
 import { localized } from '../../../../shared/lib/format';
 import { ApiError } from '../../../../shared/lib/api-client';
-import { toOverridePairs } from '../api/contract-api';
+import { missingCompanyFacts } from '../../../../shared/lib/errors';
+import { isCompanyVariable, isPaperSettingIssue, toOverridePairs } from '../api/contract-api';
 import { listEmployees, getEmployee } from '../../employee-management/employees/api/employee-api';
 import {
   useContractTemplate,
@@ -29,6 +30,26 @@ import {
 } from '../api/contract-queries';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * «إنشاء وتوليد» saved the draft and its generation was refused: say why. A29 — the company's facts
+ * are set on their card, never on this draft, so that refusal says where; a toast's title is one
+ * line, cut short past its width, so the draft's being saved is the title and where to go its
+ * description, which wraps. The other refusals keep their one-line toast.
+ */
+export const toastNotGenerated = (t: Translate, error: unknown): void => {
+  if (missingCompanyFacts(error)) {
+    toast.info(t('contracts.create.saved'), t('contracts.create.missingCompanyFacts'));
+    return;
+  }
+  toast.info(
+    error instanceof ApiError && error.code === 'CONTRACT_VARIABLES_MISSING'
+      ? t('contracts.create.missingVariables')
+      : t('contracts.create.generateBlocked'),
+  );
+};
 
 const EmployeePicker = ({
   value,
@@ -201,11 +222,7 @@ export const ContractCreatePage = (): JSX.Element => {
           await generate.mutateAsync({ id: draft.id, version: draft.version });
           toast.success(t('contracts.create.generated'));
         } catch (error) {
-          const message =
-            error instanceof ApiError && error.code === 'CONTRACT_VARIABLES_MISSING'
-              ? t('contracts.create.missingVariables')
-              : t('contracts.create.generateBlocked');
-          toast.info(message);
+          toastNotGenerated(t, error);
         }
       } else {
         toast.success(t('contracts.create.saved'));
@@ -220,6 +237,8 @@ export const ContractCreatePage = (): JSX.Element => {
     const entry = (catalog ?? []).find((v) => v.key === key);
     return entry === undefined ? key : `${entry.label[locale]}${entry.required ? ' *' : ''}`;
   };
+  // A29 — the company's facts are «بيانات الشركة في أوراق التعيين», never typed for one person.
+  const typable = (published?.placeholders ?? []).filter((key) => !isCompanyVariable(key, catalog));
 
   return (
     <PageContainer>
@@ -281,7 +300,7 @@ export const ContractCreatePage = (): JSX.Element => {
             </CardBody>
           </Card>
 
-          {published !== undefined && published.placeholders.length > 0 && (
+          {published !== undefined && typable.length > 0 && (
             <Card>
               <CardHeader
                 title={t('contracts.create.overrides')}
@@ -289,7 +308,7 @@ export const ContractCreatePage = (): JSX.Element => {
               />
               <CardBody>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {published.placeholders.map((key) => (
+                  {typable.map((key) => (
                     <Field key={key} label={labelOf(key)}>
                       <Input
                         value={overrides[key] ?? ''}
@@ -333,11 +352,19 @@ export const ContractCreatePage = (): JSX.Element => {
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
               <p className="font-medium">{t('contracts.create.issuesTitle')}</p>
               <ul className="mt-1 list-disc ps-5">
-                {issues.map((issue) => (
-                  <li key={issue.placeholder}>
-                    <code dir="ltr">{issue.placeholder}</code> — {issue.reason}
-                  </li>
-                ))}
+                {issues.map((issue) =>
+                  isPaperSettingIssue(issue) ? (
+                    <li key={issue.placeholder} data-company-issue={issue.placeholder}>
+                      {t('contracts.create.companyIssue', {
+                        label: (catalog ?? []).find((v) => v.key === issue.placeholder)?.label[locale] ?? issue.placeholder,
+                      })}
+                    </li>
+                  ) : (
+                    <li key={issue.placeholder}>
+                      <code dir="ltr">{issue.placeholder}</code> — {issue.reason}
+                    </li>
+                  ),
+                )}
               </ul>
             </div>
           )}

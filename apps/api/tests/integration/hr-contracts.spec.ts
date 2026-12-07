@@ -42,6 +42,7 @@ import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import { organizationService } from '../../src/platform/organization';
 import { getCache } from '../../src/infrastructure/redis/cache';
+import { INVENTED_PAPER_FACTS, savePaperFacts } from './helpers/hiring-paper-facts';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { ContractTemplateModel } from '../../src/modules/hr/contracts/contract-templates/contract-template.model';
@@ -1060,6 +1061,8 @@ describe('«مستندات التعيين» — the printed hiring set (A27)', (
 
   beforeAll(async () => {
     await setContractsSetting(HrContractSettingKeys.RequireApproval, false);
+    // A29 — the company's facts the owner's papers print, as HR saves them on the card.
+    await savePaperFacts(app, adminToken);
     const title = await request(app)
       .post('/api/v1/platform/job-titles')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -1323,6 +1326,8 @@ describe('the owner\'s papers — written into the templates on boot (A27, stage
 
   beforeAll(async () => {
     await setContractsSetting(HrContractSettingKeys.RequireApproval, false);
+    // A29 — the contract's first party is required: the company's facts, saved as HR would.
+    await savePaperFacts(app, adminToken);
     specialistJob = await jobNamed('JT-PAPER-1', 'أخصائى صراف آلى');
     // The crew leader the set's own tests made: «قائد طاقم».
     const leader = await JobTitleModel.findOne({ code: 'JT-PACK-1' }).lean();
@@ -1429,6 +1434,22 @@ describe('the owner\'s papers — written into the templates on boot (A27, stage
     expect((await syncHiringTemplates()).revised).toEqual([]);
   });
 
+  it('holds a paper\'s newer revision while the boot is told to', async () => {
+    // The relatives declaration as an earlier release wrote it, untouched since.
+    const old = { header: '<h3>قديم</h3>', body: '<p>{{employee.fullName}}</p>', footer: '' };
+    await ContractTemplateModel.updateOne(
+      { key: key('relatives') },
+      { $set: { sections: old, placeholders: ['employee.fullName'] }, $unset: { paperRevision: 1 } },
+    );
+    // The one-off copy of the company's facts could not copy (A29): the boot holds the revision.
+    const held = await syncHiringTemplates({ hold: [key('relatives')] });
+    expect(held.revised).toEqual([]);
+    expect((await row('relatives')).sections).toEqual(old);
+    // The next boot, told nothing, revises it.
+    expect((await syncHiringTemplates()).revised).toEqual([key('relatives')]);
+    expect((await row('relatives')).paperRevision).toBe(2);
+  });
+
   it('prints the owner\'s contract and the papers of the employee\'s job', async () => {
     const employee = await employeeIn(specialistJob);
     const res = await pack(employee.id);
@@ -1440,6 +1461,10 @@ describe('the owner\'s papers — written into the templates on boot (A27, stage
     expect(set.html).toContain('السيد/ موظف المستندات');
     expect(set.html).toContain('تبدأ من 15/11/2026 وتنتهي في 14/11/2027');
     expect(set.html).toContain(`ربط الحساب بكود الموظف ${employee.code}`);
+    // A29 — the first party and the payroll bank from the company's settings (invented here).
+    expect(set.html).toContain(`السيد ${INVENTED_PAPER_FACTS.signatoryName} بصفته المدير العام للشركة`);
+    expect(set.html).toContain(`ويمثلها قانوناً السيد ${INVENTED_PAPER_FACTS.legalRepresentativeName} رئيس مجلس الإدارة`);
+    expect(set.html).toContain(`ربط الحساب بكود الشركة (${INVENTED_PAPER_FACTS.payrollBankCode})`);
     expect(set.html).not.toContain('{{');
 
     // A crew leader signs the weapon declaration and the ATM crew leader's card besides.

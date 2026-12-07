@@ -42,6 +42,7 @@ import {
 } from '../api/contract-queries';
 import { PaperTile } from '../components/PaperTile';
 import { PaperValuesForm } from '../components/PaperValuesForm';
+import { toastContractNote } from '../components/contract-note-toast';
 
 /** One year from an ISO start, the day before its anniversary — as the server makes it. */
 export const oneYearFromIso = (start: string): string => {
@@ -167,7 +168,7 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
       const current = client.getQueryData<CandidateDraftDto>(queryKey) ?? draft;
       const done = await hire.mutateAsync(current.version);
       toast.success(t('contracts.candidate.hired', { code: done.employeeCode }));
-      if (done.contractNote !== null) toast.warning(t(`hiringPack.note.${done.contractNote}`));
+      toastContractNote(t, done.contractNote);
       // The signed papers are uploaded next, on the employee's «مستندات التعيين».
       if (can('hiringDocuments.create')) {
         const docs = await openDocs.mutateAsync(done.employeeId).catch(() => null);

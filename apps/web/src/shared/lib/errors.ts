@@ -4,6 +4,7 @@
 // error handler (outside the component tree) can use it via the store's current locale.
 import {
   ErrorCodes,
+  HIRING_PAPER_SETTING_PLACEHOLDERS,
   PERMISSION_NAME_AR,
   PERMISSION_NAME_EN,
   type Locale,
@@ -26,6 +27,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     NOT_FOUND: 'That item could not be found.',
     CONFLICT: 'That action conflicts with the current state.',
     STALE_DOCUMENT: 'This record changed since you loaded it — please refresh and try again.',
+    // A contract refused for a required value left empty — on the draft; the company's facts on
+    // the hiring papers are worded apart (`missingCompanyFacts`).
+    CONTRACT_VARIABLES_MISSING:
+      'The contract cannot be generated: required values are missing. Complete them with «Edit», then generate again.',
     BUSINESS_RULE: 'That action is not allowed right now.',
     // An accident's transfer from other cars, refused inside the save (nothing written). The
     // form words both with their figures (`details`); these are the same refusals without them.
@@ -294,6 +299,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     NOT_FOUND: 'تعذّر العثور على هذا العنصر.',
     CONFLICT: 'هذا الإجراء يتعارض مع الحالة الحالية.',
     STALE_DOCUMENT: 'تم تعديل هذا السجل بعد تحميله — يُرجى التحديث والمحاولة مجددًا.',
+    CONTRACT_VARIABLES_MISSING:
+      'تعذّر توليد العقد: توجد قيم إلزامية ناقصة. أكملها من «تعديل» ثم أعد التوليد.',
     BUSINESS_RULE: 'هذا الإجراء غير مسموح حاليًا.',
     FLEET_ACCIDENT_TRANSFER_SHORT:
       'لم يعد في السيارات المحددة ما يكفي لهذا المبلغ، فقد تغيّرت أرقامها منذ عرضها.',
@@ -485,6 +492,58 @@ const AREA_HELD: Record<Locale, { active: string; archived: string }> = {
 };
 
 /**
+ * A contract refused for a required value left empty (`CONTRACT_VARIABLES_MISSING`) — said in the
+ * reader's language and pointing where it is filled, never the server's English sentence with raw
+ * keys. Each empty value is a detail (`field` its placeholder): one of the company's facts (A29) is
+ * set on «بيانات الشركة في أوراق التعيين», which no screen of the contract offers, and is said here;
+ * anything else is typed on the draft (the code's line in `FRIENDLY`).
+ */
+const COMPANY_FACTS_MISSING: Record<Locale, string> = {
+  en: 'The contract cannot be generated: the company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page, then generate again.',
+  ar: 'تعذّر توليد العقد: «بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+};
+
+/**
+ * The same refusal as a toast. A toast's title is one line, cut short with … past its width, so the
+ * title is the short sentence and the rest — where the facts are completed — is its description,
+ * which wraps. Together they say what `COMPANY_FACTS_MISSING` says.
+ */
+const COMPANY_FACTS_MISSING_TOAST: Record<Locale, { title: string; description: string }> = {
+  en: {
+    title: 'The contract cannot be generated.',
+    description:
+      'The company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page, then generate again.',
+  },
+  ar: {
+    title: 'تعذّر توليد العقد.',
+    description:
+      '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+  },
+};
+
+/** Does this refusal name one of the company's facts on the hiring papers (A29)? */
+export const missingCompanyFacts = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  error.code === ErrorCodes.CONTRACT_VARIABLES_MISSING &&
+  (error.details ?? []).some(
+    (detail) =>
+      detail.field !== undefined && HIRING_PAPER_SETTING_PLACEHOLDERS.includes(detail.field),
+  );
+
+const companyFactsMissingMessage = (error: ApiError, locale: Locale): string | null =>
+  missingCompanyFacts(error) ? COMPANY_FACTS_MISSING[locale] : null;
+
+/**
+ * A refusal for a company fact (A29), as a toast's title and description — `null` for any other
+ * failure, which keeps its one-line toast (`errorMessage`).
+ */
+export const companyFactsMissingToast = (
+  error: unknown,
+  locale: Locale,
+): { title: string; description: string } | null =>
+  missingCompanyFacts(error) ? COMPANY_FACTS_MISSING_TOAST[locale] : null;
+
+/**
  * «لا يمكنك إسناد صلاحيات لا تملكها» — the escalation guard, said as a sentence about permissions.
  *
  * The server's own wording is an English sentence ending in raw keys
@@ -540,6 +599,8 @@ export const errorMessage = (error: unknown, locale: Locale): string => {
     if (notHeld !== null) return notHeld;
     const held = areaHeldMessage(error, locale);
     if (held !== null) return held;
+    const missing = companyFactsMissingMessage(error, locale);
+    if (missing !== null) return missing;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
   // A request that met no answer says what is known of it, as the api client recorded when it was

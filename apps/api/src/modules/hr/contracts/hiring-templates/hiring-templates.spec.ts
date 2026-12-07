@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { renderContractHtml, renderFormHtml } from '../contracts/contract-render';
 import { FORM_ONE_PAGE_1_PNG, FORM_ONE_PAGE_2_PNG } from '../contracts/form-one-scan';
 import { type ContractVariableValue } from '../contracts/contract.model';
+import { HIRING_PAPER_SETTING_FIELDS, HIRING_PAPER_SETTING_PLACEHOLDERS } from '@ecms/contracts';
 import { CATALOG_KEYS, CONTRACT_VARIABLE_CATALOG } from '../shared/variable-catalog';
 import { HIRING_PAPERS, optionalForJob, type HiringPaper } from './hiring-papers';
 import { jobKey, matchesJob } from '../../shared/job-match';
-import { jobsFor, preparedSections } from './hiring-templates.sync';
+import { hiringFactPapers, jobsFor, preparedSections } from './hiring-templates.sync';
 
 const paper = (key: string): HiringPaper => {
   const found = HIRING_PAPERS.find((p) => p.key === key);
@@ -85,6 +86,52 @@ describe('the fourteen papers', () => {
     expect(all).not.toMatch(/\d{6}/); // an employee code
     expect(all).not.toMatch(/[A-Z]:\\/); // a path on somebody's computer
   });
+
+  // A29 — JS `\d` is ASCII only, and the company's facts were once written here in Arabic-Indic
+  // figures: those, and any longer run of Latin ones, are a value somebody typed into the code.
+  it('carry none of the company\'s facts: no Arabic-Indic figure, no run of five digits, placeholders where they print', () => {
+    const all = JSON.stringify(HIRING_PAPERS);
+    expect(all).not.toMatch(/[\u0660-\u0669\u06F0-\u06F9]/);
+    expect(all).not.toMatch(/[0-9]{5,}/);
+    const body = paper('egycash.hiring.insurance-form-1').sections.body;
+    const places: Record<string, string> = {
+      'f1-est': '<span class="cells c7">{{company.insuranceNumber}}</span>',
+      'f1-wage': '<span class="cells c4">{{company.insuredBasicWage}}</span>',
+      'f2-ins': '{{company.insuranceNumber}}',
+      'f2-addr': '{{company.insuranceAddress}}',
+    };
+    for (const [place, held] of Object.entries(places)) {
+      expect(body, place).toContain(`<span class="at ${place}">${held}</span>`);
+    }
+  });
+
+  it('print the company\'s facts from its settings, each where it belongs, and nowhere else', () => {
+    const keysOf = (key: string) => preparedSections(paper(key)).placeholders;
+    const contractKeys = HIRING_PAPER_SETTING_FIELDS.filter((def) => def.group === 'contract').map((def) => def.placeholder);
+    // The contract's first party: exactly the three contract facts, the offices still in his words.
+    expect(keysOf('egycash.hiring.contract').filter((key) => HIRING_PAPER_SETTING_PLACEHOLDERS.includes(key))).toEqual(contractKeys);
+    const firstParty = /<u>أولاً<\/u>:-([^<]*)<\/b>/.exec(CONTRACT.sections.body)?.[1] ?? '';
+    expect(firstParty).toContain('ويمثلها قانوناً السيد {{company.legalRepresentativeName}} رئيس مجلس الإدارة');
+    expect(firstParty).toContain('السيد {{company.signatoryName}} بصفته المدير العام للشركة');
+    expect(firstParty).toContain('الكائن مقرها {{company.headOfficeAddress}}، ويمثلها');
+    expect(keysOf('egycash.hiring.insurance-form-1')).toEqual(
+      expect.arrayContaining(['company.insuranceNumber', 'company.insuredBasicWage', 'company.insuranceAddress']),
+    );
+    expect(keysOf('egycash.hiring.bank-letter')).toEqual(
+      expect.arrayContaining(['company.payrollBankName', 'company.payrollBankCode']),
+    );
+    expect(hiringFactPapers().map((p) => p.key)).toEqual([
+      'egycash.hiring.contract',
+      'egycash.hiring.insurance-form-1',
+      'egycash.hiring.bank-letter',
+    ]);
+    // Every fact is printed by one of the three, and no other paper prints any.
+    const printed = new Set(hiringFactPapers().flatMap((p) => preparedSections(p).placeholders));
+    for (const key of HIRING_PAPER_SETTING_PLACEHOLDERS) expect(printed.has(key), key).toBe(true);
+    for (const p of HIRING_PAPERS.filter((x) => !hiringFactPapers().includes(x))) {
+      expect(preparedSections(p).placeholders.filter((key) => HIRING_PAPER_SETTING_PLACEHOLDERS.includes(key)), p.key).toEqual([]);
+    }
+  });
 });
 
 describe('what they print', () => {
@@ -139,7 +186,8 @@ describe('what they print', () => {
     expect(body).toContain('ونسة للتأمينات الإجتماعية');
     expect(CONTRACT.sections.header).toBe('');
     expect(CONTRACT.sections.footer).toContain('<table class="foot">');
-    expect(CONTRACT.revision).toBe(2);
+    // 3: the company's head office and the people who sign for it come from its settings (A29).
+    expect(CONTRACT.revision).toBe(3);
   });
 
   it('keeps his words as he spells them', () => {
@@ -171,7 +219,10 @@ describe('what they print', () => {
   it('puts the employee\'s code into the bank letter, twice, and leaves the bank branch to fill in', () => {
     const body = paper('egycash.hiring.bank-letter').sections.body;
     expect(body.match(/\{\{employee\.employeeCode\}\}/g)).toHaveLength(2);
-    expect(body).toContain('ربط الحساب بكود الشركة (12879)');
+    // The payroll bank and the company's code there: the company's settings (A29), never a figure here.
+    expect(body).toContain('<b>السادة {{company.payrollBankName}} فرع / ');
+    expect(body).toContain('ربط الحساب بكود الشركة ({{company.payrollBankCode}})');
+    expect(paper('egycash.hiring.bank-letter').revision).toBe(3);
     expect(body).toMatch(/فرع \/ \.{10,}/);
   });
 
@@ -266,8 +317,8 @@ describe('«نموذج رقم (1)» — the social-insurance registration', () =
       '<span class="at f1-occ1"><span class="cells c3">{{job.occupationCode1}}</span></span>' +
         '<span class="at f1-occ2"><span class="cells c3">{{job.occupationCode2}}</span></span>',
     );
-    // A newer revision: the boot rewrites the row it wrote before.
-    expect(FORM.revision).toBe(5);
+    // A newer revision: the boot rewrites the row it wrote before. 6: the company's facts (A29).
+    expect(FORM.revision).toBe(6);
   });
 
   it('writes each digit in its own box, left to right, in Arabic figures, and leaves the rest of a row empty', () => {
@@ -282,11 +333,13 @@ describe('«نموذج رقم (1)» — the social-insurance registration', () =
     expect(html).toContain('<span class="at f1-cat">✓</span>'); // «عاملين لدى الغير»
   });
 
-  it('registers the basic wage at 2720 pounds — «رقم 2720 دا يبقا الاجر الاساسي»', () => {
+  it('registers the basic wage from the company\'s settings, in four boxes', () => {
     // The pounds in the last four of the five boxes, the piasters in their two.
     expect(FORM.sections.body).toContain(
-      '<span class="at f1-wage"><span class="cells c4">2720</span></span><span class="at f1-qirsh"><span class="cells c2">00</span></span>',
+      '<span class="at f1-wage"><span class="cells c4">{{company.insuredBasicWage}}</span></span><span class="at f1-qirsh"><span class="cells c2">00</span></span>',
     );
+    const wage = renderFormHtml({ ...FORM, language: 'ar' }, [value('company.insuredBasicWage', '0002')], LETTERHEAD);
+    expect(wage).toContain('<span class="at f1-wage"><span class="cells c4"><i>٠</i><i>٠</i><i>٠</i><i>٢</i></span></span>');
   });
 
   /**
@@ -302,27 +355,36 @@ describe('«نموذج رقم (1)» — the social-insurance registration', () =
     expect(html).toContain('@page scan { margin: 0;');
     expect(html).toContain(FORM_ONE_PAGE_1_PNG.slice(0, 120));
     expect(html).toContain(FORM_ONE_PAGE_2_PNG.slice(0, 120));
-    // What the paper itself holds: the tick, the basic wage, and the company's own number and address.
+    // What the paper itself holds: the tick and the piasters' two zeros. The company's number,
+    // address and basic wage are its settings (A29).
     const own = FORM.sections.body
       .replace(/\{\{[a-zA-Z0-9.]+\}\}/g, '')
       .replace(/<[^>]+>/g, '')
       .replace(/\s+/g, '');
-    expect(own).toBe('✓٣٣٣٨٧٢٦272000٣٣٣٨٧٢٦٩٠داحمدعرابيالمهندسين-الجيزه');
+    expect(own).toBe('✓00');
     expect(FORM.sections.header).toBe('');
     // As the boot writes it: every page, place and row of boxes survives the template's sanitizing.
     expect(preparedSections(FORM).sections.body).toBe(FORM.sections.body);
   });
 
   /**
-   * «رقم المنشاه موجود فيها 8 مربعات هنثبت اول مربع و هنحط من تاني مربع الرقم دا 3338726 بالعربي من
-   * الشمال لليمين … و في الصفحه التاني في حاجه اسمها رقمها التاميني هنثبتة بردو … و العنوان نثبتو
-   * هيبقا 90 د احمد عرابي المهندسين-الجيزه كل الارقام بالعربي».
+   * «رقم المنشاه موجود فيها 8 مربعات هنثبت اول مربع و هنحط من تاني مربع الرقم … بالعربي من الشمال
+   * لليمين … و في الصفحه التاني في حاجه اسمها رقمها التاميني … و العنوان … كل الارقام بالعربي». The
+   * number and the address are the company's settings (A29); the values here are invented.
    */
-  it('fixes the establishment\'s number — the first of its eight boxes empty — and, overleaf, its insurance number and address', () => {
+  it('prints the establishment\'s number from the settings — the first of its eight boxes empty — and, overleaf, its insurance number and address', () => {
     const boxes = (chars: string) => `<span class="cells c7">${[...chars].map((c) => `<i>${c}</i>`).join('')}</span>`;
-    expect(html).toContain(`<span class="at f1-est">${boxes('٣٣٣٨٧٢٦')}</span>`);
-    expect(html).toContain('<span class="at f2-ins">٣٣٣٨٧٢٦</span>');
-    expect(html).toContain('<span class="at f2-addr">٩٠ د احمد عرابي المهندسين-الجيزه</span>');
+    const filled = renderFormHtml({ ...FORM, language: 'ar' }, [
+      value('company.insuranceNumber', '0000001'),
+      value('company.insuranceAddress', '10 شارع التجربة، المدينة'),
+    ], LETTERHEAD);
+    expect(filled).toContain(`<span class="at f1-est">${boxes('٠٠٠٠٠٠١')}</span>`);
+    expect(filled).toContain('<span class="at f2-ins">٠٠٠٠٠٠١</span>');
+    expect(filled).toContain('<span class="at f2-addr">١٠ شارع التجربة، المدينة</span>');
+    // Not set: empty boxes, and nothing overleaf.
+    expect(html).toContain(`<span class="at f1-est">${boxes('       ').replace(/<i> <\/i>/g, '<i>&nbsp;</i>')}</span>`);
+    expect(html).toContain('<span class="at f2-ins"><span class="blank">&nbsp;</span></span>');
+    expect(html).toContain('<span class="at f2-addr"><span class="blank">&nbsp;</span></span>');
   });
 
   // «في الصفحه التانيه فالنموزج اقر انا دي سبها متكتبش فيها اسم الموظف».

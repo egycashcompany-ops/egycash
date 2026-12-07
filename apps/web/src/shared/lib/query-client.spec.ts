@@ -10,9 +10,13 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { QueryObserver, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ErrorCodes } from '@ecms/contracts';
+import { store } from '../../store';
+import { setLocale } from '../../store/localeSlice';
 import { toast } from '../ui/toast/toast-store';
-import { post } from './api-client';
-import { queryClient } from './query-client';
+import { ApiError, post } from './api-client';
+import { errorMessage } from './errors';
+import { queryClient, toastFailure } from './query-client';
 
 /** `actionNeedsConnection`, in whichever language the store speaks. */
 const OFFLINE_WORDS = [
@@ -355,5 +359,65 @@ describe('no call site sets its own networkMode', () => {
     expect(app).toMatch(
       /queryKey: \['platform', 'auth', 'bootstrap'\],[^}]*networkMode: 'always',/,
     );
+  });
+});
+
+// A29 — a toast's title is one line, cut short with … past its width. The contract refused for a
+// company fact said its whole sentence as the title, and the reader never saw where to complete the
+// facts: it is a short title now, with the rest as its description. Every other failure keeps the
+// one-line title it had.
+describe('the global toast of a failure', () => {
+  const refused = (field: string): ApiError =>
+    new ApiError(ErrorCodes.CONTRACT_VARIABLES_MISSING, 'missing required values', 422, [
+      { field, code: 'VALUE_MISSING', message: 'required value is empty' },
+    ]);
+  const before = store.getState().locale.locale;
+  afterEach(() => {
+    store.dispatch(setLocale(before));
+  });
+
+  it('says a contract refused for a company fact as a short title, with where to go under it', () => {
+    const error = vi.spyOn(toast, 'error');
+    store.dispatch(setLocale('ar'));
+    toastFailure(refused('company.signatoryName'));
+    store.dispatch(setLocale('en'));
+    toastFailure(refused('company.headOfficeAddress'));
+    expect(error.mock.calls).toEqual([
+      [
+        'تعذّر توليد العقد.',
+        '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+      ],
+      [
+        'The contract cannot be generated.',
+        'The company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page, then generate again.',
+      ],
+    ]);
+  });
+
+  it('raises it so from a mutation with no onError of its own — «توليد المستند» on the contract', async () => {
+    const error = vi.spyOn(toast, 'error');
+    store.dispatch(setLocale('ar'));
+    const mutation = queryClient.getMutationCache().build(queryClient, {
+      mutationFn: () => Promise.reject(refused('company.legalRepresentativeName')),
+    });
+    await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(ApiError);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0]).toEqual([
+      'تعذّر توليد العقد.',
+      '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+    ]);
+  });
+
+  it('keeps every other failure its one-line title, with no description', () => {
+    const error = vi.spyOn(toast, 'error');
+    store.dispatch(setLocale('ar'));
+    const others = [
+      refused('employee.fullName'),
+      new ApiError(ErrorCodes.CONTRACT_VARIABLES_MISSING, 'missing required values: x', 422),
+      new ApiError('CONFLICT', 'conflict', 409),
+      new ApiError('INTERNAL', 'Unexpected error', 500),
+    ];
+    for (const other of others) toastFailure(other);
+    expect(error.mock.calls).toEqual(others.map((other) => [errorMessage(other, 'ar')]));
   });
 });

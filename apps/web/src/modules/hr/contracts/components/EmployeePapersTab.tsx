@@ -30,6 +30,7 @@ import {
 } from '../api/contract-queries';
 import { AmendRenewDialog } from './ContractActionDialogs';
 import { ContractStatusBadge } from './ContractStatusBadge';
+import { toastContractNote } from './contract-note-toast';
 import { PaperTile } from './PaperTile';
 import { PaperValuesForm } from './PaperValuesForm';
 
@@ -131,7 +132,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
       }
       writePrintWindow(win, set.html);
       if (set.contract?.created === true) toast.success(t('hiringPack.contractCreated', { code: set.contract.code }));
-      if (set.contractNote !== null) toast.warning(t(`hiringPack.note.${set.contractNote}`));
+      toastContractNote(t, set.contractNote);
     } catch {
       win.close(); // the error itself is surfaced globally
     }

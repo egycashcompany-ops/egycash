@@ -36,11 +36,21 @@ import {
 import { store } from '../../store';
 import { toast } from '../ui/toast/toast-store';
 import { unansweredAs } from './api-client';
-import { errorMessage, networkErrorMessage } from './errors';
+import { companyFactsMissingToast, errorMessage, networkErrorMessage } from './errors';
 
-/** The global toast: a failure, worded in the reader's language. */
+/**
+ * The global toast: a failure, worded in the reader's language. A contract refused for a company
+ * fact (A29) is a short title with where to complete the facts under it — a toast's title is one
+ * line, cut short past its width; every other failure is its one-line title, as before.
+ */
 export const toastFailure = (error: unknown): void => {
-  toast.error(errorMessage(error, store.getState().locale.locale));
+  const locale = store.getState().locale.locale;
+  const split = companyFactsMissingToast(error, locale);
+  if (split !== null) {
+    toast.error(split.title, split.description);
+    return;
+  }
+  toast.error(errorMessage(error, locale));
 };
 
 /**

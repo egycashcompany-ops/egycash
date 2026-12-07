@@ -55,9 +55,29 @@ export const CONTRACT_VARIABLE_CATALOG: ContractVariableDto[] = [
   { key: 'employment.startDay', label: { en: 'Start date — day', ar: 'تاريخ المباشرة — اليوم' }, source: 'employment', sample: '15', required: false },
   { key: 'employment.startMonth', label: { en: 'Start date — month', ar: 'تاريخ المباشرة — الشهر' }, source: 'employment', sample: '11', required: false },
   { key: 'employment.startYear', label: { en: 'Start date — year', ar: 'تاريخ المباشرة — السنة' }, source: 'employment', sample: '2026', required: false },
+  // A29 — «بيانات الشركة في أوراق التعيين»: the company's facts the hiring papers print, from the
+  // settings HR keeps (`paper-settings/`), never typed per person and never written in a template.
+  // The contract's first party is REQUIRED (a contract is not generated without it); the rest print
+  // a dotted line or empty boxes when not set. Samples are invented.
+  { key: 'company.headOfficeAddress', label: { en: 'Company head-office address', ar: 'عنوان المقر الرئيسي للشركة' }, source: 'company', sample: 'عنوان المقر الرئيسي', required: true },
+  { key: 'company.legalRepresentativeName', label: { en: 'Company’s legal representative', ar: 'الممثل القانوني للشركة' }, source: 'company', sample: 'اسم الممثل القانوني', required: true },
+  { key: 'company.signatoryName', label: { en: 'Authorized signatory for the company', ar: 'المفوض بالتوقيع عن الشركة' }, source: 'company', sample: 'اسم المفوض بالتوقيع', required: true },
+  { key: 'company.insuranceNumber', label: { en: 'Establishment insurance number', ar: 'الرقم التأميني للمنشأة' }, source: 'company', sample: '0000001', required: false },
+  { key: 'company.insuranceAddress', label: { en: 'Establishment address at social insurance', ar: 'عنوان المنشأة لدى التأمينات' }, source: 'company', sample: 'عنوان المنشأة', required: false },
+  { key: 'company.insuredBasicWage', label: { en: 'Insured basic wage (pounds)', ar: 'الأجر الأساسي المؤمَّن عليه (بالجنيه)' }, source: 'company', sample: '0001', required: false },
+  { key: 'company.payrollBankName', label: { en: 'Payroll bank', ar: 'بنك حسابات المرتبات' }, source: 'company', sample: 'اسم البنك', required: false },
+  { key: 'company.payrollBankCode', label: { en: 'Company code at the bank', ar: 'كود الشركة لدى البنك' }, source: 'company', sample: '00001', required: false },
 ];
 
 export const CATALOG_KEYS = new Set(CONTRACT_VARIABLE_CATALOG.map((v) => v.key));
 
 export const isRequiredVariable = (key: string): boolean =>
   CONTRACT_VARIABLE_CATALOG.find((v) => v.key === key)?.required ?? false;
+
+/**
+ * A29 — is this one of the COMPANY's facts (`source: 'company'`, `company.name` included)? They are
+ * never typed per person: «عقد جديد» and the candidate's and employee's paper values do not offer
+ * them, and the resolver ignores an override of one.
+ */
+export const isCompanyFact = (key: string): boolean =>
+  CONTRACT_VARIABLE_CATALOG.find((v) => v.key === key)?.source === 'company';

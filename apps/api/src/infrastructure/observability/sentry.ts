@@ -92,11 +92,15 @@ const SECRET_BODY_ROUTES = [
   // Every auth route, offline use's included; the trailing slash keeps `/api/v1/authz…` out.
   '/api/v1/auth/',
   '/api/v1/fleet/fuel-cards',
+  // A29 — «بيانات الشركة في أوراق التعيين»: the company's facts (the bank code, the establishment's
+  // insurance number, the signatory…) — company data, read only with the template grant.
+  '/api/v1/hr/contract-templates/hiring-paper-settings',
 ];
 
 /**
  * The register routes (the import upload), the maintenance mailbox, the fingerprint agent's, every
- * auth route (passwords, codes, offline use's check secret) and the fuel cards' (the PIN).
+ * auth route (passwords, codes, offline use's check secret), the fuel cards' (the PIN) and the
+ * hiring papers' company facts.
  */
 export const isSecretBodyUrl = (url: string): boolean => {
   const routed = url.toLowerCase().replace(/(?<!:)\/{2,}/g, '/');

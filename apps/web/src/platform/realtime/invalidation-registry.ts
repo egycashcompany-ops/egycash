@@ -411,6 +411,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['hr', 'settlement'],
   ],
   'hr.contractBranding': [['hr', 'contracts']],
+  'hr.hiringPaperSettings': [['hr', 'contracts']],
   'hr.contractTemplate': [['hr', 'contracts']],
   'hr.insuranceJobTitle': [['hr', 'contracts', 'insuranceJobTitles']],
   'hr.contractType': [['hr', 'contracts']],

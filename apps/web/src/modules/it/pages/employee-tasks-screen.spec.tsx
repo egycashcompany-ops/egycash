@@ -142,11 +142,17 @@ const BOARD: ItEmployeeTaskBoardDto = {
 };
 
 /** A background read that failed with the last answer still held: status `error`, data kept. */
-const failRead = (qc: QueryClient, queryKey: readonly unknown[], error: ApiError): void => {
+const failRead = (
+  qc: QueryClient,
+  queryKey: readonly unknown[],
+  error: ApiError,
+  fetching = false,
+): void => {
   const query = qc.getQueryCache().find({ queryKey });
   if (query === undefined) throw new Error(`no query ${JSON.stringify(queryKey)}`);
   query.setState({
     ...query.state,
+    fetchStatus: fetching ? 'fetching' : 'idle',
     status: 'error',
     error,
     // After the last good read, as a later poll's failure is.
@@ -520,11 +526,15 @@ const renderTask = (
   data: ItEmployeeTaskDto,
   failed?: ApiError,
   threadFailed?: ApiError,
+  readingAgain = false,
 ): string => {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // A page already open: its reads are as they stand, not read again for this render.
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnMount: false } },
+  });
   qc.setQueryData(employeeTaskKeys.task(TASK), data);
   qc.setQueryData(employeeTaskKeys.thread(TASK), THREAD);
-  if (failed !== undefined) failRead(qc, employeeTaskKeys.task(TASK), failed);
+  if (failed !== undefined) failRead(qc, employeeTaskKeys.task(TASK), failed, readingAgain);
   if (threadFailed !== undefined) failRead(qc, employeeTaskKeys.thread(TASK), threadFailed);
   return wrap(
     locale,
@@ -693,6 +703,19 @@ describe.each(LOCALES)('the task page — %s', (locale) => {
     expect(text(html)).toContain(tr('it.employeeTasks.unavailable'));
     expect(html).not.toContain('data-task-composer');
     expect(html).not.toContain('data-task-post');
+  });
+
+  it('waits for the answer when a task lost before is read again, rather than say the old loss first', () => {
+    // Added back, the reader opens the task again: the cached 404 is being read afresh.
+    const gone = new ApiError('NOT_FOUND', 'Not found', 404);
+    const html = renderTask(locale, EMPLOYEE, task(), gone, undefined, true);
+    expect(html).toContain('data-task-checking=""');
+    expect(text(html)).not.toContain(tr('it.employeeTasks.unavailable'));
+    expect(html).not.toContain('data-task-post');
+    // Not being read: the loss is said.
+    expect(text(renderTask(locale, EMPLOYEE, task(), gone))).toContain(
+      tr('it.employeeTasks.unavailable'),
+    );
   });
 
   it('takes the task off the page when a later read answers 403 — no live buttons left behind', () => {

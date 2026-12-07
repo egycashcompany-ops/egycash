@@ -50,7 +50,7 @@ describe('the create and edit dialog', () => {
 describe('the comment box', () => {
   const composer = source('EmployeeTaskComposer.tsx');
 
-  const sending = 'const sending = comment.isPending || uploading;';
+  const sending = 'const sending = comment.isPending || uploading || posting;';
   const busy = 'const busy = sending || images.preparing;';
 
   it('takes no pick, drop or paste while a comment or its images are on their way', () => {
@@ -219,5 +219,18 @@ describe('what the browser check found', () => {
   it('says a lost task once, on the page: the global handler adds no toast for it', () => {
     const api = source('../api/employee-tasks-api.ts');
     expect(api.split('meta: { pageShows: taskReadIsLost },').length - 1).toBe(2);
+  });
+});
+
+describe('what the browser re-check found', () => {
+  it('locks the comment box from the very frame of the press', () => {
+    const composer = source('EmployeeTaskComposer.tsx');
+    expect(composer).toContain('const sending = comment.isPending || uploading || posting;');
+    const post = between(composer, 'const post = async', 'return (');
+    expect(post.indexOf('setPosting(true);')).toBeGreaterThan(-1);
+    expect(post.indexOf('setPosting(true);')).toBeLessThan(
+      post.indexOf('await comment.mutateAsync'),
+    );
+    expect(post).toContain('} finally { setPosting(false); }');
   });
 });

@@ -79,8 +79,13 @@ export const EmployeeTaskComposer = ({
     imageIds: readonly string[];
   } | null>(null);
   const closed = isItEmployeeTaskClosed(task.status);
+  /**
+   * Set at the press itself: the mutation's own pending state reaches React a moment later, and the
+   * box must lock — its images' removal included — from the very frame of the press.
+   */
+  const [posting, setPosting] = useState(false);
   /** A comment on its way: posting, or its images going up. */
-  const sending = comment.isPending || uploading;
+  const sending = comment.isPending || uploading || posting;
   /** …or a pick still being drawn small: the comment cannot be sent yet. */
   const busy = sending || images.preparing;
   const drop = useImageDropAndPaste(
@@ -124,6 +129,7 @@ export const EmployeeTaskComposer = ({
     if (text === '' || busy) return;
     // The images this comment goes with: those in the box now — it takes no other until they are up.
     const attached = images.items.filter((image) => image.state === 'ready');
+    setPosting(true);
     try {
       const entry = await comment.mutateAsync({
         id: task.id,
@@ -142,6 +148,8 @@ export const EmployeeTaskComposer = ({
       }
     } catch (error) {
       toast.error(errorMessage(error, locale));
+    } finally {
+      setPosting(false);
     }
   };
 

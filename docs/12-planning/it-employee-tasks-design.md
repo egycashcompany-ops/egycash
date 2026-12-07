@@ -368,7 +368,8 @@ nothing, so the browser cannot open the file in the app's place and lose the for
 If an image fails, the task or comment still stands. The dialog or composer says which image
 failed and offers «إضافة صورة» to try again, for 30 minutes after the post or comment was made.
 
-**While a comment is on its way** (posting, or its images going up), the comment box takes no
+**While a comment is on its way** (posting, or its images going up, from the very frame of the
+press), the comment box takes no
 typing, pick, drop, paste or Ctrl+Enter. A comment's images are exactly those in the box when it was
 sent: they are what is uploaded, and what leaves the box once up. None of them is offered for removal
 while they go up, nor are a new task's images once it is saved. While a picked image is still being
@@ -834,7 +835,9 @@ itself, because it has no reach data.
     cleared at sign-out). Only the task query's latest read writes the loss: a read cancelled for a
     newer one, settling late, changes nothing. The thread keeps no loss of its own and keeps
     polling: a thread read refused for good asks for the task at once, so the page leaves without
-    waiting, and a refusal that passes mends itself at the thread's next read.
+    waiting, and a refusal that passes mends itself at the thread's next read. A task lost before
+    and read again — the page opened on it once more, or Retry — shows the loading state until the
+    answer, rather than the old loss first.
   - The search box and the address keep exactly what was typed, blanks included; the query sends
     the trimmed text, at most `IT_EMPLOYEE_TASK_SEARCH_MAX` (100) characters of it, so a long
     search is cut, never refused.
@@ -1391,3 +1394,15 @@ way:
   the thread now keeps polling, its loss left to the task's read (§7.4);
 - a task read cancelled for a newer one could still write the loss when it settled, late; only the
   query's latest read writes it now (§7.4).
+
+A seventh review, of those fixes, found nothing. A second browser check then ran on the result
+(c15b65e2): the page never scrolls sideways, with 17 cards over the six columns; notes in either
+language keep their place; the full-size view fits at 1440 × 1000 and 1280 × 720; a lost task is said
+once, with no toast and no further read; a reader added back sees the task and new comments within
+about 30 seconds; the program search box has its name; and the whole story, created to confirmed,
+ran clean. It found two small things, both fixed with a test that fails without the fix:
+- after Send, the comment box still offered its images' removal for one frame, until the
+  mutation's pending state reached React (the images sent stayed right); the box now locks at the
+  press itself (§3.5);
+- a reader added back saw «هذه المهمة لم تعد متاحة لك» for a moment before the task, while the
+  cached loss was read again; the page now waits for that answer (§7.4).

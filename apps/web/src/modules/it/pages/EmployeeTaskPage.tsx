@@ -568,10 +568,12 @@ export const EmployeeTaskPage = (): JSX.Element => {
   const { id = '' } = useParams();
   const task = useEmployeeTask(id);
 
-  if (task.isPending) {
+  // A task lost before, read again (the page opened on it once more, or Retry): wait for the answer
+  // rather than say the old loss first.
+  if (task.isPending || (taskReadIsLost(task.error) && task.isFetching)) {
     return (
       <PageContainer>
-        <div className="space-y-4">
+        <div className="space-y-4" data-task-checking="">
           <Skeleton className="h-8 w-64" />
           <Skeleton className="h-48 w-full" />
         </div>

@@ -238,6 +238,8 @@ Every string goes into the `it.employeeTasks.*` keys of the shared
 | picker hint | «يظهر هنا من لديهم حساب على ECMS فقط» | Only people with an ECMS login appear here |
 | refused drop | «لا يمكن نقل مهمة لست مكلَّفًا بها» | You cannot move a task you are not assigned to |
 | refused drop (manager) | «يؤكّد المسؤول المهمة أو يعيدها من «بانتظار التأكيد» فقط» | A manager confirms or returns a task only from «Awaiting confirmation» |
+| refused drop (back to new) | «لا تعود المهمة إلى «جديدة»» | A task does not go back to «New» |
+| refused drop (closed) | «المهمة مغلقة» | This task is closed |
 | one of several finished | «سُجّل أنك أنهيتها — بانتظار الباقين» | Recorded as finished — waiting for the others |
 | unreadable image | «تعذّرت قراءة الصورة» | The image could not be read |
 | empty, assigned to me | «لا توجد مهام مسندة إليك» | No tasks are assigned to you |
@@ -260,8 +262,9 @@ Under it:
   boundary.
   - «المسندة إليّ» (`assignedToMe`): the tasks the reader is an assignee of. It is the default for a
     reader without the assign key.
-  - «التي أسندتها» (`createdByMe`): the tasks the reader created. It is shown to anyone who created a
-    task.
+  - «التي أسندتها» (`createdByMe`): the tasks the reader created. It is offered to holders of the
+    assign key, to anyone whose board shows a task they created, and whenever the URL names it: the
+    web cannot otherwise know who has created a task.
   - «كل المهام» (`all`): every task the reader may open (§5.1). It is shown to holders of the assign
     key, or of the view key above `own`, and is the default for assign-key holders, so a covering
     manager sees «بانتظار تأكيدك» without switching.
@@ -304,9 +307,15 @@ Nobody is both an assignee and a manager of one task (§1.3 item 5), so a drop h
   - «مؤجلة» → `postponed`, and asks for the reason;
   - «بانتظار التأكيد» → `finished`, and offers the note;
 - **a manager** dropping a card from «بانتظار التأكيد»:
-  - on «مكتملة» confirms it;
+  - on «مكتملة» opens the confirm dialog, with its optional note, because a confirmation is final;
   - on «قيد التنفيذ» returns it, and asks for the note and for who goes back;
-- **anything else** is refused, with one of the two "refused drop" messages (§2.3).
+- **anything else** is refused, with one of the "refused drop" messages (§2.3):
+  - an assignee dropping on «مكتملة» or «ملغاة» gets the manager message;
+  - an assignee dropping on «جديدة» gets «لا تعود المهمة إلى «جديدة»»;
+  - any drop of a confirmed or cancelled card gets «المهمة مغلقة».
+
+The card carries only the next-step button and «بانتظار تأكيدك» (§3.2). Every other move is a button
+on the task page: all the step choices, and confirm, return, edit and cancel.
 
 When one assignee of several finishes, the card may stay where it is, and the toast says «سُجّل أنك
 أنهيتها — بانتظار الباقين».
@@ -446,7 +455,8 @@ stored placement:
   assignee.branchId, assignee.departmentId)`. This is the function behind `keyReachesBranch`, which
   IT's asset moves use; here it is called with the assignee's department too;
 - `own`: never;
-- an assignee with no `branchId` is covered only at `organization`.
+- an assignee with no `branchId` is covered only at `organization`. This is checked first, so it
+  holds for a section holder too.
 
 `keyCoversUnit` returns false for `section`, which is why the section case is spelled out.
 
@@ -605,7 +615,11 @@ The thread uses IT's shared `buildItTimelineModel`, as tickets do, and its rows 
   - `clientRequestId`, with a partial unique index on (`subjectId`, `actorUserId`,
     `clientRequestId`), so the same author's repeat is stored once and another author's id never
     collides.
-- **A return** writes one `returned` row per person sent back, each with the note.
+- **A create** writes one `created` row. **An edit** writes `edited` only when the title, the
+  description, the program or the due date changed, and one `assigneeAdded` or `assigneeRemoved`
+  row per person added or removed.
+- **A return** writes one `returned` row per person sent back, each with the note, and clears
+  those people's own step note (their earlier «أنهيتها» note no longer describes the work).
 - **The return, confirm and cancel note** goes in the timeline's own `notes`.
 - **A comment's images** live on the task (`images[].commentId`), so the thread read takes them
   from the task it already loaded.
@@ -631,7 +645,7 @@ The thread uses IT's shared `buildItTimelineModel`, as tickets do, and its rows 
 | `POST /:id/return` | assign + manager | `{ note, assigneeUserIds? }` | as confirm; 400 an id that is not a finished assignee |
 | `POST /:id/cancel` | assign + manager | `{ note }` | 404; 403 `…_NOT_MANAGER`; 422 `…_CLOSED` |
 | `POST /:id/comments` | view or assign + participant | `{ body, clientRequestId }`, `body` 1–2,000 characters. The same author's repeated `clientRequestId` returns the first comment (200) | 404; 403 `IT_EMPLOYEE_TASK_NOT_PARTICIPANT`; 422 `…_CLOSED` |
-| `POST /:id/images` | view or assign + §5.2 image rule | Multipart through IT's `signedCopyUpload()` (field `file`, one file, 15 MB outer cap): the image, `clientFileId` (UUID) and `commentId` (absent for the post). A repeated `clientFileId` adds nothing (200). At most 10 images on the post and 6 per comment. | 404 (also a `commentId` that is not a comment of this task); 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER` (someone else's post or comment); 422 `…_CLOSED`, `IT_EMPLOYEE_TASK_UPLOAD_WINDOW` (past 30 minutes), `IT_EMPLOYEE_TASK_TOO_MANY_FILES`, `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED` |
+| `POST /:id/images` | view or assign + §5.2 image rule | Multipart through IT's `signedCopyUpload()` (field `file`, one file, 15 MB outer cap): the image, `clientFileId` (UUID) and `commentId` (absent for the post). A repeated `clientFileId` adds nothing (200). At most 10 images on the post and 6 per comment, counting removed ones (§9, "bound what one person can add"). | 404 (also a `commentId` that is not a comment of this task); 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER` (someone else's post or comment); 422 `…_CLOSED`, `IT_EMPLOYEE_TASK_UPLOAD_WINDOW` (past 30 minutes), `IT_EMPLOYEE_TASK_TOO_MANY_FILES`, `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED` |
 | `DELETE /:id/images/:fileId` | view or assign + uploader or manager | Marks the image removed (a conditional update that leaves `__v` alone), soft-deletes the file, and appends an `imageRemoved` row. On a closed task, a manager only | 404; 403 `IT_EMPLOYEE_TASK_NOT_UPLOADER` |
 
 **Error codes:**
@@ -734,10 +748,17 @@ itself, because it has no reach data.
   - `read`: the caller may open the task (§5.1);
   - `write`: the caller is a participant and the task is not closed;
   - `delete`: the caller manages the task, or IT's removal route has just marked one of the caller's
-    own images removed (an entry with `removedBy` = the caller whose file is still live).
+    own images removed (an entry with `removedBy` = the caller whose file is still live), or IT's
+    own withdrawal of the caller's upload is running (below).
 
   The authorizer is told the task, not the file, so it cannot check one image's poster itself. That
   is why IT's route checks the poster (§5.2), marks the image removed, and only then deletes the file.
+
+  The withdrawal case: when the `$push` after an upload matches nothing, the stored file must be
+  withdrawn, and a comment's author who does not manage the task would otherwise be refused. That
+  one `softDelete` call runs inside an `AsyncLocalStorage` mark naming the task and the caller
+  (`employee-task-images.ts`), and the authorizer accepts the caller's delete only while that mark
+  is set. The platform's `/files` routes never set it.
 
   The platform's own file endpoints ask the same questions, so a reader cannot remove someone else's
   image there either. What remains, for platform administrators only:
@@ -752,7 +773,7 @@ itself, because it has no reach data.
   conditional `$push` onto `images[]`. The `$push` requires all of these:
   - the task is not closed;
   - the `clientFileId` is not there yet;
-  - the post or the comment has fewer than its cap.
+  - the post or the comment has fewer than its cap, removed images included.
 
   If the `$push` matches nothing, the stored file is withdrawn, as vehicle checks do. A repeat of the
   same `clientFileId` then answers with what is there, and anything else with the rule it broke.
@@ -778,6 +799,7 @@ itself, because it has no reach data.
   - The board and the task page read again every 30 seconds while the tab is visible
     (`refetchInterval`, which React Query pauses in the background), and on focus.
   - A person who taps a notification opens the task with a fresh read.
+  - The thread is read whole, 100 entries a page, at most 20 pages (2,000 entries).
 - **Pure rules** in `lib/employee-tasks.ts`, with a spec:
   - the columns;
   - the next-step button;
@@ -803,17 +825,24 @@ itself, because it has no reach data.
 
 **Notification templates.** The texts live in `employee-task-templates.ts`, where the formal-Arabic
 check reads them; the IT seed ensures them. Each is category `workflow`, priority `normal`, with no
-expiry (`defaultExpiryHours: null`), and lists its `variables`. A template renders one `data` map into
-both languages, so a person's name is passed twice: `byAr` and `byEn`. `excerpt` is the comment's
-first 120 characters.
+expiry (`defaultExpiryHours: null`), and lists its `variables`. Who acted is one variable, `by`. A
+template renders one `data` map into both languages, and the platform requires every declared
+variable to appear in both (`contentAgreesWithVariables`, which the template screen enforces), so a
+`byAr` that the English text never says would make the template impossible to edit. Each notice is
+therefore sent once per reading language (`userService.localesAmong`), each group with the name in
+its own language, as HR's announcements do (`hr/announcements/send-localised.ts`). A stored notice
+holds the name in its recipient's language only. `excerpt` is the comment's first 120 characters.
 
 | Key (`ItEmployeeTaskTemplates`) | To | Channels | Subject (ar / en) | Body (ar / en) |
 |---|---|---|---|---|
-| `it.employeeTask.assigned` | each assignee added, at create or edit | in-app, push | «مهمة جديدة: {{code}}» / New task: {{code}} | «أسند إليك {{byAr}} المهمة «{{title}}».» / {{byEn}} assigned you «{{title}}». |
+| `it.employeeTask.assigned` | each assignee added, at create or edit | in-app, push | «مهمة جديدة: {{code}}» / New task: {{code}} | «أسند إليك {{by}} المهمة «{{title}}».» / {{by}} assigned you «{{title}}». |
 | `it.employeeTask.awaitingConfirmation` | the creator | in-app, push | «بانتظار تأكيدك: {{code}}» / Awaiting your confirmation: {{code}} | «أنهى جميع المكلَّفين المهمة «{{title}}».» / Everyone finished «{{title}}». |
-| `it.employeeTask.returned` | the assignees sent back | in-app, push | «أُعيدت إليك المهمة {{code}}» / {{code}} was returned to you | «أعاد {{byAr}} المهمة «{{title}}»: {{note}}» / {{byEn}} returned «{{title}}»: {{note}} |
-| `it.employeeTask.commented` | the creator and every assignee, except the comment's author | in-app | «تعليق جديد على {{code}}» / New comment on {{code}} | «{{byAr}}: {{excerpt}}» / {{byEn}}: {{excerpt}} |
+| `it.employeeTask.returned` | the assignees sent back | in-app, push | «أُعيدت إليك المهمة {{code}}» / {{code}} was returned to you | «أعاد {{by}} المهمة «{{title}}»: {{note}}» / {{by}} returned «{{title}}»: {{note}} |
+| `it.employeeTask.commented` | the creator and every assignee, except the comment's author | in-app | «تعليق جديد على {{code}}» / New comment on {{code}} | «{{by}}: {{excerpt}}» / {{by}}: {{excerpt}} |
 
+- **Who is left out.** A recipient who no longer holds `itEmployeeTask.view` or
+  `itEmployeeTask.assign` (for example an account the HR-only confinement restricted after it was
+  assigned, §9) gets no notice, because a notice carries the task's title and a comment's text.
 - **How they are sent.** After the commit, best effort. A failure is logged at `warn` and never
   undoes the task change. Procurement's notices are also never allowed to undo their change
   (`purchase-request-notices.ts`), but they swallow failures without logging; the logging is new

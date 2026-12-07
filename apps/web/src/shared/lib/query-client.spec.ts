@@ -106,6 +106,36 @@ describe('no query toast while not online', () => {
   });
 });
 
+describe('a failure the page shows by itself (meta.pageShows)', () => {
+  const key = ['spec', 'page-shows'];
+  const shows = (error: unknown): boolean => error instanceof RangeError;
+
+  const refetchFailingWith = async (failure: Error): Promise<void> => {
+    await queryClient.fetchQuery({ queryKey: key, queryFn: () => Promise.resolve(1) });
+    await queryClient
+      .fetchQuery({
+        queryKey: key,
+        staleTime: 0,
+        retry: false,
+        meta: { pageShows: shows },
+        queryFn: () => Promise.reject(failure),
+      })
+      .catch(() => undefined);
+  };
+
+  it('is not toasted: the page says it in its own words', async () => {
+    const error = vi.spyOn(toast, 'error');
+    await refetchFailingWith(new RangeError('lost'));
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('leaves any other failure of that query to the toast', async () => {
+    const error = vi.spyOn(toast, 'error');
+    await refetchFailingWith(new TypeError('Failed to fetch'));
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a query with nothing to show is never paused (offline-mode design §3.8)', () => {
   // Mounted, as `QueryClientProvider` mounts it: that is what hears the reconnect.
   beforeEach(() => {

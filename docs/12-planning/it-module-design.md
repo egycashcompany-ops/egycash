@@ -21,6 +21,11 @@ installed software, license management and license expiry · warranty tracking, 
 contacts · module dashboards and warranty/asset reports · the events that make all of it
 automatable.
 
+**Added after the MVP (FR-23, §17 2026-12-07):** employee tasks («مهمات الموظفين», §2.13) — work a
+manager in ANY department gives to the people under them, each assignee reporting their own step and
+a manager confirming the result. It lives in IT because the owner put it there («فى الـ IT»); it is
+not a help-desk ticket, and it has no priorities, labels, checklists or time tracking.
+
 **Non-goals (this module, this phase):**
 
 - **Asset accounting** — purchase cost is *recorded* (it is part of the asset's identity card),
@@ -48,9 +53,10 @@ consumes it as-is. This is the section that guarantees the module adds *domain*,
 |---|---|---|
 | **RBAC + permission matrix** | `packages/contracts/permissions/def.ts`, module manifests, generated matrix | `declarePermissions('it', …)` in the manifest; closed action vocabulary + documented specials (§7) |
 | **Data scopes** (own/section/department/branch/organization) | contracts `DATA_SCOPES`, `base.repository.ts` | assets and tickets carry `branchId`; "my tickets" is the `own` scope, not custom code (§7) |
+| **Employee Self-Service** (system role) | `employee-self-service`, created by HR's seed; every employee login holds it at `own` from the moment the login is linked | IT's seed adds `itEmployeeTask.view` to it on every start (`rbacService.addSystemRoleGrants`, as HR's loans do), so every employee login opens the tasks they created or are given — FR-23, §7; an administrator's role edit cannot take it away, only a code change can |
 | **Audit** | `platform/audit` + `AUDIT_ACTIONS` | every mutation audited; six named actions added to the closed vocabulary (§10) |
 | **Entity timeline (activity+audit)** | audit F1/F2, BD-007 | ops-level history for any IT record; *business* history is module-owned (§2.3, D3) |
-| **Files** | `platform/files`, additive attachments | ticket + comment + asset attachments; no new upload path (§2, §5) |
+| **Files** | `platform/files`, additive attachments | ticket + comment + asset attachments; no new upload path (§2, §5) · a task's images (FR-23) through IT's own one-image route (`signedCopyUpload()`, then `fileService.upload`), beside the vehicle checks' photo route (§2.12, §2.13) |
 | **Notifications** | `notificationTemplateService.ensure`, channel adapters, quiet hours | seven templates seeded by the module seed (§8.2) |
 | **Event bus + outbox** | ADR-008 envelopes, generated event catalog | all §8 events declared with Zod payloads → they appear in the automation trigger picker automatically |
 | **Automation engine** | ADR-018 | §8 *is* the integration; nothing else needed |
@@ -83,6 +89,7 @@ picker excepted (ADR-037).
 | `maintenanceOrder:global` | `MO-00001` | every maintenance order |
 | `consumable:global` | `CON-00001` | every consumables-store item (§2.11), permanent |
 | `consumableMemo:global` | `EGYCASH-IT-CON-0001` | every consumables memo (§2.11) — the paper's own series |
+| `employeeTask:global` | `TSK-00001` | every employee task (§2.13), permanent |
 
 Global and monotonic — no per-branch or per-year partitions (the employee-number precedent;
 §13-Q1 lets the owner change format labels before freeze, not the allocation model). A unique
@@ -930,6 +937,28 @@ clientRequestId (unique — a repeated send returns the same report) }` — seve
 day; the car, day, answers and notes never change, and only the reporter adds photos, within 24
 hours of filing; no `employeeId` path.
 
+### 2.13 `it_employee_tasks` — Employee task («مهمات الموظفين», FR-23)
+
+Work a manager gives to one or more of the people under them, read like a post with a thread of
+comments and screenshots; each assignee reports their own step, and a manager confirms the result or
+returns it (§17, 2026-12-07). The full design is
+[it-employee-tasks-design.md](it-employee-tasks-design.md).
+
+`{ code (TSK-00001, unique ux_code), clientRequestId (unique with createdBy — a double tap creates one
+task), title, description?, dueDate? (a Cairo day), program? { id, name, publisher } (a snapshot of
+the software product), status (derived from the steps until confirmed or cancelled, §4.9),
+creatorScope (the creator's assign scope), assignees [1–20 { userId, name, code, branchId,
+departmentId, sectionId, step, note, stepAt }], images [≤ 10 on the post, ≤ 6 per comment, Files
+refs, category it-employee-task-images; a removed one keeps its entry with removedAt], createdByName,
+confirmed… and cancelled… stamps, commentCount, lastActivityAt }` — no `employeeId` path; nothing
+deletes a task. **`it_employee_task_events`** is the thread: history and comments in one append-only
+stream, IT's timeline model, as a ticket's.
+
+The scope anchor is the ASSIGNEES' placement, copied from each login when assigned
+(`user.organization`), not a branch on the task. A task is readable by its creator, by its assignees,
+and by anyone whose `itEmployeeTask.view` or `.assign` reaches at least one assignee — one `$or` the
+repository builds over `assignees.branchId` / `.departmentId` / `.sectionId` (§7).
+
 ## 3. Relationships
 
 ```
@@ -962,6 +991,12 @@ it_catalog_items(consumableType) 1─n it_consumables (one per item per branch)
 it_locations ──n─1 platform branches                      (a branch's places, «المواقع»)
 it_vehicle_checks ──n─1 fleet_vehicles (id + code/branch snapshot, read through it/fleet-boundary.ts)
    └── photos ──n─1 platform files                          (≤ 5 per report)
+it_employee_tasks ──n─1 platform users                     (the creator)
+   ├──n─n platform users                                   (1–20 assignees: name, code and placement
+   │                                                         copied from the login when assigned)
+   ├──n─0..1 it_software_products                          (the program, a snapshot)
+   ├──1─n it_employee_task_events                          (the thread: history + comments)
+   └── images ──n─1 platform files                          (≤ 10 on the post, ≤ 6 per comment)
 ```
 
 Cross-module references are **by id + event subscription only** — IT never imports HR or Fleet
@@ -1044,6 +1079,20 @@ Created directly or from a ticket (`ticketId` link). Start → asset `underMaint
 | `it.expirySweep` | daily 04:20 | warranty + license expiring/expired events within warn windows (set-once marks on the docs, Fleet FR-14 pattern) |
 | `it.preventiveSweep` | daily 04:25 | §4.6 order generation |
 | `it.autoCloseSweep` | daily 04:30 | §4.4 auto-close of aged `resolved` tickets |
+
+### 4.9 Employee task lifecycle (FR-23, code-defined)
+
+Every assignee starts at `pending` («لم تُستلم بعد») and moves their own step among `received`,
+`working`, `postponed` (a reason required) and `finished`, in any order, while the task is open;
+nobody moves back to `pending`. The task's `status` is derived from the steps
+(`deriveItEmployeeTaskStatus`, the contracts' one copy), the first case that holds winning: all
+finished → `awaitingConfirmation`; any working → `inProgress`; any postponed → `postponed`; any
+finished → `inProgress`; any received → `received`; else `new`. From `awaitingConfirmation` a manager
+(§2.13, FR-23) confirms (→ `confirmed`) or returns finished assignees — those named, by default all
+— to `working`, with a note; a manager cancels, with a note, from any open status. `confirmed` and
+`cancelled` are final — no reopen. A step or a manager act works on the task as it is now, tried
+again up to three times on a stale write; an edit carries the version its form opened on (409).
+Design §2.2, §5.3, §5.4.
 
 ## 5. Business rules (normative)
 
@@ -1189,6 +1238,20 @@ Created directly or from a ticket (`ticketId` link). Start → asset `underMaint
   not counted as their own. A department-held asset moves to another branch only by «نقل» naming
   its new holder there; «نقل إلى فرع» refuses it. A leaving responsible person is flagged and the
   custody stands (FR-13). Mobile lines are not handed to departments.
+- **FR-23 «مهمات الموظفين»** — «المدير او رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص
+  التابعين ليه» (§17 2026-12-07). A holder of `itEmployeeTask.assign` (given through a role, from
+  `section` scope up) gives a task — a title, a description, optionally a program from the software
+  register, a due date and screenshots — to one to twenty active employee logins the key covers,
+  never to themselves. Each assignee reports their own step: «تم الاستلام», «جارٍ العمل عليها»,
+  «مؤجلة» (with a reason) or «منتهية». When all have finished, a manager confirms it («تأكيد الإنجاز»)
+  or returns it with a note («لم تنتهِ — إعادة»); a manager is the creator, or a holder of the assign
+  key at the creator's scope or wider that covers every assignee, and never an assignee of that task.
+  Confirmed and cancelled tasks are final. The task's people comment and add screenshots while it is
+  open; a screenshot posted by mistake is removed by its poster while the task is open, or by a
+  manager at any time.
+  Every employee login opens the tasks they created or are given, through self-service (§1), on
+  `/it/employee-tasks`; four acts notify the people concerned in-app, three of them by push too
+  (§8.2) ([design](it-employee-tasks-design.md)).
 
 ## 6. States catalog
 
@@ -1203,12 +1266,14 @@ Created directly or from a ticket (`ticketId` link). Start → asset `underMaint
 | Ticket | `open · inProgress · onHold · resolved · closed · cancelled` | `closed`, `cancelled` (reopen exits `closed` within the window) |
 | Maintenance order | `open · inProgress · completed · cancelled` | `completed`, `cancelled` |
 | License | derived: `active · expiringSoon · expired · perpetual` (from `expiresAt`) | — (no stored state) |
+| Employee task | derived from the steps while open: `new · received · inProgress · postponed · awaitingConfirmation`; then a manager's `confirmed · cancelled` (§4.9) | `confirmed`, `cancelled` |
+| Employee-task assignee step | `pending · received · working · postponed · finished` — `pending` only at the start (§4.9) | — |
 
 ## 7. Permissions (`resource.action`, moduleId `it` — RBAC + data scopes)
 
 | Screen | View needs | Operations on it |
 |---|---|---|
-| `/it` (home/dashboards) | any `it*` view permission | — |
+| `/it` (home/dashboards) | any `it*` view permission — `itEmployeeTask.view` among them, so every employee login reaches the home, which shows such a reader only the employee tasks' chip (FR-23) | — |
 | `/it/assets` (+ scan, + labels) | `itAsset.view` | `itAsset.create`, `.edit`, `.export`, `.delete` (FR-5 only), `.assign` («نقل إلى فرع», several at once — the custody grant, as the move of a held asset IS a transfer; no key was added, §17 2026-11-11 — and only to a branch that grant reaches: the picker lists no other — the server names them, `GET /it/assets/move-targets`, under the same grant — and the move answers 403 to one) |
 | `/it/assets/import` («رفع جماعي», the register's toolbar) | `itAsset.create` | `itAsset.create` (preview the sheet; register its new lines, in a branch that is active and that grant reaches — 403 otherwise; the branch picker lists no other — the server names them, `GET /it/assets/import/branches`, under the same grant) · `.edit` within its scope (fill what a device the register holds lacks) · `.assign` within its scope AND reaching the chosen branch (move a device in stock in another branch to it — the move's own test, §2.2) — a line whose device the caller may see but not write as it needs is `outOfScope`, the device named and the right missing said; only a device `itAsset.view` does not reach is hidden (`outOfScope` with nothing of it shown). No key was added (§17, 2026-11-16) |
 | `/it/assets/:id` «عداد الطابعة» (the printer's counter card) | `itAsset.view` — the reading is a fact of the printer, and naming a printer at «صرف» needs this grant already; the asset found within its scope (404 otherwise), its readings read across every store's toners, so the card shows toner names and codes to an `itAsset.view` reader who may not read the store (§17 2026-11-19) | read-only |
@@ -1229,12 +1294,18 @@ Created directly or from a ticket (`ticketId` link). Start → asset `underMaint
 | `/it/vendors` | `itVendor.view` | `itVendor.manage` |
 | `/it/vehicle-checks` (the dashboard, in the console) | `itVehicleCheck.view` | `itVehicleCheck.view` (the dashboard, the reports, their photos — scoped by the report's branch at filing; the active cars by their current branch) · `itVehicleCheck.delete` (soft-delete a wrong report) — FR-21, §17 2026-11-10 |
 | `/it/vehicle-checks/new` (phone, outside the console frame) | `itVehicleCheck.create` | `itVehicleCheck.create` (list the active cars, file a report, add photos to one's own report within 24 hours) — NOT limited by the reporter's data scope, a design decision (the roles screen's default `own` scope would leave no car; [design §4](it-vehicle-checks-design.md)); `itVehicleCheck.view` and `.delete` belong to the dashboard (row above) — FR-21 |
+| `/it/employee-tasks` (the board: «المسندة إليّ», «التي أسندتها», «كل المهام») | `itEmployeeTask.view` — every employee login holds it at `own` through Employee Self-Service (§1) | `itEmployeeTask.view` (the tasks one created or is an assignee of, at any scope; above `own`, every task with an assignee in that scope) · `itEmployeeTask.assign` («مهمة جديدة»: a task for the active employee logins the key covers — from `section` up, nobody at `own`, never oneself — through its own people picker, `GET /it/employee-tasks/people`, and the software list; every task with an assignee in its scope). No role is seeded with `assign`. Page `it.employee-tasks` («مهمات الموظفين») — FR-23 |
+| `/it/employee-tasks/:id` (a task: the post, its people and its thread) | `itEmployeeTask.view`, the task readable by §2.13's rule (404 otherwise, never 403) | `itEmployeeTask.view` (an assignee reports their own step) · either key (the creator, an assignee or a manager comments and adds images while the task is open) · `itEmployeeTask.assign` as a MANAGER of this task — the creator, or a holder at the creator's scope or wider that covers every assignee, never an assignee (edit, confirm, return, cancel; remove any image, also after the task closes — its poster removes their own while it is open) — FR-23 |
 
 Data scopes on every read/write via the standard base-repository path: `branchId` on assets and
 tickets is the anchor; a branch-scoped technician sees that branch's world — except a hand-over's
 box, which names a recipient in any branch (`/it/people/recipients`, §17 2026-11-18); what is
 handed over stays registered in the sender's branch; `own` gives every employee their requester
 view. All permissions land in the generated matrix.
+Employee tasks (FR-23) carry no `branchId`: their anchor is each assignee's placement
+(`assignees.branchId`, `.departmentId`, `.sectionId`, copied from the login when assigned), and the
+read is a union — the `own` match (creator or assignee), the view key's scope and the assign key's
+scope — because the base repository applies one selector (§2.13).
 
 ## 8. Events, notifications, settings
 
@@ -1264,8 +1335,13 @@ match a department's.
 | `it.sparePart.belowMin` | partCode, onHandQty, minQty | consumption crossing the min |
 | `it.license.expiring` / `.expired` | productId, expiresAt, seats | expiry sweep |
 | `it.license.seatsExceeded` | licenseId, seats, seatsUsed | installation write |
+| `it.employeeTask.created` | code, assigneeUserIds | a task created (FR-23) |
+| `it.employeeTask.statusChanged` | code, from, to | the task's status moved: a step that moved the derived status, a return, a confirmation, a cancellation, an edit of the assignees — a step that moves none emits nothing (FR-23) |
 
-18 events; all become automation triggers with zero extra work. The vocabulary is deliberately
+The employee tasks' two are declared in their own contracts file (`it-employee-tasks.ts`) and
+emitted reliably, through the outbox inside the act's unit of work.
+
+20 events; all become automation triggers with zero extra work. The vocabulary is deliberately
 one-name-per-fact: lifecycle transitions ride `statusChanged` + filters (trigger filters exist —
 ADR-018 workflow spec), and only facts a filter cannot express get their own name. First
 automation candidates: SLA breach → escalate to IT manager; license expiring → WhatsApp the
@@ -1275,6 +1351,17 @@ responsible; asset assigned → notify the holder.
 `it.ticketAssigned` (technician) · `it.ticketResolved` (requester — sent by the module's own
 `statusChanged` subscription filtered on `to: resolved`) · `it.ticketSlaBreached` (supervisors) ·
 `it.assetAssigned` (holder) · `it.warrantyExpiring` · `it.licenseExpiring` · `it.maintenanceDue`.
+
+**Employee tasks (FR-23, §17 2026-12-07)** — four templates, the first that IT's seed ensures (none of
+the seven above is seeded yet): `it.employeeTask.assigned` (each assignee added, at create or edit) ·
+`it.employeeTask.awaitingConfirmation` (the creator, when every assignee has finished) ·
+`it.employeeTask.returned` (the assignees sent back, with the note) — in-app and push — and
+`it.employeeTask.commented` (the creator and every assignee but the author), in-app only. Their keys
+follow the platform's `<module>.<entity>.<event>` (`administration.purchaseRequest.awaitingDecision`),
+not the older style above. They are sent directly after the act's commit, best effort — a failure is
+logged at `warn` and never undoes the act — not from an event subscription. Who acted is one
+variable, `{{by}}`, so a notice that names them goes out once per reading language, the name in that
+language (`hr/announcements/send-localised.ts`'s approach). Design §7.5.
 
 ### 8.3 Settings (`declareSetting`, organization scope)
 `it.warrantyWarnDays` (30) · `it.licenseWarnDays` (30) · `it.slaAtRiskPercent` (80) ·
@@ -1301,6 +1388,11 @@ checklist is the human process, the flag is its safety net. The leaver's mobile 
 the same way, by a second subscription (`it.flagMobileLinesHeldByExitedEmployee`, FR-19). The same
 asset subscription flags the department custody the leaver SIGNED for (`responsibleExited`) — the
 custody stands, and the department signs again (§17 2026-11-19).
+Employee tasks (FR-23) name PLATFORM USERS, not HR's employees: each assignee's name, employee code
+(the login's username) and placement (`user.organization`) are copied from their login when they
+are assigned, through the platform's user service — HR is not read, and the directory is not used
+(its listing has no section). No `employeeId` is stored, so the workforce reset has nothing to
+classify there (§2.13).
 **9.2 Fleet (boundary, no coupling):** vehicles never enter `it_assets`; `it_maintenance_*` and
 `fleet_maintenance_visits` are different domains that happen to share a word. No shared code, no
 shared collections. A tracker SIM handed to a car (FR-19) names the car by the code and plate
@@ -1370,6 +1462,12 @@ upload as its `source`, as the go-live's rows name their run. The realtime refre
 follows the audit rows; `it.asset.registered`, `.updated` and `.transferred` (no employee) follow
 them. A preview writes nothing, audit included.
 
+Employee tasks (FR-23, §17 2026-12-07) audit under entity `employeeTask` with existing actions only:
+`create` for a new task, and `update` for an edit, a step (`step.<userId>` old → new, and `status`
+when it moved) and each manager act — confirm, return, cancel — each naming what changed. A comment,
+an image added and an image removed are recorded by their thread row (§2.13); the Files service
+audits each file it stores or deletes.
+
 ## 11. Dashboards & reports (derived queries — no new collections)
 
 **Asset dashboard:** counts by status/category/branch · assets held by exited employees (§9.1) ·
@@ -1407,7 +1505,7 @@ cars ([design §11](it-vehicle-checks-design.md)).
 | `/it/maintenance-plans` | activate/deactivate |
 | `/it/maintenance-orders` | `POST /:id/start` · `/:id/complete` · `/:id/cancel` |
 | `/it/spare-parts` | `POST /:id/receipts` · `GET /:id/movements` |
-| `/it/software-products`, `/it/software-installations` | remove (stamps `removedAt`) |
+| `/it/software-products`, `/it/software-installations` | remove (stamps `removedAt`) · `GET /it/software-products` and `/:id` also open on `itEmployeeTask.assign`, for a task's program picker (FR-23) |
 | `/it/licenses` | — |
 | `/it/vendors` | — |
 | `/it/people` | read-only: `GET /` (search, `status` all/employed/exited, branch) · `GET /:employeeId` (also found when the caller's own registers name the person — §7, §17 2026-11-18) — HR's people through the directory (§9.1), under any of the three registers' read grants (§7) · `GET /recipients` (`ListItRecipientsQuerySchema`: `search` required, 1–100 · `pageSize` 1–20, default 8; strict; → `ItRecipientDto[]` `{ employeeId, code, fullNameAr, branchId }`, the `data` the array, no meta; the employed of every branch by name, unscoped and not narrowed by the command bar; under any of `itAsset.assign`, `itMobileLine.assign`, `itConsumable.assign` — 403 otherwise; registered before `/:employeeId` — §7, §17 2026-11-18) |
@@ -1420,6 +1518,7 @@ cars ([design §11](it-vehicle-checks-design.md)).
 | `/it/consumable-movements` | `GET /` (kind — `transferredOut` and `transferredIn` among them — item, type, employee, asset, branch, from/to, search, and a department issue's `departmentId`, `locationId`, `responsibleEmployeeId`; each row carries its `version`, and its department, place and signer labelled — §17 2026-11-19) · `PATCH /:id/installed-on` («تعديل الجهاز», under `itConsumable.assign`; `SetItConsumableInstalledOnSchema { assetId: objectId \| null, counterReading?, counterReset?, version }`; 200 → the `ItConsumableMovementDto` as it now stands, the same device included with nothing written; 404 a movement out of `itConsumable.view`'s scope or deleted, or a device out of the caller's own `itAsset.view` — any device without it · 422 not an `issued` movement, or a disposed device · 409 a stale version; the memo line follows it — §2.11, §17 2026-11-17. On a counted row, §17 2026-11-19: a device named needs its reading — 422 `IT_CONSUMABLE_COUNTER_REQUIRED` · 422 `…_BELOW_PREVIOUS` / `…_ABOVE_NEXT` on the field `counterReading` · 422 a reset the old printer's later readings rest on · 422 a reading for a row recorded without one · 400 a reading or reset with `assetId: null`, a reset without a reading; one memo, one printer, one reading: a reading written on a printer — a correction there, or a move onto one where rows of its memo sit — is written to every other counted row of the memo on it whose reading or reset differs, in the same transaction, each row written having its version moved on and audited on its own item; a move off leaves them as they are) — every row carries `counterReading` and `counterReset` — FR-20 |
 | `/it/consumable-memos` | `GET /:id` · `POST /:id/print` · `GET+POST+DELETE /:id/signed-copy` — FR-20 |
 | `/it/vehicle-checks` | `GET /vehicles` (the active cars `{ id, code }` in Fleet's code order, paginated; the form walks the pages — the owner's «تظهر كلها», an ADR-019 deviation the design records) · `POST /` (file; a known `clientRequestId` returns the existing report) · `POST /:id/photos` (one photo, the reporter only, within 24 hours, ≤ 5) — under `itVehicleCheck.create` · `GET /dashboard` (the figures, the latest per car, the overdue cars) · `GET /` (the reports: window, branch, car, a code, faults, a device) · `GET /:id` · `GET /:id/photos/:fileId` (the bytes) — under `itVehicleCheck.view`, scoped · `DELETE /:id` (soft) — under `itVehicleCheck.delete` — FR-21 |
+| `/it/employee-tasks` | reads under `itEmployeeTask.view` or `.assign`, a task the caller may not open answering 404: `GET /` (the board — `view` assignedToMe · createdByMe · all, `search`, `programId`, `assigneeUserId`, `includeCancelled`; ONE object `{ cards, counts, truncated }`, at most 500 cards, the counts over all) · `GET /:id` · `GET /:id/thread` · `GET /:id/images/:fileId` (the bytes) · `POST /:id/comments` (a participant) · `POST /:id/images` (one image, IT's single-file intake; the post's creator or the comment's author, within 30 minutes) · `DELETE /:id/images/:fileId` (its poster or a manager) — `POST /:id/step` under `itEmployeeTask.view` (an assignee) — under `itEmployeeTask.assign`: `GET /people` (the picker) · `POST /` (a repeated `clientRequestId` answers the first task) · and, for a manager of the task, `PATCH /:id` (with `version`) · `POST /:id/confirm` · `/:id/return` · `/:id/cancel` — FR-23, [design §7.1](it-employee-tasks-design.md) |
 | `/it/dashboard` | `GET /assets` (status counts: totals, by category, by branch, and «يحتاج متابعة»; `categoryId` one or more, `branchId`) · `GET /activity` (the latest movements, same filters) — built; `/tickets` · `/maintenance` · `GET /reports/warranty` still planned |
 
 Every list obeys API Standards §4 (pagination, `search` where a picker will need it — assets,
@@ -2488,3 +2587,17 @@ starts only on an explicit owner GO.
      longer on the register is left as it is** and reported in the run row. On 2026-11-30 the live register had four of the
      seven still in stock, their employees current; the other three had been handed over by the IT
      team (one to another employee, the network's subscriber having left) and are left as they are.
+
+- **Employee tasks** (2026-12-07) — owner request: «عايز ازود Page جديدة فى الـ IT فيها المدير او
+  رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص التابعين ليه .. حاجة زى Trello كدا»; asked
+  four questions, he chose each recommended answer — who gives tasks to whom «بالصلاحية والنطاق», the
+  program from IT's software register, «مهمة واحدة وكل واحد موقفه», and «كل موظف عنده حساب» — and the
+  same day: «وعايز الـ Task تبقى شبه Post كدا وتحتها Comments ويقدر يرفع Screen shots». This amendment
+  adds Employee tasks (FR-23) per
+  [it-employee-tasks-design.md](it-employee-tasks-design.md), the Design Review this design's header
+  requires, reviewed with the design-review skill (Full preset, three rounds — its §12). §0, §1,
+  §2.1, §2.13, §3, §4.9, FR-23, §6, §7, §8.1, §8.2, §9.1, §10 and §12 amended: two collections
+  anchored on the assignees' placement, the read rule as one union, two grants
+  (`itEmployeeTask.view`, which IT's seed adds to Employee Self-Service on every start, and
+  `itEmployeeTask.assign`), IT's own one-image upload route for the screenshots, and IT's first
+  notification templates, sent directly after the commit.

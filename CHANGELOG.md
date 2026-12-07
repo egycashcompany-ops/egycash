@@ -105,6 +105,41 @@ its entry here in the same PR.
 
 ### Added
 
+- **IT › «مهمات الموظفين» (Employee tasks, FR-23): a manager gives tasks to the people under
+  them, each person reports their own step, and the manager confirms the task is done.** «عايز
+  ازود Page جديدة فى الـ IT فيها المدير او رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص
+  التابعين ليه .. حاجة زى Trello كدا». Design: `docs/12-planning/it-employee-tasks-design.md`
+  (reviewed in three rounds); recorded in `packages/contracts/src/modules/it-employee-tasks.ts`.
+  - **The board** (`/it/employee-tasks`) has six columns: «جديدة», «تم الاستلام», «قيد التنفيذ»,
+    «مؤجلة», «بانتظار التأكيد» and «مكتملة». «ملغاة» is a seventh, on request. Cards can be dragged,
+    as in Trello, and every move is also a button. There are three views: «المسندة إليّ», «التي
+    أسندتها» and «كل المهام». The search covers the title and the code. The program filter uses the
+    IT software register. The page reads again every 30 seconds while it is open.
+  - **The task page** (`/it/employee-tasks/:id`) is a post with a thread under it:
+    - comments with screenshots, picked, dropped or pasted;
+    - a one-line entry for every step, edit, return, confirmation, cancellation and removed image.
+  - **Steps and closing.** Each assignee reports their own step: «استلمت المهمة», «أعمل عليها»,
+    «تأجيل» with its reason, and «أنهيتها». Once everyone has finished, the task waits for its
+    creator, or a manager who covers every assignee, to confirm it or return it with a note.
+    A task is never deleted; a manager cancels it with a note.
+  - **Who sees what.** There are two grants on one page (`it.employee-tasks`):
+    - `itEmployeeTask.view`, which every employee login now holds through Employee Self-Service;
+    - `itEmployeeTask.assign`, which no role is seeded with, given at the scope a manager covers
+      (section, department, branch or organization).
+
+    A reader opens the tasks they created or are assigned to, and the tasks of the people their
+    grant covers. Only active employee logins who can open the page can be assigned.
+  - **Screenshots** are private files, at most 10 on a post and 6 on a comment, added within 30
+    minutes. A JPEG is redrawn, which drops a phone photo's location data. Any image over 3 MB is
+    redrawn to 2,560 px.
+  - **Notices**, in-app and by phone push, go out when someone is assigned, when everyone has
+    finished (to the creator), when a task is returned, and when someone comments (in-app only).
+    They are sent in each reader's own language, and never to someone who can no longer open the
+    task.
+  - **Two events** for automations: `it.employeeTask.created` and `it.employeeTask.statusChanged`.
+  - **Two collections:** `it_employee_tasks` and its thread, `it_employee_task_events`. Task codes
+    run `TSK-00001` onward. `GET /it/software-products` and `/:id` also open on
+    `itEmployeeTask.assign`, for the program picker.
 - **Offline use on an enrolled phone: the PIN, for phones the fingerprint cannot unlock** (slice
   S3b of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.3–§3.5, §3.7, §3.8,
   §3.11–§3.15, §4, §7 S3b, §8; ADR-043 decisions 5 and 6, still Proposed). The switch

@@ -184,6 +184,10 @@ describe('against the real models', () => {
    * The four snapshot arrays, named because they are the ones a reader would assume are left alone.
    * They are NOT: a merge says two rows were always the same department, so a snapshot that keeps
    * naming the retired duplicate is the falsification, not the repointing. See `repointUpdate`.
+   *
+   * The fifth is the employee tasks' assignees (FR-23): each carries the placement copied from
+   * their login when assigned, and the board's data scope reads it — so a merged department must
+   * reach it too, or its people's tasks would drop out of their managers' scope.
    */
   it('reaches the placement snapshots and offer revisions, positionally', () => {
     expect(
@@ -195,6 +199,7 @@ describe('against the real models', () => {
       'hr_applicants.placementHistory.to.departmentId',
       'hr_evaluation_batches.items.placementSnapshot.departmentId',
       'hr_job_offers.revisions.terms.departmentId',
+      'it_employee_tasks.assignees.departmentId',
     ]);
   });
 

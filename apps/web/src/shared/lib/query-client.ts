@@ -131,6 +131,16 @@ class EcmsQueryClient extends QueryClient {
   }
 }
 
+/**
+ * Whether a query's page shows this failure by itself — a query says so with `meta.pageShows`, a
+ * test of the error. A task page that says «هذه المهمة لم تعد متاحة لك» needs no toast saying the
+ * same; any other failure of that query is still toasted.
+ */
+const pageShows = (meta: Record<string, unknown> | undefined, error: unknown): boolean => {
+  const shows = meta?.pageShows;
+  return typeof shows === 'function' && (shows as (error: unknown) => unknown)(error) === true;
+};
+
 export const queryClient = new EcmsQueryClient({
   defaultOptions: {
     queries: {
@@ -145,6 +155,7 @@ export const queryClient = new EcmsQueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
       if (!onlineManager.isOnline()) return;
+      if (pageShows(query.meta, error)) return;
       if (query.state.data !== undefined) toastFailure(error);
     },
   }),

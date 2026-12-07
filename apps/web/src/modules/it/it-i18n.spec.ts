@@ -23,6 +23,11 @@ import {
   IT_CONSUMABLE_ISSUE_REASONS,
   IT_CONSUMABLE_MOVEMENT_KINDS,
   IT_DASHBOARD_ACTIVITY_KINDS,
+  IT_EMPLOYEE_TASK_EVENT_TYPES,
+  IT_EMPLOYEE_TASK_REPORTABLE_STEPS,
+  IT_EMPLOYEE_TASK_STATUSES,
+  IT_EMPLOYEE_TASK_STEPS,
+  IT_EMPLOYEE_TASK_VIEWS,
   IT_LICENSE_STATES,
   IT_MAINTENANCE_KINDS,
   IT_MAINTENANCE_ORDER_STATUSES,
@@ -42,6 +47,7 @@ import { CUSTODY_COUNT_FORMS } from '../fleet/lib/custody-words';
 import { ASSET_MOVE_REFUSALS } from './lib/asset-branch-move';
 import { HELD_ELSEWHERE_WORDINGS, IMPORT_RESULT_COUNTS } from './lib/asset-import';
 import { VEHICLE_CHECK_PERIODS } from './lib/vehicle-check-dashboard';
+import { TASK_DROP_REFUSALS } from './lib/employee-tasks';
 
 const LOCALES: Locale[] = ['en', 'ar'];
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -205,6 +211,31 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
     name: 'asset import written as',
     prefix: 'it.assets.import.resultAction',
     values: ['created', 'filled', 'moved'] as const,
+  },
+  // FR-23 — «مهمات الموظفين». A step as shown about anyone, the assignee's own first-person button,
+  // a task's status (its column), the three views, the thread's one-line entries and the refused
+  // drops are all rendered through TEMPLATE keys, which the source scan below cannot see.
+  { name: 'employee task step', prefix: 'it.employeeTasks.step', values: IT_EMPLOYEE_TASK_STEPS },
+  {
+    name: 'employee task step button',
+    prefix: 'it.employeeTasks.stepAction',
+    values: IT_EMPLOYEE_TASK_REPORTABLE_STEPS,
+  },
+  {
+    name: 'employee task status',
+    prefix: 'it.employeeTasks.status',
+    values: IT_EMPLOYEE_TASK_STATUSES,
+  },
+  { name: 'employee task view', prefix: 'it.employeeTasks.view', values: IT_EMPLOYEE_TASK_VIEWS },
+  {
+    name: 'employee task thread entry',
+    prefix: 'it.employeeTasks.event',
+    values: IT_EMPLOYEE_TASK_EVENT_TYPES,
+  },
+  {
+    name: 'employee task refused drop',
+    prefix: 'it.employeeTasks.drop',
+    values: TASK_DROP_REFUSALS,
   },
 ];
 

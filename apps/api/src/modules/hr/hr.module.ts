@@ -1962,6 +1962,8 @@ export const hrModule: ModuleManifest = {
     'hr_contract_templates',
     'hr_contract_types',
     'hr_contract_branding',
+    // A29 — «بيانات الشركة في أوراق التعيين»: the company's facts the hiring papers print (one row).
+    'hr_hiring_paper_settings',
     'hr_candidate_drafts',
     'hr_employee_paper_values',
     'hr_shifts',

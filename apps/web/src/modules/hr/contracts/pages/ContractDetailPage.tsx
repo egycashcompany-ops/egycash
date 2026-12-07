@@ -30,7 +30,7 @@ import {
   toast,
 } from '../../../../shared/ui';
 import { formatDate, formatDateTime, localized } from '../../../../shared/lib/format';
-import { contractDocumentHtml, toOverridePairs } from '../api/contract-api';
+import { contractDocumentHtml, isCompanyVariable, toOverridePairs } from '../api/contract-api';
 import {
   useContract,
   useContracts,
@@ -76,12 +76,18 @@ const EditDraftDialog = ({
   const [startDate, setStartDate] = useState(contract.startDate.slice(0, 10));
   const [endDate, setEndDate] = useState(contract.endDate === null ? '' : contract.endDate.slice(0, 10));
   const [referenceNumber, setReferenceNumber] = useState(contract.referenceNumber ?? '');
-  const [overrides, setOverrides] = useState<Record<string, string>>(contract.overrides);
+  // A29 — a company fact is never kept for one person: one a draft still holds from before is not
+  // sent back (the server drops it too).
+  const [overrides, setOverrides] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(contract.overrides).filter(([key]) => !isCompanyVariable(key))),
+  );
 
   const labelOf = (key: string): string => {
     const entry = (catalog ?? []).find((v) => v.key === key);
     return entry === undefined ? key : `${entry.label[locale]}${entry.required ? ' *' : ''}`;
   };
+  // A29 — the company's facts are «بيانات الشركة في أوراق التعيين», never typed for one person.
+  const typable = (template?.placeholders ?? []).filter((key) => !isCompanyVariable(key, catalog));
 
   const submit = async (): Promise<void> => {
     try {
@@ -127,11 +133,11 @@ const EditDraftDialog = ({
             <Input value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} />
           </Field>
         </div>
-        {template !== undefined && template.placeholders.length > 0 && (
+        {template !== undefined && typable.length > 0 && (
           <div>
             <p className="mb-2 text-sm font-medium">{t('contracts.create.overrides')}</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {template.placeholders.map((key) => (
+              {typable.map((key) => (
                 <Field key={key} label={labelOf(key)}>
                   <Input
                     value={overrides[key] ?? ''}

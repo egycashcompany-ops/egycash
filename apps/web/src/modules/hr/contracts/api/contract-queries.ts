@@ -14,6 +14,7 @@ import {
   type PreviewContract,
   type RenderCandidateBulk,
   type RenderEmployeeBulk,
+  type SaveHiringPaperSettingsInput,
   type UpdateJobPapers,
   type UpdateInsuranceJobTitle,
   type RenderCandidatePapers,
@@ -434,4 +435,26 @@ export const useUpdateContractBranding = () => {
 export const useUploadContractBrandingLogo = () => {
   const invalidate = useContractsInvalidation();
   return useMutation({ mutationFn: (file: File) => api.uploadContractBrandingLogo(file), onSuccess: invalidate });
+};
+
+// ── «بيانات الشركة في أوراق التعيين» (A29) ──────────────────────────────────
+
+/** The card's cache key — under the contracts subtree, so a save's realtime signal refreshes it. */
+export const hiringPaperSettingsKey = [...ROOT, 'hiringPaperSettings'] as const;
+
+export const useHiringPaperSettings = (enabled = true) =>
+  useQuery({ queryKey: hiringPaperSettingsKey, queryFn: api.getHiringPaperSettings, enabled });
+
+/**
+ * The saved facts go straight into the cache, their new version with them, so the next save carries
+ * the version the server holds. The card says every failure itself, in place — a stale save is
+ * read afresh there — so this hook raises no global toast.
+ */
+export const useSaveHiringPaperSettings = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveHiringPaperSettingsInput) => api.saveHiringPaperSettings(body),
+    onSuccess: (saved) => client.setQueryData(hiringPaperSettingsKey, saved),
+    onError: () => undefined,
+  });
 };

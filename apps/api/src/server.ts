@@ -28,6 +28,7 @@ import { startItScreenGrantsGoLive } from './modules/it/go-live/screen-grants';
 import { startItMaskOutcomesGoLive } from './modules/it/go-live/mask-outcomes';
 import { startHrWorkingHoursGrantsGoLive } from './modules/hr/go-live/working-hours-grants';
 import { startHrApplicantReturnGrantsGoLive } from './modules/hr/go-live/applicant-return-grants';
+import { runHiringPaperFactsBeforeSync } from './modules/hr/go-live/hiring-paper-facts-to-db';
 import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
@@ -46,9 +47,15 @@ const main = async (): Promise<void> => {
   // Re-assert the HR-only confinement AFTER boot's own role grants (the Leave module re-grants
   // `employee-self-service` on every start), so it cannot drift back open between seeds.
   await syncHrOnlyAccounts();
+  // The company's facts on the hiring papers (A29), copied once from the template rows this
+  // database stores into «بيانات الشركة في أوراق التعيين» — AWAITED, right before the sync, because
+  // the sync's rewrite of those rows erases the only copy (`go-live:hr-hiring-paper-facts-to-db:v1`,
+  // counts only; see the file). What it could not copy, the sync holds: those papers keep printing
+  // as they do. The api ONLY. The next release deletes this call.
+  const facts = await runHiringPaperFactsBeforeSync();
   // The owner's thirteen hiring papers as templates («مستندات التعيين») — written once each, never
   // over an edit; a job's paper waiting for its job is matched again here. See the file.
-  await syncHiringTemplates();
+  await syncHiringTemplates({ hold: facts.hold });
 
   // THE GO-LIVE STEPS THAT STILL START — each once per database, NOT AWAITED (/health/ready must
   // answer inside railway.json's 300s), the lease in its run collection electing one process.

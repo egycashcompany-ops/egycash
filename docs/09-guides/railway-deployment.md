@@ -209,6 +209,36 @@ on the **app** service. Every deploy after that builds whatever a code change de
 > from their screens; the code's defaults name nobody, so a fresh database prints the offices over
 > blank lines until somebody saves the names.
 >
+> **The company's facts on the hiring papers are copied once, from the database (A29).** The
+> contract, form 1 and the bank letter printed the company's facts from text in their code; the
+> code now prints them from `{{company.*}}` placeholders filled from «بيانات الشركة في أوراق
+> التعيين» (`hr_hiring_paper_settings`). On the first boot of that release, the api — **only** the
+> api, and **awaited, right before** the hiring-template sync, because the sync's rewrite of the
+> three rows erases the only copy — runs `go-live:hr-hiring-paper-facts-to-db:v1` once
+> (`hr_go_live_runs`, counts only). It reads **only the database**: each value from the stored
+> template row, found by matching the new papers' text, with the facts' placeholders as capture
+> groups, against the old row; the step's source holds no value. It writes only empty facts, in
+> one transaction with its run row, audited under the seeding admin with a `source` line. Its
+> statuses: `done` (`{ rows, written, alreadySet, edited }`), `done` with `notLive: true` on a
+> database that never printed a hiring paper (nothing copied; the values leave its rows),
+> `alreadyDone`, `noAdmin` and `held`. **`held`, `noAdmin` and an error keep the papers as they
+> were** — each with its own log line: a row that does not match word for word (or reads two ways)
+> or a contract already generated from the old contract row (`held`), no seeded admin (`noAdmin`)
+> or any error (`copying the company's facts failed`) writes nothing, records no run, and holds the
+> three papers' new revisions, so they keep printing exactly as before; the next boot tries again (a
+> generated contract holds it until a code decision). While they are held, the card names each
+> one as still printing its previous text. The release after production shows `done` deletes the
+> step.
+>
+> **No rollback past that release once the step shows `done`.** The three rewritten rows print from
+> `{{company.*}}`; the previous release resolves those keys to nothing, raises no issue, and its
+> sync never rewrites a row whose revision is above its own. So it prints empty boxes and dotted
+> lines on form 1 and the bank letter, and generates a contract with an empty first party, frozen
+> for good. The deploy itself has that window: the new api runs the copy and the sync before it
+> listens, while the previous deployment still serves — generate no contract until the new
+> deployment is healthy. If a rollback is ever forced, generate no contract and print no hiring
+> paper until rolling forward.
+>
 > **An import in the future** reads a file the operator places on the service's private volume
 > for the run, or an upload screen — never a file committed to git. `scripts/check-secrets.mjs`
 > fails CI on a tracked `*-go-live/` folder, an owner's file (`xlsx`, `csv`, `docx`, `zip`, `gz`,
@@ -272,7 +302,11 @@ product only through the database: an import reads a file the operator places on
 private volume for the run (the operator CLIs below, `--file`), or an upload screen. Specs and
 examples use the reserved synthetic shapes in the header of `scripts/check-secrets.mjs`; CI runs
 that guard over the tree and, on a pull request, over every commit and commit message. Names the
-papers print (signatories, the ID card's signer) are settings, saved from their screens.
+papers print (signatories, the ID card's signer) are settings, saved from their screens — and so
+are the hiring papers' company facts: the contract's legal representative and signatory and the
+head office, the establishment's insurance number and address, the insured basic wage and the
+payroll bank and the company's code there, saved on «بيانات الشركة في أوراق التعيين» («قوالب
+العقود»).
 
 **Before deploying PR-1** (the release that removed the data):
 
@@ -307,6 +341,39 @@ papers print (signatories, the ID card's signer) are settings, saved from their 
    failed leaves no run row: the next boot of the api retries, finding less to do.
 2. The custody papers, a licence-expense memo, a printed Fleet report and an ID card still show
    the same signatories: they are read from their settings, which the removed copies wrote.
+
+**Before deploying the hiring papers' company facts (A29)**, on production — read-only, counts and
+booleans only:
+
+1. The contract, form 1 and the bank letter each have ONE row, untouched (`changedBy` and
+   `updatedBy` null), at `paperRevision` 2 / 5 / 2, and each section equals the old code's
+   (the fingerprint method of the survey): 3 × true.
+2. `hr_contracts` rows with the contract's key and a non-null `pinnedTemplateVersion`: 0. Above 0,
+   the copy holds the revisions (the deploy is still safe; the papers print as before).
+3. The seeded admin exists (boolean); `hr_hiring_paper_settings` does not exist or has 0 rows.
+4. `INDEX_SYNC_MODE` is known: `apply` builds `ux_hiring_paper_settings_key` before the deploy; the
+   step builds it anyway.
+
+**After that deploy**, on production — counts and booleans only:
+
+1. The boot log has the step's `done` line and the sync's report with `revised` holding the three
+   keys; no `held`, `noAdmin` or error line.
+2. `hr_go_live_runs` holds `go-live:hr-hiring-paper-facts-to-db:v1` with the outcome
+   `{ rows: 3, written: 8, alreadySet: 0, edited: 0 }` — counts, no value.
+3. `hr_hiring_paper_settings`: one row, `key: 'default'`, every fact non-empty (booleans), the digit
+   facts Latin digits only (boolean), `__v` 0.
+4. The three rows are at 3 / 6 / 3, `templateVersion` 1, their placeholders holding the facts'
+   keys; a whole-text-node count of the old literals over every template body is 0.
+5. Putting the settings into the three rewritten rows, digits folded, equals the old code's text:
+   3 × true. Checks 4 and 5 read the old code from git history (origin/main before A29): run them
+   **before** the history purge (task #35), which removes it.
+6. One audit entry `hiringPaperSettings` `create` with the `source` line; three SYSTEM `update`
+   entries `paperRevision`.
+7. The owner prints one hiring pack for a test candidate and sees the same contract first party,
+   the same form 1 (both pages) and the same bank letter as before.
+8. Contracts generated since the deploy whose pinned template's placeholders hold
+   `company.signatoryName` but whose frozen `variables` have it empty: 0 (a count). Above 0, the
+   previous deployment generated them during the overlap (§4b): HR amends each one.
 
 ## 5. Serving under a subpath — `https://egycash.com.eg/ecms`
 

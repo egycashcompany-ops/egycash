@@ -14,6 +14,11 @@
 // These are only the STARTING papers. `syncHiringTemplates` writes each one once; HR edits them
 // in «قوالب العقود» like any template, and an edit is never overwritten. A paper's `revision`
 // rewrites the row the boot wrote, while nobody has touched it.
+//
+// THE COMPANY'S FACTS ARE NOT WRITTEN HERE. Who signs for the company and its head office, the
+// establishment's social-insurance number and address, the insured basic wage and the payroll bank
+// print from `{{company.*}}` placeholders, filled from «بيانات الشركة في أوراق التعيين» — settings
+// HR keeps in the database (A29). This file keeps the wording only: the offices, never a person.
 import { type ContractTemplateKind, type LocalizedString, type SignatureBlock } from '@ecms/contracts';
 import { CIT_SPECIALISTS, CREW_LEADERS, matchesJob, type JobMatch, type JobNames } from '../../shared/job-match';
 
@@ -94,7 +99,7 @@ const cnumbered = (items: readonly string[]): string =>
 const CONTRACT_BODY = [
   cpara('إنه في يوم {{contract.currentDayName}} الموافق {{contract.currentDate}}م.', 'justify'),
   cpara('<u>حرر بين كل من</u>:-'),
-  cpara('<u>أولاً</u>:- السادة/ شركة إيجى كاش للحلول النقدية (ش.م.م) - الكائن مقرها بمقر البنك المركزي – ميدان سفنكس – العجوزة – الجيزة، ويمثلها قانوناً السيد الأستاذ اللواء/ رئيس مجلس الإدارة وينوب عنه في التوقيع على هذا العقد السيد اللواء/ جمال أحمد ابو إسماعيل بصفته المدير العام للشركة.', 'justify'),
+  cpara('<u>أولاً</u>:- السادة/ شركة إيجى كاش للحلول النقدية (ش.م.م) - الكائن مقرها {{company.headOfficeAddress}}، ويمثلها قانوناً السيد {{company.legalRepresentativeName}} رئيس مجلس الإدارة وينوب عنه في التوقيع على هذا العقد السيد {{company.signatoryName}} بصفته المدير العام للشركة.', 'justify'),
   cpara('(طرف أول يشار إليه بلفظ رب العمل)', 'left'),
   cpara('<u>ثانياً</u>:- السيد/ {{employee.fullName}} المقيم في {{employee.address}} ويحمل رقم قومي {{employee.nationalId}}', 'justify'),
   cpara('(طرف ثاني يشار إليه بلفظ العامل)', 'left'),
@@ -213,7 +218,9 @@ const CONTRACT: HiringPaper = {
   kind: 'contract',
   jobs: 'all',
   printOrder: 0,
-  revision: 2,
+  // 3: the company's head office and the people who sign for it come from the company's settings
+  // («بيانات الشركة في أوراق التعيين», A29) — the offices stay in his words.
+  revision: 3,
   sections: {
     header: '',
     body: [
@@ -231,35 +238,26 @@ const CONTRACT: HiringPaper = {
 // ── «نموذج رقم (1)» — the social-insurance registration ─────────────────────────────────────
 
 /**
- * «دا هنزودوا مع النمازج … نموزج 1 و العقد و خطاب البنك هما الوحيدين اللي هيتملو»; «عاوزين نخلي رقم
- * 2720 دا يبقا الاجر الاساسي في نموزج 1»; and «انا عاوز النموزج بردو شبه منا بعتو بظبط مفهوش اي تعديل
- * خالص و بيتملي عادي بس الشكل اللي ادتولك بظبط».
+ * «دا هنزودوا مع النمازج … نموزج 1 و العقد و خطاب البنك هما الوحيدين اللي هيتملو»; the basic wage he
+ * registers every new hire at; and «انا عاوز النموزج بردو شبه منا بعتو بظبط مفهوش اي تعديل خالص و
+ * بيتملي عادي بس الشكل اللي ادتولك بظبط».
  *
  * So the form is printed on HIS OWN PAGES: the two pages of the copy he sent, as they are
  * (`contracts/form-one-scan.ts`) — the authority's head and emblem, every word, line and box — and
- * on them, each where the form keeps it, what the record holds: the category ticked, the company,
- * the employee's insurance number and national ID in their boxes, name, nationality,
- * qualification, the job's occupation code and title as the insurance authority has them, the start
- * date in its boxes, the basic wage of 2720 pounds, the address, phone and email, the date it is
- * written, and overleaf the company again and his name in the declaration. What the record does not
- * hold (the establishment number, the codes, signatures) stays for the hand.
+ * on them, each where the form keeps it, what the record holds: the category ticked, the company and
+ * its establishment number, the employee's insurance number and national ID in their boxes, name,
+ * nationality, qualification, the job's occupation code and title as the insurance authority has
+ * them, the start date in its boxes, the insured basic wage, the address, phone and email, and
+ * overleaf the company again, its insurance number and its address. The establishment's number and
+ * address and the insured basic wage are the company's facts: they come from «بيانات الشركة في
+ * أوراق التعيين» (A29), never from this file, and a fact not set prints empty boxes. What the record
+ * does not hold (the date it is written, signatures, the declaration overleaf) stays for the hand.
  */
 const boxes = (count: number, value = ''): string => `<span class="cells c${count}">${value}</span>`;
 /** Boxes filled from their end — an amount: 9500 in five boxes of pounds is « 9500». */
 const amountBoxes = (count: number, value: string): string => `<span class="cells c${count} end">${value}</span>`;
 /** A value at its place on the scanned page (`form-one-scan.ts` places each class). */
 const at = (place: string, value: string): string => `<span class="at ${place}">${value}</span>`;
-
-/** The basic wage the owner registers every new hire at: «رقم 2720 دا يبقا الاجر الاساسي». */
-const INSURED_BASIC_WAGE = '2720';
-
-/**
- * The company's own, the same on every copy, in Arabic figures: «رقم المنشاه … هنثبت اول مربع و هنحط
- * من تاني مربع الرقم دا 3338726 بالعربي من الشمال لليمين»; overleaf «رقمها التاميني … بردو 3338726»
- * and «العنوان نثبتو هيبقا 90 د احمد عرابي المهندسين-الجيزه كل الارقام بالعربي».
- */
-const ESTABLISHMENT_NUMBER = '٣٣٣٨٧٢٦';
-const ESTABLISHMENT_ADDRESS = '٩٠ د احمد عرابي المهندسين-الجيزه';
 
 const FORM_ONE: HiringPaper = {
   key: 'egycash.hiring.insurance-form-1',
@@ -271,7 +269,8 @@ const FORM_ONE: HiringPaper = {
   // 3: printed on his own scanned pages, the values written on them — «الشكل اللي ادتولك بظبط».
   // 4: the establishment's number and address fixed, the job's wage in its two boxes, no date written.
   // 5: the declaration overleaf left for the hand — «اقر انا دي سبها متكتبش فيها اسم الموظف».
-  revision: 5,
+  // 6: the establishment's number and address and the basic wage come from the company's settings.
+  revision: 6,
   sections: {
     header: '',
     body: [
@@ -279,7 +278,7 @@ const FORM_ONE: HiringPaper = {
         // «الفئة»: «عاملين لدى الغير».
         at('f1-cat', '✓') +
         // «رقم المنشأة»: the first of its eight boxes left empty, the number in the other seven.
-        at('f1-est', boxes(7, ESTABLISHMENT_NUMBER)) +
+        at('f1-est', boxes(7, '{{company.insuranceNumber}}')) +
         at('f1-co', '{{company.name}}') +
         at('f1-ins', boxes(9, '{{employee.insuranceNumber}}')) +
         at('f1-nid', boxes(14, '{{employee.nationalId}}')) +
@@ -295,7 +294,7 @@ const FORM_ONE: HiringPaper = {
         at('f1-month', boxes(2, '{{employment.startMonth}}')) +
         at('f1-year', boxes(4, '{{employment.startYear}}')) +
         // «*أجر أساسي»: the pounds in the last four of its five boxes, the piasters in their two.
-        at('f1-wage', boxes(4, INSURED_BASIC_WAGE)) +
+        at('f1-wage', boxes(4, '{{company.insuredBasicWage}}')) +
         at('f1-qirsh', boxes(2, '00')) +
         // «*أجر /دخل الاشتراك» and «*الأجر الشامل»: the job's «الراتب الثابت» (the organization chart).
         at('f1-subwage', amountBoxes(5, '{{job.fixedSalaryPounds}}')) +
@@ -311,8 +310,8 @@ const FORM_ONE: HiringPaper = {
       // «اقر انا دي سبها متكتبش فيها اسم الموظف».
       '<div class="scan f1p2">' +
         at('f2-co', '{{company.name}}') +
-        at('f2-ins', ESTABLISHMENT_NUMBER) +
-        at('f2-addr', ESTABLISHMENT_ADDRESS) +
+        at('f2-ins', '{{company.insuranceNumber}}') +
+        at('f2-addr', '{{company.insuranceAddress}}') +
         '</div>',
     ].join('\n'),
     footer: '',
@@ -417,16 +416,17 @@ const BANK_LETTER: HiringPaper = {
   kind: 'form',
   jobs: 'all',
   printOrder: 40,
-  revision: 2,
+  // 3: the payroll bank and the company's code there come from the company's settings (A29).
+  revision: 3,
   sections: {
     header: heading('خطاب بنك', 't14'),
     body: [
-      '<p class="t14 l15"><b>السادة البنك الاهلى المصرى فرع / ..................</b></p>',
+      '<p class="t14 l15"><b>السادة {{company.payrollBankName}} فرع / ..................</b></p>',
       '<p class="t14 l15"><b>تحية طيبة و بعد</b></p>',
       '<p class="t14 l15" style="text-align: justify"><b>يرجى من سيادتكم فتح حسابات المرتبات تحت كود و اسم الشركة المسجلة لدى بنككم الموقر للموظفين التالى بيانهم و المرجين بالشركة و على قوة و طبقا للبيانات التالية :</b></p>',
       '<ul class="t14 l15">' +
         '<li><b>فتح حساب جارى مرتبات</b></li>' +
-        '<li><b>ربط الحساب بكود الشركة (12879)</b></li>' +
+        '<li><b>ربط الحساب بكود الشركة ({{company.payrollBankCode}})</b></li>' +
         '<li><b>ربط الحساب بكود الموظف {{employee.employeeCode}}</b></li>' +
         '</ul>',
       '<p class="t14 l15"><b><u>شركة ايجى كاش للحلول النقدية</u></b></p>',

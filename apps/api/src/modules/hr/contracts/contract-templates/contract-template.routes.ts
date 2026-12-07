@@ -1,6 +1,8 @@
 // Router: authenticate → authorize → validate → controller. Template administration is
 // contractTemplate.manage; the variable catalog is also readable by contract.create
 // (the create wizard shows it). Thin handlers live here — the feature is HTTP-mapping only.
+// «بيانات الشركة في أوراق التعيين» (A29) sits beside the branding profile: read with the grant,
+// changed with it company-wide (the service decides the scope).
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -8,11 +10,13 @@ import {
   CloneContractTemplateSchema,
   CreateContractTemplateSchema,
   ErrorCodes,
+  SaveHiringPaperSettingsSchema,
   UpdateContractBrandingSchema,
   UpdateContractTemplateSchema,
   objectId,
   type CloneContractTemplate,
   type CreateContractTemplate,
+  type SaveHiringPaperSettings,
   type UpdateContractBranding,
   type UpdateContractTemplate,
 } from '@ecms/contracts';
@@ -21,6 +25,7 @@ import { asyncHandler, created, ok, validate, validated } from '../../../../plat
 import { authContext, authenticate } from '../../../../platform/auth';
 import { authorize, authorizeAny } from '../../../../platform/rbac';
 import { contractBrandingService } from '../branding';
+import { hiringPaperSettingsService } from '../paper-settings/hiring-paper-settings.service';
 import { contractTemplateService } from './contract-template.service';
 
 const IdParamSchema = z.object({ id: objectId() }).strict();
@@ -72,6 +77,17 @@ const uploadBrandingLogo = async (req: Request, res: Response): Promise<void> =>
     buffer: file.buffer,
   });
   ok(res, contractBrandingService.toDto(doc));
+};
+
+// ── A29 — the company's facts on the hiring papers ──────────────────────────
+
+const getHiringPaperSettings = async (req: Request, res: Response): Promise<void> => {
+  ok(res, await hiringPaperSettingsService.get(authContext(req)));
+};
+
+const saveHiringPaperSettings = async (req: Request, res: Response): Promise<void> => {
+  const { body } = validated<SaveHiringPaperSettings>(req);
+  ok(res, await hiringPaperSettingsService.save(authContext(req), body));
 };
 
 const listTemplates = async (_req: Request, res: Response): Promise<void> => {
@@ -150,6 +166,14 @@ export const buildContractTemplatesRouter = (): Router => {
     asyncHandler(updateBranding),
   );
   router.post('/branding/logo', ...manage, logoUpload(), asyncHandler(uploadBrandingLogo));
+  // A29 — «بيانات الشركة في أوراق التعيين» (declared before '/:id').
+  router.get('/hiring-paper-settings', ...manage, asyncHandler(getHiringPaperSettings));
+  router.put(
+    '/hiring-paper-settings',
+    ...manage,
+    validate({ body: SaveHiringPaperSettingsSchema }),
+    asyncHandler(saveHiringPaperSettings),
+  );
   router.get(
     '/keys/:key/versions',
     ...manage,

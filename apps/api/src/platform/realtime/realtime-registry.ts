@@ -135,6 +135,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.medicalInsurance': { permission: 'medicalInsurance.view' },
   'hr.contract': { permission: 'contract.view' },
   'hr.contractBranding': { permission: 'contractTemplate.manage' },
+  // A29 — «بيانات الشركة في أوراق التعيين»: a save refreshes the card and any open preview.
+  'hr.hiringPaperSettings': { permission: 'contractTemplate.manage' },
   'hr.contractTemplate': { permission: 'contractTemplate.manage' },
   'hr.insuranceJobTitle': { permission: 'insuranceJobTitle.manage' },
   'hr.contractType': { permission: 'contractType.manage' },

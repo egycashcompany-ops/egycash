@@ -2,6 +2,7 @@
 // (frozen design §3): contracts lifecycle, versioned templates, the types catalog and
 // the server-owned variable catalog. Document HTML rides outside the JSON envelope.
 import {
+  HIRING_PAPER_SETTING_PLACEHOLDERS,
   type AddContractAttachment,
   type CandidateBulkPersonDto,
   type EmployeeBulkPersonDto,
@@ -26,6 +27,7 @@ import {
   type ContractTemplateDto,
   type ContractTypeDto,
   type ContractVariableDto,
+  type ContractVariableIssueDto,
   type CreateContract,
   type CreateContractTemplate,
   type CreateContractType,
@@ -35,8 +37,10 @@ import {
   type PreviewEmployeePaperDto,
   type UpdateEmployeePaperValues,
   type HiringPackDto,
+  type HiringPaperSettingsDto,
   type Paginated,
   type PreviewContract,
+  type SaveHiringPaperSettingsInput,
   type SignContractBlock,
   type TerminateContract,
   type UpdateContractBranding,
@@ -44,7 +48,7 @@ import {
   type UpdateContractTemplate,
   type UpdateContractType,
 } from '@ecms/contracts';
-import { api, buildQuery, get, getPage, getText, patch, post, upload,
+import { api, buildQuery, get, getPage, getText, patch, post, put, upload,
   type QueryParams,
 } from '../../../../shared/lib/api-client';
 
@@ -189,3 +193,22 @@ export const uploadContractBrandingLogo = (file: File): Promise<ContractBranding
   form.append('file', file);
   return upload<ContractBrandingDto>('/hr/contract-templates/branding/logo', form);
 };
+
+// ── «بيانات الشركة في أوراق التعيين» (A29) ──────────────────────────────────
+export const HIRING_PAPER_SETTINGS_PATH = '/hr/contract-templates/hiring-paper-settings';
+export const getHiringPaperSettings = (): Promise<HiringPaperSettingsDto> =>
+  get<HiringPaperSettingsDto>(HIRING_PAPER_SETTINGS_PATH);
+/** The whole set, with the version the card read (none before the first save). */
+export const saveHiringPaperSettings = (body: SaveHiringPaperSettingsInput): Promise<HiringPaperSettingsDto> =>
+  put<HiringPaperSettingsDto>(HIRING_PAPER_SETTINGS_PATH, body);
+
+/**
+ * A29 — one of the company's facts (`source: 'company'`, all `company.*`): never typed per person,
+ * so no screen offers it among the values to type. The prefix answers before the catalog loads.
+ */
+export const isCompanyVariable = (key: string, catalog?: readonly ContractVariableDto[]): boolean =>
+  key.startsWith('company.') || catalog?.find((entry) => entry.key === key)?.source === 'company';
+
+/** A29 — an issue about a fact kept in «بيانات الشركة في أوراق التعيين» (shown in its own words). */
+export const isPaperSettingIssue = (issue: Pick<ContractVariableIssueDto, 'placeholder'>): boolean =>
+  HIRING_PAPER_SETTING_PLACEHOLDERS.includes(issue.placeholder);

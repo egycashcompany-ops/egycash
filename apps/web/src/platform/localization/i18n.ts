@@ -4922,6 +4922,8 @@ const en: Record<string, string> = {
   'contracts.create.generated': 'Generation started.',
   'contracts.create.missingVariables':
     'Draft saved — required variables are missing, fill them before generating.',
+  'contracts.create.missingCompanyFacts':
+    'The company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page before generating.',
   'contracts.create.generateBlocked': 'Draft saved — approval is required before generation.',
   'contracts.create.issuesTitle': 'Missing required variables',
   'contracts.create.preview': 'Live preview',
@@ -5062,6 +5064,9 @@ const en: Record<string, string> = {
   'hiringPack.note.notPermitted': 'You may not create contracts, so only the forms were printed.',
   'hiringPack.note.missingValues':
     'The contract is missing required details from the employee’s record, so only the forms were printed. Open the contract to complete it.',
+  'hiringPack.note.missingCompanyFactsTitle': 'Only the forms were printed.',
+  'hiringPack.note.missingCompanyFacts':
+    'The company facts on the hiring papers are incomplete on the «Contract templates» page. Complete them, then print again.',
   'hiringPack.note.notCreated': 'The contract could not be created automatically, so only the forms were printed.',
   'hiringPack.hiredBanner': 'Hired. Print the hiring documents for the employee to sign, then upload the signed copies here.',
   'contracts.candidate.subtitle': 'The candidate\'s contract and papers, by their job. Print what you choose, then hire.',
@@ -5156,6 +5161,56 @@ const en: Record<string, string> = {
   'contracts.branding.saved': 'Branding saved — new documents will use it.',
   'contracts.branding.logoSaved': 'Logo uploaded.',
   'contracts.branding.logoCleared': 'Logo removed.',
+  // A29 — «بيانات الشركة في أوراق التعيين»: the company's facts the hiring papers print.
+  'contracts.paperSettings.title': 'Company facts on the hiring papers',
+  'contracts.paperSettings.subtitle':
+    'What the hiring papers print about the company: who represents it in the contract and its head office, the establishment’s insurance number, its address and the basic wage on Form 1, and the payroll bank on the bank letter. They are kept here and never written into the templates’ text.',
+  'contracts.paperSettings.group.contract': 'The contract — first party',
+  'contracts.paperSettings.group.formOne': 'Form 1 — the establishment',
+  'contracts.paperSettings.group.bankLetter': 'The bank letter',
+  'contracts.paperSettings.field.headOfficeAddress': 'Company head-office address',
+  'contracts.paperSettings.field.legalRepresentativeName': 'Company’s legal representative',
+  'contracts.paperSettings.field.signatoryName': 'Authorized signatory for the company',
+  'contracts.paperSettings.field.insuranceNumber': 'Establishment insurance number',
+  'contracts.paperSettings.field.insuredBasicWage': 'Insured basic wage (pounds)',
+  'contracts.paperSettings.field.insuranceAddress': 'Establishment address at social insurance',
+  'contracts.paperSettings.field.payrollBankName': 'Payroll bank',
+  'contracts.paperSettings.field.payrollBankCode': 'Company code at the bank',
+  'contracts.paperSettings.hint.headOfficeAddress': 'Printed in the contract after «الكائن مقرها».',
+  'contracts.paperSettings.hint.legalRepresentativeName':
+    'Printed in the contract after «ويمثلها قانوناً السيد» and before «رئيس مجلس الإدارة».',
+  'contracts.paperSettings.hint.signatoryName':
+    'Printed in the contract after «السيد» and before «بصفته المدير العام للشركة».',
+  'contracts.paperSettings.hint.insuranceNumber':
+    'Digits only, at most 7. Printed in the «رقم المنشأة» boxes and in «رقمها التأميني».',
+  'contracts.paperSettings.hint.insuredBasicWage': '4 digits. Printed in the «أجر أساسي» boxes.',
+  'contracts.paperSettings.hint.insuranceAddress': 'Printed on the second page of the form.',
+  'contracts.paperSettings.hint.payrollBankName': 'Printed on the letter’s first line, after «السادة».',
+  'contracts.paperSettings.hint.payrollBankCode': 'Digits only. Printed in the account-linking line.',
+  'contracts.paperSettings.invalid.insuranceNumber': 'Digits only, at most 7.',
+  'contracts.paperSettings.invalid.insuredBasicWage': 'Exactly 4 digits.',
+  'contracts.paperSettings.invalid.payrollBankCode': 'Digits only.',
+  'contracts.paperSettings.invalid.text': 'The characters < > { } & are not accepted here.',
+  'contracts.paperSettings.neverSaved':
+    'The company facts have not been saved yet: the forms leave their place blank, and no contract is issued until the first party is complete.',
+  'contracts.paperSettings.firstPartyIncomplete':
+    'No contract is issued until the three first-party facts marked * are complete.',
+  'contracts.paperSettings.readOnly':
+    'Changing these facts needs the «Manage contract templates» permission company-wide.',
+  'contracts.paperSettings.stale':
+    'Another user saved these facts after you opened them. The latest copy is shown; review it and save again.',
+  'contracts.paperSettings.savedTitle': 'Company facts saved.',
+  'contracts.paperSettings.saved':
+    'The hiring papers print them from now on; contracts already issued do not change.',
+  'contracts.paperSettings.usedBy': 'Printed by: {{papers}}',
+  'contracts.paperSettings.usedByNone': 'No published paper prints them yet.',
+  'contracts.paperSettings.usedByEdited':
+    '«{{name}}» had its text edited in «Contract templates», so it does not print these facts but what is written in it.',
+  'contracts.paperSettings.usedByHeld':
+    '«{{name}}» still prints its previous text: the company facts have not been moved into it yet. Do not edit its text in «Contract templates» until they are.',
+  'contracts.paperSettings.lastSaved': 'Last saved: {{at}}',
+  'contracts.create.companyIssue':
+    '{{label}}: not set yet in «Company facts on the hiring papers» (the «Contract templates» page).',
   'screening.filters.ageFrom': 'Age from',
   'screening.filters.ageTo': 'Age to',
   'screening.filters.education': 'Education level',
@@ -23631,6 +23686,8 @@ const ar: Record<string, string> = {
   'contracts.create.generated': 'بدأ إنشاء المستند.',
   'contracts.create.missingVariables':
     'حُفظت المسودة — توجد متغيرات إلزامية ناقصة، أكملها قبل توليد المستند.',
+  'contracts.create.missingCompanyFacts':
+    '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» قبل توليد المستند.',
   'contracts.create.generateBlocked': 'حُفظت المسودة — يلزم الاعتماد قبل توليد المستند.',
   'contracts.create.issuesTitle': 'متغيرات إلزامية ناقصة',
   'contracts.create.preview': 'معاينة حية',
@@ -23765,6 +23822,9 @@ const ar: Record<string, string> = {
   'hiringPack.note.notPermitted': 'ليست لديك صلاحية إنشاء العقود، لذلك طُبعت النماذج فقط.',
   'hiringPack.note.missingValues':
     'ينقص ملفَ الموظف قيمٌ إلزامية للعقد، لذلك طُبعت النماذج فقط. افتح العقد لإكمالها.',
+  'hiringPack.note.missingCompanyFactsTitle': 'طُبعت النماذج فقط.',
+  'hiringPack.note.missingCompanyFacts':
+    '«بيانات الشركة في أوراق التعيين» ناقصة في صفحة «قوالب العقود». أكملها ثم أعد الطباعة.',
   'hiringPack.note.notCreated': 'تعذّر إنشاء العقد تلقائيًا، لذلك طُبعت النماذج فقط.',
   'hiringPack.hiredBanner': 'تم التعيين. اطبع مستندات التعيين ليوقّعها الموظف، ثم ارفع النسخ الموقّعة هنا.',
   'contracts.candidate.subtitle': 'عقد المرشح ومستنداته حسب وظيفته. اطبع ما تختاره، ثم عيِّنه.',
@@ -23859,6 +23919,55 @@ const ar: Record<string, string> = {
   'contracts.branding.saved': 'حُفظت الهوية — ستُطبَّق على المستندات الجديدة.',
   'contracts.branding.logoSaved': 'رُفع الشعار.',
   'contracts.branding.logoCleared': 'حُذف الشعار.',
+  // A29 — «بيانات الشركة في أوراق التعيين».
+  'contracts.paperSettings.title': 'بيانات الشركة في أوراق التعيين',
+  'contracts.paperSettings.subtitle':
+    'ما تطبعه أوراق التعيين عن الشركة: من يمثلها في العقد وعنوان مقرها الرئيسي، ورقم المنشأة التأميني وعنوانها والأجر الأساسي في نموذج رقم (1)، وبنك المرتبات في خطاب البنك. تُحفظ هنا ولا تُكتب في نصوص القوالب.',
+  'contracts.paperSettings.group.contract': 'العقد — الطرف الأول',
+  'contracts.paperSettings.group.formOne': 'نموذج رقم (1) — بيانات المنشأة',
+  'contracts.paperSettings.group.bankLetter': 'خطاب البنك',
+  'contracts.paperSettings.field.headOfficeAddress': 'عنوان المقر الرئيسي للشركة',
+  'contracts.paperSettings.field.legalRepresentativeName': 'الممثل القانوني للشركة',
+  'contracts.paperSettings.field.signatoryName': 'المفوض بالتوقيع عن الشركة',
+  'contracts.paperSettings.field.insuranceNumber': 'الرقم التأميني للمنشأة',
+  'contracts.paperSettings.field.insuredBasicWage': 'الأجر الأساسي المؤمَّن عليه (بالجنيه)',
+  'contracts.paperSettings.field.insuranceAddress': 'عنوان المنشأة لدى التأمينات',
+  'contracts.paperSettings.field.payrollBankName': 'بنك حسابات المرتبات',
+  'contracts.paperSettings.field.payrollBankCode': 'كود الشركة لدى البنك',
+  'contracts.paperSettings.hint.headOfficeAddress': 'يُطبع في العقد بعد «الكائن مقرها».',
+  'contracts.paperSettings.hint.legalRepresentativeName':
+    'يُطبع في العقد بعد «ويمثلها قانوناً السيد» وقبل «رئيس مجلس الإدارة».',
+  'contracts.paperSettings.hint.signatoryName':
+    'يُطبع في العقد بعد «السيد» وقبل «بصفته المدير العام للشركة».',
+  'contracts.paperSettings.hint.insuranceNumber':
+    'أرقام فقط، بحد أقصى 7 أرقام. تُطبع في مربعات «رقم المنشأة» وفي «رقمها التأميني».',
+  'contracts.paperSettings.hint.insuredBasicWage': '4 أرقام. تُطبع في مربعات «أجر أساسي».',
+  'contracts.paperSettings.hint.insuranceAddress': 'يُطبع في الصفحة الثانية من النموذج.',
+  'contracts.paperSettings.hint.payrollBankName': 'يُطبع في أول سطر من الخطاب بعد «السادة».',
+  'contracts.paperSettings.hint.payrollBankCode': 'أرقام فقط. يُطبع في بند ربط الحساب.',
+  'contracts.paperSettings.invalid.insuranceNumber': 'أرقام فقط، بحد أقصى 7 أرقام.',
+  'contracts.paperSettings.invalid.insuredBasicWage': '4 أرقام بالضبط.',
+  'contracts.paperSettings.invalid.payrollBankCode': 'أرقام فقط.',
+  'contracts.paperSettings.invalid.text': 'لا تُقبل الرموز < > { } & في هذا الحقل.',
+  'contracts.paperSettings.neverSaved':
+    'لم تُحفظ بيانات الشركة بعد: تترك النماذج مكانها فارغاً، ولا يصدر عقد حتى يُستكمل الطرف الأول.',
+  'contracts.paperSettings.firstPartyIncomplete':
+    'لا يصدر عقد حتى تُستكمل بيانات الطرف الأول الثلاث المعلَّمة بـ *.',
+  'contracts.paperSettings.readOnly':
+    'تعديل هذه البيانات يتطلب صلاحية «إدارة قوالب العقود» على مستوى الشركة.',
+  'contracts.paperSettings.stale':
+    'حفظ مستخدم آخر هذه البيانات بعد أن فتحتها. عُرضت أحدث نسخة؛ راجعها ثم احفظ مجدداً.',
+  'contracts.paperSettings.savedTitle': 'حُفظت بيانات الشركة.',
+  'contracts.paperSettings.saved': 'تُطبع بها أوراق التعيين من الآن، ولا تتغير العقود التي صدرت.',
+  'contracts.paperSettings.usedBy': 'تطبعها: {{papers}}',
+  'contracts.paperSettings.usedByNone': 'لا تطبعها أي ورقة منشورة حتى الآن.',
+  'contracts.paperSettings.usedByEdited':
+    '«{{name}}» عُدِّل نصه في «قوالب العقود»، فلا يطبع هذه البيانات بل يطبع ما كُتب فيه.',
+  'contracts.paperSettings.usedByHeld':
+    '«{{name}}» ما زال يطبع نصه السابق، لأن بيانات الشركة لم تُنقل إليه بعد. لا تعدّل نصه في «قوالب العقود» حتى تُنقل إليه.',
+  'contracts.paperSettings.lastSaved': 'آخر حفظ: {{at}}',
+  'contracts.create.companyIssue':
+    '{{label}}: لم تُحدَّد بعد في «بيانات الشركة في أوراق التعيين» (صفحة «قوالب العقود»).',
   'screening.filters.ageFrom': 'السن من',
   'screening.filters.ageTo': 'السن إلى',
   'screening.filters.education': 'المؤهل الدراسي',

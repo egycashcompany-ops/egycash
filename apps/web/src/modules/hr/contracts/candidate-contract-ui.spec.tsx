@@ -3,10 +3,13 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { type Locale } from '@ecms/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ErrorCodes, type Locale } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
+import { ApiError } from '../../../shared/lib/api-client';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { oneYearFromIso } from './pages/CandidateContractPage';
+import { toastNotGenerated } from './pages/ContractCreatePage';
 import { isoOfParts, partsOfIso, START_PARTS } from './components/PaperValuesForm';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -142,5 +145,85 @@ describe('the words', () => {
         expect(translate(locale, key), `${locale} ${key}`).not.toBe(key);
       }
     }
+  });
+});
+
+// A29 — the company's facts are «بيانات الشركة في أوراق التعيين», never typed for one person:
+// «عقد جديد» and a draft contract's «تعديل» do not offer them among the values to type, and an issue
+// about one says where it is set.
+describe('the company\'s facts on «عقد جديد»', () => {
+  const CREATE = code('pages/ContractCreatePage.tsx');
+  const DETAIL = code('pages/ContractDetailPage.tsx');
+  const EDITOR = code('pages/TemplateEditorPage.tsx');
+
+  it('offers no company fact for typing — only the other values the template prints', () => {
+    for (const page of [CREATE, DETAIL]) {
+      expect(page).toContain('.filter((key) => !isCompanyVariable(key, catalog));');
+      expect(page).toContain('typable.map((key) => (');
+      expect(page).not.toContain('placeholders.map((key) => (');
+    }
+  });
+
+  it('words an issue about a company fact by its place on «قوالب العقود»', () => {
+    for (const page of [CREATE, EDITOR]) {
+      expect(page).toContain('isPaperSettingIssue(issue) ? (');
+      expect(page).toContain("t('contracts.create.companyIssue', {");
+    }
+    expect(translate('ar', 'contracts.create.companyIssue', { label: 'المفوض بالتوقيع عن الشركة' })).toBe(
+      'المفوض بالتوقيع عن الشركة: لم تُحدَّد بعد في «بيانات الشركة في أوراق التعيين» (صفحة «قوالب العقود»).',
+    );
+  });
+
+  // A toast's title is one line, cut short with … past its width: the draft's being saved is the
+  // title, and where the company facts are completed is its description, which wraps.
+  describe('when «إنشاء وتوليد» saved the draft and generation was refused', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+    const t = (key: string, params?: Record<string, string | number>): string =>
+      translate('ar', key, params);
+    const refused = (field?: string): ApiError =>
+      new ApiError(
+        ErrorCodes.CONTRACT_VARIABLES_MISSING,
+        'missing required values',
+        422,
+        field === undefined
+          ? undefined
+          : [{ field, code: 'VALUE_MISSING', message: 'required value is empty' }],
+      );
+
+    it('says the draft was saved as the title, and where the company facts are set under it', () => {
+      const info = vi.spyOn(toast, 'info');
+      toastNotGenerated(t, refused('company.signatoryName'));
+      expect(info.mock.calls).toEqual([
+        [
+          'تم حفظ المسودة.',
+          '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» قبل توليد المستند.',
+        ],
+      ]);
+      expect(translate('en', 'contracts.create.missingCompanyFacts')).toBe(
+        'The company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page before generating.',
+      );
+      expect(CREATE).toContain('toastNotGenerated(t, error);');
+    });
+
+    it('keeps the other two refusals their one-line toast, as they were', () => {
+      const info = vi.spyOn(toast, 'info');
+      toastNotGenerated(t, refused('employee.fullName'));
+      toastNotGenerated(t, refused());
+      toastNotGenerated(t, new ApiError('BUSINESS_RULE', 'approval required', 422));
+      expect(info.mock.calls).toEqual([
+        [translate('ar', 'contracts.create.missingVariables')],
+        [translate('ar', 'contracts.create.missingVariables')],
+        [translate('ar', 'contracts.create.generateBlocked')],
+      ]);
+    });
+  });
+
+  it('sends back no company fact a draft still holds from before', () => {
+    expect(DETAIL).toContain(
+      'Object.fromEntries(Object.entries(contract.overrides).filter(([key]) => !isCompanyVariable(key))),',
+    );
+    expect(DETAIL).not.toContain('useState<Record<string, string>>(contract.overrides)');
   });
 });

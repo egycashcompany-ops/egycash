@@ -59,6 +59,22 @@ describe('initSentry', () => {
     expect(sent.request?.data).toBeUndefined();
   });
 
+  // A29 — a save of «بيانات الشركة في أوراق التعيين» carries the company's facts (invented here).
+  it('a sampled hiring-paper-settings save leaves without its body', () => {
+    const scrubTransaction = initOptions().beforeSendTransaction as (event: Event) => Event;
+    const facts = { payrollBankCode: '00004', insuranceNumber: '0000002', signatoryName: 'منير سامح التجريبي' };
+    const sent = scrubTransaction({
+      type: 'transaction',
+      transaction: 'PUT /api/v1/hr/contract-templates/hiring-paper-settings',
+      request: {
+        url: 'http://localhost:4000/api/v1/hr/contract-templates/hiring-paper-settings',
+        data: JSON.stringify({ ...facts, version: 3 }),
+      },
+    });
+    for (const value of Object.values(facts)) expect(JSON.stringify(sent)).not.toContain(value);
+    expect(sent.request?.data).toBeUndefined();
+  });
+
   // A route whose body is captured: the transaction keeps the body, without its secrets.
   it('a sampled transaction on another route leaves without its password or TOTP code', () => {
     const scrubTransaction = initOptions().beforeSendTransaction as (event: Event) => Event;

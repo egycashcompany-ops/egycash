@@ -49,12 +49,17 @@ import { hiringPackService, oneYearFrom } from '../contracts/hiring-pack.service
 import { letterheadFor } from '../contracts/letterhead';
 import { choiceFor, isTickedForPerson, type JobPaper } from '../job-papers/job-papers.rules';
 import { papersOfPerson } from '../job-papers/person-papers';
-import { CONTRACT_VARIABLE_CATALOG } from '../shared/variable-catalog';
+import { CONTRACT_VARIABLE_CATALOG, isCompanyFact } from '../shared/variable-catalog';
 import { candidateDraftRepository } from './candidate-draft.repository';
 import { type CandidateDraftDoc } from './candidate-draft.model';
 
 /** Values the papers print that are never typed in for a candidate. */
 const NOT_TYPED = new Set(['employee.employeeCode']);
+/**
+ * Typed in for a candidate? Not the employee code, and never one of the company's facts (A29): they
+ * are «بيانات الشركة في أوراق التعيين», the same on every paper.
+ */
+const typedForCandidate = (key: string): boolean => !NOT_TYPED.has(key) && !isCompanyFact(key);
 
 const offerRef = (offerId: string) => ({ moduleId: 'hr', entityType: 'jobOffer', entityId: offerId });
 
@@ -183,7 +188,8 @@ class CandidateDraftService {
         placeholders: template.placeholders,
         selected: isTickedForPerson({ template, optional }, choice),
       })),
-      values: values.map((v) => {
+      // The company's facts print, but are not offered for typing: they are the company's.
+      values: values.filter((v) => !isCompanyFact(v.key)).map((v) => {
         const entry = CONTRACT_VARIABLE_CATALOG.find((x) => x.key === v.key);
         return {
           key: v.key,
@@ -220,8 +226,9 @@ class CandidateDraftService {
     if (input.selected !== undefined) Object.assign(set, choiceFor(c.papers, input.selected));
     if (input.overrides !== undefined) {
       // A blank value gives the record's own back; only what was typed is kept. The employee code
-      // is never typed: it is the one kept at the first print, and the hire gives exactly that.
-      set.overrides = input.overrides.filter((o) => o.value.trim() !== '' && !NOT_TYPED.has(o.key));
+      // is never typed: it is the one kept at the first print, and the hire gives exactly that. Nor
+      // is a company fact (A29).
+      set.overrides = input.overrides.filter((o) => o.value.trim() !== '' && typedForCandidate(o.key));
     }
     if (input.startDate !== undefined) set.startDate = input.startDate;
     if (input.endDate !== undefined) set.endDate = c.allowsEndDate ? input.endDate : null;

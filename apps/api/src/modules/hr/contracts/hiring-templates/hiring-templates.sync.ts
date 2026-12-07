@@ -15,7 +15,9 @@
 //     ever taken away — and a paper a release makes for every job prints for every job.
 //   · a paper's NEWER REVISION (`HiringPaper.revision`: his words and layout as a release changes
 //     them) rewrites the row the boot wrote, if nobody has touched it since — its sections, its
-//     placeholders, its signatures. A row somebody edited keeps their edit.
+//     placeholders, its signatures. A row somebody edited keeps their edit. A boot told to HOLD a
+//     paper (`hold`) leaves its revision for a later boot: the one-off copy of the company's facts
+//     (A29) holds the papers it could not copy from, so they keep printing as they do.
 //
 // IDEMPOTENT, AND NEVER OVER SOMEBODY'S EDIT. A paper is recognized by its template key. Once a
 // row with that key exists, this file leaves it alone — unless it is still the untouched row it
@@ -24,6 +26,7 @@
 //
 // It never stops the boot: a paper that fails is logged and the others go on.
 import { type Types } from 'mongoose';
+import { HIRING_PAPER_SETTING_PLACEHOLDERS } from '@ecms/contracts';
 import { logger } from '../../../../infrastructure/logging/logger';
 import { auditService } from '../../../../platform/audit';
 import { JobTitleModel } from '../../../../platform/organization/job-titles/job-title.model';
@@ -53,6 +56,55 @@ export const preparedSections = (
     footer: sanitizeTemplateHtml(paper.sections.footer),
   };
   return { sections, placeholders: extractPlaceholders(`${sections.header}\n${sections.body}\n${sections.footer}`) };
+};
+
+let factPapers: readonly HiringPaper[] | null = null;
+
+/**
+ * The hiring papers that print one of the company's facts (A29) — the contract, «نموذج رقم (1)» and
+ * the bank letter today. Derived from the papers' own text, never listed by hand.
+ */
+export const hiringFactPapers = (): readonly HiringPaper[] => {
+  factPapers ??= HIRING_PAPERS.filter((paper) =>
+    preparedSections(paper).placeholders.some((key) => HIRING_PAPER_SETTING_PLACEHOLDERS.includes(key)),
+  );
+  return factPapers;
+};
+
+/** The fields of a template row the "written by the boot, untouched since" test reads. */
+interface BootRowFields {
+  isDeleted: boolean;
+  changedBy: unknown;
+  updatedBy: unknown;
+}
+
+/**
+ * Is this the row the boot wrote, untouched since? One row for the key (a person's edit of a
+ * published row forks a second version), not deleted, and neither the template service
+ * (`changedBy`) nor any repository write (`updatedBy`) has stamped it. Only such a row is ever
+ * rewritten — and only such a row is read by the one-off copy of the company's facts.
+ */
+export const isBootRow = <T extends BootRowFields>(rows: readonly T[]): rows is readonly [T] => {
+  const [row] = rows;
+  return rows.length === 1 && row !== undefined && !row.isDeleted && row.changedBy === null && row.updatedBy === null;
+};
+
+/**
+ * The fact papers (A29) whose stored row is still the one the boot wrote at an EARLIER revision —
+ * the sync has not revised it yet, because the one-off copy of the company's facts was held. Such a
+ * paper prints its previous text, and changes by itself on the boot that revises it; an edit of its
+ * text meanwhile would keep it out of the copy for good. Their keys.
+ */
+export const factPapersAwaitingRevision = async (): Promise<string[]> => {
+  const keys: string[] = [];
+  for (const paper of hiringFactPapers()) {
+    const rows = await ContractTemplateModel.find(
+      { key: paper.key },
+      { isDeleted: 1, changedBy: 1, updatedBy: 1, paperRevision: 1 },
+    ).lean();
+    if (isBootRow(rows) && (rows[0].paperRevision ?? 1) < (paper.revision ?? 1)) keys.push(paper.key);
+  }
+  return keys;
 };
 
 const FIXED_TERM = { ar: 'عقد عمل محدد المدة', en: 'Fixed-term employment contract' };
@@ -87,8 +139,17 @@ export interface HiringTemplatesReport {
   revised: string[];
 }
 
-export const syncHiringTemplates = async (): Promise<HiringTemplatesReport> => {
+export interface SyncHiringTemplatesOptions {
+  /**
+   * Papers whose newer revision is NOT written on this boot (their keys). Everything else the sync
+   * does to them — matching jobs, publishing a waiting draft, widening — still runs.
+   */
+  hold?: readonly string[];
+}
+
+export const syncHiringTemplates = async (options: SyncHiringTemplatesOptions = {}): Promise<HiringTemplatesReport> => {
   const report: HiringTemplatesReport = { published: [], waiting: [], linked: [], widened: [], revised: [] };
+  const hold = new Set(options.hold ?? []);
   const titles = await JobTitleModel.find({ isDeleted: false, status: 'active' }, { name: 1 }).lean<JobRow[]>();
 
   for (const paper of HIRING_PAPERS) {
@@ -98,12 +159,10 @@ export const syncHiringTemplates = async (): Promise<HiringTemplatesReport> => {
       const rows = await ContractTemplateModel.find({ key: paper.key }).lean();
 
       if (rows.length > 0) {
+        if (!isBootRow(rows)) continue;
         let [row] = rows;
-        const untouched =
-          rows.length === 1 && row !== undefined && !row.isDeleted && row.changedBy === null && row.updatedBy === null;
-        if (!untouched || row === undefined) continue;
         const revision = paper.revision ?? 1;
-        if ((row.paperRevision ?? 1) < revision) {
+        if ((row.paperRevision ?? 1) < revision && !hold.has(paper.key)) {
           // His newer words and layout, only over the row as the boot wrote it.
           const { sections, placeholders } = preparedSections(paper);
           const done = await ContractTemplateModel.updateOne(

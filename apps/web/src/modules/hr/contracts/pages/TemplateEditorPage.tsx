@@ -29,10 +29,11 @@ import {
   toast,
 } from '../../../../shared/ui';
 import { localized } from '../../../../shared/lib/format';
-import { previewContract } from '../api/contract-api';
+import { isPaperSettingIssue, previewContract } from '../api/contract-api';
 import {
   useContractTemplate,
   useContractTypes,
+  useContractVariables,
   useCreateContractTemplate,
   usePublishContractTemplate,
   useTemplateVersions,
@@ -60,6 +61,8 @@ export const TemplateEditorPage = (): JSX.Element => {
   const t = useT();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  // The variables' labels — an issue about a company fact is worded with its label (A29).
+  const { data: catalog } = useContractVariables();
   const { id = '' } = useParams();
   const isNew = id === '';
 
@@ -513,11 +516,19 @@ export const TemplateEditorPage = (): JSX.Element => {
           <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
             <p className="font-medium">{t('contracts.create.issuesTitle')}</p>
             <ul className="mt-1 list-disc ps-5">
-              {preview.issues.map((issue) => (
-                <li key={issue.placeholder}>
-                  <code dir="ltr">{issue.placeholder}</code> — {issue.reason}
-                </li>
-              ))}
+              {preview.issues.map((issue) =>
+                isPaperSettingIssue(issue) ? (
+                  <li key={issue.placeholder} data-company-issue={issue.placeholder}>
+                    {t('contracts.create.companyIssue', {
+                      label: (catalog ?? []).find((v) => v.key === issue.placeholder)?.label[locale] ?? issue.placeholder,
+                    })}
+                  </li>
+                ) : (
+                  <li key={issue.placeholder}>
+                    <code dir="ltr">{issue.placeholder}</code> — {issue.reason}
+                  </li>
+                ),
+              )}
             </ul>
           </div>
         )}

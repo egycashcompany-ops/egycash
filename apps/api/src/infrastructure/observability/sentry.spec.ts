@@ -68,6 +68,19 @@ describe('isSecretBodyUrl', () => {
     );
   });
 
+  // A29 — the company's facts the hiring papers print travel in this body: never to Sentry.
+  it("matches the hiring papers' company facts, however the path is spelled, and only them", () => {
+    expect(
+      isSecretBodyUrl('http://localhost:4000/api/v1/hr/contract-templates/hiring-paper-settings'),
+    ).toBe(true);
+    expect(
+      isSecretBodyUrl('https://ecms.example/ecms/API/V1/hr//contract-templates/Hiring-Paper-Settings'),
+    ).toBe(true);
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/hr/contract-templates/branding')).toBe(
+      false,
+    );
+  });
+
   // Offline use (ADR-043): the check and the renew carry the grant's check secret, a bearer value.
   it('matches every offline-use route, however its path is spelled', () => {
     expect(isSecretBodyUrl('http://localhost:4000/api/v1/auth/offline/check')).toBe(true);

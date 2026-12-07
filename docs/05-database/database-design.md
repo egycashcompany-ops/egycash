@@ -522,6 +522,31 @@ signer the cards printed until 2026-12 was copied in once by a one-off step of t
 (`hr_go_live_runs`, counts only), never over a value HR had set; the step was removed once
 production had run it.
 
+### hr_hiring_paper_settings
+```jsonc
+{ "key": "default",                          // one row for the company; absent until the first save
+  "headOfficeAddress": "…",                  // the contract's first party (REQUIRED to generate)
+  "legalRepresentativeName": "…", "signatoryName": "…",
+  "insuranceNumber": "…",                    // form 1: Latin digits only, 1–7 (its seven boxes)
+  "insuredBasicWage": "…",                   // form 1: exactly 4 Latin digits (pounds)
+  "insuranceAddress": "…",                   // form 1, overleaf
+  "payrollBankName": "…", "payrollBankCode": "…" } // the bank letter; the code 1–12 Latin digits
+```
+Indexes: `ux_hiring_paper_settings_key` (unique, partial on `isDeleted: false`), built before the
+first write (A29). The company's facts the hiring papers print through their `{{company.*}}`
+placeholders — never written in the code. '' prints a dotted line or empty boxes; an empty fact of
+the contract's first party refuses the contract's generation. «بيانات الشركة في أوراق التعيين» on
+«قوالب العقود» edits it (`/api/v1/hr/contract-templates/hiring-paper-settings`): reading takes
+`contractTemplate.manage` at any scope, changing it that grant company-wide; every save carries
+the version it read (a stale or racing first save is a 409) and is audited; a save that changes
+nothing writes nothing. A text fact holds no `< > { } &` (it goes into the papers' HTML as it is);
+values are stored without invisible direction marks. The resolver reads it
+on every print (`contract-variables.ts`); a generated contract keeps the values it froze. The values
+the papers printed until 2026-12 were copied in once from the template rows stored in the database
+by a one-off step of that month's deploy (`go-live:hr-hiring-paper-facts-to-db:v1` in
+`hr_go_live_runs`, counts only), never over a value HR had set; the step is removed in the release
+after production ran it.
+
 ## 5. Data lifecycle & operations
 
 - **Backups:** managed MongoDB provider with point-in-time recovery; restore drills quarterly.

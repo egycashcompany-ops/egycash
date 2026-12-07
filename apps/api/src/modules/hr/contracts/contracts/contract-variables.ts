@@ -3,13 +3,19 @@
 // contract / company data, applies manual overrides (recorded as such), and returns a
 // STRUCTURED validation report for anything required that stayed empty — generation
 // fails loud, an unresolved {{…}} can never reach a document.
+//
+// A29 — the company's facts on the hiring papers (`company.*` but the name) come from «بيانات
+// الشركة في أوراق التعيين», read at most once per resolution. They are never typed per person: an
+// override of a company key is ignored and not recorded.
 import { type Types } from 'mongoose';
 import {
+  HIRING_PAPER_SETTING_FIELDS,
   amountInArabicWords,
   salaryBreakdown,
   type ContractVariableIssueDto,
   type ContractVariableSource,
   type EducationLevel,
+  type HiringPaperSettingsValues,
   type MaritalStatus,
   type MilitaryStatus,
 } from '@ecms/contracts';
@@ -18,7 +24,8 @@ import { branchService, departmentService, jobTitleService, organizationService 
 import { insuranceJobTitleService, occupationCodeParts } from '../insurance-job-titles';
 import { cairoToday, dateOnlyIso } from '../../shared/business-date';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
-import { CONTRACT_VARIABLE_CATALOG, isRequiredVariable } from '../shared/variable-catalog';
+import { hiringPaperSettingsService } from '../paper-settings/hiring-paper-settings.service';
+import { CONTRACT_VARIABLE_CATALOG, isCompanyFact, isRequiredVariable } from '../shared/variable-catalog';
 import { type ContractVariableValue } from './contract.model';
 
 interface ResolutionInput {
@@ -96,9 +103,15 @@ const money = (amount: number): string =>
     maximumFractionDigits: 2,
   });
 
+/** The company's facts (A29), read on the first key that needs them and not again in one resolution. */
+type CompanyFacts = () => Promise<HiringPaperSettingsValues>;
+
 /** Resolve the catalog value for one key from live data ('' when absent). */
-const resolveFromData = async (key: string, input: ResolutionInput): Promise<string> => {
+const resolveFromData = async (key: string, input: ResolutionInput, companyFacts: CompanyFacts): Promise<string> => {
   const { employee } = input;
+  const fact = HIRING_PAPER_SETTING_FIELDS.find((def) => def.placeholder === key);
+  // As stored: Latin digits. A scan page writes them in Arabic figures (`contract-render.ts`).
+  if (fact !== undefined) return (await companyFacts())[fact.field];
   switch (key) {
     case 'employee.fullName':
       return employee.personal.fullNameAr;
@@ -270,21 +283,28 @@ export const resolveContractVariables = async (
 ): Promise<{ values: ContractVariableValue[]; issues: ContractVariableIssueDto[] }> => {
   const values: ContractVariableValue[] = [];
   const issues: ContractVariableIssueDto[] = [];
+  let facts: Promise<HiringPaperSettingsValues> | null = null;
+  const companyFacts: CompanyFacts = () => (facts ??= hiringPaperSettingsService.current());
   for (const key of placeholders) {
     const catalogEntry = CONTRACT_VARIABLE_CATALOG.find((v) => v.key === key);
     const override = input.overrides[key];
-    if (override !== undefined && override.trim() !== '') {
+    // A company fact is the company's, the same on every paper: a value typed for one person is
+    // ignored, and nothing records it as theirs (owner decision 8, A29).
+    if (override !== undefined && override.trim() !== '' && !isCompanyFact(key)) {
       values.push({ key, value: override, source: 'override', overriddenBy: input.overriddenBy });
       continue;
     }
-    const value = await resolveFromData(key, input);
+    const value = await resolveFromData(key, input, companyFacts);
     const source: ContractVariableSource = catalogEntry?.source ?? 'contract';
     values.push({ key, value, source, overriddenBy: null });
     if (value.trim() === '' && isRequiredVariable(key)) {
+      const setting = HIRING_PAPER_SETTING_FIELDS.some((def) => def.placeholder === key);
       issues.push({
         placeholder: key,
         source,
-        reason: 'required value is empty — fill the source data or provide an override',
+        reason: setting
+          ? 'not set yet — set it in «بيانات الشركة في أوراق التعيين» on the «قوالب العقود» page'
+          : 'required value is empty — fill the source data or provide an override',
       });
     }
   }

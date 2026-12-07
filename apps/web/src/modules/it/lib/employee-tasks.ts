@@ -696,6 +696,8 @@ export const taskPollEvery = (error: unknown, everyMs: number): number | false =
 
 /** The last loss of each task query (its TanStack `Query`), until a read of it answers. */
 const lossOf = new WeakMap<object, ApiError>();
+/** Each task query's latest read: a read TanStack cancelled for a newer one writes nothing. */
+const readsOf = new WeakMap<object, number>();
 
 /**
  * A read of the task that keeps a loss: once a read is refused for good (403, 404), a later failure
@@ -703,21 +705,25 @@ const lossOf = new WeakMap<object, ApiError>();
  * task, and the polling's own gates, see it lost alike. Only a read that answers clears it. The loss
  * is kept beside the query (`query()` finds it), not in its state: TanStack clears a query's error
  * when a read starts on a query that holds no answer, as one never shown does. It goes with the query
- * — garbage-collected, or the whole cache cleared at sign-out.
+ * — garbage-collected, or the whole cache cleared at sign-out. Only the query's latest read writes
+ * it: a read cancelled for a newer one (a refetch, an invalidation) still settles, late, and its
+ * answer must not undo the newer one's.
  */
 export const keepTaskLoss = async <T>(
   read: () => Promise<T>,
   query: () => object | undefined,
 ): Promise<T> => {
+  const held = query();
+  const turn = held === undefined ? 0 : (readsOf.get(held) ?? 0) + 1;
+  if (held !== undefined) readsOf.set(held, turn);
+  const latest = (): boolean => held !== undefined && readsOf.get(held) === turn;
   try {
     const answer = await read();
-    const held = query();
-    if (held !== undefined) lossOf.delete(held);
+    if (latest()) lossOf.delete(held as object);
     return answer;
   } catch (error) {
-    const held = query();
     if (error instanceof ApiError && taskReadIsLost(error)) {
-      if (held !== undefined) lossOf.set(held, error);
+      if (latest()) lossOf.set(held as object, error);
       throw error;
     }
     const lost = held === undefined ? undefined : lossOf.get(held);

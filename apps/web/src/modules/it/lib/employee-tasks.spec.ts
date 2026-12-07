@@ -903,6 +903,55 @@ describe('a task lost to its reader (§7.4)', () => {
     expect(qc.getQueryState(key)?.error).toBe(denied);
   });
 
+  it('lets only the latest read write the loss: a cancelled read that settles late changes nothing', async () => {
+    const gone = new ApiError('NOT_FOUND', 'gone', 404);
+    const blip = new ApiError('INTERNAL', 'Bad gateway', 502);
+    // A slow 404 overtaken by a newer read that answers: the late 404 does not make the task lost.
+    const first = {};
+    let refuse!: (error: unknown) => void;
+    const slow404 = keepTaskLoss(
+      () =>
+        new Promise<string>((_, reject) => {
+          refuse = reject;
+        }),
+      () => first,
+    ).catch(() => undefined);
+    await keepTaskLoss(
+      () => Promise.resolve('answered'),
+      () => first,
+    );
+    refuse(gone);
+    await slow404;
+    await expect(
+      keepTaskLoss(
+        () => Promise.reject(blip),
+        () => first,
+      ),
+    ).rejects.toBe(blip);
+    // A slow answer overtaken by a newer 404: the late answer does not clear the loss.
+    const second = {};
+    let answer!: (value: string) => void;
+    const slowAnswer = keepTaskLoss(
+      () =>
+        new Promise<string>((resolve) => {
+          answer = resolve;
+        }),
+      () => second,
+    );
+    await keepTaskLoss(
+      () => Promise.reject(gone),
+      () => second,
+    ).catch(() => undefined);
+    answer('late');
+    await slowAnswer;
+    await expect(
+      keepTaskLoss(
+        () => Promise.reject(blip),
+        () => second,
+      ),
+    ).rejects.toBe(gone);
+  });
+
   it('keeps the loss of a task never shown too — TanStack clears that query’s error as a read starts', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const key = ['it', 'employeeTasks', 'task', 'B'];

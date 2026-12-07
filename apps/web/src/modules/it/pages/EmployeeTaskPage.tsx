@@ -140,25 +140,22 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
   const userId = useAppSelector((state) => state.auth.me?.id ?? null);
   const taskQuery = useEmployeeTask(task.id);
   const thread = useEmployeeTaskThread(task.id, true);
-  // The thread refused for good (403, 404): the task is lost too — ask for it now, so the page
-  // leaves. If the task answers after all, the thread's refusal was a passing one: read it again, so
-  // it never stays frozen with its polling off.
+  // The thread refused for good (403, 404): the task is likely lost too — ask for it now, so the page
+  // leaves without waiting for its turn. The thread keeps polling, so a passing refusal mends itself.
   const threadLost = taskReadIsLost(thread.error);
   const { refetch: refetchTask } = taskQuery;
-  const { refetch: refetchThread } = thread;
   useEffect(() => {
-    if (!threadLost) return;
-    void refetchTask().then((result) => {
-      if (result.status === 'success') void refetchThread();
-    });
-  }, [threadLost, refetchTask, refetchThread]);
+    if (threadLost) void refetchTask();
+  }, [threadLost, refetchTask]);
   const report = useReportEmployeeTaskStep();
   const removeImage = useRemoveEmployeeTaskImage();
   const refresh = useRefreshEmployeeTasks();
   const postImages = usePendingImages(IT_EMPLOYEE_TASK_POST_IMAGES_MAX);
   const [dialog, setDialog] = useState<Dialogs | null>(null);
   const [removing, setRemoving] = useState<ItEmployeeTaskImageDto | null>(null);
-  const [uploadingPost, setUploadingPost] = useState(false);
+  /** The post's sends under way: counted, so one ending never unlocks the images of another. */
+  const [postSends, setPostSends] = useState(0);
+  const uploadingPost = postSends > 0;
 
   const { urls, retry: retryImage } = useTaskImageUrls(
     task.id,
@@ -195,22 +192,22 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
   const addPostImages = async (files: File[]): Promise<void> => {
     const added = await postImages.add(files, postRoom);
     if (added.length === 0) return;
-    setUploadingPost(true);
+    setPostSends((n) => n + 1);
     try {
       await postImages.send(task.id, null, added);
       refresh();
     } finally {
-      setUploadingPost(false);
+      setPostSends((n) => n - 1);
     }
   };
 
   const retryPostImages = async (): Promise<void> => {
-    setUploadingPost(true);
+    setPostSends((n) => n + 1);
     try {
       await postImages.send(task.id, null);
       refresh();
     } finally {
-      setUploadingPost(false);
+      setPostSends((n) => n - 1);
     }
   };
 
@@ -345,6 +342,7 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
                           size="sm"
                           variant="ghost"
                           loading={uploadingPost}
+                          disabled={postImages.preparing}
                           data-retry-images=""
                           onClick={() => void retryPostImages()}
                         >

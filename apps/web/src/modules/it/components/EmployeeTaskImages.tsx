@@ -372,8 +372,11 @@ export const usePendingImages = (max: number): PendingImages => {
     commentId: string | null,
     only?: readonly PendingImage[],
   ): Promise<TaskImageOutcome<PendingImage>[]> => {
+    // Only what is still in the box: one taken off while the rest of its pick was drawn is not sent.
     const toSend =
-      only ?? itemsRef.current.filter((item) => item.state === 'ready' || item.state === 'failed');
+      only?.filter((image) =>
+        itemsRef.current.some((item) => item.clientFileId === image.clientFileId),
+      ) ?? itemsRef.current.filter((item) => item.state === 'ready' || item.state === 'failed');
     const outcomes = await uploadTaskImagesInOrder(
       toSend,
       (image, onProgress) =>

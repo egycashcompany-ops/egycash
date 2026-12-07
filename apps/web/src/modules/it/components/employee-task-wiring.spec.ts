@@ -120,43 +120,51 @@ describe('the board', () => {
 describe('the task and its thread', () => {
   const api = source('../api/employee-tasks-api.ts');
 
-  it('stop asking once the task is lost to the reader — on a timer, on focus, on reconnecting', () => {
-    // The task keeps its loss, found beside its query; the thread keeps none of its own.
-    expect(between(api, 'queryKey: employeeTaskKeys.task(id),', '});')).toContain(
+  it('stop asking for a task lost to the reader — on a timer, on focus, on reconnecting', () => {
+    // The task keeps its loss, found beside its query.
+    const task = between(api, 'queryKey: employeeTaskKeys.task(id),', '});');
+    expect(task).toContain(
       'queryFn: () => keepTaskLoss( () => getEmployeeTask(id), () => qc.getQueryCache().find({ queryKey: employeeTaskKeys.task(id), exact: true }), ),',
     );
-    expect(between(api, 'queryKey: employeeTaskKeys.thread(id),', '});')).toContain(
-      'queryFn: () => getEmployeeTaskThread(id),',
+    expect(task).toContain(
+      'refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS)',
     );
-    for (const key of ['employeeTaskKeys.task(id)', 'employeeTaskKeys.thread(id)']) {
-      const options = between(api, `queryKey: ${key},`, '});');
-      expect(options).toContain(
-        'refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS)',
-      );
-      expect(options).toContain(
-        'refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error)',
-      );
-      expect(options).toContain(
-        'refetchOnReconnect: (query) => !taskReadIsLost(query.state.error)',
-      );
-    }
+    expect(task).toContain('refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error)');
+    expect(task).toContain('refetchOnReconnect: (query) => !taskReadIsLost(query.state.error)');
+  });
+
+  it('keep the thread polling: it keeps no loss, so a passing refusal mends itself', () => {
+    const thread = between(api, 'queryKey: employeeTaskKeys.thread(id),', '});');
+    expect(thread).toContain('queryFn: () => getEmployeeTaskThread(id),');
+    expect(thread).toContain('refetchInterval: EMPLOYEE_TASKS_POLL_MS,');
+    expect(thread).toContain('refetchOnWindowFocus: true,');
+    expect(thread).not.toContain('taskPollEvery');
+    expect(thread).not.toContain('keepTaskLoss');
   });
 });
 
 describe('the task page', () => {
   const page = source('../pages/EmployeeTaskPage.tsx');
 
-  it('keeps a lost task off the page; a lost thread asks for the task, and reads again if it answers', () => {
+  it('keeps a lost task off the page; a lost thread asks for the task at once', () => {
     expect(page).toContain('if (task.data === undefined || taskReadIsLost(task.error)) {');
     expect(page).toContain('const threadLost = taskReadIsLost(thread.error);');
-    const effect = between(
-      page,
-      'useEffect(() => {',
-      '}, [threadLost, refetchTask, refetchThread]);',
+    expect(between(page, 'useEffect(() => {', '}, [threadLost, refetchTask]);')).toContain(
+      'if (threadLost) void refetchTask();',
     );
-    expect(effect).toContain('if (!threadLost) return;');
-    expect(effect).toContain(
-      "void refetchTask().then((result) => { if (result.status === 'success') void refetchThread(); });",
+  });
+
+  it('sends the post’s images one send after another on one lock, and only those still in the box', () => {
+    expect(page).toContain('const [postSends, setPostSends] = useState(0);');
+    expect(page).toContain('const uploadingPost = postSends > 0;');
+    expect(page.split('setPostSends((n) => n + 1);').length - 1).toBe(2);
+    expect(page.split('setPostSends((n) => n - 1);').length - 1).toBe(2);
+    expect(page).not.toContain('setUploadingPost');
+    expect(between(page, 'loading={uploadingPost}', 'data-retry-images=""')).toContain(
+      'disabled={postImages.preparing}',
+    );
+    expect(between(source('EmployeeTaskImages.tsx'), 'const toSend =', ';')).toContain(
+      'only?.filter((image) => itemsRef.current.some((item) => item.clientFileId === image.clientFileId),',
     );
   });
 });

@@ -208,16 +208,16 @@ export const useEmployeeTask = (id: string) => {
   });
 };
 
-// The thread keeps no loss of its own: the task's read decides whether the page leaves. A thread
-// refused for good asks for the task, and is read again if the task answers (the task page).
+// The thread keeps no loss of its own, and keeps polling: the task's read decides whether the page
+// leaves (it is read only while the task is on screen). A thread refused for good asks for the task
+// at once (the task page), and a refusal that passes mends itself at the next poll.
 export const useEmployeeTaskThread = (id: string, enabled: boolean) =>
   useQuery({
     queryKey: employeeTaskKeys.thread(id),
     queryFn: () => getEmployeeTaskThread(id),
     enabled: enabled && id !== '',
-    refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
-    refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
-    refetchOnReconnect: (query) => !taskReadIsLost(query.state.error),
+    refetchInterval: EMPLOYEE_TASKS_POLL_MS,
+    refetchOnWindowFocus: true,
     // The page says a loss in its own words; the global handler adds no toast for it.
     meta: { pageShows: taskReadIsLost },
     staleTime: 0,

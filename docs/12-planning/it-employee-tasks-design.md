@@ -831,9 +831,10 @@ itself, because it has no reach data.
     answers brings the task back: a later failure of another kind fails as the loss
     (`keepTaskLoss`), kept beside the task's query — whether or not the task was ever shown — so
     every page opened on the task sees it, until the query goes (garbage-collected, or the cache
-    cleared at sign-out). The thread keeps no loss of its own: a thread read refused for good asks
-    for the task at once, so the page leaves without waiting, and if the task answers after all the
-    thread is read again, so it never stays frozen.
+    cleared at sign-out). Only the task query's latest read writes the loss: a read cancelled for a
+    newer one, settling late, changes nothing. The thread keeps no loss of its own and keeps
+    polling: a thread read refused for good asks for the task at once, so the page leaves without
+    waiting, and a refusal that passes mends itself at the thread's next read.
   - The search box and the address keep exactly what was typed, blanks included; the query sends
     the trimmed text, at most `IT_EMPLOYEE_TASK_SEARCH_MAX` (100) characters of it, so a long
     search is cut, never refused.
@@ -1380,3 +1381,13 @@ A fifth review, of the fourth round's fixes, confirmed 3 more, fixed the same wa
   a query holding no answer; the loss is now kept beside the query instead of in its state (§7.4);
 - a render could put back a list of images it had not caught up with, reopening the cap's race;
   the list now has one source, written by every change (§3.5).
+
+A sixth review, of the browser check's fixes and the fifth round's, confirmed 3 more, fixed the same
+way:
+- on the task page, an image taken off the post's list while the rest of its pick was still being
+  drawn was uploaded all the same; a send now takes only the images still in the box, the post's
+  sends share one lock that only the last to end releases, and its Retry waits for a pick (§3.5);
+- a lost thread was read again only if one task read answered, so after a blip it stayed frozen;
+  the thread now keeps polling, its loss left to the task's read (§7.4);
+- a task read cancelled for a newer one could still write the loss when it settled, late; only the
+  query's latest read writes it now (§7.4).

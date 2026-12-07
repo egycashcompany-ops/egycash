@@ -121,8 +121,15 @@ describe('the task and its thread', () => {
   const api = source('../api/employee-tasks-api.ts');
 
   it('stop asking once the task is lost to the reader — on a timer, on focus, on reconnecting', () => {
-    for (const read of ['getEmployeeTask(id)', 'getEmployeeTaskThread(id)']) {
-      const options = between(api, `queryFn: () => ${read}`, '});');
+    for (const [read, key] of [
+      ['getEmployeeTask(id)', 'employeeTaskKeys.task(id)'],
+      ['getEmployeeTaskThread(id)', 'employeeTaskKeys.thread(id)'],
+    ] as const) {
+      const options = between(api, `queryKey: ${key},`, '});');
+      // The loss is kept with the query: a later failure of another kind fails as the loss.
+      expect(options).toContain(
+        `queryFn: () => keepTaskLoss( () => ${read}, () => qc.getQueryState(${key})?.error, ),`,
+      );
       expect(options).toContain(
         'refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS)',
       );
@@ -139,13 +146,25 @@ describe('the task and its thread', () => {
 describe('the task page', () => {
   const page = source('../pages/EmployeeTaskPage.tsx');
 
-  it('keeps a lost task off the page until a read answers, and leaves when the thread is lost', () => {
-    expect(page).toContain('const lossNow = taskLossNow(loss, id, task);');
-    expect(page).toContain('if (lossNow !== loss) setLoss(lossNow);');
-    expect(page).toContain('if (task.data === undefined || lossNow !== null) {');
+  it('keeps a lost task off the page, and leaves when the thread is lost', () => {
+    expect(page).toContain('if (task.data === undefined || taskReadIsLost(task.error)) {');
     expect(page).toContain('const threadLost = taskReadIsLost(thread.error);');
     expect(between(page, 'useEffect(() => {', '}, [threadLost, refetchTask]);')).toContain(
       'if (threadLost) void refetchTask();',
     );
+  });
+});
+
+describe('the images in a box', () => {
+  const images = source('EmployeeTaskImages.tsx');
+
+  it('count a settled pick for the cap at once, before React draws it', () => {
+    // Its reservation is gone by then: a paste in between must still see it, or a seventh slips in.
+    const ready = between(images, 'ready: (prepared) => {', 'setItems((prev) => [...prev, item]);');
+    expect(ready).toContain('itemsRef.current = [...itemsRef.current, item];');
+    expect(between(images, 'const remove = ', 'setItems(')).toContain(
+      'itemsRef.current = itemsRef.current.filter((item) => item.clientFileId !== clientFileId);',
+    );
+    expect(between(images, 'const clear = ', 'setItems([]);')).toContain('itemsRef.current = [];');
   });
 });

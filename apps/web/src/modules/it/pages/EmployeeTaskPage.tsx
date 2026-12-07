@@ -18,7 +18,7 @@
 // the task on screen, since a 404 on a later read means the reader lost it. A 403 on a later read —
 // the reader lost both task keys — takes the task off the page too, for the error. Either way the
 // page stops asking (`taskReadIsLost`), and only a read that answers brings the task back — a later
-// failure of another kind does not (`taskLossNow`). A thread read lost the same way asks for the task
+// failure of another kind fails as the loss (`keepTaskLoss`). A thread read lost the same way asks for the task
 // at once, so the page leaves without waiting for its turn. Any other failed read with the task or its thread on screen
 // leaves the page as it is — a typed comment, its images, an open image and an open dialog with
 // it — and the global handling reports the failure; the next read draws it afresh.
@@ -46,6 +46,7 @@ import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { BriefcaseIcon, CheckIcon, CloseIcon, EditIcon, ResetIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
+import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatBusinessDateTime } from '../../../shared/lib/format';
 import {
@@ -62,10 +63,8 @@ import {
   personName,
   stepChoices,
   stepNeedsDialog,
-  taskLossNow,
   taskReadIsLost,
   waitsOnOthers,
-  type TaskLoss,
 } from '../lib/employee-tasks';
 import { formatYmd } from '../lib/vehicle-check-dashboard';
 import { EmployeeTaskStatusBadge, EmployeeTaskStepBadge } from '../components/EmployeeTaskBadges';
@@ -560,10 +559,6 @@ export const EmployeeTaskPage = (): JSX.Element => {
   const t = useT();
   const { id = '' } = useParams();
   const task = useEmployeeTask(id);
-  // The loss held until a read answers (`taskLossNow`), kept as React keeps state derived in render.
-  const [loss, setLoss] = useState<TaskLoss | null>(null);
-  const lossNow = taskLossNow(loss, id, task);
-  if (lossNow !== loss) setLoss(lossNow);
 
   if (task.isPending) {
     return (
@@ -577,8 +572,8 @@ export const EmployeeTaskPage = (): JSX.Element => {
   }
   // 404, never 403: a task the reader may not open is not disclosed — nor one they were removed from.
   // A 403 is the reader losing the task keys altogether: the error says so.
-  const gone = lossNow?.error.status === 404;
-  if (task.data === undefined || lossNow !== null) {
+  const gone = task.error instanceof ApiError && task.error.status === 404;
+  if (task.data === undefined || taskReadIsLost(task.error)) {
     return (
       <PageContainer>
         {gone ? (
@@ -595,7 +590,7 @@ export const EmployeeTaskPage = (): JSX.Element => {
             }
           />
         ) : (
-          <ErrorState error={lossNow?.error ?? task.error} onRetry={() => void task.refetch()} />
+          <ErrorState error={task.error} onRetry={() => void task.refetch()} />
         )}
       </PageContainer>
     );

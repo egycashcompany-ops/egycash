@@ -278,6 +278,10 @@ export const usePendingImages = (max: number): PendingImages => {
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [items, setItems] = useState<PendingImage[]>([]);
   const [preparing, setPreparing] = useState(0);
+  /**
+   * The images in the box, for the cap: written at once by every change below, so a pick, drop or
+   * paste in the moment before React draws a settled pick still counts it (its reservation is gone).
+   */
   const itemsRef = useRef(items);
   itemsRef.current = items;
   /** Places taken by picks still being drawn, so two picks never overfill the room. */
@@ -335,6 +339,7 @@ export const usePendingImages = (max: number): PendingImages => {
             code: null,
           };
           added.push(item);
+          itemsRef.current = [...itemsRef.current, item];
           setItems((prev) => [...prev, item]);
         },
       });
@@ -345,6 +350,7 @@ export const usePendingImages = (max: number): PendingImages => {
   };
 
   const remove = (clientFileId: string): void => {
+    itemsRef.current = itemsRef.current.filter((item) => item.clientFileId !== clientFileId);
     setItems((prev) => {
       const gone = prev.find((item) => item.clientFileId === clientFileId);
       if (gone !== undefined) URL.revokeObjectURL(gone.previewUrl);
@@ -354,6 +360,7 @@ export const usePendingImages = (max: number): PendingImages => {
 
   const clear = (): void => {
     for (const item of itemsRef.current) URL.revokeObjectURL(item.previewUrl);
+    itemsRef.current = [];
     setItems([]);
   };
 

@@ -3,6 +3,7 @@
 // the next-step button; the drag's carry; the views; and the image rule (PNG and WebP up to 3 MB
 // kept, JPEG redrawn on white, over 3 MB redrawn, undecodable refused) and the one-at-a-time upload;
 // an edit rebased after a stale reload; a paste and a drop; and a stored image read again.
+import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   IT_EMPLOYEE_TASK_SEARCH_MAX,
@@ -47,7 +48,7 @@ import {
   takeImageFiles,
   taskImageFileName,
   taskImageRoute,
-  taskLossNow,
+  keepTaskLoss,
   taskPollEvery,
   taskReadIsLost,
   uploadTaskImagesInOrder,
@@ -867,36 +868,38 @@ describe('a task lost to its reader (§7.4)', () => {
     expect(taskReadIsLost(null)).toBe(false);
   });
 
-  it('stays lost until a read answers — a later failure of another kind does not bring it back', () => {
+  it('stays lost until a read answers — a later failure of another kind fails as the loss', async () => {
+    // A real query cache: the task read at first, then refused for good, then a 502 during a deploy.
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['it', 'employeeTasks', 'task', 'A'];
     const gone = new ApiError('NOT_FOUND', 'gone', 404);
     const blip = new ApiError('INTERNAL', 'Bad gateway', 502);
-    // Read at 100, refused for good at 200.
-    const lost = taskLossNow(null, 'A', { error: gone, errorUpdatedAt: 200, dataUpdatedAt: 100 });
-    expect(lost).toEqual({ taskId: 'A', at: 200, error: gone });
-    // The same refusal again: the very same loss, so a page keeping it in state settles.
-    expect(taskLossNow(lost, 'A', { error: gone, errorUpdatedAt: 200, dataUpdatedAt: 100 })).toBe(
-      lost,
-    );
-    // A 502 at 300 (a reconnect during a deploy): still lost, with the 404 to say so.
-    expect(taskLossNow(lost, 'A', { error: blip, errorUpdatedAt: 300, dataUpdatedAt: 100 })).toBe(
-      lost,
-    );
-    // A read that answers at 400: back.
-    expect(taskLossNow(lost, 'A', { error: null, errorUpdatedAt: 300, dataUpdatedAt: 400 })).toBe(
-      null,
-    );
-    // Another task is not lost by this one's loss, though its own last read is older.
-    expect(taskLossNow(lost, 'B', { error: null, errorUpdatedAt: 0, dataUpdatedAt: 50 })).toBe(
-      null,
-    );
-    // A blip alone loses nothing; a 403 does.
-    expect(taskLossNow(null, 'A', { error: blip, errorUpdatedAt: 200, dataUpdatedAt: 100 })).toBe(
-      null,
-    );
+    const read = (answer: () => Promise<string>) =>
+      qc
+        .fetchQuery({
+          queryKey: key,
+          queryFn: () => keepTaskLoss(answer, () => qc.getQueryState(key)?.error),
+          staleTime: 0,
+        })
+        .catch(() => undefined);
+    await read(() => Promise.resolve('the task'));
+    await read(() => Promise.reject(gone));
+    expect(qc.getQueryState(key)?.error).toBe(gone);
+    // The deploy's 502 fails as the loss: every page opened on the task still sees it lost.
+    await read(() => Promise.reject(blip));
+    expect(qc.getQueryState(key)?.error).toBe(gone);
+    expect(qc.getQueryState(key)?.data).toBe('the task');
+    // A read that answers clears it.
+    await read(() => Promise.resolve('the task again'));
+    expect(qc.getQueryState(key)?.error).toBeNull();
+    // With nothing lost, a 502 is just a 502.
+    await read(() => Promise.reject(blip));
+    expect(qc.getQueryState(key)?.error).toBe(blip);
+    // A 403 after a 404 is the newer loss, and kept as it is.
     const denied = new ApiError('FORBIDDEN', 'no', 403);
-    expect(
-      taskLossNow(null, 'A', { error: denied, errorUpdatedAt: 200, dataUpdatedAt: 100 })?.error,
-    ).toBe(denied);
+    await read(() => Promise.reject(gone));
+    await read(() => Promise.reject(denied));
+    expect(qc.getQueryState(key)?.error).toBe(denied);
   });
 
   it('is never asked for again; a blip is', () => {

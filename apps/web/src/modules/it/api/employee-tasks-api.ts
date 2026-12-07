@@ -38,7 +38,12 @@ import {
   post,
   uploadWithProgress,
 } from '../../../shared/lib/api-client';
-import { taskPollEvery, taskReadIsLost, type TaskImageUpload } from '../lib/employee-tasks';
+import {
+  keepTaskLoss,
+  taskPollEvery,
+  taskReadIsLost,
+  type TaskImageUpload,
+} from '../lib/employee-tasks';
 
 const BASE = '/it/employee-tasks';
 const KEY = ['it', 'employeeTasks'] as const;
@@ -179,10 +184,16 @@ export const useEmployeeTaskBoard = (query: ListItEmployeeTasksQuery) =>
   });
 
 /** The task page's two reads, on the same rhythm. A task the reader may not open answers 404. */
-export const useEmployeeTask = (id: string) =>
-  useQuery({
+export const useEmployeeTask = (id: string) => {
+  const qc = useQueryClient();
+  return useQuery({
     queryKey: employeeTaskKeys.task(id),
-    queryFn: () => getEmployeeTask(id),
+    // A task lost to the reader stays lost until a read answers (`keepTaskLoss`).
+    queryFn: () =>
+      keepTaskLoss(
+        () => getEmployeeTask(id),
+        () => qc.getQueryState(employeeTaskKeys.task(id))?.error,
+      ),
     enabled: id !== '',
     // A task lost to the reader (403, 404) is not asked for again — not on a timer, on focus or on
     // reconnecting: the page says so once.
@@ -193,17 +204,24 @@ export const useEmployeeTask = (id: string) =>
     staleTime: 0,
     retry: false,
   });
+};
 
-export const useEmployeeTaskThread = (id: string, enabled: boolean) =>
-  useQuery({
+export const useEmployeeTaskThread = (id: string, enabled: boolean) => {
+  const qc = useQueryClient();
+  return useQuery({
     queryKey: employeeTaskKeys.thread(id),
-    queryFn: () => getEmployeeTaskThread(id),
+    queryFn: () =>
+      keepTaskLoss(
+        () => getEmployeeTaskThread(id),
+        () => qc.getQueryState(employeeTaskKeys.thread(id))?.error,
+      ),
     enabled: enabled && id !== '',
     refetchInterval: (query) => taskPollEvery(query.state.error, EMPLOYEE_TASKS_POLL_MS),
     refetchOnWindowFocus: (query) => !taskReadIsLost(query.state.error),
     refetchOnReconnect: (query) => !taskReadIsLost(query.state.error),
     staleTime: 0,
   });
+};
 
 /** The picker's search, on the server; nothing is asked until something is typed. */
 export const useEmployeeTaskPeople = (search: string, enabled: boolean) =>

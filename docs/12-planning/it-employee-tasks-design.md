@@ -826,8 +826,9 @@ itself, because it has no reach data.
   - A 404 or 403 on the task is final (`taskReadIsLost`): the reader was taken off it, or lost both
     keys. The page takes the task off, says «هذه المهمة لم تعد متاحة لك» for the 404 and shows the
     error for the 403, and stops asking — on a timer, on focus and on reconnecting. Only a read that
-    answers brings the task back; a later failure of another kind does not (`taskLossNow`). A thread
-    read refused the same way asks for the task at once, so the page leaves without waiting.
+    answers brings the task back: a later failure of another kind fails as the loss
+    (`keepTaskLoss`), so the loss lives with the query and every page opened on the task sees it. A
+    thread read refused the same way asks for the task at once, so the page leaves without waiting.
   - The search box and the address keep exactly what was typed, blanks included; the query sends
     the trimmed text, at most `IT_EMPLOYEE_TASK_SEARCH_MAX` (100) characters of it, so a long
     search is cut, never refused.
@@ -1337,3 +1338,10 @@ A third review, of the second round's fixes, confirmed 4 more, fixed the same wa
 - a lost task was still read again on reconnecting, repeating the error, and a 502 then brought it
   back on screen; it is no longer read on reconnecting, only a read that answers brings it back, and
   a lost thread asks for the task at once (§7.4).
+
+A fourth review, of those fixes, confirmed 2 more, fixed the same way:
+- the loss was kept by the open page alone, so a page opened again on the task after a 502 drew
+  the stale task; the loss now lives with the query (`keepTaskLoss`, §7.4);
+- with images taken while a pick is prepared, a paste in the moment before React drew a settled
+  pick could slip a seventh image past the cap of six; the count the cap reads now follows every
+  change at once (§3.5).

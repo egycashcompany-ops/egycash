@@ -694,32 +694,24 @@ export const taskReadIsLost = (error: unknown): boolean =>
 export const taskPollEvery = (error: unknown, everyMs: number): number | false =>
   taskReadIsLost(error) ? false : everyMs;
 
-/** A task lost to its reader: which, when, and the refusal (403 or 404). */
-export interface TaskLoss {
-  taskId: string;
-  at: number;
-  error: ApiError;
-}
-
 /**
- * The loss that still holds for `taskId`: the latest 403 or 404 that no successful read has
- * followed. A later failure of any other kind — a 502 while the API restarts — does not bring the
- * task back on screen; only a read that answers it does. Hands back `previous` itself while
- * nothing changed, so a page can keep it in state.
+ * A read of the task, or of its thread, that keeps a loss: one that fails while the last failure was
+ * a 403 or 404 fails as that loss, whatever its own failure — a 502 while the API restarts must not
+ * make the cache forget it. The loss lives with the query, so every page opened on the task and the
+ * polling's own gates see it alike, and only a read that answers clears it. `before` is the query's
+ * last error, which TanStack keeps while a read is under way as long as it holds an answer.
  */
-export const taskLossNow = (
-  previous: TaskLoss | null,
-  taskId: string,
-  read: { error: unknown; errorUpdatedAt: number; dataUpdatedAt: number },
-): TaskLoss | null => {
-  const kept = previous !== null && previous.taskId === taskId ? previous : null;
-  const latest =
-    read.error instanceof ApiError &&
-    taskReadIsLost(read.error) &&
-    (kept === null || read.errorUpdatedAt > kept.at)
-      ? { taskId, at: read.errorUpdatedAt, error: read.error }
-      : kept;
-  return latest !== null && read.dataUpdatedAt < latest.at ? latest : null;
+export const keepTaskLoss = async <T>(
+  read: () => Promise<T>,
+  before: () => unknown,
+): Promise<T> => {
+  try {
+    return await read();
+  } catch (error) {
+    const lost = before();
+    if (!taskReadIsLost(error) && taskReadIsLost(lost)) throw lost as ApiError;
+    throw error;
+  }
 };
 
 export interface TaskImageReader {

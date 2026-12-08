@@ -16,6 +16,7 @@ import {
   ZIP_MAX_ENTRIES,
   type OneSheetZipErrors,
 } from '../../../shared/xlsx/one-sheet-zip';
+import { READER_TRAILER_PATH } from '../../../shared/xlsx/reader-trailer';
 import {
   assetImportPreview,
   editsBetween,
@@ -482,7 +483,10 @@ describe('the workbook is never inflated whole — one sheet, under caps, stoppe
 
   const sum = (sizes: readonly number[]): number => sizes.reduce((total, size) => total + size, 0);
 
-  /** How many bytes the reader is handed for an upload: its reduced zip. */
+  /**
+   * How many bytes the reader is handed for an upload: its reduced zip up to the reader trailer
+   * (`shared/xlsx/reader-trailer.ts`), which a read that stops at its sheet never needs to reach.
+   */
   const handedBytes = async (upload: Buffer): Promise<number> => {
     const errors: OneSheetZipErrors = {
       unreadable: () => new Error('unreadable'),
@@ -496,7 +500,8 @@ describe('the workbook is never inflated whole — one sheet, under caps, stoppe
       Number.POSITIVE_INFINITY,
       errors,
     );
-    return reduced.buffer.length;
+    // The trailer's local file header: 30 bytes, then its name.
+    return reduced.buffer.indexOf(READER_TRAILER_PATH) - 30;
   };
 
   it('feeds the reader in slices — parsed as it streams, a long sheet left unread past its 501st line', async () => {
@@ -504,14 +509,14 @@ describe('the workbook is never inflated whole — one sheet, under caps, stoppe
     const lines = (count: number) =>
       Array.from({ length: count }, (_, index) => ['شاشة', 'Dell E2020H', `QW7RT${String(index)}`]);
 
-    // A page: read to its end, slice after slice, none larger than a slice (and the three bytes a
-    // cut may move so as not to split a character).
+    // A page: read to its end (every byte before the trailer pulled), slice after slice, none
+    // larger than a slice (and the three bytes a cut may move so as not to split a character).
     const page = await workbook(lines(20));
     let fed = fedChunks();
     expect((await readAssetImportWorkbook(page, slice)).lines).toHaveLength(20);
     expect(fed.length).toBeGreaterThan(1);
     expect(Math.max(...fed)).toBeLessThanOrEqual(1024 + UTF8_MAX_CONTINUATION);
-    expect(sum(fed)).toBe(await handedBytes(page));
+    expect(sum(fed)).toBeGreaterThanOrEqual(await handedBytes(page));
     vi.restoreAllMocks();
 
     // 5 000 lines: refused at the 501st having pulled well under half of what it was handed — the

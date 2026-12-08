@@ -234,3 +234,167 @@ describe('what the browser re-check found', () => {
     expect(post).toContain('} finally { setPosting(false); }');
   });
 });
+
+// ── After go-live (§13) ───────────────────────────────────────────────────────────────────────
+
+describe('the people’s photos (§13.2)', () => {
+  const face = source('PersonFace.tsx');
+
+  it('reads each photo through the token, into one cache for the session', () => {
+    expect(face).toContain(
+      'const photoSession = createPersonPhotoSession(() => createPersonPhotoCache({ read: fetchEmployeeTaskPersonPhoto }), );',
+    );
+    const hook = between(face, 'export const usePersonPhoto =', 'return url; };');
+    expect(hook).toContain('const photos = photosOf(owner);');
+    expect(hook).toContain('useSyncExternalStore(subscribe, current, current)');
+    expect(hook).toContain('if (userId !== null) photos.want(userId);');
+  });
+
+  it('lets every URL go at sign-out, whichever way the account leaves the store', () => {
+    // Every sign-out — the button, the inactivity countdown, a session lost — dispatches
+    // `signedOut()`; another sign-in changes the account. Either way the store's account changes.
+    expect(between(face, 'const photosOf =', 'return photoSession.of(owner); };')).toContain(
+      'store.subscribe(() => photoSession.signedInAs(store.getState().auth.me?.id ?? null));',
+    );
+  });
+
+  it('counts a page view on the board, and on each task page opened', () => {
+    expect(face).toContain(
+      'export const usePersonPhotoPageView = (page: string): void => { useEffect(() => { photoSession.pageView(); }, [page]); };',
+    );
+    expect(source('../pages/EmployeeTasksPage.tsx')).toContain("usePersonPhotoPageView('board');");
+    expect(source('../pages/EmployeeTaskPage.tsx')).toContain(
+      'usePersonPhotoPageView(`task:${id}`);',
+    );
+  });
+
+  it('draws every person’s round icon from the photo — the card, the task page, the thread, the picker', () => {
+    const card = source('EmployeeTaskCard.tsx');
+    expect(card).toContain('<PersonFace userId={assignee.userId} name={name}');
+    expect(card).toContain('{firstNameOf(name)}');
+    expect(card).toContain('card.assignees.slice(0, CARD_FACES)');
+    expect(card).toContain('export const CARD_FACES = 3;');
+    const page = source('../pages/EmployeeTaskPage.tsx');
+    expect(page).toContain('<PersonFace userId={task.createdBy.userId} name={creator}');
+    expect(page).toContain('<PersonFace userId={assignee.userId} name={name}');
+    expect(source('EmployeeTaskThread.tsx')).toContain(
+      '<PersonFace userId={entry.actor?.userId ?? null} name={author}',
+    );
+    expect(source('TaskPeoplePicker.tsx')).toContain(
+      '<PersonFace userId={person.userId} name={personName(person.name, locale)}',
+    );
+    // No face is drawn from the initials alone any more.
+    for (const file of [
+      'EmployeeTaskCard.tsx',
+      'EmployeeTaskThread.tsx',
+      'TaskPeoplePicker.tsx',
+      '../pages/EmployeeTaskPage.tsx',
+    ]) {
+      expect(source(file), file).not.toContain('initialsOf(');
+    }
+  });
+});
+
+describe('the zoom of the full-size view (§13.3)', () => {
+  const images = source('EmployeeTaskImages.tsx');
+  const viewer = between(images, 'export const FullSizeImage =', 'export type PendingImageState');
+
+  it('opens each image at 100%: the view is keyed by the image', () => {
+    expect(images).toContain("<FullSizeImage key={zoomed ?? ''}");
+    expect(viewer).toContain('useState<ZoomView>(ZOOM_FIT)');
+  });
+
+  it('zooms with the wheel around the pointer, on a listener that is not passive', () => {
+    const wheel = between(viewer, 'const onWheel = (event: WheelEvent): void => {', '};');
+    expect(wheel).toContain('event.preventDefault();');
+    expect(wheel).toContain('const at = pointIn(event.clientX, event.clientY);');
+    expect(wheel).toContain('wheelZoomFactor(event.deltaY, event.deltaMode)');
+    expect(viewer).toContain("box.addEventListener('wheel', onWheel, { passive: false });");
+    expect(viewer).toContain("box.removeEventListener('wheel', onWheel)");
+  });
+
+  it('follows the pointers: captured, one drags, two pinch, a touch double tap toggles', () => {
+    expect(viewer).toContain('event.currentTarget.setPointerCapture(event.pointerId);');
+    expect(viewer).toContain('onPointerDown={onPointerDown}');
+    expect(viewer).toContain('onPointerMove={onPointerMove}');
+    expect(viewer).toContain('onPointerUp={onPointerEnd}');
+    expect(viewer).toContain('onPointerCancel={onPointerEnd}');
+    expect(viewer).toContain("gesture.current = { kind: 'pinch', pinch: { start, a, b } };");
+    expect(viewer).toContain('change((_, box) => pinchZoom(now.pinch, a, b, box));');
+    expect(viewer).toContain('change((_, box) => panZoom(now.start, dx, dy, box));');
+    expect(viewer).toContain('if (isDoubleTap(lastTap.current, tap)) {');
+    expect(between(viewer, 'onDoubleClick={(event) => {', '}}')).toContain(
+      'change((now, box) => toggleZoom(now, at, box));',
+    );
+  });
+
+  it('takes the keys while open — but not from a field, nor with Ctrl, Alt or ⌘', () => {
+    const keys = between(viewer, 'const onKey = (event: KeyboardEvent): void => {', '};');
+    expect(keys).toContain('const action = zoomKeyAction(event.key);');
+    expect(keys).toContain('if (isTextField(event.target)) return;');
+    expect(keys).toContain('event.ctrlKey || event.metaKey || event.altKey');
+    expect(viewer).toContain("document.addEventListener('keydown', onKey);");
+  });
+
+  it('gives the browser no gesture of its own over the image: `touch-action: none`', () => {
+    expect(between(viewer, 'data-zoom-area=""', '>')).toContain('touch-none');
+    expect(viewer).toContain('draggable={false}');
+  });
+});
+
+describe('the picker once the IT departments change (§13.1)', () => {
+  const card = source('TechnicianDepartmentsCard.tsx');
+  const api = source('../api/employee-tasks-api.ts');
+
+  it('asks every search again when «فنيو الدعم الفني» is saved', () => {
+    expect(card).toContain("import { employeeTaskKeys } from '../api/employee-tasks-api';");
+    expect(between(card, 'const save = useSetSetting(() => {', 'const stored =')).toContain(
+      'void qc.invalidateQueries({ queryKey: employeeTaskKeys.peopleAll });',
+    );
+    expect(api).toContain("peopleAll: [...KEY, 'people'] as const,");
+  });
+
+  it('keeps «no IT department chosen» fresh for no time', () => {
+    const people = between(api, 'export const useEmployeeTaskPeople', '});');
+    expect(people).toContain('staleTime: (query) => peopleAnswerStaleMs(query.state.data),');
+  });
+});
+
+describe('a save refused in the dialog', () => {
+  const dialog = source('EmployeeTaskDialog.tsx');
+
+  it('says the reason beneath a short title, and names who is not IT staff', () => {
+    const say = between(dialog, 'const sayNotSaved = (error: unknown): void => {', '};');
+    expect(say).toContain('notItStaffIds(error)');
+    expect(say).toContain("toast.error( t('it.employeeTasks.dialog.notSaved'),");
+    expect(say).toContain("t('it.employeeTasks.dialog.notItStaff', {");
+    expect(say).toContain('const reason = errorMessage(error, locale);');
+    // Both saves use it, and no refusal is the title alone any more.
+    expect(dialog.split('sayNotSaved(error);').length - 1).toBe(2);
+    expect(dialog).not.toContain('toast.error(errorMessage(error, locale));');
+  });
+
+  it('never calls a save that met no answer «not saved» — a warning, and the board read again', () => {
+    // ADR-044 decision 2: the request had left, so the task may exist.
+    const unknown = between(
+      dialog,
+      'const sayNotSaved = (error: unknown): void => {',
+      'const names',
+    );
+    expect(unknown).toContain("if (unansweredAs(error) === 'outcomeUnknown') {");
+    expect(unknown).toContain(
+      "toast.warning(t('it.employeeTasks.dialog.noAnswer'), errorMessage(error, locale));",
+    );
+    expect(unknown).not.toContain('notSaved');
+    const api = source('../api/employee-tasks-api.ts');
+    expect(between(api, 'const readAgainWhenUnknown', 'export const')).toContain(
+      "if (unansweredAs(error) === 'outcomeUnknown') refresh();",
+    );
+    for (const hook of [
+      'export const useCreateEmployeeTask',
+      'export const useUpdateEmployeeTask',
+    ]) {
+      expect(between(api, hook, '});'), hook).toContain('onError: readAgainWhenUnknown(refresh),');
+    }
+  });
+});

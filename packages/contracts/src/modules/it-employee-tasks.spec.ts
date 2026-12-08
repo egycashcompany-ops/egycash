@@ -2,6 +2,7 @@
 // §2.2, §7.2). The derived status is the one thing both the API and the board compute, so its
 // precedence is pinned case by case here.
 import { describe, expect, it } from 'vitest';
+import { ErrorCodes } from '../errors/index.js';
 import {
   CancelItEmployeeTaskSchema,
   CreateItEmployeeTaskCommentSchema,
@@ -10,6 +11,7 @@ import {
   IT_EMPLOYEE_TASK_COMMENT_MAX,
   IT_EMPLOYEE_TASK_DESCRIPTION_MAX,
   ItEmployeeTaskImageFieldsSchema,
+  ItEmployeeTaskPersonParamSchema,
   ListItEmployeeTaskPeopleQuerySchema,
   ListItEmployeeTaskThreadQuerySchema,
   IT_EMPLOYEE_TASK_NOTE_MAX,
@@ -21,6 +23,7 @@ import {
   UpdateItEmployeeTaskSchema,
   deriveItEmployeeTaskStatus,
   isItEmployeeTaskClosed,
+  type ItEmployeeTaskPeoplePageDto,
   type ItEmployeeTaskStep,
 } from './it-employee-tasks';
 
@@ -178,5 +181,35 @@ describe('the request shapes', () => {
     expect(ListItEmployeeTasksQuerySchema.parse({ includeCancelled: 'true' })).toEqual({
       includeCancelled: true,
     });
+  });
+});
+
+describe('IT staff only, and photos (design §13.1, §13.2)', () => {
+  it('the picker answers whether IT is configured beside its page', () => {
+    // A type-level pin as much as a runtime one: `npm run typecheck` fails if the shape drifts.
+    const unconfigured: ItEmployeeTaskPeoplePageDto = {
+      configured: false,
+      items: [],
+      meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 },
+    };
+    const offered: ItEmployeeTaskPeoplePageDto = {
+      configured: true,
+      items: [{ userId: ID(1), name: { ar: 'عمر نصار', en: 'Omar Nassar' }, code: 'e-x1' }],
+      meta: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+    };
+    expect(Object.keys(unconfigured).sort()).toEqual(['configured', 'items', 'meta']);
+    expect(offered.items).toHaveLength(1);
+  });
+
+  it('refuses an assignee outside IT with its own code', () => {
+    expect(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF).toBe('IT_EMPLOYEE_TASK_NOT_IT_STAFF');
+  });
+
+  it('names a person by their login id on the photo route', () => {
+    expect(ItEmployeeTaskPersonParamSchema.parse({ userId: ID(7) })).toEqual({ userId: ID(7) });
+    expect(ItEmployeeTaskPersonParamSchema.safeParse({ userId: 'not-an-id' }).success).toBe(false);
+    expect(ItEmployeeTaskPersonParamSchema.safeParse({ userId: ID(7), id: ID(8) }).success).toBe(
+      false,
+    );
   });
 });

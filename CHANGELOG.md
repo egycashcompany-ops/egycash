@@ -164,6 +164,32 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مهمات الموظفين»: only IT staff can be given a task; faces with first names; zoom on images**
+  (design §13). The owner asked: «عايز بس اسماء اللى فى إدارة تكنولوجيا المعلومات هى اللى تظهر للى
+  ممكن يتم إسناد إليهم المهام», «الصور فى التعليقات عايز إمكانية إنى أنعمل عليها Zoom» and «كمان
+  عايز صور الناس تظهر فى أيقونات اسمائهم وبجانبهم أول اسم».
+  - **IT staff only.** A person can be given a task only when they are a current employee of a
+    department chosen in the help-desk settings card «فنيو الدعم الفني»
+    (`it.technicianDepartmentIds`, the list the help desk already uses). Anyone else gets 422
+    `IT_EMPLOYEE_TASK_NOT_IT_STAFF`. Only people being added are checked; people already on a task
+    stay; the refusal names who, and the dialog says so. The picker's answer carries `configured`
+    beside the page of people, and while no department is chosen it says so, with a link to the
+    settings for a reader who may change them (`itSlaPolicy.manage` and `setting.edit`), or «ask an
+    administrator».
+  - **Faces.** Every round icon on the board, the task page, the thread and the picker shows the
+    person's HR photo, or their initials. On a card each face has the first name beside it, up to
+    three, then «+N». The new route `GET /it/employee-tasks/people/:userId/photo` answers only for
+    a person the caller can see on these pages (204 when they have no photo); anything else is 404.
+    It is sent `private, no-store`, and the page keeps one copy per person for the session. HR
+    serves the photo through a new platform seam, `registerEmployeePhotoReader`; IT never imports
+    HR.
+  - **Zoom** in the full-size image view, from 100% to 800%: buttons, the mouse wheel around the
+    pointer, drag to move, double click or tap for 200%, pinch on touch, and the keys `+`, `−`, `0`
+    and the arrows.
+  - **Deploy:** one new index, `it_employee_task_events.ix_actor_type_subject`, built on start
+    (`INDEX_SYNC_MODE=apply`). Until an administrator chooses the IT departments in «فنيو الدعم
+    الفني», nobody can be given a new task.
+
 - **Fleet › «إضافي السائقين» — the days a driver worked an extra shift, and on what**
   (`/fleet/driver-extras`, page `fleet.driver-extras`; `docs/12-planning/fleet-module-design.md`
   §2.4b, rev 1.28). The owner's request, in order: pick the driver, the day and «التمام»; a table of

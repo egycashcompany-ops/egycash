@@ -13,6 +13,9 @@
 //   4. THE THREAD, oldest first: comments, and one line for everything else that happened.
 //   5. THE COMMENT BOX, for the people on the task only; «المهمة مغلقة» on a closed task.
 //
+// Every person's round icon — the post's author, each assignee, each comment's author — is their
+// photo when they have one, and their initials otherwise (§13.2).
+//
 // A task the reader may no longer open — one they were removed from, say, reached from an earlier
 // notification — answers 404, and the page says «هذه المهمة لم تعد متاحة لك»; it does so even with
 // the task on screen, since a 404 on a later read means the reader lost it. A 403 on a later read —
@@ -57,7 +60,6 @@ import {
   useReportEmployeeTaskStep,
 } from '../api/employee-tasks-api';
 import {
-  initialsOf,
   isOverdue,
   myAssignee,
   personName,
@@ -71,6 +73,7 @@ import { EmployeeTaskStatusBadge, EmployeeTaskStepBadge } from '../components/Em
 import { EmployeeTaskDialog } from '../components/EmployeeTaskDialog';
 import { EmployeeTaskThread, mayRemoveImage } from '../components/EmployeeTaskThread';
 import { EmployeeTaskComposer } from '../components/EmployeeTaskComposer';
+import { PersonFace, usePersonPhotoPageView } from '../components/PersonFace';
 import {
   ImagePickButton,
   PendingImageList,
@@ -248,12 +251,11 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
               <article className="space-y-4" data-task-post={task.id}>
                 <header className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="grid h-10 w-10 place-items-center rounded-full bg-brand-100 text-sm font-bold text-brand-800 dark:bg-brand-950 dark:text-brand-200"
-                    >
-                      {initialsOf(creator)}
-                    </span>
+                    <PersonFace
+                      userId={task.createdBy.userId}
+                      name={creator}
+                      className="h-10 w-10 bg-brand-100 text-sm font-bold text-brand-800 dark:bg-brand-950 dark:text-brand-200"
+                    />
                     <div>
                       <p className="text-sm font-semibold text-slate-900 dark:text-white">
                         {creator}
@@ -382,12 +384,11 @@ const TaskBody = ({ task }: { task: ItEmployeeTaskDto }): JSX.Element => {
                       data-task-assignee={assignee.userId}
                     >
                       <div className="flex items-start gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-200 text-xs font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100"
-                        >
-                          {initialsOf(name)}
-                        </span>
+                        <PersonFace
+                          userId={assignee.userId}
+                          name={name}
+                          className="h-8 w-8 bg-slate-200 text-xs font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100"
+                        />
                         <div className="min-w-0 flex-1 space-y-1">
                           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                             <span className="font-medium text-slate-900 dark:text-white">
@@ -567,6 +568,8 @@ export const EmployeeTaskPage = (): JSX.Element => {
   const t = useT();
   const { id = '' } = useParams();
   const task = useEmployeeTask(id);
+  // A page view: a photo that failed to be read earlier is read once more (§13.2).
+  usePersonPhotoPageView(`task:${id}`);
 
   // A task lost before, read again (the page opened on it once more, or Retry): wait for the answer
   // rather than say the old loss first.

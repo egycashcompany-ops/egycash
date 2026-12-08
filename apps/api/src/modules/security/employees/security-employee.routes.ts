@@ -9,7 +9,11 @@ import { ListSecurityEmployeesQuerySchema, SecurityEmployeeIdParamSchema } from 
 import { authenticate } from '../../../platform/auth';
 import { authorize } from '../../../platform/rbac';
 import { asyncHandler, validate } from '../../../platform/web';
-import { getSecurityEmployee, listSecurityEmployees } from './security-employee.controller';
+import {
+  getSecurityEmployee,
+  getSecurityEmployeeFilterOptions,
+  listSecurityEmployees,
+} from './security-employee.controller';
 
 export const buildSecurityEmployeesRouter = (): Router => {
   const router = Router();
@@ -19,6 +23,14 @@ export const buildSecurityEmployeesRouter = (): Router => {
     authorize('securityEmployee.view'),
     validate({ query: ListSecurityEmployeesQuerySchema }),
     asyncHandler(listSecurityEmployees),
+  );
+  // BEFORE `/:employeeId`, or Express hands «filter-options» to the id route and the objectId
+  // check refuses it. The one place in this router where the order of two lines is a behaviour.
+  router.get(
+    '/filter-options',
+    authenticate,
+    authorize('securityEmployee.view'),
+    asyncHandler(getSecurityEmployeeFilterOptions),
   );
   router.get(
     '/:employeeId',

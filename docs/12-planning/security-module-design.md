@@ -104,6 +104,56 @@ alongside the single lookup — the shape `registerLeaveLookup` already had — 
 `getDirectoryIdentityFactsBatch` falls back to the single lookup concurrently when a deployment
 registered none.
 
+#### The register's filters (2026-12-08, owner)
+
+«الفلتر على كل اللي يخص الموظف» — so every placement and identity column the register prints is a
+filter, each taking SEVERAL answers:
+
+| Filter | Shape |
+|---|---|
+| الفرع، الإدارة، الوظيفة، المؤهل العلمى، الموقف التجنيدى | lists of ticks, ORed within each and ANDed between them |
+| الحالة | **unchanged** — three choices, one of which («الجميع») already means every state, so ticks would offer the same question twice |
+| تاريخ التعيين | a **range** — «من / إلى», two day boxes (added 2026-12-08, same owner session) |
+| تاريخ الميلاد، العنوان | **not filters** (the owner, explicitly) |
+
+Four decisions inside that, each of which changes what the screen does:
+
+- **A search box in every list, whatever its length.** The component holds its own back until
+  seven options; the owner asked for all of them, so the threshold is set to one. Five military
+  states are still five words to read when you already know which one you want.
+- **A list offers only what the register HOLDS** — «على حسب بياناته اللي موجودة في الجدول» — under
+  the reader's own scope, through a new `getDirectoryEmployeeFacets` seam that HR answers with one
+  `$facet` over its own collection. A filter carrying a qualification nobody has is a filter whose
+  every other pick empties the table, and the reader learns to distrust it rather than to read it.
+  The lists are derived from everybody in scope, NOT from the rows the current filters leave:
+  options that shrank under a filter would take away the pick somebody is reading.
+- **A department is the COMPANY's, not one branch's copy of it.** «الصراف الآلى» is a separate
+  record in each of the seven branches, so the list folds by group key (the same key HR's register
+  folds by, from the contracts' `orgUnitGroupKeys`), the URL remembers the NAME, and one tick sends
+  every copy behind it. A remembered key that no longer resolves sends a sentinel id, so the answer
+  is «nobody» rather than «everybody» — the second reads as the screen having ignored the reader.
+- **«الإدارة» sits immediately before «الوظيفة»** in the table (the owner), because the two read
+  together. The department was already on the DTO and simply not shown.
+- **The hire date is a RANGE, and the only one on the bar.** «تاريخ التعيين من / إلى» — the days
+  between the bounds are not values anybody ticks, so it is two day boxes rather than a list. Each
+  box caps the other (`max`/`min`), so the picker refuses a backwards span before one is sent, and
+  either box works alone. The column sits **last in the table** (the owner: «ف اخر الجدول خالص مع
+  المحافظه علي المسافات»); the table keeps `DataTable`'s per-column floor, so a twelfth column
+  widens and scrolls rather than squeezing the eleven beside it.
+
+  Two properties are load-bearing and both are pinned by tests. **The bounds are inclusive at both
+  ends**, which is not free: `hiredAt` is not reliably midnight — a hire recorded without an
+  explicit day carries the moment it was recorded — so the clause runs `$gte from` to
+  `$lt to + 1 day`. An `$lte` on the end day would silently drop everybody hired after midnight on
+  it, which is the row a reader goes looking for. **And the column prints the day the range
+  compares against** (`ymdOf`, not `cairoYmd`): a column disagreeing with the filter beside it
+  would look broken to the one person able to check it by eye.
+
+And one thing that is deliberately NOT a filter: **the national ID is not searchable.** It is
+masked for every reader without `securityEmployee.viewSensitive`, and a search that matched it
+would hand back the digits a prefix at a time — the mask reduced to decoration by a filter. Pinned
+by a test, because it is a property somebody could «improve» away in one line.
+
 ### 2.2 Hiring documents — a new seam
 
 The owner's decision (§10 D2) is that the attachments screen shows **the same documents HR already

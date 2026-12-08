@@ -5,11 +5,7 @@
 // OP-6 adds the SELF lookup — "which employee is this login?" — which the captain-mobile read
 // surface uses so a captain's identity comes from the token, never from a client-supplied id.
 import { Types } from 'mongoose';
-import {
-  type EducationLevel,
-  type MaritalStatus,
-  type MilitaryStatus,
-} from '@ecms/contracts';
+import { type EducationLevel, type MaritalStatus, type MilitaryStatus } from '@ecms/contracts';
 import {
   type DirectoryEmployee,
   type DirectoryEmployeeListing,
@@ -19,6 +15,7 @@ import {
   registerEmployeeBatchLookup,
   registerEmployeeByCodeLookup,
   registerEmployeeLookup,
+  registerEmployeeFacetsLookup,
   registerEmployeePhotoReader,
   registerEmployeeSearchLookup,
   registerEmployeesByDepartmentLookup,
@@ -47,7 +44,8 @@ const joinAddress = (
 ): string | null =>
   address == null
     ? null
-    : [address.line1, address.city].filter((part) => part != null && part !== '').join('، ') || null;
+    : [address.line1, address.city].filter((part) => part != null && part !== '').join('، ') ||
+      null;
 
 /**
  * ONE employee, as the platform sees them — the shape every registration below hands back.
@@ -217,9 +215,7 @@ export const registerHrDirectorySeams = (): void => {
     },
     // The batched twin, for a register that prints these on every row of a page (SEC-1).
     async (employeeIds) => {
-      const docs = await employeeRepository.findIdentityFactsByIdsSystem([
-        ...new Set(employeeIds),
-      ]);
+      const docs = await employeeRepository.findIdentityFactsByIdsSystem([...new Set(employeeIds)]);
       return new Map(docs.map((employee) => [String(employee._id), toIdentityFacts(employee)]));
     },
   );
@@ -271,6 +267,12 @@ export const registerHrDirectorySeams = (): void => {
     const page = await employeeRepository.searchDirectory(query);
     return { items: page.items.map(toDirectoryListing), meta: page.meta };
   });
+
+  // SEC-1b's filter bar — what its lists may be set to, which is whatever the people in scope
+  // actually hold. HR answers it because HR owns the collection: one `$facet` over the same
+  // matched set the register pages through, so the options and the rows cannot disagree about who
+  // is in view.
+  registerEmployeeFacetsLookup(async (scope) => employeeRepository.directoryFacets(scope));
 
   // IT-6 — the same fact, in bulk, for list screens. One `$in` per page rather than one query
   // per row; the shape is the single lookup's, so a consumer reads one type either way.

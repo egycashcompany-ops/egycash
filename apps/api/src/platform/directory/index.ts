@@ -288,6 +288,34 @@ export interface DirectoryEmployeeQuery {
   /** Any of these departments. Absent narrows nothing; EMPTY is nobody, never everybody. */
   departmentIds?: readonly string[] | undefined;
   branchId?: string | undefined;
+  /**
+   * The LISTS a register's own filter bar sends — any of these branches, jobs, qualifications or
+   * military states. Each list is ORed within itself and ANDed with the others, which is what a
+   * reader asking «المهندسين أو طنطا، وأدى الخدمة» means.
+   *
+   * `branchIds` sits beside the single `branchId` rather than replacing it: a dozen callers ask
+   * about one branch, and widening their parameter would be a change to every one of them for no
+   * gain. Both are applied when both are given.
+   */
+  branchIds?: readonly string[] | undefined;
+  jobTitleIds?: readonly string[] | undefined;
+  educationLevels?: readonly string[] | undefined;
+  militaryStatuses?: readonly string[] | undefined;
+  /**
+   * WHEN THEY WERE TAKEN ON — a span over `hiredAt`, both bounds INCLUSIVE Cairo days
+   * ('YYYY-MM-DD'), and either may stand alone.
+   *
+   * A RANGE where everything above is a list, because «تاريخ التعيين من / إلى» is one question
+   * about a continuum, not a pick from a set: the days between the bounds are not values anybody
+   * ticks. Strings rather than `Date`s on purpose — a day is what the asker means and what the
+   * column prints, and the one place that turns a day into instants is the repository, so no
+   * consumer has to rediscover that an inclusive end runs to that day's last moment.
+   *
+   * Absent narrows nothing. Unlike the lists here, an empty STRING is not «nobody»: it is a box
+   * the reader has not filled in, so it is treated as absent.
+   */
+  hiredFrom?: string | undefined;
+  hiredTo?: string | undefined;
   /** Exactly these people — a screen holding an id that wants the listing's facts for it. */
   employeeIds?: readonly string[] | undefined;
   sortBy?: 'name' | 'code' | undefined;
@@ -331,7 +359,11 @@ export const searchDirectoryEmployees = async (
     lookup === null ||
     query.departmentIds?.length === 0 ||
     query.employeeIds?.length === 0 ||
-    query.anyOfScopes?.length === 0
+    query.anyOfScopes?.length === 0 ||
+    query.branchIds?.length === 0 ||
+    query.jobTitleIds?.length === 0 ||
+    query.educationLevels?.length === 0 ||
+    query.militaryStatuses?.length === 0
   ) {
     return {
       items: [],
@@ -345,6 +377,51 @@ export const getDirectoryEmployee = async (
   employeeId: string,
 ): Promise<DirectoryEmployee | null> =>
   employeeLookup === null ? null : employeeLookup(employeeId);
+
+/**
+ * What a register's filters may be set to — only the values its people actually hold.
+ *
+ * A filter offering a qualification nobody has is a filter whose every other pick empties the
+ * table, and a reader learns to distrust it rather than to read it. So a consumer asks the
+ * directory what is THERE, under its own scope, and offers that.
+ *
+ * DERIVED FROM EVERYBODY THE READER MAY SEE, not from the rows the current filters leave. Options
+ * that shrank as filters were applied would mean a pick that vanishes while somebody is reading
+ * it, and no way back to it except clearing the filter they just set.
+ *
+ * Ids, not names: the consumer already loads the organization catalogues to print these columns.
+ */
+export interface DirectoryEmployeeFacets {
+  branchIds: string[];
+  /** Every branch copy present — the consumer folds them to one name per company department. */
+  departmentIds: string[];
+  jobTitleIds: string[];
+  educationLevels: string[];
+  militaryStatuses: string[];
+}
+
+const EMPTY_FACETS: DirectoryEmployeeFacets = {
+  branchIds: [],
+  departmentIds: [],
+  jobTitleIds: [],
+  educationLevels: [],
+  militaryStatuses: [],
+};
+
+type EmployeeFacetsLookup = (scope?: ScopeSelector) => Promise<DirectoryEmployeeFacets>;
+let employeeFacetsLookup: EmployeeFacetsLookup | null = null;
+export const registerEmployeeFacetsLookup = (lookup: EmployeeFacetsLookup): void => {
+  employeeFacetsLookup = lookup;
+};
+
+/**
+ * Fail-closed, like every other read on this seam: with nobody registered the consumer is handed
+ * EMPTY LISTS, so its filter bar offers nothing rather than offering everything.
+ */
+export const getDirectoryEmployeeFacets = async (
+  scope?: ScopeSelector,
+): Promise<DirectoryEmployeeFacets> =>
+  employeeFacetsLookup === null ? EMPTY_FACETS : employeeFacetsLookup(scope);
 
 /**
  * What a document the employee SIGNS prints about them beyond the directory's shape.

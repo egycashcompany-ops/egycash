@@ -109,7 +109,10 @@ export const SaveAtmCrewRowSchema = z
     plannedTime: z.string().min(1).max(40).nullable(),
     /** «النوع» → «أنواع التشغيل» (operations_shift_types). */
     shiftTypeId: objectId().nullable(),
-    /** As on the CIT board; never on an evening row (DA-10). */
+    /**
+     * The colour picked on the row — any shift, an evening row's too — or null for none: «عاوز
+     * انا اللى احدد اللون … او محطش الوان خالص» (the owner, 2026-12-08, lifting DA-10).
+     */
     rowColour: OperationsCrewRowColourSchema.nullable(),
     leaderEmployeeId: slot(),
     specialist1EmployeeId: slot(),
@@ -119,11 +122,7 @@ export const SaveAtmCrewRowSchema = z
 export type SaveAtmCrewRow = z.infer<typeof SaveAtmCrewRowSchema>;
 
 export type AtmCrewPlanIssueCode =
-  | 'DUPLICATE_ROW_ID'
-  | 'SAME_PERSON_IN_ROW'
-  | 'VAN_SHIFT_TAKEN'
-  | 'PERSON_SHIFT_TAKEN'
-  | 'EVENING_ROW_COLOUR';
+  'DUPLICATE_ROW_ID' | 'SAME_PERSON_IN_ROW' | 'VAN_SHIFT_TAKEN' | 'PERSON_SHIFT_TAKEN';
 export interface AtmCrewPlanIssue {
   path: ['rows', number, string];
   code: AtmCrewPlanIssueCode;
@@ -146,10 +145,11 @@ export const ATM_CREW_SLOT_FIELD: Readonly<Record<AtmCrewSlot, AtmCrewSlotField>
 /**
  * §8.1 — every issue of a plan, in this order: a saved row named twice, one person in two slots of
  * a row, a van's two clashing rows (D6's van half), one person in two clashing rows (its person
- * half), an evening row with a row colour (DA-10). A clash names the LATER row (or slot). The plan
- * schema's `superRefine` and the web's pre-save check run this one function. Ids are compared as the
- * server stores them — lowercased: `objectId()` takes capitals, and the save lowercases every id
- * after this check, so one id spelled in two cases is one row, one van, one person.
+ * half). An evening row takes a colour like any other (the owner, 2026-12-08, lifting DA-10). A
+ * clash names the LATER row (or slot). The plan schema's `superRefine` and the web's pre-save check
+ * run this one function. Ids are compared as the server stores them — lowercased: `objectId()`
+ * takes capitals, and the save lowercases every id after this check, so one id spelled in two
+ * cases is one row, one van, one person.
  */
 export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanIssue[] => {
   const issues: AtmCrewPlanIssue[] = [];
@@ -192,10 +192,6 @@ export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanI
         add(i, field, 'PERSON_SHIFT_TAKEN');
       }
     }
-  });
-  rows.forEach((row, i) => {
-    if (row.shift === 'evening' && row.rowColour !== null)
-      add(i, 'rowColour', 'EVENING_ROW_COLOUR');
   });
   return issues;
 };

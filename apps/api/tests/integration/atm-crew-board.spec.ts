@@ -78,6 +78,7 @@ const D_CATALOG = shift(49); // case 18
 const D_RACE = shift(50); // case 14b
 const D_COLOUR = shift(51); // case 11c
 const D_PAIR = shift(52); // case 11d
+const D_PAIR_SHIFT = shift(53); // case 11d, a tab from before switching a pair's shift
 const ROSTER_DAYS = [D_LINK, D_READ, D_REACH, D_RULES, D_TAKEN, D_WHOLE, D_STALE, D_PEOPLE, D_VANS];
 const PAST = shift(-2);
 
@@ -1000,6 +1001,29 @@ describe('D6 rules (POST)', () => {
     expect(van?.main).toMatchObject({ id: morning.id, pairToken: null, shift: 'morning' });
     expect(van?.evening).toMatchObject({ id: evening.id, pairToken: null, shift: 'evening' });
     expect(pairOf(onVan)).toEqual([]);
+
+    // A tab from before rev 5 switching a pair's «صباحي» row to «صباحي ومسائي» (its chip offers all
+    // three on a row without a van): that row loses the token, so the stored rows never make the
+    // pair the contract refuses (two rows of one token that clash), and the next save is not blocked.
+    const pair = await saved(D_PAIR_SHIFT, A, [
+      row({ pairToken: PAIR }),
+      row({ shift: 'evening', pairToken: PAIR, specialist1EmployeeId: specA1 }),
+    ]);
+    const [pairMorning, pairEvening] = pairOf(pair);
+    if (pairMorning === undefined || pairEvening === undefined) throw new Error('no pair');
+    const switched = await saved(D_PAIR_SHIFT, A, [
+      kept(pairMorning, { shift: 'both' }),
+      kept(pairEvening),
+    ]);
+    const byId = new Map(switched.vehiclelessRows.map((r) => [r.id, r]));
+    expect(byId.get(pairMorning.id)).toMatchObject({ shift: 'both', pairToken: null });
+    expect(byId.get(pairEvening.id)).toMatchObject({ shift: 'evening', pairToken: PAIR });
+    // What an up-to-date tab then sends — the lone token as none — is saved.
+    const next = await saved(D_PAIR_SHIFT, A, [
+      kept(pairMorning, { shift: 'both', pairToken: null }),
+      kept(pairEvening, { pairToken: null }),
+    ]);
+    expect(next.vehiclelessRows.map((r) => r.pairToken)).toEqual([null, null]);
   });
 
   it('11b — an id spelled in two cases is one id: the D6 rules refuse it, and nothing is written', async () => {

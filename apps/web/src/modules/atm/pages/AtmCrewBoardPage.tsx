@@ -1218,10 +1218,9 @@ const AtmCrewBoard = (): JSX.Element => {
    * its other shift's row given it here too, the two a pair again (rev 5).
    */
   const dropVan = (row: AtmPlanRow): void => {
-    const token = newAtmPairToken();
     applyRows(
       { kind: 'dropVan', vars: { code: vanName(row) ?? '', row: rowName(row) } },
-      (current) => atmReleaseVan(current, serverRows, row.key, token),
+      (current) => atmReleaseVan(current, serverRows, row.key),
     );
     setRefusal((current) => (current?.key === row.key ? null : current));
     bringIntoView(row.key);
@@ -1512,9 +1511,9 @@ const AtmCrewBoard = (): JSX.Element => {
             </span>
           );
         const vanRefused = refusedOn(row, 'vehicle');
-        // Only whether a release would change anything: the token is never kept.
+        // Only whether a release would change anything.
         const releasable =
-          vanRefused !== null && canPlan && atmReleaseVan(rows, serverRows, row.key, '') !== rows;
+          vanRefused !== null && canPlan && atmReleaseVan(rows, serverRows, row.key) !== rows;
         // Rev 5 — «كارد على بعضه»: a van's (or a pair's) two rows drawn as one card. The top half
         // holds the van and its marks, the bottom half the evening row's own; its frame is laid
         // over the two cells, the line between them hidden (`PLAN_TABLE`).

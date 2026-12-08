@@ -533,7 +533,7 @@ describe('giveAtmVan — the three cases', () => {
     );
     expect(shop === undefined ? base : giveAtmVan(base, 'new:1', shop)).toBe(base);
     // «إزالة السيارة» takes a van given here off again.
-    expect(rowOf(atmReleaseVan(next, original, 'new:1', TOKEN), 'new:1').vehicleId).toBeNull();
+    expect(rowOf(atmReleaseVan(next, original, 'new:1'), 'new:1').vehicleId).toBeNull();
   });
 });
 
@@ -676,10 +676,16 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
       shift: 'morning',
       pairToken: null,
     });
+    // The row that took the van where it stands keeps its token on screen; no row with a van sends one.
     expect(rowOf(merged, 'new:7')).toMatchObject({
       vehicleId: V1,
       shift: 'evening',
       onRoster: true,
+      pairToken: TOKEN,
+    });
+    const mergedPlan = toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], merged);
+    expect(mergedPlan.body.rows[mergedPlan.keys.indexOf('new:7')]).toMatchObject({
+      vehicleId: V1,
       pairToken: null,
     });
     const drawn = orderAtmRows(merged).map((row) => row.key);
@@ -688,15 +694,24 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
     const v4 = choose(paired, LOOSE, V4);
     if (v4 === undefined) throw new Error('V4 not offered');
     const taken = giveAtmVan(paired, LOOSE, v4);
-    expect(rowOf(taken, LOOSE)).toMatchObject({ vehicleId: V4, shift: 'morning', pairToken: null });
+    expect(rowOf(taken, LOOSE)).toMatchObject({
+      vehicleId: V4,
+      shift: 'morning',
+      pairToken: TOKEN,
+    });
     expect(rowOf(taken, 'new:7')).toMatchObject({
       vehicleId: V4,
       shift: 'evening',
-      pairToken: null,
+      pairToken: TOKEN,
     });
-    expect(
-      atmCrewPlanIssues(toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], taken).body.rows),
-    ).toEqual([]);
+    const takenPlan = toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], taken);
+    expect(atmCrewPlanIssues(takenPlan.body.rows)).toEqual([]);
+    for (const key of [LOOSE, 'new:7']) {
+      expect(takenPlan.body.rows[takenPlan.keys.indexOf(key)]).toMatchObject({
+        vehicleId: V4,
+        pairToken: null,
+      });
+    }
     // A van whose evening slot was taken meanwhile: the rows as they were.
     const meanwhile = [
       ...paired,
@@ -709,9 +724,9 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
     const v4 = choose(paired, LOOSE, V4);
     if (v4 === undefined) throw new Error('V4 not offered');
     const taken = giveAtmVan(paired, LOOSE, v4);
-    const back = atmReleaseVan(taken, original, 'new:7', TOKEN2);
-    expect(rowOf(back, LOOSE)).toMatchObject({ vehicleId: null, pairToken: TOKEN2 });
-    expect(rowOf(back, 'new:7')).toMatchObject({ vehicleId: null, pairToken: TOKEN2 });
+    const back = atmReleaseVan(taken, original, 'new:7');
+    expect(rowOf(back, LOOSE)).toMatchObject({ vehicleId: null, pairToken: TOKEN });
+    expect(rowOf(back, 'new:7')).toMatchObject({ vehicleId: null, pairToken: TOKEN });
     // Tied as they were saved: their saved token back, nothing new to save on them.
     const savedPair = toAtmRows(
       board({
@@ -724,15 +739,59 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
     const given = choose(savedPair, 'loose:r9000000000000000000a031', V4);
     if (given === undefined) throw new Error('V4 not offered');
     const onVan = giveAtmVan(savedPair, 'loose:r9000000000000000000a031', given);
-    const undone = atmReleaseVan(onVan, savedPair, 'loose:r9000000000000000000a031', TOKEN2);
+    const undone = atmReleaseVan(onVan, savedPair, 'loose:r9000000000000000000a031');
     expect(rowOf(undone, 'loose:r9000000000000000000a033').pairToken).toBe(TOKEN);
     expect(atmChangeCount(undone, savedPair)).toBe(0);
     // A van taken where it stands and the evening row «+» added for it go back together, tied.
     const inPlace = giveAtmVan(rows, 'loose:r9000000000000000000a009', choose(rows, LOOSE, V4)!);
     const withEvening = addEvening(inPlace, LOOSE, 8, TOKEN);
-    const released = atmReleaseVan(withEvening, original, LOOSE, TOKEN2);
-    expect(rowOf(released, 'new:8')).toMatchObject({ vehicleId: null, pairToken: TOKEN2 });
-    expect(rowOf(released, LOOSE)).toMatchObject({ vehicleId: null, pairToken: TOKEN2 });
+    const released = atmReleaseVan(withEvening, original, LOOSE);
+    expect(rowOf(released, 'new:8')).toMatchObject({ vehicleId: null, pairToken: TOKEN });
+    expect(rowOf(released, LOOSE)).toMatchObject({ vehicleId: null, pairToken: TOKEN });
+    // «+» on a van's own row holds no token: its two rows are the van's.
+    const ownEvening = addEvening(rows, `van:${V1}`, 9, TOKEN2);
+    expect(rowOf(ownEvening, `van:${V1}`).pairToken).toBeNull();
+    expect(rowOf(ownEvening, 'new:9').pairToken).toBeNull();
+  });
+
+  it('«إزالة السيارة» never ties two rows that each took the van on their own — the other keeps it', () => {
+    // The review's case: a «صباحي» row and a «مسائي» row, never a pair, each given V4 where it stands.
+    const night = {
+      ...vehiclelessAtmRow(30),
+      shift: 'evening' as const,
+      slots: { captain: [L2], specialist1: [], specialist2: [] },
+    };
+    const two = [...rows, night];
+    const first = giveAtmVan(two, LOOSE, choose(two, LOOSE, V4)!);
+    const second = giveAtmVan(first, 'new:30', choose(first, 'new:30', V4)!);
+    expect(rowOf(second, 'new:30').vehicleId).toBe(V4);
+    const released = atmReleaseVan(second, original, LOOSE);
+    expect(rowOf(released, LOOSE)).toMatchObject({ vehicleId: null, pairToken: null });
+    expect(rowOf(released, 'new:30')).toMatchObject({ vehicleId: V4, pairToken: null });
+    expect(discardAtmRow(released, LOOSE).some((row) => row.key === 'new:30')).toBe(true);
+  });
+
+  it('a «صباحي ومسائي» row is tied by no token — one stored that way is sent back as none', () => {
+    // A tab from before rev 5 may have switched a pair's «صباحي» row; the save refuses such a pair.
+    const answer = board({
+      vehiclelessRows: [
+        saved('r9000000000000000000a031', { shift: 'both', pairToken: TOKEN }),
+        saved('r9000000000000000000a033', {
+          shift: 'evening',
+          pairToken: TOKEN,
+          leaderEmployeeId: L2,
+        }),
+      ],
+    });
+    const back = toAtmRows(answer);
+    expect(atmPartnerOf(back, rowOf(back, 'loose:r9000000000000000000a031'))).toBeNull();
+    expect(atmPartnerOf(back, rowOf(back, 'loose:r9000000000000000000a033'))).toBeNull();
+    expect(isTiedEvening(back, rowOf(back, 'loose:r9000000000000000000a033'))).toBe(false);
+    const plan = toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], back);
+    expect(
+      plan.body.rows.filter((row) => row.vehicleId === null).map((row) => row.pairToken),
+    ).toEqual([null, null]);
+    expect(atmCrewPlanIssues(plan.body.rows)).toEqual([]);
   });
 
   it('the card: a main row directly above its evening row is the top, that row the bottom', () => {
@@ -879,6 +938,30 @@ describe('rebaseAtmDraft — another desk’s answer under the draft', () => {
     expect(rowOf(mine, `van:${V1}`).slots.captain).toEqual([L2]);
     expect(rowOf(mine, `van:${V6}`).slots.captain).toEqual([]);
     expect(rowOf(mine, `van:${V1}:evening`).crewId).toBe('r9000000000000000000a031');
+  });
+
+  it('a touched row keeps another desk’s pair (rev 5): its token taken while the planner left his as it was', () => {
+    const LOOSE = 'loose:r9000000000000000000a009';
+    const draft = patchAtmRow(base, LOOSE, { plannedTime: '09:15' });
+    const next = toAtmRows(
+      board({
+        version: 5,
+        vehiclelessRows: [
+          saved('r9000000000000000000a009', { specialist1EmployeeId: S3, pairToken: TOKEN }),
+          saved('r9000000000000000000a040', { shift: 'evening', pairToken: TOKEN }),
+        ],
+      }),
+    );
+    const mine = rebaseAtmDraft(draft, base, next);
+    expect(rowOf(mine, LOOSE)).toMatchObject({ plannedTime: '09:15', pairToken: TOKEN });
+    expect(atmPartnerOf(mine, rowOf(mine, LOOSE))?.key).toBe('loose:r9000000000000000000a040');
+    const plan = toAtmPlan('2099-01-15', BRANCH, 5, [BRANCH], mine);
+    expect(
+      plan.body.rows.filter((row) => row.vehicleId === null).map((row) => row.pairToken),
+    ).toEqual([TOKEN, TOKEN]);
+    // A token the planner set himself stays his.
+    const own = rebaseAtmDraft(addEvening(base, LOOSE, 7, TOKEN2), base, next);
+    expect(rowOf(own, LOOSE).pairToken).toBe(TOKEN2);
   });
 });
 

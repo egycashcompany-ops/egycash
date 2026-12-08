@@ -111,16 +111,22 @@ const linkOf = (row: Pick<AtmPlanRow, 'vehicleId' | 'pairToken'>): string | null
 /**
  * A row's partner on its other shift (rev 5): a main row's — the first evening row tied to it —
  * and an evening row's — the main row tied to it; tied by the van, or (no van) by the pair token.
- * Null: the row has none.
+ * A pair is a «صباحي» row and a «مسائي» row: a «صباحي ومسائي» row is tied by no token, as the save's
+ * `PAIR_TAKEN` would refuse it — so a token stored that way is sent back as none. Null: none.
  */
 export const atmPartnerOf = <R extends AtmPlanRow>(rows: readonly R[], row: R): R | null => {
   const link = linkOf(row);
   if (link === null) return null;
+  const byToken = row.vehicleId === null;
+  if (byToken && row.shift === 'both') return null;
   const evening = row.shift === 'evening';
   return (
     rows.find(
       (other) =>
-        other.key !== row.key && linkOf(other) === link && (other.shift === 'evening') !== evening,
+        other.key !== row.key &&
+        linkOf(other) === link &&
+        (other.shift === 'evening') !== evening &&
+        !(byToken && other.shift === 'both'),
     ) ?? null
   );
 };
@@ -426,7 +432,9 @@ export const canAddEvening = (
 
 /**
  * «+» (A3): a blank «مسائي» row right after its main row — a van's, its facts copied; or (rev 5) a
- * row without a van's, the two tied by `token` (a fresh one, `newAtmPairToken`). Not offered → the
+ * row without a van's, the two tied by `token` (a fresh one, `newAtmPairToken`). A row that took its
+ * van on this screen where it stands holds `token` with its new evening row too — never sent (a row
+ * with a van sends none), only so «إزالة السيارة» knows the two (`atmReleaseVan`). Not offered → the
  * rows as they were.
  */
 export const addEvening = (
@@ -456,7 +464,15 @@ export const addEvening = (
     isAtmVan: main.isAtmVan,
     shift: 'evening',
   };
-  return [...rows.slice(0, at + 1), evening, ...rows.slice(at + 1)];
+  if (main.key === atmMainKey(main.vehicleId)) {
+    return [...rows.slice(0, at + 1), evening, ...rows.slice(at + 1)];
+  }
+  return [
+    ...rows.slice(0, at),
+    { ...main, pairToken: token },
+    { ...evening, pairToken: token },
+    ...rows.slice(at + 1),
+  ];
 };
 
 /** Why a shift switch is refused (DA-7). */
@@ -687,7 +703,9 @@ export const atmVanChoices = (
  * a blank «صباحي» row for a van with no main row on screen (DA-3); a main shift on a van with no row
  * on screen takes it where it stands (CIT's `takeVehicle`). A row of a pair (rev 5) gives the van to
  * both its rows — «ولما احط العربيه تتحطلهم فيهم الاتنين»: the «صباحي» row as a main shift, the
- * «مسائي» row as the van's evening row where it stands; the van ties them now, not the token. A van
+ * «مسائي» row as the van's evening row where it stands; the van ties them now. A row that takes the van
+ * where it stands keeps its token on screen — never sent (`toAtmPlan`), only so «إزالة السيارة» knows
+ * the rows that were a pair (`atmReleaseVan`). A van
  * the list would not offer now — not pickable, or its slot taken meanwhile — leaves the rows as they
  * were, the same array.
  */
@@ -719,10 +737,15 @@ export const giveAtmVan = (
     if (vanRows.some((other) => other.shift === 'evening')) return rows;
     if (choice.vanKey === null ? main !== undefined : main?.key !== choice.vanKey) return rows;
     if (main !== undefined && !atmIsBlank(main)) return rows;
+    const placed = (candidate: AtmPlanRow): AtmPlanRow => ({
+      ...candidate,
+      ...facts,
+      pairToken: candidate.pairToken,
+    });
     return rows.flatMap((candidate) => {
-      if (candidate.key === evening.key) return [{ ...candidate, ...facts }];
+      if (candidate.key === evening.key) return [placed(candidate)];
       if (main === undefined) {
-        return [candidate.key === morning.key ? { ...candidate, ...facts } : candidate];
+        return [candidate.key === morning.key ? placed(candidate) : candidate];
       }
       if (candidate.key === morning.key) return [];
       if (candidate.key !== main.key) return [candidate];
@@ -791,15 +814,14 @@ export const giveAtmVan = (
  * «إزالة السيارة»): a row that took the van where it stands goes back to «بدون سيارة», with the blank
  * «صباحي» row its evening took added for it, if any. A van's own row (merged into, or saved with it)
  * → the rows as they were, the same array: «تراجع» takes that back. Its other shift's row that took
- * the van where it stands on this screen too — a pair given a van (rev 5), or a row and the evening
- * row «+» added for it — goes back with it, the two a pair again: their saved token if they had one,
- * else `token` (a fresh one, `newAtmPairToken`).
+ * the van where it stands on this screen too, the two holding one token — a pair given a van (rev 5),
+ * or a row and the evening row «+» added for it — goes back with it, the two a pair again by that
+ * token. Two rows that each took the van on their own hold none: the other keeps its van.
  */
 export const atmReleaseVan = (
   rows: readonly AtmPlanRow[],
   original: readonly AtmPlanRow[],
   key: string,
-  token: string,
 ): readonly AtmPlanRow[] => {
   const row = rows.find((candidate) => candidate.key === key);
   if (row === undefined || row.vehicleId === null) return rows;
@@ -810,17 +832,12 @@ export const atmReleaseVan = (
     !original.some((was) => was.key === candidate.key && was.vehicleId === id);
   if (!givenHere(row)) return rows;
   const partner = atmPartnerOf(rows, row);
-  const together = partner !== null && givenHere(partner);
-  const savedToken = (candidate: AtmPlanRow | null): string | null =>
-    candidate === null
-      ? null
-      : (original.find((was) => was.key === candidate.key)?.pairToken ?? null);
-  const kept = savedToken(row);
-  const tie = !together
-    ? row.pairToken
-    : kept !== null && kept === savedToken(partner)
-      ? kept
-      : token;
+  const together =
+    partner !== null &&
+    givenHere(partner) &&
+    row.pairToken !== null &&
+    partner.pairToken === row.pairToken;
+  const tie = together ? row.pairToken : null;
   const added = new Set(original.map((was) => was.key));
   return rows.flatMap((candidate) => {
     if (candidate.key === key || (together && candidate.key === partner.key)) {
@@ -892,7 +909,9 @@ export const atmChangeCount = (
 
 /**
  * A row the planner changed, under a new answer: the server's facts about it refreshed (the van's
- * code, drivers, roster, ATM mark, saved id) — but only facts about what the row still IS.
+ * code, drivers, roster, ATM mark, saved id) — but only facts about what the row still IS — and its
+ * pair token (rev 5) when the planner left it as it was: another desk's «+» on it, or its bin of the
+ * row's «مسائي» row, holds.
  */
 const refreshFacts = (
   local: AtmPlanRow,
@@ -913,6 +932,8 @@ const refreshFacts = (
         }
       : {}),
     crewId: ownCrew ? answer.crewId : local.crewId,
+    pairToken:
+      was !== undefined && local.pairToken === was.pairToken ? answer.pairToken : local.pairToken,
   };
 };
 

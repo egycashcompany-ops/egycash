@@ -505,13 +505,17 @@ class AtmCrewService {
         specialist1EmployeeId: row.specialist1EmployeeId,
         specialist2EmployeeId: row.specialist2EmployeeId,
         // Rev 5: a row with a van has no pair token — its van ties its rows. Absent (a tab from
-        // before rev 5) → the saved row keeps its own.
+        // before rev 5) → the saved row keeps its own, but only while its shift is unchanged: a pair
+        // is a «صباحي» row and a «مسائي» row, and the pair check runs on the body only, so a kept
+        // token on a row that tab switched could store two rows of one token that clash.
         pairToken:
           row.vehicleId !== null
             ? null
             : row.pairToken !== undefined
               ? row.pairToken
-              : (before?.pairToken ?? null),
+              : before !== undefined && before.shift === row.shift
+                ? (before.pairToken ?? null)
+                : null,
       });
     }
     const named = new Set(rows.flatMap((row) => (row.id === undefined ? [] : [row.id])));

@@ -116,10 +116,18 @@ and the evening tone went with DA-10's revision. What changed:
   the van ties them by a token again.
 - **The pairing is saved.** `pairToken` is stored on the row (null on a row with a van, and on every
   row saved before this revision). On the wire it is optional: a row that does not carry it keeps its
-  stored token, a new row gets none, so a tab still open from before this revision neither breaks a
-  pair nor sends one. The save refuses a van row that carries a token, and a third row on a pair whose
-  shift clashes with one already on it (`PAIR_TAKEN`). A blank evening row of a pair is content, so
-  «+» then save keeps the pair.
+  stored token while its shift is unchanged, a new row gets none, so a tab still open from before this
+  revision sends no pair, and one that switches a pair's row unties it rather than storing a pair the
+  rule below refuses. Such a tab does still leave out a pair's blank «صباحي» row, which it does not
+  count as content, and the whole-day save deletes that row: reload open board tabs after the
+  release. The save refuses a van row that carries a token, and a third row on a pair whose shift
+  clashes with one already on it (`PAIR_TAKEN`). A blank evening row of a pair is content, so «+»
+  then save keeps the pair. On screen a pair is a «صباحي» row and a «مسائي» row only: a «صباحي ومسائي»
+  row is tied by no token, and a token no pair answers is sent back as none.
+- **«إزالة السيارة»** on a van given here to a pair (or to a row and the evening row «+» added for it)
+  takes it off both and ties them again. The rows keep their token on screen while they hold the van
+  (never sent), so two rows that each took the van on their own are not tied by it. A rebase under
+  another desk's save keeps that desk's pair on a row the planner changed but did not tie or untie.
 - What did not change: the cash (CIT) board, the shift rules (D6), the van rules, the export, and a
   van's own «+» (DA-9's van half).
 
@@ -2253,11 +2261,11 @@ export interface AtmPlanRow extends PlanRow {   // PlanRow: crew-plan.ts:98-143
 | `atmSeatsOf(rows, id)` | every seat of a person: `{ key, slot, shift }[]` (up to two: morning + evening) |
 | `placeAtm(rows, key, slot, id, from)` | DA-4: refuses a full slot (same array back, DA-5); takes the person off `from` when it is a seat; off any seat on another row whose shift clashes with the target's; off another slot of the target row |
 | `freeAtm(rows, id, key?)` | the chip's ✕ (that seat only); a seat dropped on a pool (that seat only) |
-| `canAddEvening(rows, row, workshop)` / `addEvening(rows, mainKey, n)` | DA-9: a blank evening row of the same van (`new:<n>`, `vehicleId`, `onRoster`, `drivers` copied, `shift: 'evening'`); never on a van with `isAtmVan` false, nor on an off-roster van in `workshop` (the board's `workshopVehicleIds`). Revision 5: also on a van-less «صباحي» row with no partner; `addEvening(rows, mainKey, n, token)` gives that row `token` and adds its blank «مسائي» row with the same token |
+| `canAddEvening(rows, row, workshop)` / `addEvening(rows, mainKey, n)` | DA-9: a blank evening row of the same van (`new:<n>`, `vehicleId`, `onRoster`, `drivers` copied, `shift: 'evening'`); never on a van with `isAtmVan` false, nor on an off-roster van in `workshop` (the board's `workshopVehicleIds`). Revision 5: also on a van-less «صباحي» row with no partner; `addEvening(rows, mainKey, n, token)` gives that row `token` and adds its blank «مسائي» row with the same token — and on a row that took its van here in place, holds `token` on the two (never sent) for «إزالة السيارة» |
 | `setShift(rows, key, shift)` → `rows \| { refused: 'eveningExists' \| 'personClash'; employeeId? }` | DA-7 |
 | `discardAtmRow(rows, key)` | DA-8; an evening row's bin also drops its van's unsaved blank off-roster «صباحي» row; a pair's morning row goes with its evening row, a pair's evening row alone unties its morning row (revision 5) |
 | `atmVanChoices(rows, original, free, forKey, workshop)` → `VehicleChoice[]` | §10.11 |
-| `giveAtmVan(rows, key, choice)` | a van-less row takes the van: merges into the van's blank main row (main shifts), becomes the van's evening row (evening), or becomes the van's row where it stands (an off-roster van) — CIT's `attachVan` / `takeVehicle` (`crew-plan.ts:362-430`) with the shift's van slot. Revision 5: on a row of a pair the van goes to both rows (the morning row as above, the evening row in place), and both lose their token; refused (rows unchanged) when the van already has an evening row. `atmReleaseVan(rows, original, key, token)` releases both rows of a van given here to both and ties them again (their saved token, else `token`) |
+| `giveAtmVan(rows, key, choice)` | a van-less row takes the van: merges into the van's blank main row (main shifts), becomes the van's evening row (evening), or becomes the van's row where it stands (an off-roster van) — CIT's `attachVan` / `takeVehicle` (`crew-plan.ts:362-430`) with the shift's van slot. Revision 5: on a row of a pair the van goes to both rows (the morning row as above, the evening row in place); a row that takes it in place keeps its token on screen, never sent; refused (rows unchanged) when the van already has an evening row. `atmReleaseVan(rows, original, key)` releases both rows of a van given here to both while they hold one token, and ties them again by it; two rows that each took the van on their own hold none, so the other keeps the van |
 | `atmSameRow(a, b)` | CIT `sameRow` (`:882-890`) + `shift` + `sectorId` |
 | `atmChangeCount(rows, original)` | «حفظ (n)»: rows differing + saved rows gone |
 | `rebaseAtmDraft(draft, base, next)` | CIT `rebaseDraft` (`:941-964`) with `atmSameRow`; untouched → `next` |
@@ -2901,7 +2909,9 @@ the link is saved.
     `pairToken` → 200, both read back with it; a row saved before revision 5 (no field) reads null and
     is not rewritten (`__v`, `updatedAt`); a save that leaves the token out keeps it; a token on a van
     row, and on two «صباحي» rows → 400 `PAIR_TAKEN`; a van given to both rows → they become its main
-    and evening rows, both stored with no token.
+    and evening rows, both stored with no token; a save that leaves the token out and switches the
+    pair's «صباحي» row to «صباحي ومسائي» stores that row with none (the pair is never stored as the
+    rule refuses it), and the next save, both tokens none, is 200.
 12. Another branch's row holds the van for the same slot / the person for the same shift → 409
     `ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`; nothing written. A names B's row id → 400
     `UNKNOWN_ROW`; A's whole-day save leaves B's rows of the date live, unwritten (`__v`) and unaudited

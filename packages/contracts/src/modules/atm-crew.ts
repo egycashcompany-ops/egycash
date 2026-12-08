@@ -127,8 +127,9 @@ export const SaveAtmCrewRowSchema = z
     specialist2EmployeeId: slot(),
     /**
      * The row's pair token (`ATM_CREW_PAIR_TOKEN`), on a row without a van only; null for none.
-     * Absent → a saved row keeps the token it has, a new row has none: a tab opened before rev 5
-     * sends no token, and its save does not untie a pair.
+     * Absent → a saved row keeps the token it has while its shift is unchanged, a new row has none:
+     * a tab opened before rev 5 sends no token. Such a tab still leaves out a pair's blank «صباحي»
+     * row (it is no content there), and the whole-day save deletes it: reload open tabs.
      */
     pairToken: z.string().regex(ATM_CREW_PAIR_TOKEN).nullable().optional(),
   })

@@ -412,6 +412,16 @@ describe('the board as drawn', () => {
     expect(order).toEqual([MORNING, EVENING, OTHER]);
     expect(tagOf(html, `data-plan-row="loose:${MORNING}"`)).toContain('data-van-pair="top"');
     expect(tagOf(html, `data-plan-row="loose:${EVENING}"`)).toContain('data-van-pair="bottom"');
+    // Each row's own markup, from its <tr> to the next row's.
+    const rowHtml = (id: string): string => {
+      const at = html.indexOf(`data-plan-row="loose:${id}"`);
+      const next = html.indexOf('data-plan-row=', at + 1);
+      return html.slice(at, next === -1 ? undefined : next);
+    };
+    // The card's frame over the two «السيارة» cells, its top half on the «صباحي» row.
+    expect(rowHtml(MORNING)).toContain('data-van-card="top"');
+    expect(rowHtml(EVENING)).toContain('data-van-card="bottom"');
+    expect(rowHtml(OTHER)).not.toContain('data-van-card=');
     // «+» on the row with no pair; none on the pair's rows.
     expect(html).toContain(`data-row-add-evening="loose:${OTHER}"`);
     expect(html).not.toContain(`data-row-add-evening="loose:${MORNING}"`);
@@ -420,7 +430,9 @@ describe('the board as drawn', () => {
     expect(html).toContain(`data-van-picker="loose:${MORNING}"`);
     expect(html).not.toContain(`data-van-picker="loose:${EVENING}"`);
     // The pair's «مسائي» chip is said, not switched; the bin on its «صباحي» row takes both.
-    expect(tagOf(html, `data-row-shift-chip="evening"`)).not.toContain('data-cell-control');
+    expect(tagOf(rowHtml(EVENING), 'data-row-shift-chip="evening"')).not.toContain(
+      'data-cell-control',
+    );
     expect(tagOf(html, `data-row-discard="loose:${MORNING}"`)).toContain(
       `title="${t('atm.crew.row.removeBoth')}"`,
     );

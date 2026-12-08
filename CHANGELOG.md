@@ -972,9 +972,10 @@ its entry here in the same PR.
     vehicle put on either row goes to both: the morning row becomes the vehicle's row, the evening
     row its evening row. Releasing the vehicle leaves the two rows tied.
   - The tie is stored on the row (`pairToken`, null on a row with a vehicle and on every row saved
-    before). A save that leaves it out keeps it, so a board tab left open from before this release
-    neither breaks a pair nor makes one. The save refuses a vehicle row that carries a tie, and a
-    third row on a pair («الصف مرتبط بصف آخر في الوردية نفسها — حدّث الصفحة», `PAIR_TAKEN`).
+    before). A save that leaves it out keeps it while the row's shift is unchanged. The save refuses
+    a vehicle row that carries a tie, and a third row on a pair («الصف مرتبط بصف آخر في الوردية نفسها
+    — حدّث الصفحة», `PAIR_TAKEN`). Reload any board tab left open from before this release: its
+    older page leaves out a pair's empty morning row when it saves, which deletes that row.
   - The cash-in-transit board is unchanged.
 
 - **Offline use: a sign-out made online now warns before it deletes forms not yet sent.** The

@@ -106,6 +106,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/atm/pages/AtmCrewRolesPage.tsx', []],
   ['modules/fleet/pages/AccidentsPage.tsx', []],
   ['modules/fleet/pages/AttendancePage.tsx', ['date']],
+  // «إضافي السائقين»: the driver, the period and the duty are all remembered. The period summary's
+  // default month is computed, not written to the address bar, so there is nothing to exclude.
+  ['modules/fleet/pages/DriverExtrasPage.tsx', []],
   ['modules/fleet/pages/CatalogsPage.tsx', ['kind']],
   ['modules/fleet/pages/DealershipPage.tsx', []],
   ['modules/hr/contracts/pages/InsuranceJobTitlesPage.tsx', []],

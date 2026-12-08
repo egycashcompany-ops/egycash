@@ -28,6 +28,7 @@ describe('every audience whose screens point at a kind may read', () => {
     'fleetMaintenance.view',
     'fleetRoster.view',
     'fleetViolation.view',
+    'fleetDriverExtra.view',
     'fleetCatalog.manage',
   ];
 
@@ -38,7 +39,7 @@ describe('every audience whose screens point at a kind may read', () => {
   });
 
   it('and `fleetCatalog.manage` is among them — a manager must be able to LIST what it manages', () => {
-    // The plainest of the five: without it, whoever administers the catalogs could create and
+    // The plainest of them: without it, whoever administers the catalogs could create and
     // rename items and never see them.
     expect(handlerBlock('get')).toContain("'fleetCatalog.manage'");
   });
@@ -57,6 +58,7 @@ describe('every kind a Fleet screen points at has a reader that can fetch it', (
     licenseClass: 'fleetVehicle.view',
     operation: 'fleetVehicle.view',
     insuranceCompany: 'fleetVehicle.view',
+    extraShiftDuty: 'fleetDriverExtra.view',
   };
 
   it('each consumed kind maps to a permission the read route accepts', () => {
@@ -75,6 +77,7 @@ describe('every kind a Fleet screen points at has a reader that can fetch it', (
       'fixed-roster/fixed-roster.service.ts',
       'violations/violation.service.ts',
       'vehicles/vehicle.service.ts',
+      'driver-extras/driver-extra.service.ts',
     ].map((rel) => readFileSync(join(FLEET, rel), 'utf8'));
     const all = sources.join('\n');
     for (const kind of Object.keys(readersFor)) {

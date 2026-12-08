@@ -460,6 +460,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'calendar',
         permission: 'fleetAvailability.view',
       },
+      // «إضافي السائقين», right under the attendance it sits beside, behind its own key. A clock:
+      // time worked, and a glyph no other Fleet row wears (the web registers `clock`).
+      {
+        en: 'Drivers extra shifts',
+        ar: 'إضافي السائقين',
+        route: '/fleet/driver-extras',
+        icon: 'clock',
+        permission: 'fleetDriverExtra.view',
+      },
       {
         en: 'Odometer',
         ar: 'عدادات السيارات',

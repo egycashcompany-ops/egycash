@@ -6,7 +6,8 @@
 // whatever the department adds in «قوائم الحركة» — never a string the record carries.
 //
 // The day is a CALENDAR day: the browser sends `YYYY-MM-DD`, the server stores it as UTC midnight
-// of that day and returns it as an ISO string, like the roster's duty day.
+// of that day and returns it as an ISO string, like the roster's duty day. An instant with a time
+// is the Cairo day it falls on (the service's `cairoDay`).
 import { z } from 'zod';
 import { MAX_PAGE_SIZE, PaginationQuerySchema, listQuery, objectId } from '../common/index.js';
 import { fleetSortQuery } from './fleet.js';
@@ -27,7 +28,20 @@ export interface FleetDriverExtraDto {
   updatedAt: string;
 }
 
-const day = z.coerce.date();
+/**
+ * A day, as text or a Date — and nothing else. `z.coerce.date()` alone runs `new Date(input)`,
+ * which turns `null`, `0` and `true` into 1970-01-01: a required date sent as null would be
+ * recorded on the epoch, and a PATCH from a cleared date box would move the record there. The
+ * year is held to four digits, Cairo's day included (hence below 9999): the server's Cairo-day
+ * arithmetic is defined over `YYYY-MM-DD`, and anything wider would be a 500 rather than a 400.
+ */
+const day = z
+  .union([z.string(), z.date()])
+  .pipe(z.coerce.date())
+  .refine((value) => {
+    const year = value.getUTCFullYear();
+    return year >= 1000 && year < 9999;
+  }, 'a calendar day, YYYY-MM-DD');
 const notes = z.string().trim().min(1).max(500);
 
 export const CreateFleetDriverExtraSchema = z

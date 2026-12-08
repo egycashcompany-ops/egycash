@@ -184,6 +184,7 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   hr_job_requisition_fills: { action: 'purge', why: 'the record that somebody filled a seat' },
   fleet_driver_profiles: { action: 'purge', why: 'somebody’s driver profile' },
   fleet_driver_unavailability: { action: 'purge', why: 'when somebody is unavailable to drive' },
+  fleet_driver_extras: { action: 'purge', why: 'the days somebody drove an extra shift' },
   operations_crew_assignments: { action: 'purge', why: 'a crew made of specific people' },
   operations_crew_requirements: { action: 'purge', why: 'somebody’s place in a crew requirement' },
   operations_standing_crews: { action: 'purge', why: 'a standing crew made of specific people' },

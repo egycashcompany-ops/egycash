@@ -96,6 +96,7 @@ describe('who the drivers registry is made of', () => {
     for (const surface of [
       'src/modules/fleet/availability/unavailability.service.ts',
       'src/modules/fleet/violations/violation.service.ts',
+      'src/modules/fleet/driver-extras/driver-extra.service.ts',
     ]) {
       expect(code(surface), `${surface} asks the seat`).toContain('drivingSeatEmployeeIds(');
       expect(

@@ -114,6 +114,7 @@ describe('the violations screen names departed drivers too — and only it', () 
       'AccidentsPage.tsx',
       'RosterPage.tsx',
       'DriversListPage.tsx',
+      'DriverExtrasPage.tsx',
     ];
     for (const page of pages) {
       const source = code(join(HERE, 'pages', page));

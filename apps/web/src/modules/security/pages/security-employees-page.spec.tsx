@@ -95,6 +95,7 @@ const ROW: SecurityEmployeeDto = {
   birthDate: '1991-04-11',
   educationLevel: 'secondary',
   militaryStatus: 'completed',
+  hiredAt: '2019-03-01',
 };
 
 const VIEW = 'securityEmployee.view';

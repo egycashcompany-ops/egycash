@@ -17,6 +17,7 @@
 import {
   cairoYmd,
   maskNationalId,
+  ymdOf,
   EDUCATION_LEVELS,
   MILITARY_STATUSES,
   type EducationLevel,
@@ -63,6 +64,11 @@ const toSecurityEmployeeDto = (
     birthDate: facts?.birthDate == null ? null : cairoYmd(facts.birthDate),
     educationLevel: facts?.educationLevel ?? null,
     militaryStatus: facts?.militaryStatus ?? null,
+    // `ymdOf`, not `cairoYmd`: the day STORED, which is the day `hiredFrom`/`hiredTo` compare
+    // against. Reading it in Cairo would print a different day from the one the filter bounds for
+    // anybody whose hire was stamped late in the evening, and the reader checking the column
+    // against the range would be right to call that a bug.
+    hiredAt: person.hiredAt === null ? null : ymdOf(person.hiredAt),
   };
 };
 
@@ -85,6 +91,11 @@ class SecurityEmployeeService {
       jobTitleIds: query.jobTitleId,
       educationLevels: query.educationLevel,
       militaryStatuses: query.militaryStatus,
+      // The one RANGE on the bar. It goes to the seam for the same reason the lists do: filtering
+      // a page after it was counted returns eleven rows of twenty-five under a total that answers
+      // a different question.
+      hiredFrom: query.hiredFrom,
+      hiredTo: query.hiredTo,
       sortBy: query.sortBy,
       sortDir: query.sortDir,
       scope,

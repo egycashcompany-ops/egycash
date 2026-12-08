@@ -301,6 +301,21 @@ export interface DirectoryEmployeeQuery {
   jobTitleIds?: readonly string[] | undefined;
   educationLevels?: readonly string[] | undefined;
   militaryStatuses?: readonly string[] | undefined;
+  /**
+   * WHEN THEY WERE TAKEN ON — a span over `hiredAt`, both bounds INCLUSIVE Cairo days
+   * ('YYYY-MM-DD'), and either may stand alone.
+   *
+   * A RANGE where everything above is a list, because «تاريخ التعيين من / إلى» is one question
+   * about a continuum, not a pick from a set: the days between the bounds are not values anybody
+   * ticks. Strings rather than `Date`s on purpose — a day is what the asker means and what the
+   * column prints, and the one place that turns a day into instants is the repository, so no
+   * consumer has to rediscover that an inclusive end runs to that day's last moment.
+   *
+   * Absent narrows nothing. Unlike the lists here, an empty STRING is not «nobody»: it is a box
+   * the reader has not filled in, so it is treated as absent.
+   */
+  hiredFrom?: string | undefined;
+  hiredTo?: string | undefined;
   /** Exactly these people — a screen holding an id that wants the listing's facts for it. */
   employeeIds?: readonly string[] | undefined;
   sortBy?: 'name' | 'code' | undefined;

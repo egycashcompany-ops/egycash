@@ -42,7 +42,30 @@ import {
   useUpdateGoldVault,
 } from '../api/gold-queries';
 import { BranchTag } from '../components/BranchTag';
+import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { fmtWeightValue } from '../lib/gold-format';
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+// The three questions this screen asks, worded and weighted as gold's own confirm asked them
+// (VaultSettings.jsx). They are not uniform, and that is gold's: a vault delete took the plain
+// «تأكيد» button, while the floor delete said «حذف» and the regeneration — which throws away every
+// drawer — said «توليد», both in red. Kept apart from the page so a spec can pin each one.
+export const vaultSettingsQuestions = {
+  deleteVault: (t: Translate, name: string): GoldConfirmOptions => ({
+    message: t('gold.vaultSettings.deleteVault', { name }),
+  }),
+  deleteFloor: (t: Translate, name: string): GoldConfirmOptions => ({
+    message: t('gold.vaultSettings.deleteFloor', { name }),
+    confirmLabel: t('gold.common.delete'),
+    danger: true,
+  }),
+  regenerate: (t: Translate): GoldConfirmOptions => ({
+    message: t('gold.vaultSettings.confirmRegenerate'),
+    confirmLabel: t('gold.common.generate'),
+    danger: true,
+  }),
+};
 
 const DEFAULT_LAYOUT: GenerateGoldLayout = {
   rows: 4,
@@ -66,6 +89,7 @@ export const GoldVaultSettingsPage = (): JSX.Element => {
   const updateFloor = useUpdateGoldFloor();
   const reorderFloors = useReorderGoldFloors();
   const deleteFloor = useDeleteGoldFloor();
+  const { confirm, confirmElement } = useGoldConfirm();
 
   const vaults = vaultsQuery.data?.items ?? [];
   const floors = [...(floorsQuery.data ?? [])].sort((a, b) => a.order - b.order);
@@ -102,7 +126,7 @@ export const GoldVaultSettingsPage = (): JSX.Element => {
   };
 
   const removeVault = async (vault: GoldVaultDto): Promise<void> => {
-    if (!window.confirm(t('gold.vaultSettings.deleteVault', { name: vault.name }))) return;
+    if (!(await confirm(vaultSettingsQuestions.deleteVault(t, vault.name)))) return;
     try {
       await deleteVault.mutateAsync(vault.id);
       toast.success(t('gold.common.deleted'));
@@ -213,13 +237,11 @@ export const GoldVaultSettingsPage = (): JSX.Element => {
                         size="sm"
                         aria-label={t('gold.common.delete')}
                         onClick={() => {
-                          if (
-                            window.confirm(
-                              t('gold.vaultSettings.deleteFloor', { name: floor.name }),
-                            )
-                          ) {
-                            void deleteFloor.mutateAsync(floor.id).catch(fail);
-                          }
+                          void confirm(vaultSettingsQuestions.deleteFloor(t, floor.name)).then(
+                            (yes) => {
+                              if (yes) void deleteFloor.mutateAsync(floor.id).catch(fail);
+                            },
+                          );
                         }}
                       >
                         <TrashIcon className="h-4 w-4" />
@@ -396,6 +418,7 @@ export const GoldVaultSettingsPage = (): JSX.Element => {
       {layoutVault !== null && (
         <LayoutDialog
           vault={layoutVault}
+          confirm={confirm}
           onClose={() => {
             setLayoutVault(null);
           }}
@@ -446,6 +469,8 @@ export const GoldVaultSettingsPage = (): JSX.Element => {
           />
         </Field>
       </Dialog>
+
+      {confirmElement}
     </PageContainer>
   );
 };
@@ -531,9 +556,12 @@ const VaultDialog = ({
 
 const LayoutDialog = ({
   vault,
+  confirm,
   onClose,
 }: {
   vault: GoldVaultDto;
+  /** The page's confirm — one modal for the whole screen, drawn over this dialog when it asks. */
+  confirm: (options: GoldConfirmOptions) => Promise<boolean>;
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
@@ -682,18 +710,20 @@ const LayoutDialog = ({
           <Button
             loading={generate.isPending}
             onClick={() => {
-              if (
-                vault.drawerCount > 0 &&
-                !window.confirm(t('gold.vaultSettings.confirmRegenerate'))
-              ) {
-                return;
-              }
-              void generate
-                .mutateAsync({ id: vault.id, body: cfg })
-                .then(() => {
-                  onClose();
-                })
-                .catch(fail);
+              void (async () => {
+                if (
+                  vault.drawerCount > 0 &&
+                  !(await confirm(vaultSettingsQuestions.regenerate(t)))
+                ) {
+                  return;
+                }
+                await generate
+                  .mutateAsync({ id: vault.id, body: cfg })
+                  .then(() => {
+                    onClose();
+                  })
+                  .catch(fail);
+              })();
             }}
           >
             {generate.isPending

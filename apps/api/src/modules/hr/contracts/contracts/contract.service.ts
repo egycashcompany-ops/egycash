@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
+  HIRING_PAPER_SETTING_PLACEHOLDERS,
   HrContractEvents,
   HrContractSettingKeys,
   HrContractTemplates,
@@ -41,7 +42,7 @@ import { contractTypeService } from '../contract-types';
 import { contractTemplateService } from '../contract-templates';
 import { printSettings } from '../contract-templates/contract-template.model';
 import { extractPlaceholders, sanitizeTemplateHtml } from '../shared/template-html';
-import { CATALOG_KEYS, CONTRACT_VARIABLE_CATALOG } from '../shared/variable-catalog';
+import { CATALOG_KEYS, CONTRACT_VARIABLE_CATALOG, isCompanyFact } from '../shared/variable-catalog';
 import { DEFAULT_CONTRACT_NUMBER_FORMAT, nextContractNumber } from './contract-number';
 import { resolveContractVariables } from './contract-variables';
 import { renderContractHtml, renderFormHtml } from './contract-render';
@@ -49,6 +50,14 @@ import { letterheadFor } from './letterhead';
 import { contractRepository } from './contract.repository';
 import { fromOverridePairs, type ContractDoc, type ContractVariableValue } from './contract.model';
 import { APP_VERSION } from '../../../../platform/kernel/app-version';
+
+/**
+ * A29 — the overrides a draft keeps: never one of the company's facts (`company.*`), which are the
+ * company's and the same on every paper; the resolver ignores one anyway, and nothing stores it as
+ * this person's (owner decision 8).
+ */
+const personalOverrides = <T extends { key: string }>(overrides: readonly T[]): T[] =>
+  overrides.filter((override) => !isCompanyFact(override.key));
 
 // Stamped into every generated contract's integrity line: the release that produced it, from the
 // platform's one version number — not typed here, where it would fall behind the next release.
@@ -136,7 +145,7 @@ class ContractService {
         supersededById: null,
         startDate: dateOnly(input.startDate),
         endDate: input.endDate === null ? null : dateOnly(input.endDate),
-        overrides: input.overrides,
+        overrides: personalOverrides(input.overrides),
         variables: [],
         renderedHtml: null,
         generation: { status: 'idle', error: null, requestedAt: null, completedAt: null, integrity: null, pdfFileId: null },
@@ -170,7 +179,7 @@ class ContractService {
     if (input.startDate !== undefined) set.startDate = dateOnly(input.startDate);
     if (input.endDate !== undefined) set.endDate = input.endDate === null ? null : dateOnly(input.endDate);
     if (input.referenceNumber !== undefined) set.referenceNumber = input.referenceNumber;
-    if (input.overrides !== undefined) set.overrides = input.overrides;
+    if (input.overrides !== undefined) set.overrides = personalOverrides(input.overrides);
     const after = await contractRepository.updateById(id, set, { by: ctx.userId, version: input.version });
     await auditService.record({ entityRef: entityRef(id), action: 'update' });
     return after;
@@ -254,10 +263,19 @@ class ContractService {
       overriddenBy: new Types.ObjectId(ctx.userId),
     });
     if (issues.length > 0) {
-      // A16 — fail loud with the structured report in the message.
+      // A16 — fail loud with the structured report in the message, and in the details: one per
+      // empty value (`field` its placeholder), so a client can say where to fill it — the
+      // company's facts (A29) on their card, anything else on the draft.
       throw new BusinessRuleError(
         `missing required values: ${issues.map((i) => i.placeholder).join(', ')}`,
         ErrorCodes.CONTRACT_VARIABLES_MISSING,
+        issues.map((issue) => ({
+          field: issue.placeholder,
+          code: HIRING_PAPER_SETTING_PLACEHOLDERS.includes(issue.placeholder)
+            ? 'COMPANY_FACT_MISSING'
+            : 'VALUE_MISSING',
+          message: issue.reason,
+        })),
       );
     }
 
@@ -424,7 +442,7 @@ class ContractService {
         supersededById: null,
         startDate: dateOnly(input.startDate),
         endDate: input.endDate === null ? null : dateOnly(input.endDate),
-        overrides: input.overrides,
+        overrides: personalOverrides(input.overrides),
         variables: [],
         renderedHtml: null,
         generation: { status: 'idle', error: null, requestedAt: null, completedAt: null, integrity: null, pdfFileId: null },

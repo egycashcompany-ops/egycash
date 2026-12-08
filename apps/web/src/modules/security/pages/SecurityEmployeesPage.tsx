@@ -15,7 +15,16 @@
 // Read-only, like the endpoint behind it: a person is changed in HR, never from here.
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type Locale, type SecurityEmployeeDto } from '@ecms/contracts';
+import {
+  EDUCATION_LEVELS,
+  MILITARY_STATUSES,
+  joinNameList,
+  splitNameList,
+  type EducationLevel,
+  type Locale,
+  type MilitaryStatus,
+  type SecurityEmployeeDto,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
 import { useAppSelector } from '../../../store';
@@ -25,18 +34,46 @@ import { FilterBar } from '../../../shared/ui/FilterBar';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
+import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Select } from '../../../shared/ui/form';
 import { formatDate, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
   useSecurityBranchOptions,
+  useSecurityDepartmentOptions,
+  useSecurityEmployeeFilterOptions,
   useSecurityEmployees,
   useSecurityJobTitleOptions,
 } from '../api/security-queries';
+import { departmentChoices, departmentIdsFor, optionsPresent } from '../lib/employee-filters';
 import { SecurityStatusBadge } from '../components/SecurityStatusBadge';
 
 /** Remembered across visits. `page` is derived, never kept — the register opens at the top. */
-const REMEMBERED_FILTERS = ['branch', 'q', 'status', 'size', 'sort'] as const;
+const REMEMBERED_FILTERS = [
+  'branch',
+  'dept',
+  'job',
+  'edu',
+  'mil',
+  'q',
+  'status',
+  'size',
+  'sort',
+] as const;
+
+/**
+ * The search box shows in EVERY list, not only the long ones.
+ *
+ * The component's own default holds it back until seven options («only when the list is long
+ * enough to earn its space»), which is right for a filter bar in general and wrong here: the owner
+ * asked for a search in all of them, and the shortest list on this screen — five military states —
+ * is still five words to read when you already know which one you want.
+ */
+const ALWAYS_SEARCHABLE = 1;
+
+/** A comma list of ids or enum values. Names go through `splitNameList`, which escapes commas. */
+const readList = (raw: string | null): string[] =>
+  raw === null ? [] : raw.split(',').filter((part) => part !== '');
 
 const DEFAULT_PAGE_SIZE = 25;
 
@@ -54,7 +91,14 @@ export const SecurityEmployeesPage = (): JSX.Element => {
   // Everybody by default: a licence outlives the employment, so the leavers belong on this
   // register as much as the current guards do.
   const status = sp.get('status') ?? '';
-  const branchId = sp.get('branch') ?? '';
+  // Every placement and identity filter takes SEVERAL answers. The department is remembered by
+  // NAME (its group key) rather than by id, so a link kept from last month still asks for
+  // «الصراف الآلى» after a branch copy of it was added, split or closed.
+  const branchIds = readList(sp.get('branch'));
+  const departmentKeys = splitNameList(sp.get('dept') ?? '');
+  const jobTitleIds = readList(sp.get('job'));
+  const educationLevels = readList(sp.get('edu')) as EducationLevel[];
+  const militaryStatuses = readList(sp.get('mil')) as MilitaryStatus[];
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
   const [sortByRaw, sortDirRaw] = (sp.get('sort') ?? 'name:asc').split(':');
@@ -78,6 +122,33 @@ export const SecurityEmployeesPage = (): JSX.Element => {
     patch({ sort: `${by}:${dir}` }, false);
   };
 
+  // What the register actually holds — the lists the filters offer. One read per screen: they do
+  // not move as the reader filters, by design (options that shrank under a filter would take away
+  // the pick somebody is reading), so there is nothing to refetch on a page turn.
+  const held = useSecurityEmployeeFilterOptions();
+  const departments = useSecurityDepartmentOptions();
+  const branches = useSecurityBranchOptions();
+  const jobTitles = useSecurityJobTitleOptions();
+
+  const departmentPicks = useMemo(
+    () => departmentChoices(departments.data ?? [], held.data?.departmentIds ?? []),
+    [departments.data, held.data],
+  );
+  const branchPicks = useMemo(
+    () => optionsPresent(branches.data ?? [], held.data?.branchIds ?? []),
+    [branches.data, held.data],
+  );
+  const jobPicks = useMemo(
+    () => optionsPresent(jobTitles.data ?? [], held.data?.jobTitleIds ?? []),
+    [jobTitles.data, held.data],
+  );
+
+  // A company department is one record per branch, so the picks expand to every copy behind them.
+  const departmentIds = useMemo(
+    () => departmentIdsFor(departments.data ?? [], held.data?.departmentIds ?? [], departmentKeys),
+    [departments.data, held.data, sp.get('dept')],
+  );
+
   const params = useMemo(
     () => ({
       page,
@@ -86,23 +157,31 @@ export const SecurityEmployeesPage = (): JSX.Element => {
       sortDir: sort.dir,
       search: search || undefined,
       status: (status === 'employed' || status === 'exited' ? status : 'all') as
-        | 'employed'
-        | 'exited'
-        | 'all',
-      branchId: branchId || undefined,
+        'employed' | 'exited' | 'all',
+      ...(branchIds.length === 0 ? {} : { branchId: branchIds }),
+      ...(departmentIds.length === 0 ? {} : { departmentId: departmentIds }),
+      ...(jobTitleIds.length === 0 ? {} : { jobTitleId: jobTitleIds }),
+      ...(educationLevels.length === 0 ? {} : { educationLevel: educationLevels }),
+      ...(militaryStatuses.length === 0 ? {} : { militaryStatus: militaryStatuses }),
     }),
-    [paramsKey],
+    [paramsKey, departmentIds],
   );
   const { data, isLoading, isError, error, refetch } = useSecurityEmployees(params);
 
-  const branches = useSecurityBranchOptions();
   const branchName = useMemo(() => {
     const map = new Map<string, string>();
     for (const branch of branches.data ?? []) map.set(branch.id, localized(branch.name, locale));
     return map;
   }, [branches.data, locale]);
 
-  const jobTitles = useSecurityJobTitleOptions();
+  // Every branch copy by its own id — the column prints the person's OWN department, which is
+  // «الصراف الآلى» of their branch, not the company group the filter folds them into.
+  const departmentName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const unit of departments.data ?? []) map.set(unit.id, localized(unit.name, locale));
+    return map;
+  }, [departments.data, locale]);
+
   const jobTitleName = useMemo(() => {
     const map = new Map<string, string>();
     for (const title of jobTitles.data ?? []) map.set(title.id, localized(title.name, locale));
@@ -130,6 +209,14 @@ export const SecurityEmployeesPage = (): JSX.Element => {
       key: 'status',
       header: t('security.employees.columns.status'),
       render: (row) => <SecurityStatusBadge status={row.status} />,
+    },
+    {
+      // «الإدارة» before «الوظيفة», as the owner asked: the two read together — an employee's
+      // place in the company, then what they do in it.
+      key: 'department',
+      header: t('security.employees.columns.department'),
+      render: (row) =>
+        row.departmentId === null ? DASH : (departmentName.get(row.departmentId) ?? DASH),
     },
     {
       key: 'jobTitle',
@@ -213,8 +300,26 @@ export const SecurityEmployeesPage = (): JSX.Element => {
           </p>
         )}
         <FilterBar
-          hasActiveFilters={search !== '' || status !== '' || branchId !== ''}
-          onClear={() => patch({ q: null, status: null, branch: null })}
+          hasActiveFilters={
+            search !== '' ||
+            status !== '' ||
+            branchIds.length > 0 ||
+            departmentKeys.length > 0 ||
+            jobTitleIds.length > 0 ||
+            educationLevels.length > 0 ||
+            militaryStatuses.length > 0
+          }
+          onClear={() =>
+            patch({
+              q: null,
+              status: null,
+              branch: null,
+              dept: null,
+              job: null,
+              edu: null,
+              mil: null,
+            })
+          }
         >
           <SearchInput
             value={search}
@@ -223,6 +328,8 @@ export const SecurityEmployeesPage = (): JSX.Element => {
             aria-label={t('security.employees.searchPlaceholder')}
             className="w-64"
           />
+          {/* The one single-value filter on the bar: three choices, and «الجميع» is already every
+              state, so a list of ticks would offer the same question twice. */}
           <Select
             aria-label={t('security.employees.columns.status')}
             value={status}
@@ -233,19 +340,53 @@ export const SecurityEmployeesPage = (): JSX.Element => {
             <option value="employed">{t('security.employees.filterEmployed')}</option>
             <option value="exited">{t('security.employees.filterExited')}</option>
           </Select>
-          <Select
-            aria-label={t('security.employees.columns.branch')}
-            value={branchId}
-            onChange={(e) => patch({ branch: e.target.value || null })}
-            className="w-auto"
-          >
-            <option value="">{t('security.employees.allBranches')}</option>
-            {(branches.data ?? []).map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {localized(branch.name, locale)}
-              </option>
-            ))}
-          </Select>
+          <MultiSelect
+            label={t('security.employees.columns.branch')}
+            value={branchIds}
+            onChange={(next) => patch({ branch: next.join(',') || null })}
+            options={branchPicks.map((b) => ({ value: b.id, label: localized(b.name, locale) }))}
+            searchThreshold={ALWAYS_SEARCHABLE}
+          />
+          {/* Remembered by NAME, and a pick stands for every branch copy of that department. */}
+          <MultiSelect
+            label={t('security.employees.columns.department')}
+            value={departmentKeys}
+            onChange={(next) => patch({ dept: next.length === 0 ? null : joinNameList(next) })}
+            options={departmentPicks.map((d) => ({
+              value: d.key,
+              label: localized(d.name, locale),
+            }))}
+            searchThreshold={ALWAYS_SEARCHABLE}
+          />
+          <MultiSelect
+            label={t('security.employees.columns.jobTitle')}
+            value={jobTitleIds}
+            onChange={(next) => patch({ job: next.join(',') || null })}
+            options={jobPicks.map((j) => ({ value: j.id, label: localized(j.name, locale) }))}
+            searchThreshold={ALWAYS_SEARCHABLE}
+          />
+          {/* The two identity lists are enums, so they are offered in the DECLARED order the
+              server sends them in — a qualification is a ladder and reads wrong alphabetically. */}
+          <MultiSelect
+            label={t('security.employees.columns.education')}
+            value={educationLevels}
+            onChange={(next) => patch({ edu: next.join(',') || null })}
+            options={(held.data?.educationLevels ?? EDUCATION_LEVELS).map((level) => ({
+              value: level,
+              label: t(`applicants.education.${level}`),
+            }))}
+            searchThreshold={ALWAYS_SEARCHABLE}
+          />
+          <MultiSelect
+            label={t('security.employees.columns.military')}
+            value={militaryStatuses}
+            onChange={(next) => patch({ mil: next.join(',') || null })}
+            options={(held.data?.militaryStatuses ?? MILITARY_STATUSES).map((state) => ({
+              value: state,
+              label: t(`applicants.military.${state}`),
+            }))}
+            searchThreshold={ALWAYS_SEARCHABLE}
+          />
         </FilterBar>
 
         <div className={BOARD_TABLE_FILL_LOW}>

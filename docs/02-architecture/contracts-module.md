@@ -14,6 +14,7 @@
 | `hr/contracts/contracts` | The Contract aggregate: lifecycle engine, numbering (A1), variable resolution (A3/A16), the ONE renderer (A18), async PDF job (A13), sweeps (D11), the A22 query seam | `hr_contracts` (+ the shared `hr_sequences` counters) |
 | `hr/contracts/shared` | The server-owned variable catalog (D5) + the allow-list HTML sanitizer (A11) | — |
 | `hr/contracts/branding` | The A24 company branding singleton (logo via public-visibility Files, header/footer lines, watermark, brand color) applied at every render and frozen into snapshots | `hr_contract_branding` |
+| `hr/contracts/paper-settings` | The A29 singleton «بيانات الشركة في أوراق التعيين»: the company's facts the hiring papers print (`{{company.*}}`), versioned and audited, never written in the code | `hr_hiring_paper_settings` |
 
 Dependency direction stays acyclic: `contracts → employee-management → platform`. Platform
 touchpoints are seams, not imports of infrastructure: the chromium driver lives behind

@@ -38,6 +38,7 @@ import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { bulkEnvelope, counter, envelope, mutated } from './helpers/workflow-envelope';
 import { nextNationalId } from './helpers/national-id';
+import { INVENTED_PAPER_FACTS, savePaperFacts } from './helpers/hiring-paper-facts';
 import { syncHiringTemplates } from '../../src/modules/hr/contracts/hiring-templates';
 import { seedHrRecruitment } from '../../src/modules/hr/hr.seed';
 import { migrateCandidateDrafts } from '../../src/modules/hr/contracts/candidates';
@@ -552,6 +553,8 @@ describe('«عقد جديد» for a candidate — print, then hire (A28)', () =>
       },
       { key: HrContractSettingKeys.RequireApproval, scope: 'organization', value: false },
     );
+    // A29 — the contract's first party is required: the company's facts, saved as HR would.
+    await savePaperFacts(app, adminToken);
   });
 
   it('opens the candidate\'s papers, saves what changes, prints, and only then hires', async () => {
@@ -588,6 +591,8 @@ describe('«عقد جديد» for a candidate — print, then hire (A28)', () =>
           { key: 'job.title', value: 'أخصائى صراف آلى' },
           // Never typed: the code is the one the first print keeps.
           { key: 'employee.employeeCode', value: '9999999' },
+          // Never typed either: the company's facts are «بيانات الشركة في أوراق التعيين» (A29).
+          { key: 'company.signatoryName', value: 'اسم مكتوب لمرشح' },
         ],
         version: draft.version,
       })
@@ -595,6 +600,7 @@ describe('«عقد جديد» for a candidate — print, then hire (A28)', () =>
     expect(draft.papers.filter((p) => p.selected).map((p) => p.key)).toEqual([PAPER('contract'), PAPER('bank-letter')]);
     expect(draft.values.find((v) => v.key === 'employee.address')).toMatchObject({ value: 'العجوزة', overridden: true });
     expect(draft.values.find((v) => v.key === 'employee.employeeCode')).toMatchObject({ value: '', overridden: false });
+    expect(draft.values.some((v) => v.key.startsWith('company.'))).toBe(false);
     expect((await call('patch', base(offer.id), { selected: [], version: draft.version - 1 })).status).toBe(409);
 
     // A preview changes nothing.
@@ -604,6 +610,9 @@ describe('«عقد جديد» for a candidate — print, then hire (A28)', () =>
     expect(previewed.html).toContain('السيد/ أحمد محمد المقيم في العجوزة');
     expect(previewed.html).toContain('بوظيفة ( أخصائى صراف آلى )');
     expect(previewed.html).toContain('تبدأ من 1/4/2027 وتنتهي في 31/3/2028');
+    // The first party from the company's settings, never the value typed for this candidate.
+    expect(previewed.html).toContain(`السيد ${INVENTED_PAPER_FACTS.signatoryName} بصفته المدير العام للشركة`);
+    expect(previewed.html).not.toContain('اسم مكتوب لمرشح');
     expect(previewed.draft).toMatchObject({ printedAt: null, employeeCode: null });
     expect((await call('post', `${base(offer.id)}/render`, { keys: ['not.a.paper'] })).status).toBe(400);
 

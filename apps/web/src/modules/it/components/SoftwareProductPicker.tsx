@@ -28,9 +28,10 @@ export const SoftwareProductPicker = ({
   const t = useT();
   const can = useCan();
   const [search, setSearch] = useState('');
-  // Either grant opens the picker, matching the API's read gate: a licence form's product field
-  // must populate for whoever manages licences.
-  const allowed = can('itSoftware.view') || can('itLicense.view');
+  // Any of these grants opens the picker, matching the API's read gate: a licence form's product
+  // field must populate for whoever manages licences, and «مهمة جديدة» names the program a task is
+  // about for whoever gives tasks (it-employee-tasks-design.md §7.1), without a software grant.
+  const allowed = can('itSoftware.view') || can('itLicense.view') || can('itEmployeeTask.assign');
 
   const results = useQuery({
     queryKey: listKey('it', 'software', { picker: search }),
@@ -72,7 +73,7 @@ export const SoftwareProductPicker = ({
       <SearchInput
         value={search}
         onChange={setSearch}
-        aria-label={ariaLabel ?? t('it.software.pickerPlaceholder')}
+        ariaLabel={ariaLabel ?? t('it.software.pickerPlaceholder')}
         placeholder={t('it.software.pickerPlaceholder')}
       />
       {search.trim() !== '' && (

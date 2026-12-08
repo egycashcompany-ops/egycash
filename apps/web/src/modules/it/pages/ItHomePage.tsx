@@ -53,6 +53,7 @@ import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import {
   AlertIcon,
   BadgeIcon,
+  BriefcaseIcon,
   CalendarIcon,
   ChatIcon,
   ClipboardIcon,
@@ -994,6 +995,9 @@ export const ItHomePage = (): JSX.Element => {
   const canLicenses = can('itLicense.view');
   // «فحص أجهزة السيارات» — the reports the phone form files, read on their own view grant.
   const canVehicleChecks = can('itVehicleCheck.view');
+  // «مهمات الموظفين» (FR-23) — every employee login holds its view key through self-service, so
+  // for most readers this chip is the whole IT home.
+  const canEmployeeTasks = can('itEmployeeTask.view');
   // Every grant that opens at least one panel or page below. A viewer holding only
   // `itSoftware.view` has a screen to reach, so leaving them on «no access» would be a lie.
   const anything =
@@ -1008,7 +1012,8 @@ export const ItHomePage = (): JSX.Element => {
     canSpareParts ||
     canSoftware ||
     canLicenses ||
-    canVehicleChecks;
+    canVehicleChecks ||
+    canEmployeeTasks;
 
   // «الفئة» (several) and «الفرع» (one), under the asset register's own names.
   const categoryIds = useMemo(() => readCategoryIds(sp.get('category')), [sp]);
@@ -1063,6 +1068,10 @@ export const ItHomePage = (): JSX.Element => {
     ...(canCatalogs ? [{ to: '/it/catalogs', label: t('it.nav.catalogs'), icon: TagIcon }] : []),
     ...(canSla
       ? [{ to: '/it/helpdesk-settings', label: t('it.nav.helpDeskSettings'), icon: CogIcon }]
+      : []),
+    // Last: the one page every employee reaches.
+    ...(canEmployeeTasks
+      ? [{ to: '/it/employee-tasks', label: t('it.employeeTasks.title'), icon: BriefcaseIcon }]
       : []),
   ];
 

@@ -58,6 +58,9 @@ describe('IT routes', () => {
         'fingerprint-machines',
         // …and one machine, its own page (full control of that machine).
         'fingerprint-machines/:machineKey',
+        // FR-23 — «مهمات الموظفين»: the board and one task, on `itEmployeeTask.view`.
+        'employee-tasks',
+        'employee-tasks/:id',
         'software',
         'spare-parts',
         'tickets',
@@ -138,6 +141,20 @@ describe('IT routes', () => {
     expect(guard(form)).toContain('<RequirePermission permission="itVehicleCheck.create">');
   });
 
+  // FR-23 — «مهمات الموظفين»: both pages on the view key every employee login holds through
+  // self-service, inside the console; the assign key opens nothing here — the server judges it.
+  it('opens the employee tasks board and one task on the view key, inside AppShell', () => {
+    const shellEnd = ROUTES.indexOf('<Route path="*" element={<NotFoundPage />} />');
+    for (const path of ['employee-tasks', 'employee-tasks/:id']) {
+      const at = ROUTES.indexOf(`path="${path}"`);
+      expect(at, path).toBeGreaterThan(ROUTES.indexOf('<Route element={<AppShell />}>'));
+      expect(at, path).toBeLessThan(shellEnd);
+      expect(ROUTES.slice(at, ROUTES.indexOf('</RequirePermission>', at)), path).toContain(
+        '<RequirePermission permission="itEmployeeTask.view">',
+      );
+    }
+  });
+
   it('resolves the literal scan segment before the :id matcher', () => {
     expect(ROUTES.indexOf('path="assets/scan"')).toBeLessThan(ROUTES.indexOf('path="assets/:id"'));
   });
@@ -214,5 +231,7 @@ describe('IT navigation matches the routes that exist', () => {
     for (const route of ['/it/mobile-lines', '/it/consumables']) {
       expect(row(route), route).toContain("previousPermission: 'itAsset.view'");
     }
+    // «مهمات الموظفين» rides the view key its two routes ride.
+    expect(row('/it/employee-tasks')).toContain("permission: 'itEmployeeTask.view'");
   });
 });

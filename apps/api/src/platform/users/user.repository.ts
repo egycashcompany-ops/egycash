@@ -81,6 +81,34 @@ class UserRepository extends BaseRepository<UserDoc> {
   }
 
   /**
+   * Each of these accounts' reading language and permission version, in one read — what a notice
+   * needs to tell only the readers who may still open what it names (their effective permissions,
+   * through RBAC's cache, at that version), each in their own language. A deleted account is not
+   * among them.
+   */
+  async readersAmong(
+    userIds: readonly string[],
+  ): Promise<{ id: string; locale: 'ar' | 'en'; permissionVersion: number }[]> {
+    if (userIds.length === 0) return [];
+    const docs = await this.model
+      .find({ _id: { $in: userIds.map((id) => new Types.ObjectId(id)) }, isDeleted: false })
+      .select('_id locale security.permissionVersion')
+      .lean<
+        {
+          _id: Types.ObjectId;
+          locale: 'ar' | 'en';
+          security: { permissionVersion: number };
+        }[]
+      >()
+      .exec();
+    return docs.map((doc) => ({
+      id: String(doc._id),
+      locale: doc.locale,
+      permissionVersion: doc.security.permissionVersion,
+    }));
+  }
+
+  /**
    * The STAFF accounts among these ids that `scope` reaches — employees and system accounts, never
    * an external one — optionally in one branch.
    *

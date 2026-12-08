@@ -7,6 +7,7 @@ import { Route, Routes } from 'react-router-dom';
 import { useT } from '../../../platform/localization/useT';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { PortalShell } from './PortalShell';
+import { GoldThemeScope } from '../GoldThemeScope';
 import { RequirePortal } from './RequirePortal';
 import { PortalOverviewPage } from './pages/PortalOverviewPage';
 import { PortalBarsPage } from './pages/PortalBarsPage';
@@ -27,24 +28,27 @@ const PortalNotFound = (): JSX.Element => {
 export default function GoldPortalRoutes(): JSX.Element {
   return (
     <Routes>
-      <Route
-        element={
-          <RequirePortal>
-            <PortalShell />
-          </RequirePortal>
-        }
-      >
-        <Route index element={<PortalOverviewPage />} />
-        <Route path="bars" element={<PortalBarsPage />} />
-        <Route path="drawers" element={<PortalDrawersPage />} />
-        <Route path="receiving" element={<PortalReceivingPage />} />
-        <Route path="delivery" element={<PortalDeliveryPage />} />
-        <Route path="transfers" element={<PortalTransfersPage />} />
-        <Route path="keys" element={<PortalKeysPage />} />
-        <Route path="representatives" element={<PortalRepresentativesPage />} />
-        <Route path="reports" element={<PortalReportsPage />} />
-        <Route path="security" element={<PortalSecurityPage />} />
-        <Route path="*" element={<PortalNotFound />} />
+      {/* The customer sees the same vault the staff do — the old portal wore the old theme too. */}
+      <Route element={<GoldThemeScope />}>
+        <Route
+          element={
+            <RequirePortal>
+              <PortalShell />
+            </RequirePortal>
+          }
+        >
+          <Route index element={<PortalOverviewPage />} />
+          <Route path="bars" element={<PortalBarsPage />} />
+          <Route path="drawers" element={<PortalDrawersPage />} />
+          <Route path="receiving" element={<PortalReceivingPage />} />
+          <Route path="delivery" element={<PortalDeliveryPage />} />
+          <Route path="transfers" element={<PortalTransfersPage />} />
+          <Route path="keys" element={<PortalKeysPage />} />
+          <Route path="representatives" element={<PortalRepresentativesPage />} />
+          <Route path="reports" element={<PortalReportsPage />} />
+          <Route path="security" element={<PortalSecurityPage />} />
+          <Route path="*" element={<PortalNotFound />} />
+        </Route>
       </Route>
     </Routes>
   );

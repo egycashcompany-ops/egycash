@@ -2,7 +2,9 @@
 //
 // Reads take EITHER software grant OR the licence one: a licence form's product dropdown must
 // populate for whoever manages licences, and the catalogue screen is `itSoftware.view`. Same shape,
-// and same reason, as the catalog and priority read gates.
+// and same reason, as the catalog and priority read gates. The employee tasks' assign key reads
+// them too (FR-23, it-employee-tasks-design.md §7.1): a manager names the program a task is about
+// without a software grant.
 //
 // No DELETE: products archive (FR-11) — installations and licences point at them forever.
 import { Router } from 'express';
@@ -30,7 +32,7 @@ export const buildItSoftwareProductsRouter = (): Router => {
   router.get(
     '/',
     authenticate,
-    authorizeAny('itSoftware.view', 'itLicense.view'),
+    authorizeAny('itSoftware.view', 'itLicense.view', 'itEmployeeTask.assign'),
     validate({ query: ListItSoftwareProductsQuerySchema }),
     asyncHandler(listItSoftwareProducts),
   );
@@ -44,7 +46,7 @@ export const buildItSoftwareProductsRouter = (): Router => {
   router.get(
     '/:id',
     authenticate,
-    authorizeAny('itSoftware.view', 'itLicense.view'),
+    authorizeAny('itSoftware.view', 'itLicense.view', 'itEmployeeTask.assign'),
     validate({ params: IdParamSchema }),
     asyncHandler(getItSoftwareProduct),
   );

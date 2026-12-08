@@ -556,7 +556,9 @@ describe('step 2 — the preview', () => {
   });
 
   it('keeps the wide table inside its own scroll on a phone', () => {
-    expect(html).toMatch(/<div class="relative overflow-x-auto[^"]*"><table/u);
+    // Other attributes may follow the class (the gold vault tags framed tables `data-surface`); what
+    // matters is that the scrolling wrapper is the table's direct parent.
+    expect(html).toMatch(/<div class="relative overflow-x-auto[^"]*"[^>]*><table/u);
   });
 });
 

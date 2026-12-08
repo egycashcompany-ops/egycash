@@ -185,6 +185,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/it/pages/ConsumableMovementsPage.tsx', []],
   ['modules/it/pages/ConsumablesPage.tsx', []],
   ['modules/it/pages/CustodyPage.tsx', []],
+  // «مهمات الموظفين» (FR-23): the view, the search, the program, the assignee and «عرض الملغاة» —
+  // `view`, `q`, `program`, `assignee`, `cancelled` — all remembered, as on IT's other lists.
+  ['modules/it/pages/EmployeeTasksPage.tsx', []],
   ['modules/it/pages/HelpDeskSettingsPage.tsx', []],
   ['modules/it/pages/ItCatalogsPage.tsx', ['kind']],
   ['modules/it/pages/ItEmployeesPage.tsx', []],
@@ -450,6 +453,8 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/it/pages/AssetDetailPage.tsx'],
   ['modules/it/pages/AssetScanPage.tsx'],
   ['modules/it/pages/AssetsImportPage.tsx'],
+  // One employee task, read as a post and its thread (FR-23): it remembers nothing.
+  ['modules/it/pages/EmployeeTaskPage.tsx'],
   // «شبكة أجهزة البصمة»: the network's dashboard — machine tiles by branch, no list table — and one
   // machine's record, whose `?tab` opens a tab and whose searches narrow that machine's own people
   // and records in memory.
@@ -790,6 +795,17 @@ describe('the IT registers remember both of their lists', () => {
     expect(declared(text('modules/it/pages/AssetsListPage.tsx'))).toContain(
       'warrantyEndsWithinDays',
     );
+  });
+
+  // «مهمات الموظفين» keeps its view and every filter it offers (it-employee-tasks-design.md §3.1).
+  it('the employee tasks board remembers its view and each of its filters', () => {
+    expect(declared(text('modules/it/pages/EmployeeTasksPage.tsx'))).toEqual([
+      'assignee',
+      'cancelled',
+      'program',
+      'q',
+      'view',
+    ]);
   });
 
   // The vehicle checks dashboard keeps every filter it offers — a bare arrival from the rail or the

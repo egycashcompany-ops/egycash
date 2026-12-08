@@ -5,19 +5,22 @@
 import { type GoldPortalTransferDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { type Column } from '../../../../shared/ui/DataTable';
-import { docStatusLabel, docStatusTone } from '../../components/gold-labels';
+import { docStatusTone } from '../../components/gold-labels';
 import { Badge, StatusBadge } from '../../../../shared/ui/Badge';
-import { fmtDate, fmtNumber, fmtWeightValue } from '../../lib/gold-format';
+import { fmtDate, fmtDecimal2, fmtNumber } from '../../lib/gold-format';
 import { useGoldPortalTransfers } from '../api/portal-queries';
 import { PORTAL_PAGE_SIZE, PortalList, usePortalPage } from '../PortalList';
+import { portalDocStatusLabel } from '../portal-labels';
 
 export const PortalTransfersPage = (): JSX.Element => {
   const t = useT();
   const [page, setPage] = usePortalPage();
   const query = useGoldPortalTransfers({ page, pageSize: PORTAL_PAGE_SIZE });
 
+  // The old table's «رقم التحويل» (PortalApp.jsx:214), not the staff screen's «رقم أمر التحويل»;
+  // the weight as the old plain two-decimal figure; the status in the portal's own words.
   const columns: Column<GoldPortalTransferDto>[] = [
-    { key: 'number', header: t('gold.transfers.number'), render: (r) => r.transferNumber },
+    { key: 'number', header: t('gold.portal.transfers.number'), render: (r) => r.transferNumber },
     { key: 'date', header: t('gold.common.date'), render: (r) => fmtDate(r.transferDate) },
     {
       key: 'direction',
@@ -43,9 +46,15 @@ export const PortalTransfersPage = (): JSX.Element => {
       key: 'weight',
       header: t('gold.common.weight'),
       align: 'end',
-      render: (r) => t('gold.common.grams', { value: fmtWeightValue(r.totalWeight) }),
+      render: (r) => fmtDecimal2(r.totalWeight),
     },
-    { key: 'status', header: t('gold.common.status'), render: (r) => <StatusBadge tone={docStatusTone(r.status)} label={docStatusLabel(t, r.status)} /> },
+    {
+      key: 'status',
+      header: t('gold.common.status'),
+      render: (r) => (
+        <StatusBadge tone={docStatusTone(r.status)} label={portalDocStatusLabel(t, r.status)} />
+      ),
+    },
   ];
 
   return (

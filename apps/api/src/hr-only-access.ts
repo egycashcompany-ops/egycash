@@ -135,9 +135,12 @@ const reconcileRoles = async (
     // An ordinary role granting nothing outside HR is kept exactly as it is — grants, scope and
     // validity window all untouched. A SYSTEM role is not, even when every permission in it is an
     // HR one: `isSystem` is itself half the definition of a privileged account, so keeping
-    // `employee-self-service` (leave.view + leave.request — entirely HR) would leave these users
+    // `employee-self-service` (leave.view + leave.request — HR's own keys) would leave these users
     // privileged and back inside the R13 mandatory-enrollment flow. It is replaced by an ordinary
-    // role carrying the same permissions, which is the whole difference.
+    // role carrying the same HR permissions, which is the whole difference. Self-service now also
+    // carries one IT key — `itEmployeeTask.view`, IT's seed widens it with (employee tasks, FR-23) —
+    // which makes the role mixed, and the HR-only copy drops it like any key outside HR: a confined
+    // account cannot open employee tasks, and IT refuses to give it one.
     if (classification === 'hr-only' && !role.isSystem) continue;
 
     // Whatever must go is replaced by its HR-only derivative BEFORE the original is revoked, so the

@@ -26,9 +26,16 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
-import { StatStrip } from '../../../shared/ui/StatStrip';
 import { useGoldDashboardCharts, useGoldDashboardStats } from '../api/gold-queries';
 import { metalLabel } from '../components/gold-labels';
+import {
+  BoxesGlyph,
+  BuildingGlyph,
+  GemGlyph,
+  GoldStatCard,
+  ScaleGlyph,
+  VaultGlyph,
+} from '../components/GoldStatCard';
 import { fmtKilos, fmtNumber, fmtWeightValue } from '../lib/gold-format';
 
 const METAL_COLOURS: Record<string, string> = { gold: '#d8b24e', silver: '#a8a8a8' };
@@ -47,15 +54,21 @@ const compact = (value: number): string => {
 /** The company picker remembers what you last looked at, as gold's dashboard did. */
 const OWNERS_KEY = 'ecms.gold.dashboard.companies';
 
-const readOwners = (): string[] => {
+/**
+ * `null` means the picker was never touched, and is NOT the same as `[]`. The old dashboard kept the
+ * two apart (`selCo || top8`): untouched, the picker shows the default eight ticked; cleared with
+ * «مسح التحديد», it goes back to its placeholder with nothing ticked — while the chart, either way,
+ * falls back to the default eight.
+ */
+const readOwners = (): string[] | null => {
   try {
     const raw = window.localStorage.getItem(OWNERS_KEY);
-    if (raw === null) return [];
+    if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : null;
   } catch {
     // Private mode, or a stale value someone hand-edited. A dashboard that cannot remember works.
-    return [];
+    return null;
   }
 };
 
@@ -181,21 +194,22 @@ export const GoldDashboardPage = (): JSX.Element => {
   const t = useT();
   const stats = useGoldDashboardStats();
   const charts = useGoldDashboardCharts();
-  const [pickedOwners, setPickedOwners] = useState<string[]>(readOwners);
+  const [pickedOwners, setPickedOwners] = useState<string[] | null>(readOwners);
   const companyLegend = useHiddenSeries();
   const metalLegend = useHiddenSeries();
   const ownerLegend = useHiddenSeries();
   const flowLegend = useHiddenSeries();
   useEffect(() => {
-    writeOwners(pickedOwners);
+    // Nothing is stored until the picker is used, as before — so an untouched picker keeps
+    // following the top eight as owners come and go.
+    if (pickedOwners !== null) writeOwners(pickedOwners);
   }, [pickedOwners]);
 
   const byCompany = charts.data?.barsByCompany ?? [];
   const ownerOptions = byCompany.map((row) => ({ value: row.companyId, label: row.name }));
+  const defaultOwnerIds = byCompany.slice(0, DEFAULT_OWNERS).map((row) => row.companyId);
   const shownOwnerIds =
-    pickedOwners.length > 0
-      ? pickedOwners
-      : byCompany.slice(0, DEFAULT_OWNERS).map((row) => row.companyId);
+    pickedOwners !== null && pickedOwners.length > 0 ? pickedOwners : defaultOwnerIds;
 
   const goldLabel = metalLabel(t, 'gold');
   const silverLabel = metalLabel(t, 'silver');
@@ -288,45 +302,60 @@ export const GoldDashboardPage = (): JSX.Element => {
       <PageHeader title={t('gold.nav.dashboard')} />
 
       <div className="space-y-6">
-        <StatStrip
-          items={[
-            {
-              key: 'vaults',
-              label: t('gold.dashboard.vaults'),
-              value: fmtNumber(stats.data?.totalVaults),
-            },
-            {
-              key: 'drawers',
-              label: t('gold.dashboard.drawers'),
-              value: fmtNumber(stats.data?.totalDrawers),
-            },
-            {
-              key: 'bars',
-              label: t('gold.dashboard.bars'),
-              value: fmtNumber(stats.data?.totalBars),
-            },
-            {
-              key: 'owners',
-              label: t('gold.dashboard.companies'),
-              value: fmtNumber(stats.data?.totalCompanies),
-            },
-            {
-              key: 'gold',
-              label: t('gold.dashboard.goldWeight'),
-              value: grams(stats.data?.goldWeight),
-            },
-            {
-              key: 'silver',
-              label: t('gold.dashboard.silverWeight'),
-              value: grams(stats.data?.silverWeight),
-            },
-            {
-              key: 'total',
-              label: t('gold.dashboard.totalWeight'),
-              value: kilos(stats.data?.totalWeight),
-            },
-          ]}
-        />
+        {/* The old row: flex, not a grid — four compact counts and three wide weight cards
+            (flex 2.2) sharing one wrapping row, so nothing is left over to paint as an empty
+            cell. Weights read in GRAMS with the kilos on a small line beneath, the total too. */}
+        <div className="flex flex-wrap items-stretch gap-3">
+          <GoldStatCard
+            compact
+            className="min-w-[120px] flex-1"
+            icon={VaultGlyph}
+            label={t('gold.dashboard.vaults')}
+            value={fmtNumber(stats.data?.totalVaults)}
+          />
+          <GoldStatCard
+            compact
+            className="min-w-[120px] flex-1"
+            icon={BoxesGlyph}
+            label={t('gold.dashboard.drawers')}
+            value={fmtNumber(stats.data?.totalDrawers)}
+          />
+          <GoldStatCard
+            compact
+            className="min-w-[120px] flex-1"
+            icon={GemGlyph}
+            label={t('gold.dashboard.bars')}
+            value={fmtNumber(stats.data?.totalBars)}
+          />
+          <GoldStatCard
+            compact
+            className="min-w-[120px] flex-1"
+            icon={BuildingGlyph}
+            label={t('gold.dashboard.companies')}
+            value={fmtNumber(stats.data?.totalCompanies)}
+          />
+          <GoldStatCard
+            className="min-w-[230px] flex-[2.2]"
+            icon={GemGlyph}
+            label={t('gold.dashboard.goldWeight')}
+            value={grams(stats.data?.goldWeight)}
+            hint={kilos(stats.data?.goldWeight)}
+          />
+          <GoldStatCard
+            className="min-w-[230px] flex-[2.2]"
+            icon={GemGlyph}
+            label={t('gold.dashboard.silverWeight')}
+            value={grams(stats.data?.silverWeight)}
+            hint={kilos(stats.data?.silverWeight)}
+          />
+          <GoldStatCard
+            className="min-w-[230px] flex-[2.2]"
+            icon={ScaleGlyph}
+            label={t('gold.dashboard.totalWeight')}
+            value={grams(stats.data?.totalWeight)}
+            hint={kilos(stats.data?.totalWeight)}
+          />
+        </div>
 
         <Card>
           <CardHeader
@@ -335,7 +364,9 @@ export const GoldDashboardPage = (): JSX.Element => {
               <MultiSelect
                 label={t('gold.dashboard.pickCompanies')}
                 options={ownerOptions}
-                value={shownOwnerIds}
+                // `?? default`, not `shownOwnerIds`: a picker cleared on purpose shows its
+                // placeholder, as the old one did, rather than re-ticking eight owners nobody chose.
+                value={pickedOwners ?? defaultOwnerIds}
                 onChange={setPickedOwners}
               />
             }

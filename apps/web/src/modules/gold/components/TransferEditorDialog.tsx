@@ -31,7 +31,53 @@ import { EmployeePicker } from './EmployeePicker';
 import { metalLabel, metalOptions } from './gold-labels';
 import { useGoldCompanyOptions } from './useGoldCompanyOptions';
 import { fmtWeightValue, toDateInput, todayInput } from '../lib/gold-format';
-import { printReceiptHtml } from '../lib/gold-print';
+import { printReceiptHtml, type PrintTable } from '../lib/gold-print';
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * An approved transfer's bar line, in gold's words (Transfers.jsx:124): «SN · brand · عيار 999».
+ * The «عيار» is gold's; the bare value alone reads as a stray number beside the serial. The word is
+ * Delivery's key — the same line, the same words.
+ */
+export const transferBarLine = (
+  t: Translate,
+  bar: { serialNumber: string; brand: string | null; purity: string | null },
+): string =>
+  [
+    bar.serialNumber,
+    bar.brand === null || bar.brand === '' ? null : bar.brand,
+    bar.purity === null || bar.purity === ''
+      ? null
+      : t('gold.delivery.barPurity', { purity: bar.purity }),
+  ]
+    .filter((v): v is string => v !== null)
+    .join(' · ');
+
+/**
+ * The printed order's bar table, as gold printed it (Transfers.jsx:81): the serial column headed
+ * «سريال السبيكة» — the operators' word, the one the receiving editor uses too — and each weight
+ * printed as the bar's own number, «1000 جم», with no thousands comma (`${b.weight} جم` in gold).
+ */
+export const transferPrintTable = (
+  t: Translate,
+  bars: { serialNumber: string; weight: number; brand: string | null; purity: string | null }[],
+): PrintTable => ({
+  head: [
+    '#',
+    t('gold.receiving.serial'),
+    t('gold.common.weight'),
+    t('gold.common.brand'),
+    t('gold.common.purity'),
+  ],
+  rows: bars.map((bar, index) => [
+    index + 1,
+    bar.serialNumber,
+    t('gold.common.grams', { value: String(bar.weight) }),
+    bar.brand ?? '',
+    bar.purity ?? '',
+  ]),
+});
 
 export const TransferEditorDialog = ({
   existing,
@@ -183,22 +229,7 @@ export const TransferEditorDialog = ({
         [t('gold.receiving.printBarsCount'), String(selected.length)],
         [t('gold.common.totalWeight'), t('gold.common.grams', { value: fmtWeightValue(total) })],
       ],
-      table: {
-        head: [
-          '#',
-          t('gold.common.serial'),
-          t('gold.common.weight'),
-          t('gold.common.brand'),
-          t('gold.common.purity'),
-        ],
-        rows: chosen.map((bar, index) => [
-          index + 1,
-          bar.serialNumber,
-          t('gold.common.grams', { value: fmtWeightValue(bar.weight) }),
-          bar.brand ?? '',
-          bar.purity ?? '',
-        ]),
-      },
+      table: transferPrintTable(t, chosen),
       footer: notes,
     });
     if (!ok) toast.error(t('gold.common.popupBlocked'));
@@ -212,7 +243,8 @@ export const TransferEditorDialog = ({
 
   if (loading) {
     return (
-      <Dialog open onClose={onClose} title={t('gold.common.loading')} size="lg">
+      // Gold's loading modal was its default, narrow size — not the editor's.
+      <Dialog open onClose={onClose} title={t('gold.common.loading')}>
         <LoadingState />
       </Dialog>
     );
@@ -292,7 +324,8 @@ export const TransferEditorDialog = ({
                   setMetalType(e.target.value as GoldMetalType | '');
                 }}
               >
-                <option value="">{t('gold.common.allMetals')}</option>
+                {/* «الكل», as gold's editor offered it — not the filter's «كل المعادن». */}
+                <option value="">{t('common.filters.all')}</option>
                 {metalOptions(t).map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
@@ -300,7 +333,6 @@ export const TransferEditorDialog = ({
                 ))}
               </Select>
             </Field>
-            <div />
             <EmployeePicker
               label={t('gold.common.supervisor1')}
               value={supervisor1.id}
@@ -319,6 +351,8 @@ export const TransferEditorDialog = ({
                 setSupervisor2({ id: employeeId, name });
               }}
             />
+            {/* Gold's grid order: metal beside the first custodian, the second one alone below. */}
+            <div />
           </div>
 
           <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
@@ -453,9 +487,7 @@ export const TransferEditorDialog = ({
               {chosen.map((bar) => (
                 <li key={bar.id} className="flex justify-between text-sm">
                   <span className="text-slate-700 dark:text-slate-200">
-                    {[bar.serialNumber, bar.brand, bar.purity]
-                      .filter((v) => v !== null && v !== '')
-                      .join(' · ')}
+                    {transferBarLine(t, bar)}
                   </span>
                   <span className="text-slate-500 dark:text-slate-400">
                     {t('gold.common.grams', { value: fmtWeightValue(bar.weight) })}

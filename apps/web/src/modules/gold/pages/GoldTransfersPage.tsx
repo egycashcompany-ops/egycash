@@ -1,7 +1,11 @@
 // عمليات التحويل — the ownership-transfer list.
+//
+// Laid out as gold's Transfers.jsx had it: «تحويل جديد» at the end of the same row as the search and
+// the two filters, an unlabelled actions column, a pager only once there is a second page, and the
+// revert asked in gold's own modal rather than the browser's.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldTransferDto } from '@ecms/contracts';
+import { type GoldDocumentStatus, type GoldTransferDto, type PageMeta } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { Can } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
@@ -12,18 +16,14 @@ import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Button } from '../../../shared/ui/Button';
 import { StatusBadge } from '../../../shared/ui/Badge';
-import { ChevronStartIcon, EditIcon, EyeIcon, PlusIcon, ResetIcon } from '../../../shared/ui/icons';
+import { ChevronStartIcon, EditIcon, EyeIcon, PlusIcon, UndoIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { readList, writeList } from '../../../shared/lib/list-param';
 import { useGoldTransfer, useGoldTransfersList, useRevertGoldTransfer } from '../api/gold-queries';
 import { BranchTag } from '../components/BranchTag';
 import { TransferEditorDialog } from '../components/TransferEditorDialog';
-import {
-  docStatusLabel,
-  docStatusOptions,
-  docStatusTone,
-  metalOptions,
-} from '../components/gold-labels';
+import { docStatusLabel, docStatusTone, metalOptions } from '../components/gold-labels';
+import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { fmtDate, fmtWeightValue } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 
@@ -35,6 +35,37 @@ const REMEMBERED_FILTERS = [
 ] as const;
 
 const PAGE_SIZE = 12;
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * Gold's revert question (Transfers.jsx:155): its own modal, the button reading «تراجع» and drawn
+ * red — undoing an approved transfer hands the bars back to their previous owner. Kept apart so a
+ * spec can pin it.
+ */
+export const transferRevertQuestion = (t: Translate): GoldConfirmOptions => ({
+  message: t('gold.transfers.revertPrompt'),
+  confirmLabel: t('gold.common.revert'),
+  danger: true,
+});
+
+/**
+ * The status filter's own words (Transfers.jsx:18): «مسودة / مؤكد / مُلغى» — the same words as
+ * Receiving's and Delivery's filters, so the keys are shared. They are not the badge's
+ * «معتمد / مُتراجَع عنه»: gold's filter and badge never agreed, and the owner asked for this screen
+ * exactly as it was.
+ */
+export const transferStatusOptions = (
+  t: Translate,
+): { value: GoldDocumentStatus; label: string }[] => [
+  { value: 'draft', label: t('gold.docStatus.draft') },
+  { value: 'confirmed', label: t('gold.receiving.filterConfirmed') },
+  { value: 'reverted', label: t('gold.receiving.filterReverted') },
+];
+
+/** Gold's DataTable drew its pager only when there was somewhere to page to (`pages > 1`). */
+export const transfersHasPager = (meta: PageMeta | undefined): boolean =>
+  meta !== undefined && meta.totalPages > 1;
 
 const EditorLoader = ({
   target,
@@ -85,10 +116,11 @@ export const GoldTransfersPage = (): JSX.Element => {
   );
   const { data, isLoading, isError, error, refetch } = useGoldTransfersList(params);
   const revert = useRevertGoldTransfer();
+  const { confirm, confirmElement } = useGoldConfirm();
   const [target, setTarget] = useState<string | null | undefined>(undefined);
 
   const onRevert = async (row: GoldTransferDto): Promise<void> => {
-    if (!window.confirm(t('gold.transfers.revertPrompt'))) return;
+    if (!(await confirm(transferRevertQuestion(t)))) return;
     try {
       await revert.mutateAsync({ id: row.id, version: row.version });
       toast.success(t('gold.transfers.reverted'));
@@ -135,7 +167,8 @@ export const GoldTransfersPage = (): JSX.Element => {
     },
     {
       key: 'actions',
-      header: t('gold.common.actions'),
+      // Blank, as gold's was: the buttons name themselves.
+      header: '',
       align: 'end',
       render: (r) => (
         <div className="flex justify-end gap-1">
@@ -160,7 +193,9 @@ export const GoldTransfersPage = (): JSX.Element => {
               <Button
                 variant="ghost-warning"
                 size="sm"
-                leftIcon={<ResetIcon className="h-3.5 w-3.5" />}
+                // Gold's Undo2 — an arrow turning back, not the filter reset's circle — and, like
+                // lucide's, not mirrored under RTL.
+                leftIcon={<UndoIcon className="h-3.5 w-3.5" />}
                 onClick={() => {
                   void onRevert(r);
                 }}
@@ -182,19 +217,6 @@ export const GoldTransfersPage = (): JSX.Element => {
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.transfers') },
         ]}
-        actions={
-          <Can permission="goldTransfer.create">
-            <Button
-              size="sm"
-              leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => {
-                setTarget(null);
-              }}
-            >
-              {t('gold.transfers.new')}
-            </Button>
-          </Can>
-        }
       />
 
       <div className="space-y-4">
@@ -203,6 +225,20 @@ export const GoldTransfersPage = (): JSX.Element => {
           onClear={() => {
             patch({ q: null, status: null, metal: null });
           }}
+          // Gold's toolbar row ended in «تحويل جديد», beside the filters — not up by the title.
+          trailing={
+            <Can permission="goldTransfer.create">
+              <Button
+                size="sm"
+                leftIcon={<PlusIcon className="h-4 w-4" />}
+                onClick={() => {
+                  setTarget(null);
+                }}
+              >
+                {t('gold.transfers.new')}
+              </Button>
+            </Can>
+          }
         >
           <SearchInput
             value={search}
@@ -210,7 +246,7 @@ export const GoldTransfersPage = (): JSX.Element => {
               patch({ q: value === '' ? null : value });
             }}
             placeholder={t('gold.transfers.searchPlaceholder')}
-            className="w-64"
+            className="min-w-[200px] flex-1"
           />
           <MultiSelect
             label={t('gold.common.allMetals')}
@@ -222,7 +258,7 @@ export const GoldTransfersPage = (): JSX.Element => {
           />
           <MultiSelect
             label={t('gold.common.allStatuses')}
-            options={docStatusOptions(t)}
+            options={transferStatusOptions(t)}
             value={statuses}
             onChange={(values) => {
               patch({ status: writeList(values) });
@@ -239,7 +275,7 @@ export const GoldTransfersPage = (): JSX.Element => {
           onRetry={() => void refetch()}
           empty={t('gold.transfers.empty')}
         />
-        {data !== undefined && data.meta.totalItems > 0 && (
+        {data !== undefined && transfersHasPager(data.meta) && (
           <Pagination
             meta={data.meta}
             onPageChange={(p) => {
@@ -257,6 +293,7 @@ export const GoldTransfersPage = (): JSX.Element => {
           }}
         />
       )}
+      {confirmElement}
     </PageContainer>
   );
 };

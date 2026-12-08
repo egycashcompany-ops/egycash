@@ -36,10 +36,19 @@ const toJpeg = (canvas: HTMLCanvasElement, quality: number): Promise<Blob | null
  * (`imageOrientation: 'from-image'`). `null` whenever the browser cannot decode the file — a HEIC
  * on a browser without it, a file that is not an image — or has no canvas: the caller then decides
  * what to do with the original.
+ *
+ * A JPEG has no transparency, and the browser lays a transparent pixel on BLACK when it writes one.
+ * `background`, when given, is painted under the image first — a screenshot's transparent margin
+ * then comes out that colour. Without it nothing is painted, as before (a camera photo has no
+ * transparency to lose).
  */
 export const downscaleToJpeg = async (
   file: Blob,
-  { maxSide = 1600, quality = 0.82 }: { maxSide?: number; quality?: number } = {},
+  {
+    maxSide = 1600,
+    quality = 0.82,
+    background,
+  }: { maxSide?: number; quality?: number; background?: string } = {},
 ): Promise<Blob | null> => {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
   let bitmap: ImageBitmap | null = null;
@@ -52,6 +61,10 @@ export const downscaleToJpeg = async (
     canvas.height = size.height;
     const ctx = canvas.getContext('2d');
     if (ctx === null) return null;
+    if (background !== undefined) {
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, size.width, size.height);
+    }
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bitmap, 0, 0, size.width, size.height);

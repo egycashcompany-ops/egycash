@@ -1074,6 +1074,17 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'fingerprint',
         permission: 'itFingerprint.view',
       },
+      {
+        // FR-23 — «مهمات الموظفين» (docs/12-planning/it-employee-tasks-design.md §3): «عايز ازود Page
+        // جديدة فى الـ IT». After «شبكة أجهزة البصمة», on the view key every employee login holds
+        // through self-service — so every employee has an IT section with this one row. The
+        // briefcase, which no other IT row wears.
+        en: 'Employee tasks',
+        ar: 'مهمات الموظفين',
+        route: '/it/employee-tasks',
+        icon: 'briefcase',
+        permission: 'itEmployeeTask.view',
+      },
     ],
   },
   {
@@ -1084,9 +1095,20 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
     sortOrder: 27,
     iconRevision: 1,
     // The gold-vault module, ported from the standalone system. Its own sidebar listed exactly
-    // these screens in exactly this order; the four it also listed — users, roles, branches and
-    // the audit log — are gone, because ECMS owns those surfaces and they already appear under
-    // Administration and Organization.
+    // these screens in exactly this order, under exactly these names; the four it also listed —
+    // users, roles, branches and the audit log — are gone, because ECMS owns those surfaces and
+    // they already appear under Administration and Organization. (The supervisors row went with
+    // integration 2: vault custodians come from the ECMS directory.)
+    //
+    // The row names are the old SIDEBAR's, not the page titles: the standalone menu read «الدخول»
+    // over a page titled «عمليات الدخول», and the owner asked for the port to read as the old
+    // system did. Five rows had been shipped under their page titles; `previousName` carries each
+    // live installation back on its next boot, and leaves alone a name an administrator chose.
+    //
+    // Portal accounts above the reports is the old order too. That swap reaches a FRESH install
+    // only: the boot sync never reorders a row that already exists (an administrator may have
+    // ordered the group by hand), so a live installation keeps reports first until the two are
+    // moved in the Applications screen.
     apps: [
       {
         en: 'Vault Dashboard',
@@ -1120,21 +1142,24 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
       },
       {
         en: 'Receiving',
-        ar: 'عمليات الدخول',
+        ar: 'الدخول',
+        previousName: { en: 'Receiving', ar: 'عمليات الدخول' },
         route: '/gold/receiving',
         icon: 'inbox',
         permission: 'goldReceiving.view',
       },
       {
         en: 'Delivery',
-        ar: 'عمليات الخروج',
+        ar: 'الخروج',
+        previousName: { en: 'Delivery', ar: 'عمليات الخروج' },
         route: '/gold/delivery',
         icon: 'truck',
         permission: 'goldDelivery.view',
       },
       {
         en: 'Transfers',
-        ar: 'عمليات التحويل',
+        ar: 'التحويلات',
+        previousName: { en: 'Transfers', ar: 'عمليات التحويل' },
         route: '/gold/transfers',
         icon: 'link',
         permission: 'goldTransfer.view',
@@ -1160,22 +1185,24 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'users',
         permission: 'goldRepresentative.view',
       },
-      {
-        en: 'Vault Reports',
-        ar: 'تقارير الخزينة',
-        route: '/gold/reports',
-        icon: 'chart',
-        permission: 'goldReport.view',
-      },
       // The staff side of the customer portal. The portal ITSELF is deliberately absent from
       // navigation: it lives outside the shell at `/portal`, and nobody who can see this menu is
-      // a customer.
+      // a customer. It sits ABOVE the reports, where the gold sidebar had it.
       {
         en: 'Portal Accounts',
-        ar: 'حسابات بوابة العملاء',
+        ar: 'بوابة العملاء',
+        previousName: { en: 'Portal Accounts', ar: 'حسابات بوابة العملاء' },
         route: '/gold/portal-accounts',
         icon: 'users',
         permission: 'goldPortalAccount.view',
+      },
+      {
+        en: 'Vault Reports',
+        ar: 'التقارير',
+        previousName: { en: 'Vault Reports', ar: 'تقارير الخزينة' },
+        route: '/gold/reports',
+        icon: 'chart',
+        permission: 'goldReport.view',
       },
     ],
   },

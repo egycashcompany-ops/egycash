@@ -601,10 +601,12 @@ which forms depends on the job.
   category (عاملين لدى الغير, ticked), the company's name (twice), the employee's insurance number,
   national ID, name, nationality, qualification and job, the start date in its day / month / year
   boxes, the address, phone and email, the date it is written, and his name in the declaration
-  overleaf. **The basic wage is 2720 pounds** («عاوزين نخلي رقم 2720 دا يبقا الاجر الاساسي في نموزج
-  1»), written in its boxes. What the record does not hold — the establishment number, the codes, the
-  other wages, the signatures — stays for the hand. New variables: `employee.nationality`,
-  `employee.email`, `employee.insuranceNumber`, `employment.startDay/Month/Year`.
+  overleaf. **The basic wage** the owner registers every new hire at («عاوزين نخلي رقم … دا يبقا
+  الاجر الاساسي في نموزج 1»), written in its boxes. What the record does not hold — the codes, the
+  signatures — stays for the hand. (Revision 4 fixed the establishment's number and address on the
+  form, and A29 moved them and the wage into «بيانات الشركة في أوراق التعيين», §13.) New variables:
+  `employee.nationality`, `employee.email`, `employee.insuranceNumber`,
+  `employment.startDay/Month/Year`.
 - **As drawn.** Digit boxes (`<span class="cells cN">`, one box per character, left to right — the
   renderer fills the N boxes from what the span holds), small boxed tables for the wages and codes,
   the section names in rounded boxes on a line, the authority's emblem (`nosi`, cropped from his
@@ -770,6 +772,65 @@ buttoms للنمازج … و بعد ميختار هيبقا فيه 2 زرار �
   `POST …/:employeeId/preview {key}`, `POST /hr/contracts/hiring-pack {employeeId, keys?}`;
   `POST …/employees/bulk/open {employeeIds}`, `POST …/employees/bulk/render {people: [{employeeId, keys}]}`;
   `GET /hr/contracts/job-papers`, `PATCH /hr/contracts/job-papers {lines: [{departmentId, jobTitleId, keys}]}`.
+
+## 13. Revision 6 — the company's facts on the hiring papers are settings (A29)
+
+Company data never goes into git (`docs/09-guides/railway-deployment.md` §4c). The owner's papers
+carried some in their code: who signs for the company in the contract and its head office, the
+establishment's social-insurance number and address and the insured basic wage on form 1, and the
+payroll bank and the company's code there on the bank letter. They are settings now; the code keeps
+the wording only. The owner's eleven decisions of 2026-12-07 took every recommended default.
+
+- **One row** (`hr_hiring_paper_settings`, `key: 'default'`, the ID-card recipe): eight text fields,
+  `''` until set (`HIRING_PAPER_SETTING_FIELDS` in `@ecms/contracts` is the one list). The unique
+  partial index `ux_hiring_paper_settings_key` is built before the first write; every save carries
+  the version it read (a racing first save or a stale one is `409 STALE_DOCUMENT`) and is audited
+  (`hr/hiringPaperSettings`, realtime `hr.hiringPaperSettings`). Figures are folded to Latin before
+  their rule: the establishment's number 1–7 digits (its seven boxes), the wage exactly 4, the bank
+  code 1–12.
+- **Who.** `contractTemplate.manage` reads; the same grant company-wide changes them (the people
+  who can already rewrite what the papers say). No new permission.
+- **Where.** `GET/PUT /hr/contract-templates/hiring-paper-settings`, edited on the card «بيانات
+  الشركة في أوراق التعيين» on «قوالب العقود», above the branding card: three groups, a hint under
+  each fact (the first party marked required), a notice while nothing was saved and whenever the
+  first party is incomplete, read-only without the grant company-wide, and a stale save reads the
+  latest copy again. The figures' boxes take the shared numbers-only rule; a text fact refuses
+  `< > { } &` (it goes into the paper's HTML as it is); a save that changes nothing writes nothing.
+  Its `usedBy` line names the published papers that print the facts, and warns about one whose text
+  HR edited — that paper prints what is written in it — and, apart, about one still at its previous
+  revision while the copy is held (`held`). The route's body never reaches Sentry.
+- **The placeholders.** `company.headOfficeAddress`, `company.legalRepresentativeName`,
+  `company.signatoryName` (REQUIRED: a contract without its first party is not generated —
+  `CONTRACT_VARIABLES_MISSING`, each empty value a detail, worded on screen by its place on «قوالب
+  العقود»; the hiring pack prints the forms with `missingCompanyFacts`; a toast's title is one line,
+  cut short past its width, so the global failure toast (`companyFactsMissingToast` in
+  `shared/lib/errors.ts`), «عقد جديد»'s draft toast, the hiring pack's note
+  (`contract-note-toast.ts`) and the card's save are each a short title with the rest as its
+  description, which wraps), and
+  `company.insuranceNumber`, `company.insuranceAddress`,
+  `company.insuredBasicWage`, `company.payrollBankName`, `company.payrollBankCode` (optional: a
+  dotted line or empty boxes). They resolve from the row, read at most once per resolution.
+  Scan pages still write them in Arabic figures.
+- **What stays wording.** The offices («رئيس مجلس الإدارة», «المدير العام للشركة»), the
+  company's name as each paper spells it, the document-control codes, the blank «الاسم/» under
+  «(الطرف الأول بصفته)».
+- **Never typed per person.** Every `source: 'company'` key (`company.name` included) is left out of
+  «عقد جديد»'s and a draft's typed values and of the candidate's and the employee's paper values;
+  the resolver ignores an override of one and records none, and a draft never stores one.
+- **The rows.** The contract goes to revision 3, form 1 to 6, the bank letter to 3; the boot sync
+  rewrites the rows it wrote, untouched since (`isBootRow`). `syncHiringTemplates({ hold })` leaves a
+  paper's revision for a later boot. Rows HR edited keep their text. Generated contracts keep their
+  frozen values; forms print the current facts every time.
+- **The copy, once, from the DATABASE.** `go-live:hr-hiring-paper-facts-to-db:v1`
+  (`hr/go-live/hiring-paper-facts-to-db.ts`, api only, AWAITED right before the sync, which would
+  erase its source): each value is read from the stored row by matching the NEW sections, with the
+  facts' placeholders as capture groups, against the OLD row, read shortest and longest (a row that
+  reads two ways is a mismatch) — the source holds no value and no word of the papers (a spec pins
+  it). It writes only empty facts, in one transaction with its run row
+  (counts only), audited with a `source` line under the seeding admin. A database that never printed
+  a hiring paper closes as `notLive`. A mismatch, a contract generated from the old contract row, no
+  seeded admin or an error writes nothing and HOLDS the three revisions — the papers print as they
+  did. The next release deletes the step.
 
 ## Review trail
 

@@ -63,6 +63,7 @@ import { FleetEvents } from '../modules/fleet.js';
 import { HrApplicantDocumentEvents } from '../modules/hr-applicant-documents.js';
 import { OperationsEvents } from '../modules/operations.js';
 import { ItEvents } from '../modules/it.js';
+import { ItEmployeeTaskEvents } from '../modules/it-employee-tasks.js';
 import { AdministrationEvents } from '../modules/administration.js';
 import { SecurityEvents } from '../modules/security-gate-log.js';
 import { SecurityIncidentEvents } from '../modules/security-incidents.js';
@@ -112,8 +113,9 @@ const HR_EVENT_CONSTANTS = [
 const FLEET_EVENT_CONSTANTS = Object.values(FleetEvents);
 // OP-2 declares the five shipment lifecycle events with their emit sites — stable from day one.
 const OPERATIONS_EVENT_CONSTANTS = Object.values(OperationsEvents);
-// IT-1 declares the two registry events with their emit sites — both stable from day one.
-const IT_EVENT_CONSTANTS = Object.values(ItEvents);
+// IT-1 declares the two registry events with their emit sites — both stable from day one. The
+// employee tasks (FR-23) declare theirs in their own contracts file.
+const IT_EVENT_CONSTANTS = [...Object.values(ItEvents), ...Object.values(ItEmployeeTaskEvents)];
 // Administrative Affairs declares each name with its emitter, stable on arrival (design §8.1): the
 // purchase request's submission first (P2.3), its approval and rejection with the decision (P2.4),
 // and each later act's with that act.

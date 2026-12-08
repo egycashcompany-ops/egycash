@@ -11,6 +11,7 @@ import { Button } from '../../../../shared/ui/Button';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { openPrintWindow, writePrintWindow } from '../../../../shared/lib/print-window';
 import { useHiringPack } from '../api/contract-queries';
+import { toastContractNote } from './contract-note-toast';
 
 export const PrintHiringPackButton = ({
   employeeId,
@@ -43,7 +44,7 @@ export const PrintHiringPackButton = ({
       if (set.contract?.created === true) {
         toast.success(t('hiringPack.contractCreated', { code: set.contract.code }));
       }
-      if (set.contractNote !== null) toast.warning(t(`hiringPack.note.${set.contractNote}`));
+      toastContractNote(t, set.contractNote);
     } catch {
       win.close(); // the error itself is surfaced globally
     }

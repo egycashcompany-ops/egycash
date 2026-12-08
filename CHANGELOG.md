@@ -11,6 +11,52 @@ its entry here in the same PR.
 
 ### Security
 
+- **أوراق التعيين: بيانات الشركة صارت إعدادات — the hiring papers' company facts left the code**
+  (A29; `docs/12-planning/contracts-module-design.md` §13, `docs/09-guides/railway-deployment.md`
+  §4b–§4c). The contract, «نموذج رقم (1)» and the bank letter printed the company's facts from text
+  written in their code: who signs for the company and its head office, the establishment's
+  social-insurance number and address, the insured basic wage, the payroll bank and the company's
+  code there. The code keeps the wording only — the offices («رئيس مجلس الإدارة», «المدير العام
+  للشركة») stay, and the company's name stays as each paper spells it.
+  - **The card «بيانات الشركة في أوراق التعيين»** on «قوالب العقود», above the branding card: three
+    groups (the contract's first party, marked required; form 1's establishment; the bank letter), a
+    hint under each fact, each box tied to its label. The figures' boxes take the shared
+    numbers-only rule (Arabic-Indic figures folded to Latin, a pasted number's invisible marks
+    dropped, a number too long shown with its message rather than cut short); a text fact refuses
+    `< > { } &`. Read with `contractTemplate.manage`; changed with it company-wide (no new
+    permission). One row (`hr_hiring_paper_settings`), every save versioned (`409` when stale, the
+    card reads the latest copy again) and audited; a save that changes nothing writes nothing. Its
+    «تطبعها» line names the papers that print the facts; a notice above it warns about one whose
+    text HR edited, another names one still at its previous text while the copy is held, and one
+    says no contract is issued while the first party is incomplete. The route's body is kept out of
+    Sentry.
+  - **Eight placeholders** — `company.headOfficeAddress`, `company.legalRepresentativeName`,
+    `company.signatoryName` (required: a contract is not generated without its first party, and
+    «عقد جديد», the contract's «توليد» and the hiring set's note — `missingCompanyFacts` — all send HR
+    to the card; the hiring set still prints the forms. A toast's title is one line, cut short past
+    its width, so each of these toasts, and the card's «حُفظت بيانات الشركة.», is a short title with
+    the rest as its description, which wraps) and
+    `company.insuranceNumber`, `company.insuranceAddress`, `company.insuredBasicWage`,
+    `company.payrollBankName`, `company.payrollBankCode` (a dotted line or empty boxes when not set).
+    A company fact, `company.name` included, is never typed for one person: «عقد جديد», a draft's
+    «تعديل», the candidate's and the employee's paper values no longer offer one, and the server
+    ignores one sent and never stores it on a draft.
+  - **Revisions** contract 2 → 3, form 1 5 → 6, bank letter 2 → 3: the boot rewrites the rows it
+    wrote, untouched since. A generated contract keeps the values it froze.
+  - **The values the papers print today were copied once, from the database** — never from code:
+    `go-live:hr-hiring-paper-facts-to-db:v1` (api only, awaited right before the template sync)
+    reads each one from the stored template row by matching the new papers' text against it, writes
+    only empty facts, and keeps counts only. A database that never printed a hiring paper gets
+    nothing (`notLive`). A mismatch, a contract generated from the old contract row, no seeded admin
+    or an error writes nothing and holds the three revisions, so the papers keep printing as before.
+  - **The values left the hiring papers' tree** — the papers' code and comments, the hiring-papers
+    spec, this CHANGELOG, the contracts design document and a payroll comment in
+    `packages/contracts/src/modules/hr-employee.ts` that listed the insured-wage brackets; the papers
+    spec now also refuses an Arabic-Indic figure or a run of five digits anywhere in the papers. One
+    place still holds a moved fact in other words, a named follow-up: the licence letters' office
+    address (`apps/api/src/modules/security/licence-letters/letter-papers.ts`). Git history keeps
+    them until the history purge (task #35).
+
 - **PR-1's one-off signatory copies are removed, and IT's stored run reports are masked**
   (security step 3, the follow-up of PR-1; `docs/09-guides/railway-deployment.md` §4b–§4c).
   - **Removed.** The two one-off steps that copied the names the papers printed into their
@@ -105,6 +151,60 @@ its entry here in the same PR.
 
 ### Added
 
+- **Filters on «بيانات الموظفين»** (security module, SEC-1b). The register had a search box and
+  two single-value filters; it now has a filter on every column that is about the employee.
+  - **Branch, department, job title, qualification and military status each take several answers
+    at once**, with a search box inside every list that folds Arabic spelling — «الاسكندريه» finds
+    «الإسكندرية». The picks of one filter are ORed, and the filters are ANDed: «المهندسين أو طنطا»
+    with «بكالوريوس» is the graduates of either branch.
+  - **Each list offers only what the register actually holds**, and only within what the reader may
+    see. No qualification nobody has, no branch with nobody in it — a tick that empties the table
+    teaches people to distrust the filter rather than to read it.
+  - **A department is listed by its name once**, not once per branch: picking «الصراف الآلى» finds
+    its people in every branch. A pick remembered in an old link whose department has since closed
+    returns an empty table rather than the whole register.
+  - **The «الإدارة» column now appears**, immediately before «الوظيفة».
+  - The status filter is unchanged, and the date of birth and the address are deliberately not
+    filters.
+  - The search still matches the employee code and the name only. **The national ID is not
+    searchable**: it is shown partly hidden, and a search that matched it would let anybody
+    confirm somebody's digits by trying prefixes.
+
+- **IT › «مهمات الموظفين» (Employee tasks, FR-23): a manager gives tasks to the people under
+  them, each person reports their own step, and the manager confirms the task is done.** «عايز
+  ازود Page جديدة فى الـ IT فيها المدير او رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص
+  التابعين ليه .. حاجة زى Trello كدا». Design: `docs/12-planning/it-employee-tasks-design.md`
+  (reviewed in three rounds); recorded in `packages/contracts/src/modules/it-employee-tasks.ts`.
+  - **The board** (`/it/employee-tasks`) has six columns: «جديدة», «تم الاستلام», «قيد التنفيذ»,
+    «مؤجلة», «بانتظار التأكيد» and «مكتملة». «ملغاة» is a seventh, on request. Cards can be dragged,
+    as in Trello, and every move is also a button. There are three views: «المسندة إليّ», «التي
+    أسندتها» and «كل المهام». The search covers the title and the code. The program filter uses the
+    IT software register. The page reads again every 30 seconds while it is open.
+  - **The task page** (`/it/employee-tasks/:id`) is a post with a thread under it:
+    - comments with screenshots, picked, dropped or pasted;
+    - a one-line entry for every step, edit, return, confirmation, cancellation and removed image.
+  - **Steps and closing.** Each assignee reports their own step: «استلمت المهمة», «أعمل عليها»,
+    «تأجيل» with its reason, and «أنهيتها». Once everyone has finished, the task waits for its
+    creator, or a manager who covers every assignee, to confirm it or return it with a note.
+    A task is never deleted; a manager cancels it with a note.
+  - **Who sees what.** There are two grants on one page (`it.employee-tasks`):
+    - `itEmployeeTask.view`, which every employee login now holds through Employee Self-Service;
+    - `itEmployeeTask.assign`, which no role is seeded with, given at the scope a manager covers
+      (section, department, branch or organization).
+
+    A reader opens the tasks they created or are assigned to, and the tasks of the people their
+    grant covers. Only active employee logins who can open the page can be assigned.
+  - **Screenshots** are private files, at most 10 on a post and 6 on a comment, added within 30
+    minutes. A JPEG is redrawn, which drops a phone photo's location data. Any image over 3 MB is
+    redrawn to 2,560 px.
+  - **Notices**, in-app and by phone push, go out when someone is assigned, when everyone has
+    finished (to the creator), when a task is returned, and when someone comments (in-app only).
+    They are sent in each reader's own language, and never to someone who can no longer open the
+    task.
+  - **Two events** for automations: `it.employeeTask.created` and `it.employeeTask.statusChanged`.
+  - **Two collections:** `it_employee_tasks` and its thread, `it_employee_task_events`. Task codes
+    run `TSK-00001` onward. `GET /it/software-products` and `/:id` also open on
+    `itEmployeeTask.assign`, for the program picker.
 - **Offline use on an enrolled phone: the PIN, for phones the fingerprint cannot unlock** (slice
   S3b of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.3–§3.5, §3.7, §3.8,
   §3.11–§3.15, §4, §7 S3b, §8; ADR-043 decisions 5 and 6, still Proposed). The switch
@@ -1165,6 +1265,13 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **A role still held by a deleted account stopped its holders' permissions being refreshed.**
+  Deleting an account keeps its role assignments, and refreshing a role's holders threw `NOT_FOUND`
+  at the first deleted one. The role change was already saved, but an administrator's edit of such a
+  role answered 404, the holders after it kept their cached permissions for up to five minutes, and a
+  boot-time widening of a system role was logged as failed (seen in production on 7 December, when
+  IT's seed widened Employee Self-Service for «مهمات الموظفين»). A deleted holder is now passed over
+  (`RbacService.invalidateUsersOfRole`); any other error still stops the refresh.
 - **«لوحة التشغيلة» offered every car and every crew department's staff**
   (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). It now offers only cash vans (Fleet's
   «التشغيل»: the setting when set, else Fleet's own classification) and only the branch's staff of
@@ -2773,11 +2880,12 @@ its entry here in the same PR.
     (`contract.print`); the papers' read returns each paper's values.
 
 - **HR: «نموذج رقم (1)» carries the company's own number and address, the job's wage, and Arabic
-  figures.** «رقم المنشاه … هنثبت اول مربع و هنحط من تاني مربع الرقم دا 3338726 بالعربي من الشمال
-  لليمين و نشيل التاريخ اللي موجو في تحريرا في و عاوزين نحط الاجر داخل اشتراك و الاجر الشامل علي حسب
-  الوظيفهه … رقمها التاميني … العنوان … كل الارقام بالعربي». The scanned pages are unchanged.
-  - «رقم المنشأة»: the first of its eight boxes empty, ٣٣٣٨٧٢٦ in the other seven. Overleaf,
-    «رقمها التأميني» ٣٣٣٨٧٢٦ and «العنوان» «٩٠ د احمد عرابي المهندسين-الجيزه».
+  figures.** «رقم المنشاه … هنثبت اول مربع و هنحط من تاني مربع الرقم … بالعربي من الشمال لليمين و
+  نشيل التاريخ اللي موجو في تحريرا في و عاوزين نحط الاجر داخل اشتراك و الاجر الشامل علي حسب الوظيفهه
+  … رقمها التاميني … العنوان … كل الارقام بالعربي». The scanned pages are unchanged.
+  - «رقم المنشأة»: the first of its eight boxes empty, the establishment's number in the other seven.
+    Overleaf, «رقمها التأميني» and «العنوان». (Since A29 these come from «بيانات الشركة في أوراق
+    التعيين», never from the code.)
   - «أجر /دخل الاشتراك» and «الأجر الشامل»: the job's «الراتب الثابت» from the organization chart,
     the pounds at the end of their five boxes, the piasters in their two (variables
     `job.fixedSalaryPounds`, `job.fixedSalaryPiasters`). A job with none leaves the boxes empty.
@@ -7096,8 +7204,8 @@ its entry here in the same PR.
   the copy he sent (his 300 dpi scan, at 200 dpi in four greys), with nothing redrawn, retyped or
   moved. The record's values are written on them, each where the form keeps it: the category, the
   company, the insurance number and national ID in their boxes, name, nationality, qualification,
-  the occupation code and title at social insurance, the start date in its boxes, the basic wage of
-  2720, address, phone, email, and «تحريراً في» between its strokes. Overleaf, the company and his
+  the occupation code and title at social insurance, the start date in its boxes, the insured basic
+  wage, address, phone, email, and «تحريراً في» between its strokes. Overleaf, the company and his
   name in the declaration. An empty value writes nothing, and the form's own dots stay. The page is
   A4 like the other papers, so the Legal page stands on its full height, slightly smaller.
   - Classes `scan`, `f1p1` / `f1p2`, `at` and one per place (`contracts/form-one-scan.ts`); the

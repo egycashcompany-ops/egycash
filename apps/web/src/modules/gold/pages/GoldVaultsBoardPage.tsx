@@ -133,7 +133,6 @@ const VaultBlock = ({
                     showOwners={showOwners}
                     keyHolder={key === undefined ? null : key.holder}
                     ownerColor={companyColor}
-                    title={`${t('gold.common.drawerNumber', { number: drawer.number })} · ${t('gold.common.grams', { value: fmtWeightValue(drawer.totalWeight) })} · ${t('gold.common.barsCount', { count: drawer.barsCount })}`}
                     keyTitle={
                       key === undefined
                         ? t('gold.vaults.keyFree')
@@ -221,7 +220,7 @@ const DrawerDialog = ({
               <span className="text-slate-500 dark:text-slate-400">
                 {t('gold.vaults.drawerNo')}:{' '}
               </span>
-              {data.drawer.number}
+              #{data.drawer.number}
             </span>
             <span>
               <span className="text-slate-500 dark:text-slate-400">{t('gold.common.bars')}: </span>
@@ -283,7 +282,8 @@ const DrawerDialog = ({
                       {bar.serialNumber}
                     </span>
                     <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                      {bar.companyName ?? '—'}
+                      {/* Gold left the line blank for a bar with no owner — no dash. */}
+                      {bar.companyName ?? ''}
                     </span>
                   </span>
                   <span className="shrink-0 text-sm text-slate-600 dark:text-slate-300">
@@ -361,15 +361,6 @@ export const GoldVaultsBoardPage = (): JSX.Element => {
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.vaults') },
         ]}
-        actions={
-          <Can permission="goldVault.edit">
-            <Link to="/gold/vault-settings">
-              <Button variant="secondary" size="sm" leftIcon={<CogIcon className="h-4 w-4" />}>
-                {t('gold.vaults.settingsLink')}
-              </Button>
-            </Link>
-          </Can>
-        }
       />
 
       {/*
@@ -415,6 +406,15 @@ export const GoldVaultsBoardPage = (): JSX.Element => {
             onChange={setOwnerFilter}
           />
         </span>
+        {/* «الإعدادات» sits at the far end of the legend row, where gold had it (VaultsView.jsx) —
+            a tool of the board, beside the filters, not a page-level action up by the title. */}
+        <Can permission="goldVault.edit">
+          <Link to="/gold/vault-settings" className="ms-auto">
+            <Button variant="secondary" size="sm" leftIcon={<CogIcon className="h-4 w-4" />}>
+              {t('gold.vaults.settingsLink')}
+            </Button>
+          </Link>
+        </Can>
       </div>
 
       {list.length === 0 ? (

@@ -4,6 +4,7 @@
 // error handler (outside the component tree) can use it via the store's current locale.
 import {
   ErrorCodes,
+  HIRING_PAPER_SETTING_PLACEHOLDERS,
   PERMISSION_NAME_AR,
   PERMISSION_NAME_EN,
   type Locale,
@@ -26,6 +27,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     NOT_FOUND: 'That item could not be found.',
     CONFLICT: 'That action conflicts with the current state.',
     STALE_DOCUMENT: 'This record changed since you loaded it — please refresh and try again.',
+    // A contract refused for a required value left empty — on the draft; the company's facts on
+    // the hiring papers are worded apart (`missingCompanyFacts`).
+    CONTRACT_VARIABLES_MISSING:
+      'The contract cannot be generated: required values are missing. Complete them with «Edit», then generate again.',
     BUSINESS_RULE: 'That action is not allowed right now.',
     // An accident's transfer from other cars, refused inside the save (nothing written). The
     // form words both with their figures (`details`); these are the same refusals without them.
@@ -174,6 +179,32 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'The counter reading must be higher than the last reading recorded for this printer — if its counter was reset, tick «The printer’s counter was reset».',
     IT_CONSUMABLE_COUNTER_ABOVE_NEXT:
       'This reading is dated before a later reading of the same printer, so it must be lower than that one.',
+    // «مهمات الموظفين» (FR-23, it-employee-tasks-design.md §7.1) — the 13 refusals of a task.
+    IT_EMPLOYEE_TASK_NOT_ASSIGNEE:
+      'You are not assigned to this task, so you have no step of your own to report on it.',
+    IT_EMPLOYEE_TASK_NOT_MANAGER:
+      'Only the person who gave this task, or a manager whose reach covers every assignee, can do this.',
+    IT_EMPLOYEE_TASK_NOT_PARTICIPANT:
+      'Only the person who gave the task, its assignees and its managers can comment on it.',
+    IT_EMPLOYEE_TASK_NOT_UPLOADER:
+      'Images are added only by whoever wrote the post or the comment, within 30 minutes of posting. While the task is open, an image is removed by whoever added it or by a manager of the task; once the task is closed, only a manager removes it.',
+    IT_EMPLOYEE_TASK_OUT_OF_SCOPE:
+      'Someone chosen is outside the people your permission lets you give tasks to.',
+    IT_EMPLOYEE_TASK_CLOSED:
+      'This task is closed — it was confirmed or cancelled — so it can no longer change.',
+    IT_EMPLOYEE_TASK_NOT_AWAITING:
+      'Not every assignee has finished yet — the task is confirmed or returned only once they all have.',
+    IT_EMPLOYEE_TASK_SELF_ASSIGN:
+      'A task is never given to the person who gives it — take yourself, or the task’s creator, off the assignees.',
+    IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
+      'Someone chosen cannot be given tasks: their account is not an active employee login, or cannot open employee tasks.',
+    IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'Say why the task is postponed, then try again.',
+    IT_EMPLOYEE_TASK_UPLOAD_WINDOW:
+      'Images are added only within 30 minutes of posting — add a later image in a new comment.',
+    IT_EMPLOYEE_TASK_TOO_MANY_FILES:
+      'No more images fit: a task takes up to 10 and a comment up to 6.',
+    IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN:
+      'The program chosen is no longer active in the software register — choose another.',
     // Administrative Affairs — the master data's refusals (administration-module-design-flows.md
     // §5.15). Each dialog also words the field a refusal names beside that field, from its
     // `details`; these are the refusals themselves, wherever they surface.
@@ -268,6 +299,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     NOT_FOUND: 'تعذّر العثور على هذا العنصر.',
     CONFLICT: 'هذا الإجراء يتعارض مع الحالة الحالية.',
     STALE_DOCUMENT: 'تم تعديل هذا السجل بعد تحميله — يُرجى التحديث والمحاولة مجددًا.',
+    CONTRACT_VARIABLES_MISSING:
+      'تعذّر توليد العقد: توجد قيم إلزامية ناقصة. أكملها من «تعديل» ثم أعد التوليد.',
     BUSINESS_RULE: 'هذا الإجراء غير مسموح حاليًا.',
     FLEET_ACCIDENT_TRANSFER_SHORT:
       'لم يعد في السيارات المحددة ما يكفي لهذا المبلغ، فقد تغيّرت أرقامها منذ عرضها.',
@@ -347,6 +380,27 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'قراءة العداد يجب أن تكون أكبر من آخر قراءة مسجّلة لهذه الطابعة — وإذا صُفِّر عدادها فحدِّد «تم تصفير عداد الطابعة».',
     IT_CONSUMABLE_COUNTER_ABOVE_NEXT:
       'تاريخ هذه القراءة سابق لقراءة لاحقة مسجّلة للطابعة نفسها، فيجب أن تكون أقل منها.',
+    IT_EMPLOYEE_TASK_NOT_ASSIGNEE: 'لست مكلَّفًا بهذه المهمة، فلا توجد لك خطوة تسجّلها عليها.',
+    IT_EMPLOYEE_TASK_NOT_MANAGER:
+      'لا يقوم بهذا الإجراء إلا من أسند المهمة، أو مسؤول تشمل صلاحيته جميع المكلَّفين بها.',
+    IT_EMPLOYEE_TASK_NOT_PARTICIPANT:
+      'لا يعلّق على المهمة إلا من أسندها والمكلَّفون بها والمسؤولون عنها.',
+    IT_EMPLOYEE_TASK_NOT_UPLOADER:
+      'لا يضيف الصور إلا كاتب المنشور أو التعليق، وخلال 30 دقيقة من النشر. أما إزالتها فلمن أضافها أو للمسؤول عن المهمة ما دامت المهمة مفتوحة، فإذا أُغلقت فلا يزيلها إلا المسؤول عنها.',
+    IT_EMPLOYEE_TASK_OUT_OF_SCOPE: 'بين من اخترتهم من هو خارج نطاق صلاحيتك في إسناد المهام.',
+    IT_EMPLOYEE_TASK_CLOSED: 'هذه المهمة مغلقة — فقد أُكِّد إنجازها أو أُلغيت — فلا يمكن تغييرها.',
+    IT_EMPLOYEE_TASK_NOT_AWAITING:
+      'لم ينهِ جميع المكلَّفين المهمة بعد — ولا تُؤكَّد المهمة أو تُعاد إلا بعد أن ينهوها جميعًا.',
+    IT_EMPLOYEE_TASK_SELF_ASSIGN:
+      'لا تُسنَد المهمة إلى من يسندها — احذف نفسك، أو منشئ المهمة، من المكلَّفين.',
+    IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
+      'لا يمكن إسناد مهام إلى أحد من اخترتهم: فحسابه ليس حساب موظف نشطًا، أو لا يملك صلاحية عرض مهمات الموظفين.',
+    IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'اذكر سبب تأجيل المهمة، ثم أعد المحاولة.',
+    IT_EMPLOYEE_TASK_UPLOAD_WINDOW:
+      'لا تُضاف الصور إلا خلال 30 دقيقة من النشر — أضف الصورة اللاحقة في تعليق جديد.',
+    IT_EMPLOYEE_TASK_TOO_MANY_FILES: 'لا مكان لصور أخرى: تتسع المهمة لعشر صور، والتعليق لست صور.',
+    IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN:
+      'البرنامج المختار لم يعد نشطًا في سجل البرمجيات — اختر برنامجًا آخر.',
     ADMINISTRATION_DUPLICATE:
       'هذا الاسم أو الكود أو الباركود مسجَّل لسجل آخر، نشطًا كان أو موقوفًا — والموقوف يُعاد تفعيله ولا يُضاف مرة أخرى.',
     ADMINISTRATION_CATEGORY_PARENT_INVALID:
@@ -438,6 +492,58 @@ const AREA_HELD: Record<Locale, { active: string; archived: string }> = {
 };
 
 /**
+ * A contract refused for a required value left empty (`CONTRACT_VARIABLES_MISSING`) — said in the
+ * reader's language and pointing where it is filled, never the server's English sentence with raw
+ * keys. Each empty value is a detail (`field` its placeholder): one of the company's facts (A29) is
+ * set on «بيانات الشركة في أوراق التعيين», which no screen of the contract offers, and is said here;
+ * anything else is typed on the draft (the code's line in `FRIENDLY`).
+ */
+const COMPANY_FACTS_MISSING: Record<Locale, string> = {
+  en: 'The contract cannot be generated: the company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page, then generate again.',
+  ar: 'تعذّر توليد العقد: «بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+};
+
+/**
+ * The same refusal as a toast. A toast's title is one line, cut short with … past its width, so the
+ * title is the short sentence and the rest — where the facts are completed — is its description,
+ * which wraps. Together they say what `COMPANY_FACTS_MISSING` says.
+ */
+const COMPANY_FACTS_MISSING_TOAST: Record<Locale, { title: string; description: string }> = {
+  en: {
+    title: 'The contract cannot be generated.',
+    description:
+      'The company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page, then generate again.',
+  },
+  ar: {
+    title: 'تعذّر توليد العقد.',
+    description:
+      '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+  },
+};
+
+/** Does this refusal name one of the company's facts on the hiring papers (A29)? */
+export const missingCompanyFacts = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  error.code === ErrorCodes.CONTRACT_VARIABLES_MISSING &&
+  (error.details ?? []).some(
+    (detail) =>
+      detail.field !== undefined && HIRING_PAPER_SETTING_PLACEHOLDERS.includes(detail.field),
+  );
+
+const companyFactsMissingMessage = (error: ApiError, locale: Locale): string | null =>
+  missingCompanyFacts(error) ? COMPANY_FACTS_MISSING[locale] : null;
+
+/**
+ * A refusal for a company fact (A29), as a toast's title and description — `null` for any other
+ * failure, which keeps its one-line toast (`errorMessage`).
+ */
+export const companyFactsMissingToast = (
+  error: unknown,
+  locale: Locale,
+): { title: string; description: string } | null =>
+  missingCompanyFacts(error) ? COMPANY_FACTS_MISSING_TOAST[locale] : null;
+
+/**
  * «لا يمكنك إسناد صلاحيات لا تملكها» — the escalation guard, said as a sentence about permissions.
  *
  * The server's own wording is an English sentence ending in raw keys
@@ -493,6 +599,8 @@ export const errorMessage = (error: unknown, locale: Locale): string => {
     if (notHeld !== null) return notHeld;
     const held = areaHeldMessage(error, locale);
     if (held !== null) return held;
+    const missing = companyFactsMissingMessage(error, locale);
+    if (missing !== null) return missing;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
   // A request that met no answer says what is known of it, as the api client recorded when it was

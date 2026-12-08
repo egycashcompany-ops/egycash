@@ -1018,7 +1018,7 @@ const NavShell = ({
   // dialog already named «القائمة», and the same name twice is read out twice.
   if (!collapsible) {
     return (
-      <nav className="flex w-60 shrink-0 flex-col border-e border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <nav className="flex w-60 shrink-0 flex-col border-e border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900" data-surface="sidebar">
         {panel}
       </nav>
     );
@@ -1045,6 +1045,7 @@ const NavShell = ({
         <div
           data-nav-covered
           className="flex w-14 flex-col border-e border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900"
+          data-surface="sidebar"
         >
           <IconStrip
             modules={modules}

@@ -5,7 +5,7 @@
 // immutability (A4), Workflow-compatible approval (A7) and an e-signature-ready signer
 // model (A5). Consumers integrate through the module's query seam + events only (A22).
 import { z } from 'zod';
-import { listQuery, objectId, PaginationQuerySchema } from '../common/index.js';
+import { asciiDigits, listQuery, objectId, PaginationQuerySchema } from '../common/index.js';
 import { LocalizedStringSchema } from '../common/localized.js';
 
 // ── Contract types catalog (D4a) ─────────────────────────────────────────────
@@ -583,6 +583,175 @@ export interface ContractBrandingDto {
   updatedAt: string;
 }
 
+// ── The company's facts on the hiring papers (A29) ───────────────────────────
+//
+// «بيانات الشركة في أوراق التعيين»: what the hiring papers print about the company — who represents
+// it in the contract, the establishment's social-insurance number and address and the insured basic
+// wage on «نموذج رقم (1)», the payroll bank on the bank letter. They are settings HR keeps in the
+// database (`hr_hiring_paper_settings`), never written in the code: the papers carry a
+// `{{company.*}}` placeholder where each one prints. '' prints a dotted line or empty boxes.
+
+/** The eight facts, in the order the card shows them. */
+export const HIRING_PAPER_SETTING_KEYS = [
+  'headOfficeAddress',
+  'legalRepresentativeName',
+  'signatoryName',
+  'insuranceNumber',
+  'insuredBasicWage',
+  'insuranceAddress',
+  'payrollBankName',
+  'payrollBankCode',
+] as const;
+export type HiringPaperSettingField = (typeof HIRING_PAPER_SETTING_KEYS)[number];
+
+/** The paper a fact prints on — the card's three groups. */
+export type HiringPaperSettingGroup = 'contract' | 'formOne' | 'bankLetter';
+
+export interface HiringPaperSettingDef {
+  field: HiringPaperSettingField;
+  /** The placeholder the papers carry where the fact prints. */
+  placeholder: `company.${HiringPaperSettingField}`;
+  /** `digits`: Latin digits only (Arabic-Indic typing is folded first); `text`: anything. */
+  kind: 'text' | 'digits';
+  group: HiringPaperSettingGroup;
+  /** Text: the most characters. Digits: the most digits — the form's boxes, one digit each. */
+  max: number;
+  /** Digits: the fewest digits when not empty (`min === max`: exactly that many). Text: 0. */
+  min: number;
+}
+
+/**
+ * The single list of the facts — read by the save schema, the resolver, the one-off copy and the
+ * web card. The digit limits are the boxes the form prints them in: seven for the establishment's
+ * number (an eighth digit would fall outside them), four for the wage's pounds.
+ */
+export const HIRING_PAPER_SETTING_FIELDS: readonly HiringPaperSettingDef[] = [
+  { field: 'headOfficeAddress', placeholder: 'company.headOfficeAddress', kind: 'text', group: 'contract', max: 200, min: 0 },
+  { field: 'legalRepresentativeName', placeholder: 'company.legalRepresentativeName', kind: 'text', group: 'contract', max: 120, min: 0 },
+  { field: 'signatoryName', placeholder: 'company.signatoryName', kind: 'text', group: 'contract', max: 120, min: 0 },
+  { field: 'insuranceNumber', placeholder: 'company.insuranceNumber', kind: 'digits', group: 'formOne', max: 7, min: 1 },
+  { field: 'insuredBasicWage', placeholder: 'company.insuredBasicWage', kind: 'digits', group: 'formOne', max: 4, min: 4 },
+  { field: 'insuranceAddress', placeholder: 'company.insuranceAddress', kind: 'text', group: 'formOne', max: 200, min: 0 },
+  { field: 'payrollBankName', placeholder: 'company.payrollBankName', kind: 'text', group: 'bankLetter', max: 120, min: 0 },
+  { field: 'payrollBankCode', placeholder: 'company.payrollBankCode', kind: 'digits', group: 'bankLetter', max: 12, min: 1 },
+];
+
+/** The eight placeholders, as the papers and the catalog carry them. */
+export const HIRING_PAPER_SETTING_PLACEHOLDERS: readonly string[] = HIRING_PAPER_SETTING_FIELDS.map(
+  (def) => def.placeholder,
+);
+
+/** One fact's definition. */
+export const hiringPaperSettingDef = (field: HiringPaperSettingField): HiringPaperSettingDef => {
+  const def = HIRING_PAPER_SETTING_FIELDS.find((one) => one.field === field);
+  if (def === undefined) throw new Error(`unknown hiring paper setting: ${field}`);
+  return def;
+};
+
+/**
+ * Direction marks and other invisible characters that ride along on copied text (a number copied
+ * from a phone arrives wrapped in them). They are no part of a fact. The joiners (U+200C/U+200D)
+ * stay: they shape Arabic letters. The web's input rules drop the same set (`INVISIBLE_MARKS`).
+ */
+const INVISIBLE_MARKS = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu;
+
+/**
+ * What a text fact may not hold: markup, a placeholder's braces or an entity. A fact is put into
+ * the paper's HTML as it is, so `<` would open a tag there — the one-off copy refuses the same
+ * characters in what it reads (`hiring-paper-facts-to-db.ts`).
+ */
+const NOT_IN_A_FACT = /[<>{}&]/;
+
+/**
+ * A typed value as it is stored: invisible marks dropped, Arabic-Indic digits folded to Latin, then
+ * trimmed.
+ */
+export const foldHiringPaperSetting = (raw: string): string =>
+  asciiDigits(raw.replace(INVISIBLE_MARKS, '')).trim();
+
+/**
+ * Does a STORED (folded) value meet its fact's rule? '' always does: it prints a blank. Pure — the
+ * schema, the one-off copy and the card ask the same question.
+ */
+export const hiringPaperSettingFits = (def: HiringPaperSettingDef, value: string): boolean => {
+  if (value === '') return true;
+  if (def.kind === 'text') return value.length <= def.max && !NOT_IN_A_FACT.test(value);
+  return new RegExp(`^[0-9]{${def.min},${def.max}}$`).test(value);
+};
+
+/**
+ * The contract's first party — required: a contract is not generated without it (the variable
+ * catalog marks the same three). The other facts print a blank when not set. Pure.
+ */
+export const isRequiredHiringPaperSetting = (def: HiringPaperSettingDef): boolean =>
+  def.group === 'contract';
+
+const hiringPaperSettingRule = (def: HiringPaperSettingDef): string =>
+  def.kind === 'text'
+    ? `at most ${def.max} characters, without < > { } &`
+    : def.min === def.max
+      ? `exactly ${def.max} digits, or empty`
+      : `digits only, at most ${def.max}, or empty`;
+
+const hiringPaperSetting = (field: HiringPaperSettingField) => {
+  const def = hiringPaperSettingDef(field);
+  return z
+    .string()
+    .max(1000)
+    .transform(foldHiringPaperSetting)
+    .refine((value) => hiringPaperSettingFits(def, value), { message: hiringPaperSettingRule(def) });
+};
+
+/**
+ * `PUT /hr/contract-templates/hiring-paper-settings` — the whole set every time (the card sends all
+ * eight). Each value is folded (Arabic-Indic → Latin) BEFORE its rule, so what is stored is always
+ * Latin. `version` is the one the card read — absent only before the first save.
+ */
+export const SaveHiringPaperSettingsSchema = z
+  .object({
+    headOfficeAddress: hiringPaperSetting('headOfficeAddress'),
+    legalRepresentativeName: hiringPaperSetting('legalRepresentativeName'),
+    signatoryName: hiringPaperSetting('signatoryName'),
+    insuranceNumber: hiringPaperSetting('insuranceNumber'),
+    insuredBasicWage: hiringPaperSetting('insuredBasicWage'),
+    insuranceAddress: hiringPaperSetting('insuranceAddress'),
+    payrollBankName: hiringPaperSetting('payrollBankName'),
+    payrollBankCode: hiringPaperSetting('payrollBankCode'),
+    version: z.number().int().min(0).optional(),
+  })
+  .strict();
+export type SaveHiringPaperSettings = z.infer<typeof SaveHiringPaperSettingsSchema>;
+/** What the card sends, before folding. */
+export type SaveHiringPaperSettingsInput = z.input<typeof SaveHiringPaperSettingsSchema>;
+
+/** The eight facts as stored — '' for one never set. */
+export type HiringPaperSettingsValues = Record<HiringPaperSettingField, string>;
+
+/** A hiring paper that prints these facts, and whether it still prints them (A29). */
+export interface HiringPaperSettingsUseDto {
+  key: string;
+  name: { ar: string; en: string };
+  /** False when HR changed the paper's text in «قوالب العقود»: it prints what is written in it. */
+  usesSettings: boolean;
+  /**
+   * True while its stored row is still the one the boot wrote at an earlier revision: the one-off
+   * copy of the facts was held, so it prints its previous text until a boot revises it. Editing its
+   * text then would keep it out of the copy for good, so the card says so.
+   */
+  held: boolean;
+}
+
+/** `GET /hr/contract-templates/hiring-paper-settings`. */
+export interface HiringPaperSettingsDto extends HiringPaperSettingsValues {
+  /** The row's version for the next save; null before anybody saved. */
+  version: number | null;
+  /** May this caller change them (`contractTemplate.manage` company-wide)? The server decides again. */
+  canEdit: boolean;
+  updatedAt: string | null;
+  /** The published hiring papers that carry one of these facts. */
+  usedBy: HiringPaperSettingsUseDto[];
+}
+
 /** A22 — the stable query-seam DTO Payroll/Employee Files consume. */
 export interface ContractSnapshotDto {
   contractId: string;
@@ -645,6 +814,8 @@ export const HIRING_PACK_CONTRACT_NOTES = [
   'approvalRequired',
   'notPermitted',
   'missingValues',
+  /** A29 — the contract's first party is not set in «بيانات الشركة في أوراق التعيين». */
+  'missingCompanyFacts',
   'notCreated',
 ] as const;
 export type HiringPackContractNote = (typeof HIRING_PACK_CONTRACT_NOTES)[number];

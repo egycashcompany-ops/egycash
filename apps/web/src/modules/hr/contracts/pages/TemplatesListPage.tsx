@@ -39,6 +39,7 @@ import {
 } from '../api/contract-queries';
 import { TemplateStatusBadge } from '../components/ContractStatusBadge';
 import { BrandingCard } from '../components/BrandingCard';
+import { HiringPaperSettingsCard } from '../components/HiringPaperSettingsCard';
 
 const CloneDialog = ({
   template,
@@ -285,6 +286,11 @@ export const TemplatesListPage = (): JSX.Element => {
         onRowClick={(x) => navigate(`/contracts/templates/${x.id}`)}
         empty={<EmptyState title={t('contracts.templates.empty')} />}
       />
+
+      {/* A29 — what the hiring papers print about the company; never written in a template. */}
+      <div className="mt-6">
+        <HiringPaperSettingsCard />
+      </div>
 
       <div className="mt-6">
         <BrandingCard />

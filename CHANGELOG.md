@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Security
 
+- **The unzipper advisory is waived until 2027-01-07.** «استثناء مؤقت 30 يوم». GHSA-2756-j7rr-9464
+  (Zip Slip in unzipper ≤0.12.3, through exceljs 4.4.0) failed the dependency audit on every pull
+  request. Moving unzipper to 0.12.5 breaks ExcelJS's streaming reader on the workbooks the imports
+  re-zip in memory, so the owner approved a 30-day waiver (`scripts/dependency-audit.waivers.json`).
+  The flaw is in unzipper's `Extract`, which the API never calls: it reads workbooks in memory. The
+  remedy, reworking those readers for unzipper 0.12, is its own change before the new date.
+
 - **أوراق التعيين: بيانات الشركة صارت إعدادات — the hiring papers' company facts left the code**
   (A29; `docs/12-planning/contracts-module-design.md` §13, `docs/09-guides/railway-deployment.md`
   §4b–§4c). The contract, «نموذج رقم (1)» and the bank letter printed the company's facts from text

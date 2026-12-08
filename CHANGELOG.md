@@ -1246,6 +1246,13 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **A role still held by a deleted account stopped its holders' permissions being refreshed.**
+  Deleting an account keeps its role assignments, and refreshing a role's holders threw `NOT_FOUND`
+  at the first deleted one. The role change was already saved, but an administrator's edit of such a
+  role answered 404, the holders after it kept their cached permissions for up to five minutes, and a
+  boot-time widening of a system role was logged as failed (seen in production on 7 December, when
+  IT's seed widened Employee Self-Service for «مهمات الموظفين»). A deleted holder is now passed over
+  (`RbacService.invalidateUsersOfRole`); any other error still stops the refresh.
 - **«لوحة التشغيلة» offered every car and every crew department's staff**
   (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). It now offers only cash vans (Fleet's
   «التشغيل»: the setting when set, else Fleet's own classification) and only the branch's staff of

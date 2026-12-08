@@ -1321,9 +1321,23 @@ class RbacService {
     await getCache().del(userSnapshotKey(userId));
   }
 
+  /**
+   * Every holder of the role reads its permissions afresh. A DELETED account can still hold the role
+   * — deleting an account keeps its grants, as the record of what it could do — and has no
+   * permissions to refresh: it is passed over, and the holders after it are still refreshed. Before
+   * this, the first deleted holder threw `NOT_FOUND` from the version bump: the role change was
+   * already saved, but the holders after it kept their cached permissions until the cache ran out,
+   * an administrator's edit answered 404, and the boot's own widening of a role was logged as failed.
+   */
   private async invalidateUsersOfRole(roleId: string): Promise<void> {
     const userIds = await roleAssignmentRepository.distinctUserIdsForRole(roleId);
-    for (const userId of userIds) await this.invalidateUser(userId);
+    for (const userId of userIds) {
+      try {
+        await this.invalidateUser(userId);
+      } catch (error) {
+        if (!(error instanceof NotFoundError)) throw error;
+      }
+    }
   }
 
   /**

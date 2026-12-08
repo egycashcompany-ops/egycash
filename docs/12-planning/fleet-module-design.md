@@ -125,6 +125,37 @@ Availability on date *D* is a **seam**: unavailable if a row covers *D*, **or** 
 `FleetLeaveIntegration=true`, default per §13-Q1) HR leave covers *D*. One source of truth for
 "why is he not here" once Q1 lands; the structure works either way.
 
+### 2.4b `fleet_driver_extras` — Drivers' extra shifts (إضافي السائقين)
+
+| Field | Type | Notes |
+|---|---|---|
+| `employeeId` | ref | must hold a **driving seat** (`drivingSeatEmployeeIds`, the question the roster and «التمامات» ask); no fleet profile is required. Re-checked only when an edit CHANGES it, so a driver who has since left does not stop a correction of his old record's notes or day |
+| `date` | date-only — the **Cairo calendar day** | stored as UTC midnight of the Cairo day the value names. `YYYY-MM-DD` is kept as typed; an instant with a time is the day it is in Cairo (21:30 UTC on 6 October is the 7th). Text is either a real `YYYY-MM-DD` or a full ISO instant with its zone (`Z` or `±hh:mm`) on a real date, years 1000–9998: `2027-02-30`, `1`, `2027`, `12/31/2027` and an instant without a zone are refused (400) rather than rolled onto another day by `new Date()`; the browser holds its period filters to the same test (`isFleetDriverExtraYmd`). The contracts' `day` schema makes the reduction (`cairoCalendarDate`) before any rule runs, so the period's rules count the days the service stores; the service applies it again, a no-op on UTC midnight. `null`, `0` and `true` are refused (400), never booked on 1970-01-01 |
+| `dutyId` | ref → `extraShiftDuty` catalog | «التمام» (ATM, عمليات, احتياطي…). An ACTIVE item of that kind on create and when an edit changes it; a record keeps a duty archived since, and an edit that does not touch it does not resend it |
+| `notes` | string ≤ 500, nullable | `null`, never `''` |
+
+**One a day.** «إضافي واحد بس في اليوم» (owner, 2026-12-08): a driver has at most ONE extra shift a
+day. The rule is the database's, not a read before the write, so two clerks saving the same day at
+once cannot both win: **`ux_driver_day`** — unique `{ employeeId: 1, date: 1 }`, partial on
+`isDeleted: false`. A second record for the day, or an edit that moves a record onto a day the
+driver already has (by its day or by its driver), is a 409 `DUPLICATE` naming the rule; a stale
+version stays 409 `STALE_DOCUMENT`. Soft delete frees the day. The other two indexes:
+**`ix_list_date`** `{ isDeleted: 1, date: -1, _id: -1 }` — the register opens newest day first, the
+later record first within a day; **`ix_date_driver`** `{ date: 1, employeeId: 1 }` — the period
+summary's day range, grouped by driver.
+
+**The list and the summary share their filters** — the drivers (at most 100 ids: the screen
+resolves a code or a name to ids from the roster, and refuses rather than send a truncated `$in`),
+the duties, and `from`/`to`, both days inclusive and either alone. `GET /fleet/driver-extras/summary`
+requires both ends and covers at most `FLEET_DRIVER_EXTRA_MAX_PERIOD_DAYS` = 366 days, both ends
+counted, in Cairo days (a period whose end comes before its start in Cairo days is a 400 on both
+reads). It answers one row per driver who had at least one in the period — the most first, with
+the split by «التمام» — unpaged, and echoes the period it counted as `YYYY-MM-DD`.
+
+Versioned edits of every field, the driver included (a record entered under the wrong driver is
+fixed in place); audited (`create`/`update`/`delete`). **No event**: nothing downstream acts on an
+extra shift; the screen refreshes through the audit's realtime topic `fleet.driverExtra`.
+
 ### 2.5 `fleet_odometer_logs` — Odometer Entry
 
 | Field | Type | Notes |
@@ -256,11 +287,18 @@ derived at query time.
 ### 2.10 `fleet_catalog_items` — Catalogs
 
 `{ kind: 'workshop' | 'workType' | 'sparePart' | 'missionType' | 'violationType' |
-'unavailabilityReason' | 'licenseClass' | 'operation' | 'insuranceCompany',
-name (localized, unique-per-kind normalized), isActive, meta }`. The last three arrived with rev
-1.18 and are the vocabularies the vehicle registry points at; they are **not seeded** — the admin
-names them, and the only `licenseClass` rows the system creates itself come from the rev-1.18
-migration of real legacy values.
+'unavailabilityReason' | 'licenseClass' | 'operation' | 'insuranceCompany' | … |
+'extraShiftDuty', name (localized, unique-per-kind normalized), isActive, meta }`.
+`licenseClass`, `operation` and `insuranceCompany` arrived with rev 1.18 and are the vocabularies
+the vehicle registry points at; they are **not seeded** — the admin names them, and the only
+`licenseClass` rows the system creates itself come from the rev-1.18 migration of real legacy
+values. `extraShiftDuty` («تمام الإضافي», rev 1.28) is what a driver's extra shift was on (§2.4b);
+it is **seeded** with the three the owner named — ATM, «عمليات», «احتياطي» — as built-in items
+(renamable and archivable, never deleted) and extended from `/fleet/catalogs`. The seed plants
+them **once**, on the boot that finds the kind empty (archived and deleted items counted), so a
+rename is never undone by the next deploy (a per-boot ensure, which looks an item up by its live
+Arabic name, would put the old name back beside the new one). It is read under
+`fleetDriverExtra.view` as well as the catalogs' own grants.
 `workType.meta.countsForAlarm: bool`. Append + rename + archive (legacy was append-only with no
 rename — an admin typo lived forever).
 
@@ -272,6 +310,7 @@ hr employee 1──0..1 fleet_driver_profiles ──< fleet_driver_unavailabilit
      │                        ├──< fleet_duty_assignments (driver1/driver2)
      │                        ├──< fleet_odometer_logs (driver1/driver2)
      │                        └──< fleet_violations (kind=driver)
+     └──(driving seat)──< fleet_driver_extras >── catalogs (extraShiftDuty)   ≤ 1 live row per (employee, Cairo day)
 fleet_vehicle_types 1──< fleet_vehicles 1──< fleet_odometer_logs
      (interval km)            ├──< fleet_maintenance_visits >── catalogs (workshop/workType/parts)
                               ├──< fleet_duty_assignments >── catalogs (missionType)   ← OPS attaches here (future)
@@ -581,6 +620,7 @@ Driver events: single rows. All edits audited; deletes soft.
 | `/fleet/vehicles/:id` | `fleetVehicle.view` | tabs reuse their own view permissions |
 | `/fleet/drivers` | `fleetDriver.view` | `fleetDriver.manage` (profile create/edit/deactivate) |
 | `/fleet/availability` | `fleetAvailability.view` | `fleetAvailability.record`, `.edit` (covers delete) |
+| `/fleet/driver-extras` | `fleetDriverExtra.view` (+ `fleetDriver.view` for the drivers, below) | `fleetDriverExtra.create`, `.edit`, `.delete`; the period summary export rides `.view` |
 | `/fleet/odometer` | `fleetOdometer.view` | `fleetOdometer.record`, `.correct` (monotonic override + past edits) |
 | `/fleet/maintenance` | `fleetMaintenance.view` | `fleetMaintenance.checkIn`, `.checkOut` (incl. reopen), `.edit`, `.delete` |
 | `/fleet/maintenance-rules` | `fleetMaintenance.view` | `fleetMaintenanceRule.manage` (intervals + thresholds) |
@@ -589,6 +629,14 @@ Driver events: single rows. All edits audited; deletes soft.
 | `/fleet/accidents` | `fleetAccident.view` | `fleetAccident.create`, `.edit`, `.close` (both directions), `.delete` |
 | `/fleet/violations` | `fleetViolation.view` | `fleetViolation.record`, `.edit`, `.grievance`, `.delete` |
 | `/fleet/settings` | `fleetCatalog.manage` | catalog CRUD (archive, rename) |
+
+**«إضافي السائقين» and the drivers' roster.** The page (`fleet.driver-extras`) has its own four
+keys rather than «التمامات»'s, so the two screens can be given to different people. Its driver
+picker and the drivers' names in its rows and sheets come from `/fleet/people`, which answers under
+`fleetDriver.view` and no other grant: a role for the page also needs that key. Without it the rows
+show an id's tail, the driver filter is not drawn, and «تسجيل إضافي» is off, naming the missing
+grant. `/fleet/people` was **deliberately not widened** to `fleetDriverExtra.view`: it carries each
+driver's phone, address and hire date, which the drivers registry's own grant guards.
 
 Data scopes apply on every read/write through the standard base-repository path: a branch-scoped
 user sees that branch's vehicles and everything hanging off them. All fleet permissions are
@@ -693,6 +741,12 @@ slice, approval-gated, exactly as HR/Contracts/Automation were built.
 
 **Backend status: COMPLETE.** FL-1…FL-6 delivered — every §2 entity, §5 rule, §7 permission and
 §8 event is live; all 22 `fleet.*` events are `stable`.
+**«إضافي السائقين»** (`/fleet/driver-extras`, page `fleet.driver-extras`, rev 1.28) joined the
+twelve afterwards, in the sidebar under «التمامات»: the record form (driver, day — Cairo's today
+on a new one — «التمام», notes), the table filtered by driver (code or name), the period and
+«التمام» (archived duties offered too, marked «مؤرشف»), edit, delete, and two Excel files — the
+list as filtered, and «ملخص الفترة», each driver's count in the period by «التمام».
+
 **Web status: COMPLETE.** FW-1…FW-10 delivered — the frozen IA's twelve applications are all
 live, every route behind its §7 permission, nothing unshipped visible anywhere. What remains is
 the one-off legacy migration (FL-10), starting only on the owner's go.
@@ -854,3 +908,4 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-11-18 | 1.25 — **«الطقم الثابت» in the look of «تعيين السيارات»** (owner request «واعمل ديزاين شاشة الطاقم الثابت زى التعيين اليومى», sample approved with «1 ب / 2 ج», then «انت لسه معملتش بيدج الطاقم الثابت»; no new entity, no new endpoint, no new permission, no new event, no new contract field, no migration, no data changed). §4.5b rewritten as built: the daily board without a day — on a computer the table with the drivers panel beside it, below 1280 px the cards and sheets in code order; a draft that survives a reload, «تراجع» (50 steps, in memory), the save bar with the edited codes, the swap of the two seats, the move promised under the seat; the page header on top at every width with no actions, the board's one Excel control (answer 2 ج); no availability flag for a standing member (answer 1 ب); the workshop car still editable. The fixed save's refusals gain `details` (`FIXED_CREW_DRIVER_HELD` + `FIXED_CREW_HOLDER` in scope, `FIXED_CREW_VEHICLE_NOT_ACTIVE`, `FIXED_CREW_PROFILE_INACTIVE`, `FIXED_CREW_NOT_A_DRIVER`, `FIXED_CREW_MISSION_INACTIVE`) — same status, code and message (an out-of-scope holder is no longer named by its id in it), no names — and the screen says each in Arabic, naming the driver and the holding car. A driver held on a car off the board is listed, never offered to a seat (the daily rule). The daily screen is unchanged: its shared pieces gained optional props whose defaults draw it as before. |
 | 2026-11-22 | 1.26 — **«الطقم الثابت» without a page header** (owner request, over a picture of the header: «الجزء اللى فوق دا شيله بتاع العنوان واللى فوقه»; no new entity, endpoint, permission, event, contract field or migration). §4.5b: the breadcrumbs, the title and the divider are gone at every width, reversing answer 2 ج; the board's first row (the car count and the Excel pill on a computer, the car search and the Excel button on a phone or a tablet) is the top of the page, and only a visually hidden h1 stays. The daily «تعيين السيارات» is unchanged. |
 | 2026-11-23 | 1.27 — **Figures: Latin digits in both languages, and the car record's «المخالفات» count** (owner request: «اى ارقام خليها بالانجلش حتى لو عربى», «اى ارقام بالانجلش», «انا عاوزك تعدل حاجات الحركة فقط»; on the car record «أيوه صلحها» and «اه»; no new entity, endpoint, permission, event, contract field or migration, no data changed). §12 gains «Figures: Latin digits in both languages (2026-11-23)»: every figure of the Fleet screens, their print and Excel sheets and the custody Word letters in 0-9 through the module's own `lib/fleet-figures` (the shared helpers untouched, every other module unchanged), the module-wide guard `fleet-latin-figures.spec.ts`, and its named exceptions (Operations' zoom readout, five name-only `ar-EG` formatters, identifiers, typed text, numeric Excel cells, native date inputs, the insurer's printed year box). The car record's «المخالفات» is the rollup of the two halves its link opens, by code, old-book rows included; its four counts take Arabic's five forms. §10-H3 (input normalization) is unchanged. |
+| 2026-12-08 | 1.28 — **«إضافي السائقين» — drivers' extra shifts** (owner request: the day a driver worked an extra shift and its «التمام», a filtered table, edit and delete, «إضافي واحد بس في اليوم», and for a period each driver's name with how many he had; new screen, new collection, new catalog kind, four new permissions; no event, no migration, no data changed). §2.4b adds `fleet_driver_extras` — one row per driver per Cairo calendar day (UTC midnight; the contracts' `day` reduces an instant to its Cairo day before the period's rules run, so the summary's 366-day cap and the end-before-start check count Cairo days), «التمام» a reference to the new `extraShiftDuty` kind (§2.10, seeded with ATM, «عمليات», «احتياطي»), the one-a-day rule held by the partial unique `ux_driver_day` (409 `DUPLICATE`, on create and on an edit that lands on a taken day; a delete frees it), and `ix_list_date` / `ix_date_driver` for the register and the summary. §3 gains its line, §7 the page `fleet.driver-extras` with `fleetDriverExtra.view/create/edit/delete` — the period summary on `view`, «التمام» readable under `view`, and the drivers' roster still `fleetDriver.view`'s: `/fleet/people` was deliberately not widened, so a role for the page needs that key too. §12 records the screen. |

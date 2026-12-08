@@ -11,12 +11,52 @@
 // single-value control is right where a value is being CHOSEN and wrong where it is being ASKED
 // about. Two components rather than one with a `multiple` flag, because the two have different
 // types on `value` and a flag would make every caller's type depend on a boolean.
-import { type FleetCatalogKind, type Locale } from '@ecms/contracts';
+import { type FleetCatalogItemDto, type FleetCatalogKind, type Locale } from '@ecms/contracts';
 import { useAppSelector } from '../../../store';
-import { MultiSelect } from '../../../shared/ui/MultiSelect';
+import { useT } from '../../../platform/localization/useT';
+import { MultiSelect, type MultiSelectOption } from '../../../shared/ui/MultiSelect';
+import { StatusBadge } from '../../../shared/ui/Badge';
 import { type ControlDensity } from '../../../shared/ui/form';
 import { localized } from '../../../shared/lib/format';
 import { useFleetCatalog } from '../api/fleet-queries';
+
+/**
+ * What the filter offers, in order — apart from the control so the suite, which cannot open the
+ * list, can read it.
+ *
+ * An ARCHIVED item that is still selected stays on the list — the same rule the single select
+ * keeps, for the same reason: a filter a reader set yesterday must still be readable and
+ * removable today, and dropping the row would leave a filter that narrows the board with nothing
+ * on the screen saying so. With `includeArchived` every archived item is offered, after the live
+ * ones so the list still opens on what is in use, each wearing the catalogs screen's own «مؤرشف»
+ * badge in the slot the open list draws after a label.
+ */
+export const catalogMultiOptions = (
+  items: readonly FleetCatalogItemDto[],
+  value: readonly string[],
+  {
+    locale,
+    includeArchived,
+    archivedLabel,
+  }: { locale: Locale; includeArchived: boolean; archivedLabel: string },
+): MultiSelectOption[] => {
+  const offered = includeArchived
+    ? [...items.filter((item) => item.isActive), ...items.filter((item) => !item.isActive)]
+    : items.filter((item) => item.isActive || value.includes(item.id));
+  return offered.map((item) => ({
+    value: item.id,
+    label: localized(item.name, locale),
+    ...(includeArchived && !item.isActive
+      ? {
+          tag: (
+            <span data-catalog-archived={item.id}>
+              <StatusBadge tone="neutral" label={archivedLabel} />
+            </span>
+          ),
+        }
+      : {}),
+  }));
+};
 
 export const CatalogMultiSelect = ({
   kind,
@@ -27,6 +67,7 @@ export const CatalogMultiSelect = ({
   density,
   className = 'w-auto',
   fullWidth = false,
+  includeArchived = false,
 }: {
   kind: FleetCatalogKind;
   value: readonly string[];
@@ -38,14 +79,25 @@ export const CatalogMultiSelect = ({
   density?: ControlDensity;
   className?: string;
   fullWidth?: boolean;
+  /**
+   * Offer the ARCHIVED items too, after the live ones, each marked «مؤرشف» in the open list with
+   * the badge the catalogs screen gives an archived item.
+   *
+   * For a board whose rows keep the item they were entered with: «إضافي السائقين» keeps the
+   * «التمام» a record was saved under after the catalog retires it, and a filter that only
+   * offered the live ones could never find those records. Off by default — every other bar asks
+   * about the vocabulary in use, and keeps today's list.
+   */
+  includeArchived?: boolean;
 }): JSX.Element => {
+  const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data } = useFleetCatalog(kind);
-  // An ARCHIVED item that is still selected stays on the list — the same rule the single select
-  // keeps, for the same reason: a filter a reader set yesterday must still be readable and
-  // removable today, and dropping the row would leave a filter that narrows the board with
-  // nothing on the screen saying so.
-  const items = (data?.items ?? []).filter((item) => item.isActive || value.includes(item.id));
+  const options = catalogMultiOptions(data?.items ?? [], value, {
+    locale,
+    includeArchived,
+    archivedLabel: t('fleet.catalogs.archived'),
+  });
 
   return (
     <MultiSelect
@@ -56,7 +108,7 @@ export const CatalogMultiSelect = ({
       // names them and the panel makes each one removable on its own.
       showSelectedValues
       chips
-      options={items.map((item) => ({ value: item.id, label: localized(item.name, locale) }))}
+      options={options}
       value={value}
       onChange={onChange}
       {...(density === undefined ? {} : { density })}

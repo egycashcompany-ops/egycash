@@ -1,5 +1,6 @@
 // «إضافي السائقين» — what the screen decides without React: what an edit sends, whether a refused
-// save is the one-a-day rule, which period «ملخص الفترة» covers, and the rows of its workbook.
+// save is the one-a-day rule, which period «ملخص الفترة» covers, how a driver is named on the two
+// workbooks and the delete dialog, and the rows of both workbooks.
 //
 // The workbook is built here, as data, so the one thing the owner asked the export for — each
 // driver and HOW MANY extra shifts he had in the period — is proven by a test rather than by
@@ -9,13 +10,72 @@ import {
   FLEET_DRIVER_EXTRA_MAX_PERIOD_DAYS,
   cairoYmd,
   daysBetweenYmd,
-  isYmd,
+  isFleetDriverExtraYmd,
   type FleetDriverExtraDto,
   type FleetDriverExtraSummaryDto,
   type UpdateFleetDriverExtra,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { ymd } from '../components/FuelCardBoard';
 import { type XlsxCell } from './fleet-xlsx';
+
+/** A driver as the roster names him — all a sheet or the delete dialog reads of him. */
+export interface ExtraPerson {
+  code: string;
+  fullNameAr: string;
+}
+
+/** Today's roster by employee id — the one the table's own cells read. */
+export type ExtraPeople = ReadonlyMap<string, ExtraPerson>;
+
+/**
+ * The roster's entry for a driver when it NAMES him — `DriverCell`'s test: a person whose name is
+ * empty is drawn as the id's tail, code and all left off, so he is no name here either.
+ */
+const namedPerson = (employeeId: string, people: ExtraPeople): ExtraPerson | undefined => {
+  const person = people.get(employeeId);
+  return person !== undefined && person.fullNameAr !== '' ? person : undefined;
+};
+
+/**
+ * A driver's name on BOTH sheets — the list and «ملخص الفترة»: the roster's name when it has one,
+ * else the last eight of the id, as `DriverCell` writes him on the screen. One rule, so the two
+ * files and the table cannot come to different answers — and an empty name is never an empty
+ * cell, which `fullNameAr ?? tail` left.
+ */
+export const driverNameOf = (employeeId: string, people: ExtraPeople): string =>
+  namedPerson(employeeId, people)?.fullNameAr ?? employeeId.slice(-8);
+
+/**
+ * Who a record is about, on one line — the delete dialog's: «الاسم (الكود)» for a driver the
+ * roster names, and the id's tail for one it does not, as `DriverCell` draws him (with no code,
+ * since the screen shows none). A named driver without a code is his name alone.
+ */
+export const driverWho = (employeeId: string, people: ExtraPeople): string => {
+  const person = namedPerson(employeeId, people);
+  if (person === undefined) return employeeId.slice(-8);
+  return person.code === '' ? person.fullNameAr : `${person.fullNameAr} (${person.code})`;
+};
+
+/** «التمام»'s name as the table writes it: the catalog's, or the id's tail it cannot name. */
+export const dutyNameOf = (dutyId: string, dutyNames: ReadonlyMap<string, string>): string =>
+  dutyNames.get(dutyId) ?? dutyId.slice(-8);
+
+/**
+ * One line of the list's workbook: the day, the code, the driver, «التمام», the notes — the
+ * table's own words, the driver by `driverNameOf`.
+ */
+export const driverExtraListRow = (
+  row: FleetDriverExtraDto,
+  people: ExtraPeople,
+  dutyNames: ReadonlyMap<string, string>,
+): XlsxCell[] => [
+  ymd(row.date),
+  people.get(row.employeeId)?.code ?? '',
+  driverNameOf(row.employeeId, people),
+  dutyNameOf(row.dutyId, dutyNames),
+  row.notes ?? '',
+];
 
 /**
  * The server's answer to a second extra shift for the same driver on the same day (owner,
@@ -64,8 +124,14 @@ export const driverExtraChanges = (
   ...(extraNotes(form.notes) !== record.notes ? { notes: extraNotes(form.notes) } : {}),
 });
 
-/** A `YYYY-MM-DD` from the address bar, or '' — a hand-edited value is no filter, not a 400. */
-export const ymdParam = (raw: string | null): string => (raw !== null && isYmd(raw) ? raw : '');
+/**
+ * A `YYYY-MM-DD` from the address bar, or '' — a hand-edited value is no filter, not a 400. The
+ * server's own test (`isFleetDriverExtraYmd`), not `isYmd` alone: that passes `0202-12-08` — a
+ * hand-edited link, or a year typed into the box and left at «202» — which the server refuses,
+ * and a refused list hides the table and both exports, on every visit the filter is remembered.
+ */
+export const ymdParam = (raw: string | null): string =>
+  raw !== null && isFleetDriverExtraYmd(raw) ? raw : '';
 
 export interface ExtraPeriod {
   from: string;
@@ -115,7 +181,7 @@ export interface SummarySheetInput {
   /** «التمام» items in the catalog's own order, archived ones too, each with its shown name. */
   duties: readonly { id: string; name: string }[];
   /** The drivers' roster the table's cells read (today's): the sheet names whom the screen names. */
-  people: ReadonlyMap<string, { code: string; fullNameAr: string }>;
+  people: ExtraPeople;
   labels: { code: string; driver: string; count: string; totals: string };
 }
 
@@ -149,13 +215,10 @@ export const driverExtraSummarySheet = (input: SummarySheetInput): SummarySheet 
   ];
 
   const rows = input.summary.rows.map((row): XlsxCell[] => {
-    const person = input.people.get(row.employeeId);
     const byDuty = new Map(row.byDuty.map((duty) => [duty.dutyId, duty.count]));
     return [
-      person?.code ?? '',
-      person !== undefined && person.fullNameAr !== ''
-        ? person.fullNameAr
-        : row.employeeId.slice(-8),
+      input.people.get(row.employeeId)?.code ?? '',
+      driverNameOf(row.employeeId, input.people),
       ...columns.map((duty) => byDuty.get(duty.id) ?? 0),
       row.count,
     ];

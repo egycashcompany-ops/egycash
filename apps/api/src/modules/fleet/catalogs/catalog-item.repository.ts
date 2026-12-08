@@ -53,6 +53,15 @@ class FleetCatalogItemRepository extends BaseRepository<FleetCatalogItemDoc> {
   }
 
   /**
+   * Whether the kind has EVER had an item — archived and deleted ones counted. A seed that only
+   * plants a list once asks this, so that what an admin renamed, archived or deleted afterwards
+   * is never put back by the next boot.
+   */
+  async everHadKind(kind: FleetCatalogKind): Promise<boolean> {
+    return (await this.model.exists({ kind }).exec()) !== null;
+  }
+
+  /**
    * Write one list's order: each id gets its position. `bulkWrite` in one call; the version is
    * left alone — a place in a list is not a fact an edit dialog carries, so reordering must not
    * refuse the next rename as stale.

@@ -47,6 +47,7 @@ import { DARK_FILTER_BAR } from '../components/dark-filter-bar';
 import { FILTER_ICON, FilterWithIcon } from '../components/FilterWithIcon';
 import { BoardIcon, NUM, PATH, ymd } from '../components/FuelCardBoard';
 import { DriverCell } from '../components/DriverPerson';
+import { useFleetPeopleMap } from '../components/EmployeeName';
 import { RegistryDriverPicker } from '../components/RegistryDriverPicker';
 import { CatalogMultiSelect } from '../components/CatalogMultiSelect';
 import { DriverExtraDialog } from '../components/DriverExtraDialog';
@@ -55,7 +56,14 @@ import { latinNumber } from '../lib/fleet-figures';
 import { fetchFilteredRows, filtersOnly, saveSheet } from '../lib/fleet-sheet';
 import { fetchFleetPeople } from '../lib/fleet-people';
 import { buildXlsx, xlsxFilename } from '../lib/fleet-xlsx';
-import { driverExtraSummarySheet, summaryPeriod, ymdParam } from '../lib/driver-extras';
+import {
+  driverExtraListRow,
+  driverExtraSummarySheet,
+  driverWho,
+  dutyNameOf,
+  summaryPeriod,
+  ymdParam,
+} from '../lib/driver-extras';
 import { clickSort, readSorts, sortQuery, writeSorts } from '../lib/table-sort';
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
@@ -173,6 +181,21 @@ export const DriverExtrasPage = (): JSX.Element => {
   const [editing, setEditing] = useState<FleetDriverExtraDto | null>(null);
   const [deleting, setDeleting] = useState<FleetDriverExtraDto | null>(null);
   const remove = useDeleteDriverExtra();
+  // The roster the rows' cells read, so the delete dialog names the driver as his row does.
+  const roster = useFleetPeopleMap();
+  /**
+   * What the delete dialog says it will delete — the driver (his name and code, or the id's tail
+   * where the row shows one), «التمام» and the day — so a clerk who pressed the wrong row's bin
+   * reads that it is the wrong one before it is gone.
+   */
+  const deletingWhat =
+    deleting === null
+      ? ''
+      : t('fleet.driverExtras.deleteWhat', {
+          driver: driverWho(deleting.employeeId, roster),
+          duty: dutyNameOf(deleting.dutyId, dutyName),
+          date: ymd(deleting.date),
+        });
   const confirmDelete = async (): Promise<void> => {
     if (deleting === null) return;
     try {
@@ -205,16 +228,7 @@ export const DriverExtrasPage = (): JSX.Element => {
         t('fleet.driverExtras.fields.duty'),
         t('fleet.driverExtras.fields.notes'),
       ],
-      rows: all.map((row) => {
-        const person = people.get(row.employeeId);
-        return [
-          ymd(row.date),
-          person?.code ?? '',
-          person?.fullNameAr ?? row.employeeId.slice(-8),
-          dutyName.get(row.dutyId) ?? row.dutyId.slice(-8),
-          row.notes ?? '',
-        ];
-      }),
+      rows: all.map((row) => driverExtraListRow(row, people, dutyName)),
     });
   };
 
@@ -234,18 +248,19 @@ export const DriverExtrasPage = (): JSX.Element => {
               max: latinNumber(FLEET_DRIVER_EXTRA_MAX_PERIOD_DAYS),
             })
           : undefined;
+  // The pill's hover text: WHY it is off whenever it is off — the period it would cover is no
+  // answer while too many drivers are picked, however good that period is — and otherwise the
+  // period it covers.
   const summaryHint =
-    period.state !== 'ok'
-      ? summaryWhy
-      : t(
+    summaryWhy ??
+    (period.state === 'ok'
+      ? t(
           period.defaulted
             ? 'fleet.driverExtras.summary.monthHint'
             : 'fleet.driverExtras.summary.hint',
-          {
-            from: ymd(period.from),
-            to: ymd(period.to),
-          },
-        );
+          { from: ymd(period.from), to: ymd(period.to) },
+        )
+      : undefined);
 
   /**
    * «ملخص الفترة» — each driver over the period and how many extra shifts he had, one column per
@@ -544,9 +559,12 @@ export const DriverExtrasPage = (): JSX.Element => {
             )}
             {dateBound('fleet.driverExtras.filters.from', from, 'from')}
             {dateBound('fleet.driverExtras.filters.to', to, 'to')}
+            {/* Archived duties too, marked: a record keeps the «التمام» it was saved under, and
+                a filter that offered only the live ones could never find it. */}
             <FilterWithIcon icon={FILTER_ICON.status} tone="text-slate-600 dark:text-slate-300">
               <CatalogMultiSelect
                 kind="extraShiftDuty"
+                includeArchived
                 className="w-full"
                 fullWidth
                 density={TIGHT}
@@ -615,7 +633,7 @@ export const DriverExtrasPage = (): JSX.Element => {
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         title={t('fleet.driverExtras.deleteTitle')}
-        description={deleting === null ? '' : ymd(deleting.date)}
+        description={deletingWhat}
         footer={
           <>
             <Button variant="secondary" onClick={() => setDeleting(null)}>

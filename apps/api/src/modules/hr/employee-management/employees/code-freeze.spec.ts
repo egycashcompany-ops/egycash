@@ -128,7 +128,7 @@ describe('the Employee Code is frozen once issued', () => {
    * wrong and the import would rename the entire company.
    */
   it('composes the company’s own code shape', () => {
-    expect(buildEmployeeCode('010', formatEmployeeNumber(4))).toBe('0100004');
-    expect(buildEmployeeCode('070', formatEmployeeNumber(2717))).toBe('0702717');
+    expect(buildEmployeeCode('099', formatEmployeeNumber(4))).toBe('0990004');
+    expect(buildEmployeeCode('097', formatEmployeeNumber(2717))).toBe('0972717');
   });
 });

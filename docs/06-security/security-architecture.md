@@ -136,7 +136,8 @@ All 403s are audited (permission probing is a signal).
 | Mass assignment | DTOs are explicit Zod schemas — unknown keys stripped (`strict()`) |
 | IDOR | Scope filtering in BaseRepository + record-level ownership checks in services |
 | Dependency risk | Lockfile; `scripts/dependency-audit.mjs` fails CI on any **high or critical** advisory in production dependencies (waivable by id, with a reason and an expiry that itself fails CI once past) and **fails on a registry outage** unless a dated outage waiver is recorded; automated update PRs (Dependabot) are **off by the owner's decision** (2026-10-04) — dependency updates are made deliberately, in a change that is tested for them, and the audit gate above is the control that cannot be skipped; minimal dependency policy |
-| Secrets leakage | `.env` never committed; env schema validation; `scripts/check-secrets.mjs` scans every tracked file before `npm ci` and fails CI on a credential shape (private key, cloud/API keys, a connection string with a password, a JWT, a tracked `.env` or key file) — false positives are allowlisted by fingerprint with a reason |
+| Secrets leakage | `.env` never committed; env schema validation; `scripts/check-secrets.mjs` scans every tracked file before `npm ci` and fails CI on a credential shape (private key, cloud/API keys, a connection string with a password, a JWT, a tracked `.env` or key file) — false positives are allowlisted by fingerprint with a reason. **Since 2026-12 it also guards personal and company data** (see below) |
+| Personal and company data in the repository | Owner data is never committed: imports read a private volume or an upload. `scripts/check-secrets.mjs` normalises digits (Arabic-Indic, Persian, spaced, dashed, bracketed, dotted or underscored groups) and looks for card numbers, PIN fields (also as an assertion, `expect(card.pin).toBe(…)`), Egyptian mobiles, national IDs and SIM serials outside their **reserved synthetic shapes**. **What fails, where:** on the whole tree (every push and pull request) it fails on a credential, a card number that passes the Luhn check, a PIN field, a SIM serial and a forbidden path — a tracked `apps/api/assets/` or `*-go-live/` path, `.wip-notes/`, an owner's file (sheets, documents, mail, archives, database exports: `xlsx`, `csv`, `docx`, `pptx`, `msg`, `pst`, `zip`, `tar`, `gz`, `bson`, `sql`, `sqlite`, `db`, `archive` …), a file named with 11+ digits, an image, SVG or PDF that is not an approved file, or the signed ID-card artwork under any name; mobiles, national IDs and 16-digit numbers that fail Luhn are only **counted** there (hundreds of older synthetic ones predate the reserved shapes; moving them is a follow-up, after which the tree runs `--strict`). In **diff mode** — every pull request, and every push to `main` or `develop` — every rule fails on a value the change ADDS, in every blob any commit added (a merge's own resolution included) and every commit message. It never prints a digit of what it finds, not even in a file name, and its fingerprints hash the line's shape, never the value; the allowlist (maintainer-reviewed, CODEOWNERS) takes a reason with every entry, its paths are folders or exact files, and a path entry never covers a commit message. Reserved shapes, the only ones specs, fixtures, docs and messages use: card = issuer's 9-digit prefix + `000000` + one digit; PIN `0000`; mobile `0100000` + 4 digits; SIM `8920` + ≥ 10 zeros + a short index (19–20 digits); national ID `2 900101 GG 000 S K` (e.g. `29001010100001`); invented names; employee codes outside the live range (`99000xx`); obvious test plates; `TEST-` serials; ATM terminals `9999xxxx`. Error reports and logs share one personal-data field list (`PERSONAL_DATA_FIELD_NAMES`), and Sentry never captures an auth or fuel-card request body |
 
 ## 5. Auditability & monitoring
 
@@ -153,6 +154,19 @@ All 403s are audited (permission probing is a signal).
   keeps its row, naming the key and the route.
 - `Applicant.Export`/`Print`-class permissions exist precisely so bulk data egress is a
   *granted, audited* capability — every export records who, what filter, and when.
+- **Offline use on a phone** ([ADR-043](../03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md)).
+  Turning it on for a phone is audited as `offlineGrantIssued` (the grant, its device label, its
+  unlock method), and every revocation of that phone's grant as `offlineGrantRevoked`, with the
+  recorded reason and the actor: the person, an administrator, the grant's owner for the phone's
+  own wipe report, or no one when a contact with the grant (the anonymous check, or a renew beside
+  the person's session) found the account stopped, no longer eligible or the switch off, or when
+  an issue or a renew found it had raced a revocation (the reason is then that revocation's). A
+  grant is revoked once; a later decision about it writes no second row. **Grant renewals are not
+  audited**, as session refreshes are not: `lastContactAt` on the grant is their record. Which
+  decisions revoke a grant: [account lifecycle](../02-architecture/account-lifecycle.md) §8. The
+  check secret is a bearer value of which the server keeps only the SHA-256: error tracking never
+  captures a body under `/api/v1/auth/offline` and scrubs `checkSecret` from every event, and the
+  logger redacts it (DEC-34's mechanism).
 
 ## 6. Secure development lifecycle
 

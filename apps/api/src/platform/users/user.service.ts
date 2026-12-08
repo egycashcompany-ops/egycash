@@ -566,6 +566,16 @@ class UserService {
     return userRepository.localesAmong(userIds);
   }
 
+  /**
+   * Each account's reading language and permission version, in one read (see
+   * `userRepository.readersAmong`).
+   */
+  async readersAmong(
+    userIds: readonly string[],
+  ): Promise<{ id: string; locale: 'ar' | 'en'; permissionVersion: number }[]> {
+    return userRepository.readersAmong(userIds);
+  }
+
   async findByEmail(email: string): Promise<UserDoc | null> {
     return userRepository.findByEmail(email);
   }
@@ -665,6 +675,8 @@ class UserService {
     query: ListUsersQuery,
     scope: ScopeSelector,
     holderIds?: readonly string[],
+    /** Accounts to leave out — the current holders of `withoutRoleId`. */
+    excludedIds?: readonly string[],
   ): Promise<Paginated<UserDoc>> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = query.status;
@@ -678,8 +690,13 @@ class UserService {
       filter['organization.jobTitleId'] = {
         $in: query.jobTitleId.map((id) => new Types.ObjectId(id)),
       };
-    if (holderIds !== undefined)
-      filter._id = { $in: holderIds.map((id) => new Types.ObjectId(id)) };
+    if (holderIds !== undefined || excludedIds !== undefined)
+      filter._id = {
+        ...(holderIds === undefined ? {} : { $in: holderIds.map((id) => new Types.ObjectId(id)) }),
+        ...(excludedIds === undefined
+          ? {}
+          : { $nin: excludedIds.map((id) => new Types.ObjectId(id)) }),
+      };
     // `kind` is derived, so it narrows on the two fields it is derived FROM. `system` is the
     // absence of both, which is why it cannot be expressed as one equality.
     if (query.kind === 'employee') filter.employeeId = { $ne: null };

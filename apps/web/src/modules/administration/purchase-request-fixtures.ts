@@ -117,7 +117,7 @@ export const purchaseRequestDetail = (
   notes: null,
   businessDate: '2026-11-26',
   requester: {
-    employeeCode: '0100052',
+    employeeCode: '9910052',
     jobTitle: { ar: 'أخصائي شئون إدارية', en: 'Administrative specialist' },
     departmentId: 'd-1',
     departmentName: { ar: 'الشئون الإدارية', en: 'Administrative Affairs' },

@@ -3,6 +3,8 @@
 // Rendered statically, the way the welcome page's own spec renders it: the decision is pinned in
 // `punch-card-view.spec.ts`; this file pins the words, the times and the one button that may be
 // pressed — the punch lives only when the location is good.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -50,7 +52,7 @@ const FROM_DEVICE: MyPunchDto = {
 
 const noop = (): void => undefined;
 
-const render = (view: PunchCardView, locale: Locale = 'ar'): string => {
+const render = (view: PunchCardView, locale: Locale = 'ar', offline = false): string => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
@@ -68,6 +70,7 @@ const render = (view: PunchCardView, locale: Locale = 'ar'): string => {
         onAllowLocation={noop}
         onRetryLocation={noop}
         onRetryLoad={noop}
+        offline={offline}
       />
     </Provider>,
   );
@@ -489,6 +492,157 @@ describe('waiting and failing', () => {
 
   it('says the day could not be read, with a retry', () => {
     expect(render({ state: 'error', error: new Error('down') })).toContain(ar('common.retry'));
+  });
+});
+
+// Offline-mode design §3.10: a check-in takes its time from the server, so it is never made without
+// one and never queued for later. The card says why, and offers no punch.
+describe('not online — the check-in needs the server', () => {
+  const note = (html: string): string | undefined =>
+    /<div[^>]*data-punch-offline="true"[^>]*>/.exec(html)?.[0];
+
+  /** The card's punch button, if it draws one at all. */
+  const punchButton = (html: string): string | undefined =>
+    /<button[^>]*data-primary-action="true"[^>]*>/.exec(html)?.[0];
+
+  it('says why in place of the punch button, in either language', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render(readyView(), locale, true);
+      expect(html).toContain(translate(locale, 'platform.offline.punch'));
+      expect(note(html) ?? '').toContain('role="status"');
+      // No button at all, not a greyed one: nothing to tap, nothing to wonder about.
+      expect(punchButton(html)).toBeUndefined();
+      expect(html).not.toContain('<button');
+    }
+  });
+
+  it('offers no check-out either', () => {
+    const html = render(readyView({ kind: 'out', checkIn: FROM_PHONE }), 'ar', true);
+    expect(html).toContain(ar('platform.offline.punch'));
+    expect(punchButton(html)).toBeUndefined();
+    expect(html).not.toContain('<button');
+  });
+
+  it('says why instead of a spinner that never ends, or an error, when nothing was read yet', () => {
+    const loading = render({ state: 'loading' }, 'ar', true);
+    expect(loading).toContain(ar('platform.offline.punch'));
+    expect(loading).not.toContain(ar('common.loading'));
+    const failed = render({ state: 'error', error: new TypeError('Failed to fetch') }, 'ar', true);
+    expect(failed).toContain(ar('platform.offline.punch'));
+    expect(failed).not.toContain(ar('common.retry'));
+  });
+
+  it('adds nothing where no punch was on offer', () => {
+    const done = render(
+      { state: 'done', ...DAY, checkIn: FROM_PHONE, checkOut: FROM_DEVICE, next: null },
+      'ar',
+      true,
+    );
+    expect(note(done)).toBeUndefined();
+  });
+
+  it('says nothing of it while online', () => {
+    for (const view of [readyView(), { state: 'loading' } as const]) {
+      expect(note(render(view))).toBeUndefined();
+    }
+    expect(primaryButton(render(readyView()))).not.toContain('disabled=""');
+  });
+});
+
+// S4 (§3.10): not online, what can be done instead of the check-in is offered — a correction
+// request, whose dialog may queue it on the phone — while the check-in itself stays refused.
+describe('not online — the correction request instead (`punchRegularize`)', () => {
+  const offering = (view: PunchCardView, locale: Locale = 'ar'): string => {
+    const store = configureStore({
+      reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+      preloadedState: {
+        locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
+        auth: { me: null, status: 'signedIn' as const },
+        ui: { theme: 'light' as const, sidebarOpen: false },
+      },
+    });
+    return renderToStaticMarkup(
+      <Provider store={store}>
+        <MobilePunchCardView
+          view={view}
+          onRegister={noop}
+          onPunch={noop}
+          onAllowLocation={noop}
+          onRetryLocation={noop}
+          onRetryLoad={noop}
+          offline
+          onRegularize={noop}
+        />
+      </Provider>,
+    );
+  };
+  const action = (html: string): string | undefined =>
+    /<button[^>]*data-punch-regularize="true"[^>]*>[^<]*<\/button>/.exec(html)?.[0];
+
+  it('offers it under the reason, in either language, and still no check-in', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = offering(readyView(), locale);
+      expect(html).toContain(translate(locale, 'platform.offline.punch'));
+      expect(action(html)).toContain(translate(locale, 'platform.offline.punchRegularize'));
+      expect(html).not.toContain('data-primary-action="true"');
+    }
+  });
+
+  it('offers it when nothing was read yet too', () => {
+    expect(action(offering({ state: 'loading' }))).toBeDefined();
+    expect(
+      action(offering({ state: 'error', error: new TypeError('Failed to fetch') })),
+    ).toBeDefined();
+  });
+
+  it('is the only button the card draws offline: its action is the dialog, never a punch', () => {
+    const html = offering(readyView());
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+
+  it('is not offered where the card is not given it, nor online', () => {
+    expect(render(readyView(), 'ar', true)).not.toContain('data-punch-regularize');
+    expect(
+      renderToStaticMarkup(
+        <Provider
+          store={configureStore({
+            reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+          })}
+        >
+          <MobilePunchCardView
+            view={readyView()}
+            onRegister={noop}
+            onPunch={noop}
+            onAllowLocation={noop}
+            onRetryLocation={noop}
+            onRetryLoad={noop}
+            onRegularize={noop}
+          />
+        </Provider>,
+      ),
+    ).not.toContain('data-punch-regularize');
+  });
+
+  it('is given by the card only where a filing could wait: a copy of this account on the phone', () => {
+    // Without one, the dialog could not queue the filing, and with no network it would fail at
+    // once: the card then offers nothing more than it did before S4 (`useFilingCanWait`).
+    const card = readFileSync(
+      fileURLToPath(new URL('./MobilePunchCard.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(card).toMatch(/const filingCanWait = useFilingCanWait\(\);/);
+    expect(card).toMatch(
+      /onRegularize=\{\s*canRegularize && filingCanWait \? \(\) => setRegularizing\(shownDay\) : undefined\s*\}/,
+    );
+  });
+
+  it('the words are the reviewed ones', () => {
+    expect(translate('ar', 'platform.offline.punchRegularize')).toBe(
+      'إذا فاتك التسجيل، يمكنك تقديم طلب تصحيح.',
+    );
+    expect(translate('en', 'platform.offline.punchRegularize')).toBe(
+      'If you missed it, you can file a correction request.',
+    );
   });
 });
 

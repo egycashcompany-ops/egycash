@@ -105,7 +105,7 @@ const receipt = (over: Partial<FleetReceiptDto> = {}): FleetReceiptDto => ({
   vehicleId: 'v-204',
   vehicleCode: '204',
   driverEmployeeId: null,
-  driverName: 'أيمن حسن مصطفى',
+  driverName: 'رامز حسن مصطفى',
   kind: 'fuel',
   source: 'card',
   cardId: 'c-1',

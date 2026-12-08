@@ -115,7 +115,7 @@ const plantPeople = async (): Promise<void> => {
     {
       ...common,
       _id: GUARD,
-      code: '0100026',
+      code: '9910026',
       status: 'active',
       // THE OLD FIELD, deliberately disagreeing with the register (ADR-042's drift window).
       officer: {
@@ -126,7 +126,7 @@ const plantPeople = async (): Promise<void> => {
         retirementDate: null,
       },
     },
-    { ...common, _id: LEAVER, code: '0100027', status: 'exited', employeeNumber: '0027' },
+    { ...common, _id: LEAVER, code: '9910027', status: 'exited', employeeNumber: '0027' },
   ]);
 };
 
@@ -208,7 +208,7 @@ describe('POST /security/weapon-licenses', () => {
   it('files a company licence and denormalizes the holder’s code', async () => {
     const licence = await fileCompanyLicence();
 
-    expect(licence.employeeCode).toBe('0100026');
+    expect(licence.employeeCode).toBe('9910026');
     expect(licence.employeeNameAr).toBe('محمد أحمد على');
     expect(licence.ownership).toBe('company');
     expect(licence.kind).toBe('secured');
@@ -360,13 +360,13 @@ describe('GET /security/weapon-licenses', () => {
   it('finds a licence by the holder’s employee code', async () => {
     await fileCompanyLicence();
     const res = await request(app)
-      .get(`${URL}?search=0100026`)
+      .get(`${URL}?search=9910026`)
       .set(...auth(readerToken));
 
     expect(res.status).toBe(200);
     const rows = data<SecurityWeaponLicenseDto[]>(res);
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((row) => row.employeeCode === '0100026')).toBe(true);
+    expect(rows.every((row) => row.employeeCode === '9910026')).toBe(true);
   });
 
   it('lists one holder’s licences through /by-employee', async () => {

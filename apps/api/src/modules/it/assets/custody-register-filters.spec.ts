@@ -335,7 +335,7 @@ describe('what the search box matches', () => {
   it('finds the code, the name or the serial anywhere in it, whatever the letter case', () => {
     expect(pattern('lenovo').test('Lenovo ThinkCentre neo 50a 24')).toBe(true);
     expect(pattern('ast-0012').test('AST-00121')).toBe(true);
-    expect(pattern('kx8z').test('PF5KX8ZT')).toBe(true);
+    expect(pattern('kx8z').test('TEST-KX8Z')).toBe(true);
   });
 
   it('takes what was typed literally — a bracket or a dot is not a pattern', () => {
@@ -348,7 +348,7 @@ describe('what the search box matches', () => {
   it('folds Arabic-Indic digits and drops the direction marks a copied serial carries', () => {
     expect(pattern('٥٠a').test('neo 50a 24')).toBe(true);
     expect(pattern('۲۴').test('neo 50a 24')).toBe(true);
-    expect(pattern('\u200ePF5KX8ZT\u200f').test('PF5KX8ZT')).toBe(true);
+    expect(pattern('\u200eTEST-KX8Z\u200f').test('TEST-KX8Z')).toBe(true);
   });
 
   it('finds a name kept in Arabic digits by any digit set — the register keeps names as typed', () => {

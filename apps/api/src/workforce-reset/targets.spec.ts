@@ -105,9 +105,12 @@ describe('what the classification decides', () => {
       'hr_employee_files',
       'hr_employee_id_card_prints',
       'operations_crew_assignments',
+      'atm_crew_assignments',
+      'atm_crew_roles',
       'fleet_driver_profiles',
       'it_asset_assignments',
       'it_consumable_memos',
+      'offline_grants',
     ]) {
       expect(find(collection)?.action, collection).toBe('purge');
     }

@@ -36,7 +36,7 @@ const VAN: VanLoadSheetInput['van'] = {
   vehicleId: 'v-104',
   vehicleCode: '104',
   captains: [
-    { employeeId: 'c2', code: null, fullNameAr: 'شادي محمد أحمد' },
+    { employeeId: 'c2', code: null, fullNameAr: 'زاهر محمد أحمد' },
     { employeeId: 'c3', code: null, fullNameAr: 'كريم سمير علي' },
   ],
   specialist1: [{ employeeId: 's1', code: null, fullNameAr: 'ياسر عبد الحميد' }],
@@ -91,7 +91,7 @@ describe('the van’s load sheet (provisional)', () => {
 
   it('says the day, the captains, the specialists the van has, its direction and time', () => {
     expect(sheet.subtitle).toContain('2026-11-12');
-    expect(sheet.subtitle).toContain('شادي محمد أحمد، كريم سمير علي');
+    expect(sheet.subtitle).toContain('زاهر محمد أحمد، كريم سمير علي');
     expect(sheet.subtitle).toContain(`${ar('operations.crew.slot.specialist1')}: ياسر عبد الحميد`);
     // No second specialist on this van: no line for one.
     expect(sheet.subtitle).not.toContain(ar('operations.crew.slot.specialist2'));
@@ -103,7 +103,7 @@ describe('the van’s load sheet (provisional)', () => {
     const at = (part: string): number => sheet.subtitle.indexOf(part);
     const time = at(`${ar('operations.crew.plannedTime')}: 09:00`);
     const direction = at(`${ar('operations.crew.direction')}: مدينة نصر`);
-    const captains = at('شادي محمد أحمد');
+    const captains = at('زاهر محمد أحمد');
     expect(at('2026-11-12')).toBeGreaterThan(-1);
     expect(time).toBeGreaterThan(at('2026-11-12'));
     expect(direction).toBeGreaterThan(time);
@@ -200,7 +200,7 @@ describe('the van’s load sheet (provisional)', () => {
     const handedLine = ar('operations.handover.sheet.handedOver', { what: handed });
     expect(recordSheet.subtitle).toContain(handedLine);
     expect(recordSheet.subtitle.indexOf(handedLine)).toBeGreaterThan(
-      recordSheet.subtitle.indexOf('شادي محمد أحمد'),
+      recordSheet.subtitle.indexOf('زاهر محمد أحمد'),
     );
     // Each محصنة at its stage now — out for delivery, delivered.
     expect(recordSheet.rows.map((cells) => cells[4])).toEqual([

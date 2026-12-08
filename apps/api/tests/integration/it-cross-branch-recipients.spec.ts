@@ -119,7 +119,7 @@ const plantEmployee = async (
     employeeNumber: code.slice(-4),
     code,
     status,
-    personal: { fullNameAr, nationalId: '28001010101010' },
+    personal: { fullNameAr, nationalId: '29001010100013' },
     employment: {
       jobTitleId: new Types.ObjectId(),
       departmentId: department,
@@ -399,7 +399,7 @@ describe('a hand-over to another branch — registered in the sender’s, the pa
     const registered = await api.post('/mobile-lines', {
       network: 'vodafone',
       phoneNumber: '01100000091',
-      accountNumber: '8.29280625.1',
+      accountNumber: '9.00000002.1',
       ratePlan: '2025 Business Flex 80',
       branchId: branchAId,
     });

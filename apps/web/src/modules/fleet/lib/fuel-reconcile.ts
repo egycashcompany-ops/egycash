@@ -7,7 +7,7 @@
 // (409 `FLEET_FUEL_RECONCILE_CARD_CHANGED`) can no longer take the sheet's balance from this read:
 // it leaves the selection and «تحديد الكل» passes it by; the sheet must be read again.
 //
-// 6d: a line read while «تصحيح أرقام الكروت» is pending for its card (the 0849 pair, `inRepair`)
+// 6d: a line read while «تصحيح أرقام الكروت» is pending for its card (the repair pair, `inRepair`)
 // takes no ✓ — its name sits on the other card's record, so the sheet's figure would land on the
 // wrong card. «تحديد الكل» passes it by and a bulk ✓ leaves it out; its ✗ stays (nothing moves), so
 // it may still be ticked by hand for a bulk ✗.
@@ -86,11 +86,11 @@ export const timeOf = (iso: string): string => {
 };
 /** The last four characters of a number, spaces dropped — the sheet shows only those. */
 export const lastFour = (number: string): string => number.replace(/\s+/gu, '').slice(-4);
-/** A hidden number as the boards write it: «•••• 0021». */
+/** A hidden number as the boards write it: «•••• 0005». */
 export const dots = (number: string): string => `•••• ${lastFour(number)}`;
 /**
- * A sheet's number as the sheet shows it: «548 •••• 0021» — its printed start, then the last four —
- * for a masked number («548**********0021»); any other number as the boards hide one.
+ * A sheet's number as the sheet shows it: «548 •••• 0005» — its printed start, then the last four —
+ * for a masked number («548**********0005»); any other number as the boards hide one.
  */
 export const maskedOf = (number: string): string => {
   const masked = /^(\d*)[*xX•●·#]+(\d{4,})$/u.exec(number.replace(/\s+/gu, ''));
@@ -252,7 +252,7 @@ export const movedCardIds = (error: unknown): string[] =>
 /** The cards already decided in this session. */
 export const decidedCardIds = (error: unknown): string[] =>
   refusedCardIds(error, ErrorCodes.FLEET_FUEL_RECONCILE_DECIDED);
-/** 6d: the cards whose ✓ waits for «تصحيح أرقام الكروت» (the 0849 pair). */
+/** 6d: the cards whose ✓ waits for «تصحيح أرقام الكروت» (the repair pair). */
 export const inRepairCardIds = (error: unknown): string[] =>
   refusedCardIds(error, ErrorCodes.FLEET_FUEL_RECONCILE_IN_REPAIR);
 

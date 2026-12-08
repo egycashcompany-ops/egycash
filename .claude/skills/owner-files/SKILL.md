@@ -28,6 +28,15 @@ Owner files, saved attachments, extracts, converted output and helper scripts al
 move it to `<S>/in` first. Before finishing, `git status --short` must show nothing you did not
 mean to commit.
 
+**An owner file never goes into git, and neither does any value copied out of it.** Not as data a
+deploy imports, not in a spec, fixture, comment, document, CHANGELOG line or commit message. Real
+data reaches the product only through the database: an import reads a private path on the server's
+volume (the operator CLIs' `--file`) or an upload screen, and never a folder in the build. Specs and
+examples use the reserved synthetic shapes listed in the header of `scripts/check-secrets.mjs`
+(card number, PIN `0000`, mobile `0100000xxxx`, employee code `99xxxxx` …), and that guard runs in
+CI over every commit of a pull request. This is the 2026-12 security remediation's rule: the
+repository was public while real fuel cards, PINs, phones and names sat in it.
+
 ## 2. Which reader
 
 | File                                                                                      | Reader                                                            | Notes                                                                                                                                                                                              |
@@ -44,7 +53,7 @@ mean to commit.
 
 - A merged title row becomes the header (`Unnamed: 1…`), and the real header shows as the first data row.
 - Empty cells print `NaN`, and an integer column with blanks prints `8.0`.
-- In a numeric column with any blank, **long numbers lose digits**: a national ID `29801011234567` prints as `2.980101e+13`. Take IDs, account, card and phone numbers only from openpyxl.
+- In a numeric column with any blank, **long numbers lose digits**: a national ID `29001010100001` prints as `2.900101e+13`. Take IDs, account, card and phone numbers only from openpyxl.
 - Display formats are lost: thousands separators, dd/mm/yyyy.
 - Formulas show only their saved results; a workbook written by a script or a web export has none, so they print `NaN`.
 - **Hidden sheets are included** with no sign that they were hidden.

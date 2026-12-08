@@ -127,9 +127,9 @@ describe('ChangeEmployeeCodeSchema — changing a code by hand (ADR-017, amended
     ChangeEmployeeCodeSchema.safeParse({ code, reason, version: 0 }).success;
 
   it('accepts the company\'s own shape: 3 digits of branch, then at least 4 of number', () => {
-    expect(ok('0100004')).toBe(true);
+    expect(ok('9910004')).toBe(true);
     expect(ok('07012345')).toBe(true);
-    expect(ok(' 0100004 ')).toBe(true);
+    expect(ok(' 9910004 ')).toBe(true);
   });
 
   /**
@@ -146,10 +146,10 @@ describe('ChangeEmployeeCodeSchema — changing a code by hand (ADR-017, amended
   it('holds everybody but an external person to what the roster import would accept', () => {
     for (const origin of ['recruitment', 'direct'] as const) {
       const fits = (code: string): boolean => employeeCodePatternFor(origin).test(code);
-      expect(fits('0100004'), origin).toBe(true);
+      expect(fits('9910004'), origin).toBe(true);
       expect(fits('010004'), origin).toBe(false);
-      expect(fits('BR-0100004'), origin).toBe(false);
-      expect(fits('0100004A'), origin).toBe(false);
+      expect(fits('BR-9910004'), origin).toBe(false);
+      expect(fits('9900071A'), origin).toBe(false);
     }
   });
 
@@ -158,12 +158,12 @@ describe('ChangeEmployeeCodeSchema — changing a code by hand (ADR-017, amended
     const fits = (code: string): boolean => employeeCodePatternFor('external').test(code);
     expect(ok('C5')).toBe(true);
     expect(fits('C5')).toBe(true);
-    expect(fits('0100004A')).toBe(true);
+    expect(fits('9900071A')).toBe(true);
     expect(fits('C')).toBe(false);
   });
 
   it('requires a reason — a code is changed by somebody deciding to, and the record says why', () => {
-    expect(ok('0100004', '')).toBe(false);
-    expect(ok('0100004', '  ')).toBe(false);
+    expect(ok('9910004', '')).toBe(false);
+    expect(ok('9910004', '  ')).toBe(false);
   });
 });

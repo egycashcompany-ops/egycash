@@ -15,8 +15,21 @@
 // already knows how to render a salary that was withheld. An employee sees their placement without
 // their pay; a manager who holds `employee.viewCompensation` sees their own pay on the same screen,
 // through the same code, with no exception written for either of them.
+//
+// While the offline copy is open (offline-mode design §3.6) the full profile is not there: it holds
+// the masked national ID, addresses and, for some, the salary, so it is never saved on a phone. The
+// page then shows the narrow summary card the copy holds (the code, the name and where the person
+// sits; no national ID, contact or pay), with when it was saved, and `profileNeedsConnection`. The
+// photo is not saved either: the initials stand in for it.
+import { type Locale } from '@ecms/contracts';
 import { Portrait } from '../../../../../shared/ui/Portrait';
-import { useMyPhotoUrl } from '../../../../../platform/home/home-api';
+import {
+  MY_SUMMARY_KEY,
+  useMyEmployeeSummary,
+  useMyPhotoUrl,
+} from '../../../../../platform/home/home-api';
+import { LastUpdated } from '../../../../../platform/offline/LastUpdated';
+import { useAppSelector } from '../../../../../store';
 import { Link } from 'react-router-dom';
 import { useT } from '../../../../../platform/localization/useT';
 import { useCan } from '../../../../../platform/rbac/Can';
@@ -38,7 +51,75 @@ const Shortcut = ({ to, label }: { to: string; label: string }): JSX.Element => 
   </Link>
 );
 
+/** One line of the offline summary card. */
+const SummaryItem = ({ label, value }: { label: string; value: string }): JSX.Element => (
+  <div>
+    <dt className="text-xs text-slate-400">{label}</dt>
+    <dd className="mt-1 text-slate-700 dark:text-slate-200">{value}</dd>
+  </div>
+);
+
+/** The page while the offline copy is open: the summary card the copy holds, and no more. */
+const MyProfileOffline = (): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const card = useMyEmployeeSummary().data ?? null;
+  const name =
+    card === null ? '' : locale === 'en' ? (card.fullNameEn ?? card.fullNameAr) : card.fullNameAr;
+  return (
+    <PageContainer>
+      <PageHeader
+        title={t('employees.mine.title')}
+        breadcrumbs={[{ label: t('employees.mine.title') }]}
+        leading={<Portrait url={null} name={card?.fullNameAr ?? ''} size="lg" />}
+      />
+      <LastUpdated queryKeys={[MY_SUMMARY_KEY]} />
+      {card === null ? (
+        <EmptyState title={t('platform.offline.notSaved')} />
+      ) : (
+        <Card>
+          <CardBody>
+            <dl data-offline-summary="true" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <dt className="text-xs text-slate-400">{t('employees.account.employeeCode')}</dt>
+                <dd className="mt-1 font-mono text-slate-700 dark:text-slate-200" dir="ltr">
+                  {card.code}
+                </dd>
+              </div>
+              <SummaryItem label={t('employees.columns.name')} value={name} />
+              {card.jobTitle !== null && (
+                <SummaryItem
+                  label={t('employees.columns.jobTitle')}
+                  value={card.jobTitle[locale]}
+                />
+              )}
+              {card.department !== null && (
+                <SummaryItem
+                  label={t('employees.columns.department')}
+                  value={card.department[locale]}
+                />
+              )}
+              {card.branch !== null && (
+                <SummaryItem label={t('employees.columns.branch')} value={card.branch[locale]} />
+              )}
+            </dl>
+          </CardBody>
+        </Card>
+      )}
+      <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+        {t('platform.offline.profileNeedsConnection')}
+      </p>
+    </PageContainer>
+  );
+};
+
 export const MyProfilePage = (): JSX.Element => {
+  const offline = useAppSelector((state) => state.auth.status === 'offline');
+  return offline ? <MyProfileOffline /> : <MyProfileOnline />;
+};
+
+/** The page with a session: the full profile, as the server redacts it for the caller. */
+const MyProfileOnline = (): JSX.Element => {
   const t = useT();
   const can = useCan();
   const { data: employee, isLoading, isError, error, refetch } = useMyEmployeeProfile();

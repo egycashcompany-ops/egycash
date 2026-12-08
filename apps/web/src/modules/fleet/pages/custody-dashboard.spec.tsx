@@ -254,7 +254,7 @@ const dashboard: FleetCustodyDashboardDto = {
   drivers: [
     {
       driverEmployeeId: 'e-7',
-      driverName: 'محمد رأفت عبد الله',
+      driverName: 'مدحت رأفت عبد الله',
       maintenance: 0,
       fuel: 500,
       tyres: 1400,
@@ -437,7 +437,7 @@ const movement = (over: Partial<FleetCustodyMovementDto>): FleetCustodyMovementD
   vehicleId: 'v-150',
   vehicleCode: '150',
   driverEmployeeId: 'e-1',
-  driverName: 'إبراهيم جميل رمضان داود',
+  driverName: 'إبراهيم نبيل رمضان داود',
   fuelType: 'petrol92',
   company: 'chillout',
   detail: null,
@@ -2811,7 +2811,7 @@ describe('«السجل» — every car’s own log, over the board', () => {
       'c204w',
     ]);
     expect(text(logRow(html, 'c204f'))).toBe(
-      '2026/10/05 وقود (سولار) وطنية (Wataniya) إبراهيم جميل رمضان داود خصم الإيصالات 500.00 ج.م.',
+      '2026/10/05 وقود (سولار) وطنية (Wataniya) إبراهيم نبيل رمضان داود خصم الإيصالات 500.00 ج.م.',
     );
     expect(logRow(html, 'c204f')).toContain('data-custody-company-badge="wataniya"');
     expect(logRow(html, 'c204f')).toContain(COMPANY.wataniya.badge);
@@ -2822,7 +2822,7 @@ describe('«السجل» — every car’s own log, over the board', () => {
     expect(logRow(html, 'c204n')).not.toContain('data-custody-company-badge');
     // Not fuel: no company at all.
     expect(text(logRow(html, 'c204w'))).toBe(
-      '2026/10/02 غسيل — إبراهيم جميل رمضان داود خصم الإيصالات 120.00 ج.م.',
+      '2026/10/02 غسيل — إبراهيم نبيل رمضان داود خصم الإيصالات 120.00 ج.م.',
     );
     // «صيانة»: a receipt like the rest — no company, here no driver, «خصم الإيصالات» its source,
     // in the row's plain ink. No dealership bill is a line of the car's log.

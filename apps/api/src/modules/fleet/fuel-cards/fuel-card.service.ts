@@ -1,6 +1,5 @@
 // Fuel cards: the registry of cards, the charging the clerk approves, and the transfers between
 // two cards. Every balance change is written with its movement in ONE transaction.
-import { readFile } from 'node:fs/promises';
 import { Types, type ClientSession, type FilterQuery } from 'mongoose';
 import {
   FLEET_DASHBOARD_FUEL_CARD_STATES,
@@ -56,7 +55,7 @@ import {
   type FleetFuelMovementRepair,
 } from './fuel-card.model';
 import { resolveFuelCardDocsCategoryId } from './fuel-card-files';
-import { goLiveThumbOf, hasThumb, validateThumb } from './fuel-card-thumbs';
+import { hasThumb, validateThumb } from './fuel-card-thumbs';
 
 /** A card's audit ref — the realtime entity `fleet.fuelCard` the cards and charging screens follow. */
 export const fuelCardEntityRef = (id: string) => ({
@@ -870,7 +869,7 @@ class FleetFuelCardService {
           { field: 'params.id', code: 'INVALID', message: 'a sheet line is not changed here' },
         ]);
       }
-      // «تصحيح أرقام الكروت»: the record of a data repair (and, on the 0849 pair, of the opening's
+      // «تصحيح أرقام الكروت»: the record of a data repair (and, on the repair pair, of the opening's
       // difference) — never changed or removed, like the sheet's lines.
       if (line.kind === 'dataFix') {
         throw new ValidationError([
@@ -1080,8 +1079,8 @@ class FleetFuelCardService {
   //
   // 6d: the photo shows the PIN on its sticker. The full photo is read under `fleetFuelCard.reveal`
   // (the route, and the Files authorizer of `fuelCard` for the platform's own endpoints); every
-  // other reader of the cards gets the thumbnail — the go-live photo's committed one, or the one
-  // the browser sent beside the photo (`fuelCardThumb`, its own Files entity).
+  // other reader of the cards gets the thumbnail — the one the browser sent beside the photo
+  // (`fuelCardThumb`, its own Files entity; the go-live photos' were moved into Files once).
 
   /** A thumbnail the browser sent, checked from its header and stored as its own file. */
   private async uploadThumb(
@@ -1205,7 +1204,8 @@ class FleetFuelCardService {
 
   /**
    * A thumbnail for the photo the card already has — the back-fill of a photo uploaded before 6d,
-   * sent by the screen of an editor who may see the full photo. Replaces any thumbnail it had.
+   * sent by the screen of an editor who may see the full photo. Replaces any thumbnail it had; a
+   * write landing between this read and the card's update is caught by the card's version.
    */
   async setThumb(ctx: AuthContext, id: string, thumb: UploadedBinary): Promise<FuelCardWithCode> {
     validateThumb(thumb.buffer);
@@ -1254,23 +1254,19 @@ class FleetFuelCardService {
   }
 
   /**
-   * The photo's thumbnail — under the cards' view grant: the one the browser sent (its own Files
-   * entity), else the go-live photo's committed one (its path from the manifest only), else none.
+   * The photo's thumbnail — under the cards' view grant: its own Files entity (`fuelCardThumb`),
+   * the only place a thumbnail is ever read from; none yet → 404.
    */
   async readThumb(ctx: AuthContext, id: string): Promise<{ buffer: Buffer; mime: string }> {
     const card = await fleetFuelCardRepository.getById(id);
     const image = card.image ?? null;
     if (image === null) throw new NotFoundError('this card has no photo');
-    if (image.thumb != null) {
-      const { doc, buffer } = await fileService.readEntityOwnedBuffer(
-        ctx,
-        String(image.thumb.fileId),
-      );
-      return { buffer, mime: doc.mime };
-    }
-    const committed = goLiveThumbOf(image);
-    if (committed === null) throw new NotFoundError('this card has no thumbnail');
-    return { buffer: await readFile(committed), mime: 'image/jpeg' };
+    if (image.thumb == null) throw new NotFoundError('this card has no thumbnail');
+    const { doc, buffer } = await fileService.readEntityOwnedBuffer(
+      ctx,
+      String(image.thumb.fileId),
+    );
+    return { buffer, mime: doc.mime };
   }
 
   async deleteImage(ctx: AuthContext, id: string): Promise<FuelCardWithCode> {

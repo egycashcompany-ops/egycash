@@ -26,6 +26,7 @@ import {
   declareFeatureFlagSettings,
   declareSetting,
   listSettingDeclarations,
+  type SettingDeclaration,
 } from './settings.registry';
 import { settingsService } from './settings.service';
 import { registerAuthSettings } from '../auth/auth.settings';
@@ -60,6 +61,8 @@ const EXPECTED: Record<string, string[]> = {
     SettingKeys.AuthLoginIdentifiers,
     SettingKeys.ActivationLinkTtlHours,
     SettingKeys.PasskeysEnabled,
+    SettingKeys.OfflineEnabled,
+    SettingKeys.OfflinePilotAccounts,
   ],
   audit: [
     SettingKeys.AuditRetentionActivityDays,
@@ -87,7 +90,7 @@ afterEach(() => {
 });
 
 describe('the settings inventory the screen renders', () => {
-  it('declares sixty-four settings, and no key twice', () => {
+  it('declares sixty-six settings, and no key twice', () => {
     // Sixty-three since 18 November: `hr.attendance.minPunchGapMinutes`, which decides when two
     // scans are one visit to the reader, and `hr.attendance.countAbsence`, which decides whether a
     // working day with no scan is published as an absence. Both carry one of the owner's rulings,
@@ -96,17 +99,24 @@ describe('the settings inventory the screen renders', () => {
     //
     // Sixty-four since 22 November: `hr.attendance.departmentHours`, the hours each department
     // owes. It is the first setting the generic screen does not edit — see the type pin below.
+    //
+    // Sixty-five since 1 December: `auth.offline.enabled`, the organization switch for offline use
+    // on employees' phones (ADR-043), which ships off.
+    //
+    // Sixty-six since 2 December: `auth.offline.pilotAccounts`, the test accounts that may use
+    // offline mode while that switch is off (OM10 as built: no staging, so the phone QA runs in
+    // production on the owner's own accounts).
     registerAll();
     const keys = listSettingDeclarations().map((declaration) => declaration.key);
-    expect(keys).toHaveLength(64);
-    expect(new Set(keys).size).toBe(64);
+    expect(keys).toHaveLength(66);
+    expect(new Set(keys).size).toBe(66);
   });
 
   it('declares exactly the keys the contracts name — no more, no fewer', () => {
     registerAll();
     const declared = listSettingDeclarations().map((d) => d.key).sort();
     const expected = Object.values(EXPECTED).flat().sort();
-    expect(expected).toHaveLength(64);
+    expect(expected).toHaveLength(66);
     expect(declared).toEqual(expected);
   });
 
@@ -177,6 +187,100 @@ describe('the settings inventory the screen renders', () => {
       }),
     ).toThrow(/duplicate setting declaration/);
   });
+
+  // OM10, «مقفولة لحد التجربة»: offline use ships OFF, one switch for the whole organization, and
+  // is turned on for everyone only once the phone QA has passed — in production, on the pilot
+  // accounts below, since there is no staging (the owner's decision of 2026-12-02).
+  it('ships offline use off, as one organization switch', () => {
+    registerAll();
+    const offline = listSettingDeclarations().find((d) => d.key === SettingKeys.OfflineEnabled);
+    expect(offline?.defaultValue).toBe(false);
+    expect(offline?.allowedScopes).toEqual(['organization']);
+    expect(offline?.schema.safeParse(true).success).toBe(true);
+    expect(offline?.schema.safeParse('true').success).toBe(false);
+  });
+
+  // OM10 as built: while the switch is off, only these usernames get offline use. The screen edits
+  // it as a comma-separated list, and the server's 422 is the only statement of the rules.
+  describe('the pilot accounts for offline use', () => {
+    let declaration: SettingDeclaration;
+    // After the outer `beforeEach`, which empties the registry.
+    beforeEach(() => {
+      registerAll();
+      const found = listSettingDeclarations().find(
+        (d) => d.key === SettingKeys.OfflinePilotAccounts,
+      );
+      if (found === undefined) throw new Error('auth.offline.pilotAccounts is not declared');
+      declaration = found;
+    });
+    const pilots = (): SettingDeclaration => declaration;
+    const refusal = (value: unknown): string | null => {
+      const parsed = pilots().schema.safeParse(value);
+      return parsed.success ? null : (parsed.error.issues[0]?.message ?? 'refused');
+    };
+
+    it('ships empty, as one organization value, and is edited as a list', () => {
+      expect(pilots().defaultValue).toEqual([]);
+      expect(pilots().allowedScopes).toEqual(['organization']);
+      // The duplicate check is a refinement; the screen still reads `array`, and offers a list.
+      const definition = settingsService
+        .listDefinitions()
+        .find((d) => d.key === SettingKeys.OfflinePilotAccounts);
+      expect(definition?.type).toBe('array');
+    });
+
+    // It names production accounts, and only the settings page reads it (`GET /settings/me`).
+    it('is sent only to the settings page readers, and is the only setting that is', () => {
+      expect(pilots().viewersOnly).toBe(true);
+      expect(
+        listSettingDeclarations()
+          .filter((d) => d.viewersOnly === true)
+          .map((d) => d.key),
+      ).toEqual([SettingKeys.OfflinePilotAccounts]);
+    });
+
+    it('takes usernames by the account rules, trimmed, and keeps them as typed', () => {
+      expect(pilots().schema.parse([' Ahmed.Ali ', '001025', 'qa_tester-2'])).toEqual([
+        'Ahmed.Ali',
+        '001025',
+        'qa_tester-2',
+      ]);
+      expect(pilots().schema.parse([])).toEqual([]);
+    });
+
+    it.each([
+      ['too short', ['ab']],
+      ['a space inside', ['ahmed ali']],
+      ['an email, not a username', ['ahmed@egycash.local']],
+      ['starts with a dot', ['.ahmed']],
+      ['an Arabic name', ['أحمد']],
+      ['empty', ['']],
+      ['not a string', [1025]],
+      ['not a list', 'ahmed.ali'],
+    ])('refuses %s', (_label, value) => {
+      expect(refusal(value)).not.toBeNull();
+    });
+
+    it('names the entry it refuses, since the page shows only the first refusal', () => {
+      expect(refusal(['pilot.one', 'pilot two', 'pilot.three'])).toBe(
+        '"pilot two" is not a username (letters, digits, dot, underscore or hyphen)',
+      );
+      expect(refusal(['pilot.one', ' ab '])).toMatch(/^"ab" is not a username \(/);
+    });
+
+    it('refuses more than twenty, and takes twenty', () => {
+      const names = (n: number) => Array.from({ length: n }, (_, i) => `pilot.${String(i + 1)}`);
+      expect(refusal(names(20))).toBeNull();
+      expect(refusal(names(21))).toMatch(/at most 20/);
+    });
+
+    it('refuses an account listed twice, also when only the case differs', () => {
+      expect(refusal(['pilot.one', 'pilot.one'])).toMatch(/listed twice/);
+      expect(refusal(['pilot.one', 'Pilot.One'])).toMatch(/^"Pilot\.One" is listed twice/);
+      expect(refusal([' pilot.one', 'PILOT.ONE '])).toMatch(/listed twice/);
+      expect(refusal(['pilot.one', 'pilot.two'])).toBeNull();
+    });
+  });
 });
 
 describe('the signature block on a printed Fleet report', () => {
@@ -199,7 +303,7 @@ describe('the signature block on a printed Fleet report', () => {
     for (const key of SIGNATORIES) expect(declared.has(key), key).toBe(true);
   });
 
-  it('ships the real names as DEFAULTS, so a fresh install prints a complete document', () => {
+  it('ships the offices as DEFAULTS and no name — names are saved settings', () => {
     registerFleetSettings();
     const byKey = new Map(listSettingDeclarations().map((d) => [d.key, d]));
     expect(byKey.get(FleetSettingKeys.ReportPreparedByTitle)?.defaultValue).toBe('القائم بالأعمال');
@@ -207,8 +311,14 @@ describe('the signature block on a printed Fleet report', () => {
     expect(byKey.get(FleetSettingKeys.ReportEndorsementNote)?.defaultValue).toBe(
       'يُرجى المراجعة والتصديق على إجمالي المصروفات',
     );
-    for (const key of SIGNATORIES) {
-      expect(String(byKey.get(key)?.defaultValue ?? ''), `${key} has a real default`).not.toBe('');
+    for (const key of [
+      FleetSettingKeys.ReportPreparedByName,
+      FleetSettingKeys.ReportApprovedByName,
+      FleetSettingKeys.ReportEndorsedByName,
+    ]) {
+      // People's names are what the Fleet settings screen saves; the 2026-12 deploy copied the
+      // names the reports printed until then, once.
+      expect(byKey.get(key)?.defaultValue, `${key} names nobody`).toBe('');
     }
   });
 

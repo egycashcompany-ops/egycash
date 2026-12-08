@@ -14,7 +14,9 @@
 //     run cut off part-way has moved what it reached, and a 409 found a blocker the preview did
 //     not show yet — either way the dialog's preview and the card's banner read the server again;
 //   · a leader-departments save stales the leader pickers' names (`['atm','leaders']`): the next
-//     close or edit dialog offers the people of the departments just ticked;
+//     close or edit dialog offers the people of the departments just ticked — and, after them, the
+//     crew board and «القادة والأخصائيون» (`['atm','crewBoard']`, `['atm','crewRoles']`), whose
+//     people are the same ticks, each in their branch (docs/12-planning/atm-crew-board.md R-5, §10.6);
 //   · a display save puts its own answer in the cache: every ATM page draws with it at once, the
 //     settings page's own preview included;
 //   · a move preview exists only for a STORED source — any other branch is a 404 — so a links save
@@ -33,12 +35,14 @@ import {
   type AtmBranchMovePreviewDto,
   type AtmLegacyImportBody,
   type AtmLegacySource,
+  type AtmLegacySourceDto,
   type SaveAtmBranchLinks,
   type SaveAtmLeaderDepartments,
   type SaveAtmMailboxConfigInput,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
+import { atmCrewKeys } from './crew-queries';
 import * as api from './settings-api';
 
 const MODULE = 'atm';
@@ -181,8 +185,11 @@ export const useSaveAtmLeaderDepartments = () => {
     mutationFn: (body: SaveAtmLeaderDepartments) => api.saveLeaderDepartments(body),
     onSuccess: (saved) => {
       client.setQueryData(atmLeaderDepartmentsKey(), saved);
-      // The pickers' names follow the departments just saved.
+      // The pickers' names follow the departments just saved — and so do the crew board's people
+      // and the roles screen's, the same ticks (R-5).
       void client.invalidateQueries({ queryKey: settingsKeys.leaders });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.board });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.roles });
     },
   });
 };
@@ -227,6 +234,21 @@ export const useAtmLegacySources = (enabled = true) =>
     refetchInterval: (query) =>
       (query.state.data ?? []).some((row) => row.lastRun?.active === true) ? 15_000 : false,
   });
+
+/**
+ * The card's rows as the server holds them NOW — what «تراجع» asks with. A read somebody waits on,
+ * so it runs at once while not online and fails there, rather than pausing on the rows held and
+ * opening its question by itself once the api answers again (`shared/lib/query-client.ts`).
+ */
+export const useAskAtmLegacySources = () => {
+  const client = useQueryClient();
+  return (): Promise<AtmLegacySourceDto[]> =>
+    client.fetchQuery({
+      queryKey: atmLegacySourcesKey(),
+      queryFn: () => api.getLegacySources(),
+      staleTime: 0,
+    });
+};
 
 /** The moment the source's branch began working in ECMS — asked when its dialog opens. */
 export const useAtmLegacyCutover = (source: AtmLegacySource | null) =>

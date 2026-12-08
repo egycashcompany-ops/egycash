@@ -23,13 +23,24 @@ import { userService } from '../../src/platform/users';
 import { branchService } from '../../src/platform/organization';
 import { getDirectoryNameSource } from '../../src/platform/directory';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
-import { FleetGrievanceModel, FleetViolationModel } from '../../src/modules/fleet/violations/violation.model';
+import {
+  FleetGrievanceModel,
+  FleetViolationModel,
+} from '../../src/modules/fleet/violations/violation.model';
 import { FleetAccidentModel } from '../../src/modules/fleet/accidents/accident.model';
 import { FleetCatalogItemModel } from '../../src/modules/fleet/catalogs/catalog-item.model';
 import { FleetGoLiveRunModel } from '../../src/modules/fleet/go-live/go-live-run.model';
 import { runVehicleGoLive } from '../../src/modules/fleet/go-live/vehicles';
-import { CAR_VIOLATIONS_FILE, VIOLATIONS_GO_LIVE_MARK, runViolationsGoLive } from '../../src/modules/fleet/go-live/violations';
-import { ACCIDENTS_GO_LIVE_MARK, FLEET_ACCIDENT_FILE, runAccidentsGoLive } from '../../src/modules/fleet/go-live/accidents';
+import {
+  CAR_VIOLATIONS_FILE,
+  VIOLATIONS_GO_LIVE_MARK,
+  runViolationsGoLive,
+} from '../../src/modules/fleet/go-live/violations';
+import {
+  ACCIDENTS_GO_LIVE_MARK,
+  FLEET_ACCIDENT_FILE,
+  runAccidentsGoLive,
+} from '../../src/modules/fleet/go-live/accidents';
 import { NOT_STATED } from '../../src/modules/fleet/go-live/accidents-import';
 
 let replset: MongoMemoryReplSet | undefined;
@@ -71,7 +82,7 @@ const fine = (over: Record<string, unknown>) => ({
   _id: { $oid: new Types.ObjectId().toHexString() },
   car_code: 'LG-1',
   date_driver: { $date: '2025-03-06T00:00:00.000Z' },
-  driver: 'احمد جمال عطية',
+  driver: 'اسعد عزت حمودة',
   amount: '700',
   violation_driver: 'سرعة',
   done: null,
@@ -83,7 +94,14 @@ const VIOLATIONS = [
   // grievance figure, one with a count of zero, one with no type.
   company({}),
   company({}),
-  company({ type: 'الانتظار في الممنوع', num: '9', value_violationCar: '20', amount: '180', total_before_grievance: '5000', done: null }),
+  company({
+    type: 'الانتظار في الممنوع',
+    num: '9',
+    value_violationCar: '20',
+    amount: '180',
+    total_before_grievance: '5000',
+    done: null,
+  }),
   company({ num: '0', amount: '0', type: '' }),
   company({ type: '' }),
   // A fine by a known driver, one under the old shorthand, one by a name HR does not have.
@@ -99,7 +117,7 @@ const accident = (over: Record<string, unknown>) => ({
   _id: { $oid: new Types.ObjectId().toHexString() },
   date_accident: { $date: '2025-02-01T00:00:00.000Z' },
   car_code: 'LG-1',
-  culprit: 'احمد جمال',
+  culprit: 'اسعد عزت',
   statement: 'فنوس امامى',
   company_account: '0',
   amount_collected: '1400',
@@ -111,7 +129,15 @@ const accident = (over: Record<string, unknown>) => ({
 });
 const ACCIDENTS = [
   accident({}),
-  accident({ car_code: 'LG-2', culprit: 'سائق تاكسي', statement: '', amount_collected: '4650 من عبدالرحمن', paid: '', finsh_status_color: '0', notes: null }),
+  accident({
+    car_code: 'LG-2',
+    culprit: 'سائق تاكسي',
+    statement: '',
+    amount_collected: '4650 من عبدالرحمن',
+    paid: '',
+    finsh_status_color: '0',
+    notes: null,
+  }),
   accident({ date_accident: null }),
   accident({ car_code: 'تويوتا1' }),
   accident({ deleted: 1, deleted_date: { $date: '2025-12-31T13:24:01.727Z' } }),
@@ -129,24 +155,54 @@ const run = async (key: string) =>
     .exec();
 
 const vehicleId = async (code: string): Promise<Types.ObjectId> => {
-  const doc = await FleetVehicleModel.findOne({ code }, { _id: 1 }).lean<{ _id: Types.ObjectId }>().exec();
+  const doc = await FleetVehicleModel.findOne({ code }, { _id: 1 })
+    .lean<{ _id: Types.ObjectId }>()
+    .exec();
   return (doc as { _id: Types.ObjectId })._id;
 };
 
 const typeName = async (id: Types.ObjectId): Promise<string> => {
-  const doc = await FleetCatalogItemModel.findById(id, { name: 1 }).lean<{ name: { ar: string } }>().exec();
+  const doc = await FleetCatalogItemModel.findById(id, { name: 1 })
+    .lean<{ name: { ar: string } }>()
+    .exec();
   return (doc as { name: { ar: string } }).name.ar;
 };
 
 const violationsOf = async (code: string) =>
   FleetViolationModel.find({ vehicleId: await vehicleId(code), isDeleted: false })
     .sort({ kind: -1, date: 1, amount: 1 })
-    .lean<{ kind: string; violationTypeId: Types.ObjectId; amount: number; year: number | null; count: number | null; unitValue: number | null; date: Date | null; driverEmployeeId: Types.ObjectId | null; driverName: string | null; collected: boolean; createdBy: Types.ObjectId | null }[]>()
+    .lean<
+      {
+        kind: string;
+        violationTypeId: Types.ObjectId;
+        amount: number;
+        year: number | null;
+        count: number | null;
+        unitValue: number | null;
+        date: Date | null;
+        driverEmployeeId: Types.ObjectId | null;
+        driverName: string | null;
+        collected: boolean;
+        createdBy: Types.ObjectId | null;
+      }[]
+    >()
     .exec();
 
 const accidentsOf = async (code: string) =>
   FleetAccidentModel.find({ vehicleId: await vehicleId(code), isDeleted: false })
-    .lean<{ occurredAt: Date | null; culprit: string; culpritEmployeeId: Types.ObjectId | null; statement: string; companyCost: number; amountCollected: number; paidAmount: number; status: string; notes: string | null }[]>()
+    .lean<
+      {
+        occurredAt: Date | null;
+        culprit: string;
+        culpritEmployeeId: Types.ObjectId | null;
+        statement: string;
+        companyCost: number;
+        amountCollected: number;
+        paidAmount: number;
+        status: string;
+        notes: string | null;
+      }[]
+    >()
     .exec();
 
 let adminId = '';
@@ -177,12 +233,12 @@ beforeAll(async () => {
   expect(source, 'HR has declared where names live').not.toBeNull();
   await mongoose.connection.collection((source as { collection: string }).collection).insertOne({
     _id: driverId,
-    code: '0100001',
+    code: '9900001',
     status: 'active',
     isDeleted: false,
     branchId: new Types.ObjectId(),
     departmentId: new Types.ObjectId(),
-    personal: { fullNameAr: 'أحمد جمال عطية', searchName: 'احمد جمال عطيه' },
+    personal: { fullNameAr: 'أسعد عزت حمودة', searchName: 'اسعد عزت حموده' },
   });
 }, 120_000);
 
@@ -202,7 +258,9 @@ describe('both books wait for the cars', () => {
       const doc = await run(key);
       expect(doc?.status, key).toBe('running');
       expect(doc?.outcome, key).toMatchObject({ refused: true, reason: 'vehicles-not-done' });
-      expect((doc?.leaseUntil as Date).getTime(), 'and nothing to wait out').toBeLessThanOrEqual(Date.now());
+      expect((doc?.leaseUntil as Date).getTime(), 'and nothing to wait out').toBeLessThanOrEqual(
+        Date.now(),
+      );
     }
   });
 });
@@ -253,7 +311,10 @@ describe('the violations book', () => {
     const names = await Promise.all(statements.map((r) => typeName(r.violationTypeId)));
     expect(names.filter((name) => name === 'غير محدد (مخالفات الشركة)')).toHaveLength(2);
     expect(await FleetCatalogItemModel.countDocuments({ kind: 'violationType' }).exec()).toBe(
-      (await FleetCatalogItemModel.countDocuments({ kind: 'violationType', 'name.ar': { $ne: 'غير محدد (مخالفات الشركة)' } }).exec()) + 1,
+      (await FleetCatalogItemModel.countDocuments({
+        kind: 'violationType',
+        'name.ar': { $ne: 'غير محدد (مخالفات الشركة)' },
+      }).exec()) + 1,
     );
     expect(fines.map((r) => [r.date?.toISOString().slice(0, 10), r.amount, r.collected])).toEqual([
       ['2025-03-06', 350, true],
@@ -265,16 +326,30 @@ describe('the violations book', () => {
     expect(fines[2]!.driverEmployeeId, 'a name HR does not have — no employee').toBeNull();
     expect(fines[2]!.driverName, '…and the name kept on the fine, as text').toBe('سائق مجهول');
     // The car the registry never had: its row is kept, by the book's code and no vehicle.
-    expect(await FleetViolationModel.countDocuments({ vehicleId: null, vehicleCode: 'كوستر', isDeleted: false }).exec()).toBe(1);
+    expect(
+      await FleetViolationModel.countDocuments({
+        vehicleId: null,
+        vehicleCode: 'كوستر',
+        isDeleted: false,
+      }).exec(),
+    ).toBe(1);
     expect(String(rows[0]!.createdBy), 'authored by the seeded admin').toBe(adminId);
     // The fine the old system had deleted is THERE, off every screen, keeping the day of it.
-    const gone = await FleetViolationModel.find({ vehicleId: await vehicleId('LG-1'), isDeleted: true })
+    const gone = await FleetViolationModel.find({
+      vehicleId: await vehicleId('LG-1'),
+      isDeleted: true,
+    })
       .lean<{ kind: string; amount: number; deletedAt: Date | null }[]>()
       .exec();
     expect(gone.map((r) => [r.kind, r.amount])).toEqual([['driver', 700]]);
     expect(gone[0]?.deletedAt).toEqual(new Date('2025-12-31T00:00:00.000Z'));
 
-    const grievance = await FleetGrievanceModel.findOne({ vehicleId: await vehicleId('LG-1'), year: 2025 }).lean<{ totalBeforeGrievance: number }>().exec();
+    const grievance = await FleetGrievanceModel.findOne({
+      vehicleId: await vehicleId('LG-1'),
+      year: 2025,
+    })
+      .lean<{ totalBeforeGrievance: number }>()
+      .exec();
     expect(grievance?.totalBeforeGrievance).toBe(5000);
   });
 
@@ -285,10 +360,21 @@ describe('the violations book', () => {
 
     await FleetGoLiveRunModel.updateOne(
       { key: VIOLATIONS_GO_LIVE_MARK },
-      { $set: { status: 'running', leaseUntil: new Date(Date.now() - 60_000), finishedAt: null, outcome: null } },
+      {
+        $set: {
+          status: 'running',
+          leaseUntil: new Date(Date.now() - 60_000),
+          finishedAt: null,
+          outcome: null,
+        },
+      },
     ).exec();
     // One of the two identical rows removed underneath it: the take-over must put exactly one back.
-    await FleetViolationModel.deleteOne({ vehicleId: await vehicleId('LG-1'), kind: 'vehicle', unitValue: 550 }).exec();
+    await FleetViolationModel.deleteOne({
+      vehicleId: await vehicleId('LG-1'),
+      kind: 'vehicle',
+      unitValue: 550,
+    }).exec();
 
     await runViolationsGoLive(dataDir);
 
@@ -301,7 +387,9 @@ describe('the violations book', () => {
       grievancesWritten: 0,
       typesCreated: [], // the «غير محدد» row the first attempt added is found, not added again
     });
-    expect(await FleetGrievanceModel.countDocuments({}).exec(), 'the grievance figure, once').toBe(1);
+    expect(await FleetGrievanceModel.countDocuments({}).exec(), 'the grievance figure, once').toBe(
+      1,
+    );
   });
 });
 
@@ -320,7 +408,7 @@ describe('the accidents book', () => {
       unreadable: [],
       rejected: [],
       unknownCars: ['تويوتا1 (1)'],
-      noDate: ['LG-1: احمد جمال'],
+      noDate: ['LG-1: اسعد عزت'],
       statementFilled: 1,
       blankAmounts: 1,
       amountNotes: ['LG-2 2025-02-01: amountCollected: من عبدالرحمن'],
@@ -329,19 +417,48 @@ describe('the accidents book', () => {
 
     const lg1 = await accidentsOf('LG-1');
     // The file with no date is KEPT — with none — beside the dated one.
-    expect(lg1.map((a) => a.occurredAt?.toISOString().slice(0, 10) ?? null).sort()).toEqual(['2025-02-01', null].sort());
+    expect(lg1.map((a) => a.occurredAt?.toISOString().slice(0, 10) ?? null).sort()).toEqual(
+      ['2025-02-01', null].sort(),
+    );
     const closed = lg1.find((a) => a.occurredAt !== null);
-    expect(closed).toMatchObject({ culprit: 'احمد جمال', statement: 'فنوس امامى', companyCost: 0, amountCollected: 1400, paidAmount: 1400, status: 'closed', notes: 'تم الاصلاح' });
-    expect(String(closed!.culpritEmployeeId), 'two of three names, matched as a prefix').toBe(String(driverId));
+    expect(closed).toMatchObject({
+      culprit: 'اسعد عزت',
+      statement: 'فنوس امامى',
+      companyCost: 0,
+      amountCollected: 1400,
+      paidAmount: 1400,
+      status: 'closed',
+      notes: 'تم الاصلاح',
+    });
+    expect(String(closed!.culpritEmployeeId), 'two of three names, matched as a prefix').toBe(
+      String(driverId),
+    );
     const [open] = await accidentsOf('LG-2');
-    expect(open).toMatchObject({ culprit: 'سائق تاكسي', culpritEmployeeId: null, statement: NOT_STATED, amountCollected: 4650, paidAmount: 0, status: 'open', notes: null });
+    expect(open).toMatchObject({
+      culprit: 'سائق تاكسي',
+      culpritEmployeeId: null,
+      statement: NOT_STATED,
+      amountCollected: 4650,
+      paidAmount: 0,
+      status: 'open',
+      notes: null,
+    });
     // The car the registry never had: its file is kept, by the book's code and no vehicle.
-    expect(await FleetAccidentModel.countDocuments({ vehicleId: null, vehicleCode: 'تويوتا1', isDeleted: false }).exec()).toBe(1);
+    expect(
+      await FleetAccidentModel.countDocuments({
+        vehicleId: null,
+        vehicleCode: 'تويوتا1',
+        isDeleted: false,
+      }).exec(),
+    ).toBe(1);
     // The file the old system had deleted is THERE, off every screen, keeping the day of it.
-    const gone = await FleetAccidentModel.find({ vehicleId: await vehicleId('LG-1'), isDeleted: true })
+    const gone = await FleetAccidentModel.find({
+      vehicleId: await vehicleId('LG-1'),
+      isDeleted: true,
+    })
       .lean<{ culprit: string; deletedAt: Date | null }[]>()
       .exec();
-    expect(gone.map((a) => a.culprit)).toEqual(['احمد جمال']);
+    expect(gone.map((a) => a.culprit)).toEqual(['اسعد عزت']);
     expect(gone[0]?.deletedAt).toEqual(new Date('2025-12-31T13:24:01.727Z'));
   });
 

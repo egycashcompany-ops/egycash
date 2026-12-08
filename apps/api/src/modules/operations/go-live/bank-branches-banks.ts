@@ -43,7 +43,7 @@ export type OperationsBranchLoadBankKey = (typeof OPERATIONS_BRANCH_LOAD_BANK_KE
 
 export interface OperationsBranchLoadBank {
   key: OperationsBranchLoadBankKey;
-  /** The committed file, in `assets/operations-go-live/`. */
+  /** The file's name, as the step looked for it. */
   file: string;
   /** What a bank «البنوك» does not hold is created with. */
   create: { opsName: string; name: { ar: string; en: string } };
@@ -171,7 +171,7 @@ export const resolveLoadBank = (
 export const nextBankCode = (codes: readonly number[]): number =>
   codes.reduce((max, code) => Math.max(max, code), 0) + 1;
 
-// ── The committed file ─────────────────────────────────────────────────────────────────────────
+// ── The file ───────────────────────────────────────────────────────────────────────────────────
 
 const text = z.string().min(1);
 

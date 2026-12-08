@@ -153,7 +153,7 @@ const OLD = Object.values(OLD_ROWS);
 const NEW = [
   OLD_ROWS.F,
   // Untouched on ECMS since the import: every change applies — the car leaves, a part, a driver.
-  { ...OLD_ROWS.A, out_date: '2025-04-05', driver2: 'اشرف نصحى', spare_parts: ['زيت'] },
+  { ...OLD_ROWS.A, out_date: '2025-04-05', driver2: 'انور رشدى', spare_parts: ['زيت'] },
   // Checked out on ECMS since, a different day and a driver the book does not name: kept, listed.
   { ...OLD_ROWS.B, out_date: '2025-04-06', driver2: 'معتز' },
   // The counter the book left blank, written in: applied over the import's stand-in.
@@ -169,7 +169,7 @@ const NEW = [
     in_date: '2025-06-01',
     out_date: null,
     counter: '9000',
-    driver: 'اشرف نصحى',
+    driver: 'انور رشدى',
   }),
   // A second MS-1 visit under F's key — written, not mistaken for F's visit.
   log(ID.H as string, { out_date: '2025-01-14', counter: '6100' }),
@@ -286,12 +286,12 @@ beforeAll(async () => {
   expect(source, 'HR has declared where names live').not.toBeNull();
   await mongoose.connection.collection((source as { collection: string }).collection).insertOne({
     _id: driverId,
-    code: '0100001',
+    code: '9900001',
     status: 'active',
     isDeleted: false,
     branchId: new Types.ObjectId(),
     departmentId: new Types.ObjectId(),
-    personal: { fullNameAr: 'أشرف نصحي محمد', searchName: 'اشرف نصحي محمد' },
+    personal: { fullNameAr: 'أنور رشدي محمد', searchName: 'انور رشدي محمد' },
   });
 }, 120_000);
 

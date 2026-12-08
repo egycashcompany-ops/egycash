@@ -14,8 +14,10 @@ export const PortalRepresentativesPage = (): JSX.Element => {
   const [page, setPage] = usePortalPage();
   const query = useGoldPortalRepresentatives({ page, pageSize: PORTAL_PAGE_SIZE });
 
+  // The old heading «الاسم» (PortalApp.jsx:226), not the staff form's «الاسم الكامل».
+  // «المسمى الوظيفي» is the port's addition and stays.
   const columns: Column<GoldPortalRepresentativeDto>[] = [
-    { key: 'name', header: t('gold.representatives.fullName'), render: (r) => r.fullName },
+    { key: 'name', header: t('gold.representatives.name'), render: (r) => r.fullName },
     { key: 'nid', header: t('gold.common.nationalId'), render: (r) => r.nationalId ?? '—' },
     { key: 'phone', header: t('gold.representatives.phone'), render: (r) => r.phone ?? '—' },
     { key: 'job', header: t('gold.representatives.jobTitle'), render: (r) => r.jobTitle ?? '—' },

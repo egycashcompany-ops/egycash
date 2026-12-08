@@ -72,7 +72,7 @@ const plantGuard = async (): Promise<void> => {
   await EmployeeModel.collection.insertOne({
     _id: EMPLOYEE,
     employeeNumber: '0026',
-    code: '0100026',
+    code: '9910026',
     status: 'active',
     personal: {
       fullNameAr: 'محمد أحمد على',
@@ -132,7 +132,7 @@ describe('GET /security/employees — the security register', () => {
 
     expect(res.status).toBe(200);
     const rows = data<SecurityEmployeeDto[]>(res);
-    const guard = rows.find((row) => row.code === '0100026');
+    const guard = rows.find((row) => row.code === '9910026');
     expect(guard?.nationalId).toBe('290*******4567');
     expect(guard?.nationalIdUnmasked).toBe(false);
   });
@@ -140,7 +140,7 @@ describe('GET /security/employees — the security register', () => {
   it('prints the four identity facts HR registered on the seam', async () => {
     const res = await request(app).get(URL).set(...auth(sensitiveToken));
 
-    const guard = data<SecurityEmployeeDto[]>(res).find((row) => row.code === '0100026');
+    const guard = data<SecurityEmployeeDto[]>(res).find((row) => row.code === '9910026');
     // The whole point of the §2.1 seam extension: these three travel with the national ID.
     expect(guard?.nationalId).toBe(NATIONAL_ID);
     expect(guard?.nationalIdUnmasked).toBe(true);

@@ -12,7 +12,7 @@
 // either, in EITHER direction. It cannot be added, and — the half that is easy to miss — it cannot
 // be REMOVED: a role may carry a key its editor lacks, that key's own checkbox is locked, and a
 // bulk clear that stripped it would be a way around the lock rather than a shortcut through it.
-import { type PageDto, type PermissionDto } from '@ecms/contracts';
+import { type DataScope, type PageDto, type PermissionDto } from '@ecms/contracts';
 
 export interface MatrixRow {
   key: string;
@@ -60,6 +60,32 @@ export const reachableCatalog = (
 ): PermissionDto[] => {
   const carried = new Set(selected);
   return catalog.filter((permission) => canGrant(permission.key) || carried.has(permission.key));
+};
+
+/**
+ * Whether this administrator may put a key into a role: the screen's copy of the server's rule
+ * (`assertKeysHeld`).
+ *
+ * A key they hold, as before. And a service account's key (`serviceAccountOnly` — a branch
+ * server's link), which no person holds, the Super Admin included: whoever holds every OTHER key
+ * in the registry organization-wide may still hand it out, because that is what the Super Admin
+ * role gives and the server lets them. Without this the Super Admin could no longer build or
+ * repair a link role from the screen, although the server accepts it.
+ *
+ * An empty catalog (still loading, or no `permission.view`) proves nothing about the whole
+ * catalog, so it falls back to "a key they hold" — the server decides either way.
+ */
+export const grantRule = (
+  catalog: readonly PermissionDto[],
+  held: Readonly<Record<string, DataScope>>,
+): ((key: string) => boolean) => {
+  const serviceOnly = new Set(
+    catalog.filter((permission) => permission.serviceAccountOnly === true).map((p) => p.key),
+  );
+  const people = catalog.filter((permission) => permission.serviceAccountOnly !== true);
+  const wholeCatalog =
+    people.length > 0 && people.every((permission) => held[permission.key] === 'organization');
+  return (key: string) => key in held || (wholeCatalog && serviceOnly.has(key));
 };
 
 /** The pseudo-module holding keys the registry no longer declares (distinct from Unassigned). */
@@ -171,16 +197,27 @@ export const acceptsToggle = (editability: RowEditability, next: boolean): boole
   editability === 'editable' || (editability === 'removeOnly' && !next);
 
 /**
- * The rows a bulk control may act on: known to the registry, and held by the actor.
+ * The rows a bulk control may act on: known to the registry, held by the actor, and a person's.
  *
- * `canGrant` is the caller's own permission check — the component passes `useCan()`, tests pass a
- * set — so this file never decides WHO holds what, only what follows from it.
+ * `canGrant` is the caller's own permission check — the component passes `useCanGrant()`, tests
+ * pass a set — so this file never decides WHO holds what, only what follows from it.
+ *
+ * A service account's key (`serviceAccountOnly`) is never a bulk target, in either direction: it
+ * is ticked and unticked on its own row, on purpose. Otherwise «select all» on a module would put
+ * a branch server's link into a role meant for people.
  */
 export const grantableKeys = (
   rows: readonly MatrixRow[],
   canGrant: (key: string) => boolean,
 ): string[] =>
-  rows.filter((row) => row.definition !== undefined && canGrant(row.key)).map((row) => row.key);
+  rows
+    .filter(
+      (row) =>
+        row.definition !== undefined &&
+        row.definition.serviceAccountOnly !== true &&
+        canGrant(row.key),
+    )
+    .map((row) => row.key);
 
 /**
  * What the group's checkbox should show — computed over EVERY row, not only the grantable ones.

@@ -9,6 +9,146 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Security
+
+- **أوراق التعيين: بيانات الشركة صارت إعدادات — the hiring papers' company facts left the code**
+  (A29; `docs/12-planning/contracts-module-design.md` §13, `docs/09-guides/railway-deployment.md`
+  §4b–§4c). The contract, «نموذج رقم (1)» and the bank letter printed the company's facts from text
+  written in their code: who signs for the company and its head office, the establishment's
+  social-insurance number and address, the insured basic wage, the payroll bank and the company's
+  code there. The code keeps the wording only — the offices («رئيس مجلس الإدارة», «المدير العام
+  للشركة») stay, and the company's name stays as each paper spells it.
+  - **The card «بيانات الشركة في أوراق التعيين»** on «قوالب العقود», above the branding card: three
+    groups (the contract's first party, marked required; form 1's establishment; the bank letter), a
+    hint under each fact, each box tied to its label. The figures' boxes take the shared
+    numbers-only rule (Arabic-Indic figures folded to Latin, a pasted number's invisible marks
+    dropped, a number too long shown with its message rather than cut short); a text fact refuses
+    `< > { } &`. Read with `contractTemplate.manage`; changed with it company-wide (no new
+    permission). One row (`hr_hiring_paper_settings`), every save versioned (`409` when stale, the
+    card reads the latest copy again) and audited; a save that changes nothing writes nothing. Its
+    «تطبعها» line names the papers that print the facts; a notice above it warns about one whose
+    text HR edited, another names one still at its previous text while the copy is held, and one
+    says no contract is issued while the first party is incomplete. The route's body is kept out of
+    Sentry.
+  - **Eight placeholders** — `company.headOfficeAddress`, `company.legalRepresentativeName`,
+    `company.signatoryName` (required: a contract is not generated without its first party, and
+    «عقد جديد», the contract's «توليد» and the hiring set's note — `missingCompanyFacts` — all send HR
+    to the card; the hiring set still prints the forms. A toast's title is one line, cut short past
+    its width, so each of these toasts, and the card's «حُفظت بيانات الشركة.», is a short title with
+    the rest as its description, which wraps) and
+    `company.insuranceNumber`, `company.insuranceAddress`, `company.insuredBasicWage`,
+    `company.payrollBankName`, `company.payrollBankCode` (a dotted line or empty boxes when not set).
+    A company fact, `company.name` included, is never typed for one person: «عقد جديد», a draft's
+    «تعديل», the candidate's and the employee's paper values no longer offer one, and the server
+    ignores one sent and never stores it on a draft.
+  - **Revisions** contract 2 → 3, form 1 5 → 6, bank letter 2 → 3: the boot rewrites the rows it
+    wrote, untouched since. A generated contract keeps the values it froze.
+  - **The values the papers print today were copied once, from the database** — never from code:
+    `go-live:hr-hiring-paper-facts-to-db:v1` (api only, awaited right before the template sync)
+    reads each one from the stored template row by matching the new papers' text against it, writes
+    only empty facts, and keeps counts only. A database that never printed a hiring paper gets
+    nothing (`notLive`). A mismatch, a contract generated from the old contract row, no seeded admin
+    or an error writes nothing and holds the three revisions, so the papers keep printing as before.
+  - **The values left the hiring papers' tree** — the papers' code and comments, the hiring-papers
+    spec, this CHANGELOG, the contracts design document and a payroll comment in
+    `packages/contracts/src/modules/hr-employee.ts` that listed the insured-wage brackets; the papers
+    spec now also refuses an Arabic-Indic figure or a run of five digits anywhere in the papers. One
+    place still holds a moved fact in other words, a named follow-up: the licence letters' office
+    address (`apps/api/src/modules/security/licence-letters/letter-papers.ts`). Git history keeps
+    them until the history purge (task #35).
+
+- **PR-1's one-off signatory copies are removed, and IT's stored run reports are masked**
+  (security step 3, the follow-up of PR-1; `docs/09-guides/railway-deployment.md` §4b–§4c).
+  - **Removed.** The two one-off steps that copied the names the papers printed into their
+    settings — Fleet's custody papers, licence-expense memo and printed reports, and the ID card's
+    signer — ran in production with the PR-1 deploy (both `done`, names written). Their files, the
+    constants that held the names, their unit and integration specs and their start calls in
+    `server.ts` are deleted. The settings they wrote stay in the database, changed from their
+    screens; the code's defaults already name nobody. No screen changes.
+  - **IT's run reports name no phone, SIM or device whole.** The one-off step
+    `go-live:it-mask-outcomes:v1` (api only, right after Fleet's masking) rewrites the outcome of
+    every `it_go_live_runs` row so each phone number, SIM serial (ICCID) and device serial, tag,
+    printed label or IMEI becomes its last four («•••• 1234»): by field name (`phoneNumber`,
+    `simSerial`, `serial`, `serialNumber`, `registerSerial`, `imei`, the branch custody's `tag` —
+    a Dell's service tag, which the register keeps as its serial — and `externalTag` …, and an
+    entry's `value`, `register`, `sheetValue`, `old` or `new` when its `field` names one of them)
+    and, inside any other text, by shape (Egyptian mobiles, 19–20-digit ICCIDs, 15-digit IMEIs).
+    Nothing else on a row changes — names, employee and asset codes, counts and dates stay — a row
+    with nothing to mask is not written, and the step's own run row keeps counts only
+    (`{ rows, masked, phones, sims, serials, failed }`). A row that cannot be written leaves the
+    run unrecorded, so the next boot retries. New `apps/api/src/modules/it/go-live/masking.ts`,
+    `mask-outcomes.ts`, their spec and `tests/integration/it-go-live-mask-outcomes.spec.ts`.
+- **The company's real data leaves the repository; it lives only in the database** (PR-1 of the
+  2026-12 security remediation, `docs/09-guides/railway-deployment.md` §4b–§4c). The repository —
+  public at the time — held the go-live data the deploys imported once (fuel cards with their
+  numbers, PINs, balances and photos; the drivers' books and licence scans; the IT inventory and
+  mobile lines; the banks' branch lists) and copies of real values in specs, comments, documents
+  and this file. Every import had already run in production: the rows are in MongoDB, the scans
+  and photos in Files. Nothing changes on any screen except the ID card's new settings dialog and
+  its «unsigned» warning, and the change-code hint (a branch example instead of a full code).
+  - **No data in the build.** `apps/api/assets/` (932 files) and `scripts/make-fuel-card-thumbs.sh`
+    are deleted, and `tsup` copies no `assets/` folder any more (`publicDir` removed). `server.ts`
+    and `worker.ts` no longer start the 23 file-reading go-live steps, nor the thumbnails' move into
+    Files (its mark is done; that step and its two specs are deleted); the dormant step modules
+    stay for a later cleanup. A fuel card's thumbnail is read from Files only (`hasThumb` is
+    `image.thumb`; the request-time fallback to the deleted folder is gone).
+  - **«تصحيح أرقام الكروت» keeps working with no card number or name in the code.** The definition
+    keys each card by issuer, car and last four; the full numbers and names are resolved at run
+    time from the repair's own `dataFix` lines and the cards they are on (`resolveRecords`).
+    `table-6d.json` and `FUEL_CARD_LINKS_IN_REPAIR` are gone, and the screen's texts take the
+    pair's last four and cars from the dry run instead of the catalogue. Two consequences: the
+    review shows each record's CURRENT card name (and, for the pair, its current number), read
+    from the line's card — the same value unless renamed since; and on a database where the repair
+    never ran (no `dataFix` line) nothing can be planned any more: every unit reads «held» or
+    «missing». Production executed it; any other database never needs it.
+  - **Stored run reports masked.** The Fleet go-live imports now write a card's or phone's last
+    four only, and never a whole row; the one-off step `go-live:mask-outcomes:v1` (api only) cuts
+    the full numbers already stored in four run outcomes to their last four (counts only).
+  - **The papers' signatories are settings.** The one-off step
+    `go-live:fleet-signatories-to-db:v1` (api only) copies today's custody-paper signature blocks,
+    licence-expense memo signatures and Fleet report preparer, approver and endorser into their
+    existing settings wherever none is stored — never over a saved value, and only on the
+    database that went live — and the code defaults now name nobody. The papers print the same
+    names. The five Fleet repairs that still start at boot (`accidents-clear`,
+    `violations-restore`, `odometer-fix`, `readings-fix`, `dealership-backfill`) close at once as
+    `notLive` on a database that never went live, instead of waiting ten minutes on every boot
+    for imports that no longer start (`never-live.ts`).
+  - **The ID card's signature is protected («إعدادات الكارنيه»).** The public card artwork is now
+    unsigned, under a new file name (the signed one is deleted). HR uploads the signature as a
+    private file (`employee.editPersonal` company-wide); it is served `private, no-store`, audited,
+    only to a holder of the card's print grant, and drawn onto the card in that session. The
+    signer's name and title are HR settings (new collection `hr_id_card_settings`, routes under
+    `/api/v1/hr/id-card`), copied once from today's values by `go-live:hr-id-card-signer-to-db:v1`
+    (api only) — only into a database that printed at least one company ID card, audited under
+    the seeding admin. Until a signature is uploaded the cards print unsigned and the panel says
+    so; it says so too when a signature on file cannot be read.
+  - **Configuration and seed.** `HR_ONLY_USER_IDENTIFIERS` has no default any more (set it on the
+    api and the worker); `.env.example` uses `@ecms.local` addresses. In production the seed
+    refuses the published development passwords, and one password for both accounts, and never
+    switches two-step sign-in enforcement off.
+  - **Logs and error reports.** One list of personal field names (`PERSONAL_DATA_FIELD_NAMES`) is
+    redacted by the logger and scrubbed by Sentry, which never captures a request body under
+    `/api/v1/auth/` or `/api/v1/fleet/fuel-cards`. Sentry also drops a key by its shape (`phoneNumber`,
+    `primaryPhone`, `…NationalId`, `pinCode` …), drops the query string, and cuts card numbers and
+    mobiles to their last four in the URL, the message, exception values and breadcrumbs.
+  - **The guard.** `scripts/check-secrets.mjs` now also finds card numbers, PIN fields, Egyptian
+    mobiles, national IDs and SIM serials (Arabic-Indic digits and separators normalised first,
+    nothing found ever printed, not even inside a file name, and no hash of a value), and
+    forbidden paths: `apps/api/assets/`, any `*-go-live/` folder, `.wip-notes/`, an owner's file
+    (sheets, documents, mail, archives, database exports), file names made of a card or phone
+    number, an image, SVG or PDF that is not an approved file, and the signed ID-card artwork
+    under any name (by its git object id). On a pull request and on every push to `main` or
+    `develop` it reads every added blob — a merge's own resolution included — and every commit
+    message (`--diff`). Its header lists the reserved synthetic shapes; `.gitignore` refuses
+    owner files; `CODEOWNERS` covers the guard and its allowlist, whose paths are folders or exact
+    files and never cover a commit message. New spec
+    `apps/web/src/platform/security/check-secrets.spec.ts`.
+  - **Specs, comments and documents.** Every real card number, PIN, phone, SIM serial, account,
+    plate, chassis and engine number, serial, ATM terminal, employee code and person's name was
+    replaced by a reserved synthetic value or an invented name; the assertions that only counted
+    the real books' rows went with the data. The agent rule «an owner file never goes into git»
+    is in `.claude/skills/owner-files`.
+
 ### Added
 
 - **Filters on «بيانات الموظفين»** (security module, SEC-1b). The register had a search box and
@@ -29,6 +169,520 @@ its entry here in the same PR.
   - The search still matches the employee code and the name only. **The national ID is not
     searchable**: it is shown partly hidden, and a search that matched it would let anybody
     confirm somebody's digits by trying prefixes.
+
+- **IT › «مهمات الموظفين» (Employee tasks, FR-23): a manager gives tasks to the people under
+  them, each person reports their own step, and the manager confirms the task is done.** «عايز
+  ازود Page جديدة فى الـ IT فيها المدير او رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص
+  التابعين ليه .. حاجة زى Trello كدا». Design: `docs/12-planning/it-employee-tasks-design.md`
+  (reviewed in three rounds); recorded in `packages/contracts/src/modules/it-employee-tasks.ts`.
+  - **The board** (`/it/employee-tasks`) has six columns: «جديدة», «تم الاستلام», «قيد التنفيذ»,
+    «مؤجلة», «بانتظار التأكيد» and «مكتملة». «ملغاة» is a seventh, on request. Cards can be dragged,
+    as in Trello, and every move is also a button. There are three views: «المسندة إليّ», «التي
+    أسندتها» and «كل المهام». The search covers the title and the code. The program filter uses the
+    IT software register. The page reads again every 30 seconds while it is open.
+  - **The task page** (`/it/employee-tasks/:id`) is a post with a thread under it:
+    - comments with screenshots, picked, dropped or pasted;
+    - a one-line entry for every step, edit, return, confirmation, cancellation and removed image.
+  - **Steps and closing.** Each assignee reports their own step: «استلمت المهمة», «أعمل عليها»,
+    «تأجيل» with its reason, and «أنهيتها». Once everyone has finished, the task waits for its
+    creator, or a manager who covers every assignee, to confirm it or return it with a note.
+    A task is never deleted; a manager cancels it with a note.
+  - **Who sees what.** There are two grants on one page (`it.employee-tasks`):
+    - `itEmployeeTask.view`, which every employee login now holds through Employee Self-Service;
+    - `itEmployeeTask.assign`, which no role is seeded with, given at the scope a manager covers
+      (section, department, branch or organization).
+
+    A reader opens the tasks they created or are assigned to, and the tasks of the people their
+    grant covers. Only active employee logins who can open the page can be assigned.
+  - **Screenshots** are private files, at most 10 on a post and 6 on a comment, added within 30
+    minutes. A JPEG is redrawn, which drops a phone photo's location data. Any image over 3 MB is
+    redrawn to 2,560 px.
+  - **Notices**, in-app and by phone push, go out when someone is assigned, when everyone has
+    finished (to the creator), when a task is returned, and when someone comments (in-app only).
+    They are sent in each reader's own language, and never to someone who can no longer open the
+    task.
+  - **Two events** for automations: `it.employeeTask.created` and `it.employeeTask.statusChanged`.
+  - **Two collections:** `it_employee_tasks` and its thread, `it_employee_task_events`. Task codes
+    run `TSK-00001` onward. `GET /it/software-products` and `/:id` also open on
+    `itEmployeeTask.assign`, for the program picker.
+- **Offline use on an enrolled phone: the PIN, for phones the fingerprint cannot unlock** (slice
+  S3b of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.3–§3.5, §3.7, §3.8,
+  §3.11–§3.15, §4, §7 S3b, §8; ADR-043 decisions 5 and 6, still Proposed). The switch
+  `auth.offline.enabled` still ships off, so only the pilot accounts of
+  `auth.offline.pilotAccounts` are offered any of it.
+  - **The server: one step-up, for adding a passkey and for setting a PIN.** The proof that adding
+    a passkey asked for is taken out into `apps/api/src/platform/auth/step-up.ts`
+    (`proveItIsThem`, behind `authService.stepUp`), in the same order: a locked account refused
+    (`AUTH_ACCOUNT_LOCKED`) with nothing counted; a wrong password refused
+    (`AUTH_INVALID_CREDENTIALS`) and counted toward the account lockout as at the sign-in page; for
+    an account with TOTP, the code checked under the sign-in's own per-account bucket (ten per five
+    minutes, `RATE_LIMITED` past it) and a wrong or missing one refused (`AUTH_TOTP_INVALID`) with
+    a `loginFailed` row. It reads no setting. `POST /auth/offline/grants` with
+    `unlockMethod: 'pin'` now carries the current `password` and, where the account has TOTP, the
+    `totpCode` (passkey registration's own fields), and is issued only on that step-up (step
+    `offline-pin-step-up`, beside `passkey-step-up`), so a live session alone cannot set a PIN on
+    someone's copy: the grant service refuses a PIN grant without the step-up's receipt. A PIN
+    grant binds no passkey. The password and the code reach neither the grant nor its audit row. A
+    passkey grant carrying a password or a code, and a PIN grant naming a passkey, are refused
+    (`400`). Passkey registration checks the passkey switch first, as before; the PIN's step-up
+    runs with passkeys switched off, where the PIN is the path.
+  - **Error tracking and logs keep the TOTP code out, and transactions are scrubbed too.** The
+    PIN's issue body, like every body under `/api/v1/auth/`, is never captured (the 2026-12
+    security review). `totpCode` is now also scrubbed by name, at any depth, beside the passwords
+    and the personal-data names, and the scrub now runs on Sentry's sampled transactions as well
+    (`beforeSendTransaction`, beside `beforeSend`, which the SDK never calls for a transaction):
+    until now a sampled transaction (one request in ten) on a route whose body is captured kept
+    that body unscrubbed. `code` is left alone, so error codes stay. The logger redacts
+    `*.totpCode` beside `*.password`.
+  - **The PIN.** Offered where the fingerprint path is unavailable: passkeys switched off, no
+    platform authenticator, a passkey that gives no PRF result («يمكنك استخدام رمز من 6 أرقام بدلًا
+    من ذلك.»), or a page that is not the passkeys' address. A request for the passkeys' address
+    that fails is asked once more, and failing again offers nothing on that page, as before: never
+    the PIN in the fingerprint's place on a phone the fingerprint could unlock. «Add to the Home
+    Screen first» is now shown wherever the phone could use offline use once installed. The person
+    types six digits twice, then the current password and, where the account has one, the
+    authenticator code. A hidden, read-only field names the account (its email, else its username)
+    to password managers before the password, so none takes the PIN for a username or offers to
+    save it.
+    Digits typed in Arabic (`٠`–`٩`) are read as the same digits, so a PIN set in one script opens
+    in the other. One digit repeated, a run up or down (wrapping round), the last six digits of the
+    employee code and the birth date as `ddmmyy` or `yymmdd` are refused as easy to guess, with
+    nothing sent. The PIN is never stored or sent: it becomes the key that unlocks the copy
+    (PBKDF2-SHA256 over a fresh 32-byte salt, non-extractable), made before the grant is asked
+    for, so a phone that cannot derive it leaves no grant. The form makes it ahead, once the two
+    PINs agree, while the password and the code are typed, so the authenticator code typed last
+    reaches the server within its 30-second step as at the sign-in page, rather than a second or
+    more later.
+  - **Its cost, measured on each phone** (the owner's decision of 2026-12-06, «الموبايل يقيس
+    نفسه»). There is no PBKDF2 constant: when the PIN is set, the phone times PBKDF2 on itself,
+    over random bytes and never the PIN, with its monotonic clock, from 100,000 iterations growing
+    until a probe takes 250 ms, then the fastest of three, within 4 s, and picks the count that
+    takes about 1 s there, rounded down to 10,000, never below 600,000 iterations (his floor) and
+    never above 6,000,000. Only time in view counts: a probe waits while the page is out of view,
+    and one the page left view during (the password copied from another app) is timed again, so a
+    phone put aside meanwhile is not given the floor. It starts when the form is shown and runs
+    once per page, and the enrolment awaits it. The count is recorded in the copy's header, and
+    the copy always opens with it, so a later change locks no one out.
+  - **The tries.** The unlock screen and the pending-sends sheet (the unlock to send after a
+    password sign-in) share one counter and one wait, in the copy's header. Every try is counted
+    in one write BEFORE its PIN is derived, so tries made at once from two tabs or both screens
+    never get past five, and a reload meanwhile undoes nothing («الرمز غير صحيح. المحاولات
+    المتبقية: n.»); the 3rd starts a 30-second wait, during which nothing is tried; the 4th warns
+    that the next wrong one deletes the copy and its unsent forms, with their count; the 5th
+    deletes the copy («إدخال رمز التطبيق خطأً خمس مرات», the owner's own case), leaving its report
+    so the grant is revoked at once online or at the next contact, and says how many forms went
+    with it. A count of five already stored (a 5th try cut short, even a right one) deletes the
+    copy on the next try, whatever PIN is typed, without trying it, and the screens say so first
+    («أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة. المحاولة التالية تحذفها مع الطلبات غير المرسلة
+    (n)، حتى بالرمز الصحيح.»), never «a wrong code now deletes…»; the notice after the wipe says
+    the code was entered five times without opening the copy, true of both. A right PIN starts the
+    count again, and the screens show it even when the open or the send then fails. The copy's
+    header now holds only its method's key fields: a fingerprint copy's passkey fields, or a PIN
+    copy's salt and count.
+  - **Turning offline use off warns first** (the owner's decision of 2026-12-06,
+    «أيوه، نفس التحذير»). On the Security page, when this phone's copy still holds forms in its
+    send queue, turning it off now asks first, as the sign-out does: «إيقاف الاستخدام دون اتصال
+    يحذف النسخة المحفوظة على هذا الهاتف.» and «ستُحذف معها طلبات لم تُرسل (n).», the count read
+    from the copy's header before anything is sent. Cancel changes nothing; confirmed, the forms
+    are sent where they can be, the grant revoked and the copy deleted, as before. Until now the
+    forms it could not send went without a word. Both methods.
+  - **Strings:** the S3b keys of §3.14 (`method.pin`, `method.noPrfPin`, `pin.*`, `unlock.pin`,
+    `unlock.pinAction`, `unlock.wrongPin`, `unlock.lastTry`, `unlock.spent`, `turnOffUnsent`), in
+    both languages.
+  - Specs: new `step-up.spec.ts` and `pin.spec.ts`; the PIN grant in `offline-grant.service.spec.ts`
+    and `apps/api/tests/integration/auth-offline.spec.ts`; `passkey.service.spec.ts` running the
+    real step-up; `sentry.spec.ts`, the new `sentry-init.spec.ts` (both hooks handed to the SDK)
+    and `logger.spec.ts`; the contract's refinements; the PIN's key against RFC 7914's published
+    PBKDF2-SHA256 vectors in `copy-crypto.spec.ts`; the header's
+    method rules, the enrolment by PIN and the turn-off's question in `copy-store.spec.ts`,
+    `copy.spec.ts` and `enrol.spec.ts`; two new guards in `offline-guards.spec.ts` (`kekFromPin`
+    only under `platform/offline/`, PBKDF2 named in `copy-crypto.ts` alone); and the screens'
+    specs. The specs' synthetic PINs live in `apps/web/src/platform/offline/pin-fixtures.ts`, the
+    one file `scripts/check-secrets.allowlist.json` names for `pin-field`: a six-digit PIN that is
+    not weak cannot take the reserved `0000`.
+
+- **«لوحة تشغيلة الصراف الآلي» — the ATM crew board — and «القادة والأخصائيون»**
+  (`docs/12-planning/atm-crew-board.md`, slices S4 to S7). `/atm/crew-board` shows one branch and
+  one day, «الفرع» first in the bar as on «لوحة التشغيلة», and the day tomorrow unless one is
+  chosen. It offers only the branch's ATM vans (Fleet's «التشغيل») and only its ATM staff — the
+  people of «موظفو الصراف الآلي — قائمة القائد», the same list the leader pickers offer, each in
+  their branch. The columns are «السيارة», «القائد», «أخصائي 1», «أخصائي 2», «القطاع» (from the new
+  «القطاعات» list) before «الاتجاه», then «التوقيت», «النوع» and «اللون»; there are no notes. Each
+  van opens as its «صباحي» row, and «+» beside the bin adds its «مسائي» row under it, in the night
+  tone and taking no colour; a row may instead work «صباحي ومسائي». One person per slot: a specialist
+  may sit in the leader's slot, a leader never in a specialist's. A person may work a morning row
+  and an evening row, never two rows of one shift. The pools keep their search only. Carried from
+  «لوحة التشغيلة»: a past day as a record, the counts, a row without a van, Excel (with a «الوردية»
+  column), «تراجع», «تبديل», the save with its version, live updates between desks and the absence
+  warnings. Not carried: «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and
+  the «محصنات» counts. `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
+  one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», and the
+  board offers him in neither pool until his role is set there (see «Changed»: the crew roles set by
+  hand). The card «موظفو الصراف الآلي — قائمة القائد» now
+  says its ticks choose the crew board's people too, and its save refreshes both screens. New keys
+  `atmCrew.view` / `atmCrew.plan` (super-admin only) and two navigation rows; collections
+  `atm_crew_assignments`, `atm_crew_days`, `atm_crew_roles`. Run `db:sync-indexes` (the boot also
+  builds their indexes).
+
+- **«القطاعات» — a new list on «البيانات المرجعية», its last tab**
+  (`docs/12-planning/atm-crew-board.md`, slice S1): `/operations/sectors`, `operations_sectors`,
+  read by the ATM crew board. Built as «أنواع التشغيل» without the colour: a name and an English
+  name, dragged into order, archived and restored but never deleted, and no seed — the sectors are
+  the owner's to add. Read and written under `operationsCatalog.manage` only. It goes after «أنواع
+  التشغيل», so every bookmarked tab keeps its place. Run `db:sync-indexes` (the boot also builds the
+  unique name).
+
+- **Offline use on an enrolled phone: the send queue and the regularization filed offline** (slice
+  S4 of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.7, §3.10–§3.12,
+  §3.14; ADR-043 decision 9). An employee can now file their own attendance correction request
+  with no network, and it is sent, once, when a session is live again.
+  - **The server: a regularization filed with a `clientRequestId` is idempotent.** The self-service
+    filing carries the id its form made when it opened (a UUID). The id is looked up first, after
+    authentication and validation and before the permission checks and the one-pending-a-day
+    rule, through the index below (never a scan of the collection): the same filer sending it again gets `200` with the request it filed, whatever was
+    decided since; anyone else gets `409 ATTENDANCE_REGULARIZATION_REQUEST_REUSED`. A pending
+    request for the day carrying the same id is that repeat (`200`, never `422`), and two sends
+    racing past both are settled by the new partial unique index `ux_clientRequestId`
+    (`hr_attendance_regularizations.clientRequestId`, existing rows outside it), which
+    `regularizationIndexesReady()` builds by name before the first filing that carries an id
+    (`buildDeclaredIndex`, moved unchanged to `apps/api/src/shared/base/index-plan.ts`). A new
+    request answers `201`. Without an id nothing changes. HR's direct edit (`employeeId`) can
+    never carry an id: the contract refuses the two together (`400`), so a decision is never
+    replayed. Contracts: `CreateAttendanceRegularizationObject` (the object before its
+    refinements), `clientRequestId` on `CreateAttendanceRegularizationSchema`, and the queue
+    kind's body `QueuedAttendanceRegularizationSchema` (the same object without `employeeId`, the
+    refinements applied again).
+  - **The send queue** (`apps/web/src/platform/offline/send-queue/`, «بانتظار الإرسال»). A form
+    filed without a session that can send it now is sealed into the phone's copy as its own
+    `queue:<uuid>` record (HPKE to the copy's public half, so no unlock is needed to add one); the
+    item's id is the `clientRequestId`. The plain header's `queueCount` is kept in the same
+    transaction as every add and remove. The plain text of a form added in this page session stays
+    in memory, so after a short drop it is sent with no step at all; any other item is read only
+    with the copy key in memory. The kinds are a closed list (`kinds.ts`), pinned by
+    `kinds.spec.ts` to exactly `attendanceRegularization`, self-service only, registered from
+    `modules/hr/offline.ts`.
+  - **Sending** (`runner.ts`): only from an open page with a live session for the copy's account,
+    while online; never from the service worker. One tab at a time (the Web Lock
+    `ecms-send-queue`), oldest first, one item at a time. `201`, or a `200` replay after a lost
+    reply, removes the item and refreshes the attendance screens (`queue.sent`); a refusal is kept
+    with the server's own message and never sent again by itself (`queue.refused`, with
+    `queue.editResend`, which opens My Attendance on the form under a new id, and
+    `queue.delete`); `403` is `queue.forbidden`; `401` waits for the sign-in; no answer, a `5xx`,
+    `408` or `429` keeps the item with the same id and tries again after 30 s, 2 min, then every
+    5 min while the page is in view. It runs after a reconnect that succeeded (the
+    `setRunQueue` seam the reconnect sequence already called), on a sign-in, and when the page
+    comes back into view. After a drop longer than the inactivity window nothing is sent before
+    the person confirms it is them: the one fingerprint touch of the sign-in-again sheet or the
+    sign-in page. After a reload or a password sign-in the banner offers `queue.unlockToSend`,
+    online too, and the pending-sends sheet runs the copy's own unlock, then sends. A tab trusts
+    the plain text it holds only while the stored record is unchanged, so an item another tab has
+    refused is never sent again from a stale copy; a tab that takes another tab's reconnect answer
+    still sends the forms it added; and a wipe that leaves the session live sends first what the
+    page can read, with or without the copy key. A body the running build no longer accepts is
+    refused without a send, worded as fields to look at again.
+  - **The regularization dialog**, in self-service mode, makes the `clientRequestId` when it opens
+    (online too), keeps it across a send whose answer was lost and replaces it after an edit or
+    once the server answered; without a session that can send it now it queues the form and says
+    `queue.saved`; it warns, without blocking, of a request under review for that day
+    (`queue.sameDay`); and it saves its form as a sealed draft at a lock (`onBeforeLock`) and takes
+    it back when it opens again for the same day. A dialog opened for another day leaves that
+    draft stored, opening or filing, for the dialog of its own day. HR's direct edit is never
+    queued and fails at once offline.
+  - **Where it shows.** My Attendance draws the queued filings after the filed ones, each with its
+    state, never «قُدّم»; the punch card offers `punchRegularize` offline where the phone holds a
+    copy of the account (elsewhere the filing could not wait), which opens the dialog (a
+    check-in is never queued: `offline-guards.spec.ts` forbids the punch code from importing the
+    queue); the banner shows `queue.chip`, and `expiry.last` in the last 6 hours with forms
+    waiting; the unlock screen shows the count and `expiry.endedQueue`; the sign-in-again sheet
+    says `reconnect.queue`. A wipe warns first where the design says (`wipe.unsentWarning` in the
+    sign-out made without the network and at the account switch), and a wipe the server answered
+    says after how many forms went with the copy (`wipe.discarded`), never what they held. Changed
+    permissions delete the cached reads and keep the queue for the server to check again.
+  - **Strings:** every S4 key of §3.14, in both languages.
+  - **Deploy note.** During a rolling deploy or after a rollback, a page of the new build can meet
+    an API of the old one, which refuses `clientRequestId` with a `400`: an online filing shows the
+    error and is filed again; a queued one is marked refused and offers `queue.editResend`.
+
+- **Test accounts for offline use, so the phone trial runs in production** (OM10 as built, the
+  owner's decision of 2026-12-02; `docs/12-planning/offline-mode-design.md` §1.2, §3.13, §8). There
+  is no staging environment, so instead of turning `auth.offline.enabled` on there for the trial,
+  the trial runs in production on the owner's own phones with named test accounts, while every
+  other employee sees nothing. Once the phone QA passes, the switch is turned on for everyone.
+  - **The setting** `auth.offline.pilotAccounts` («حسابات تجربة الاستخدام دون اتصال», "Test
+    accounts for offline use"), beside the switch under «الدخول وكلمات المرور»: a list of
+    usernames, empty by default, for the whole organization. Each entry follows the account
+    username rules and is trimmed; at most 20, and none twice when compared without regard to case.
+    A refused list answers 422 `SETTING_INVALID_VALUE` naming the refused entry and the rule
+    (`"pilot two" is not a username (…)`), which the settings page shows under the field. The page
+    edits it as its comma-separated list field; no new editor was needed.
+  - **What it does.** Switch on: everyone eligible, as before, and the list is not read. Switch
+    off and the account's username listed (in any case): the account is treated exactly as if the
+    switch were on — offered offline use (`me.offlineEnabled`), may turn it on, and its phones are
+    answered `keep` or `wipe` by the usual rules. Switch off and the account not listed, or the
+    list empty: exactly as before with the switch off. Eligibility still applies on top: a listed
+    account with no employee behind it, or an external one, is still refused.
+  - **Taking an account off the list**, emptying it, or renaming a listed account to a username
+    not on it wipes that account's phones at their next contact, recorded as `offline-disabled`;
+    the server keeps no record of who was listed, and putting it back restores nothing. While the
+    list holds anyone, the emergency off is the switch off and the list emptied, so the list is
+    emptied when the switch is turned on for everyone, and the switch alone is the emergency off
+    again afterwards.
+  - **Only the settings page's readers are sent the list.** `GET /settings/me` is open to every
+    session; a declaration marked `viewersOnly` (`settings.registry.ts`) is answered there only to
+    a holder of `setting.view`, and the pilot list, which names production accounts, is the one
+    such setting. The server's own reads are not affected.
+  - **One function decides the switch for an account**, `isSwitchedOnFor` in
+    `apps/api/src/platform/auth/offline-grant.service.ts`: the offer, issuing a grant, and the
+    check and the renew all go through it, and nothing else reads `auth.offline.enabled`.
+  - **The settings definitions** report the type under a refinement (`settings.service.ts`
+    `typeOf`), so a list refused for a duplicate is still edited as a list; a transform still
+    reports itself and stays read-only on the page.
+  - A change to the list is audited as every setting change is (`settingChanged`). The setting
+    count moves from 65 to 66 (`settings-inventory.spec.ts`), and the settings page's from 74 to 75
+    (`SettingsPage.spec.tsx`). ADR-043 (decisions 1, 7 and 11, the alternatives and the
+    consequences) and `docs/02-architecture/account-lifecycle.md` say the same.
+
+- **Offline use on an enrolled phone: the offer, reconnect and the wipe** (slice S3a.4 of the
+  offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.9, §3.13, ADR-043). This
+  slice mounts the offer. It is drawn only while the server's switch `auth.offline.enabled` is on
+  for the account (`me.offlineEnabled`), and the switch still ships off (OM10). With the switch
+  off nobody sees any of it, and every screen, the bootstrap, sign-in, sign-out and the portals
+  behave as before, apart from a read of the copy's header (milliseconds where IndexedDB is
+  healthy) at a signed-out open, at each staff sign-in, and after an online sign-out's logout. With
+  the switch on, an eligible person with no copy also sees the offer on the welcome page and the
+  «الاستخدام دون اتصال» section on the Security page, and a phone holding only a waiting wipe report
+  has its bootstrap wait for that report (at most 5 s). The new code is in
+  `apps/web/src/platform/offline/`.
+  - **The offer** (`OfflineEnrolCard.tsx`, on the welcome page under the punch card). It is drawn
+    only on the installed app on a phone with Web Locks, IndexedDB and WebCrypto, and only where
+    the fingerprint path is available: passkeys on and a platform authenticator (the PIN comes in
+    S3b). In a browser tab it says to add the app to the Home Screen first. A person with no
+    passkey is sent to the Security page to add one first. «ليس الآن» hides it for thirty days on
+    this phone, and a deliberate sign-out forgets that.
+  - **Enrolment** (`enrol.ts`). The tap calls the passkey's discoverable prompt with the PRF
+    extension at once, with nothing awaited before it. The answer counts only with a PRF result
+    and this account's user handle, so a colleague's passkey on a shared phone is refused. Then,
+    under a Web Lock, the grant is issued with the bound credential, the copy is made, persistent
+    storage is asked for, the offline screens' code is warmed, `me` is written and the first
+    prefetch runs. If the copy cannot be made, nothing is left: the database is deleted and the
+    grant revoked. A revoke that gets no answer is left as a wipe report, which revokes the grant
+    at the next contact. An issue whose answer was lost revokes the grant it may have made (this
+    session's, from the list).
+  - **The Security section** (`OfflineSecuritySection.tsx`, «الاستخدام دون اتصال»). It lists the
+    phones holding a copy, with when each was turned on, its last contact and until when it is
+    available. This phone is marked, and every other phone can be removed. On a phone that holds
+    the copy, it says whether the browser keeps it (`persist()`) and offers to turn offline use
+    off: the queue is sent first, then this phone's grant is revoked, then the copy is wiped. A
+    copy the phone removed for space is noticed from the list («لم تعد النسخة المحفوظة موجودة…»),
+    and turning it on again first revokes the old grant.
+  - **The one touch on the sign-in page** (`LoginPage.tsx`, `PasskeySignIn.tsx`, `passkeys.ts`,
+    `sign-in-copy.ts`). While a fingerprint copy is on the phone, the passkey button and the
+    username autofill also ask for its PRF result. The copy's header is read after the page
+    mounts, so the hook reads it through a ref and re-arms the autofill when it arrives, unless
+    its field is in use. `passkeyAssertion` takes `prf` out of the answer, so what is posted to
+    the server never carries it. The bound passkey's result releases the copy key before the
+    session is shown; any other passkey signs in as before. Not online, the page offers
+    «فتح النسخة المحفوظة», which opens the unlock screen. The gold portal passes no `prf` and is
+    unchanged.
+  - **One copy per phone.** A sign-in of another account than the copy's meets «على هذا الهاتف
+    نسخة محفوظة لحساب آخر…» before anything of the new account is shown, the passkey offer
+    included. Confirming wipes the
+    previous copy and sends its report at once. Cancelling logs the new session out and keeps the
+    copy. A session of another account found at an open is not resumed.
+  - **Reconnect** (`reconnect.ts`). The sequence runs once across tabs, under a Web Lock, with its
+    answers shared between tabs. It runs at every open with a copy or a waiting report, on the
+    return to `online`, after each sign-in and at an auth loss of a page with a session. A refusal
+    it heard answers every run asked before it, so it never refreshes twice for one refusal.
+    Before and after are each tab's own count of runs, never the phone's clock, so a clock set back
+    neither stops a refresh nor hands a run an old answer.
+    - A wipe the phone made itself is reported first, and the bootstrap waits for that.
+    - A renewal resumes the session and renews the grant.
+    - Any refused renewal goes to the anonymous grant check, so no wipe is ever decided from a
+      refresh code: an inactivity close and the stolen-cookie check keep the copy and its queue.
+    - The check's `wipe` deletes the copy before any unlock is offered.
+    - Changed permissions delete the saved reads and keep the queue.
+    - An open copy whose session is gone shows «عاد الاتصال. أكّد دخولك…» with the one touch, the
+      password, or «لاحقًا» (`SignInAgainSheet.tsx`). Whose copy a sign-in there lands over is the
+      open copy's `me`; a copy that cannot be told is put to the account switch, never signed in
+      over.
+    - A wipe's reason is said once (`WipeNotice.tsx`).
+    - `setRunQueue` is the send queue's seam (S4); until then sending resolves at once.
+  - **The bootstrap** (`App.tsx`) runs once step 0 has settled. A renewal whose identity failed
+    drops its own token (`bootstrapSession`), never one a sign-in on `/login` set meanwhile; with a
+    copy, the page is `locked` when not online and the grant is checked otherwise. An auth loss
+    (`main.tsx`) leaves an open or locked copy as it is and starts nothing there (the refused
+    refresh was made for it); on a page with a session it signs out as before and starts the
+    sequence.
+  - **The wipe** (`wipe.ts`). One function removes the copy and nothing else: the key and the
+    cache, then the database, emptied first so a delete another tab blocks leaves nothing to read.
+    It never touches the attendance key, the service worker's caches, the theme, the language or
+    the account's keys. A wipe the phone decides itself leaves `{grantId, checkSecret}`, which is
+    sent as the grant check with `wiped: true` and cleared once answered.
+  - **The deliberate sign-out** (`useSignOut.ts`) wipes this account's copy. Online, it does so
+    after the logout, with the report sent at once. Not online, it first asks «لا يوجد اتصال.
+    سيُحذف كل ما على هذا الهاتف الآن…» (`SignOutOfflineDialog.tsx`, the hook's `confirmation`), and
+    leaves the report beside the pending sign-out; a cancel does nothing. It fails closed: for an
+    account that can hold a copy, a header that cannot be read in time counts as its copy. Online
+    the logout is still sent at the tap; not online, an account that can hold no copy leaves the
+    pending sign-out at the tap, with nothing read first. The inactivity countdown and an auth
+    loss never wipe.
+  - **Start-up** (`start.ts`): `persist()` at launch on a phone holding a copy, the persister, the
+    sequence's triggers, the prefetch every 15 minutes while online, visible and signed in, and
+    the whole copy wiped (leaving its report) when it opens more than 7 days after its expiry.
+  - The strings are in both locales, in formal Arabic. New specs: `reconnect.spec.ts`,
+    `wipe.spec.ts`, `reconnect-screens.spec.tsx`, `enrol.spec.ts`, `sign-in-copy.spec.ts`,
+    `offline-enrol-screens.spec.tsx` and `apps/web/src/platform/auth/login-offline.spec.tsx`.
+    Extended: `passkeys.spec.tsx` (the posted answer carries no `prf`, no extension without a
+    salt, the result kept only for the bound credential, the autofill re-armed), the guards of
+    `offline-guards.spec.ts`, `start.spec.ts`, `useSignOut.spec.ts`, `sign-out-wiring.spec.ts`,
+    `bootstrap.spec.ts` and `welcome.spec.tsx`.
+
+- **Offline use on an enrolled phone: the unlock, the lock, and the pages drawn from the copy**
+  (slice S3a.3 of the offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.10,
+  ADR-043). Still nothing is offered, so no copy can be made: for anyone without one, every screen,
+  route and request is as before, but for the service worker's shell rule below. The new code is in
+  `apps/web/src/platform/offline/`.
+  - **The unlock** (`prf.ts`, `copy.ts`). The unlock screen's one tap asks the passkey the copy is
+    bound to, alone, for its PRF result, with a challenge made on the phone and required user
+    verification; nothing runs between the tap and the prompt. An answer from another passkey, or
+    one naming another account, is refused. The result becomes the key-encryption key at once and
+    is zeroed; the KEK unwraps the copy key, held in memory only and non-extractable; then the
+    clock rules run, `me` and the saved reads are decrypted and restored, and the status becomes
+    `offline`. Neither the PRF result nor the KEK is stored or returned, and an answer handed on
+    carries no `prf`. Enrolment's own request, and the split of a sign-in's answer, are ready for
+    S3a.4.
+  - **Two new statuses** (`authSlice.ts`): `locked` (a copy, no session, nothing decrypted) and
+    `offline` (the copy open, no session), reached only by the moves the design draws, so a
+    signed-in page is never locked.
+  - **The lock** (`offline-lock.ts`). An open copy locks after the inactivity window the last
+    renewal answered (on the same activity record as the online guard), after 5 minutes hidden, on
+    «قفل الآن», at the 72-hour limit and on a suspect clock, in every tab, whatever the route, the
+    sign-in page included; a header it cannot read locks it too. A lock first lets an open form
+    save (2 s at most), then sets `locked`, drops the key and clears the cache, then tells the
+    other tabs. At expiry the saved reads are deleted and the key wraps kept; a suspect clock
+    deletes nothing. The copy key is held only under a session or the open copy: an unlock that
+    fails, or that finds the page signed out meanwhile, keeps no key.
+  - **Start-up** (`start.ts`, from `main.tsx` after the connectivity store): another tab's lock,
+    the clock rules at boot and on `visibilitychange`, the copy key dropped whenever the session or
+    the open copy ends, the open copy's lock while it is open, and the offline screens' code
+    fetched once per build while online (`warm-chunks.ts`). With no copy on the phone none of them
+    finds anything to do.
+  - **The screens.** `RequireAuth` now draws what `route-gate.ts` answers, which is today's for
+    every status that existed: the unlock screen (`UnlockScreen.tsx`, no name, no photo) on every
+    protected route while `locked`; while `offline`, only `/`, `/attendance`, `/attendance/me`,
+    `/leave` and `/employees/me`, with neither the inactivity guard nor the presence heartbeat, and
+    every other route as «هذه الصفحة تحتاج إلى اتصال بالإنترنت» (`OfflineRouteBlocked.tsx`). The
+    offline banner, while the copy is open, says when the copy was last updated and until when it
+    opens offline, warns in amber in the last 24 hours and in red in the last 6, and offers
+    «قفل الآن»; for everyone else it is S1's. Each page drawn from the copy says
+    «آخر تحديث الساعة …» (`LastUpdated.tsx`), the home page included: My Attendance offers only
+    the months the copy holds and notes that reader scans may be missing since; My Leave shows the
+    balances, never asks for the request list, and disables the request; My Profile shows the
+    summary card only. The strings are in both locales.
+  - **The installed app's shell** (`apps/web/public/sw.js`): a new shell replaces the cached one
+    only once every build file it names (entry script, stylesheets, module preloads under
+    `assets/`) is in the asset cache, so no navigation leaves behind a shell whose code is missing
+    (a new worker's install still caches its shell unchecked, as before); the navigation still
+    gets the new shell, or the cached one when the new one's body breaks off. It still caches no
+    API response.
+  - Specs: `prf`, `copy`, `offline-lock`, `warm-chunks`, `start`, `route-gate`, `offline-screens`,
+    `authSlice`, `require-auth-wiring`, HR's `offline-pages`, a case of `welcome.spec.tsx`, and the
+    shell cases of `service-worker.spec.ts`; `idle-session-wiring`, `installable` and
+    `it-mobile-quality` pass unedited.
+
+- **Offline use on an enrolled phone: the copy's storage, with nothing shown** (slice S3a.2 of the
+  offline-mode design, `docs/12-planning/offline-mode-design.md` §3.1–§3.9, ADR-043). Nothing
+  changes for anyone and nothing is offered: there is no screen and no offer, and nothing writes a
+  copy unless one exists, which none can yet. Everything new is in
+  `apps/web/src/platform/offline/`, beside HR's registration.
+  - **The copy's encryption** (`copy-crypto.ts`, pure WebCrypto, no new dependency). The copy key
+    is an ECDH P-256 pair whose private half is wrapped (`pkcs8`, AES-GCM-256) under a key derived
+    from the passkey's PRF result, and is held only as a non-extractable key. Each record is sealed
+    with HPKE (RFC 9180, base mode: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM), bound to
+    its grant and its record key, so a record moved anywhere else does not open; writing needs
+    only the public half. Every HPKE step is checked against RFC 9180's published base-mode
+    vectors for DHKEM(P-256, HKDF-SHA256), HKDF-SHA256: the copy's own AES-256-GCM, and the
+    appendix's AES-128-GCM.
+  - **The copy's database** (`copy-store.ts`): `ecms-offline` at version 1, through the shared
+    IndexedDB helper, with a plain header (no name, no API response) and the sealed records. Only
+    enrolment creates it; with no copy on the phone, nothing is made and no record is written.
+  - **What it may hold** (`allow-list.ts`, and HR's `apps/web/src/modules/hr/offline.ts`, which
+    `App.tsx` registers at start-up): exact keys only, the person's own data by construction —
+    their account, the sidebar's applications, their summary card, their attendance for the
+    current and previous Cairo month, their own regularizations, their leave balances and the
+    leave-type catalog. Never another employee's data, payslips, loans, the full profile, the
+    leave request list, notifications or the IT car list. Each entry carries a shape version,
+    pinned beside a complete fixture of its contract type.
+  - **Keeping it** (`persist.ts`, `prefetch.ts`): an allowed, successful query is written 2 s after
+    its last success, into this account's own copy only; after an unlock, only records at a
+    version this build declares are restored, and kept until the copy locks. The prefetch makes
+    the nine reads the offline pages make, for the months of the moment it starts, and asks for
+    nothing without a copy; it writes what it fetched before deleting the months that left the
+    window, and deletes nothing when the Cairo day turns before what replaces them is written, so
+    the copy is never left without the current month. Nothing calls either yet.
+  - The 72-hour and clock rules (`clock.ts`), who may be offered the mode (`eligibility.ts`), and
+    the request functions of the five grant routes (`grant-api.ts`), all unused for now.
+  - My Attendance, My Leave, the welcome card and the sidebar take each of those reads' key and
+    fetch from one shared value, which the prefetch uses too; they read exactly as before.
+  - Specs: `copy-crypto`, `copy-store`, `clock`, `eligibility`, `allow-list`, `persist` (the
+    never-stored list is checked on the raw database: no token, no PRF result, no key, and no
+    response in plain text), `prefetch`, `grant-api`, `test-fakes` and `offline-guards` (only
+    `idb.ts` names IndexedDB, only `platform/offline` names the copy's database, the platform
+    imports no module, and only specs import the test fakes).
+
+- **Offline use on an enrolled phone: the server's grants** (slice S2 of the offline-mode design,
+  `docs/12-planning/offline-mode-design.md` §3.8–§3.13, ADR-043). The server side only: nothing is
+  offered to anyone yet. The switch, «السماح بالاستخدام دون اتصال على هواتف الموظفين»
+  (`auth.offline.enabled`, under «الدخول وكلمات المرور»), ships **off**, as the owner decided
+  («مقفولة لحد التجربة»), until the phone trial passes on staging.
+  - **One grant per phone** (`offline_grants`): a record the server keeps for each phone that will
+    hold a locked copy of its person's own data, never a session and never a sign-in. Five routes
+    under `/api/v1/auth`: turn it on from a live session (`POST /offline/grants`, bound to one of
+    the person's own passkeys), renew it beside a session (`POST /offline/grants/:id/renew`), list
+    one's own phones (`GET /offline/grants`), remove one (`DELETE /offline/grants/:id`, which also
+    closes that phone's live session when it is not this one), and the anonymous check a phone makes
+    before anything is unlocked (`POST /offline/check`), which answers keep or wipe and moves
+    nothing.
+  - **72 hours from the last authenticated contact, by the server's clock.** Only a renew beside a
+    live session restarts them; bringing a phone online without signing in extends nothing.
+  - **Only decisions about a phone or an account revoke a grant**, each where it is made, with the
+    reason its caller already passes: the person removing a phone's copy or closing its session, a
+    password change (every phone but the one that changed it), an administrator's password reset,
+    TOTP reset, TOTP made required or force sign-out, a suspension, archive or delete, the bound
+    passkey's removal, a fourth phone (the one least recently in contact is replaced), a repeated
+    enrolment from the same session (of its grants, the one whose request began last stays, so a
+    retry that overlaps the first request replaces no other phone), the switch turned off, and the
+    phone's own report of a wipe. A revocation that races an enrolment or a renew still reaches it.
+    **The inactivity rule, the stolen-cookie check and a plain logout leave it alone**, as the owner
+    approved (§8 Q1): the person signs in again and keeps what is on the phone. Changed permissions
+    answer `permissionsChanged`.
+  - **The check is no oracle**: an unknown grant, a wrong secret and a revoked grant get the same
+    answer. Only the SHA-256 of each phone's check secret is stored, and the secret never reaches
+    error tracking or the logs.
+  - `me.offlineEnabled` says whether the offer may be shown (the switch on, an employee behind the
+    account, no external identity). New passkeys are registered asking for the WebAuthn PRF
+    extension, which a later slice uses to unlock the copy; sign-in is unchanged.
+  - Audited as `offlineGrantIssued` and `offlineGrantRevoked` (with the recorded reason), both
+    shown in the account's Activity tab; renewals are not audited, as session refreshes are not.
+    Limits: 10 issues and 20 renewals per access token, and 30 checks per grant and secret, every
+    five minutes.
+  - HR's permanent delete and the workforce reset delete a person's grants with the rest of their
+    records.
+
+- **Roles: grant a role to many accounts from the role's own page** (`/system/roles/:id`, «من يحمله»).
+  «عايز لما أضغط على دور وأختار من يحمله .. أقدر أختار على طول المستخدمين منه واديلهم الدور».
+  - «منح الدور لمستخدمين» opens the role's candidates: the accounts with no live grant of it
+    (`GET /platform/users?withoutRoleId=`, new; `role.view` gates it like `roleId`). A lapsed or
+    future-dated grant still counts — the holders tab lists it, a second grant at its scope is
+    refused, and it is renewed by moving its window — while a revoked one does not. Search by name,
+    code or email; filter by branch, account type (employee or system; portal accounts never) and
+    status (active, or not yet activated); tick across pages, show only the ticked ones, clear them.
+  - One scope and one validity window for everyone ticked; a department grant may name the
+    company-wide department, and only then reach every branch. An account the scope cannot reach
+    (no branch for a branch grant, …) is marked on its row and skipped.
+  - The grants go one at a time (`lib/grant-many.ts`), each authorized, audited and refused on its
+    own as from the account page, with a running «x من y»; the dialog ends on what happened to every
+    account, refusals named with their reason, and the holders list refreshes.
 
 - **«لوحة المتابعة والتقارير» — the security dashboard and the owner's seven reports** (security
   module SEC-6). «إدارة الأمن» now opens on a screen that answers whether anything needs doing
@@ -304,6 +958,156 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Offline use: a sign-out made online now warns before it deletes forms not yet sent.** The
+  owner's decision of 2026-12-06 («أيوه، حذّر قبل المسح»), raised by the S4 review
+  (`docs/12-planning/offline-mode-design.md` §3.8, §3.14, §7 S4, §8). Until now the deliberate
+  sign-out made online (the Topbar's, «Sign out now» in the inactivity warning) logged out at the
+  tap and then deleted this account's copy on the phone with every form still in its send queue
+  (whatever its state: waiting to be sent, sealed ones awaiting the unlock among them, and refused
+  or forbidden ones not yet edited), without a word. Now, when that copy still holds such forms, it
+  asks first, before anything is sent: «تسجيل الخروج» with
+  «تسجيل الخروج يحذف النسخة المحفوظة على هذا الهاتف.» and «ستُحذف معها طلبات لم تُرسل (n).», the
+  count read from the copy's header. Cancel changes nothing at all (no logout, no wipe, nothing
+  forgotten, no other tab signed out);
+  confirmed, the sign-out goes on as before: the logout, then the wipe, with its report sent at
+  once (or, if the network went while the header was read or the question was open, the pending
+  sign-out with the report beside it). With nothing waiting, with another account's copy, or with
+  none, nothing is asked and the logout follows at once; a header that cannot be read in time asks
+  nothing (the count is unknown) and is still wiped after the logout. Asked from «Sign out now»,
+  the inactivity countdown now runs on beneath the question, either one (the offline question
+  included), with no warning put up over it: activity there renews the session, whose clock runs
+  on the server while the person reads, and with nobody answering by the end of the window the
+  question is taken down unanswered and the session ends as the countdown ends it, the copy kept;
+  before, the countdown waited for the answer, so a question left open kept the account's screen
+  up for good. Web only, no server change: `useSignOut.ts` (`endSessionAndCopy` reads the header
+  before the logout for an account that can hold a copy; `signOut(whileAsking?)` and
+  `askQuestion` tell the caller as the question opens and closes), `IdleSessionGuard.tsx`
+  («Sign out now» passes `whileAsking`), `SignOutOfflineDialog.tsx` (the `unsent` variant),
+  `wipe.ts` (a comment), and the new key `platform.offline.signOutUnsent` in both languages.
+  Specs: the online cases of `wipe.spec.ts`, `askQuestion` in `useSignOut.spec.ts`, the source
+  pins of `sign-out-wiring.spec.ts`, and the online question in both languages in
+  `send-queue/queue-screens.spec.tsx`.
+
+- **«لوحة التشغيلة» shows one branch at a time, chosen in «الفرع»**
+  (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). «الفرع» is the first box of the bar,
+  kept in the address (`?branch=`) and remembered like a filter; the day is not. It offers only the
+  branches the account reaches — a branch desk sees its own, an account with company-wide access
+  every branch (or the one the top bar names) — and holds the name when there is one. The board, its
+  pools and «حفظ» all name the branch shown, and the server checks each against the account's grants
+  (a branch outside them is refused, never widened). Another branch with work unsaved asks first, as
+  another day does; a draft never moves to another branch. Every crew row is filed under a branch
+  (back-filled at boot from its van, else its first crew member). «بدون سيارة (n)» keeps the day's
+  number, every branch counted, as «توزيع المحصنات» prints it. «الطاقم الثابت» loads only the
+  branch's standing crews and says how many of their people are not in the branch's crew. The two
+  dialogs that read the board, and every screen after it, still read the whole day. With «الفرع» in
+  the bar, «المعروض N من M» stands at the end of the totals' line up to 1535px wide (from 1536 at the
+  bar's end, as before), so a filter still adds no line.
+
+- **The three cash-transfer screens that pick a crew show one branch's crews**
+  (`docs/12-planning/atm-crew-board.md` §17, slice S9; the owner's answer «يتقسموا بالفرع في نفس
+  الشغل ده»). «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع المحصنات»'s
+  vans each open with «الفرع», chosen as on «لوحة التشغيلة» (since §19 on the top bar's branch when
+  offered, else the account's own branch, else the first listed — see the entry below), and offer
+  only that branch's crews and people — on
+  «توزيع المحصنات» too the server sends only that branch's vans (`?branchId=`). Another branch
+  clears the crew picked on the one left, and says so; a screen whose branch has no crew says the
+  branch has none, not the day. A crew already saved from another branch keeps its names: the
+  dialogs say it, and «توزيع المحصنات» keeps that van, marked «من فرع آخر», for what is saved on it
+  — it takes no new one. The saves refuse a crew outside the account's crew reach
+  (`OPERATIONS_CREW_ROW_OUT_OF_REACH`) — the crew row's own branch; a captain seated on one of the
+  account's rows is taken with it, wherever HR places him. A row filed under no branch is for
+  company-wide access only. The crew board's read that names no branch now answers an account
+  without company-wide access only its own branches' crews (and names a free roster van's drivers
+  only where it would list that van); company-wide accounts see no change. «كشف الأطقم», «الطاقم
+  الثابت», «إدارات العمليات», «حضور الطاقم» and «تسليم المحصنات»'s captain card are unchanged. An
+  account without the crews permission sees «توزيع المحصنات» as before (a question for the owner,
+  G-25).
+
+- **The crew roles are set by hand — no job title decides anything — and the crew boards say no
+  «يوم التشغيلة»** (`docs/12-planning/atm-crew-board.md` §20, with §18's day box; the owner: «شيل كلمة
+  يوم التشغيلة دى», then «احنا عاملين ان الاداره اللى يعلم عليها الناس اللى فيها تظهر فى التشغيله …
+  انت بقى المفروض تروح تشوف القادة والاخصائيين وتعلم عليهم فى الشاشة عشان يظهر سواء اى ايا كان بقى
+  المسمى» and, for ATM, «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»). The day box of «لوحة
+  التشغيلة» and «لوحة تشغيلة الصراف الآلي» shows the date and its calendar without the words beside
+  it (a screen reader still hears them; «توزيع المحصنات» and «تسليم المحصنات» keep theirs). Cash
+  transfer: «كشف الأطقم» lists everybody of the departments ticked on «إدارات العمليات» in the
+  branch, whatever his job title; on «لوحة التشغيلة» and «الطاقم الثابت» the captains' pool holds
+  those ticked «قائد» there (the captain-specialists last) and the specialists' pool those ticked
+  «أخصائي» alone — somebody ticked neither is in neither pool nor any slot's list until he is ticked,
+  «تحميل الطاقم الثابت» leaves him off, and the saves refuse him newly placed in any slot
+  (`OPERATIONS_CREW_MEMBER_WRONG_SLOT`; a specialist's slot took him before); somebody already seated
+  stays, but moves to no other slot or row — a drop, a pick, «ضع هنا», «تبديل» or a captain moved on
+  «الطاقم الثابت» refuses it, and his row without a vehicle is given none — and the vehicle's refusal,
+  wherever he sits on the row, and a held captain's slot tell to take him out or mark him on «كشف
+  الأطقم». A marked person sent to the two saves by an id in capitals is found as he is.
+  A pool empty because nobody is ticked for it says so, with a link to
+  «كشف الأطقم». ATM: the board and «القادة والأخصائيون» list ATM's staff of the branch as before; a
+  person's role is only the one set on «القادة والأخصائيون» — until then he is in neither pool of the
+  board and its save refuses him newly placed (`ATM_CREW_PERSON_REFUSED` `NO_ROLE`, with its own
+  words), and seated he moves to no other seat by any gesture (a drop, a pick or «ضع هنا» says so in
+  the same words, «تبديل» and the slot under a drag «لم يُحدَّد دوره بعد»); with nobody of the
+  branch set, the pools say so with a link there, and «القادة والأخصائيون» marks him «لم يُحدَّد بعد»
+  and says he is not on the board until set. The hints of «إدارات العمليات» and of «موظفو الصراف الآلي
+  — قائمة القائد», and the two settings' descriptions on System settings, say so. Before the boards
+  are used, mark the roles on both screens.
+
+- **The crew screens open with their branch's data at once; «الفرع» stays to switch**
+  (`docs/12-planning/atm-crew-board.md` §19, slice S11; the owner: «مش عاوز انا لما اختار الفرع يجيب
+  الداتا انا عاوز يجيب على طول على حسب الفرع بتاعه … لو اكتر من فرع يقدر يفلتر», and for cash
+  transfer «أيوه اعمل نفس الكلام في نقل الأموال»). «لوحة التشغيلة», «لوحة تشغيلة الصراف الآلي»,
+  «القادة والأخصائيون», «تعيين طاقم التسليم», the new shipment form's collection crew and «توزيع
+  المحصنات» no longer wait for a branch to be chosen. With no offered branch in the address, each
+  opens on the top bar's branch when it is offered, else on the account's own HR branch when it is
+  offered, else on the first branch «الفرع» lists (by code) — and shows that branch's crews at once.
+  «الفرع» stays on each, open when the account reaches several branches; a branch in the address
+  that is offered still wins; an account that reaches no branch sees the same line as before. The
+  server still checks every read and save against the account's grants: this decides only where a
+  screen opens. The lines «اختر فرعًا لعرض تشغيلته.» and «اختر الفرع لعرض طواقمه.» are gone.
+
+- **Crew boards — shared groundwork, no change to any screen**
+  (`docs/12-planning/atm-crew-board.md`, slice S0). `branchChoices` (shared): what a one-branch
+  page offers, with each board's plan rule passed in. Fleet's `vehicle-kinds.ts`: the one
+  active-vehicle walker and facts reader; Operations' two vehicle reads are wrappers over it, with
+  their answers unchanged. The ATM department-name test, the attendance decision and the
+  uncoded-car helpers move to `@ecms/contracts`, re-exported where they were.
+
+- **Fleet — the go-live fuel-card photos' thumbnails move into Files.** Until now each go-live
+  card's thumbnail was read at request time from the folder committed beside the photos
+  (`fuel-card-photo-thumbs/`), and no go-live card had `image.thumb`. That folder is to leave the
+  repository, so a one-off boot step (`go-live:fuel-card-thumbs-files:v1`, after
+  `go-live:fuel-card-photos:v1`) stores each one as an uploaded thumbnail is stored: checked by
+  `validateThumb`, kept as a private `fuelCardThumb` file behind the cards' view grant, and linked
+  from `image.thumb`. It is started by the api only, not the worker: the app serves the
+  thumbnails, and a container-local store is not shared between the two services (ADR-020).
+  - A card is a go-live card when its photo's file name and byte size are the manifest's, the rule
+    the request-time fallback uses. A card that already has a thumbnail, a photo uploaded since, a
+    deleted card and a card with no photo are left alone; no other field changes and nothing is
+    deleted. `setThumb` takes an optional guard (`onlyFor`), so the step never replaces a
+    thumbnail sent after it read the card.
+  - The run is `done` only when no live go-live card is left without a thumbnail: it reads the
+    cards again, tries once more a card that changed under its write, and otherwise leaves the run
+    unfinished for the next boot, as a failure does. The row and the log hold counts only. The
+    request-time fallback stays until the folder is removed.
+  - Specs on synthetic cards and generated JPEGs only: `fuel-card-thumbs-to-files.spec.ts` and
+    `fleet-go-live-fuel-card-thumbs-files.spec.ts`.
+
+- **The phone's attendance key is kept through one shared IndexedDB helper, where it always was.**
+  Slice S3a.1 of the offline-mode design (`docs/12-planning/offline-mode-design.md` §3.5); nothing
+  changes for anyone, and nothing new is offered.
+  - **A registered phone keeps its key and is not registered again.** The key is read from and
+    written to the same place as before: the database `ecms-attendance` at version 1, the store
+    `device-keys`, the slot `phone`, the same record, with no upgrade. Making a key still asks the
+    browser to keep the site's storage, and every failure reads as it did.
+  - **One door to IndexedDB** (`apps/web/src/shared/lib/idb.ts`): opening a database with its
+    upgrade, one transaction settled when the browser's is, deleting a database (answered
+    `blocked` at once while another tab holds it), asking for persistent storage with the
+    browser's answer, and whether the browser has IndexedDB at all. A connection opened through it
+    closes itself when another tab upgrades or deletes the database. The offline copy is to be
+    kept through it in the next slice.
+  - Specs on the dev dependency `fake-indexeddb`: `idb.spec.ts`, and `device-key.spec.ts`, which
+    reads back a key written as the code before the move wrote it, and pins where a key made now is
+    kept.
+
 - **ATM — the Excel and PDF files of the four operation tables write times as `02-11-2026 09:23`.**
   The owner (2026-12-01): «عند استخراج اكسيل وPDF المنتهي في التغذيات والصيانة بيخرج عربي ! عايزه
   أنجليزي … وكمان 24 مش 12». Each open and close time in the files is day-month-year then the
@@ -345,6 +1149,86 @@ its entry here in the same PR.
     licences.
   - «مزاولة المهنة» and «مزاولة مؤقتة» are the same story and are still recorded by hand. They wait
     for the practising-licence register.
+- **No network: an action fails at once and is never sent later, one banner says the connection
+  is gone, and the app no longer reloads itself into the sign-in page.** Slice S1 of the
+  offline-mode design (`docs/12-planning/offline-mode-design.md` §7, ADR-044). It reaches every
+  user; nothing is saved on the phone yet.
+  - **Every action without a network fails there and then, and is never replayed.** The 393
+    `useMutation` calls ran under TanStack's default: paused when the browser went offline and
+    sent when it came back, so an approval or a money action tapped in a dead spot went out
+    minutes later. They now run with `networkMode: 'always'`
+    (`apps/web/src/shared/lib/query-client.ts`). A request that never left reads «هذا الإجراء
+    يحتاج إلى اتصال بالإنترنت.» (`OFFLINE`). A write that left and lost its answer is never told
+    «not done», because it may have been: it reads «انقطع الاتصال قبل وصول رد الخادم، وقد يكون
+    الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.» (`OUTCOME_UNKNOWN`), a file upload whose
+    answer is a gateway's page included. A read keeps the usual network error, and a read somebody
+    waits on (a form read again after a stale save, the ATM map's edit mode, a memo to print) fails
+    there and then too, instead of finishing by itself once the connection returns.
+  - **A write the page makes on its own fails without a toast.** The inbox's mark-read when a push
+    opens a notification has a mutation of its own: offline it fails, is not sent later, and the
+    notification stays unread until it is opened again online. The row's mark-read button, a tap,
+    keeps its toast. The HR contract previews and the notification rule's check, sent by the page
+    as somebody edits, raise no toast when no answer came; the api's refusal of one still does, and
+    a candidate's print keeps its toast.
+  - **«أنت تعمل دون اتصال»: one banner, under the top bar and in the phone frame's header**,
+    instead of a red toast from every screen. Connectivity
+    (`apps/web/src/platform/offline/connectivity.ts`) follows the browser's online and offline
+    events, every request's outcome, and a probe of `/health/live`. One request's failure alone
+    never decides, so a single report timing out behind the proxy cannot pause every screen. It
+    drives TanStack's online manager: screens keep what they show and refresh when the connection
+    returns.
+  - **A first load is never paused.** A screen with nothing to show yet shows its error and its
+    retry, not an empty page, and loads itself once the connection is back.
+  - **No reload into `/login` offline.** A screen never opened on this device has no saved chunk,
+    and its failed import was taken for an older build: the page reloaded and landed on the sign-in
+    page. While not online it now says «هذه الصفحة غير محفوظة على هذا الجهاز.», offers the welcome
+    page, and loads the screen once the api answers again. The reload into a newer build, a stale
+    tab's included, and that load both wait for the api's answer first; a reload asked for by hand
+    (the branch switcher, the error screen's button) is not held back. A page opened with no
+    network still reaches the sign-in page after the session bootstrap's retries, never a blank
+    screen.
+  - **The phone check-in card** says «تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل
+    يؤخذ من الخادم.» in place of the punch button while not online. A check-in is never queued.
+  - **Two tabs renewing the session together no longer sign the person out.** The refresh-token
+    rotation runs inside a Web Lock shared by every tab (`ecms-auth-refresh`). Side by side, the
+    server read the rotations as a stolen token replayed: on 2026-11-25 that revoked thirteen
+    sessions at once. A tab waits at most 15 seconds for its turn, so one renewal hung on a stalled
+    api cannot hold up the others. Browsers without Web Locks keep the per-tab single flight.
+  - **My Attendance no longer records a refused access on every visit by an ordinary employee.**
+    The photo is read from the person's own `/hr/employees/me/photo` instead of
+    `/hr/employees/:id/photo`, which needs `employee.view`.
+
+- **Signing out ends the session even without the network, and forgets the account on the
+  device.** Slice S1 item 4 of the offline-mode design (`docs/12-planning/offline-mode-design.md`
+  §3.8), for every account: the top bar's «تسجيل الخروج», «تسجيل الخروج الآن» in the inactivity
+  warning and both portals' buttons are now one sign-out
+  (`apps/web/src/platform/auth/useSignOut.ts`).
+  - **A sign-out in airplane mode no longer leaves a live session behind.** The logout could not
+    reach the server, so the refresh cookie stayed valid, and the next person to open the app on a
+    shared phone was resumed into the previous person's session. The page now signs out all the
+    same and remembers that a sign-out is owed (`ecms.pendingSignOut`, which holds nothing about
+    the account). The next time the app opens, or the connection returns, the session is closed
+    through the phone's own cookie: one renewal that does not count as activity, then the logout.
+    Nothing resumes it meanwhile, and the sign-in page shows at once, offline too
+    (`apps/web/src/platform/auth/pending-sign-out.ts`). A logout that failed while the server still
+    answers (during a deploy) is tried once more at once.
+  - **Every other tab signs out with it.** A sign-out in one tab, with or without the network, now
+    signs out every other tab of the browser. Before, the other tabs kept the account's menu and
+    lists on screen until their next renewal was refused.
+  - **A colleague who signs in on the same phone keeps their session.** Their sign-in replaces the
+    cookie, so it cancels the owed sign-out, and the two are sent one after the other, across tabs
+    too (the `ecms-pending-sign-out` Web Lock): a sign-out finishing as the network returns can
+    neither end the new session nor put the old cookie back. A sign-out tapped in a tab still
+    showing the previous account signs out only that tab, and owes nothing that would end their
+    session.
+  - **The account's own keys go with it**: its recent pages and the shared last-activity record.
+    The theme, the language, the active branch and the filters stay, and so do two of the
+    account's keys on purpose: the passkey offer's «ليس الآن», which holds for thirty days on that
+    browser (ADR-035), and an unsaved ATM zone draft, offered back only to its own author.
+  - **The portals clear what they showed.** The gold portal's and the applicant portal's sign-out
+    left the signed-out person's data in memory; they now clear it, as the staff sign-out does.
+  - «تسجيل الخروج الآن» is the person's own sign-out, and lands on the sign-in page without the
+    inactivity notice. The countdown's own sign-out is unchanged.
 
 - **Attendance: what the phone adds to the day's counting — with the reader and the phone both
   used, the first check-in counts.** «لو بصم على الموبايل وبصم على البصمة احسب الاولى». A phone
@@ -380,6 +1264,49 @@ its entry here in the same PR.
   the ZIP with the other attachments.
 
 ### Fixed
+
+- **A role still held by a deleted account stopped its holders' permissions being refreshed.**
+  Deleting an account keeps its role assignments, and refreshing a role's holders threw `NOT_FOUND`
+  at the first deleted one. The role change was already saved, but an administrator's edit of such a
+  role answered 404, the holders after it kept their cached permissions for up to five minutes, and a
+  boot-time widening of a system role was logged as failed (seen in production on 7 December, when
+  IT's seed widened Employee Self-Service for «مهمات الموظفين»). A deleted holder is now passed over
+  (`RbacService.invalidateUsersOfRole`); any other error still stops the refresh.
+- **«لوحة التشغيلة» offered every car and every crew department's staff**
+  (`docs/12-planning/atm-crew-board.md`, slices S2 and S3). It now offers only cash vans (Fleet's
+  «التشغيل»: the setting when set, else Fleet's own classification) and only the branch's staff of
+  the departments ticked on «إدارات العمليات» (or, with none ticked, whoever holds a requirements
+  row), never an ATM van nor anyone of ATM's staff (the next entry, S8). A row already saved on
+  another car stays, tagged «ليست نقل أموال» and counted in a
+  notice until it is cleared or deleted; a branch with no cash van says where a vehicle's
+  «التشغيل» is set (a link to the vehicles for whoever may open them). An old row with no branch is
+  shown, tagged «بلا فرع», to company-wide accounts only, and is filed under the branch by its next
+  save. A save that gives a van not cash or of another branch, or seats somebody of another branch or
+  of ATM, is refused in words on its row.
+
+- **The cash-transfer crew screens could still show ATM's vans and people**
+  (`docs/12-planning/atm-crew-board.md` §16, slice S8). The owner: «كشف الطاقم والطاقم الثابت
+  متغيروش ليه ؟ انا اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس». On every
+  cash-transfer crew screen — «لوحة التشغيلة» (its rows, «بدون سيارة», the standing crew it loads, its
+  pool and its save), «الطاقم الثابت» (its rows, «إضافة سيارة», its people and its save) and «كشف
+  الأطقم» (its list and its flag write) — an ATM van is never listed, offered or accepted, and
+  neither is anyone of ATM's staff. An ATM van is one whose «التشغيل» Fleet classifies as ATM, even
+  when «تشغيل مركبات نقل الأموال» names that operation; ATM's staff are the people the ATM crew board
+  offers — the departments ticked on «موظفو الصراف الآلي — قائمة القائد», or with none ticked every
+  active department named for ATM — even when «إدارات العمليات» ticks the same department. So nothing
+  is offered on both boards. A save is refused in its own words (`OPERATIONS_CREW_VEHICLE_ATM`,
+  `OPERATIONS_CREW_MEMBER_ATM`). «إضافة سيارة» still offers every other vehicle, not only cash ones.
+  «إدارات العمليات» counts the crew list without ATM's staff. The dialogs and the screens after the
+  board («توزيع المحصنات», «تسليم المحصنات», the day board, the captain's app) are unchanged. Not
+  done: splitting «الطاقم الثابت» and «كشف الأطقم» by branch.
+
+- **mongoose 8.24.8 → 8.24.10.** A new advisory turned the dependency gate red for every
+  pipeline, main included: [GHSA-xfcm-rmv3-crmq](https://github.com/advisories/GHSA-xfcm-rmv3-crmq)
+  (high: `sanitizeProjection` can be bypassed to include fields deselected with `select: false`,
+  fixed in 8.24.10). The API neither turns `sanitizeProjection` on nor deselects any field with
+  `select: false`, so it did not reach it, but the gate blocks on it. The API's range moves from
+  `^8.24.8` to `^8.24.10` so a fresh lockfile cannot fall back below the fix; mongoose moves to the
+  root `node_modules`, with its own MongoDB driver still 6.20.0. No code changes.
 
 - **HR — applicant images and recruitment PDFs did not load for HR accounts.** Every picture on
   the recruitment screens (folder tiles, the ID card panel and its history, the hover preview, the
@@ -1056,7 +1983,7 @@ its entry here in the same PR.
     check-in and check-out on a twelve-hour clock, worked, required, late, shortfall, early leave,
     calculated overtime, approved overtime, the day's punch count, and notes as sentences
     («لا يوجد انصراف», «الشهر مغلق من المرتبات», «بصمة يدوية»). UTF-8 BOM so Excel reads the
-    Arabic, every value quoted so a spreadsheet cannot eat the leading zero of «0100052».
+    Arabic, every value quoted so a spreadsheet cannot eat the leading zero of «0990001».
   - **And it is no longer a query over day documents.** It resolves the days through the same call
     the screens make, so the file IS the sheet: a person with no stored row still has a line, the
     statuses agree with the screen, and the file inherits the screen's filters, search and sort.
@@ -1953,11 +2880,12 @@ its entry here in the same PR.
     (`contract.print`); the papers' read returns each paper's values.
 
 - **HR: «نموذج رقم (1)» carries the company's own number and address, the job's wage, and Arabic
-  figures.** «رقم المنشاه … هنثبت اول مربع و هنحط من تاني مربع الرقم دا 3338726 بالعربي من الشمال
-  لليمين و نشيل التاريخ اللي موجو في تحريرا في و عاوزين نحط الاجر داخل اشتراك و الاجر الشامل علي حسب
-  الوظيفهه … رقمها التاميني … العنوان … كل الارقام بالعربي». The scanned pages are unchanged.
-  - «رقم المنشأة»: the first of its eight boxes empty, ٣٣٣٨٧٢٦ in the other seven. Overleaf,
-    «رقمها التأميني» ٣٣٣٨٧٢٦ and «العنوان» «٩٠ د احمد عرابي المهندسين-الجيزه».
+  figures.** «رقم المنشاه … هنثبت اول مربع و هنحط من تاني مربع الرقم … بالعربي من الشمال لليمين و
+  نشيل التاريخ اللي موجو في تحريرا في و عاوزين نحط الاجر داخل اشتراك و الاجر الشامل علي حسب الوظيفهه
+  … رقمها التاميني … العنوان … كل الارقام بالعربي». The scanned pages are unchanged.
+  - «رقم المنشأة»: the first of its eight boxes empty, the establishment's number in the other seven.
+    Overleaf, «رقمها التأميني» and «العنوان». (Since A29 these come from «بيانات الشركة في أوراق
+    التعيين», never from the code.)
   - «أجر /دخل الاشتراك» and «الأجر الشامل»: the job's «الراتب الثابت» from the organization chart,
     the pounds at the end of their five boxes, the piasters in their two (variables
     `job.fixedSalaryPounds`, `job.fixedSalaryPiasters`). A job with none leaves the boxes empty.
@@ -2191,10 +3119,10 @@ its entry here in the same PR.
   - 8 devices registered under another branch move to the sheet's when in stock, and their old
     location (a place in the branch they left) is cleared; a held one stays and is reported.
   - Left out: three repeated rows (two in Tanta, one in Assiut) and two rows in October with neither
-    serial nor tag; and, until the owner reads their labels, the Shorouk printer CNDRP8Z666 and
-    screen B3ZY8V3 (serials the October inventory found twice), three screens a character or two
-    off a register screen of their branch that the sheet does not list (October's B3SZ8V3, Assiut's
-    BR565G3 and 1Q1L1T3) and an HP Z240 whose only label is HP's product number.
+    serial nor tag; and, until the owner reads their labels, the Shorouk printer TEST-SN-12 and
+    screen TEST-SN-13 (serials the October inventory found twice), three screens a character or two
+    off a register screen of their branch that the sheet does not list (October's TEST-SN-14, Assiut's
+    TEST-SN-15 and TEST-SN-16) and an HP Z240 whose only label is HP's product number.
   - One transaction, run once (`go-live:it-branch-custody-2026-11:v1`), after the inventory, the
     October all-in-ones and the specifications; a missing branch or category refuses it.
 
@@ -3965,8 +4893,8 @@ its entry here in the same PR.
       whole count on hover («103 كراتين») and to a screen reader. Measured in a browser at 390, 768,
       1024, 1280, 1340, 1366 and 1440, light and dark, Arabic and English, today and the record.
     - R31 review — a cut captain's name keeps its START on the English screen too (`dir="auto"`):
-      the box's left-to-right direction had cut an Arabic name at its beginning («احمد سيد بركة محمد»
-      read «…يد بركة محمد»), which the shorter line beside the mark made common.
+      the box's left-to-right direction had cut an Arabic name at its beginning («وليد عبد الستار منير حامد»
+      read «…يد عبد الستار منير حامد»), which the shorter line beside the mark made common.
     - The van's hover card keeps its four tiles stacked, four across (18rem leaves each too narrow
       for one line); «تسليم المحصنات» wears the same van card, so its tiles are one line too.
     - Specs: the van card's captain spec rewritten («… then the captain: his mark and his name
@@ -4712,7 +5640,7 @@ its entry here in the same PR.
         emerald «من 213» until «تطبيق» or close, a value a one-way field replaced is named struck beside
         the one that took its place («بدلًا من 09:00» — also when a field went there and back and the
         other row's value is gone), what a rule kept back flashes rose «لم يُنقل» on its card and the
-        notice under the arrows names it and why («لم يُنقل محمد ياسر احمد علي — خانة القائد في 255
+        notice under the arrows names it and why («لم يُنقل حسام فتحي عبد المنعم سليم — خانة القائد في 255
         ممتلئة»; it stays until the next press or undo, to be read), and the ticks clear. The pressed
         arrow stays filled in its colour for `SWAP_HOLD_MS` = 1.4s (measured 1,395–1,400ms in the
         browser), its glyph nudging twice toward the receiving card (`swap-nudge`, 2 × 700ms,
@@ -4815,10 +5743,10 @@ its entry here in the same PR.
         Round 34 A and critic shooters): 119 checks — the directions and ≥ 44×44 at 390, 768 and 1440 in
         Arabic and English with no sideways scroll; the colours at rest, under the pointer, on the
         keyboard's focus and held, dark and light, the two one-way arrows' computed colours identical,
-        none the brand's; Enter on the focused arrow moving 0100007 and 213's direction to 255 at once,
-        0100008 kept back («خانة القائد في 255 ممتلئة») and named, 255's «التجمع الخامس» struck, the
+        none the brand's; Enter on the focused arrow moving 9900011 and 213's direction to 255 at once,
+        9900012 kept back («خانة القائد في 255 ممتلئة») and named, 255's «التجمع الخامس» struck, the
         ticks cleared, the board untouched; held 1.4s and at rest after; a second press keeping the
-        leave-taker 0100020 back; the undo twice back to the opening; «تطبيق» → «حفظ (2)» and ONE more
+        leave-taker 9900013 back; the undo twice back to the opening; «تطبيق» → «حفظ (2)» and ONE more
         step of the board's «تراجع» named «التبديل بين 213 و255», one press of which put both rows back;
         Escape, «إلغاء» and ✕ after moves leaving the board as it was; reduced motion — filled, no
         nudge; no second van — the three off, saying why.
@@ -4928,10 +5856,10 @@ its entry here in the same PR.
       ثانيتين ويقوم جاي متشال، فاهم؟» Seven findings, each fixed with a spec that fails on the code before
       it (each fix reverted once and its specs seen red). Nothing on the server, the contracts or the board
       page; the arrows' hues, the hold and what each way does are as D made them.
-      - (1) Moved there and back was «no change» only for a slot of one: 213's «أخصائي 1» [0300012,
-        0300014] came back [0300014, 0300012] (`planSwap` put an arrival at the slot's end), «تطبيق» live
-        and «حفظ» counting the row; and with his own slot taken meanwhile (0300012 to 255, 0200026 into the
-        room he left, 0300012 back) he came home in «أخصائي 2», unmarked. Now `replaySwap` hands `planSwap`
+      - (1) Moved there and back was «no change» only for a slot of one: 213's «أخصائي 1» [9900014,
+        9900015] came back [9900015, 9900014] (`planSwap` put an arrival at the slot's end), «تطبيق» live
+        and «حفظ» counting the row; and with his own slot taken meanwhile (9900014 to 255, 9900016 into the
+        room he left, 9900014 back) he came home in «أخصائي 2», unmarked. Now `replaySwap` hands `planSwap`
         the window's opening rows (`home`): a person going back to his row takes his own slot first and his
         own place in it, ahead of anybody who came in the window — so there and back is no change at all;
         his own slot full, he takes the other «أخصائي» and his line says so, «من أخصائي 1» (emerald, as
@@ -5705,17 +6633,17 @@ its entry here in the same PR.
   movements, the mobile lines by network, the consumables at their minimum, the help desk's counts
   and the IT pages. The custody register gains «حالة المستلِم» (left / still employed) and the asset
   list «الضمان» (ending within 30 / 90 days) ([IT design §11](docs/12-planning/it-module-design.md)).
-- **Fleet: «تصحيح أرقام الكروت» — the go-live's 15 crossed Wataniya card numbers and the 0849 pair,
+- **Fleet: «تصحيح أرقام الكروت» — the go-live's 15 crossed Wataniya card numbers and the swapped pair,
   repaired once by the owner after he reviews the live dry run; and the full card photo for the
   PIN's own grant only.** «الـ PIN بيمشي مع الرقم المطبوع على الكارت ولا مع الاسم — الاتنين بس
   الافضل الرقم» · «الشركة بتشحن الكارت برقمه ولا باسمه — الاتنين بس الافضل الرقم» · «3 ايوه».
   - **What the go-live left.** Fifteen Wataniya records hold another card's NUMBER, in three closed
     cycles (239→241→243→209; 233→525→284→269→230; 232→800→256→267→251→246 — car A's record holds
-    car B's physical card number); on the 0849 pair (cars 530 and 283) the number, car, photo,
+    car B's physical card number); on the swapped pair (cars 530 and 283) the number, car, photo,
     expiry and PIN are right and the NAME and go-live OPENING balance are swapped. The definition is
     a constant pinned by a spec to the go-live asset, the photos and the analyst's PIN-free table;
     records are found as «the live Wataniya card on car X» — never by name or last four (names are
-    compared exactly, «S» and all; `548 •••• 2516` is also a Chill Out card).
+    compared exactly, «S» and all; a last four can belong to a Chill Out card too).
   - **The physical card is the number.** A cycle record keeps its name, car, balance and log, and
     receives the number of the card embossed with its name together with that card's PIN (as
     stored — never decrypted, shown, logged or returned), photo (its Files rows follow it) and
@@ -5736,10 +6664,10 @@ its entry here in the same PR.
     others still go. «تنفيذ التصحيح» (`fleetFuelCard.edit` and `fleetFuelCharge.approve`) asks
     «راجعتُ الصفوف» first; each unit is re-checked and written in one Mongo transaction (cycles
     through temporary numbers, `ux_fuel_card_number` unchanged), audited (`correct`), and leaves a
-    line in each card's log — «صُحّح رقم الكارت: كان •••• 2813 وأصبح •••• 0935 — تصحيح بيانات
+    line in each card's log — «صُحّح رقم الكارت: كان •••• 0001 وأصبح •••• 0002 — تصحيح بيانات
     التشغيل», or the pair's name and opening swap (`dataFix`, never edited or deleted). Those lines
     are what make a unit read done: a re-run writes nothing, and a card moved or deleted later
-    never makes it pending again. Once the pair has run, batch 3's lock on the two 0849 cards
+    never makes it pending again. Once the pair has run, batch 3's lock on the pair's two cards
     («ضمن تصحيح الأرقام» — the link ✓, `FLEET_FUEL_LINK_IN_REPAIR`, and the balance ✓, new
     `FLEET_FUEL_RECONCILE_IN_REPAIR` 409) lifts. `GET /fleet/fuel-cards/number-repair`
     (`fleetFuelCard.view`), `POST /fleet/fuel-cards/number-repair/execute` (`{ reviewed: true,
@@ -6276,22 +7204,22 @@ its entry here in the same PR.
   the copy he sent (his 300 dpi scan, at 200 dpi in four greys), with nothing redrawn, retyped or
   moved. The record's values are written on them, each where the form keeps it: the category, the
   company, the insurance number and national ID in their boxes, name, nationality, qualification,
-  the occupation code and title at social insurance, the start date in its boxes, the basic wage of
-  2720, address, phone, email, and «تحريراً في» between its strokes. Overleaf, the company and his
+  the occupation code and title at social insurance, the start date in its boxes, the insured basic
+  wage, address, phone, email, and «تحريراً في» between its strokes. Overleaf, the company and his
   name in the declaration. An empty value writes nothing, and the form's own dots stay. The page is
   A4 like the other papers, so the Legal page stands on its full height, slightly smaller.
   - Classes `scan`, `f1p1` / `f1p2`, `at` and one per place (`contracts/form-one-scan.ts`); the
     page `scan` has no margin. New variables `contract.currentDay`, `currentMonth`, `currentYear`.
     The paper's revision 3 rewrites the row at the next start.
 
-- **HR: an external person no longer holds a company employee number.** The last company code was
-  …2942. After an external person «C2» was registered, a new employee typed as 02002943 was refused:
-  «هذا الرقم مسجَّل بالفعل للموظف C2». The owner: «المفروض لا يحجز هذه الأكواد». Registering an
+- **HR: an external person no longer holds a company employee number.**
+  After an external person «C2» was registered, a new employee typed with the next company code was
+  refused: «هذا الرقم مسجَّل بالفعل للموظف C2». The owner: «المفروض لا يحجز هذه الأكواد». Registering an
   external person drew the next number from the company's counter and kept it behind the typed
   code. Nobody saw that number, but the register screen counts a number held by anybody as taken.
   An external person now draws nothing: their number is their code. At start-up, every external
   person registered before is given their code as their number, which frees the numbers they drew
-  (`migrateExternalEmployeeNumbers`, idempotent), so an attendance punch for 2943 no longer finds
+  (`migrateExternalEmployeeNumbers`, idempotent), so an attendance punch for that number no longer finds
   C2. The register check leaves external people out altogether, their code and their number alike.
   The exact code stays theirs. The counter is not wound back. Its gaps are harmless, because HR
   types each new code and the counter follows it.
@@ -6561,7 +7489,7 @@ its entry here in the same PR.
 
 - **Every ATM machine shows under the branch it is filed in, the ATM pages name branches as the top
   bar does, and a linked branch's data moves to the branch it works as.** «أنا عايز كل ماكينه تظهر
-  فى الفرع بتاعها طبقاً للفرع المتسجله فيه» — machine 27720226 showed on `/atm/machines` only under
+  فى الفرع بتاعها طبقاً للفرع المتسجله فيه» — machine 99990026 showed on `/atm/machines` only under
   «كل الشركة», its replenishment and maintenance failed in Mohandessin, its mail showed only under
   «كل الشركة», and `/atm/register` called it Mohandessin's while its filter brought it under
   October. October works as Mohandessin since the branch links, but a link moves the PERSON, never a
@@ -8814,8 +9742,8 @@ Permissions`. Declared in code — a `PageDef` in the contracts and a `pageId` g
   `EmployeeTransferred.oldCode`/`newCode` are retained, equal and deprecated: the event catalogue is
   a published surface that automations may already read.
 
-- **The Global Employee Number is four digits, and no longer unique-indexed.** Four so that `010` +
-  `0004` reproduces the company's own `0100004` byte for byte. The unique index is relaxed to a
+- **The Global Employee Number is four digits, and no longer unique-indexed.** Four so that a branch's
+  three digits + `0004` reproduce the company's seven-digit codes byte for byte. The unique index is relaxed to a
   plain one because the single atomic `$inc` allocator is what makes numbers unique — the index was
   only ever a second line of defence — and the go-live workforce carries two numbers the company
   itself issued twice on paper (`1311`, `1651`; four people, all long exited). A unique index would

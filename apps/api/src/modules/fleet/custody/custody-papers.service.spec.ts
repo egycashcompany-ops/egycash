@@ -1,5 +1,6 @@
 // «إعداد المذكرات» as stored → as printed: a paper saved in a valid shape prints as saved; a paper
-// never saved, or no longer valid, prints his own names. And a snapshot is always a copy.
+// never saved, or no longer valid, prints the code's offices with blank names. And a snapshot is
+// always a copy.
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES,

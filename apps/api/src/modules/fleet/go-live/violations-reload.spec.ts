@@ -15,7 +15,7 @@
 //
 // The whole run against a real mongo is `tests/integration/fleet-go-live-violations-reload.spec.ts`.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,8 +62,8 @@ import {
 } from '../violations/violation.repository';
 import { groupByKey } from './book-ref';
 import { FleetGoLiveRunModel } from './go-live-run.model';
-import { resolveGoLiveDataDir, VEHICLE_GO_LIVE_MARK } from './vehicles';
-import { fold, parseCars } from './vehicles-import';
+import { VEHICLE_GO_LIVE_MARK } from './vehicles';
+import { fold } from './vehicles-import';
 import { CAR_VIOLATIONS_FILE, VIOLATIONS_GO_LIVE_MARK } from './violations';
 import {
   parseViolations,
@@ -215,7 +215,7 @@ const fine = (over: Record<string, unknown> = {}) => ({
   _id: { $oid: String(over['_id'] ?? '694d46d324bc82fd3d28a06b') },
   car_code: '175',
   date_driver: { $date: '2025-03-06T00:00:00.000Z' },
-  driver: 'احمد جمال عطية',
+  driver: 'اسعد عزت حمودة',
   amount: '700',
   violation_driver: 'سرعة',
   done: null,
@@ -255,17 +255,24 @@ describe('every row of the book says where it came from — «ويكون الص�
     ]);
   });
 
-  it('the whole shipped book — all 1,023 rows — is planned flagged', () => {
-    const dir = resolveGoLiveDataDir() as string;
-    const parsed = parseViolations(
-      JSON.parse(readFileSync(join(dir, CAR_VIOLATIONS_FILE), 'utf8')),
-    );
-    const cars = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
-    const registry = new Map(cars.cars.map((car, index) => [car.code, oid(index + 1)]));
-    const plan = planViolationsImport(parsed, registry, { byName: new Map() }, new Map());
-    const docs = plan.vehicles.flatMap((v) => v.rows.map((r) => r.doc));
-    expect(docs.length, 'EVERY row — «متسبش داتا فاضيه»').toBe(1023);
-    expect(docs.every((d) => d.fromOldBook === true)).toBe(true);
+  it('a whole book read from its file — every row, a car the registry lacks too — is planned flagged', () => {
+    // SYNTHETIC, written to a temp folder in the export's shape; the real book is in the database.
+    const dir = mkdtempSync(join(tmpdir(), 'fleet-violations-book-'));
+    try {
+      writeFileSync(
+        join(dir, CAR_VIOLATIONS_FILE),
+        JSON.stringify([...BOOK, fine({ _id: 'elsewhere', car_code: 'كوستر' })]),
+      );
+      const parsed = parseViolations(
+        JSON.parse(readFileSync(join(dir, CAR_VIOLATIONS_FILE), 'utf8')),
+      );
+      const plan = planViolationsImport(parsed, new Map([['175', V175]]), TYPES, new Map());
+      const docs = plan.vehicles.flatMap((v) => v.rows.map((r) => r.doc));
+      expect(docs.length, 'EVERY row — «متسبش داتا فاضيه»').toBe(4);
+      expect(docs.every((d) => d.fromOldBook === true)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('the board is told `false` for a row that never had the field — never «unknown»', () => {
@@ -505,7 +512,7 @@ describe('the run — sweep first, then the book, and nothing over a failed swee
       deletedRows: 1,
       unreadable: [],
       unknownCars: [],
-      unmatchedDrivers: ['احمد جمال عطية'],
+      unmatchedDrivers: ['اسعد عزت حمودة'],
     });
     expect(runs.recordGoLiveFailure).not.toHaveBeenCalled();
   });

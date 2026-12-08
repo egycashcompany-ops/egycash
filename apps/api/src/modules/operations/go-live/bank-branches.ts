@@ -3,7 +3,8 @@
 // ضيفها ل منطقة العمليات و منطقة الحسابات تمام ؟» — and, offered the upload screen Round 29 built
 // beside «إضافة فرع» or the deploy's own load: «انا عاوز الداتا اللى باعتهالك دى تتضاف … نفذها».
 //
-// THE DATA is `assets/operations-go-live/bank-branches-<bank>-2026-11.json`, one file per bank: the
+// THE DATA was one file per bank (`bank-branches-<bank>-2026-11.json`), read once by the deploy and
+// not in the repository any more (the run rows are done; the api no longer starts the load): the
 // rows of his sheet as the import's own reader read them (`read-branch-sheet.ts`), and, apart, the
 // rows left out with why — the two of «بنك مصر» whose name Excel had turned into a date (the name
 // as typed is lost; they are added by hand). This step logs them on every load.
@@ -111,9 +112,10 @@ export const BANK_BRANCHES_RETRY_DAYS = 7;
 const RETRY_MS = BANK_BRANCHES_RETRY_DAYS * 24 * 60 * 60 * 1000;
 
 /**
- * Where the committed files sit at run time: beside the bundle in the deployed image (`tsup`'s
- * `publicDir` copies `assets/` into `dist/`), four levels up under `tsx` — the IT steps' two places,
- * each checked before it is used.
+ * Where the step looked for its files: beside the bundle, or four levels up under `tsx` — the IT
+ * steps' two places, each checked before it is used. The files ran once and are in neither the
+ * repository nor the build any more (`tsup` copies no `assets/`): without a `dataDir` this answers
+ * null.
  */
 const DATA_DIR_CANDIDATES = ['operations-go-live', '../../../../assets/operations-go-live'];
 

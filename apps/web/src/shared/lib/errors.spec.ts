@@ -13,10 +13,17 @@
 // `!== undefined` form returning to the shared state components.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorCodes, PERMISSION_NAME_AR, PERMISSION_NAME_EN } from '@ecms/contracts';
-import { ApiError } from './api-client';
-import { errorDiagnostic, errorMessage, hasError, validationDetails } from './errors';
+import { ApiError, get, post } from './api-client';
+import {
+  companyFactsMissingToast,
+  errorDiagnostic,
+  errorMessage,
+  hasError,
+  missingCompanyFacts,
+  validationDetails,
+} from './errors';
 
 const read = (relative: string): string =>
   readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
@@ -45,6 +52,80 @@ describe('hasError — which values mean "a fetch failed"', () => {
 });
 
 describe('errorMessage', () => {
+  // A29 — «توليد» refused for an empty required value said the server's English sentence with raw
+  // `company.*` keys, in the Arabic UI too, and pointed nowhere: the company's facts are set on
+  // their card, which no screen of the contract offers.
+  it('words a contract refused for missing values, and sends the company facts to their card', () => {
+    const refused = (fields: string[]) =>
+      new ApiError(
+        ErrorCodes.CONTRACT_VARIABLES_MISSING,
+        `missing required values: ${fields.join(', ')}`,
+        422,
+        fields.map((field) => ({
+          field,
+          code: 'VALUE_MISSING',
+          message: 'required value is empty',
+        })),
+      );
+    const company = refused(['company.signatoryName', 'employee.fullName']);
+    expect(missingCompanyFacts(company)).toBe(true);
+    expect(errorMessage(company, 'ar')).toContain('«بيانات الشركة في أوراق التعيين»');
+    expect(errorMessage(company, 'ar')).toContain('«قوالب العقود»');
+    expect(errorMessage(company, 'ar')).not.toContain('company.');
+    expect(errorMessage(company, 'en')).toContain('«Contract templates»');
+    const record = refused(['employee.fullName']);
+    expect(missingCompanyFacts(record)).toBe(false);
+    expect(errorMessage(record, 'ar')).toContain('«تعديل»');
+    expect(errorMessage(record, 'ar')).not.toContain('missing required values');
+    // A refusal from a server without the details: still worded, about the contract.
+    const bare = new ApiError(
+      ErrorCodes.CONTRACT_VARIABLES_MISSING,
+      'missing required values: x',
+      422,
+    );
+    expect(missingCompanyFacts(bare)).toBe(false);
+    expect(errorMessage(bare, 'en')).toContain('«Edit»');
+  });
+
+  // A toast's title is one line, cut short with … past its width: the sentence above, as a title,
+  // hid where the facts are completed. As a toast it is a short title with the rest under it; the
+  // inline states keep the one sentence (`errorMessage`).
+  it('splits the company facts refusal into a short toast title and its description', () => {
+    const company = new ApiError(ErrorCodes.CONTRACT_VARIABLES_MISSING, 'missing', 422, [
+      { field: 'company.signatoryName', code: 'VALUE_MISSING', message: 'required value is empty' },
+    ]);
+    expect(companyFactsMissingToast(company, 'ar')).toEqual({
+      title: 'تعذّر توليد العقد.',
+      description:
+        '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+    });
+    expect(companyFactsMissingToast(company, 'en')).toEqual({
+      title: 'The contract cannot be generated.',
+      description:
+        'The company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page, then generate again.',
+    });
+    // The one sentence the inline states show is unchanged — and says what the two parts say.
+    expect(errorMessage(company, 'ar')).toBe(
+      'تعذّر توليد العقد: «بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+    );
+    for (const locale of ['ar', 'en'] as const) {
+      const split = companyFactsMissingToast(company, locale)!;
+      expect(`${split.title.slice(0, -1)}: ${split.description}`.toLowerCase(), locale).toBe(
+        errorMessage(company, locale).toLowerCase(),
+      );
+      expect(split.title, locale).not.toMatch(/[\u0660-\u0669]/);
+      expect(split.description, locale).not.toMatch(/[\u0660-\u0669]/);
+    }
+    // Any other failure has no split: its toast stays the one-line title it was.
+    const record = new ApiError(ErrorCodes.CONTRACT_VARIABLES_MISSING, 'missing', 422, [
+      { field: 'employee.fullName', code: 'VALUE_MISSING', message: 'required value is empty' },
+    ]);
+    expect(companyFactsMissingToast(record, 'ar')).toBeNull();
+    expect(companyFactsMissingToast(new ApiError('CONFLICT', 'x', 409), 'ar')).toBeNull();
+    expect(companyFactsMissingToast(new TypeError('Failed to fetch'), 'en')).toBeNull();
+    expect(companyFactsMissingToast(null, 'en')).toBeNull();
+  });
+
   it('localizes INTERNAL instead of showing the server’s raw English', () => {
     // A 500 answers `{ code: 'INTERNAL', message: 'Unexpected error' }`. With no entry in the
     // table the fallback handed that untranslated string to an Arabic user.
@@ -261,6 +342,137 @@ describe('errorMessage', () => {
     expect(
       errorMessage(new ApiError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, server, 422), 'ar'),
     ).toContain('النوع');
+  });
+
+  // «مهمات الموظفين» — one 403 serves two rules (employee-task-rules.ts): who adds an image (the
+  // post's or the comment's writer, within 30 minutes) and who removes one (whoever added it or a
+  // manager while the task is open, a manager only once it is closed). Its poster, refused on a
+  // task closed under them, is told the real reason — not that the poster may remove it.
+  it('words IT_EMPLOYEE_TASK_NOT_UPLOADER as the rule: who adds, who removes, and when', () => {
+    const refused = new ApiError(
+      ErrorCodes.IT_EMPLOYEE_TASK_NOT_UPLOADER,
+      'on a closed task only a manager removes an image',
+      403,
+    );
+    const en = errorMessage(refused, 'en');
+    expect(en).toContain('whoever wrote the post or the comment, within 30 minutes');
+    expect(en).toContain('once the task is closed, only a manager removes it');
+    expect(en).not.toContain('or a manager of the task, can add');
+    const ar = errorMessage(refused, 'ar');
+    expect(ar).toContain('كاتب المنشور أو التعليق، وخلال 30 دقيقة');
+    expect(ar).toContain('فإذا أُغلقت فلا يزيلها إلا المسؤول عنها');
+  });
+});
+
+// Offline-mode design §3.8, ADR-044 decision 2: a request that met no answer says what is known of
+// it, as the api client recorded when it was to be sent — never what `navigator.onLine` says when
+// the toast is worded. A request that never left needs a connection (OFFLINE). A write that left
+// and lost its answer may have been done: «check before repeating», never «not done», because a
+// repeated create is a second record. Everything else keeps today's NETWORK.
+describe('a request that met no answer says what is known of it', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The api client's request, through `fetch`, as it fails. */
+  const failing = async (request: () => Promise<unknown>): Promise<unknown> => {
+    let failure: unknown = null;
+    await request().catch((error: unknown) => {
+      failure = error;
+    });
+    return failure;
+  };
+
+  const dropped = (): Promise<Response> => Promise.reject(new TypeError('Failed to fetch'));
+
+  it('reads OFFLINE for a request sent while the browser reported no network, in both languages', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    vi.stubGlobal('fetch', dropped);
+    for (const request of [() => post('/approvals/a-1/approve', {}), () => get('/me')]) {
+      const error = await failing(request);
+      expect(error).toBeInstanceOf(TypeError);
+      expect(errorMessage(error, 'ar')).toBe('هذا الإجراء يحتاج إلى اتصال بالإنترنت.');
+      expect(errorMessage(error, 'en')).toBe('This action needs an internet connection.');
+    }
+  });
+
+  it('never reads OFFLINE for a write that left and lost its answer, though the browser now reports no network', async () => {
+    // Sent with a network; the signal drops before the reply, and the browser says so by the time
+    // the failure is worded.
+    const browser = { onLine: true };
+    vi.stubGlobal('navigator', browser);
+    vi.stubGlobal('fetch', () => {
+      browser.onLine = false;
+      return dropped();
+    });
+    const error = await failing(() => post('/purchase-requests', { item: 'x' }));
+    expect(errorMessage(error, 'en')).toBe(
+      'The connection was lost before the server answered, so this may already have been done. Please check before trying again.',
+    );
+    expect(errorMessage(error, 'ar')).toBe(
+      'انقطع الاتصال قبل وصول رد الخادم، وقد يكون الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.',
+    );
+  });
+
+  it('says the same of a write answered by a gateway’s page instead of the api', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('<html>504 Gateway Timeout</html>', { status: 504 }),
+    );
+    const error = await failing(() => post('/loans', {}));
+    expect(error).toBeInstanceOf(SyntaxError);
+    expect(errorMessage(error, 'en')).toMatch(
+      /^The connection was lost before the server answered/,
+    );
+  });
+
+  it('words JSON that is not the api’s envelope as no answer: NETWORK for a read, OUTCOME_UNKNOWN for a write', async () => {
+    // An edge proxy's own error body, when the api behind it is down.
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(
+          JSON.stringify({ status: 'error', code: 502, message: 'Application failed' }),
+          {
+            status: 502,
+          },
+        ),
+    );
+    expect(errorMessage(await failing(() => get('/me')), 'en')).toBe(
+      'Network error — please check your connection.',
+    );
+    expect(errorMessage(await failing(() => post('/approvals/a-1/approve', {})), 'en')).toMatch(
+      /^The connection was lost before the server answered/,
+    );
+  });
+
+  it('reads NETWORK for a read that met no answer while the browser reported a network', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', dropped);
+    const error = await failing(() => get('/me'));
+    expect(errorMessage(error, 'ar')).toBe('خطأ في الشبكة — تحقق من اتصالك.');
+    expect(errorMessage(error, 'en')).toBe('Network error — please check your connection.');
+  });
+
+  it('reads NETWORK for a TypeError that is no request at all, whatever the browser reports', () => {
+    // A programming error thrown in a mutationFn is not a request that could not leave.
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(
+      errorMessage(new TypeError("Cannot read properties of undefined (reading 'id')"), 'en'),
+    ).toBe('Network error — please check your connection.');
+    vi.stubGlobal('navigator', undefined);
+    expect(errorMessage(new TypeError('Failed to fetch'), 'en')).toBe(
+      'Network error — please check your connection.',
+    );
+  });
+
+  it('leaves a server refusal its own words, offline or not', () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(errorMessage(new ApiError('FORBIDDEN', 'no', 403), 'en')).toBe(
+      'You do not have permission to do that.',
+    );
   });
 });
 

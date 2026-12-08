@@ -1,0 +1,1080 @@
+// «لوحة تشغيلة الصراف الآلي» — the ATM board's rows as the page edits them, as pure state transitions
+// (docs/12-planning/atm-crew-board.md §10.7, D12 option (b)). The page draws them with the CIT board's
+// pieces; the rules that differ from the CIT board live here, and only here.
+//
+// THE OWNER, and what each rule below answers:
+//   · B1 «القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس» — one person a slot: a drop on a
+//     filled slot is refused, never displaces (DA-5);
+//   · B2 «وممكن احط اخصائى مكان القائد لكن العكس لا» — the leader's slot takes a leader or a specialist,
+//     a specialist's slot a specialist only (`atmCrewSlotFits`); a specialist in the leader's slot is
+//     not marked, a leader in a specialist's slot (seated before his role changed) is;
+//   · A3 / Q-shifts «العربية اللى هتظهر الافتراضى انها شفت صباحى ولما ادوس على + … يبقى يعتبر فيها صفين
+//     الاول الصباحى والتانى المسائى» and «ممكن حد يتكرر الصبح وبليل عادى» — every van opens as its
+//     morning row; «+» adds its evening row under it; a row may instead be «صباحي ومسائي»; morning and
+//     evening may repeat a person, two rows of one shift may not (D6, DA-4, DA-7);
+//   · A1 «القطاع» before «الاتجاه»; A2 «الملاحظات هنشيلها» — `notes` is always null here.
+//
+// THE ROW IS CIT'S `PlanRow`, PLUS THREE FIELDS. `slots.captain` is «القائد» (≤ 1), `slots.specialist1`
+// and `slots.specialist2` the specialists (≤ 1 each); `shift`, `sectorId`, and `isAtmVan` (DA-14: a van
+// saved on the day that is no longer an ATM van of the branch is shown, marked, kept, never offered).
+// So every rule-neutral piece of the CIT board — the filters, the van's card, the undo history, the
+// swap window — reads these rows as its own.
+//
+// KEYS (DA-3): `van:<id>` a van's main row (its saved morning or «صباحي ومسائي» row, else a blank
+// «صباحي» one), `van:<id>:evening` its saved evening row, `loose:<id>` a saved row without a van,
+// `new:<n>` a row added on screen — an evening row «+» adds included. The drawn order puts every
+// van's evening row directly under its main row (`orderAtmRows`).
+import {
+  ErrorCodes,
+  atmCrewSlotFits,
+  atmShiftsClash,
+  atmVanSlotOf,
+  canonicalCrewRowColour,
+  type ApiErrorDetail,
+  type AtmCrewBoardDto,
+  type AtmCrewFreeVanDto,
+  type AtmCrewPersonDto,
+  type AtmCrewRole,
+  type AtmCrewRowDto,
+  type AtmCrewShift,
+  type AtmCrewSlot,
+  type AtmCrewSlotField,
+  type OperationsCrewFreeVehicleGroup,
+  type OperationsCrewMemberDto,
+  type SaveAtmCrewPlan,
+  type SaveAtmCrewRow,
+} from '@ecms/contracts';
+import {
+  CREW_SLOTS,
+  isBlankRow,
+  rowPeople,
+  sameRow,
+  type CrewRole,
+  type CrewSlot,
+  type PlanRow,
+  type WrongSlot,
+} from '../../operations/lib/crew-plan';
+import { byVehicleCode, type VehicleChoice } from '../../operations/lib/crew-vehicles';
+import { type SwapModel } from '../../operations/lib/crew-swap';
+
+/** One row of the ATM board's plan, as the page edits it. */
+export interface AtmPlanRow extends PlanRow {
+  /** «صباحي», «مسائي», «صباحي ومسائي» (A3, D10). */
+  shift: AtmCrewShift;
+  /** «القطاع» — a sector of «القطاعات», by id, or none (A1). */
+  sectorId: string | null;
+  /** False: a van saved on the day that is no longer an ATM van of the branch (DA-14). */
+  isAtmVan: boolean;
+}
+
+/** B1 — one person a slot. */
+export const ATM_SLOT_CAPACITY = 1;
+
+/** The board's slot names (CIT's) as the ATM contract names them: «القائد» is the captain's slot. */
+export const ATM_SLOT_OF: Readonly<Record<CrewSlot, AtmCrewSlot>> = {
+  captain: 'leader',
+  specialist1: 'specialist1',
+  specialist2: 'specialist2',
+};
+
+/** A van's main row's key, and its evening row's (DA-3). */
+export const atmMainKey = (vehicleId: string): string => `van:${vehicleId}`;
+export const atmEveningKey = (vehicleId: string): string => `van:${vehicleId}:evening`;
+
+/** A van's evening row — drawn under its main row, in the night tone (D10). */
+export const isEveningRow = (row: Pick<AtmPlanRow, 'vehicleId' | 'shift'>): boolean =>
+  row.vehicleId !== null && row.shift === 'evening';
+
+/** A van's main row: its morning or «صباحي ومسائي» row. */
+export const isMainRow = (row: Pick<AtmPlanRow, 'vehicleId' | 'shift'>): boolean =>
+  row.vehicleId !== null && row.shift !== 'evening';
+
+const EMPTY_SLOTS = (): Record<CrewSlot, string[]> => ({
+  captain: [],
+  specialist1: [],
+  specialist2: [],
+});
+
+/** A row's crew and own fields, as the page edits them, from a saved row (or none). */
+const rowContent = (
+  saved: AtmCrewRowDto | null,
+  shift: AtmCrewShift,
+): Pick<
+  AtmPlanRow,
+  | 'slots'
+  | 'direction'
+  | 'plannedTime'
+  | 'shiftTypeId'
+  | 'rowColour'
+  | 'notes'
+  | 'shift'
+  | 'sectorId'
+> => ({
+  slots: {
+    captain: saved?.leaderEmployeeId == null ? [] : [saved.leaderEmployeeId],
+    specialist1: saved?.specialist1EmployeeId == null ? [] : [saved.specialist1EmployeeId],
+    specialist2: saved?.specialist2EmployeeId == null ? [] : [saved.specialist2EmployeeId],
+  },
+  direction: saved?.direction ?? null,
+  plannedTime: saved?.plannedTime ?? null,
+  shiftTypeId: saved?.shiftTypeId ?? null,
+  rowColour: canonicalCrewRowColour(saved?.rowColour ?? null),
+  // A2 «الملاحظات هنشيلها»: the ATM board has none.
+  notes: null,
+  shift: saved?.shift ?? shift,
+  sectorId: saved?.sectorId ?? null,
+});
+
+/**
+ * The board as the server answered → the rows the page edits (DA-3): each van's main row — its saved
+ * main row, else a blank «صباحي» row (a roster van's, and an off-roster van's whose only saved row is
+ * its evening row) — then its saved evening row; then the rows without a van, in creation order.
+ * No answer yet → no rows.
+ */
+export const toAtmRows = (board: AtmCrewBoardDto | undefined): AtmPlanRow[] => {
+  if (board === undefined) return [];
+  const rows: AtmPlanRow[] = [];
+  for (const van of board.vans) {
+    const facts = {
+      vehicleId: van.vehicleId,
+      vehicleCode: van.vehicleCode,
+      onRoster: van.onRoster,
+      drivers: van.drivers.map((driver) => ({ ...driver })),
+      uncoded: van.uncoded,
+      isAtmVan: van.isAtmVan,
+      shipments: 0,
+    };
+    rows.push({
+      key: atmMainKey(van.vehicleId),
+      ...facts,
+      crewId: van.main?.id ?? null,
+      ...rowContent(van.main, 'morning'),
+    });
+    if (van.evening !== null) {
+      rows.push({
+        key: atmEveningKey(van.vehicleId),
+        ...facts,
+        crewId: van.evening.id,
+        ...rowContent(van.evening, 'evening'),
+      });
+    }
+  }
+  for (const saved of board.vehiclelessRows) {
+    rows.push({
+      key: `loose:${saved.id}`,
+      vehicleId: null,
+      vehicleCode: null,
+      onRoster: false,
+      crewId: saved.id,
+      drivers: [],
+      uncoded: null,
+      isAtmVan: false,
+      shipments: 0,
+      ...rowContent(saved, 'morning'),
+    });
+  }
+  return rows;
+};
+
+/**
+ * The drawn order (DA-3): the draft's order, every van's evening row moved directly under its main
+ * row. An evening row whose van has no main row on screen stays where it is.
+ */
+export const orderAtmRows = <R extends AtmPlanRow>(rows: readonly R[]): R[] => {
+  const mains = new Set(rows.filter(isMainRow).map((row) => row.vehicleId));
+  const evenings = new Map<string, R>();
+  for (const row of rows) {
+    if (isEveningRow(row) && !evenings.has(row.vehicleId as string)) {
+      evenings.set(row.vehicleId as string, row);
+    }
+  }
+  const out: R[] = [];
+  const placed = new Set<R>();
+  for (const row of rows) {
+    if (
+      isEveningRow(row) &&
+      mains.has(row.vehicleId) &&
+      evenings.get(row.vehicleId as string) === row
+    )
+      continue;
+    out.push(row);
+    placed.add(row);
+    if (isMainRow(row)) {
+      const evening = evenings.get(row.vehicleId as string);
+      if (evening !== undefined && !placed.has(evening)) {
+        out.push(evening);
+        placed.add(evening);
+      }
+    }
+  }
+  return out;
+};
+
+/** Nothing on it: no one, no field, and «صباحي» — a van's main row nobody planned yet. */
+export const atmIsBlank = (row: AtmPlanRow): boolean =>
+  isBlankRow(row) && row.sectorId === null && row.shift === 'morning';
+
+/** Every seat of a person: up to two, a morning one and an evening one (Q-shifts). */
+export const atmSeatsOf = (
+  rows: readonly AtmPlanRow[],
+  employeeId: string,
+): { key: string; slot: CrewSlot; shift: AtmCrewShift }[] =>
+  rows.flatMap((row) =>
+    CREW_SLOTS.filter((slot) => row.slots[slot].includes(employeeId)).map((slot) => ({
+      key: row.key,
+      slot,
+      shift: row.shift,
+    })),
+  );
+
+const withSlots = (row: AtmPlanRow, slots: Record<CrewSlot, string[]>): AtmPlanRow =>
+  CREW_SLOTS.every(
+    (slot) =>
+      slots[slot].length === row.slots[slot].length &&
+      slots[slot].every((id, at) => id === row.slots[slot][at]),
+  )
+    ? row
+    : { ...row, slots };
+
+/**
+ * Put somebody in a slot — the drop, a pick from the slot's list, «ضع هنا» (DA-4). A filled slot
+ * refuses (B1, DA-5): the rows come back as they were, the same array. Placed, he leaves:
+ *   · `from` — the seat a chip was dragged (or picked up) from: a drag MOVES;
+ *   · any seat on another row whose shift clashes with the target row's: a person is on one row a
+ *     shift (D6) — so a morning person dropped on another morning row moves there, and stays on his
+ *     evening row;
+ *   · another slot of the target row.
+ */
+export const placeAtm = (
+  rows: readonly AtmPlanRow[],
+  key: string,
+  slot: CrewSlot,
+  employeeId: string,
+  from: { key: string; slot: CrewSlot } | null = null,
+): readonly AtmPlanRow[] => {
+  const target = rows.find((row) => row.key === key);
+  if (target === undefined) return rows;
+  if (target.slots[slot].includes(employeeId)) return rows;
+  if (target.slots[slot].length >= ATM_SLOT_CAPACITY) return rows;
+  return rows.map((row) => {
+    const leaves = (at: CrewSlot): boolean =>
+      row.slots[at].includes(employeeId) &&
+      ((from !== null && from.key === row.key && from.slot === at) ||
+        row.key === key ||
+        atmShiftsClash(row.shift, target.shift));
+    const slots = EMPTY_SLOTS();
+    for (const at of CREW_SLOTS) {
+      slots[at] = leaves(at) ? row.slots[at].filter((id) => id !== employeeId) : [...row.slots[at]];
+    }
+    if (row.key === key) slots[slot] = [...slots[slot], employeeId];
+    return withSlots(row, slots);
+  });
+};
+
+/**
+ * Take somebody off — the chip's ✕, a seat dropped on a pool: that row's seat only (`key`), or every
+ * seat he holds with no row named.
+ */
+export const freeAtm = (
+  rows: readonly AtmPlanRow[],
+  employeeId: string,
+  key?: string,
+): AtmPlanRow[] =>
+  rows.map((row) => {
+    if (key !== undefined && row.key !== key) return row;
+    const slots = EMPTY_SLOTS();
+    for (const at of CREW_SLOTS) slots[at] = row.slots[at].filter((id) => id !== employeeId);
+    return withSlots(row, slots);
+  });
+
+/** The row's own fields — everything but the crew, the van and the shift. */
+export type AtmRowPatch = Partial<
+  Pick<AtmPlanRow, 'direction' | 'plannedTime' | 'shiftTypeId' | 'rowColour' | 'sectorId'>
+>;
+
+/** Change a row's own fields. A blank text is stored as null; an evening row takes no colour. */
+export const patchAtmRow = (
+  rows: readonly AtmPlanRow[],
+  key: string,
+  patch: AtmRowPatch,
+): AtmPlanRow[] =>
+  rows.map((row) => {
+    if (row.key !== key) return row;
+    const next = { ...row, ...patch };
+    for (const field of ['direction', 'plannedTime'] as const) {
+      const value = next[field];
+      if (typeof value === 'string' && value.trim() === '') next[field] = null;
+    }
+    if (next.shift === 'evening') next.rowColour = null;
+    return next;
+  });
+
+/** «إضافة صف بدون سيارة» — a «صباحي» row with nothing on it. */
+export const vehiclelessAtmRow = (sequence: number): AtmPlanRow => ({
+  key: `new:${sequence}`,
+  vehicleId: null,
+  vehicleCode: null,
+  onRoster: false,
+  crewId: null,
+  drivers: [],
+  slots: EMPTY_SLOTS(),
+  direction: null,
+  plannedTime: null,
+  shiftTypeId: null,
+  rowColour: null,
+  notes: null,
+  uncoded: null,
+  shipments: 0,
+  shift: 'morning',
+  sectorId: null,
+  isAtmVan: false,
+});
+
+/**
+ * DA-9 — «+» on a van's «صباحي» main row with no evening row yet; DA-14 — only on a van the save
+ * takes for a new seat (§8.7 step 4): an ATM van of the branch, and off the roster not in the
+ * workshop (`workshop`, the board's `workshopVehicleIds`).
+ */
+export const canAddEvening = (
+  rows: readonly AtmPlanRow[],
+  row: AtmPlanRow,
+  workshop: ReadonlySet<string> = new Set(),
+): boolean =>
+  row.vehicleId !== null &&
+  row.isAtmVan &&
+  (row.onRoster || !workshop.has(row.vehicleId)) &&
+  row.shift === 'morning' &&
+  !rows.some((other) => other.vehicleId === row.vehicleId && other.shift === 'evening');
+
+/**
+ * «+» (A3): a blank «مسائي» row of the same van — its facts copied — right after its main row. Not
+ * offered → the rows as they were.
+ */
+export const addEvening = (
+  rows: readonly AtmPlanRow[],
+  mainKey: string,
+  sequence: number,
+): readonly AtmPlanRow[] => {
+  const at = rows.findIndex((row) => row.key === mainKey);
+  const main = rows[at];
+  if (main === undefined || !canAddEvening(rows, main)) return rows;
+  const evening: AtmPlanRow = {
+    ...vehiclelessAtmRow(sequence),
+    vehicleId: main.vehicleId,
+    vehicleCode: main.vehicleCode,
+    onRoster: main.onRoster,
+    drivers: main.drivers,
+    uncoded: main.uncoded ?? null,
+    isAtmVan: main.isAtmVan,
+    shift: 'evening',
+  };
+  return [...rows.slice(0, at + 1), evening, ...rows.slice(at + 1)];
+};
+
+/** Why a shift switch is refused (DA-7). */
+export type AtmShiftRefusal =
+  { refused: 'eveningExists' } | { refused: 'personClash'; employeeId: string };
+
+/**
+ * DA-7 — a van's main row toggles «صباحي» ⇄ «صباحي ومسائي» («صباحي ومسائي» refused while the van has
+ * an evening row); a row without a van takes any of the three; an evening row has none. A switch that
+ * would seat somebody on two rows of one shift is refused, naming him. Nothing to do → the same array.
+ */
+export const setShift = (
+  rows: readonly AtmPlanRow[],
+  key: string,
+  shift: AtmCrewShift,
+): readonly AtmPlanRow[] | AtmShiftRefusal => {
+  const row = rows.find((candidate) => candidate.key === key);
+  if (row === undefined || row.shift === shift) return rows;
+  if (row.vehicleId !== null) {
+    if (row.shift === 'evening' || shift === 'evening') return rows;
+    if (
+      shift === 'both' &&
+      rows.some((other) => other.key !== key && other.vehicleId === row.vehicleId)
+    ) {
+      return { refused: 'eveningExists' };
+    }
+  }
+  for (const employeeId of rowPeople(row)) {
+    const clash = rows.some(
+      (other) =>
+        other.key !== key &&
+        rowPeople(other).includes(employeeId) &&
+        atmShiftsClash(other.shift, shift),
+    );
+    if (clash) return { refused: 'personClash', employeeId };
+  }
+  return rows.map((candidate) =>
+    candidate.key === key
+      ? { ...candidate, shift, ...(shift === 'evening' ? { rowColour: null } : {}) }
+      : candidate,
+  );
+};
+
+/** A refused switch, told apart from the rows. */
+export const isShiftRefusal = (
+  result: readonly AtmPlanRow[] | AtmShiftRefusal,
+): result is AtmShiftRefusal => !Array.isArray(result);
+
+/**
+ * May the bin DELETE the row (DA-8)? A row without a van, an evening row, and an off-roster van's
+ * main row (with its evening row). A roster van's main row is emptied: the roster is Fleet's.
+ */
+export const isRemovableAtmRow = (row: AtmPlanRow): boolean =>
+  row.vehicleId === null || row.shift === 'evening' || !row.onRoster;
+
+/**
+ * The bin (DA-8): a roster van's main row is emptied — back to a blank «صباحي» row, its evening row
+ * kept; an off-roster van's main row goes with its evening row, in one step; an evening row and a
+ * row without a van go. An off-roster van's evening row takes with it the blank «صباحي» row drawn
+ * above it (DA-3, or added by `giveAtmVan`): without its evening row that row would be the van's
+ * content, a new row nobody asked for. A saved main row, or one holding anything, stays.
+ */
+export const discardAtmRow = (rows: readonly AtmPlanRow[], key: string): readonly AtmPlanRow[] => {
+  const row = rows.find((candidate) => candidate.key === key);
+  if (row === undefined) return rows;
+  if (row.vehicleId === null) {
+    return rows.filter((candidate) => candidate.key !== key);
+  }
+  if (row.shift === 'evening') {
+    const placeholder = atmMainKey(row.vehicleId);
+    return rows.filter(
+      (candidate) =>
+        candidate.key !== key &&
+        !(
+          candidate.key === placeholder &&
+          candidate.crewId === null &&
+          !candidate.onRoster &&
+          atmIsBlank(candidate)
+        ),
+    );
+  }
+  if (!row.onRoster) {
+    return rows.filter(
+      (candidate) =>
+        candidate.key !== key &&
+        !(candidate.vehicleId === row.vehicleId && candidate.shift === 'evening'),
+    );
+  }
+  return rows.map((candidate) =>
+    candidate.key === key
+      ? {
+          ...candidate,
+          slots: EMPTY_SLOTS(),
+          direction: null,
+          plannedTime: null,
+          shiftTypeId: null,
+          rowColour: null,
+          sectorId: null,
+          shift: 'morning',
+        }
+      : candidate,
+  );
+};
+
+// ── «بدون سيارة» — the vans a row without one may take (§10.11) ──────────────────────────────────
+
+/**
+ * What the «بدون سيارة» cell of row `forKey` offers, for the row's shift S (§10.11): (1) the Fleet
+ * roster's ATM vans whose slot for S is free in the draft — a main shift merges into the van's blank
+ * main row (`vanKey`), an evening row becomes the van's evening row (`vanKey` null); (2) the branch's
+ * other ATM vans whose slot for S is free in the draft — the server's free vans, an off-roster van
+ * held for the other shift only, and one whose rows were deleted here — unpickable in the workshop;
+ * those with no code last («بلا كود»). A van that is no longer an ATM van of the branch is never
+ * offered (DA-14).
+ */
+export const atmVanChoices = (
+  rows: readonly AtmPlanRow[],
+  original: readonly AtmPlanRow[],
+  free: readonly AtmCrewFreeVanDto[],
+  forKey: string,
+  workshop: ReadonlySet<string> = new Set(),
+): VehicleChoice[] => {
+  const asking = rows.find((row) => row.key === forKey);
+  if (asking === undefined || asking.vehicleId !== null) return [];
+  const shift = asking.shift;
+  const slot = atmVanSlotOf(shift);
+  const mainOf = (vehicleId: string): AtmPlanRow | undefined =>
+    rows.find((row) => row.vehicleId === vehicleId && row.shift !== 'evening');
+  const eveningOf = (vehicleId: string): AtmPlanRow | undefined =>
+    rows.find((row) => row.vehicleId === vehicleId && row.shift === 'evening');
+  const slotFree = (vehicleId: string): boolean => {
+    const main = mainOf(vehicleId);
+    const evening = eveningOf(vehicleId);
+    if (slot === 'main') {
+      if (shift === 'both' && evening !== undefined) return false;
+      return main === undefined || atmIsBlank(main);
+    }
+    return evening === undefined && (main === undefined || main.shift !== 'both');
+  };
+  const vanKeyOf = (vehicleId: string): string | null =>
+    slot === 'main' ? (mainOf(vehicleId)?.key ?? null) : null;
+  const freeById = new Map(free.map((van) => [van.vehicleId, van]));
+  const inWorkshop = (vehicleId: string): boolean =>
+    freeById.get(vehicleId)?.inWorkshop ?? workshop.has(vehicleId);
+
+  const seen = new Set<string>();
+  const roster: VehicleChoice[] = [];
+  for (const row of rows) {
+    const id = row.vehicleId;
+    if (id === null || !row.onRoster || !row.isAtmVan || seen.has(id) || !isMainRow(row)) continue;
+    seen.add(id);
+    if (!slotFree(id)) continue;
+    roster.push({
+      vehicleId: id,
+      vehicleCode: row.vehicleCode ?? '…',
+      group: 'roster',
+      onRoster: true,
+      inWorkshop: inWorkshop(id),
+      drivers: row.drivers,
+      vanKey: vanKeyOf(id),
+      pickable: true,
+      uncoded: row.uncoded ?? null,
+    });
+  }
+  const groupOf = (uncoded: unknown): OperationsCrewFreeVehicleGroup =>
+    uncoded == null ? 'other' : 'uncoded';
+  const others: VehicleChoice[] = [];
+  const offer = (van: {
+    vehicleId: string;
+    vehicleCode: string;
+    uncoded: VehicleChoice['uncoded'];
+  }): void => {
+    if (seen.has(van.vehicleId)) return;
+    seen.add(van.vehicleId);
+    if (!slotFree(van.vehicleId)) return;
+    const shop = inWorkshop(van.vehicleId);
+    others.push({
+      vehicleId: van.vehicleId,
+      vehicleCode: van.vehicleCode,
+      group: groupOf(van.uncoded),
+      onRoster: false,
+      inWorkshop: shop,
+      drivers: [],
+      vanKey: vanKeyOf(van.vehicleId),
+      pickable: !shop,
+      uncoded: van.uncoded,
+    });
+  };
+  for (const van of free) offer(van);
+  // An off-roster ATM van the board holds — on the draft for the other shift, or freed here.
+  for (const row of [...rows, ...original]) {
+    if (row.vehicleId === null || row.onRoster || !row.isAtmVan) continue;
+    offer({
+      vehicleId: row.vehicleId,
+      vehicleCode: row.vehicleCode ?? '…',
+      uncoded: row.uncoded ?? null,
+    });
+  }
+  const rank = (group: OperationsCrewFreeVehicleGroup): number => (group === 'uncoded' ? 1 : 0);
+  return [
+    ...roster.sort(byVehicleCode),
+    ...others.sort((a, b) => rank(a.group) - rank(b.group) || byVehicleCode(a, b)),
+  ];
+};
+
+/**
+ * The pick (§10.7): a main shift merges the row into the van's blank main row (`vanKey` — the saved
+ * row's id rides along, as CIT's `attachVan`); an evening row becomes the van's evening row — under
+ * a blank «صباحي» row for a van with no main row on screen (DA-3); a main shift on a van with no row
+ * on screen takes it where it stands (CIT's `takeVehicle`). A van the list would not offer now — not
+ * pickable, or its slot taken meanwhile — leaves the rows as they were, the same array.
+ */
+export const giveAtmVan = (
+  rows: readonly AtmPlanRow[],
+  key: string,
+  choice: VehicleChoice,
+): readonly AtmPlanRow[] => {
+  if (!choice.pickable) return rows;
+  const row = rows.find((candidate) => candidate.key === key);
+  if (row === undefined || row.vehicleId !== null) return rows;
+  const id = choice.vehicleId;
+  const vanRows = rows.filter((candidate) => candidate.vehicleId === id);
+  const main = vanRows.find(isMainRow);
+  if (choice.vanKey !== null) {
+    if (row.shift === 'evening') return rows;
+    if (main === undefined || main.key !== choice.vanKey || !atmIsBlank(main)) return rows;
+    if (row.shift === 'both' && vanRows.some(isEveningRow)) return rows;
+    return rows.flatMap((candidate) => {
+      if (candidate.key === key) return [];
+      if (candidate.key !== main.key) return [candidate];
+      return [
+        {
+          ...main,
+          crewId: row.crewId ?? main.crewId,
+          slots: row.slots,
+          direction: row.direction,
+          plannedTime: row.plannedTime,
+          shiftTypeId: row.shiftTypeId,
+          rowColour: row.rowColour,
+          shift: row.shift,
+          sectorId: row.sectorId,
+        },
+      ];
+    });
+  }
+  // Its slot for the row's shift taken meanwhile: an evening row, or a «صباحي ومسائي» one, for an
+  // evening; any row of the van for a main shift (a blank main row is merged into, above).
+  if (
+    row.shift === 'evening'
+      ? vanRows.some((other) => other.shift !== 'morning')
+      : vanRows.length > 0
+  ) {
+    return rows;
+  }
+  const facts = {
+    vehicleId: id,
+    vehicleCode: choice.vehicleCode,
+    onRoster: choice.onRoster,
+    drivers: choice.drivers,
+    uncoded: choice.uncoded,
+    isAtmVan: true,
+  };
+  const taken = rows.map((candidate) =>
+    candidate.key === key ? { ...candidate, ...facts } : candidate,
+  );
+  if (row.shift !== 'evening' || main !== undefined) return taken;
+  const at = taken.findIndex((candidate) => candidate.key === key);
+  const blankMain: AtmPlanRow = {
+    ...vehiclelessAtmRow(0),
+    ...facts,
+    key: atmMainKey(id),
+  };
+  return [...taken.slice(0, at), blankMain, ...taken.slice(at)];
+};
+
+/**
+ * A van GIVEN on this screen taken off its row again — the van a save refused (§10.12, CIT's
+ * «إزالة السيارة»): a row that took the van where it stands goes back to «بدون سيارة», with the blank
+ * «صباحي» row its evening took added for it, if any. A van's own row (merged into, or saved with it)
+ * → the rows as they were, the same array: «تراجع» takes that back.
+ */
+export const atmReleaseVan = (
+  rows: readonly AtmPlanRow[],
+  original: readonly AtmPlanRow[],
+  key: string,
+): readonly AtmPlanRow[] => {
+  const row = rows.find((candidate) => candidate.key === key);
+  if (row === undefined || row.vehicleId === null) return rows;
+  const id = row.vehicleId;
+  if (key === atmMainKey(id) || key === atmEveningKey(id)) return rows;
+  if (original.some((was) => was.key === key && was.vehicleId === id)) return rows;
+  const added = new Set(original.map((was) => was.key));
+  return rows.flatMap((candidate) => {
+    if (candidate.key === key) {
+      return [
+        {
+          ...candidate,
+          vehicleId: null,
+          vehicleCode: null,
+          onRoster: false,
+          drivers: [],
+          uncoded: null,
+          isAtmVan: false,
+        },
+      ];
+    }
+    const blankAdded =
+      row.shift === 'evening' &&
+      candidate.vehicleId === id &&
+      isMainRow(candidate) &&
+      !added.has(candidate.key) &&
+      atmIsBlank(candidate);
+    return blankAdded ? [] : [candidate];
+  });
+};
+
+// ── The save ───────────────────────────────────────────────────────────────────────────────────
+
+/** CIT's `sameRow`, and the shift and the sector. */
+export const atmSameRow = (a: AtmPlanRow, b: AtmPlanRow): boolean =>
+  sameRow(a, b) && a.shift === b.shift && a.sectorId === b.sectorId;
+
+/**
+ * Is the row something to save (§10.7)? A person, any field, an evening row, a shift other than
+ * «صباحي», or an off-roster van with no evening row (the van is its content). Not: a blank «صباحي»
+ * main row of a roster van, or of a van whose evening row holds it; a NEW row without a van that
+ * holds no person and no field, whatever its shift — the server creates none (`isNothing`, §8.7). A
+ * saved row without a van keeps its shift as content: the server updates it.
+ */
+export const isAtmContent = (rows: readonly AtmPlanRow[], row: AtmPlanRow): boolean => {
+  if (row.vehicleId === null && row.crewId === null) {
+    return !(isBlankRow(row) && row.sectorId === null);
+  }
+  if (!atmIsBlank(row)) return true;
+  if (row.vehicleId === null) return false;
+  if (row.onRoster) return false;
+  return !rows.some((other) => other.vehicleId === row.vehicleId && isEveningRow(other));
+};
+
+/**
+ * «حفظ (n)»: the rows that differ from the server's — a row added here counted only when it is
+ * content — and the saved rows no row on screen is any more.
+ */
+export const atmChangeCount = (
+  rows: readonly AtmPlanRow[],
+  original: readonly AtmPlanRow[],
+): number => {
+  const before = new Map(original.map((row) => [row.key, row]));
+  const held = new Set(rows.flatMap((row) => (row.crewId === null ? [] : [row.crewId])));
+  const changed = rows.filter((row) => {
+    const was = before.get(row.key);
+    return was === undefined ? isAtmContent(rows, row) : !atmSameRow(row, was);
+  }).length;
+  const gone = original.filter((row) => row.crewId !== null && !held.has(row.crewId)).length;
+  return changed + gone;
+};
+
+/**
+ * A row the planner changed, under a new answer: the server's facts about it refreshed (the van's
+ * code, drivers, roster, ATM mark, saved id) — but only facts about what the row still IS.
+ */
+const refreshFacts = (
+  local: AtmPlanRow,
+  was: AtmPlanRow | undefined,
+  answer: AtmPlanRow,
+): AtmPlanRow => {
+  const sameVan = local.vehicleId === answer.vehicleId;
+  const ownCrew = was === undefined || local.crewId === was.crewId;
+  return {
+    ...local,
+    ...(sameVan
+      ? {
+          vehicleCode: answer.vehicleCode,
+          drivers: answer.drivers,
+          onRoster: answer.onRoster,
+          uncoded: answer.uncoded ?? null,
+          isAtmVan: answer.isAtmVan,
+        }
+      : {}),
+    crewId: ownCrew ? answer.crewId : local.crewId,
+  };
+};
+
+/**
+ * A NEW answer under an unsaved draft (another desk's save, a reconnect, a refusal's re-read) — CIT's
+ * `rebaseDraft` rule with `atmSameRow`: an untouched row takes the answer, a touched one keeps the
+ * planner's version with its facts refreshed, a row new on the server is added, the planner's own rows
+ * the server does not have stay at the end. Untouched everywhere → the answer itself.
+ */
+export const rebaseAtmDraft = (
+  draft: readonly AtmPlanRow[],
+  base: readonly AtmPlanRow[],
+  next: readonly AtmPlanRow[],
+): readonly AtmPlanRow[] => {
+  const before = new Map(base.map((row) => [row.key, row]));
+  const mine = new Map(draft.map((row) => [row.key, row]));
+  const touched = (row: AtmPlanRow): boolean => {
+    const was = before.get(row.key);
+    return was === undefined || !atmSameRow(row, was);
+  };
+  if (!draft.some(touched) && base.every((row) => mine.has(row.key))) return next;
+  const out: AtmPlanRow[] = [];
+  for (const row of next) {
+    const local = mine.get(row.key);
+    if (local === undefined) {
+      if (!before.has(row.key)) out.push(row);
+      continue;
+    }
+    out.push(touched(local) ? refreshFacts(local, before.get(local.key), row) : row);
+  }
+  const answered = new Set(next.map((row) => row.key));
+  return [...out, ...draft.filter((row) => !answered.has(row.key) && touched(row))];
+};
+
+/**
+ * What «حفظ» sends (`SaveAtmCrewPlanSchema`): the whole day of the board — every row that is content,
+ * in the drawn order — with the board's `version` and its `filedAs` sent back exactly as the board
+ * answered them (§8.7 step 1). `keys[i]` is the row `rows[i]` came from, for a refusal.
+ */
+export const toAtmPlan = (
+  day: string,
+  branchId: string,
+  version: number,
+  filedAs: readonly string[],
+  rows: readonly AtmPlanRow[],
+): { body: SaveAtmCrewPlan; keys: string[] } => {
+  const sent = orderAtmRows(rows).filter((row) => isAtmContent(rows, row));
+  return {
+    body: {
+      branchId,
+      date: day,
+      version,
+      filedAs: [...filedAs],
+      rows: sent.map((row): SaveAtmCrewRow => ({
+        ...(row.crewId === null ? {} : { id: row.crewId }),
+        vehicleId: row.vehicleId,
+        shift: row.shift,
+        sectorId: row.sectorId,
+        direction: row.direction,
+        plannedTime: row.plannedTime,
+        shiftTypeId: row.shiftTypeId,
+        rowColour: row.shift === 'evening' ? null : row.rowColour,
+        leaderEmployeeId: row.slots.captain[0] ?? null,
+        specialist1EmployeeId: row.slots.specialist1[0] ?? null,
+        specialist2EmployeeId: row.slots.specialist2[0] ?? null,
+      })),
+    },
+    keys: sent.map((row) => row.key),
+  };
+};
+
+// ── A refused save, on its row ───────────────────────────────────────────────────────────────────
+
+/** The box of a row a refusal is about. */
+export type AtmRefusalBox =
+  'row' | 'vehicle' | 'shift' | 'sector' | 'direction' | 'type' | 'colour' | CrewSlot;
+
+const BOX_OF: Readonly<Record<string, AtmRefusalBox>> = {
+  id: 'row',
+  vehicleId: 'vehicle',
+  shift: 'shift',
+  sectorId: 'sector',
+  direction: 'direction',
+  shiftTypeId: 'type',
+  rowColour: 'colour',
+  leaderEmployeeId: 'captain',
+  specialist1EmployeeId: 'specialist1',
+  specialist2EmployeeId: 'specialist2',
+};
+
+const SLOT_OF_FIELD: Readonly<Record<string, AtmCrewSlotField>> = {
+  leaderEmployeeId: 'leaderEmployeeId',
+  specialist1EmployeeId: 'specialist1EmployeeId',
+  specialist2EmployeeId: 'specialist2EmployeeId',
+};
+
+/** The plan codes of §8.1 (a CUSTOM detail's message) and the row-level ones of §8.7 steps 3 and 7. */
+const PLAN_CODES = new Set([
+  'DUPLICATE_ROW_ID',
+  'SAME_PERSON_IN_ROW',
+  'VAN_SHIFT_TAKEN',
+  'PERSON_SHIFT_TAKEN',
+  'EVENING_ROW_COLOUR',
+  'UNKNOWN_ROW',
+  'TOO_SMALL',
+  'TOO_BIG',
+]);
+/** The plan codes that name the person in the slot (the one the browser sent there). */
+const NAMES_PERSON = new Set(['SAME_PERSON_IN_ROW', 'PERSON_SHIFT_TAKEN']);
+
+/** A refused save: the row and box it names (or none — said only), who, and in which words. */
+export interface AtmPlanRefusal {
+  /** The row's key on screen, or null — a refusal of the whole save (stale, a past day, reach). */
+  key: string | null;
+  box: AtmRefusalBox | null;
+  /** The person the refusal names, ringed on that row. */
+  employeeId?: string;
+  /** The i18n key of its words, and what they name. */
+  message: { key: string; vars: Record<string, string> };
+}
+
+const said = (key: string): AtmPlanRefusal => ({
+  key: null,
+  box: null,
+  message: { key, vars: {} },
+});
+
+/**
+ * A refused save → its row, box and words (App. A.3). The server names a row by its place in the
+ * save's `rows` (`body.rows.<i>.<field>`), the order `toAtmPlan` sent them in (`sent.keys`). Its codes
+ * arrive two ways (ATM's convention, `lib/map-errors.ts`): the service's own in the detail's `code`,
+ * the plan schema's refinements as `CUSTOM` with the code in `message`. The person a plan code names
+ * is the one the browser sent in that row's slot. `people` names a person, `vans` a van by its id
+ * (when Fleet knows no car by it, the server names it by the id). Null: nothing this board words.
+ */
+export const atmPlanRefusal = (
+  failure:
+    | { code?: string | undefined; details?: readonly ApiErrorDetail[] | undefined }
+    | null
+    | undefined,
+  sent: { body: Pick<SaveAtmCrewPlan, 'rows'>; keys: readonly string[] },
+  people: (employeeId: string) => string,
+  vans: (vehicleId: string) => string | null,
+): AtmPlanRefusal | null => {
+  const code = failure?.code;
+  if (code === undefined) return null;
+  if (code === ErrorCodes.ATM_CREW_PLAN_STALE) return said('atm.crew.error.ATM_CREW_PLAN_STALE');
+  if (code === ErrorCodes.ATM_CREW_DAY_IN_PAST) return said('atm.crew.error.ATM_CREW_DAY_IN_PAST');
+  for (const detail of failure?.details ?? []) {
+    if (detail.code === 'OUT_OF_REACH') return said('atm.crew.refusal.OUT_OF_REACH');
+    const at = /^body\.rows\.(\d+)\.(\w+)$/.exec(detail.field ?? '');
+    if (at === null) continue;
+    const index = Number(at[1]);
+    const field = at[2] as string;
+    const key = sent.keys[index];
+    const row = sent.body.rows[index];
+    const box = BOX_OF[field];
+    if (key === undefined || row === undefined || box === undefined) continue;
+    const slotField = SLOT_OF_FIELD[field];
+    const inSlot = slotField === undefined ? null : row[slotField];
+    const named = (
+      words: string,
+      vars: Record<string, string> = {},
+      employeeId?: string,
+    ): AtmPlanRefusal => ({
+      key,
+      box,
+      ...(employeeId === undefined ? {} : { employeeId }),
+      message: { key: words, vars },
+    });
+    if (code === ErrorCodes.VALIDATION_FAILED) {
+      const plan = detail.code === 'CUSTOM' ? detail.message : detail.code;
+      if (!PLAN_CODES.has(plan)) continue;
+      if (NAMES_PERSON.has(plan) && inSlot !== null) {
+        return named(`atm.crew.refusal.plan.${plan}`, { name: people(inSlot) }, inSlot);
+      }
+      return named(`atm.crew.refusal.plan.${plan}`);
+    }
+    if (code === ErrorCodes.ATM_CREW_VEHICLE_REFUSED) {
+      const van =
+        row.vehicleId !== null && detail.message === row.vehicleId
+          ? (vans(row.vehicleId) ?? detail.message)
+          : detail.message;
+      return named(`atm.crew.refusal.vehicle.${detail.code}`, { code: van });
+    }
+    if (code === ErrorCodes.ATM_CREW_PERSON_REFUSED) {
+      return named(
+        `atm.crew.refusal.person.${detail.code}`,
+        { name: people(detail.message) },
+        detail.message,
+      );
+    }
+    if (code === ErrorCodes.ATM_CREW_VEHICLE_TAKEN) {
+      return named('atm.crew.error.ATM_CREW_VEHICLE_TAKEN', { code: detail.message });
+    }
+    if (code === ErrorCodes.ATM_CREW_PERSON_TAKEN) {
+      return named(
+        'atm.crew.error.ATM_CREW_PERSON_TAKEN',
+        { name: people(detail.message) },
+        detail.message,
+      );
+    }
+    if (
+      code === ErrorCodes.ATM_CREW_UNKNOWN_SECTOR ||
+      code === ErrorCodes.ATM_CREW_UNKNOWN_SHIFT_TYPE
+    ) {
+      return named(`atm.crew.error.${code}`);
+    }
+  }
+  return null;
+};
+
+// ── The people ───────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The one adapter from an ATM person to what the CIT board's pieces read (§10.7): a leader is
+ * «قائد» (`isCaptain`), anybody else a specialist (D7), and no other requirement is held — ATM's crew
+ * has no «متطلبات الطاقم» record (A5) — so every chip, pool and card reads a green leader or a red
+ * specialist (`CrewPlanChip`), with no flag. §20 (the owner, 2026-12-06: «هيعلم على الناس بس اللى
+ * عنده ان يكون قائد او اخصائى»): «أخصائي» (`isSpecialist`) only when it is RECORDED on «القادة
+ * والأخصائيون» — somebody with no role recorded holds neither mark, so he is in neither pool and no
+ * slot's list offers him; where he already sits he still reads red (D7).
+ */
+export const atmCrewMember = (person: AtmCrewPersonDto): OperationsCrewMemberDto => ({
+  employeeId: person.employeeId,
+  code: person.code,
+  fullNameAr: person.fullNameAr,
+  status: person.status,
+  jobTitle: person.jobTitle,
+  phone: person.phone,
+  branchId: person.branchId,
+  requirements: {
+    id: `atm-role:${person.employeeId}`,
+    employeeId: person.employeeId,
+    isCaptain: person.role === 'leader',
+    isSpecialist: person.role === 'specialist' && person.roleRecorded,
+    hasWeapon: false,
+    hasSignature: false,
+    hasLicense: false,
+    hasTemporaryLicense: false,
+    isOpsAdmin: false,
+    isNewJoiner: false,
+    isAssignedSpecialTask: false,
+    isPriority: false,
+    notes: null,
+    version: 0,
+    createdAt: '',
+    updatedAt: '',
+  },
+  hasWeapon: false,
+  hasLicense: false,
+  hasTemporaryLicense: false,
+  assignedVehicleId: null,
+  availability: person.availability,
+});
+
+/** The ATM role a board member was adapted with (`atmCrewMember`): a «قائد» is a leader. */
+export const atmRoleOfMember = (
+  member: Pick<OperationsCrewMemberDto, 'requirements'>,
+): AtmCrewRole => (member.requirements?.isCaptain === true ? 'leader' : 'specialist');
+
+/** CIT's role words (the shared pieces') for an ATM role: a leader is CIT's `captain`. */
+export const citRoleOf = (role: AtmCrewRole): CrewRole =>
+  role === 'leader' ? 'captain' : 'specialist';
+
+/**
+ * A seat a role does not fit (B2), in the shared pieces' words — only a leader in a specialist's
+ * slot (`notSpecialist`): a specialist in the leader's slot is not marked.
+ */
+export const atmWrongSlotOf = (role: AtmCrewRole, slot: CrewSlot): WrongSlot | null =>
+  atmCrewSlotFits(role, ATM_SLOT_OF[slot]) ? null : 'notSpecialist';
+
+// ── Marks and names ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * DA-16 — what a row holding anybody is short of: its leader, and how many specialists (0–2). Null
+ * for a row nobody is on yet, and for a full one; the save never refuses a short crew.
+ */
+export const atmRowShortfall = (
+  row: AtmPlanRow,
+): { leader: boolean; specialists: number } | null => {
+  if (rowPeople(row).length === 0) return null;
+  const leader = row.slots.captain.length === 0;
+  const specialists = Math.max(0, 2 - row.slots.specialist1.length - row.slots.specialist2.length);
+  return !leader && specialists === 0 ? null : { leader, specialists };
+};
+
+/**
+ * The ⚠'s words (App. A.3): «لا يوجد قائد بعد» and CIT's «ينقصها أخصائي» / «ينقصها أخصائيان», joined
+ * by « · » as CIT's `shortText` does. Null when the row is not short.
+ */
+export const atmShortWords = (
+  short: { leader: boolean; specialists: number } | null,
+  t: (key: string) => string,
+): string | null => {
+  if (short === null) return null;
+  return [
+    short.leader ? t('atm.crew.short.leader') : null,
+    short.specialists === 2
+      ? t('operations.crewPlan.short.specialists2')
+      : short.specialists === 1
+        ? t('operations.crewPlan.short.specialists1')
+        : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+};
+
+/**
+ * DA-24 — «بدون سيارة (n)»: a row without a van's place among the board's own rows without one, from
+ * 1 — the saved ones in creation order, then the rows added here. Null for a row with a van.
+ */
+export const atmLooseNumber = (rows: readonly AtmPlanRow[], key: string): number | null => {
+  const at = rows.filter((row) => row.vehicleId === null).findIndex((row) => row.key === key);
+  return at === -1 ? null : at + 1;
+};
+
+// ── «تبديل بين سيارتين» (P6) ────────────────────────────────────────────────────────────────────
+
+/** B2 in the swap's terms: CIT's role names, as `atmCrewMember` gives them (a leader is `captain`). */
+export const atmFitsForSwap = (role: CrewRole, slot: CrewSlot): boolean =>
+  atmCrewSlotFits(role === 'captain' ? 'leader' : 'specialist', ATM_SLOT_OF[slot]);
+
+/** One person a slot, B2, and the ATM row's fields in the cards' order — «القطاع» first, no notes. */
+export const ATM_SWAP_MODEL: SwapModel<AtmPlanRow> = {
+  capacity: ATM_SLOT_CAPACITY,
+  fits: atmFitsForSwap,
+  fields: ['sectorId', 'direction', 'plannedTime', 'shiftTypeId', 'rowColour'],
+};

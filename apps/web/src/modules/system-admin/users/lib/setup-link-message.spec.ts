@@ -8,21 +8,21 @@ describe('setupLinkMessage', () => {
   it('is the owner’s message, line for line, for an employee', () => {
     expect(
       setupLinkMessage({
-        name: 'محمد مصطفى محمد احمد',
-        username: '0101469',
+        name: 'محمد مصطفى رسلان احمد',
+        username: '0911469',
         email: null,
         url: URL_,
         isEmployee: true,
       }),
     ).toBe(
       [
-        'السيد / محمد مصطفى محمد احمد',
-        'هذا الرابط خاص بتفعيل حسابكم كود 0101469',
+        'السيد / محمد مصطفى رسلان احمد',
+        'هذا الرابط خاص بتفعيل حسابكم كود 0911469',
         'وعمل كلمة مرور خاصة بكم لمرة واحدة فقط',
         'https://ecms.egycash.com.eg/activate?token=F00000000',
         'وهو خاص بك فقط، ويرجى عدم إرساله لأي شخص.',
         'يرجى العلم أن الدخول فيما بعد سيكون من خلال هذا الرابط : ecms.egycash.com.eg',
-        'واسم المستخدم هو كود الموظف 0101469',
+        'واسم المستخدم هو كود الموظف 0911469',
       ].join('\n'),
     );
   });
@@ -38,7 +38,7 @@ describe('setupLinkMessage', () => {
     expect(message).toContain('السيد / سارة أحمد\n');
     expect(message).toContain('كود 0207001');
     expect(message).toContain('activate?token=XYZ');
-    expect(message).not.toContain('0101469');
+    expect(message).not.toContain('0911469');
     expect(message).not.toContain('sara@ecms.local');
   });
 

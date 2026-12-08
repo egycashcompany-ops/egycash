@@ -4,11 +4,12 @@
 // error handler (outside the component tree) can use it via the store's current locale.
 import {
   ErrorCodes,
+  HIRING_PAPER_SETTING_PLACEHOLDERS,
   PERMISSION_NAME_AR,
   PERMISSION_NAME_EN,
   type Locale,
 } from '@ecms/contracts';
-import { ApiError } from './api-client';
+import { ApiError, unansweredAs } from './api-client';
 
 const FRIENDLY: Record<Locale, Record<string, string>> = {
   en: {
@@ -26,6 +27,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     NOT_FOUND: 'That item could not be found.',
     CONFLICT: 'That action conflicts with the current state.',
     STALE_DOCUMENT: 'This record changed since you loaded it — please refresh and try again.',
+    // A contract refused for a required value left empty — on the draft; the company's facts on
+    // the hiring papers are worded apart (`missingCompanyFacts`).
+    CONTRACT_VARIABLES_MISSING:
+      'The contract cannot be generated: required values are missing. Complete them with «Edit», then generate again.',
     BUSINESS_RULE: 'That action is not allowed right now.',
     // An accident's transfer from other cars, refused inside the save (nothing written). The
     // form words both with their figures (`details`); these are the same refusals without them.
@@ -129,14 +134,32 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_MEMBER_ABSENT: 'Somebody on a row is absent or on leave on this day.',
     // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى»: somebody was
     // newly put in a slot his role does not fit. The board names him on the marked row.
+    // §20 (docs/12-planning/atm-crew-board.md): or somebody marked neither «قائد» nor «أخصائي».
     OPERATIONS_CREW_MEMBER_WRONG_SLOT:
-      'Somebody is in a slot that is not their role’s — a captain in a specialist’s slot, or a specialist in the captain’s.',
+      'Somebody is in a slot that is not their role’s — a captain in a specialist’s slot, a specialist in the captain’s, or somebody marked neither «Captain» nor «Specialist» on the crew roster.',
     // Round 24 — «مكان بدون سيارة … يجيب كل السيارات اللى مش عليها طاقم واقدر اختار منهم»: a row was
     // given a vehicle the save cannot take, or a row holding محصنات was deleted.
     OPERATIONS_CREW_VEHICLE_NOT_ACTIVE:
       'The vehicle given to the marked row is not in service in Fleet — choose another.',
     OPERATIONS_CREW_VEHICLE_IN_WORKSHOP:
       'The vehicle given to the marked row is in the workshop on this day — choose another.',
+    // The board per branch (docs/12-planning/atm-crew-board.md §7.6, App. A.1): a van that is not
+    // cash or is another branch's, somebody this branch's board may not seat, and a save from a page
+    // opened before «الفرع» — which names no branch.
+    OPERATIONS_CREW_VEHICLE_NOT_CASH: 'The vehicle is not a cash-transfer vehicle.',
+    OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'The vehicle belongs to another branch.',
+    OPERATIONS_CREW_MEMBER_NOT_OFFERED:
+      "One of the people cannot be assigned on this branch's crew board.",
+    OPERATIONS_CREW_BRANCH_REQUIRED: 'Refresh the page, choose the branch, then save again.',
+    // S8 (docs/12-planning/atm-crew-board.md §16): an ATM van or person on any cash-transfer crew
+    // save — the board, the standing crew, «كشف الأطقم»'s flag write.
+    OPERATIONS_CREW_VEHICLE_ATM:
+      'The vehicle is an ATM vehicle and cannot be on a cash-transfer crew.',
+    OPERATIONS_CREW_MEMBER_ATM: 'The employee is ATM staff and cannot be on a cash-transfer crew.',
+    // §17 (docs/12-planning/atm-crew-board.md): a crew row from a branch the caller's crew
+    // permission does not reach — the three screens that pick a crew offer one branch's.
+    OPERATIONS_CREW_ROW_OUT_OF_REACH:
+      'The chosen crew is of a branch your crew permission does not reach — choose one of your branch’s crews.',
     OPERATIONS_CREW_VEHICLE_TAKEN:
       'The vehicle given to the marked row already has another crew on this day — choose another.',
     OPERATIONS_CREW_ROW_HAS_SHIPMENTS:
@@ -156,6 +179,32 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'The counter reading must be higher than the last reading recorded for this printer — if its counter was reset, tick «The printer’s counter was reset».',
     IT_CONSUMABLE_COUNTER_ABOVE_NEXT:
       'This reading is dated before a later reading of the same printer, so it must be lower than that one.',
+    // «مهمات الموظفين» (FR-23, it-employee-tasks-design.md §7.1) — the 13 refusals of a task.
+    IT_EMPLOYEE_TASK_NOT_ASSIGNEE:
+      'You are not assigned to this task, so you have no step of your own to report on it.',
+    IT_EMPLOYEE_TASK_NOT_MANAGER:
+      'Only the person who gave this task, or a manager whose reach covers every assignee, can do this.',
+    IT_EMPLOYEE_TASK_NOT_PARTICIPANT:
+      'Only the person who gave the task, its assignees and its managers can comment on it.',
+    IT_EMPLOYEE_TASK_NOT_UPLOADER:
+      'Images are added only by whoever wrote the post or the comment, within 30 minutes of posting. While the task is open, an image is removed by whoever added it or by a manager of the task; once the task is closed, only a manager removes it.',
+    IT_EMPLOYEE_TASK_OUT_OF_SCOPE:
+      'Someone chosen is outside the people your permission lets you give tasks to.',
+    IT_EMPLOYEE_TASK_CLOSED:
+      'This task is closed — it was confirmed or cancelled — so it can no longer change.',
+    IT_EMPLOYEE_TASK_NOT_AWAITING:
+      'Not every assignee has finished yet — the task is confirmed or returned only once they all have.',
+    IT_EMPLOYEE_TASK_SELF_ASSIGN:
+      'A task is never given to the person who gives it — take yourself, or the task’s creator, off the assignees.',
+    IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
+      'Someone chosen cannot be given tasks: their account is not an active employee login, or cannot open employee tasks.',
+    IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'Say why the task is postponed, then try again.',
+    IT_EMPLOYEE_TASK_UPLOAD_WINDOW:
+      'Images are added only within 30 minutes of posting — add a later image in a new comment.',
+    IT_EMPLOYEE_TASK_TOO_MANY_FILES:
+      'No more images fit: a task takes up to 10 and a comment up to 6.',
+    IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN:
+      'The program chosen is no longer active in the software register — choose another.',
     // Administrative Affairs — the master data's refusals (administration-module-design-flows.md
     // §5.15). Each dialog also words the field a refusal names beside that field, from its
     // `details`; these are the refusals themselves, wherever they surface.
@@ -219,7 +268,20 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'Your session is no longer valid — please sign in again.',
     UNAUTHENTICATED: 'Your session has ended — please sign in again.',
     AUTH_SESSION_REVOKED: 'This session was signed out — please sign in again.',
+    // ADR-043 — turning offline use on for a phone, refused. The reviewed wording is offline-mode
+    // design §3.14's, held here; the enrolment card (S3a) shows these same strings.
+    AUTH_OFFLINE_DISABLED: 'Offline use is turned off in the company’s settings.',
+    AUTH_OFFLINE_NOT_ELIGIBLE: 'This account cannot use the app offline.',
+    AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
+      'This fingerprint sign-in device is not registered to your account. Add it on the Security page, then try again.',
     NETWORK: 'Network error — please check your connection.',
+    // ADR-044: an action sent with no network fails at once and is never sent later; this says
+    // which (offline-mode design §3.14, `actionNeedsConnection`). Held here, not in i18n.ts, because
+    // the global toast that words it runs outside React. Only for a request that never left.
+    OFFLINE: 'This action needs an internet connection.',
+    // ADR-044 decision 2: a write that left and got no answer may have been done. Never «not done».
+    OUTCOME_UNKNOWN:
+      'The connection was lost before the server answered, so this may already have been done. Please check before trying again.',
     UNKNOWN: 'Something went wrong. Please try again.',
   },
   ar: {
@@ -237,6 +299,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     NOT_FOUND: 'تعذّر العثور على هذا العنصر.',
     CONFLICT: 'هذا الإجراء يتعارض مع الحالة الحالية.',
     STALE_DOCUMENT: 'تم تعديل هذا السجل بعد تحميله — يُرجى التحديث والمحاولة مجددًا.',
+    CONTRACT_VARIABLES_MISSING:
+      'تعذّر توليد العقد: توجد قيم إلزامية ناقصة. أكملها من «تعديل» ثم أعد التوليد.',
     BUSINESS_RULE: 'هذا الإجراء غير مسموح حاليًا.',
     FLEET_ACCIDENT_TRANSFER_SHORT:
       'لم يعد في السيارات المحددة ما يكفي لهذا المبلغ، فقد تغيّرت أرقامها منذ عرضها.',
@@ -289,11 +353,20 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'أحد الاتجاهات ليس من المناطق المسجلة في البيانات المرجعية — ما زال الخادم يرفض الاتجاه المكتوب يدويًا.',
     OPERATIONS_CREW_MEMBER_ABSENT: 'على أحد الصفوف غائب أو من في إجازة في هذا اليوم.',
     OPERATIONS_CREW_MEMBER_WRONG_SLOT:
-      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد.',
+      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد، أو مَن لم يُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم».',
     OPERATIONS_CREW_VEHICLE_NOT_ACTIVE:
       'السيارة المعطاة للصف المُعلَّم ليست في الخدمة في الأسطول — اختر سيارة أخرى.',
     OPERATIONS_CREW_VEHICLE_IN_WORKSHOP:
       'السيارة المعطاة للصف المُعلَّم في الصيانة في هذا اليوم — اختر سيارة أخرى.',
+    OPERATIONS_CREW_VEHICLE_NOT_CASH: 'السيارة ليست من سيارات نقل الأموال.',
+    OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'السيارة تتبع فرعًا آخر.',
+    OPERATIONS_CREW_MEMBER_NOT_OFFERED: 'أحد الأشخاص لا يُعيَّن على تشغيلة هذا الفرع.',
+    OPERATIONS_CREW_BRANCH_REQUIRED: 'حدّث الصفحة واختر الفرع، ثم احفظ مرة أخرى.',
+    OPERATIONS_CREW_VEHICLE_ATM:
+      'السيارة من سيارات الصراف الآلي، ولا تُعيَّن على أطقم نقل الأموال.',
+    OPERATIONS_CREW_MEMBER_ATM: 'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
+    OPERATIONS_CREW_ROW_OUT_OF_REACH:
+      'الطاقم المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر طاقمًا من فرعك.',
     OPERATIONS_CREW_VEHICLE_TAKEN:
       'السيارة المعطاة للصف المُعلَّم عليها طاقم آخر في هذا اليوم — اختر سيارة أخرى.',
     OPERATIONS_CREW_ROW_HAS_SHIPMENTS:
@@ -307,6 +380,27 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'قراءة العداد يجب أن تكون أكبر من آخر قراءة مسجّلة لهذه الطابعة — وإذا صُفِّر عدادها فحدِّد «تم تصفير عداد الطابعة».',
     IT_CONSUMABLE_COUNTER_ABOVE_NEXT:
       'تاريخ هذه القراءة سابق لقراءة لاحقة مسجّلة للطابعة نفسها، فيجب أن تكون أقل منها.',
+    IT_EMPLOYEE_TASK_NOT_ASSIGNEE: 'لست مكلَّفًا بهذه المهمة، فلا توجد لك خطوة تسجّلها عليها.',
+    IT_EMPLOYEE_TASK_NOT_MANAGER:
+      'لا يقوم بهذا الإجراء إلا من أسند المهمة، أو مسؤول تشمل صلاحيته جميع المكلَّفين بها.',
+    IT_EMPLOYEE_TASK_NOT_PARTICIPANT:
+      'لا يعلّق على المهمة إلا من أسندها والمكلَّفون بها والمسؤولون عنها.',
+    IT_EMPLOYEE_TASK_NOT_UPLOADER:
+      'لا يضيف الصور إلا كاتب المنشور أو التعليق، وخلال 30 دقيقة من النشر. أما إزالتها فلمن أضافها أو للمسؤول عن المهمة ما دامت المهمة مفتوحة، فإذا أُغلقت فلا يزيلها إلا المسؤول عنها.',
+    IT_EMPLOYEE_TASK_OUT_OF_SCOPE: 'بين من اخترتهم من هو خارج نطاق صلاحيتك في إسناد المهام.',
+    IT_EMPLOYEE_TASK_CLOSED: 'هذه المهمة مغلقة — فقد أُكِّد إنجازها أو أُلغيت — فلا يمكن تغييرها.',
+    IT_EMPLOYEE_TASK_NOT_AWAITING:
+      'لم ينهِ جميع المكلَّفين المهمة بعد — ولا تُؤكَّد المهمة أو تُعاد إلا بعد أن ينهوها جميعًا.',
+    IT_EMPLOYEE_TASK_SELF_ASSIGN:
+      'لا تُسنَد المهمة إلى من يسندها — احذف نفسك، أو منشئ المهمة، من المكلَّفين.',
+    IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
+      'لا يمكن إسناد مهام إلى أحد من اخترتهم: فحسابه ليس حساب موظف نشطًا، أو لا يملك صلاحية عرض مهمات الموظفين.',
+    IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'اذكر سبب تأجيل المهمة، ثم أعد المحاولة.',
+    IT_EMPLOYEE_TASK_UPLOAD_WINDOW:
+      'لا تُضاف الصور إلا خلال 30 دقيقة من النشر — أضف الصورة اللاحقة في تعليق جديد.',
+    IT_EMPLOYEE_TASK_TOO_MANY_FILES: 'لا مكان لصور أخرى: تتسع المهمة لعشر صور، والتعليق لست صور.',
+    IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN:
+      'البرنامج المختار لم يعد نشطًا في سجل البرمجيات — اختر برنامجًا آخر.',
     ADMINISTRATION_DUPLICATE:
       'هذا الاسم أو الكود أو الباركود مسجَّل لسجل آخر، نشطًا كان أو موقوفًا — والموقوف يُعاد تفعيله ولا يُضاف مرة أخرى.',
     ADMINISTRATION_CATEGORY_PARENT_INVALID:
@@ -352,7 +446,14 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'لم تعد جلستك صالحة — يُرجى تسجيل الدخول مجددًا.',
     UNAUTHENTICATED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',
     AUTH_SESSION_REVOKED: 'تم إنهاء هذه الجلسة — يُرجى تسجيل الدخول مجددًا.',
+    AUTH_OFFLINE_DISABLED: 'الاستخدام دون اتصال غير مفعّل في إعدادات الشركة.',
+    AUTH_OFFLINE_NOT_ELIGIBLE: 'لا يمكن استخدام التطبيق دون اتصال بهذا الحساب.',
+    AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
+      'جهاز الدخول بالبصمة هذا غير مسجّل لحسابك. أضفه من صفحة الأمان، ثم أعد المحاولة.',
     NETWORK: 'خطأ في الشبكة — تحقق من اتصالك.',
+    OFFLINE: 'هذا الإجراء يحتاج إلى اتصال بالإنترنت.',
+    OUTCOME_UNKNOWN:
+      'انقطع الاتصال قبل وصول رد الخادم، وقد يكون الإجراء قد نُفِّذ. يُرجى التحقق قبل إعادة المحاولة.',
     UNKNOWN: 'حدث خطأ ما. يُرجى المحاولة مجددًا.',
   },
 };
@@ -389,6 +490,58 @@ const AREA_HELD: Record<Locale, { active: string; archived: string }> = {
     archived: 'في «المناطق» منطقة «{area}» بهذا الاسم لكنها موقوفة — فعّلها بدل إضافتها مرة أخرى.',
   },
 };
+
+/**
+ * A contract refused for a required value left empty (`CONTRACT_VARIABLES_MISSING`) — said in the
+ * reader's language and pointing where it is filled, never the server's English sentence with raw
+ * keys. Each empty value is a detail (`field` its placeholder): one of the company's facts (A29) is
+ * set on «بيانات الشركة في أوراق التعيين», which no screen of the contract offers, and is said here;
+ * anything else is typed on the draft (the code's line in `FRIENDLY`).
+ */
+const COMPANY_FACTS_MISSING: Record<Locale, string> = {
+  en: 'The contract cannot be generated: the company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page, then generate again.',
+  ar: 'تعذّر توليد العقد: «بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+};
+
+/**
+ * The same refusal as a toast. A toast's title is one line, cut short with … past its width, so the
+ * title is the short sentence and the rest — where the facts are completed — is its description,
+ * which wraps. Together they say what `COMPANY_FACTS_MISSING` says.
+ */
+const COMPANY_FACTS_MISSING_TOAST: Record<Locale, { title: string; description: string }> = {
+  en: {
+    title: 'The contract cannot be generated.',
+    description:
+      'The company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page, then generate again.',
+  },
+  ar: {
+    title: 'تعذّر توليد العقد.',
+    description:
+      '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» ثم أعد التوليد.',
+  },
+};
+
+/** Does this refusal name one of the company's facts on the hiring papers (A29)? */
+export const missingCompanyFacts = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  error.code === ErrorCodes.CONTRACT_VARIABLES_MISSING &&
+  (error.details ?? []).some(
+    (detail) =>
+      detail.field !== undefined && HIRING_PAPER_SETTING_PLACEHOLDERS.includes(detail.field),
+  );
+
+const companyFactsMissingMessage = (error: ApiError, locale: Locale): string | null =>
+  missingCompanyFacts(error) ? COMPANY_FACTS_MISSING[locale] : null;
+
+/**
+ * A refusal for a company fact (A29), as a toast's title and description — `null` for any other
+ * failure, which keeps its one-line toast (`errorMessage`).
+ */
+export const companyFactsMissingToast = (
+  error: unknown,
+  locale: Locale,
+): { title: string; description: string } | null =>
+  missingCompanyFacts(error) ? COMPANY_FACTS_MISSING_TOAST[locale] : null;
 
 /**
  * «لا يمكنك إسناد صلاحيات لا تملكها» — the escalation guard, said as a sentence about permissions.
@@ -431,6 +584,14 @@ const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
   return words.replace('{area}', held.message);
 };
 
+/**
+ * `NETWORK`'s words, for a request that met no answer and changed nothing whatever its method: a
+ * preview or a form's check the page draws (`toastUnlessUnanswered`), where «may already have been
+ * done» would claim an action nobody took.
+ */
+export const networkErrorMessage = (locale: Locale): string =>
+  FRIENDLY[locale].NETWORK ?? 'Network error';
+
 export const errorMessage = (error: unknown, locale: Locale): string => {
   const table = FRIENDLY[locale];
   if (error instanceof ApiError) {
@@ -438,9 +599,18 @@ export const errorMessage = (error: unknown, locale: Locale): string => {
     if (notHeld !== null) return notHeld;
     const held = areaHeldMessage(error, locale);
     if (held !== null) return held;
+    const missing = companyFactsMissingMessage(error, locale);
+    if (missing !== null) return missing;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
-  if (error instanceof TypeError) return table.NETWORK ?? 'Network error';
+  // A request that met no answer says what is known of it, as the api client recorded when it was
+  // to be sent (ADR-044): it never left (`OFFLINE`), or it was a write that may have been done.
+  // Read from the request, never from `navigator.onLine` now: a write whose reply was lost as the
+  // signal dropped would read as «not done», and be repeated.
+  const unanswered = unansweredAs(error);
+  if (unanswered === 'notSent') return table.OFFLINE ?? 'Offline';
+  if (unanswered === 'outcomeUnknown') return table.OUTCOME_UNKNOWN ?? 'Outcome unknown';
+  if (error instanceof TypeError) return networkErrorMessage(locale);
   if (error instanceof Error && error.message !== '') return error.message;
   return table.UNKNOWN ?? 'Error';
 };

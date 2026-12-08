@@ -7,7 +7,12 @@
 //   memo 6 غسيل 600 (4)
 //   29/09 استعاضة 81,908 · 05/10 شحن 200,000 · 05/10 تسوية 124,139.46
 // The codes, missions and «البيان» lines are his, as he typed them.
-import { DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES as SIGNATURES } from '@ecms/contracts';
+import {
+  DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES,
+  FLEET_CUSTODY_PAPERS,
+  type FleetCustodyPaper,
+  type FleetCustodyPaperSet,
+} from '@ecms/contracts';
 import type {
   ChargeLetterInput,
   MemoPaperInput,
@@ -15,6 +20,60 @@ import type {
   ReplenishLetterInput,
   SettleLetterInput,
 } from './custody-papers';
+
+/**
+ * The papers' signers in his scenario: his offices, flags and review lines (the code's), with
+ * INVENTED names — the specs pin how a paper prints its signers, and real people's names belong in
+ * «إعداد المذكرات», not in a spec. They keep what his papers do with names: each paper its own
+ * spelling of the same director (the fuel paper his first name only), «الأستاذ» on the charge
+ * letter and «الاستاذ» on the other two, and the general manager's inner double spaces.
+ */
+const SAMPLE_NAMES: Record<FleetCustodyPaper, readonly string[]> = {
+  tyres: [
+    'النقيب / هشام ناجي عطا',
+    'عميد / ايمن عبد الباسط الشرقاوي',
+    'لواء أ ح / سمير فؤاد أبوالنصر  -  المدير العام',
+  ],
+  fuel: ['الأستاذ/ عبدالمنعم رشدي حامد', 'عميد / ايمن', 'لواء ا. ح / سمير فؤاد ابو النصر'],
+  maintenance: [
+    'المقدم / كريم سعد خليل',
+    'عميد / أيمن عبدالباسط الشرقاوي',
+    'لواء أح / سمير فؤاد أبوالنصر  -  المدير العام التنفيذى  -  شركة ايجى كاش للحلول النقدية',
+  ],
+  wash: [
+    'النقيب / هشام ناجي عطا',
+    'عميد / ايمن عبد الباسط الشرقاوي',
+    'لواء أ ح / سمير فؤاد أبوالنصر  -  المدير العام',
+  ],
+  replenish: [
+    'العميد : أيمن عبد الباسط الشرقاوي',
+    'الاستاذ : مدحت شوقي رمزي',
+    'لواء ا . ح  : سمير أبو النصر',
+  ],
+  settle: [
+    'العميد : أيمن عبد الباسط الشرقاوي',
+    'الاستاذ : مدحت شوقي رمزي',
+    'لواء ا . ح  : سمير أبو النصر',
+  ],
+  charge: [
+    'العميد : أيمن عبد الباسط الشرقاوي',
+    'الأستاذ : مدحت شوقي رمزي',
+    'لواء ا . ح  : سمير أبو النصر',
+  ],
+};
+
+/** Every paper as his scenario signs it — a fresh copy of the code's blocks, named. */
+export const SAMPLE_SIGNATURES: FleetCustodyPaperSet = Object.fromEntries(
+  FLEET_CUSTODY_PAPERS.map((paper) => {
+    const base = structuredClone(DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES[paper]);
+    const names = SAMPLE_NAMES[paper];
+    return [
+      paper,
+      { ...base, blocks: base.blocks.map((block, i) => ({ ...block, name: names[i] ?? '' })) },
+    ];
+  }),
+) as FleetCustodyPaperSet;
+const SIGNATURES = SAMPLE_SIGNATURES;
 
 /** Memo 1 — his tyres paper, line for line (18 lines, 1,690). */
 const TYRES_1: [string, string, number][] = [
@@ -116,7 +175,7 @@ export const SAMPLE_FUEL_LINES: readonly MemoPaperLine[] = FUEL_3.map(
   ([code, date, amount, mission]) => ({ code, date, amount, mission, note: '' }),
 );
 
-/** His four memo papers, with his default names. */
+/** His four memo papers, with the code's default blocks (offices, blank names). */
 export const SAMPLE_MEMOS: Readonly<Record<MemoPaperInput['kind'], MemoPaperInput>> = {
   tyres: {
     kind: 'tyres',

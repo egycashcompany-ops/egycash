@@ -3,8 +3,10 @@
 // packages/contracts/src/modules/it-fingerprint-fleet.ts.
 import { Types, type FilterQuery } from 'mongoose';
 import {
+  ErrorCodes,
   IT_FP_AGENT,
   IT_FP_COMMAND_EXPIRE_MINUTES,
+  IT_FP_COOLDOWN_SECONDS,
   IT_FP_FINAL_STATUSES,
   IT_FP_PAYLOAD_TTL_HOURS,
   IT_FP_RECORDS_FRESH_SECONDS,
@@ -19,6 +21,7 @@ import {
   type ItFpMachineDetailDto,
   type ItFpRecordsDto,
   type ItFpServerDto,
+  type ItFpSyncRequestDto,
   type ItFpActivityQuery,
   type ItFpAgentAnswerDto,
   type ItFpAgentCommandDto,
@@ -41,7 +44,7 @@ import { cryptoService } from '../../../platform/crypto/crypto.service';
 import { rbacService } from '../../../platform/rbac';
 import { userService } from '../../../platform/users';
 import { branchRepository } from '../../../platform/organization/branches';
-import { BusinessRuleError, ConflictError, NotFoundError } from '../../../shared/errors';
+import { BusinessRuleError, ConflictError, NotFoundError, RateLimitedError } from '../../../shared/errors';
 import { keyReachesBranch, type AuthContext, type ScopeSelector } from '../../../shared/types';
 // HR's device registry, through its public surface (ADR-003).
 import { AttendanceDeviceModel, attendanceDeviceService } from '../../hr/attendance/devices';
@@ -75,6 +78,29 @@ const RECORDS_FRESH_MS = IT_FP_RECORDS_FRESH_SECONDS * 1000;
 const RECORDS_ASK_MS = 60_000;
 /** Kept copies of a machine's day of records. */
 const RECORDS_KEEP_MS = 7 * 24 * 3_600_000;
+const COOLDOWN_MS = IT_FP_COOLDOWN_SECONDS * 1000;
+/** The kinds that act on the machine itself, never on a person on it. */
+const MACHINE_ONLY_KINDS: readonly string[] = ['sync', 'set_time', 'update_machine', 'remove_machine'];
+/** The kinds that name one finger (`params.finger`): a different finger is a different request. */
+const FINGER_KINDS: readonly string[] = ['enroll_finger', 'delete_finger'];
+
+/**
+ * What a «delete fingerprint» outcome keeps: the finger numbers deleted and left, and the branch
+ * server's word for its backup when that is a short name. Fingerprints are never stored on a
+ * command, so anything else it sends (a backup's content, should one ever come) is dropped.
+ */
+export const deleteFingerResult = (raw: Record<string, unknown>): Record<string, unknown> => {
+  const fingers = (v: unknown): number[] | undefined =>
+    Array.isArray(v) && v.length <= 10 && v.every((f) => Number.isInteger(f) && (f as number) >= 0 && (f as number) <= 9) ? (v as number[]) : undefined;
+  const backup = raw['backup'];
+  const kept: Record<string, unknown> = {};
+  const deleted = fingers(raw['fingers']);
+  const left = fingers(raw['left']);
+  if (deleted !== undefined) kept['fingers'] = deleted;
+  if (left !== undefined) kept['left'] = left;
+  if (typeof backup === 'boolean' || (typeof backup === 'string' && backup.length <= 200)) kept['backup'] = backup;
+  return kept;
+};
 
 const ensure = {
   servers: collectionReady(ItFpServerModel),
@@ -114,6 +140,15 @@ export const visibleBranches = (scope: ScopeSelector): string[] | null => {
 
 const branchFilter = <T>(field: string, visible: string[] | null): FilterQuery<T> =>
   (visible === null ? {} : { [field]: { $in: visible.filter(Types.ObjectId.isValid).map((b) => new Types.ObjectId(b)) } }) as FilterQuery<T>;
+
+/** The branch most often given (ties: the first one seen); null when none is. */
+export const mostCommonBranch = (branchIds: (string | null)[]): string | null => {
+  const count = new Map<string, number>();
+  for (const b of branchIds) if (b !== null) count.set(b, (count.get(b) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [b, n] of count) if (best === null || n > (count.get(best) ?? 0)) best = b;
+  return best;
+};
 
 const canSee = (branchId: Types.ObjectId | null, visible: string[] | null): boolean =>
   visible === null || (branchId !== null && visible.includes(String(branchId)));
@@ -176,6 +211,7 @@ const toMachineDto = (
   s: ItFpServerDoc | undefined,
   names: Map<string, { ar: string; en: string }>,
   busy: number,
+  syncRequest: ItFpSyncRequestDto | null,
 ): ItFpMachineDto => ({
   key: m.key,
   serverId: m.serverId,
@@ -202,7 +238,31 @@ const toMachineDto = (
   admins: m.admins,
   lastReportAt: m.lastReportAt.toISOString(),
   busy,
+  syncRequest,
 });
+
+const toSyncRequest = (c: Pick<ItFpCommandDoc, '_id' | 'status' | 'message' | 'createdAt' | 'finishedAt'>): ItFpSyncRequestDto => ({
+  id: String(c._id),
+  status: c.status as ItFpCommandStatus,
+  message: c.message,
+  createdAt: c.createdAt.toISOString(),
+  finishedAt: c.finishedAt?.toISOString() ?? null,
+});
+
+/**
+ * Each machine's latest «Sync now» asked in the last two hours — open, or how it ended — so a page
+ * opened (or refreshed) in the middle of one shows where it is and keeps its button off. Two hours:
+ * a sync the branch server took and never finished is closed then (STUCK_MS).
+ */
+const latestSyncs = async (keys: string[], now: Date): Promise<Map<string, ItFpSyncRequestDto>> => {
+  if (keys.length === 0) return new Map();
+  const rows = await ItFpCommandModel.aggregate<{ _id: string; c: ItFpCommandDoc }>([
+    { $match: { machineKey: { $in: keys }, kind: 'sync', createdAt: { $gt: new Date(now.getTime() - STUCK_MS) } } },
+    { $sort: { machineKey: 1, createdAt: -1, _id: -1 } },
+    { $group: { _id: '$machineKey', c: { $first: '$$ROOT' } } },
+  ]).exec();
+  return new Map(rows.map((r) => [r._id, toSyncRequest(r.c)]));
+};
 
 /** What the branch server receives for a command's extras (the dashboard's machineName is its name). */
 const agentParams = (c: ItFpCommandDoc): ItFpCommandParams | null => {
@@ -362,13 +422,32 @@ class ItFingerprintFleetService {
     }
   }
 
+  /** The branch most of a server's attendance machines are registered under in HR (null when none is). */
+  private async branchOfMachines(report: ItFpAgentReport): Promise<Types.ObjectId | null> {
+    const codes = report.machines
+      .filter((m) => m.key.startsWith(`${report.serverId}:`) && m.role === 'attendance' && m.deviceCode !== null)
+      .map((m) => normalizeDeviceCode(m.deviceCode as string));
+    if (!codes.length) return null;
+    const devices = await AttendanceDeviceModel.find({ code: { $in: codes }, isDeleted: false })
+      .select({ code: 1, branchId: 1 })
+      .lean<{ code: string; branchId: Types.ObjectId | null }[]>()
+      .exec();
+    // In the order the branch server reported its machines, so a tie always goes the same way.
+    const byCode = new Map(devices.map((d) => [d.code, d.branchId == null ? null : String(d.branchId)]));
+    const best = mostCommonBranch(codes.map((c) => byCode.get(c) ?? null));
+    return best === null ? null : new Types.ObjectId(best);
+  }
+
   async report(ctx: AuthContext, report: ItFpAgentReport): Promise<ItFpAgentAnswerDto> {
     await Promise.all([ensure.servers(), ensure.machines(), ensure.commands(), ensure.transfers()]);
     const now = new Date();
     const previous = await this.claimServer(ctx, report.serverId);
     // The server's ECMS branch: picked on the dashboard, else the branch of the same name, else the
-    // link account's own branch.
+    // link account's own branch, else the branch HR registered its own machines under (so a server
+    // and its machines are never split into two blocks just because nobody filed the server yet).
     const named = previous?.branchOverride == null ? branchNamed(await branchNames(), report.serverName) : null;
+    const byMachines =
+      previous?.branchOverride == null && named === null && oid(ctx.branchId) === null ? await this.branchOfMachines(report) : null;
     const [serverBranch, branchSource]: [Types.ObjectId | null, ItFpBranchSource] =
       previous?.branchOverride != null
         ? [previous.branchOverride, 'manual']
@@ -376,7 +455,9 @@ class ItFingerprintFleetService {
           ? [named, 'name']
           : oid(ctx.branchId) !== null
             ? [oid(ctx.branchId), 'account']
-            : [null, null];
+            : byMachines !== null
+              ? [byMachines, 'machines']
+              : [null, null];
     const server = await ItFpServerModel.findOneAndUpdate(
       { serverId: report.serverId },
       {
@@ -412,7 +493,9 @@ class ItFingerprintFleetService {
               .select({ branchId: 1 })
               .lean<{ branchId: Types.ObjectId }>()
               .exec();
-      if (device === null && m.deviceCode !== null && serverBranch !== null && m.role === 'attendance') {
+      // A branch guessed from the machines files the server for the dashboard only: HR registrations
+      // follow a branch somebody chose (on the dashboard, by name, or by the link account).
+      if (device === null && m.deviceCode !== null && serverBranch !== null && m.role === 'attendance' && branchSource !== 'machines') {
         device = await this.registerDevice(ctx, m.deviceCode, m.name, serverBranch, report.serverName);
       }
       await ItFpMachineModel.updateOne(
@@ -538,8 +621,10 @@ class ItFingerprintFleetService {
     const cmd = await ItFpCommandModel.findOne({ _id: new Types.ObjectId(r.commandId), serverId }).lean<ItFpCommandDoc>().exec();
     if (cmd === null || isFinal(cmd.status)) return;
     const final = isFinal(r.status);
-    // Fingerprints are never stored on a command: an export's payload goes into its transfer, sealed.
-    const { payload, ...result } = r.result ?? {};
+    // Fingerprints are never stored on a command: an export's payload goes into its transfer, sealed,
+    // and a deleted fingerprint's outcome keeps only which fingers went and which are left.
+    const { payload, ...rest } = r.result ?? {};
+    const result = cmd.kind === 'delete_finger' ? deleteFingerResult(rest) : rest;
     await ItFpCommandModel.updateOne(
       { _id: cmd._id },
       {
@@ -763,9 +848,10 @@ class ItFingerprintFleetService {
         ]).exec()
       ).map((b) => [b._id, b.n]),
     );
+    const syncs = await latestSyncs(machines.map((m) => m.key), now);
     const byId = new Map(servers.map((s) => [s.serverId, s]));
     const online = (s: ItFpServerDoc | undefined) => isOnline(s, now.getTime());
-    const machineDtos: ItFpMachineDto[] = machines.map((m) => toMachineDto(m, byId.get(m.serverId), names, busy.get(m.key) ?? 0));
+    const machineDtos: ItFpMachineDto[] = machines.map((m) => toMachineDto(m, byId.get(m.serverId), names, busy.get(m.key) ?? 0, syncs.get(m.key) ?? null));
     return {
       servers: servers.map((s) => toServerDto(s, names, machines)),
       machines: machineDtos,
@@ -793,14 +879,15 @@ class ItFingerprintFleetService {
   async machine(key: string, scope: ScopeSelector, transfersAvailable: boolean): Promise<ItFpMachineDetailDto> {
     const m = await this.visibleMachine(key, scope);
     const now = new Date();
-    const [server, names, siblings, busy] = await Promise.all([
+    const [server, names, siblings, busy, syncs] = await Promise.all([
       ItFpServerModel.findOneAndUpdate({ serverId: m.serverId }, { $set: { watchedUntil: new Date(now.getTime() + WATCH_MS) } }, { new: true }).lean<ItFpServerDoc>().exec(),
       branchNames(),
       ItFpMachineModel.find({ serverId: m.serverId, isGone: false }).select({ key: 1, name: 1, serverId: 1 }).lean<Pick<ItFpMachineDoc, 'key' | 'name' | 'serverId'>[]>().exec(),
       ItFpCommandModel.countDocuments({ machineKey: m.key, status: { $in: OPEN_STATUSES } }).exec(),
+      latestSyncs([m.key], now),
     ]);
     if (server === null) throw new NotFoundError('machine not found');
-    return { machine: toMachineDto(m, server, names, busy), server: toServerDto(server, names, siblings), transfersAvailable };
+    return { machine: toMachineDto(m, server, names, busy, syncs.get(m.key) ?? null), server: toServerDto(server, names, siblings), transfersAvailable };
   }
 
   /**
@@ -930,7 +1017,47 @@ class ItFingerprintFleetService {
     return s;
   }
 
-  async command(ctx: AuthContext, input: CreateItFpCommand, scope: ScopeSelector): Promise<ItFpCommandDto> {
+  /**
+   * «Sync now» and «Set clock» again, only `IT_FP_COOLDOWN_SECONDS` after the last one on this machine
+   * ended (done or failed: either way the branch server just spent its time on the machine). Refused
+   * with the seconds left; nothing is written.
+   */
+  private async coolDown(m: ItFpMachineDoc, kind: 'sync' | 'set_time', now: Date): Promise<void> {
+    const last = await ItFpCommandModel.findOne({
+      machineKey: m.key,
+      kind,
+      status: { $in: ['succeeded', 'failed'] },
+      finishedAt: { $gt: new Date(now.getTime() - COOLDOWN_MS) },
+      // Bounds the read to the machine's recent commands (ix_machine_recent): none older finishes now.
+      createdAt: { $gt: new Date(now.getTime() - STUCK_MS - COOLDOWN_MS) },
+    })
+      .sort({ finishedAt: -1 })
+      .select({ status: 1, finishedAt: 1 })
+      .lean<Pick<ItFpCommandDoc, 'status' | 'finishedAt'>>()
+      .exec();
+    if (last?.finishedAt == null) return;
+    const seconds = Math.max(1, Math.ceil((last.finishedAt.getTime() + COOLDOWN_MS - now.getTime()) / 1000));
+    const wait = `Try again in ${seconds} second${seconds === 1 ? '' : 's'}.`;
+    const failed = last.status === 'failed';
+    const what =
+      kind === 'set_time'
+        ? failed
+          ? 'Setting this machine’s clock just failed.'
+          : 'This machine’s clock was just set.'
+        : failed
+          ? 'This machine’s sync just failed.'
+          : 'This machine just synced.';
+    throw new RateLimitedError(seconds, `${what} ${wait}`, {
+      code: ErrorCodes.IT_FP_COOLDOWN,
+      details: [{ field: kind, code: last.status, message: String(seconds) }],
+    });
+  }
+
+  /**
+   * A dashboard action on one machine. `existing` = the same action was already on its way, and this
+   * is that one (the press is answered with it, nothing new is queued).
+   */
+  async command(ctx: AuthContext, input: CreateItFpCommand, scope: ScopeSelector): Promise<{ command: ItFpCommandDto; existing: boolean }> {
     await ensure.commands();
     const m = await this.visibleMachine(input.machineKey, scope);
     await this.onlineServer(m);
@@ -956,6 +1083,12 @@ class ItFingerprintFleetService {
       const person = m.people.find((x) => x.id === input.userId) ?? m.admins.find((x) => x.id === input.userId);
       if (person === undefined) throw new BusinessRuleError(`ID ${input.userId} is not on ${m.name} (as of its last sync).`);
       personName = p.name ?? null;
+    } else if (input.kind === 'delete_finger') {
+      // On the machine as of its last sync, as for deleting the person. An admin may lose a
+      // fingerprint too: the branch server refuses the last one of an admin with no PIN or card.
+      const person = m.people.find((x) => x.id === input.userId) ?? m.admins.find((x) => x.id === input.userId);
+      if (person === undefined) throw new BusinessRuleError(`ID ${input.userId} is not on ${m.name} (as of its last sync).`);
+      personName = person.name;
     } else if (input.kind === 'update_machine') {
       const ip = p.ip ?? m.ip;
       const port = p.port ?? m.port;
@@ -972,42 +1105,63 @@ class ItFingerprintFleetService {
       personName = person.name;
     }
     // The same action already on its way is the same request: answer with it. (Machine settings
-    // differ each time, so they are never folded together.)
-    const same = input.kind === 'update_machine' ? null : await ItFpCommandModel.findOne({
+    // differ each time, so they are never folded together.) A machine's own action names nobody: a
+    // person ID sent with it is dropped, so it can neither slip past the fold nor be stored.
+    const userId = MACHINE_ONLY_KINDS.includes(input.kind) ? null : (input.userId ?? null);
+    // Deleting finger 3 and then finger 6 are two requests (none = all of them, a third). The other
+    // kinds name no finger, so they are matched without one, whatever finger a request sends.
+    const finger = FINGER_KINDS.includes(input.kind) ? (input.params?.finger ?? null) : undefined;
+    // A fingerprint's deletion carries its finger only (none: all of them).
+    const params = input.kind === 'delete_finger' ? (finger == null ? null : { finger }) : (input.params ?? null);
+    const folds = input.kind !== 'update_machine';
+    const sameOpen: FilterQuery<ItFpCommandDoc> = {
       machineKey: m.key,
       kind: input.kind,
-      userId: input.userId ?? null,
+      userId,
+      ...(finger === undefined ? {} : { 'params.finger': finger }),
       status: { $in: OPEN_STATUSES },
-    })
-      .lean<ItFpCommandDoc>()
-      .exec();
+    };
+    const firstOpen = () => ItFpCommandModel.findOne(sameOpen).sort({ createdAt: 1, _id: 1 }).lean<ItFpCommandDoc>().exec();
+    const same = folds ? await firstOpen() : null;
     const names = await branchNames();
-    if (same !== null) return toCommandDto(same, names);
+    if (same !== null) return { command: toCommandDto(same, names), existing: true };
+    if (input.kind === 'sync' || input.kind === 'set_time') await this.coolDown(m, input.kind, new Date());
     const created = await ItFpCommandModel.create({
       kind: input.kind,
       machineKey: m.key,
       serverId: m.serverId,
       branchId: m.branchId,
       machineName: m.name,
-      userId: input.userId ?? null,
+      userId,
       personName,
-      params: input.params ?? null,
+      params,
       status: 'waiting',
       requestedByName: actorName(ctx),
       createdBy: new Types.ObjectId(ctx.userId),
       updatedBy: new Types.ObjectId(ctx.userId),
     });
+    // Two presses at the same moment both found nothing open, and both wrote one. The first written
+    // stays; the later one is taken back before its branch server picks it up, and its press is
+    // answered with the first — so the machine is asked once.
+    if (folds) {
+      const first = await firstOpen();
+      if (first !== null && String(first._id) !== String(created._id)) {
+        const undone = await ItFpCommandModel.deleteOne({ _id: created._id, status: 'waiting' }).exec();
+        if (undone.deletedCount === 1) return { command: toCommandDto(first, names), existing: true };
+      }
+    }
     await auditService.record({
       entityRef: commandRef(String(created._id)),
       action: 'create',
       changes: [
         { field: 'kind', old: null, new: input.kind },
         { field: 'machine', old: null, new: `${m.name} (${m.ip})` },
-        ...(input.userId === undefined ? [] : [{ field: 'personId', old: null, new: input.userId }]),
-        ...(input.params === undefined ? [] : [{ field: 'params', old: null, new: JSON.stringify(input.params) }]),
+        ...(userId === null ? [] : [{ field: 'personId', old: null, new: userId }]),
+        // What the command carries, as its branch server will be handed it.
+        ...(params === null ? [] : [{ field: 'params', old: null, new: JSON.stringify(params) }]),
       ],
     });
-    return toCommandDto(created.toObject() as ItFpCommandDoc, names);
+    return { command: toCommandDto(created.toObject() as ItFpCommandDoc, names), existing: false };
   }
 
   /**
@@ -1033,10 +1187,23 @@ class ItFingerprintFleetService {
     });
   }
 
-  private async visibleServer(serverId: string, scope: ScopeSelector): Promise<ItFpServerDoc> {
+  /**
+   * A branch server within the reader's reach. With `forLink`, also a server not filed under any
+   * branch yet when one of its machines is in their reach — so they can file it with «Link to
+   * branch» (assignBranch decides whether they may); never for adding machines or sync times.
+   */
+  private async visibleServer(serverId: string, scope: ScopeSelector, forLink = false): Promise<ItFpServerDoc> {
     const s = await ItFpServerModel.findOne({ serverId }).lean<ItFpServerDoc>().exec();
-    if (s === null || !canSee(s.branchId, visibleBranches(scope))) throw new NotFoundError('branch server not found');
-    return s;
+    if (s === null) throw new NotFoundError('branch server not found');
+    const visible = visibleBranches(scope);
+    if (canSee(s.branchId, visible)) return s;
+    // A server not filed under any branch yet is reachable by whoever can see one of its machines (the
+    // list shows it to them the same way), so they can file it with «Link to branch».
+    if (forLink && s.branchId === null && visible !== null && visible.length > 0) {
+      const mine = await ItFpMachineModel.exists({ serverId, isGone: false, branchId: { $in: visible.map((b) => new Types.ObjectId(b)) } });
+      if (mine !== null) return s;
+    }
+    throw new NotFoundError('branch server not found');
   }
 
   /** «adding machine»: a machine joins a branch server that already reports. The comm key stays there. */
@@ -1124,11 +1291,21 @@ class ItFingerprintFleetService {
 
   /** File a branch server under an ECMS branch (null = automatic again: by its name, else its account). */
   async assignBranch(ctx: AuthContext, serverId: string, branchId: string | null, scope: ScopeSelector): Promise<ItFpServerDto> {
-    const s = await this.visibleServer(serverId, scope);
+    const s = await this.visibleServer(serverId, scope, true);
     const names = await branchNames();
     if (branchId !== null && !names.has(branchId)) throw new NotFoundError('branch not found');
     const visible = visibleBranches(scope);
     if (branchId !== null && visible !== null && !visible.includes(branchId)) throw new NotFoundError('branch not found');
+    // A reader who reaches an unfiled server through one of its machines files it only when every
+    // machine on it that has a branch is in their reach: one branch's manager never draws another
+    // branch's machines (their people, their HR registrations) into their own.
+    if (s.branchId === null && visible !== null) {
+      const mine = visible.filter(Types.ObjectId.isValid).map((b) => new Types.ObjectId(b));
+      const elsewhere = await ItFpMachineModel.exists({ serverId, isGone: false, branchId: { $ne: null, $nin: mine } }).exec();
+      if (elsewhere !== null) {
+        throw new BusinessRuleError('This branch server also has machines of another branch. Someone who can see every branch has to link it.');
+      }
+    }
     const override = oid(branchId);
     const automatic = branchNamed(names, s.name);
     const [next, source]: [Types.ObjectId | null, ItFpBranchSource] =

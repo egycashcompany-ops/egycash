@@ -73,10 +73,7 @@ import { DesignCancel, DesignDialog, DesignSave } from '../../fleet/components/D
 import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIcon';
 import { FleetPager } from '../../fleet/components/FleetPager';
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
-import {
-  useOperationsCrewDirectory,
-  useSaveCrewRequirementsBatch,
-} from '../api/operations-queries';
+import { useOperationsCrewList, useSaveCrewRequirementsBatch } from '../api/operations-queries';
 import { BoardFigurePill, FIGURE_TONE } from '../components/BoardFigures';
 import { ChooseCrewDepartments } from '../components/CrewRosterNotice';
 import { RosterFlagMark, RosterFlagToggle } from '../components/RosterFlagToggle';
@@ -142,7 +139,7 @@ const ROSTER_TABLE = cn(
 
 /**
  * A name or a title that may wrap rather than widen its column (the table's cells are `nowrap`) —
- * onto two lines at most for the legacy roster's longest («عبد الغنى ظهير محمدالامين عبد الله»,
+ * onto two lines at most for the legacy roster's longest («عبد الهادى صفوت محمدالسيد عبد الودود»,
  * «رئيس قسم تشغيل نقل الاموال»), so a phone's rows stay a toggle high rather than three lines.
  *
  * The person cell holds the column's least width (`PERSON_CELL`), not the name: the code sits
@@ -159,9 +156,10 @@ export const RequirementsPage = (): JSX.Element => {
   // Today's `canPlan` rule: setting a flag is a planning decision, on the crew board's grant.
   const canPlan = can('operationsCrew.plan');
 
-  // The roster is day-independent; `null` is the read «إدارات العمليات» and the standing crew make
-  // too, so the three screens share one answer.
-  const directory = useOperationsCrewDirectory(null);
+  // The roster is day-independent: the crew list «إدارات العمليات» and the standing crew read too, so
+  // the three screens share one answer — without ATM's staff since S8 (§16): «ميبقاش ف اوبشن ان نقل
+  // اموال تظهرلها اى حاجة منatm».
+  const directory = useOperationsCrewList();
   const save = useSaveCrewRequirementsBatch();
   const members = directory.data?.members ?? [];
   const loaded = directory.data !== undefined;
@@ -233,9 +231,12 @@ export const RequirementsPage = (): JSX.Element => {
     const savedText = t(pluralKey('operations.crew.requirements.saved', locale, saved), {
       count: formatNumber(saved, locale),
     });
-    const notSavedText = t(pluralKey('operations.crew.requirements.notSaved', locale, failed.size), {
-      count: formatNumber(failed.size, locale),
-    });
+    const notSavedText = t(
+      pluralKey('operations.crew.requirements.notSaved', locale, failed.size),
+      {
+        count: formatNumber(failed.size, locale),
+      },
+    );
     if (failed.size === 0) toast.success(savedText);
     else if (saved === 0) toast.error(notSavedText);
     else toast.warning(savedText, notSavedText);
@@ -503,7 +504,10 @@ export const RequirementsPage = (): JSX.Element => {
                 data-requirements-search="true"
               />
             </FilterWithIcon>
-            <FilterWithIcon icon={FILTER_ICON.operation} tone="text-violet-600 dark:text-violet-300">
+            <FilterWithIcon
+              icon={FILTER_ICON.operation}
+              tone="text-violet-600 dark:text-violet-300"
+            >
               <MultiSelect
                 clearable
                 fullWidth

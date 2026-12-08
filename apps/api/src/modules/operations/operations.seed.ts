@@ -30,6 +30,7 @@ import { runOperationsMigrations } from './operations.migration';
 import { operationsPermissions } from './operations.module';
 import { ensureShipmentReceiptCategory } from './shipments/shipment-files';
 import { seedOperationsShiftTypes } from './shift-types/shift-type.service';
+import { OperationsSectorModel } from './sectors/sector.model';
 
 export const seedOperations = async (): Promise<void> => {
   // The module's OWN declared keys — read from the manifest rather than restated, so a permission
@@ -56,4 +57,9 @@ export const seedOperations = async (): Promise<void> => {
   // «أنواع التشغيل» (Round 20): the legacy board's nine types, inserted once and never overwritten —
   // «انا عاوز النوع يكون بيضاف من البيانات المرجعيه», so from then on they are the owner's to edit.
   await seedOperationsShiftTypes();
+
+  // «القطاعات» (2026-12-01) has no seed — the values are the owner's — so nothing else builds its
+  // indexes at boot: `ux_name` is built here (`autoIndex` is off in production), so a duplicate
+  // name is refused from the first boot, before any `db:sync-indexes` run.
+  await OperationsSectorModel.createIndexes();
 };

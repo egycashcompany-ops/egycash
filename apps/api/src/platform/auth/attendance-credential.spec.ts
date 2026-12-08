@@ -35,7 +35,7 @@ const owner = (): AttendanceCredentialOwner => {
 const options = (who: AttendanceCredentialOwner) =>
   attendanceCredentials.registrationOptions({
     owner: who,
-    userName: 'الحضور · 0100004',
+    userName: 'الحضور · 9910004',
     displayName: 'الحضور · أحمد علي',
     excludeCredentials: [],
   });
@@ -87,7 +87,7 @@ describe('registering a phone’s fingerprint credential', () => {
     });
     expect(issued.attestation).toBe('none');
     expect(issued.pubKeyCredParams.map((p) => p.alg)).toEqual([-7, -257]);
-    expect(issued.user.name).toBe('الحضور · 0100004');
+    expect(issued.user.name).toBe('الحضور · 9910004');
   });
 
   it('gives the credential its own user handle — never the sign-in passkey’s', async () => {

@@ -24,6 +24,8 @@ export interface ApplicantFiltersState {
   intakeChannel: ApplicantIntakeChannel[];
   duplicateOnly: boolean;
   hasAttachments: boolean;
+  /** Only the candidates no branch has picked up yet — their own queue. */
+  unassignedOnly: boolean;
 }
 
 export const EMPTY_APPLICANT_FILTERS: ApplicantFiltersState = {
@@ -33,6 +35,7 @@ export const EMPTY_APPLICANT_FILTERS: ApplicantFiltersState = {
   intakeChannel: [],
   duplicateOnly: false,
   hasAttachments: false,
+  unassignedOnly: false,
 };
 
 const isActive = (f: ApplicantFiltersState): boolean =>
@@ -41,7 +44,8 @@ const isActive = (f: ApplicantFiltersState): boolean =>
   f.sourceId.length > 0 ||
   f.intakeChannel.length > 0 ||
   f.duplicateOnly ||
-  f.hasAttachments;
+  f.hasAttachments ||
+  f.unassignedOnly;
 
 export const ApplicantFilters = ({
   value,
@@ -91,6 +95,11 @@ export const ApplicantFilters = ({
         label={t('applicants.filters.hasAttachments')}
         checked={value.hasAttachments}
         onChange={(e) => set({ hasAttachments: e.target.checked })}
+      />
+      <Checkbox
+        label={t('applicants.filters.unassignedOnly')}
+        checked={value.unassignedOnly}
+        onChange={(e) => set({ unassignedOnly: e.target.checked })}
       />
     </FilterBar>
   );

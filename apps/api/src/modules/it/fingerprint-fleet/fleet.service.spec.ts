@@ -4,7 +4,7 @@ import {
   CreateItFpTransferSchema,
   ItFpAgentReportSchema,
 } from '@ecms/contracts';
-import { isExportPayload, visibleBranches } from './fleet.service';
+import { isExportPayload, mostCommonBranch, visibleBranches } from './fleet.service';
 
 const base = { userId: 'u1', branchId: 'b1', departmentId: null, sectionId: null };
 
@@ -24,22 +24,32 @@ describe('fingerprint machines — who sees which branch', () => {
   });
 });
 
+describe('fingerprint machines — a server nobody filed takes the branch of its machines', () => {
+  it('picks the branch most of its registered machines are under, else none', () => {
+    expect(mostCommonBranch(['b1', 'b2', 'b1'])).toBe('b1');
+    expect(mostCommonBranch([null, 'b2'])).toBe('b2');
+    expect(mostCommonBranch(['b3', 'b4'])).toBe('b3');
+    expect(mostCommonBranch([null])).toBeNull();
+    expect(mostCommonBranch([])).toBeNull();
+  });
+});
+
 describe('fingerprint machines — the person moving between branches', () => {
-  const payload = { fpVersion: 10, person: { userId: '102815', name: 'Amr' }, fingers: [{ fid: 6, valid: 1, template: 'AAAA' }] };
+  const payload = { fpVersion: 10, person: { userId: '990004', name: 'Amr' }, fingers: [{ fid: 6, valid: 1, template: 'AAAA' }] };
 
   it('accepts what a branch server exports and nothing else', () => {
     expect(isExportPayload(payload)).toBe(true);
-    expect(isExportPayload({ ...payload, person: { userId: '0102815', name: 'x' } })).toBe(false);
+    expect(isExportPayload({ ...payload, person: { userId: '0990004', name: 'x' } })).toBe(false);
     expect(isExportPayload({ ...payload, fingers: [{ fid: 12, template: 'A' }] })).toBe(false);
     expect(isExportPayload({ ...payload, fingers: Array.from({ length: 11 }, (_, fid) => ({ fid: fid % 10, template: 'A' })) })).toBe(false);
     expect(isExportPayload(null)).toBe(false);
   });
 
   it('takes a name that is text, or none, and nothing else', () => {
-    expect(isExportPayload({ ...payload, person: { userId: '102815' } })).toBe(true);
-    expect(isExportPayload({ ...payload, person: { userId: '102815', name: null } })).toBe(true);
-    expect(isExportPayload({ ...payload, person: { userId: '102815', name: 102815 } })).toBe(false);
-    expect(isExportPayload({ ...payload, person: { userId: '102815', name: 'x'.repeat(81) } })).toBe(false);
+    expect(isExportPayload({ ...payload, person: { userId: '990004' } })).toBe(true);
+    expect(isExportPayload({ ...payload, person: { userId: '990004', name: null } })).toBe(true);
+    expect(isExportPayload({ ...payload, person: { userId: '990004', name: 990004 } })).toBe(false);
+    expect(isExportPayload({ ...payload, person: { userId: '990004', name: 'x'.repeat(81) } })).toBe(false);
   });
 });
 
@@ -69,7 +79,7 @@ describe('fingerprint machines — requests', () => {
           key: '8c7f2b0e-5f6a-4c3d-9e1b-2a4d6f8b0c1e:1',
           configId: 1,
           name: 'K40 Pro - Alexandria',
-          ip: '192.168.10.195',
+          ip: '10.0.0.50',
           port: 4370,
           role: 'attendance',
           enabled: true,

@@ -108,7 +108,7 @@ const item = (_id: Types.ObjectId, over: Record<string, unknown> = {}) => ({
 
 const person = (status: DirectoryEmployee['status']): DirectoryEmployee => ({
   employeeId: EMPLOYEE,
-  code: '0101002',
+  code: '9911002',
   fullNameAr: 'وليد صفوت جلال',
   status,
   branchId: String(STORE),
@@ -121,11 +121,11 @@ const person = (status: DirectoryEmployee['status']): DirectoryEmployee => ({
 
 const holderFor = (status: DirectoryEmployee['status']) => ({
   employee: person(status),
-  employeeCode: '0101002',
+  employeeCode: '9911002',
   employeeName: 'وليد صفوت جلال',
   jobTitle: { ar: 'محاسب', en: 'Accountant' },
   // HR has one — and this paper does not print it.
-  nationalId: '29801011234567',
+  nationalId: '29001011200067',
   section: null,
   department: null,
 });
@@ -236,7 +236,7 @@ describe('one issue, one memo', () => {
       memoNumber: 41,
       issuedAt: ISSUED_AT,
       employeeId: new Types.ObjectId(EMPLOYEE),
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       jobTitle: { ar: 'محاسب', en: 'Accountant' },
       // The paper is Arabic: the issuer's Arabic name, whatever language the screen is in.
@@ -346,7 +346,7 @@ describe('what an issue refuses — before anything is written', () => {
     mocks.readReceiptHolder.mockResolvedValue(holderFor('exited'));
     const attempt = itConsumableIssueService.issue(input(), ctx, scope, assetScope);
     await expect(attempt).rejects.toBeInstanceOf(BusinessRuleError);
-    await expect(attempt).rejects.toThrow(/0101002 has left/);
+    await expect(attempt).rejects.toThrow(/9911002 has left/);
     expect(mocks.itemsByIds).not.toHaveBeenCalled();
     nothingWritten();
   });
@@ -461,8 +461,8 @@ describe('«صرف لإدارة» — a memo to a department at a place, signed 
   });
   const signerHolder = (status: DirectoryEmployee['status']) => ({
     ...holderFor(status),
-    employee: { ...person(status), employeeId: SIGNER, code: '0101007' },
-    employeeCode: '0101007',
+    employee: { ...person(status), employeeId: SIGNER, code: '9911007' },
+    employeeCode: '9911007',
     employeeName: 'شريف ممدوح فاروق',
     jobTitle: { ar: 'مهندس شبكات', en: 'Network engineer' },
   });
@@ -534,7 +534,7 @@ describe('«صرف لإدارة» — a memo to a department at a place, signed 
     expect(memo).toMatchObject({
       memoNumber: 41,
       employeeId: new Types.ObjectId(SIGNER),
-      employeeCode: '0101007',
+      employeeCode: '9911007',
       employeeName: 'شريف ممدوح فاروق',
       jobTitle: { ar: 'مهندس شبكات', en: 'Network engineer' },
       custodian: {
@@ -589,7 +589,7 @@ describe('«صرف لإدارة» — a memo to a department at a place, signed 
     mocks.readReceiptHolder.mockResolvedValue(signerHolder('exited'));
     const attempt = itConsumableIssueService.issue(toIt(), ctx, scope, assetScope);
     await expect(attempt).rejects.toBeInstanceOf(BusinessRuleError);
-    await expect(attempt).rejects.toThrow(/0101007 has left the company/);
+    await expect(attempt).rejects.toThrow(/9911007 has left the company/);
     expect(mocks.itemsByIds).not.toHaveBeenCalled();
     nothingWritten();
   });

@@ -1076,7 +1076,7 @@ describe('asset custody', () => {
       { _id: receipt.id },
       {
         $set: {
-          nationalId: '29801011234567',
+          nationalId: '29001011200067',
           section: { ar: 'التسويات', en: 'Settlements' },
           department: { ar: 'الإدارة المالية', en: 'Finance' },
         },
@@ -1085,7 +1085,7 @@ describe('asset custody', () => {
 
     // The administrator holds the grant: the full number, for the paper.
     const full = data<ItCustodyReceiptDto>(await receipts(`/${receipt.id}`).get());
-    expect(full.nationalId).toBe('29801011234567');
+    expect(full.nationalId).toBe('29001011200067');
     expect(full.nationalIdVisible).toBe(true);
     expect(full.section?.ar).toBe('التسويات');
     expect(full.department?.ar).toBe('الإدارة المالية');
@@ -1101,7 +1101,7 @@ describe('asset custody', () => {
       .send({});
     expect(reprinted.status).toBe(200);
     expect(data<ItCustodyReceiptDto>(reprinted).nationalId).toBeNull();
-    expect(JSON.stringify(reprinted.body)).not.toContain('29801011234567');
+    expect(JSON.stringify(reprinted.body)).not.toContain('29001011200067');
   });
 
   it('numbers every print, records a number on one paper only, and refuses one never printed', async () => {

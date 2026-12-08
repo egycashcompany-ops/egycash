@@ -302,6 +302,7 @@ class InterviewService {
       scheduledFrom: query.scheduledFrom,
       scheduledTo: query.scheduledTo,
       search: query.search,
+       includeSuperseded: query.includeSuperseded,
     };
   }
 
@@ -732,13 +733,28 @@ class InterviewService {
   }
 
   /**
-   * Approve or reject candidates at a `decisionOnly` stage in one step (one or many, RW17).
+   * Approve or reject candidates in one step (RW17): a `decisionOnly` stage one or many at a time,
+   * an `evaluation` stage ONE at a time.
    *
    * Per candidate: the round is opened if it was still waiting (or begun if only scheduled), the
    * caller's note is recorded as THEIR evaluation, any other interviewer still pending is marked
    * skipped («decided directly»), and the round is closed with the outcome — through the same
    * start / evaluate / skip / decide operations the full flow uses, so the timeline, audit trail
    * and the move to the next stage are exactly what a full round produces.
+   *
+   * WHY AN `evaluation` STAGE IS ALLOWED HERE AT ALL, since its whole point is that the round is
+   * decided inside its evaluation. The owner asked for the first-interview queue to be worked the
+   * way the second-interview queue is: start the round in the row and approve or reject it there,
+   * for the candidate sitting in front of you, without opening the file. The decision that buys
+   * is explicit and theirs (2026-12-01): a round closed this way carries a recommendation and
+   * whatever note was typed, and NO RATING — `submitEvaluation` stores `rating: null` — and the
+   * screen says so before it is pressed. Whoever wants to rate, re-place or read the panel still
+   * opens the candidate's page, which is unchanged and still the only way to do those things.
+   *
+   * ONE AT A TIME, and that limit is the point of the remaining guard. Deciding the round in front
+   * of you is a different act from waving a page of twenty first interviews through on their
+   * behalf: the first is what was asked for, the second is nobody's considered judgement, and
+   * sending 200 ids at an `evaluation` stage stays refused.
    */
   async quickDecide(
     ctx: AuthContext,
@@ -751,8 +767,10 @@ class InterviewService {
         { field: 'stageId', code: 'INVALID', message: 'unknown or inactive interview stage' },
       ]);
     }
-    if (stage.mode !== 'decisionOnly') {
-      throw new BusinessRuleError('this interview stage is decided through its evaluation');
+    if (stage.mode !== 'decisionOnly' && input.applicantIds.length > 1) {
+      throw new BusinessRuleError(
+        'this interview stage is decided one candidate at a time, through its evaluation',
+      );
     }
     return runBulk(
       input.applicantIds,

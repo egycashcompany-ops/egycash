@@ -3,15 +3,17 @@
 // The sheet was read and reviewed BEFORE anything was written: every device was given its branch,
 // its category and, for the head office, the employee it is with — the sheet's two-part names
 // matched against HR by branch and department, and the matches the owner did not confirm left in
-// stock. What came out of that review is `assets/it-go-live/inventory-2026-10.json`, and this file
-// is the part of the go-live that is pure: the file's shape, the category each device is filed
-// under, and how a branch the sheet names is found in the organisation's own list. The writing is
-// `inventory.ts`.
+// stock. What came out of that review was the step's file (`inventory-2026-10.json`), read once by
+// the deploy. It is not in the repository any more (the run is done, and nothing starts the step):
+// it held the company's serials and the sheet's names for whoever had a device — personal and
+// company data, which never belongs in git. This file is the part of the go-live that is pure: the
+// file's shape, the category each device is filed under, and how a branch the sheet names is found
+// in the organisation's own list. The writing is `inventory.ts`.
 //
-// NOTHING FROM HR IS IN THE FILE BUT A CODE. A device handed over names its holder by employee
-// code; the name, the national ID and the rest are read from HR when the receipt is written, like
-// every hand-over's. The sheet's own spelling of the holder rides along as `holder` — it is what
-// a device left in stock says it was found with.
+// A DEVICE HANDED OVER NAMES ITS HOLDER BY EMPLOYEE CODE; the name, the national ID and the rest
+// are read from HR when the receipt is written, like every hand-over's. The sheet's own spelling of
+// the holder rides along as `holder` — it is what a device left in stock says it was found with —
+// so the file DID name people, and its tests use invented ones.
 import { foldName } from '@ecms/contracts';
 import { z } from 'zod';
 

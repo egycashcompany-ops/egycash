@@ -1,6 +1,10 @@
-// The mobile lines reach the company by DEPLOYING, and what they write is the reviewed file — the
-// file is held to the review here, with the deploy's caller and the rules a row keeps. The writing
-// itself is proved against a real mongo in `tests/integration/it-go-live-mobile-lines.spec.ts`.
+// The mobile lines reached the company by DEPLOYING — once: the run row is done in production. Their
+// file held the company's numbers, SIM serials and network accounts, so it is not in the repository
+// any more and neither process starts the step (a build carries no data, and an empty database gets
+// none). What stays is held here: the file's shape and the rules a row keeps, on SYNTHETIC lines —
+// numbers in the reserved `0100000…` range, SIM serials in the reserved `8920 0…` shape, codes
+// outside the company's range. The writing itself is proved against a real mongo in
+// `tests/integration/it-go-live-mobile-lines.spec.ts`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,10 +12,10 @@ import { describe, expect, it } from 'vitest';
 import {
   MobileLinesFileSchema,
   parseMobileLines,
+  rowNamesCar,
   type MobileLineRow,
-  type MobileLinesFile,
 } from './mobile-lines-import';
-import { IT_MOBILE_LINES_MARK, MOBILE_LINES_FILE, resolveMobileLinesFile } from './mobile-lines';
+import { IT_MOBILE_LINES_MARK, resolveMobileLinesFile } from './mobile-lines';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API_ROOT = join(HERE, '..', '..', '..', '..');
@@ -22,17 +26,19 @@ const code = (path: string): string =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
 
-const raw = (): string => {
-  const file = resolveMobileLinesFile();
-  if (file === null) throw new Error(`${MOBILE_LINES_FILE} is not where the go-live looks`);
-  return readFileSync(file, 'utf8');
-};
+/** A reserved-shape SIM serial: `8920`, a block of zeros, the index — 19 digits. */
+const sim = (index: number): string => `8920${String(index).padStart(15, '0')}`;
+/** A reserved-range mobile: `0100000` + four digits. */
+const phone = (index: number): string => `0100000${String(index).padStart(4, '0')}`;
 
-const committed = (): MobileLinesFile => parseMobileLines(JSON.parse(raw()));
+describe('the mobile lines were imported by the deploy — once, and are not any more', () => {
+  it.each(['src/server.ts', 'src/worker.ts'])('%s does not start it', (file) => {
+    // Not even imported: the step is dormant, callable only by a test that hands it lines.
+    expect(code(file)).not.toContain('startItMobileLinesGoLive');
+  });
 
-describe('the mobile lines are imported by the deploy', () => {
-  it.each(['src/server.ts', 'src/worker.ts'])('%s starts it', (file) => {
-    expect(code(file)).toContain('startItMobileLinesGoLive();');
+  it('finds no file in this tree — the data is not in the build', () => {
+    expect(resolveMobileLinesFile()).toBeNull();
   });
 
   it('runs once per version of the file', () => {
@@ -40,83 +46,92 @@ describe('the mobile lines are imported by the deploy', () => {
   });
 });
 
-describe('the committed file is the reviewed one', () => {
-  const { lines } = committed();
-  const count = (pick: (row: MobileLineRow) => boolean) => lines.filter(pick).length;
-  const tally = (pick: (row: MobileLineRow) => string) =>
-    Object.fromEntries(
-      [...new Set(lines.map(pick))].map((value) => [value, count((row) => pick(row) === value)]),
-    );
+describe('a file in the reviewed shape — SYNTHETIC', () => {
+  const line = (index: number, over: Partial<MobileLineRow>): MobileLineRow => ({
+    key: `Etisalat صف ${String(index)}`,
+    network: 'etisalat',
+    accountNumber: 'TEST-ACC-1',
+    phoneNumber: phone(index),
+    simKind: 'physical',
+    simSerial: sim(index),
+    ratePlan: 'Business 100',
+    branch: 'المهندسين',
+    status: 'inStock',
+    holderCode: null,
+    registeredToCode: null,
+    registeredToLikely: false,
+    vehicleCode: null,
+    vehiclePlate: null,
+    note: null,
+    ...over,
+  });
+  const lines = [
+    // Handed over to an employee — by code alone.
+    line(1, { status: 'assigned', holderCode: '9900001' }),
+    // A tracker SIM handed over to its car, as the sheet writes it.
+    line(2, {
+      network: 'vodafone',
+      status: 'assigned',
+      vehicleCode: '64',
+      vehiclePlate: 'ا ب 0001',
+      note: 'شريحة جهاز تتبع — GPS 1',
+    }),
+    // In stock, registered by the network to a leaver HR knows — by code.
+    line(3, { branch: 'طنطا', registeredToCode: '9900002' }),
+    // In stock, matched to an employee by name only — and saying so.
+    line(4, { network: 'orange', registeredToCode: '9900003', registeredToLikely: true }),
+    // Suspended, holder unknown to HR: described, never named.
+    line(5, {
+      status: 'suspended',
+      note: 'مسجّل في الشبكة باسم شخص غير موجود في الموارد البشرية',
+    }),
+    // The eSIM: no card, so no serial.
+    line(6, { simKind: 'esim', simSerial: null }),
+  ];
+  const { lines: read } = parseMobileLines({ source: 'test', lines });
 
-  it('holds every line of the three networks’ files', () => {
-    expect(lines).toHaveLength(392);
-    expect(tally((row) => row.network)).toEqual({ vodafone: 50, etisalat: 270, orange: 72 });
+  it('is read line for line, each on its network and in its branch', () => {
+    expect(read.map((row) => [row.network, row.branch, row.status])).toEqual([
+      ['etisalat', 'المهندسين', 'assigned'],
+      ['vodafone', 'المهندسين', 'assigned'],
+      ['etisalat', 'طنطا', 'inStock'],
+      ['orange', 'المهندسين', 'inStock'],
+      ['etisalat', 'المهندسين', 'suspended'],
+      ['etisalat', 'المهندسين', 'inStock'],
+    ]);
   });
 
-  it('keeps every line in its branch', () => {
-    expect(tally((row) => row.branch)).toEqual({
-      المهندسين: 220,
-      أسيوط: 49,
-      طنطا: 38,
-      أكتوبر: 25,
-      بورسعيد: 24,
-      الإسكندرية: 20,
-      الشروق: 16,
-    });
+  it('hands a line to an employee by code, or to a car — never to both', () => {
+    const handed = read.filter((row) => row.status === 'assigned');
+    expect(handed.map((row) => [row.holderCode, rowNamesCar(row)])).toEqual([
+      ['9900001', false],
+      [null, true],
+    ]);
   });
 
-  it('hands over 319 lines: 301 to 285 employees, 18 tracker SIMs to their cars', () => {
-    const handed = lines.filter((row) => row.status === 'assigned');
-    expect(handed).toHaveLength(319);
-    const toEmployees = handed.filter((row) => row.holderCode !== null);
-    expect(toEmployees).toHaveLength(301);
-    expect(new Set(toEmployees.map((row) => row.holderCode)).size).toBe(285);
-    const toCars = handed.filter((row) => row.vehicleCode !== null || row.vehiclePlate !== null);
-    expect(toCars).toHaveLength(18);
-    expect(toCars.every((row) => row.holderCode === null)).toBe(true);
+  it('keeps the unheld lines holder-less, the registration a code, the doubt said', () => {
+    const unheld = read.filter((row) => row.status !== 'assigned');
+    expect(unheld.every((row) => row.holderCode === null && !rowNamesCar(row))).toBe(true);
+    expect(unheld.map((row) => [row.registeredToCode, row.registeredToLikely])).toEqual([
+      ['9900002', false],
+      ['9900003', true],
+      [null, false],
+      [null, false],
+    ]);
   });
 
-  it('keeps 68 in stock and 5 suspended, none of them naming a holder', () => {
-    expect(tally((row) => row.status)).toEqual({ assigned: 319, inStock: 68, suspended: 5 });
-    const unheld = lines.filter((row) => row.status !== 'assigned');
-    expect(
-      unheld.every(
-        (row) => row.holderCode === null && row.vehicleCode === null && row.vehiclePlate === null,
-      ),
-    ).toBe(true);
+  it('reads the eSIM without a card serial', () => {
+    expect(read.filter((row) => row.simKind === 'esim').map((row) => row.simSerial)).toEqual([
+      null,
+    ]);
   });
 
-  it('has one eSIM, with no card serial', () => {
-    const esims = lines.filter((row) => row.simKind === 'esim');
-    expect(esims).toHaveLength(1);
-    expect(esims[0]?.simSerial).toBeNull();
-  });
-
-  it('carries codes from HR and nothing else — no national ID is in the file', () => {
-    expect(raw()).not.toMatch(/\b[23]\d{13}\b/u);
-  });
-
-  // The repository is public: the file names nobody. A line the network has registered to
-  // somebody HR knows carries their CODE, and the import writes the name from HR.
-  it('names nobody — a person is a code, and every note is one of the review’s few', () => {
-    const registered = lines.filter((row) => row.registeredToCode !== null);
-    // 20 leavers, 7 likely matches the review left unsettled, 5 suspended lines.
-    expect(registered).toHaveLength(32);
-    expect(registered.every((row) => row.status !== 'assigned')).toBe(true);
-    // The seven matched by name alone say so — never presented as the network's own record.
-    const likely = lines.filter((row) => row.registeredToLikely);
-    expect(likely).toHaveLength(7);
-    expect(likely.every((row) => row.status === 'inStock' && row.registeredToCode !== null)).toBe(
-      true,
-    );
-    const notes = new Set(lines.flatMap((row) => row.note ?? []));
-    for (const note of notes) {
-      expect(note).toMatch(
-        /^(خط موقوف|شريحة جهاز تتبع — [A-Za-z0-9 ]+|مسجّل في الشبكة باسم شخص غير موجود في الموارد البشرية|مسجّل في الشبكة باسم: جمال النيل لنقل الأموال)$/u,
-      );
-    }
-    // No tracker's IMEI either: a 15-digit number is not a line's, a card's or an account's.
-    expect(raw()).not.toMatch(/\b\d{15}\b/u);
+  // A person is a code: the name is HR's, read when the line is written.
+  it('takes no field the register does not have — no name, no national ID', () => {
+    const named = { ...line(7, {}), holderName: 'سامح ابوالفتوح' } as MobileLineRow;
+    expect(MobileLinesFileSchema.safeParse({ source: 'test', lines: [named] }).success).toBe(false);
+    const byId = line(7, { registeredToCode: '29001010100001' });
+    expect(MobileLinesFileSchema.safeParse({ source: 'test', lines: [byId] }).success).toBe(false);
   });
 });
 
@@ -124,10 +139,10 @@ describe('a row keeps the register’s rules', () => {
   const row = (over: Partial<MobileLineRow>): MobileLineRow => ({
     key: 'Vodafone صف 1',
     network: 'vodafone',
-    accountNumber: '8.29280625.1',
-    phoneNumber: '01000000001',
+    accountNumber: 'TEST-ACC-1',
+    phoneNumber: phone(1),
     simKind: 'physical',
-    simSerial: '8920022022700000001',
+    simSerial: sim(1),
     ratePlan: '2025 Business Flex 80',
     branch: 'المهندسين',
     status: 'inStock',
@@ -145,49 +160,49 @@ describe('a row keeps the register’s rules', () => {
   it('takes a line to an employee, a line to a car and a line in stock', () => {
     expect(
       accepts([
-        row({ status: 'assigned', holderCode: '0100001' }),
+        row({ status: 'assigned', holderCode: '9900001' }),
         row({
           key: 'b',
-          phoneNumber: '01000000002',
-          simSerial: '8920022022700000002',
+          phoneNumber: phone(2),
+          simSerial: sim(2),
           status: 'assigned',
           vehicleCode: '64',
-          vehiclePlate: 'ج ك ق 4718',
+          vehiclePlate: 'ا ب 0001',
         }),
-        row({ key: 'c', phoneNumber: '01000000003', simSerial: null }),
+        row({ key: 'c', phoneNumber: phone(3), simSerial: null }),
       ]),
     ).toBe(true);
   });
 
   it('refuses a repeated key, number or card', () => {
-    expect(accepts([row({}), row({ phoneNumber: '01000000002', simSerial: null })])).toBe(false);
+    expect(accepts([row({}), row({ phoneNumber: phone(2), simSerial: null })])).toBe(false);
     expect(accepts([row({}), row({ key: 'b', simSerial: null })])).toBe(false);
-    expect(accepts([row({}), row({ key: 'b', phoneNumber: '01000000002' })])).toBe(false);
+    expect(accepts([row({}), row({ key: 'b', phoneNumber: phone(2) })])).toBe(false);
   });
 
   it('refuses a number not in the register’s form, and an eSIM with a serial', () => {
-    expect(accepts([row({ phoneNumber: '1000000001' })])).toBe(false);
-    expect(accepts([row({ phoneNumber: '+201000000001' })])).toBe(false);
+    expect(accepts([row({ phoneNumber: phone(1).slice(1) })])).toBe(false);
+    expect(accepts([row({ phoneNumber: `+2${phone(1)}` })])).toBe(false);
     expect(accepts([row({ simKind: 'esim' })])).toBe(false);
   });
 
   it('hands a line to exactly one holder, and a line in stock or suspended to none', () => {
     expect(accepts([row({ status: 'assigned' })])).toBe(false);
-    expect(accepts([row({ status: 'assigned', holderCode: '0100001', vehicleCode: '64' })])).toBe(
+    expect(accepts([row({ status: 'assigned', holderCode: '9900001', vehicleCode: '64' })])).toBe(
       false,
     );
-    expect(accepts([row({ holderCode: '0100001' })])).toBe(false);
-    expect(accepts([row({ status: 'suspended', vehiclePlate: 'ج ك ق 4718' })])).toBe(false);
+    expect(accepts([row({ holderCode: '9900001' })])).toBe(false);
+    expect(accepts([row({ status: 'suspended', vehiclePlate: 'ا ب 0001' })])).toBe(false);
   });
 
   it('says whom a line nobody holds is registered to — never a line somebody holds', () => {
-    expect(accepts([row({ registeredToCode: '0100001' })])).toBe(true);
-    expect(accepts([row({ status: 'suspended', registeredToCode: '0100001' })])).toBe(true);
+    expect(accepts([row({ registeredToCode: '9900001' })])).toBe(true);
+    expect(accepts([row({ status: 'suspended', registeredToCode: '9900001' })])).toBe(true);
     expect(
-      accepts([row({ status: 'assigned', holderCode: '0100002', registeredToCode: '0100001' })]),
+      accepts([row({ status: 'assigned', holderCode: '9900002', registeredToCode: '9900001' })]),
     ).toBe(false);
-    expect(accepts([row({ registeredToCode: '100001' })])).toBe(false);
-    expect(accepts([row({ registeredToCode: '0100001', registeredToLikely: true })])).toBe(true);
+    expect(accepts([row({ registeredToCode: '990001' })])).toBe(false);
+    expect(accepts([row({ registeredToCode: '9900001', registeredToLikely: true })])).toBe(true);
     expect(accepts([row({ registeredToLikely: true })])).toBe(false);
   });
 });

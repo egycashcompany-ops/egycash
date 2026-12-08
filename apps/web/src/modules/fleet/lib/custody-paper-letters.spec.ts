@@ -1,7 +1,6 @@
 // His three Word letters, pinned against his own (the approved scenario): his titles, his dates,
 // his request sentences word for word — spaces included — his tables, his signers, and every figure
 // in Latin digits 0-9 (owner, 2026-11-23: «اى ارقام بالانجلش»), a typed reason's digits included.
-import { DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES as DEFAULTS } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { TATWEEL } from './custody-paper-format';
 import {
@@ -62,9 +61,9 @@ describe('«صرف عهدة» — a charge (05/10, 200,000)', () => {
 
   it('closes without a comma and is signed by three — the general manager in Arial', () => {
     expect(html).toContain('>وتفضلوا بقبول فائق الاحترام</p>');
-    expect(html).toContain('>الأستاذ : مصطفى حسب الله</p>');
+    expect(html).toContain('>الأستاذ : مدحت شوقي رمزي</p>');
     expect(html).toContain('>        التوقيع : (                           )</p>');
-    expect(html).toMatch(/<div class="ar"><p [^>]*>لواء ا \. ح {2}: جمال أبو إسماعيل<\/p>/u);
+    expect(html).toMatch(/<div class="ar"><p [^>]*>لواء ا \. ح {2}: سمير أبو النصر<\/p>/u);
     expect(html.match(/class="sg"/gu)).toHaveLength(3);
   });
 
@@ -143,7 +142,7 @@ describe('«استعاضه عهدة» — the 29/09 replenishment (81,908)', () 
   });
 
   it('is signed «الاستاذ» without a hamza, as his replenish letter is, with the comma closing', () => {
-    expect(html).toContain('>الاستاذ : مصطفى حسب الله</p>');
+    expect(html).toContain('>الاستاذ : مدحت شوقي رمزي</p>');
     expect(html).toContain('>وتفضلوا بقبول فائق الاحترام،</p>');
     expect(html).toContain('لواء ا . ح');
   });
@@ -291,13 +290,13 @@ describe('every letter', () => {
     const html = one({
       ...SAMPLE_REPLENISH,
       signatures: {
-        ...DEFAULTS.replenish,
-        blocks: DEFAULTS.replenish.blocks.map((b) =>
+        ...SAMPLE_REPLENISH.signatures,
+        blocks: SAMPLE_REPLENISH.signatures.blocks.map((b) =>
           b.role === 'finance' ? { ...b, on: false } : b,
         ),
       },
     });
-    expect(html).not.toContain('مصطفى');
+    expect(html).not.toContain('مدحت');
     expect(html.match(/class="sg"/gu)).toHaveLength(2);
   });
 });

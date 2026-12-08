@@ -171,16 +171,11 @@ record of it. An open row is never copied (§4.5), whenever it was opened.
 The screen suggests the moment: the branch's first own ECMS row (not deleted, not copied) of the
 **day's own work** — opened for the Cairo day it was written — on the first Cairo day it wrote at
 least 20 such rows; a few test rows earlier do not count. A plan entered the evening before for the
-next day is not work in ECMS yet: Alexandria's 33 rows of 2026-11-23 were all the 24th's plan, and a
-cut at the first of them (19:57 UTC) would have left out 14 operations of the 23rd — 5
-replenishments and 9 maintenances closed in the legacy system that evening — that ECMS never
-recorded (code review, 2026-11-25). Counted that way, on 2026-11-25:
-
-| Branch     | Suggested cut (UTC)  | Cairo        | Done legacy rows closed at or after it          |
-| ---------- | -------------------- | ------------ | ----------------------------------------------- |
-| Alexandria | 2026-11-24 05:03:16  | 07:03        | 0 (the legacy rows of the 24th are all open)    |
-| Tanta      | 2026-11-24 05:53:07  | 07:53        | 0                                               |
-| Shorouk    | 2026-11-05 09:04:09  | 11:04        | 1 replenishment, on 25994620 — ECMS has it      |
+next day is not work in ECMS yet: one branch's rows of the evening before were all the next day's
+plan, and a cut at the first of them would have left out operations of that evening — replenishments
+and maintenances closed in the legacy system — that ECMS never recorded (code review, 2026-11-25).
+Counted that way on 2026-11-25, each branch that had moved got its suggested cut on the morning of
+its first day of own work, and at most one Done legacy row closed after it — one ECMS already had.
 
 It is editable to the minute; an empty box copies every Done row. It is asked for one source when
 its dialog opens, not for every source when the card does. The box shows the reader's own clock,

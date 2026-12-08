@@ -21,6 +21,7 @@ import {
   patchRow,
   placeMember,
   isCrewClash,
+  mayTakeNewSeat,
   planRefusal,
   rebaseDraft,
   type CrewRole,
@@ -489,15 +490,15 @@ describe('Round 27 — the drop, the pick and the filters are the board’s, on 
 
   it('the filters narrow the table only: the vehicle, a person by name or code', () => {
     const members = new Map([
-      ['cap-a', { fullNameAr: 'أحمد سيد', code: '0100007' }],
-      ['sp-4', { fullNameAr: 'عمرو سعيد', code: '0300014' }],
+      ['cap-a', { fullNameAr: 'أحمد سيد', code: '0970007' }],
+      ['sp-4', { fullNameAr: 'عمرو سعيد', code: '0990014' }],
     ]);
     const memberOf = (id: string) => members.get(id);
     const shown = (filter: typeof EMPTY_ROW_FILTER) =>
       SERVER.filter((one) => matchesRowFilter(one, filter, { memberOf })).map((one) => one.key);
     expect(shown({ ...EMPTY_ROW_FILTER, vans: ['v-248'] })).toEqual(['van:v-248']);
     expect(shown({ ...EMPTY_ROW_FILTER, person: 'احمد' })).toEqual(['van:v-213']);
-    expect(shown({ ...EMPTY_ROW_FILTER, person: '0300014' })).toEqual(['van:v-248']);
+    expect(shown({ ...EMPTY_ROW_FILTER, person: '0990014' })).toEqual(['van:v-248']);
   });
 
   it('«تراجع» takes back one operation: a vehicle added, then a person seated, one press each', () => {
@@ -588,6 +589,36 @@ describe('Round 27 — a captain moves with his crew («يسحب الأخصائ�
     const step = placeWithCrew(held, 'van:v-501', 'captain', 'cap-a', fits);
     expect(step.companions).toEqual(['sp-1', 'sp-2']);
     expect(row(step.rows, 'van:v-213').slots.specialist2).toEqual(['cap-b']);
+  });
+
+  // Code review of §20, finding 3 (case 1): his crew rides to a NEW seat, which the save refuses
+  // to somebody ticked neither «قائد» nor «أخصائي» — so the page's rule is the save's
+  // (`mayTakeNewSeat`), and such a rider stays where he sits, as a misfit does.
+  it('a companion marked neither stays where he sits (§20): the other vehicle would be a new seat', () => {
+    const marks: Record<string, { isCaptain: boolean; isSpecialist: boolean } | null> = {
+      'cap-a': { isCaptain: true, isSpecialist: false },
+      'sp-1': { isCaptain: false, isSpecialist: true },
+      'sp-2': { isCaptain: false, isSpecialist: false },
+      'sp-3': null,
+    };
+    const asMember = (id: string) =>
+      id in marks
+        ? ({ employeeId: id, requirements: marks[id] } as unknown as OperationsCrewMemberDto)
+        : undefined;
+    const step = placeWithCrew(SERVER, 'van:v-501', 'captain', 'cap-a', (id, slot) =>
+      mayTakeNewSeat(asMember(id), slot),
+    );
+    expect(step.companions).toEqual(['sp-1']);
+    expect(row(step.rows, 'van:v-501').slots).toEqual({
+      captain: ['cap-a'],
+      specialist1: ['sp-1'],
+      specialist2: [],
+    });
+    expect(row(step.rows, 'van:v-213').slots).toEqual({
+      captain: [],
+      specialist1: ['sp-2'],
+      specialist2: ['sp-3'],
+    });
   });
 
   it('from a pool, from a specialist’s slot, or within one vehicle he comes alone', () => {

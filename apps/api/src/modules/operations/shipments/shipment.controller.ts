@@ -27,6 +27,7 @@ import { toShipmentDto } from '../operations.mappers';
 import { boardForReader, utcDayIso } from './board-for-reader';
 import { receiptImageFileName } from './receipt-image-upload';
 import { operationsShipmentService } from './shipment.service';
+import { crewPickReach } from '../assignments/crew-pick-reach';
 import { operationsDeliveryConfirmationService } from './delivery-confirmation.service';
 import { type OperationsShipmentDoc } from './shipment.model';
 
@@ -186,7 +187,8 @@ export const getShipment = async (req: Request, res: Response): Promise<void> =>
 
 export const createShipment = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<CreateOperationsShipment>(req);
-  const doc = await operationsShipmentService.create(body, authContext(req).userId);
+  const ctx = authContext(req);
+  const doc = await operationsShipmentService.create(body, ctx.userId, await crewPickReach(ctx));
   created(res, toShipmentDto(doc));
 };
 

@@ -127,7 +127,7 @@ export const movementReasonAndNotes = (
   return reason === null ? notes : `${reason} — ${notes}`;
 };
 
-/** «محمد أحمد علي (0100052)» — or the code, then the id, never a guess. */
+/** «محمد أحمد علي (9900001)» — or the code, then the id, never a guess. */
 export const movementEmployee = (movement: ItConsumableMovementDto): string | null => {
   if (movement.employeeId === null) return null;
   if (movement.employeeName !== null) {

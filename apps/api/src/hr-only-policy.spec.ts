@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import { env } from './infrastructure/config/env';
 import {
   HR_ONLY_ROLE_KEY_PREFIX,
@@ -88,21 +89,21 @@ describe('derived role keys', () => {
 
 describe('classifyIdentifier', () => {
   it('reads a name: identifier as a name lookup, trimmed', () => {
-    expect(classifyIdentifier('name: Mohamed Mustafa ')).toEqual({
+    expect(classifyIdentifier('name: Hany Example ')).toEqual({
       kind: 'name',
-      value: 'Mohamed Mustafa',
+      value: 'Hany Example',
     });
   });
 
   it('reads anything containing @ as an email', () => {
-    expect(classifyIdentifier('samer@ecms.local')).toEqual({
+    expect(classifyIdentifier('rami@ecms.local')).toEqual({
       kind: 'email',
-      value: 'samer@ecms.local',
+      value: 'rami@ecms.local',
     });
   });
 
   it('reads everything else as a username', () => {
-    expect(classifyIdentifier('m.essam')).toEqual({ kind: 'username', value: 'm.essam' });
+    expect(classifyIdentifier('h.example')).toEqual({ kind: 'username', value: 'h.example' });
   });
 
   it('rejects blank and prefix-only identifiers rather than matching everyone', () => {
@@ -114,10 +115,10 @@ describe('classifyIdentifier', () => {
 
 describe('parseIdentifierList', () => {
   it('splits on commas and newlines and trims', () => {
-    expect(parseIdentifierList('name:Mohamed Mustafa, samer@ecms.local\n m.essam ')).toEqual([
-      'name:Mohamed Mustafa',
-      'samer@ecms.local',
-      'm.essam',
+    expect(parseIdentifierList('name:Hany Example, rami@ecms.local\n h.example ')).toEqual([
+      'name:Hany Example',
+      'rami@ecms.local',
+      'h.example',
     ]);
   });
 
@@ -140,20 +141,30 @@ describe('parseIdentifierList', () => {
 });
 
 describe('the shipped configuration', () => {
-  it('names the four accounts, by email', () => {
-    // In code rather than only in a deployment's .env: a restriction that must be re-entered by
-    // hand to survive a new environment is one that eventually is not there.
-    expect(parseIdentifierList(env.HR_ONLY_USER_IDENTIFIERS)).toEqual([
-      'mohamed.mustafa@egycash.com.eg',
-      'samer.mohammed@egycash.com.eg',
-      'mohamed.essam@egycash.com.eg',
-      'saif.aldin@egycash.com.eg',
-    ]);
+  it('names nobody in code — the accounts are set in the deployment, never in the repository', async () => {
+    // Until the 2026-12 security review the default held four staff addresses. The repository is no
+    // place for people's addresses: production sets `HR_ONLY_USER_IDENTIFIERS` in its variables.
+    const saved = process.env.HR_ONLY_USER_IDENTIFIERS;
+    delete process.env.HR_ONLY_USER_IDENTIFIERS;
+    vi.resetModules();
+    try {
+      const fresh = await import('./infrastructure/config/env');
+      expect(parseIdentifierList(fresh.env.HR_ONLY_USER_IDENTIFIERS)).toEqual([]);
+    } finally {
+      if (saved !== undefined) process.env.HR_ONLY_USER_IDENTIFIERS = saved;
+      vi.resetModules();
+    }
   });
 
-  it('identifies every one of them by email, never by name', () => {
-    for (const identifier of parseIdentifierList(env.HR_ONLY_USER_IDENTIFIERS)) {
+  it('documents the variable by email, never by name, with invented addresses only', () => {
+    const line = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8')
+      .split('\n')
+      .find((text) => text.startsWith('HR_ONLY_USER_IDENTIFIERS='));
+    const identifiers = parseIdentifierList(line?.slice('HR_ONLY_USER_IDENTIFIERS='.length) ?? '');
+    expect(identifiers.length).toBeGreaterThan(0);
+    for (const identifier of identifiers) {
       expect(classifyIdentifier(identifier)?.kind, identifier).toBe('email');
+      expect(identifier.endsWith('@ecms.local'), identifier).toBe(true);
     }
   });
 

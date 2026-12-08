@@ -28,6 +28,12 @@ export interface JobOfferListFilter {
   search?: string | undefined;
   respondedFrom?: Date | undefined;
   respondedTo?: Date | undefined;
+  /**
+   * Include the retired attempts. Default FALSE everywhere: a superseded record is history, and a
+   * queue, a stage page or a counter that counts one shows a decision the candidate has been sent
+   * back from. Only the candidate's own history asks for them.
+   */
+  includeSuperseded?: boolean | undefined;
 }
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -38,6 +44,10 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
       branchField: 'branchId',
       departmentField: 'departmentId',
       softDelete: true,
+      // A candidate from the public Apply page is filed in no branch until HR places them during
+      // screening, and their whole pipeline inherits that — so the rows the stage owners must act
+      // on are exactly the rows a branch filter would hide. See ApplicantRepository.
+      includeUnplaced: true,
     });
   }
 
@@ -257,6 +267,7 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
 
   private buildFilter(f: JobOfferListFilter): FilterQuery<JobOfferDoc> {
     const clauses: FilterQuery<JobOfferDoc>[] = [];
+    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as FilterQuery<JobOfferDoc>);
     if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
     if (f.active === true) clauses.push({ status: { $in: ['waiting', 'draft', 'sent'] } });
     if (f.applicantId !== undefined)

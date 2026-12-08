@@ -270,8 +270,10 @@ export const availablePool = (
  *
  * THE SPLIT IS THE `isCaptain` FLAG, exactly as legacy split on `leader`. It is not the HR job
  * title: Operations does not read job titles anywhere, and the flag is what the planner already
- * maintains on the requirements screen. Somebody with no requirements row at all has no flag, so
- * they land with the specialists — the same answer legacy gave an employee nobody had ticked.
+ * maintains on the requirements screen. §20 (docs/12-planning/atm-crew-board.md, the owner,
+ * 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى»): the specialists are the ticked «أخصائي», and
+ * somebody ticked neither — or with no requirements row at all — is in NEITHER pool until he is
+ * ticked (legacy, and this board before §20, put him with the specialists).
  *
  * Which pool a member sits in decides where the planner LOOKS for them. Which SLOT he may take is
  * the contracts' `fitsCrewSlot` since Round 23 («ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة
@@ -280,8 +282,12 @@ export const availablePool = (
 export const POOL_KINDS = ['captains', 'specialists'] as const;
 export type PoolKind = (typeof POOL_KINDS)[number];
 
-export const poolKindOf = (member: OperationsCrewMemberDto): PoolKind =>
-  member.requirements?.isCaptain === true ? 'captains' : 'specialists';
+export const poolKindOf = (member: OperationsCrewMemberDto): PoolKind | null =>
+  member.requirements?.isCaptain === true
+    ? 'captains'
+    : member.requirements?.isSpecialist === true
+      ? 'specialists'
+      : null;
 
 /**
  * Both pools at once, each in the order the server sent (captains-first, then by code) — but for
@@ -295,8 +301,10 @@ export const splitPool = (
   const pools: Record<PoolKind, OperationsCrewMemberDto[]> = { captains: [], specialists: [] };
   const duals: OperationsCrewMemberDto[] = [];
   for (const member of members) {
+    const kind = poolKindOf(member);
+    if (kind === null) continue;
     if (crewRoleOf(member.requirements) === 'dual') duals.push(member);
-    else pools[poolKindOf(member)].push(member);
+    else pools[kind].push(member);
   }
   pools.captains.push(...duals);
   return pools;

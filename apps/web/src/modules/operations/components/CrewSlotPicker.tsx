@@ -145,6 +145,16 @@ export interface SlotPickerProps {
   onPick: (employeeId: string) => void;
   /** `back`: put the focus back on the slot (Escape, the ✕) — not after a press elsewhere. */
   onClose: (back: boolean) => void;
+  /**
+   * The list and the roles it offers, as the page decides them (P3, docs/12-planning/atm-crew-board.md
+   * §10.4) — in place of CIT's `slotPickList` and `slotRoles`. The ATM board hands its own: the
+   * leader's slot offers the leaders, then the specialists; a specialist's slot the specialists
+   * (B2). `list` is asked with the search as typed.
+   */
+  offer?: {
+    list: (search: string) => { options: PickOption[]; free: number };
+    roles: readonly CrewRole[];
+  };
 }
 
 /**
@@ -163,6 +173,7 @@ export const useSlotPickerParts = ({
   seatLabel,
   onPick,
   onClose,
+  offer,
 }: Omit<SlotPickerProps, 'anchor' | 'trigger'>): {
   head: JSX.Element;
   offers: JSX.Element;
@@ -186,7 +197,8 @@ export const useSlotPickerParts = ({
   const close = useRef(onClose);
   close.current = onClose;
 
-  const { options, free } = slotPickList(members, rows, target, search);
+  const { options, free } =
+    offer === undefined ? slotPickList(members, rows, target, search) : offer.list(search);
   const indexOf = new Map(options.map((one, index) => [one, index]));
   const found = options.findIndex((option) => option.member.employeeId === activeId);
   const active =
@@ -238,7 +250,7 @@ export const useSlotPickerParts = ({
   // Who this slot's list offers, in its order — the slot's own role, then the captain-specialists
   // («يكونوا فى الاخر») — and how many of them are free. Said, so the planner reading a specialist's
   // list knows no captain-only is missing from it by mistake.
-  const roles = slotRoles(target.slot);
+  const roles = offer?.roles ?? slotRoles(target.slot);
   const offers = (
     <div
       data-picker-offers={target.slot === 'captain' ? 'captain' : 'specialist'}
@@ -401,7 +413,7 @@ export const useSlotPickerParts = ({
         <p className="px-2 py-6 text-center text-[12.5px] font-bold text-slate-500 dark:text-slate-400">
           {narrowed
             ? t('operations.crewPlan.pools.noMatch')
-            : t(`operations.crewPlan.pools.empty.${slotPool(target.slot)}`)}
+            : t(scopedKey(scope, `operations.crewPlan.pools.empty.${slotPool(target.slot)}`))}
         </p>
       )}
       {PICK_SECTIONS.map((section) => {

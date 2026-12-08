@@ -282,7 +282,7 @@ describe('a line of «آخر الحركات»', () => {
     };
     const handed = movementOfEvent(entry('assigned', { employeeId: HOLDER }));
     expect(
-      toActivityItem(handed, asset, { code: '0101002', fullNameAr: 'وليد صفوت جلال' }),
+      toActivityItem(handed, asset, { code: '9911002', fullNameAr: 'وليد صفوت جلال' }),
     ).toEqual({
       id: handed.id,
       kind: 'assigned',
@@ -292,7 +292,7 @@ describe('a line of «آخر الحركات»', () => {
       assetName: 'Lenovo ThinkCentre neo 50a 24',
       branchId: TANTA,
       employeeId: HOLDER,
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       departmentId: null,
       departmentName: null,

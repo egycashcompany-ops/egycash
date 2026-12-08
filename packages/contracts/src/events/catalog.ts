@@ -244,6 +244,12 @@ import {
   ItLicenseSeatsExceededPayloadV1,
 } from '../modules/it.js';
 import {
+  ItEmployeeTaskCreatedPayloadV1,
+  ItEmployeeTaskEvents,
+  ItEmployeeTaskStatusChangedPayloadV1,
+  type ItEmployeeTaskEventName,
+} from '../modules/it-employee-tasks.js';
+import {
   SecurityEvents,
   SecurityEquipmentEventPayloadV1,
   SecurityVisitorEventPayloadV1,
@@ -795,6 +801,8 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   // Bare `license` is free: Fleet's two are `vehicleLicense` and `driverLicense`, and neither
   // means a software entitlement.
   license: { en: 'Software license', ar: 'ترخيص برمجي' },
+  // FR-23 — a task a manager gives to employees («مهمات الموظفين»), not a help-desk `ticket`.
+  employeeTask: { en: 'Employee task', ar: 'مهمة موظف' },
 
   // operations (OP-2/OP-3): the cash shipment, the operating day, and the cash crew.
   shipment: { en: 'Shipment', ar: 'شحنة' },
@@ -1467,8 +1475,12 @@ export const FLEET_EVENT_SOURCE: EventCatalogSource = {
 };
 
 // IT-1 registered the two registry events; IT-2 adds the four custody facts. IT-3…IT-6 extend
-// this map with their slices. Each becomes an automation trigger with no extra work.
-export const IT_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<ItEventName, z.ZodTypeAny | null>> = {
+// this map with their slices. Each becomes an automation trigger with no extra work. The employee
+// tasks (FR-23) declare their two names in their own contracts file, as Security's slices do, so
+// the key type widens to take them.
+export const IT_EVENT_PAYLOAD_SCHEMAS: Readonly<
+  Record<ItEventName | ItEmployeeTaskEventName, z.ZodTypeAny | null>
+> = {
   [ItEvents.AssetRegistered]: ItAssetEventPayloadV1,
   [ItEvents.AssetUpdated]: ItAssetEventPayloadV1,
   [ItEvents.AssetAssigned]: ItAssetAssignedPayloadV1,
@@ -1487,6 +1499,9 @@ export const IT_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<ItEventName, z.ZodTypeAny
   [ItEvents.LicenseExpiring]: ItLicenseExpiringPayloadV1,
   [ItEvents.LicenseExpired]: ItLicenseExpiredPayloadV1,
   [ItEvents.LicenseSeatsExceeded]: ItLicenseSeatsExceededPayloadV1,
+  // FR-23 — RELIABLE, through the outbox inside the task's unit of work (design §7.5).
+  [ItEmployeeTaskEvents.Created]: ItEmployeeTaskCreatedPayloadV1,
+  [ItEmployeeTaskEvents.StatusChanged]: ItEmployeeTaskStatusChangedPayloadV1,
 };
 
 export const IT_EVENT_SOURCE: EventCatalogSource = {

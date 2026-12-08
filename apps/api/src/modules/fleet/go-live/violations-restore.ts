@@ -17,6 +17,7 @@ import {
   recordGoLiveRefusal,
   waitForGoLiveRuns,
 } from './go-live-run.model';
+import { closeIfFleetNeverWentLive } from './never-live';
 import { VIOLATIONS_RELOAD_CUTOFF, VIOLATIONS_RELOAD_MARK } from './violations-reload';
 import { applyViolationsRestore } from './violations-restore-import';
 
@@ -30,6 +31,8 @@ const REPORT_CAP = 25;
 
 /** Run the step, once. Exported so a test can await it; the boot uses the starter below. */
 export const runViolationsRestoreGoLive = async (): Promise<void> => {
+  // A database that never went live has nothing to repair: closed at once (`never-live.ts`).
+  if (await closeIfFleetNeverWentLive(VIOLATIONS_RESTORE_MARK, VIOLATIONS_RESTORE_LEASE_MS)) return;
   if (!(await waitForGoLiveRuns([VIOLATIONS_RELOAD_MARK]))) {
     logger.warn(
       'fleet go-live: the violations reload has not finished — the restore of the ticks waits for the next boot; nothing was written and the run is NOT claimed',

@@ -1,35 +1,36 @@
-// The names each custody paper starts with — his papers, word for word.
+// What each custody paper prints before «إعداد المذكرات» is saved — his papers' wording, word for
+// word, and NO NAME.
 //
-// «عاوز زيهم بالظبط»: every string here is copied from the owner's own printed papers, spelling and
-// spacing included («مدير إدارة  الحركة» has two spaces on his tyres paper, «اجمالى» is his). His
-// papers spell the same people differently, and each paper keeps its own spelling: the tyres paper
-// «عميد / ايهاب عبد السلام سليمان», the maintenance paper «عميد / إيهاب عبدالسلام سليمان», the fuel
-// paper «عميد / ايهاب»; the general manager «لواء أ ح» / «لواء أح» / «لواء ا. ح» / «لواء ا . ح».
-// The replenish and settle letters write «الاستاذ», the charge letter «الأستاذ».
+// «عاوز زيهم بالظبط»: every office and every review line here is copied from the owner's own
+// printed papers, spelling and spacing included («مدير إدارة  الحركة» has two spaces on his tyres
+// paper, «اجمالى» is his). That is why this file is in `VERBATIM_PAPERS`
+// (scripts/check-formal-arabic.mjs): it is a record of his documents, like a quotation in a
+// comment, not prose of ours.
 //
-// That is why this file is in `VERBATIM_PAPERS` (scripts/check-formal-arabic.mjs): it is a record
-// of his documents, like a quotation in a comment, not prose of ours. Nothing but his printed names
-// lives here.
+// The NAMES are not here. People's names do not belong in the code: they are what «إعداد المذكرات»
+// saves, in the database. The names his papers printed until this file stopped carrying them were
+// copied there once, by the deploy of the 2026-12 security remediation (a one-off step, removed
+// once production had run it), so not one paper changed. A database that never saved a set-up
+// prints every block's office over a blank line, ready to be filled in on the screen.
 //
-// They are only the STARTING names: «إعداد المذكرات» saves his own set, and each memo or letter
-// keeps the set it was made with. Every paper is its own object literal — no paper shares a block
-// with another, so a copy of one can never change another.
+// Each memo or letter keeps the set it was made with. Every paper is its own object literal — no
+// paper shares a block with another, so a copy of one can never change another.
 import type { FleetCustodyPaperSet } from './fleet.js';
 
 export const DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES: FleetCustodyPaperSet = {
   tyres: {
     blocks: [
-      { role: 'preparer', office: 'مشرف الصيانه', name: 'النقيب / صلاح صبري علي', on: true },
+      { role: 'preparer', office: 'مشرف الصيانه', name: '', on: true },
       {
         role: 'director',
         office: 'مدير إدارة  الحركة',
-        name: 'عميد / ايهاب عبد السلام سليمان',
+        name: '',
         on: true,
       },
       {
         role: 'endorser',
         office: '',
-        name: 'لواء أ ح / جمال أحمد أبواسماعيل  -  المدير العام',
+        name: '',
         on: true,
       },
     ],
@@ -37,13 +38,13 @@ export const DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES: FleetCustodyPaperSet = {
   },
   fuel: {
     blocks: [
-      { role: 'preparer', office: 'محاسب الحركه', name: 'الأستاذ/ عبدالرحمن محمد محمود', on: true },
+      { role: 'preparer', office: 'محاسب الحركه', name: '', on: true },
       // His fuel paper breaks the office over two lines: «مدير إدارة» / «الحركة».
-      { role: 'director', office: 'مدير إدارة الحركة', name: 'عميد / ايهاب', on: true },
+      { role: 'director', office: 'مدير إدارة الحركة', name: '', on: true },
       {
         role: 'endorser',
         office: 'السيد مدير عام الشركه',
-        name: 'لواء ا. ح / جمال احمد ابو إسماعيل',
+        name: '',
         on: true,
       },
     ],
@@ -51,36 +52,36 @@ export const DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES: FleetCustodyPaperSet = {
   },
   maintenance: {
     blocks: [
-      { role: 'preparer', office: 'رئيس قسم الصيانه', name: 'المقدم / محمد حسين محمد', on: true },
+      { role: 'preparer', office: 'رئيس قسم الصيانه', name: '', on: true },
       {
         role: 'director',
         office: 'مدير اداره الحركة',
-        name: 'عميد / إيهاب عبدالسلام سليمان',
+        name: '',
         on: true,
       },
       {
         role: 'endorser',
         office: '',
-        name: 'لواء أح / جمال أحمد أبواسماعيل  -  المدير العام التنفيذى  -  شركة ايجى كاش للحلول النقدية',
+        name: '',
         on: true,
       },
     ],
     note: 'يرجى المراجعة والتصديق على اجمالى المصروفات',
   },
-  // The washing memo is his tyres paper with another title — its names too.
+  // The washing memo is his tyres paper with another title — its blocks too.
   wash: {
     blocks: [
-      { role: 'preparer', office: 'مشرف الصيانه', name: 'النقيب / صلاح صبري علي', on: true },
+      { role: 'preparer', office: 'مشرف الصيانه', name: '', on: true },
       {
         role: 'director',
         office: 'مدير إدارة  الحركة',
-        name: 'عميد / ايهاب عبد السلام سليمان',
+        name: '',
         on: true,
       },
       {
         role: 'endorser',
         office: '',
-        name: 'لواء أ ح / جمال أحمد أبواسماعيل  -  المدير العام',
+        name: '',
         on: true,
       },
     ],
@@ -91,19 +92,19 @@ export const DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES: FleetCustodyPaperSet = {
       {
         role: 'director',
         office: 'مدير اداره الحركه',
-        name: 'العميد : إيهاب عبد السلام سليمان',
+        name: '',
         on: true,
       },
       {
         role: 'finance',
         office: 'مدير الادارة المالية',
-        name: 'الاستاذ : مصطفى حسب الله',
+        name: '',
         on: true,
       },
       {
         role: 'endorser',
         office: 'مدير عام الشركة',
-        name: 'لواء ا . ح  : جمال أبو إسماعيل',
+        name: '',
         on: true,
       },
     ],
@@ -115,19 +116,19 @@ export const DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES: FleetCustodyPaperSet = {
       {
         role: 'director',
         office: 'مدير اداره الحركه',
-        name: 'العميد : إيهاب عبد السلام سليمان',
+        name: '',
         on: true,
       },
       {
         role: 'finance',
         office: 'مدير الادارة المالية',
-        name: 'الاستاذ : مصطفى حسب الله',
+        name: '',
         on: true,
       },
       {
         role: 'endorser',
         office: 'مدير عام الشركة',
-        name: 'لواء ا . ح  : جمال أبو إسماعيل',
+        name: '',
         on: false,
       },
     ],
@@ -138,19 +139,19 @@ export const DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES: FleetCustodyPaperSet = {
       {
         role: 'director',
         office: 'مدير اداره الحركه',
-        name: 'العميد : إيهاب عبد السلام سليمان',
+        name: '',
         on: true,
       },
       {
         role: 'finance',
         office: 'مدير الادارة المالية',
-        name: 'الأستاذ : مصطفى حسب الله',
+        name: '',
         on: true,
       },
       {
         role: 'endorser',
         office: 'مدير عام الشركة',
-        name: 'لواء ا . ح  : جمال أبو إسماعيل',
+        name: '',
         on: true,
       },
     ],

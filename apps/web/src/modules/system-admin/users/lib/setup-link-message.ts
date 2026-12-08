@@ -1,8 +1,9 @@
-// The message an administrator sends with a setup link — the owner's wording, filled in per person:
+// The message an administrator sends with a setup link — the owner's wording, filled in per person
+// (an invented person here):
 //
-//   «السيد / محمد مصطفى محمد احمد
-//    هذا الرابط خاص بتفعيل حسابكم كود 0101469 …
-//    واسم المستخدم هو كود الموظف 0101469»
+//   «السيد / محمد مصطفى رسلان احمد
+//    هذا الرابط خاص بتفعيل حسابكم كود 0911469 …
+//    واسم المستخدم هو كود الموظف 0911469»
 //
 // In Arabic whatever the screen's language: it is written to the person receiving it. The sign-in
 // name is the account's own username, which for an employee IS the employee code (the login is

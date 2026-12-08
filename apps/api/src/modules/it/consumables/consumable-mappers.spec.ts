@@ -68,8 +68,8 @@ const issued = (memoId: Types.ObjectId | null): ItConsumableMovementDoc =>
 const labels = (over: Partial<ItConsumableMovementLabels> = {}): ItConsumableMovementLabels => ({
   items: new Map([[String(ITEM), { code: 'CON-00003', name: 'Mouse', typeId: String(TYPE) }]]),
   employees: new Map([
-    [String(EMPLOYEE), { code: '0101002', fullNameAr: 'وليد صفوت جلال' }],
-    [String(SIGNER), { code: '0101007', fullNameAr: 'شريف ممدوح فاروق' }],
+    [String(EMPLOYEE), { code: '9911002', fullNameAr: 'وليد صفوت جلال' }],
+    [String(SIGNER), { code: '9911007', fullNameAr: 'شريف ممدوح فاروق' }],
   ]),
   assets: new Map([[String(ASSET), { assetCode: 'AST-00031', name: 'Lenovo ThinkCentre' }]]),
   memos: new Map(),
@@ -113,7 +113,7 @@ describe('a movement on the ledger', () => {
       consumableName: 'Mouse',
       typeId: String(TYPE),
       employeeId: String(EMPLOYEE),
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       assetId: String(ASSET),
       assetCode: 'AST-00031',
@@ -148,7 +148,7 @@ describe('a movement on the ledger', () => {
       locationId: String(PLACE),
       locationName: { ar: 'غرفة السيرفرات', en: 'Server room' },
       responsibleEmployeeId: String(SIGNER),
-      responsibleEmployeeCode: '0101007',
+      responsibleEmployeeCode: '9911007',
       responsibleEmployeeName: 'شريف ممدوح فاروق',
     });
   });
@@ -296,7 +296,7 @@ describe('a memo', () => {
       memoNumber: 42,
       issuedAt: at,
       employeeId: SIGNER,
-      employeeCode: '0101007',
+      employeeCode: '9911007',
       employeeName: 'شريف ممدوح فاروق',
       jobTitle: { ar: 'مهندس شبكات', en: 'Network engineer' },
       issuedByUserId: null,
@@ -326,7 +326,7 @@ describe('a memo', () => {
     expect(dto).toMatchObject({
       employeeId: String(SIGNER),
       employeeName: 'شريف ممدوح فاروق',
-      employeeCode: '0101007',
+      employeeCode: '9911007',
       custodian: {
         departmentId: String(DEPARTMENT),
         departmentName: { ar: 'تكنولوجيا المعلومات', en: 'IT' },
@@ -367,7 +367,7 @@ describe('a memo', () => {
       memoNumber: 41,
       issuedAt: at,
       employeeId: EMPLOYEE,
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       jobTitle: { ar: 'محاسب', en: 'Accountant' },
       issuedByUserId: null,
@@ -399,7 +399,7 @@ describe('a memo', () => {
     expect(dto).toMatchObject({
       memoNumber: 41,
       issuedAt: at.toISOString(),
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       jobTitle: { ar: 'محاسب', en: 'Accountant' },
       issuedByName: 'أحمد سمير',
       issuedByUserId: null,

@@ -765,24 +765,24 @@ describe('the figures over the production catalog', () => {
     sar: { code: '4', name: 'ريال سعودي', legacyAliases: [] },
   };
   const currencyOf = (id: string) => PRODUCTION[id];
-  // The owner's screenshot: 55,000,000 مصري, 300,000 دولار, 450,000 يورو.
+  // A day's figures (round, invented): 12,000,000 مصري, 100,000 دولار, 200,000 يورو.
   const rows = [
     shipment({
       id: 'a',
       lines: [
-        { currencyId: 'eur', amount: 450_000 },
-        { currencyId: 'usd', amount: 300_000 },
-        { currencyId: 'egp', amount: 55_000_000 },
+        { currencyId: 'eur', amount: 200_000 },
+        { currencyId: 'usd', amount: 100_000 },
+        { currencyId: 'egp', amount: 12_000_000 },
       ],
     }),
   ];
 
   it('keeps the pound and the dollar apart, and «عملات أخرى» is the euro alone', () => {
     const figures = boardFigures(rows, currencyOf);
-    expect(figures.egp).toBe(55_000_000);
-    expect(figures.usd).toBe(300_000);
-    expect(figures.others).toEqual([{ currencyId: 'eur', amount: 450_000 }]);
-    expect(figures.othersSum).toBe(450_000);
+    expect(figures.egp).toBe(12_000_000);
+    expect(figures.usd).toBe(100_000);
+    expect(figures.others).toEqual([{ currencyId: 'eur', amount: 200_000 }]);
+    expect(figures.othersSum).toBe(200_000);
   });
 
   it('orders a row’s money by the catalog’s codes, read as numbers, until somebody drags it', () => {
@@ -811,7 +811,7 @@ describe('the figures over the production catalog', () => {
     ]);
     // The pills do not move: the pound and the dollar are still the pound and the dollar.
     const figures = boardFigures(more, dragged);
-    expect([figures.egp, figures.usd]).toEqual([55_000_000, 300_000]);
+    expect([figures.egp, figures.usd]).toEqual([12_000_000, 100_000]);
     expect(figures.others.map((total) => total.currencyId)).toEqual(['sar', 'eur']);
   });
 });

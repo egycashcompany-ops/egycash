@@ -11,7 +11,7 @@
 // right people" and "restricted everybody" look identical when only the restricted users are tested.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { SettingKeys, type MeDto, type MyApplicationCategoryDto } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
@@ -20,7 +20,7 @@ import { moduleManifests } from '../../src/modules';
 import { seedDevData } from '../../src/seed-data';
 import { env } from '../../src/infrastructure/config/env';
 import { rbacService } from '../../src/platform/rbac';
-import { roleRepository } from '../../src/platform/rbac/rbac.repository';
+import { roleAssignmentRepository, roleRepository } from '../../src/platform/rbac/rbac.repository';
 import { userService } from '../../src/platform/users';
 import { userRepository } from '../../src/platform/users/user.repository';
 import { settingsService } from '../../src/platform/settings';
@@ -41,20 +41,26 @@ import { type AuthContext } from '../../src/shared/types';
 const PASSWORD = 'Str0ng#Pass!';
 
 /**
- * The four accounts the confinement was decided for — their REAL emails, so the suite exercises the
- * shipped configuration rather than a stand-in. Email is the identifier this system holds unique,
- * and `HR_ONLY_USER_IDENTIFIERS` is read from env below instead of being restated here: a test that
- * writes out its own list proves the reconciler works, not that it is aimed at the right people.
+ * Four confined accounts — INVENTED people at `@ecms.local`. The real accounts are named only in
+ * the deployment's `HR_ONLY_USER_IDENTIFIERS` (Railway), never in the repository (security review,
+ * 2026-12). This suite sets that variable exactly the way the deployment does — one
+ * comma-separated string, BEFORE the environment is read — so the seed's reconciliation and the
+ * one below read the configured value through `env`, as production does, rather than a list the
+ * test hands the reconciler directly.
  */
-const CONFINED = [
-  { first: 'Mohamed', last: 'Mustafa', email: 'mohamed.mustafa@egycash.com.eg' },
-  { first: 'Samer', last: 'Mohammed', email: 'samer.mohammed@egycash.com.eg' },
-  { first: 'Mohamed', last: 'Essam', email: 'mohamed.essam@egycash.com.eg' },
-  { first: 'Saif', last: 'AlDin Muhammad', email: 'saif.aldin@egycash.com.eg' },
-];
+const { CONFINED } = vi.hoisted(() => {
+  const confined = [
+    { first: 'Hany', last: 'Confined', email: 'hr.one@ecms.local' },
+    { first: 'Rami', last: 'Confined', email: 'hr.two@ecms.local' },
+    { first: 'Hany', last: 'Restricted', email: 'hr.three@ecms.local' },
+    { first: 'Ziad', last: 'Abdel Confined', email: 'hr.four@ecms.local' },
+  ];
+  process.env.HR_ONLY_USER_IDENTIFIERS = confined.map((person) => person.email).join(',');
+  return { CONFINED: confined };
+});
 
 /** Same department, same role, same grants — and deliberately not on the confinement list. */
-const CONTROL = { first: 'Karim', last: 'Unaffected', email: 'karim.unaffected@egycash.com.eg' };
+const CONTROL = { first: 'Karim', last: 'Unaffected', email: 'karim.unaffected@ecms.local' };
 
 let replSet: MongoMemoryReplSet | null = null;
 let app: Express;
@@ -245,8 +251,8 @@ beforeAll(async () => {
     permissionsBefore.set(person.email, effective.permissions);
   }
 
-  // THE SHIPPED CONFIGURATION, not a list this test made up — so a default that stopped naming
-  // these four (a typo, a rename, a deleted entry) fails here instead of passing quietly.
+  // THE CONFIGURED VALUE, read through `env` as the boot and the seed read it — set above the way
+  // the deployment sets it — so a parse or a read that stopped naming these four fails here.
   reports = await reconcileHrOnlyUsers(parseIdentifierList(env.HR_ONLY_USER_IDENTIFIERS), {
     actorId: adminId,
   });
@@ -255,6 +261,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await disconnectMongo();
   if (replSet !== null) await replSet.stop();
+  delete process.env.HR_ONLY_USER_IDENTIFIERS;
 });
 
 beforeEach(async () => {
@@ -262,7 +269,7 @@ beforeEach(async () => {
 });
 
 describe('the four accounts are resolved and confined', () => {
-  it('resolves all four by email from the shipped configuration', () => {
+  it('resolves all four by email from the configured variable', () => {
     expect(parseIdentifierList(env.HR_ONLY_USER_IDENTIFIERS).sort()).toEqual(
       CONFINED.map((p) => p.email).sort(),
     );
@@ -279,7 +286,7 @@ describe('the four accounts are resolved and confined', () => {
     const outsider = await createUser({
       first: 'Mohamed',
       last: 'Untouched',
-      email: 'mohamed.untouched@egycash.com.eg',
+      email: 'mohamed.untouched@ecms.local',
     });
     await rbacService.ensureAssignment(outsider, mixedRoleId, 'organization');
 
@@ -310,7 +317,7 @@ describe('the four accounts are resolved and confined', () => {
       const id = await createUser({
         first: 'Ambiguous',
         last: 'Twin',
-        email: `ambiguous.twin.${suffix}@egycash.com.eg`,
+        email: `ambiguous.twin.${suffix}@ecms.local`,
       });
       await rbacService.ensureAssignment(id, mixedRoleId, 'organization');
     }
@@ -322,7 +329,7 @@ describe('the four accounts are resolved and confined', () => {
     expect(report?.userId).toBeNull();
 
     for (const suffix of ['one', 'two']) {
-      const doc = await userRepository.findByEmail(`ambiguous.twin.${suffix}@egycash.com.eg`);
+      const doc = await userRepository.findByEmail(`ambiguous.twin.${suffix}@ecms.local`);
       const effective = await rbacService.getEffectivePermissions(
         String(doc?._id),
         doc?.security.permissionVersion ?? 0,
@@ -392,13 +399,17 @@ describe('the four accounts are resolved and confined', () => {
     expect([...new Set(modules.values())]).toEqual(['hr']);
   });
 
-  it('replaces an all-HR SYSTEM role too — holding one is what makes an account privileged', async () => {
-    // `employee-self-service` grants leave.view + leave.request: entirely HR, and yet keeping it
+  it('replaces the self-service SYSTEM role — a mixed one since IT widened it — keeping its HR half', async () => {
+    // `employee-self-service` grants leave.view + leave.request: HR's own keys, and yet keeping it
     // would leave the holder privileged and back inside the mandatory-enrollment flow. Any of these
     // four who is also an employee gets it from the Leave module's boot migration, so this is the
-    // realistic case, not a contrived one.
+    // realistic case, not a contrived one. It also carries one IT key since IT's seed widened it
+    // (`itEmployeeTask.view`, employee tasks), which makes it MIXED — replaced for that alone,
+    // whatever `isSystem` says — and the HR-only copy below drops that key. The all-HR system role
+    // is the next case.
     const ess = await roleRepository.findByKey('employee-self-service');
     expect(ess?.isSystem, 'employee-self-service should be a system role').toBe(true);
+    expect(ess?.permissionKeys).toContain('itEmployeeTask.view');
 
     const victimId = userIds.get(CONFINED[0]?.email ?? '') ?? '';
     await rbacService.ensureAssignment(victimId, String(ess?._id), 'organization');
@@ -421,9 +432,10 @@ describe('the four accounts are resolved and confined', () => {
 
     const derived = await roleRepository.findByKey(derivedHrRoleKey(String(ess?._id)));
     expect(derived?.isSystem).toBe(false);
-    // The whole ESS grant set, copied verbatim — AT-6 added the two attendance self-service keys
-    // and self-service added `employeeLoan.create`, and the confinement's job is to drop the
-    // system-ness, never the access. Asserted as the EXACT set rather than a subset: a confined
+    // The whole HR half of the ESS grant set, copied verbatim — AT-6 added the two attendance
+    // self-service keys and self-service added `employeeLoan.create`, and the confinement's job is
+    // to drop the system-ness, never the HR access. IT's `itEmployeeTask.view` is not here: it is
+    // outside HR, so the copy drops it. Asserted as the EXACT set rather than a subset: a confined
     // user silently losing one of these would be the failure, and a subset match would pass.
     expect(derived?.permissionKeys.sort()).toEqual([
       'attendance.requestRegularization',
@@ -440,6 +452,51 @@ describe('the four accounts are resolved and confined', () => {
     await setTotpEnforcement(false);
   });
 
+  it('replaces an all-HR SYSTEM role too — holding one is what makes an account privileged', async () => {
+    // Every key HR's own, so the role is classified `hr-only` — and yet keeping it would leave the
+    // holder privileged and back inside the mandatory-enrollment flow: only `!role.isSystem` sends
+    // it to be replaced. No service creates a system role under an arbitrary key
+    // (`ensureSystemRole` takes the three platform keys), so the fixture is written the way
+    // `ensureSystemRole` writes one.
+    const allHr = await roleRepository.create(
+      {
+        key: 'hr-only-system-fixture',
+        name: { ar: 'دور نظام للموارد البشرية', en: 'HR system fixture' },
+        description: null,
+        isSystem: true,
+        permissionKeys: ['leave.view', 'leave.request'],
+      },
+      { by: null },
+    );
+    const modules = await rbacService.moduleIdsForPermissions(allHr.permissionKeys);
+    expect([...new Set(modules.values())], 'the fixture should be all-HR').toEqual(['hr']);
+
+    const victimEmail = CONFINED[1]?.email ?? '';
+    const victimId = userIds.get(victimEmail) ?? '';
+    await rbacService.ensureAssignment(victimId, String(allHr._id), 'organization');
+    let effective = await rbacService.getEffectivePermissions(
+      victimId,
+      (await userRepository.findById(victimId))?.security.permissionVersion ?? 0,
+    );
+    expect(effective.isPrivileged, 'the system role should have made them privileged').toBe(true);
+
+    await reconcileHrOnlyUsers([victimEmail], { actorId: adminId });
+
+    effective = await rbacService.getEffectivePermissions(
+      victimId,
+      (await userRepository.findById(victimId))?.security.permissionVersion ?? 0,
+    );
+    expect(effective.isPrivileged).toBe(false);
+    expect(effective.permissions['leave.view']).toBe('organization');
+    expect(effective.permissions['leave.request']).toBe('organization');
+    // Replaced by a non-system copy with the same keys, and the system role is no longer theirs.
+    const derived = await roleRepository.findByKey(derivedHrRoleKey(String(allHr._id)));
+    expect(derived?.isSystem).toBe(false);
+    expect(derived?.permissionKeys.sort()).toEqual(['leave.request', 'leave.view']);
+    const held = await roleAssignmentRepository.findActiveForUser(victimId);
+    expect(held.map((a) => String(a.roleId))).not.toContain(String(allHr._id));
+  });
+
   it('derives the confined role from the SOURCE role, so a narrower user cannot be widened', async () => {
     // A second mixed role with a different HR half must produce its OWN derivative — a single
     // shared role would have to hold the union, silently widening whoever held the narrower one.
@@ -453,10 +510,10 @@ describe('the four accounts are resolved and confined', () => {
     const narrowId = await createUser({
       first: 'Nadia',
       last: 'Narrow',
-      email: 'nadia.narrow@egycash.com.eg',
+      email: 'nadia.narrow@ecms.local',
     });
     await rbacService.ensureAssignment(narrowId, String(otherRole._id), 'organization');
-    await reconcileHrOnlyUsers(['nadia.narrow@egycash.com.eg'], { actorId: adminId });
+    await reconcileHrOnlyUsers(['nadia.narrow@ecms.local'], { actorId: adminId });
 
     const derived = await roleRepository.findByKey(derivedHrRoleKey(String(otherRole._id)));
     expect(derived?.permissionKeys.sort()).toEqual(['applicant.view']);

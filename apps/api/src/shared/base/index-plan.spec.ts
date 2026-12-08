@@ -1,8 +1,10 @@
 // How a declared index is found on the server — by name. Getting a default name wrong would make
 // the sync see a present index as missing on every deploy, and `createIndex` under a second name
 // for the same keys is refused, so the sync would report a failure forever.
-import { describe, expect, it } from 'vitest';
+import { type Model } from 'mongoose';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  buildDeclaredIndex,
   defaultIndexName,
   indexBuildPlan,
   indexNameOf,
@@ -42,5 +44,60 @@ describe('the key pattern the server reads back', () => {
     expect(Object.keys(stored)).toEqual(['companyId', '_fts', '_ftsx', 'createdAt']);
     expect(textFieldsOf(keys)).toEqual(['body', 'title']);
     expect(textFieldsOf({ a: 1 })).toEqual([]);
+  });
+});
+
+describe('building one declared index by its name', () => {
+  // A model stand-in: only what `buildDeclaredIndex` reads — its declarations, its name, and the
+  // collection it builds on.
+  const fakeModel = (
+    declared: [Record<string, unknown>, Record<string, unknown> | undefined][],
+  ): { model: Model<unknown>; createIndex: ReturnType<typeof vi.fn> } => {
+    const createIndex = vi.fn(async () => 'built');
+    const model = {
+      modelName: 'Thing',
+      schema: { indexes: () => declared },
+      collection: { createIndex },
+    } as unknown as Model<unknown>;
+    return { model, createIndex };
+  };
+
+  it('builds only the index named, with its forwarded options and without driver hints', async () => {
+    const { model, createIndex } = fakeModel([
+      [{ status: 1 }, { name: 'ix_status', background: true }],
+      [
+        { clientRequestId: 1 },
+        {
+          name: 'ux_clientRequestId',
+          unique: true,
+          partialFilterExpression: { clientRequestId: { $type: 'string' } },
+          background: true,
+        },
+      ],
+    ]);
+    await buildDeclaredIndex(model, 'ux_clientRequestId');
+    expect(createIndex).toHaveBeenCalledTimes(1);
+    expect(createIndex).toHaveBeenCalledWith(
+      { clientRequestId: 1 },
+      {
+        name: 'ux_clientRequestId',
+        unique: true,
+        partialFilterExpression: { clientRequestId: { $type: 'string' } },
+      },
+    );
+  });
+
+  it('finds an unnamed declaration under the default name', async () => {
+    const { model, createIndex } = fakeModel([[{ a: 1, b: -1 }, undefined]]);
+    await buildDeclaredIndex(model, 'a_1_b_-1');
+    expect(createIndex).toHaveBeenCalledWith({ a: 1, b: -1 }, {});
+  });
+
+  it('refuses a name the model does not declare, and builds nothing', async () => {
+    const { model, createIndex } = fakeModel([[{ status: 1 }, { name: 'ix_status' }]]);
+    await expect(buildDeclaredIndex(model, 'ux_missing')).rejects.toThrow(
+      'Thing declares no index named ux_missing',
+    );
+    expect(createIndex).not.toHaveBeenCalled();
   });
 });

@@ -17,6 +17,7 @@ export const QuickDecideDialog = ({
   applicantIds,
   stageId,
   names,
+  withoutRating = false,
   onClose,
   onDone,
 }: {
@@ -25,6 +26,12 @@ export const QuickDecideDialog = ({
   stageId: string;
   /** Shown when one or a few candidates are decided, so the reader sees who. */
   names: string[];
+  /**
+   * The round being closed belongs to a stage that normally carries a rating (the first
+   * interview), and this way of closing it does not record one. Said before the press, not
+   * discovered afterwards in the file: the reader is choosing the quick path over the full one.
+   */
+  withoutRating?: boolean;
   onClose: () => void;
   onDone?: () => void;
 }): JSX.Element => {
@@ -69,6 +76,11 @@ export const QuickDecideDialog = ({
       }
     >
       <div className="space-y-3">
+        {withoutRating && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            {t('interviews.quick.noRating')}
+          </p>
+        )}
         {many && names.length > 0 && (
           <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
             {names.map((n, i) => (

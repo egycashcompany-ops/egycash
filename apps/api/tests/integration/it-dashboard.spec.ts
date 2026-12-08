@@ -117,7 +117,7 @@ const plantEmployee = async (
     employeeNumber: code.slice(-4),
     code,
     status,
-    personal: { fullNameAr, nationalId: '28001010101010' },
+    personal: { fullNameAr, nationalId: '29001010100013' },
     employment: {
       jobTitleId: new Types.ObjectId(),
       departmentId: department,
@@ -227,8 +227,8 @@ beforeAll(async () => {
   await rbacService.ensureAssignment(outsiderId, String(outsiderRole._id), 'organization');
   outsiderToken = await login('dash-outsider@ecms.local');
 
-  await plantEmployee(HOLDER, '0101002', 'وليد صفوت جلال', 'active');
-  await plantEmployee(LEAVER, '0100001', 'شريف ممدوح فاروق', 'active');
+  await plantEmployee(HOLDER, '9911002', 'وليد صفوت جلال', 'active');
+  await plantEmployee(LEAVER, '9910001', 'شريف ممدوح فاروق', 'active');
 
   const category = async (ar: string, en: string): Promise<string> => {
     const res = await post('/catalog-items', { kind: 'assetCategory', name: { ar, en } });
@@ -517,7 +517,7 @@ describe('«آخر الحركات»', () => {
       assetName: 'Dell OptiPlex 3080',
       branchId: branchAId,
       employeeId: String(HOLDER),
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       fromBranchId: branchBId,
       toBranchId: branchAId,
@@ -540,7 +540,7 @@ describe('«آخر الحركات»', () => {
     const leaver = items.find(
       (item) => item.kind === 'assigned' && item.assetCode === codeOf('D5'),
     );
-    expect(leaver).toMatchObject({ employeeCode: '0100001', employeeName: 'شريف ممدوح فاروق' });
+    expect(leaver).toMatchObject({ employeeCode: '9910001', employeeName: 'شريف ممدوح فاروق' });
     const registered = items.find((item) => item.kind === 'registered');
     expect(registered).toMatchObject({
       id: idOf('S4'),

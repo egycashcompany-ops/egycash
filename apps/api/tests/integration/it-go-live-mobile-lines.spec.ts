@@ -64,7 +64,7 @@ const plantEmployee = async (
     employeeNumber: code.slice(-4),
     code,
     status,
-    personal: { fullNameAr, nationalId: '28001010101010' },
+    personal: { fullNameAr, nationalId: '29001010100013' },
     employment: {
       jobTitleId: new Types.ObjectId(),
       departmentId: DEPARTMENT,
@@ -85,7 +85,7 @@ const plantEmployee = async (
 const row = (key: string, over: Partial<MobileLineRow>): MobileLineRow => ({
   key,
   network: 'etisalat',
-  accountNumber: '6.293541',
+  accountNumber: '9.000003',
   phoneNumber: '01100000000',
   simKind: 'physical',
   simSerial: null,
@@ -104,61 +104,61 @@ const row = (key: string, over: Partial<MobileLineRow>): MobileLineRow => ({
 const LINES: MobileLineRow[] = [
   row('Vodafone صف 6', {
     network: 'vodafone',
-    accountNumber: '8.29280625.1',
-    phoneNumber: '01034455917',
-    simSerial: '8920022022712847788',
+    accountNumber: '9.00000002.1',
+    phoneNumber: '01000005162',
+    simSerial: '8920000000000050031',
     ratePlan: '2025 Business Flex 80',
     status: 'assigned',
-    holderCode: '0100006',
+    holderCode: '9910006',
   }),
   // The same employee's second line — on a paper of its own.
   row('Etisalat صف 10', {
     phoneNumber: '01100000010',
-    simSerial: '8920030821400000010',
+    simSerial: '8920000000000050302',
     branch: 'أسيوط',
     status: 'assigned',
-    holderCode: '0100006',
+    holderCode: '9910006',
   }),
   // Settled by the review, but HR says they have left since.
   row('Etisalat صف 11', {
     phoneNumber: '01100000011',
-    simSerial: '8920030821400000011',
+    simSerial: '8920000000000050303',
     status: 'assigned',
-    holderCode: '0100001',
+    holderCode: '9910001',
   }),
   // A code HR does not know.
   row('Etisalat صف 12', {
     phoneNumber: '01100000012',
     status: 'assigned',
-    holderCode: '0100099',
+    holderCode: '9910099',
   }),
   row('Etisalat AVL صف 6', {
-    accountNumber: '6.293541.214',
-    phoneNumber: '01146280982',
-    simSerial: '8920030821415127802',
+    accountNumber: '9.000003.002',
+    phoneNumber: '01000005640',
+    simSerial: '8920000000000050304',
     ratePlan: 'My Fleet +',
     status: 'assigned',
     vehicleCode: '64',
-    vehiclePlate: 'ج ك ق 4718',
+    vehiclePlate: 'ا ب 0001',
     note: 'شريحة جهاز تتبع — Suzuki Carry',
   }),
   // Stopped on the network; registered to the leaver — by code, the name is HR's.
   row('Etisalat صف 278', {
     phoneNumber: '01100000278',
     status: 'suspended',
-    registeredToCode: '0100001',
+    registeredToCode: '9910001',
     note: 'خط موقوف',
   }),
   // In stock, registered to an employee the review did not settle — named from HR, never the file.
   row('Etisalat صف 7', {
     phoneNumber: '01100000007',
-    registeredToCode: '0100006',
+    registeredToCode: '9910006',
     registeredToLikely: true,
   }),
   // Registered by the IT team since the files were made.
   row('Orange صف 11', {
     network: 'orange',
-    accountNumber: '6.195509',
+    accountNumber: '9.000001',
     phoneNumber: '01200000011',
     ratePlan: 'اورنج بيزنس ميكس 115',
   }),
@@ -170,13 +170,13 @@ const lineByNumber = (phoneNumber: string) =>
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
   await plantBranch(HQ, 'HQ', 'المهندسين');
-  await plantEmployee(EMPLOYEE, '0100006', 'حازم رأفت حازم عبد الوهاب', 'active');
-  await plantEmployee(LEAVER, '0100001', 'شريف ممدوح فاروق عزمي', 'exited');
+  await plantEmployee(EMPLOYEE, '9910006', 'حازم رأفت حازم عبد الوهاب', 'active');
+  await plantEmployee(LEAVER, '9910001', 'شريف ممدوح فاروق عزمي', 'exited');
   await ItMobileLineModel.collection.insertOne({
     _id: new Types.ObjectId(),
     network: 'orange',
     phoneNumber: '01200000011',
-    accountNumber: '6.195509',
+    accountNumber: '9.000001',
     ratePlan: null,
     simKind: 'physical',
     simSerial: null,
@@ -228,17 +228,17 @@ describe('importing the mobile lines', () => {
       byBranch: { المهندسين: 6, أسيوط: 1 },
       skipped: [{ key: 'Orange صف 11', field: 'phoneNumber', value: '01200000011' }],
       held: [
-        { key: 'Etisalat صف 11', holderCode: '0100001', reason: 'leftCompany' },
-        { key: 'Etisalat صف 12', holderCode: '0100099', reason: 'unknownEmployee' },
+        { key: 'Etisalat صف 11', holderCode: '9910001', reason: 'leftCompany' },
+        { key: 'Etisalat صف 12', holderCode: '9910099', reason: 'unknownEmployee' },
       ],
     });
 
     // To the employee: the line, its open interval and its history all say so.
-    const vodafone = await lineByNumber('01034455917');
+    const vodafone = await lineByNumber('01000005162');
     expect(vodafone).toMatchObject({
       network: 'vodafone',
       status: 'assigned',
-      simSerial: '8920022022712847788',
+      simSerial: '8920000000000050031',
       ratePlan: '2025 Business Flex 80',
     });
     expect(String(vodafone?.branchId)).toBe(String(HQ));
@@ -263,12 +263,12 @@ describe('importing the mobile lines', () => {
     // ONE acknowledgment per line, the next numbers of the form, the HR snapshot on each.
     const receipts = await ItMobileLineReceiptModel.find({}).sort({ formNumber: 1 }).lean().exec();
     expect(receipts.map((r) => [r.formNumber, r.line.phoneNumber])).toEqual([
-      [1, '01034455917'],
+      [1, '01000005162'],
       [2, '01100000010'],
     ]);
     for (const receipt of receipts) {
       expect(receipt).toMatchObject({
-        employeeCode: '0100006',
+        employeeCode: '9910006',
         employeeName: 'حازم رأفت حازم عبد الوهاب',
         issuedByUserId: null,
         issuedAt: AT,
@@ -281,7 +281,7 @@ describe('importing the mobile lines', () => {
     );
 
     // To the car: written as the sheet writes it, on no paper; the row's note on the line.
-    const tracker = await lineByNumber('01146280982');
+    const tracker = await lineByNumber('01000005640');
     expect(tracker).toMatchObject({
       status: 'assigned',
       notes: 'شريحة جهاز تتبع — Suzuki Carry',
@@ -293,7 +293,7 @@ describe('importing the mobile lines', () => {
       holderKind: 'vehicle',
       assignedToEmployeeId: null,
       vehicleCode: '64',
-      vehiclePlate: 'ج ك ق 4718',
+      vehiclePlate: 'ا ب 0001',
       receiptId: null,
     });
 
@@ -301,18 +301,18 @@ describe('importing the mobile lines', () => {
     expect(await lineByNumber('01100000011')).toMatchObject({
       status: 'inStock',
       currentAssignmentId: null,
-      notes: 'مسجّل باسم موظف ترك العمل: شريف ممدوح فاروق عزمي (0100001)',
+      notes: 'مسجّل باسم موظف ترك العمل: شريف ممدوح فاروق عزمي (9910001)',
     });
     const unknown = await lineByNumber('01100000012');
     expect(unknown).toMatchObject({ status: 'inStock', currentAssignmentId: null });
-    expect(unknown?.notes).toContain('0100099');
+    expect(unknown?.notes).toContain('9910099');
 
     // Registered to somebody HR knows: the name written from HR, in the network's words.
     expect(await lineByNumber('01100000007')).toMatchObject({
       status: 'inStock',
       currentAssignmentId: null,
       notes:
-        'مسجّل في الشبكة باسم: حازم رأفت حازم عبد الوهاب (0100006) — مطابقة بالاسم فقط وغير مؤكدة',
+        'مسجّل في الشبكة باسم: حازم رأفت حازم عبد الوهاب (9910006) — مطابقة بالاسم فقط وغير مؤكدة',
     });
 
     // Suspended, and its history says so after the registration.
@@ -320,7 +320,7 @@ describe('importing the mobile lines', () => {
     expect(stopped).toMatchObject({
       status: 'suspended',
       currentAssignmentId: null,
-      notes: 'خط موقوف، مسجّل باسم موظف ترك العمل: شريف ممدوح فاروق عزمي (0100001)',
+      notes: 'خط موقوف، مسجّل باسم موظف ترك العمل: شريف ممدوح فاروق عزمي (9910001)',
     });
     const history = await ItMobileLineEventModel.find({ subjectId: stopped?._id })
       .sort({ at: -1, _id: -1 })

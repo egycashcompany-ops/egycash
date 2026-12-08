@@ -91,8 +91,8 @@ describe('who may open the box', () => {
   });
 
   it('labels a pick with the name and the code, as the chip and the register show it', () => {
-    expect(pickerLabel({ fullNameAr: 'سامح عادل منير', code: '0100052' })).toBe(
-      'سامح عادل منير (0100052)',
+    expect(pickerLabel({ fullNameAr: 'سامح عادل منير', code: '9910052' })).toBe(
+      'سامح عادل منير (9910052)',
     );
   });
 });

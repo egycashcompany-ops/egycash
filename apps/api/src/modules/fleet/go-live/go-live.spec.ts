@@ -1,27 +1,37 @@
-// The go-live data reaches the company by DEPLOYING, or it does not reach the company.
+// The go-live steps' WIRING — which process starts which step, and on what terms.
 //
-// These are mostly source-level and file-level, and that is the point rather than a shortcut. What
-// went wrong with #446 and #447 was not a function returning the wrong value — both libraries were
-// correct and both were tested. What was missing was a CALLER: 167 names and 209 cars sat behind
-// commands nobody ran, so the merge landed and the screens stayed empty for two days. The thing to
-// guard is therefore the wiring and the payload — that the seed still calls them, that the build
-// still carries the data, and that the data is still all of it.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+// These are mostly source-level, and that is the point rather than a shortcut. What went wrong
+// with #446 and #447 was not a function returning the wrong value — both libraries were correct
+// and both were tested. What was missing was a CALLER: 167 names and 209 cars sat behind commands
+// nobody ran. The thing to guard is therefore the wiring: that the seed still calls the vocabulary,
+// that the long-running processes start the steps that read only the database — and that NO
+// process starts a step that reads a file of company data, because that data was in a public
+// repository once and left it with PR-1 of the 2026-12 security remediation. Every row and scan
+// it carried is in the database; a build carries no data, and an empty database gets none.
+//
+// The few cases that need files build SYNTHETIC ones in a temp folder: invented cars and test
+// plates, employee codes outside the company's range (99000xx). Nothing here reads a real file.
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { FLEET_VOCABULARY, COUNTING_WORK_TYPES } from './vocabulary';
 import { resolveGoLiveDataDir, VEHICLE_GO_LIVE_MARK } from './vehicles';
 import { failureReason, fold, MIME, parseCars } from './vehicles-import';
 import { DRIVER_PHOTOS_DIR, DRIVER_PHOTOS_GO_LIVE_MARK, planDriverPhotos } from './driver-photos';
 import { CARS_LOG_FILE, ODOMETER_GO_LIVE_MARK } from './odometer';
-import { parseCarsLog, planOdometerImport } from './odometer-import';
 import { CAR_MAINTENANCE_FILE, MAINTENANCE_GO_LIVE_MARK } from './maintenance';
-import { parseVisits } from './maintenance-import';
 import { CAR_VIOLATIONS_FILE, VIOLATIONS_GO_LIVE_MARK } from './violations';
-import { parseViolations } from './violations-import';
 import { ACCIDENTS_GO_LIVE_MARK, FLEET_ACCIDENT_FILE } from './accidents';
-import { parseAccidents } from './accidents-import';
 import { ValidationError } from '../../../shared/errors';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -60,13 +70,7 @@ describe('the boot seed is what applies the house vocabulary', () => {
 
   it('carries all five lists and 167 names', () => {
     const kinds = FLEET_VOCABULARY.map((v) => v.kind);
-    expect(kinds).toEqual([
-      'workshop',
-      'workType',
-      'sparePart',
-      'missionType',
-      'insuranceCompany',
-    ]);
+    expect(kinds).toEqual(['workshop', 'workType', 'sparePart', 'missionType', 'insuranceCompany']);
     const total = FLEET_VOCABULARY.reduce((sum, v) => sum + v.names.length, 0);
     expect(total).toBe(167);
   });
@@ -79,8 +83,26 @@ describe('the boot seed is what applies the house vocabulary', () => {
 
 describe('the long-running processes are what import the vehicle registry', () => {
   const LONG_RUNNING = ['src/server.ts', 'src/worker.ts'];
-  /** Every go-live step: the cars, the drivers' licence scans, the odometer book — on the same terms. */
+  /** The steps that read only the database — started by both processes; the lease elects one. */
   const STARTERS = [
+    'startAccidentsClearGoLive',
+    'startViolationsRestoreGoLive',
+    'startOdometerFixGoLive',
+    'startReadingsFixGoLive',
+    'startDealershipBackfillGoLive',
+  ];
+  /**
+   * Started by the api alone: the one-off masking of the stored run outcomes — Fleet's, and IT's
+   * right after it (`it/go-live/mask-outcomes.ts`).
+   */
+  const API_ONLY_STARTERS = ['startMaskOutcomesGoLive', 'startItMaskOutcomesGoLive'];
+  /**
+   * The steps that read a FILE of company data — the cars, the drivers' books and scans, the
+   * odometer, workshop, violations and accidents books, the fuel cards and their photos — and the
+   * thumbnails' move into Files. All ran in production; their data left the repository. Neither
+   * process may start one again: a build carries no data, and an empty database gets none.
+   */
+  const RETIRED_STARTERS = [
     'startVehicleGoLive',
     'startDriverPhotosGoLive',
     'startOdometerGoLive',
@@ -92,17 +114,37 @@ describe('the long-running processes are what import the vehicle registry', () =
     'startOdometerSyncGoLive',
     'startMaintenanceSyncGoLive',
     'startViolationsReloadGoLive',
-    'startAccidentsClearGoLive',
     'startAccidentsReloadGoLive',
-    'startViolationsRestoreGoLive',
-    'startOdometerFixGoLive',
     'startDriversExtraGoLive',
     'startFuelCardsGoLive',
     'startFuelCardPhotosGoLive',
-    'startReadingsFixGoLive',
-    'startDealershipBackfillGoLive',
+    'startFuelCardThumbsToFilesGoLive',
   ];
   const cases = LONG_RUNNING.flatMap((path) => STARTERS.map((starter) => [path, starter]));
+
+  it.each(API_ONLY_STARTERS)('src/server.ts starts %s after booting, not awaited', (starter) => {
+    const source = code('src/server.ts');
+    const goLive = source.indexOf(`${starter}()`);
+    expect(goLive, `src/server.ts starts ${starter}`).toBeGreaterThan(-1);
+    expect(goLive, 'after the boot').toBeGreaterThan(source.indexOf('bootPlatform('));
+    expect(source).not.toContain(`await ${starter}()`);
+  });
+
+  it.each(API_ONLY_STARTERS)(
+    'src/worker.ts does not start %s — the api alone runs it',
+    (starter) => {
+      expect(code('src/worker.ts')).not.toContain(starter);
+    },
+  );
+
+  it.each(LONG_RUNNING.flatMap((path) => RETIRED_STARTERS.map((starter) => [path, starter])))(
+    '%s does not start %s — the data it read is not in the build any more',
+    (path, starter) => {
+      // Not even imported: a step that is not started from here is dormant, callable only by a
+      // test that hands it a folder.
+      expect(code(path)).not.toContain(starter);
+    },
+  );
 
   it.each(cases)('%s starts %s after booting', (path, starter) => {
     const source = code(path);
@@ -133,9 +175,11 @@ describe('the long-running processes are what import the vehicle registry', () =
     const shortLived = readdirSync(join(API_ROOT, 'src'))
       .filter((name) => name.endsWith('.cli.ts') || name === 'seed.ts')
       .filter((name) => code(join('src', name)).includes('bootPlatform('));
-    expect(shortLived.length, 'the short-lived boot entrypoints are still there').toBeGreaterThan(0);
+    expect(shortLived.length, 'the short-lived boot entrypoints are still there').toBeGreaterThan(
+      0,
+    );
     for (const name of shortLived) {
-      for (const starter of STARTERS) {
+      for (const starter of [...STARTERS, ...API_ONLY_STARTERS, ...RETIRED_STARTERS]) {
         expect(code(join('src', name)), `${name} must not start ${starter}`).not.toContain(starter);
       }
     }
@@ -143,7 +187,9 @@ describe('the long-running processes are what import the vehicle registry', () =
 
   it('the module seed does not start either of them', () => {
     const seed = code('src/modules/fleet/fleet.seed.ts');
-    for (const starter of STARTERS) expect(seed).not.toContain(`${starter}(`);
+    for (const starter of [...STARTERS, ...API_ONLY_STARTERS, ...RETIRED_STARTERS]) {
+      expect(seed).not.toContain(`${starter}(`);
+    }
   });
 
   it('every refusal is checked BEFORE the run is claimed, so a fix can be redeployed', () => {
@@ -158,7 +204,7 @@ describe('the long-running processes are what import the vehicle registry', () =
       'plan.missingBranches.length > 0',
       'plan.inactiveBranches.length > 0',
       'admin === null',
-      "dir === null",
+      'dir === null',
     ]) {
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeGreaterThan(-1);
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeLessThan(claim);
@@ -184,7 +230,12 @@ describe('the long-running processes are what import the vehicle registry', () =
     const source = code('src/modules/fleet/go-live/odometer.ts');
     const claim = source.indexOf('claimGoLiveRun(ODOMETER_GO_LIVE_MARK');
     expect(claim).toBeGreaterThan(-1);
-    for (const refusal of ['dir === null', '!existsSync(file)', 'waitForGoLiveRuns(', 'admin === null']) {
+    for (const refusal of [
+      'dir === null',
+      '!existsSync(file)',
+      'waitForGoLiveRuns(',
+      'admin === null',
+    ]) {
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeGreaterThan(-1);
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeLessThan(claim);
     }
@@ -198,7 +249,12 @@ describe('the long-running processes are what import the vehicle registry', () =
     const source = code('src/modules/fleet/go-live/maintenance.ts');
     const claim = source.indexOf('claimGoLiveRun(MAINTENANCE_GO_LIVE_MARK');
     expect(claim).toBeGreaterThan(-1);
-    for (const refusal of ['dir === null', '!existsSync(file)', 'waitForGoLiveRuns(', 'admin === null']) {
+    for (const refusal of [
+      'dir === null',
+      '!existsSync(file)',
+      'waitForGoLiveRuns(',
+      'admin === null',
+    ]) {
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeGreaterThan(-1);
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeLessThan(claim);
     }
@@ -215,7 +271,12 @@ describe('the long-running processes are what import the vehicle registry', () =
     const source = code(`src/modules/fleet/go-live/${step}.ts`);
     const claim = source.indexOf(`claimGoLiveRun(${mark}`);
     expect(claim).toBeGreaterThan(-1);
-    for (const refusal of ['dir === null', '!existsSync(file)', 'waitForGoLiveRuns(', 'admin === null']) {
+    for (const refusal of [
+      'dir === null',
+      '!existsSync(file)',
+      'waitForGoLiveRuns(',
+      'admin === null',
+    ]) {
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeGreaterThan(-1);
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeLessThan(claim);
     }
@@ -235,7 +296,10 @@ describe('the long-running processes are what import the vehicle registry', () =
     }
     const photos = code('src/modules/fleet/go-live/driver-photos.ts');
     for (const reason of ['no-admin', 'plan']) {
-      expect(records(photos, 'DRIVER_PHOTOS_GO_LIVE_MARK', reason), `driver photos: ${reason}`).toBe(true);
+      expect(
+        records(photos, 'DRIVER_PHOTOS_GO_LIVE_MARK', reason),
+        `driver photos: ${reason}`,
+      ).toBe(true);
     }
     const odometer = code('src/modules/fleet/go-live/odometer.ts');
     for (const reason of ['vehicles-not-done', 'no-admin']) {
@@ -243,9 +307,15 @@ describe('the long-running processes are what import the vehicle registry', () =
     }
     const maintenance = code('src/modules/fleet/go-live/maintenance.ts');
     for (const reason of ['prior-steps-not-done', 'no-admin']) {
-      expect(records(maintenance, 'MAINTENANCE_GO_LIVE_MARK', reason), `maintenance: ${reason}`).toBe(true);
+      expect(
+        records(maintenance, 'MAINTENANCE_GO_LIVE_MARK', reason),
+        `maintenance: ${reason}`,
+      ).toBe(true);
     }
-    for (const [step, mark] of [['violations', 'VIOLATIONS_GO_LIVE_MARK'], ['accidents', 'ACCIDENTS_GO_LIVE_MARK']]) {
+    for (const [step, mark] of [
+      ['violations', 'VIOLATIONS_GO_LIVE_MARK'],
+      ['accidents', 'ACCIDENTS_GO_LIVE_MARK'],
+    ]) {
       const source = code(`src/modules/fleet/go-live/${step}.ts`);
       for (const reason of ['vehicles-not-done', 'no-admin']) {
         expect(records(source, mark as string, reason), `${step}: ${reason}`).toBe(true);
@@ -262,7 +332,11 @@ describe('the long-running processes are what import the vehicle registry', () =
       expect(source.indexOf(refusal), `${refusal} is checked before the mark`).toBeLessThan(claim);
     }
     for (const reason of ['syncs-not-done', 'no-admin']) {
-      expect(source).toMatch(new RegExp(`recordGoLiveRefusal\\(READINGS_FIX_GO_LIVE_MARK,\\s*\\{\\s*reason: '${reason}'`));
+      expect(source).toMatch(
+        new RegExp(
+          `recordGoLiveRefusal\\(READINGS_FIX_GO_LIVE_MARK,\\s*\\{\\s*reason: '${reason}'`,
+        ),
+      );
     }
     // A car that failed leaves the run unfinished, written to the row first, for the next boot.
     const partial = source.indexOf("'fleet go-live: partial readings fix'");
@@ -271,9 +345,13 @@ describe('the long-running processes are what import the vehicle registry', () =
     expect(finish).toBeGreaterThan(partial);
     expect(source.slice(partial, finish)).toContain('return;');
     expect(source.slice(0, partial)).toContain('recordGoLiveFailure(READINGS_FIX_GO_LIVE_MARK');
-    expect(source).toMatch(/startReadingsFixGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/);
+    expect(source).toMatch(
+      /startReadingsFixGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/,
+    );
     // Today's reading is the clerk's to record: nothing in the step creates a reading.
-    expect(source).not.toMatch(/FleetOdometerLogModel\.(create|insertMany)|fleetOdometerService\.record/);
+    expect(source).not.toMatch(
+      /FleetOdometerLogModel\.(create|insertMany)|fleetOdometerService\.record/,
+    );
   });
 
   it('the dealership backfill waits for both workshop books, refuses before its claim, writes why, and finishes only clean', () => {
@@ -286,34 +364,84 @@ describe('the long-running processes are what import the vehicle registry', () =
     }
     // The visits are the workshop import's and its second export's: decided before both are DONE,
     // a visit not yet written or not yet closed would be passed over for good.
-    expect(source).toContain('waitForGoLiveRuns([MAINTENANCE_GO_LIVE_MARK, MAINTENANCE_SYNC_GO_LIVE_MARK])');
+    expect(source).toContain(
+      'waitForGoLiveRuns([MAINTENANCE_GO_LIVE_MARK, MAINTENANCE_SYNC_GO_LIVE_MARK])',
+    );
     for (const reason of ['maintenance-not-done', 'no-admin']) {
-      expect(source).toMatch(new RegExp(`recordGoLiveRefusal\\(DEALERSHIP_BACKFILL_GO_LIVE_MARK,\\s*\\{\\s*reason: '${reason}'`));
+      expect(source).toMatch(
+        new RegExp(
+          `recordGoLiveRefusal\\(DEALERSHIP_BACKFILL_GO_LIVE_MARK,\\s*\\{\\s*reason: '${reason}'`,
+        ),
+      );
     }
     const partial = source.indexOf("'fleet go-live: partial dealership backfill'");
     const finish = source.indexOf('finishGoLiveRun(DEALERSHIP_BACKFILL_GO_LIVE_MARK');
     expect(partial).toBeGreaterThan(-1);
     expect(finish).toBeGreaterThan(partial);
     expect(source.slice(partial, finish)).toContain('return;');
-    expect(source.slice(0, partial)).toContain('recordGoLiveFailure(DEALERSHIP_BACKFILL_GO_LIVE_MARK');
-    expect(source).toMatch(/startDealershipBackfillGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/);
+    expect(source.slice(0, partial)).toContain(
+      'recordGoLiveFailure(DEALERSHIP_BACKFILL_GO_LIVE_MARK',
+    );
+    expect(source).toMatch(
+      /startDealershipBackfillGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/,
+    );
     // The check-out's own rules, not a copy: the rows are opened by the function the check-out
     // calls, and nothing here writes a dealership row of its own or touches one that exists.
     expect(source).toContain('fleetDealershipService.openRowsOfVisit(');
-    expect(source).not.toMatch(/FleetDealershipInvoiceModel|splitWorkType|isPrivateOperation|fleetDealershipRepository\.(create|update|softDelete)/);
+    expect(source).not.toMatch(
+      /FleetDealershipInvoiceModel|splitWorkType|isPrivateOperation|fleetDealershipRepository\.(create|update|softDelete)/,
+    );
+  });
+
+  it('each repair that still starts closes FIRST on a database that never went live — no ten-minute wait, no refusal forever', () => {
+    // Their prerequisites are marks of imports that no longer start. On a database where the
+    // vehicle import never finished (a developer's, a fresh install, CI), waiting for them would
+    // cost every boot ten minutes per step and a refusal row, for ever (`never-live.ts`).
+    for (const [file, mark] of [
+      ['accidents-clear', 'ACCIDENTS_CLEAR_GO_LIVE_MARK'],
+      ['violations-restore', 'VIOLATIONS_RESTORE_MARK'],
+      ['odometer-fix', 'ODOMETER_FIX_GO_LIVE_MARK'],
+      ['readings-fix', 'READINGS_FIX_GO_LIVE_MARK'],
+      ['dealership-backfill', 'DEALERSHIP_BACKFILL_GO_LIVE_MARK'],
+    ] as const) {
+      const source = code(`src/modules/fleet/go-live/${file}.ts`);
+      const close = source.search(new RegExp(`closeIfFleetNeverWentLive\\(\\s*${mark},`));
+      expect(close, `${file} closes on a database that never went live`).toBeGreaterThan(-1);
+      expect(close, `${file}: before the wait`).toBeLessThan(source.indexOf('waitForGoLiveRuns('));
+      expect(close, `${file}: before the claim`).toBeLessThan(
+        source.indexOf(`claimGoLiveRun(${mark}`),
+      );
+      expect(source.slice(close, close + 200), `${file} stops there`).toMatch(/\)\s*\)\s*return;/);
+    }
+    // «Went live» is the vehicle import's done mark — the one the signatories step asks too.
+    const helper = code('src/modules/fleet/go-live/never-live.ts');
+    expect(helper).toContain("{ key: VEHICLE_GO_LIVE_MARK, status: 'done' }");
+    expect(helper).toContain('finishGoLiveRun(key, { ...NOT_LIVE_OUTCOME })');
   });
 
   it('is skipped under test, or every integration suite imports 209 cars', () => {
     const source = code('src/modules/fleet/go-live/vehicles.ts');
-    expect(source).toMatch(/startVehicleGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/);
+    expect(source).toMatch(
+      /startVehicleGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/,
+    );
     const photos = code('src/modules/fleet/go-live/driver-photos.ts');
-    expect(photos).toMatch(/startDriverPhotosGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/);
+    expect(photos).toMatch(
+      /startDriverPhotosGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/,
+    );
     const odometer = code('src/modules/fleet/go-live/odometer.ts');
-    expect(odometer).toMatch(/startOdometerGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/);
+    expect(odometer).toMatch(
+      /startOdometerGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/,
+    );
     const maintenance = code('src/modules/fleet/go-live/maintenance.ts');
-    expect(maintenance).toMatch(/startMaintenanceGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/);
-    expect(code('src/modules/fleet/go-live/violations.ts')).toMatch(/startViolationsGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/);
-    expect(code('src/modules/fleet/go-live/accidents.ts')).toMatch(/startAccidentsGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/);
+    expect(maintenance).toMatch(
+      /startMaintenanceGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/,
+    );
+    expect(code('src/modules/fleet/go-live/violations.ts')).toMatch(
+      /startViolationsGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/,
+    );
+    expect(code('src/modules/fleet/go-live/accidents.ts')).toMatch(
+      /startAccidentsGoLive\s*=\s*\(\):\s*void\s*=>\s*\{\s*\n\s*if \(isTest\) return;/,
+    );
   });
 
   it('a car that fails records WHICH check failed, not «Validation failed»', () => {
@@ -321,10 +449,14 @@ describe('the long-running processes are what import the vehicle registry', () =
     const error = new ValidationError([
       { field: 'body.branchId', code: 'UNKNOWN', message: 'branch not found or inactive' },
     ]);
-    expect(failureReason(error)).toBe('Validation failed — body.branchId: branch not found or inactive');
+    expect(failureReason(error)).toBe(
+      'Validation failed — body.branchId: branch not found or inactive',
+    );
     expect(failureReason(new Error('plain'))).toBe('plain');
     expect(failureReason('text')).toBe('text');
-    expect(code('src/modules/fleet/go-live/vehicles-import.ts')).toContain('reason: failureReason(error)');
+    expect(code('src/modules/fleet/go-live/vehicles-import.ts')).toContain(
+      'reason: failureReason(error)',
+    );
   });
 
   it('matches a branch by FOLDED spelling — «أسيوط» in the data is «اسيوط» in /system', () => {
@@ -339,7 +471,9 @@ describe('the long-running processes are what import the vehicle registry', () =
     }
     expect(fold('طنطا'), 'and different names stay different').not.toBe(fold('بورسعيد'));
     const source = code('src/modules/fleet/go-live/vehicles-import.ts');
-    expect(source, 'the planner and the writer share one resolver').toContain('await resolveBranches(');
+    expect(source, 'the planner and the writer share one resolver').toContain(
+      'await resolveBranches(',
+    );
     expect(source, 'declared once').toContain('export const resolveBranches = async (');
     expect(source.split('resolveBranches(').length - 1, 'used twice — plan and apply').toBe(2);
     expect(source, 'no exact-only lookup is left').not.toContain('branchRepository.findByName(');
@@ -361,26 +495,54 @@ describe('the long-running processes are what import the vehicle registry', () =
   });
 
   it.each([
-    ['src/modules/fleet/go-live/vehicles.ts', "'fleet go-live: partial import'", 'VEHICLE_GO_LIVE_MARK'],
-    ['src/modules/fleet/go-live/driver-photos.ts', "'fleet go-live: partial driver scans'", 'DRIVER_PHOTOS_GO_LIVE_MARK'],
-    ['src/modules/fleet/go-live/odometer.ts', "'fleet go-live: partial odometer import'", 'ODOMETER_GO_LIVE_MARK'],
-    ['src/modules/fleet/go-live/maintenance.ts', "'fleet go-live: partial workshop import'", 'MAINTENANCE_GO_LIVE_MARK'],
-    ['src/modules/fleet/go-live/violations.ts', "'fleet go-live: partial violations import'", 'VIOLATIONS_GO_LIVE_MARK'],
-    ['src/modules/fleet/go-live/accidents.ts', "'fleet go-live: partial accidents import'", 'ACCIDENTS_GO_LIVE_MARK'],
-  ])('%s: a run that FAILS is not marked done, so the next boot takes it over', (path, partial, mark) => {
-    // The whole reason the mark became a lease. `finishGoLiveRun` must sit on the success path
-    // only; a failure returns first and leaves the lease to expire.
-    const source = code(path);
-    const failureReturn = source.indexOf(partial);
-    const finish = source.indexOf(`finishGoLiveRun(${mark}`);
-    expect(failureReturn).toBeGreaterThan(-1);
-    expect(finish).toBeGreaterThan(failureReturn);
-    const between = source.slice(failureReturn, finish);
-    expect(between, 'the failure path returns before the run is finished').toContain('return;');
-    expect(source.slice(0, failureReturn), 'and the failure is written to the row first').toContain(
-      `recordGoLiveFailure(${mark}`,
-    );
-  });
+    [
+      'src/modules/fleet/go-live/vehicles.ts',
+      "'fleet go-live: partial import'",
+      'VEHICLE_GO_LIVE_MARK',
+    ],
+    [
+      'src/modules/fleet/go-live/driver-photos.ts',
+      "'fleet go-live: partial driver scans'",
+      'DRIVER_PHOTOS_GO_LIVE_MARK',
+    ],
+    [
+      'src/modules/fleet/go-live/odometer.ts',
+      "'fleet go-live: partial odometer import'",
+      'ODOMETER_GO_LIVE_MARK',
+    ],
+    [
+      'src/modules/fleet/go-live/maintenance.ts',
+      "'fleet go-live: partial workshop import'",
+      'MAINTENANCE_GO_LIVE_MARK',
+    ],
+    [
+      'src/modules/fleet/go-live/violations.ts',
+      "'fleet go-live: partial violations import'",
+      'VIOLATIONS_GO_LIVE_MARK',
+    ],
+    [
+      'src/modules/fleet/go-live/accidents.ts',
+      "'fleet go-live: partial accidents import'",
+      'ACCIDENTS_GO_LIVE_MARK',
+    ],
+  ])(
+    '%s: a run that FAILS is not marked done, so the next boot takes it over',
+    (path, partial, mark) => {
+      // The whole reason the mark became a lease. `finishGoLiveRun` must sit on the success path
+      // only; a failure returns first and leaves the lease to expire.
+      const source = code(path);
+      const failureReturn = source.indexOf(partial);
+      const finish = source.indexOf(`finishGoLiveRun(${mark}`);
+      expect(failureReturn).toBeGreaterThan(-1);
+      expect(finish).toBeGreaterThan(failureReturn);
+      const between = source.slice(failureReturn, finish);
+      expect(between, 'the failure path returns before the run is finished').toContain('return;');
+      expect(
+        source.slice(0, failureReturn),
+        'and the failure is written to the row first',
+      ).toContain(`recordGoLiveFailure(${mark}`);
+    },
+  );
 });
 
 describe('the driver licence scans — one per driver, by employee code', () => {
@@ -407,34 +569,37 @@ describe('the driver licence scans — one per driver, by employee code', () => 
   });
 
   it('matches a file to a driving-seat employee by its stem, and by nothing else', () => {
-    const plan = planDriverPhotos(['0100026.jpg', '0100028.jpeg'], [employee('0100026'), employee('0100028')]);
+    const plan = planDriverPhotos(
+      ['9900026.jpg', '9900028.jpeg'],
+      [employee('9900026'), employee('9900028')],
+    );
     expect(plan.matched.map((m) => [m.file, m.code, m.employee.employeeId])).toEqual([
-      ['0100026.jpg', '0100026', 'id-0100026'],
-      ['0100028.jpeg', '0100028', 'id-0100028'],
+      ['9900026.jpg', '9900026', 'id-9900026'],
+      ['9900028.jpeg', '9900028', 'id-9900028'],
     ]);
     expect(plan.unmatched).toEqual([]);
   });
 
   it('reports a stem that is nobody’s code, and does not guess', () => {
-    const plan = planDriverPhotos(['0100026.jpg', '9999999.jpg'], [employee('0100026')]);
-    expect(plan.matched.map((m) => m.code)).toEqual(['0100026']);
+    const plan = planDriverPhotos(['9900026.jpg', '9999999.jpg'], [employee('9900026')]);
+    expect(plan.matched.map((m) => m.code)).toEqual(['9900026']);
     expect(plan.unmatched).toEqual(['9999999.jpg']);
   });
 
   it('sets aside a driver who has left — a profile cannot be opened for them', () => {
-    const plan = planDriverPhotos(['0100026.jpg'], [employee('0100026', 'exited')]);
+    const plan = planDriverPhotos(['9900026.jpg'], [employee('9900026', 'exited')]);
     expect(plan.matched).toEqual([]);
-    expect(plan.exited).toEqual(['0100026.jpg']);
+    expect(plan.exited).toEqual(['9900026.jpg']);
   });
 
   it('refuses a file that is not an image, and a code under two names', () => {
     const plan = planDriverPhotos(
-      ['0100026.jpg', '0100026.png', 'notes.txt', '.DS_Store'],
-      [employee('0100026')],
+      ['9900026.jpg', '9900026.png', 'notes.txt', '.DS_Store'],
+      [employee('9900026')],
     );
     expect(plan.notImages).toEqual(['.DS_Store', 'notes.txt']);
-    expect(plan.duplicates).toEqual(['0100026']);
-    expect(plan.matched.map((m) => m.file)).toEqual(['0100026.jpg']);
+    expect(plan.duplicates).toEqual(['9900026']);
+    expect(plan.matched.map((m) => m.file)).toEqual(['9900026.jpg']);
   });
 
   it('takes exactly the image types the registry takes', () => {
@@ -458,7 +623,12 @@ describe('the go-live reset runs first, once, and spares what it was told to', (
   it('spares exactly the five things the owner named, and nothing it was not told to', () => {
     const source = code('src/modules/fleet/go-live/reset.ts');
     // «ما عدا أنواع المخالفات و السواقيين و وظيفة السائق و تخصص السائق ورخصة السائق».
-    for (const kind of ['violationType', 'driverJob', 'driverSpecialization', 'driverLicenseType']) {
+    for (const kind of [
+      'violationType',
+      'driverJob',
+      'driverSpecialization',
+      'driverLicenseType',
+    ]) {
       expect(source, `${kind} is protected`).toContain(`'${kind}'`);
     }
     // The drivers registry is on the owner's protected list and the vehicle types were never
@@ -474,140 +644,110 @@ describe('the go-live reset runs first, once, and spares what it was told to', (
   });
 });
 
-describe('the data ships with the build', () => {
-  it('tsup copies assets/ into dist/ — without it the deployed image has no cars', () => {
-    // Bundling cannot do this: esbuild inlines what is imported, and 23MB of JPEG is read from
-    // disk by path. `publicDir` is the copy, and the only one.
-    expect(code('tsup.config.ts')).toContain("publicDir: 'assets'");
+describe('the go-live data does NOT ship with the build', () => {
+  it('tsup copies nothing into dist/ — no `publicDir`, so no data reaches the image', () => {
+    expect(code('tsup.config.ts')).not.toMatch(/publicDir\s*:/u);
   });
 
-  it('the vehicle data is in the repository and readable', () => {
-    const dir = resolveGoLiveDataDir();
-    expect(dir, 'assets/fleet-go-live is present').not.toBeNull();
-    const parsed = parseCars(JSON.parse(readFileSync(join(dir as string, 'cars.json'), 'utf8')));
-    // 213 rows in the handover, four of them flagged deleted in the legacy system.
+  it('a step started without a folder finds none in this tree, and imports nothing', () => {
+    // `resolveGoLiveDataDir` still looks beside the bundle and in the source tree; neither holds
+    // the data now, so a dormant step that somebody starts by mistake reports «not in this build».
+    expect(resolveGoLiveDataDir()).toBeNull();
+    expect(existsSync(join(API_ROOT, 'assets'))).toBe(false);
+  });
+
+  it('no go-live spec reads a real file — every one builds its own synthetic folder', () => {
+    const specs = [
+      ...readdirSync(HERE)
+        .filter((name) => name.endsWith('.spec.ts'))
+        .map((name) => join('src/modules/fleet/go-live', name)),
+      ...readdirSync(join(API_ROOT, 'tests', 'integration'))
+        .filter((name) => name.startsWith('fleet-go-live') && name.endsWith('.spec.ts'))
+        .map((name) => join('tests/integration', name)),
+    ];
+    expect(specs.length).toBeGreaterThan(10);
+    for (const spec of specs) {
+      const source = code(spec);
+      expect(source, `${spec} reads no folder of real data`).not.toMatch(
+        /resolveGoLiveDataDir\(\)\s*as string|['"]assets['"]\s*,\s*['"]fleet-go-live['"]/u,
+      );
+    }
+  });
+});
+
+describe('a go-live folder, as the steps read one — SYNTHETIC', () => {
+  // The layout a step is handed (`run…GoLive(dataDir)`): the cars' export, their licence scans
+  // named for the car, the drivers' scans named for a seven-digit employee code. Invented cars,
+  // test plates, codes outside the company's range and scans of nobody.
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-go-live-layout-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const car = (code: string, n: number, over: Record<string, unknown> = {}) => ({
+    car_type: 'سوزوكى',
+    car_code: code,
+    plate_num: `ا ب ${String(n).padStart(4, '0')}`,
+    chassis_num: `TEST-CH-${String(n)}`,
+    motor_num: `TEST-EN-${String(n)}`,
+    joining_date: { $date: '2025-02-24T00:00:00.000Z' },
+    expiry_date: { $date: '2026-09-04T00:00:00.000Z' },
+    licens: 'برقاش م',
+    branch: 'المهندسين',
+    department: 'نقل اموال',
+    deleted: 0,
+    ...over,
+  });
+  writeFileSync(
+    join(dir, 'cars.json'),
+    JSON.stringify([
+      car('150', 1, { license_photo: '/uploads/cars_license_photos/150.jpg' }),
+      car('151', 2, { license_photo: '/uploads/cars_license_photos/151.jpg' }),
+      car('152', 3),
+      // The legacy system's own test rows: deleted, sharing one code — dropped before anything.
+      car('3333', 4, { deleted: 1 }),
+      car('3333', 5, { deleted: 1 }),
+    ]),
+  );
+  mkdirSync(join(dir, 'license-photos'));
+  for (const name of ['150.jpg', '151.jpg']) writeFileSync(join(dir, 'license-photos', name), '');
+  mkdirSync(join(dir, DRIVER_PHOTOS_DIR));
+  for (const name of ['9900026.jpg', '9900028.jpeg']) {
+    writeFileSync(join(dir, DRIVER_PHOTOS_DIR, name), '');
+  }
+
+  it('the cars are read, the deleted test rows dropped and counted', () => {
+    const parsed = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
     expect(parsed.rejected, 'every row can be read').toEqual([]);
-    expect(parsed.cars.length).toBe(209);
-    expect(parsed.skippedDeleted).toBe(4);
+    expect(parsed.cars.map((c) => c.code)).toEqual(['150', '151', '152']);
+    expect(parsed.skippedDeleted).toBe(2);
   });
 
-  it('the odometer book is there: all 20,322 rows are read — 747 of them already deleted, two it cannot fully read', () => {
-    const dir = resolveGoLiveDataDir() as string;
-    const parsed = parseCarsLog(JSON.parse(readFileSync(join(dir, CARS_LOG_FILE), 'utf8')));
-    expect(parsed.rows.length, 'EVERY row of the book — «متسبش داتا فاضيه»').toBe(20_322);
-    expect(parsed.rejected).toEqual([]);
-    expect(parsed.keptDeleted).toBe(747);
-    expect(parsed.unreadable.map((r) => r.reason)).toEqual([
-      '176: the date cannot be read',
-      '177: a reading is not a number',
-    ]);
-    // The book names rows on cars the handover did not have — «194», «تويوتا1» and, among the
-    // rows the old system had deleted, four more. Reported by the run, not fixed here.
-    const cars = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
-    const codes = new Set(cars.cars.map((car) => car.code));
-    const live = parsed.rows.filter((row) => !row.deletion.isDeleted && !row.unreadable);
-    expect([...new Set(live.filter((row) => !codes.has(row.code)).map((row) => row.code))].sort()).toEqual([
-      '194',
-      'تويوتا1',
-    ]);
-    expect(ODOMETER_GO_LIVE_MARK).toBe('go-live:odometer:v4');
-  });
-
-  it('every row of the odometer book is PLANNED, none dropped, and no car ends with two open periods', () => {
-    const dir = resolveGoLiveDataDir() as string;
-    const parsed = parseCarsLog(JSON.parse(readFileSync(join(dir, CARS_LOG_FILE), 'utf8')));
-    const cars = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
-    const registry = new Map(cars.cars.map((car, index) => [car.code, index.toString(16).padStart(24, '0')]));
-    const plan = planOdometerImport(parsed.rows, registry, new Map());
-    expect(plan.vehicles.reduce((sum, v) => sum + v.rows.length, 0)).toBe(20_322);
-    expect(plan.openedByPrevious, 'the 837 rows the book left with no opening reading').toBe(837);
-    expect(plan.deleted, 'the 747 the old system deleted, and the one whose date is not a date').toBe(748);
-    for (const vehicle of plan.vehicles) {
-      const open = vehicle.rows.filter((row) => !row.deleted && row.in === null);
-      expect(open.length, `${vehicle.code}: at most one open period — ux_open_period`).toBeLessThanOrEqual(1);
+  it('every licence scan is named for a car in the export', () => {
+    const parsed = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
+    const named = new Set(parsed.cars.map((c) => c.photo).filter((p): p is string => p !== null));
+    // A scan nobody's row points at would be imported by nothing and noticed by no one.
+    for (const photo of readdirSync(join(dir, 'license-photos'))) {
+      expect(named.has(photo), `${photo} belongs to a car`).toBe(true);
     }
   });
 
-  it('the workshop book is there: all 1,938 visits are read — 133 already deleted, five it cannot fully read', () => {
-    const dir = resolveGoLiveDataDir() as string;
-    const parsed = parseVisits(JSON.parse(readFileSync(join(dir, CAR_MAINTENANCE_FILE), 'utf8')));
-    expect(parsed.visits.length, 'EVERY visit in the book').toBe(1938);
-    expect(parsed.rejected).toEqual([]);
-    expect(parsed.keptDeleted).toBe(133);
-    // Two with no car, two whose out-date is not a date, one whose in-date is not. Every one of
-    // them is kept, with the book's own words on the visit, and written deleted.
-    expect(parsed.unreadable.map((r) => r.reason).sort()).toEqual([
-      '171 2025-04-06: the out-date cannot be read',
-      '209: the in-date cannot be read',
-      '517 2025-08-06: the out-date cannot be read',
-      'no car code',
-      'no car code',
-    ]);
-    const cars = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
-    const codes = new Set(cars.cars.map((car) => car.code));
-    const unknown = parsed.visits.filter((v) => !v.deletion.isDeleted && !v.unreadable && !codes.has(v.code));
-    expect(unknown.length, 'six visits').toBe(6);
-    expect(new Set(unknown.map((v) => v.code)).size, 'on five codes').toBe(5);
-    expect(MAINTENANCE_GO_LIVE_MARK).toBe('go-live:maintenance:v3');
-  });
-
-  it('the violations book is there: all 1,023 rows are read — 86 of them already deleted, every one readable', () => {
-    const dir = resolveGoLiveDataDir() as string;
-    const parsed = parseViolations(JSON.parse(readFileSync(join(dir, CAR_VIOLATIONS_FILE), 'utf8')));
-    expect(parsed.company.length + parsed.driver.length, 'EVERY row in the book').toBe(1023);
-    expect(parsed.rejected).toEqual([]);
-    expect(parsed.unreadable).toEqual([]);
-    expect(parsed.keptDeleted).toBe(86);
-    expect(parsed.company.filter((row) => !row.deletion.isDeleted).length, 'live statement rows').toBe(425);
-    expect(parsed.driver.filter((row) => !row.deletion.isDeleted).length, 'live fines').toBe(512);
-    expect(VIOLATIONS_GO_LIVE_MARK).toBe('go-live:violations:v3');
-  });
-
-  it('the accidents book is there: all 196 files are read — 12 of them already deleted, 25 without a date', () => {
-    const dir = resolveGoLiveDataDir() as string;
-    const parsed = parseAccidents(JSON.parse(readFileSync(join(dir, FLEET_ACCIDENT_FILE), 'utf8')));
-    expect(parsed.accidents.length, 'EVERY file in the book').toBe(196);
-    expect(parsed.rejected).toEqual([]);
-    expect(parsed.unreadable).toEqual([]);
-    expect(parsed.keptDeleted).toBe(12);
-    expect(parsed.accidents.filter((a) => a.occurredAt === null).length).toBe(25);
-    expect(ACCIDENTS_GO_LIVE_MARK).toBe('go-live:accidents:v3');
-  });
-
-  it('all 56 licence scans are there, and every one is named for a car in the data', () => {
-    const dir = resolveGoLiveDataDir() as string;
-    const photoDir = join(dir, 'license-photos');
-    expect(existsSync(photoDir)).toBe(true);
-    const photos = readdirSync(photoDir);
-    expect(photos.length).toBe(56);
-
-    const parsed = parseCars(JSON.parse(readFileSync(join(dir, 'cars.json'), 'utf8')));
-    const named = new Set(parsed.cars.map((car) => car.photo).filter((p): p is string => p !== null));
-    // A scan nobody's row points at would be imported by nothing and noticed by no one.
-    for (const photo of photos) expect(named.has(photo), `${photo} belongs to a car`).toBe(true);
-  });
-
-  it('all 41 driver scans are there, each named for an employee code, none twice', () => {
-    const dir = resolveGoLiveDataDir() as string;
-    const photoDir = join(dir, DRIVER_PHOTOS_DIR);
-    expect(existsSync(photoDir)).toBe(true);
-    const photos = readdirSync(photoDir);
-    expect(photos.length).toBe(41);
-    // `0100026` — branch `010`, employee `0026`: the company's own seven-digit code, and an
-    // image extension the registry takes. Anything else would be refused at boot.
-    for (const photo of photos) expect(photo, photo).toMatch(/^\d{7}\.(jpg|jpeg|png|webp)$/);
-    const stems = photos.map((photo) => photo.replace(/\.[^.]+$/, ''));
+  it('every driver scan is named for a seven-digit employee code, none twice', () => {
+    const photos = readdirSync(join(dir, DRIVER_PHOTOS_DIR));
+    // A seven-digit employee code and an image extension the registry takes. Anything else
+    // would be refused by the step.
+    for (const photo of photos) expect(photo, photo).toMatch(/^\d{7}\.(jpg|jpeg|png|webp)$/u);
+    const stems = photos.map((photo) => photo.replace(/\.[^.]+$/u, ''));
     expect(new Set(stems).size, 'one scan per driver').toBe(photos.length);
     const plan = planDriverPhotos(photos, []);
     expect(plan.notImages).toEqual([]);
     expect(plan.duplicates).toEqual([]);
   });
 
-  it('resolves the data beside the bundle first, then the source tree', () => {
-    // Two placements because there are two ways this runs: `dist/fleet-go-live` in the image that
-    // `publicDir` wrote, `apps/api/assets/fleet-go-live` under `tsx`. Neither is guessed at — each
-    // is checked for cars.json before it is used.
-    const source = code('src/modules/fleet/go-live/vehicles.ts');
-    expect(source).toContain("['fleet-go-live', '../../../../assets/fleet-go-live']");
+  it('the run keys stay where production left them', () => {
+    expect(ODOMETER_GO_LIVE_MARK).toBe('go-live:odometer:v4');
+    expect(MAINTENANCE_GO_LIVE_MARK).toBe('go-live:maintenance:v3');
+    expect(VIOLATIONS_GO_LIVE_MARK).toBe('go-live:violations:v3');
+    expect(ACCIDENTS_GO_LIVE_MARK).toBe('go-live:accidents:v3');
+    expect([CARS_LOG_FILE, CAR_MAINTENANCE_FILE, CAR_VIOLATIONS_FILE, FLEET_ACCIDENT_FILE]).toEqual(
+      ['cars-log.json', 'car-maintenance.json', 'car-violations.json', 'fleet-accident.json'],
+    );
   });
 });

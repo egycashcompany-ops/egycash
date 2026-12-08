@@ -81,7 +81,9 @@ export const acceptableAttestation = (attestationObject: string): boolean => {
 };
 
 // The validated request body, in the library's shape: optional members present only when sent
-// (exact optional types), and no extension results — none are asked for, so none are read.
+// (exact optional types), and no extension results. Sign-in asks for no extension; registration
+// asks for PRF (ADR-043) only so the phone can use it later, on its own — the server reads no
+// result, so whatever the device answered is dropped here rather than handed to the library.
 export const forLibraryAuthentication = (
   response: PasskeyAuthenticationResponse,
 ): AuthenticationResponseJSON => ({

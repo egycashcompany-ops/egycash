@@ -3,7 +3,7 @@
 // Both read through `me` — the id comes from the token, never from the page — and both answer
 // "nothing" rather than an error for an account with no employee behind it (an administrator, a
 // service account): that account still gets its welcome, without the personal card.
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { type MyEmployeeSummaryDto } from '@ecms/contracts';
 import { ApiError, api } from '../../shared/lib/api-client';
 import { useAuthedImage } from '../../shared/lib/authed-image';
@@ -26,9 +26,9 @@ export const useHasEmployee = (): boolean =>
     return me !== null && me.employeeId !== null && me.external === null;
   });
 
-export const useMyEmployeeSummary = () => {
-  const hasEmployee = useHasEmployee();
-  return useQuery({
+/** The summary's key and fetch as one value: the offline copy's prefetch reads it too. */
+export const myEmployeeSummaryQuery = () =>
+  queryOptions({
     queryKey: MY_SUMMARY_KEY,
     queryFn: async (): Promise<MyEmployeeSummaryDto | null> => {
       try {
@@ -39,6 +39,12 @@ export const useMyEmployeeSummary = () => {
         throw error;
       }
     },
+  });
+
+export const useMyEmployeeSummary = () => {
+  const hasEmployee = useHasEmployee();
+  return useQuery({
+    ...myEmployeeSummaryQuery(),
     enabled: hasEmployee,
     staleTime: 5 * 60_000,
   });

@@ -77,7 +77,7 @@ const query = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.searchDirectoryEmployees.mockResolvedValue(page([listing(EMPLOYEE, '0100026')]));
+  mocks.searchDirectoryEmployees.mockResolvedValue(page([listing(EMPLOYEE, '9910026')]));
   mocks.getDirectoryIdentityFactsBatch.mockResolvedValue(
     new Map([[EMPLOYEE, facts('29003141234567')]]),
   );
@@ -113,7 +113,7 @@ describe('security employee register', () => {
 
   it('asks for the whole page’s identity facts in one call', async () => {
     mocks.searchDirectoryEmployees.mockResolvedValue(
-      page([listing(EMPLOYEE, '0100026'), listing(OTHER, '0100027')]),
+      page([listing(EMPLOYEE, '9910026'), listing(OTHER, '9910027')]),
     );
     mocks.getDirectoryIdentityFactsBatch.mockResolvedValue(new Map());
 
@@ -134,7 +134,7 @@ describe('security employee register', () => {
     expect(row?.educationLevel).toBeNull();
     expect(row?.militaryStatus).toBeNull();
     // The roster facts are still there — the row is a person, just one with no file on them.
-    expect(row?.code).toBe('0100026');
+    expect(row?.code).toBe('9910026');
   });
 
   it('answers a null national ID as null rather than masking nothing', async () => {

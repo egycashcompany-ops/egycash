@@ -66,7 +66,7 @@ export const RosterFlagMark = ({
   flag,
 }: {
   on: boolean;
-  /** «سلاح — أحمد سيد محمود»: the flag, then whose. */
+  /** «سلاح — نادر حلمي تجريبي»: the flag, then whose. */
   label: string;
   /** Said after the label — where this one is recorded instead. */
   note: string;
@@ -97,7 +97,7 @@ export const RosterFlagToggle = ({
   on: boolean;
   /** It differs from what is saved — ringed until «حفظ». */
   pending: boolean;
-  /** «سلاح — أحمد سيد محمود»: the flag, then whose. */
+  /** «سلاح — نادر حلمي تجريبي»: the flag, then whose. */
   label: string;
   /** Said on hover after the label while the cell is waiting — «تغيير لم يُحفظ بعد». */
   pendingNote: string;

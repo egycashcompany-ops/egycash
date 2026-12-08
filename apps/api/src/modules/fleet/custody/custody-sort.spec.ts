@@ -112,7 +112,7 @@ describe('sortCustodyMovements', () => {
   it('orders the driver as a word, and a receipt with no driver last in BOTH directions', () => {
     const rows = [
       row('none', { driverName: null, source: 'maintenance' }),
-      row('m', { driverName: 'محمد رأفت' }),
+      row('m', { driverName: 'محمد الشبراوي' }),
       row('a', { driverName: 'أحمد' }),
       row('blank', { driverName: '  ' }),
     ];

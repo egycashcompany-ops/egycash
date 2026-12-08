@@ -45,7 +45,7 @@ const carLabel = (t: Translate, holder: MobileLineHolderFacts): string => {
 };
 
 /**
- * The holder in one line of text — «محمد أحمد علي (0100052)», or «سيارة 204 — س ص 63». An employee
+ * The holder in one line of text — «محمد أحمد علي (9900001)», or «سيارة 204 — س ص 63». An employee
  * HR cannot name is shown by the code, then the id the row carries, never by a guess.
  */
 export const mobileLineHolderLabel = (t: Translate, holder: MobileLineHolderFacts): string => {

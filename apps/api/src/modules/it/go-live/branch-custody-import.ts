@@ -15,10 +15,12 @@
 //     reported: which of the two the sheet means is not known until somebody reads the label;
 //   · a device the register already holds: «أكمّل الناقص بس» — only what is EMPTY is filled; a
 //     value already on the register is kept, and reported where the sheet says otherwise.
-// What came out of that review is `assets/it-go-live/branch-custody-2026-11.json`, and this file is
-// the part of the go-live that is pure: the file's shape, the device each line is found on, what is
-// filled, moved or registered, and the words the asset and its history say it with. The writing is
-// `branch-custody.ts`.
+// What came out of that review was the step's file (`branch-custody-2026-11.json`), read once by the
+// deploy; it held the company's serials and tags, so it is not in the repository any more (the run
+// is done, and nothing starts the step). This file is the part of the go-live that is pure: the
+// file's shape, the device each line is found on, what is filled, moved or registered, and the
+// words the asset and its history say it with — and the asset register's bulk upload plans with
+// the same rules. The writing is `branch-custody.ts`.
 //
 // NOBODY IS IN THE FILE. The sheets say whose desk a device is on; none of it travels — a line is
 // its sheet and row, the device's identifiers, kind and specifications, and what the review decided.
@@ -430,7 +432,7 @@ const fieldsOf = (fill: CustodyFill): CustodyField[] =>
   );
 
 /**
- * An October all-in-one's serial — «MP30EPE1», eight characters. Its barcode reads it with a
+ * An October all-in-one's serial — «MP» and six letters or digits, eight characters. Its barcode reads it with a
  * leading «S» that is not part of the serial, and the October step takes «S»+serial on the
  * register for the same device (`aio-october.ts`): one the IT team scanned in by its barcode.
  * Only a serial of this shape has that twin — no other identifier grows an «S».
@@ -442,7 +444,7 @@ const BARCODE_S_SERIAL = /^MP[0-9A-Z]{6}$/u;
  *
  * A line is found by everything it is known by — the register's serial the review matched, its
  * serial and its tag — against every live device's serial number AND printed tag, without case;
- * an all-in-one's «MP30EP…» serial also against a serial number of «S» and that serial, its
+ * an all-in-one's «MP…» serial also against a serial number of «S» and that serial, its
  * barcode's spelling (`BARCODE_S_SERIAL`). One device: «أكمّل الناقص بس» — what it has no value
  * for is filled, what it has is kept (and reported where the sheet disagrees); and
  * «كل فرع فى فرعه» — a device in stock in another branch is moved to the sheet's, whatever the

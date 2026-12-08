@@ -62,7 +62,7 @@ const device = (id: string, holder: string | null): ItAssetDto =>
         ? null
         : {
             employeeId: holder,
-            employeeCode: '0100091',
+            employeeCode: '9910091',
             employeeName: 'هاني رأفت سليم',
             assignedAt: '2026-09-01T08:00:00.000Z',
           },

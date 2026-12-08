@@ -13,7 +13,7 @@ import { RELATIVES_PAPER_LABEL, renderRelativesPaperHtml } from './relatives-pap
 
 const APPLICANT: SecurityRelativesApplicantDto = {
   employeeId: 'e-1',
-  code: '0100031',
+  code: '9910031',
   fullNameAr: 'محمود محمد محمود أحمد',
   birth: '1990-04-11 — الجيزة',
   job: 'فرد أمن',

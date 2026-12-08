@@ -15,9 +15,9 @@
 // … إلى … — شيت الشركة», amount 0. Every file name is set in order («وطنية 4-10-2026.xlsx»).
 //
 // 6d: «تصحيح أرقام الكروت» writes one more line no one changes here, «تصحيح بيانات» (indigo): on a
-// crossed record «صُحّح رقم الكارت: كان •••• 2813 وأصبح •••• 0935 — تصحيح بيانات التشغيل», amount
+// crossed record «صُحّح رقم الكارت: كان •••• 0001 وأصبح •••• 0002 — تصحيح بيانات التشغيل», amount
 // «—», and what moved with the number (its PIN only when one is stored — else «تُرك فارغًا»); on
-// the 0849 pair the name and the go-live opening, amount the opening's difference. Last fours only,
+// the repair pair the name and the go-live opening, amount the opening's difference. Last fours only,
 // never a PIN. Every line older than the card's repair line is marked «سُجِّلت قبل التصحيح» — kept
 // exactly as it was: no top-up is said to have reached any particular physical card.
 import { useState } from 'react';

@@ -106,7 +106,7 @@ const plantEmployee = async (
     employeeNumber: code.slice(-4),
     code,
     status,
-    personal: { fullNameAr, nationalId: '28001010101010' },
+    personal: { fullNameAr, nationalId: '29001010100013' },
     employment: {
       jobTitleId: new Types.ObjectId(),
       departmentId: department,
@@ -244,8 +244,8 @@ beforeAll(async () => {
   await rbacService.ensureAssignment(assetsOnlyId, String(assetsOnlyRole._id), 'organization');
   assetsOnlyToken = await login('consumables-assets-only@ecms.local');
 
-  await plantEmployee(EMPLOYEE, '0101002', 'وليد صفوت جلال', 'active');
-  await plantEmployee(LEAVER, '0100001', 'شريف ممدوح فاروق', 'exited');
+  await plantEmployee(EMPLOYEE, '9911002', 'وليد صفوت جلال', 'active');
+  await plantEmployee(LEAVER, '9910001', 'شريف ممدوح فاروق', 'exited');
 
   // «كابلات بأنواعها» — the catalog's third kind.
   const type = await api.post('/catalog-items', {
@@ -428,7 +428,7 @@ describe('stock in and out', () => {
       'received',
       'received',
     ]);
-    expect(movements[0]).toMatchObject({ employeeCode: '0101002', employeeName: 'وليد صفوت جلال' });
+    expect(movements[0]).toMatchObject({ employeeCode: '9911002', employeeName: 'وليد صفوت جلال' });
     expect(movements[1]?.reason).toBe('كسر أثناء النقل');
   });
 
@@ -471,7 +471,7 @@ describe('issuing to an employee — «وأتبدل لمين واطبعله مذ
     expect(Number.isInteger(memo.memoNumber) && memo.memoNumber > 0).toBe(true);
     expect(memo).toMatchObject({
       employeeId: String(EMPLOYEE),
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       branchId: branchAId,
       notes: 'للمكتب الأمامي',
@@ -520,7 +520,7 @@ describe('issuing to an employee — «وأتبدل لمين واطبعله مذ
     expect(theirs[0]).toMatchObject({
       memoNumber: memo.memoNumber,
       memoSigned: false,
-      employeeCode: '0101002',
+      employeeCode: '9911002',
     });
     const installed = data<ItConsumableMovementDto[]>(
       await api.get(`/consumable-movements?assetId=${desktop.id}`),

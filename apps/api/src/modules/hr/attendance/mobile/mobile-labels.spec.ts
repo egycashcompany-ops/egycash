@@ -48,13 +48,13 @@ beforeEach(() => {
   world.employees = [
     {
       _id: ahmed,
-      code: '0100004',
+      code: '0910004',
       departmentId: security,
       personal: { fullNameAr: 'أحمد علي', fullNameEn: 'Ahmed Ali' },
     },
     {
       _id: mona,
-      code: '0100007',
+      code: '0910007',
       departmentId: new Types.ObjectId(),
       personal: { fullNameAr: 'منى سمير', fullNameEn: null },
     },
@@ -68,7 +68,7 @@ describe('employeeRefsOf', () => {
     expect(world.calls).toMatchObject({ employees: 1, departments: 1 });
     expect(refs.get(String(ahmed))).toEqual({
       id: String(ahmed),
-      code: '0100004',
+      code: '0910004',
       fullNameAr: 'أحمد علي',
       fullNameEn: 'Ahmed Ali',
       department: 'الأمن',

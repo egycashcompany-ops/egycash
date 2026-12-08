@@ -213,6 +213,47 @@ export default tseslint.config(
     },
   },
 
+  // The ATM → Fleet and ATM → Operations seams (docs/12-planning/atm-crew-board.md §2.3). The ATM
+  // crew board reads Fleet's ATM vans only through `atm/fleet-boundary.ts`, and Operations' catalogs
+  // (areas, sectors, shift types, the direction rule) only through `atm/operations-boundary.ts`;
+  // both export read functions and no repository. Anywhere else in ATM, an import of either module
+  // would hand ATM their write methods guarded by nothing but a comment. A rule rather than a
+  // convention, as the IT → Fleet seam above is.
+  {
+    files: ['apps/api/src/modules/atm/**/*.ts'],
+    ignores: [
+      'apps/api/src/modules/atm/fleet-boundary.ts',
+      'apps/api/src/modules/atm/operations-boundary.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            // Flat config REPLACES a rule's options rather than merging them, so the automation
+            // seam's pattern from the block above is restated here — omitting it would quietly
+            // switch that seam off for ATM.
+            {
+              group: ['**/platform/automation/*', '**/platform/automation/*/**'],
+              message:
+                "Import from 'platform/automation' (the barrel) — never a provider or internal. See ADR-018 and docs/02-architecture/automation-service.md.",
+            },
+            {
+              group: ['**/fleet', '**/fleet/**'],
+              message:
+                'ATM reads Fleet only through modules/atm/fleet-boundary.ts (read functions, no repository). See docs/12-planning/atm-crew-board.md §2.3.',
+            },
+            {
+              group: ['**/operations', '**/operations/**'],
+              message:
+                'ATM reads Operations only through modules/atm/operations-boundary.ts (the catalogs, read only). See docs/12-planning/atm-crew-board.md §2.3.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // A gold customer's company id is the ONE value that keeps one customer from reading another's
   // metal, so the type that carries it — `PortalCompany` — has exactly one producer: the cast
   // inside `requireGoldPortal`, which mints it only after proving the binding against the database.

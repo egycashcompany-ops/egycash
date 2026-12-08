@@ -12,6 +12,7 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
+import { ATM_WORD_KEYS } from '../operations/components/crew-plan-scope';
 import { ATM_SHORTCUTS } from './pages/AtmOverviewPage';
 
 const LOCALES: Locale[] = ['en', 'ar'];
@@ -375,6 +376,90 @@ const KEYS = [
   'systemAdmin.users.audit.atmBranchMove',
 ];
 
+/** «لوحة تشغيلة الصراف الآلي» — App. A.2's board keys and App. A.3 (S6). */
+const CREW_BOARD_KEYS = [
+  'atm.nav.crewBoard',
+  'atm.cards.crewBoard',
+  'atm.crew.title',
+  'atm.crew.branch',
+  'atm.crew.branchSelect',
+  'atm.crew.branchNone',
+  ...[
+    'vehicle',
+    'leader',
+    'specialist1',
+    'specialist2',
+    'sector',
+    'direction',
+    'time',
+    'type',
+    'actions',
+    'shift',
+  ].map((column) => `atm.crew.columns.${column}`),
+  'atm.crew.shift.morning',
+  'atm.crew.shift.evening',
+  'atm.crew.shift.both',
+  'atm.crew.shift.window.morning',
+  'atm.crew.shift.window.evening',
+  'atm.crew.shift.change',
+  'atm.crew.shift.eveningExists',
+  'atm.crew.shift.personClash',
+  'atm.crew.row.addEvening',
+  'atm.crew.row.removeEvening',
+  'atm.crew.row.removeBoth',
+  'atm.crew.sector.choose',
+  'atm.crew.sector.none',
+  'atm.crew.sector.archived',
+  'atm.crew.sector.empty',
+  'atm.crew.vehicles.title',
+  'atm.crew.vehicles.subtitle',
+  'atm.crew.vehicles.none',
+  'atm.crew.vehicles.search',
+  'atm.crew.vehicles.notAtm',
+  'atm.crew.noVans',
+  'atm.crew.people.notCrew',
+  'atm.crew.roster.none',
+  'atm.crew.roster.link',
+  'atm.crew.roster.emptyBranch',
+  'atm.crew.pools.emptyLeaders',
+  'atm.crew.pools.emptySpecialists',
+  // §20: the pools when nobody of the branch has a role set, and the way to set them.
+  'atm.crew.pools.noRoles',
+  'atm.crew.pools.rolesLink',
+  'atm.crew.viewOnly',
+  'atm.crew.placedTwice',
+  'atm.crew.short.leader',
+  'atm.crew.undo.kind.addEvening',
+  'atm.crew.undo.kind.removeEvening',
+  'atm.crew.undo.kind.shift',
+  'atm.crew.undo.kind.sector',
+  'atm.crew.saved',
+  'atm.crew.fileStem',
+];
+
+/** «القادة والأخصائيون» — App. A.2's roles keys and App. A.4's `atm.crewRoles.*` (S7). */
+const CREW_ROLES_KEYS = [
+  'atm.nav.crewRoles',
+  'atm.cards.crewRoles',
+  'atm.crewRoles.title',
+  ...['serial', 'code', 'name', 'jobTitle', 'role'].map(
+    (column) => `atm.crewRoles.columns.${column}`,
+  ),
+  'atm.crewRoles.role.leader',
+  'atm.crewRoles.role.specialist',
+  'atm.crewRoles.unset',
+  'atm.crewRoles.search',
+  'atm.crewRoles.counts',
+  'atm.crewRoles.rule',
+  'atm.crewRoles.saved.leader',
+  'atm.crewRoles.saved.specialist',
+  'atm.crewRoles.failed',
+  'atm.crewRoles.empty',
+  'atm.crewRoles.noMatch',
+  // §20: whoever is not set yet is not on the board.
+  'atm.crewRoles.unsetNotice',
+];
+
 describe('atm i18n catalog', () => {
   it.each(LOCALES)('every ATM key resolves in %s', (locale) => {
     const missing = KEYS.filter((key) => translate(locale, key) === key);
@@ -438,11 +523,187 @@ describe('atm i18n catalog', () => {
     expect(filled('moveRunning', {})).not.toMatch(/\{\{/);
   });
 
+  // The crew board's words on the shared crew pieces (docs/12-planning/atm-crew-board.md §10.4 P4):
+  // a key `ATM_WORDS` points to that the catalog lacks would reach the reader as `atm.crew.…`.
+  it.each(LOCALES)('every ATM_WORD_KEYS target resolves in %s', (locale) => {
+    expect(ATM_WORD_KEYS).toHaveLength(4);
+    const missing = ATM_WORD_KEYS.filter((key) => translate(locale, key) === key);
+    expect(missing).toEqual([]);
+  });
+
+  // «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md §12.7, S6): every key of App. A.3
+  // and A.2's board keys — the page words them by name, so a missing one reads as `atm.crew.…`.
+  it.each(LOCALES)('every ATM crew board key resolves in %s', (locale) => {
+    expect(CREW_BOARD_KEYS.filter((key) => translate(locale, key) === key)).toEqual([]);
+  });
+
+  // Each `ATM_CREW_*` refusal is said in the board's words (`atmPlanRefusal`, the save's toast).
+  it.each(LOCALES)('every ATM_CREW_* error code has its words in %s', (locale) => {
+    const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('ATM_CREW_'));
+    expect(codes).toHaveLength(8);
+    const missing = codes
+      .map((code) => `atm.crew.error.${code}`)
+      .filter((key) => translate(locale, key) === key);
+    expect(missing).toEqual([]);
+  });
+
+  // Every detail code of §8.1 and §8.7 steps 3–7, and OUT_OF_REACH, has its `atm.crew.refusal.*`
+  // (MIN_DATE is worded by `atm.crew.error.ATM_CREW_DAY_IN_PAST`).
+  it.each(LOCALES)('every refusal detail code has its words in %s', (locale) => {
+    const keys = [
+      ...['NOT_ACTIVE', 'NOT_ATM', 'OTHER_BRANCH', 'IN_WORKSHOP'].map(
+        (code) => `atm.crew.refusal.vehicle.${code}`,
+      ),
+      ...['NOT_CREW', 'EXITED', 'ABSENT', 'ON_LEAVE', 'NO_ROLE', 'WRONG_SLOT'].map(
+        (code) => `atm.crew.refusal.person.${code}`,
+      ),
+      ...[
+        'DUPLICATE_ROW_ID',
+        'SAME_PERSON_IN_ROW',
+        'VAN_SHIFT_TAKEN',
+        'PERSON_SHIFT_TAKEN',
+        'EVENING_ROW_COLOUR',
+        'UNKNOWN_ROW',
+        'TOO_SMALL',
+        'TOO_BIG',
+      ].map((code) => `atm.crew.refusal.plan.${code}`),
+      'atm.crew.refusal.OUT_OF_REACH',
+      'atm.crew.error.ATM_CREW_DAY_IN_PAST',
+    ];
+    expect(keys.filter((key) => translate(locale, key) === key)).toEqual([]);
+  });
+
+  // The words the board fills in by name — a placeholder the page does not send would show raw.
+  it.each(LOCALES)('the crew board’s words name what they say, in %s', (locale) => {
+    const filled = (key: string, params: Record<string, string>): string =>
+      translate(locale, key, params);
+    expect(filled('atm.crew.row.addEvening', { van: 'ATM-T01' })).toContain('ATM-T01');
+    expect(filled('atm.crew.placedTwice', { morning: 'ATM-T01', evening: 'ATM-T02' })).toMatch(
+      /ATM-T01.*ATM-T02/u,
+    );
+    expect(filled('atm.crew.shift.personClash', { name: 'N' })).toContain('N');
+    expect(filled('atm.crew.sector.archived', { name: 'S' })).toContain('S');
+    expect(filled('atm.crew.refusal.vehicle.IN_WORKSHOP', { code: 'ATM-T05' })).toContain(
+      'ATM-T05',
+    );
+    expect(filled('atm.crew.saved', { count: '3' })).toContain('3');
+  });
+
+  // «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §12.7, S7): A.2's roles keys and A.4's
+  // `atm.crewRoles.*` — the screen words them by name, so a missing one reads as `atm.crewRoles.…`.
+  it.each(LOCALES)('every roles screen key resolves in %s', (locale) => {
+    expect(CREW_ROLES_KEYS.filter((key) => translate(locale, key) === key)).toEqual([]);
+  });
+
+  // The words the roles screen fills in by name — a placeholder it does not send would show raw.
+  it.each(LOCALES)('the roles screen’s words name what they say, in %s', (locale) => {
+    const filled = (key: string, params: Record<string, string>): string =>
+      translate(locale, key, params);
+    expect(filled('atm.crewRoles.counts', { leaders: '4', specialists: '7', unset: '2' })).toMatch(
+      /4.*7.*2/u,
+    );
+    expect(filled('atm.crewRoles.saved.leader', { name: 'N' })).toContain('N');
+    expect(filled('atm.crewRoles.saved.specialist', { name: 'N' })).toContain('N');
+    expect(filled('atm.crewRoles.failed', { name: 'N' })).toContain('N');
+    expect(filled('atm.crewRoles.noMatch', { term: 'T' })).toContain('T');
+  });
+
+  // App. A.4's two changed values (R-5, §8.4): the card's ticks now choose the crew board's people
+  // too, so its hint names both screens, and the system settings' description names the board.
+  it.each(LOCALES)('the leader list’s words name the crew screens, in %s', (locale) => {
+    const hint = translate(locale, 'atm.settings.leaders.hint');
+    expect(hint).toContain(translate(locale, 'atm.nav.crewBoard'));
+    expect(hint.toLowerCase()).toContain(translate(locale, 'atm.nav.crewRoles').toLowerCase());
+    expect(
+      translate(locale, 'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds'),
+    ).toContain(translate(locale, 'atm.nav.crewBoard'));
+  });
+
+  // §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «الصراف الالى مش هيختار ادارات
+  // هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». The card's people are listed on «القادة
+  // والأخصائيون»; the ATM crew board offers only those set there; the maintenance leader list is as
+  // before.
+  it.each([
+    [
+      'ar',
+      'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا.',
+    ],
+    [
+      'en',
+      'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and are listed on Leaders and specialists, each in their branch; the ATM crew board offers only those set there as a leader or a specialist.',
+    ],
+  ] as const)(
+    'the leader list’s hint: listed on «القادة والأخصائيون», offered once set (§20), in %s',
+    (locale, words) => {
+      expect(translate(locale, 'atm.settings.leaders.hint')).toBe(words);
+    },
+  );
+
+  // The System settings description of the same setting says the same.
+  it.each([
+    [
+      'ar',
+      'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+    ],
+    [
+      'en',
+      'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists; the ATM crew board offers only those set there as a leader or a specialist. When none is chosen, the department named ATM is used.',
+    ],
+  ] as const)(
+    'the System settings description of the leader list (§20), in %s',
+    (locale, words) => {
+      expect(
+        translate(locale, 'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds'),
+      ).toBe(words);
+    },
+  );
+
+  // §20 — the board's pools and its refusal, and the roles screen's line, in both languages.
+  it.each([
+    [
+      'ar',
+      'لم يُحدَّد بعد قائد ولا أخصائي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
+      'تحديد القادة والأخصائيين',
+      'لا يوجد أخصائيون — يُحدَّدون في «القادة والأخصائيون»',
+      'N لم يُحدَّد دوره بعد في «القادة والأخصائيون»، فلا يُعيَّن على اللوحة حتى يُحدَّد',
+      'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا.',
+    ],
+    [
+      'en',
+      "Nobody of this branch's crew is set as a leader or a specialist yet; the board offers only those whose role is set on Leaders and specialists.",
+      'Set the leaders and specialists',
+      'No specialists — they are set on Leaders and specialists',
+      'N has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
+      'Anyone not set yet is not offered on the ATM crew board until set as a leader or a specialist.',
+    ],
+  ] as const)(
+    'the words of the roles set by hand (§20), in %s',
+    (locale, noRoles, link, emptySpecialists, noRole, unset) => {
+      expect(translate(locale, 'atm.crew.pools.noRoles')).toBe(noRoles);
+      expect(translate(locale, 'atm.crew.pools.rolesLink')).toBe(link);
+      expect(translate(locale, 'atm.crew.pools.emptySpecialists')).toBe(emptySpecialists);
+      expect(translate(locale, 'atm.crew.refusal.person.NO_ROLE', { name: 'N' })).toBe(noRole);
+      expect(translate(locale, 'atm.crewRoles.unsetNotice')).toBe(unset);
+      // The pre-§18 words of the badge and the counts.
+      expect(translate(locale, 'atm.crewRoles.unset')).toBe(
+        locale === 'ar' ? 'لم يُحدَّد بعد' : 'Not set yet',
+      );
+    },
+  );
+
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {
     const missing = ATM_SHORTCUTS.flatMap((shortcut) => [
       shortcut.titleKey,
       shortcut.descKey,
     ]).filter((key) => translate(locale, key) === key);
     expect(missing).toEqual([]);
+  });
+});
+
+// §19 (2026-12-06) — the two ATM crew screens open on the context's default: no line asks for a
+// branch while one is offered, and the one that did is gone from both catalogs.
+describe('no ATM crew screen asks for a branch (§19)', () => {
+  it.each(['ar', 'en'] as const)('%s', (locale) => {
+    expect(translate(locale, 'atm.crew.branchChoose')).toBe('atm.crew.branchChoose');
   });
 });

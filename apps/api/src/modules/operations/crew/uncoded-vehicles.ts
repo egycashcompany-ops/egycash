@@ -10,36 +10,18 @@
 // its plate and its make. One whose plate names nothing either cannot be told from the next: left
 // out of the lists and counted, to be put right in «الحركة» → «السيارات». Fleet's data is never
 // written here.
+//
+// `NamedVehicle`, `uncodedOf` and `isUnidentified` moved unchanged to `@ecms/contracts`
+// (operations-vehicle-codes.ts, beside `vehicleCodeNamesNothing`) so the ATM crew board names its
+// cars alike (docs/12-planning/atm-crew-board.md §8.3); they are re-exported here, so their callers
+// read them where they always did.
 import {
   compareVehicleCodesNaturally,
   compareVehiclesForPicker,
-  vehicleCodeNamesNothing,
-  type LocalizedString,
   type OperationsUncodedVehicleDto,
 } from '@ecms/contracts';
 
-/** What of a Fleet car names it: its code, its plate, its type. */
-export interface NamedVehicle {
-  vehicleCode: string;
-  plateNumber: string;
-  typeId: string;
-}
-
-/**
- * The car named by its plate and its make when its code names nothing — null for a car with a
- * code (it is named by its code, as always).
- */
-export const uncodedOf = (
-  vehicle: NamedVehicle,
-  typeNames: ReadonlyMap<string, LocalizedString>,
-): OperationsUncodedVehicleDto | null =>
-  vehicleCodeNamesNothing(vehicle.vehicleCode)
-    ? { plateNumber: vehicle.plateNumber.trim(), typeName: typeNames.get(vehicle.typeId) ?? null }
-    : null;
-
-/** Neither its code nor its plate names it: nothing on a list would tell it from the next. */
-export const isUnidentified = (vehicle: NamedVehicle): boolean =>
-  vehicleCodeNamesNothing(vehicle.vehicleCode) && vehicleCodeNamesNothing(vehicle.plateNumber);
+export { isUnidentified, uncodedOf, type NamedVehicle } from '@ecms/contracts';
 
 /** Codes naturally — 61, 101, 150 … — a code that names nothing last (the contracts' rule). */
 export const byVehicleCodeNaturally = (a: string, b: string): number =>

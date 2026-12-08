@@ -88,18 +88,18 @@ const row = (key: string, serial: string, over: Partial<AssetSpecsRow> = {}): As
 });
 
 const ROWS: AssetSpecsRow[] = [
-  row('جرد الأجهزة صف 3', 'B6K1QD3', { storage: 'HDD' }),
-  row('جرد الأجهزة صف 5', 'DQ8L933'),
-  // The sheet's «JSJSZXMS3» is the register's «JSZXMS3» — matched with the owner.
-  row('جرد الأجهزة صف 2', 'JSJSZXMS3', { registerSerial: 'JSZXMS3' }),
-  row('جرد الأجهزة صف 4', '4S58033', { storage: 'HDD' }),
-  row('جرد الأجهزة صف 10', 'DB6CN33', { memory: '16 GB' }),
+  row('جرد الأجهزة صف 3', 'TEST-CCCNNN00', { storage: 'HDD' }),
+  row('جرد الأجهزة صف 5', 'TEST-EEEEEE00'),
+  // The sheet's «TEST-EEEWWW0D» is the register's «TEST-EEEWWW0E» — matched with the owner.
+  row('جرد الأجهزة صف 2', 'TEST-EEEWWW0D', { registerSerial: 'TEST-EEEWWW0E' }),
+  row('جرد الأجهزة صف 4', 'TEST-BBBNNN03', { storage: 'HDD' }),
+  row('جرد الأجهزة صف 10', 'TEST-DDDZZZ00', { memory: '16 GB' }),
   // Only a deleted device has it — gone from the register.
-  row('جرد الأجهزة صف 6', '7F65YQ3'),
+  row('جرد الأجهزة صف 6', 'TEST-AAAFFF0B'),
   row('جرد الأجهزة صف 99', 'NOPE123'),
 ];
 
-/** The specifications the IT team typed on DQ8L933 before the sheet arrived. */
+/** The specifications the IT team typed on TEST-EEEEEE00 before the sheet arrived. */
 const TYPED_SPECS = {
   processor: 'Intel Core i5',
   memory: null,
@@ -123,17 +123,17 @@ const asset = (_id: Types.ObjectId) => ItAssetModel.findById(_id).lean().exec();
 
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
-  await plantAsset(BARE, 'AST-00010', 'B6K1QD3', {});
+  await plantAsset(BARE, 'AST-00010', 'TEST-CCCNNN00', {});
   // Edited three times already: its version is not the first.
-  await plantAsset(TYPED, 'AST-00011', 'DQ8L933', { specs: TYPED_SPECS, __v: 3 });
+  await plantAsset(TYPED, 'AST-00011', 'TEST-EEEEEE00', { specs: TYPED_SPECS, __v: 3 });
   // Registered before the register had specifications at all — no `specs` on the row.
-  await plantAsset(MISTYPED, 'AST-00012', 'JSZXMS3', {});
+  await plantAsset(MISTYPED, 'AST-00012', 'TEST-EEEWWW0E', {});
   await ItAssetModel.collection.updateOne({ _id: MISTYPED }, { $unset: { specs: '' } });
-  await plantAsset(LOWER_CASE, 'AST-00013', '4s58033', {});
-  await plantAsset(COMPLETE, 'AST-00014', 'DB6CN33', {
+  await plantAsset(LOWER_CASE, 'AST-00013', 'test-bbbnnn03', {});
+  await plantAsset(COMPLETE, 'AST-00014', 'TEST-DDDZZZ00', {
     specs: { ...EMPTY, processor: 'Intel Core i7', memory: '16GB', storage: 'SSD' },
   });
-  await plantAsset(new Types.ObjectId(), 'AST-00015', '7F65YQ3', {
+  await plantAsset(new Types.ObjectId(), 'AST-00015', 'TEST-AAAFFF0B', {
     isDeleted: true,
     deletedAt: new Date('2026-10-20T09:00:00.000Z'),
   });
@@ -168,8 +168,8 @@ describe('adding the devices’ specifications', () => {
       corrected: [
         {
           key: 'جرد الأجهزة صف 2',
-          serial: 'JSJSZXMS3',
-          registerSerial: 'JSZXMS3',
+          serial: 'TEST-EEEWWW0D',
+          registerSerial: 'TEST-EEEWWW0E',
           assetCode: 'AST-00012',
         },
       ],
@@ -184,7 +184,7 @@ describe('adding the devices’ specifications', () => {
         },
       ],
       notFound: [
-        { key: 'جرد الأجهزة صف 6', serial: '7F65YQ3' },
+        { key: 'جرد الأجهزة صف 6', serial: 'TEST-AAAFFF0B' },
         { key: 'جرد الأجهزة صف 99', serial: 'NOPE123' },
       ],
       ambiguous: [],

@@ -1,10 +1,16 @@
 // The company ID card (كارنيه الشركة), drawn exactly as the current system prints it.
 //
 // Everything here is read off that system's own PDF: the page is 252 x 158.4 pt (88.9 x 55.88 mm),
-// the artwork behind the text is its own embedded picture (`/id-card/card-front-template.png`: logo,
-// purple corner, watermark, photo frame and the executive's signature), the text is Times New
-// Roman Bold, and every position and size below is the PDF's, in points from its bottom-left
-// corner. Only the photo and the words change from card to card.
+// the artwork behind the text is its own embedded picture (`/id-card/card-front-unsigned-template.png`:
+// logo, purple corner, watermark and photo frame), the text is Times New Roman Bold, and every
+// position and size below is the PDF's, in points from its bottom-left corner. Only the photo and
+// the words change from card to card.
+//
+// THE SIGNATURE IS NOT IN THE ARTWORK. The owner's choice («التوقيع يتحفظ محمي»): the picture every
+// browser downloads ships unsigned, and the signature is a private file HR uploads in «إعدادات
+// الكارنيه». A session holding the card's print grant fetches it and hands it to `drawFront`, which
+// draws it where the old artwork carried it; without one the card prints unsigned. The signer's
+// name and title under it are HR's settings too — nothing about the signer lives in this code.
 //
 // Pure canvas drawing — no React — so the preview, the print sheet and a test all draw the same card.
 import {
@@ -32,23 +38,29 @@ const HINT = '#9a9aa6';
 const FONT = '"Times New Roman", "Noto Naskh Arabic", serif';
 const PURPLE = '#3e3f98';
 const PURPLE_LIGHT = '#5d5faa';
-const TEMPLATE_URL = '/id-card/card-front-template.png';
+const TEMPLATE_URL = '/id-card/card-front-unsigned-template.png';
 
 /** What the card says. Empty fields draw as grey stand-ins in the preview. */
 export interface IdCardFace {
   name: string;
   job: string;
-  /** The Global Employee Number, top left (e.g. 2815). */
+  /** The Global Employee Number, top left (e.g. 0015). */
   number: string;
-  /** The Employee Code (e.g. 0102815). */
+  /** The Employee Code (e.g. 9900015). */
   code: string;
   nationalId: string;
+  /** Printed under the signature, from «إعدادات الكارنيه»; '' prints nothing. */
   signerName: string;
   signerTitle: string;
 }
 
-/** The signer the current cards carry, under the signature printed in the artwork. */
-export const DEFAULT_SIGNER = { name: 'لــواء أح / جمــال أبوإسماعيل', title: 'المدير التنفيذى' };
+/**
+ * Where the signature goes, in the PDF's points from its bottom-left corner: left of the «التوقيع»
+ * label, under the photo frame and above the signer's name — the box the old artwork's signature
+ * filled. The picture is fitted inside it whole and centred, never stretched.
+ */
+export const SIGNATURE_BOX_PT = { left: 17, bottom: 23, width: 46, height: 21 } as const;
+
 export const BACK_TAGLINE = 'TECHNOLOGICAL CASH TRANSFER';
 
 const x = (pt: number): number => pt * K;
@@ -139,12 +151,37 @@ const drawPhotoInFrame = (
   );
 };
 
-/** The front: the original artwork, the photo in its frame, and the employee's details. */
+/**
+ * The signature, fitted whole into its box and centred. Multiplied onto the artwork rather than
+ * pasted over it, so a picture scanned on white paper leaves the watermark under it visible — white
+ * multiplies to nothing, ink stays ink.
+ */
+const drawSignature = (ctx: CanvasRenderingContext2D, signature: HTMLImageElement): void => {
+  if (signature.width <= 0 || signature.height <= 0) return;
+  const left = x(SIGNATURE_BOX_PT.left);
+  const top = y(SIGNATURE_BOX_PT.bottom + SIGNATURE_BOX_PT.height);
+  const w = x(SIGNATURE_BOX_PT.width);
+  const h = x(SIGNATURE_BOX_PT.height);
+  const scale = Math.min(w / signature.width, h / signature.height);
+  const dw = signature.width * scale;
+  const dh = signature.height * scale;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(signature, left + (w - dw) / 2, top + (h - dh) / 2, dw, dh);
+  ctx.restore();
+};
+
+/**
+ * The front: the unsigned artwork, the photo in its frame, the employee's details — and the
+ * signature, only when the caller has one to give (a session holding the card's print grant that
+ * found one on file). Without it the card prints unsigned.
+ */
 export const drawFront = (
   canvas: HTMLCanvasElement,
   art: HTMLImageElement | null,
   data: IdCardFace,
   photo: HTMLImageElement | null,
+  signature: HTMLImageElement | null = null,
 ): void => {
   const ctx = context(canvas);
   ctx.fillStyle = '#ffffff';
@@ -204,14 +241,20 @@ export const drawFront = (
     y(12.168),
   );
 
-  // The signer, centred under the signature in the PDF's boxes.
+  if (signature !== null) drawSignature(ctx, signature);
+
+  // The signer, centred under the signature in the PDF's boxes. An empty line prints nothing.
   ctx.fillStyle = INK;
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
-  fitText(ctx, data.signerName, 9, 90);
-  ctx.fillText(data.signerName, x(45.3), y(17.496));
-  fitText(ctx, data.signerTitle, 9, 60);
-  ctx.fillText(data.signerTitle, x(46.3), y(5.328));
+  if (data.signerName !== '') {
+    fitText(ctx, data.signerName, 9, 90);
+    ctx.fillText(data.signerName, x(45.3), y(17.496));
+  }
+  if (data.signerTitle !== '') {
+    fitText(ctx, data.signerTitle, 9, 60);
+    ctx.fillText(data.signerTitle, x(46.3), y(5.328));
+  }
 };
 
 /** The mark and the lettering in the logo's own proportions. `height` is the mark's height. */

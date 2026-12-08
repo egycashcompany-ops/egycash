@@ -183,8 +183,8 @@ beforeEach(() => {
   world.searched = [];
   world.listed = [];
   world.refs = new Map([
-    [String(ahmed), refOf(ahmed, '0100004', 'أحمد علي')],
-    [String(mona), refOf(mona, '0100007', 'منى سمير')],
+    [String(ahmed), refOf(ahmed, '0910004', 'أحمد علي')],
+    [String(mona), refOf(mona, '0910007', 'منى سمير')],
   ]);
   world.names = new Map([[HR, 'مسؤول الموارد']]);
   world.audit = [];
@@ -201,7 +201,7 @@ describe('the registered phones list', () => {
     expect(page.items).toEqual([
       {
         id: String(world.devices[0]?.['_id']),
-        employee: refOf(ahmed, '0100004', 'أحمد علي'),
+        employee: refOf(ahmed, '0910004', 'أحمد علي'),
         status: 'active',
         label: 'Samsung SM-A546E · Chrome 131',
         platform: 'android',
@@ -225,7 +225,7 @@ describe('the registered phones list', () => {
       SCOPE,
     );
     expect(world.searched).toEqual(['منى']);
-    expect(page.items.map((d) => d.employee.code)).toEqual(['0100007']);
+    expect(page.items.map((d) => d.employee.code)).toEqual(['0910007']);
   });
 
   it('matches nobody when the search names nobody — never everybody', async () => {
@@ -350,7 +350,7 @@ describe('the refused attempts review', () => {
       {
         id: String(world.attempts[0]?.['_id']),
         at: '2026-11-30T06:00:00.000Z',
-        employee: refOf(ahmed, '0100004', 'أحمد علي'),
+        employee: refOf(ahmed, '0910004', 'أحمد علي'),
         kind: 'in',
         reason: 'outsideAreas',
         position: { lat: 30.05, lng: 31.24, accuracyMeters: 12 },
@@ -378,7 +378,7 @@ describe('the refused attempts review', () => {
         ip: null,
         userAgent: null,
       } as never,
-      refOf(ahmed, '0100004', 'أحمد علي'),
+      refOf(ahmed, '0910004', 'أحمد علي'),
     );
     expect(dto).toMatchObject({ position: null, nearestArea: null, deviceLabel: null, ip: null });
   });

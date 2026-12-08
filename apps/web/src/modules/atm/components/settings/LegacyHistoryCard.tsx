@@ -27,7 +27,11 @@ import { toast } from '../../../../shared/ui/toast/toast-store';
 import { formatNumber, localized } from '../../../../shared/lib/format';
 import { stepLegacyImport, undoLegacySource } from '../../api/settings-api';
 import { useMountedRef } from '../../lib/useMountedRef';
-import { useAtmLegacySources, useRestaleAtmLegacySources } from '../../api/settings-queries';
+import {
+  useAskAtmLegacySources,
+  useAtmLegacySources,
+  useRestaleAtmLegacySources,
+} from '../../api/settings-queries';
 import { ConfirmActionDialog } from '../ReplenishmentDialogs';
 import { LegacyHistoryDialog, type LegacyImportSubject } from './LegacyHistoryDialog';
 import {
@@ -98,6 +102,7 @@ export const LegacyHistoryCard = (): JSX.Element => {
   const can = useCan();
   const may = can(MANAGE);
   const sources = useAtmLegacySources(may);
+  const askSources = useAskAtmLegacySources();
   const restale = useRestaleAtmLegacySources();
   const [opening, setOpening] = useState<LegacyImportSubject | null>(null);
   const [undoing, setUndoing] = useState<AtmLegacySourceDto | null>(null);
@@ -201,7 +206,10 @@ export const LegacyHistoryCard = (): JSX.Element => {
   const confirmUndo = async (entry: AtmLegacySourceDto): Promise<void> => {
     setChecking(entry.source);
     try {
-      const fresh = (await sources.refetch()).data?.find((row) => row.source === entry.source);
+      // A read that fails leaves the rows on screen (the card keeps the rows it holds, failed or
+      // not) and asks with them; never one paused offline.
+      const now = await askSources().catch(() => sources.data);
+      const fresh = now?.find((row) => row.source === entry.source);
       // Asked only if the source still offers it: copies held, and no run it would refuse for.
       const run = fresh?.lastRun?.state === 'running' ? fresh.lastRun : null;
       if (
@@ -227,7 +235,9 @@ export const LegacyHistoryCard = (): JSX.Element => {
       <CardBody className="space-y-4">
         {sources.isLoading ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>
-        ) : sources.isError ? (
+        ) : sources.isError && sources.data === undefined ? (
+          // Only with nothing to show: a read that fails on the rows held (a refetch, «تراجع»'s own
+          // read) keeps them, said by the global toast or, while not online, by the banner.
           <ErrorState error={sources.error} onRetry={() => void sources.refetch()} />
         ) : (
           <ul className="space-y-2">

@@ -75,6 +75,7 @@ const rulesWith = (
     unknown?: readonly string[];
     archived?: readonly string[];
     heldBy?: Record<string, string>;
+    unmarked?: readonly string[];
   } = {},
 ): SwapRules => ({
   roleOf: (id) =>
@@ -88,6 +89,9 @@ const rulesWith = (
   awayOf: (id) => over.away?.[id] ?? null,
   typeMayGo: (typeId, toKey) =>
     over.archived?.includes(typeId) !== true || over.heldBy?.[typeId] === toKey,
+  ...(over.unmarked === undefined
+    ? {}
+    : { marked: (id: string) => over.unmarked?.includes(id) !== true }),
 });
 const RULES = rulesWith();
 
@@ -324,6 +328,28 @@ describe('the board’s rules keep an item where it is — named, never applied'
     ]);
     expect(result.a.slots).toEqual({ captain: ['c1'], specialist1: ['s1'], specialist2: [] });
     expect(result.b.slots.specialist2).toEqual(['s2']);
+  });
+
+  // Code review of §20, finding 3: the other row is a new seat, which the save refuses to somebody
+  // ticked neither «قائد» nor «أخصائي» (CIT) — or with no role recorded (ATM) — in any slot.
+  it('§20 — somebody marked neither stays: the other row would be a new seat the save refuses', () => {
+    const rules = rulesWith({ unmarked: ['s1'] });
+    const result = planSwap(V150, V213, picks(quickPick(V150, 'crew')), 'aToB', rules);
+    expect(result.refused).toEqual([{ from: 'a', item: 'person:s1', reason: 'noRole' }]);
+    expect(result.a.slots).toEqual({ captain: [], specialist1: ['s1'], specialist2: [] });
+    expect(result.b.slots).toEqual({
+      captain: ['c2', 'c1'],
+      specialist1: ['s3'],
+      specialist2: ['s2'],
+    });
+    for (const locale of ['ar', 'en'] as const) {
+      expect(translate(locale, 'operations.crewPlan.swap.reason.noRole')).not.toContain(
+        'operations.',
+      );
+    }
+    expect(translate('ar', 'operations.crewPlan.swap.reason.noRole')).toBe(
+      'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
+    );
   });
 
   it('somebody the roster no longer names is not judged here (the save reads his requirements)', () => {
@@ -812,7 +838,7 @@ describe('Round 34 D — the window’s presses: steps replayed on the two rows'
 });
 
 // Round 34 D critic — «moved there and back is no change» held only for a slot of one: the person came
-// home at the END of his slot (213's «أخصائي 1» [0300012, 0300014] came back [0300014, 0300012]), or
+// home at the END of his slot (213's «أخصائي 1» [0990012, 0990014] came back [0990014, 0990012]), or
 // in the other «أخصائي» when somebody else had come into his meanwhile — unmarked, «تطبيق» live, and
 // «حفظ» counting the row. Going home he takes his own seat back.
 describe('Round 34 D critic — moved there and back: home to his own seat', () => {
@@ -886,7 +912,7 @@ describe('Round 34 D critic — moved there and back: home to his own seat', () 
   });
 
   it('his own slot taken meanwhile: home in the other «أخصائي» — a change, and said so «من أخصائي 1»', () => {
-    // The critic's sequence: 0300012 to 255, 0200026 to 213 (into the room he left), 0300012 back.
+    // The critic's sequence: 0990012 to 255, 0980026 to 213 (into the room he left), 0990012 back.
     const steps = [
       step('aToB', [personItem('s12')]),
       step('bToA', [], [personItem('s26')]),
@@ -899,9 +925,9 @@ describe('Round 34 D critic — moved there and back: home to his own seat', () 
     const seats = swapSlotChanges({ a: V213B, b: V255 }, after);
     expect([...seats.a]).toEqual([['s12', 'specialist1']]);
     expect([...seats.b]).toEqual([]);
-    // He is home: no «من 255»; 0200026 is the one that came from 255.
+    // He is home: no «من 255»; 0980026 is the one that came from 255.
     expect([...swapArrivals({ a: V213B, b: V255 }, after).a]).toEqual([personItem('s26')]);
-    // 0200026 back to 255 too: 0300012 stays where he is now — still marked; moved there and back
+    // 0980026 back to 255 too: 0990012 stays where he is now — still marked; moved there and back
     // once more, he takes his own seat again and nothing is left changed.
     const home = replaySwap(
       V213B,

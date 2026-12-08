@@ -9,6 +9,7 @@ import { CommandPalette } from '../navigation/CommandPalette';
 import { NavPrefsProvider, useNavPrefs } from '../navigation/NavPrefs';
 import { useMyApplications } from '../navigation/me-applications-queries';
 import { flattenApps } from '../navigation/nav-model';
+import { OfflineBanner } from '../offline/OfflineBanner';
 
 // Record the current page into Recents (for the palette + future surfaces).
 const RecentTracker = (): null => {
@@ -49,9 +50,11 @@ const Shell = (): JSX.Element => {
   }, []);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950">
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950" data-surface="canvas">
       <RecentTracker />
       <Topbar onOpenSearch={() => setPaletteOpen(true)} />
+      {/* Not online: said once here rather than in a toast per screen (offline-mode §3.8). */}
+      <OfflineBanner className="shrink-0 border-b border-amber-200 dark:border-amber-900" />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         {/* A FLEX COLUMN, so a page can ask to be exactly this tall.

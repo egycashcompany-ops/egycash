@@ -152,6 +152,10 @@ describe('Attendance routes', () => {
     expect(page).not.toContain('useAttendanceDays(');
     expect(page).not.toContain('useAttendanceEmployeePeriod(');
     expect(page).not.toContain('employeeId:');
+    // The photo too: `/hr/employees/:id/photo` asks for `employee.view`, which an employee does not
+    // hold, so reading it from here was a 403 and an audited `permissionDenied` on every visit.
+    expect(page).toContain('useMyPhotoUrl()');
+    expect(page).not.toContain('useEmployeePhotoUrl');
   });
 });
 

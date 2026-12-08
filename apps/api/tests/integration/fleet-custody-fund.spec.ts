@@ -353,7 +353,8 @@ describe('«إجمالي العهدة» — the formula, before and as the lette
       ledger: { before: 0, after: 100000 },
       version: 0,
     });
-    // His names, as the set-up holds them now — the defaults, nobody saved yet.
+    // The set-up's names as it holds them now — the code defaults (offices, blank names), nobody
+    // saved yet.
     expect(first.signatures).toEqual((await fleetCustodyPapersService.getSettings()).papers.charge);
     expect(await fundNow()).toBe(100000);
   });

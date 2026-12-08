@@ -377,6 +377,56 @@ describe('deleting an account', () => {
 
 // ── Delete a role ───────────────────────────────────────────────────────────
 
+describe('a role still held by a deleted account', () => {
+  /** The account's permission version: bumped whenever its cached permissions are dropped. */
+  const permissionVersionOf = async (id: string): Promise<number> =>
+    (await UserModel.findById(id).lean<{ security: { permissionVersion: number } }>().exec())
+      ?.security.permissionVersion ?? -1;
+
+  it('can still be edited: the deleted holder is passed over, the live holder refreshed', async () => {
+    const roleId = await seedRole(['branch.view']);
+    // The deleted holder first, so it comes before the live one.
+    const gone = await seedUser('held-gone@ecms.local');
+    const live = await seedUser('held-live@ecms.local');
+    await rbacService.ensureAssignment(gone, roleId, 'organization');
+    await rbacService.ensureAssignment(live, roleId, 'organization');
+    expect((await deleteUser(gone)).status).toBe(204);
+    const before = await permissionVersionOf(live);
+
+    const read = await request(app)
+      .get(`/api/v1/platform/roles/${roleId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const edited = await request(app)
+      .patch(`/api/v1/platform/roles/${roleId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        permissionKeys: ['branch.view', 'user.view'],
+        version: data<{ version: number }>(read).version,
+      });
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    expect(await permissionVersionOf(live)).toBeGreaterThan(before);
+  });
+
+  it('is widened by a seed all the same — the boot’s addSystemRoleGrants does not stop at it', async () => {
+    const ess = await rbacService.ensureSystemRole(
+      'employee-self-service',
+      { en: 'Employee Self-Service', ar: 'الخدمة الذاتية للموظف' },
+      [],
+    );
+    const essId = String(ess._id);
+    const gone = await seedUser('ess-gone@ecms.local');
+    const live = await seedUser('ess-live@ecms.local');
+    await rbacService.ensureAssignment(gone, essId, 'own');
+    await rbacService.ensureAssignment(live, essId, 'own');
+    expect((await deleteUser(gone)).status).toBe(204);
+    const before = await permissionVersionOf(live);
+
+    const key = ess.permissionKeys.includes('branch.view') ? 'user.view' : 'branch.view';
+    await expect(rbacService.addSystemRoleGrants('employee-self-service', [key])).resolves.toBe(1);
+    expect(await permissionVersionOf(live)).toBeGreaterThan(before);
+  });
+});
+
 describe('deleting a role', () => {
   it('deletes one nobody holds', async () => {
     const roleId = await seedRole();

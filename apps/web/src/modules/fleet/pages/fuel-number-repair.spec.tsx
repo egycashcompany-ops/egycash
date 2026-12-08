@@ -26,7 +26,7 @@ import {
   repairPairOnly,
   repairPartial,
 } from '../fuel-number-repair-fixtures';
-import { NUMBER_REPAIR_PATH, REPAIR_AUDIT_PATH } from '../lib/fuel-number-repair';
+import { NUMBER_REPAIR_PATH, REPAIR_AUDIT_PATH, pairWordsOf } from '../lib/fuel-number-repair';
 import { FuelNumberRepairPage, NumberRepairView } from './FuelNumberRepairPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -169,7 +169,7 @@ const strayFours = (html: string): string[] =>
 describe('the review (sample 01, 02, 09)', () => {
   const html = view(REPAIR_CLEAN);
 
-  it('draws every one of the 17 records — three cycles and the 0849 pair', () => {
+  it('draws every one of the 17 records — three cycles and the pair', () => {
     expect(html).toContain('data-repair-page="pending"');
     for (const cycle of REPAIR_CLEAN.cycles) {
       expect(html).toContain(`data-repair-cycle="${cycle.n}"`);
@@ -177,15 +177,15 @@ describe('the review (sample 01, 02, 09)', () => {
       for (const row of cycle.rows) expect(rowOf(html, row.car)).toContain(row.name);
     }
     expect(html).toContain('data-repair-pair="ready"');
-    expect(rowOf(html, '530')).toContain('EGYCASH-1137-401485');
-    expect(rowOf(html, '283')).toContain('EGYCASH-8616-783211');
+    expect(rowOf(html, '530')).toContain('EGYCASH-9017-900015');
+    expect(rowOf(html, '283')).toContain('EGYCASH-9016-900014');
     expect(html.match(/data-repair-row="/gu)).toHaveLength(17);
   });
 
   it('writes a card number only as its printed start and last four', () => {
     const row = rowOf(html, '239');
-    expect(row).toContain('548 •••• 2813');
-    expect(row).toContain('548 •••• 0935');
+    expect(row).toContain('548 •••• 9001');
+    expect(row).toContain('548 •••• 9004');
     // No full card number anywhere on the page.
     expect(textOf(html)).not.toMatch(/\d{9,}/u);
   });
@@ -204,7 +204,7 @@ describe('the review (sample 01, 02, 09)', () => {
     expect(html).toContain('data-repair-no-pin="284,269,230,256,251"');
     // Today's PIN goes with today's number to the record that receives it.
     expect(textOf(rowOf(html, '239'))).toContain(
-      ar(`${N}pin.goes`, { number: '•••• 2813', car: '241' }),
+      ar(`${N}pin.goes`, { number: '•••• 9001', car: '241' }),
     );
   });
 
@@ -344,7 +344,7 @@ describe('the confirmation (sample 05)', () => {
     expect(dialog).toContain('−11,872.62');
     expect(dialog).toContain('+11,872.62');
     expect(textOf(dialog)).toContain(
-      'صُحّح رقم الكارت: كان •••• 2813 وأصبح •••• 0935 — تصحيح بيانات التشغيل',
+      'صُحّح رقم الكارت: كان •••• 9001 وأصبح •••• 9004 — تصحيح بيانات التشغيل',
     );
     expect(strayFours(dialog)).toEqual([]);
   });
@@ -392,12 +392,25 @@ describe('the confirmation (sample 05)', () => {
 describe('after execution (sample 06)', () => {
   const html = view(repairDone(), { permissions: [...EXECUTE, 'auditLog.view'] });
 
+  it('names the pair by the last four the dry run sends — the catalogue holds none', () => {
+    const { last4, carA, carB } = pairWordsOf(repairDone());
+    for (const key of ['pairName', 'kpi.pair', 'pair.title', 'done.title', 'next.three']) {
+      const text = ar(`${N}${key}`);
+      expect(text, key).toContain('{{last4}}');
+      expect(text.replace(/\{\{\w+\}\}/gu, ''), key).not.toMatch(/\d{4}/u);
+    }
+    expect(html).toContain(ar(`${N}next.three`, { last4, carA, carB }));
+    expect(textOf(html)).not.toContain('{{');
+  });
+
   it('the header says when and by whom; the rule gives way to the next step', () => {
     expect(html).toContain('data-repair-page="done"');
     expect(html).toContain('data-repair-status="done"');
     expect(textOf(html)).toContain('مدير الحركة');
     expect(html).toContain('data-repair-done="true"');
-    expect(html).toContain(ar(`${N}done.title`, { records: 17, crossed: 15 }));
+    expect(html).toContain(
+      ar(`${N}done.title`, { records: 17, crossed: 15, last4: pairWordsOf(repairDone()).last4 }),
+    );
     expect(html).toContain(ar(`${N}next.title`));
     expect(html).not.toContain('data-repair-rulebox');
   });
@@ -510,7 +523,7 @@ describe('a photo in a row', () => {
   it('opens the full photo only for a holder of the reveal grant', () => {
     const viewer = wrap(<RepairThumb photo={photo} verdict="ok" />, VIEW);
     expect(viewer).not.toContain('data-repair-thumb-open');
-    expect(viewer).toContain('•••• 0935');
+    expect(viewer).toContain('•••• 9004');
     const revealer = wrap(<RepairThumb photo={photo} verdict="ok" />, [
       ...VIEW,
       'fleetFuelCard.reveal',

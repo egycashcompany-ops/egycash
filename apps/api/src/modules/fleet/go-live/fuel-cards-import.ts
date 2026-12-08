@@ -18,9 +18,13 @@
 // date, so the latest date printed on the card's own photo wins over an older sheet row; each
 // is stored as the last day of its month («VALID THRU»). A card neither source dates is imported
 // with none, and its date is typed in later.
+//
+// A CARD IS NAMED BY ITS LAST FOUR in everything this writes out — a rejected row, the «unknown
+// code» and «car taken» lists, a failure (`masking.ts`). The number is the join, in memory only.
 import { Types } from 'mongoose';
 import { FLEET_FUEL_CARD_COMPANIES, type FleetFuelCardCompany } from '@ecms/contracts';
 import { FleetFuelCardModel } from '../fuel-cards/fuel-card.model';
+import { lastFour, masked } from './masking';
 
 /** The asset, under `apps/api/assets/fleet-go-live/`. */
 export const FUEL_CARDS_FILE = 'fuel-cards-2026-10-04.json';
@@ -67,7 +71,7 @@ export const parseFuelCards = (raw: unknown): { rows: FuelCardRow[]; rejected: s
     const balance = card.balance;
     const password = card.password === null ? null : text(card.password);
     const expiresAt = card.expiresAt === null ? null : text(card.expiresAt);
-    const where = `#${index + 1} ${number ?? '?'} (${sheetCode})`;
+    const where = `#${index + 1} ${number === null ? '?' : lastFour(number)} (${sheetCode})`;
     if (!isCompany(card.company)) rejected.push(`${where}: unknown company`);
     else if (number === null || !/^\d{4,40}$/u.test(number)) rejected.push(`${where}: bad number`);
     else if (name === null) rejected.push(`${where}: no name`);
@@ -107,9 +111,9 @@ export interface FuelCardsPlan {
   create: PlannedCard[];
   /** Numbers already on a live card — a re-run, or a card the clerk added by hand. */
   alreadyThere: string[];
-  /** «number — code»: the registry has no car with that code; imported on no car, by the code. */
+  /** «•••• last four — code»: no car of the registry has that code; imported on no car, by it. */
   unknownCodes: string[];
-  /** «number — code»: the car already holds a card of that company; imported on no car. */
+  /** «•••• last four — code»: the car already holds a card of that company; imported on no car. */
   carTaken: string[];
 }
 
@@ -138,13 +142,13 @@ export const planFuelCards = (
     }
     const vehicleId = vehicles.get(row.vehicleCode);
     if (vehicleId === undefined) {
-      plan.unknownCodes.push(`${row.number} — ${row.vehicleCode}`);
+      plan.unknownCodes.push(`${lastFour(row.number)} — ${row.vehicleCode}`);
       plan.create.push({ row, vehicleId: null, label: row.vehicleCode });
       continue;
     }
     const pair = `${vehicleId}|${row.company}`;
     if (taken.has(pair)) {
-      plan.carTaken.push(`${row.number} — ${row.vehicleCode}`);
+      plan.carTaken.push(`${lastFour(row.number)} — ${row.vehicleCode}`);
       plan.create.push({ row, vehicleId: null, label: row.vehicleCode });
       continue;
     }
@@ -184,7 +188,9 @@ export const applyFuelCards = async (
       });
       created += 1;
     } catch (error) {
-      failures.push(`${row.number}: ${error instanceof Error ? error.message : String(error)}`);
+      // The message too: a duplicate-key error quotes the number it refused.
+      const message = masked(error instanceof Error ? error.message : String(error));
+      failures.push(`${lastFour(row.number)}: ${message}`);
     }
   }
   return { created, failures };

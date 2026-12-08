@@ -105,16 +105,16 @@ const CAPTAIN = { isCaptain: true, hasWeapon: true };
 const BLUE = { isCaptain: true, isSpecialist: true };
 const RED = { isSpecialist: true };
 
-/** The owner's board: one saved row without a van — and a van with a crew on it. */
+/** A board: one saved row without a van — and a van with a crew on it. Invented people. */
 const ROSTER = [
-  person('0100007', 'احمد سيد بركة محمد', CAPTAIN),
-  person('0100008', 'محمد ياسر احمد علي', CAPTAIN),
-  person('0100016', 'هاني محمد صلاح الدين', CAPTAIN, 'absent'),
-  person('0200011', 'احمد سيد محمود محمود', BLUE),
-  person('0200052', 'مصطفى حمدي سليمان', BLUE, 'onLeave'),
-  person('0300012', 'اسلام مسعد عويس', RED),
-  person('0300021', 'عمرو سعيد محمد', RED, 'absent'),
-  person('0300057', 'مصطفى سعيد عبده', RED),
+  person('0970007', 'احمد سيد فهيم محمد', CAPTAIN),
+  person('0970008', 'محمد نزار احمد علي', CAPTAIN),
+  person('0970016', 'نزيه فاروق صلاح الدين', CAPTAIN, 'absent'),
+  person('0980011', 'احمد سيد شعبان شعبان', BLUE),
+  person('0980052', 'مصطفى عزمي رضوان', BLUE, 'onLeave'),
+  person('0990012', 'اسلام نصار عويضة', RED),
+  person('0990021', 'عمرو سرور محمد', RED, 'absent'),
+  person('0990057', 'مصطفى سرور عبده', RED),
 ];
 const LOOSE: PlanRow = { ...vehiclelessRow(1), key: 'loose:c-owner', crewId: 'c-owner' };
 const VAN: PlanRow = {
@@ -122,8 +122,8 @@ const VAN: PlanRow = {
   key: 'van:v-248',
   vehicleId: 'v-248',
   vehicleCode: '248',
-  // 0100008 leads it; 0300021 was put on it before HR recorded his absence.
-  slots: { captain: ['e-0100008'], specialist1: ['e-0300021'], specialist2: [] },
+  // 0970008 leads it; 0990021 was put on it before HR recorded his absence.
+  slots: { captain: ['e-0970008'], specialist1: ['e-0990021'], specialist2: [] },
 };
 const ROWS = [VAN, LOOSE];
 const ids = (list: { member: OperationsCrewMemberDto }[]): string[] =>
@@ -178,11 +178,11 @@ describe('E — the list a slot opens is the drop’s own rule', () => {
     expect(
       list.options.map((one) => `${one.member.code}:${one.section}:${String(one.pickable)}`),
     ).toEqual([
-      '0100007:free:true',
-      '0200011:free:true', // the BLUE after the green, as the pool lists them
-      '0100008:seated:true', // on van 248 — picked, he leaves it
-      '0100016:away:false',
-      '0200052:away:false',
+      '0970007:free:true',
+      '0980011:free:true', // the BLUE after the green, as the pool lists them
+      '0970008:seated:true', // on van 248 — picked, he leaves it
+      '0970016:away:false',
+      '0980052:away:false',
     ]);
     expect(list.options.find((one) => one.section === 'seated')?.seat).toEqual({
       key: VAN.key,
@@ -194,34 +194,46 @@ describe('E — the list a slot opens is the drop’s own rule', () => {
 
   it('offers nobody already in that very slot; somebody seated before his absence moves only on his row', () => {
     const own = slotPickList(ROSTER, ROWS, { key: VAN.key, slot: 'specialist2' }, '');
-    // 0300021 sits on 248 already, away: slot to slot on his own row is allowed, as the server does.
-    expect(own.options.find((one) => one.member.code === '0300021')).toMatchObject({
+    // 0990021 sits on 248 already, away: slot to slot on his own row is allowed, as the server does.
+    expect(own.options.find((one) => one.member.code === '0990021')).toMatchObject({
       section: 'away',
       pickable: true,
     });
     const elsewhere = slotPickList(ROSTER, ROWS, { key: LOOSE.key, slot: 'specialist1' }, '');
-    expect(elsewhere.options.find((one) => one.member.code === '0300021')).toMatchObject({
+    expect(elsewhere.options.find((one) => one.member.code === '0990021')).toMatchObject({
       section: 'away',
       pickable: false,
     });
     const same = slotPickList(ROSTER, ROWS, { key: VAN.key, slot: 'specialist1' }, '');
-    expect(ids(same.options)).not.toContain('e-0300021');
+    expect(ids(same.options)).not.toContain('e-0990021');
   });
 
   it('a full slot offers nothing to pick, and the search narrows by name or code, folded', () => {
     const full: PlanRow = {
       ...LOOSE,
-      slots: { captain: ['e-0100007', 'e-0200011'], specialist1: [], specialist2: [] },
+      slots: { captain: ['e-0970007', 'e-0980011'], specialist1: [], specialist2: [] },
     };
     const none = slotPickList(ROSTER, [VAN, full], { key: full.key, slot: 'captain' }, '');
     expect(none.options.every((one) => !one.pickable)).toBe(true);
     expect(
       ids(slotPickList(ROSTER, ROWS, { key: LOOSE.key, slot: 'captain' }, 'أحمد').options),
-      // «محمد ياسر احمد علي» too — on van 248, so after the free ones.
-    ).toEqual(['e-0100007', 'e-0200011', 'e-0100008']);
+      // «محمد نزار احمد علي» too — on van 248, so after the free ones.
+    ).toEqual(['e-0970007', 'e-0980011', 'e-0970008']);
     expect(
-      ids(slotPickList(ROSTER, ROWS, { key: LOOSE.key, slot: 'specialist1' }, '0300057').options),
-    ).toEqual(['e-0300057']);
+      ids(slotPickList(ROSTER, ROWS, { key: LOOSE.key, slot: 'specialist1' }, '0990057').options),
+    ).toEqual(['e-0990057']);
+  });
+
+  // §20 — «وانا اللى احدد مين قائد ومين اخصائى»: nobody ticked neither «قائد» nor «أخصائي» is on the
+  // board until he is ticked — no slot's list offers him, nor counts him free.
+  it('offers nobody ticked neither «قائد» nor «أخصائي», in any slot’s list', () => {
+    const unticked = person('0400001', 'رامي فاروق عادل', { hasSignature: true });
+    for (const slot of ['captain', 'specialist1', 'specialist2'] as const) {
+      const before = slotPickList(ROSTER, ROWS, { key: LOOSE.key, slot }, '');
+      const list = slotPickList([...ROSTER, unticked], ROWS, { key: LOOSE.key, slot }, '');
+      expect(ids(list.options), slot).not.toContain('e-0400001');
+      expect(list.free, slot).toBe(before.free);
+    }
   });
 
   // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى».
@@ -232,13 +244,13 @@ describe('E — the list a slot opens is the drop’s own rule', () => {
         list.options.map((one) => `${one.member.code}:${one.section}:${String(one.pickable)}`),
         slot,
       ).toEqual([
-        '0300012:free:true',
-        '0300057:free:true',
-        '0200011:free:true', // the BLUE one — at the end of the free part
+        '0990012:free:true',
+        '0990057:free:true',
+        '0980011:free:true', // the BLUE one — at the end of the free part
         // Away: the pools' own tails — those on no row first (blue last among them), then the one
         // on van 248 since before HR recorded his absence, who may not go to another row.
-        '0200052:away:false',
-        '0300021:away:false',
+        '0980052:away:false',
+        '0990021:away:false',
       ]);
       for (const option of list.options) {
         expect(
@@ -333,7 +345,7 @@ const parts = (
       members={ROSTER}
       rows={ROWS}
       ready
-      seatLabel={(employeeId) => (employeeId === 'e-0100008' ? '248 · قائد الطاقم' : null)}
+      seatLabel={(employeeId) => (employeeId === 'e-0970008' ? '248 · قائد الطاقم' : null)}
       onPick={() => undefined}
       onClose={() => undefined}
       {...over}
@@ -353,7 +365,7 @@ describe('E — the list, as Fleet’s «الحركة» draws its drivers', () =
       'captain',
       'dual',
     ]);
-    // Captains who fit and are free: 0100007 (green) and 0200011 (blue).
+    // Captains who fit and are free: 0970007 (green) and 0980011 (blue).
     expect(text(html)).toContain(
       `${t('operations.crewPlan.picker.offers')} ${t('operations.crewPlan.role.captain')} ${t('operations.crewPlan.picker.then')} ${t('operations.crewPlan.role.dual')} ${t('operations.crewPlan.picker.dualsLast')} ${t('operations.crewPlan.pools.free', { count: '٢' })}`,
     );
@@ -376,7 +388,7 @@ describe('E — the list, as Fleet’s «الحركة» draws its drivers', () =
     const listId = /aria-controls="([^"]+)"/u.exec(input)?.[1];
     const active = /aria-activedescendant="([^"]+)"/u.exec(input)?.[1];
     expect(html).toContain(`id="${String(listId)}" role="listbox"`);
-    expect(active).toMatch(/-o-e-0100007$/u);
+    expect(active).toMatch(/-o-e-0970007$/u);
     expect(html).toMatch(
       new RegExp(`id="${String(active)}" role="option" aria-selected="true"`, 'u'),
     );
@@ -395,20 +407,22 @@ describe('E — the list, as Fleet’s «الحركة» draws its drivers', () =
     }
     const said = text(html);
     // Free — «متاح»; elsewhere — where; away — «غائب» / «إجازة», after everybody.
-    expect(said).toContain(`احمد سيد بركة محمد 0100007`);
+    expect(said).toContain(`احمد سيد فهيم محمد 0970007`);
     expect(said).toContain('248 · قائد الطاقم');
-    expect(said.indexOf('هاني محمد صلاح الدين')).toBeGreaterThan(said.indexOf('248 · قائد الطاقم'));
-    expect(said).toContain(`هاني محمد صلاح الدين 0100016 ${t('operations.crewPlan.away.absent')}`);
-    expect(said).toContain(`مصطفى حمدي سليمان 0200052 ${t('operations.crewPlan.away.onLeave')}`);
+    expect(said.indexOf('نزيه فاروق صلاح الدين')).toBeGreaterThan(
+      said.indexOf('248 · قائد الطاقم'),
+    );
+    expect(said).toContain(`نزيه فاروق صلاح الدين 0970016 ${t('operations.crewPlan.away.absent')}`);
+    expect(said).toContain(`مصطفى عزمي رضوان 0980052 ${t('operations.crewPlan.away.onLeave')}`);
   });
 
   it('marks each person in his ROLE’s colour and carries his requirement icons', () => {
     const html = parts();
     const option = (code: string): string =>
       new RegExp(`data-pick-option="e-${code}"[\\s\\S]*?</div></div>`, 'u').exec(html)?.[0] ?? '';
-    expect(option('0100007')).toContain('bg-emerald-600');
-    expect(option('0100007')).toContain('data-flag="hasWeapon"');
-    expect(option('0200011')).toContain('bg-sky-600');
+    expect(option('0970007')).toContain('bg-emerald-600');
+    expect(option('0970007')).toContain('data-flag="hasWeapon"');
+    expect(option('0980011')).toContain('bg-sky-600');
   });
 
   it('says an empty pool is empty — and says nothing while the roster has not arrived', () => {
@@ -506,7 +520,7 @@ describe('F — away that day, drawn', () => {
     expect(html).not.toContain('bg-emerald-600 hover:bg-emerald-500');
     expect(html).toMatch(/data-away-badge="absent"[^>]*>غائب</u);
     expect(html).toContain(
-      `aria-label="هاني محمد صلاح الدين — ${t('operations.crewPlan.away.why.absent')}"`,
+      `aria-label="نزيه فاروق صلاح الدين — ${t('operations.crewPlan.away.why.absent')}"`,
     );
   });
 
@@ -601,7 +615,9 @@ describe('F — away that day, drawn', () => {
       page.indexOf('const giveVan ='),
     );
     // The day's filter is `standingForDay` (lib/crew-plan.ts, pinned there): away, or not his slot.
-    expect(standing).toContain('standingForDay(standingSources, memberOf)');
+    expect(standing).toContain(
+      "standingForDay(standingSources, poolMemberOf, { notInPool: 'leave' })",
+    );
     expect(read('../lib/crew-plan.ts')).toContain('if (awayOf(member) !== null) {');
     expect(standing).toContain("t('operations.crewPlan.standingAway')");
     const van = page.slice(page.indexOf('const giveVan ='), page.indexOf('const exportExcel ='));
@@ -616,10 +632,10 @@ describe('F — away that day, drawn', () => {
     // a fact about one day, so the pool must be asked for the day the board shows (and the save checks).
     const page = read('../pages/CrewBoardPage.tsx');
     expect(page).toContain("const day = date ?? (board.data?.date ?? '').slice(0, 10);");
-    expect(page).toContain("useOperationsCrewDirectory(day === '' ? null : day, day !== '')");
+    expect(page).toContain("useOperationsCrewBranchDirectory(day === '' ? null : day, branch)");
     expect(page).not.toContain('useOperationsCrewDirectory(date)');
     expect(page.indexOf('const day = date')).toBeLessThan(
-      page.indexOf('useOperationsCrewDirectory('),
+      page.indexOf('useOperationsCrewBranchDirectory('),
     );
   });
 });
@@ -672,20 +688,24 @@ describe('Round 23 — a seat held from before the rule is marked, never removed
     // Not for somebody the roster no longer names — his requirements cannot be read.
     expect(page).toContain('const wrong = byId.has(employeeId)');
     expect(page).toContain('badge: t(`operations.crewPlan.wrongSlot.badge.${wrong}`)');
-    expect(page).toContain('reason: t(`operations.crewPlan.wrongSlot.held.${wrong}`)');
+    // §20 (code review, finding 4): somebody marked neither has his own advice.
+    expect(page).toContain(
+      'reason: t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`)',
+    );
     expect(page).not.toContain('outOfRole');
   });
 
   it('says the server’s refusal in both languages, and rings him on the row it names', () => {
     const failure = new ApiError('OPERATIONS_CREW_MEMBER_WRONG_SLOT', 'wrong slot', 422);
+    // §20: the words name somebody ticked neither «قائد» nor «أخصائي» too — no slot takes him.
     expect(errorMessage(failure, 'ar')).toBe(
-      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد.',
+      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد، أو مَن لم يُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم».',
     );
     expect(errorMessage(failure, 'en')).toContain('captain in a specialist’s slot');
     const page = read('../pages/CrewBoardPage.tsx');
     expect(page).toContain("(refusal?.field === 'crew' || refusal?.field === 'slot') &&");
     expect(t('operations.crewPlan.refused.notSpecialist', { name: 'أحمد' })).toBe(
-      'أحمد قائد فقط — أخرِجه من خانة الأخصائي في هذا الصف.',
+      'أحمد ليس أخصائيًا — أخرِجه من خانة الأخصائي في هذا الصف.',
     );
   });
 });
@@ -697,8 +717,9 @@ describe('Round 23 — «الطاقم الثابت»: the same slot rule, and th
     // Round 27 — the board's twin: every way of seating somebody asks the board's own rule
     // (`resolveDrop`, which refuses a slot his role does not fit), and a refusal is said by the
     // board's own words, «لا يُعيَّن …» then whom the slot takes.
-    expect(page).toContain(
-      'target === null ? null : resolveDrop(rows, target, employeeId, roleOf(employeeId), null);',
+    // (§20 — with his marks: nobody ticked neither «قائد» nor «أخصائي» takes a new seat.)
+    expect(page).toMatch(
+      /target === null\s*\?\s*null\s*:\s*resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*null,\s*mayBeSeatedAnew\(memberOf\(employeeId\)\),\s*\);/u,
     );
     const drop = page.slice(page.indexOf('onDrop: (event) => {'), page.indexOf(': {};'));
     expect(drop).toContain('decide(targetAt(event.target), employeeId)');
@@ -706,9 +727,10 @@ describe('Round 23 — «الطاقم الثابت»: the same slot rule, and th
     const say = page.slice(page.indexOf('const sayRefusal ='), page.indexOf('const phone ='));
     expect(say).toContain('t(`operations.crewPlan.drop.${decision.reason}`, vars)');
     expect(say).toContain('`operations.crewPlan.drop.${decision.reason}Why`');
-    // A captain moving with his crew leaves behind a companion the slot no longer fits.
+    // A captain moving with his crew leaves behind a companion the slot no longer fits — or (§20)
+    // one ticked neither «قائد» nor «أخصائي»: the save's rule for a new seat.
     expect(page).toContain('(current) => placeWithCrew(current, key, slot, employeeId, fits).rows');
-    expect(page).toContain('fitsCrewSlot(roleOf(employeeId), slot)');
+    expect(page).toContain('mayTakeNewSeat(memberOf(employeeId), slot)');
   });
 
   it('says the save’s slot refusal in its own words', () => {

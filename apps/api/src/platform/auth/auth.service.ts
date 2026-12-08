@@ -61,7 +61,9 @@ import {
 } from './portal-challenge-rules';
 import { userSnapshotKey } from './user-snapshot-cache';
 import { passkeyStore } from './passkey.store';
+import { offlineGrantService } from './offline-grant.service';
 import { SessionModel, type SessionDoc } from './session.model';
+import { proveItIsThem, type StepUpProof, type StepUpStep, type SteppedUp } from './step-up';
 
 const USED_HASHES_KEPT = 20;
 const CHALLENGE_TTL_SECONDS = 5 * 60;
@@ -286,6 +288,15 @@ class AuthService {
     await this.denylistSession(String(session._id));
   }
 
+  /**
+   * Every live session of the account, closed with `reason` — an administrator's password reset,
+   * TOTP reset or force sign-out, and the suspend and archive paths.
+   *
+   * Each of these is a decision about the account, so it also revokes EVERY offline grant of it
+   * with the same reason (ADR-043, offline-mode design §3.8): also when no session was live, so a
+   * phone whose session had already closed for inactivity is still told to wipe at its next
+   * contact.
+   */
   async revokeAllSessionsForUser(userId: string, reason: string): Promise<void> {
     const sessions = await SessionModel.find({
       userId: new Types.ObjectId(userId),
@@ -302,6 +313,7 @@ class AuthService {
       });
       await emit(PlatformEvents.AuthSessionRevoked, { userId, reason });
     }
+    await offlineGrantService.revokeAllForUser(userId, reason);
   }
 
   async listSessions(ctx: AuthContext): Promise<SessionDto[]> {
@@ -325,6 +337,12 @@ class AuthService {
     }));
   }
 
+  /**
+   * The person closing one of their own sessions on the Security page. A decision about that phone,
+   * so the offline grant the session last issued or renewed is revoked too, as `user-revoked`, in
+   * the same call (ADR-043, offline-mode design §3.8). Closing a session any other way — the
+   * inactivity rule, `refresh-reuse`, a plain logout — leaves its grant alone.
+   */
   async revokeOwnSession(ctx: AuthContext, sessionId: string): Promise<void> {
     const session = await SessionModel.findOne({
       _id: new Types.ObjectId(sessionId),
@@ -334,6 +352,7 @@ class AuthService {
       .exec();
     if (session === null) throw new NotFoundError();
     await this.revokeSession(session, 'user-revoked');
+    await offlineGrantService.revokeForSession(ctx.userId, sessionId, 'user-revoked');
     await auditService.record({ entityRef: userEntityRef(ctx.userId), action: 'sessionRevoked' });
   }
 
@@ -471,9 +490,12 @@ class AuthService {
   }
 
   /**
-   * A wrong password typed somewhere other than the sign-in page — the step-up before adding a
-   * passkey (ADR-035 §5) — counted toward the account lockout like one typed there, so that no
-   * screen behind the sign-in becomes a place to try passwords the lockout does not see.
+   * A wrong password typed somewhere other than the sign-in page — a step-up (`step-up.ts`): before
+   * adding a passkey (ADR-035 §5, `passkey-step-up`) or setting an offline PIN (offline-mode design
+   * §3.11, `offline-pin-step-up`) — counted toward the account lockout like one typed there, so
+   * that no screen behind the sign-in becomes a place to try passwords the lockout does not see.
+   * Audited as `lockout` or `loginFailed` with its step, and emitted as `AuthLoginFailed` with the
+   * reason `locked` or `<step>-bad-password`.
    */
   async countFailedPassword(user: UserDoc, step: string): Promise<void> {
     const policy = await this.loginPolicy();
@@ -493,6 +515,24 @@ class AuthService {
       email: user.email,
       reason: locked ? 'locked' : `${step}-bad-password`,
     });
+  }
+
+  /**
+   * The signed-in person proves it is them again — the current password, and the TOTP code where
+   * the account has one (`step-up.ts`, which says what is checked and counted, in its order) —
+   * before a change a live session alone must not make: adding a passkey, or setting an offline PIN.
+   * Answers the account as read for it, and the receipt the offline grant service asks for.
+   */
+  async stepUp(
+    ctx: AuthContext,
+    proof: StepUpProof,
+    step: StepUpStep,
+  ): Promise<{ user: UserDoc; receipt: SteppedUp }> {
+    const user = await userService.getById(ctx.userId);
+    const receipt = await proveItIsThem(user, proof, step, (failed, failedStep) =>
+      this.countFailedPassword(failed, failedStep),
+    );
+    return { user, receipt };
   }
 
   /**
@@ -978,6 +1018,10 @@ class AuthService {
       .lean<SessionDoc[]>()
       .exec();
     for (const session of sessions) await this.revokeSession(session, 'password-changed');
+    // And every offline grant but this phone's (ADR-043, offline-mode design §3.8): a change made
+    // on another device reaches every phone holding a copy, while the one that changed it keeps
+    // its own.
+    await offlineGrantService.revokeAllExceptSession(ctx.userId, ctx.sessionId, 'password-changed');
   }
 
   // ── Request identity (used by the authenticate middleware) ───────────────
@@ -1089,6 +1133,11 @@ class AuthService {
       flags,
       totpEnabled: user.security.totp.enabled,
       external: await this.externalIdentity(user),
+      // Whether offline use may be offered to this account (ADR-043, offline-mode design §3.2):
+      // the switch on for it (on, or off with the account a pilot, OM10), an employee behind it,
+      // and no external identity. Always filled; the phone shapes the offer, and the server
+      // enforces it again at issue and at every contact.
+      offlineEnabled: await offlineGrantService.offeredTo(user),
     };
   }
 

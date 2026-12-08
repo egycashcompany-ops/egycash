@@ -715,7 +715,7 @@ describe('fuel cards — the expiry window and the clock', () => {
           name: 'كارت وطنية',
           number: `7045 99${counter} ${String(Math.random()).slice(2, 6)}`,
           expiresAt: expires,
-          password: '1234',
+          password: '0000',
         }),
         201,
       );

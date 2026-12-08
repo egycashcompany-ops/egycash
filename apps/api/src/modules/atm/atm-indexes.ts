@@ -1,6 +1,8 @@
 // Building the indexes the ATM schemas declare — the deploy step ADR-005 promises (DEC-26), copied
 // from the Fleet pattern (modules/fleet/fleet-indexes.ts) rather than imported: ATM imports no
-// other module.
+// other module except through its two read boundaries, `fleet-boundary.ts` (the crew board's vans)
+// and `operations-boundary.ts` (the crew board's catalogs), each lint-fenced
+// (docs/12-planning/atm-crew-board.md §2.3).
 //
 // `autoIndex` is off outside development (infrastructure/database/mongo.ts), so without this step
 // none of these would exist in production — above all `ux_open_period_per_code`, the race-proof half
@@ -45,6 +47,12 @@
 // The branch-move runs («نقل البيانات», /atm/settings) joined the first group: `ux_one_running` is
 // the lock that keeps two moves from merging one source twice. A run holds ids and counts only.
 //
+// The crew board's three collections joined the first group (docs/12-planning/atm-crew-board.md
+// §8.2, §11.4): `ux_date_vehicle_slot` is D6's van half (one main and one evening row per van and
+// day, company-wide), `ux_branch_date` the day head's compare-and-set for version 0, `ux_employee`
+// one role per person. Their keys are ids and days; building them here also brings each collection
+// into being before its first insert, which otherwise happens inside the save's transaction.
+//
 // THE DEFINITIONS ARE READ FROM THE SCHEMAS (`schema.indexes()`), never restated here. ONE INDEX AT
 // A TIME, so a duplicate costs exactly its own index. DUPLICATES ARE REPORTED, NEVER RESOLVED — a
 // legacy `atm_machines` loaded by `npm run atm:import` may violate `ux_branch_code` (risk R-9); the
@@ -75,6 +83,9 @@ import { AtmLayoutImportRunModel } from './settlements/import/layout-import-run.
 import { AtmMailboxConfigModel } from './mail-tickets/mailbox-config.model';
 import { AtmBranchMoveRunModel } from './branch-links/branch-move-run.model';
 import { AtmLegacyImportRunModel } from './migration/legacy-history-run.model';
+import { AtmCrewAssignmentModel } from './crew/crew-assignment.model';
+import { AtmCrewDayModel } from './crew/crew-day.model';
+import { AtmCrewRoleModel } from './crew-roles/crew-role.model';
 import { RETIRED_OPEN_OPERATION_INDEX_NAMES } from './shared/open-operation';
 
 export interface AtmIndexedModel {
@@ -127,6 +138,9 @@ export const atmIndexedModels = (): AtmIndexedModel[] => [
       AtmMailboxConfigModel,
       AtmBranchMoveRunModel,
       AtmLegacyImportRunModel,
+      AtmCrewAssignmentModel,
+      AtmCrewDayModel,
+      AtmCrewRoleModel,
     ] as unknown as Model<never>[]
   ).map((model) => ({ collection: model.collection.name, model, rowsInLog: true })),
   ...(

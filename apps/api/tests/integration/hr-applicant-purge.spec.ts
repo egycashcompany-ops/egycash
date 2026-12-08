@@ -202,13 +202,13 @@ describe('«مسح نهائي» — permanently deleting an applicant', () => {
       .collection('hr_employees')
       .insertOne({
         applicantId: new mongoose.Types.ObjectId(applicant.id),
-        code: '0100099',
+        code: '9910099',
         isDeleted: false,
       });
 
     const res = await purge(adminToken, applicant.id, applicant.code);
     expect(res.status).toBe(422);
-    expect(JSON.stringify(res.body)).toContain('0100099');
+    expect(JSON.stringify(res.body)).toContain('9910099');
     // And nothing was taken on the way to refusing.
     expect((await asAdmin('get', `/hr/applicants/${applicant.id}`)).status).toBe(200);
   });

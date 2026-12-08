@@ -18,6 +18,10 @@
  *     and going to the network first means a deploy is live on the very next load, exactly as the
  *     `no-cache` header on it already guarantees. The copy in the cache answers only when the
  *     network does not, which is what lets the installed app open offline instead of erroring.
+ *     A new shell replaces that copy only once the build files it names are cached as well
+ *     (`keepShellIfStartable`), so a navigation never leaves behind a copy that cannot start.
+ *     The one exception is a new worker's `install`, which still adds the network's shell
+ *     unchecked (offline-mode design §3.6, left open).
  *   • The build's `/assets/` output — CACHE FIRST. Vite content-hashes those filenames, so a name
  *     that hits is the same bytes forever and a new build asks for new names.
  *
@@ -67,13 +71,10 @@ self.addEventListener('activate', (event) => {
 const networkFirstShell = async (request) => {
   try {
     const response = await fetch(request);
-    if (response.ok) {
-      const copy = response.clone();
-      const cache = await caches.open(SHELL_CACHE);
-      // Stored under the shell's own URL, not the deep link's: every route renders from this one
-      // document, so one entry answers /employees and /payroll/runs alike.
-      await cache.put(SHELL_URL, copy);
-    }
+    // Kept for offline only once the code it names is cached too (below). Whether it is kept or
+    // not, the page is given this response: online, the network's shell is the one that runs. A
+    // body that breaks off is thrown from there, and the cached shell answers instead.
+    await keepShellIfStartable(request.url, response);
     return response;
   } catch (networkError) {
     const cached = await caches.match(SHELL_URL, { cacheName: SHELL_CACHE });
@@ -100,6 +101,121 @@ const cacheFirstAsset = async (request) => {
   const response = await fetch(request);
   if (isCacheableAsset(response)) await cache.put(request, response.clone());
   return response;
+};
+
+/*
+ * ── The shell kept for offline ──────────────────────────────────────────────────────────────
+ *
+ * Offline, the cached shell is the whole app, and it starts only if its entry script can be had
+ * too, which with no network means from ASSET_CACHE. A deploy's new shell cached on its own, with
+ * the connection dropping before its entry chunk arrived, would open offline as a blank page
+ * naming files the phone never got, and nothing would run to repair it, since the page is the
+ * part that cannot start. So a new shell replaces the cached one only once every build file it
+ * names is in ASSET_CACHE, fetched here when it is not there yet. Until then the previous shell,
+ * whose files ARE there, stays. None of this decides what the navigation is given.
+ */
+
+/** A `<script>` or `<link>` start tag; a quoted value may hold a `>`. */
+const LOADING_TAG = /<(script|link)(?=[\s/>])((?:[^"'>]|"[^"]*"|'[^']*')*)>/gi;
+const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+const attributesOf = (tag) => {
+  const attributes = new Map();
+  for (const [, name, double, single, bare] of tag.matchAll(ATTRIBUTE)) {
+    const key = name.toLowerCase();
+    if (!attributes.has(key)) attributes.set(key, double ?? single ?? bare ?? '');
+  }
+  return attributes;
+};
+
+/** The URL a tag makes the page load to start: a script's source, a stylesheet or preload. */
+const loadedBy = (element, attributes) => {
+  if (element === 'script') return attributes.get('src');
+  const rel = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/);
+  return rel.includes('stylesheet') || rel.includes('modulepreload')
+    ? attributes.get('href')
+    : undefined;
+};
+
+/** `named` as an absolute URL when it is this deployment's build output, else null. */
+const asBuildFile = (named, documentUrl) => {
+  try {
+    const url = new URL(named, documentUrl);
+    url.hash = '';
+    const ours = url.origin === self.location.origin && url.pathname.startsWith(`${BASE}assets/`);
+    return ours ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The build files a shell names (its entry script, stylesheets and module preloads) as URLs
+ * under this deployment's `assets/`. Whatever else it names is not the build's to cache: another
+ * origin (a font service, a CDN), or a path of this origin outside `assets/` (an icon, the
+ * manifest, the API). A tag inside a comment loads nothing, so it names nothing.
+ *
+ * null when the document names no script there at all. That is not a shell that can start (an
+ * error or maintenance page served with a 200), and it is also what a change in how the build
+ * writes its tags would look like from here: either way the previous shell is the one to keep.
+ */
+const buildFilesNamedBy = (html, documentUrl) => {
+  const files = new Set();
+  let entry = false;
+  for (const [, element, tag] of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(LOADING_TAG)) {
+    const kind = element.toLowerCase();
+    const named = loadedBy(kind, attributesOf(tag));
+    const file = named === undefined || named === '' ? null : asBuildFile(named, documentUrl);
+    if (file === null) continue;
+    files.add(file);
+    if (kind === 'script') entry = true;
+  }
+  return entry ? [...files] : null;
+};
+
+/** Whether `url` is in the asset cache once this settles: found there, or fetched and filed. */
+const holdBuildFile = async (cache, url) => {
+  try {
+    if ((await cache.match(url)) !== undefined) return true;
+    const response = await fetch(url);
+    // The same rule as `cacheFirstAsset`, and this origin's own answer only: a redirect to
+    // another origin is not the file the shell named.
+    if (response.type !== 'basic' || !isCacheableAsset(response)) return false;
+    await cache.put(url, response);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Files `response` as the cached shell, but only once every build file it names is in
+ * ASSET_CACHE; short of that, the shell already cached stays. Never reads `response` itself,
+ * which the navigation is still to be given. Throws only when the shell's own body fails to
+ * arrive: that is the network failing, and the navigation then gets the cached shell, as it did
+ * when `cache.put` read the body. Anything else that fails here keeps the cached shell and throws
+ * nothing.
+ */
+const keepShellIfStartable = async (documentUrl, response) => {
+  // An error is not a shell, and neither is anything but this origin's own answer.
+  if (!response.ok || response.type !== 'basic') return;
+  const shell = response.clone();
+  // Outside the guard below: a body that breaks off after the headers must reach the caller.
+  const html = await response.clone().text();
+  try {
+    const files = buildFilesNamedBy(html, documentUrl);
+    if (files === null) return;
+    const assets = await caches.open(ASSET_CACHE);
+    // Every file is tried, so one that fails leaves the others cached for the next open.
+    const held = await Promise.all(files.map((url) => holdBuildFile(assets, url)));
+    if (held.includes(false)) return;
+    const cache = await caches.open(SHELL_CACHE);
+    // Stored under the shell's own URL, not the deep link's: every route renders from this one
+    // document, so one entry answers /employees and /payroll/runs alike.
+    await cache.put(SHELL_URL, shell);
+  } catch {
+    // Whatever failed, the shell already cached is one whose code is cached: it stays.
+  }
 };
 
 self.addEventListener('fetch', (event) => {

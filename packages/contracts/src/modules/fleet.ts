@@ -3901,7 +3901,7 @@ export interface FleetFuelTransferResultDto {
  * `sheetReject` records, with amount 0, that the sheet's figure was refused (✗), and `sheetLink`
  * records, with amount 0, that the card moved car by a sheet decision («نُقل من … إلى … — شيت
  * الشركة»). `dataFix` is written only by «تصحيح أرقام الكروت» (6d): «صُحّح رقم الكارت …» (amount 0)
- * or, on the 0849 pair, the name and go-live opening swap (amount = the opening's difference). New
+ * or, on the repair pair, the name and go-live opening swap (amount = the opening's difference). New
  * kinds are only ever appended.
  */
 export const FLEET_FUEL_MOVEMENT_KINDS = [
@@ -4189,7 +4189,7 @@ export interface FleetFuelSheetRowDto {
   balance: number;
   /**
    * The name that was MATCHED: the sheet's own, or — when the sheet prints only the bare company
-   * prefix («EGYCASH») beside a plate or a chassis — rebuilt from them («EGYCASH-3674-B257539»).
+   * prefix («EGYCASH») beside a plate or a chassis — rebuilt from them («EGYCASH-3674-B900001»).
    */
   builtName: string;
   /** The sheet's plate and chassis columns, as printed; `null` when the sheet has none. */
@@ -4232,7 +4232,7 @@ export interface FleetFuelReconcileLineDto {
    */
   charges: FleetFuelReconcileChargeDto[];
   /**
-   * ✓ held back until «تصحيح أرقام الكروت» runs («ضمن تصحيح الأرقام»): a card of the 0849 pair, whose
+   * ✓ held back until «تصحيح أرقام الكروت» runs («ضمن تصحيح الأرقام»): a card of the repair pair, whose
    * name — what the sheet is matched by — sits on the other car's record until then (6d). ✗ is
    * allowed. Lifts by itself for a sheet read after the repair.
    */
@@ -4516,10 +4516,10 @@ export type AddFleetFuelSheetCard = z.infer<typeof AddFleetFuelSheetCardSchema>;
 //
 // The go-live sheet put 15 Wataniya card NUMBERS on the wrong records, in three closed cycles
 // (C4 239→241→243→209 · C5 233→525→284→269→230 · C6 232→800→256→267→251→246; «A→B» = car A's
-// record holds car B's physical card number), and swapped the NAME and opening balance of the 0849
-// pair (cars 530 and 283, both numbers ending 0849). THE PHYSICAL CARD IS THE NUMBER: the PIN, the
-// photo and the expiry belong with the number. The repair, run once by the owner after he reviewed
-// the live dry run:
+// record holds car B's physical card number), and swapped the NAME and opening balance of the
+// pair (cars 530 and 283, both numbers ending in the same four digits). THE PHYSICAL CARD IS THE
+// NUMBER: the PIN, the photo and the expiry belong with the number. The repair, run once by the
+// owner after he reviewed the live dry run:
 //   · a cycle record keeps its name, car, balance and log, and RECEIVES the number of the card
 //     embossed with its name — with that card's PIN (as stored, never read), photo and expiry. Its
 //     balance does not change: the latest company statement, approved afterwards in «مطابقة
@@ -4580,7 +4580,7 @@ export interface FleetFuelMovementRepairDto {
   key: string;
   unit: FleetFuelNumberRepairUnit;
   kind: FleetFuelMovementRepairKind;
-  /** `number`: «كان •••• 2813 وأصبح •••• 0935»; `null` on `nameSwap`. */
+  /** `number`: «كان •••• 0001 وأصبح •••• 0002»; `null` on `nameSwap`. */
   numberBeforeLast4: string | null;
   numberAfterLast4: string | null;
   /** `number`: a PIN came with the number (`false`: the number has none stored — left empty). */
@@ -4689,13 +4689,13 @@ export interface FleetFuelNumberRepairCycleDto {
   state: FleetFuelNumberRepairUnitState;
   rows: FleetFuelNumberRepairCycleRowDto[];
 }
-/** One record of the 0849 pair. */
+/** One record of the repair pair. */
 export interface FleetFuelNumberRepairPairRowDto {
   car: string;
   cardId: string | null;
   state: FleetFuelNumberRepairRowState;
   numberPrefix: string;
-  /** Both read «0849» — the pair is told apart by its car. */
+  /** Both read the same four digits — the pair is told apart by its car. */
   numberLast4: string;
   expiry: string;
   hasPin: boolean;
@@ -5572,7 +5572,7 @@ export const FleetCustodySignBlockSchema = z
     role: FleetCustodySignRoleSchema,
     /** The office — «مشرف الصيانه». Trims the ENDS only: his inner double spaces are kept. */
     office: z.string().trim().max(200),
-    /** The name exactly as it prints — «النقيب / صلاح صبري علي». */
+    /** The name exactly as it prints — «النقيب / هشام ناجي عطا». */
     name: z.string().trim().max(300),
     /** Printed on this paper? The settle letter leaves the general manager off. */
     on: z.boolean(),
@@ -5626,7 +5626,7 @@ export const FleetCustodyPaperSetSchema = z
 export type FleetCustodyPaperSet = z.infer<typeof FleetCustodyPaperSetSchema>;
 export interface FleetCustodyPaperSettingsDto {
   papers: FleetCustodyPaperSet;
-  /** `null` before anybody saved: the papers are then his defaults. */
+  /** `null` before anybody saved: the papers are the code's defaults (offices, blank names). */
   version: number | null;
 }
 export const SaveFleetCustodyPaperSettingsSchema = z

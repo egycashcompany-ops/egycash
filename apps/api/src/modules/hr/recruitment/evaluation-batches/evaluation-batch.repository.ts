@@ -3,11 +3,11 @@
 //
 // Soft delete is DISABLED for this collection: a batch is permanent (RW8) and there is no delete
 // path at all — cancelling is the retirement action, and cancelled batches stay listed forever.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type FilterQuery } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
-import { EvaluationBatchModel, type EvaluationBatchDoc } from './evaluation-batch.model';
+import { EvaluationBatchModel, type BatchItem, type EvaluationBatchDoc } from './evaluation-batch.model';
 
 /** The statuses that still hold a candidate — used by the "already in an open batch" guard. */
 export const OPEN_BATCH_STATUSES = ['draft', 'issued'] as const;
@@ -25,7 +25,13 @@ export interface EvaluationBatchListFilter {
 
 class EvaluationBatchRepository extends BaseRepository<EvaluationBatchDoc> {
   constructor() {
-    super(EvaluationBatchModel, { branchField: 'branchId', softDelete: false });
+    super(EvaluationBatchModel, {
+      branchField: 'branchId',
+      softDelete: false,
+      // A batch takes its branch from the candidates in it, so a batch of public-page candidates
+      // is filed nowhere — and the people who must send it out could not see it.
+      includeUnplaced: true,
+    });
   }
 
   /**
@@ -107,6 +113,62 @@ class EvaluationBatchRepository extends BaseRepository<EvaluationBatchDoc> {
   async systemSet(id: string, set: Record<string, unknown>): Promise<void> {
     if (!Types.ObjectId.isValid(id)) return;
     await this.model.updateOne({ _id: new Types.ObjectId(id) }, { $set: set }).exec();
+  }
+
+  /**
+   * SYSTEM: every still-open batch holding a LIVE item for one of these evaluations.
+   *
+   * For the return-to-stage path, which has to know — and tell the user beforehand — that sending a
+   * candidate back will retire their membership of a batch that is already drafted or out. Closed
+   * and cancelled batches are history and are never looked at here.
+   */
+  async openHoldingEvaluationsSystem(
+    evaluationIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<EvaluationBatchDoc[]> {
+    const ids = evaluationIds.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+    if (ids.length === 0) return [];
+    return this.model
+      .find({
+        status: { $in: OPEN_BATCH_STATUSES },
+        items: { $elemMatch: { evaluationId: { $in: ids }, result: 'pending' } },
+      })
+      .session(session ?? null)
+      .lean<EvaluationBatchDoc[]>()
+      .exec();
+  }
+
+  /**
+   * SYSTEM: write back a batch's items and their recomputed counts, inside the caller's
+   * transaction. Guarded on `__v` like every other write, so a batch edited meanwhile aborts the
+   * whole return rather than silently losing the edit.
+   */
+  async replaceItemsSystem(
+    id: string,
+    version: number,
+    items: BatchItem[],
+    counts: EvaluationBatchDoc['counts'],
+    session: ClientSession,
+    requeuePackage = false,
+  ): Promise<boolean> {
+    if (!Types.ObjectId.isValid(id)) return false;
+    const res = await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(id), __v: version },
+        {
+          $set: {
+            items,
+            counts,
+            // An issued batch has a printed list; marking it `queued` here is what makes the
+            // rebuild part of the same commit as the void, so the two can never disagree.
+            ...(requeuePackage ? { 'package.status': 'queued', 'package.error': null } : {}),
+          },
+          $inc: { __v: 1 },
+        },
+        { session },
+      )
+      .exec();
+    return res.matchedCount === 1;
   }
 }
 

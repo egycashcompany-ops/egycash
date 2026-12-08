@@ -179,7 +179,7 @@ const person = (id: Types.ObjectId, code: string, fullNameAr: string): Directory
   address: null,
 });
 
-const MOHAMED = { code: '0100052', fullNameAr: 'محمد أحمد علي' };
+const MOHAMED = { code: '9910052', fullNameAr: 'محمد أحمد علي' };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -193,7 +193,7 @@ describe('the holder an asset row names', () => {
     expect(dto.holder).toEqual({
       kind: 'employee',
       employeeId: String(EMPLOYEE),
-      employeeCode: '0100052',
+      employeeCode: '9910052',
       employeeName: 'محمد أحمد علي',
       ...NO_DEPARTMENT,
       assignedAt: '2026-10-20T09:00:00.000Z',
@@ -240,7 +240,7 @@ describe('the holder an asset row names', () => {
       locationId: String(SERVER_ROOM),
       locationName: { ar: 'غرفة السيرفرات', en: 'Server room' },
       responsibleEmployeeId: String(SIGNER),
-      responsibleEmployeeCode: '0100052',
+      responsibleEmployeeCode: '9910052',
       responsibleEmployeeName: 'محمد أحمد علي',
       assignedAt: '2026-10-20T09:00:00.000Z',
     });

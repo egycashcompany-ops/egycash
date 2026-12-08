@@ -216,7 +216,7 @@ export const registerDirectoryNameSource = (source: DirectoryNameSource): void =
 export const getDirectoryNameSource = (): DirectoryNameSource | null => nameSource;
 
 /**
- * By EMPLOYEE CODE — the identifier a person is known by outside the system (`0100026`), which is
+ * By EMPLOYEE CODE — the identifier a person is known by outside the system (`0910026`), which is
  * what a file named for a driver carries. Fail-closed like the id lookup: nothing registered,
  * nobody found.
  */
@@ -234,7 +234,7 @@ export const getDirectoryEmployeeByCode = async (
  * By NAME — the only join a legacy export has.
  *
  * The old fleet system wrote a driver on every odometer row and every workshop visit as a NAME:
- * «مصطفى عثمان محمود عثمان», typed by whoever kept the book, sometimes two of four names,
+ * «مصطفى رسلان محمود رسلان», typed by whoever kept the book, sometimes two of four names,
  * sometimes with a hamza the HR file spells without. Bringing those rows across means asking
  * «which employee is this?» of a spelling, and HR is the one who may answer: how a name is
  * normalised and what counts as the same person are HR's rules, kept next to its search.

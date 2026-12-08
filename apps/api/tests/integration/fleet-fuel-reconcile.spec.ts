@@ -246,7 +246,7 @@ describe('6c — his company statement, shaped like «4-10-2026»', () => {
         label: `C${String(i)}`,
         company: 'chillout' as const,
         name: `EGYCASHTCS-${plate}-${chassis}`,
-        number: `5485641${String(200000000 + i).slice(-9)}`,
+        number: `5485641${String(900000001 + i).slice(-9)}`,
         expiresAt: null,
         password: null,
         balance: 500 + i,
@@ -265,7 +265,7 @@ describe('6c — his company statement, shaped like «4-10-2026»', () => {
       c.label,
     ]);
     const extra = [
-      ['548**********1111', 'EGYCASHTCS', 1781, 312986, 4305.09, '209'],
+      ['548**********1111', 'EGYCASHTCS', 9001, 900002, 4305.09, '209'],
       ...[305, 306, 307, 308, 309].map((code, k) => [
         `548**********${String(3000 + k)}`,
         'EGYCASHTCS',
@@ -295,7 +295,7 @@ describe('6c — his company statement, shaped like «4-10-2026»', () => {
     const different = [...dto.equal, ...dto.differs].filter((l) => !l.numberMatches);
     expect(different.map((l) => [l.card.name, l.numberHolder])).toEqual([[seed[50]?.name, null]]);
     expect(dto.newCards.map((n) => [n.name, n.balance])).toEqual([
-      ['EGYCASHTCS-1781-312986', 4305.09],
+      ['EGYCASHTCS-9001-900002', 4305.09],
       ...[0, 1, 2, 3, 4].map((k) => [`EGYCASHTCS-${String(6400 + k)}-${String(818000 + k)}`, 0]),
     ]);
     expect(dto.sheetCompany).toBe('chillout');

@@ -138,7 +138,7 @@ export interface ImportPlan {
   disagreeing: DisagreeingCopies[];
 }
 
-/** `0100004` → `010` + `0004`. The only place the legacy code is taken apart. */
+/** `0990004` → `099` + `0004`. The only place the legacy code is taken apart. */
 const CODE_SHAPE = /^(\d{3})(\d{4,})$/u;
 
 const splitCode = (code: string): { branchCode: string; number: string } | null => {
@@ -253,10 +253,9 @@ const unusableReason = (row: SourceRow): LocalizedString | null => {
         ? rowReasons.exitReasonBlank()
         : rowReasons.exitReasonUnknown(row.exit.reason);
     }
-    // Two rows in the go-live sheet end before they begin (`0200810` hired 2024-10-23 and exited
-    // 2024-08-27; `0501484` hired 2025-02-19 and exited 2024-01-05). One of the two dates is wrong
-    // and nothing here can tell which, so the row goes to a human rather than into an employment
-    // period that runs backwards.
+    // Rows in the go-live sheet that end before they begin — an exit dated months before the hire.
+    // One of the two dates is wrong and nothing here can tell which, so the row goes to a human
+    // rather than into an employment period that runs backwards.
     if (row.exit.effectiveDate.getTime() < row.hiredAt.getTime()) {
       return rowReasons.exitBeforeHire();
     }

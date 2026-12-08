@@ -98,7 +98,7 @@ export const parseCars = (raw: unknown): ParseResult => {
 
   for (const row of raw as LegacyCar[]) {
     // THE FOUR DELETED ROWS ARE THE FIRST THING DROPPED. They all carry code «3333» with plates
-    // like «255555555555555» — somebody's tests — and the registry's unique index on `code` would
+    // that are one digit typed over and over — somebody's tests — and the registry's unique index on `code` would
     // reject three of the four anyway, mid-run, after real rows had already been written.
     if (row.deleted === 1) {
       skippedDeleted += 1;
@@ -283,7 +283,8 @@ export const planImport = async (
   for (const [name, found] of branches) {
     if (found === null) missingBranches.push(name);
     else if (found.status !== 'active') inactiveBranches.push(name);
-    else if (found.name.ar !== name) branchMatches.push({ incoming: name, existing: found.name.ar });
+    else if (found.name.ar !== name)
+      branchMatches.push({ incoming: name, existing: found.name.ar });
   }
 
   const toCreate: string[] = [];

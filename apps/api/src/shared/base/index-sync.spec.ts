@@ -80,14 +80,14 @@ describe('what a server error is written to the deploy log as', () => {
 
   it('keeps the code and name of any other error, and cuts a quoted key out of its message', () => {
     const wrapped = Object.assign(
-      new Error('Index build aborted :: caused by :: dup key: { nationalId: "29801011234567" }'),
+      new Error('Index build aborted :: caused by :: dup key: { nationalId: "29001011200067" }'),
       { code: 276, codeName: 'IndexBuildAborted' },
     );
     const reason = failureReason(wrapped);
     expect(reason).toBe(
       'IndexBuildAborted (276): Index build aborted :: caused by :: dup key: { … }',
     );
-    expect(reason).not.toContain('29801011234567');
+    expect(reason).not.toContain('29001011200067');
   });
 
   it('names an error without a server code by its class', () => {

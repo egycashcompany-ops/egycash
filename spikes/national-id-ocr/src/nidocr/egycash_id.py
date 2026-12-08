@@ -12,7 +12,7 @@ The checks this adds, which a plain read does not make:
 - the national ID number must be structurally possible (century digit, a real birth date, a
   governorate), like the national ID card's own;
 - the employee code is `<branch code><employee number>` (ADR-017 of the main project, e.g.
-  `010` + `0004` = `0100004`): digits only, at least seven;
+  `991` + `0004` = `9910004`): digits only, at least seven;
 - the company's name must be there, so a photo of some other badge is not read as this one.
 """
 

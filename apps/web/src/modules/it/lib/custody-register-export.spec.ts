@@ -35,7 +35,7 @@ const interval = (over: Partial<ItAssetAssignmentDto> = {}): ItAssetAssignmentDt
   assetId: 'asset-1',
   ...EMPLOYEE_INTERVAL,
   assignedToEmployeeId: 'e-1',
-  assignedToEmployeeCode: '0100052',
+  assignedToEmployeeCode: '9910052',
   assignedToEmployeeName: 'محمد أحمد علي',
   assetCode: 'AST-00012',
   assetName: 'لاب توب Lenovo',
@@ -86,7 +86,7 @@ describe('the register’s columns', () => {
       'PF3ABC12',
       formatDate('2026-10-07T09:00:00.000Z', 'ar'),
       'محمد أحمد علي',
-      '0100052',
+      '9910052',
       '',
       '',
       'المهندسين',
@@ -117,7 +117,7 @@ describe('the register’s columns', () => {
       'إدارة تقنية المعلومات',
       '',
       'غرفة السيرفرات',
-      'شريف ممدوح فاروق (0100077)',
+      'شريف ممدوح فاروق (9910077)',
     ]);
   });
 
@@ -403,7 +403,7 @@ describe('the filters the printed page names', () => {
   it('name the holder by the rows before a chip that may be stale after Back', () => {
     // The chip still says the last pick; the URL — and so every row — is somebody else's.
     expect(
-      custodyRegisterFilters({ ...screen, employeeId: 'e-1', holderLabel: 'سيد حسن (0100099)' })
+      custodyRegisterFilters({ ...screen, employeeId: 'e-1', holderLabel: 'رجب منصور (9900099)' })
         .holder,
     ).toBe('محمد أحمد علي');
   });
@@ -415,10 +415,10 @@ describe('the filters the printed page names', () => {
       custodyRegisterFilters({
         ...screen,
         employeeId: 'e-7',
-        holderLabel: 'سيد حسن (0100099)',
+        holderLabel: 'رجب منصور (9900099)',
         rows: [],
       }).holder,
-    ).toBe('سيد حسن (0100099)');
+    ).toBe('رجب منصور (9900099)');
     expect(custodyRegisterFilters({ ...screen, employeeId: 'e-7', rows: [] }).holder).toBe('e-7');
     // …and a holder HR cannot name, on rows that are theirs.
     expect(

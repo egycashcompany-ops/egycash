@@ -59,7 +59,7 @@ const day = (over: Partial<AttendanceDayDto> = {}): AttendanceDayDto => ({
 
 const sheetRow = (over: Partial<AttendanceSheetRowDto> = {}): AttendanceSheetRowDto => ({
   employeeId: 'e-1',
-  employeeCode: '0102301',
+  employeeCode: '0912301',
   employeeName: 'سارة أحمد',
   employeePhotoFileId: null,
   employeeDepartment: { ar: 'الخزينة', en: 'Treasury' },

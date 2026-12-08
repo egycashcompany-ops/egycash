@@ -124,10 +124,10 @@ beforeEach(() => {
   mocks.unitOfWork.mockImplementation(async (fn: (session: unknown) => Promise<unknown>) => fn({}));
   mocks.readReceiptHolder.mockResolvedValue({
     employee: null,
-    employeeCode: '0100026',
+    employeeCode: '9910026',
     employeeName: 'وليد صفوت جلال',
     jobTitle: { ar: 'محاسب', en: 'Accountant' },
-    nationalId: '29801011234567',
+    nationalId: '29001011200067',
     section: { ar: 'التسويات', en: 'Settlements' },
     department: { ar: 'الإدارة المالية', en: 'Finance' },
   });
@@ -146,8 +146,8 @@ beforeEach(() => {
   mocks.findAssetsSystem.mockImplementation(async (ids: string[]) =>
     ids.map((id) =>
       id === PC
-        ? asset(PC, 'inStock', 'Dell Optiplex 7090', 'B600DN3')
-        : asset(id, 'inStock', 'Dell Screen', '49WNRS3'),
+        ? asset(PC, 'inStock', 'Dell Optiplex 7090', 'TEST-AAAMMM03')
+        : asset(id, 'inStock', 'Dell Screen', 'TEST-BBBHHH0D'),
     ),
   );
   mocks.findCategoriesSystem.mockResolvedValue([
@@ -160,8 +160,8 @@ describe('a hand-over is ONE receipt over every asset it hands over', () => {
   beforeEach(() => {
     mocks.getByIdForUpdate.mockImplementation(async (id: string) =>
       id === PC
-        ? asset(PC, 'inStock', 'Dell Optiplex 7090', 'B600DN3')
-        : asset(SCREEN, 'inStock', 'Dell Screen', '49WNRS3'),
+        ? asset(PC, 'inStock', 'Dell Optiplex 7090', 'TEST-AAAMMM03')
+        : asset(SCREEN, 'inStock', 'Dell Screen', 'TEST-BBBHHH0D'),
     );
   });
 
@@ -188,14 +188,14 @@ describe('a hand-over is ONE receipt over every asset it hands over', () => {
         line.notes,
       ]),
     ).toEqual([
-      ['Dell Optiplex 7090', 'B600DN3', 'N', 'Mouse&KeyBord'],
-      ['Dell Screen', '49WNRS3', 'N', null],
+      ['Dell Optiplex 7090', 'TEST-AAAMMM03', 'N', 'Mouse&KeyBord'],
+      ['Dell Screen', 'TEST-BBBHHH0D', 'N', null],
     ]);
     // «الإسم» and «الوظيفة» — what the paper prints in the signature block, kept as printed.
     expect(receipt.employeeName).toBe('وليد صفوت جلال');
     expect(receipt.jobTitle).toEqual({ ar: 'محاسب', en: 'Accountant' });
     // «بطاقة رقم قومي … صادرة من قسم … – …» — the identity line, kept as printed too.
-    expect(receipt.nationalId).toBe('29801011234567');
+    expect(receipt.nationalId).toBe('29001011200067');
     expect(receipt.section).toEqual({ ar: 'التسويات', en: 'Settlements' });
     expect(receipt.department).toEqual({ ar: 'الإدارة المالية', en: 'Finance' });
     // Every interval names THIS receipt, and the receipt names every interval.
@@ -234,7 +234,7 @@ describe('a hand-over is ONE receipt over every asset it hands over', () => {
   });
 
   it('the paper keeps its own copy — editing the asset afterwards does not change it', async () => {
-    const pc = asset(PC, 'inStock', 'Dell Optiplex 7090', 'B600DN3');
+    const pc = asset(PC, 'inStock', 'Dell Optiplex 7090', 'TEST-AAAMMM03');
     mocks.getByIdForUpdate.mockResolvedValue(pc);
     const { receipt } = await itAssetCustodyService.handOver(
       { employeeId: EMPLOYEE, lines: [{ assetId: PC }] },
@@ -251,8 +251,8 @@ describe('a hand-over is ONE receipt over every asset it hands over', () => {
   it('refuses the whole paper when one asset is not in stock — no receipt is written', async () => {
     mocks.getByIdForUpdate.mockImplementation(async (id: string) =>
       id === PC
-        ? asset(PC, 'inStock', 'Dell Optiplex 7090', 'B600DN3')
-        : asset(SCREEN, 'assigned', 'Dell Screen', '49WNRS3'),
+        ? asset(PC, 'inStock', 'Dell Optiplex 7090', 'TEST-AAAMMM03')
+        : asset(SCREEN, 'assigned', 'Dell Screen', 'TEST-BBBHHH0D'),
     );
     mocks.findOpenForAsset.mockResolvedValue({ _id: new Types.ObjectId() });
 
@@ -286,7 +286,9 @@ describe('a hand-over is ONE receipt over every asset it hands over', () => {
 
 describe('the receipt number — EGYCASH-IT-F-14-0001, one more on every print', () => {
   beforeEach(() => {
-    mocks.getByIdForUpdate.mockResolvedValue(asset(PC, 'inStock', 'Dell Optiplex 7090', 'B600DN3'));
+    mocks.getByIdForUpdate.mockResolvedValue(
+      asset(PC, 'inStock', 'Dell Optiplex 7090', 'TEST-AAAMMM03'),
+    );
   });
 
   it('records the number printed on the paper the employee signed', async () => {
@@ -330,7 +332,7 @@ describe('a transfer to somebody new is a hand-over: it gets its own paper', () 
 
   beforeEach(() => {
     mocks.getByIdForUpdate.mockResolvedValue(
-      asset(PC, 'assigned', 'Dell Optiplex 7090', 'B600DN3'),
+      asset(PC, 'assigned', 'Dell Optiplex 7090', 'TEST-AAAMMM03'),
     );
     mocks.findOpenForAsset.mockResolvedValue({
       _id: new Types.ObjectId(),
@@ -356,7 +358,7 @@ describe('a transfer to somebody new is a hand-over: it gets its own paper', () 
     expect(String(receipt.employeeId)).toBe(EMPLOYEE);
     expect(receipt.lines[0]?.conditionOnIssue).toBe('U');
     // The new holder's identity line, like any hand-over's.
-    expect((receipt as unknown as { nationalId: string }).nationalId).toBe('29801011234567');
+    expect((receipt as unknown as { nationalId: string }).nationalId).toBe('29001011200067');
     // The new holder's page describes the device like any hand-over's.
     expect(receipt.lines[0]).toMatchObject({
       deviceType: 'لاب توب',

@@ -6,7 +6,7 @@
 // come from the same aggregated endpoint the navigation badge reads, so a tab and its badge can
 // never disagree.
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { type InterviewDecision, type InterviewDto, type InterviewStatus, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
@@ -61,10 +61,66 @@ const BUCKETS: InterviewStatus[] = ['waiting', 'scheduled', 'inProgress', 'compl
 const DECISION_BUCKETS: InterviewStatus[] = ['waiting', 'completed'];
 const OPEN: InterviewStatus[] = ['waiting', 'scheduled', 'inProgress'];
 
+/**
+ * The row's two decisions, identical at both kinds of stage — the second interview decides from
+ * `waiting`, the first from `inProgress` once the round has been started, and the press itself is
+ * the same act either way (`quickDecide`, which closes the round through the same evaluate / skip
+ * / decide the candidate's own page uses).
+ */
+const DecideButtons = ({
+  onPick,
+  t,
+}: {
+  onPick: (outcome: InterviewDecision) => void;
+  t: (key: string) => string;
+}): JSX.Element => (
+  <span className="inline-flex items-center gap-2">
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onPick('failed');
+      }}
+      className="inline-flex h-9 items-center gap-1.5 rounded-lg border-2 border-rose-500 px-3.5 text-sm font-extrabold text-rose-600 transition hover:bg-rose-500 hover:text-white dark:text-rose-400 dark:hover:text-white"
+    >
+      <CloseIcon className="h-4 w-4" /> {t('interviews.eval.reject')}
+    </button>
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onPick('passed');
+      }}
+      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-700"
+    >
+      <CheckIcon className="h-4 w-4" /> {t('interviews.eval.approve')}
+    </button>
+  </span>
+);
+
+/** How a closed round reads in the queue it has left behind. */
+const OutcomePill = ({
+  outcome,
+  t,
+}: {
+  outcome: 'passed' | 'failed';
+  t: (key: string) => string;
+}): JSX.Element => (
+  <span
+    className={
+      outcome === 'passed'
+        ? 'inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-sm font-extrabold text-white'
+        : 'inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-sm font-extrabold text-white'
+    }
+  >
+    {outcome === 'passed' ? <CheckIcon className="h-4 w-4" /> : <CloseIcon className="h-4 w-4" />}
+    {outcome === 'passed' ? t('interviews.eval.approved') : t('interviews.eval.rejected')}
+  </span>
+);
+
 export const InterviewStageQueuePage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const navigate = useNavigate();
   const { stageId = '' } = useParams();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
@@ -171,16 +227,27 @@ export const InterviewStageQueuePage = (): JSX.Element => {
   const startNow = useStartInterview();
   const startScheduled = useStartScheduledInterviewRow();
   const [startingId, setStartingId] = useState<string | null>(null);
-  // Starting lands on the round's own page, where the candidate's file is and where the evaluation
-  // is written once the interview is over. Nothing opens by itself: the interview has only begun.
+  /**
+   * STARTING NO LONGER LEAVES THE PAGE. It used to open the round's own page, which took the
+   * interviewer away from the queue they were working and made «start» and «decide» two screens
+   * apart; the owner asked for the first interview to be run from the row the way the second one
+   * is (2026-12-01). So the round is begun in place and decided by the two buttons the row then
+   * shows. The candidate's file is still one press away — their name is a link.
+   *
+   * THE ROW DOES MOVE, and that is the queue working rather than a bug: a started round is no
+   * longer `waiting`, so `writeListRow` drops it from this tab the moment the response lands,
+   * exactly as a decided one leaves. We follow it to «In progress», where it is waiting with its
+   * Approve and Reject — otherwise the press would appear to make the candidate vanish.
+   */
   const startRow = async (row: InterviewDto): Promise<void> => {
     setStartingId(row.id);
     try {
-      const started =
-        row.status === 'scheduled'
-          ? await startScheduled.mutateAsync({ id: row.id, version: row.version })
-          : await startNow.mutateAsync({ applicantId: row.applicantId, stageId, interviewerIds: [] });
-      navigate(`/interviews/${started.id}`);
+      if (row.status === 'scheduled') {
+        await startScheduled.mutateAsync({ id: row.id, version: row.version });
+      } else {
+        await startNow.mutateAsync({ applicantId: row.applicantId, stageId, interviewerIds: [] });
+      }
+      if (status !== 'inProgress') patch({ status: 'inProgress' });
     } catch {
       // surfaced globally
     } finally {
@@ -192,9 +259,23 @@ export const InterviewStageQueuePage = (): JSX.Element => {
     {
       key: 'applicant',
       header: t('interviews.columns.applicant'),
-      render: (i) => (
-        <span>{i.applicantName}</span>
-      ),
+      // THE ONE PLACE THE TWO STAGES DIFFER ON PURPOSE. At the first interview the name is the way
+      // into the candidate's file — rate them, change the suggested job and branch, read the panel
+      // and the history, or decide from there instead — so it is a real link and looks like one.
+      // At a decision-only stage there is nothing behind it to open, so it stays plain text; the
+      // second interview queue is deliberately left as it was.
+      render: (i) =>
+        decisionOnly ? (
+          <span>{i.applicantName}</span>
+        ) : (
+          <Link
+            to={`/interviews/${i.id}`}
+            title={t('interviews.row.openFile')}
+            className="cursor-pointer rounded font-semibold text-brand-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300"
+          >
+            {i.applicantName}
+          </Link>
+        ),
     },
     { key: 'status', header: t('interviews.columns.status'), render: (i) => <InterviewStatusBadge status={i.status} outcome={i.outcome} /> },
     {
@@ -215,44 +296,16 @@ export const InterviewStageQueuePage = (): JSX.Element => {
       align: 'end',
       render: (i) =>
         decisionOnly ? (
+          // A decision-only round is decided from `waiting` — there is nothing to begin first.
           OPEN.includes(i.status) ? (
             <Can permission="interview.decide">
-              <span className="inline-flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setQuick({ outcome: 'failed', rows: [i] });
-                  }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border-2 border-rose-500 px-3.5 text-sm font-extrabold text-rose-600 transition hover:bg-rose-500 hover:text-white dark:text-rose-400 dark:hover:text-white"
-                >
-                  <CloseIcon className="h-4 w-4" /> {t('interviews.eval.reject')}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setQuick({ outcome: 'passed', rows: [i] });
-                  }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-700"
-                >
-                  <CheckIcon className="h-4 w-4" /> {t('interviews.eval.approve')}
-                </button>
-              </span>
+              <DecideButtons t={t} onPick={(outcome) => setQuick({ outcome, rows: [i] })} />
             </Can>
           ) : i.outcome === 'passed' || i.outcome === 'failed' ? (
-            <span
-              className={
-                i.outcome === 'passed'
-                  ? 'inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-sm font-extrabold text-white'
-                  : 'inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-sm font-extrabold text-white'
-              }
-            >
-              {i.outcome === 'passed' ? <CheckIcon className="h-4 w-4" /> : <CloseIcon className="h-4 w-4" />}
-              {i.outcome === 'passed' ? t('interviews.eval.approved') : t('interviews.eval.rejected')}
-            </span>
+            <OutcomePill outcome={i.outcome} t={t} />
           ) : null
         ) : i.status === 'waiting' || i.status === 'scheduled' ? (
+          // Begin the round in the row. `interview.create` is what starting has always asked for.
           <Can permission="interview.create">
             <Button
               size="sm"
@@ -266,6 +319,14 @@ export const InterviewStageQueuePage = (): JSX.Element => {
               {t('interviews.actions.start')}
             </Button>
           </Can>
+        ) : i.status === 'inProgress' ? (
+          // Started, not yet decided: the two buttons, behind the same grant the candidate's own
+          // page asks for, so the table can never decide something the file would have refused.
+          <Can permission="interview.decide">
+            <DecideButtons t={t} onPick={(outcome) => setQuick({ outcome, rows: [i] })} />
+          </Can>
+        ) : i.outcome === 'passed' || i.outcome === 'failed' ? (
+          <OutcomePill outcome={i.outcome} t={t} />
         ) : null,
     },
   ];
@@ -352,11 +413,9 @@ export const InterviewStageQueuePage = (): JSX.Element => {
           </>)}
         </BulkActionBar>
 
-        {decisionOnly && (
-          <div className="rounded-2xl border border-brand-100 bg-gradient-to-r from-brand-50 to-white px-4 py-3 text-sm text-slate-600 dark:border-brand-900 dark:from-brand-950/40 dark:to-slate-900 dark:text-slate-300">
-            {t('interviews.quick.queueHint')}
-          </div>
-        )}
+        <div className="rounded-2xl border border-brand-100 bg-gradient-to-r from-brand-50 to-white px-4 py-3 text-sm text-slate-600 dark:border-brand-900 dark:from-brand-950/40 dark:to-slate-900 dark:text-slate-300">
+          {t(decisionOnly ? 'interviews.quick.queueHint' : 'interviews.row.hint')}
+        </div>
 
         <DataTable
           selection={selection}
@@ -366,8 +425,11 @@ export const InterviewStageQueuePage = (): JSX.Element => {
           loading={isLoading}
           error={isError ? error : undefined}
           onRetry={() => void refetch()}
-          // The second interview is decided right here in the row — it has no page to open.
-          {...(decisionOnly ? {} : { onRowClick: (i: InterviewDto) => navigate(`/interviews/${i.id}`) })}
+          // NO ROW CLICK AT EITHER STAGE. The second interview never had one — it is decided in
+          // the row and has no page to open. The first interview used to navigate from anywhere in
+          // the row, which is why «start» felt like it threw you out of the queue, and it also put
+          // a navigation under the buttons that now decide the round. The name is the way in, and
+          // it is the only thing in the row that looks like a link because it is the only one.
         />
         {data !== undefined && data.meta.totalItems > 0 && (
           <Pagination
@@ -384,6 +446,9 @@ export const InterviewStageQueuePage = (): JSX.Element => {
           applicantIds={quick.rows.map((r) => r.applicantId)}
           stageId={stageId}
           names={quick.rows.map((r) => r.applicantName)}
+          // At the first interview this way of closing the round stores no rating, so the confirm
+          // says so — the full page is where a rating is given, and the name opens it.
+          withoutRating={!decisionOnly}
           onClose={() => setQuick(null)}
           onDone={() => selection.clear()}
         />

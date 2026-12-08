@@ -1,12 +1,14 @@
 // Applicant details: identity/contact/preferences/history read-out, attachments, and the
 // verify-identity + withdraw actions (permission-gated). Edits open the form route.
 //
-// «إرجاع إلى مرحلة سابقة» IS NOT HERE ANY MORE, and that is the point. It used to sit in this
-// header beside «تعديل», one button away from an ordinary correction, and it is not an ordinary
-// act: it supersedes every record made after the stage it returns to, re-opens that stage on a
-// fresh attempt, and withdraws a live offer on the way. The mechanism is intact and the route
-// still serves it — behind `applicantReturn.execute`, a break-glass key granted to nobody — but no
-// screen offers it. See `hr.module.ts` for the key and why it is a new one.
+// «إرجاع إلى مرحلة سابقة» IS NOT IN THE ACTION ROW, and that is the point. It used to sit there
+// beside «تعديل», one button away from an ordinary correction, and it is not an ordinary act: it
+// supersedes every record made after the stage it returns to, re-opens that stage on a fresh
+// attempt, withdraws a live offer on the way and takes the candidate off any check list they had
+// been sent out on. So it stands on the STAGE BAR instead — where a reader is already looking at
+// which stage the candidate is in — and only for a holder of `applicantReturn.execute`, a
+// break-glass key granted to no role. See `ReturnToStageAction` for the placement argument and
+// `hr.module.ts` for the key.
 import { type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useT } from '../../../../../platform/localization/useT';
@@ -33,6 +35,7 @@ import { ApplicantLifecycleActions } from '../components/ApplicantLifecycleActio
 import { useApplicant } from '../api/applicant-queries';
 import { CandidateTimeline } from '../../timeline/components/CandidateTimeline';
 import { ApplicantStepBar } from '../../shared/ApplicantStepBar';
+import { ReturnToStageAction } from '../components/ReturnToStageAction';
 import { RecommendationCard } from '../../shared/RecommendationCard';
 import { PurgeApplicantAction } from '../../shared/PurgeApplicantAction';
 
@@ -72,7 +75,12 @@ export const ApplicantDetailPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader
         title={a.fullNameAr}
-        aside={<ApplicantStepBar applicantId={a.id} viewing="applicants" />}
+        aside={
+          <div className="flex flex-wrap items-center gap-3">
+            <ApplicantStepBar applicantId={a.id} viewing="applicants" />
+            <ReturnToStageAction applicant={a} />
+          </div>
+        }
         breadcrumbs={[
           { label: t('recruitment.title'), to: '/' },
           { label: t('recruitment.nav.applicants'), to: '/applicants' },

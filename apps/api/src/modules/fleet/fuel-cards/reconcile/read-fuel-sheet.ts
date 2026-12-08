@@ -27,7 +27,7 @@
 //     statement) — `skipped`, and the first such row whose figure equals the cards' sum is the
 //     `totalCheck`;
 //   · a bare company prefix («EGYCASH») beside a plate or a chassis is rebuilt into the name the
-//     card carries («EGYCASH-3674-B257539») — `builtName`, what the comparison matches.
+//     card carries («EGYCASH-3674-B900001») — `builtName`, what the comparison matches.
 // Errors name a role or a limit, never a cell's content.
 import { Readable } from 'node:stream';
 import {

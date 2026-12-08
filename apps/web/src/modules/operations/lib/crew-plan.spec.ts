@@ -32,10 +32,14 @@ import {
   discardRow,
   flagsOf,
   freeMember,
+  heldWordsOf,
   isBlankRow,
   isCrewClash,
   listPool,
   loadStandingIntoPlan,
+  looseRowNumber,
+  mayBeSeatedAnew,
+  mayTakeNewSeat,
   NO_SHIFT_TYPE,
   SHIFT_TYPE_LIST,
   matchesShiftType,
@@ -288,11 +292,34 @@ describe('crewRoleOf — green, BLUE, red', () => {
     expect(crewRoleOf(null)).toBe('specialist');
   });
 
-  it('puts the blue in القادة — only there — and the red, and nobody ticked, in الأخصائيون', () => {
+  // §20 — the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى». The pools hold only the
+  // marked: nobody ticked, or with no requirements row, is in neither until he is ticked.
+  it('puts the blue in القادة — only there — the red in الأخصائيون, and nobody ticked in neither', () => {
     expect(planPoolOf(member('1', { isCaptain: true, isSpecialist: true }))).toBe('captains');
     expect(planPoolOf(member('2', { isSpecialist: true }))).toBe('specialists');
-    expect(planPoolOf(member('3', {}))).toBe('specialists');
-    expect(planPoolOf(member('4', null))).toBe('specialists');
+    expect(planPoolOf(member('3', {}))).toBeNull();
+    expect(planPoolOf(member('4', null))).toBeNull();
+  });
+
+  // Code review of §20, finding 3: every way of seating somebody anew asks the save's rule
+  // (`crewMarksFitSlot`) — somebody ticked neither, or with no row, takes no new seat; somebody the
+  // roster does not name is not judged here (the save reads his marks), as before.
+  it('who may be seated anew, and in which slot — the save’s own rule', () => {
+    expect(mayBeSeatedAnew(member('1', { isCaptain: true }))).toBe(true);
+    expect(mayBeSeatedAnew(member('2', { isSpecialist: true }))).toBe(true);
+    expect(mayBeSeatedAnew(member('3', {}))).toBe(false);
+    expect(mayBeSeatedAnew(member('4', null))).toBe(false);
+    expect(mayBeSeatedAnew(undefined)).toBe(true);
+    for (const slot of CREW_SLOTS) {
+      expect(mayTakeNewSeat(member('3', {}), slot), slot).toBe(false);
+      expect(mayTakeNewSeat(member('4', null), slot), slot).toBe(false);
+      expect(mayTakeNewSeat(member('5', { isCaptain: true, isSpecialist: true }), slot)).toBe(true);
+      expect(mayTakeNewSeat(undefined, slot), slot).toBe(slot !== 'captain');
+    }
+    expect(mayTakeNewSeat(member('1', { isCaptain: true }), 'captain')).toBe(true);
+    expect(mayTakeNewSeat(member('1', { isCaptain: true }), 'specialist1')).toBe(false);
+    expect(mayTakeNewSeat(member('2', { isSpecialist: true }), 'specialist2')).toBe(true);
+    expect(mayTakeNewSeat(member('2', { isSpecialist: true }), 'captain')).toBe(false);
   });
 
   // Round 23 — «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد اخصائى».
@@ -309,6 +336,15 @@ describe('crewRoleOf — green, BLUE, red', () => {
     expect(wrongSlotOf('captain', 'captain')).toBeNull();
     expect(wrongSlotOf('specialist', 'specialist2')).toBeNull();
     for (const slot of CREW_SLOTS) expect(wrongSlotOf('dual', slot)).toBeNull();
+  });
+
+  // Code review of §20, finding 4: the held seat's advice «انقله إلى خانة أخصائي» is a move the save
+  // refuses to somebody ticked neither — he has his own words.
+  it('words a held seat by the slot, or — ticked neither — by his marks', () => {
+    expect(heldWordsOf(member('3', {}), 'notCaptain')).toBe('noRole');
+    expect(heldWordsOf(member('4', null), 'notCaptain')).toBe('noRole');
+    expect(heldWordsOf(member('1', { isCaptain: true }), 'notSpecialist')).toBe('notSpecialist');
+    expect(heldWordsOf(member('2', { isSpecialist: true }), 'notCaptain')).toBe('notCaptain');
   });
 
   it('finds the seats held outside their role on a row — by who, where and why', () => {
@@ -543,7 +579,7 @@ describe('listPool — free first, the placed after them, the BLUE after the gre
       'محمد طارق',
     ),
     member('3', { isCaptain: true }, 'وليد عادل'),
-    member('4', { isSpecialist: true }, 'اسلام مسعد'),
+    member('4', { isSpecialist: true }, 'اسلام نصار'),
   ];
   const rows = [van('1', { slots: slots(['1']) })];
 
@@ -587,10 +623,30 @@ describe('listPool — free first, the placed after them, the BLUE after the gre
     expect(
       listPool(roster, 'captains', [], { search: '', flags: [] }).listed.map((m) => m.employeeId),
     ).toEqual(['g1', 'g2', 'b1', 'b2']);
+    // §20: «s2» has no requirements row — ticked neither, he is in neither pool.
     const specialists = listPool(roster, 'specialists', [], { search: '', flags: [] });
-    expect(specialists.listed.map((m) => m.employeeId)).toEqual(['s1', 's2']);
-    expect(specialists.total).toBe(2);
+    expect(specialists.listed.map((m) => m.employeeId)).toEqual(['s1']);
+    expect(specialists.total).toBe(1);
     expect(specialists.listed.some((m) => crewRoleOf(m.requirements) === 'dual')).toBe(false);
+  });
+
+  // §20 — «وانا اللى احدد مين قائد ومين اخصائى»: the leaders' pool is the ticked «قائد» (the blue
+  // last), the specialists' the ticked «أخصائي» alone; a person ticked neither — a row with no role
+  // ticked, or none — is in neither, nor counted, until he is ticked on «كشف الأطقم».
+  it('lists nobody ticked neither «قائد» nor «أخصائي» in either pool, nor counts him', () => {
+    const roster = [
+      member('u1', { hasSignature: true }),
+      member('g1', { isCaptain: true }),
+      member('n1', null),
+      member('s1', { isSpecialist: true }),
+      member('b1', { isCaptain: true, isSpecialist: true }),
+    ];
+    const captains = listPool(roster, 'captains', [], { search: '', flags: [] });
+    const specialists = listPool(roster, 'specialists', [], { search: '', flags: [] });
+    expect(captains.listed.map((m) => m.employeeId)).toEqual(['g1', 'b1']);
+    expect(specialists.listed.map((m) => m.employeeId)).toEqual(['s1']);
+    expect(captains).toMatchObject({ total: 2, free: 2 });
+    expect(specialists).toMatchObject({ total: 1, free: 1 });
   });
 
   it('keeps the order a search or an icon leaves, and leaves «الأخصائيون» in the server’s order', () => {
@@ -599,7 +655,8 @@ describe('listPool — free first, the placed after them, the BLUE after the gre
       member('g1', { isCaptain: true, hasWeapon: true }, 'محمد سيد'),
       member('s2', { isSpecialist: true }, 'محمد علي'),
       member('s1', { isSpecialist: true, hasWeapon: true }, 'محمد ذكي'),
-      member('s3', null, 'محمد عبده'),
+      // §20: a specialist is ticked «أخصائي» — nobody ticked neither is in either pool.
+      member('s3', { isSpecialist: true }, 'محمد عبده'),
     ];
     expect(
       listPool(roster, 'captains', [], { search: 'محمد', flags: ['hasWeapon'] }).listed.map(
@@ -648,7 +705,7 @@ describe('listPool — free first, the placed after them, the BLUE after the gre
     const reds = [
       away(member('s1', { isSpecialist: true }), 'absent'),
       member('s2', { isSpecialist: true }),
-      member('s3', null),
+      member('s3', { isSpecialist: true }),
     ];
     expect(
       listPool(reds, 'specialists', [], { search: '', flags: [] }).listed.map((m) => m.employeeId),
@@ -909,6 +966,95 @@ describe('the standing crew on this board', () => {
     }
   });
 
+  // §20 — nobody ticked neither «قائد» nor «أخصائي» takes a slot newly, so the load leaves him off
+  // and names him with the wrong seats, as the save would refuse him.
+  it('leaves off somebody of the standing crew ticked neither «قائد» nor «أخصائي» — named, not loaded', () => {
+    const roster = new Map(
+      [
+        member('red', { isSpecialist: true }),
+        member('unticked', { hasSignature: true }),
+        member('rowless', null),
+      ].map((m) => [m.employeeId, m]),
+    );
+    const day = standingForDay(
+      [
+        {
+          vehicleId: 'v-1',
+          captainEmployeeIds: ['rowless'],
+          specialist1EmployeeIds: ['red', 'unticked'],
+          specialist2EmployeeIds: ['rowless'],
+          direction: null,
+        },
+      ],
+      (employeeId) => roster.get(employeeId),
+    );
+    expect(day.sources[0]).toMatchObject({
+      captainEmployeeIds: [],
+      specialist1EmployeeIds: ['red'],
+      specialist2EmployeeIds: [],
+    });
+    expect(day.wrongSlot).toEqual([
+      { employeeId: 'rowless', slot: 'captain' },
+      { employeeId: 'unticked', slot: 'specialist1' },
+      { employeeId: 'rowless', slot: 'specialist2' },
+    ]);
+  });
+
+  // The branch board (docs/12-planning/atm-crew-board.md §7.12, DC-12): judged against the branch's
+  // pool, somebody it does not name is LEFT OFF and counted — not loaded for the save to judge, as
+  // without the option (which every other caller keeps).
+  it('with `notInPool: leave`, leaves off and names whoever the pool does not hold — away and wrong seats as before', () => {
+    const roster = new Map(
+      [
+        member('cap', { isCaptain: true }),
+        member('red', { isSpecialist: true }),
+        member('redInCap', { isSpecialist: true }),
+        {
+          ...member('gone', { isCaptain: true }),
+          availability: 'absent',
+        } as OperationsCrewMemberDto,
+      ].map((m) => [m.employeeId, m]),
+    );
+    const standing = [
+      {
+        vehicleId: 'v-1',
+        captainEmployeeIds: ['cap', 'tanta1'],
+        specialist1EmployeeIds: ['red', 'tanta2'],
+        specialist2EmployeeIds: ['tanta1'],
+        direction: 'حلوان',
+      },
+      {
+        vehicleId: 'v-2',
+        captainEmployeeIds: ['gone', 'redInCap'],
+        specialist1EmployeeIds: [],
+        specialist2EmployeeIds: [],
+        direction: null,
+      },
+    ];
+    const day = standingForDay(standing, (employeeId) => roster.get(employeeId), {
+      notInPool: 'leave',
+    });
+    expect(day.sources.map((source) => source.captainEmployeeIds)).toEqual([['cap'], []]);
+    expect(day.sources[0]?.specialist1EmployeeIds).toEqual(['red']);
+    expect(day.sources[0]?.specialist2EmployeeIds).toEqual([]);
+    expect(day.sources[0]?.direction).toBe('حلوان');
+    // Each person once, however many seats he held.
+    expect(day.notInPool).toEqual(['tanta1', 'tanta2']);
+    expect(day.away).toEqual(['gone']);
+    expect(day.wrongSlot).toEqual([{ employeeId: 'redInCap', slot: 'captain' }]);
+    // Without the option: as before — nobody left off for the pool, the save judges them.
+    const before = standingForDay(standing, (employeeId) => roster.get(employeeId));
+    expect(before.notInPool).toEqual([]);
+    expect(before.sources[0]?.captainEmployeeIds).toEqual(['cap', 'tanta1']);
+    expect(before.sources[0]?.specialist2EmployeeIds).toEqual(['tanta1']);
+    // The toast's words, in both languages.
+    for (const locale of ['ar', 'en'] as const) {
+      expect(translate(locale, 'operations.crewPlan.standingNotInPool', { count: '2' })).toContain(
+        '2',
+      );
+    }
+  });
+
   it('the page loads through it, and says each kind left off in its own notice', () => {
     const page = readFileSync(
       fileURLToPath(new URL('../pages/CrewBoardPage.tsx', import.meta.url)),
@@ -918,7 +1064,11 @@ describe('the standing crew on this board', () => {
       page.indexOf('const toggleStanding ='),
       page.indexOf('const giveVan ='),
     );
-    expect(toggle).toContain('standingForDay(standingSources, memberOf)');
+    // The branch board (docs/12-planning/atm-crew-board.md §7.12, DC-12): judged against the
+    // branch's own pool, and whoever is not in it is left off and counted (`notInPool`).
+    expect(toggle).toContain(
+      "standingForDay(standingSources, poolMemberOf, { notInPool: 'leave' })",
+    );
     // Round 28b — the load reads EVERY active area (the save's respelling), and its «off» clears
     // the directions it wrote, which the draft keeps beside the keys it filled.
     expect(toggle).toContain('loadStandingIntoPlan(rows, day.sources, areaNames.data ?? [])');
@@ -929,6 +1079,10 @@ describe('the standing crew on this board', () => {
       page.indexOf('const toggleStanding ='),
     );
     expect(sources).toContain('direction: row.direction');
+    // Only the standing crews whose van is this branch's in Fleet (DC-12), and the count of the
+    // people it left off, said.
+    expect(sources).toContain('board.data?.standingVehicleIds');
+    expect(toggle).toContain("t('operations.crewPlan.standingNotInPool', {");
     expect(toggle).toContain("t('operations.crewPlan.standingAway')");
     expect(toggle).toContain("t('operations.crewPlan.standingWrongSlot')");
     expect(translate('ar', 'operations.crewPlan.standingWrongSlot')).toContain('الطاقم الثابت');
@@ -1219,6 +1373,169 @@ describe('planRefusal — the refused save, on the row it names', () => {
       ),
     ).toBeNull();
     expect(planRefusal(undefined, sent)).toBeNull();
+  });
+
+  // The branch board (docs/12-planning/atm-crew-board.md §7.6, DC-8, DC-9): a van newly given that
+  // is not a cash van or is another branch's, and somebody newly seated who is another branch's or
+  // (with no CIT crew department ticked) in a department named for ATM.
+  it('places a van that is not cash, or is another branch’s, on its row — the van named', () => {
+    const rows = [van('1'), { ...vehiclelessRow(2), key: 'loose:c-2', vehicleId: 'v-9' }];
+    const refused = (code: string, detail: string) =>
+      planRefusal(
+        {
+          code,
+          details: [
+            { field: 'vehicleId', code: detail, message: 'v-9' },
+            { field: 'rows', code: 'ROW_INDEX', message: '1' },
+          ],
+        },
+        rows,
+      );
+    expect(refused('OPERATIONS_CREW_VEHICLE_NOT_CASH', 'NOT_CASH')).toEqual({
+      key: 'loose:c-2',
+      field: 'vehicle',
+      vehicle: { vehicleId: 'v-9', reason: 'notCash' },
+    });
+    expect(refused('OPERATIONS_CREW_VEHICLE_OTHER_BRANCH', 'OTHER_BRANCH')).toEqual({
+      key: 'loose:c-2',
+      field: 'vehicle',
+      vehicle: { vehicleId: 'v-9', reason: 'otherBranch' },
+    });
+    for (const locale of ['ar', 'en'] as const) {
+      for (const why of ['notCash', 'otherBranch']) {
+        const words = translate(locale, `operations.crewPlan.refused.vehicle.${why}`, {
+          code: '419',
+        });
+        expect(words).toContain('419');
+        expect(words).not.toContain('operations.');
+      }
+    }
+  });
+
+  // S8 (docs/12-planning/atm-crew-board.md §16) — «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة
+  // منatm»: an ATM van and somebody of ATM's staff list answer codes of their own, marked like the rest.
+  it('places an ATM van on its row — the van named, in its own words', () => {
+    const rows = [van('1'), { ...vehiclelessRow(2), key: 'loose:c-2', vehicleId: 'v-9' }];
+    expect(
+      planRefusal(
+        {
+          code: 'OPERATIONS_CREW_VEHICLE_ATM',
+          details: [
+            { field: 'vehicleId', code: 'ATM_VEHICLE', message: 'v-9' },
+            { field: 'rows', code: 'ROW_INDEX', message: '1' },
+          ],
+        },
+        rows,
+      ),
+    ).toEqual({ key: 'loose:c-2', field: 'vehicle', vehicle: { vehicleId: 'v-9', reason: 'atm' } });
+    for (const locale of ['ar', 'en'] as const) {
+      const words = translate(locale, 'operations.crewPlan.refused.vehicle.atm', { code: '419' });
+      expect(words).toContain('419');
+      expect(words).not.toContain('operations.');
+    }
+    expect(translate('ar', 'operations.crewPlan.refused.vehicle.atm', { code: '419' })).toContain(
+      'الصراف الآلي',
+    );
+  });
+
+  it('places somebody of ATM’s staff list on his row (`OPERATIONS_CREW_MEMBER_ATM`)', () => {
+    const rows = [van('1'), van('2', { slots: slots(['e-9'], ['e-7']) })];
+    expect(
+      planRefusal(
+        {
+          code: 'OPERATIONS_CREW_MEMBER_ATM',
+          details: [
+            { field: 'employeeId', code: 'ATM_CREW', message: 'e-7' },
+            { field: 'rows', code: 'ROW_INDEX', message: '1' },
+          ],
+        },
+        rows,
+      ),
+    ).toEqual({ key: 'van:v-2', field: 'crew', person: { employeeId: 'e-7', reason: 'atmCrew' } });
+    expect(translate('ar', 'operations.crewPlan.refused.atmCrew', { name: 'N' })).toBe(
+      'N من موظفي الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال.',
+    );
+  });
+
+  it('places somebody this branch’s board may not seat on his row — another branch’s, or ATM’s', () => {
+    const rows = [van('1'), van('2', { slots: slots(['e-9'], ['e-7']) })];
+    const refused = (code: string, employeeId: string) =>
+      planRefusal(
+        {
+          code: 'OPERATIONS_CREW_MEMBER_NOT_OFFERED',
+          details: [
+            { field: 'employeeId', code, message: employeeId },
+            { field: 'rows', code: 'ROW_INDEX', message: '1' },
+          ],
+        },
+        rows,
+      );
+    expect(refused('OTHER_BRANCH', 'e-9')).toEqual({
+      key: 'van:v-2',
+      field: 'crew',
+      person: { employeeId: 'e-9', reason: 'otherBranch' },
+    });
+    expect(refused('ATM_CREW', 'e-7')).toEqual({
+      key: 'van:v-2',
+      field: 'crew',
+      person: { employeeId: 'e-7', reason: 'atmCrew' },
+    });
+    // Somebody the row does not hold, or a detail this screen does not know: the row, unnamed.
+    expect(refused('OTHER_BRANCH', 'e-1')).toEqual({ key: 'van:v-2', field: 'crew' });
+    expect(refused('SOMEWHERE', 'e-9')).toEqual({ key: 'van:v-2', field: 'crew' });
+    for (const locale of ['ar', 'en'] as const) {
+      for (const why of ['otherBranch', 'atmCrew']) {
+        const words = translate(locale, `operations.crewPlan.refused.${why}`, { name: 'N' });
+        expect(words).toContain('N');
+        expect(words).not.toContain('operations.');
+      }
+    }
+  });
+});
+
+// The branch board (docs/12-planning/atm-crew-board.md §7.5 step 11, DC-11): «بدون سيارة (n)» is the
+// DAY-WIDE number the server gives (`looseNumbers`, every branch's rows in the order they were
+// added), so this board, «توزيع المحصنات» and the day board name a row alike.
+describe('looseRowNumber — the day-wide number, when the board gives one', () => {
+  const rows: PlanRow[] = [
+    van('1'),
+    { ...vehiclelessRow(0), key: 'loose:c-a', crewId: 'c-a' },
+    { ...vehiclelessRow(1), key: 'new:1' },
+    { ...vehiclelessRow(0), key: 'loose:c-b', crewId: 'c-b' },
+    { ...van('7'), key: 'loose:c-v', vehicleId: null, vehicleCode: null, crewId: 'c-v' },
+    { ...vehiclelessRow(2), key: 'new:2' },
+  ];
+  const numbers = { saved: { 'c-a': 3, 'c-b': 7 }, total: 9 };
+
+  it('a saved row: its number on the day; a row added here: after the day’s last, in its order', () => {
+    expect(looseRowNumber(rows, 'loose:c-a', numbers)).toBe(3);
+    expect(looseRowNumber(rows, 'loose:c-b', numbers)).toBe(7);
+    // A row the day does not number yet — added here, or a saved van row whose van was taken off
+    // here — comes after the day's last, among those, in the board's order.
+    expect(looseRowNumber(rows, 'new:1', numbers)).toBe(10);
+    expect(looseRowNumber(rows, 'loose:c-v', numbers)).toBe(11);
+    expect(looseRowNumber(rows, 'new:2', numbers)).toBe(12);
+  });
+
+  it('a row with a van, or one not on the rows it is named among: none, as before', () => {
+    expect(looseRowNumber(rows, 'van:v-1', numbers)).toBeNull();
+    expect(looseRowNumber(rows, 'loose:gone', numbers)).toBeNull();
+  });
+
+  it('without the numbers: its place among the rows without a van, as before', () => {
+    expect(looseRowNumber(rows, 'loose:c-a')).toBe(1);
+    expect(looseRowNumber(rows, 'new:1')).toBe(2);
+    expect(looseRowNumber(rows, 'new:2')).toBe(5);
+  });
+
+  it('the page names a row by the board’s numbers', () => {
+    const page = readFileSync(
+      fileURLToPath(new URL('../pages/CrewBoardPage.tsx', import.meta.url)),
+      'utf8',
+    );
+    const rowName = page.slice(page.indexOf('const rowName ='), page.indexOf('// ── Picking up'));
+    expect(rowName).toContain('looseRowNumber(among, row.key, looseNumbers)');
+    expect(page).toContain('saved: board.data.looseNumbers, total: board.data.looseTotal');
   });
 });
 

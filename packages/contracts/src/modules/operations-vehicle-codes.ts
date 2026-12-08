@@ -5,7 +5,8 @@
 // «دى مشكلة بيظهر عربيات ايه الاصفار دى».
 //
 // WHAT THOSE CARS ARE. Not the legacy fleet: neither export the go-live import read
-// (`apps/api/assets/fleet-go-live/cars.json`, `cars-2026-09-29.json` — 213 rows, 4 deleted, 209 live)
+// (the two cars books, `cars.json` and `cars-2026-09-29.json`, no longer in the repository — 213
+// rows, 4 deleted, 209 live)
 // holds a code made only of zeros, and the import invents no code — it refuses an empty one and a
 // repeated one, writing nothing (`fleet/go-live/vehicles-import.ts` `parseCars`). The only other
 // writer of a Fleet car is the registry's own «إضافة سيارة» / «تعديل» (`POST`/`PATCH /fleet/vehicles`),
@@ -84,3 +85,32 @@ export interface OperationsUncodedVehicleDto {
   /** Its make — Fleet's vehicle type («النوع») — or null when that type is gone. */
   typeName: LocalizedString | null;
 }
+
+/**
+ * What of a Fleet car names it: its code, its plate, its type.
+ *
+ * MOVED UNCHANGED, with `uncodedOf` and `isUnidentified` below, from the API's
+ * `operations/crew/uncoded-vehicles.ts`, which re-exports the three: the ATM crew board names and
+ * leaves out its cars exactly as the CIT board does (docs/12-planning/atm-crew-board.md §8.3).
+ */
+export interface NamedVehicle {
+  vehicleCode: string;
+  plateNumber: string;
+  typeId: string;
+}
+
+/**
+ * The car named by its plate and its make when its code names nothing — null for a car with a
+ * code (it is named by its code, as always).
+ */
+export const uncodedOf = (
+  vehicle: NamedVehicle,
+  typeNames: ReadonlyMap<string, LocalizedString>,
+): OperationsUncodedVehicleDto | null =>
+  vehicleCodeNamesNothing(vehicle.vehicleCode)
+    ? { plateNumber: vehicle.plateNumber.trim(), typeName: typeNames.get(vehicle.typeId) ?? null }
+    : null;
+
+/** Neither its code nor its plate names it: nothing on a list would tell it from the next. */
+export const isUnidentified = (vehicle: NamedVehicle): boolean =>
+  vehicleCodeNamesNothing(vehicle.vehicleCode) && vehicleCodeNamesNothing(vehicle.plateNumber);

@@ -82,11 +82,11 @@ const scope = {} as never;
 const line = (status: 'inStock' | 'assigned' | 'suspended') => ({
   _id: new Types.ObjectId(LINE),
   network: 'vodafone' as const,
-  phoneNumber: '01034455917',
-  accountNumber: '8.29280625.1',
+  phoneNumber: '01000005162',
+  accountNumber: '9.00000002.1',
   ratePlan: '2025 Business Flex 80',
   simKind: 'physical' as const,
-  simSerial: '8920022022712847788',
+  simSerial: '8920000000000050031',
   status,
   branchId: BRANCH,
   currentAssignmentId: status === 'assigned' ? OPEN : null,
@@ -96,7 +96,7 @@ const line = (status: 'inStock' | 'assigned' | 'suspended') => ({
 
 const person = (status: DirectoryEmployee['status']): DirectoryEmployee => ({
   employeeId: EMPLOYEE,
-  code: '0101002',
+  code: '9911002',
   fullNameAr: 'وليد صفوت جلال',
   status,
   branchId: String(BRANCH),
@@ -109,10 +109,10 @@ const person = (status: DirectoryEmployee['status']): DirectoryEmployee => ({
 
 const holderFor = (status: DirectoryEmployee['status']) => ({
   employee: person(status),
-  employeeCode: '0101002',
+  employeeCode: '9911002',
   employeeName: 'وليد صفوت جلال',
   jobTitle: { ar: 'محاسب', en: 'Accountant' },
-  nationalId: '29801011234567',
+  nationalId: '29001011200067',
   section: { ar: 'التسويات', en: 'Settlements' },
   department: { ar: 'الإدارة المالية', en: 'Finance' },
 });
@@ -169,21 +169,21 @@ describe('handing a line to an employee', () => {
     expect(receipt?.formNumber).toBe(7);
     // The signer as the device paper names them — the same `signer(holder)`.
     expect(receipt).toMatchObject({
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       jobTitle: { ar: 'محاسب', en: 'Accountant' },
-      nationalId: '29801011234567',
+      nationalId: '29001011200067',
       section: { ar: 'التسويات', en: 'Settlements' },
       department: { ar: 'الإدارة المالية', en: 'Finance' },
     });
     // «خط محمول رقم … وبياناته كالتالي» — the line as it was when the paper was printed.
     expect(receipt?.line).toMatchObject({
       network: 'vodafone',
-      phoneNumber: '01034455917',
+      phoneNumber: '01000005162',
       simKind: 'physical',
-      simSerial: '8920022022712847788',
+      simSerial: '8920000000000050031',
       ratePlan: '2025 Business Flex 80',
-      accountNumber: '8.29280625.1',
+      accountNumber: '9.00000002.1',
     });
     expect(String(assignment.receiptId)).toBe(String(receipt?._id));
     expect(String(receipt?.line.assignmentId)).toBe(String(assignment._id));
@@ -229,7 +229,7 @@ describe('handing a line to an employee', () => {
     const attempt = itMobileLineCustodyService.assign(LINE, { employeeId: EMPLOYEE }, ctx, scope);
 
     await expect(attempt).rejects.toBeInstanceOf(BusinessRuleError);
-    await expect(attempt).rejects.toThrow(/0101002 has left/);
+    await expect(attempt).rejects.toThrow(/9911002 has left/);
     expect(mocks.numberFor).not.toHaveBeenCalled();
     expect(mocks.unitOfWork).not.toHaveBeenCalled();
     expect(mocks.createAssignment).not.toHaveBeenCalled();
@@ -320,7 +320,7 @@ describe('the paper printed before the hand-over', () => {
       scope,
     );
     expect(paper.formNumber).toBe(42);
-    expect(paper.line).toMatchObject({ assignmentId: null, phoneNumber: '01034455917' });
+    expect(paper.line).toMatchObject({ assignmentId: null, phoneNumber: '01000005162' });
   });
 
   it('refuses a leaver before it reads the line', async () => {

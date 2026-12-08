@@ -62,7 +62,7 @@ const V255 = van('255', {
 });
 const RULES: SwapRules = {
   roleOf: (id) => (id.startsWith('c') ? 'captain' : 'specialist'),
-  // 0100020 is on leave.
+  // 9910020 is on leave.
   awayOf: (id) => (id === 'c20' ? 'onLeave' : null),
   typeMayGo: () => true,
 };
@@ -128,7 +128,7 @@ describe('Round 34 D — a press MOVES the ticked items on the working copy', ()
     w.tick('a', personItem('c7'));
     w.press('aToB');
     w.settle();
-    // 255 sends 0200026 and the leave-taker 0100020: he stays (on leave), 0200026 crosses.
+    // 255 sends 9920026 and the leave-taker 9910020: he stays (on leave), 9920026 crosses.
     w.tick('b', personItem('s26'));
     w.tick('b', personItem('c20'));
     const second = w.press('bToA');

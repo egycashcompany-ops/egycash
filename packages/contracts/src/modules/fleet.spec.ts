@@ -1505,7 +1505,7 @@ describe('batch 3 — the contracts the build is frozen on', () => {
   });
 
   it('«إضافة» a sheet-only card — on a car or named, the expiry and the PIN typed as «إضافة كارت» asks', () => {
-    const base = { sheetRow: 7, expiresAt: '2028-05-31', password: '1234', vehicleId: oid('aa1') };
+    const base = { sheetRow: 7, expiresAt: '2028-05-31', password: '0000', vehicleId: oid('aa1') };
     const parsed = AddFleetFuelSheetCardSchema.parse(base);
     expect(parsed.expiresAt).toEqual(new Date('2028-05-31'));
     expect(parsed.number).toBeUndefined();

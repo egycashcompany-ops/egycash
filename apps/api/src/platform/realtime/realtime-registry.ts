@@ -48,6 +48,13 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // /atm/settings' mailbox card: a save refreshes the card for whoever administers it. The branch
   // links are a platform setting and are audited — and signalled — as `platform.setting`.
   'atm.mailboxConfig': { permission: 'atmSettings.manage' },
+  // The crew board (docs/12-planning/atm-crew-board.md §11.3, X-13, DA-20): a plan save audits each
+  // row and a role save its role — both read on the board's key; and after either, the branch
+  // signal `atm.crewBoard` (no audit row of its own), which carries the branch so branch-scoped
+  // desks hear it too.
+  'atm.crewAssignment': { permission: 'atmCrew.view' },
+  'atm.crewRole': { permission: 'atmCrew.view' },
+  'atm.crewBoard': { permission: 'atmCrew.view' },
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': { permission: 'goldBar.view' },
@@ -76,6 +83,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // «أنواع التشغيل» (Round 20) — a catalog of the same reference screen, on the same grant as its
   // siblings; the crew board reads the list on open and on its own save.
   'operations.shiftType': { permission: 'operationsCatalog.manage' },
+  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع», a catalog of the same reference screen
+  // on the same grant; the ATM board reads it inside its own payload.
+  'operations.sector': { permission: 'operationsCatalog.manage' },
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   'hr.employee': { permission: 'employee.view' },
@@ -92,6 +102,11 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // `employee.view` is what `GET /hr/employees/:id/photo` enforces, so the room is exactly who may
   // fetch it. The employee's own copy refreshes from the write's response, not from a room.
   'hr.employeePhoto': { permission: 'employee.view' },
+  // «إعدادات الكارنيه»: the ID card's signer and its private signature. `employee.editPersonal` is
+  // what both routes enforce (reading at any scope), so the room is exactly who may fetch them —
+  // and an open card panel learns that a signature was uploaded, replaced or removed.
+  'hr.idCardSettings': { permission: 'employee.editPersonal' },
+  'hr.idCardSignature': { permission: 'employee.editPersonal' },
   // Compensation is the canonical sensitive case: even the fact that a pay item changed is
   // gated behind the compensation permission, not plain employee.view.
   'hr.employeePayItem': { permission: 'employee.viewCompensation' },
@@ -120,6 +135,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.medicalInsurance': { permission: 'medicalInsurance.view' },
   'hr.contract': { permission: 'contract.view' },
   'hr.contractBranding': { permission: 'contractTemplate.manage' },
+  // A29 — «بيانات الشركة في أوراق التعيين»: a save refreshes the card and any open preview.
+  'hr.hiringPaperSettings': { permission: 'contractTemplate.manage' },
   'hr.contractTemplate': { permission: 'contractTemplate.manage' },
   'hr.insuranceJobTitle': { permission: 'insuranceJobTitle.manage' },
   'hr.contractType': { permission: 'contractType.manage' },
@@ -423,4 +440,9 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
     'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
   'it.fingerprintServer':
     'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  // «مهمات الموظفين» (FR-23): rooms are per topic and branch, and the self-service readers — most of
+  // a task's readers — join no room at `own`, so a topic would serve only the managers, who poll
+  // anyway. The board and the task page read again every 30 seconds while visible
+  // (it-employee-tasks-design.md §4, §7.5).
+  'it.employeeTask': 'polled — the employee tasks pages read again every 30 seconds while visible',
 };

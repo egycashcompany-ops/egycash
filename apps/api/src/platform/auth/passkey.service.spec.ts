@@ -5,10 +5,19 @@
 // the cryptography. What is stubbed is the I/O around it: the passkey and user stores, audit,
 // settings and the session issuer. The challenge cache is the real in-memory one the test runtime
 // uses, so single use is exercised for real.
+//
+// The step-up before adding a passkey lives in `step-up.ts` (shared with the offline PIN), behind
+// `authService.stepUp`. The stub below runs the REAL step-up on the stubbed user store, recording
+// only what the auth service's failed-password counter is asked to count, so every step-up case
+// here still runs the production code.
 import { Types } from 'mongoose';
 import { authenticator } from 'otplib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ErrorCodes, PASSKEYS_PER_ACCOUNT } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  PASSKEYS_PER_ACCOUNT,
+  PasskeyRegistrationResponseSchema,
+} from '@ecms/contracts';
 import {
   SoftAuthenticator,
   strayChallenge,
@@ -20,6 +29,7 @@ import { type AuthContext } from '../../shared/types';
 import { type UserDoc } from '../users';
 import { type PasskeyDoc } from './passkey.model';
 import type * as PasskeyStoreModule from './passkey.store';
+import type * as StepUpModule from './step-up';
 import type * as WebAuthnServer from '@simplewebauthn/server';
 
 const world = vi.hoisted(() => ({
@@ -29,6 +39,10 @@ const world = vi.hoisted(() => ({
   audit: [] as { action: string; changes?: { field: string; new: unknown }[] }[],
   completed: [] as { userId: string; passkeyId: string }[],
   failedPasswords: [] as string[],
+  /** The step each counted wrong password was counted under. */
+  failedSteps: [] as string[],
+  /** Every step-up the passkey service asked for, by step. */
+  stepUps: [] as string[],
   duplicateOnCreate: false,
 }));
 
@@ -53,17 +67,33 @@ vi.mock('../users', () => ({
     },
   },
 }));
-vi.mock('./auth.service', () => ({
-  authService: {
-    completePasskeyLogin: async (user: { _id: unknown }, passkeyId: string) => {
-      world.completed.push({ userId: String(user._id), passkeyId });
-      return { response: { totpRequired: false }, tokens: {} };
+vi.mock('./auth.service', async () => {
+  const { proveItIsThem } = await vi.importActual<typeof StepUpModule>('./step-up');
+  const countFailedPassword = async (user: { _id: unknown }, step: string) => {
+    world.failedPasswords.push(String(user._id));
+    world.failedSteps.push(step);
+  };
+  return {
+    authService: {
+      completePasskeyLogin: async (user: { _id: unknown }, passkeyId: string) => {
+        world.completed.push({ userId: String(user._id), passkeyId });
+        return { response: { totpRequired: false }, tokens: {} };
+      },
+      countFailedPassword,
+      // `authService.stepUp` as written: the account, then the real step-up.
+      stepUp: async (
+        ctx: { userId: string },
+        proof: StepUpModule.StepUpProof,
+        step: StepUpModule.StepUpStep,
+      ) => {
+        world.stepUps.push(step);
+        const user = world.users.get(ctx.userId) as UserDoc | undefined;
+        if (user === undefined) throw new Error('not found');
+        return { user, receipt: await proveItIsThem(user, proof, step, countFailedPassword) };
+      },
     },
-    countFailedPassword: async (user: { _id: unknown }) => {
-      world.failedPasswords.push(String(user._id));
-    },
-  },
-}));
+  };
+});
 // The library itself, passed through — wrapped only so a test can see whether it was reached.
 vi.mock('@simplewebauthn/server', async () => {
   const actual = await vi.importActual<typeof WebAuthnServer>('@simplewebauthn/server');
@@ -191,6 +221,8 @@ beforeEach(() => {
   world.audit = [];
   world.completed = [];
   world.failedPasswords = [];
+  world.failedSteps = [];
+  world.stepUps = [];
   world.duplicateOnCreate = false;
 });
 afterEach(() => {
@@ -215,6 +247,8 @@ describe('signing in with a passkey', () => {
     expect(options.rpId).toBe(new URL(origin).hostname);
     // The one page address answers are accepted from, so a screen elsewhere offers no button.
     expect(options.origin).toBe(origin);
+    // The sign-in ceremony is unchanged by offline use (ADR-043): it asks for no extension.
+    expect(options).not.toHaveProperty('extensions');
   });
 
   it('refuses the same answer twice — the challenge is spent by the first', async () => {
@@ -432,6 +466,37 @@ describe('adding a passkey', () => {
       await codeOf(passkeyService.registrationOptions(ctxOf(user), { password: 'wrong-password' })),
     ).toBe(ErrorCodes.AUTH_INVALID_CREDENTIALS);
     expect(world.failedPasswords).toEqual([String(user._id)]);
+    // Counted under the passkey's own step, as before the step-up was shared with the PIN.
+    expect(world.failedSteps).toEqual(['passkey-step-up']);
+  });
+
+  it('checks nothing while passkeys are switched off: the switch comes before the step-up', async () => {
+    world.enabled = false;
+    const user = makeUser();
+    for (const password of ['wrong-password', PASSWORD]) {
+      expect(await codeOf(passkeyService.registrationOptions(ctxOf(user), { password }))).toBe(
+        ErrorCodes.AUTH_PASSKEYS_DISABLED,
+      );
+    }
+    expect(world.stepUps).toEqual([]);
+    expect(world.failedPasswords).toEqual([]);
+    expect(world.audit).toEqual([]);
+  });
+
+  it('checks nothing for an account that may not use passkeys', async () => {
+    // The applicant portal never registers for passkeys (`passkey-audience.ts`).
+    const user = makeUser({
+      externalSubject: {
+        moduleId: 'hr',
+        subjectType: 'applicant',
+        subjectId: new Types.ObjectId(),
+      },
+    });
+    expect(
+      await codeOf(passkeyService.registrationOptions(ctxOf(user), { password: 'wrong-password' })),
+    ).toBe(ErrorCodes.AUTH_PASSKEY_NOT_ALLOWED);
+    expect(world.stepUps).toEqual([]);
+    expect(world.failedPasswords).toEqual([]);
   });
 
   it('asks for the TOTP code too when the account has one', async () => {
@@ -461,6 +526,13 @@ describe('adding a passkey', () => {
     });
     expect(options.challenge).not.toBe('');
     expect(world.audit.filter((row) => row.action === 'loginFailed')).toHaveLength(2);
+    // The audit step names are unchanged by the step-up's move to `step-up.ts`.
+    expect(
+      world.audit
+        .filter((row) => row.action === 'loginFailed')
+        .map((row) => row.changes?.find((change) => change.field === 'step')?.new),
+    ).toEqual(['passkey-step-up-totp', 'passkey-step-up-totp']);
+    expect(world.stepUps).toEqual(['passkey-step-up', 'passkey-step-up', 'passkey-step-up']);
   });
 
   it('limits TOTP guesses per account, whatever access token asks', async () => {
@@ -507,6 +579,8 @@ describe('adding a passkey', () => {
       userVerification: 'required',
     });
     expect(options.attestation).toBe('none');
+    // ADR-043: the PRF extension is asked for, so the passkey can later unlock an offline copy.
+    expect(options.extensions).toEqual({ prf: {} });
     expect(options.user.name).toBe('someone');
     expect(options.user.displayName).toBe('أحمد علي');
     // The WebAuthn user id is not the account id.
@@ -534,6 +608,26 @@ describe('adding a passkey', () => {
     expect(dto).toMatchObject({ name: 'iPhone', backedUp: true, lastUsedAt: null });
     expect(world.passkeys[0]).toMatchObject({ credentialId: device.id, deviceType: 'multiDevice' });
     expect(world.audit.at(-1)?.action).toBe('passkeyRegistered');
+  });
+
+  // ADR-043: a PRF-capable device answers the `prf` it was asked for with `{ enabled: true }`. The
+  // answer is accepted as any other, through the contract, and the result is never handed on.
+  it('accepts an answer carrying extension results, and still reads none of them', async () => {
+    const user = makeUser();
+    const ctx = ctxOf(user);
+    const options = await passkeyService.registrationOptions(ctx, { password: PASSWORD });
+    const answer = {
+      ...new SoftAuthenticator().register(options, origin),
+      clientExtensionResults: { prf: { enabled: true } },
+    };
+    const parsed = PasskeyRegistrationResponseSchema.parse(answer);
+    await passkeyService.verifyRegistration(ctx, parsed, undefined);
+    expect(world.passkeys).toHaveLength(1);
+    expect(verifyRegistrationResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        response: expect.objectContaining({ clientExtensionResults: {} }),
+      }),
+    );
   });
 
   it('excludes the keys the account already has, so a device is not added twice', async () => {

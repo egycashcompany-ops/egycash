@@ -4,10 +4,8 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { signedOut } from '../../store/authSlice';
 import { toggleSidebar } from '../../store/uiSlice';
-import { logoutRequest } from '../auth/api';
-import { queryClient } from '../../shared/lib/query-client';
+import { useSignOut } from '../auth/useSignOut';
 import { useT } from '../localization/useT';
 import { fullName } from '../../shared/lib/format';
 import { useOnClickOutside } from '../../shared/lib/useOnClickOutside';
@@ -25,7 +23,6 @@ import { useMyPhotoUrl } from '../home/home-api';
 
 const UserMenu = (): JSX.Element => {
   const t = useT();
-  const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const me = useAppSelector((state) => state.auth.me);
   const locale = useAppSelector((state) => state.locale.locale);
@@ -34,21 +31,12 @@ const UserMenu = (): JSX.Element => {
   useOnClickOutside(ref, () => setOpen(false), open);
   // The person's own photo once HR has added one; their initial until then.
   const photo = useMyPhotoUrl();
+  // The platform's sign-out (`useSignOut`): the session ends even when made without the network,
+  // the account's own keys go, and so does the cache.
+  const { signOut, confirmation } = useSignOut('/login');
 
   if (me === null) return <></>;
   const name = fullName(me.name, locale);
-
-  const signOut = async (): Promise<void> => {
-    try {
-      await logoutRequest();
-    } finally {
-      dispatch(signedOut());
-      // The idle sign-out and a lost session already did this; the button did not, so the
-      // signed-out person's lists and menu stayed in memory behind the sign-in screen.
-      queryClient.clear();
-      navigate('/login');
-    }
-  };
 
   return (
     <div className="relative" ref={ref}>
@@ -140,6 +128,7 @@ const UserMenu = (): JSX.Element => {
           />
         </div>
       )}
+      {confirmation}
     </div>
   );
 };
@@ -164,7 +153,8 @@ export const Topbar = ({ onOpenSearch }: { onOpenSearch: () => void }): JSX.Elem
     //
     // z-40, one level above the floating navigation panel (z-[35], floating-nav.ts): the bar's own
     // menus open downwards over the panel's top, and must stay above it.
-    <header className="relative z-40 flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900 md:h-14 md:flex-nowrap md:py-0">
+    <header className="relative z-40 flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900 md:h-14 md:flex-nowrap md:py-0"
+      data-surface="topbar">
       <button
         type="button"
         onClick={() => dispatch(toggleSidebar())}

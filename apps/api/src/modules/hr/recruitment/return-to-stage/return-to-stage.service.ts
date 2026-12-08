@@ -23,6 +23,7 @@ import { applicantService, type ApplicantDoc } from '../applicants';
 import { screeningService } from '../screening';
 import { interviewService, interviewStageService } from '../interviews';
 import { evaluationService, evaluationPhaseService } from '../evaluations';
+import { evaluationBatchService } from '../evaluation-batches';
 import { jobOfferService } from '../job-offers';
 import { newCorrelationId, recruitmentTimelineService } from '../timeline';
 import { recruitmentWorkflowEngine, type StageBinding } from '../workflow';
@@ -69,6 +70,12 @@ export interface ReturnPlan {
   supersedes: StageRecordRef[];
   /** The subset that must first be closed by a transition (a round cancelled, an offer superseded). */
   closes: StageRecordRef[];
+  /**
+   * Open batches the candidate is still live in for a check this return supersedes. Their item is
+   * voided with the rest of the act — a batch is live operational data, not history, and one that
+   * still counts a candidate nobody can decide can never be closed.
+   */
+  voidsBatchItems: { id: string; code: string }[];
   newAttempt: number;
 }
 
@@ -95,7 +102,12 @@ class ReturnToStageService {
         label: s.label,
         status: s.status,
       })),
-      cancels: plan.closes.map((c) => ({ entityType: c.kind, entityId: c.id, label: c.label })),
+      cancels: [
+        ...plan.closes.map((c) => ({ entityType: c.kind, entityId: c.id, label: c.label })),
+        // Named before the act, because «supersedes the security check» does not tell a reader
+        // that their name also comes off a list that may already be out of the building.
+        ...plan.voidsBatchItems.map((b) => ({ entityType: 'batch', entityId: b.id, label: b.code })),
+      ],
       newAttempt: plan.newAttempt,
     };
   }
@@ -116,6 +128,7 @@ class ReturnToStageService {
       throw new BusinessRuleError('the applicant changed since it was read');
     }
     const returnId = newCorrelationId();
+    let retiredBatches: { id: string; code: string; issued: boolean }[] = [];
 
     await unitOfWork(async (session) => {
       for (const record of plan.closes) {
@@ -138,6 +151,21 @@ class ReturnToStageService {
           bindingFor(record.kind),
           record.id,
           returnId,
+          ctx.userId,
+          session,
+        );
+      }
+
+      // The candidate comes off every list they were sent out on for a check they have just left.
+      // Inside the same transaction: a return that retired the stage record but left the batch
+      // holding them would block that batch from ever closing.
+      const supersededEvaluations = plan.supersedes
+        .filter((record) => record.kind === 'evaluation')
+        .map((record) => record.id);
+      if (supersededEvaluations.length > 0) {
+        retiredBatches = await evaluationBatchService.voidItemsForReturnSystem(
+          supersededEvaluations,
+          input.reason,
           ctx.userId,
           session,
         );
@@ -185,6 +213,10 @@ class ReturnToStageService {
         session,
       );
     });
+
+    // The printed list of an issued batch is rebuilt only once the return is committed — a build
+    // reads the batch, and reading it mid-transaction would give it the pre-return rows.
+    await evaluationBatchService.requeueIssuedPackagesSystem(retiredBatches, ctx.userId);
 
     await auditService.record({
       entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: applicantId },
@@ -236,7 +268,11 @@ class ReturnToStageService {
       if (superseded) return;
       furthest = Math.max(furthest, rank);
       if (rank === target.rank) targetAttempts = Math.max(targetAttempts, attempt);
-      if (rank <= target.rank) return;
+      // AT the target too, not only after it. Returning someone to a stage means they do it
+      // again, so the attempt they already have there is history like everything in front of it —
+      // left live, it stayed the record every stage page showed, wearing «انتقل المتقدم إلى مرحلة
+      // تالية» and its old «مقبول», while the fresh attempt sat behind it unseen.
+      if (rank < target.rank) return;
       supersedes.push(record);
       if (CLOSE_FIRST[record.kind]?.statuses.includes(record.status) === true) closes.push(record);
     };
@@ -302,7 +338,18 @@ class ReturnToStageService {
       throw new BusinessRuleError('the target stage is not behind the applicant’s current position');
     }
 
-    return { applicant, target, supersedes, closes, newAttempt: targetAttempts + 1 };
+    const voidsBatchItems = await evaluationBatchService.openBatchesHoldingEvaluationsSystem(
+      supersedes.filter((record) => record.kind === 'evaluation').map((record) => record.id),
+    );
+
+    return {
+      applicant,
+      target,
+      supersedes,
+      closes,
+      voidsBatchItems,
+      newAttempt: targetAttempts + 1,
+    };
   }
 
   /** Turn the requested `{ kind, refId }` into a rank, a display ref and the new attempt's fields. */

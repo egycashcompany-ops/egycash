@@ -1,11 +1,13 @@
 // «إعداد المذكرات» — the names each of his seven papers prints with: the four memos (كاوتش، وقود،
-// صيانة، غسيل) and the three letters (استعاضة، تسوية، شحن). One row for the whole screen; absent
-// until somebody saves, and his own names are read until then
-// (`DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES`).
+// صيانة، غسيل) and the three letters (استعاضة، تسوية، شحن). One row for the whole screen. The
+// names live here only: the code's defaults (`DEFAULT_FLEET_CUSTODY_PAPER_SIGNATURES`) are the
+// offices with blank names, and on the database that went live the row was written once, by the
+// 2026-12 deploy, with the names the papers printed until then.
 //
 // The papers are kept as one plain map, the way the licence set-up keeps its templates: each paper
 // is validated by the contract on the way in, and re-validated paper by paper on the way out, so a
-// paper stored under an older shape falls back to his defaults instead of printing half a block.
+// paper stored under an older shape falls back to the code's defaults (offices, blank names)
+// instead of printing half a block.
 import { Schema, model } from 'mongoose';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 

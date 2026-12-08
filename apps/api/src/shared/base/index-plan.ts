@@ -6,6 +6,7 @@
 // what makes building idempotent rather than conflict-prone. The set is every option a schema in
 // this codebase declares; `sync-indexes.models.spec.ts` fails the day a schema declares one outside
 // it, so an option can never be dropped silently.
+import { type Model } from 'mongoose';
 
 export const FORWARDED_INDEX_OPTIONS = [
   'name',
@@ -50,6 +51,21 @@ export const defaultIndexName = (keys: Record<string, unknown>): string =>
 /** The name a declaration is built under and found by. */
 export const indexNameOf = (entry: IndexPlanEntry): string =>
   typeof entry.options['name'] === 'string' ? entry.options['name'] : defaultIndexName(entry.keys);
+
+/**
+ * Build one index exactly as the schema declares it, found by its name.
+ *
+ * For a feature that relies on ONE index of an older collection before its first write — `autoIndex`
+ * is off in production and the index sync only reports — and must not build the others, which are
+ * the sync's to report: one of them failing on an old duplicate must not stop that write. The phone
+ * punch's one-a-day rule (`mobile-indexes.ts`) and the regularization's client request id
+ * (`regularizationIndexesReady`) are built this way.
+ */
+export const buildDeclaredIndex = async <T>(model: Model<T>, name: string): Promise<void> => {
+  const entry = indexBuildPlan(model.schema.indexes()).find((plan) => indexNameOf(plan) === name);
+  if (entry === undefined) throw new Error(`${model.modelName} declares no index named ${name}`);
+  await model.collection.createIndex(entry.keys as Record<string, 1 | -1>, entry.options);
+};
 
 /**
  * The key pattern as `listIndexes` returns it. A text index stores `_fts: 'text', _ftsx: 1` where

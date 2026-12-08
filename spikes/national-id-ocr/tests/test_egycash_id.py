@@ -31,14 +31,14 @@ def test_a_labelled_badge_is_read_by_its_labels_wherever_they_are():
         _line("ايجي كاش", 20),
         _line("الاسم", 120, right=900, width=120), _line("محمد احمد حسن", 120, right=760, width=300),
         _line("الوظيفة", 200, right=900, width=120), _line("مدير فرع", 200, right=760, width=300),
-        _line("كود الموظف", 280, right=900, width=160), _line("0100004", 280, right=730, width=260),
+        _line("كود الموظف", 280, right=900, width=160), _line("9910004", 280, right=730, width=260),
         _line("الرقم القومي", 360, right=900, width=170), _line(NID, 360, right=720, width=330),
     ]
     read = read_badge_lines(lines)
     assert read.company_found
     assert _value(read, "fullNameAr") == "محمد احمد حسن"
     assert _value(read, "jobTitle") == "مدير فرع"
-    assert _value(read, "employeeCode") == "0100004"
+    assert _value(read, "employeeCode") == "9910004"
     assert _value(read, "nationalId") == NID
     assert read.labelled == {"fullNameAr", "jobTitle", "employeeCode", "nationalId"}
 
@@ -48,13 +48,13 @@ def test_a_label_and_its_value_in_one_line_or_on_the_next_row():
         _line("ايجي كاش", 20),
         _line("الاسم: كريم محمود", 120),
         _line("المسمى الوظيفي", 200), _line("محاسب", 240),  # value on the row below
-        _line("كود الموظف 0100125", 320),
+        _line("كود الموظف 9910125", 320),
         _line("الرقم القومى: " + NID, 400),
     ]
     read = read_badge_lines(lines)
     assert _value(read, "fullNameAr") == "كريم محمود"
     assert _value(read, "jobTitle") == "محاسب"
-    assert _value(read, "employeeCode") == "0100125"
+    assert _value(read, "employeeCode") == "9910125"
     assert _value(read, "nationalId") == NID
 
 
@@ -63,14 +63,14 @@ def test_an_unlabelled_badge_is_told_apart_by_what_each_line_says():
         _line("إيجي كاش", 20),
         _line("محمد احمد حسن", 140),
         _line("محاسب", 210),
-        _line("0100004", 300),
+        _line("9910004", 300),
         _line(NID, 380),
     ]
     read = read_badge_lines(lines)
     assert read.company_found
     assert _value(read, "fullNameAr") == "محمد احمد حسن"
     assert _value(read, "jobTitle") == "محاسب"
-    assert _value(read, "employeeCode") == "0100004"
+    assert _value(read, "employeeCode") == "9910004"
     assert _value(read, "nationalId") == NID
     assert read.labelled == set()
 
@@ -94,17 +94,17 @@ def test_the_companys_name_is_found_with_a_letter_misread_and_not_found_when_abs
 
 
 def test_a_nine_digit_number_is_not_taken_for_the_national_id_nor_a_date_for_the_code():
-    read = read_badge_lines([_line("ايجي كاش", 20), _line("0100004", 100), _line(NID, 180), _line("2026/12/25", 260)])
-    assert _value(read, "employeeCode") == "0100004"
+    read = read_badge_lines([_line("ايجي كاش", 20), _line("9910004", 100), _line(NID, 180), _line("2026/12/25", 260)])
+    assert _value(read, "employeeCode") == "9910004"
     assert _value(read, "nationalId") == NID
 
 
 def test_the_employee_code_is_the_branch_code_and_the_number():
-    assert employee_code_valid("0100004")
+    assert employee_code_valid("9910004")
     assert employee_code_valid("01000125")
     assert not employee_code_valid("10004")  # too short for branch code + number
     assert not employee_code_valid("01A0004")
-    assert clean_employee_code("٠١٠٠٠٠٤") == ("0100004", True)  # Indic numerals are folded
+    assert clean_employee_code("٩٩١٠٠٠٤") == ("9910004", True)  # Indic numerals are folded
 
 
 def test_the_verdict_needs_the_company_and_a_code_or_a_number():
@@ -122,7 +122,7 @@ def test_speckle_read_between_the_words_of_a_name_does_not_spoil_the_row():
         _line("حازم عادل", 140, right=900, width=300), _line("lw", 150, right=700, width=30, score=0.37),
         _line("منصور", 140, right=640, width=180),
         _line("أمين خزينة", 230),
-        _line("0107731", 320), _line(NID, 400),
+        _line("9917731", 320), _line(NID, 400),
     ]
     read = read_badge_lines(lines)
     assert _value(read, "fullNameAr") == "حازم عادل منصور"
@@ -132,11 +132,11 @@ def test_speckle_read_between_the_words_of_a_name_does_not_spoil_the_row():
 def test_a_label_split_into_a_box_per_word_is_still_a_label():
     lines = [
         _line("ايجي كاش", 20),
-        _line("كود", 120, right=900, width=100), _line("الموظف", 120, right=790, width=150), _line("0100004", 120, right=620, width=250),
+        _line("كود", 120, right=900, width=100), _line("الموظف", 120, right=790, width=150), _line("9910004", 120, right=620, width=250),
         _line("الرقم", 220, right=900, width=120), _line("القومي", 220, right=770, width=140), _line(NID, 220, right=620, width=330),
     ]
     read = read_badge_lines(lines)
-    assert _value(read, "employeeCode") == "0100004"
+    assert _value(read, "employeeCode") == "9910004"
     assert _value(read, "nationalId") == NID
     assert read.labelled == {"employeeCode", "nationalId"}
 

@@ -32,6 +32,28 @@ export default {
           900: 'rgb(var(--brand-900) / <alpha-value>)',
           950: 'rgb(var(--brand-950) / <alpha-value>)',
         },
+        // The neutral scale, through the cascade for the same reason as `brand` — and with the
+        // same promise: `:root` in styles.css holds Tailwind's own slate, channel for channel, so
+        // every `slate-*` utility in the app renders exactly as it did before this line existed.
+        //
+        // What it buys is that a MODULE can re-dress the neutrals without touching a component.
+        // The gold vault does: under `html[data-module='gold']` the same eleven variables become
+        // the old system's navy and cream (dark) or parchment and umber (light), so every card,
+        // border, label and table that gold renders through the shared kit wears the vault's
+        // colours, and leaves them behind the moment the user navigates out.
+        slate: {
+          50: 'rgb(var(--slate-50) / <alpha-value>)',
+          100: 'rgb(var(--slate-100) / <alpha-value>)',
+          200: 'rgb(var(--slate-200) / <alpha-value>)',
+          300: 'rgb(var(--slate-300) / <alpha-value>)',
+          400: 'rgb(var(--slate-400) / <alpha-value>)',
+          500: 'rgb(var(--slate-500) / <alpha-value>)',
+          600: 'rgb(var(--slate-600) / <alpha-value>)',
+          700: 'rgb(var(--slate-700) / <alpha-value>)',
+          800: 'rgb(var(--slate-800) / <alpha-value>)',
+          900: 'rgb(var(--slate-900) / <alpha-value>)',
+          950: 'rgb(var(--slate-950) / <alpha-value>)',
+        },
       },
       fontFamily: {
         sans: [

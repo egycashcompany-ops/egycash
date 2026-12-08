@@ -1,26 +1,44 @@
 // The first thing anyone sees. A branded split screen: an ECMS identity panel (brand gradient,
 // wordmark, promise) beside a focused sign-in card built from the shared form primitives — so the
 // login speaks the same design language as the rest of the shell, in light or dark, LTR or RTL.
-import { useState } from 'react';
+//
+// THE OFFLINE COPY (offline-mode design §3.4, §3.8; `platform/offline/sign-in-copy.ts`). With no
+// copy on this phone the page is exactly what it was. With one:
+//   · a FINGERPRINT copy makes the passkey button and the username autofill also ask for its PRF
+//     result (the hook's `prf`, read after the page mounts). A sign-in with the copy's own passkey is
+//     the ONE TOUCH: it yields the session and releases the copy key, before the session is shown;
+//   · a sign-in of ANOTHER ACCOUNT than the copy's meets `switchAccount` before anything of the new
+//     account is shown or offered (the passkey offer comes after it): confirmed, the previous copy
+//     is wiped and its report sent at once, and only then is the new account signed in; cancelled,
+//     the new session is logged out and the copy stays;
+//   · NOT ONLINE, the page offers «فتح النسخة المحفوظة» (`openCopy`): the unlock screen.
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { type LoginResponse, type MeDto } from '@ecms/contracts';
-import { useAppDispatch } from '../../store';
-import { signedIn } from '../../store/authSlice';
+import { useAppDispatch, useAppSelector } from '../../store';
+import { copyLocked, signedIn } from '../../store/authSlice';
 import { queryClient } from '../../shared/lib/query-client';
 import { useT } from '../localization/useT';
 import { loginFailure } from './login-failure';
 import { ThemeToggle } from '../layout/ThemeToggle';
 import { LanguageToggle } from '../layout/LanguageToggle';
 import { BrandMark, Button, Field, Form, Input, PasswordInput } from '../../shared/ui';
-import { AlertIcon } from '../../shared/ui/icons';
+import { AlertIcon, LockIcon } from '../../shared/ui/icons';
+import { useConnectivity } from '../offline/connectivity';
+import { readHeader } from '../offline/copy-store';
+import { copyAtSignIn, signInPrfOf } from '../offline/sign-in-copy';
+import { confirmAccountSwitch } from '../offline/wipe';
+import { useUnsentCount } from '../offline/send-queue/queue';
 import { loginRequest, totpChallengeRequest, totpEnrollWithChallengeRequest } from './api';
 import {
   PasskeyOffer,
   PasskeySignInButton,
   shouldOfferPasskey,
   usePasskeySignIn,
+  type PasskeyPrf,
 } from './PasskeySignIn';
+import { cancelAccountSwitch } from './useSignOut';
 
 interface Enrollment {
   secret: string;
@@ -30,7 +48,57 @@ type Step =
   | { kind: 'credentials' }
   | { kind: 'totp'; challengeToken: string; enroll: Enrollment | null }
   // After a password sign-in on a device that can hold a passkey: «sign in faster next time?».
-  | { kind: 'passkeyOffer'; me: MeDto; proof: { password: string } };
+  | { kind: 'passkeyOffer'; me: MeDto; proof: { password: string } }
+  // Signed in as another account than the copy's on this phone (offline-mode design §3.8).
+  | { kind: 'switchAccount'; me: MeDto };
+
+/**
+ * The account switch, put to the person (`switchAccount`): confirm wipes the previous copy, and
+ * with it the forms still waiting in its send queue, whose count it says first
+ * (`wipe.unsentWarning`, S4), read from the copy's plain header as the step is shown.
+ */
+export const SwitchAccountStep = ({
+  busy,
+  onConfirm,
+  onCancel,
+  unsent,
+}: {
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  /** How many unsent forms the previous copy holds; read from its header when not given. */
+  unsent?: number | undefined;
+}): JSX.Element => {
+  const t = useT();
+  const read = useUnsentCount(null, unsent === undefined);
+  const waiting = unsent ?? read;
+  return (
+    <div className="space-y-5" data-switch-account="true">
+      <div
+        role="alert"
+        className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100"
+      >
+        <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
+        <span className="space-y-1">
+          <span className="block">{t('platform.offline.switchAccount')}</span>
+          {waiting > 0 && (
+            <span className="block font-semibold" data-unsent-warning={waiting}>
+              {t('platform.offline.wipe.unsentWarning', { count: waiting })}
+            </span>
+          )}
+        </span>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Button type="button" variant="danger" className="w-full justify-center" loading={busy} onClick={onConfirm}>
+          {t('common.confirm')}
+        </Button>
+        <Button type="button" variant="secondary" className="w-full justify-center" disabled={busy} onClick={onCancel}>
+          {t('common.cancel')}
+        </Button>
+      </div>
+    </div>
+  );
+};
 
 export const LoginPage = (): JSX.Element => {
   const t = useT();
@@ -47,8 +115,61 @@ export const LoginPage = (): JSX.Element => {
   const [searchParams] = useSearchParams();
   const idleNotice = searchParams.get('reason') === 'idle';
   const [busy, setBusy] = useState(false);
+  const status = useAppSelector((state) => state.auth.status);
+  const connectivity = useConnectivity();
+  // The offline copy on this phone, read after the page mounts and again as the network comes and
+  // goes (a check may have wiped it): whether there is one, and a fingerprint copy's `prf`.
+  const [copyHere, setCopyHere] = useState(false);
+  const [prf, setPrf] = useState<PasskeyPrf | null>(null);
 
-  const finish = (me: MeDto): void => {
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const header = await readHeader().catch(() => null);
+      const next = await signInPrfOf(header).catch(() => null);
+      if (!live) return;
+      setCopyHere(header !== null);
+      // The same copy keeps the same input, so the autofill is not armed again for nothing.
+      setPrf((held) =>
+        held !== null &&
+        next !== null &&
+        held.credentialId === next.credentialId &&
+        held.salt.join('.') === next.salt.join('.')
+          ? held
+          : next,
+      );
+    })();
+    return () => {
+      live = false;
+    };
+  }, [connectivity, status]);
+
+  /**
+   * A sign-in went through. With a copy of ANOTHER account on this phone, the switch is put to the
+   * person first, and nothing of `me` is shown, nor offered (the passkey offer), until they confirm
+   * it. With this account's, the one touch's PRF result (`prfFirst`, the bound passkey's only)
+   * releases the copy key first. `offer` is a password sign-in's passkey offer: asked only once the
+   * copy here lets the account in, it answers whether it took the page over.
+   */
+  const finish = async (
+    me: MeDto,
+    prfFirst: ArrayBuffer | null = null,
+    offer: () => Promise<boolean> = async () => false,
+  ): Promise<void> => {
+    const found = await copyAtSignIn(me, prfFirst);
+    if (found.kind === 'other') {
+      setStep({ kind: 'switchAccount', me });
+      return;
+    }
+    if (await offer()) return;
+    enter(me);
+  };
+
+  /**
+   * Into the app as `me`: every sign-in comes in here, once the copy on this phone allows it (the
+   * passkey offer's «done» too: `finish` asked about the copy before the offer was shown).
+   */
+  const enter = (me: MeDto): void => {
     // A new session starts from an empty cache. When somebody signs out and somebody else signs
     // in on the same tab, everything still cached was fetched with the PREVIOUS person's token —
     // their menu included, and `/` picks this person's first screen from that menu. Cleared here,
@@ -58,27 +179,62 @@ export const LoginPage = (): JSX.Element => {
     navigate('/');
   };
 
+  /** The switch confirmed: the previous copy goes (its report sent at once), then `me` comes in. */
+  const switchAccount = async (me: MeDto): Promise<void> => {
+    setBusy(true);
+    try {
+      await confirmAccountSwitch();
+    } finally {
+      setBusy(false);
+    }
+    enter(me);
+  };
+
+  /** The switch cancelled: the new session is logged out, and the copy stays as it was. */
+  const keepCopy = async (me: MeDto): Promise<void> => {
+    setBusy(true);
+    try {
+      await cancelAccountSwitch(me.id);
+    } finally {
+      setBusy(false);
+    }
+    setPassword('');
+    setCode('');
+    setStep({ kind: 'credentials' });
+  };
+
+  /** Not online, the saved copy (§3.1): the unlock screen, which every protected route draws. */
+  const openSavedCopy = (): void => {
+    if (status !== 'offline') dispatch(copyLocked());
+    navigate('/');
+  };
+
   // Fingerprint / face sign-in (ADR-035): the button below the form, and the passkey offered in
-  // the identifier field's autofill. A passkey is the whole sign-in — no TOTP step follows.
+  // the identifier field's autofill. A passkey is the whole sign-in — no TOTP step follows. With a
+  // fingerprint copy on this phone it also asks for the copy's PRF result (the one touch, §3.4).
   const passkey = usePasskeySignIn({
     autofill: true,
-    onSignedIn: (response) => finish(response.me),
+    prf,
+    onSignedIn: (response, prfFirst) => void finish(response.me, prfFirst),
     onFailure: (failure) => setError(t(failure.key, failure.params)),
   });
 
-  /** A password sign-in went through: offer a passkey on a device that can hold one, or go in. */
+  /**
+   * A password sign-in went through: the copy on this phone first (`finish`), then a passkey offered
+   * on a device that can hold one, or in. After a switch the offer waits for the next sign-in.
+   */
   const signedInWithPassword = async (
     response: Extract<LoginResponse, { totpRequired: false }>,
   ): Promise<void> => {
-    if (await shouldOfferPasskey(response, passkey.support)) {
+    await finish(response.me, null, async () => {
+      if (!(await shouldOfferPasskey(response, passkey.support))) return false;
       setStep({
         kind: 'passkeyOffer',
         me: response.me,
         proof: { password },
       });
-      return;
-    }
-    finish(response.me);
+      return true;
+    });
   };
 
   const submitCredentials = async (): Promise<void> => {
@@ -126,7 +282,7 @@ export const LoginPage = (): JSX.Element => {
 
   const onCredentials = step.kind === 'credentials';
   const title =
-    step.kind === 'credentials'
+    step.kind === 'credentials' || step.kind === 'switchAccount'
       ? t('platform.auth.login.welcome')
       : step.kind === 'totp'
         ? t('platform.auth.login.totpSubmit')
@@ -246,6 +402,20 @@ export const LoginPage = (): JSX.Element => {
                   {t('platform.auth.login.submit')}
                 </Button>
                 <PasskeySignInButton state={passkey} />
+                {/* Not online, with a copy on this phone: its unlock screen (offline-mode design
+                    §3.1). Online, the sign-in above is the way in, and its passkey the one touch. */}
+                {copyHere && connectivity !== 'online' && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="w-full justify-center"
+                    leftIcon={<LockIcon className="h-5 w-5" />}
+                    onClick={openSavedCopy}
+                    data-open-copy="true"
+                  >
+                    {t('platform.offline.openCopy')}
+                  </Button>
+                )}
                 {/* «تفعيل الحساب» — under the fingerprint/face option, for the employee who has
                     no login yet. Not a sign-in: it is how one comes to exist. */}
                 <p className="pt-1 text-center text-sm">
@@ -258,7 +428,13 @@ export const LoginPage = (): JSX.Element => {
                 </p>
               </Form>
             ) : step.kind === 'passkeyOffer' ? (
-              <PasskeyOffer me={step.me} proof={step.proof} onDone={() => finish(step.me)} />
+              <PasskeyOffer me={step.me} proof={step.proof} onDone={() => enter(step.me)} />
+            ) : step.kind === 'switchAccount' ? (
+              <SwitchAccountStep
+                busy={busy}
+                onConfirm={() => void switchAccount(step.me)}
+                onCancel={() => void keepCopy(step.me)}
+              />
             ) : (
               <Form onSubmit={() => void submitTotp()}>
                 {step.kind === 'totp' && step.enroll !== null && (

@@ -93,6 +93,44 @@ Also `ix_live_lastUsedAt` — `{ lastUsedAt: -1 }`, partial on `revokedAt: null`
 page. It lists every session a renewal would still accept: `lastUsedAt` inside the longer of the
 current window and `idleMinutesTold`.
 
+### offline_grants  *(auth, ADR-043)*
+
+One row per phone that holds a locked copy of its person's own data
+([offline-mode design](../12-planning/offline-mode-design.md) §3.11). It is a record, not a
+credential: nothing here signs anyone in or opens a session. A security collection like `sessions`
+and `passkey_credentials`: strict, no base fields, no version key.
+
+```jsonc
+{ "userId": "…", "employeeId": "…",                     // the owner; only an employee's account
+  "sessionId": "…",                                      // the session that last issued or renewed it
+  "deviceLabel": "…", "userAgent": "…", "ip": "…",      // at issue, for the Security list
+  "checkSecretHash": "hex",                              // SHA-256 of the 32-byte check secret, never the secret
+  "unlockMethod": "passkey | pin",
+  "boundCredentialId": "…",                              // the WebAuthn credential id (not the passkey's _id); null for a PIN
+  "permissionVersion": 7,                                // the person's at the last renew
+  "createdAt": "…",                                      // when the issuing request began
+  "lastContactAt": "…",                                  // the last AUTHENTICATED contact; the anonymous check never moves it
+  "expiresAt": "…",                                      // lastContactAt + 72 h (OFFLINE_MAX_HOURS), by the server's clock
+  "revokedAt": null, "revokedReason": null, "revokedBy": null,  // outlive the session row; never cleared
+  "purgeAt": "TTL index" }                               // expiresAt + 30 days, or revokedAt + 30 days
+```
+Indexes: `ix_userId_revokedAt` (the cap of three, the person's list, the account hooks),
+`ix_sessionId` (the Security page's session close), `ix_boundCredentialId` (partial on strings: a
+passkey's removal), `ttl_purgeAt`. `autoIndex` is off in production and the index sync only reports,
+so `offlineGrantIndexesReady()` builds them all, once per process, before the first issue.
+
+At most three unrevoked, unexpired grants per account, a session's counted once: issuing a fourth,
+or renewing an expired one while three others are active, revokes the one with the oldest
+`lastContactAt` as `replaced`. A session keeps one grant (one session, one phone): an issue first
+revokes its session's others as `replaced`, all but the one whose request began last, which is why
+`createdAt` is the time the request began. HR's
+permanent delete and the workforce reset delete a person's grants (`purge` in
+`workforce-reset/targets.ts`, by `employeeId`). Every
+write that keeps a grant alive is conditional on `revokedAt: null`, so a revoked grant is never
+revived and the first revocation's reason stays. Which decisions revoke a grant, with which reason:
+[account lifecycle](../02-architecture/account-lifecycle.md). Issues and revocations are audited
+(`offlineGrantIssued`, `offlineGrantRevoked`); renewals are not, `lastContactAt` being their record.
+
 ### user_activity_days  *(presence)*
 ```jsonc
 // One person, one Cairo day. A heartbeat (at most once a minute, only while somebody is using
@@ -311,7 +349,7 @@ full field lists are specified at implementation-PR time per service.)*
   "companyId": "…", "branchId": "…",
   "person": {
     "fullName": { "ar": "…", "en": "…" },
-    "nationalId": "29801011234567",             // validated: 14 digits + structure
+    "nationalId": "29001010100001",             // validated: 14 digits + structure
     "birthDate": "…", "gender": "…", "address": {…}, "phone": "…", "email": "…" },
   "nationalIdOcr": {                             // provenance of OCR-prefilled data (ADR-014)
     "jobId": "…", "provider": "…", "confidence": { "fullName": 0.97, "nationalId": 0.99 },
@@ -409,6 +447,30 @@ other, `attributePunches`), `areaId`, `mobileDeviceId`, and
 out of date, is never written, so it cannot take the slot);
 `ix_mobile_area_at` `{areaId, at}`, partial on `source: 'mobile'` (the areas page's 30-day count).
 
+## 3B. Attendance — the regularization's client request id (offline mode, S4)
+
+### hr_attendance_regularizations › `clientRequestId`
+```jsonc
+{ "clientRequestId": "6f1c2a4e-8b3d-4c5e-9f60-718293a4b5c6" }  // the form's UUID; null when none
+```
+A self-service filing may carry the id its form made, so a send repeated with it — a lost reply, or
+the phone's send queue sending again — is answered with the request it filed, never a second one
+([attendance design §7](../12-planning/attendance-module-design.md),
+[offline-mode design §3.11](../12-planning/offline-mode-design.md)). The same filer is answered 200
+with the request, whatever was decided since; anyone else 409
+`ATTENDANCE_REGULARIZATION_REQUEST_REUSED`. Null on a filing without one: HR's direct edit (the
+contract refuses an id with `employeeId`) and every self-service filing sent without one. Rows
+written before the field existed do not carry it at all, and read as null. **No migration and no
+backfill.** Index: `ux_clientRequestId` `{clientRequestId}` unique, partial on
+`{clientRequestId: {$type: 'string'}}`, so the rows with none are outside the rule. The service
+reads an id with `{clientRequestId: {$eq: <id>, $type: 'string'}}` (`byClientRequestId`), which
+MongoDB matches to the partial index; a bare equality would not imply its filter and would scan
+the collection. `autoIndex` is
+off in production and the index sync only reports, so `regularizationIndexesReady()`
+(`regularization.model.ts`) builds this ONE index by name (`buildDeclaredIndex`,
+`apps/api/src/shared/base/index-plan.ts`) before the first filing that carries an id, once per
+process; `ix_employee_workDate` and `ix_status` stay the index sync's to report.
+
 ## 4. Employee management — key schemas
 
 ### hr_employees › `idCard`  *(the company ID card, كارنيه الشركة)*
@@ -442,6 +504,48 @@ one card between them and the loser is a 409.
 Indexes: `ix_employee_printedAt`. No `versionKey`, and no standard soft-delete: a row is written
 once per print and touched again only by the handover that marks it received. The profile's
 «الكارنيه» tab is its only reader; the counters the list needs live on the employee above.
+
+### hr_id_card_settings
+```jsonc
+{ "key": "default",                      // one row for the company; absent until the first save
+  "signerName": "…", "signerTitle": "…", // printed under the signature; '' prints nothing
+  "signatureFileId": "…",                // → a private Files entity (`idCardSignature`), or null
+  "signatureUploadedAt": "…" }           // null while no signature is on file
+```
+Indexes: `ux_id_card_settings_key` (unique, partial on `isDeleted: false`), built before the first
+write. «إعدادات الكارنيه» on the card's panel edits it (`/api/v1/hr/id-card/settings`,
+`/signature`): reading takes `employee.editPersonal` at any scope, changing it that grant
+company-wide, and a stale save is a 409. The card's public artwork is unsigned; the signature's
+bytes are served `private, no-store` only to a print-grant holder, audited as a `download`, and
+drawn onto the card in that session. No signature on file means the card prints unsigned. The
+signer the cards printed until 2026-12 was copied in once by a one-off step of that month's deploy
+(`hr_go_live_runs`, counts only), never over a value HR had set; the step was removed once
+production had run it.
+
+### hr_hiring_paper_settings
+```jsonc
+{ "key": "default",                          // one row for the company; absent until the first save
+  "headOfficeAddress": "…",                  // the contract's first party (REQUIRED to generate)
+  "legalRepresentativeName": "…", "signatoryName": "…",
+  "insuranceNumber": "…",                    // form 1: Latin digits only, 1–7 (its seven boxes)
+  "insuredBasicWage": "…",                   // form 1: exactly 4 Latin digits (pounds)
+  "insuranceAddress": "…",                   // form 1, overleaf
+  "payrollBankName": "…", "payrollBankCode": "…" } // the bank letter; the code 1–12 Latin digits
+```
+Indexes: `ux_hiring_paper_settings_key` (unique, partial on `isDeleted: false`), built before the
+first write (A29). The company's facts the hiring papers print through their `{{company.*}}`
+placeholders — never written in the code. '' prints a dotted line or empty boxes; an empty fact of
+the contract's first party refuses the contract's generation. «بيانات الشركة في أوراق التعيين» on
+«قوالب العقود» edits it (`/api/v1/hr/contract-templates/hiring-paper-settings`): reading takes
+`contractTemplate.manage` at any scope, changing it that grant company-wide; every save carries
+the version it read (a stale or racing first save is a 409) and is audited; a save that changes
+nothing writes nothing. A text fact holds no `< > { } &` (it goes into the papers' HTML as it is);
+values are stored without invisible direction marks. The resolver reads it
+on every print (`contract-variables.ts`); a generated contract keeps the values it froze. The values
+the papers printed until 2026-12 were copied in once from the template rows stored in the database
+by a one-off step of that month's deploy (`go-live:hr-hiring-paper-facts-to-db:v1` in
+`hr_go_live_runs`, counts only), never over a value HR had set; the step is removed in the release
+after production ran it.
 
 ## 5. Data lifecycle & operations
 

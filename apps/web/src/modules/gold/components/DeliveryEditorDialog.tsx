@@ -14,7 +14,7 @@ import { useT } from '../../../platform/localization/useT';
 import { Can } from '../../../platform/rbac/Can';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
-import { Field, Input, Select, Textarea } from '../../../shared/ui/form';
+import { Field, Input, Select } from '../../../shared/ui/form';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { CheckIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -31,6 +31,26 @@ import { metalLabel, metalOptions } from './gold-labels';
 import { useGoldCompanyOptions } from './useGoldCompanyOptions';
 import { fmtWeightValue, toDateInput, todayInput } from '../lib/gold-format';
 import { printReceiptHtml } from '../lib/gold-print';
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * An approved order's bar line, worded as gold's (Delivery.jsx:99): «SN · brand · عيار 999». The
+ * «عيار» names the number — a bare «999» after a brand reads as part of the brand.
+ */
+export const deliveryBarLine = (
+  t: Translate,
+  bar: { serialNumber: string; brand: string | null; purity: string | null },
+): string =>
+  [
+    bar.serialNumber,
+    bar.brand === null || bar.brand === '' ? null : bar.brand,
+    bar.purity === null || bar.purity === ''
+      ? null
+      : t('gold.delivery.barPurity', { purity: bar.purity }),
+  ]
+    .filter((v): v is string => v !== null)
+    .join(' · ');
 
 export const DeliveryEditorDialog = ({
   existing,
@@ -265,7 +285,8 @@ export const DeliveryEditorDialog = ({
                 setMetalType(e.target.value as GoldMetalType | '');
               }}
             >
-              <option value="">{t('gold.common.allMetals')}</option>
+              {/* Gold's editor offered «الكل» here; «كل المعادن» is the list filter's word. */}
+              <option value="">{t('common.filters.all')}</option>
               {metalOptions(t).map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -342,17 +363,16 @@ export const DeliveryEditorDialog = ({
               setSupervisor2({ id: employeeId, name });
             }}
           />
-          <div className="sm:col-span-2">
-            <Field label={t('gold.common.notes')}>
-              <Textarea
-                value={notes}
-                disabled={locked}
-                onChange={(e) => {
-                  setNotes(e.target.value);
-                }}
-              />
-            </Field>
-          </div>
+          {/* One line, half the grid, as gold's «ملاحظات» was — it is a remark, not a letter. */}
+          <Field label={t('gold.common.notes')}>
+            <Input
+              value={notes}
+              disabled={locked}
+              onChange={(e) => {
+                setNotes(e.target.value);
+              }}
+            />
+          </Field>
         </div>
 
         <div className="min-w-0">
@@ -361,9 +381,7 @@ export const DeliveryEditorDialog = ({
               {chosen.map((bar) => (
                 <li key={bar.id} className="flex justify-between text-sm">
                   <span className="text-slate-700 dark:text-slate-200">
-                    {[bar.serialNumber, bar.brand, bar.purity]
-                      .filter((v) => v !== null && v !== '')
-                      .join(' · ')}
+                    {deliveryBarLine(t, bar)}
                   </span>
                   <span className="text-slate-500 dark:text-slate-400">
                     {t('gold.common.grams', { value: fmtWeightValue(bar.weight) })}

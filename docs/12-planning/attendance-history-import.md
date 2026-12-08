@@ -295,8 +295,8 @@ the 52,299-day first run, and let it resume rather than restarting it.
 - **Manager decisions survive it.** A decision is an input to the derivation, not a row the
   derivation overwrites, so each re-derived day is computed with the decision still applied.
 - **Days with a check-in and only a re-tap after it** stop reading «حاضر, 0 minutes» and start
-  reading «حضر فقط» with every figure blank — the owner's five named codes (0100197, 0100319,
-  0100477, 0100509, 0100757) and the sixth with five minutes (0100691).
+  reading «حضر فقط» with every figure blank — the five codes the owner named
+  and a sixth with five minutes.
 - **No absences are minted**, because `hr.attendance.countAbsence` is off. Turning it on later is
   a settings change plus a second `scope: "all"` run over whatever span should carry absences.
 

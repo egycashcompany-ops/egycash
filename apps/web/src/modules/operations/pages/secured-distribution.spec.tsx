@@ -128,7 +128,7 @@ const van = (
 const V101 = van('101', [person('c1', 'أحمد فتحي السيد')], 'المعادي - حلوان');
 const V104 = van(
   '104',
-  [person('c2', 'شادي محمد أحمد'), person('c3', 'كريم سمير علي')],
+  [person('c2', 'زاهر محمد أحمد'), person('c3', 'كريم سمير علي')],
   'مدينة نصر',
 );
 const V112 = van('112', [person('c4', 'محمود حسن عبد الله')], 'الجيزة');
@@ -266,6 +266,38 @@ const storeFor = (permissions: string[]) =>
     },
   });
 
+/** §17 — the branch «توزيع المحصنات» opens on for a reader of the crew board (the one offered). */
+const GIZA_BRANCH = { id: 'b-giza', name: { ar: 'فرع الجيزة', en: 'Giza' }, canPlan: true };
+const TANTA_BRANCH = { id: 'b-tanta', name: { ar: 'فرع طنطا', en: 'Tanta' }, canPlan: true };
+
+/**
+ * §17 (CP-3) — the server's read for one branch: the branch's own vans (all the read's unless told),
+ * then another branch's a listed shipment is saved on, marked; no shipment points at a van it does
+ * not list (`distribution-reach.ts`).
+ */
+const branchAnswerOf = (
+  data: OperationsSecuredDistributionDto,
+  own: readonly OperationsSecuredDistributionCrewDto[],
+): OperationsSecuredDistributionDto => {
+  const mine = new Set(own.map((crew) => crew.crewAssignmentId));
+  const carrying = new Set(data.shipments.flatMap((row) => row.placedCrewAssignmentId ?? []));
+  const crews = [
+    ...data.crews.filter((crew) => mine.has(crew.crewAssignmentId)),
+    ...data.crews
+      .filter((crew) => !mine.has(crew.crewAssignmentId) && carrying.has(crew.crewAssignmentId))
+      .map((crew) => ({ ...crew, otherBranch: true as const })),
+  ];
+  const listed = new Set(crews.map((crew) => crew.crewAssignmentId));
+  return {
+    ...data,
+    crews,
+    shipments: data.shipments.map((row) => ({
+      ...row,
+      directionCrewAssignmentIds: row.directionCrewAssignmentIds.filter((id) => listed.has(id)),
+    })),
+  };
+};
+
 const render = ({
   path,
   permissions,
@@ -274,6 +306,10 @@ const render = ({
   date = null,
   packaging = 'ready',
   updatedAt,
+  branches = [GIZA_BRANCH],
+  defaultBranchId = 'b-giza',
+  branchCrews,
+  branchFailed = false,
 }: {
   path: '/operations/secured/distribution' | '/operations/vault/handover';
   permissions: string[];
@@ -286,6 +322,13 @@ const render = ({
   packaging?: 'ready' | 'pending' | 'failed';
   /** R30 critic — when the read arrived (ms); now when not given. */
   updatedAt?: number;
+  /** §17 — what the crew board's context offers a reader of the crew board, and its default. */
+  branches?: (typeof GIZA_BRANCH)[];
+  defaultBranchId?: string | null;
+  /** §17 — the crew rows the server answers as the default branch's; every van of the read when left out. */
+  branchCrews?: readonly OperationsSecuredDistributionCrewDto[];
+  /** §17 — the default branch's read failed (its first load, nothing kept). */
+  branchFailed?: boolean;
 }): string => {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } },
@@ -328,16 +371,35 @@ const render = ({
       updatedAt === undefined ? undefined : { updatedAt },
     );
   }
-  if (refused) {
+  // §17 — «الفرع»: the context and, for the branch the page opens on (§19: the default, else the
+  // first offered), the server's read for that branch (the page reads it, not a branch board: CP-3).
+  qc.setQueryData(listKey('operations', 'crewContext', {}), { branches, defaultBranchId });
+  const opened = defaultBranchId ?? branches[0]?.id ?? null;
+  if (data !== null && opened !== null && !branchFailed) {
+    qc.setQueryData(
+      __securedDistributionKey(date, opened),
+      branchAnswerOf(data, branchCrews ?? data.crews),
+      updatedAt === undefined ? undefined : { updatedAt },
+    );
+  }
+  const failOn = (key: readonly unknown[], error: ApiError): void => {
     qc.setDefaultOptions({ queries: { ...qc.getDefaultOptions().queries, retryOnMount: false } });
-    const query = qc.getQueryCache().build(qc, { queryKey: [...__securedDistributionKey(null)] });
+    const query = qc.getQueryCache().build(qc, { queryKey: [...key] });
     query.setState({
       ...query.state,
       status: 'error',
-      error: new ApiError(HISTORY_TOO_LARGE, 'too many', 422),
+      error,
       errorUpdatedAt: 2,
       fetchStatus: 'idle',
     });
+  };
+  if (refused) {
+    const tooMany = new ApiError(HISTORY_TOO_LARGE, 'too many', 422);
+    failOn(__securedDistributionKey(null), tooMany);
+    if (opened !== null) failOn(__securedDistributionKey(null, opened), tooMany);
+  }
+  if (branchFailed && opened !== null) {
+    failOn(__securedDistributionKey(date, opened), new ApiError('INTERNAL', 'down', 500));
   }
   return renderToStaticMarkup(
     <Provider store={storeFor(permissions)}>
@@ -419,7 +481,7 @@ describe('«توزيع المحصنات» — the desk', () => {
     const line = v104.slice(v104.indexOf('data-van-captain-line='));
     expect(line).toMatch(/^data-van-captain-line="cr-104"[^>]*><span data-van-captain="c2"/);
     expect(line.slice(0, line.indexOf('data-van-packages='))).not.toContain('data-van-count');
-    expect(v104).toContain('شادي محمد أحمد');
+    expect(v104).toContain('زاهر محمد أحمد');
     expect(v104).not.toContain('data-van-captain="c3"');
     expect(vanOf(html, 'cr-104').slice(0, v104.indexOf('data-van-load='))).not.toContain(
       'كريم سمير علي',
@@ -486,7 +548,9 @@ describe('«توزيع المحصنات» — the desk', () => {
     expect(chip).toContain('data-mark="captain"');
     expect(chip).toContain(ar('operations.distribution.withCaptain', { name: 'كريم سمير علي' }));
     expect(chip).toContain('data-move-open="s-104"');
-    // The menu lists the van's captains first («مع …»), each a switch.
+    // The menu lists the van's captains first («مع …»), each a switch — never on another branch's
+    // van (`switchableCaptains`, code review of §17).
+    expect(DIST).toContain('for (const captain of switchableCaptains(current))');
     expect(DIST).toContain('key: `captain|${captain.employeeId}`');
     expect(DIST).toContain('onSelect: () => switchCaptain(row, current, captain.employeeId)');
     // The first captain's محصنة carries no such mark.
@@ -547,8 +611,8 @@ describe('«توزيع المحصنات» — the day’s edges', () => {
   it('says when no van is planned', () => {
     const html = render({
       path: '/operations/secured/distribution',
-      permissions: DESK,
-      data: answer({ crews: [] }),
+      permissions: ['operationsShipment.view', 'operationsShipment.edit'],
+      data: answer({ crews: [], crewPlanVisible: false }),
     });
     expect(html).toContain(ar('operations.distribution.noVans'));
     // Critic — Round 25 lists only the SAVED «محصنة» rows: ten saved «يومي» vans are no «no vans
@@ -571,6 +635,30 @@ describe('«توزيع المحصنات» — the day’s edges', () => {
         data: answer({ crews: [] }),
       }),
     ).toContain(words);
+  });
+
+  // Code review of §17 — a reader of the crew board sees ONE branch's vans: the words say so, so an
+  // empty branch never reads as an empty day. A reader the screen does not split keeps the day's.
+  it('says when the branch shown has no van — in the branch’s words, the day’s words unsplit', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer({ crews: [] }),
+    });
+    expect(html).toContain(ar('operations.distribution.noVansBranch'));
+    expect(html).not.toContain(ar('operations.distribution.noVans'));
+    const words = ar('operations.distribution.noVansBranch');
+    for (const part of ['لهذا الفرع', '«محصنة»', 'محفوظة', 'لوحة التشغيلة', '«حفظ»']) {
+      expect(words).toContain(part);
+    }
+    expect(translate('en', 'operations.distribution.noVansBranch')).toMatch(/this branch/);
+    expect(
+      render({
+        path: '/operations/secured/distribution',
+        permissions: ['operationsShipment.view', 'operationsShipment.edit'],
+        data: answer({ crews: [], crewPlanVisible: false }),
+      }),
+    ).toContain(ar('operations.distribution.noVans'));
   });
 
   it('says when nothing is due', () => {
@@ -758,7 +846,8 @@ describe('«توزيع المحصنات» — a PAST day is its record, read onl
   // draft's one writer too (`applyDraft`) and in «توزيع تلقائي».
   it('shuts every act through ONE gate — the drop, the menu, the captain switch, the proposals, «تراجع» and Ctrl+Z', () => {
     expect(DIST).toContain('const isRecord = isRecordScreen(');
-    expect(DIST).toContain('const canEdit = mayEdit && !isRecord;');
+    // §17 — the one gate also asks that a branch is shown (a reader of the crew board).
+    expect(DIST).toContain('const canEdit = mayEdit && !isRecord && !branchMissing;');
     // A record draws what the server holds, never a draft.
     expect(DIST).toContain('const draft = isRecord ? EMPTY_DRAFT : history.now;');
     // «تراجع», its button and its keys (Ctrl+Z, ⌘Z) end at the gate.
@@ -774,7 +863,8 @@ describe('«توزيع المحصنات» — a PAST day is its record, read onl
     expect(DIST).toMatch(
       /'onDragOver' \| 'onDragEnter' \| 'onDragLeave' \| 'onDrop'\n {2}> = canEdit\n/,
     );
-    expect(DIST).toContain('openingDistributionHistory(data.shipments, data.crews, canEdit)');
+    // §17 — over the vans listed: one branch's for a reader of the crew board.
+    expect(DIST).toContain('openingDistributionHistory(data.shipments, vans, canEdit)');
     // The day box has no floor here. REWRITTEN in Round 33 — it pinned that the vault's box kept
     // today's floor and opened no past day (`min={minDay}`, `readDistributionDate(…, today)`); the
     // vault's screen now opens a past day as its record too, by the same reader and with no floor.
@@ -890,6 +980,155 @@ describe('«توزيع المحصنات» — a PAST day is its record, read onl
     expect(DIST).toContain("t('operations.distribution.record.unsavedTitle')");
     expect(DIST).toContain('unsaved={');
     expect(html).not.toContain('data-record-unsaved');
+  });
+});
+
+// §17 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-02: «يتقسموا بالفرع في نفس الشغل
+// ده». The vans column shows ONE branch's vans, chosen in «الفرع» as «لوحة التشغيلة» chooses it (the
+// crew board's context); which vans are the branch's is the branch board's answer, the server's
+// reach checked. A van of another branch that a saved محصنة rides stays, marked, and takes no new one.
+describe('«توزيع المحصنات» — «الفرع»: one branch’s vans (§17)', () => {
+  it('shows «الفرع» in the vans column, on the branch the context opens on — one offered, held', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer(),
+    });
+    const column = html.slice(html.indexOf('data-distribution-column="vans"'));
+    expect(column).toContain('data-crew-pick-branch="b-giza"');
+    expect(openingTag(column, 'data-crew-pick-branch', 'select')).toContain('disabled=""');
+    expect(column).toMatch(/<option value="b-giza" selected="">فرع الجيزة<\/option>/);
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
+  });
+
+  it('lists only the vans the server answers for the branch — another branch’s with nothing saved on it is not drawn', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer({ shipments: [MAADI, GIZA, ABBASSIA] }),
+      branchCrews: [V101, V125],
+    });
+    for (const id of ['cr-101', 'cr-125']) expect(html).toContain(`data-distribution-van="${id}"`);
+    for (const id of ['cr-104', 'cr-112', 'cr-130']) {
+      expect(html).not.toContain(`data-distribution-van="${id}"`);
+    }
+  });
+
+  it('keeps a van of another branch that a saved محصنة rides — its names shown, marked, taking no new one', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer({ shipments: [MAADI, ON_104, LATE] }),
+      branchCrews: [V101],
+    });
+    const other = vanOf(html, 'cr-104');
+    expect(other).toContain('data-van-other-branch="true"');
+    expect(other).toContain(ar('operations.distribution.otherBranch'));
+    expect(other).toContain('زاهر محمد أحمد');
+    // The محصنة saved on it stays on it — never on the left as «on no van».
+    expect(other).toContain('data-distribution-shipment="s-104"');
+    expect(leftOf(html)).not.toContain('data-distribution-shipment="s-104"');
+    // Nothing is proposed onto it, though its direction names «مدينة نصر».
+    expect(html).not.toContain('data-van-other-branch="false"');
+  });
+
+  it('several offered: opens at once on the context’s default — its vans drawn, «الفرع» kept to switch (§19)', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer(),
+      branches: [GIZA_BRANCH, TANTA_BRANCH],
+      defaultBranchId: 'b-tanta',
+    });
+    expect(html).toContain('data-crew-pick-branch="b-tanta"');
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
+    expect(html).toContain('data-distribution-van=');
+    expect(html).not.toContain(ar('operations.distribution.viewOnly'));
+    const at = html.indexOf('data-crew-pick-branch="b-tanta"');
+    const select = html.slice(html.lastIndexOf('<select', at), html.indexOf('</select>', at));
+    expect(select).not.toContain(' disabled=""');
+    expect(select).not.toContain(ar('operations.crewPlan.branchSelect'));
+    expect(select).toContain('<option value="b-giza">فرع الجيزة</option>');
+    expect(select).toContain('<option value="b-tanta" selected="">فرع طنطا</option>');
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer(),
+      branches: [GIZA_BRANCH, TANTA_BRANCH],
+      defaultBranchId: null,
+    });
+    expect(html).toContain('data-crew-pick-branch="b-giza"');
+    expect(html).not.toContain('data-crew-pick-branch-prompt');
+    expect(html).toContain('data-distribution-van=');
+  });
+
+  it('claims no missing permission when the crew grant reaches no branch either', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer(),
+      branches: [],
+      defaultBranchId: null,
+    });
+    expect(html).toContain(ar('operations.crewPlan.branchNone'));
+    expect(html).not.toContain(ar('operations.distribution.viewOnly'));
+    expect(html).not.toContain('data-distribution-van=');
+  });
+
+  it('a reader without the crew grant is not split (G-25): every van, no «الفرع»', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: ['operationsShipment.view', 'operationsShipment.edit'],
+      data: answer({ crewPlanVisible: false }),
+      branchCrews: [V101],
+    });
+    expect(html).not.toContain('data-crew-pick-branch');
+    for (const crew of VANS)
+      expect(html).toContain(`data-distribution-van="${crew.crewAssignmentId}"`);
+  });
+
+  it('a branch change takes back the moves onto the branch left, says so, and never re-proposes by itself', () => {
+    const page = read('./SecuredDistributionPage.tsx');
+    expect(page).toContain('(state) => keepPlacementsOn(state, listedIds),');
+    expect(page).toContain("toast.info(t('operations.distribution.branchCleared'))");
+  });
+
+  it('reads the branch’s vans from the server (CP-3) — no branch board, no filter of its own', () => {
+    const page = read('./SecuredDistributionPage.tsx');
+    expect(page).toContain(
+      'useOperationsSecuredDistribution(\n    date,\n    !split || !pick.context.isPending,\n    false,\n    split ? pick.branch : null,\n  );',
+    );
+    for (const gone of ['useOperationsCrewBranchBoard', 'branchCrewIds', 'vansOfBranch']) {
+      expect(page).not.toContain(gone);
+    }
+  });
+
+  it('a failed read for the branch says so with «إعادة المحاولة», «الفرع» still usable — no spinner left', () => {
+    const html = render({
+      path: '/operations/secured/distribution',
+      permissions: DESK,
+      data: answer(),
+      branches: [GIZA_BRANCH, TANTA_BRANCH],
+      branchFailed: true,
+    });
+    expect(html).toContain(ar('common.retry'));
+    expect(html).toContain('data-crew-pick-branch="b-giza"');
+    expect(openingTag(html, 'data-crew-pick-branch', 'select')).not.toContain('disabled=""');
+    expect(html).not.toContain('animate-spin');
+    expect(html).not.toContain('data-distribution-van=');
+    expect(read('./SecuredDistributionPage.tsx')).toContain(
+      '<ErrorState error={board.error} onRetry={() => void board.refetch()} />',
+    );
+  });
+
+  it('the captain’s card reads the branch’s pool on this screen, the company’s on the vault’s', () => {
+    expect(PARTS).toContain(
+      'useOperationsCrewBranchDirectory(\n    day,\n    mayReadDirectory ? (directoryBranch ?? null) : null,\n  );',
+    );
+    expect(PARTS).toContain('mayReadDirectory && directoryBranch === undefined,');
   });
 });
 
@@ -1740,6 +1979,13 @@ describe('what the screens are built from', () => {
       'securedDistribution',
       { date: 'today' },
     ]);
+    // §17 — «توزيع المحصنات»'s read for one branch: its own entry, in the same subtree.
+    expect(__securedDistributionKey('2026-11-14', 'b-giza')).toEqual([
+      'operations',
+      'dayBoard',
+      'securedDistribution',
+      { date: '2026-11-14', branchId: 'b-giza' },
+    ]);
     // The save runs the secured acts' invalidation (boards, «محصنات الخزينة», the vault, the logs).
     const save = QUERIES.slice(QUERIES.indexOf('export const useSaveSecuredDistribution'));
     expect(save.slice(0, save.indexOf('});'))).toContain('useSecuredInvalidation()');
@@ -1825,7 +2071,10 @@ describe('Round 24c — the widths, and the van card', () => {
     for (const id of ['c3', 's1-104', 's2-104'])
       expect(card).not.toContain(`data-van-person="${id}"`);
     expect(PARTS).toContain('<PlanMemberCardBody');
-    expect(PARTS).toContain('useOperationsCrewDirectory(day, mayReadDirectory)');
+    // §17 — the company's pool on the vault's screen; «توزيع المحصنات» reads its branch's.
+    expect(PARTS).toContain(
+      'useOperationsCrewDirectory(\n    day,\n    mayReadDirectory && directoryBranch === undefined,\n  );',
+    );
   });
 
   it('says «بلا قائد» where the captain would be, in red', () => {

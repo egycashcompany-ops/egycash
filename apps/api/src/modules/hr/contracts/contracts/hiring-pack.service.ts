@@ -17,6 +17,7 @@
 // a value the record lacks prints as a dotted line to fill in by hand.
 import {
   ErrorCodes,
+  HIRING_PAPER_SETTING_PLACEHOLDERS,
   type CandidateValueDto,
   type ContractOverride,
   type EmployeeBulkPersonDto,
@@ -48,7 +49,7 @@ import { contractService } from './contract.service';
 import { type ContractDoc } from './contract.model';
 import { papersOfPerson } from '../job-papers/person-papers';
 import { type JobPaper } from '../job-papers/job-papers.rules';
-import { CONTRACT_VARIABLE_CATALOG } from '../shared/variable-catalog';
+import { CONTRACT_VARIABLE_CATALOG, isCompanyFact } from '../shared/variable-catalog';
 // The repositories alone — the candidates' service reads this one.
 import { candidateDraftRepository } from '../candidates/candidate-draft.repository';
 import { employeePaperValuesRepository } from '../employee-papers/employee-paper-values.repository';
@@ -67,6 +68,9 @@ export interface ContractTerms {
  * term are the contract's own — printed as the record holds them, never as typed.
  */
 export const NOT_TYPED_FOR_EMPLOYEE = new Set(['employee.employeeCode', 'contract.code', 'contract.startDate', 'contract.endDate']);
+
+/** Typed in on the employee's tab? Neither those, nor one of the company's facts (A29). */
+const typedForEmployee = (key: string): boolean => !NOT_TYPED_FOR_EMPLOYEE.has(key) && !isCompanyFact(key);
 
 /** One value as the tab's form shows it: its label from the catalog, whether it was typed in. */
 const valueDto = (v: ContractVariableValue): CandidateValueDto => {
@@ -179,7 +183,12 @@ class HiringPackService {
       return { doc: generated, created, note: null };
     } catch (error) {
       if (error instanceof AppError && error.code === ErrorCodes.CONTRACT_VARIABLES_MISSING) {
-        return { doc: null, created, note: 'missingValues' };
+        // A29 — the contract's first party is the company's, set on «بيانات الشركة في أوراق
+        // التعيين»: nothing on the employee's record or the contract completes it.
+        const company = (error.details ?? []).some(
+          (detail) => detail.field !== undefined && HIRING_PAPER_SETTING_PLACEHOLDERS.includes(detail.field),
+        );
+        return { doc: null, created, note: company ? 'missingCompanyFacts' : 'missingValues' };
       }
       if (error instanceof AppError && error.httpStatus < 500) {
         return { doc: null, created, note: 'notCreated' };
@@ -270,7 +279,7 @@ class HiringPackService {
         ? null
         : await candidateDraftRepository.findByOffer(String(employee.jobOfferId));
     const overrides = (record?.overrides ?? draft?.overrides ?? []).filter(
-      (o) => o.value.trim() !== '' && !NOT_TYPED_FOR_EMPLOYEE.has(o.key),
+      (o) => o.value.trim() !== '' && typedForEmployee(o.key),
     );
     return { record, overrides };
   }
@@ -368,7 +377,8 @@ class HiringPackService {
               endDate: held.endDate === null ? null : dateOnlyIso(held.endDate),
               version: held.__v,
             },
-      values: values.map(valueDto),
+      // The company's facts print, but are not offered for typing (A29).
+      values: values.filter((v) => !isCompanyFact(v.key)).map(valueDto),
       contractValues: heldValues.map(valueDto),
       valuesVersion: record?.__v ?? 0,
       valuesUpdatedAt: record === null ? null : record.updatedAt.toISOString(),
@@ -388,7 +398,7 @@ class HiringPackService {
     const employee = await employeeService.getById(employeeId, scope);
     const overrides = input.overrides
       .map((o) => ({ key: o.key, value: o.value.trim() }))
-      .filter((o) => o.value !== '' && !NOT_TYPED_FOR_EMPLOYEE.has(o.key));
+      .filter((o) => o.value !== '' && typedForEmployee(o.key));
     const record = await employeePaperValuesRepository.findByEmployee(employeeId);
     const before = record?.overrides ?? [];
     if (record === null) {

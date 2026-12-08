@@ -9,7 +9,7 @@
 //     registers nothing — it carries no name or category;
 //   · a line is found by its serial, its tag and the review's match against every live device's
 //     serial number and printed tag, without case — and an October all-in-one's serial
-//     («MP30EP…», eight characters) also against the serial number its barcode reads, with the
+//     («MP…», eight characters) also against the serial number its barcode reads, with the
 //     leading «S» that is not part of the serial: the October step takes the two for one device
 //     (`aio-october.ts`), so one the IT team scanned in by its barcode is found, not `notFound`.
 //     Only that shape: no other serial grows an «S» twin;
@@ -56,7 +56,7 @@
 // `transferred` one, as the asset-specs step and the custody transfer write theirs.
 //
 // AFTER THE INVENTORY, THE OCTOBER ALL-IN-ONES AND THE SPECIFICATIONS. The devices the sheets name
-// are theirs — the moved «MP30EP…» devices are the October batch, and the specifications step
+// are theirs — the moved «MP…» devices are the October batch, and the specifications step
 // fills from its own sheet first — so until all three run rows are there this refuses, writing
 // nothing, and the next boot tries again.
 import { existsSync } from 'node:fs';
@@ -117,9 +117,10 @@ export const BRANCH_CUSTODY_AFTER = [
 ] as const;
 
 /**
- * Where the committed file sits at run time: beside the bundle in the deployed image (`tsup`'s
- * `publicDir` copies `assets/` into `dist/`), four levels up under `tsx` — the inventory's two
- * places, each checked before it is used.
+ * Where the step looked for its file: beside the bundle, or four levels up under `tsx`. The step
+ * ran once, and its file is in neither the repository nor the build any more (`tsup` copies no
+ * `assets/`): this answers null, so a step started by mistake reports «not in the build» and
+ * writes nothing.
  */
 const DATA_DIR_CANDIDATES = ['it-go-live', '../../../../assets/it-go-live'];
 
@@ -446,7 +447,7 @@ export const recordCustodyWritten = async (
 
 /**
  * Run the step. Exported so a test can drive it against a real database with lines of its own;
- * the boot reads the committed file (`runItBranchCustodyGoLive`).
+ * the boot read the reviewed file (`runItBranchCustodyGoLive`).
  */
 export const importItBranchCustody = async (
   file: Pick<BranchCustodyFile, 'devices'>,
@@ -595,7 +596,7 @@ export const importItBranchCustody = async (
   return { status: 'done', ...run.outcome };
 };
 
-/** Read the committed file and run it once; say what happened. Exported so a test can await it. */
+/** Read the reviewed file and run it once; say what happened. Exported so a test can await it. */
 export const runItBranchCustodyGoLive = async (): Promise<void> => {
   const file = resolveBranchCustodyFile();
   if (file === null) {

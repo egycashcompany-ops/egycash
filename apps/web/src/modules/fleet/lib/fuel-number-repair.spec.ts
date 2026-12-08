@@ -145,16 +145,16 @@ describe('a row’s figures', () => {
 
 describe('a value changed by hand, as shown', () => {
   it('a number as its last four, a day, a name, yes/no for the PIN, a photo', () => {
-    expect(changeShown('number', '2813')).toEqual({ kind: 'number', last4: '2813' });
+    expect(changeShown('number', '9001')).toEqual({ kind: 'number', last4: '9001' });
     expect(changeShown('expiry', '2027-11-30')).toEqual({ kind: 'date', day: '2027-11-30' });
-    expect(changeShown('name', 'EGYCASH-8618-S778864')).toEqual({
+    expect(changeShown('name', 'EGYCASH-9007-S900006')).toEqual({
       kind: 'text',
-      text: 'EGYCASH-8618-S778864',
+      text: 'EGYCASH-9007-S900006',
     });
     expect(changeShown('vehicle', '232')).toEqual({ kind: 'text', text: '232' });
     expect(changeShown('pin', 'yes')).toEqual({ kind: 'pin', stored: true });
     expect(changeShown('pin', 'no')).toEqual({ kind: 'pin', stored: false });
-    expect(changeShown('photo', '0935')).toEqual({ kind: 'photo', last4: '0935' });
+    expect(changeShown('photo', '9004')).toEqual({ kind: 'photo', last4: '9004' });
     expect(changeShown('photo', 'other')).toEqual({ kind: 'photoOther' });
     expect(changeShown('photo', null)).toEqual({ kind: 'none' });
   });

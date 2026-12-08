@@ -3,7 +3,7 @@
 //
 // Reading the dry run shows what the cards screen shows (names, cars, balances, masked numbers,
 // thumbnails): the cards' view grant. Executing it moves card numbers, PINs and photos — a card edit
-// — and, on the 0849 pair, money: the grant that edits a card AND the one that sets a balance (the
+// — and, on the repair pair, money: the grant that edits a card AND the one that sets a balance (the
 // ✓ of «مطابقة أرصدة الكروت»). Both on one person; no new permission.
 import { Router } from 'express';
 import { ExecuteFleetFuelNumberRepairSchema } from '@ecms/contracts';

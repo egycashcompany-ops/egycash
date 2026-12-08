@@ -33,6 +33,14 @@ export interface BaseRepositoryOptions {
   ownerUserField?: string;
   /** Business data soft-deletes by default; operational collections may opt out. */
   softDelete?: boolean;
+  /**
+   * A row filed in NO unit is visible to every caller who may read this collection — for a
+   * collection where «not placed yet» is a real state rather than a data fault. Recruitment is the
+   * one: a candidate who applies on the public page picks no branch, and HR fills one in during
+   * screening. See `includeUnplaced` in `org-scope-match.ts` for the bug that found it and for
+   * what it deliberately does NOT widen.
+   */
+  includeUnplaced?: boolean;
 }
 
 export interface ListParams<T> {
@@ -245,11 +253,15 @@ export class BaseRepository<T extends BaseDocFields> {
     // section) — `orgScopeMatch` is the one place that rule is spelled, shared with the reads that
     // cannot come through here (aggregations, joins). Filtering by departmentId naturally includes
     // every section under it; branch includes the whole branch — the business rule for each scope.
-    const hierarchical = orgScopeMatch(selector, {
-      ...(this.options.branchField === undefined ? {} : { branch: this.options.branchField }),
-      ...(this.options.departmentField === undefined ? {} : { department: this.options.departmentField }),
-      ...(this.options.sectionField === undefined ? {} : { section: this.options.sectionField }),
-    });
+    const hierarchical = orgScopeMatch(
+      selector,
+      {
+        ...(this.options.branchField === undefined ? {} : { branch: this.options.branchField }),
+        ...(this.options.departmentField === undefined ? {} : { department: this.options.departmentField }),
+        ...(this.options.sectionField === undefined ? {} : { section: this.options.sectionField }),
+      },
+      { ...(this.options.includeUnplaced === true ? { includeUnplaced: true } : {}) },
+    );
     if (hierarchical !== undefined) return hierarchical as FilterQuery<T>;
     // own: records the user created, is assigned to (Review R17), or is the subject of (C1-R)
     const userId = new Types.ObjectId(selector.userId);

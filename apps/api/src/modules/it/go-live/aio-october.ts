@@ -69,9 +69,10 @@ export const AIO_OCTOBER_NOTE =
   'من ملف الأرقام التسلسلية «SN ايجي كاش» لأجهزة فرع أكتوبر — أكتوبر 2026';
 
 /**
- * Where the committed file sits at run time: beside the bundle in the deployed image (`tsup`'s
- * `publicDir` copies `assets/` into `dist/`), four levels up under `tsx` — the inventory's two
- * places, each checked before it is used.
+ * Where the step looked for its file: beside the bundle, or four levels up under `tsx`. The step
+ * ran once, and its file is in neither the repository nor the build any more (`tsup` copies no
+ * `assets/`): this answers null, so a step started by mistake reports «not in the build» and
+ * writes nothing.
  */
 const DATA_DIR_CANDIDATES = ['it-go-live', '../../../../assets/it-go-live'];
 
@@ -116,7 +117,7 @@ interface Pattern {
 
 /**
  * Run the import. Exported so a test can drive it against a real database with a file of its own;
- * the boot reads the committed one (`runItAioOctoberGoLive`).
+ * the boot read the reviewed one (`runItAioOctoberGoLive`).
  */
 export const importItAioOctober = async (
   file: Pick<AioOctoberFile, 'branch' | 'template' | 'devices'>,
@@ -306,7 +307,7 @@ export const importItAioOctober = async (
   return { status: 'done', ...run.outcome };
 };
 
-/** Read the committed file and run it once; say what happened. Exported so a test can await it. */
+/** Read the reviewed file and run it once; say what happened. Exported so a test can await it. */
 export const runItAioOctoberGoLive = async (): Promise<void> => {
   const file = resolveAioOctoberFile();
   if (file === null) {

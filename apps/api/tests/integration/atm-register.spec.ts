@@ -1593,7 +1593,7 @@ describe('«بيانات ناقصة» (DEC-37)', () => {
   });
 });
 
-// The owner's report (2026-10-28): machine 27720226 read «المهندسين» in the grid and «أكتوبر» in
+// The owner's report (2026-10-28): machine 99990026 read «المهندسين» in the grid and «أكتوبر» in
 // the filter, and its rows showed only under «كل الشركة» — EGYCASH-1 mapped to the October branch
 // that works as Mohandessin (`atm.branchLinks`, #614). The register names a branch by its ECMS
 // name, and reads its code mapping — and the branch a request names — through the links.

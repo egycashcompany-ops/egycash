@@ -71,11 +71,11 @@ const requirements = (
   ...over,
 });
 
-/** A BLUE one from the owner's board: a specialist who also leads, with a gun and a licence. */
+/** A BLUE one: a specialist who also leads, with a gun and a licence. An invented person. */
 const AHMED: OperationsCrewMemberDto = {
-  employeeId: 'e-0200011',
-  code: '0200011',
-  fullNameAr: 'احمد سيد بركة محمد فياض',
+  employeeId: 'e-0980011',
+  code: '0980011',
+  fullNameAr: 'احمد سيد فهيم محمد نوار',
   status: 'active',
   jobTitle: { id: 'jt', name: { ar: 'رئيس مجموعة نقل اموال', en: 'Cash transfer group head' } },
   phone: '01001234567',
@@ -278,7 +278,7 @@ describe('D — a person’s card, «زى السواق فى الحركة»', () 
     expect(html).toMatch(/data-plan-member-role="dual" class="[^"]*bg-sky-600/u);
     expect(html).toContain(t('operations.crewPlan.role.dual'));
     expect(facts(html)).toEqual([
-      [t('fleet.drivers.columns.employeeCode'), '0200011'],
+      [t('fleet.drivers.columns.employeeCode'), '0980011'],
       [t('operations.crew.requirements.jobTitle'), 'رئيس مجموعة نقل اموال'],
       [t('fleet.drivers.columns.phone'), '01001234567'],
       [t('fleet.drivers.columns.branch'), 'المهندسين'],

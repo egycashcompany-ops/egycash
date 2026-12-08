@@ -219,6 +219,18 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'atm.routeAssignment': [['atm', 'controlDay']],
   // /atm/settings' mailbox card (`settings-queries.ts`): another administrator's save refreshes it.
   'atm.mailboxConfig': [['atm', 'mailbox']],
+  // The crew board and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §11.3): a row's save
+  // refreshes the board; a role's, the roles screen and the board (its pools read the role); the
+  // branch signal after either, both — it is the one branch-scoped desks hear.
+  'atm.crewAssignment': [['atm', 'crewBoard']],
+  'atm.crewRole': [
+    ['atm', 'crewRoles'],
+    ['atm', 'crewBoard'],
+  ],
+  'atm.crewBoard': [
+    ['atm', 'crewBoard'],
+    ['atm', 'crewRoles'],
+  ],
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': goldStockSweep,
@@ -289,7 +301,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     // own once-a-minute re-read).
     ['operations', 'dayBoard', 'securedDistribution'],
   ],
-  'operations.area': [['operations', 'areas']],
+  // The ATM crew board reads the areas (its directions) in its own answer (DA-21).
+  'operations.area': [
+    ['operations', 'areas'],
+    ['atm', 'crewBoard'],
+  ],
   'operations.bank': [
     ['operations', 'banks'],
     ['operations', 'bankBranches'],
@@ -305,7 +321,17 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // Round 20 — «أنواع التشغيل»: a type renamed, recoloured, archived or dragged on another desk. The
   // crew board names a row's type from this list (the row holds only the id), so this one key is all
   // a change of the catalog moves.
-  'operations.shiftType': [['operations', 'shiftTypes']],
+  // The ATM crew board reads the types («النوع») in its own answer (DA-21).
+  'operations.shiftType': [
+    ['operations', 'shiftTypes'],
+    ['atm', 'crewBoard'],
+  ],
+  // «القطاعات» (2026-12-01) — a sector renamed, archived or dragged on another desk: the reference
+  // tab's list, and the ATM crew board, which reads them in its own answer (DA-21).
+  'operations.sector': [
+    ['operations', 'sectors'],
+    ['atm', 'crewBoard'],
+  ],
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   // The company ID card's keys ride here rather than on a topic of their own: a print, a receipt
@@ -324,6 +350,16 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // A photo set or removed: the profile (its photoFileId) and every face drawn from it, which all
   // sit under the employees keys — the person's own summary and photo included.
   'hr.employeePhoto': [['hr', 'employees']],
+  // «إعدادات الكارنيه»: the signer or the signature changed — the card panel's settings and the
+  // signature picture it draws (keyed by its upload time).
+  'hr.idCardSettings': [
+    ['hr', 'idCardSettings'],
+    ['hr', 'idCardSignature'],
+  ],
+  'hr.idCardSignature': [
+    ['hr', 'idCardSettings'],
+    ['hr', 'idCardSignature'],
+  ],
   'hr.employeePayItem': [['hr', 'compensation']],
   // P-HR-TRN. Two topics, and the catalogue reaches BOTH key families: retiring a course changes
   // what the session form may offer, so a screen holding the picker open must not go on offering
@@ -375,6 +411,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['hr', 'settlement'],
   ],
   'hr.contractBranding': [['hr', 'contracts']],
+  'hr.hiringPaperSettings': [['hr', 'contracts']],
   'hr.contractTemplate': [['hr', 'contracts']],
   'hr.insuranceJobTitle': [['hr', 'contracts', 'insuranceJobTitles']],
   'hr.contractType': [['hr', 'contracts']],

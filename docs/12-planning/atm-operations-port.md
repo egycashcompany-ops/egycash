@@ -618,7 +618,7 @@ auth middleware through a generic seam, `registerAuthContextRefiner(prefix, refi
 link to itself, a source on two rows, a chain (the target is itself a source) and a branch that does
 not exist or is not active are each a 400.
 
-**What the link does not move (2026-10-28).** The owner's report: machine 27720226 shows on
+**What the link does not move (2026-10-28).** The owner's report: machine 99990026 shows on
 `/atm/machines` only under «كل الشركة» and vanishes under «المهندسين»; its replenishment and
 maintenance fail in Mohandessin; its mail shows only under «كل الشركة»; and `/atm/register` calls it
 Mohandessin's while its branch filter brings the machines under October — «أنا عايز كل ماكينه تظهر
@@ -894,6 +894,67 @@ offered nobody, and the edit dialogs' leader stayed free text.
   `TIME_CELL_CLASS` (`whitespace-nowrap`) on the sheet columns flagged `time` (the schedule, open,
   close and taken times), the live timer, a run's time (`RunChip`, on control, the plan and
   preparation), the mail pages' received and action times and a layout's change time.
+
+### 6h. The crew board and its roles (2026-12-01)
+
+«operations/crew-board — الشاشة دى عاوز زيها بس للATM بس مع بعض التغيرات». The legacy had no ATM crew
+screen, so nothing is ported: `/atm/crew-board` is the CIT board «لوحة التشغيلة» drawn again for ATM
+from the same pieces, and `/atm/crew-roles` is new. The design, its decisions and every build note
+are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows is the short account.
+
+- **The owner's words, each answered.** «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه
+  برضو» — «القطاع» stands before «الاتجاه», from the new list «القطاعات» on «البيانات المرجعية»
+  (Operations' catalogs). «الملاحظات هنشيلها» — no notes anywhere: the table, Excel, the swap,
+  «تراجع». «العربية اللى هتظهر الافتراضى انها شفت صباحى ولما ادوس على + اللى جمب اللى بيمسح العربيه
+  يبقى يعتبر فيها صفين الاول الصباحى والتانى المسائى بلون مختلف» — each van opens as its «صباحي» row;
+  «+» right after the bin adds its «مسائي» row under it, in a night tone that takes no colour; a row
+  may instead work «صباحي ومسائي» (the shift windows are ATM's own, 06:00–16:00 and 16:00–06:00).
+  «العربيات اللى تظهر اللى هى متعينه ATM فقط والقادة والاخصائيين اللى متعينين من الhr انهم ATM» —
+  only ATM vans and ATM staff. «الجزء بتاع الفلاتر اللى فوق الاخصائيين والقادة اللى تحت السيرش شيله
+  بس سيب السيرش» — the pools keep their search, without the requirement icons. «شاشة ATM عاوز اعدل بس
+  ان القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس / وممكن احط اخصائى مكان القائد لكن
+  العكس لا --- التعديلات دى فى ATM بس / وعاوز شاشى اقدر احدد برضو هو اخصائى ولا قائد» — one person a
+  slot; the leader's slot takes a specialist too, a specialist's slot never a leader; the CIT board's
+  rules are unchanged; and «القادة والأخصائيون» sets who is which.
+- **Where the vans and the people come from.** The vans: the branch's active vehicles whose Fleet
+  «التشغيل» is ATM (`atm/fleet-boundary.ts`, read functions only), the day's Fleet roster first. The
+  people: the departments ticked on «موظفو الصراف الآلي — قائمة القائد» (§6e) — while none is
+  ticked, every active department named for ATM — each person in their HR branch
+  (`atm/crew/crew-people.ts` over `AtmLeadersService.source()`). So the board offers the people the
+  leader pickers already offer, and no setting or card was added; the card's hint says so, and its
+  save refreshes the two crew screens. A branch whose ATM department is not ticked there has no
+  crew, and both screens say so with a link to /atm/settings for whoever may open it.
+- **One branch at a time.** «الفرع» is the first box of the bar on both screens, kept in the
+  address and remembered; it offers the branches the account reaches (a linked source works as its
+  target, §6b). Every read and save names the branch, and the server checks it against the
+  account's grants — a branch outside them is refused, never widened.
+- **Who reads and writes what.** Two new keys on one new page («لوحة تشغيلة الصراف الآلي»,
+  `atm.crew-board`), granted to super-admin only: `atmCrew.view` reads the board and the roles;
+  `atmCrew.plan` saves the board and sets a role, in a branch the grant reaches at branch or
+  organization scope. Three collections: `atm_crew_assignments` (a row per van and shift, or a row
+  without a van), `atm_crew_days` (the per-branch, per-day version a save checks) and
+  `atm_crew_roles` (one role per employee). Every row and role change is audited; a save or a role
+  tells every desk of the branch (`atm.crewBoard`).
+- **The board's rules.** A past day is its record, read only. The whole day of the branch is saved
+  at once, with the version the board was read at: a desk that saved meanwhile makes the save stale,
+  and its rows are shown with the unsaved ones to review. A person may work a morning row and an
+  evening row, never two rows of one shift («صباحي ومسائي» counts for both); a van has one row a
+  shift. A van no longer ATM, or a person no longer of the crew, keeps the seat already saved and is
+  marked. Carried from the CIT board: the counts, a row without a van, Excel (with «الوردية»),
+  «تراجع», «تبديل», the absence warnings.
+- **«القادة والأخصائيون».** Every ATM person of the branch, with «م», «الكود», «الاسم», «الوظيفة» and
+  «الدور» — «قائد» / «أخصائي», saved at the press, one person at a time; a refusal puts the role back
+  and says why. A person with no role yet reads «أخصائي» on the board and here, marked «لم يُحدَّد
+  بعد»; the toolbar counts the leaders, the specialists and those not set, so the leaders' pool
+  reads empty until roles are set. **Since 2026-12-06** (`atm-crew-board.md` §20; the owner: «هيعلم
+  على الناس بس اللى عنده ان يكون قائد او اخصائى») the board's pools hold only those whose role is set
+  here — a person not set yet is in neither pool, the save refuses him newly placed, and this screen
+  says so; no job title decides anything. A role never edits a saved crew row: a leader already seated in
+  a specialist's slot keeps the seat, and the board marks it.
+- **Not carried in v1** (told to the owner): «الطاقم الثابت» (ATM has none yet), «ألوان الأنواع»
+  (the type colours stay editable on «البيانات المرجعية» → «أنواع التشغيل»), the direction box's
+  «إضافة إلى القائمة», and the «محصنات» counts. Nothing downstream reads the ATM plan yet — not
+  Control's crew lines, not the leader pickers.
 
 ## 7. Migration (ATM-7 — delivered)
 

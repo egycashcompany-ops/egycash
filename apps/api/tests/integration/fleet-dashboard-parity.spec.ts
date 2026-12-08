@@ -566,7 +566,7 @@ beforeAll(async () => {
         name: 'كارت وطنية',
         number: `7045 88${counter} ${1000 + counter}`,
         expiresAt,
-        password: '1234',
+        password: '0000',
       }),
       201,
     );

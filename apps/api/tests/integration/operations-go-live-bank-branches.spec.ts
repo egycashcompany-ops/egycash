@@ -10,8 +10,8 @@
 // that may be a branch the bank holds held back, and every edit kept with what it replaced (Round
 // 29b critic); a bank found by its folded name, created where «البنوك» lacks it and nothing looks
 // like it, and skipped FOR GOOD — its run row says why — when two banks answer to its names, one
-// only looks like it, or it is stopped. SYNTHETIC files shaped like the committed ones; never a row
-// of the owner's.
+// only looks like it, or it is stopped. SYNTHETIC files shaped like the owner's (which ran once in
+// production and are not in the repository any more); never a row of his.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -64,7 +64,7 @@ const row = (
   address: string | null = null,
 ): Row => ({ row: n, name, code, areaAr, areaEn, address });
 
-/** The synthetic files, one per bank, shaped like the committed ones. */
+/** The synthetic files, one per bank, shaped like the owner's. */
 const FILES: Record<string, Omit<BankBranchesFile, 'source' | 'rowsRead'>> = {
   'banque-misr': {
     bank: 'banque-misr',

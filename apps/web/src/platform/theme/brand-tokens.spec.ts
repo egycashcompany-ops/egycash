@@ -52,9 +52,23 @@ const declaredTokens = (): Record<string, string> =>
   );
 
 /** `500: 'rgb(var(--brand-500) / <alpha-value>)'` → `{ '500': 'rgb(...)' }`. */
+/**
+ * The `brand: { … }` block of the config, and only that.
+ *
+ * `brand` is no longer the only variable-backed scale — `slate` reads its shades through the
+ * cascade too, at the same indentation. Matching every `N: '…'` line in the whole file would let
+ * the LATER block's shades overwrite this one's and assert the wrong palette, so the match is
+ * scoped to the block it means.
+ */
+const BRAND_BLOCK = ((): string => {
+  const start = CONFIG.indexOf('brand: {');
+  if (start === -1) throw new Error('tailwind.config has no `brand: {` block');
+  return CONFIG.slice(start, CONFIG.indexOf('},', start));
+})();
+
 const configuredShades = (): Record<string, string> =>
   Object.fromEntries(
-    [...CONFIG.matchAll(/^\s{10}(\d+): '([^']+)',$/gm)].map((m) => [m[1] ?? '', m[2] ?? '']),
+    [...BRAND_BLOCK.matchAll(/^\s{10}(\d+): '([^']+)',$/gm)].map((m) => [m[1] ?? '', m[2] ?? '']),
   );
 
 const toHex = (channels: string): string =>

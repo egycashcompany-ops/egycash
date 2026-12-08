@@ -74,7 +74,10 @@ import {
   useHoverCard,
 } from '../../fleet/components/HoverCardLayer';
 import { Input, Select } from '../../../shared/ui/form';
-import { useOperationsCrewDirectory } from '../api/operations-queries';
+import {
+  useOperationsCrewBranchDirectory,
+  useOperationsCrewDirectory,
+} from '../api/operations-queries';
 import { awayOf } from '../lib/crew-plan';
 import {
   type LoadFigures,
@@ -362,17 +365,24 @@ export const DayNote = ({
  * start, its name written beside the date), with a floor where one is given (`min`). Round 30 —
  * «توزيع المحصنات» gives none: a past day opens as its record, read only (`RecordNotice`). Round 33 —
  * nor does «تسليم المحصنات» any more («افتحلى الايام اللى فاتت فى تسليم المحصنات ك روية فقط»).
+ *
+ * `hideLabel` — the two crew boards (docs/12-planning/atm-crew-board.md §18, the owner, 2026-12-06:
+ * «شيل كلمة يوم التشغيلة دى»): the name is not written beside the date; the box keeps it for a screen
+ * reader and its tooltip (`aria-label`, `title`) and its calendar's. Off by default: every other
+ * screen keeps its words.
  */
 export const DayBox = ({
   label,
   value,
   min,
   onChange,
+  hideLabel = false,
 }: {
   label: string;
   value: string;
   min?: string;
   onChange: (value: string) => void;
+  hideLabel?: boolean;
 }): JSX.Element => (
   <FilterWithIcon
     icon={FILTER_ICON.calendar}
@@ -392,12 +402,14 @@ export const DayBox = ({
       onChange={(event) => onChange(event.target.value)}
       className="dark:[color-scheme:dark] [&::-webkit-datetime-edit-fields-wrapper]:py-0 [[dir=ltr]_&]:text-right"
     />
-    <span
-      aria-hidden
-      className="pointer-events-none absolute start-6 top-0 hidden h-9 items-center text-xs font-bold text-slate-500 dark:text-slate-400 [@container(min-width:10rem)]:flex"
-    >
-      {label}
-    </span>
+    {!hideLabel && (
+      <span
+        aria-hidden
+        className="pointer-events-none absolute start-6 top-0 hidden h-9 items-center text-xs font-bold text-slate-500 dark:text-slate-400 [@container(min-width:10rem)]:flex"
+      >
+        {label}
+      </span>
+    )}
   </FilterWithIcon>
 );
 
@@ -948,6 +960,7 @@ const PersonName = ({
   seat,
   day,
   mayReadDirectory,
+  directoryBranch,
   className,
 }: {
   person: OperationsDayBoardPersonDto;
@@ -956,6 +969,8 @@ const PersonName = ({
   /** The day of the screen — the directory's day, for his attendance. */
   day: string;
   mayReadDirectory: boolean;
+  /** §17 — the branch «توزيع المحصنات» shows: its pool is read; left out, the company's (the vault's). */
+  directoryBranch?: string | null;
   className?: string;
 }): JSX.Element => {
   const hover = useHoverCard(true);
@@ -972,7 +987,7 @@ const PersonName = ({
         {...hover.triggerProps}
         // R31 review — the name's own direction (an Arabic name, even on the English screen): cut
         // beside the mark, it loses its END under the «…», never its start — on an LTR screen the
-        // box's direction cut «احمد سيد بركة محمد» to «…يد بركة محمد».
+        // box's direction cut «احمد سيد فهيم محمد» to «…يد فهيم محمد».
         dir="auto"
         onPointerDown={(event) => {
           pointer.current = event.pointerType;
@@ -991,6 +1006,7 @@ const PersonName = ({
             seat={seat}
             day={day}
             mayReadDirectory={mayReadDirectory}
+            {...(directoryBranch === undefined ? {} : { directoryBranch })}
           />
         </HoverCardLayer>
       )}
@@ -1004,16 +1020,36 @@ const PersonCardBody = ({
   seat,
   day,
   mayReadDirectory,
+  directoryBranch,
 }: {
   person: OperationsDayBoardPersonDto;
   seat: string;
   day: string;
   mayReadDirectory: boolean;
+  directoryBranch?: string | null;
 }): JSX.Element => {
   const t = useT();
   const can = useCan();
-  const directory = useOperationsCrewDirectory(day, mayReadDirectory);
-  const member = directory.data?.members.find((one) => one.employeeId === person.employeeId);
+  // §17 — on «توزيع المحصنات» the branch's pool (its people, and the people seated on its rows it
+  // does not offer); on «تسليم المحصنات» the company's, as before. Somebody neither names — a captain
+  // of another branch's van kept for what it carries — is told by the screen's own facts.
+  const directory = useOperationsCrewDirectory(
+    day,
+    mayReadDirectory && directoryBranch === undefined,
+  );
+  const branchDirectory = useOperationsCrewBranchDirectory(
+    day,
+    mayReadDirectory ? (directoryBranch ?? null) : null,
+  );
+  const people =
+    directoryBranch === undefined
+      ? (directory.data?.members ?? [])
+      : [...(branchDirectory.data?.members ?? []), ...(branchDirectory.data?.seated ?? [])];
+  const member = people.find((one) => one.employeeId === person.employeeId);
+  const reading =
+    directoryBranch === undefined
+      ? directory.isPending
+      : directoryBranch !== null && branchDirectory.isPending;
   if (member !== undefined) {
     return (
       <PlanMemberCardBody
@@ -1032,7 +1068,7 @@ const PersonCardBody = ({
           {person.code === null ? <HoverCardMissing /> : <Figure>{person.code}</Figure>}
         </HoverCardFact>
         <HoverCardFact label={t('operations.crewPlan.card.seat')}>{seat}</HoverCardFact>
-        {mayReadDirectory && directory.isPending && (
+        {mayReadDirectory && reading && (
           <HoverCardFact label={t('operations.crewPlan.card.attendance')}>
             <HoverCardMissing loading />
           </HoverCardFact>
@@ -1588,7 +1624,11 @@ export const VanCrewCardBody = ({
   count,
   packages,
 }: {
-  van: OperationsDayBoardVehicleCrewDto & { securedType?: boolean; shiftTypeName?: string | null };
+  van: OperationsDayBoardVehicleCrewDto & {
+    securedType?: boolean;
+    shiftTypeName?: string | null;
+    otherBranch?: boolean;
+  };
   looseNumber: string | null;
   crewPlanVisible: boolean;
   count: number;
@@ -1606,10 +1646,16 @@ export const VanCrewCardBody = ({
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <VanCodePill van={van} looseNumber={looseNumber} size="sm" />
         <TimePill van={van} />
-        {van.securedType === false && (
+        {van.otherBranch === true ? (
           <span className="min-w-0 truncate text-[11px] font-bold text-amber-800 dark:text-amber-200">
-            {t('operations.distribution.notSecured')}
+            {t('operations.distribution.otherBranch')}
           </span>
+        ) : (
+          van.securedType === false && (
+            <span className="min-w-0 truncate text-[11px] font-bold text-amber-800 dark:text-amber-200">
+              {t('operations.distribution.notSecured')}
+            </span>
+          )
         )}
       </div>
       <p className="mt-1.5 flex min-w-0">
@@ -1771,8 +1817,14 @@ export const VanCard = ({
   children,
   footer,
   captainMatch = null,
+  directoryBranch,
 }: {
-  van: OperationsDayBoardVehicleCrewDto & { securedType?: boolean; shiftTypeName?: string | null };
+  van: OperationsDayBoardVehicleCrewDto & {
+    securedType?: boolean;
+    shiftTypeName?: string | null;
+    /** §17 — of another branch than «الفرع»'s, listed only for what is saved on it. */
+    otherBranch?: boolean;
+  };
   /** A crew without a van: its number among the day's («بدون سيارة (n)»), as the page writes it. */
   looseNumber?: string | null;
   /** The crew plan's grant — the captain's card reads the day's crew directory under it. */
@@ -1825,12 +1877,18 @@ export const VanCard = ({
    * filter left is never a puzzle.
    */
   captainMatch?: OperationsDayBoardPersonDto | null;
+  /**
+   * §17 — «توزيع المحصنات»'s branch: the captain's card reads its pool. Left out (the vault's
+   * screen), the company's.
+   */
+  directoryBranch?: string | null;
 }): JSX.Element => {
   const t = useT();
   const captain = van.captains[0] ?? null;
   const noVan = hasNoVan(van);
   const name = vanPhrase(t, van, looseNumber);
-  const kept = van.securedType === false;
+  const otherBranch = van.otherBranch === true;
+  const kept = van.securedType === false && !otherBranch;
   const typeName = van.shiftTypeName ?? null;
 
   // The van's card — on the head and the captain's frame (Round 26).
@@ -1964,6 +2022,26 @@ export const VanCard = ({
           )}
         </header>
         <div className="flex min-w-0 flex-col gap-2 pe-2.5 ps-3.5 pt-2.5">
+          {otherBranch && (
+            // §17 — a van of another branch, listed only for the محصنة saved on it.
+            <p
+              data-van-other-branch="true"
+              title={t('operations.distribution.otherBranchHint')}
+              className={cn(
+                'flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-bold leading-4',
+                calm ? KEPT_NOTICE.quietStrip : KEPT_NOTICE.strip,
+              )}
+            >
+              <BoardIcon
+                d={calm ? [...SHIPMENT_PATH.info] : [...PATH.warn]}
+                className={cn(
+                  'h-3.5 w-3.5 shrink-0',
+                  calm ? KEPT_NOTICE.quietIcon : KEPT_NOTICE.icon,
+                )}
+              />
+              <span className="min-w-0">{t('operations.distribution.otherBranch')}</span>
+            </p>
+          )}
           {kept && (
             // Round 25 — a row of another type, listed only for what it already carries.
             <p
@@ -2053,6 +2131,7 @@ export const VanCard = ({
                     seat={`${name} · ${t('operations.crew.slot.captain')}`}
                     day={day}
                     mayReadDirectory={crewPlanVisible}
+                    {...(directoryBranch === undefined ? {} : { directoryBranch })}
                     className="max-w-full text-[13px] font-black leading-5 text-slate-900 dark:text-white"
                   />
                 </span>

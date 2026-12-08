@@ -15,6 +15,12 @@
 // Picking a vehicle names the captain on it; picking a captain names his vehicle. Only on CREATE:
 // re-crewing a saved shipment moves a stop between captains' ordered days, which is not an edit.
 //
+// ONE BRANCH'S CREWS (docs/12-planning/atm-crew-board.md §17) — the owner, 2026-12-02: «يتقسموا
+// بالفرع في نفس الشغل ده». The crew part opens with «الفرع», chosen as «لوحة التشغيلة» chooses it
+// (the crew board's context), and offers that branch's board and pool of the collection day; the
+// server refuses a crew or a captain out of the caller's reach. A branch change clears the crew
+// picked, and says so. A saved shipment's crew is said by its own names, whatever its branch.
+//
 import { useEffect, useId, useMemo, useState } from 'react';
 import {
   type OperationsBankDto,
@@ -39,8 +45,8 @@ import {
 import { DesignField, carBoxClass } from '../../fleet/components/FuelCardDialog';
 import {
   useCreateOperationsShipment,
-  useOperationsCrewBoard,
-  useOperationsCrewDirectory,
+  useOperationsCrewBranchBoard,
+  useOperationsCrewBranchDirectory,
   useUpdateOperationsShipment,
 } from '../api/operations-queries';
 import {
@@ -56,6 +62,13 @@ import {
   shipmentSaveErrorKey,
 } from '../lib/shipment-form';
 import { cairoToday } from '../lib/shipment-history';
+import { pickAfterBranchChange } from '../lib/distribution-branch';
+import {
+  CrewBranchCleared,
+  CrewBranchPrompt,
+  CrewBranchSelect,
+  useCrewPickBranch,
+} from './CrewBranchPick';
 import {
   AddLineButton,
   AreaBox,
@@ -66,6 +79,7 @@ import {
   MainBankField,
   MoneyLines,
   NotesField,
+  SELECT_BOX,
   deliveryDateFor,
   hasUsableLine,
   toShipmentLines,
@@ -135,8 +149,12 @@ export const ShipmentFormDialog = ({
     collectionLabel,
   } = draft;
   const [crewKey, setCrewKey] = useState('');
+  // §17 — a branch change cleared the crew picked: said until the next pick.
+  const [crewCleared, setCrewCleared] = useState(false);
   useEffect(() => {
-    if (open) setCrewKey('');
+    if (!open) return;
+    setCrewKey('');
+    setCrewCleared(false);
   }, [open, shipment]);
 
   // ── The collection crew (legacy leader1 + car_num1, written at creation) ──────────────────────
@@ -147,8 +165,18 @@ export const ShipmentFormDialog = ({
   const canSeeCrew = can('operationsCrew.view');
   const crewHintId = useId();
   const crewOn = open && !editing && canSeeCrew && collectionDate !== '';
-  const crewBoard = useOperationsCrewBoard(crewOn ? collectionDate : null, crewOn);
-  const crewDirectory = useOperationsCrewDirectory(crewOn ? collectionDate : null, crewOn);
+  // §17 — ONE branch's crews: «الفرع», then that branch's board and pool of the collection day;
+  // §19 — it opens on the context's default, so no choice is waited for.
+  const pick = useCrewPickBranch(open && !editing && canSeeCrew);
+  const crewBoard = useOperationsCrewBranchBoard(
+    crewOn ? collectionDate : null,
+    pick.branch,
+    crewOn,
+  );
+  const crewDirectory = useOperationsCrewBranchDirectory(
+    crewOn ? collectionDate : null,
+    pick.branch,
+  );
   const crewOptions = useMemo(
     () => dispatchCrewOptions(crewBoard.data?.rows ?? []),
     [crewBoard.data],
@@ -158,8 +186,24 @@ export const ShipmentFormDialog = ({
   // (OPERATIONS_CREW_DAY_MISMATCH).
   useEffect(() => setCrewKey(''), [collectionDate]);
 
+  const pickCrew = (key: string): void => {
+    setCrewKey(key);
+    setCrewCleared(false);
+  };
+  /** «الفرع» changed: the crew picked was of the branch left — cleared, and said. */
+  const changeBranch = (next: string): void => {
+    if (next === '' || next === pick.branch) return;
+    const after = pickAfterBranchChange(crewKey);
+    setCrewKey(after.key);
+    setCrewCleared(after.cleared);
+    pick.choose(next);
+  };
+
+  // The branch's pool, and the people seated on its rows it does not offer (§7.11's `seated`).
   const captainName = (employeeId: string): string =>
-    crewDirectory.data?.members.find((m) => m.employeeId === employeeId)?.fullNameAr ?? '…';
+    [...(crewDirectory.data?.members ?? []), ...(crewDirectory.data?.seated ?? [])].find(
+      (m) => m.employeeId === employeeId,
+    )?.fullNameAr ?? '…';
   // A captain named twice (two vans — the plan forbids it, but a stale plan could) says which van.
   const captainLabel = (key: string): string => {
     const option = findDispatchOption(crewOptions, key);
@@ -385,68 +429,84 @@ export const ShipmentFormDialog = ({
                 </p>
               ) : (
                 <>
-                  {/* How the two boxes pick each other, said to a screen reader on both of them — a
+                  {/* §17 — «الفرع» first: the crews below are this branch's. */}
+                  <DesignField label={t('operations.crewPlan.branch')}>
+                    <CrewBranchSelect pick={pick} onChange={changeBranch} className={SELECT_BOX} />
+                  </DesignField>
+                  {pick.branch === null ? (
+                    <CrewBranchPrompt pick={pick} />
+                  ) : (
+                    <>
+                      {/* How the two boxes pick each other, said to a screen reader on both of them — a
                     visible line would cost the height that keeps the form without a scroll. */}
-                  <span id={crewHintId} className="sr-only">
-                    {t('operations.shipment.form.crewHint')}
-                  </span>
-                  <div
-                    className="grid grid-cols-1 items-start gap-4"
-                    title={t('operations.shipment.form.crewHint')}
-                  >
-                    <DesignField label={t('operations.shipment.form.captain')}>
-                      <div className={carBoxClass(false)}>
-                        <Combobox
-                          value={crewKey}
-                          options={crewOptions.map((option) => option.key)}
-                          optionLabel={captainLabel}
-                          onChange={setCrewKey}
-                          placeholder={t('operations.shipment.noCrew')}
-                          emptyText={t(crewBoard.isLoading ? 'common.loading' : 'common.noResults')}
-                          clearLabel={t('common.clear')}
-                          ariaLabel={t('operations.shipment.form.captain')}
-                          testId="shipment-captain"
-                          ariaDescribedBy={crewHintId}
-                        />
+                      <span id={crewHintId} className="sr-only">
+                        {t('operations.shipment.form.crewHint')}
+                      </span>
+                      <div
+                        className="grid grid-cols-1 items-start gap-4"
+                        title={t('operations.shipment.form.crewHint')}
+                      >
+                        <DesignField label={t('operations.shipment.form.captain')}>
+                          <div className={carBoxClass(false)}>
+                            <Combobox
+                              value={crewKey}
+                              options={crewOptions.map((option) => option.key)}
+                              optionLabel={captainLabel}
+                              onChange={pickCrew}
+                              placeholder={t('operations.shipment.noCrew')}
+                              emptyText={t(
+                                crewBoard.isLoading ? 'common.loading' : 'common.noResults',
+                              )}
+                              clearLabel={t('common.clear')}
+                              ariaLabel={t('operations.shipment.form.captain')}
+                              testId="shipment-captain"
+                              ariaDescribedBy={crewHintId}
+                            />
+                          </div>
+                        </DesignField>
+                        <DesignField label={t('operations.shipment.form.vehicle')}>
+                          <div className={carBoxClass(false)}>
+                            <Combobox
+                              // The PICKUP leg rides a van's row only (no row without a van is offered
+                              // here), so a row's `vanKey` is its van's id.
+                              value={chosenCrew?.vanKey ?? ''}
+                              options={vehicles.map((vehicle) => vehicle.vanKey)}
+                              optionLabel={(key) =>
+                                vehicles.find((vehicle) => vehicle.vanKey === key)?.vehicleCode ??
+                                key
+                              }
+                              onChange={(vehicleId) =>
+                                pickCrew(
+                                  vehicleId === ''
+                                    ? ''
+                                    : (chooseVehicle(
+                                        crewOptions,
+                                        vehicleId,
+                                        chosenCrew?.captainEmployeeId ?? '',
+                                      )?.key ?? ''),
+                                )
+                              }
+                              placeholder={t('operations.shipment.noCrew')}
+                              emptyText={t(
+                                crewBoard.isLoading ? 'common.loading' : 'common.noResults',
+                              )}
+                              clearLabel={t('common.clear')}
+                              ariaLabel={t('operations.shipment.form.vehicle')}
+                              testId="shipment-vehicle"
+                              ariaDescribedBy={crewHintId}
+                            />
+                          </div>
+                        </DesignField>
                       </div>
-                    </DesignField>
-                    <DesignField label={t('operations.shipment.form.vehicle')}>
-                      <div className={carBoxClass(false)}>
-                        <Combobox
-                          // The PICKUP leg rides a van's row only (no row without a van is offered
-                          // here), so a row's `vanKey` is its van's id.
-                          value={chosenCrew?.vanKey ?? ''}
-                          options={vehicles.map((vehicle) => vehicle.vanKey)}
-                          optionLabel={(key) =>
-                            vehicles.find((vehicle) => vehicle.vanKey === key)?.vehicleCode ?? key
-                          }
-                          onChange={(vehicleId) =>
-                            setCrewKey(
-                              vehicleId === ''
-                                ? ''
-                                : (chooseVehicle(
-                                    crewOptions,
-                                    vehicleId,
-                                    chosenCrew?.captainEmployeeId ?? '',
-                                  )?.key ?? ''),
-                            )
-                          }
-                          placeholder={t('operations.shipment.noCrew')}
-                          emptyText={t(crewBoard.isLoading ? 'common.loading' : 'common.noResults')}
-                          clearLabel={t('common.clear')}
-                          ariaLabel={t('operations.shipment.form.vehicle')}
-                          testId="shipment-vehicle"
-                          ariaDescribedBy={crewHintId}
-                        />
-                      </div>
-                    </DesignField>
-                  </div>
-                  {/* Only the warning keeps a line of its own; how the two boxes pick each other is said
+                      {/* Only the warning keeps a line of its own; how the two boxes pick each other is said
                     by the boxes' title, so the form fits a laptop screen with no scroll. */}
-                  {crewOptions.length === 0 && !crewBoard.isLoading && (
-                    <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
-                      {t('operations.shipment.noCrewForDay')}
-                    </p>
+                      {crewOptions.length === 0 && !crewBoard.isLoading && (
+                        <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
+                          {t('operations.shipment.noCrewForDay')}
+                        </p>
+                      )}
+                      {crewCleared && <CrewBranchCleared />}
+                    </>
                   )}
                 </>
               )}

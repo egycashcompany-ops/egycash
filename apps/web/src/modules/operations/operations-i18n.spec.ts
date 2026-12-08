@@ -21,6 +21,8 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
+import { ApiError } from '../../shared/lib/api-client';
+import { errorMessage } from '../../shared/lib/errors';
 import { PLURAL_FORMS, pluralKey } from '../../shared/lib/plural';
 import { OPERATIONS_CATALOG_KINDS } from './pages/CatalogsPage';
 import { CREW_SLOTS } from './lib/crew-board';
@@ -277,6 +279,9 @@ const CREW_KEYS = [
   'operations.crew.pools.empty.specialists',
   'operations.crew.pools.noCaptainsFlagged',
   'operations.crew.pools.flagCaptains',
+  // §20: the specialists' column, empty because nobody is ticked «أخصائي» on «كشف الأطقم».
+  'operations.crew.pools.noSpecialistsFlagged',
+  'operations.crew.pools.flagSpecialists',
   'operations.crew.poolEmpty',
   'operations.crew.searchPool',
   'operations.crew.dropHere',
@@ -900,11 +905,51 @@ const CREW_PLAN_KEYS = [
   ...['refused.slot', 'standingWrongSlot', 'vanWrongSlot', 'vanWrongSlotWho'].map(
     (key) => `operations.crewPlan.${key}`,
   ),
+  // §20, the code review: somebody with no role marked — the refused drop and why, the word over
+  // the slot, the swap's reason, a van refused to his row, and the held seat's own words.
+  ...[
+    'drop.noRole',
+    'drop.noRoleWhy',
+    'wrongSlot.over.noRole',
+    'swap.reason.noRole',
+    'vanNoRoleWho',
+    'wrongSlot.held.noRole',
+  ].map((key) => `operations.crewPlan.${key}`),
   // Round 28b critic — the standing crew's load: the vans whose standing direction it left behind,
   // and the toggle held while the areas' list loads.
   'operations.crewPlan.standingDirectionLeft',
   'operations.crewPlan.standingDirectionLeftWho',
   'operations.crew.standing.areasLoading',
+  // The board per branch (docs/12-planning/atm-crew-board.md App. A.1): «الفرع», the cash notices and
+  // the row tags, the standing crew left off for the branch's pool, and the four new refusals.
+  ...[
+    'branch',
+    'branchSelect',
+    'branchNone',
+    'cash.none',
+    'cash.noneLink',
+    'cash.noneElsewhere',
+    'cash.saved',
+    'cash.tag',
+    'unattributed',
+    'unattributedTag',
+    'standingNotInPool',
+    'refused.vehicle.notCash',
+    'refused.vehicle.otherBranch',
+    'refused.otherBranch',
+    'refused.atmCrew',
+    // S8 (§16): an ATM van refused by the save.
+    'refused.vehicle.atm',
+  ].map((key) => `operations.crewPlan.${key}`),
+  // §17 — «الفرع» on the screens that pick a crew: a pick cleared by a change, and «توزيع
+  // المحصنات»'s van of another branch. (The line asking for a branch is gone since §19.)
+  'operations.crewBranch.cleared',
+  'operations.distribution.otherBranch',
+  'operations.distribution.otherBranchHint',
+  'operations.distribution.otherBranchDrop',
+  'operations.distribution.branchCleared',
+  // The code review of §17: an empty vans column says it is the branch's.
+  'operations.distribution.noVansBranch',
   ...[...PLAN_POOLS, 'free', 'search', 'filters', 'noMatch', 'dropBack', 'returnPicked'].map(
     (key) => `operations.crewPlan.pools.${key}`,
   ),
@@ -945,6 +990,32 @@ const SHIFT_TYPE_KEYS = [
   ...OPERATIONS_SHIFT_TYPE_COLOURS.map(
     (colour) => `operations.catalogs.shiftType.colours.${colour}`,
   ),
+];
+
+/**
+ * «القطاعات» (2026-12-01, docs/12-planning/atm-crew-board.md App. A.4) — the ATM crew board's
+ * «القطاع» on the reference screen: «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو».
+ * Its form, its drag order, archive and restore — no colour.
+ */
+const SECTOR_KEYS = [
+  'operations.catalogs.tab.sectors',
+  ...[
+    'add',
+    'edit',
+    'empty',
+    'name',
+    'nameEn',
+    'nameTaken',
+    'dragToOrder',
+    'moveUp',
+    'moveDown',
+    'orderSaved',
+    'orderHint',
+    'archive',
+    'restore',
+    'archived',
+    'restored',
+  ].map((key) => `operations.catalogs.sector.${key}`),
 ];
 
 /**
@@ -1023,6 +1094,7 @@ const ALL_KEYS = [
   ...DISPATCH_DASHBOARD_KEYS,
   ...CREW_PLAN_KEYS,
   ...SHIFT_TYPE_KEYS,
+  ...SECTOR_KEYS,
 ];
 
 describe('operations i18n catalogs (B1–B6)', () => {
@@ -1179,5 +1251,151 @@ describe('a counted محصنة reads in its Arabic form', () => {
     expect(
       translate('en', pluralKey('operations.distribution.saved', 'en', 3), { count: '3' }),
     ).toBe('Distribution saved: 3 shipments.');
+  });
+});
+
+// The board per branch (docs/12-planning/atm-crew-board.md §7.6, App. A.1): the four codes the save
+// answers are worded in both languages — never the server's English to an Arabic reader.
+describe('the branch board’s refusals have words of their own', () => {
+  it.each([
+    ['OPERATIONS_CREW_VEHICLE_NOT_CASH', 422, 'السيارة ليست من سيارات نقل الأموال.'],
+    ['OPERATIONS_CREW_VEHICLE_OTHER_BRANCH', 422, 'السيارة تتبع فرعًا آخر.'],
+    ['OPERATIONS_CREW_MEMBER_NOT_OFFERED', 422, 'أحد الأشخاص لا يُعيَّن على تشغيلة هذا الفرع.'],
+    ['OPERATIONS_CREW_BRANCH_REQUIRED', 400, 'حدّث الصفحة واختر الفرع، ثم احفظ مرة أخرى.'],
+    // S8 (§16): an ATM van or person on any cash-transfer crew save — the board, the standing crew
+    // and «كشف الأطقم»'s flag write.
+    [
+      'OPERATIONS_CREW_VEHICLE_ATM',
+      422,
+      'السيارة من سيارات الصراف الآلي، ولا تُعيَّن على أطقم نقل الأموال.',
+    ],
+    [
+      'OPERATIONS_CREW_MEMBER_ATM',
+      422,
+      'الموظف من موظفي الصراف الآلي، ولا يُعيَّن على أطقم نقل الأموال.',
+    ],
+    // §17: a crew row out of the caller's crew reach, on the three screens' saves.
+    [
+      'OPERATIONS_CREW_ROW_OUT_OF_REACH',
+      422,
+      'الطاقم المختار من فرع لا تصل إليه صلاحيتك على الطواقم — اختر طاقمًا من فرعك.',
+    ],
+  ] as const)('%s', (code, status, ar) => {
+    const failure = new ApiError(code, 'server words', status);
+    expect(errorMessage(failure, 'ar')).toBe(ar);
+    expect(errorMessage(failure, 'en')).not.toBe('server words');
+    expect(errorMessage(failure, 'en')).not.toBe(ar);
+  });
+});
+
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «احنا عاملين ان الاداره اللى يعلم
+// عليها الناس اللى فيها تظهر فى التشغيله … انت بقى المفروض تروح تشوف القادة والاخصائيين وتعلم عليهم فى
+// الشاشة عشان يظهر سواء اى ايا كان بقى المسمى». The ticked departments' employees are listed on «كشف
+// الأطقم» whatever their job title, and only those marked «قائد» or «أخصائي» there are offered on the
+// board and the standing crew.
+describe('«إدارات العمليات» says who is listed on «كشف الأطقم» and who is offered (§20)', () => {
+  it.each([
+    [
+      'ar',
+      'يُدرَج موظفو هذه الإدارات في «كشف الأطقم» أيًّا كانت وظائفهم، ولا تعرض لوحة التشغيلة والطاقم الثابت منهم إلا مَن عُلِّم في الكشف «قائد» أو «أخصائي». تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة يُدرَج في الكشف تلقائيًا دون أن يضيفه أحد.',
+    ],
+    [
+      'en',
+      'The employees of these departments are listed on the crew roster, whatever their job title; the crew board and the standing crew offer only those marked «Captain» or «Specialist» there. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department is listed on the roster without anyone adding them.',
+    ],
+  ] as const)('%s', (locale, words) => {
+    expect(translate(locale, 'operations.crew.departments.hint')).toBe(words);
+  });
+
+  // The System settings description of the same setting says the same.
+  it.each([
+    [
+      'ar',
+      'يُدرَج موظفو هذه الإدارات في كشف الأطقم أيًّا كانت وظائفهم، ولا تعرض لوحة التشغيلة والطاقم الثابت منهم إلا مَن عُلِّم في الكشف «قائد» أو «أخصائي». وتُحتسب كل إدارة في كل فرع توجد فيه. وإن لم تُحدَّد أي إدارة، يقتصر الكشف على المسجَّلين فيه سابقًا ولا يظهر الموظفون الجدد.',
+    ],
+    [
+      'en',
+      'Employees of these departments are listed on the crew roster, whatever their job title; the crew board and the standing crew offer only those marked «Captain» or «Specialist» there. Each department counts in every branch that has it. When none is chosen, the roster keeps only people already on it, and new hires do not appear.',
+    ],
+  ] as const)('the System settings description, %s', (locale, words) => {
+    expect(
+      translate(locale, 'systemAdmin.settings.descriptions.operations.crewDepartmentIds'),
+    ).toBe(words);
+  });
+});
+
+// §20 — a pool empty because nobody on the roster is ticked for it says so, and where to tick.
+describe('the pools say who they hold (§20)', () => {
+  it.each([
+    [
+      'ar',
+      'لا يظهر بين القادة إلا مَن عُلِّم «قائد» في «كشف الأطقم»، ولا يوجد أحد كذلك بعد.',
+      'لا يظهر بين الأخصائيين إلا مَن عُلِّم «أخصائي» دون «قائد» في «كشف الأطقم»، ولا يوجد أحد كذلك بعد.',
+      'علِّم الأخصائيين',
+    ],
+    [
+      'en',
+      'Only those marked «Captain» on the crew roster are listed among the captains, and nobody is marked so yet.',
+      'Only those marked «Specialist» without «Captain» on the crew roster are listed among the specialists, and nobody is marked so yet.',
+      'Mark the specialists',
+    ],
+  ] as const)('%s', (locale, captains, specialists, link) => {
+    expect(translate(locale, 'operations.crew.pools.noCaptainsFlagged')).toBe(captains);
+    expect(translate(locale, 'operations.crew.pools.noSpecialistsFlagged')).toBe(specialists);
+    expect(translate(locale, 'operations.crew.pools.flagSpecialists')).toBe(link);
+  });
+
+  // Code review of §20, finding 4: a held seat of somebody ticked neither is not told to move to a
+  // specialist's slot (the save refuses that too) — his own words; a captain-only keeps his.
+  it.each([
+    [
+      'ar',
+      'غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم» — بقي في هذه الخانة من قبل. أخرِجه، أو علِّمه في الكشف.',
+      'غير مُعلَّم «قائد» — بقي في هذه الخانة من قبل هذه القاعدة. أخرِجه، أو انقله إلى خانة أخصائي.',
+    ],
+    [
+      'en',
+      'Marked neither «Captain» nor «Specialist» on the crew roster — kept in this slot from before. Take them out, or mark them on the roster.',
+      'Not ticked «Captain» — kept in this slot from before the rule. Take them out, or move them to a specialist’s slot.',
+    ],
+  ] as const)('the held seat’s words, %s', (locale, unmarked, specialistOnly) => {
+    expect(translate(locale, 'operations.crewPlan.wrongSlot.held.noRole')).toBe(unmarked);
+    expect(translate(locale, 'operations.crewPlan.wrongSlot.held.notCaptain')).toBe(specialistOnly);
+  });
+
+  // Somebody ticked neither, newly put in a specialist's slot, is refused as «not a specialist» —
+  // words true of him and of a captain-only alike.
+  it.each([
+    ['ar', 'N ليس أخصائيًا — أخرِجه من خانة الأخصائي في هذا الصف.'],
+    ['en', 'N is not a specialist — take them out of the specialist’s slot on this row.'],
+  ] as const)('the refusal of a specialist’s slot, %s', (locale, words) => {
+    expect(translate(locale, 'operations.crewPlan.refused.notSpecialist', { name: 'N' })).toBe(
+      words,
+    );
+  });
+
+  it.each([
+    [
+      'ar',
+      'عُيِّن أحدهم في خانة لا تناسبه — قائد في خانة أخصائي، أو أخصائي في خانة القائد، أو مَن لم يُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم».',
+    ],
+    [
+      'en',
+      'Somebody is in a slot that is not their role’s — a captain in a specialist’s slot, a specialist in the captain’s, or somebody marked neither «Captain» nor «Specialist» on the crew roster.',
+    ],
+  ] as const)('the save’s refusal words, %s', (locale, words) => {
+    const failure = new ApiError('OPERATIONS_CREW_MEMBER_WRONG_SLOT', 'x', 422);
+    expect(errorMessage(failure, locale)).toBe(words);
+  });
+});
+
+// §19 (2026-12-06) — the owner: «مش عاوز انا لما اختار الفرع يجيب الداتا انا عاوز يجيب على طول». A
+// crew screen opens on the context's default, so no line asks for a branch while one is offered:
+// the two lines that did are gone from both catalogs.
+describe('no crew screen asks for a branch (§19)', () => {
+  it.each(['ar', 'en'] as const)('%s', (locale) => {
+    for (const key of ['operations.crewPlan.branchChoose', 'operations.crewBranch.choose']) {
+      expect(translate(locale, key), key).toBe(key);
+    }
   });
 });

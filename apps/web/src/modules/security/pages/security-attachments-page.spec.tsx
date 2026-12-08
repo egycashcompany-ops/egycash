@@ -82,7 +82,7 @@ const paper = (
 
 const SET: SecurityEmployeeDocumentsDto = {
   employeeId: GUARD,
-  employeeCode: '0100031',
+  employeeCode: '9910031',
   employeeName: 'محمود محمد محمود',
   setId: '507f1f77bcf86cd799439099',
   completed: false,
@@ -97,7 +97,7 @@ const EMPLOYEES: Paginated<SecurityEmployeeDto> = {
   items: [
     {
       employeeId: GUARD,
-      code: '0100031',
+      code: '9910031',
       fullNameAr: 'محمود محمد محمود',
     } as unknown as SecurityEmployeeDto,
   ],
@@ -268,7 +268,7 @@ describe('«مستندات الموظف» — the file, not a second copy of it'
     const html = render({ permissions: [VIEW] });
     expect(html).not.toContain('data-employee-picker');
     expect(html).toContain('محمود محمد محمود');
-    expect(html).toContain('0100031');
+    expect(html).toContain('9910031');
     expect(html).toContain('data-change-employee');
   });
 });

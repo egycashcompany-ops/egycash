@@ -26,6 +26,13 @@ import {
 import { companyTypeOptions } from './gold-labels';
 import { CompanyLogo } from './CompanyLogo';
 
+/**
+ * Gold refused a logo over 5 MB in the browser (Companies.jsx:45), so the user learned the limit
+ * before anything was sent — rather than from a generic «تعذّر رفع الشعار» once the server said no.
+ */
+export const LOGO_MAX_BYTES = 5 * 1024 * 1024;
+export const logoTooLarge = (file: { size: number }): boolean => file.size > LOGO_MAX_BYTES;
+
 export const CompanyDialog = ({
   company,
   onClose,
@@ -52,13 +59,21 @@ export const CompanyDialog = ({
 
   const onPickLogo = async (file: File | undefined): Promise<void> => {
     if (file === undefined || categoryId === '') return;
+    if (logoTooLarge(file)) {
+      toast.error(t('gold.companies.logoTooLarge'));
+      return;
+    }
     setUploading(true);
     try {
       const uploaded = await uploadCompanyLogo(file, categoryId);
       setLogoFileId(uploaded.id);
       toast.success(t('gold.companies.logoUploaded'));
-    } catch {
-      toast.error(t('gold.companies.logoFailed'));
+    } catch (err) {
+      // Gold's toast named the cause the server gave (`err.data.message`, Companies.jsx:48) and
+      // fell back to a generic line only when there was none.
+      toast.error(
+        err instanceof Error && err.message !== '' ? err.message : t('gold.companies.logoFailed'),
+      );
     } finally {
       setUploading(false);
     }

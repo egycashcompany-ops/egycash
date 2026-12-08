@@ -107,8 +107,8 @@ const text = (html: string): string =>
 
 const CAPTAIN: OperationsCrewMemberDto = {
   employeeId: 'e-cap',
-  code: '0100007',
-  fullNameAr: 'احمد سيد بركة محمد',
+  code: '0970007',
+  fullNameAr: 'احمد سيد فهيم محمد',
   status: 'active',
   jobTitle: null,
   phone: null,
@@ -353,7 +353,9 @@ describe('Round 27 — what stays the standing crew’s own', () => {
 
   it('reads the roster without the day’s facts, and asks the drop with nobody away', () => {
     expect(PAGE).toContain('(directory.data?.members ?? []).map(standingMember)');
-    expect(PAGE).toContain('resolveDrop(rows, target, employeeId, roleOf(employeeId), null)');
+    expect(PAGE).toMatch(
+      /resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*null,/u,
+    );
   });
 
   it('the person’s card: «في الطاقم الثابت», and no attendance line', () => {
@@ -395,7 +397,7 @@ describe('Round 27 — what stays the standing crew’s own', () => {
       vehicleId: 'v-213',
       vehicleCode: '213',
       drivers: [],
-      captains: [{ employeeId: 'e-cap', code: '0100007', fullNameAr: 'احمد سيد بركة محمد' }],
+      captains: [{ employeeId: 'e-cap', code: '0970007', fullNameAr: 'احمد سيد فهيم محمد' }],
       specialist1: [],
       specialist2: [],
       direction: 'مدينة نصر',
@@ -406,7 +408,7 @@ describe('Round 27 — what stays the standing crew’s own', () => {
     );
     const html = text(render(standing(<VehicleCrewCardBody crew={crew} />)));
     expect(html).not.toContain(t('operations.board.card.drivers'));
-    expect(html).toContain('احمد سيد بركة محمد');
+    expect(html).toContain('احمد سيد فهيم محمد');
     expect(html).toContain('مدينة نصر');
   });
 
@@ -506,6 +508,32 @@ describe('Round 27 — `CrewPlanSlot`, the board’s slot', () => {
     });
     expect(html).toContain('data-wrong-slot="notSpecialist"');
     expect(text(html)).toContain(t('operations.crewPlan.wrongSlot.badge.notSpecialist'));
+  });
+
+  // Code review of §20, finding 4: somebody ticked neither «قائد» nor «أخصائي» held in the captain's
+  // slot is not told to move to a specialist's slot — no new slot takes him (the save refuses it).
+  it('words a held seat of somebody marked neither as his own — never «انقله إلى خانة أخصائي»', () => {
+    const unmarked: OperationsCrewMemberDto = {
+      ...CAPTAIN,
+      employeeId: 'e-un',
+      requirements: {
+        ...(CAPTAIN.requirements as NonNullable<OperationsCrewMemberDto['requirements']>),
+        isCaptain: false,
+      },
+    };
+    const html = slot({
+      seats: [{ member: unmarked, wrong: 'notCaptain', refused: false, seatedAt: null }],
+    });
+    expect(html).toContain('data-wrong-slot="notCaptain"');
+    expect(text(html)).toContain(t('operations.crewPlan.wrongSlot.badge.notCaptain'));
+    expect(html).toContain(`title="${t('operations.crewPlan.wrongSlot.held.noRole')}"`);
+    expect(html).not.toContain(t('operations.crewPlan.wrongSlot.held.notCaptain'));
+    // A captain-only held in a specialist's slot keeps the slot's own advice.
+    const captain = slot({
+      slot: 'specialist1',
+      seats: [{ member: CAPTAIN, wrong: 'notSpecialist', refused: false, seatedAt: null }],
+    });
+    expect(captain).toContain(`title="${t('operations.crewPlan.wrongSlot.held.notSpecialist')}"`);
   });
 
   it('a chip picked up lights the slots it may go to with «ضع هنا»; a slot not its role’s stays dark', () => {
@@ -1119,5 +1147,57 @@ describe('Round 34 G — a reader without the grant: «للعرض فقط», not 
     }
     // A planner gets no mark.
     expect(renderPage()).not.toContain('data-crew-view-only');
+  });
+});
+
+// S8 (docs/12-planning/atm-crew-board.md §16) — «كشف الطاقم والطاقم الثابت متغيروش ليه ؟ انا اصلا عاوز
+// ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm». The server leaves ATM's vans out of the rows and
+// «إضافة سيارة», and ATM's staff out of the crew list; the screen reads that list, and says so.
+describe('S8 — nothing of ATM on «الطاقم الثابت»', () => {
+  it('its people are the crew list without ATM’s staff, not the dialogs’ pool', () => {
+    expect(PAGE).toContain('const directory = useOperationsCrewList();');
+    expect(PAGE).not.toContain('useOperationsCrewDirectory(');
+  });
+
+  it('the unfiltered «إضافة سيارة» says every vehicle but ATM’s is offered — in both languages', () => {
+    for (const key of ['unfiltered', 'picker.unfiltered']) {
+      expect(translate('ar', `operations.standingCrew.${key}`), key).toContain(
+        'عدا سيارات الصراف الآلي',
+      );
+      expect(translate('en', `operations.standingCrew.${key}`), key).toContain(
+        'except ATM vehicles',
+      );
+    }
+  });
+});
+
+// §20 (docs/12-planning/atm-crew-board.md) — «الطاقم الثابت»'s pools hold the marked only, as the
+// board's: here the roster holds one ticked «قائد» and nobody ticked «أخصائي», so «الأخصائيون» says so
+// and links to «كشف الأطقم».
+describe('§20 — the standing crew’s pools hold the marked only', () => {
+  it('an empty specialists’ pool says nobody is ticked «أخصائي», with the way to «كشف الأطقم»', () => {
+    const html = renderPage();
+    const specialists = between(html, 'data-plan-pool="specialists"', '</section>');
+    expect(text(specialists)).toContain(t('operations.crew.pools.noSpecialistsFlagged'));
+    expect(specialists).toContain('href="/operations/requirements"');
+    const captains = between(html, 'data-plan-pool="captains"', '</section>');
+    expect(text(captains)).not.toContain(t('operations.crew.pools.noCaptainsFlagged'));
+    expect(captains).toContain(CAPTAIN.fullNameAr);
+  });
+});
+
+// Code review of §20, finding 3 (case 1): every way of seating somebody anew on «الطاقم الثابت» —
+// the drop, a pick, «ضع هنا», and the crew that rides with a captain — asks the save's rule: somebody
+// ticked neither «قائد» nor «أخصائي» takes no new seat. Before, `fits` read him as a specialist.
+describe('§20 — «الطاقم الثابت» seats nobody marked neither anew', () => {
+  it('the drop and the captain’s riders ask the marks — never the bare Round 23 role', () => {
+    expect(PAGE).toContain('mayTakeNewSeat(memberOf(employeeId), slot)');
+    expect(PAGE).not.toContain('fitsCrewSlot(roleOf(employeeId), slot)');
+    expect(PAGE).toMatch(
+      /resolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*null,\s*mayBeSeatedAnew\(memberOf\(employeeId\)\),\s*\)/u,
+    );
+    expect(PAGE).toContain("'operations.crewPlan.drop.noRoleWhy'");
+    // The head no longer says that nobody ticked is a specialist.
+    expect(PAGE).not.toContain('nobody ticked, is a specialist');
   });
 });

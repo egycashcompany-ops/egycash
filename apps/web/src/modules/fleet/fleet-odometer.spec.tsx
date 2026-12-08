@@ -456,7 +456,7 @@ describe('the odometer table', () => {
     qc.setQueryData(
       ['fleet', 'people'],
       [
-        person(DRIVER_A, 'HR-1001', 'ابراهيم محمد محفوظ اسماعيل صيام'),
+        person(DRIVER_A, 'HR-1001', 'ابراهيم محمد مأمون المرصفي كساب'),
         person(DRIVER_B, 'HR-1002', 'أحمد علي'),
       ],
     );
@@ -467,7 +467,7 @@ describe('the odometer table', () => {
       expect(at, `${name} is drawn`).toBeGreaterThan(0);
       return body.slice(body.lastIndexOf('<span', at), at);
     };
-    const morning = tone('ابراهيم محمد محفوظ اسماعيل صيام');
+    const morning = tone('ابراهيم محمد مأمون المرصفي كساب');
     expect(morning, 'the morning tone').toContain('text-amber-700 dark:text-amber-300');
     expect(morning, 'and not the evening one').not.toContain('text-indigo-700');
     expect(morning, 'the whole name, wrapped').toContain('whitespace-normal');

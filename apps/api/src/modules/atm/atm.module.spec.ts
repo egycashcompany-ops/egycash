@@ -1,12 +1,15 @@
 // The manifest guards (the operations.module.spec precedent): the module registers cleanly, and
 // its surfaces are exactly what the shipped slices claim. The pin-the-numbers block moves with
-// every slice: 45 permissions, 12 pages, 15 routes, 23 collections, 2 scheduled tasks (ATM
+// every slice: 47 permissions, 13 pages, 20 routes, 27 collections, 2 scheduled tasks (ATM
 // Operations port ATM-0…7, then the Efficiency register — docs/12-planning/atm-efficiency-register.md
 // §7.2 — then the machine map — docs/12-planning/atm-map-zones.md §7.2 — then settlements phase 1 —
 // docs/12-planning/atm-settlements-phase1.md §7.2 — then the bank catalog, DEC-35: two keys, one
 // route, one collection, and no page of its own — then /atm/settings, the owner's 2026-10-28
 // request: one key, one page, two routes, one collection — then its «نقل البيانات», one collection
-// for the move runs on the branch-links route).
+// for the move runs on the branch-links route — then the crew board, docs/12-planning/
+// atm-crew-board.md §11.1: two keys, one page, two routes, three collections). The header said "15
+// routes, 23 collections" through the last few slices while the lists below grew to 18 and 24; the
+// lists are the pin, and the header now says what they say.
 // The daily report added a route and NOTHING else — it rides the existing view grants (D7).
 import { describe, expect, it } from 'vitest';
 import { platformSatisfies, validateManifest } from '../../platform/kernel/module-registry';
@@ -34,6 +37,8 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atmControl.manage',
       'atmControl.print',
       'atmControl.view',
+      'atmCrew.plan',
+      'atmCrew.view',
       'atmMachine.locate',
       'atmMachine.manage',
       'atmMachine.moveArea',
@@ -84,12 +89,15 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atm.cassette-layouts',
       'atm.preparation',
       'atm.control',
+      'atm.crew-board',
       'atm.settings',
     ]);
     expect(atmModule.routes.map((r) => r.prefix).sort()).toEqual([
       '/atm/banks',
       '/atm/branch-links',
       '/atm/control',
+      '/atm/crew-board',
+      '/atm/crew-roles',
       '/atm/display',
       '/atm/leaders',
       '/atm/legacy-import',
@@ -111,6 +119,9 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atm_branch_move_runs',
       'atm_cassette_layout_versions',
       'atm_cassette_layouts',
+      'atm_crew_assignments',
+      'atm_crew_days',
+      'atm_crew_roles',
       'atm_dispatch_routes',
       'atm_layout_import_runs',
       'atm_legacy_import_runs',
@@ -167,6 +178,19 @@ describe('atm module manifest (ATM Operations port)', () => {
   // own page.
   it('puts the settings key on the settings page', () => {
     expect(atmPermissions.find((p) => p.key === 'atmSettings.manage')?.pageId).toBe('atm.settings');
+  });
+
+  // The ATM crew board (docs/12-planning/atm-crew-board.md §11.1): both keys on the board's page;
+  // «القادة والأخصائيون» (/atm/crew-roles) is a route of that page, not a page of its own — a page
+  // every permission skipped would fail the case below.
+  it('puts the crew keys on the crew-board page', () => {
+    for (const key of ['atmCrew.view', 'atmCrew.plan']) {
+      expect(atmPermissions.find((p) => p.key === key)?.pageId).toBe('atm.crew-board');
+    }
+    expect(atmPages.find((p) => p.id === 'atm.crew-board')).toMatchObject({
+      route: '/atm/crew-board',
+      sortOrder: 87,
+    });
   });
 
   it('names no permission with a parenthesis — the CI page-registry parser counts them', () => {

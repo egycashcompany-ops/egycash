@@ -8,7 +8,7 @@ describe('nameInitials', () => {
   });
 
   it('skips the article: «السيد» gives «س»', () => {
-    expect(nameInitials('ابراهيم السيد')).toBe('اس');
+    expect(nameInitials('ادهم السيد')).toBe('اس');
     expect(nameInitials('السيد محمد')).toBe('سم');
   });
 
@@ -17,7 +17,7 @@ describe('nameInitials', () => {
   });
 
   it('joins with the separator asked for', () => {
-    expect(nameInitials('ابراهيم السيد', ' ')).toBe('ا س');
+    expect(nameInitials('ادهم السيد', ' ')).toBe('ا س');
   });
 
   it('shows the first letter alone when the pair is a blocked word', () => {

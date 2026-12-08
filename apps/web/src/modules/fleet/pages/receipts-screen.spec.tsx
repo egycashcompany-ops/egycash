@@ -73,7 +73,7 @@ const receipt = (over: Partial<FleetReceiptDto> = {}): FleetReceiptDto => ({
   vehicleId: 'v-204',
   vehicleCode: '204',
   driverEmployeeId: null,
-  driverName: 'أيمن حسن مصطفى',
+  driverName: 'رامز حسن مصطفى',
   kind: 'fuel',
   source: 'card',
   cardId: 'c-1',
@@ -167,7 +167,7 @@ const movement = (over: Partial<FleetCustodyMovementDto> = {}): FleetCustodyMove
   vehicleId: 'v-204',
   vehicleCode: '204',
   driverEmployeeId: null,
-  driverName: 'أيمن حسن مصطفى',
+  driverName: 'رامز حسن مصطفى',
   fuelType: 'petrol92',
   company: null,
   detail: null,
@@ -313,7 +313,7 @@ describe('the receipts table', () => {
     expect(row).toContain(ar('fleet.receipts.kind.fuel'));
     expect(row).toContain(ar('fleet.receipts.fuelType.petrol92'));
     expect(row).toContain('37.10');
-    expect(row).toContain('أيمن حسن مصطفى');
+    expect(row).toContain('رامز حسن مصطفى');
   });
 
   it('counts the matched receipts over the table in Latin digits', () => {
@@ -416,20 +416,20 @@ describe('the receipts table', () => {
   it('draws the driver as the drivers board does — badge, name, code under it; a name the roster does not know, grey', () => {
     const known = renderReceipts({
       permissions: ['fleetReceipt.view', 'fleetDriver.view'],
-      rows: [receipt({ driverEmployeeId: 'e-7', driverName: 'ابراهيم السيد رزق' })],
-      people: [person('e-7', '0100765', 'ابراهيم السيد رزق')],
+      rows: [receipt({ driverEmployeeId: 'e-7', driverName: 'نادر فوزي سليم' })],
+      people: [person('e-7', '9900071', 'نادر فوزي سليم')],
     });
     const row = rowWith(known, '640.00');
-    expect(row).toContain('ابراهيم السيد رزق');
+    expect(row).toContain('نادر فوزي سليم');
     // The code UNDER the name, never glued to its last letter.
-    expect(row).toContain('0100765</span>');
-    expect(row).not.toContain('رزق0100765');
-    expect(row, 'the badge with the first letters').toContain('>اس</span>');
+    expect(row).toContain('9900071</span>');
+    expect(row).not.toContain('سليم9900071');
+    expect(row, 'the badge with the first letters').toContain('>نف</span>');
     expect(row).not.toContain('data-legacy-name');
     // A receipt whose driver was typed by hand: the name as written, grey, saying so.
     const typed = rowWith(renderReceipts(), '640.00');
     expect(typed).toContain('data-legacy-name="true"');
-    expect(typed).toContain('أيمن حسن مصطفى');
+    expect(typed).toContain('رامز حسن مصطفى');
     // Nobody at all: a dash.
     const nobody = rowWith(
       renderReceipts({ rows: [receipt({ driverEmployeeId: null, driverName: null })] }),
@@ -628,7 +628,7 @@ describe('the receipt modal', () => {
     const driverBox = html.slice(boxAt, html.indexOf('>', boxAt) + 1);
     expect(driverBox).toContain('role="combobox"');
     expect(driverBox).toContain('aria-autocomplete="list"');
-    expect(driverBox).toContain('value="أيمن حسن مصطفى"');
+    expect(driverBox).toContain('value="رامز حسن مصطفى"');
     expect(driverBox).toContain('data-input-rule="arabic"');
     expect(driverBox).toContain(`placeholder="${ar('fleet.receipts.fields.driverPlaceholder')}"`);
     expect(html).not.toContain('<datalist');
@@ -989,21 +989,21 @@ describe('the custody ledger', () => {
     );
     expect(CUSTODY).not.toContain('<DriverName ');
     const known = renderCustody(
-      [movement({ driverEmployeeId: 'e-7', driverName: 'ابراهيم السيد رزق جابر' })],
+      [movement({ driverEmployeeId: 'e-7', driverName: 'نادر فوزي سليم ماهر' })],
       {
         permissions: ['fleetCustody.view', 'fleetDriver.view'],
-        people: [person('e-7', '0100765', 'ابراهيم السيد رزق جابر')],
+        people: [person('e-7', '9900071', 'نادر فوزي سليم ماهر')],
       },
     );
     const row = rowWith(known, '1,350.00', known.indexOf('data-custody-movements="true"'));
-    expect(row).toContain('ابراهيم السيد رزق جابر');
-    expect(row, 'never the code glued to the name').not.toContain('جابر0100765');
-    expect(row, 'and not under it either').not.toContain('0100765</span>');
+    expect(row).toContain('نادر فوزي سليم ماهر');
+    expect(row, 'never the code glued to the name').not.toContain('ماهر9900071');
+    expect(row, 'and not under it either').not.toContain('9900071</span>');
     expect(row).not.toContain('data-legacy-name');
     const typed = renderCustody();
     const legacy = rowWith(typed, '1,350.00', typed.indexOf('data-custody-movements="true"'));
     expect(legacy).toContain('data-legacy-name="true"');
-    expect(legacy).toContain('أيمن حسن مصطفى');
+    expect(legacy).toContain('رامز حسن مصطفى');
   });
 
   it('puts an arrow on every header of both tables', () => {
@@ -1069,7 +1069,7 @@ describe('the custody ledger', () => {
     expect(html).not.toContain('التوكيل');
     const fuel = rowWith(html, ar('fleet.custody.from.receipt'), movements);
     expect(fuel).toContain(ar('fleet.receipts.fuelType.petrol92'));
-    expect(fuel).toContain('أيمن حسن مصطفى');
+    expect(fuel).toContain('رامز حسن مصطفى');
     expect(html).toContain('data-print="custody"');
     expect(html).toContain('data-export="custody"');
   });

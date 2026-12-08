@@ -58,6 +58,7 @@ import {
 import { mobileLineHolderLabel } from '../lib/mobile-line-register-export';
 import { EmployeePicker } from './EmployeePicker';
 import { MobileLineReceiptActions, useLineReceiptPrinter } from './MobileLineReceipt';
+import { canHandOver, handOverPaper } from '../lib/hand-over-paper';
 import { MobileNetworkLogo } from './MobileNetworkLogo';
 
 /** `datetime-local` wants `YYYY-MM-DDTHH:mm`; an empty string means "let the server stamp now". */
@@ -399,11 +400,13 @@ export const MobileLineFormDialog = ({
 
 // ── Hand over: to an employee, acknowledgment first — or to a car ───────────
 //
-// «وأنا بسلم الموظف جهاز او أصل يكون فى طباعة إيصال الأول وبعد الطباعة يسلم الجهاز على السيستم» —
-// the device rule, for a line: «طباعة الإيصال» prints the acknowledgment the employee signs, composed
-// by the server from exactly what will be recorded, and only then does «تسليم» record it. Changing
-// the employee or the date after printing takes the hand-over away again until the paper is printed
-// afresh, and the hand-over sends the printed paper's own number (F-14).
+// «عند تسليم خطوط الموبايل عادى أظهر كلمة تسليم حتى لو مطبعش الإيصال» (2026-12-01) — the device rule
+// of 2026-11-08 (`hand-over-paper.ts`), for a line: «تسليم» no longer waits for «طباعة الإيصال». The
+// hand-over writes the acknowledgment every time; the one question left is whose number it carries:
+// the paper printed for exactly what is recorded (F-14), or — nothing printed, or the employee or
+// the date changed after printing — the server's next number, and the paper prints later from the
+// line's row or its history. Not «صفحة الموظف»: that page is the devices' (`itAsset.view`), and the
+// lines are kept apart from them (2026-11-17).
 //
 // A tracker SIM goes to a CAR, written as the network's sheet names it — its code and/or its plate
 // — and a car signs nothing, so that hand-over prints nothing.
@@ -451,12 +454,13 @@ export const HandOverMobileLineDialog = ({
   }, [open]);
 
   const when = assignedAt === '' ? {} : { assignedAt: new Date(assignedAt) };
-  // What the paper says, as the server will be asked to record it. Any edit after printing
-  // changes this and takes «تسليم» away until the paper matches again.
+  // What the paper says, as the server will be asked to record it. An edit after printing changes
+  // this: the printed paper no longer counts as this hand-over's, and its number is not sent.
   const preview: PreviewItMobileLineReceipt = { lineId: line.id, employeeId, ...when };
   const payloadKey = JSON.stringify(preview);
-  const printed = printedFor === payloadKey;
-  const changedSincePrint = printedFor !== null && !printed;
+  const toRecord = handOverPaper(printedFor, payloadKey, printedNumber);
+  const printed = toRecord.state === 'printed';
+  const changedSincePrint = toRecord.state === 'stale';
   const code = vehicleCode.trim();
   const plate = vehiclePlate.trim();
   const toEmployee = to === 'employee';
@@ -482,12 +486,15 @@ export const HandOverMobileLineDialog = ({
   const submit = async (): Promise<void> => {
     setError(null);
     const note = notes.trim() === '' ? {} : { notes: notes.trim() };
+    // The printed paper's number only while it still says what is recorded — a stale paper's
+    // number would file an acknowledgment nobody signed for this employee or this date.
+    const { formNumber } = toRecord;
     const body: AssignItMobileLine = toEmployee
       ? {
           employeeId,
           ...when,
           ...note,
-          ...(printedNumber === null ? {} : { formNumber: printedNumber }),
+          ...(formNumber === null ? {} : { formNumber }),
         }
       : {
           ...(code === '' ? {} : { vehicleCode: code }),
@@ -498,7 +505,11 @@ export const HandOverMobileLineDialog = ({
     try {
       await assign.mutateAsync({ id: line.id, body });
       toast.success(
-        toEmployee ? t('it.mobileLines.handedOver') : t('it.mobileLines.handedOverToCar'),
+        !toEmployee
+          ? t('it.mobileLines.handedOverToCar')
+          : formNumber === null
+            ? t('it.mobileLines.handedOverUnprinted')
+            : t('it.mobileLines.handedOver'),
       );
       onClose();
     } catch (err) {
@@ -515,16 +526,16 @@ export const HandOverMobileLineDialog = ({
       description={caption(line)}
       error={error}
       busy={assign.isPending}
-      canSubmit={ready && (!toEmployee || printed)}
+      canSubmit={canHandOver(ready, printer.isPrinting)}
       submitLabel={t('it.custody.receipt.handOver')}
       onSubmit={() => void submit()}
       extraAction={
         toEmployee ? (
           <Button
-            variant={printed ? 'secondary' : 'primary'}
+            variant="secondary"
             leftIcon={<PrinterIcon className="h-4 w-4" />}
             loading={printer.isPrinting}
-            disabled={!ready}
+            disabled={!ready || assign.isPending}
             onClick={() => void print()}
           >
             {t('it.custody.receipt.print')}
@@ -542,18 +553,21 @@ export const HandOverMobileLineDialog = ({
         <>
           <p
             role="note"
+            data-receipt-state={toRecord.state}
             className={cn(
               'rounded-lg px-3 py-2 text-sm',
               printed
                 ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-                : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
+                : changedSincePrint
+                  ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                  : 'bg-slate-50 text-slate-700 dark:bg-slate-800/60 dark:text-slate-200',
             )}
           >
             {printed
               ? t('it.custody.receipt.printedNowHandOver')
               : changedSincePrint
-                ? t('it.custody.receipt.changedSincePrint')
-                : t('it.custody.receipt.printFirst')}
+                ? t('it.custody.receipt.changedSincePrintHandOver')
+                : t('it.mobileLines.handOver.printOptional')}
           </p>
           {/* A hand-over: the people who work here today, in every branch, and nobody else. */}
           <Field label={t('it.custody.holder')} required>
@@ -790,7 +804,7 @@ const LineEvents = ({ lineId }: { lineId: string }): JSX.Element => {
   const [page, setPage] = useState(1);
   const history = useItMobileLineHistory(lineId, { page, pageSize: HISTORY_PAGE_SIZE });
 
-  /** «إلى: محمد أحمد (0100052)» or «إلى: سيارة 204 — س ص 63» for a hand-over. */
+  /** «إلى: محمد أحمد (9900001)» or «إلى: سيارة 204 — س ص 63» for a hand-over. */
   const holderOf = (entry: ItMobileLineHistoryEntryDto): string | null => {
     if (entry.type !== 'assigned') return null;
     const meta = entry.metadata;

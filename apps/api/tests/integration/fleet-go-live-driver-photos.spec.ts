@@ -12,10 +12,9 @@
 // The employees are made through HR's own direct-registration endpoint, because «who is a
 // driver» is the org chart's answer (a job title with `requiresDrivingTest`) and their CODES are
 // HR's — `<branch code><employee number>` — which is the join this whole step hangs on.
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -43,10 +42,10 @@ import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
+import { generatedJpeg } from './helpers/generated-jpeg';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-/** A real scan from the go-live folder, so the Files category's image rules are met for real. */
-const REAL_SCAN = join(HERE, '..', '..', 'assets', 'fleet-go-live', DRIVER_PHOTOS_DIR, '0100026.jpg');
+/** A scan of nobody — a JPEG made here, so the Files category's image rules are met for real. */
+const SCAN = generatedJpeg(1200, 800, 'licence-scan', 4096);
 
 const PASSWORD = 'Str0ng#Pass!';
 let replset: MongoMemoryReplSet | undefined;
@@ -82,9 +81,12 @@ const mkUser = async (email: string): Promise<string> => {
 };
 
 let nid = 0;
-let phone = 50_000_000;
+let phone = 1_000;
 /** An HR employee through the real direct-registration endpoint, in the given seat. Returns id + CODE. */
-const mkEmployee = async (fullNameAr: string, title: string): Promise<{ id: string; code: string }> => {
+const mkEmployee = async (
+  fullNameAr: string,
+  title: string,
+): Promise<{ id: string; code: string }> => {
   const res = await request(app)
     .post('/api/v1/hr/employees/direct')
     .set('Authorization', `Bearer ${adminToken}`)
@@ -95,7 +97,7 @@ const mkEmployee = async (fullNameAr: string, title: string): Promise<{ id: stri
           nationalId: `290010101${String(40_000 + nid++).padStart(5, '0')}`,
           nationality: 'Egyptian',
         },
-        contact: { primaryPhone: `010${String(phone++).padStart(8, '0')}` },
+        contact: { primaryPhone: `0100000${String(phone++).padStart(4, '0')}` },
         experience: [],
         drivingLicenses: [],
         certifications: [],
@@ -124,7 +126,11 @@ const run = async () =>
 
 const profileOf = async (employeeId: string) =>
   FleetDriverProfileModel.findOne({ employeeId: new Types.ObjectId(employeeId), isDeleted: false })
-    .lean<{ _id: Types.ObjectId; __v: number; licenseImage: { fileId: Types.ObjectId; fileName: string; size: number } | null } | null>()
+    .lean<{
+      _id: Types.ObjectId;
+      __v: number;
+      licenseImage: { fileId: Types.ObjectId; fileName: string; size: number } | null;
+    } | null>()
     .exec();
 
 let driverA = { id: '', code: '' };
@@ -155,17 +161,30 @@ beforeAll(async () => {
     permissionVersion: 1,
     isPrivileged: true,
   };
-  await settingsService.set(ctx, { key: SettingKeys.TotpEnforcedForPrivileged, scope: 'organization', value: false });
-  const login = await request(app).post('/api/v1/auth/login').send({ email: env.SEED_ADMIN_EMAIL, password: PASSWORD });
+  await settingsService.set(ctx, {
+    key: SettingKeys.TotpEnforcedForPrivileged,
+    scope: 'organization',
+    value: false,
+  });
+  const login = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email: env.SEED_ADMIN_EMAIL, password: PASSWORD });
   expect(login.status).toBe(200);
   adminToken = (login.body as { data: { accessToken: string } }).data.accessToken;
 
   const post = async (path: string, body: Record<string, unknown>): Promise<string> => {
-    const res = await request(app).post(path).set('Authorization', `Bearer ${adminToken}`).send(body);
+    const res = await request(app)
+      .post(path)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(body);
     expect(res.status, path).toBe(201);
     return (res.body as { data: { id: string } }).data.id;
   };
-  branchId = await post('/api/v1/platform/branches', { code: '010', name: { ar: 'المهندسين', en: 'Mohandessin' } });
+  // A branch code outside the company's range, so every code made under it is plainly a test's.
+  branchId = await post('/api/v1/platform/branches', {
+    code: '990',
+    name: { ar: 'المهندسين', en: 'Mohandessin' },
+  });
   departmentId = await post('/api/v1/platform/departments', {
     code: 'FL-OPS',
     name: { ar: 'إدارة الحركة', en: 'Fleet Operations' },
@@ -188,15 +207,15 @@ beforeAll(async () => {
   driverB = await mkEmployee('سائق ب', jobTitleId);
   office = await mkEmployee('موظف مكتب', officeTitleId);
   // The company's own shape: branch code + number, seven digits.
-  expect(driverA.code).toMatch(/^010\d{4}$/);
+  expect(driverA.code).toMatch(/^990\d{4}$/);
 
   dataDir = await mkdtemp(join(tmpdir(), 'fleet-go-live-photos-'));
   photoDir = join(dataDir, DRIVER_PHOTOS_DIR);
   await mkdir(photoDir, { recursive: true });
   // One scan per driving-seat employee, one for an office employee (nobody's on the registry),
   // one for a code nobody has. Named by CODE, which is the whole mechanism.
-  for (const code of [driverA.code, driverB.code, office.code, '0109999']) {
-    await copyFile(REAL_SCAN, join(photoDir, `${code}.jpg`));
+  for (const code of [driverA.code, driverB.code, office.code, '9909999']) {
+    await writeFile(join(photoDir, `${code}.jpg`), SCAN);
   }
 }, 180_000);
 
@@ -215,8 +234,15 @@ describe('a refusal writes its reason and claims nothing', () => {
     expect(await profileOf(driverA.id), 'no profile was opened').toBeNull();
     const doc = await run();
     expect(doc?.status).toBe('running');
-    expect(doc?.outcome).toMatchObject({ refused: true, reason: 'plan', notImages: ['notes.txt'], duplicates: [] });
-    expect((doc?.leaseUntil as Date).getTime(), 'no lease to wait out').toBeLessThanOrEqual(Date.now());
+    expect(doc?.outcome).toMatchObject({
+      refused: true,
+      reason: 'plan',
+      notImages: ['notes.txt'],
+      duplicates: [],
+    });
+    expect((doc?.leaseUntil as Date).getTime(), 'no lease to wait out').toBeLessThanOrEqual(
+      Date.now(),
+    );
     await rm(join(photoDir, 'notes.txt'));
   });
 });
@@ -228,10 +254,17 @@ describe('the run that can proceed', () => {
     for (const driver of [driverA, driverB]) {
       const profile = await profileOf(driver.id);
       expect(profile, `${driver.code} has a profile now`).not.toBeNull();
-      expect(profile?.licenseImage?.fileName, 'the scan named for the code').toBe(`${driver.code}.jpg`);
-      expect(profile?.licenseImage?.size, 'the real bytes').toBeGreaterThan(1000);
+      expect(profile?.licenseImage?.fileName, 'the scan named for the code').toBe(
+        `${driver.code}.jpg`,
+      );
+      expect(profile?.licenseImage?.size, 'the bytes of the scan, all of them').toBe(
+        SCAN.byteLength,
+      );
     }
-    expect(await profileOf(office.id), 'an office employee is not a driver — no profile is invented').toBeNull();
+    expect(
+      await profileOf(office.id),
+      'an office employee is not a driver — no profile is invented',
+    ).toBeNull();
 
     const doc = await run();
     expect(doc?.status, 'finished').toBe('done');
@@ -241,7 +274,7 @@ describe('the run that can proceed', () => {
       enrolled: 2,
       // Told apart: an employee who is not in a driving seat, and a code that is nobody's.
       notDrivers: [`${office.code}.jpg — موظف مكتب`],
-      unknownCodes: ['0109999.jpg'],
+      unknownCodes: ['9909999.jpg'],
       exited: [],
     });
   });
@@ -264,22 +297,44 @@ describe('a run that died is finished by the next boot — without re-uploading 
     const driverC = await mkEmployee('سائق ج', jobTitleId);
     const adminId = String((await userService.findByEmail(env.SEED_ADMIN_EMAIL))?._id);
     await fleetDriverProfileService.create({ employeeId: driverC.id }, adminId);
-    await copyFile(REAL_SCAN, join(photoDir, `${driverC.code}.jpg`));
+    await writeFile(join(photoDir, `${driverC.code}.jpg`), SCAN);
     // Driver A lost their scan; driver B still has theirs.
-    await FleetDriverProfileModel.updateOne({ employeeId: new Types.ObjectId(driverA.id) }, { $set: { licenseImage: null } }).exec();
+    await FleetDriverProfileModel.updateOne(
+      { employeeId: new Types.ObjectId(driverA.id) },
+      { $set: { licenseImage: null } },
+    ).exec();
     const bBefore = await profileOf(driverB.id);
     await FleetGoLiveRunModel.updateOne(
       { key: DRIVER_PHOTOS_GO_LIVE_MARK },
-      { $set: { status: 'running', leaseUntil: new Date(Date.now() - 60_000), finishedAt: null, outcome: null } },
+      {
+        $set: {
+          status: 'running',
+          leaseUntil: new Date(Date.now() - 60_000),
+          finishedAt: null,
+          outcome: null,
+        },
+      },
     ).exec();
 
     await runDriverPhotosGoLive(dataDir);
 
-    expect((await profileOf(driverA.id))?.licenseImage?.fileName, 'A got theirs back').toBe(`${driverA.code}.jpg`);
-    expect((await profileOf(driverC.id))?.licenseImage?.fileName, 'C got theirs on the existing profile').toBe(`${driverC.code}.jpg`);
-    expect(await FleetDriverProfileModel.countDocuments({ employeeId: new Types.ObjectId(driverC.id) }).exec(), 'one profile for C').toBe(1);
+    expect((await profileOf(driverA.id))?.licenseImage?.fileName, 'A got theirs back').toBe(
+      `${driverA.code}.jpg`,
+    );
+    expect(
+      (await profileOf(driverC.id))?.licenseImage?.fileName,
+      'C got theirs on the existing profile',
+    ).toBe(`${driverC.code}.jpg`);
+    expect(
+      await FleetDriverProfileModel.countDocuments({
+        employeeId: new Types.ObjectId(driverC.id),
+      }).exec(),
+      'one profile for C',
+    ).toBe(1);
     const bAfter = await profileOf(driverB.id);
-    expect(String(bAfter?.licenseImage?.fileId), 'B was NOT re-uploaded').toBe(String(bBefore?.licenseImage?.fileId));
+    expect(String(bAfter?.licenseImage?.fileId), 'B was NOT re-uploaded').toBe(
+      String(bBefore?.licenseImage?.fileId),
+    );
     expect(bAfter?.__v, 'nor even written').toBe(bBefore?.__v);
     const doc = await run();
     expect(doc?.status).toBe('done');
@@ -289,7 +344,9 @@ describe('a run that died is finished by the next boot — without re-uploading 
 
 describe('the row is readable over HTTP', () => {
   it('by whoever may create vehicles or manage drivers', async () => {
-    const res = await request(app).get('/api/v1/fleet/go-live').set('Authorization', `Bearer ${adminToken}`);
+    const res = await request(app)
+      .get('/api/v1/fleet/go-live')
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(200);
     const body = (res.body as { data: FleetGoLiveRunsDto }).data;
     const mine = body.runs.find((r) => r.key === DRIVER_PHOTOS_GO_LIVE_MARK);
@@ -302,7 +359,9 @@ describe('the row is readable over HTTP', () => {
     // A signed token for a user with no role at all — the endpoint's gate is the permission.
     const nobody = await mkUser('nobody@ecms.local');
     const token = await authService.signAccessToken(nobody, new Types.ObjectId().toString(), 0);
-    const res = await request(app).get('/api/v1/fleet/go-live').set('Authorization', `Bearer ${token}`);
+    const res = await request(app)
+      .get('/api/v1/fleet/go-live')
+      .set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(403);
   });
 });

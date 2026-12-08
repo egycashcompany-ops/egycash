@@ -216,7 +216,7 @@ const SPECS = {
   displayAdapter: '770 Intel UHD Graphics',
 };
 
-/** The specifications the IT team typed on 99GSWV3 before the sheets arrived. */
+/** The specifications the IT team typed on TEST-AAAAAA0U before the sheets arrived. */
 const TYPED_SPECS = {
   processor: 'Intel Core i5',
   memory: null,
@@ -239,7 +239,7 @@ const EMPTY = {
   networkAdapters: [],
 };
 
-const PPID = 'CN-0DCYGF-QDC00-312-1EEI-A09';
+const PPID = 'TEST-CCCYYY00';
 const NEW_PPID = 'CN-0DCYGF-QDC00-312-1EEI-A10';
 
 const ROWS: CustodyRow[] = [
@@ -247,41 +247,46 @@ const ROWS: CustodyRow[] = [
   fresh('بورسعيد', 19, {
     kind: 'شاشة',
     serial: NEW_PPID,
-    tag: '2G76GJ5',
+    tag: 'TEST-SCREEN-19',
     category: 'screen',
     name: 'Dell E2020H',
     manufacturer: 'Dell',
     model: 'E2020H',
   }),
-  fresh('بورسعيد', 40, { serial: '271FVCWP20CCCC4D' }),
+  fresh('بورسعيد', 40, { serial: 'TEST-AAANNN0H' }),
   // Registered by hand since the review, without its maker.
-  fresh('بورسعيد', 41, { serial: '271FVCWP20CCCC63' }),
+  fresh('بورسعيد', 41, { serial: 'TEST-AAANNN0L' }),
   fill('طنطا', 2, {
-    tag: 'H4QKWV3',
-    registerSerial: 'H4QKWV3',
+    tag: 'TEST-EEESSS00',
+    registerSerial: 'TEST-EEESSS00',
     specs: SPECS,
     accessories: ['Keyboard', 'Mouse'],
   }),
   fill('طنطا', 3, {
-    tag: '99GSWV3',
-    registerSerial: '99GSWV3',
+    tag: 'TEST-AAAAAA0U',
+    registerSerial: 'TEST-AAAAAA0U',
     specs: { processor: 'Intel Core i7-12700', memory: '(1×8) 8', storage: '1TB HDD' },
     accessories: ['Keyboard', 'Mouse'],
   }),
   // An October all-in-one somebody holds — the sheet puts it in Tanta.
   move('طنطا', 17, {
-    tag: 'MP30EPDE',
-    registerSerial: 'MP30EPDE',
+    tag: 'MPBBBB13',
+    registerSerial: 'MPBBBB13',
     specs: { processor: '1x intel core 5 210h', memory: '(1×16)16 G' },
     accessories: ['Keyboard', 'Mouse'],
   }),
-  fill('طنطا', 19, { kind: 'شاشة', serial: PPID, tag: '2G76GJ3', registerSerial: '2G76GJ3' }),
-  skip('طنطا', 24, { kind: 'شاشة', serial: '3KB75G3', reason: 'repeatedSerial' }),
-  fill('طنطا', 35, { kind: 'طابعة', serial: 'CNDRQ5Q3LZ', registerSerial: 'CNDRQ5Q3LZ' }),
+  fill('طنطا', 19, {
+    kind: 'شاشة',
+    serial: PPID,
+    tag: 'TEST-AAAOOO00',
+    registerSerial: 'TEST-AAAOOO00',
+  }),
+  skip('طنطا', 24, { kind: 'شاشة', serial: 'TEST-AAAWWW02', reason: 'repeatedSerial' }),
+  fill('طنطا', 35, { kind: 'طابعة', serial: 'TEST-DDDSSS07', registerSerial: 'TEST-DDDSSS07' }),
   // Only a deleted device had it — gone from the register.
   fill('طنطا', 36, { kind: 'طابعة', serial: 'GONE001', registerSerial: 'GONE001' }),
   fresh('طنطا', 37, {
-    serial: '20FQKM8N30C682FE',
+    serial: 'TEST-AAAJJJ0K',
     name: 'Fiberme FAP2601',
     manufacturer: 'Fiberme',
     model: 'FAP2601',
@@ -289,20 +294,20 @@ const ROWS: CustodyRow[] = [
   }),
   // An October all-in-one in stock — «انقلهم لفرع الملف».
   move('الشروق', 16, {
-    serial: 'MP30EPE1',
-    registerSerial: 'MP30EPE1',
+    serial: 'MPBBBB1M',
+    registerSerial: 'MPBBBB1M',
     specs: { processor: 'Intel(R) Core(TM) 5 210H', memory: '16' },
     accessories: ['Keyboard', 'Mouse'],
   }),
   // An October all-in-one somebody holds, and a line that adds nothing to it.
-  move('الشروق', 18, { serial: 'MP30EPEV', registerSerial: 'MP30EPEV' }),
+  move('الشروق', 18, { serial: 'MPBBBB2D', registerSerial: 'MPBBBB2D' }),
   // The serial the October inventory gave the head office's printer: left out, never moved.
-  skip('الشروق', 27, { kind: 'طابعة', serial: 'CNDRP8Z666', reason: 'serialDisputed' }),
+  skip('الشروق', 27, { kind: 'طابعة', serial: 'TEST-DDDKKK06', reason: 'serialDisputed' }),
   // HP's product number for the build in the tag column — no one device's serial.
-  skip('أكتوبر', 6, { tag: 'L8T14AV', reason: 'notASerial' }),
+  skip('أكتوبر', 6, { tag: 'AAA00AV', reason: 'notASerial' }),
   skip('أكتوبر', 28, {}),
   // Two characters off an October screen the sheet does not list — likely it, misread.
-  skip('أكتوبر', 39, { kind: 'شاشة', tag: 'B3SZ8V3', reason: 'nearSerial' }),
+  skip('أكتوبر', 39, { kind: 'شاشة', tag: 'TEST-CCCMMM02', reason: 'nearSerial' }),
 ];
 
 const asset = (_id: Types.ObjectId) => ItAssetModel.findById(_id).lean().exec();
@@ -322,55 +327,58 @@ beforeAll(async () => {
   await plantCategory(SCREEN_CATEGORY, 'شاشة');
   // No «هاتف IP» category yet — the run must refuse, never file the phones as desktops.
 
-  await plantAsset(BARE, 'AST-00010', 'H4QKWV3', {});
+  await plantAsset(BARE, 'AST-00010', 'TEST-EEESSS00', {});
   // Edited three times already, with specifications and accessories of its own.
-  await plantAsset(TYPED, 'AST-00011', '99GSWV3', {
+  await plantAsset(TYPED, 'AST-00011', 'TEST-AAAAAA0U', {
     specs: TYPED_SPECS,
     accessories: ['Keyboard'],
     __v: 3,
   });
-  await plantAsset(SCREEN, 'AST-00012', '2G76GJ3', {
+  await plantAsset(SCREEN, 'AST-00012', 'TEST-AAAOOO00', {
     name: 'Dell E2020H',
     categoryId: SCREEN_CATEGORY,
     model: 'E2020H',
   });
   // In the IT store of the branch it is about to leave.
-  await plantAsset(ON_THE_MOVE, 'AST-00013', 'MP30EPE1', {
+  await plantAsset(ON_THE_MOVE, 'AST-00013', 'MPBBBB1M', {
     name: 'Lenovo ThinkCentre neo 50a 24',
     manufacturer: 'Lenovo',
     model: 'ThinkCentre neo 50a 24',
     branchId: OCTOBER,
     location: 'مخزن IT',
   });
-  await plantAsset(HELD, 'AST-00014', 'MP30EPDE', {
+  await plantAsset(HELD, 'AST-00014', 'MPBBBB13', {
     name: 'Lenovo ThinkCentre neo 50a 24',
     branchId: OCTOBER,
     status: 'assigned',
     currentAssignmentId: new Types.ObjectId(),
     location: 'خزينة1',
   });
-  await plantAsset(COMPLETE, 'AST-00015', 'CNDRQ5Q3LZ', { name: 'HP LaserJet' });
+  await plantAsset(COMPLETE, 'AST-00015', 'TEST-DDDSSS07', { name: 'HP LaserJet' });
   await plantAsset(new Types.ObjectId(), 'AST-00016', 'GONE001', {
     isDeleted: true,
     deletedAt: new Date('2026-11-01T09:00:00.000Z'),
   });
-  await plantAsset(BY_HAND, 'AST-00017', '271fvcwp20cccc63', {
+  await plantAsset(BY_HAND, 'AST-00017', 'test-aaannn0l', {
     name: 'هاتف',
     categoryId: PHONE_CATEGORY,
     manufacturer: null,
     model: 'GXP1615',
     branchId: PORTSAID,
   });
-  await plantAsset(LEFT_OUT, 'AST-00018', '3KB75G3', { categoryId: SCREEN_CATEGORY, branchId: HQ });
+  await plantAsset(LEFT_OUT, 'AST-00018', 'TEST-AAAWWW02', {
+    categoryId: SCREEN_CATEGORY,
+    branchId: HQ,
+  });
   // In stock at the head office: the Shorouk line would move it, were it not left out.
-  await plantAsset(DISPUTED, 'AST-00019', 'CNDRP8Z666', {
+  await plantAsset(DISPUTED, 'AST-00019', 'TEST-DDDKKK06', {
     name: 'HP LaserJet Pro MFP M428fdn',
     manufacturer: 'HP',
     model: 'LaserJet Pro MFP M428fdn',
     branchId: HQ,
   });
   // Somebody holds it in October; its line has no specifications and no accessories.
-  await plantAsset(HELD_COMPLETE, 'AST-00020', 'MP30EPEV', {
+  await plantAsset(HELD_COMPLETE, 'AST-00020', 'MPBBBB2D', {
     name: 'Lenovo ThinkCentre neo 50a 24',
     branchId: OCTOBER,
     status: 'assigned',
@@ -455,23 +463,23 @@ describe('adding the branches’ custody', () => {
       rows: 17,
       created: [
         {
-          ...line('عهدة فرع بورسعيد', 19, NEW_PPID, '2G76GJ5'),
+          ...line('عهدة فرع بورسعيد', 19, NEW_PPID, 'TEST-SCREEN-19'),
           assetCode: 'AST-00001',
-          serialNumber: '2G76GJ5',
+          serialNumber: 'TEST-SCREEN-19',
           externalTag: NEW_PPID,
           branch: 'بورسعيد',
         },
         {
-          ...line('عهدة فرع بورسعيد', 40, '271FVCWP20CCCC4D', null),
+          ...line('عهدة فرع بورسعيد', 40, 'TEST-AAANNN0H', null),
           assetCode: 'AST-00002',
-          serialNumber: '271FVCWP20CCCC4D',
+          serialNumber: 'TEST-AAANNN0H',
           externalTag: null,
           branch: 'بورسعيد',
         },
         {
-          ...line('عهدة فرع طنطا', 37, '20FQKM8N30C682FE', null),
+          ...line('عهدة فرع طنطا', 37, 'TEST-AAAJJJ0K', null),
           assetCode: 'AST-00003',
-          serialNumber: '20FQKM8N30C682FE',
+          serialNumber: 'TEST-AAAJJJ0K',
           externalTag: null,
           branch: 'طنطا',
         },
@@ -489,7 +497,7 @@ describe('adding the branches’ custody', () => {
       },
       moved: [
         {
-          ...line('عهدة فرع الشروق', 16, 'MP30EPE1', null),
+          ...line('عهدة فرع الشروق', 16, 'MPBBBB1M', null),
           assetCode: 'AST-00013',
           from: '6 أكتوبر',
           to: 'وصال',
@@ -498,13 +506,13 @@ describe('adding the branches’ custody', () => {
       ],
       notMoved: [
         {
-          ...line('عهدة فرع طنطا', 17, null, 'MP30EPDE'),
+          ...line('عهدة فرع طنطا', 17, null, 'MPBBBB13'),
           assetCode: 'AST-00014',
           status: 'assigned',
           branch: '6 أكتوبر',
         },
         {
-          ...line('عهدة فرع الشروق', 18, 'MP30EPEV', null),
+          ...line('عهدة فرع الشروق', 18, 'MPBBBB2D', null),
           assetCode: 'AST-00020',
           status: 'assigned',
           branch: '6 أكتوبر',
@@ -512,14 +520,14 @@ describe('adding the branches’ custody', () => {
       ],
       kept: [
         {
-          ...line('عهدة فرع طنطا', 3, null, '99GSWV3'),
+          ...line('عهدة فرع طنطا', 3, null, 'TEST-AAAAAA0U'),
           assetCode: 'AST-00011',
           field: 'specs.processor',
           register: 'Intel Core i5',
           sheetValue: 'Intel Core i7-12700',
         },
         {
-          ...line('عهدة فرع طنطا', 3, null, '99GSWV3'),
+          ...line('عهدة فرع طنطا', 3, null, 'TEST-AAAAAA0U'),
           assetCode: 'AST-00011',
           field: 'accessories',
           register: 'Keyboard',
@@ -529,22 +537,22 @@ describe('adding the branches’ custody', () => {
       notFound: [{ ...line('عهدة فرع طنطا', 36, 'GONE001', null), registerSerial: 'GONE001' }],
       ambiguous: [],
       alreadyRegistered: [
-        { ...line('عهدة فرع بورسعيد', 41, '271FVCWP20CCCC63', null), assetCode: 'AST-00017' },
+        { ...line('عهدة فرع بورسعيد', 41, 'TEST-AAANNN0L', null), assetCode: 'AST-00017' },
       ],
       duplicateTarget: [],
       skipped: [
-        { ...line('عهدة فرع طنطا', 24, '3KB75G3', null), reason: 'repeatedSerial' },
-        { ...line('عهدة فرع الشروق', 27, 'CNDRP8Z666', null), reason: 'serialDisputed' },
-        { ...line('عهدة فرع أكتوبر', 6, null, 'L8T14AV'), reason: 'notASerial' },
+        { ...line('عهدة فرع طنطا', 24, 'TEST-AAAWWW02', null), reason: 'repeatedSerial' },
+        { ...line('عهدة فرع الشروق', 27, 'TEST-DDDKKK06', null), reason: 'serialDisputed' },
+        { ...line('عهدة فرع أكتوبر', 6, null, 'AAA00AV'), reason: 'notASerial' },
         { ...line('عهدة فرع أكتوبر', 28, null, null), reason: 'noSerialOrTag' },
-        { ...line('عهدة فرع أكتوبر', 39, null, 'B3SZ8V3'), reason: 'nearSerial' },
+        { ...line('عهدة فرع أكتوبر', 39, null, 'TEST-CCCMMM02'), reason: 'nearSerial' },
       ],
-      complete: [{ ...line('عهدة فرع طنطا', 35, 'CNDRQ5Q3LZ', null), assetCode: 'AST-00015' }],
+      complete: [{ ...line('عهدة فرع طنطا', 35, 'TEST-DDDSSS07', null), assetCode: 'AST-00015' }],
     });
 
     // A new device, in its branch's stock: the tag its serial, the «CN-0…» label printed, the
     // sheet named — and no history entry, like any registration (FR-5's window stays open).
-    const screen = await assetBySerial('2G76GJ5');
+    const screen = await assetBySerial('TEST-SCREEN-19');
     expect(screen).toMatchObject({
       assetCode: 'AST-00001',
       name: 'Dell E2020H',
@@ -564,7 +572,7 @@ describe('adding the branches’ custody', () => {
     expect(String(screen?.branchId)).toBe(String(PORTSAID));
     expect(String(screen?.categoryId)).toBe(String(SCREEN_CATEGORY));
     // The line's own note on a line of its own.
-    const phone = await assetBySerial('20FQKM8N30C682FE');
+    const phone = await assetBySerial('TEST-AAAJJJ0K');
     expect(phone).toMatchObject({
       assetCode: 'AST-00003',
       name: 'Fiberme FAP2601',
@@ -626,7 +634,7 @@ describe('adding the branches’ custody', () => {
     // The screen's «CN-0…» label beside its service tag.
     expect(await asset(SCREEN)).toMatchObject({
       externalTag: PPID,
-      serialNumber: '2G76GJ3',
+      serialNumber: 'TEST-AAAOOO00',
       __v: 1,
     });
 

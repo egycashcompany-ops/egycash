@@ -129,8 +129,8 @@ describe('what the notice says', () => {
             noOutReadingRows: ['150 2025-11-25'],
             closedByNext: 360,
             badInReading: 32,
-            unmatchedDrivers: ['محمد محمود', 'عمرو عنتر على على'],
-            ambiguousDrivers: ['محمد احمد — 0100026, 0100027'],
+            unmatchedDrivers: ['محمد محمود', 'عاصم عزمي على على'],
+            ambiguousDrivers: ['محمد احمد — 0910026, 0910027'],
             placeholders: ['احتياطى', 'التوكيل'],
           },
         }),
@@ -141,8 +141,8 @@ describe('what the notice says', () => {
     expect(markup).toContain('استيراد دفتر العداد');
     expect(markup, 'a count, in words').toContain('صفوف أُضيفت');
     expect(markup, 'the names, verbatim, for HR').toContain('أضفهم هناك');
-    expect(markup).toContain('عمرو عنتر على على');
-    expect(markup).toContain('محمد احمد — 0100026, 0100027');
+    expect(markup).toContain('عاصم عزمي على على');
+    expect(markup).toContain('محمد احمد — 0910026, 0910027');
     expect(markup).toContain('تويوتا1 (2)');
     expect(markup, 'an empty list is not a line').not.toContain('لم يُمكن وصل');
   });
@@ -175,7 +175,7 @@ describe('what the notice says', () => {
 
   it.each([
     ['violations', 'استيراد دفتر المخالفات', { imported: 925, unknownTypes: ['274 2025: —'], zeroCount: ['508 2025'] }, ['274 2025: —', 'غير محدد']],
-    ['accidents', 'استيراد دفتر الحوادث', { imported: 154, noDate: ['202: محمد مهدى'], amountNotes: ['279 2026-02-15: amountCollected: من عبدالرحمن'] }, ['202: محمد مهدى', 'من عبدالرحمن']],
+    ['accidents', 'استيراد دفتر الحوادث', { imported: 154, noDate: ['202: محمد السمنودي'], amountNotes: ['279 2026-02-15: amountCollected: من عبدالرحمن'] }, ['202: محمد السمنودي', 'من عبدالرحمن']],
   ] as const)('prints a finished %s import with what it could not place', (step, title, outcome, expected) => {
     const markup = render([run({ key: `go-live:${step}:v1`, status: 'done', outcome: { ...outcome } })], { step });
     expect(markup).toContain(title);

@@ -101,12 +101,12 @@ describe('deriveBranchCodes reads the mapping out of the workbook itself', () =>
    */
   it('maps each site to the prefix its own employees carry', () => {
     const { codes } = deriveBranchCodes([
-      row('0100004', 'المهندسين'),
-      row('0100005', 'المهندسين'),
-      row('0200612', 'طنطا'),
+      row('0990004', 'المهندسين'),
+      row('0990005', 'المهندسين'),
+      row('0980612', 'طنطا'),
     ]);
-    expect(codes.get('المهندسين')).toBe('010');
-    expect(codes.get('طنطا')).toBe('020');
+    expect(codes.get('المهندسين')).toBe('099');
+    expect(codes.get('طنطا')).toBe('098');
   });
 
   /**
@@ -116,33 +116,33 @@ describe('deriveBranchCodes reads the mapping out of the workbook itself', () =>
    */
   it('takes the majority prefix, ignoring people transferred in from elsewhere', () => {
     const { codes, ambiguous } = deriveBranchCodes([
-      row('0400001', 'اكتوبر'),
-      row('0400002', 'اكتوبر'),
-      row('0400003', 'اكتوبر'),
-      row('0100099', 'اكتوبر'), // hired in Mohandseen, transferred to October, kept their code
+      row('0970001', 'اكتوبر'),
+      row('0970002', 'اكتوبر'),
+      row('0970003', 'اكتوبر'),
+      row('0990099', 'اكتوبر'), // hired in Mohandseen, transferred to October, kept their code
     ]);
-    expect(codes.get('اكتوبر')).toBe('040');
+    expect(codes.get('اكتوبر')).toBe('097');
     expect(ambiguous).toEqual([]);
   });
 
   /** A site with no clear majority does not have one code, and averaging over that would invent one. */
   it('reports a tie rather than picking a side', () => {
     const { codes, ambiguous } = deriveBranchCodes([
-      row('0100001', 'موقع ملتبس'),
-      row('0200002', 'موقع ملتبس'),
+      row('0990001', 'موقع ملتبس'),
+      row('0980002', 'موقع ملتبس'),
     ]);
     expect(codes.has('موقع ملتبس')).toBe(false);
     expect(ambiguous).toHaveLength(1);
-    expect(ambiguous[0]?.counts).toEqual({ '010': 1, '020': 1 });
+    expect(ambiguous[0]?.counts).toEqual({ '099': 1, '098': 1 });
   });
 
   it('folds the spelling variants of one site together', () => {
-    const { codes } = deriveBranchCodes([row('0300001', 'اسيوط'), row('0300002', 'اسيوط ')]);
+    const { codes } = deriveBranchCodes([row('0960001', 'اسيوط'), row('0960002', 'اسيوط ')]);
     expect(codes.size).toBe(1);
   });
 
   it('skips rows with no code or no site rather than inventing a mapping', () => {
-    const { codes } = deriveBranchCodes([row(null, 'المهندسين'), row('0100004', null)]);
+    const { codes } = deriveBranchCodes([row(null, 'المهندسين'), row('0990004', null)]);
     expect(codes.size).toBe(0);
   });
 });

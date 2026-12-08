@@ -30,7 +30,7 @@ const context: AssetRegisterContext = {
 
 const HOLDER = employeeHolder({
   employeeId: 'e-1',
-  employeeCode: '0100052',
+  employeeCode: '9910052',
   employeeName: 'محمد أحمد علي',
   assignedAt: '2026-10-07T09:00:00.000Z',
 });
@@ -92,7 +92,7 @@ describe('the asset register’s columns', () => {
       'المهندسين',
       t('it.assets.status.assigned'),
       'محمد أحمد علي',
-      '0100052',
+      '9910052',
       '',
       '',
     ]);
@@ -105,7 +105,7 @@ describe('the asset register’s columns', () => {
       'إدارة تقنية المعلومات',
       '',
       'غرفة السيرفرات',
-      'شريف ممدوح فاروق (0100077)',
+      'شريف ممدوح فاروق (9910077)',
     ]);
     // HR's own «إدارة …» in the name is not doubled.
     const named = departmentHolder({
@@ -168,12 +168,12 @@ describe('the filters the printed page names', () => {
           categoryIds: ['c-laptop'],
           branchId: 'b-hq',
           holderId: 'e-1',
-          holderLabel: 'محمد أحمد علي (0100052)',
+          holderLabel: 'محمد أحمد علي (9910052)',
         }),
         asOf: 'اليوم',
       }),
     ).toBe(
-      `${t('it.assets.status.assigned')} · لاب توب · الاسم: Lenovo ThinkCentre neo 50a 24 · المهندسين · المستلِم: محمد أحمد علي (0100052) · البحث: Lenovo · بتاريخ اليوم`,
+      `${t('it.assets.status.assigned')} · لاب توب · الاسم: Lenovo ThinkCentre neo 50a 24 · المهندسين · المستلِم: محمد أحمد علي (9910052) · البحث: Lenovo · بتاريخ اليوم`,
     );
   });
 
@@ -231,12 +231,12 @@ describe('the filters the printed page names', () => {
       ...screen,
       search: 'Lenovo',
       holderId: 'e-1',
-      holderLabel: 'محمد أحمد علي (0100052)',
+      holderLabel: 'محمد أحمد علي (9910052)',
       warranty: within,
     });
     expect(filters.warranty).toBe(within);
     expect(assetRegisterSubtitle(t, { ...filters, asOf: 'اليوم' })).toBe(
-      'كل الحالات · كل الفئات · كل الفروع · المستلِم: محمد أحمد علي (0100052) · الضمان: ينتهي خلال ٣٠ يومًا · البحث: Lenovo · بتاريخ اليوم',
+      'كل الحالات · كل الفئات · كل الفروع · المستلِم: محمد أحمد علي (9910052) · الضمان: ينتهي خلال ٣٠ يومًا · البحث: Lenovo · بتاريخ اليوم',
     );
     expect(assetRegisterFilters(screen).warranty).toBeNull();
   });

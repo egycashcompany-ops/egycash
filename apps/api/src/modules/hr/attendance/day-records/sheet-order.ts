@@ -116,7 +116,7 @@ const valueOf = (row: AttendanceSheetRowDto, by: AttendanceSheetSort): number | 
  * It is the tiebreaker on every column, so that two people who arrived in the same minute hold the
  * same relative order on every reload and on every page — a sort that reshuffles equal rows makes
  * page 2 unreliable even when the comparison itself is right. Plain text comparison is enough
- * because the codes are zero-padded to one width (`0100052`), so text order IS numeric order.
+ * because the codes are zero-padded to one width (`0990052`), so text order IS numeric order.
  */
 const byCode = (a: AttendanceSheetRowDto, b: AttendanceSheetRowDto): number =>
   a.employeeCode < b.employeeCode ? -1 : a.employeeCode > b.employeeCode ? 1 : 0;

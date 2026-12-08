@@ -29,6 +29,12 @@ export interface ScreeningListFilter {
   applicantIdIn?: Types.ObjectId[] | undefined;
   /** Free text over the denormalized applicant code and name. */
   search?: string | undefined;
+  /**
+   * Include the retired attempts. Default FALSE everywhere: a superseded record is history, and a
+   * queue, a stage page or a counter that counts one shows a decision the candidate has been sent
+   * back from. Only the candidate's own history asks for them.
+   */
+  includeSuperseded?: boolean | undefined;
 }
 
 class ScreeningRepository extends BaseRepository<ScreeningDoc> {
@@ -37,6 +43,10 @@ class ScreeningRepository extends BaseRepository<ScreeningDoc> {
       branchField: 'branchId',
       departmentField: 'departmentId',
       softDelete: true,
+      // A candidate from the public Apply page is filed in no branch until HR places them during
+      // screening, and their whole pipeline inherits that — so the rows the stage owners must act
+      // on are exactly the rows a branch filter would hide. See ApplicantRepository.
+      includeUnplaced: true,
     });
   }
 
@@ -99,6 +109,7 @@ class ScreeningRepository extends BaseRepository<ScreeningDoc> {
 
   private buildFilter(f: ScreeningListFilter): FilterQuery<ScreeningDoc> {
     const clauses: FilterQuery<ScreeningDoc>[] = [];
+    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as FilterQuery<ScreeningDoc>);
     if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
     if (f.applicantId !== undefined) clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });
     if (f.applicantIdIn !== undefined) clauses.push({ applicantId: { $in: f.applicantIdIn } });

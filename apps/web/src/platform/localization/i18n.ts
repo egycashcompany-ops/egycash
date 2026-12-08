@@ -536,6 +536,125 @@ const en: Record<string, string> = {
   'common.staleBuild.title': 'Updating to the latest version…',
   'common.staleBuild.body':
     'A new version of the system was published while this page was open. The page is reloading to load it — nothing you saved is affected.',
+  // Offline mode (docs/12-planning/offline-mode-design.md §3.14), slice S1: before any saved copy
+  // exists. `actionNeedsConnection` lives in shared/lib/errors.ts as `OFFLINE`: the global toast
+  // that says it runs outside React.
+  'platform.offline.bannerPlain': 'You are offline',
+  'platform.offline.pageNotSaved': 'This page is not saved on this device.',
+  'platform.offline.punch':
+    'Checking in needs an internet connection, because the time is taken from the server.',
+  // Slice S3a.3: the copy's unlock and lock, its banner, and the pages drawn from it.
+  'platform.offline.banner': 'You are offline · last updated {{at}}',
+  'platform.offline.lockNow': 'Lock now',
+  'platform.offline.unlock.title': 'The copy saved on this phone',
+  'platform.offline.unlock.until': 'Available offline until {{until}}',
+  'platform.offline.unlock.passkey': 'Unlock with fingerprint or screen lock',
+  'platform.offline.unlock.iosHint':
+    'The phone will show a "Sign in" prompt; it only opens the copy saved on this phone.',
+  'platform.offline.method.noPrf': 'This phone cannot unlock offline with a fingerprint.',
+  'platform.offline.afterUpdate':
+    'The app was updated after your data was last saved. Connect and sign in to refresh it.',
+  'platform.offline.lastUpdated': 'Last updated at {{time}}',
+  'platform.offline.stale': 'This data may not be current.',
+  'platform.offline.attendanceNote':
+    'Reader scans after this time may not show until the connection returns.',
+  'platform.offline.notSaved': 'This data has not been saved on this phone yet.',
+  'platform.offline.profileNeedsConnection': 'The rest of the profile needs a connection.',
+  'platform.offline.pageNeedsConnection': 'This page needs an internet connection.',
+  'platform.offline.leaveNeedsConnection': 'Requesting leave needs an internet connection.',
+  'platform.offline.expiry.soon':
+    'Offline use ends {{until}}. Sign in while connected before then to renew it.',
+  'platform.offline.expiry.ended':
+    'Offline use has ended (72 hours). Connect and sign in to continue.',
+  'platform.offline.clock': "The phone's clock is wrong. Connect to the internet to continue.",
+  // Slice S3a.4: reconnect, the wipe, the sign-out without a connection, the account switch.
+  'platform.offline.wipe.closed': 'Access on this phone was closed, so its saved data was deleted.',
+  'platform.offline.wipe.accountStopped':
+    'Your account is no longer active, so the data saved on this phone was deleted.',
+  'platform.offline.reconnect.signIn':
+    'You are back online. Confirm it is you to refresh your data and renew offline use.',
+  'platform.offline.reconnect.passkey': 'Continue with fingerprint',
+  'platform.offline.reconnect.password': 'Sign in with password',
+  'platform.offline.reconnect.later': 'Later',
+  'platform.offline.switchAccount':
+    'This phone holds a saved copy for another account. Signing in with another account deletes it.',
+  'platform.offline.signOutOffline':
+    'No connection. Everything on this phone will be deleted now, and the server session is closed at the next connection.',
+  // Slice S3a.4: the offer, turning offline use on and off, and the phones that hold a copy.
+  'platform.offline.offer.title': 'Use the app without internet',
+  'platform.offline.offer.body':
+    'Open the app on this phone and see your last saved data when the internet is down, for up to 72 hours after you last signed in while connected. Check-in, approvals and anything involving money always need a connection.',
+  'platform.offline.offer.installFirst':
+    'Add the app to your Home Screen first to use it without internet.',
+  'platform.offline.offer.notNow': 'Not now',
+  'platform.offline.offer.addPasskeyFirst':
+    'First add fingerprint or screen-lock sign-in on the Security page, then turn on offline use on the same page.',
+  'platform.offline.method.passkey': 'Fingerprint or screen lock',
+  'platform.offline.enabled':
+    'Offline use is on. You can open the app without internet until {{until}}.',
+  'platform.offline.turnOff': 'Turn off offline use on this phone',
+  'platform.offline.openCopy': 'Open the saved copy',
+  'platform.offline.security.title': 'Offline use',
+  'platform.offline.security.devices': 'Phones holding a saved copy',
+  'platform.offline.security.enabledAt': 'Turned on',
+  'platform.offline.security.lastContact': 'Last contact',
+  'platform.offline.security.until': 'Available until',
+  'platform.offline.security.revoke': 'Remove the copy on this phone',
+  'platform.offline.security.persisted':
+    'The phone keeps the saved copy and will not remove it to free space.',
+  'platform.offline.security.notPersisted':
+    'The phone may remove the saved copy if it needs space.',
+  'platform.offline.evicted':
+    'The saved copy is no longer on this phone; the phone may have removed it to free space.',
+  // Slice S4: the send queue, the regularization filed offline, and what the other screens say of
+  // the forms waiting in it.
+  'platform.offline.punchRegularize': 'If you missed it, you can file a correction request.',
+  'platform.offline.queue.saved':
+    'Saved on this phone. It will be sent when the connection returns; you may be asked to confirm it is you first. Your manager has not received it yet.',
+  'platform.offline.queue.sameDay':
+    'You already have a correction request under review for this day.',
+  'platform.offline.queue.waiting': 'Waiting to send',
+  'platform.offline.queue.chip': 'Waiting to send ({{count}})',
+  'platform.offline.queue.awaitingSignIn': 'Waiting for you to confirm it is you',
+  'platform.offline.queue.sent': 'The waiting requests were sent ({{count}}).',
+  'platform.offline.queue.refused': 'Not accepted: {{message}}',
+  'platform.offline.queue.forbidden': 'You no longer have permission to file this request.',
+  'platform.offline.queue.editResend': 'Edit and send again',
+  'platform.offline.queue.delete': 'Delete',
+  'platform.offline.queue.unlockToSend':
+    'You have unsent requests ({{count}}). Unlock to send them.',
+  'platform.offline.reconnect.queue':
+    'You have requests waiting to send ({{count}}); they are sent once you confirm it is you.',
+  'platform.offline.expiry.last':
+    'Offline use ends {{until}}, and you have unsent requests ({{count}}). Sign in while connected before then.',
+  'platform.offline.expiry.endedQueue':
+    'What you filled in is kept and will be sent after you sign in.',
+  'platform.offline.wipe.discarded': 'Unsent requests were deleted with it ({{count}}).',
+  'platform.offline.wipe.unsentWarning': 'Unsent requests will be deleted with it ({{count}}).',
+  // The owner's decision of 2026-12-06: a sign-out made online warns first when forms still wait.
+  'platform.offline.signOutUnsent': 'Signing out deletes the saved copy on this phone.',
+  // Slice S3b: the PIN, where the fingerprint path is unavailable. And, by the owner's decision of
+  // 2026-12-06 («أيوه، نفس التحذير»), turning offline use off warns first when forms still wait.
+  'platform.offline.method.pin': 'A 6-digit code',
+  'platform.offline.method.noPrfPin': 'You can use a 6-digit code instead.',
+  'platform.offline.pin.weak': 'This code is easy to guess. Choose another.',
+  'platform.offline.pin.wait': 'Too many tries. Wait 30 seconds and try again.',
+  'platform.offline.unlock.wrongPin': 'Wrong code. Tries left: {{left}}.',
+  'platform.offline.unlock.lastTry':
+    'Last try: a wrong code now deletes the saved copy and the unsent requests ({{count}}).',
+  'platform.offline.unlock.spent':
+    'The code was entered five times without opening the saved copy. The next try deletes it and the unsent requests ({{count}}), even with the right code.',
+  'platform.offline.unlock.pin': 'Enter your 6-digit code',
+  'platform.offline.unlock.pinAction': 'Unlock with the code',
+  'platform.offline.pin.choose': 'Choose a 6-digit code',
+  'platform.offline.pin.confirm': 'Enter the code again',
+  'platform.offline.pin.mismatch': 'The two codes do not match. Enter them again.',
+  'platform.offline.pin.stepUp': 'Confirm it is you first with your current password.',
+  'platform.offline.pin.submit': 'Turn on with this code',
+  'platform.offline.pin.settingUp': 'Setting up the saved copy. This can take a few seconds.',
+  'platform.offline.pin.wiped':
+    'The code was entered five times without opening the saved copy, so it was deleted from this phone.',
+  'platform.offline.turnOffUnsent': 'Turning off offline use deletes the saved copy on this phone.',
   'common.forbidden.title': 'Access denied',
   'common.forbidden.body': 'You do not have permission to view this page.',
   'sidebar.empty': 'No applications assigned yet',
@@ -843,7 +962,11 @@ const en: Record<string, string> = {
   'applicants.returnToStage.body':
     'Send this candidate back to an earlier stage. Nothing is deleted: later records are marked superseded and the target re-opens on a new attempt.',
   'applicants.returnToStage.target': 'Return to',
-  'applicants.returnToStage.confirm': 'Return candidate',
+  // The earliest target IS the fresh start — screening re-opens pending and nothing ahead of it
+  // stays passed — so the picker says so, rather than naming a stage and leaving the reader to
+  // work out that it resets everything.
+  'applicants.returnToStage.fromStart': 'From the start (Applicant)',
+  'applicants.returnToStage.confirm': 'Confirm return',
   'applicants.returnToStage.done': 'Candidate returned',
   'applicants.returnToStage.newAttempt': 'The stage will re-open as attempt {{n}}.',
   'applicants.returnToStage.supersedes': 'Will be superseded',
@@ -1142,6 +1265,12 @@ const en: Record<string, string> = {
   'applicants.columns.name': 'Name',
   'applicants.columns.status': 'Status',
   'applicants.source.viaLink': 'Via the application link',
+  // A candidate from the public page picks no branch — the form has nothing to pick — so they
+  // arrive filed nowhere and wait for HR to place them during screening. Said on the row, because
+  // «nobody owns this one yet» is the whole reason it needs picking up.
+  'applicants.unassigned.mark': 'Unassigned',
+  'applicants.unassigned.viaLink': 'Unassigned (via link)',
+  'applicants.unassigned.hint': 'No branch yet — assign one when screening this candidate.',
   'applicants.columns.source': 'Source',
   'applicants.columns.identity': 'Identity',
   'applicants.columns.attachments': 'Files',
@@ -1157,6 +1286,7 @@ const en: Record<string, string> = {
   'applicants.filters.allIdentity': 'Any identity',
   'applicants.filters.duplicatesOnly': 'Duplicates only',
   'applicants.filters.hasAttachments': 'Has files',
+  'applicants.filters.unassignedOnly': 'Unassigned only',
   'applicants.actions.create': 'New applicant',
   'applicants.actions.export': 'Export',
   'applicants.actions.withdraw': 'Withdraw',
@@ -1431,6 +1561,9 @@ const en: Record<string, string> = {
   'interviews.quick.rejectSelected': 'Reject ({{n}})',
   'interviews.quick.queueHint': 'Approve or reject each candidate with ✓ / ✕, or tick several and decide them together.',
   'interviews.quick.empty': 'No candidates here.',
+  'interviews.quick.noRating': 'Closing the round here records your decision and your note, but no rating, and marks any other interviewer as skipped. To give a rating, change the suggested job or read the panel, press the candidate\u2019s name instead.',
+  'interviews.row.hint': 'Press «Start now» to begin the round in the row, then approve or reject it under «In progress». Press the candidate\u2019s name to open their file and rate, re-place or decide there instead.',
+  'interviews.row.openFile': 'Open the interview file',
   'interviews.room.fullFile': 'Open the full file',
   'interviews.stages.mode': 'How this round is run',
   'interviews.stages.modeName.evaluation': 'Full interview',
@@ -3681,7 +3814,7 @@ const en: Record<string, string> = {
   'employees.changeCode.reason': 'Reason for the change',
   'employees.changeCode.save': 'Change the code',
   'employees.changeCode.required': 'Enter the new code.',
-  'employees.changeCode.shape': 'A code is digits only: 3 for the branch, then at least 4 for the employee number — e.g. 0100004.',
+  'employees.changeCode.shape': 'A code is digits only: 3 for the branch (such as 001), then at least 4 for the employee number.',
   'employees.changeCode.same': 'That is already this employee’s code.',
   'employees.changeCode.taken': 'This code is already used by another employee.',
   'employees.changeCode.loginTaken':
@@ -3853,6 +3986,28 @@ const en: Record<string, string> = {
   'employees.idCard.historyEmpty': 'No card has been printed for this employee yet.',
   'employees.idCard.printNumber': 'Print #{{n}}',
   'employees.idCard.withoutPhoto': 'Printed without a photo',
+  'employees.idCard.unsigned': 'No signature on file — the card will print unsigned.',
+  'employees.idCard.settings.open': 'Card settings',
+  'employees.idCard.settings.title': 'ID card settings',
+  'employees.idCard.settings.hint': 'The signature and the signer\'s name and title print on every card. The signature is kept protected and is shown only to those who may print the card.',
+  'employees.idCard.settings.signature': 'Signature',
+  'employees.idCard.settings.current': 'Current signature',
+  'employees.idCard.settings.noSignature': 'No signature uploaded yet — cards print unsigned.',
+  'employees.idCard.settings.upload': 'Upload signature',
+  'employees.idCard.settings.replace': 'Replace signature',
+  'employees.idCard.settings.remove': 'Remove signature',
+  'employees.idCard.settings.removeQuestion': 'Remove the signature? Every card printed after this will be unsigned.',
+  'employees.idCard.settings.removed': 'Signature removed — cards print unsigned.',
+  'employees.idCard.settings.uploaded': 'Signature uploaded',
+  'employees.idCard.settings.uploading': 'Uploading the signature…',
+  'employees.idCard.settings.uploadHint': 'A picture of the signature on a transparent or white background, {{mb}} MB at most.',
+  'employees.idCard.settings.notAnImage': 'The chosen file is not a picture. Choose a picture of the signature.',
+  'employees.idCard.settings.tooLarge': 'The picture is larger than {{mb}} MB.',
+  'employees.idCard.settings.signerName': 'Signer name',
+  'employees.idCard.settings.signerTitle': 'Signer title',
+  'employees.idCard.settings.signerHint': 'The name and title print under the signature; an empty line prints nothing.',
+  'employees.idCard.settings.saved': 'ID card settings saved',
+  'employees.idCard.settings.readOnly': 'Changing these settings takes the permission to edit personal data company-wide.',
   'employees.tabs.leave': 'Leave',
   'employees.probation.banner': 'In probation — confirm, extend or fail it before {{date}}.',
   'employees.exit.title': 'Exit',
@@ -4767,6 +4922,8 @@ const en: Record<string, string> = {
   'contracts.create.generated': 'Generation started.',
   'contracts.create.missingVariables':
     'Draft saved — required variables are missing, fill them before generating.',
+  'contracts.create.missingCompanyFacts':
+    'The company facts on the hiring papers are incomplete. Complete them on the «Contract templates» page before generating.',
   'contracts.create.generateBlocked': 'Draft saved — approval is required before generation.',
   'contracts.create.issuesTitle': 'Missing required variables',
   'contracts.create.preview': 'Live preview',
@@ -4907,6 +5064,9 @@ const en: Record<string, string> = {
   'hiringPack.note.notPermitted': 'You may not create contracts, so only the forms were printed.',
   'hiringPack.note.missingValues':
     'The contract is missing required details from the employee’s record, so only the forms were printed. Open the contract to complete it.',
+  'hiringPack.note.missingCompanyFactsTitle': 'Only the forms were printed.',
+  'hiringPack.note.missingCompanyFacts':
+    'The company facts on the hiring papers are incomplete on the «Contract templates» page. Complete them, then print again.',
   'hiringPack.note.notCreated': 'The contract could not be created automatically, so only the forms were printed.',
   'hiringPack.hiredBanner': 'Hired. Print the hiring documents for the employee to sign, then upload the signed copies here.',
   'contracts.candidate.subtitle': 'The candidate\'s contract and papers, by their job. Print what you choose, then hire.',
@@ -5001,6 +5161,56 @@ const en: Record<string, string> = {
   'contracts.branding.saved': 'Branding saved — new documents will use it.',
   'contracts.branding.logoSaved': 'Logo uploaded.',
   'contracts.branding.logoCleared': 'Logo removed.',
+  // A29 — «بيانات الشركة في أوراق التعيين»: the company's facts the hiring papers print.
+  'contracts.paperSettings.title': 'Company facts on the hiring papers',
+  'contracts.paperSettings.subtitle':
+    'What the hiring papers print about the company: who represents it in the contract and its head office, the establishment’s insurance number, its address and the basic wage on Form 1, and the payroll bank on the bank letter. They are kept here and never written into the templates’ text.',
+  'contracts.paperSettings.group.contract': 'The contract — first party',
+  'contracts.paperSettings.group.formOne': 'Form 1 — the establishment',
+  'contracts.paperSettings.group.bankLetter': 'The bank letter',
+  'contracts.paperSettings.field.headOfficeAddress': 'Company head-office address',
+  'contracts.paperSettings.field.legalRepresentativeName': 'Company’s legal representative',
+  'contracts.paperSettings.field.signatoryName': 'Authorized signatory for the company',
+  'contracts.paperSettings.field.insuranceNumber': 'Establishment insurance number',
+  'contracts.paperSettings.field.insuredBasicWage': 'Insured basic wage (pounds)',
+  'contracts.paperSettings.field.insuranceAddress': 'Establishment address at social insurance',
+  'contracts.paperSettings.field.payrollBankName': 'Payroll bank',
+  'contracts.paperSettings.field.payrollBankCode': 'Company code at the bank',
+  'contracts.paperSettings.hint.headOfficeAddress': 'Printed in the contract after «الكائن مقرها».',
+  'contracts.paperSettings.hint.legalRepresentativeName':
+    'Printed in the contract after «ويمثلها قانوناً السيد» and before «رئيس مجلس الإدارة».',
+  'contracts.paperSettings.hint.signatoryName':
+    'Printed in the contract after «السيد» and before «بصفته المدير العام للشركة».',
+  'contracts.paperSettings.hint.insuranceNumber':
+    'Digits only, at most 7. Printed in the «رقم المنشأة» boxes and in «رقمها التأميني».',
+  'contracts.paperSettings.hint.insuredBasicWage': '4 digits. Printed in the «أجر أساسي» boxes.',
+  'contracts.paperSettings.hint.insuranceAddress': 'Printed on the second page of the form.',
+  'contracts.paperSettings.hint.payrollBankName': 'Printed on the letter’s first line, after «السادة».',
+  'contracts.paperSettings.hint.payrollBankCode': 'Digits only. Printed in the account-linking line.',
+  'contracts.paperSettings.invalid.insuranceNumber': 'Digits only, at most 7.',
+  'contracts.paperSettings.invalid.insuredBasicWage': 'Exactly 4 digits.',
+  'contracts.paperSettings.invalid.payrollBankCode': 'Digits only.',
+  'contracts.paperSettings.invalid.text': 'The characters < > { } & are not accepted here.',
+  'contracts.paperSettings.neverSaved':
+    'The company facts have not been saved yet: the forms leave their place blank, and no contract is issued until the first party is complete.',
+  'contracts.paperSettings.firstPartyIncomplete':
+    'No contract is issued until the three first-party facts marked * are complete.',
+  'contracts.paperSettings.readOnly':
+    'Changing these facts needs the «Manage contract templates» permission company-wide.',
+  'contracts.paperSettings.stale':
+    'Another user saved these facts after you opened them. The latest copy is shown; review it and save again.',
+  'contracts.paperSettings.savedTitle': 'Company facts saved.',
+  'contracts.paperSettings.saved':
+    'The hiring papers print them from now on; contracts already issued do not change.',
+  'contracts.paperSettings.usedBy': 'Printed by: {{papers}}',
+  'contracts.paperSettings.usedByNone': 'No published paper prints them yet.',
+  'contracts.paperSettings.usedByEdited':
+    '«{{name}}» had its text edited in «Contract templates», so it does not print these facts but what is written in it.',
+  'contracts.paperSettings.usedByHeld':
+    '«{{name}}» still prints its previous text: the company facts have not been moved into it yet. Do not edit its text in «Contract templates» until they are.',
+  'contracts.paperSettings.lastSaved': 'Last saved: {{at}}',
+  'contracts.create.companyIssue':
+    '{{label}}: not set yet in «Company facts on the hiring papers» (the «Contract templates» page).',
   'screening.filters.ageFrom': 'Age from',
   'screening.filters.ageTo': 'Age to',
   'screening.filters.education': 'Education level',
@@ -5453,7 +5663,7 @@ const en: Record<string, string> = {
     'The card names in {{rows}} of the sheet start with «{{prefix}}» — {{sheet}} cards. Nothing was compared, so no card shows as only in the sheet or only in the system.',
   'fleet.fuelCards.reconcile.wrongCompanySwitch': 'Compare with {{sheet}} cards',
   'fleet.fuelCards.reconcile.dropNoteLayouts': 'Reads the data sheet and the company statement:',
-  'fleet.fuelCards.reconcile.layouts.number': 'Card number, full or masked (⁦548••••0021⁩)',
+  'fleet.fuelCards.reconcile.layouts.number': 'Card number, full or masked (⁦548••••0001⁩)',
   'fleet.fuelCards.reconcile.layouts.name':
     'The full name, or «EGYCASH» with the plate and chassis columns',
   'fleet.fuelCards.reconcile.layouts.balance': 'Balance',
@@ -5541,7 +5751,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.reconcile.links.keep': 'Keep',
   'fleet.fuelCards.reconcile.links.inRepair': 'Part of the number repair',
   'fleet.fuelCards.reconcile.links.inRepairNote':
-    'Both cards end in 0849, and each one’s name and balance are on the other card in the system — they are corrected with the 15 cards in «Number repair» after your approval, and are not moved from here.',
+    'Both cards end in the same four digits, and each one’s name and balance are on the other card in the system — they are corrected with the 15 cards in «Number repair» after your approval, and are not moved from here.',
   'fleet.fuelCards.reconcile.links.pickCar': 'Choose the car',
   'fleet.fuelCards.reconcile.links.remember': 'Remember this code',
   'fleet.fuelCards.reconcile.links.toastApplied': 'Card places updated: {{cards}}',
@@ -5623,7 +5833,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.back': 'Back to the reconciliation',
   'fleet.fuelCards.numberRepair.and': ', ',
   'fleet.fuelCards.numberRepair.cycleName': 'Cycle {{n}}',
-  'fleet.fuelCards.numberRepair.pairName': 'the 0849 pair',
+  'fleet.fuelCards.numberRepair.pairName': 'the {{last4}} pair',
   'fleet.fuelCards.numberRepair.now': 'Now',
   'fleet.fuelCards.numberRepair.after': 'After',
   'fleet.fuelCards.numberRepair.was': 'Was',
@@ -5632,11 +5842,11 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.entry.title':
     'Card number repair — needed once before approving Wataniya balances',
   'fleet.fuelCards.numberRepair.entry.body':
-    'On {{records}} Wataniya cards a number or a name has not belonged to its record since go-live on {{day}}: {{crossed}} numbers crossed in three cycles, and the 0849 pair swapped name and opening balance. Review the repair and run it, then upload the newest Wataniya statement here.',
+    'On {{records}} Wataniya cards a number or a name has not belonged to its record since go-live on {{day}}: {{crossed}} numbers crossed in three cycles, and the {{last4}} pair swapped name and opening balance. Review the repair and run it, then upload the newest Wataniya statement here.',
   'fleet.fuelCards.numberRepair.entry.open': 'Review the repair',
   'fleet.fuelCards.numberRepair.rule.why': 'Why this repair?',
   'fleet.fuelCards.numberRepair.rule.whyBody':
-    'At go-live on {{day}} the numbers of {{crossed}} Wataniya cards were put on records that are not theirs, and the two 0849 cards swapped name and opening balance. The card photos, the two Wataniya statements and the car registry all agree on this.',
+    'At go-live on {{day}} the numbers of {{crossed}} Wataniya cards were put on records that are not theirs, and the two {{last4}} cards swapped name and opening balance. The card photos, the two Wataniya statements and the car registry all agree on this.',
   'fleet.fuelCards.numberRepair.rule.moves': 'Moves with the physical card (the number)',
   'fleet.fuelCards.numberRepair.rule.number': 'Card number',
   'fleet.fuelCards.numberRepair.rule.pin': 'The PIN',
@@ -5651,7 +5861,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.rule.balancesBody':
     'The repair does not change card balances; after it runs, upload the newest Wataniya statement in the reconciliation and approve its rows, so each card takes the company’s balance for its own physical card.',
   'fleet.fuelCards.numberRepair.rule.balancesPair':
-    'Only the 0849 pair swaps its opening balance, as shown below.',
+    'Only the {{last4}} pair swaps its opening balance, as shown below.',
   'fleet.fuelCards.numberRepair.rule.pinRule': 'The PIN follows the printed number (your decision)',
   'fleet.fuelCards.numberRepair.rule.photos':
     'The card photos here are small thumbnails that do not show the full number; the full photo is for holders of the PIN-reveal permission only.',
@@ -5659,7 +5869,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.kpi.allNote': 'All Wataniya',
   'fleet.fuelCards.numberRepair.kpi.cycles': 'Numbers crossed in cycles',
   'fleet.fuelCards.numberRepair.kpi.cyclesNote': '{{count}} cycles: {{sizes}} cards',
-  'fleet.fuelCards.numberRepair.kpi.pair': 'The 0849 pair',
+  'fleet.fuelCards.numberRepair.kpi.pair': 'The {{last4}} pair',
   'fleet.fuelCards.numberRepair.kpi.pairNote': 'Swap name and opening balance',
   'fleet.fuelCards.numberRepair.kpi.noPin': 'Right numbers with no PIN stored',
   'fleet.fuelCards.numberRepair.kpi.noPinNote':
@@ -5680,9 +5890,9 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.alert.many':
     'Several records differ from the expected values in {{unit}}: cars {{cars}}, edited by hand. They will not be touched, and the whole of {{unit}} stops with them ({{held}})',
   'fleet.fuelCards.numberRepair.alert.pairOne':
-    'One record differs from the expected value: car {{car}} in the 0849 pair, edited by hand. It will not be touched, and the whole pair stops with it ({{held}})',
+    'One record differs from the expected value: car {{car}} in the {{last4}} pair, edited by hand. It will not be touched, and the whole pair stops with it ({{held}})',
   'fleet.fuelCards.numberRepair.alert.pairMany':
-    'Both records of the 0849 pair differ from the expected values, edited by hand. They will not be touched ({{held}})',
+    'Both records of the {{last4}} pair differ from the expected values, edited by hand. They will not be touched ({{held}})',
   'fleet.fuelCards.numberRepair.alert.rest': '; the rest is corrected ({{rest}}).',
   'fleet.fuelCards.numberRepair.alert.end': '.',
   'fleet.fuelCards.numberRepair.cycle.title': 'Cycle {{n}}: {{cards}}',
@@ -5768,13 +5978,13 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.field.photo': 'card photo',
   'fleet.fuelCards.numberRepair.field.pin': 'PIN',
   'fleet.fuelCards.numberRepair.field.repairLine': 'repair line',
-  'fleet.fuelCards.numberRepair.pair.title': 'The 0849 pair: name and opening balance swap',
+  'fleet.fuelCards.numberRepair.pair.title': 'The {{last4}} pair: name and opening balance swap',
   'fleet.fuelCards.numberRepair.pair.ok': 'Match the review: {{ok}} of {{all}}',
   'fleet.fuelCards.numberRepair.pair.held': 'Stopped: the record of car {{car}} was edited by hand',
   'fleet.fuelCards.numberRepair.pair.heldBoth': 'Stopped: both records were edited by hand',
   'fleet.fuelCards.numberRepair.pair.done': 'The two records swapped name and opening balance',
   'fleet.fuelCards.numberRepair.pair.explain':
-    'Each card’s number and car are right, but each one’s name and opening balance are on the other record. The number, car, photo, expiry date and PIN stay; the two records swap only the name and the opening balance. Both numbers end in 0849, so each is told apart by its car.',
+    'Each card’s number and car are right, but each one’s name and opening balance are on the other record. The number, car, photo, expiry date and PIN stay; the two records swap only the name and the opening balance. Both numbers end in {{last4}}, so each is told apart by its car.',
   'fleet.fuelCards.numberRepair.pair.expires': 'Expires {{date}} · stays',
   'fleet.fuelCards.numberRepair.pair.embossed':
     'The name embossed on the card and the sticker of car {{car}}',
@@ -5810,9 +6020,9 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.bar.noGrant':
     'Running it is for holders of both the edit-cards and approve-charges permissions.',
   'fleet.fuelCards.numberRepair.done.title':
-    '{{records}} cards corrected: {{crossed}} numbers in three cycles, and the 0849 pair.',
+    '{{records}} cards corrected: {{crossed}} numbers in three cycles, and the {{last4}} pair.',
   'fleet.fuelCards.numberRepair.done.body':
-    'The repair is recorded in the audit log, and a line was written in each card’s log. No balance of the fifteen cards changed, and the two 0849 cards swapped their opening balance.',
+    'The repair is recorded in the audit log, and a line was written in each card’s log. No balance of the fifteen cards changed, and the two {{last4}} cards swapped their opening balance.',
   'fleet.fuelCards.numberRepair.next.tag': 'Next step',
   'fleet.fuelCards.numberRepair.next.title':
     'Upload the newest Wataniya statement in the reconciliation and approve its rows',
@@ -5821,7 +6031,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.next.two':
     'The fifteen «different number» marks disappear from the statement, because each card’s number is now on its record.',
   'fleet.fuelCards.numberRepair.next.three':
-    'The «Part of the number repair» lock lifts from the two 0849 cards (cars 530 and 283), so their balances are approved like the other cards, and the statement sets each one’s balance whatever its opening.',
+    'The «Part of the number repair» lock lifts from the two {{last4}} cards (cars {{carA}} and {{carB}}), so their balances are approved like the other cards, and the statement sets each one’s balance whatever its opening.',
   'fleet.fuelCards.numberRepair.next.open': 'Open the reconciliation',
   'fleet.fuelCards.numberRepair.next.audit': 'Audit log',
   'fleet.fuelCards.numberRepair.confirm.title': 'Run the card number repair',
@@ -5841,7 +6051,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.numberRepair.confirm.skipped': 'Skipped: a record changed',
   'fleet.fuelCards.numberRepair.confirm.doneBefore': 'Corrected before',
   'fleet.fuelCards.numberRepair.confirm.pairTitle':
-    'The 0849 pair: the two records swap name and opening balance',
+    'The {{last4}} pair: the two records swap name and opening balance',
   'fleet.fuelCards.numberRepair.confirm.pairBody':
     'The number, car, photo, expiry date and PIN stay. The balance changes by the difference in the opening balance:',
   'fleet.fuelCards.numberRepair.confirm.pairCar': 'Car {{car}}',
@@ -7108,6 +7318,8 @@ const en: Record<string, string> = {
   'fleet.vehicleContracts.savedToast': 'The contract was saved',
   'fleet.vehicleContracts.savedWithoutFiles':
     'The contract was saved, but {{files}} could not be uploaded; add them from the contract’s page.',
+  'fleet.vehicleContracts.savedFilesUnknown':
+    'The contract was saved, but the connection was lost before the server answered for {{files}}, so they may already be attached; please check the contract’s page before adding them again.',
   'fleet.vehicleContracts.orderRefused':
     'The contract was saved, but its attachments changed meanwhile, so their order was not saved; arrange them on the contract’s page.',
   'fleet.vehicleContracts.refusedStale':
@@ -7138,6 +7350,8 @@ const en: Record<string, string> = {
   'fleet.vehicleContracts.files.refused':
     '“{{name}}” cannot be attached: only images or PDF files up to {{mb}} MB.',
   'fleet.vehicleContracts.files.uploadFailed': '“{{name}}” could not be uploaded.',
+  'fleet.vehicleContracts.files.uploadUnknown':
+    'The connection was lost before the server answered for “{{name}}”, so it may already be attached. Please check the attachments before uploading it again.',
   'fleet.vehicleContracts.files.removeBody':
     'The attachment “{{name}}” will be removed from the contract.',
   'fleet.vehicleContracts.files.removedToast': 'The attachment was removed',
@@ -10763,6 +10977,8 @@ const en: Record<string, string> = {
   'it.mobileLines.errors.simSerial': 'A SIM serial is 18 to 22 digits.',
   'it.mobileLines.handOver.title': 'Hand over a line',
   'it.mobileLines.handOver.to': 'Hand it to',
+  'it.mobileLines.handOver.printOptional':
+    'Print the receipt now, or record the hand-over and print it later from the line’s row in Mobile lines or from its history. Upload the signed copy once the employee signs it.',
   'it.mobileLines.handOver.vehicleCode': 'Car code',
   'it.mobileLines.handOver.vehiclePlate': 'Plate number',
   'it.mobileLines.handOver.vehicleHint':
@@ -10770,6 +10986,8 @@ const en: Record<string, string> = {
   'it.mobileLines.handedOver':
     'Line handed over. Upload the acknowledgment once the employee signs it.',
   'it.mobileLines.handedOverToCar': 'Line handed over to the car.',
+  'it.mobileLines.handedOverUnprinted':
+    'Line handed over without a printed receipt. Print it from the line’s row in Mobile lines or from its history, then upload the signed copy.',
   'it.mobileLines.returned': 'Return recorded: the line is back in stock.',
   'it.mobileLines.statusAt': 'Date',
   'it.mobileLines.suspendHint':
@@ -11598,6 +11816,8 @@ const en: Record<string, string> = {
   'systemAdmin.users.audit.passkeyRegistered': 'Fingerprint sign-in device added',
   'systemAdmin.users.audit.passkeyRenamed': 'Fingerprint sign-in device renamed',
   'systemAdmin.users.audit.passkeyRemoved': 'Fingerprint sign-in device removed',
+  'systemAdmin.users.audit.offlineGrantIssued': 'Offline use turned on for a phone',
+  'systemAdmin.users.audit.offlineGrantRevoked': 'Offline use removed from a phone',
   'systemAdmin.users.audit.totpReset': 'Authenticator reset by an administrator',
   'systemAdmin.users.audit.totpRequiredChanged': 'Authenticator requirement changed',
   'systemAdmin.users.audit.sessionRevoked': 'Sessions signed out',
@@ -11677,6 +11897,9 @@ const en: Record<string, string> = {
   'systemAdmin.roles.unknownKeyHint':
     'No module declares this permission any more. You can remove it; it cannot be added back.',
   'systemAdmin.roles.breakGlass': 'Break-glass',
+  'systemAdmin.roles.serviceAccountOnly': 'Service accounts only',
+  'systemAdmin.roles.serviceAccountOnlyHint':
+    'Held by a service account, such as a branch server’s link account, never by a person. Give it only in a role for those accounts; selecting a whole group never ticks it.',
   'systemAdmin.roles.notHeld': 'You do not hold this',
   'systemAdmin.roles.notHeldHint':
     'You can only grant permissions you hold yourself — the rest are shown but cannot be ticked.',
@@ -11694,6 +11917,7 @@ const en: Record<string, string> = {
   'systemAdmin.roles.module.operations': 'Operations',
   'systemAdmin.roles.module.administration': 'Administrative Affairs',
   'systemAdmin.roles.module.compliance': 'Compliance and Risks',
+  'systemAdmin.roles.module.security': 'Security Administration',
   'systemAdmin.roles.module.unknown': 'Unknown module',
   'systemAdmin.roles.title': 'Roles',
   'systemAdmin.roles.subtitle':
@@ -11774,6 +11998,46 @@ const en: Record<string, string> = {
     'Every grant of this role will be revoked, one at a time. Grants that may not be removed — your own, and the last Super Admin — are refused and reported.',
   'systemAdmin.roles.revokedAll': 'Revoked {{removed}}; {{refused}} refused.',
   'systemAdmin.roles.backToList': 'Back to roles',
+  'systemAdmin.roles.grantMany.open': 'Grant to accounts',
+  'systemAdmin.roles.grantMany.title': 'Grant «{{role}}» to accounts',
+  'systemAdmin.roles.grantMany.hint':
+    'Accounts that do not hold this role yet. Tick them on any page; one scope and one window apply to everyone ticked.',
+  'systemAdmin.roles.grantMany.searchPlaceholder': 'Search by name, code or email…',
+  'systemAdmin.roles.grantMany.branch': 'Branch',
+  'systemAdmin.roles.grantMany.allBranches': 'All branches',
+  'systemAdmin.roles.grantMany.kind': 'Account type',
+  'systemAdmin.roles.grantMany.kinds.employee': 'Employee accounts',
+  'systemAdmin.roles.grantMany.kinds.system': 'System accounts',
+  'systemAdmin.roles.grantMany.status': 'Account status',
+  'systemAdmin.roles.grantMany.statuses.active': 'Active accounts',
+  'systemAdmin.roles.grantMany.statuses.invited': 'Not yet activated',
+  'systemAdmin.roles.grantMany.selectPage': 'Select everyone on this page',
+  'systemAdmin.roles.grantMany.candidates.one': '1 account without this role',
+  'systemAdmin.roles.grantMany.candidates.two': '{{count}} accounts without this role',
+  'systemAdmin.roles.grantMany.candidates.few': '{{count}} accounts without this role',
+  'systemAdmin.roles.grantMany.candidates.many': '{{count}} accounts without this role',
+  'systemAdmin.roles.grantMany.candidates.other': '{{count}} accounts without this role',
+  'systemAdmin.roles.grantMany.selectShown': 'Select everyone shown',
+  'systemAdmin.roles.grantMany.showPicked': 'Show selected ({{count}})',
+  'systemAdmin.roles.grantMany.showAll': 'Back to the list',
+  'systemAdmin.roles.grantMany.clear': 'Clear selection',
+  'systemAdmin.roles.grantMany.alreadyHolds': 'Already holds this role at this scope',
+  'systemAdmin.roles.grantMany.none': 'No account matches — or every one already holds this role.',
+  'systemAdmin.roles.grantMany.lacks.branchId': 'Has no branch',
+  'systemAdmin.roles.grantMany.lacks.departmentId': 'Has no department',
+  'systemAdmin.roles.grantMany.lacks.sectionId': 'Has no section',
+  'systemAdmin.roles.grantMany.selected': '{{count}} selected',
+  'systemAdmin.roles.grantMany.unreachable':
+    'Selected accounts this scope cannot reach, to be skipped: {{count}}',
+  'systemAdmin.roles.grantMany.submit': 'Grant the role ({{count}})',
+  'systemAdmin.roles.grantMany.progress': 'Granting… {{done}} of {{total}}',
+  'systemAdmin.roles.grantMany.granted.one': 'The role was granted to 1 account',
+  'systemAdmin.roles.grantMany.granted.two': 'The role was granted to {{count}} accounts',
+  'systemAdmin.roles.grantMany.granted.few': 'The role was granted to {{count}} accounts',
+  'systemAdmin.roles.grantMany.granted.many': 'The role was granted to {{count}} accounts',
+  'systemAdmin.roles.grantMany.granted.other': 'The role was granted to {{count}} accounts',
+  'systemAdmin.roles.grantMany.resultTitle': 'Granting the role — result',
+  'systemAdmin.roles.grantMany.resultLine': 'Granted: {{granted}} · Not granted: {{refused}}',
   'systemAdmin.roles.users.title': 'Accounts holding this role',
   'systemAdmin.roles.users.hint':
     'Revoking the last grant is what disabling a role means — there is no status flag.',
@@ -12069,6 +12333,8 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.auth.loginIdentifiers': 'Accepted sign-in identifiers',
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'Allow sign-in with fingerprint or face (passkeys)',
+  'systemAdmin.settings.keys.auth.offline.enabled': "Allow offline use on employees' phones",
+  'systemAdmin.settings.keys.auth.offline.pilotAccounts': 'Test accounts for offline use',
   'systemAdmin.settings.keys.auth.password.minLength': 'Minimum password length (characters)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'Require complex passwords',
   'systemAdmin.settings.keys.auth.totp.enforcedForPrivileged':
@@ -12152,7 +12418,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'The Outlook category put on a maintenance mail to show which branch it was filed under. Used only for a branch that has no category of its own in ATM Settings; with none, the mail is still marked read.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
-    'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited. When none is chosen, the department named ATM is used.',
+    'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists; the ATM crew board offers only those set there as a leader or a specialist. When none is chosen, the department named ATM is used.',
   'systemAdmin.settings.descriptions.atm.display':
     'The text size, bold or not, and how dark the tables\' lines are on every ATM page. Set in ATM settings, under «How the pages read».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -12181,6 +12447,10 @@ const en: Record<string, string> = {
     'What staff may type on the sign-in page to identify themselves: username, email address or employee code. At least one must stay enabled.',
   'systemAdmin.settings.descriptions.auth.passkeys.enabled':
     'When off, nobody can sign in with a passkey or add a new device, and everyone signs in with their password. Devices already added are kept and work again when this is switched back on.',
+  'systemAdmin.settings.descriptions.auth.offline.enabled':
+    'When on, employees can keep a locked copy of their own data on their phone and open it without internet for up to 72 hours after they last signed in while connected. When off, only the accounts listed in «Test accounts for offline use» can turn offline use on, and the copy on every other phone is deleted the next time that phone connects.',
+  'systemAdmin.settings.descriptions.auth.offline.pilotAccounts':
+    "While «Allow offline use on employees' phones» is off, only the accounts whose usernames are listed here can use the app offline, so that it can be tried on real phones before every employee gets it. Separate usernames with commas, up to 20. Removing an account from the list deletes the copy on its phones the next time each of them connects. While the main switch is on, every employee can use it and this list is ignored.",
   'systemAdmin.settings.descriptions.auth.password.minLength':
     'The fewest characters a new password may have, from 8 to 64. It applies when a password is set or changed; existing passwords keep working.',
   'systemAdmin.settings.descriptions.auth.password.requireComplexity':
@@ -12292,7 +12562,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.operations.cashTransferOperationIds':
     'The record ids of Fleet «Operations» catalog items, separated by commas. Active vehicles whose Operation is one of them are offered for the standing crew; when the list is empty, every active vehicle is offered.',
   'systemAdmin.settings.descriptions.operations.crewDepartmentIds':
-    'Employees of these departments make up the operations crew used by the roster, the crew board and the standing crew. Each department counts in every branch that has it. When none is chosen, the roster keeps only people already on it, and new hires do not appear.',
+    'Employees of these departments are listed on the crew roster, whatever their job title; the crew board and the standing crew offer only those marked «Captain» or «Specialist» there. Each department counts in every branch that has it. When none is chosen, the roster keeps only people already on it, and new hires do not appear.',
 
   // P9-A — the setup link an administrator delivers by hand.
   'systemAdmin.users.actions.setupLink': 'Copy setup link',
@@ -12758,7 +13028,7 @@ const en: Record<string, string> = {
   'operations.shipment.vehicle': 'Vehicle',
   'operations.shipment.noCrew': 'Assign later',
   'operations.shipment.noCrewForDay':
-    'No crew is planned for this collection date yet — book the shipment now and assign it from the crew board.',
+    'No crew is planned for this branch on this collection date yet — book the shipment now and assign it from the crew board.',
   'operations.shipment.collectionDate': 'Collection date',
   'operations.shipment.deliveryDate': 'Delivery date',
   'operations.shipment.deliveryDateHint':
@@ -12936,6 +13206,8 @@ const en: Record<string, string> = {
     'This day holds more than {{max}} secured shipments — more than one screen can show.',
   'operations.distribution.noVans':
     'No saved rows of the «محصنة» type on this day — only those are listed here. Give a row that type on the crew board, then save.',
+  'operations.distribution.noVansBranch':
+    'No saved rows of the «محصنة» type for this branch on this day — only those are listed here. Give a row that type on the crew board, then save.',
   'operations.distribution.dropHere': 'Drag shipments here',
   'operations.distribution.emptyVan': 'Nothing on this van',
   'operations.distribution.emptyCrew': 'Nothing on this crew',
@@ -12955,6 +13227,14 @@ const en: Record<string, string> = {
   'operations.distribution.typeIs': 'type «{{type}}»',
   'operations.distribution.notSecuredHint':
     'This row is of type «{{type}}». It is listed only because it already carries secured shipments; it takes no new ones.',
+  // §17 — a van of another branch than «الفرع»'s, listed only for what is saved on it.
+  'operations.distribution.otherBranch': 'Another branch',
+  'operations.distribution.otherBranchHint':
+    'A vehicle of another branch with a saved secured shipment on it: shown with what it carries; it takes no new one from this branch.',
+  'operations.distribution.otherBranchDrop':
+    'This vehicle is of another branch and takes no new secured shipment from this branch.',
+  'operations.distribution.branchCleared':
+    'The branch changed, so the unsaved moves onto the previous branch’s vehicles were cleared.',
   'operations.distribution.notSecuredHintNoType':
     'This row has no type. It is listed only because it already carries secured shipments; it takes no new ones.',
   'operations.distribution.notSecuredDrop':
@@ -13167,8 +13447,12 @@ const en: Record<string, string> = {
   'operations.crew.pools.empty.captains': 'No captain left to assign',
   'operations.crew.pools.empty.specialists': 'No specialist left to assign',
   'operations.crew.pools.noCaptainsFlagged':
-    'Nobody on the roster is marked as a captain yet, so everyone is listed under Specialists.',
+    'Only those marked «Captain» on the crew roster are listed among the captains, and nobody is marked so yet.',
   'operations.crew.pools.flagCaptains': 'Mark the captains',
+  // §20 (docs/12-planning/atm-crew-board.md): the specialists' column holds the ticked «أخصائي» only.
+  'operations.crew.pools.noSpecialistsFlagged':
+    'Only those marked «Specialist» without «Captain» on the crew roster are listed among the specialists, and nobody is marked so yet.',
+  'operations.crew.pools.flagSpecialists': 'Mark the specialists',
   'operations.crew.dropHere': 'Drop a crew member here',
   'operations.crew.noVehicles': 'No vehicles on the roster for this day',
   'operations.crew.noVehiclesHint':
@@ -13193,7 +13477,7 @@ const en: Record<string, string> = {
     'Who normally crews each cash-transfer vehicle. Each day\u2019s board is seeded from this, and can still be changed for that day.',
   'operations.standingCrew.addVehicle': 'Add a vehicle',
   'operations.standingCrew.unfiltered':
-    'Every active vehicle is offered because no cash-transfer operation is chosen yet. To narrow the list, set “Cash-transfer vehicle operations” under Operations in System settings.',
+    'Every active vehicle except ATM vehicles is offered because no cash-transfer operation is chosen yet. To narrow the list, set “Cash-transfer vehicle operations” under Operations in System settings.',
   'operations.standingCrew.removeFailed': 'Could not remove this vehicle',
   'operations.standingCrew.saveFailed':
     'Could not save. Someone may already hold a standing place on another vehicle.',
@@ -13227,7 +13511,8 @@ const en: Record<string, string> = {
   'operations.standingCrew.picker.filtered': 'Not in the list yet',
   'operations.standingCrew.picker.search': 'Search by vehicle code',
   'operations.standingCrew.columns.actions': 'Remove',
-  'operations.standingCrew.picker.unfiltered': 'Every active vehicle — no operation chosen yet',
+  'operations.standingCrew.picker.unfiltered':
+    'Every active vehicle except ATM vehicles — no operation chosen yet',
   'operations.standingCrew.picker.none': 'No other vehicle can be added',
   'operations.standingCrew.undo.place': 'moving {{name}} to {{where}}',
   'operations.standingCrew.undo.moveCrew': 'moving {{name}} with his crew to {{where}}',
@@ -13339,7 +13624,7 @@ const en: Record<string, string> = {
   'operations.crew.requirements.leaveStay': 'Stay',
   'operations.crew.departments.title': 'Operations departments',
   'operations.crew.departments.hint':
-    'The employees of these departments ARE the operations crew — the crew roster, the crew board, the standing crew and the shipment captains all draw from them. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department appears without anyone adding them.',
+    'The employees of these departments are listed on the crew roster, whatever their job title; the crew board and the standing crew offer only those marked «Captain» or «Specialist» there. Each department is chosen once and counts in every branch that has it, including a branch that adds it later; someone hired into a chosen department is listed on the roster without anyone adding them.',
   'operations.crew.departments.saved': 'Operations departments saved',
   'operations.crew.departments.none': 'No active departments to choose from',
   'operations.crew.departments.optionsFailed':
@@ -13430,16 +13715,25 @@ const en: Record<string, string> = {
     '{{name}} is a captain only. The specialists’ slots take a specialist, or somebody who is both captain and specialist.',
   'operations.crewPlan.wrongSlot.over.notCaptain': 'Captains only',
   'operations.crewPlan.wrongSlot.over.notSpecialist': 'Specialists only',
+  // §20, code review finding 3: somebody with no role marked (or recorded, ATM) takes no new seat.
+  'operations.crewPlan.drop.noRole':
+    '{{name}} is marked neither «Captain» nor «Specialist» on the crew roster',
+  'operations.crewPlan.drop.noRoleWhy':
+    'Only somebody marked «Captain» or «Specialist» takes a new slot; mark them on the crew roster first.',
+  'operations.crewPlan.wrongSlot.over.noRole': 'No role set yet',
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'Not a captain',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'Not a specialist',
   'operations.crewPlan.wrongSlot.held.notCaptain':
     'Not ticked «Captain» — kept in this slot from before the rule. Take them out, or move them to a specialist’s slot.',
   'operations.crewPlan.wrongSlot.held.notSpecialist':
     'A captain only — kept in this slot from before the rule. Take them out, or move them to the captain’s slot.',
+  // §20, code review finding 4: marked neither — no slot takes them newly, so no move is offered.
+  'operations.crewPlan.wrongSlot.held.noRole':
+    'Marked neither «Captain» nor «Specialist» on the crew roster — kept in this slot from before. Take them out, or mark them on the roster.',
   'operations.crewPlan.refused.notCaptain':
     '{{name}} is not a captain — take them out of the captain’s slot on this row.',
   'operations.crewPlan.refused.notSpecialist':
-    '{{name}} is a captain only — take them out of the specialist’s slot on this row.',
+    '{{name}} is not a specialist — take them out of the specialist’s slot on this row.',
   'operations.crewPlan.refused.slot': 'Somebody on this row is in a slot that is not their role’s.',
   'operations.crewPlan.standingWrongSlot':
     'Left off the standing crew — in a slot that is not their role’s',
@@ -13450,6 +13744,8 @@ const en: Record<string, string> = {
     'No vehicle for a row with somebody in a slot that is not their role’s',
   'operations.crewPlan.vanWrongSlotWho':
     '{{names}} — take them out, or move them to a slot that fits, first.',
+  'operations.crewPlan.vanNoRoleWho':
+    '{{names}} — marked neither «Captain» nor «Specialist» on the crew roster. Take them off the row first, or mark them on the roster.',
   'operations.crewPlan.card.attendance': 'Attendance',
   'operations.crewPlan.card.attendanceNone': 'No absence or leave on record',
   'operations.crewPlan.standing': 'Standing crew',
@@ -13683,10 +13979,15 @@ const en: Record<string, string> = {
     'not a captain — the captain’s slot takes captains only',
   'operations.crewPlan.swap.reason.notSpecialist':
     'not a specialist — the specialists’ slots take specialists only',
+  'operations.crewPlan.swap.reason.noRole': 'no role set yet — takes no new slot until one is set',
   'operations.crewPlan.swap.reason.captainFull': 'the captain’s slot on {{row}} is full',
   'operations.crewPlan.swap.reason.specialistsFull': 'both specialist slots on {{row}} are full',
   'operations.crewPlan.swap.reason.archivedType':
     'an archived type — it is not given to another vehicle',
+  'operations.crewPlan.swap.reason.archivedSector':
+    'an archived sector — it is not given to another vehicle',
+  'operations.crewPlan.swap.reason.archivedSectorPair':
+    'the sector on {{row}} is archived and stays there — so the two sectors are not exchanged',
   'operations.crewPlan.swap.summary': 'Moved: {{moved}} — Kept back: {{kept}}',
   'operations.crewPlan.swap.summaryReplaced':
     'Moved: {{moved}} — Replaced: {{replaced}} — Kept back: {{kept}}',
@@ -13736,6 +14037,35 @@ const en: Record<string, string> = {
   'operations.crewPlan.filter.shownShort': '{{shown}} of {{total}}',
   'operations.crewPlan.filter.clear': 'Clear filters',
   'operations.crewPlan.countsHint': 'Counts every row of the day, whatever the filters show',
+  // The board per branch (docs/12-planning/atm-crew-board.md App. A.1): «الفرع», the cash notices and
+  // the row tags, the standing crew left off for the branch's pool, and the four new refusals.
+  'operations.crewPlan.branch': 'Branch',
+  'operations.crewPlan.branchSelect': 'Choose the branch',
+  'operations.crewPlan.branchNone': 'Your account reaches no branch on the crew board.',
+  // §17 — «الفرع» on the screens that pick a crew (the two dialogs, «توزيع المحصنات»).
+  'operations.crewBranch.cleared':
+    'The branch changed, so the crew chosen before was cleared: it is of another branch.',
+  'operations.crewPlan.cash.none':
+    'This branch has no vehicle whose operation is cash transfer. Each vehicle\'s operation is set in its "Operation" field on the Fleet vehicles screen.',
+  'operations.crewPlan.cash.noneLink': 'Open vehicles',
+  'operations.crewPlan.cash.noneElsewhere': 'Fleet sets it.',
+  'operations.crewPlan.cash.saved':
+    '{{count}} saved row(s) on a vehicle that is not cash transfer. Clear or delete them.',
+  'operations.crewPlan.cash.tag': 'Not cash transfer',
+  'operations.crewPlan.unattributed':
+    '{{count}} row(s) with no branch this day are shown because your access is company-wide; saving files them under this branch.',
+  'operations.crewPlan.unattributedTag': 'No branch',
+  'operations.crewPlan.standingNotInPool':
+    "{{count}} standing-crew member(s) are not in this branch's crew and were not loaded.",
+  'operations.crewPlan.refused.vehicle.notCash': 'Vehicle {{code}} is not a cash-transfer vehicle.',
+  'operations.crewPlan.refused.vehicle.otherBranch': 'Vehicle {{code}} belongs to another branch.',
+  'operations.crewPlan.refused.otherBranch':
+    "{{name}} belongs to another branch and cannot be assigned on this branch's crew board.",
+  'operations.crewPlan.refused.atmCrew':
+    '{{name}} is ATM staff and cannot be assigned on the cash-transfer crew board.',
+  // S8 (docs/12-planning/atm-crew-board.md §16): an ATM van, refused by the save.
+  'operations.crewPlan.refused.vehicle.atm':
+    'Vehicle {{code}} is an ATM vehicle and cannot be on the cash-transfer crew board.',
   // ── Operations B4 — the four secured screens
   'operations.nav.secured': 'Secured shipments',
   'operations.cards.secured': 'The open secured backlog — everything not yet delivered',
@@ -13863,7 +14193,7 @@ const en: Record<string, string> = {
   'operations.secured.receive.print.receivedBy': 'Received by',
   'operations.secured.receive.print.receivedAt': 'Received at',
   // «صرف الخزينة» (Round 10 — every secured shipment in the vault, on the boards' board).
-  'operations.secured.dispatch.noCrew': 'No vehicle on this day has a captain yet.',
+  'operations.secured.dispatch.noCrew': 'No vehicle of this branch has a captain on this day yet.',
   'operations.secured.dispatch.assigned': 'Assigned to the vehicle',
   'operations.secured.dispatch.release': 'Release {{count}}',
   'operations.secured.dispatch.done': 'Released {{count}} shipment(s)',
@@ -14108,6 +14438,27 @@ const en: Record<string, string> = {
   'operations.catalogs.shiftType.colours.cyan': 'Cyan',
   'operations.catalogs.shiftType.colours.pink': 'Pink',
   'operations.catalogs.shiftType.colours.olive': 'Olive',
+  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع» as reference data. "Sectors", never
+  // "Zones": the ATM map's polygons are the zones.
+  'operations.catalogs.tab.sectors': 'Sectors',
+  'operations.catalogs.sector.add': 'Add a sector',
+  'operations.catalogs.sector.edit': 'Edit the sector',
+  'operations.catalogs.sector.empty': 'No sectors yet',
+  'operations.catalogs.sector.name': 'Name (Arabic)',
+  'operations.catalogs.sector.nameEn': 'Name (English)',
+  'operations.catalogs.sector.nameTaken': 'Another sector has this name.',
+  'operations.catalogs.sector.dragToOrder': 'Drag the row to change its order',
+  'operations.catalogs.sector.moveUp': 'Move up',
+  'operations.catalogs.sector.moveDown': 'Move down',
+  'operations.catalogs.sector.orderSaved': 'The order was saved',
+  'operations.catalogs.sector.orderHint':
+    'Drag the rows into the order in which the ATM crew board lists the sectors.',
+  'operations.catalogs.sector.archive': 'Archive',
+  'operations.catalogs.sector.restore': 'Restore',
+  'operations.catalogs.sector.archived':
+    'The sector was archived — the rows that hold it keep it, and it is not offered for a new row.',
+  'operations.catalogs.sector.restored':
+    'The sector was restored — the ATM crew board offers it again.',
   'operations.nav.captainReport': 'Captain report',
   'operations.cards.captainReport': "The period's completed shipments, by captain",
   'operations.nav.bankReport': 'Bank report',
@@ -14250,6 +14601,10 @@ const en: Record<string, string> = {
   'gold.common.loading': 'Loading…',
   'gold.common.confirmTitle': 'Please confirm',
   'gold.common.yes': 'Continue',
+  // The action words the old confirm button carried for these two steps — the rest («حذف»,
+  // «تراجع», «تأكيد») already have keys of their own.
+  'gold.common.retrieve': 'Take back',
+  'gold.common.generate': 'Generate',
   'gold.metal.gold': 'Gold',
   'gold.metal.silver': 'Silver',
   'gold.metal.platinum': 'Platinum',
@@ -14391,6 +14746,9 @@ const en: Record<string, string> = {
   'gold.bars.sealed': 'Sealed',
   'gold.bars.editHint':
     'Use a transfer to change ownership, and a delivery order to take the bar out.',
+  'gold.bars.metal': 'Metal',
+  'gold.bars.metalTypeLabel': 'Metal type',
+  'gold.bars.purityLabel': 'Purity / fineness',
   'gold.receiving.subtitle':
     'Create receiving receipts, import bars, preview and print before approving',
   'gold.receiving.empty': 'No receiving operations',
@@ -14450,6 +14808,20 @@ const en: Record<string, string> = {
   'gold.receiving.printByUs': 'EgyCash',
   'gold.receiving.printByOwner': 'The owner of the shipment',
   'gold.receiving.printBarsCount': 'Number of bars',
+  // Gold's own words on this screen, where they differ from the module-wide labels: the list's
+  // «الشركة» and «طُبع» headers, the editor's «سريال السبيكة» / «النوع» / «الوزن الإجمالي», the
+  // printed receipt's short column heads, and the status filter's «مؤكد» / «مُلغى».
+  'gold.receiving.colCompany': 'Company',
+  'gold.receiving.colPrinted': 'Printed',
+  'gold.receiving.serial': 'Bar serial',
+  'gold.receiving.metal': 'Type',
+  'gold.receiving.totalWeight': 'Total weight',
+  'gold.receiving.printCompany': 'Company / shipment owner',
+  'gold.receiving.printSerial': 'Serial',
+  'gold.receiving.printBefore': 'Before',
+  'gold.receiving.printAfter': 'After',
+  'gold.receiving.filterConfirmed': 'Confirmed',
+  'gold.receiving.filterReverted': 'Cancelled',
   'gold.delivery.subtitle':
     'Release bars with a delivery order — preview and print before approving',
   'gold.delivery.empty': 'No delivery operations',
@@ -14469,6 +14841,10 @@ const en: Record<string, string> = {
   'gold.delivery.revertPrompt':
     'The bars will be put back where they were before the delivery. Continue?',
   'gold.delivery.printTitle': 'Delivery order',
+  // Gold's own words on this screen: the list heads its number column «رقم الأمر» (the editor's
+  // field keeps «رقم أمر الخروج»), and an approved order's bar lines read «· عيار 999».
+  'gold.delivery.colNumber': 'Order number',
+  'gold.delivery.barPurity': 'purity {{purity}}',
   'gold.transfers.subtitle':
     'Move ownership of bars between owners, recording delegates and custodians',
   'gold.transfers.empty': 'No transfers',
@@ -14500,6 +14876,10 @@ const en: Record<string, string> = {
   'gold.barPicker.pasteMissing': ' · not found: {{list}}',
   'gold.barPicker.none': 'No bars in the vault',
   'gold.keys.subtitle': 'Hand drawer keys to delegates — one key per drawer',
+  'gold.keys.title': 'Drawer key management',
+  'gold.keys.submit': 'Hand over the key',
+  'gold.keys.selectVault': 'Choose the vault…',
+  'gold.keys.selectDrawer': 'Choose the drawer…',
   'gold.keys.handedOver': 'Keys handed over',
   'gold.keys.notHandedOver': 'Keys not handed over',
   'gold.keys.totalDrawers': 'Drawers (keys) in total',
@@ -14546,6 +14926,7 @@ const en: Record<string, string> = {
   'gold.companies.logoUploading': 'Uploading…',
   'gold.companies.logoUploaded': 'The logo was uploaded.',
   'gold.companies.logoFailed': 'The logo could not be uploaded.',
+  'gold.companies.logoTooLarge': 'The image is too large (limit 5MB)',
   'gold.companies.logoNoCategory': 'No file category is configured, so uploads are unavailable.',
   'gold.companies.deletePrompt': 'Delete the owner “{{name}}”?',
   'gold.representatives.subtitle': 'Company delegates and authorised signatories',
@@ -14593,6 +14974,7 @@ const en: Record<string, string> = {
   'gold.reports.signatureLine': 'Signature / ..............................',
   'gold.reports.signatureWho': 'General Manager',
   'gold.reports.movementTitle': 'Monthly movement of investment funds in {{metal}}',
+  'gold.reports.movementHeading': 'Monthly movement of investment funds',
   'gold.reports.movementSubtitle': 'in {{metal}}',
   'gold.reports.period': 'Period : {{from}} to {{to}} / {{year}}',
   'gold.reports.inBars': 'Bars in',
@@ -14633,32 +15015,45 @@ const en: Record<string, string> = {
   'gold.portal.overview.inventory': 'What is in the vault',
   'gold.portal.overview.weights': 'Weights',
   'gold.portal.overview.movement': 'Movement to date',
-  'gold.portal.overview.bars': 'Bars',
+  'gold.portal.overview.bars': 'Total bars',
   'gold.portal.overview.drawers': 'Drawers',
-  'gold.portal.overview.keys': 'Keys held',
+  'gold.portal.overview.keys': 'Keys',
   'gold.portal.overview.delegates': 'Delegates',
   'gold.portal.overview.totalWeight': 'Total weight',
-  'gold.portal.overview.goldWeight': 'Gold',
-  'gold.portal.overview.silverWeight': 'Silver',
+  'gold.portal.overview.goldWeight': 'Gold weight',
+  'gold.portal.overview.silverWeight': 'Silver weight',
+  'gold.portal.overview.transferCount': 'Transfers',
   'gold.portal.bars.searchPlaceholder': 'Search by serial number…',
-  'gold.portal.bars.empty': 'No bars recorded for you yet.',
+  'gold.portal.bars.empty': 'No bars',
   'gold.portal.drawers.myBars': 'My bars',
   'gold.portal.drawers.myWeight': 'My weight',
   'gold.portal.drawers.shared': 'Counts are your own share of each drawer.',
-  'gold.portal.drawers.empty': 'None of your metal is in a drawer right now.',
+  'gold.portal.drawers.empty': 'No drawers',
   'gold.portal.receiving.empty': 'No confirmed deposits yet.',
   'gold.portal.delivery.empty': 'No confirmed withdrawals yet.',
   'gold.portal.transfers.empty': 'No confirmed transfers yet.',
+  'gold.portal.transfers.number': 'Transfer number',
   'gold.portal.transfers.direction': 'Direction',
   'gold.portal.transfers.counterparty': 'Other party',
   'gold.portal.transfers.in': 'In',
   'gold.portal.transfers.out': 'Out',
-  'gold.portal.keys.empty': 'None of your delegates is holding a key.',
+  'gold.portal.keys.empty': 'No keys',
   'gold.portal.representatives.hint': 'The delegates you have authorised with us.',
-  'gold.portal.representatives.empty': 'No delegates registered.',
+  'gold.portal.representatives.empty': 'No delegates',
+  'gold.portal.representative': 'Delegate',
+  'gold.portal.status.draft': 'Draft',
+  'gold.portal.status.confirmed': 'Confirmed',
+  'gold.portal.status.reverted': 'Cancelled',
+  'gold.portal.status.active': 'Active',
+  'gold.portal.status.returned': 'Returned',
+  'gold.portal.status.in_vault': 'In the vault',
+  'gold.portal.status.delivered': 'Delivered',
+  'gold.portal.status.transferred': 'Transferred',
+  'gold.portal.status.archived': 'Archived',
   'gold.portal.reports.movement': 'Monthly movement',
   'gold.portal.reports.closing': 'Monthly closing',
   'gold.portal.reports.empty': 'Nothing to report for this period.',
+  'gold.portal.reports.noMovement': 'No movement',
   'gold.portal.reports.fundsOnly': 'These two reports cover funds only.',
   'gold.portal.login.title': 'Customer portal',
   'gold.portal.login.welcome': 'Welcome,',
@@ -14846,11 +15241,16 @@ const en: Record<string, string> = {
   'gold.portal.login.help': 'Trouble signing in? Contact your account manager at EGYCASH.',
   'gold.keys.returnDate': 'Return date',
   // ── Portal accounts (the staff screen that gives a customer a login) ──
-  'gold.portalAccounts.title': 'Customer portal accounts',
+  'gold.portalAccounts.title': 'Customer portal users',
   'gold.portalAccounts.subtitle':
     'Logins for the companies and funds whose metal we hold. Read-only, one company each.',
   'gold.portalAccounts.company': 'Company / fund',
-  'gold.portalAccounts.contact': 'Contact',
+  'gold.portalAccounts.companyField': 'Company / fund',
+  'gold.portalAccounts.pickCompany': 'Choose the company…',
+  'gold.portalAccounts.name': 'Name',
+  'gold.portalAccounts.phone': 'Phone',
+  'gold.portalAccounts.statusSuspended': 'Suspended',
+  'gold.portalAccounts.saved': 'User saved',
   'gold.portalAccounts.username': 'Username',
   'gold.portalAccounts.email': 'E-mail',
   'gold.portalAccounts.firstNameAr': 'First name (Arabic)',
@@ -14858,20 +15258,20 @@ const en: Record<string, string> = {
   'gold.portalAccounts.firstNameEn': 'First name (English)',
   'gold.portalAccounts.lastNameEn': 'Last name (English)',
   'gold.portalAccounts.lastLogin': 'Last sign-in',
-  'gold.portalAccounts.new': 'New account',
-  'gold.portalAccounts.newTitle': 'New portal account',
-  'gold.portalAccounts.editTitle': 'Edit portal account',
+  'gold.portalAccounts.new': 'New user',
+  'gold.portalAccounts.newTitle': 'New portal user',
+  'gold.portalAccounts.editTitle': 'Edit portal user',
   'gold.portalAccounts.created': 'Account created',
   'gold.portalAccounts.setupLinkHint':
     'Hand this one-time setup code to the customer — they choose their own password with it. It cannot be shown again; issue a new one if it is lost.',
   'gold.portalAccounts.searchPlaceholder': 'Search by name or username…',
-  'gold.portalAccounts.empty': 'No customer has a portal login yet.',
+  'gold.portalAccounts.empty': 'No users',
   'gold.portalAccounts.suspend': 'Suspend',
   'gold.portalAccounts.reactivate': 'Reactivate',
   'gold.portalAccounts.resend': 'New setup link',
   'gold.portalAccounts.linkSent': 'A new setup link was issued.',
   'gold.portalAccounts.manageAccount': 'Account settings',
-  'gold.portalAccounts.deletePrompt': 'Delete the portal login for {{name}}?',
+  'gold.portalAccounts.deletePrompt': 'Delete portal user {{name}}?',
 
   // ── ATM Operations (module port) ──────────────────────────────────────────
   'atm.overview.title': 'ATM Operations',
@@ -16477,7 +16877,7 @@ const en: Record<string, string> = {
   'atm.settings.links.added': 'The branches were linked.',
   'atm.settings.leaders.title': 'ATM employees — the leader list',
   'atm.settings.leaders.hint':
-    'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited.',
+    'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and are listed on Leaders and specialists, each in their branch; the ATM crew board offers only those set there as a leader or a specialist.',
   'atm.settings.leaders.byName':
     'No department is ticked, so the ATM department is used by its name.',
   'atm.settings.leaders.noneFound':
@@ -16829,6 +17229,49 @@ const en: Record<string, string> = {
   'it.fp.board.change': 'Change',
   'it.fp.board.noMachines': 'No machines on this branch server yet.',
   'it.fp.m.panel.checked': 'Checked {{at}}',
+  'it.fp.sig.noneYet': 'No machines yet',
+  'it.fp.sig.noNeeds': 'Nothing needs you right now.',
+  'it.fp.tile.synced': 'Synced {{time}} · {{ago}}',
+  'it.fp.tile.syncing': 'Syncing now…',
+  'it.fp.tile.neverSynced': 'Not synced yet',
+  // «مزامنة» pressed once (lib/fp-sync.ts): the bar under the button, and the API's «not yet».
+  'it.fp.syncing.label': 'Sync progress',
+  'it.fp.syncing.waiting': 'Waiting for the branch server…',
+  'it.fp.syncing.running': 'Syncing the machine…',
+  'it.fp.syncing.done': 'Synced {{time}}',
+  'it.fp.syncing.failed': 'Sync failed: {{message}}',
+  'it.fp.syncing.failedPlain': 'Sync failed ({{status}})',
+  'it.fp.cooldown.title': 'Not yet',
+  'it.fp.cooldown.sync.succeeded': 'This machine just synced. Try again in {{wait}}.',
+  'it.fp.cooldown.sync.failed': 'This machine’s sync just failed. Try again in {{wait}}.',
+  'it.fp.cooldown.set_time.succeeded': 'This machine’s clock was just set. Try again in {{wait}}.',
+  'it.fp.cooldown.set_time.failed': 'Setting this machine’s clock just failed. Try again in {{wait}}.',
+  'it.fp.cooldown.wait.zero': '{{n}} seconds',
+  'it.fp.cooldown.wait.one': '{{n}} second',
+  'it.fp.cooldown.wait.two': '{{n}} seconds',
+  'it.fp.cooldown.wait.few': '{{n}} seconds',
+  'it.fp.cooldown.wait.many': '{{n}} seconds',
+  'it.fp.cooldown.wait.other': '{{n}} seconds',
+  'it.fp.flow.title': 'How the scans reach ECMS',
+  'it.fp.flow.hr': 'Daily attendance',
+  'it.fp.flow.hrSub': 'HR',
+  'it.fp.flow.it': 'This page',
+  'it.fp.flow.itSub': 'IT',
+  'it.fp.flow.machines': '{{live}}/{{total}} machines',
+  'it.fp.flow.silent': 'Not reporting',
+  'it.fp.panel.sync': 'Sync now',
+  'it.fp.panel.open': 'Open full page',
+  'it.fp.panel.clock': 'Clock',
+  'it.fp.panel.memory': 'Memory',
+  'it.fp.panel.rename': 'Edit name',
+  'it.fp.panel.nameHint': 'The name shown here and on the branch server.',
+  'it.fp.panel.save': 'Save',
+  'it.fp.panel.renamed': 'New name sent',
+  'it.fp.log.open': 'Activity log',
+  'it.fp.log.hint': 'Everything asked of the machines, newest first, and how it went.',
+  'it.fp.mem.title': 'Machine memory',
+  'it.fp.mem.fullest': 'Fullest machines',
+  'it.fp.mem.none': 'Memory shows once a machine has synced for the first time.',
   'it.fp.sig.network': 'Fingerprint network',
   'it.fp.sig.find': 'Find a person or a machine',
   'it.fp.sig.findHint': 'Find a person, ID, machine or IP',
@@ -16843,7 +17286,7 @@ const en: Record<string, string> = {
   'it.fp.sig.branchesLive': 'Branches reporting',
   'it.fp.sig.people': 'People enrolled',
   'it.fp.sig.admins': 'Admins on machines',
-  'it.fp.sig.needs': 'Needs you',
+  'it.fp.sig.needs': 'Things to fix',
   'it.fp.sig.memory': 'Memory, all machines',
   'it.fp.sig.machine': 'Machine',
   'it.fp.sig.branch': 'Branch',
@@ -16920,6 +17363,7 @@ const en: Record<string, string> = {
   'it.fp.m.settings.sent': 'Settings sent to the branch server',
   'it.fp.kind.add_person': 'Add person',
   'it.fp.kind.enroll_finger': 'Register fingerprint',
+  'it.fp.kind.delete_finger': 'Delete fingerprint',
   'it.fp.kind.rename_person': 'Rename',
   'it.fp.kind.set_time': 'Set clock',
   'it.fp.kind.update_machine': 'Machine settings',
@@ -16991,6 +17435,23 @@ const en: Record<string, string> = {
   'it.fp.action.removeAdmin': 'Remove admin',
   'it.fp.action.makeAdmin': 'Make admin',
   'it.fp.action.delete': 'Delete from machine',
+  // «حذف بصمة» (lib/fp-delete-finger.ts): a fingerprint off the machine, the person kept.
+  'it.fp.action.deleteFinger': 'Delete fingerprint',
+  'it.fp.m.delFinger.title': 'Delete fingerprint — {{name}}',
+  'it.fp.m.delFinger.pick': 'Choose the finger whose fingerprint is deleted, or all of them.',
+  'it.fp.m.delFinger.all': 'All fingerprints',
+  'it.fp.m.delFinger.pickFirst': 'Choose a finger, or All fingerprints.',
+  'it.fp.m.delFinger.confirmOne':
+    '{{finger}} of {{name}} (ID {{id}}) is removed from {{machine}}. The person and their attendance stay, and the branch server keeps a backup.',
+  'it.fp.m.delFinger.confirmAll':
+    'All fingerprints of {{name}} (ID {{id}}) are removed from {{machine}}. The person and their attendance stay, and the branch server keeps a backup.',
+  'it.fp.m.delFinger.button': 'Delete',
+  'it.fp.m.delFinger.waiting': 'Waiting for the branch server…',
+  'it.fp.m.delFinger.working': 'Deleting from the machine…',
+  'it.fp.m.delFinger.done': 'Deleted {{deleted}}, {{left}} left',
+  'it.fp.m.delFinger.refused': 'The branch server refused',
+  'it.fp.m.delFinger.unfinished': 'Not finished',
+  'it.fp.m.delFinger.another': 'Delete another',
   'it.fp.action.move': 'Copy to another branch',
   'it.fp.confirm.make_admin.title': 'Make admin',
   'it.fp.confirm.make_admin.button': 'Make admin',
@@ -17046,6 +17507,143 @@ const en: Record<string, string> = {
   'it.fp.status.exporting': 'Reading',
   'it.fp.status.importing': 'Copying',
   'it.fp.status.done': 'Done',
+  // «مهمات الموظفين» (FR-23, docs/12-planning/it-employee-tasks-design.md §2.3) — the board, the
+  // task page, the dialogs. A step as shown about anyone (`step.*`) describes the work; the
+  // assignee's own button (`stepAction.*`) speaks in the first person.
+  'it.employeeTasks.title': 'Employee tasks',
+  'it.employeeTasks.new': 'New task',
+  'it.employeeTasks.edit': 'Edit',
+  'it.employeeTasks.confirm': 'Confirm done',
+  'it.employeeTasks.return': 'Not done — return',
+  'it.employeeTasks.cancel': 'Cancel task',
+  'it.employeeTasks.awaitingYou': 'Awaiting your confirmation',
+  'it.employeeTasks.addImage': 'Add image',
+  'it.employeeTasks.imageRemoved': 'Image removed',
+  'it.employeeTasks.closed': 'This task is closed',
+  'it.employeeTasks.stale': 'The task changed — reloaded',
+  'it.employeeTasks.suspended': 'Account suspended',
+  'it.employeeTasks.pickerHint': 'Only people with an ECMS login appear here',
+  'it.employeeTasks.waitingOthers': 'Recorded as finished — waiting for the others',
+  'it.employeeTasks.unreadableImage': 'The image could not be read',
+  'it.employeeTasks.unavailable': 'This task is no longer available to you',
+  'it.employeeTasks.empty.assignedToMe': 'No tasks are assigned to you',
+  'it.employeeTasks.empty.createdByMe':
+    'You have not assigned any tasks. Press «New task» to assign one',
+  'it.employeeTasks.drop.notAssignee': 'You cannot move a task you are not assigned to',
+  'it.employeeTasks.drop.managerFromAwaiting':
+    'A manager confirms or returns a task only from «Awaiting confirmation»',
+  'it.employeeTasks.drop.notBack': 'A task does not go back to «New»',
+  'it.employeeTasks.drop.closed': 'This task is closed',
+  'it.employeeTasks.view.assignedToMe': 'Assigned to me',
+  'it.employeeTasks.view.createdByMe': 'Created by me',
+  'it.employeeTasks.view.all': 'All tasks',
+  'it.employeeTasks.status.new': 'New',
+  'it.employeeTasks.status.received': 'Received',
+  'it.employeeTasks.status.inProgress': 'In progress',
+  'it.employeeTasks.status.postponed': 'Postponed',
+  'it.employeeTasks.status.awaitingConfirmation': 'Awaiting confirmation',
+  'it.employeeTasks.status.confirmed': 'Done',
+  'it.employeeTasks.status.cancelled': 'Cancelled',
+  'it.employeeTasks.step.pending': 'Not received yet',
+  'it.employeeTasks.step.received': 'Received',
+  'it.employeeTasks.step.working': 'Working on it',
+  'it.employeeTasks.step.postponed': 'Postponed',
+  'it.employeeTasks.step.finished': 'Finished',
+  'it.employeeTasks.stepAction.received': 'I received it',
+  'it.employeeTasks.stepAction.working': 'I’m working on it',
+  'it.employeeTasks.stepAction.postponed': 'Postpone',
+  'it.employeeTasks.stepAction.finished': 'I finished it',
+  'it.employeeTasks.event.created': 'posted the task',
+  'it.employeeTasks.event.edited': 'edited the task',
+  'it.employeeTasks.event.assigneeAdded': 'added {{name}}',
+  'it.employeeTasks.event.assigneeRemoved': 'removed {{name}} from the task',
+  'it.employeeTasks.event.stepReported': 'reported a step',
+  'it.employeeTasks.event.returned': 'returned the task to {{name}}',
+  'it.employeeTasks.event.confirmed': 'confirmed the task done',
+  'it.employeeTasks.event.cancelled': 'cancelled the task',
+  'it.employeeTasks.event.commented': 'commented',
+  'it.employeeTasks.event.imageRemoved': 'removed an image',
+  'it.employeeTasks.fields.title': 'Title',
+  'it.employeeTasks.fields.description': 'Description',
+  'it.employeeTasks.fields.assignees': 'Assignees',
+  'it.employeeTasks.fields.program': 'Program',
+  'it.employeeTasks.fields.dueDate': 'Due date',
+  'it.employeeTasks.fields.images': 'Images',
+  'it.employeeTasks.filters.views': 'Views',
+  'it.employeeTasks.filters.search': 'Search',
+  'it.employeeTasks.filters.searchPlaceholder': 'Title or code',
+  'it.employeeTasks.filters.allPrograms': 'All programs',
+  'it.employeeTasks.filters.assignee': 'Assignee',
+  'it.employeeTasks.filters.allAssignees': 'Everyone',
+  'it.employeeTasks.filters.showCancelled': 'Show cancelled',
+  'it.employeeTasks.board.label': 'Task board',
+  'it.employeeTasks.board.column': '{{status}}: {{count}}',
+  'it.employeeTasks.board.truncated':
+    'Showing the latest {{count}} tasks — narrow the search or the filters to reach the rest.',
+  'it.employeeTasks.card.comments': 'Comments: {{count}}',
+  'it.employeeTasks.card.images': 'Images: {{count}}',
+  'it.employeeTasks.card.overdue': 'Overdue',
+  'it.employeeTasks.page.thread': 'Comments and updates',
+  'it.employeeTasks.page.actions': 'Your actions',
+  'it.employeeTasks.page.yourStep': 'Your step:',
+  'it.employeeTasks.page.noDescription': 'No description.',
+  'it.employeeTasks.page.noThread': 'Nothing has happened on this task yet.',
+  'it.employeeTasks.page.confirmedBy': 'Confirmed done by {{name}} · {{time}}',
+  'it.employeeTasks.page.cancelledBy': 'Cancelled by {{name}} · {{time}}',
+  'it.employeeTasks.people.placeholder': 'Search by name or employee code',
+  'it.employeeTasks.people.none': 'Nobody chosen yet.',
+  'it.employeeTasks.people.chosen': 'Chosen assignees',
+  'it.employeeTasks.people.noResults': 'Nobody found.',
+  'it.employeeTasks.people.max': 'Up to {{count}} people',
+  'it.employeeTasks.dialog.editTitle': 'Edit the task',
+  'it.employeeTasks.dialog.give': 'Assign the task',
+  'it.employeeTasks.dialog.created': 'The task was assigned.',
+  'it.employeeTasks.dialog.updated': 'The task was saved.',
+  'it.employeeTasks.dialog.uploading': 'The task is saved. Its images are going up one at a time…',
+  'it.employeeTasks.dialog.someFailed': 'The task is saved, but some images did not go up.',
+  'it.employeeTasks.dialog.imagesHint':
+    'Up to {{max}} images — pick them, drop them here or paste them (Ctrl+V). They go up once the task is saved.',
+  'it.employeeTasks.dialog.imagesLater':
+    'Images are not edited here — add a later image in a comment.',
+  'it.employeeTasks.composer.label': 'Write a comment',
+  'it.employeeTasks.composer.placeholder':
+    'Write a comment — images can be dropped or pasted here',
+  'it.employeeTasks.composer.send': 'Comment',
+  'it.employeeTasks.composer.sent': 'The comment was posted.',
+  'it.employeeTasks.composer.imagesHint': 'Up to {{max}} images',
+  'it.employeeTasks.composer.someFailed': 'The comment is posted, but some images did not go up.',
+  'it.employeeTasks.images.open': 'Image {{n}}',
+  'it.employeeTasks.images.full': 'The image at full size',
+  'it.employeeTasks.images.failedToShow': 'Could not be shown',
+  'it.employeeTasks.images.remove': 'Remove the image',
+  'it.employeeTasks.images.removeConfirm':
+    'Remove this image? Its place will read «Image removed», and the thread records who removed it.',
+  'it.employeeTasks.images.waiting': 'Waiting to go up',
+  'it.employeeTasks.images.uploading': 'Going up — {{percent}}%',
+  'it.employeeTasks.images.uploaded': 'Uploaded',
+  'it.employeeTasks.images.failed': 'Did not go up',
+  'it.employeeTasks.images.refused': 'Refused: {{reason}}',
+  'it.employeeTasks.images.tooMany': 'Some images were left out: up to {{max}} fit here.',
+  'it.employeeTasks.images.tooLarge': 'The image is too large, even after it was made smaller.',
+  'it.employeeTasks.images.windowClosed':
+    'The 30 minutes to add images have passed — add a later image in a new comment.',
+  'it.employeeTasks.actions.postponeTitle': 'Postpone the task',
+  'it.employeeTasks.actions.postponeReason': 'Why is it postponed?',
+  'it.employeeTasks.actions.finishTitle': 'Finish the task',
+  'it.employeeTasks.actions.optionalNote': 'A note (optional)',
+  'it.employeeTasks.actions.confirmTitle': 'Confirm the task done',
+  'it.employeeTasks.actions.confirmWarning':
+    'A confirmed task is closed for good; later work is a new task.',
+  'it.employeeTasks.actions.returnTitle': 'Return the task',
+  'it.employeeTasks.actions.returnNote': 'What is still to be done?',
+  'it.employeeTasks.actions.returnWho': 'Who goes back to «Working on it»',
+  'it.employeeTasks.actions.cancelTitle': 'Cancel the task',
+  'it.employeeTasks.actions.cancelReason': 'Why is it cancelled?',
+  'it.employeeTasks.actions.cancelWarning': 'A cancelled task is closed for good.',
+  'it.employeeTasks.actions.done.step': 'Your step was recorded.',
+  'it.employeeTasks.actions.done.confirmed': 'The task is confirmed done.',
+  'it.employeeTasks.actions.done.returned': 'The task was returned.',
+  'it.employeeTasks.actions.done.cancelled': 'The task was cancelled.',
   'atm.settings.legacy.title': 'Import the old history',
   'atm.settings.legacy.hint':
     'Copies only the replenishments and maintenances closed (Done) in the old system into the branch each belonged to. Nothing already in the new system is changed, and each source can be undone.',
@@ -17125,6 +17723,129 @@ const en: Record<string, string> = {
     "The new system cannot read this source's database. Ask the administrator to grant read access, then try again.",
   'atm.settings.legacy.error.moveRunning':
     'A branch data move is running. Wait until it finishes, then try again.',
+  // ── The ATM crew board's words on the shared crew pieces (docs/12-planning/atm-crew-board.md
+  // §10.4 P4, App. A.3): the four keys `ATM_WORDS` says in the board's place. The rest of
+  // `atm.crew.*` arrives with the board's page.
+  'atm.crew.columns.leader': 'Leader',
+  'atm.crew.pools.emptyLeaders': 'No leaders — they are set on Leaders and specialists',
+  'atm.crew.pools.emptySpecialists': 'No specialists — they are set on Leaders and specialists',
+  // §20 (docs/12-planning/atm-crew-board.md): nobody of the branch has a role set yet.
+  'atm.crew.pools.noRoles':
+    "Nobody of this branch's crew is set as a leader or a specialist yet; the board offers only those whose role is set on Leaders and specialists.",
+  'atm.crew.pools.rolesLink': 'Set the leaders and specialists',
+  'atm.crew.viewOnly': 'You do not have permission to plan this board in this branch — view only',
+  // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3, S6) ──
+  'atm.nav.crewBoard': 'ATM crew board',
+  'atm.cards.crewBoard':
+    "Each day's ATM van crews: leader, specialists, sector and direction, morning and evening.",
+  'atm.crew.title': 'ATM crew board',
+  'atm.crew.branch': 'Branch',
+  'atm.crew.branchSelect': 'Choose the branch',
+  'atm.crew.branchNone': 'Your account reaches no branch on the ATM crew board.',
+  'atm.crew.columns.vehicle': 'Vehicle',
+  'atm.crew.columns.specialist1': 'Specialist 1',
+  'atm.crew.columns.specialist2': 'Specialist 2',
+  'atm.crew.columns.sector': 'Sector',
+  'atm.crew.columns.direction': 'Direction',
+  'atm.crew.columns.time': 'Time',
+  'atm.crew.columns.type': 'Type',
+  'atm.crew.columns.actions': 'Colour',
+  'atm.crew.columns.shift': 'Shift',
+  'atm.crew.shift.morning': 'Morning',
+  'atm.crew.shift.evening': 'Evening',
+  'atm.crew.shift.both': 'Morning and evening',
+  'atm.crew.shift.window.morning': 'From 06:00 to 16:00',
+  'atm.crew.shift.window.evening': 'From 16:00 to 06:00 the next day',
+  'atm.crew.shift.change': 'Change the shift',
+  'atm.crew.shift.eveningExists':
+    'Delete the evening row first to make this row morning and evening',
+  'atm.crew.shift.personClash':
+    '{{name}} is on another row in the same shift — take them off it first',
+  'atm.crew.row.addEvening': 'Add an evening row — {{van}}',
+  'atm.crew.row.removeEvening': 'Delete the evening row',
+  'atm.crew.row.removeBoth': 'Delete the row and its evening row',
+  'atm.crew.sector.choose': 'Choose the sector',
+  'atm.crew.sector.none': 'No sector',
+  'atm.crew.sector.archived': '{{name}} (archived)',
+  'atm.crew.sector.empty': 'No sectors yet — add them on Reference data → Sectors',
+  'atm.crew.vehicles.title': 'ATM vehicles',
+  'atm.crew.vehicles.subtitle': "The branch's vehicles with no crew in this shift",
+  'atm.crew.vehicles.none': 'No other ATM vehicle is free in this branch',
+  'atm.crew.vehicles.search': 'Search by vehicle code or plate',
+  'atm.crew.vehicles.notAtm': 'No longer an ATM vehicle of this branch',
+  'atm.crew.noVans':
+    'This branch has no ATM vehicles. This is set in Fleet, in each vehicle\'s "Operation" field.',
+  'atm.crew.people.notCrew': 'Not ATM crew in this branch',
+  'atm.crew.roster.none':
+    'There is no ATM crew department: none is ticked in "ATM employees — the leader list" on ATM settings, and no department is named for ATM.',
+  'atm.crew.roster.link': 'ATM settings',
+  'atm.crew.roster.emptyBranch':
+    'This branch has no employees in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch\'s ATM department there.',
+  'atm.crew.placedTwice': '{{morning}} morning · {{evening}} evening',
+  'atm.crew.short.leader': 'No leader yet',
+  'atm.crew.undo.kind.addEvening': 'Add an evening row for vehicle {{row}}',
+  'atm.crew.undo.kind.removeEvening': 'Delete the evening row of vehicle {{row}}',
+  'atm.crew.undo.kind.shift': 'Change the shift of row {{row}}',
+  'atm.crew.undo.kind.sector': 'Change the sector of row {{row}}',
+  'atm.crew.saved': 'ATM crew plan saved ({{count}})',
+  'atm.crew.error.ATM_CREW_PLAN_STALE':
+    'The board changed while you worked: another desk saved it, or the branch links changed. Its changes are now shown with yours; review them, then save again.',
+  'atm.crew.error.ATM_CREW_DAY_IN_PAST': 'This day has passed — its board is view only',
+  'atm.crew.error.ATM_CREW_VEHICLE_TAKEN':
+    'Vehicle {{code}} is assigned in the same shift in another branch',
+  'atm.crew.error.ATM_CREW_PERSON_TAKEN':
+    '{{name}} is assigned in the same shift in another branch',
+  'atm.crew.error.ATM_CREW_UNKNOWN_SECTOR': 'The chosen sector is archived — choose another',
+  'atm.crew.error.ATM_CREW_UNKNOWN_SHIFT_TYPE': 'The chosen type is archived — choose another',
+  'atm.crew.error.ATM_CREW_VEHICLE_REFUSED': 'Could not save: check the marked row',
+  'atm.crew.error.ATM_CREW_PERSON_REFUSED': 'Could not save: check the marked row',
+  'atm.crew.refusal.vehicle.NOT_ACTIVE': 'Vehicle {{code}} is not active in Fleet',
+  'atm.crew.refusal.vehicle.NOT_ATM': 'Vehicle {{code}} is not an ATM vehicle in Fleet',
+  'atm.crew.refusal.vehicle.OTHER_BRANCH': 'Vehicle {{code}} belongs to another branch',
+  'atm.crew.refusal.vehicle.IN_WORKSHOP': 'Vehicle {{code}} is in the workshop on this day',
+  'atm.crew.refusal.person.NOT_CREW': '{{name}} is not ATM crew in this branch',
+  'atm.crew.refusal.person.EXITED': '{{name}} no longer works for the company',
+  'atm.crew.refusal.person.ABSENT': '{{name}} is absent on this day',
+  'atm.crew.refusal.person.ON_LEAVE': '{{name}} is on leave on this day',
+  'atm.crew.refusal.person.WRONG_SLOT': "{{name}} is a leader and cannot take a specialist's slot",
+  'atm.crew.refusal.person.NO_ROLE':
+    '{{name}} has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
+  'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'The vehicle has another row in the same shift',
+  'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} is on two rows in the same shift',
+  'atm.crew.refusal.plan.EVENING_ROW_COLOUR': 'An evening row takes no colour',
+  'atm.crew.refusal.plan.DUPLICATE_ROW_ID':
+    'The same row is listed twice — refresh the page, then save',
+  'atm.crew.refusal.plan.SAME_PERSON_IN_ROW': '{{name}} is in two slots of the same row',
+  'atm.crew.refusal.plan.UNKNOWN_ROW':
+    "The row is no longer on this branch's board — refresh the page",
+  'atm.crew.refusal.plan.TOO_SMALL': 'A direction must contain at least one letter or digit',
+  'atm.crew.refusal.plan.TOO_BIG': 'A direction typed by hand is at most 80 characters',
+  'atm.crew.refusal.OUT_OF_REACH':
+    'This branch is outside your access — refresh the page and choose a branch',
+  'atm.crew.fileStem': 'atm-crew-board',
+  // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2, A.4, S7) ──
+  'atm.nav.crewRoles': 'Leaders and specialists',
+  'atm.cards.crewRoles': 'Set who leads and who is a specialist on the ATM crews.',
+  'atm.crewRoles.title': 'Leaders and specialists',
+  'atm.crewRoles.columns.serial': 'No.',
+  'atm.crewRoles.columns.code': 'Code',
+  'atm.crewRoles.columns.name': 'Name',
+  'atm.crewRoles.columns.jobTitle': 'Job title',
+  'atm.crewRoles.columns.role': 'Role',
+  'atm.crewRoles.role.leader': 'Leader',
+  'atm.crewRoles.role.specialist': 'Specialist',
+  'atm.crewRoles.unset': 'Not set yet',
+  'atm.crewRoles.search': 'Search by name or code',
+  'atm.crewRoles.counts': 'Leaders {{leaders}} · Specialists {{specialists}} · Not set {{unset}}',
+  'atm.crewRoles.rule': "A leader takes the leader's slot only; a specialist takes any slot",
+  'atm.crewRoles.saved.leader': 'Done: {{name}} is a leader',
+  'atm.crewRoles.saved.specialist': 'Done: {{name}} is a specialist',
+  'atm.crewRoles.failed': 'Could not save the role of {{name}}',
+  'atm.crewRoles.empty': "No employees in this branch's ATM crew",
+  'atm.crewRoles.noMatch': 'No results for "{{term}}"',
+  // §20: whoever is not set yet is not offered on the board.
+  'atm.crewRoles.unsetNotice':
+    'Anyone not set yet is not offered on the ATM crew board until set as a leader or a specialist.',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.
@@ -18648,6 +19369,112 @@ const ar: Record<string, string> = {
   'common.staleBuild.title': 'جارٍ التحديث إلى أحدث إصدار…',
   'common.staleBuild.body':
     'نُشر إصدار جديد من النظام أثناء فتح هذه الصفحة، ويُعاد تحميلها الآن لتحميله. ولا يتأثر أي شيء حفظته.',
+  'platform.offline.bannerPlain': 'أنت تعمل دون اتصال',
+  'platform.offline.pageNotSaved': 'هذه الصفحة غير محفوظة على هذا الجهاز.',
+  'platform.offline.punch':
+    'تسجيل الحضور يحتاج إلى اتصال بالإنترنت، لأن وقت التسجيل يؤخذ من الخادم.',
+  'platform.offline.banner': 'أنت تعمل دون اتصال · آخر تحديث {{at}}',
+  'platform.offline.lockNow': 'قفل الآن',
+  'platform.offline.unlock.title': 'النسخة المحفوظة على هذا الهاتف',
+  'platform.offline.unlock.until': 'متاح دون اتصال حتى {{until}}',
+  'platform.offline.unlock.passkey': 'افتح بالبصمة أو قفل الشاشة',
+  'platform.offline.unlock.iosHint':
+    'سيعرض الهاتف طلب "تسجيل الدخول"؛ وهذا يفتح النسخة المحفوظة على هذا الهاتف فقط.',
+  'platform.offline.method.noPrf': 'لا يدعم هذا الهاتف الفتح بالبصمة دون اتصال.',
+  'platform.offline.afterUpdate':
+    'حُدّث التطبيق بعد آخر حفظ لبياناتك. اتصل بالإنترنت وسجّل الدخول لتحديثها.',
+  'platform.offline.lastUpdated': 'آخر تحديث الساعة {{time}}',
+  'platform.offline.stale': 'قد لا تكون هذه البيانات حديثة.',
+  'platform.offline.attendanceNote':
+    'قد لا تظهر بصمات أجهزة الحضور المسجلة بعد هذا الوقت قبل عودة الاتصال.',
+  'platform.offline.notSaved': 'لم تُحفظ هذه البيانات على هذا الهاتف بعد.',
+  'platform.offline.profileNeedsConnection': 'بقية الملف تحتاج إلى اتصال.',
+  'platform.offline.pageNeedsConnection': 'هذه الصفحة تحتاج إلى اتصال بالإنترنت.',
+  'platform.offline.leaveNeedsConnection': 'تقديم طلب الإجازة يحتاج إلى اتصال بالإنترنت.',
+  'platform.offline.expiry.soon':
+    'ينتهي الاستخدام دون اتصال {{until}}. سجّل الدخول وأنت متصل قبل ذلك لتجديده.',
+  'platform.offline.expiry.ended':
+    'انتهت مدة الاستخدام دون اتصال (72 ساعة). اتصل بالإنترنت وسجّل الدخول للمتابعة.',
+  'platform.offline.clock': 'ساعة الهاتف غير مضبوطة. اتصل بالإنترنت للمتابعة.',
+  'platform.offline.wipe.closed': 'أُغلق الدخول على هذا الهاتف، فحُذفت البيانات المحفوظة عليه.',
+  'platform.offline.wipe.accountStopped':
+    'حسابك لم يعد نشطًا، لذلك حُذفت البيانات المحفوظة على هذا الهاتف.',
+  'platform.offline.reconnect.signIn':
+    'عاد الاتصال. أكّد دخولك لتحديث بياناتك وتجديد مدة الاستخدام دون اتصال.',
+  'platform.offline.reconnect.passkey': 'تابع بالبصمة',
+  'platform.offline.reconnect.password': 'الدخول بكلمة المرور',
+  'platform.offline.reconnect.later': 'لاحقًا',
+  'platform.offline.switchAccount':
+    'على هذا الهاتف نسخة محفوظة لحساب آخر. الدخول بحساب آخر يحذفها.',
+  'platform.offline.signOutOffline':
+    'لا يوجد اتصال. سيُحذف كل ما على هذا الهاتف الآن، ويُغلق الدخول على الخادم عند أول اتصال.',
+  'platform.offline.offer.title': 'استخدم التطبيق دون إنترنت',
+  'platform.offline.offer.body':
+    'يمكنك فتح التطبيق على هذا الهاتف ورؤية آخر بياناتك المحفوظة عند انقطاع الإنترنت، لمدة تصل إلى 72 ساعة من آخر دخول لك وأنت متصل. تسجيل الحضور والموافقات وكل ما يتعلق بالمال يحتاج دائمًا إلى اتصال.',
+  'platform.offline.offer.installFirst':
+    'ثبّت التطبيق على الشاشة الرئيسية أولًا لاستخدامه دون إنترنت.',
+  'platform.offline.offer.notNow': 'ليس الآن',
+  'platform.offline.offer.addPasskeyFirst':
+    'أضف أولًا الدخول بالبصمة أو قفل الشاشة في صفحة الأمان، ثم فعّل الاستخدام دون اتصال من الصفحة نفسها.',
+  'platform.offline.method.passkey': 'البصمة أو قفل الشاشة',
+  'platform.offline.enabled': 'تم التفعيل. يمكنك فتح التطبيق دون إنترنت حتى {{until}}.',
+  'platform.offline.turnOff': 'إيقاف الاستخدام دون اتصال على هذا الهاتف',
+  'platform.offline.openCopy': 'فتح النسخة المحفوظة',
+  'platform.offline.security.title': 'الاستخدام دون اتصال',
+  'platform.offline.security.devices': 'الهواتف التي تحمل نسخة محفوظة',
+  'platform.offline.security.enabledAt': 'فُعّل في',
+  'platform.offline.security.lastContact': 'آخر اتصال',
+  'platform.offline.security.until': 'متاح حتى',
+  'platform.offline.security.revoke': 'إلغاء النسخة على هذا الهاتف',
+  'platform.offline.security.persisted':
+    'يحتفظ الهاتف بالنسخة المحفوظة ولا يحذفها لتوفير المساحة.',
+  'platform.offline.security.notPersisted': 'قد يحذف الهاتف النسخة المحفوظة إذا احتاج إلى مساحة.',
+  'platform.offline.evicted':
+    'لم تعد النسخة المحفوظة موجودة على هذا الهاتف، وربما حذفها الهاتف لتوفير المساحة.',
+  // Offline mode, slice S4 (docs/12-planning/offline-mode-design.md §3.14): the send queue.
+  'platform.offline.punchRegularize': 'إذا فاتك التسجيل، يمكنك تقديم طلب تصحيح.',
+  'platform.offline.queue.saved':
+    'حُفظ الطلب على هذا الهاتف، وسيُرسل عند عودة الاتصال، وقد يُطلب منك تأكيد دخولك أولًا. لم يصل إلى مديرك بعد.',
+  'platform.offline.queue.sameDay': 'لديك طلب تصحيح قيد المراجعة لهذا اليوم.',
+  'platform.offline.queue.waiting': 'بانتظار الإرسال',
+  'platform.offline.queue.chip': 'بانتظار الإرسال ({{count}})',
+  'platform.offline.queue.awaitingSignIn': 'بانتظار تأكيد الدخول',
+  'platform.offline.queue.sent': 'تم إرسال الطلبات المنتظرة ({{count}}).',
+  'platform.offline.queue.refused': 'لم يقبله النظام: {{message}}',
+  'platform.offline.queue.forbidden': 'لم تعد تملك صلاحية تقديم هذا الطلب.',
+  'platform.offline.queue.editResend': 'تعديل وإعادة الإرسال',
+  'platform.offline.queue.delete': 'حذف',
+  'platform.offline.queue.unlockToSend': 'لديك طلبات لم تُرسل ({{count}}). افتح القفل لإرسالها.',
+  'platform.offline.reconnect.queue':
+    'لديك طلبات بانتظار الإرسال ({{count}})، وتُرسل بعد تأكيد دخولك.',
+  'platform.offline.expiry.last':
+    'ينتهي الاستخدام دون اتصال {{until}}، ولديك طلبات لم تُرسل ({{count}}). سجّل الدخول وأنت متصل قبل ذلك.',
+  'platform.offline.expiry.endedQueue': 'ما ملأته محفوظ وسيُرسل بعد الدخول.',
+  'platform.offline.wipe.discarded': 'حُذفت معها طلبات لم تُرسل ({{count}}).',
+  'platform.offline.wipe.unsentWarning': 'ستُحذف معها طلبات لم تُرسل ({{count}}).',
+  // The owner's decision of 2026-12-06: a sign-out made online warns first when forms still wait.
+  'platform.offline.signOutUnsent': 'تسجيل الخروج يحذف النسخة المحفوظة على هذا الهاتف.',
+  // Slice S3b: the PIN, and the warning before turning offline use off while forms wait.
+  'platform.offline.method.pin': 'رمز من 6 أرقام',
+  'platform.offline.method.noPrfPin': 'يمكنك استخدام رمز من 6 أرقام بدلًا من ذلك.',
+  'platform.offline.pin.weak': 'هذا الرمز سهل التخمين. اختر رمزًا آخر.',
+  'platform.offline.pin.wait': 'محاولات كثيرة. انتظر 30 ثانية ثم حاول مرة أخرى.',
+  'platform.offline.unlock.wrongPin': 'الرمز غير صحيح. المحاولات المتبقية: {{left}}.',
+  'platform.offline.unlock.lastTry':
+    'محاولة أخيرة: الرمز الخاطئ الآن يحذف النسخة المحفوظة والطلبات غير المرسلة ({{count}}).',
+  'platform.offline.unlock.spent':
+    'أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة. المحاولة التالية تحذفها مع الطلبات غير المرسلة ({{count}})، حتى بالرمز الصحيح.',
+  'platform.offline.unlock.pin': 'أدخل الرمز المكوّن من 6 أرقام',
+  'platform.offline.unlock.pinAction': 'افتح بالرمز',
+  'platform.offline.pin.choose': 'اختر رمزًا من 6 أرقام',
+  'platform.offline.pin.confirm': 'أعد إدخال الرمز',
+  'platform.offline.pin.mismatch': 'الرمزان غير متطابقين. أدخلهما مرة أخرى.',
+  'platform.offline.pin.stepUp': 'أكّد هويتك أولًا بكلمة المرور الحالية.',
+  'platform.offline.pin.submit': 'التفعيل بهذا الرمز',
+  'platform.offline.pin.settingUp': 'جارٍ إعداد النسخة المحفوظة، وقد يستغرق ذلك بضع ثوانٍ.',
+  'platform.offline.pin.wiped': 'أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة، فحُذفت من هذا الهاتف.',
+  'platform.offline.turnOffUnsent':
+    'إيقاف الاستخدام دون اتصال يحذف النسخة المحفوظة على هذا الهاتف.',
   'common.forbidden.title': 'تم رفض الوصول',
   'common.forbidden.body': 'ليس لديك صلاحية لعرض هذه الصفحة.',
   'sidebar.empty': 'لا توجد تطبيقات مُسنَدة بعد',
@@ -18968,7 +19795,8 @@ const ar: Record<string, string> = {
   'applicants.returnToStage.body':
     'إرجاع المتقدم إلى مرحلة سابقة. لا يُحذف أي شيء: تُوسم السجلات اللاحقة بأنها متجاوَزة وتُفتح المرحلة المستهدفة بمحاولة جديدة.',
   'applicants.returnToStage.target': 'الإرجاع إلى',
-  'applicants.returnToStage.confirm': 'إرجاع المتقدم',
+  'applicants.returnToStage.fromStart': 'من البداية (متقدّم)',
+  'applicants.returnToStage.confirm': 'تأكيد الإرجاع',
   'applicants.returnToStage.done': 'تم إرجاع المتقدم',
   'applicants.returnToStage.newAttempt': 'ستُفتح المرحلة بوصفها المحاولة رقم {{n}}.',
   'applicants.returnToStage.supersedes': 'ستُوسم بأنها متجاوَزة',
@@ -19259,6 +20087,9 @@ const ar: Record<string, string> = {
   'applicants.columns.name': 'الاسم',
   'applicants.columns.status': 'الحالة',
   'applicants.source.viaLink': 'عبر رابط التقديم',
+  'applicants.unassigned.mark': 'غير مُسنَد إلى فرع',
+  'applicants.unassigned.viaLink': 'غير مُسنَد إلى فرع (عبر الرابط)',
+  'applicants.unassigned.hint': 'لا يوجد فرع بعد — يُسنَد عند فرز هذا المتقدِّم.',
   'applicants.columns.source': 'المصدر',
   'applicants.columns.identity': 'الهوية',
   'applicants.columns.attachments': 'الملفات',
@@ -19274,6 +20105,7 @@ const ar: Record<string, string> = {
   'applicants.filters.allIdentity': 'أي حالة توثيق',
   'applicants.filters.duplicatesOnly': 'المكرّرون فقط',
   'applicants.filters.hasAttachments': 'لديه ملفات',
+  'applicants.filters.unassignedOnly': 'غير المُسنَدين فقط',
   'applicants.actions.create': 'متقدِّم جديد',
   'applicants.actions.export': 'تصدير',
   'applicants.actions.withdraw': 'سحب',
@@ -19548,6 +20380,9 @@ const ar: Record<string, string> = {
   'interviews.quick.rejectSelected': 'رفض ({{n}})',
   'interviews.quick.queueHint': 'اقبل أو ارفض كل متقدّم بـ ✓ / ✕، أو حدّد أكثر من متقدّم واتخذ القرار لهم مرة واحدة.',
   'interviews.quick.empty': 'لا يوجد متقدمون هنا.',
+  'interviews.quick.noRating': 'إنهاء المقابلة من هنا يُسجّل قرارك وملاحظتك دون تقييم، ويُسجّل تخطّي بقية المحاورين. لإعطاء تقييم أو تعديل الوظيفة المقترحة أو مراجعة لجنة المقابلة، اضغط اسم المتقدّم.',
+  'interviews.row.hint': 'اضغط «بدء الآن» لبدء المقابلة في السجل نفسه، ثم اقبلها أو ارفضها من تبويب «قيد التنفيذ». واضغط اسم المتقدّم لفتح ملفه وإعطاء التقييم أو تعديل الوظيفة أو اتخاذ القرار من هناك.',
+  'interviews.row.openFile': 'فتح ملف المقابلة',
   'interviews.room.fullFile': 'فتح الملف الكامل',
   'interviews.stages.mode': 'طريقة إدارة المرحلة',
   'interviews.stages.modeName.evaluation': 'مقابلة كاملة',
@@ -21762,7 +22597,7 @@ const ar: Record<string, string> = {
   'employees.changeCode.reason': 'سبب التغيير',
   'employees.changeCode.save': 'غيّر الكود',
   'employees.changeCode.required': 'أدخل الكود الجديد.',
-  'employees.changeCode.shape': 'الكود أرقام فقط: 3 أرقام للفرع، ثم 4 أرقام على الأقل لرقم الموظف، مثل 0100004.',
+  'employees.changeCode.shape': 'الكود أرقام فقط: 3 أرقام للفرع (مثل 001)، ثم 4 أرقام على الأقل لرقم الموظف.',
   'employees.changeCode.same': 'هذا هو كود الموظف الحالي.',
   'employees.changeCode.taken': 'هذا الكود مستخدم لموظف آخر.',
   'employees.changeCode.loginTaken':
@@ -21938,6 +22773,28 @@ const ar: Record<string, string> = {
   'employees.idCard.historyEmpty': 'لم يُطبع كارنيه لهذا الموظف بعد.',
   'employees.idCard.printNumber': 'طباعة رقم {{n}}',
   'employees.idCard.withoutPhoto': 'طُبع بدون صورة',
+  'employees.idCard.unsigned': 'لا يوجد توقيع محفوظ — سيُطبع الكارنيه دون توقيع.',
+  'employees.idCard.settings.open': 'إعدادات الكارنيه',
+  'employees.idCard.settings.title': 'إعدادات الكارنيه',
+  'employees.idCard.settings.hint': 'يُطبع التوقيع واسم الموقّع ومسماه الوظيفي على كل كارنيه. يُحفظ التوقيع محميًا، ولا يظهر إلا لمن يملك صلاحية طباعة الكارنيه.',
+  'employees.idCard.settings.signature': 'التوقيع',
+  'employees.idCard.settings.current': 'التوقيع الحالي',
+  'employees.idCard.settings.noSignature': 'لم يُرفع توقيع بعد — يُطبع الكارنيه دون توقيع.',
+  'employees.idCard.settings.upload': 'رفع التوقيع',
+  'employees.idCard.settings.replace': 'استبدال التوقيع',
+  'employees.idCard.settings.remove': 'حذف التوقيع',
+  'employees.idCard.settings.removeQuestion': 'هل تريد حذف التوقيع؟ سيُطبع كل كارنيه بعد ذلك دون توقيع.',
+  'employees.idCard.settings.removed': 'تم حذف التوقيع — سيُطبع الكارنيه دون توقيع.',
+  'employees.idCard.settings.uploaded': 'تم رفع التوقيع',
+  'employees.idCard.settings.uploading': 'جارٍ رفع التوقيع…',
+  'employees.idCard.settings.uploadHint': 'صورة للتوقيع بخلفية شفافة أو بلون أبيض، لا يتجاوز حجمها {{mb}} ميجابايت.',
+  'employees.idCard.settings.notAnImage': 'الملف المختار ليس صورة. اختر صورة للتوقيع.',
+  'employees.idCard.settings.tooLarge': 'حجم الصورة أكبر من {{mb}} ميجابايت.',
+  'employees.idCard.settings.signerName': 'اسم الموقّع',
+  'employees.idCard.settings.signerTitle': 'المسمى الوظيفي للموقّع',
+  'employees.idCard.settings.signerHint': 'يُطبع الاسم والمسمى تحت التوقيع، ولا يُطبع السطر الفارغ.',
+  'employees.idCard.settings.saved': 'تم حفظ إعدادات الكارنيه',
+  'employees.idCard.settings.readOnly': 'يتطلب تعديل هذه الإعدادات صلاحية تعديل البيانات الشخصية على مستوى الشركة.',
   'employees.tabs.leave': 'الإجازات',
   'employees.probation.banner':
     'في فترة الاختبار — يجب التثبيت أو التمديد أو الإنهاء قبل {{date}}.',
@@ -22830,6 +23687,8 @@ const ar: Record<string, string> = {
   'contracts.create.generated': 'بدأ إنشاء المستند.',
   'contracts.create.missingVariables':
     'حُفظت المسودة — توجد متغيرات إلزامية ناقصة، أكملها قبل توليد المستند.',
+  'contracts.create.missingCompanyFacts':
+    '«بيانات الشركة في أوراق التعيين» ناقصة. أكملها في صفحة «قوالب العقود» قبل توليد المستند.',
   'contracts.create.generateBlocked': 'حُفظت المسودة — يلزم الاعتماد قبل توليد المستند.',
   'contracts.create.issuesTitle': 'متغيرات إلزامية ناقصة',
   'contracts.create.preview': 'معاينة حية',
@@ -22964,6 +23823,9 @@ const ar: Record<string, string> = {
   'hiringPack.note.notPermitted': 'ليست لديك صلاحية إنشاء العقود، لذلك طُبعت النماذج فقط.',
   'hiringPack.note.missingValues':
     'ينقص ملفَ الموظف قيمٌ إلزامية للعقد، لذلك طُبعت النماذج فقط. افتح العقد لإكمالها.',
+  'hiringPack.note.missingCompanyFactsTitle': 'طُبعت النماذج فقط.',
+  'hiringPack.note.missingCompanyFacts':
+    '«بيانات الشركة في أوراق التعيين» ناقصة في صفحة «قوالب العقود». أكملها ثم أعد الطباعة.',
   'hiringPack.note.notCreated': 'تعذّر إنشاء العقد تلقائيًا، لذلك طُبعت النماذج فقط.',
   'hiringPack.hiredBanner': 'تم التعيين. اطبع مستندات التعيين ليوقّعها الموظف، ثم ارفع النسخ الموقّعة هنا.',
   'contracts.candidate.subtitle': 'عقد المرشح ومستنداته حسب وظيفته. اطبع ما تختاره، ثم عيِّنه.',
@@ -23058,6 +23920,55 @@ const ar: Record<string, string> = {
   'contracts.branding.saved': 'حُفظت الهوية — ستُطبَّق على المستندات الجديدة.',
   'contracts.branding.logoSaved': 'رُفع الشعار.',
   'contracts.branding.logoCleared': 'حُذف الشعار.',
+  // A29 — «بيانات الشركة في أوراق التعيين».
+  'contracts.paperSettings.title': 'بيانات الشركة في أوراق التعيين',
+  'contracts.paperSettings.subtitle':
+    'ما تطبعه أوراق التعيين عن الشركة: من يمثلها في العقد وعنوان مقرها الرئيسي، ورقم المنشأة التأميني وعنوانها والأجر الأساسي في نموذج رقم (1)، وبنك المرتبات في خطاب البنك. تُحفظ هنا ولا تُكتب في نصوص القوالب.',
+  'contracts.paperSettings.group.contract': 'العقد — الطرف الأول',
+  'contracts.paperSettings.group.formOne': 'نموذج رقم (1) — بيانات المنشأة',
+  'contracts.paperSettings.group.bankLetter': 'خطاب البنك',
+  'contracts.paperSettings.field.headOfficeAddress': 'عنوان المقر الرئيسي للشركة',
+  'contracts.paperSettings.field.legalRepresentativeName': 'الممثل القانوني للشركة',
+  'contracts.paperSettings.field.signatoryName': 'المفوض بالتوقيع عن الشركة',
+  'contracts.paperSettings.field.insuranceNumber': 'الرقم التأميني للمنشأة',
+  'contracts.paperSettings.field.insuredBasicWage': 'الأجر الأساسي المؤمَّن عليه (بالجنيه)',
+  'contracts.paperSettings.field.insuranceAddress': 'عنوان المنشأة لدى التأمينات',
+  'contracts.paperSettings.field.payrollBankName': 'بنك حسابات المرتبات',
+  'contracts.paperSettings.field.payrollBankCode': 'كود الشركة لدى البنك',
+  'contracts.paperSettings.hint.headOfficeAddress': 'يُطبع في العقد بعد «الكائن مقرها».',
+  'contracts.paperSettings.hint.legalRepresentativeName':
+    'يُطبع في العقد بعد «ويمثلها قانوناً السيد» وقبل «رئيس مجلس الإدارة».',
+  'contracts.paperSettings.hint.signatoryName':
+    'يُطبع في العقد بعد «السيد» وقبل «بصفته المدير العام للشركة».',
+  'contracts.paperSettings.hint.insuranceNumber':
+    'أرقام فقط، بحد أقصى 7 أرقام. تُطبع في مربعات «رقم المنشأة» وفي «رقمها التأميني».',
+  'contracts.paperSettings.hint.insuredBasicWage': '4 أرقام. تُطبع في مربعات «أجر أساسي».',
+  'contracts.paperSettings.hint.insuranceAddress': 'يُطبع في الصفحة الثانية من النموذج.',
+  'contracts.paperSettings.hint.payrollBankName': 'يُطبع في أول سطر من الخطاب بعد «السادة».',
+  'contracts.paperSettings.hint.payrollBankCode': 'أرقام فقط. يُطبع في بند ربط الحساب.',
+  'contracts.paperSettings.invalid.insuranceNumber': 'أرقام فقط، بحد أقصى 7 أرقام.',
+  'contracts.paperSettings.invalid.insuredBasicWage': '4 أرقام بالضبط.',
+  'contracts.paperSettings.invalid.payrollBankCode': 'أرقام فقط.',
+  'contracts.paperSettings.invalid.text': 'لا تُقبل الرموز < > { } & في هذا الحقل.',
+  'contracts.paperSettings.neverSaved':
+    'لم تُحفظ بيانات الشركة بعد: تترك النماذج مكانها فارغاً، ولا يصدر عقد حتى يُستكمل الطرف الأول.',
+  'contracts.paperSettings.firstPartyIncomplete':
+    'لا يصدر عقد حتى تُستكمل بيانات الطرف الأول الثلاث المعلَّمة بـ *.',
+  'contracts.paperSettings.readOnly':
+    'تعديل هذه البيانات يتطلب صلاحية «إدارة قوالب العقود» على مستوى الشركة.',
+  'contracts.paperSettings.stale':
+    'حفظ مستخدم آخر هذه البيانات بعد أن فتحتها. عُرضت أحدث نسخة؛ راجعها ثم احفظ مجدداً.',
+  'contracts.paperSettings.savedTitle': 'حُفظت بيانات الشركة.',
+  'contracts.paperSettings.saved': 'تُطبع بها أوراق التعيين من الآن، ولا تتغير العقود التي صدرت.',
+  'contracts.paperSettings.usedBy': 'تطبعها: {{papers}}',
+  'contracts.paperSettings.usedByNone': 'لا تطبعها أي ورقة منشورة حتى الآن.',
+  'contracts.paperSettings.usedByEdited':
+    '«{{name}}» عُدِّل نصه في «قوالب العقود»، فلا يطبع هذه البيانات بل يطبع ما كُتب فيه.',
+  'contracts.paperSettings.usedByHeld':
+    '«{{name}}» ما زال يطبع نصه السابق، لأن بيانات الشركة لم تُنقل إليه بعد. لا تعدّل نصه في «قوالب العقود» حتى تُنقل إليه.',
+  'contracts.paperSettings.lastSaved': 'آخر حفظ: {{at}}',
+  'contracts.create.companyIssue':
+    '{{label}}: لم تُحدَّد بعد في «بيانات الشركة في أوراق التعيين» (صفحة «قوالب العقود»).',
   'screening.filters.ageFrom': 'السن من',
   'screening.filters.ageTo': 'السن إلى',
   'screening.filters.education': 'المؤهل الدراسي',
@@ -23502,7 +24413,7 @@ const ar: Record<string, string> = {
     'أسماء الكروت في {{rows}} من الشيت تبدأ بـ «{{prefix}}»، وهي كروت {{sheet}}. لم تتم المقارنة، حتى لا تظهر كل الكروت في الشيت فقط أو في النظام فقط.',
   'fleet.fuelCards.reconcile.wrongCompanySwitch': 'المقارنة على كروت {{sheet}}',
   'fleet.fuelCards.reconcile.dropNoteLayouts': 'يُقرأ شيت البيانات وكشف الشركة:',
-  'fleet.fuelCards.reconcile.layouts.number': 'رقم الكارت كاملًا أو مخفيًا (⁦548••••0021⁩)',
+  'fleet.fuelCards.reconcile.layouts.number': 'رقم الكارت كاملًا أو مخفيًا (⁦548••••0001⁩)',
   'fleet.fuelCards.reconcile.layouts.name': 'الاسم كاملًا، أو «EGYCASH» مع عمودي اللوحة والشاسيه',
   'fleet.fuelCards.reconcile.layouts.balance': 'الرصيد',
   'fleet.fuelCards.reconcile.layouts.code': 'كود السيارة (اختياري)',
@@ -23584,7 +24495,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.reconcile.links.keep': 'إبقاء',
   'fleet.fuelCards.reconcile.links.inRepair': 'ضمن تصحيح الأرقام',
   'fleet.fuelCards.reconcile.links.inRepairNote':
-    'الكارتان آخرهما 0849، واسم كل منهما ورصيده على الكارت الآخر في النظام — يُصحَّحان مع الـ 15 كارتًا في «تصحيح الأرقام» بعد موافقتك، ولا يُنقلان من هنا.',
+    'الكارتان ينتهي رقماهما بالأرقام الأربعة نفسها، واسم كل منهما ورصيده على الكارت الآخر في النظام — يُصحَّحان مع الـ 15 كارتًا في «تصحيح الأرقام» بعد موافقتك، ولا يُنقلان من هنا.',
   'fleet.fuelCards.reconcile.links.pickCar': 'اختر السيارة',
   'fleet.fuelCards.reconcile.links.remember': 'تذكّر هذا الكود',
   'fleet.fuelCards.reconcile.links.toastApplied': 'تم تحديث مكان {{cards}}',
@@ -23661,7 +24572,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.back': 'رجوع إلى مطابقة الأرصدة',
   'fleet.fuelCards.numberRepair.and': ' و',
   'fleet.fuelCards.numberRepair.cycleName': 'دائرة {{n}}',
-  'fleet.fuelCards.numberRepair.pairName': 'زوج 0849',
+  'fleet.fuelCards.numberRepair.pairName': 'زوج {{last4}}',
   'fleet.fuelCards.numberRepair.now': 'الآن',
   'fleet.fuelCards.numberRepair.after': 'بعده',
   'fleet.fuelCards.numberRepair.was': 'كان',
@@ -23670,11 +24581,11 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.entry.title':
     'تصحيح أرقام الكروت — مطلوب مرة واحدة قبل اعتماد أرصدة وطنية',
   'fleet.fuelCards.numberRepair.entry.body':
-    'في {{records}} كارتًا من وطنية رقمٌ أو اسمٌ لا يخص سجله منذ التشغيل في {{day}}: {{crossed}} رقمًا متبادلًا في ثلاث دوائر، وزوج 0849 تبادل الاسم والرصيد الافتتاحي. راجِع التصحيح ونفِّذه، ثم ارفع أحدث كشف وطنية هنا.',
+    'في {{records}} كارتًا من وطنية رقمٌ أو اسمٌ لا يخص سجله منذ التشغيل في {{day}}: {{crossed}} رقمًا متبادلًا في ثلاث دوائر، وزوج {{last4}} تبادل الاسم والرصيد الافتتاحي. راجِع التصحيح ونفِّذه، ثم ارفع أحدث كشف وطنية هنا.',
   'fleet.fuelCards.numberRepair.entry.open': 'مراجعة التصحيح',
   'fleet.fuelCards.numberRepair.rule.why': 'لماذا هذا التصحيح؟',
   'fleet.fuelCards.numberRepair.rule.whyBody':
-    'عند التشغيل في {{day}} سُجِّلت أرقام {{crossed}} كارتًا من وطنية على سجلات غير سجلاتها، وتبادل كارتا 0849 الاسم والرصيد الافتتاحي. صور الكروت وكشفا وطنية وسجل السيارات تتفق على ذلك.',
+    'عند التشغيل في {{day}} سُجِّلت أرقام {{crossed}} كارتًا من وطنية على سجلات غير سجلاتها، وتبادل كارتا {{last4}} الاسم والرصيد الافتتاحي. صور الكروت وكشفا وطنية وسجل السيارات تتفق على ذلك.',
   'fleet.fuelCards.numberRepair.rule.moves': 'ينتقل مع الكارت الفعلي (الرقم)',
   'fleet.fuelCards.numberRepair.rule.number': 'رقم الكارت',
   'fleet.fuelCards.numberRepair.rule.pin': 'الـ PIN',
@@ -23689,7 +24600,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.rule.balancesBody':
     'أرصدة الكروت لا تتغيّر بالتصحيح؛ بعد التنفيذ ارفع أحدث كشف وطنية في مطابقة الأرصدة واعتمد الصفوف، فيأخذ كل كارت رصيده من الشركة لكارته الفعلي.',
   'fleet.fuelCards.numberRepair.rule.balancesPair':
-    'زوج 0849 وحده يتبادل الرصيد الافتتاحي، كما هو مبيَّن أدناه.',
+    'زوج {{last4}} وحده يتبادل الرصيد الافتتاحي، كما هو مبيَّن أدناه.',
   'fleet.fuelCards.numberRepair.rule.pinRule': 'الـ PIN يتبع الرقم المطبوع (قرارك)',
   'fleet.fuelCards.numberRepair.rule.photos':
     'صور الكروت هنا رسوم مصغّرة لا تُظهر الرقم الكامل؛ الصورة الكاملة لمن لديه صلاحية إظهار الـ PIN فقط.',
@@ -23697,7 +24608,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.kpi.allNote': 'كلها من وطنية',
   'fleet.fuelCards.numberRepair.kpi.cycles': 'أرقام متبادلة في دوائر',
   'fleet.fuelCards.numberRepair.kpi.cyclesNote': '{{count}} دوائر: {{sizes}} كروت',
-  'fleet.fuelCards.numberRepair.kpi.pair': 'زوج 0849',
+  'fleet.fuelCards.numberRepair.kpi.pair': 'زوج {{last4}}',
   'fleet.fuelCards.numberRepair.kpi.pairNote': 'يتبادلان الاسم والرصيد الافتتاحي',
   'fleet.fuelCards.numberRepair.kpi.noPin': 'أرقام صحيحة بلا PIN مسجَّل',
   'fleet.fuelCards.numberRepair.kpi.noPinNote': 'يُترك الـ PIN فارغًا على سجلات سيارات {{cars}}',
@@ -23717,9 +24628,9 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.alert.many':
     'أكثر من سجل يختلف عن القيمة المتوقعة في {{unit}}: سيارات {{cars}}، عُدِّلت يدويًّا. لن تُلمس، وتتوقف معها {{unit}} كلها ({{held}})',
   'fleet.fuelCards.numberRepair.alert.pairOne':
-    'سجل واحد يختلف عن القيمة المتوقعة: سيارة {{car}} في زوج 0849، عُدِّل يدويًّا. لن يُلمس، ويتوقف معه الزوج كله ({{held}})',
+    'سجل واحد يختلف عن القيمة المتوقعة: سيارة {{car}} في زوج {{last4}}، عُدِّل يدويًّا. لن يُلمس، ويتوقف معه الزوج كله ({{held}})',
   'fleet.fuelCards.numberRepair.alert.pairMany':
-    'سجلا زوج 0849 يختلفان عن القيمة المتوقعة، عُدِّلا يدويًّا. لن يُلمسا ({{held}})',
+    'سجلا زوج {{last4}} يختلفان عن القيمة المتوقعة، عُدِّلا يدويًّا. لن يُلمسا ({{held}})',
   'fleet.fuelCards.numberRepair.alert.rest': '؛ ويُصحَّح الباقي ({{rest}}).',
   'fleet.fuelCards.numberRepair.alert.end': '.',
   'fleet.fuelCards.numberRepair.cycle.title': 'دائرة {{n}}: {{cards}}',
@@ -23800,13 +24711,13 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.field.photo': 'صورة الكارت',
   'fleet.fuelCards.numberRepair.field.pin': 'الـ PIN',
   'fleet.fuelCards.numberRepair.field.repairLine': 'سطر التصحيح',
-  'fleet.fuelCards.numberRepair.pair.title': 'زوج 0849: الاسم والرصيد الافتتاحي يتبادلان',
+  'fleet.fuelCards.numberRepair.pair.title': 'زوج {{last4}}: الاسم والرصيد الافتتاحي يتبادلان',
   'fleet.fuelCards.numberRepair.pair.ok': 'مطابقان للمراجعة: {{ok}} من {{all}}',
   'fleet.fuelCards.numberRepair.pair.held': 'موقوف: سجل سيارة {{car}} عُدِّل يدويًّا',
   'fleet.fuelCards.numberRepair.pair.heldBoth': 'موقوف: السجلان عُدِّلا يدويًّا',
   'fleet.fuelCards.numberRepair.pair.done': 'تبادل السجلان الاسم والرصيد الافتتاحي',
   'fleet.fuelCards.numberRepair.pair.explain':
-    'رقم كل كارت وسيارته صحيحان، لكن اسم كل منهما ورصيده الافتتاحي على السجل الآخر. يبقى الرقم والسيارة والصورة وتاريخ الانتهاء والـ PIN، ويتبادل السجلان الاسم والرصيد الافتتاحي فقط. الرقمان ينتهيان بـ 0849، فيُميَّز كل منهما بسيارته.',
+    'رقم كل كارت وسيارته صحيحان، لكن اسم كل منهما ورصيده الافتتاحي على السجل الآخر. يبقى الرقم والسيارة والصورة وتاريخ الانتهاء والـ PIN، ويتبادل السجلان الاسم والرصيد الافتتاحي فقط. الرقمان ينتهيان بـ {{last4}}، فيُميَّز كل منهما بسيارته.',
   'fleet.fuelCards.numberRepair.pair.expires': 'ينتهي {{date}} · يبقى',
   'fleet.fuelCards.numberRepair.pair.embossed': 'الاسم المنقوش على الكارت وملصق سيارة {{car}}',
   'fleet.fuelCards.numberRepair.pair.opening': 'الافتتاحي',
@@ -23840,9 +24751,9 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.bar.noGrant':
     'التنفيذ لمن لديه صلاحيتا تعديل الكروت واعتماد الشحن.',
   'fleet.fuelCards.numberRepair.done.title':
-    'صُحِّح {{records}} كارتًا: {{crossed}} رقمًا في ثلاث دوائر، وزوج 0849.',
+    'صُحِّح {{records}} كارتًا: {{crossed}} رقمًا في ثلاث دوائر، وزوج {{last4}}.',
   'fleet.fuelCards.numberRepair.done.body':
-    'سُجِّل التصحيح في سجل التدقيق، وكُتب سطر في سجل كل كارت. لم يتغيّر رصيد أي من الكروت الخمسة عشر، وتبادل كارتا 0849 الرصيد الافتتاحي.',
+    'سُجِّل التصحيح في سجل التدقيق، وكُتب سطر في سجل كل كارت. لم يتغيّر رصيد أي من الكروت الخمسة عشر، وتبادل كارتا {{last4}} الرصيد الافتتاحي.',
   'fleet.fuelCards.numberRepair.next.tag': 'الخطوة التالية',
   'fleet.fuelCards.numberRepair.next.title': 'ارفع أحدث كشف وطنية في مطابقة الأرصدة واعتمد الصفوف',
   'fleet.fuelCards.numberRepair.next.one':
@@ -23850,7 +24761,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.next.two':
     'تختفي علامات «رقم مختلف» الخمس عشرة من الكشف، لأن رقم كل كارت أصبح على سجله.',
   'fleet.fuelCards.numberRepair.next.three':
-    'يُرفع القفل «ضمن تصحيح الأرقام» عن كارتي 0849 (سيارتا 530 و283)، فيُعتمد رصيداهما كبقية الكروت، ويضبط الكشف رصيد كل منهما أيًّا كان الرصيد الافتتاحي.',
+    'يُرفع القفل «ضمن تصحيح الأرقام» عن كارتي {{last4}} (سيارتا {{carA}} و{{carB}})، فيُعتمد رصيداهما كبقية الكروت، ويضبط الكشف رصيد كل منهما أيًّا كان الرصيد الافتتاحي.',
   'fleet.fuelCards.numberRepair.next.open': 'فتح مطابقة الأرصدة',
   'fleet.fuelCards.numberRepair.next.audit': 'سجل التدقيق',
   'fleet.fuelCards.numberRepair.confirm.title': 'تنفيذ تصحيح أرقام الكروت',
@@ -23870,7 +24781,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.numberRepair.confirm.skipped': 'تُتخطّى: سجل تغيّر',
   'fleet.fuelCards.numberRepair.confirm.doneBefore': 'صُحِّحت من قبل',
   'fleet.fuelCards.numberRepair.confirm.pairTitle':
-    'زوج 0849: يتبادل السجلان الاسم والرصيد الافتتاحي',
+    'زوج {{last4}}: يتبادل السجلان الاسم والرصيد الافتتاحي',
   'fleet.fuelCards.numberRepair.confirm.pairBody':
     'يبقى الرقم والسيارة والصورة وتاريخ الانتهاء والـ PIN. ويتغيّر الرصيد بقدر الفرق في الرصيد الافتتاحي:',
   'fleet.fuelCards.numberRepair.confirm.pairCar': 'سيارة {{car}}',
@@ -25095,6 +26006,8 @@ const ar: Record<string, string> = {
   'fleet.vehicleContracts.savedToast': 'تم حفظ العقد',
   'fleet.vehicleContracts.savedWithoutFiles':
     'حُفظ العقد، وتعذّر رفع {{files}}؛ يمكن إضافتها من صفحة العقد.',
+  'fleet.vehicleContracts.savedFilesUnknown':
+    'حُفظ العقد، وانقطع الاتصال قبل وصول رد الخادم بشأن {{files}}، وقد تكون قد أُرفقت؛ يُرجى مراجعة صفحة العقد قبل إضافتها مرة أخرى.',
   'fleet.vehicleContracts.orderRefused':
     'حُفظ العقد، وتغيّرت مرفقاته أثناء الحفظ فلم يُحفظ ترتيبها؛ رتّبها من صفحة العقد.',
   'fleet.vehicleContracts.refusedStale':
@@ -25122,6 +26035,8 @@ const ar: Record<string, string> = {
   'fleet.vehicleContracts.files.refused':
     'لا يمكن إرفاق «{{name}}»: المسموح صور أو ملفات PDF حتى {{mb}} م.ب.',
   'fleet.vehicleContracts.files.uploadFailed': 'تعذّر رفع «{{name}}».',
+  'fleet.vehicleContracts.files.uploadUnknown':
+    'انقطع الاتصال قبل وصول رد الخادم بشأن «{{name}}»، وقد يكون قد أُرفق. يُرجى مراجعة المرفقات قبل رفعه مرة أخرى.',
   'fleet.vehicleContracts.files.removeBody': 'سيُحذف المرفق «{{name}}» من العقد.',
   'fleet.vehicleContracts.files.removedToast': 'تم حذف المرفق',
   'fleet.vehicleContracts.size.kb': '{{n}} ك.ب',
@@ -28654,12 +29569,16 @@ const ar: Record<string, string> = {
   'it.mobileLines.errors.simSerial': 'مسلسل الشريحة من 18 إلى 22 رقمًا.',
   'it.mobileLines.handOver.title': 'تسليم خط',
   'it.mobileLines.handOver.to': 'التسليم إلى',
+  'it.mobileLines.handOver.printOptional':
+    'اطبع إيصال الاستلام الآن، أو سجّل التسليم واطبعه لاحقًا من سطر الخط في «خطوط المحمول» أو من سجله، ثم ارفع صورة الإيصال بعد توقيع الموظف عليه.',
   'it.mobileLines.handOver.vehicleCode': 'كود السيارة',
   'it.mobileLines.handOver.vehiclePlate': 'رقم اللوحة',
   'it.mobileLines.handOver.vehicleHint':
     'السيارة كما يذكرها كشف الشبكة: كودها أو رقم لوحتها أو كلاهما. ولا يُطبع إقرار لسيارة لأنها لا توقّع.',
   'it.mobileLines.handedOver': 'تم تسليم الخط. ارفع صورة الإقرار بعد توقيع الموظف عليه.',
   'it.mobileLines.handedOverToCar': 'تم تسليم الخط إلى السيارة.',
+  'it.mobileLines.handedOverUnprinted':
+    'تم تسليم الخط دون طباعة الإيصال. اطبعه من سطر الخط في «خطوط المحمول» أو من سجله، ثم ارفع صورته بعد توقيع الموظف عليه.',
   'it.mobileLines.returned': 'تم تسجيل الاسترجاع، وعاد الخط إلى المخزن.',
   'it.mobileLines.statusAt': 'التاريخ',
   'it.mobileLines.suspendHint': 'الخط الموقوف متوقف على الشبكة، ولا يُسلَّم حتى يُعاد تفعيله.',
@@ -29466,6 +30385,8 @@ const ar: Record<string, string> = {
   'systemAdmin.users.audit.passkeyRegistered': 'أُضيف جهاز للدخول بالبصمة',
   'systemAdmin.users.audit.passkeyRenamed': 'أُعيدت تسمية جهاز الدخول بالبصمة',
   'systemAdmin.users.audit.passkeyRemoved': 'أُزيل جهاز الدخول بالبصمة',
+  'systemAdmin.users.audit.offlineGrantIssued': 'فُعّل الاستخدام دون اتصال على هاتف',
+  'systemAdmin.users.audit.offlineGrantRevoked': 'أُلغي الاستخدام دون اتصال على هاتف',
   'systemAdmin.users.audit.totpReset': 'أعاد مسؤول تعيين المصادقة الثنائية',
   'systemAdmin.users.audit.totpRequiredChanged': 'تغيّر اشتراط المصادقة الثنائية',
   'systemAdmin.users.audit.sessionRevoked': 'أُنهيت الجلسات',
@@ -29543,6 +30464,9 @@ const ar: Record<string, string> = {
   'systemAdmin.roles.unknownKeyHint':
     'لم تعد أي وحدة تعرّف هذه الصلاحية. يمكنك إزالتها، ولا يمكن إعادة إضافتها.',
   'systemAdmin.roles.breakGlass': 'صلاحية استثنائية',
+  'systemAdmin.roles.serviceAccountOnly': 'لحسابات الخدمة فقط',
+  'systemAdmin.roles.serviceAccountOnlyHint':
+    'يملكها حساب خدمة، مثل حساب الربط الخاص بخادم الفرع، ولا يملكها شخص. امنحها في دور مخصص لهذه الحسابات فقط، ولا يحددها تحديد مجموعة كاملة.',
   'systemAdmin.roles.notHeld': 'لا تملكها',
   'systemAdmin.roles.notHeldHint':
     'لا يمكنك منح صلاحيات لا تملكها أنت — تظهر البقية لكن لا يمكن اختيارها.',
@@ -29561,6 +30485,7 @@ const ar: Record<string, string> = {
   'systemAdmin.roles.module.operations': 'العمليات',
   'systemAdmin.roles.module.administration': 'الشئون الإدارية',
   'systemAdmin.roles.module.compliance': 'الالتزام والمخاطر',
+  'systemAdmin.roles.module.security': 'إدارة الأمن',
   'systemAdmin.roles.module.unknown': 'موديول غير معروف',
   'systemAdmin.roles.title': 'الأدوار',
   'systemAdmin.roles.subtitle':
@@ -29641,6 +30566,46 @@ const ar: Record<string, string> = {
     'سيتم سحب كل منح هذا الدور، واحدًا تلو الآخر. المنح التي لا يجوز سحبها — منحك أنت، وآخر مدير عام — تُرفض ويُبلَّغ عنها.',
   'systemAdmin.roles.revokedAll': 'تم سحب {{removed}}، ورُفض {{refused}}.',
   'systemAdmin.roles.backToList': 'العودة إلى الأدوار',
+  'systemAdmin.roles.grantMany.open': 'منح الدور لمستخدمين',
+  'systemAdmin.roles.grantMany.title': 'منح دور «{{role}}» لمستخدمين',
+  'systemAdmin.roles.grantMany.hint':
+    'الحسابات التي لا تحمل هذا الدور بعد. حدِّدها من أي صفحة؛ يُطبَّق نطاق واحد ومدة واحدة على كل المحدَّدين.',
+  'systemAdmin.roles.grantMany.searchPlaceholder': 'ابحث بالاسم أو الكود أو البريد…',
+  'systemAdmin.roles.grantMany.branch': 'الفرع',
+  'systemAdmin.roles.grantMany.allBranches': 'كل الفروع',
+  'systemAdmin.roles.grantMany.kind': 'نوع الحساب',
+  'systemAdmin.roles.grantMany.kinds.employee': 'حسابات الموظفين',
+  'systemAdmin.roles.grantMany.kinds.system': 'حسابات النظام',
+  'systemAdmin.roles.grantMany.status': 'حالة الحساب',
+  'systemAdmin.roles.grantMany.statuses.active': 'الحسابات النشطة',
+  'systemAdmin.roles.grantMany.statuses.invited': 'حسابات لم تُفعَّل بعد',
+  'systemAdmin.roles.grantMany.selectPage': 'تحديد كل من في هذه الصفحة',
+  'systemAdmin.roles.grantMany.candidates.one': 'حساب واحد بدون هذا الدور',
+  'systemAdmin.roles.grantMany.candidates.two': 'حسابان بدون هذا الدور',
+  'systemAdmin.roles.grantMany.candidates.few': '{{count}} حسابات بدون هذا الدور',
+  'systemAdmin.roles.grantMany.candidates.many': '{{count}} حسابًا بدون هذا الدور',
+  'systemAdmin.roles.grantMany.candidates.other': '{{count}} حساب بدون هذا الدور',
+  'systemAdmin.roles.grantMany.selectShown': 'تحديد كل الظاهرين',
+  'systemAdmin.roles.grantMany.showPicked': 'عرض المحدَّدين ({{count}})',
+  'systemAdmin.roles.grantMany.showAll': 'العودة إلى القائمة',
+  'systemAdmin.roles.grantMany.clear': 'إلغاء التحديد',
+  'systemAdmin.roles.grantMany.alreadyHolds': 'يحمل هذا الدور بالفعل بهذا النطاق',
+  'systemAdmin.roles.grantMany.none': 'لا يوجد حساب مطابق، أو أن كل الحسابات تحمل هذا الدور.',
+  'systemAdmin.roles.grantMany.lacks.branchId': 'ليس له فرع',
+  'systemAdmin.roles.grantMany.lacks.departmentId': 'ليس له إدارة',
+  'systemAdmin.roles.grantMany.lacks.sectionId': 'ليس له قسم',
+  'systemAdmin.roles.grantMany.selected': 'المحدَّد: {{count}}',
+  'systemAdmin.roles.grantMany.unreachable':
+    'عدد المحدَّدين الذين لا يناسبهم هذا النطاق وسيُتخطَّون: {{count}}',
+  'systemAdmin.roles.grantMany.submit': 'منح الدور ({{count}})',
+  'systemAdmin.roles.grantMany.progress': 'جارٍ المنح… {{done}} من {{total}}',
+  'systemAdmin.roles.grantMany.granted.one': 'مُنح الدور لحساب واحد',
+  'systemAdmin.roles.grantMany.granted.two': 'مُنح الدور لحسابين',
+  'systemAdmin.roles.grantMany.granted.few': 'مُنح الدور لـ {{count}} حسابات',
+  'systemAdmin.roles.grantMany.granted.many': 'مُنح الدور لـ {{count}} حسابًا',
+  'systemAdmin.roles.grantMany.granted.other': 'مُنح الدور لـ {{count}} حساب',
+  'systemAdmin.roles.grantMany.resultTitle': 'نتيجة منح الدور',
+  'systemAdmin.roles.grantMany.resultLine': 'مُنح: {{granted}} · لم يُمنح: {{refused}}',
   'systemAdmin.roles.users.title': 'الحسابات التي تحمل هذا الدور',
   'systemAdmin.roles.users.hint': 'سحب آخر منحة هو ما يعنيه تعطيل الدور — لا توجد حالة تُضبط.',
   'systemAdmin.roles.actions.duplicate': 'تكرار',
@@ -29933,6 +30898,8 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.auth.loginIdentifiers': 'معرّفات الدخول المقبولة',
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'السماح بالدخول بالبصمة أو الوجه (مفاتيح المرور)',
+  'systemAdmin.settings.keys.auth.offline.enabled': 'السماح بالاستخدام دون اتصال على هواتف الموظفين',
+  'systemAdmin.settings.keys.auth.offline.pilotAccounts': 'حسابات تجربة الاستخدام دون اتصال',
   'systemAdmin.settings.keys.auth.password.minLength': 'الحد الأدنى لطول كلمة المرور (بالأحرف)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'اشتراط تعقيد كلمة المرور',
   'systemAdmin.settings.keys.auth.totp.enforcedForPrivileged':
@@ -30019,7 +30986,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'التصنيف الذي يُضاف في Outlook إلى رسالة الصيانة ليبيّن الفرع الذي سُجِّلت عليه. يُستخدم فقط للفرع الذي ليس له تصنيف في «إعدادات الصراف الآلي»، وإن لم يوجد تصنيف تُعلَّم الرسالة مقروءة دون تصنيف.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
-    'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+    'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
   'systemAdmin.settings.descriptions.atm.display':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول في كل صفحات الصراف الآلي. يُضبط من إعدادات الصراف الآلي، في «شكل الصفحات».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -30048,6 +31015,10 @@ const ar: Record<string, string> = {
     'ما يمكن للموظف إدخاله في صفحة الدخول للتعريف بنفسه: اسم المستخدم أو البريد الإلكتروني أو الكود الوظيفي. يجب أن يبقى واحد منها على الأقل مفعّلًا.',
   'systemAdmin.settings.descriptions.auth.passkeys.enabled':
     'عند الإيقاف، لا يمكن لأحد الدخول بالبصمة أو الوجه ولا إضافة جهاز جديد، ويدخل الجميع بكلمة المرور. الأجهزة المضافة مسبقًا تبقى محفوظة وتعمل مجددًا عند إعادة التفعيل.',
+  'systemAdmin.settings.descriptions.auth.offline.enabled':
+    'عند التفعيل، يمكن للموظف أن يحتفظ على هاتفه بنسخة مقفلة من بياناته الشخصية ويفتحها دون إنترنت لمدة تصل إلى 72 ساعة من آخر دخول له وهو متصل. وعند الإيقاف، لا يمكن تفعيل الاستخدام دون اتصال إلا للحسابات المدرجة في «حسابات تجربة الاستخدام دون اتصال»، وتُحذف النسخة من كل هاتف آخر عند أول اتصال له.',
+  'systemAdmin.settings.descriptions.auth.offline.pilotAccounts':
+    'أثناء إيقاف «السماح بالاستخدام دون اتصال على هواتف الموظفين»، لا يتاح الاستخدام دون اتصال إلا للحسابات المدرجة أسماء مستخدميها هنا، وذلك لتجربته على هواتف فعلية قبل إتاحته لجميع الموظفين. افصل بين أسماء المستخدمين بفواصل، بحد أقصى 20 حسابًا. وعند حذف حساب من القائمة تُحذف النسخة من هواتفه عند أول اتصال لكل منها. وأثناء تفعيل الإعداد الرئيسي يمكن لكل موظف استخدامه، ولا يُعتد بهذه القائمة.',
   'systemAdmin.settings.descriptions.auth.password.minLength':
     'أقل عدد من الأحرف تقبله كلمة المرور الجديدة، من 8 إلى 64. يُطبَّق عند تعيين كلمة المرور أو تغييرها، وتبقى كلمات المرور الحالية صالحة.',
   'systemAdmin.settings.descriptions.auth.password.requireComplexity':
@@ -30159,7 +31130,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.operations.cashTransferOperationIds':
     'معرّفات سجلات عناصر قائمة «التشغيل» في الحركة، مفصولة بفواصل. تُعرض للطاقم الثابت المركبات النشطة التي يكون «التشغيل» الخاص بها أحد هذه العناصر، وإن كانت القائمة فارغة تُعرض كل المركبات النشطة.',
   'systemAdmin.settings.descriptions.operations.crewDepartmentIds':
-    'موظفو هذه الإدارات هم طاقم العمليات الذي يُستخدم في كشف الأطقم ولوحة التشغيلة والطاقم الثابت. وتُحتسب كل إدارة في كل فرع توجد فيه. وإن لم تُحدَّد أي إدارة، يقتصر الكشف على المسجَّلين فيه سابقًا ولا يظهر الموظفون الجدد.',
+    'يُدرَج موظفو هذه الإدارات في كشف الأطقم أيًّا كانت وظائفهم، ولا تعرض لوحة التشغيلة والطاقم الثابت منهم إلا مَن عُلِّم في الكشف «قائد» أو «أخصائي». وتُحتسب كل إدارة في كل فرع توجد فيه. وإن لم تُحدَّد أي إدارة، يقتصر الكشف على المسجَّلين فيه سابقًا ولا يظهر الموظفون الجدد.',
 
   // P9-A — رابط الإعداد الذي يسلّمه المشرف يدويًا
   'systemAdmin.users.actions.setupLink': 'نسخ رابط الإعداد',
@@ -30603,7 +31574,7 @@ const ar: Record<string, string> = {
   'operations.shipment.vehicle': 'المركبة',
   'operations.shipment.noCrew': 'التعيين لاحقًا',
   'operations.shipment.noCrewForDay':
-    'لا توجد تشغيلة مخطَّطة لتاريخ التحصيل هذا بعد — سجّل الشحنة الآن وعيّنها من لوحة التشغيلة.',
+    'لا توجد تشغيلة مخطَّطة لهذا الفرع في تاريخ التحصيل هذا بعد — سجّل الشحنة الآن وعيّنها من لوحة التشغيلة.',
   'operations.shipment.collectionDate': 'تاريخ التحصيل',
   'operations.shipment.deliveryDate': 'تاريخ التسليم',
   'operations.shipment.deliveryDateHint': 'يوم الخروج للتسليم — اليوم التالي للاستلام ما لم يُغيَّر.',
@@ -30770,6 +31741,8 @@ const ar: Record<string, string> = {
     'محصنات هذا اليوم أكثر من {{max}} — أكثر مما يمكن عرضه مرة واحدة.',
   'operations.distribution.noVans':
     'لا توجد صفوف محفوظة من نوع «محصنة» لهذا اليوم، ولا يُعرض هنا غيرها. اجعل نوع الصف «محصنة» في لوحة التشغيلة ثم اضغط «حفظ».',
+  'operations.distribution.noVansBranch':
+    'لا توجد صفوف محفوظة من نوع «محصنة» لهذا الفرع في هذا اليوم، ولا يُعرض هنا غيرها. اجعل نوع الصف «محصنة» في لوحة التشغيلة ثم اضغط «حفظ».',
   'operations.distribution.dropHere': 'اسحب المحصنات إلى هنا',
   'operations.distribution.emptyVan': 'لا توجد محصنات على هذه السيارة',
   'operations.distribution.emptyCrew': 'لا توجد محصنات على هذا الطاقم',
@@ -30788,6 +31761,13 @@ const ar: Record<string, string> = {
   'operations.distribution.typeIs': 'النوع «{{type}}»',
   'operations.distribution.notSecuredHint':
     'نوع هذا الصف «{{type}}»، ويُعرض لأنه يحمل محصنات وُضعت عليه من قبل، ولا يأخذ محصنات جديدة.',
+  'operations.distribution.otherBranch': 'من فرع آخر',
+  'operations.distribution.otherBranchHint':
+    'سيارة من فرع آخر عليها محصنة محفوظة؛ تبقى معروضة بما عليها، ولا تأخذ محصنة جديدة من هذا الفرع.',
+  'operations.distribution.otherBranchDrop':
+    'هذه السيارة من فرع آخر، فلا تأخذ محصنة جديدة من هذا الفرع.',
+  'operations.distribution.branchCleared':
+    'تغيّر الفرع، فأُلغي ما لم يُحفظ من توزيع على سيارات الفرع السابق.',
   'operations.distribution.notSecuredHintNoType':
     'هذا الصف بلا نوع، ويُعرض لأنه يحمل محصنات وُضعت عليه من قبل، ولا يأخذ محصنات جديدة.',
   'operations.distribution.notSecuredDrop': 'هذا الصف ليس من نوع محصنة، فلا يأخذ محصنات جديدة.',
@@ -30989,8 +31969,12 @@ const ar: Record<string, string> = {
   'operations.crew.pools.empty.captains': 'لا يوجد قائد متاح للتعيين',
   'operations.crew.pools.empty.specialists': 'لا يوجد أخصائي متاح للتعيين',
   'operations.crew.pools.noCaptainsFlagged':
-    'لا أحد في الكشف معلَّم كقائد طاقم بعد، لذا الجميع معروضون تحت الأخصائيين.',
+    'لا يظهر بين القادة إلا مَن عُلِّم «قائد» في «كشف الأطقم»، ولا يوجد أحد كذلك بعد.',
   'operations.crew.pools.flagCaptains': 'علِّم القادة',
+  // §20: عمود الأخصائيين لا يضم إلا مَن عُلِّم «أخصائي».
+  'operations.crew.pools.noSpecialistsFlagged':
+    'لا يظهر بين الأخصائيين إلا مَن عُلِّم «أخصائي» دون «قائد» في «كشف الأطقم»، ولا يوجد أحد كذلك بعد.',
+  'operations.crew.pools.flagSpecialists': 'علِّم الأخصائيين',
   'operations.crew.dropHere': 'أفلت أحد الأفراد هنا',
   'operations.crew.noVehicles': 'لا توجد مركبات في تشغيلة هذا اليوم',
   'operations.crew.noVehiclesHint':
@@ -31015,7 +31999,7 @@ const ar: Record<string, string> = {
     'مَن يقود كل مركبة من مركبات نقل الأموال في المعتاد. تشغيلة كل يوم تنزل من هنا، ويظل تعديلها لذلك اليوم ممكنًا.',
   'operations.standingCrew.addVehicle': 'إضافة سيارة',
   'operations.standingCrew.unfiltered':
-    'كل المركبات النشطة معروضة لأنه لم يُحدَّد بعد تشغيل نقل الأموال. لتضييق القائمة، حدِّد «تشغيل مركبات نقل الأموال» في إعدادات النظام ضمن العمليات.',
+    'كل المركبات النشطة عدا سيارات الصراف الآلي معروضة لأنه لم يُحدَّد بعد تشغيل نقل الأموال. لتضييق القائمة، حدِّد «تشغيل مركبات نقل الأموال» في إعدادات النظام ضمن العمليات.',
   'operations.standingCrew.removeFailed': 'تعذّر إزالة هذه المركبة',
   'operations.standingCrew.saveFailed':
     'تعذّر الحفظ. قد يكون أحد الأفراد له مكان ثابت على مركبة أخرى.',
@@ -31048,7 +32032,8 @@ const ar: Record<string, string> = {
   'operations.standingCrew.picker.filtered': 'لم تُضف إلى القائمة بعد',
   'operations.standingCrew.picker.search': 'بحث بكود السيارة',
   'operations.standingCrew.columns.actions': 'إزالة',
-  'operations.standingCrew.picker.unfiltered': 'كل السيارات النشطة — لم يُحدَّد التشغيل بعد',
+  'operations.standingCrew.picker.unfiltered':
+    'كل السيارات النشطة عدا سيارات الصراف الآلي — لم يُحدَّد التشغيل بعد',
   'operations.standingCrew.picker.none': 'لا توجد سيارة أخرى يمكن إضافتها',
   'operations.standingCrew.undo.place': 'نقل {{name}} إلى {{where}}',
   'operations.standingCrew.undo.moveCrew': 'نقل {{name}} مع طاقمه إلى {{where}}',
@@ -31154,7 +32139,7 @@ const ar: Record<string, string> = {
   'operations.crew.requirements.leaveStay': 'البقاء',
   'operations.crew.departments.title': 'إدارات العمليات',
   'operations.crew.departments.hint':
-    'موظفو هذه الإدارات هم طاقم العمليات — كشف الأطقم ولوحة التشغيلة والطاقم الثابت وقادة الشحنات كلها تأخذ منهم. تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة يظهر تلقائيًا دون أن يضيفه أحد.',
+    'يُدرَج موظفو هذه الإدارات في «كشف الأطقم» أيًّا كانت وظائفهم، ولا تعرض لوحة التشغيلة والطاقم الثابت منهم إلا مَن عُلِّم في الكشف «قائد» أو «أخصائي». تُختار كل إدارة مرة واحدة فتُحتسب في كل فرع توجد فيه، بما في ذلك الفرع الذي يضيفها لاحقًا، ومَن يُعيَّن في إدارة مختارة يُدرَج في الكشف تلقائيًا دون أن يضيفه أحد.',
   'operations.crew.departments.saved': 'تم حفظ إدارات العمليات',
   'operations.crew.departments.none': 'لا توجد إدارات نشطة للاختيار منها',
   'operations.crew.departments.optionsFailed':
@@ -31242,15 +32227,23 @@ const ar: Record<string, string> = {
     '{{name}} قائد فقط. خانتا الأخصائيين للأخصائي، أو لمن هو قائد وأخصائي معًا.',
   'operations.crewPlan.wrongSlot.over.notCaptain': 'للقادة فقط',
   'operations.crewPlan.wrongSlot.over.notSpecialist': 'للأخصائيين فقط',
+  // §20، المراجعة البند 3: مَن لم يُعلَّم دوره (أو لم يُحدَّد في الصراف الآلي) لا يأخذ خانة جديدة.
+  'operations.crewPlan.drop.noRole': '{{name}} غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم»',
+  'operations.crewPlan.drop.noRoleWhy':
+    'لا يأخذ خانة جديدة إلا مَن عُلِّم «قائد» أو «أخصائي»؛ علِّمه في «كشف الأطقم» أولًا.',
+  'operations.crewPlan.wrongSlot.over.noRole': 'لم يُحدَّد دوره بعد',
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'ليس قائدًا',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'ليس أخصائيًا',
   'operations.crewPlan.wrongSlot.held.notCaptain':
     'غير مُعلَّم «قائد» — بقي في هذه الخانة من قبل هذه القاعدة. أخرِجه، أو انقله إلى خانة أخصائي.',
   'operations.crewPlan.wrongSlot.held.notSpecialist':
     'قائد فقط — بقي في هذه الخانة من قبل هذه القاعدة. أخرِجه، أو انقله إلى خانة القائد.',
+  // §20، المراجعة البند 4: لا تأخذه خانة جديدة، فلا يُقترح نقله.
+  'operations.crewPlan.wrongSlot.held.noRole':
+    'غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم» — بقي في هذه الخانة من قبل. أخرِجه، أو علِّمه في الكشف.',
   'operations.crewPlan.refused.notCaptain': '{{name}} ليس قائدًا — أخرِجه من خانة القائد في هذا الصف.',
   'operations.crewPlan.refused.notSpecialist':
-    '{{name}} قائد فقط — أخرِجه من خانة الأخصائي في هذا الصف.',
+    '{{name}} ليس أخصائيًا — أخرِجه من خانة الأخصائي في هذا الصف.',
   'operations.crewPlan.refused.slot': 'على هذا الصف من يجلس في خانة لا تناسبه.',
   'operations.crewPlan.standingWrongSlot': 'لم يُوضع من الطاقم الثابت من كانت خانته لا تناسبه',
   'operations.crewPlan.standingDirectionLeft': 'لم يُنقل الاتجاه الثابت',
@@ -31258,6 +32251,8 @@ const ar: Record<string, string> = {
     '{{names}} — أطول من {{max}} حرفًا وليس أسماء مناطق. اكتبه على المركبة.',
   'operations.crewPlan.vanWrongSlot': 'لا تُعطى سيارة لصف عليه من يجلس في خانة لا تناسبه',
   'operations.crewPlan.vanWrongSlotWho': '{{names}} — أخرِجه أو انقله إلى خانة تناسبه أولًا.',
+  'operations.crewPlan.vanNoRoleWho':
+    '{{names}} — غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم». أخرِجه من الصف أولًا، أو علِّمه في الكشف.',
   'operations.crewPlan.card.attendance': 'الحضور',
   'operations.crewPlan.card.attendanceNone': 'لم يُسجَّل غياب ولا إجازة',
   'operations.crewPlan.standing': 'الطاقم الثابت',
@@ -31485,9 +32480,13 @@ const ar: Record<string, string> = {
   'operations.crewPlan.swap.reason.onLeave': 'في إجازة في هذا اليوم',
   'operations.crewPlan.swap.reason.notCaptain': 'ليس قائدًا — خانة القائد للقادة فقط',
   'operations.crewPlan.swap.reason.notSpecialist': 'ليس أخصائيًا — خانتا الأخصائيين للأخصائيين فقط',
+  'operations.crewPlan.swap.reason.noRole': 'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
   'operations.crewPlan.swap.reason.captainFull': 'خانة القائد في {{row}} ممتلئة',
   'operations.crewPlan.swap.reason.specialistsFull': 'خانتا الأخصائيين في {{row}} ممتلئتان',
   'operations.crewPlan.swap.reason.archivedType': 'نوع مؤرشف — لا يُعطى لسيارة أخرى',
+  'operations.crewPlan.swap.reason.archivedSector': 'قطاع موقوف — لا يُعطى لسيارة أخرى',
+  'operations.crewPlan.swap.reason.archivedSectorPair':
+    'قطاع {{row}} موقوف ويبقى عليها — فلا يُبادَل القطاعان',
   'operations.crewPlan.swap.summary': 'نُقل: {{moved}} — بقي: {{kept}}',
   'operations.crewPlan.swap.summaryReplaced':
     'نُقل: {{moved}} — استُبدل: {{replaced}} — بقي: {{kept}}',
@@ -31537,6 +32536,33 @@ const ar: Record<string, string> = {
   'operations.crewPlan.filter.shownShort': '{{shown}} من {{total}}',
   'operations.crewPlan.filter.clear': 'مسح التصفية',
   'operations.crewPlan.countsHint': 'تَعُدّ كل صفوف اليوم أيًّا كانت التصفية',
+  // اللوحة لكل فرع (docs/12-planning/atm-crew-board.md App. A.1): «الفرع»، وتنبيهات نقل الأموال
+  // وعلامتا الصف، ومن تُرك من الطاقم الثابت خارج طاقم الفرع، والرفض الجديد.
+  'operations.crewPlan.branch': 'الفرع',
+  'operations.crewPlan.branchSelect': 'اختر الفرع',
+  'operations.crewPlan.branchNone': 'لا يصل حسابك إلى أي فرع في لوحة التشغيلة.',
+  'operations.crewBranch.cleared': 'تغيّر الفرع، فأُلغي اختيار الطاقم السابق لأنه من فرع آخر.',
+  'operations.crewPlan.cash.none':
+    'لا توجد في هذا الفرع سيارة تشغيلها «نقل الأموال». يُحدَّد تشغيل كل سيارة في حقل «التشغيل» على شاشة السيارات في «الحركة».',
+  'operations.crewPlan.cash.noneLink': 'فتح السيارات',
+  'operations.crewPlan.cash.noneElsewhere': 'يعدّله قسم الحركة.',
+  'operations.crewPlan.cash.saved':
+    '{{count}} صف محفوظ على سيارة تشغيلها ليس «نقل الأموال». يُرجى تفريغه أو حذفه.',
+  'operations.crewPlan.cash.tag': 'ليست نقل أموال',
+  'operations.crewPlan.unattributed':
+    '{{count}} صف بلا فرع في هذا اليوم يظهر هنا لأن صلاحيتك على مستوى الشركة؛ يُسجَّل في هذا الفرع عند حفظه.',
+  'operations.crewPlan.unattributedTag': 'بلا فرع',
+  'operations.crewPlan.standingNotInPool':
+    '{{count}} من الطاقم الثابت ليسوا ضمن طاقم هذا الفرع، فلم يُحمَّلوا.',
+  'operations.crewPlan.refused.vehicle.notCash': 'السيارة {{code}} ليست من سيارات نقل الأموال.',
+  'operations.crewPlan.refused.vehicle.otherBranch': 'السيارة {{code}} تتبع فرعًا آخر.',
+  'operations.crewPlan.refused.otherBranch':
+    '{{name}} يتبع فرعًا آخر، ولا يُعيَّن على تشغيلة هذا الفرع.',
+  'operations.crewPlan.refused.atmCrew':
+    '{{name}} من موظفي الصراف الآلي، ولا يُعيَّن على تشغيلة نقل الأموال.',
+  // S8 (§16): سيارة صراف آلي يرفضها الحفظ.
+  'operations.crewPlan.refused.vehicle.atm':
+    'السيارة {{code}} من سيارات الصراف الآلي، ولا تُعيَّن على تشغيلة نقل الأموال.',
   // ── العمليات B4 — شاشات المحصنات الأربع
   'operations.nav.secured': 'الشحنات المحصنة',
   'operations.cards.secured': 'سجل المحصنات المفتوح — كل ما لم يُسلَّم بعد',
@@ -31656,7 +32682,7 @@ const ar: Record<string, string> = {
   'operations.secured.receive.print.receivedBy': 'المستلم',
   'operations.secured.receive.print.receivedAt': 'وقت الاستلام',
   // «صرف الخزينة» (الجولة 10 — كل المحصنات التي بالخزينة، بشكل لوحات الشحنات).
-  'operations.secured.dispatch.noCrew': 'لا توجد مركبة لها قائد في هذا اليوم.',
+  'operations.secured.dispatch.noCrew': 'لا توجد مركبة لها قائد في هذا الفرع في هذا اليوم.',
   'operations.secured.dispatch.assigned': 'تم التعيين على المركبة',
   'operations.secured.dispatch.release': 'صرف {{count}}',
   'operations.secured.dispatch.done': 'تم صرف {{count}} شحنة',
@@ -31890,6 +32916,26 @@ const ar: Record<string, string> = {
   'operations.catalogs.shiftType.colours.cyan': 'سماوي فاتح',
   'operations.catalogs.shiftType.colours.pink': 'وردي فاتح',
   'operations.catalogs.shiftType.colours.olive': 'زيتوني',
+  // «القطاعات» (2026-12-01) — «القطاع» في لوحة تشغيلة الصراف الآلي كبيانات مرجعية.
+  'operations.catalogs.tab.sectors': 'القطاعات',
+  'operations.catalogs.sector.add': 'إضافة قطاع',
+  'operations.catalogs.sector.edit': 'تعديل قطاع',
+  'operations.catalogs.sector.empty': 'لا توجد قطاعات بعد',
+  'operations.catalogs.sector.name': 'الاسم (عربي)',
+  'operations.catalogs.sector.nameEn': 'الاسم (إنجليزي)',
+  'operations.catalogs.sector.nameTaken': 'يوجد قطاع آخر بهذا الاسم.',
+  'operations.catalogs.sector.dragToOrder': 'اسحب الصف لتغيير ترتيبه',
+  'operations.catalogs.sector.moveUp': 'نقل لأعلى',
+  'operations.catalogs.sector.moveDown': 'نقل لأسفل',
+  'operations.catalogs.sector.orderSaved': 'تم حفظ الترتيب',
+  'operations.catalogs.sector.orderHint':
+    'اسحب الصفوف بالترتيب الذي تعرض به لوحة تشغيلة الصراف الآلي القطاعات.',
+  'operations.catalogs.sector.archive': 'إيقاف',
+  'operations.catalogs.sector.restore': 'تفعيل',
+  'operations.catalogs.sector.archived':
+    'تم إيقاف القطاع — تحتفظ به الصفوف التي تحمله، ولا يُختار لصف جديد.',
+  'operations.catalogs.sector.restored':
+    'تم تفعيل القطاع — يُعرض في لوحة تشغيلة الصراف الآلي من جديد.',
   'operations.nav.captainReport': 'تقرير القادة',
   'operations.cards.captainReport': 'الشحنات المكتملة خلال الفترة، حسب القائد',
   'operations.nav.bankReport': 'تقرير البنوك',
@@ -32029,6 +33075,8 @@ const ar: Record<string, string> = {
   'gold.common.loading': 'جارٍ التحميل…',
   'gold.common.confirmTitle': 'تأكيد',
   'gold.common.yes': 'متابعة',
+  'gold.common.retrieve': 'استرجاع',
+  'gold.common.generate': 'توليد',
   'gold.metal.gold': 'ذهب',
   'gold.metal.silver': 'فضة',
   'gold.metal.platinum': 'بلاتين',
@@ -32166,6 +33214,9 @@ const ar: Record<string, string> = {
   'gold.bars.editTitle': 'تعديل بيانات: {{serial}}',
   'gold.bars.sealed': 'مختومة',
   'gold.bars.editHint': 'لتغيير موقع السبيكة استخدم عملية تحويل. لإخراجها استخدم عملية خروج.',
+  'gold.bars.metal': 'المعدن',
+  'gold.bars.metalTypeLabel': 'نوع المعدن',
+  'gold.bars.purityLabel': 'العيار / النقاء',
   'gold.receiving.subtitle':
     'إنشاء إيصالات الدخول، استيراد السبائك، المعاينة والطباعة قبل الاعتماد',
   'gold.receiving.empty': 'لا توجد عمليات دخول',
@@ -32222,6 +33273,17 @@ const ar: Record<string, string> = {
   'gold.receiving.printByUs': 'بمعرفتنا',
   'gold.receiving.printByOwner': 'الشركة مالكة الشحنة',
   'gold.receiving.printBarsCount': 'عدد السبائك',
+  'gold.receiving.colCompany': 'الشركة',
+  'gold.receiving.colPrinted': 'طُبع',
+  'gold.receiving.serial': 'سريال السبيكة',
+  'gold.receiving.metal': 'النوع',
+  'gold.receiving.totalWeight': 'الوزن الإجمالي',
+  'gold.receiving.printCompany': 'الشركة / مالك الشحنة',
+  'gold.receiving.printSerial': 'السيريال',
+  'gold.receiving.printBefore': 'قبل',
+  'gold.receiving.printAfter': 'بعد',
+  'gold.receiving.filterConfirmed': 'مؤكد',
+  'gold.receiving.filterReverted': 'مُلغى',
   'gold.delivery.subtitle': 'إخراج السبائك بأمر خروج، مع المعاينة والطباعة قبل الاعتماد',
   'gold.delivery.empty': 'لا توجد عمليات خروج',
   'gold.delivery.searchPlaceholder': 'بحث برقم الأمر…',
@@ -32239,6 +33301,8 @@ const ar: Record<string, string> = {
   'gold.delivery.confirmed': 'تم اعتماد أمر الخروج',
   'gold.delivery.revertPrompt': 'سيُعاد السبائك إلى أماكنها قبل الخروج. متابعة؟',
   'gold.delivery.printTitle': 'أمر خروج',
+  'gold.delivery.colNumber': 'رقم الأمر',
+  'gold.delivery.barPurity': 'عيار {{purity}}',
   'gold.transfers.subtitle': 'تحويل ملكية السبائك من مالك إلى آخر مع توثيق المفوضين والمشرفين',
   'gold.transfers.empty': 'لا توجد عمليات تحويل',
   'gold.transfers.searchPlaceholder': 'بحث برقم الأمر…',
@@ -32269,6 +33333,10 @@ const ar: Record<string, string> = {
   'gold.barPicker.pasteMissing': ' · غير موجود: {{list}}',
   'gold.barPicker.none': 'لا توجد سبائك في الخزينة',
   'gold.keys.subtitle': 'تسليم مفاتيح الأدراج للمناديب — كل درج له مفتاح واحد',
+  'gold.keys.title': 'إدارة المفاتيح',
+  'gold.keys.submit': 'تسليم المفتاح',
+  'gold.keys.selectVault': 'اختر الخزينة…',
+  'gold.keys.selectDrawer': 'اختر الدرج…',
   'gold.keys.handedOver': 'مفاتيح مُسلّمة',
   'gold.keys.notHandedOver': 'مفاتيح غير مُسلّمة',
   'gold.keys.totalDrawers': 'إجمالي الأدراج (المفاتيح)',
@@ -32314,6 +33382,7 @@ const ar: Record<string, string> = {
   'gold.companies.logoUploading': 'جارٍ الرفع…',
   'gold.companies.logoUploaded': 'تم رفع الشعار',
   'gold.companies.logoFailed': 'تعذّر رفع الشعار',
+  'gold.companies.logoTooLarge': 'حجم الصورة كبير (الحد 5MB)',
   'gold.companies.logoNoCategory': 'لا توجد فئة ملفات مهيأة، لذا الرفع غير متاح.',
   'gold.companies.deletePrompt': 'حذف الشركة "{{name}}"؟',
   'gold.representatives.subtitle': 'مندوبو الشركات والأشخاص المخوّلون',
@@ -32361,6 +33430,7 @@ const ar: Record<string, string> = {
   'gold.reports.signatureLine': 'التوقيع / ..............................',
   'gold.reports.signatureWho': 'المدير العام للشركة',
   'gold.reports.movementTitle': 'معدل الحركة الشهري لصناديق الاستثمار في {{metal}}',
+  'gold.reports.movementHeading': 'معدل الحركة الشهري لصناديق الاستثمار',
   'gold.reports.movementSubtitle': 'في {{metal}}',
   'gold.reports.period': 'الفترة : {{from}} إلى {{to}} / {{year}}',
   'gold.reports.inBars': 'دخول سبائك',
@@ -32400,32 +33470,45 @@ const ar: Record<string, string> = {
   'gold.portal.overview.inventory': 'ما هو موجود بالخزينة',
   'gold.portal.overview.weights': 'الأوزان',
   'gold.portal.overview.movement': 'الحركة حتى تاريخه',
-  'gold.portal.overview.bars': 'السبائك',
+  'gold.portal.overview.bars': 'إجمالي السبائك',
   'gold.portal.overview.drawers': 'الأدراج',
-  'gold.portal.overview.keys': 'المفاتيح المستلمة',
+  'gold.portal.overview.keys': 'المفاتيح',
   'gold.portal.overview.delegates': 'المناديب',
   'gold.portal.overview.totalWeight': 'الوزن الكلي',
-  'gold.portal.overview.goldWeight': 'الذهب',
-  'gold.portal.overview.silverWeight': 'الفضة',
+  'gold.portal.overview.goldWeight': 'وزن الذهب',
+  'gold.portal.overview.silverWeight': 'وزن الفضة',
+  'gold.portal.overview.transferCount': 'عمليات التحويل',
   'gold.portal.bars.searchPlaceholder': 'بحث بالرقم التسلسلي…',
-  'gold.portal.bars.empty': 'لا توجد سبائك مسجلة لك بعد.',
+  'gold.portal.bars.empty': 'لا توجد سبائك',
   'gold.portal.drawers.myBars': 'عدد سبائكي',
   'gold.portal.drawers.myWeight': 'وزن سبائكي',
   'gold.portal.drawers.shared': 'الأعداد هي نصيبك أنت من كل درج.',
-  'gold.portal.drawers.empty': 'لا توجد سبائك لك داخل أي درج حاليًا.',
+  'gold.portal.drawers.empty': 'لا توجد أدراج',
   'gold.portal.receiving.empty': 'لا توجد عمليات دخول معتمدة بعد.',
   'gold.portal.delivery.empty': 'لا توجد عمليات خروج معتمدة بعد.',
   'gold.portal.transfers.empty': 'لا توجد تحويلات معتمدة بعد.',
+  'gold.portal.transfers.number': 'رقم التحويل',
   'gold.portal.transfers.direction': 'الاتجاه',
   'gold.portal.transfers.counterparty': 'الطرف الآخر',
   'gold.portal.transfers.in': 'وارد',
   'gold.portal.transfers.out': 'صادر',
-  'gold.portal.keys.empty': 'لا يوجد مندوب لك مستلم مفتاحًا.',
+  'gold.portal.keys.empty': 'لا توجد مفاتيح',
   'gold.portal.representatives.hint': 'المناديب الذين فوّضتهم لدينا.',
-  'gold.portal.representatives.empty': 'لا يوجد مناديب مسجلون.',
+  'gold.portal.representatives.empty': 'لا يوجد مناديب',
+  'gold.portal.representative': 'المندوب',
+  'gold.portal.status.draft': 'مسودة',
+  'gold.portal.status.confirmed': 'مؤكد',
+  'gold.portal.status.reverted': 'مُلغى',
+  'gold.portal.status.active': 'نشط',
+  'gold.portal.status.returned': 'مُرتجع',
+  'gold.portal.status.in_vault': 'بالخزينة',
+  'gold.portal.status.delivered': 'مُسلّمة',
+  'gold.portal.status.transferred': 'محوّلة',
+  'gold.portal.status.archived': 'مؤرشفة',
   'gold.portal.reports.movement': 'معدل الحركة الشهري',
   'gold.portal.reports.closing': 'الإقفال الشهري',
   'gold.portal.reports.empty': 'لا توجد بيانات لهذه الفترة.',
+  'gold.portal.reports.noMovement': 'لا توجد حركة',
   'gold.portal.reports.fundsOnly': 'هذان التقريران يخصان الصناديق فقط.',
   'gold.portal.login.title': 'بوابة العملاء',
   'gold.portal.login.welcome': 'أهلًا بك،',
@@ -32609,11 +33692,16 @@ const ar: Record<string, string> = {
   'gold.portal.login.help': 'تواجه مشكلة في الدخول؟ تواصل مع مسؤول حسابك في إيجي كاش.',
   'gold.keys.returnDate': 'تاريخ الاسترجاع',
   // ── حسابات بوابة العملاء (شاشة الموظفين) ──
-  'gold.portalAccounts.title': 'حسابات بوابة العملاء',
+  'gold.portalAccounts.title': 'مستخدمو بوابة العملاء',
   'gold.portalAccounts.subtitle':
     'حسابات دخول للشركات والصناديق التي نحفظ معادنها. للاطلاع فقط، وكل حساب لجهة واحدة.',
-  'gold.portalAccounts.company': 'الشركة / الصندوق',
-  'gold.portalAccounts.contact': 'المسؤول',
+  'gold.portalAccounts.company': 'الجهة',
+  'gold.portalAccounts.companyField': 'الجهة (شركة / صندوق)',
+  'gold.portalAccounts.pickCompany': 'اختر الجهة…',
+  'gold.portalAccounts.name': 'الاسم',
+  'gold.portalAccounts.phone': 'الهاتف',
+  'gold.portalAccounts.statusSuspended': 'موقوف',
+  'gold.portalAccounts.saved': 'تم حفظ المستخدم',
   'gold.portalAccounts.username': 'اسم المستخدم',
   'gold.portalAccounts.email': 'البريد الإلكتروني',
   'gold.portalAccounts.firstNameAr': 'الاسم الأول (عربي)',
@@ -32621,20 +33709,20 @@ const ar: Record<string, string> = {
   'gold.portalAccounts.firstNameEn': 'الاسم الأول (إنجليزي)',
   'gold.portalAccounts.lastNameEn': 'اسم العائلة (إنجليزي)',
   'gold.portalAccounts.lastLogin': 'آخر دخول',
-  'gold.portalAccounts.new': 'حساب جديد',
-  'gold.portalAccounts.newTitle': 'حساب بوابة جديد',
-  'gold.portalAccounts.editTitle': 'تعديل حساب البوابة',
+  'gold.portalAccounts.new': 'مستخدم جديد',
+  'gold.portalAccounts.newTitle': 'مستخدم بوابة جديد',
+  'gold.portalAccounts.editTitle': 'تعديل مستخدم بوابة',
   'gold.portalAccounts.created': 'تم إنشاء الحساب',
   'gold.portalAccounts.setupLinkHint':
     'سلّم هذا الرمز للعميل مرة واحدة — يختار به كلمة المرور بنفسه. لا يمكن عرضه مرة أخرى؛ أصدر رمزًا جديدًا لو ضاع.',
   'gold.portalAccounts.searchPlaceholder': 'بحث بالاسم أو اسم المستخدم…',
-  'gold.portalAccounts.empty': 'لا يوجد عميل لديه حساب بوابة بعد.',
+  'gold.portalAccounts.empty': 'لا يوجد مستخدمون',
   'gold.portalAccounts.suspend': 'إيقاف',
   'gold.portalAccounts.reactivate': 'إعادة تفعيل',
   'gold.portalAccounts.resend': 'رابط تفعيل جديد',
   'gold.portalAccounts.linkSent': 'تم إصدار رابط تفعيل جديد.',
   'gold.portalAccounts.manageAccount': 'إعدادات الحساب',
-  'gold.portalAccounts.deletePrompt': 'حذف حساب البوابة الخاص بـ {{name}}؟',
+  'gold.portalAccounts.deletePrompt': 'حذف مستخدم البوابة {{name}}؟',
 
   // ── ATM Operations (module port) ──────────────────────────────────────────
   'atm.overview.title': 'عمليات الصراف الآلي',
@@ -34192,7 +35280,7 @@ const ar: Record<string, string> = {
   'atm.settings.links.added': 'تم ربط الفرعين.',
   'atm.settings.leaders.title': 'موظفو الصراف الآلي — قائمة القائد',
   'atm.settings.leaders.hint':
-    'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة.',
+    'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا.',
   'atm.settings.leaders.byName': 'لم تُحدَّد أي إدارة، لذلك تُستخدم إدارة الصراف الآلي باسمها.',
   'atm.settings.leaders.noneFound':
     'لم تُحدَّد أي إدارة ولا توجد إدارة باسم الصراف الآلي، لذلك قائمة القائد فارغة. حدّد إدارة موظفي الصراف الآلي.',
@@ -34538,6 +35626,48 @@ const ar: Record<string, string> = {
   'it.fp.board.change': 'تغيير',
   'it.fp.board.noMachines': 'لا توجد أجهزة على خادم الفرع هذا بعد.',
   'it.fp.m.panel.checked': 'آخر قراءة {{at}}',
+  'it.fp.sig.noneYet': 'لا توجد أجهزة بعد',
+  'it.fp.sig.noNeeds': 'لا شيء يحتاجك الآن.',
+  'it.fp.tile.synced': 'آخر مزامنة {{time}} · {{ago}}',
+  'it.fp.tile.syncing': 'جارٍ المزامنة الآن…',
+  'it.fp.tile.neverSynced': 'لم تتم المزامنة بعد',
+  'it.fp.syncing.label': 'تقدّم المزامنة',
+  'it.fp.syncing.waiting': 'في انتظار خادم الفرع…',
+  'it.fp.syncing.running': 'جارٍ مزامنة الجهاز…',
+  'it.fp.syncing.done': 'تمت المزامنة {{time}}',
+  'it.fp.syncing.failed': 'فشلت المزامنة: {{message}}',
+  'it.fp.syncing.failedPlain': 'فشلت المزامنة ({{status}})',
+  'it.fp.cooldown.title': 'ليس الآن',
+  'it.fp.cooldown.sync.succeeded': 'تمت مزامنة هذا الجهاز للتو. حاول مرة أخرى بعد {{wait}}.',
+  'it.fp.cooldown.sync.failed': 'فشلت مزامنة هذا الجهاز للتو. حاول مرة أخرى بعد {{wait}}.',
+  'it.fp.cooldown.set_time.succeeded': 'ضُبطت ساعة هذا الجهاز للتو. حاول مرة أخرى بعد {{wait}}.',
+  'it.fp.cooldown.set_time.failed': 'فشل ضبط ساعة هذا الجهاز للتو. حاول مرة أخرى بعد {{wait}}.',
+  'it.fp.cooldown.wait.zero': '{{n}} ثانية',
+  'it.fp.cooldown.wait.one': 'ثانية واحدة',
+  'it.fp.cooldown.wait.two': 'ثانيتين',
+  'it.fp.cooldown.wait.few': '{{n}} ثوانٍ',
+  'it.fp.cooldown.wait.many': '{{n}} ثانية',
+  'it.fp.cooldown.wait.other': '{{n}} ثانية',
+  'it.fp.flow.title': 'كيف تصل البصمات إلى ECMS',
+  'it.fp.flow.hr': 'الحضور اليومي',
+  'it.fp.flow.hrSub': 'الموارد البشرية',
+  'it.fp.flow.it': 'هذه الصفحة',
+  'it.fp.flow.itSub': 'تقنية المعلومات',
+  'it.fp.flow.machines': '{{live}}/{{total}} أجهزة',
+  'it.fp.flow.silent': 'لا يرسل',
+  'it.fp.panel.sync': 'مزامنة الآن',
+  'it.fp.panel.open': 'فتح الصفحة الكاملة',
+  'it.fp.panel.clock': 'الساعة',
+  'it.fp.panel.memory': 'الذاكرة',
+  'it.fp.panel.rename': 'تعديل الاسم',
+  'it.fp.panel.nameHint': 'الاسم الظاهر هنا وعلى خادم الفرع.',
+  'it.fp.panel.save': 'حفظ',
+  'it.fp.panel.renamed': 'تم إرسال الاسم الجديد',
+  'it.fp.log.open': 'سجل النشاط',
+  'it.fp.log.hint': 'كل ما طُلب من الأجهزة، الأحدث أولًا، ونتيجته.',
+  'it.fp.mem.title': 'ذاكرة الأجهزة',
+  'it.fp.mem.fullest': 'الأجهزة الأكثر امتلاءً',
+  'it.fp.mem.none': 'تظهر الذاكرة بعد أول مزامنة لكل جهاز.',
   'it.fp.sig.network': 'شبكة أجهزة البصمة',
   'it.fp.sig.find': 'ابحث عن شخص أو جهاز',
   'it.fp.sig.findHint': 'ابحث عن شخص أو رقم أو جهاز أو IP',
@@ -34552,7 +35682,7 @@ const ar: Record<string, string> = {
   'it.fp.sig.branchesLive': 'فروع متصلة',
   'it.fp.sig.people': 'المسجّلون',
   'it.fp.sig.admins': 'مسؤولو الأجهزة',
-  'it.fp.sig.needs': 'يحتاج تدخلك',
+  'it.fp.sig.needs': 'أمور تحتاج إصلاحًا',
   'it.fp.sig.memory': 'الذاكرة في كل الأجهزة',
   'it.fp.sig.machine': 'جهاز',
   'it.fp.sig.branch': 'فرع',
@@ -34627,6 +35757,7 @@ const ar: Record<string, string> = {
   'it.fp.m.settings.sent': 'تم إرسال الإعدادات إلى خادم الفرع',
   'it.fp.kind.add_person': 'إضافة شخص',
   'it.fp.kind.enroll_finger': 'تسجيل بصمة',
+  'it.fp.kind.delete_finger': 'حذف بصمة',
   'it.fp.kind.rename_person': 'تغيير الاسم',
   'it.fp.kind.set_time': 'ضبط الساعة',
   'it.fp.kind.update_machine': 'إعدادات الجهاز',
@@ -34698,6 +35829,22 @@ const ar: Record<string, string> = {
   'it.fp.action.removeAdmin': 'إلغاء صلاحية المسؤول',
   'it.fp.action.makeAdmin': 'جعله مسؤولًا',
   'it.fp.action.delete': 'حذف من الجهاز',
+  'it.fp.action.deleteFinger': 'حذف بصمة',
+  'it.fp.m.delFinger.title': 'حذف بصمة — {{name}}',
+  'it.fp.m.delFinger.pick': 'اختر الإصبع الذي تُحذف بصمته، أو كل البصمات.',
+  'it.fp.m.delFinger.all': 'كل البصمات',
+  'it.fp.m.delFinger.pickFirst': 'اختر إصبعًا، أو «كل البصمات».',
+  'it.fp.m.delFinger.confirmOne':
+    'ستُحذف من {{machine}} بصمة {{name}} (رقم {{id}}): {{finger}}. يبقى الشخص وسجل حضوره، ويحتفظ خادم الفرع بنسخة احتياطية.',
+  'it.fp.m.delFinger.confirmAll':
+    'ستُحذف كل بصمات {{name}} (رقم {{id}}) من {{machine}}. يبقى الشخص وسجل حضوره، ويحتفظ خادم الفرع بنسخة احتياطية.',
+  'it.fp.m.delFinger.button': 'حذف',
+  'it.fp.m.delFinger.waiting': 'في انتظار خادم الفرع…',
+  'it.fp.m.delFinger.working': 'جارٍ الحذف من الجهاز…',
+  'it.fp.m.delFinger.done': 'تم حذف {{deleted}}، وبقي {{left}}',
+  'it.fp.m.delFinger.refused': 'رفض خادم الفرع الحذف',
+  'it.fp.m.delFinger.unfinished': 'لم يكتمل الطلب',
+  'it.fp.m.delFinger.another': 'حذف بصمة أخرى',
   'it.fp.action.move': 'نسخ إلى فرع آخر',
   'it.fp.confirm.make_admin.title': 'جعله مسؤولًا',
   'it.fp.confirm.make_admin.button': 'جعله مسؤولًا',
@@ -34749,6 +35896,138 @@ const ar: Record<string, string> = {
   'it.fp.status.exporting': 'جارٍ القراءة',
   'it.fp.status.importing': 'جارٍ النسخ',
   'it.fp.status.done': 'تم',
+  'it.employeeTasks.title': 'مهمات الموظفين',
+  'it.employeeTasks.new': 'مهمة جديدة',
+  'it.employeeTasks.edit': 'تعديل',
+  'it.employeeTasks.confirm': 'تأكيد الإنجاز',
+  'it.employeeTasks.return': 'لم تنتهِ — إعادة',
+  'it.employeeTasks.cancel': 'إلغاء المهمة',
+  'it.employeeTasks.awaitingYou': 'بانتظار تأكيدك',
+  'it.employeeTasks.addImage': 'إضافة صورة',
+  'it.employeeTasks.imageRemoved': 'أُزيلت الصورة',
+  'it.employeeTasks.closed': 'المهمة مغلقة',
+  'it.employeeTasks.stale': 'تغيّرت المهمة — أُعيد تحميلها',
+  'it.employeeTasks.suspended': 'الحساب موقوف',
+  'it.employeeTasks.pickerHint': 'يظهر هنا من لديهم حساب على ECMS فقط',
+  'it.employeeTasks.waitingOthers': 'سُجّل أنك أنهيتها — بانتظار الباقين',
+  'it.employeeTasks.unreadableImage': 'تعذّرت قراءة الصورة',
+  'it.employeeTasks.unavailable': 'هذه المهمة لم تعد متاحة لك',
+  'it.employeeTasks.empty.assignedToMe': 'لا توجد مهام مسندة إليك',
+  'it.employeeTasks.empty.createdByMe': 'لم تُسند مهام بعد. اضغط «مهمة جديدة» لإسناد مهمة',
+  'it.employeeTasks.drop.notAssignee': 'لا يمكن نقل مهمة لست مكلَّفًا بها',
+  'it.employeeTasks.drop.managerFromAwaiting':
+    'يؤكّد المسؤول المهمة أو يعيدها من «بانتظار التأكيد» فقط',
+  'it.employeeTasks.drop.notBack': 'لا تعود المهمة إلى «جديدة»',
+  'it.employeeTasks.drop.closed': 'المهمة مغلقة',
+  'it.employeeTasks.view.assignedToMe': 'المسندة إليّ',
+  'it.employeeTasks.view.createdByMe': 'التي أسندتها',
+  'it.employeeTasks.view.all': 'كل المهام',
+  'it.employeeTasks.status.new': 'جديدة',
+  'it.employeeTasks.status.received': 'تم الاستلام',
+  'it.employeeTasks.status.inProgress': 'قيد التنفيذ',
+  'it.employeeTasks.status.postponed': 'مؤجلة',
+  'it.employeeTasks.status.awaitingConfirmation': 'بانتظار التأكيد',
+  'it.employeeTasks.status.confirmed': 'مكتملة',
+  'it.employeeTasks.status.cancelled': 'ملغاة',
+  'it.employeeTasks.step.pending': 'لم تُستلم بعد',
+  'it.employeeTasks.step.received': 'تم الاستلام',
+  'it.employeeTasks.step.working': 'جارٍ العمل عليها',
+  'it.employeeTasks.step.postponed': 'مؤجلة',
+  'it.employeeTasks.step.finished': 'منتهية',
+  'it.employeeTasks.stepAction.received': 'استلمت المهمة',
+  'it.employeeTasks.stepAction.working': 'أعمل عليها',
+  'it.employeeTasks.stepAction.postponed': 'تأجيل',
+  'it.employeeTasks.stepAction.finished': 'أنهيتها',
+  'it.employeeTasks.event.created': 'نشر المهمة',
+  'it.employeeTasks.event.edited': 'عدّل المهمة',
+  'it.employeeTasks.event.assigneeAdded': 'أضاف {{name}}',
+  'it.employeeTasks.event.assigneeRemoved': 'أزال {{name}} من المهمة',
+  'it.employeeTasks.event.stepReported': 'سجّل خطوة',
+  'it.employeeTasks.event.returned': 'أعاد المهمة إلى {{name}}',
+  'it.employeeTasks.event.confirmed': 'أكّد إنجاز المهمة',
+  'it.employeeTasks.event.cancelled': 'ألغى المهمة',
+  'it.employeeTasks.event.commented': 'علّق',
+  'it.employeeTasks.event.imageRemoved': 'أزال صورة',
+  'it.employeeTasks.fields.title': 'العنوان',
+  'it.employeeTasks.fields.description': 'الوصف',
+  'it.employeeTasks.fields.assignees': 'المكلَّفون',
+  'it.employeeTasks.fields.program': 'البرنامج',
+  'it.employeeTasks.fields.dueDate': 'تاريخ الاستحقاق',
+  'it.employeeTasks.fields.images': 'الصور',
+  'it.employeeTasks.filters.views': 'طريقة العرض',
+  'it.employeeTasks.filters.search': 'البحث',
+  'it.employeeTasks.filters.searchPlaceholder': 'العنوان أو الكود',
+  'it.employeeTasks.filters.allPrograms': 'كل البرامج',
+  'it.employeeTasks.filters.assignee': 'المكلَّف',
+  'it.employeeTasks.filters.allAssignees': 'الجميع',
+  'it.employeeTasks.filters.showCancelled': 'عرض الملغاة',
+  'it.employeeTasks.board.label': 'لوحة المهام',
+  'it.employeeTasks.board.column': '{{status}}: {{count}}',
+  'it.employeeTasks.board.truncated':
+    'تُعرض أحدث {{count}} مهمة — ضيّق البحث أو التصفية للوصول إلى الباقي.',
+  'it.employeeTasks.card.comments': 'التعليقات: {{count}}',
+  'it.employeeTasks.card.images': 'الصور: {{count}}',
+  'it.employeeTasks.card.overdue': 'متأخرة',
+  'it.employeeTasks.page.thread': 'التعليقات والتحديثات',
+  'it.employeeTasks.page.actions': 'إجراءاتك',
+  'it.employeeTasks.page.yourStep': 'خطوتك:',
+  'it.employeeTasks.page.noDescription': 'لا يوجد وصف.',
+  'it.employeeTasks.page.noThread': 'لم يحدث شيء على هذه المهمة بعد.',
+  'it.employeeTasks.page.confirmedBy': 'أكّد إنجازها {{name}} · {{time}}',
+  'it.employeeTasks.page.cancelledBy': 'ألغاها {{name}} · {{time}}',
+  'it.employeeTasks.people.placeholder': 'ابحث بالاسم أو كود الموظف',
+  'it.employeeTasks.people.none': 'لم يُختر أحد بعد.',
+  'it.employeeTasks.people.chosen': 'المكلَّفون المختارون',
+  'it.employeeTasks.people.noResults': 'لا توجد نتائج.',
+  'it.employeeTasks.people.max': 'حتى {{count}} شخصًا',
+  'it.employeeTasks.dialog.editTitle': 'تعديل المهمة',
+  'it.employeeTasks.dialog.give': 'إسناد المهمة',
+  'it.employeeTasks.dialog.created': 'أُسندت المهمة.',
+  'it.employeeTasks.dialog.updated': 'حُفظت المهمة.',
+  'it.employeeTasks.dialog.uploading': 'حُفظت المهمة، وتُرفع صورها واحدة تلو الأخرى…',
+  'it.employeeTasks.dialog.someFailed': 'حُفظت المهمة، لكن بعض الصور لم تُرفع.',
+  'it.employeeTasks.dialog.imagesHint':
+    'حتى {{max}} صور — اخترها أو أفلتها هنا أو الصقها (Ctrl+V). تُرفع بعد حفظ المهمة.',
+  'it.employeeTasks.dialog.imagesLater': 'لا تُعدَّل الصور هنا — أضف الصورة اللاحقة في تعليق.',
+  'it.employeeTasks.composer.label': 'اكتب تعليقًا',
+  'it.employeeTasks.composer.placeholder': 'اكتب تعليقًا — ويمكنك إفلات الصور أو لصقها هنا',
+  'it.employeeTasks.composer.send': 'نشر التعليق',
+  'it.employeeTasks.composer.sent': 'نُشر التعليق.',
+  'it.employeeTasks.composer.imagesHint': 'حتى {{max}} صور',
+  'it.employeeTasks.composer.someFailed': 'نُشر التعليق، لكن بعض الصور لم تُرفع.',
+  'it.employeeTasks.images.open': 'الصورة {{n}}',
+  'it.employeeTasks.images.full': 'الصورة بحجمها الكامل',
+  'it.employeeTasks.images.failedToShow': 'تعذّر عرضها',
+  'it.employeeTasks.images.remove': 'إزالة الصورة',
+  'it.employeeTasks.images.removeConfirm':
+    'هل تريد إزالة هذه الصورة؟ سيظهر مكانها «أُزيلت الصورة»، ويُسجَّل في المتابعة من أزالها.',
+  'it.employeeTasks.images.waiting': 'بانتظار الرفع',
+  'it.employeeTasks.images.uploading': 'جارٍ الرفع — {{percent}}٪',
+  'it.employeeTasks.images.uploaded': 'رُفعت',
+  'it.employeeTasks.images.failed': 'لم تُرفع',
+  'it.employeeTasks.images.refused': 'رُفضت: {{reason}}',
+  'it.employeeTasks.images.tooMany':
+    'لم تُضف بعض الصور: لا يتسع هذا المكان لأكثر من {{max}} صور.',
+  'it.employeeTasks.images.tooLarge': 'الصورة كبيرة جدًا حتى بعد تصغيرها.',
+  'it.employeeTasks.images.windowClosed':
+    'انقضت الدقائق الثلاثون المتاحة لإضافة الصور — أضف الصورة اللاحقة في تعليق جديد.',
+  'it.employeeTasks.actions.postponeTitle': 'تأجيل المهمة',
+  'it.employeeTasks.actions.postponeReason': 'سبب التأجيل',
+  'it.employeeTasks.actions.finishTitle': 'إنهاء المهمة',
+  'it.employeeTasks.actions.optionalNote': 'ملاحظة (اختيارية)',
+  'it.employeeTasks.actions.confirmTitle': 'تأكيد إنجاز المهمة',
+  'it.employeeTasks.actions.confirmWarning':
+    'المهمة المؤكَّدة تُغلق نهائيًا، وأي عمل لاحق يكون مهمة جديدة.',
+  'it.employeeTasks.actions.returnTitle': 'إعادة المهمة',
+  'it.employeeTasks.actions.returnNote': 'ما الذي لم يُنجز بعد؟',
+  'it.employeeTasks.actions.returnWho': 'من يعود إلى «جارٍ العمل عليها»',
+  'it.employeeTasks.actions.cancelTitle': 'إلغاء المهمة',
+  'it.employeeTasks.actions.cancelReason': 'سبب الإلغاء',
+  'it.employeeTasks.actions.cancelWarning': 'المهمة الملغاة تُغلق نهائيًا.',
+  'it.employeeTasks.actions.done.step': 'سُجّلت خطوتك.',
+  'it.employeeTasks.actions.done.confirmed': 'أُكِّد إنجاز المهمة.',
+  'it.employeeTasks.actions.done.returned': 'أُعيدت المهمة.',
+  'it.employeeTasks.actions.done.cancelled': 'أُلغيت المهمة.',
   'atm.settings.legacy.title': 'استيراد السجل القديم',
   'atm.settings.legacy.hint':
     'ينسخ التغذية والصيانة المغلقة (Done) فقط من النظام القديم إلى الفرع الذي كانت له. لا يتغيّر شيء موجود في النظام الجديد، ويمكن التراجع عن كل مصدر.',
@@ -34826,6 +36105,120 @@ const ar: Record<string, string> = {
     'لا يستطيع النظام الجديد قراءة قاعدة بيانات هذا المصدر. اطلب من المسؤول منح صلاحية القراءة، ثم أعد المحاولة.',
   'atm.settings.legacy.error.moveRunning':
     'يجري الآن نقل بيانات فرع. انتظر حتى ينتهي، ثم أعد المحاولة.',
+  // ── كلمات لوحة تشغيلة الصراف الآلي على أجزاء التشغيلة المشتركة (`ATM_WORDS`) ──
+  'atm.crew.columns.leader': 'القائد',
+  'atm.crew.pools.emptyLeaders': 'لا يوجد قادة — يُحدَّدون في «القادة والأخصائيون»',
+  'atm.crew.pools.emptySpecialists': 'لا يوجد أخصائيون — يُحدَّدون في «القادة والأخصائيون»',
+  // §20: لم يُحدَّد دور أي أحد من طاقم الفرع بعد.
+  'atm.crew.pools.noRoles':
+    'لم يُحدَّد بعد قائد ولا أخصائي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
+  'atm.crew.pools.rolesLink': 'تحديد القادة والأخصائيين',
+  'atm.crew.viewOnly': 'لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط',
+  // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3، S6) ──
+  'atm.nav.crewBoard': 'لوحة تشغيلة الصراف الآلي',
+  'atm.cards.crewBoard':
+    'أطقم سيارات الصراف الآلي لكل يوم: القائد والأخصائيان والقطاع والاتجاه، صباحًا ومساءً.',
+  'atm.crew.title': 'لوحة تشغيلة الصراف الآلي',
+  'atm.crew.branch': 'الفرع',
+  'atm.crew.branchSelect': 'اختر الفرع',
+  'atm.crew.branchNone': 'لا يصل حسابك إلى أي فرع في لوحة تشغيلة الصراف الآلي.',
+  'atm.crew.columns.vehicle': 'السيارة',
+  'atm.crew.columns.specialist1': 'أخصائي 1',
+  'atm.crew.columns.specialist2': 'أخصائي 2',
+  'atm.crew.columns.sector': 'القطاع',
+  'atm.crew.columns.direction': 'الاتجاه',
+  'atm.crew.columns.time': 'التوقيت',
+  'atm.crew.columns.type': 'النوع',
+  'atm.crew.columns.actions': 'اللون',
+  'atm.crew.columns.shift': 'الوردية',
+  'atm.crew.shift.morning': 'صباحي',
+  'atm.crew.shift.evening': 'مسائي',
+  'atm.crew.shift.both': 'صباحي ومسائي',
+  'atm.crew.shift.window.morning': 'من 06:00 إلى 16:00',
+  'atm.crew.shift.window.evening': 'من 16:00 إلى 06:00 من اليوم التالي',
+  'atm.crew.shift.change': 'تغيير الوردية',
+  'atm.crew.shift.eveningExists': 'احذف الصف المسائي أولًا لجعل الصف صباحيًا ومسائيًا',
+  'atm.crew.shift.personClash': '{{name}} معيَّن على صف آخر في الوردية نفسها — أخرجه منه أولًا',
+  'atm.crew.row.addEvening': 'إضافة صف مسائي — {{van}}',
+  'atm.crew.row.removeEvening': 'حذف الصف المسائي',
+  'atm.crew.row.removeBoth': 'حذف الصف وصفه المسائي',
+  'atm.crew.sector.choose': 'اختر القطاع',
+  'atm.crew.sector.none': 'بدون قطاع',
+  'atm.crew.sector.archived': '{{name}} (موقوف)',
+  'atm.crew.sector.empty': 'لا توجد قطاعات بعد — تُضاف من «البيانات المرجعية» ← «القطاعات»',
+  'atm.crew.vehicles.title': 'سيارات الصراف الآلي',
+  'atm.crew.vehicles.subtitle': 'سيارات الفرع التي لا طاقم عليها في هذه الوردية',
+  'atm.crew.vehicles.none': 'لا توجد سيارة صراف آلي أخرى متاحة في هذا الفرع',
+  'atm.crew.vehicles.search': 'بحث بكود السيارة أو لوحتها',
+  'atm.crew.vehicles.notAtm': 'لم تعد سيارة صراف آلي في هذا الفرع',
+  'atm.crew.noVans':
+    'لا توجد سيارات صراف آلي في هذا الفرع. يُحدَّد ذلك في «الحركة» من حقل «التشغيل» لكل سيارة.',
+  'atm.crew.people.notCrew': 'ليس من طاقم الصراف الآلي في هذا الفرع',
+  'atm.crew.roster.none':
+    'لا توجد إدارة لطاقم الصراف الآلي: لم تُحدَّد إدارة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي»، ولا توجد إدارة باسم «الصراف الآلي».',
+  'atm.crew.roster.link': 'إعدادات الصراف الآلي',
+  'atm.crew.roster.emptyBranch':
+    'لا يوجد في هذا الفرع موظفون في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع.',
+  'atm.crew.placedTwice': '{{morning}} صباحي · {{evening}} مسائي',
+  'atm.crew.short.leader': 'لا يوجد قائد بعد',
+  'atm.crew.undo.kind.addEvening': 'إضافة صف مسائي للسيارة {{row}}',
+  'atm.crew.undo.kind.removeEvening': 'حذف الصف المسائي للسيارة {{row}}',
+  'atm.crew.undo.kind.shift': 'تغيير وردية الصف {{row}}',
+  'atm.crew.undo.kind.sector': 'تغيير قطاع الصف {{row}}',
+  'atm.crew.saved': 'تم حفظ تشغيلة الصراف الآلي ({{count}})',
+  'atm.crew.error.ATM_CREW_PLAN_STALE':
+    'تغيّرت اللوحة في أثناء عملك: حفظها مكتب آخر، أو تغيّر ربط الفروع. عُرضت تغييراتها مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
+  'atm.crew.error.ATM_CREW_DAY_IN_PAST': 'هذا يوم مضى — لوحته للعرض فقط',
+  'atm.crew.error.ATM_CREW_VEHICLE_TAKEN': 'السيارة {{code}} معيَّنة في الوردية نفسها في فرع آخر',
+  'atm.crew.error.ATM_CREW_PERSON_TAKEN': '{{name}} معيَّن في الوردية نفسها في فرع آخر',
+  'atm.crew.error.ATM_CREW_UNKNOWN_SECTOR': 'القطاع المختار موقوف — اختر قطاعًا آخر',
+  'atm.crew.error.ATM_CREW_UNKNOWN_SHIFT_TYPE': 'النوع المختار موقوف — اختر نوعًا آخر',
+  'atm.crew.error.ATM_CREW_VEHICLE_REFUSED': 'تعذَّر الحفظ: راجع الصف المحدَّد',
+  'atm.crew.error.ATM_CREW_PERSON_REFUSED': 'تعذَّر الحفظ: راجع الصف المحدَّد',
+  'atm.crew.refusal.vehicle.NOT_ACTIVE': 'السيارة {{code}} ليست نشطة في «الحركة»',
+  'atm.crew.refusal.vehicle.NOT_ATM': 'السيارة {{code}} ليست سيارة صراف آلي في «الحركة»',
+  'atm.crew.refusal.vehicle.OTHER_BRANCH': 'السيارة {{code}} تابعة لفرع آخر',
+  'atm.crew.refusal.vehicle.IN_WORKSHOP': 'السيارة {{code}} في الصيانة في هذا اليوم',
+  'atm.crew.refusal.person.NOT_CREW': '{{name}} ليس من طاقم الصراف الآلي في هذا الفرع',
+  'atm.crew.refusal.person.EXITED': '{{name}} لم يعد يعمل في الشركة',
+  'atm.crew.refusal.person.ABSENT': '{{name}} غائب في هذا اليوم',
+  'atm.crew.refusal.person.ON_LEAVE': '{{name}} في إجازة في هذا اليوم',
+  'atm.crew.refusal.person.WRONG_SLOT': '{{name}} قائد، فلا يوضع في خانة الأخصائي',
+  'atm.crew.refusal.person.NO_ROLE':
+    '{{name}} لم يُحدَّد دوره بعد في «القادة والأخصائيون»، فلا يُعيَّن على اللوحة حتى يُحدَّد',
+  'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'للسيارة صف آخر في الوردية نفسها',
+  'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} على صفين في الوردية نفسها',
+  'atm.crew.refusal.plan.EVENING_ROW_COLOUR': 'الصف المسائي لا يُلوَّن',
+  'atm.crew.refusal.plan.DUPLICATE_ROW_ID': 'الصف نفسه مذكور مرتين — حدّث الصفحة ثم احفظ',
+  'atm.crew.refusal.plan.SAME_PERSON_IN_ROW': '{{name}} في خانتين من الصف نفسه',
+  'atm.crew.refusal.plan.UNKNOWN_ROW': 'الصف لم يعد في لوحة هذا الفرع — حدّث الصفحة',
+  'atm.crew.refusal.plan.TOO_SMALL': 'يجب أن يحتوي الاتجاه على حرف أو رقم واحد على الأقل',
+  'atm.crew.refusal.plan.TOO_BIG': 'الاتجاه المكتوب يدويًا 80 حرفًا على الأكثر',
+  'atm.crew.refusal.OUT_OF_REACH': 'هذا الفرع خارج صلاحيتك — حدّث الصفحة واختر فرعًا',
+  'atm.crew.fileStem': 'atm-crew-board',
+  // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2، A.4، S7) ──
+  'atm.nav.crewRoles': 'القادة والأخصائيون',
+  'atm.cards.crewRoles': 'تحديد من يعمل قائدًا ومن يعمل أخصائيًا في أطقم الصراف الآلي.',
+  'atm.crewRoles.title': 'القادة والأخصائيون',
+  'atm.crewRoles.columns.serial': 'م',
+  'atm.crewRoles.columns.code': 'الكود',
+  'atm.crewRoles.columns.name': 'الاسم',
+  'atm.crewRoles.columns.jobTitle': 'الوظيفة',
+  'atm.crewRoles.columns.role': 'الدور',
+  'atm.crewRoles.role.leader': 'قائد',
+  'atm.crewRoles.role.specialist': 'أخصائي',
+  'atm.crewRoles.unset': 'لم يُحدَّد بعد',
+  'atm.crewRoles.search': 'بحث بالاسم أو الكود',
+  'atm.crewRoles.counts': 'القادة {{leaders}} · الأخصائيون {{specialists}} · لم يُحدَّد {{unset}}',
+  'atm.crewRoles.rule': 'القائد يوضع في خانة القائد فقط، والأخصائي في أي خانة',
+  'atm.crewRoles.saved.leader': 'تم: {{name}} قائدًا',
+  'atm.crewRoles.saved.specialist': 'تم: {{name}} أخصائيًا',
+  'atm.crewRoles.failed': 'تعذَّر حفظ دور {{name}}',
+  'atm.crewRoles.empty': 'لا يوجد موظفون في طاقم الصراف الآلي لهذا الفرع',
+  'atm.crewRoles.noMatch': 'لا توجد نتائج لـ «{{term}}»',
+  // §20: مَن لم يُحدَّد دوره لا يظهر على اللوحة.
+  'atm.crewRoles.unsetNotice':
+    'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا.',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.

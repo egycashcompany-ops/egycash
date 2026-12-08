@@ -28,6 +28,7 @@ import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { custodyQueryKeys } from '../api/fleet-queries';
+import { SAMPLE_SIGNATURES } from '../lib/custody-paper-samples';
 import {
   CustodyPapersSetupPage,
   isReviewEndorser,
@@ -74,8 +75,14 @@ const store = () =>
     },
   });
 
-/** His defaults, as the server sends them before anybody saved. */
-const HIS: FleetCustodyPaperSettingsDto = { papers: structuredClone(DEFAULTS), version: null };
+/**
+ * His set-up as the server sends it: his offices and review lines, with the names his scenario
+ * signs with (invented — the code itself names nobody, and the real names are a saved row).
+ */
+const HIS: FleetCustodyPaperSettingsDto = {
+  papers: structuredClone(SAMPLE_SIGNATURES),
+  version: null,
+};
 
 type Queries = NonNullable<NonNullable<QueryClientConfig['defaultOptions']>['queries']>;
 
@@ -237,7 +244,7 @@ describe('«إعداد المذكرات» — the page', () => {
     expect(html).not.toMatch(/disabled=""[^>]*data-memos-setup-printed="endorser"/u);
     // His names, his double spaces kept in the boxes.
     expect(html).toContain('value="مدير إدارة  الحركة"');
-    expect(html).toContain('value="لواء أ ح / جمال أحمد أبواسماعيل  -  المدير العام"');
+    expect(html).toContain('value="لواء أ ح / سمير فؤاد أبوالنصر  -  المدير العام"');
     expect(html).toContain('data-memos-setup-field="note"');
     expect(html).toContain('value="يرجى المراجعة والتصديق على اجمالى المصروفات"');
   });
@@ -257,7 +264,7 @@ describe('«إعداد المذكرات» — the page', () => {
     expect(blocks).toEqual(['director', 'finance', 'endorser']);
     expect(html).not.toMatch(/disabled=""[^>]*data-memos-setup-printed=/u);
     expect(html).toMatch(/aria-pressed="false"[^>]*data-memos-setup-printed="endorser"/u);
-    expect(html).toContain('value="الاستاذ : مصطفى حسب الله"');
+    expect(html).toContain('value="الاستاذ : مدحت شوقي رمزي"');
   });
 
   it('starts from the set-up the server sends — a saved one, not his defaults', () => {
@@ -285,7 +292,7 @@ describe('the preview: the latest saved paper of the kind, with these names — 
     expect(preview).toContain(ar('fleet.custody.papers.setup.previewEmpty'));
     expect(preview).toContain('data-paper-sheet="true"');
     expect(preview).toContain('>مذكرة بمصروفات الكاوتش  </div>');
-    expect(preview).toContain('النقيب / صلاح صبري علي');
+    expect(preview).toContain('النقيب / هشام ناجي عطا');
   });
 
   it('with one saved: its lines, under the names on the form (not the ones it was saved with)', () => {
@@ -304,7 +311,7 @@ describe('the preview: the latest saved paper of the kind, with these names — 
     const preview = between(html, 'data-memos-setup-preview="tyres"');
     expect(preview).toContain('data-memos-setup-preview-of="latest"');
     expect(preview).toContain('>919</div>');
-    expect(preview).toContain('النقيب / صلاح صبري علي');
+    expect(preview).toContain('النقيب / هشام ناجي عطا');
     expect(preview).not.toContain('اسم قديم');
   });
 
@@ -376,15 +383,15 @@ describe('the steps the page is built from', () => {
   });
 
   it('saves all seven papers in one write, exactly as typed, at the version read', () => {
-    const typed = withBlock(structuredClone(DEFAULTS), 'tyres', 0, { name: 'النقيب  /  صلاح ' });
+    const typed = withBlock(structuredClone(DEFAULTS), 'tyres', 0, { name: 'النقيب  /  هشام ' });
     const body = setupBody(typed, 3);
     expect(Object.keys(body.papers)).toEqual([...FLEET_CUSTODY_PAPERS]);
-    expect(body.papers.tyres.blocks[0]!.name).toBe('النقيب  /  صلاح ');
+    expect(body.papers.tyres.blocks[0]!.name).toBe('النقيب  /  هشام ');
     expect(body.version).toBe(3);
     expect('version' in setupBody(typed, null), 'the first save carries no version').toBe(false);
     // What the server reads: the ends trimmed, the inner double spaces his.
     const parsed = SaveFleetCustodyPaperSettingsSchema.parse(body);
-    expect(parsed.papers.tyres.blocks[0]!.name).toBe('النقيب  /  صلاح');
+    expect(parsed.papers.tyres.blocks[0]!.name).toBe('النقيب  /  هشام');
     expect(parsed.papers.tyres.blocks[1]!.office).toBe('مدير إدارة  الحركة');
   });
 

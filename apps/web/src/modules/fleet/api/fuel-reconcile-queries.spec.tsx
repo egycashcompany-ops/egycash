@@ -134,7 +134,7 @@ describe('the keys', () => {
       sheetRow: 60,
       number: '5485640068837791',
       expiresAt: new Date('2029-05-31T00:00:00.000Z'),
-      password: '1234',
+      password: '0000',
       vehicleId: null,
       label: 'سفر 9',
     };

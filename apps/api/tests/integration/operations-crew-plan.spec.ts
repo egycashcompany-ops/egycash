@@ -33,6 +33,7 @@ import {
   type OperationsBankBranchDto,
   type OperationsBankDto,
   type OperationsCrewBoardDto,
+  type OperationsCrewBranchBoardDto,
   type OperationsCrewAttendanceDayDto,
   type OperationsCrewDirectoryDto,
   type OperationsCurrencyDto,
@@ -88,6 +89,12 @@ const DAY = shift(60);
 const OTHER = shift(61);
 
 let branchId = '';
+/**
+ * The fixture's «التشغيل» item «نقل أموال» — every van `mkVehicle` makes runs it, so each is a cash
+ * van of the fixture branch, the only vans the board per branch offers and saves
+ * (docs/12-planning/atm-crew-board.md D3, App. C.1).
+ */
+let fixtureCash = '';
 let departmentId = '';
 let jobTitleId = '';
 let typeId = '';
@@ -207,8 +214,9 @@ const mkEmployee = async (
 /**
  * «متطلبات الطاقم» for one employee, through its own screen's route. Since Round 23 the two role
  * flags decide which slot a person may newly take («ممنوع ان اعين قائد مكان اخصائى والعكس الا فى
- * حالة انه قائد اخصائى»), so every captain this file seats is ticked «قائد»; a specialist needs no
- * row at all — nobody ticked is a specialist.
+ * حالة انه قائد اخصائى»), so every captain this file seats is ticked «قائد»; since §20
+ * (docs/12-planning/atm-crew-board.md) every specialist is ticked «أخصائي» too — somebody ticked
+ * neither takes no slot newly.
  */
 const flag = async (
   employeeId: string,
@@ -234,6 +242,7 @@ const mkVehicle = async (code: string): Promise<string> => {
       joinedAt: '2024-01-01T00:00:00.000Z',
       licenseExpiresAt: '2027-01-01T00:00:00.000Z',
       branchId,
+      operationId: fixtureCash,
     });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return data<FleetVehicleDto>(res).id;
@@ -256,16 +265,18 @@ const board = async (date = DAY, token = adminToken): Promise<OperationsCrewBoar
   return data<OperationsCrewBoardDto>(res);
 };
 
+/** The board saves one branch's rows — the fixture's (docs/12-planning/atm-crew-board.md §7.2). */
 const save = (body: Record<string, unknown>, date = DAY, token = adminToken): request.Test =>
   request(app)
     .post('/api/v1/operations/crew-board')
     .set('Authorization', `Bearer ${token}`)
-    .send({ date, ...body });
+    .send({ date, branchId, ...body });
 
+/** A save's answer is the branch's board (§7.13). */
 const saved = async (body: Record<string, unknown>, date = DAY) => {
   const res = await save(body, date);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
-  return data<OperationsCrewBoardDto & { changedCount: number }>(res);
+  return data<OperationsCrewBranchBoardDto & { changedCount: number }>(res);
 };
 
 const types = async (query = '', token = adminToken): Promise<OperationsShiftTypeDto[]> => {
@@ -366,6 +377,12 @@ beforeAll(async () => {
     .send({ name: { ar: 'مصفحة تشغيلة', en: 'Plan Armored' }, maintenanceIntervalKm: 10_000 });
   expect(type.status).toBe(201);
   typeId = data<FleetVehicleTypeDto>(type).id;
+  const cash = await request(app)
+    .post('/api/v1/fleet/catalog-items')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ kind: 'operation', name: { ar: 'نقل أموال', en: 'Cash transfer' } });
+  expect(cash.status, JSON.stringify(cash.body)).toBe(201);
+  fixtureCash = data<{ id: string }>(cash).id;
 
   van1 = await mkVehicle('OPS-P1');
   van2 = await mkVehicle('OPS-P2');
@@ -381,8 +398,10 @@ beforeAll(async () => {
   spec3 = await mkEmployee('أخصائي التشغيلة الثالث');
   drv1 = await mkEmployee('سائق التشغيلة الأول', driverSeat);
   drv2 = await mkEmployee('سائق التشغيلة الثاني', driverSeat);
-  // Round 23: a captain's slot takes a captain — the three are ticked «قائد» on «متطلبات الطاقم».
+  // Round 23: a captain's slot takes a captain — the three are ticked «قائد» on «متطلبات الطاقم»;
+  // §20: a specialist's slot, somebody ticked «أخصائي».
   for (const captain of [cap1, cap2, cap3]) await flag(captain, { isCaptain: true });
+  for (const specialist of [spec1, spec2, spec3]) await flag(specialist, { isSpecialist: true });
 
   for (const date of [DAY, OTHER]) {
     const roster = await request(app)
@@ -1905,7 +1924,7 @@ describe('Round 23 — a captain’s slot takes a captain, a specialist’s a sp
     expect(dto.vehiclelessRows).toEqual([]);
   });
 
-  it('counts nobody ticked, and nobody with no requirements row, as a specialist', async () => {
+  it('seats nobody ticked, and nobody with no requirements row, in any slot (§20)', async () => {
     for (const employeeId of [unticked, rowless]) {
       const res = await save(
         { rows: [{ vehicleId: van2, captainEmployeeIds: [employeeId] }] },
@@ -1918,20 +1937,20 @@ describe('Round 23 — a captain’s slot takes a captain, a specialist’s a sp
         message: employeeId,
       });
     }
-    // …and a specialist's slot takes them both.
-    const planned = await saved(
-      {
-        rows: [
-          { vehicleId: van2, specialist1EmployeeIds: [unticked], specialist2EmployeeIds: [rowless] },
-        ],
-      },
-      ROLE_DAY,
-    );
-    expect(vanRow(planned, van2)?.crew).toMatchObject({
-      specialist1EmployeeIds: [unticked],
-      specialist2EmployeeIds: [rowless],
-    });
-    await saved({ rows: [{ vehicleId: van2 }] }, ROLE_DAY);
+    // §20 (the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى») — and no specialist's slot
+    // takes them either: the role is only the one ticked. Round 23 read them as specialists.
+    for (const employeeId of [unticked, rowless]) {
+      for (const slot of ['specialist1EmployeeIds', 'specialist2EmployeeIds']) {
+        const res = await save({ rows: [{ vehicleId: van2, [slot]: [employeeId] }] }, ROLE_DAY);
+        expect(res.status, JSON.stringify(res.body)).toBe(422);
+        expect(errorOf(res).details?.[0], slot).toEqual({
+          field: 'employeeId',
+          code: 'NOT_A_SPECIALIST',
+          message: employeeId,
+        });
+      }
+    }
+    expect(vanRow(await board(ROLE_DAY), van2)?.crew).toBeNull();
   });
 
   it('seats a captain-specialist anywhere — the captain’s slot, either specialist’s', async () => {
@@ -2097,7 +2116,7 @@ describe('Round 23 — a captain’s slot takes a captain, a specialist’s a sp
       await saved(
         {
           rows: [
-            { vehicleId: van2, captainEmployeeIds: [onlyCaptain], specialist1EmployeeIds: [rowless] },
+            { vehicleId: van2, captainEmployeeIds: [onlyCaptain], specialist1EmployeeIds: [spec1] },
             { vehicleId: van3, captainEmployeeIds: [both], specialist2EmployeeIds: [onlySpecialist] },
           ],
         },
@@ -2105,7 +2124,7 @@ describe('Round 23 — a captain’s slot takes a captain, a specialist’s a sp
       );
       expect(read).toHaveBeenCalledTimes(1);
       expect([...(read.mock.calls[0]?.[0] ?? [])].sort()).toEqual(
-        [onlyCaptain, rowless, both, onlySpecialist].sort(),
+        [onlyCaptain, spec1, both, onlySpecialist].sort(),
       );
     } finally {
       read.mockRestore();
@@ -2131,6 +2150,7 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
   let parkedCar = ''; // OPS-P7 — out of service
   let goneCar = ''; // OPS-P8 — deleted
   let specialistOnly = ''; // ticked nothing — a specialist, never a captain
+  let r24 = ''; // «نقل أموال الجولة 24» — the Fleet operation the setting names here; OPS-P9 runs it
 
   const orgCtx = (): AuthContext => ({
     userId: adminId,
@@ -2151,6 +2171,25 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
     });
   const free = (dto: OperationsCrewBoardDto) =>
     dto.freeVehicles.map((car) => [car.vehicleCode, car.group]);
+  /**
+   * This block's saves. It narrows the cash setting to its own R24 item, which the free-car groups
+   * of the unbranched board read; since the board per branch a van NEWLY placed must be cash
+   * (docs/12-planning/atm-crew-board.md DC-8), and every other fixture van runs the fixture's
+   * item. So each save runs with both items named, and the R24 item alone is put back after it,
+   * for the unbranched reads (App. C.1).
+   */
+  const withBothCash = async <T>(write: () => PromiseLike<T>): Promise<T> => {
+    await setCashOperations([r24, fixtureCash]);
+    try {
+      return await write();
+    } finally {
+      await setCashOperations([r24]);
+    }
+  };
+  const r24Save = (body: Record<string, unknown>, date: string) =>
+    withBothCash(() => save(body, date));
+  const r24Saved = (body: Record<string, unknown>, date: string) =>
+    withBothCash(() => saved(body, date));
 
   beforeAll(async () => {
     cashCar = await mkVehicle('OPS-P9');
@@ -2171,12 +2210,12 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ kind: 'operation', name: { ar: 'نقل أموال الجولة 24', en: 'Cash transfer R24' } });
     expect(operation.status, JSON.stringify(operation.body)).toBe(201);
-    const operationId = data<{ id: string }>(operation).id;
+    r24 = data<{ id: string }>(operation).id;
     await FleetVehicleModel.collection.updateOne(
       { _id: new Types.ObjectId(cashCar) },
-      { $set: { operationId: new Types.ObjectId(operationId) } },
+      { $set: { operationId: new Types.ObjectId(r24) } },
     );
-    await setCashOperations([operationId]);
+    await setCashOperations([r24]);
 
     const roster = await request(app)
       .post('/api/v1/fleet/roster')
@@ -2190,6 +2229,8 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
       });
     expect(roster.status, JSON.stringify(roster.body)).toBe(200);
     specialistOnly = await mkEmployee('أخصائي الجولة الرابعة والعشرين');
+    // §20: a specialist is ticked «أخصائي» — nobody ticked neither takes a slot newly.
+    await flag(specialistOnly, { isSpecialist: true });
   });
 
   afterAll(async () => {
@@ -2234,16 +2275,22 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
         { employeeId: drv2, fullNameAr: 'سائق التشغيلة الثاني' },
       ],
     });
-    const planned = await saved({ rows: [{ vehicleId: van1, captainEmployeeIds: [cap1] }] }, ROSTERED);
+    const planned = await r24Saved(
+      { rows: [{ vehicleId: van1, captainEmployeeIds: [cap1] }] },
+      ROSTERED,
+    );
     expect(planned.freeVehicles.map((car) => car.vehicleId)).not.toContain(van1);
     // Emptied to NOTHING (no people, no field) and holding no leg, a roster van has no crew again.
-    const emptied = await saved({ rows: [{ vehicleId: van1 }] }, ROSTERED);
+    const emptied = await r24Saved({ rows: [{ vehicleId: van1 }] }, ROSTERED);
     expect(vanRow(emptied, van1)?.crew).not.toBeNull();
     expect(emptied.freeVehicles[0]).toMatchObject({ vehicleId: van1, group: 'roster' });
   });
 
   it('saves a van the roster does NOT have, and lists it as a van row with no roster row', async () => {
-    const res = await saved({ rows: [{ vehicleId: otherCar, captainEmployeeIds: [cap1] }] }, BARE);
+    const res = await r24Saved(
+      { rows: [{ vehicleId: otherCar, captainEmployeeIds: [cap1] }] },
+      BARE,
+    );
     expect(res.changedCount).toBe(1);
     expect(res.rows).toHaveLength(1);
     expect(res.rows[0]).toMatchObject({
@@ -2269,18 +2316,18 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
         ?.assignedVehicleId,
     ).toBe(otherCar);
     // A van picked with nothing else on it is still a row — the van IS its content.
-    const bare = await saved({ rows: [{ vehicleId: cashCar }] }, BARE);
+    const bare = await r24Saved({ rows: [{ vehicleId: cashCar }] }, BARE);
     expect(vanRow(bare, cashCar)?.fleetDutyAssignmentId).toBeNull();
-    await saved({ rows: [], removeCrewAssignmentIds: [vanRow(bare, cashCar)?.crew?.id] }, BARE);
+    await r24Saved({ rows: [], removeCrewAssignmentIds: [vanRow(bare, cashCar)?.crew?.id] }, BARE);
   });
 
   it('GIVES a saved row without a van a van IN PLACE — the same row, its id kept', async () => {
-    const created = await saved(
+    const created = await r24Saved(
       { rows: [{ vehicleId: null, captainEmployeeIds: [cap2], specialist1EmployeeIds: [spec2] }] },
       BARE,
     );
     const looseId = created.vehiclelessRows[0]?.id as string;
-    const given = await saved(
+    const given = await r24Saved(
       {
         rows: [
           {
@@ -2315,12 +2362,12 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
       ),
     );
     // Sent again with the same van, it is that row's plain edit; another van is refused.
-    const edited = await saved(
+    const edited = await r24Saved(
       { rows: [{ vehicleId: cashCar, crewAssignmentId: looseId, captainEmployeeIds: [cap2] }] },
       BARE,
     );
     expect(vanRow(edited, cashCar)?.crew?.specialist1EmployeeIds).toEqual([]);
-    const swap = await save(
+    const swap = await r24Save(
       { rows: [{ vehicleId: otherCar, crewAssignmentId: looseId, captainEmployeeIds: [cap2] }] },
       BARE,
     );
@@ -2329,14 +2376,14 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
   });
 
   it('gives a roster van whose row was emptied — that empty row released, the roster row anchored', async () => {
-    const created = await saved(
+    const created = await r24Saved(
       { rows: [{ vehicleId: null, captainEmployeeIds: [cap3], notes: 'r24-roster' }] },
       ROSTERED,
     );
     const looseId = created.vehiclelessRows[0]?.id as string;
     const emptyRowId = vanRow(created, van1)?.crew?.id as string; // emptied in the case above
     expect(emptyRowId).toBeDefined();
-    const given = await saved(
+    const given = await r24Saved(
       {
         rows: [
           { vehicleId: van1, crewAssignmentId: looseId, captainEmployeeIds: [cap3], notes: 'r24-roster' },
@@ -2352,9 +2399,12 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
       true,
     );
     // A roster van whose row holds somebody is TAKEN.
-    const other = await saved({ rows: [{ vehicleId: null, captainEmployeeIds: [cap2] }] }, ROSTERED);
+    const other = await r24Saved(
+      { rows: [{ vehicleId: null, captainEmployeeIds: [cap2] }] },
+      ROSTERED,
+    );
     const otherId = other.vehiclelessRows[0]?.id as string;
-    const taken = await save(
+    const taken = await r24Save(
       { rows: [{ vehicleId: van1, crewAssignmentId: otherId, captainEmployeeIds: [cap2] }] },
       ROSTERED,
     );
@@ -2368,12 +2418,17 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
       ],
     });
     // A ROSTER van's row is still only emptied, never removed.
-    expect((await save({ rows: [], removeCrewAssignmentIds: [looseId] }, ROSTERED)).status).toBe(422);
+    expect((await r24Save({ rows: [], removeCrewAssignmentIds: [looseId] }, ROSTERED)).status).toBe(
+      422,
+    );
   });
 
   it('refuses a van in the workshop, one out of service or deleted, and one another row holds', async () => {
     const before = await board(BARE);
-    const workshop = await save({ rows: [{ vehicleId: van4, captainEmployeeIds: [cap3] }] }, BARE);
+    const workshop = await r24Save(
+      { rows: [{ vehicleId: van4, captainEmployeeIds: [cap3] }] },
+      BARE,
+    );
     expect(workshop.status, JSON.stringify(workshop.body)).toBe(422);
     expect(errorOf(workshop)).toMatchObject({
       code: ErrorCodes.OPERATIONS_CREW_VEHICLE_IN_WORKSHOP,
@@ -2383,7 +2438,7 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
       ],
     });
     for (const car of [parkedCar, goneCar, new Types.ObjectId().toString()]) {
-      const res = await save({ rows: [{ vehicleId: car, captainEmployeeIds: [cap3] }] }, BARE);
+      const res = await r24Save({ rows: [{ vehicleId: car, captainEmployeeIds: [cap3] }] }, BARE);
       expect(res.status, car).toBe(422);
       expect(errorOf(res)).toMatchObject({
         code: ErrorCodes.OPERATIONS_CREW_VEHICLE_NOT_ACTIVE,
@@ -2395,9 +2450,9 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
     }
     // OPS-P10 is held (the case above): a row given it is refused, naming the row that holds it…
     const holderId = vanRow(before, otherCar)?.crew?.id as string;
-    const loose = await saved({ rows: [{ vehicleId: null, captainEmployeeIds: [cap3] }] }, BARE);
+    const loose = await r24Saved({ rows: [{ vehicleId: null, captainEmployeeIds: [cap3] }] }, BARE);
     const looseId = loose.vehiclelessRows[0]?.id as string;
-    const taken = await save(
+    const taken = await r24Save(
       { rows: [{ vehicleId: otherCar, crewAssignmentId: looseId, captainEmployeeIds: [cap3] }] },
       BARE,
     );
@@ -2408,7 +2463,7 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
       message: holderId,
     });
     // …and taken, once that row is removed in the same save (off the roster, it may be).
-    const freed = await saved(
+    const freed = await r24Saved(
       {
         rows: [{ vehicleId: otherCar, crewAssignmentId: looseId, captainEmployeeIds: [cap3] }],
         removeCrewAssignmentIds: [holderId],
@@ -2428,7 +2483,7 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
     const TWO_DESKS = shift(102);
     expect((await board(TWO_DESKS)).freeVehicles.map((car) => car.vehicleId)).toContain(otherCar);
     // Desk B crews OPS-P10 first — a new row, by the van alone.
-    const byB = await saved(
+    const byB = await r24Saved(
       { rows: [{ vehicleId: otherCar, captainEmployeeIds: [cap1], notes: 'desk B' }] },
       TWO_DESKS,
     );
@@ -2436,7 +2491,7 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
     expect(rowB).toBeDefined();
     // Desk A, still on its read, saves its new row with OPS-P10: no row id, it knows of none. Off
     // the roster that is a NEW row, never «the van's row» — refused, naming the row that holds it.
-    const byA = await save(
+    const byA = await r24Save(
       { rows: [{ vehicleId: otherCar, captainEmployeeIds: [cap2], notes: 'desk A' }] },
       TWO_DESKS,
     );
@@ -2458,7 +2513,7 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
     });
     expect(after.rows).toHaveLength(1);
     // B's own edits name the row (the board always names a saved row) and go through…
-    const edited = await saved(
+    const edited = await r24Saved(
       {
         rows: [
           { vehicleId: otherCar, crewAssignmentId: rowB, captainEmployeeIds: [cap1], notes: 'B2' },
@@ -2468,7 +2523,7 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
     );
     expect(vanRow(edited, otherCar)?.crew).toMatchObject({ id: rowB, notes: 'B2' });
     // …and a new row takes the van once B's row is removed in the same save (off the roster, it may be).
-    const moved = await saved(
+    const moved = await r24Saved(
       {
         rows: [{ vehicleId: otherCar, captainEmployeeIds: [cap2], notes: 'desk A' }],
         removeCrewAssignmentIds: [rowB],
@@ -2481,14 +2536,14 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
 
   it('counts a row GIVEN a van as new seats — the round-23 slot rule judges its people again', async () => {
     // A specialist held in the captain's slot of a row without a van (seated before the rule).
-    const created = await saved({ rows: [{ vehicleId: null, notes: 'r24-held' }] }, BARE);
+    const created = await r24Saved({ rows: [{ vehicleId: null, notes: 'r24-held' }] }, BARE);
     const heldId = created.vehiclelessRows.find((row) => row.notes === 'r24-held')?.id as string;
     await OperationsCrewAssignmentModel.updateOne(
       { _id: heldId },
       { $set: { captainEmployeeIds: [new Types.ObjectId(specialistOnly)] } },
     ).exec();
     // Its own edits keep the held seat…
-    const edited = await save(
+    const edited = await r24Save(
       {
         rows: [
           {
@@ -2504,7 +2559,7 @@ describe('Round 24 — «بدون سيارة» offers every car without a crew, 
     );
     expect(edited.status, JSON.stringify(edited.body)).toBe(200);
     // …given a van, he is put on it anew, and refused.
-    const onDay = await save(
+    const onDay = await r24Save(
       {
         rows: [
           {

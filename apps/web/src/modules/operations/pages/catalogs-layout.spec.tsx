@@ -255,13 +255,17 @@ const tagWith = (html: string, attr: string): string => {
 describe('the kinds as a row of cards — still a real tab list', () => {
   const html = render('/operations/catalogs?kind=branches');
 
-  it('is a tablist of the five kinds, in the screen’s order', () => {
+  it('is a tablist of the six kinds, in the screen’s order', () => {
     expect(tagWith(html, 'data-catalog-kinds="true"')).toContain('role="tablist"');
     expect(tagWith(html, 'data-catalog-kinds="true"')).toContain(
       `aria-label="${ar('operations.catalogs.kinds')}"`,
     );
     const kinds = [...html.matchAll(/data-catalog-kind="(\w+)"/g)].map((m) => m[1]);
     expect(kinds).toEqual([...OPERATIONS_CATALOG_KINDS]);
+    // From `md` they share one row, a column each.
+    expect(tagWith(html, 'data-catalog-kinds="true"')).toContain(
+      `md:grid-cols-${OPERATIONS_CATALOG_KINDS.length}`,
+    );
     for (const kind of OPERATIONS_CATALOG_KINDS) {
       expect(html).toContain(`>${ar(`operations.catalogs.tab.${kind}`)}<`);
     }
@@ -305,21 +309,24 @@ describe('the kinds as a row of cards — still a real tab list', () => {
 
   // Round 34 verifier — measured on the built web at 768 and 820: the five cards share the row from
   // `md` at 134–145px each, and with the icon BESIDE the name «أنواع التشغيل» had 56px and was cut
-  // («أنواع التـ…»). From `md` to `lg` the icon sits ABOVE the name (the name has the card's whole
-  // width, 110px at 768); from `lg` (171px at 1024) it is beside it again; on a phone the row
-  // scrolls and each card keeps its own 176px, the icon beside.
-  it('from md to lg the icon sits above the name, so «أنواع التشغيل» is not cut on a tablet', () => {
+  // («أنواع التـ…»). From `md` the icon sits ABOVE the name (the name has the card's whole width);
+  // on a phone the row scrolls and each card keeps its own 176px, the icon beside.
+  // «القطاعات» (2026-12-01) makes six cards: 110px each at 768 (86px for the name — «أنواع التشغيل»
+  // is 80px in Cairo bold 13px), 141px at 1024 beside the rail, where the icon BESIDE the name would
+  // leave it 65px — so it sits above the name up to `xl`, and beside it from there (183px at 1280).
+  it('from md to xl the icon sits above the name, so «أنواع التشغيل» is not cut on a tablet', () => {
     for (const kind of OPERATIONS_CATALOG_KINDS) {
       const card = tagWith(html, `data-catalog-kind="${kind}"`);
       const classes = (/class="([^"]*)"/.exec(card)?.[1] ?? '').split(' ');
       // A phone: one row, scrolling, the card its own width with the icon beside the name.
       expect(classes).toEqual(expect.arrayContaining(['flex', 'w-44', 'items-center']));
-      // A tablet: the five share the row — the icon above the name.
+      // A tablet and a small computer: the six share the row — the icon above the name.
       expect(classes).toEqual(
         expect.arrayContaining(['md:w-auto', 'md:flex-col', 'md:items-start']),
       );
-      // A computer: beside it again.
-      expect(classes).toEqual(expect.arrayContaining(['lg:flex-row', 'lg:items-center']));
+      expect(classes).not.toContain('lg:flex-row');
+      // A wide computer: beside it again.
+      expect(classes).toEqual(expect.arrayContaining(['xl:flex-row', 'xl:items-center']));
     }
   });
 });

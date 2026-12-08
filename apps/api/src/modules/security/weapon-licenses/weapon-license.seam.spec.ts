@@ -12,7 +12,7 @@ const licence = (overrides: Partial<SecurityWeaponLicenseDoc> = {}): SecurityWea
   ({
     _id: new Types.ObjectId(),
     employeeId: new Types.ObjectId(),
-    employeeCode: '0100026',
+    employeeCode: '9910026',
     branchId: null,
     ownership: 'company',
     weaponRef: null,

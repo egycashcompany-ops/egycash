@@ -5,12 +5,17 @@
 // of the button), so it never counts as a card. Once printed, the card waits for its handover:
 // (1) print the receipt (إقرار الاستلام), (2) the employee signs it and takes the card, (3) HR
 // confirms here — and only that confirmation counts the card, once.
+//
+// THE SIGNATURE. The card's artwork is unsigned; the signature is a private picture from
+// «إعدادات الكارنيه», fetched and drawn only here, in a session holding the card's print grant, and
+// only when one is on file — otherwise the card prints unsigned and says so above the button.
 import { useState } from 'react';
 import { type EmployeeDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
+import { useCan } from '../../../../../platform/rbac/Can';
 import { useAppSelector } from '../../../../../store';
 import { Button } from '../../../../../shared/ui/Button';
-import { CheckIcon, FileIcon, PrinterIcon } from '../../../../../shared/ui/icons';
+import { CheckIcon, CogIcon, FileIcon, PrinterIcon } from '../../../../../shared/ui/icons';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { cn } from '../../../../../shared/lib/cn';
 import { errorMessage } from '../../../../../shared/lib/errors';
@@ -29,6 +34,8 @@ import { PhotoDialog } from '../components/EmployeePhoto';
 import { IdCardPreview, faceOf, useIdCardCanvases } from './IdCardPreview';
 import { printCardPages, printHtml } from './print-card';
 import { RECEIPT_STYLE, receiptHtml } from './card-receipt';
+import { useIdCardSettings, useIdCardSignatureUrl } from './id-card-settings-api';
+import { IdCardSettingsDialog } from './IdCardSettingsDialog';
 
 /** One numbered step of the handover: done, current, or still ahead. */
 const Step = ({
@@ -75,7 +82,10 @@ export const IdCardPanel = ({
   onPrinted?: () => void;
 }): JSX.Element => {
   const t = useT();
+  const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  // The card's print grant: the only session that reads the signer and draws the signature.
+  const mayPrint = can('employee.editPersonal');
   // The live file, not the row the dialog was opened with: a photo added from here is on the card
   // at once (the upload writes this cache), instead of the snapshot that still says «no photo».
   const live = useEmployee(employee.id);
@@ -88,13 +98,20 @@ export const IdCardPanel = ({
   const [photoOpen, setPhotoOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settings = useIdCardSettings(mayPrint);
+  const signature = useIdCardSignatureUrl(settings.data, mayPrint);
   const { canvases, frontUrl, backUrl, ready } = useIdCardCanvases(
-    faceOf(card.data, locale),
+    faceOf(card.data, locale, settings.data),
     photo.url,
+    signature.url,
   );
 
-  if (card.isLoading) return <LoadingState />;
+  if (card.isLoading || settings.isLoading) return <LoadingState />;
   if (card.isError) return <ErrorState error={card.error} onRetry={() => void card.refetch()} />;
+  if (settings.isError) {
+    return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
+  }
 
   const summary = current.idCard ?? card.data?.summary;
   const received = summary?.receivedCount ?? 0;
@@ -107,6 +124,11 @@ export const IdCardPanel = ({
   const missingPhoto = current.personal.photoFileId === null;
   // A photo on file that has not been drawn yet must not print a card without it.
   const photoPending = !missingPhoto && photo.url === null;
+  // No signature on file — or one on file that could not be read (removed meanwhile, refused, still
+  // with the virus scanner after every retry): the card prints unsigned, and the panel says so.
+  const unsigned = settings.data?.hasSignature !== true || signature.missing;
+  // Nor a signature on file that is still on its way: the card waits until it is drawn.
+  const signaturePending = !unsigned && signature.url === null;
   const missingNationalId = (card.data?.nationalId ?? '') === '';
 
   const print = async (): Promise<void> => {
@@ -175,7 +197,7 @@ export const IdCardPanel = ({
             })}
       </p>
 
-      {(missingPhoto || missingNationalId) && (
+      {(missingPhoto || missingNationalId || unsigned) && (
         <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           {missingPhoto && (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -186,6 +208,16 @@ export const IdCardPanel = ({
             </div>
           )}
           {missingNationalId && <p>{t('employees.idCard.noNationalId')}</p>}
+          {unsigned && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{t('employees.idCard.unsigned')}</span>
+              {settings.data?.canEdit === true && (
+                <Button size="sm" variant="secondary" onClick={() => setSettingsOpen(true)}>
+                  {t('employees.idCard.settings.upload')}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -298,7 +330,7 @@ export const IdCardPanel = ({
         <Button
           variant={awaiting ? 'secondary' : 'primary'}
           leftIcon={<PrinterIcon className="h-4 w-4" />}
-          disabled={!ready || photoPending}
+          disabled={!ready || photoPending || signaturePending}
           loading={printing}
           onClick={() => void print()}
         >
@@ -320,7 +352,25 @@ export const IdCardPanel = ({
             {t('employees.idCard.receipt.print')}
           </Button>
         )}
+        {settings.data !== undefined && (
+          <Button
+            variant="ghost"
+            leftIcon={<CogIcon className="h-4 w-4" />}
+            onClick={() => setSettingsOpen(true)}
+          >
+            {t('employees.idCard.settings.open')}
+          </Button>
+        )}
       </div>
+
+      {settings.data !== undefined && (
+        <IdCardSettingsDialog
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          settings={settings.data}
+          signatureUrl={signature.url}
+        />
+      )}
 
       <PhotoDialog
         employee={current}

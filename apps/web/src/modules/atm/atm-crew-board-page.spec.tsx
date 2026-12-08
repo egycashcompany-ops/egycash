@@ -1,0 +1,646 @@
+// «لوحة تشغيلة الصراف الآلي» — the page (docs/12-planning/atm-crew-board.md §10.3, §10.8–§10.12,
+// §12.7). The suite runs in node with no DOM, as the module's other page specs (`control-page.spec.tsx`):
+// the page is read as source — what it imports, declares and passes — and server-rendered on a seeded
+// cache — what it draws. Every id, code, plate and name below is invented.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { describe, expect, it } from 'vitest';
+import type {
+  AtmCrewBoardDto,
+  AtmCrewContextDto,
+  AtmCrewPersonDto,
+  AtmCrewRowDto,
+  Locale,
+  MeDto,
+  OperationsShiftTypeDto,
+} from '@ecms/contracts';
+import { localeSlice } from '../../store/localeSlice';
+import { authSlice } from '../../store/authSlice';
+import { uiSlice } from '../../store/uiSlice';
+import { translate } from '../../platform/localization/i18n';
+import { ROW_BAR } from '../operations/components/shift-type-look';
+import { cairoToday } from '../operations/lib/shipment-history';
+import { AtmCrewBoardPage } from './pages/AtmCrewBoardPage';
+import { atmCrewBoardKey, atmCrewContextKey } from './api/crew-queries';
+
+const read = (rel: string): string =>
+  readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+const PAGE = read('./pages/AtmCrewBoardPage.tsx');
+const API = read('./api/crew-api.ts');
+
+const t = (key: string, params?: Record<string, string | number>, locale: Locale = 'ar'): string =>
+  translate(locale, key, params);
+/** What a slice of markup reads as: its tags gone, the quotes read back, the spaces one. */
+const text = (html: string): string =>
+  html
+    .replace(/<[^>]+>/gu, ' ')
+    .replace(/&quot;/gu, '"')
+    .replace(/&#x27;/gu, "'")
+    .replace(/\s+/gu, ' ');
+
+const BRANCH = 'b5000000000000000000a001';
+const OTHER = 'b5000000000000000000a002';
+const V1 = 'v5000000000000000000a001';
+const V2 = 'v5000000000000000000a002';
+const L1 = 'e5000000000000000000a001';
+const S1 = 'e5000000000000000000a011';
+const DAY = '2099-01-15';
+const TYPE = 't5000000000000000000a001';
+
+const saved = (id: string, over: Partial<AtmCrewRowDto> = {}): AtmCrewRowDto => ({
+  id,
+  vehicleId: null,
+  shift: 'morning',
+  sectorId: null,
+  direction: null,
+  plannedTime: null,
+  shiftTypeId: null,
+  rowColour: null,
+  leaderEmployeeId: null,
+  specialist1EmployeeId: null,
+  specialist2EmployeeId: null,
+  createdAt: '2099-01-14T08:00:00.000Z',
+  ...over,
+});
+
+const shiftType = (
+  id: string,
+  colour: OperationsShiftTypeDto['colour'],
+): OperationsShiftTypeDto => ({
+  id,
+  name: 'نوع تجريبي',
+  nameEn: null,
+  colour,
+  sortOrder: 0,
+  isActive: true,
+  version: 0,
+  createdAt: '2099-01-01T00:00:00.000Z',
+  updatedAt: '2099-01-01T00:00:00.000Z',
+});
+
+const person = (employeeId: string, over: Partial<AtmCrewPersonDto> = {}): AtmCrewPersonDto => ({
+  employeeId,
+  code: employeeId.slice(-4),
+  fullNameAr: `موظف تجريبي ${employeeId.slice(-2)}`,
+  status: 'active',
+  jobTitle: null,
+  phone: null,
+  branchId: BRANCH,
+  role: 'specialist',
+  roleRecorded: true,
+  inCrew: true,
+  availability: null,
+  ...over,
+});
+
+const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
+  date: DAY,
+  today: `${cairoToday()}T00:00:00.000Z`,
+  past: false,
+  branch: { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' } },
+  canPlan: true,
+  version: 2,
+  filedAs: [BRANCH],
+  vans: [
+    {
+      vehicleId: V1,
+      vehicleCode: 'ATM-T51',
+      uncoded: null,
+      onRoster: true,
+      drivers: [],
+      isAtmVan: true,
+      main: null,
+      evening: null,
+    },
+    {
+      vehicleId: V2,
+      vehicleCode: 'ATM-T52',
+      uncoded: null,
+      onRoster: true,
+      drivers: [],
+      isAtmVan: true,
+      main: saved('r5000000000000000000a002', { vehicleId: V2, leaderEmployeeId: L1 }),
+      evening: saved('r5000000000000000000a012', {
+        vehicleId: V2,
+        shift: 'evening',
+        specialist1EmployeeId: S1,
+      }),
+    },
+  ],
+  vehiclelessRows: [],
+  freeVans: [],
+  workshopVehicleIds: [],
+  unidentifiedVehicles: 0,
+  people: [person(L1, { role: 'leader' }), person(S1)],
+  peopleSource: 'configured',
+  sectors: [],
+  directions: ['منطقة تجريبية'],
+  shiftTypes: [],
+  ...over,
+});
+
+const ONE_BRANCH: AtmCrewContextDto = {
+  branches: [{ id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' }, canPlan: true }],
+  defaultBranchId: BRANCH,
+};
+
+const me = (permissions: readonly string[]): MeDto =>
+  ({
+    id: 'u-1',
+    permissions: Object.fromEntries(permissions.map((key) => [key, 'organization'])),
+  }) as unknown as MeDto;
+const PLANNER = ['atmCrew.view', 'atmCrew.plan', 'atmSettings.manage'];
+
+const render = (
+  options: {
+    board?: Partial<AtmCrewBoardDto>;
+    /** The branch whose board is answered (the page asks only the branch it opens on). */
+    boardBranch?: string;
+    context?: AtmCrewContextDto;
+    permissions?: readonly string[];
+    locale?: Locale;
+  } = {},
+): string => {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  qc.setQueryData(atmCrewContextKey(), options.context ?? ONE_BRANCH);
+  qc.setQueryData(atmCrewBoardKey(DAY, options.boardBranch ?? BRANCH), boardOf(options.board));
+  const locale = options.locale ?? 'ar';
+  const store = configureStore({
+    reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+    preloadedState: {
+      locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
+      auth: { me: me(options.permissions ?? PLANNER), status: 'signedIn' as const },
+      ui: { theme: 'dark' as const, sidebarOpen: false },
+    },
+  });
+  return renderToStaticMarkup(
+    <Provider store={store}>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[`/atm/crew-board?date=${DAY}`]}>
+          <Routes>
+            <Route path="/atm/crew-board" element={<AtmCrewBoardPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </Provider>,
+  );
+};
+
+/** An element's opening tag, by an attribute it carries. */
+const tagOf = (html: string, mark: string): string => {
+  const at = html.indexOf(mark);
+  expect(at, mark).toBeGreaterThan(-1);
+  return html.slice(html.lastIndexOf('<', at), html.indexOf('>', at) + 1);
+};
+
+describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () => {
+  it('imports the shared pieces and defines none of them', () => {
+    for (const piece of [
+      'CrewPlanPool',
+      'CrewPlanSlot',
+      'CrewSlotPicker',
+      'CrewVehiclePicker',
+      'CrewSwapDialog',
+      'CrewVehicleHoverCode',
+      'DirectionPicker',
+      'TimePicker',
+      'ShiftTypePicker',
+      'RowColourPicker',
+      'VanPicker',
+      'CrewPlanHand',
+      'ViewOnlyMark',
+      'RecordMark',
+    ]) {
+      expect(PAGE, piece).toMatch(
+        new RegExp(`\\b${piece}\\b[^\\n]*\\n?[^]*from '\\.\\./\\.\\./operations/`),
+      );
+      expect(PAGE, piece).not.toMatch(new RegExp(`const ${piece}\\b`));
+    }
+    for (const lib of [
+      'crew-drag',
+      'crew-undo',
+      'crew-plan-filter',
+      'crew-record',
+      'crew-branch',
+    ]) {
+      expect(PAGE).toContain(`from '../../operations/lib/${lib}'`);
+    }
+  });
+
+  it('passes the opt-in props: the pools’ search only, one a slot, its own list, its own swap model', () => {
+    expect(PAGE).toContain('<CrewPlanScopeProvider value="atm">');
+    expect(PAGE).toContain('flagFilters={false}');
+    expect(PAGE).toContain('capacity={1}');
+    expect(PAGE).toMatch(
+      /offer=\{\{\s*list: \(search\) => atmSlotPickList\(crew, rows, picker, search\),\s*roles: atmSlotRoles\(picker\.slot\),/u,
+    );
+    expect(PAGE).toContain('model={ATM_SWAP_MODEL}');
+    // An archived «القطاع» stays on its row in the swap, as an archived type does: the save refuses
+    // one newly given — unless the receiving row's saved row already holds it.
+    expect(PAGE).toMatch(
+      /fieldMayGo: \(field, value, toKey\) => \{\s*if \(field !== 'sectorId'\) return true;[^]*?serverRows\.some\(\(row\) => row\.key === toKey && row\.sectorId === value\)/u,
+    );
+    expect(PAGE).toContain('replaySwap(a, b, steps, swapRules, ATM_SWAP_MODEL)');
+    expect(PAGE).toContain('swapChanged({ a, b }, after, ATM_SWAP_MODEL)');
+  });
+
+  it('declares what it remembers, in the page itself (§10.1 step 3)', () => {
+    expect(PAGE).toContain("const REMEMBERED_FILTERS = ['branch'] as const;");
+    expect(PAGE).toContain('useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);');
+  });
+
+  it('sends the branch with every read and the save', () => {
+    expect(PAGE).toContain('useAtmCrewBoard(date, branch)');
+    expect(API).toContain('buildQuery({ date: date ?? undefined, branchId })');
+    expect(PAGE).toContain('toAtmPlan(day, branch, board.data.version, board.data.filedAs, rows)');
+    // The web's pre-save check is the plan schema's own function (§8.1).
+    expect(PAGE).toContain('atmCrewPlanIssues(sent.body.rows)');
+  });
+
+  it('carries none of the acts of §1.4', () => {
+    for (const absent of [
+      'TypeColoursCard',
+      'useOperationsStandingCrew',
+      'useDirectionAreaAdd',
+      'data-standing-toggle',
+      'data-type-colours-open',
+      'CrewRosterNotice',
+    ]) {
+      expect(PAGE, absent).not.toContain(absent);
+    }
+    const html = render();
+    expect(html).not.toContain('data-standing-toggle');
+    expect(html).not.toContain('data-type-colours-open');
+  });
+});
+
+describe('the board as drawn', () => {
+  // §18 — the owner, 2026-12-06: «شيل كلمة يوم التشغيلة دى». The day box draws no words on the bar;
+  // the date keeps its name for a screen reader.
+  it('the day box draws no «يوم التشغيلة», in both languages; the date keeps its name', () => {
+    expect(PAGE.replace(/\s+/gu, ' ')).toContain(
+      '<DayBox label={t(\'operations.crewPlan.day\')} value={day} min="" onChange={setDay} hideLabel />',
+    );
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({ locale });
+      const bar = html.slice(html.indexOf('data-crew-plan-bar="true"'));
+      const words = t('operations.crewPlan.day', undefined, locale);
+      expect(tagOf(bar, 'data-distribution-day="true"')).toContain(`aria-label="${words}"`);
+      const shown = bar
+        .slice(0, bar.indexOf('<table'))
+        .replace(/<[^>]+>/gu, ' ')
+        .replace(/\s+/gu, ' ');
+      expect(shown).not.toContain(words);
+    }
+  });
+
+  it('«الفرع» is the bar’s first control', () => {
+    const html = render();
+    const bar = html.slice(html.indexOf('data-crew-plan-bar="true"'));
+    expect(bar.indexOf('data-crew-branch="true"')).toBeGreaterThan(-1);
+    expect(bar.indexOf('data-crew-branch="true"')).toBeLessThan(
+      bar.indexOf('data-distribution-day="true"'),
+    );
+  });
+
+  it('has D11’s columns in order, and no notes anywhere (A2)', () => {
+    const html = render();
+    const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
+    const headers = [...head.matchAll(/<th\b[^>]*>([^]*?)<\/th>/gu)]
+      .map((m) => (m[1] ?? '').replace(/<[^>]+>/gu, '').trim())
+      .filter((word) => word !== '');
+    expect(headers).toEqual([
+      'السيارة',
+      'القائد',
+      'أخصائي 1',
+      'أخصائي 2',
+      'القطاع',
+      'الاتجاه',
+      'التوقيت',
+      'النوع',
+      'اللون',
+    ]);
+    expect(html).not.toContain(t('operations.crewPlan.columns.notes'));
+    // No notes box, field or column: the page never reads or writes a row's `notes`.
+    expect(PAGE).not.toMatch(/\.notes\b|\bnotes:|columns\.notes/u);
+  });
+
+  it('marks each row’s shift; the evening row in the night tone with the CIT row bar', () => {
+    const html = render();
+    expect(tagOf(html, `data-plan-row="van:${V1}"`)).toContain('data-row-shift="morning"');
+    const evening = tagOf(html, `data-plan-row="van:${V2}:evening"`)
+      .replaceAll('&amp;', '&')
+      .replaceAll('&gt;', '>');
+    expect(evening).toContain('data-row-shift="evening"');
+    for (const part of ROW_BAR.split(' ')) expect(evening).toContain(part);
+    expect(evening).toContain('repeating-linear-gradient');
+    expect(PAGE).toContain('cn(EVENING_ROW, ROW_BAR)');
+  });
+
+  it('puts «+» right after the bin, its label naming the van — only on a «صباحي» row with no evening row', () => {
+    const html = render();
+    const row = html.slice(html.indexOf(`data-plan-row="van:${V1}"`));
+    const actions = row.slice(row.indexOf('data-row-actions-line="true"'));
+    const bin = actions.indexOf(`data-row-discard="van:${V1}"`);
+    const plus = actions.indexOf(`data-row-add-evening="van:${V1}"`);
+    expect(bin).toBeGreaterThan(-1);
+    expect(plus).toBeGreaterThan(bin);
+    expect(tagOf(html, `data-row-add-evening="van:${V1}"`)).toContain(
+      `aria-label="${t('atm.crew.row.addEvening', { van: 'ATM-T51' })}"`,
+    );
+    expect(html).not.toContain(`data-row-add-evening="van:${V2}"`);
+  });
+
+  it('no colour picker on an evening row (DA-10)', () => {
+    const html = render();
+    expect(html).toContain(`data-colour-picker="van:${V2}"`);
+    expect(html).not.toContain(`data-colour-picker="van:${V2}:evening"`);
+  });
+
+  it('a row without a van working «مسائي» is an evening row to its colour: no picker, the night tone, no type tint', () => {
+    const LOOSE = 'r5000000000000000000a020';
+    const html = render({
+      board: {
+        vehiclelessRows: [saved(LOOSE, { shift: 'evening', shiftTypeId: TYPE })],
+        shiftTypes: [shiftType(TYPE, 'violet')],
+      },
+    });
+    const tr = tagOf(html, `data-plan-row="loose:${LOOSE}"`)
+      .replaceAll('&amp;', '&')
+      .replaceAll('&gt;', '>');
+    expect(tr).toContain('data-row-shift="evening"');
+    expect(tr).not.toContain('data-row-colour');
+    expect(tr).toContain('repeating-linear-gradient');
+    for (const part of ROW_BAR.split(' ')) expect(tr).toContain(part);
+    const row = html.slice(html.indexOf(`data-plan-row="loose:${LOOSE}"`));
+    const actions = row.slice(row.indexOf('data-row-actions-line="true"'), row.indexOf('</tr>'));
+    expect(actions).toContain('data-evening-tone="true"');
+    expect(html).not.toContain(`data-colour-picker="loose:${LOOSE}"`);
+    // Its shift stays a button of three choices (DA-7).
+    expect(tagOf(row, 'data-row-shift-chip="evening"')).toContain('data-cell-control="shift"');
+  });
+
+  it('«+» only on a van the save takes for a new seat: never one no longer ATM, nor one off the roster in the workshop (DA-14)', () => {
+    const V3 = 'v5000000000000000000a003';
+    const V4 = 'v5000000000000000000a004';
+    const offRoster = (vehicleId: string, code: string, isAtmVan: boolean) => ({
+      vehicleId,
+      vehicleCode: code,
+      uncoded: null,
+      onRoster: false,
+      drivers: [],
+      isAtmVan,
+      main: saved(`r${vehicleId.slice(1)}`, { vehicleId, plannedTime: '07:00' }),
+      evening: null,
+    });
+    const base = boardOf();
+    const html = render({
+      board: {
+        vans: [...base.vans, offRoster(V3, 'ATM-T53', true), offRoster(V4, 'ATM-T54', false)],
+        workshopVehicleIds: [V1, V3],
+      },
+    });
+    // On the roster, the workshop does not refuse (the CIT rule).
+    expect(html).toContain(`data-row-add-evening="van:${V1}"`);
+    expect(html).not.toContain(`data-row-add-evening="van:${V3}"`);
+    expect(html).not.toContain(`data-row-add-evening="van:${V4}"`);
+    expect(PAGE).toContain('canAddEvening(rows, row, workshopIds)');
+  });
+});
+
+// §20 (docs/12-planning/atm-crew-board.md) — the owner, 2026-12-06: «الصراف الالى مش هيختار ادارات
+// هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى». The pools hold only those whose role is
+// recorded on «القادة والأخصائيون»; somebody with none is in neither (D7's specialist no longer fills
+// them); with nobody of the branch recorded, the pools say so and link to «القادة والأخصائيون».
+describe('§20 — the pools hold the recorded only', () => {
+  const S2 = 'e5000000000000000000a012';
+  /** One pool's markup, by its `data-plan-pool`. */
+  const poolOf = (html: string, pool: 'captains' | 'specialists'): string => {
+    const at = html.indexOf(`data-plan-pool="${pool}"`);
+    expect(at, pool).toBeGreaterThan(-1);
+    return html.slice(at, html.indexOf('</section>', at));
+  };
+  const nameOf = (employeeId: string): string => `موظف تجريبي ${employeeId.slice(-2)}`;
+
+  it('somebody with no role recorded is in neither pool; the recorded are in theirs', () => {
+    const html = render({
+      board: {
+        people: [
+          person(L1, { role: 'leader' }),
+          person(S1),
+          person(S2, { role: 'specialist', roleRecorded: false }),
+        ],
+      },
+    });
+    expect(text(poolOf(html, 'captains'))).toContain(nameOf(L1));
+    expect(text(poolOf(html, 'specialists'))).toContain(nameOf(S1));
+    for (const pool of ['captains', 'specialists'] as const) {
+      expect(text(poolOf(html, pool)), pool).not.toContain(nameOf(S2));
+    }
+    expect(html).not.toContain('data-atm-crew-pool-hint');
+  });
+
+  it('nobody of the branch recorded: each pool says so, linking to «القادة والأخصائيون»', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render({
+        locale,
+        board: {
+          people: [
+            person(L1, { role: 'specialist', roleRecorded: false }),
+            person(S1, { role: 'specialist', roleRecorded: false }),
+          ],
+        },
+      });
+      for (const pool of ['captains', 'specialists'] as const) {
+        const markup = poolOf(html, pool);
+        expect(text(markup), `${locale} ${pool}`).toContain(
+          t('atm.crew.pools.noRoles', undefined, locale),
+        );
+        expect(markup).toContain(`href="/atm/crew-roles?branch=${BRANCH}"`);
+        expect(text(markup)).toContain(t('atm.crew.pools.rolesLink', undefined, locale));
+      }
+    }
+  });
+
+  it('leaders recorded, no specialist: the specialists’ pool says where they are set', () => {
+    const html = render({
+      board: {
+        people: [person(L1, { role: 'leader' }), person(S2, { roleRecorded: false })],
+      },
+    });
+    expect(text(poolOf(html, 'specialists'))).toContain(t('atm.crew.pools.emptySpecialists'));
+    expect(html).not.toContain('data-atm-crew-pool-hint');
+  });
+});
+
+// Code review of §20, finding 3 (case 3): the save refuses somebody newly placed with no role
+// recorded (`NO_ROLE`), so every way of seating him anew — the drop, a pick, «ضع هنا», «تبديل» —
+// asks `roleRecorded`, and says the refusal in the save's own words.
+describe('§20 — nobody with no role recorded is seated anew', () => {
+  it('the drop, a pick and «ضع هنا» ask whether his role is recorded; the swap keeps him on his row', () => {
+    expect(PAGE).toContain('const recordedOf = (employeeId: string): boolean =>');
+    expect(PAGE).toContain('personById.get(employeeId)?.roleRecorded !== false');
+    expect(PAGE).toMatch(
+      /atmResolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
+    );
+    expect(PAGE).toContain('marked: recordedOf,');
+  });
+
+  it('says it in NO_ROLE’s words, not B2’s', () => {
+    const say = PAGE.slice(
+      PAGE.indexOf('const sayRefusal = ('),
+      PAGE.indexOf("// ── A slot's list (P3)"),
+    );
+    expect(say).toContain('refusedAsNoRole(decision.reason)');
+    expect(say).toContain("t('atm.crew.refusal.person.NO_ROLE', vars)");
+  });
+
+  // Second review of §20's fixes, finding 2: §20.3 and the CHANGELOG said every gesture refuses
+  // «in NO_ROLE's words». Only the toast of a drop, a pick or «ضع هنا» does; «تبديل» and the slot
+  // under a drag say it in the shared words of §20.5 — what the documents say now.
+  it('«تبديل» and the slot under a drag say it in the shared words; the toast alone in NO_ROLE’s', () => {
+    expect(PAGE.match(/'atm\.crew\.refusal\.person\.NO_ROLE'/gu)).toHaveLength(1);
+    const swap = PAGE.slice(PAGE.indexOf('<CrewSwapDialog<AtmPlanRow>'));
+    expect(swap.slice(0, swap.indexOf('/>\n'))).toContain('rules={swapRules}');
+    expect(read('../operations/components/CrewSwapDialog.tsx')).toContain(
+      't(`operations.crewPlan.swap.reason.${reason}`, { row: toRow })',
+    );
+    expect(PAGE).toContain('overDecision={overDecision}');
+    expect(read('../operations/components/CrewPlanSlot.tsx')).toContain(
+      'refusedAsNoRole(overDecision.reason)',
+    );
+    expect(t('operations.crewPlan.swap.reason.noRole')).toBe(
+      'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
+    );
+    expect(t('operations.crewPlan.wrongSlot.over.noRole')).toBe('لم يُحدَّد دوره بعد');
+    expect(t('operations.crewPlan.swap.reason.noRole', undefined, 'en')).toBe(
+      'no role set yet — takes no new slot until one is set',
+    );
+    expect(t('operations.crewPlan.wrongSlot.over.noRole', undefined, 'en')).toBe('No role set yet');
+  });
+});
+
+describe('the notices of §10.8 item 4', () => {
+  it('no ATM vans in the branch', () => {
+    expect(render({ board: { vans: [] } })).toContain('data-atm-crew-notice="noVans"');
+    expect(render()).not.toContain('data-atm-crew-notice="noVans"');
+  });
+
+  it('no ATM crew department at all — with the link to the ATM settings for their holder', () => {
+    const html = render({ board: { peopleSource: 'none' } });
+    expect(html).toContain('data-atm-crew-notice="rosterNone"');
+    expect(html).toContain('data-atm-crew-settings-link="true"');
+    expect(
+      render({ board: { peopleSource: 'none' }, permissions: ['atmCrew.view'] }),
+    ).not.toContain('data-atm-crew-settings-link');
+  });
+
+  it('departments ticked, nobody of this branch in them', () => {
+    expect(render({ board: { people: [person(L1, { inCrew: false })] } })).toContain(
+      'data-atm-crew-notice="emptyBranch"',
+    );
+    expect(render()).not.toContain('data-atm-crew-notice="emptyBranch"');
+  });
+
+  it('none in reach — one line, and no table', () => {
+    const none = render({ context: { branches: [], defaultBranchId: null } });
+    expect(none).toContain(t('atm.crew.branchNone'));
+    expect(none).not.toContain('data-crew-plan-grid');
+  });
+});
+
+describe('several branches: the page opens with data at once (§19)', () => {
+  const branches: AtmCrewContextDto['branches'] = [
+    { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' }, canPlan: true },
+    { id: OTHER, name: { ar: 'فرع تجريبي آخر', en: 'Other test branch' }, canPlan: true },
+  ];
+  /** «الفرع»: its tag, and its options as [value, selected]. */
+  const branchSelect = (html: string) => {
+    const at = html.indexOf('data-crew-branch="true"');
+    const select = html.slice(html.lastIndexOf('<', at), html.indexOf('</select>', at));
+    return {
+      tag: tagOf(html, 'data-crew-branch="true"'),
+      options: [...select.matchAll(/<option value="([^"]*)"( selected="")?/gu)].map((m) => [
+        m[1],
+        m[2] !== undefined,
+      ]),
+    };
+  };
+
+  it('opens on the context’s default — the caller’s branch — with its board drawn, no choice asked', () => {
+    const html = render({ context: { branches, defaultBranchId: OTHER }, boardBranch: OTHER });
+    expect(html).toContain('data-crew-plan-grid');
+    expect(html).toContain('ATM-T52');
+    expect(html).not.toContain('data-crew-branch-prompt');
+    // «الفرع» stays, open, listing both in the server's order — the default chosen in it.
+    const select = branchSelect(html);
+    expect(select.tag).not.toContain(' disabled=""');
+    expect(select.options).toEqual([
+      [BRANCH, false],
+      [OTHER, true],
+    ]);
+  });
+
+  it('an answer that names no default: the first branch «الفرع» lists, never a choice', () => {
+    const html = render({ context: { branches, defaultBranchId: null } });
+    expect(html).toContain('data-crew-plan-grid');
+    expect(html).not.toContain('data-crew-branch-prompt');
+    expect(branchSelect(html).options).toEqual([
+      [BRANCH, true],
+      [OTHER, false],
+    ]);
+  });
+});
+
+describe('the keyboard and the words', () => {
+  const shiftChipSource = PAGE.slice(
+    PAGE.indexOf('const ShiftChip = ('),
+    PAGE.indexOf('export const AtmCrewBoardPage'),
+  );
+
+  it('the shift chip’s list takes the focus on open, walks by the arrows, and gives it back on a pick', () => {
+    // The focus moves into the list on the next frame — before the read-only chip's early return,
+    // so the hooks keep their order.
+    const effect = shiftChipSource.indexOf('[data-shift-list="${row.key}"]');
+    expect(effect).toBeGreaterThan(-1);
+    expect(shiftChipSource.slice(0, effect)).toContain('requestAnimationFrame');
+    expect(effect).toBeLessThan(shiftChipSource.indexOf('if (!canChange || isEveningRow(row))'));
+    // The arrows walk the options (the list's Escape is FloatingPanel's own).
+    const panel = shiftChipSource.slice(
+      shiftChipSource.indexOf('<FloatingPanel'),
+      shiftChipSource.indexOf('{shiftChoices(row)'),
+    );
+    expect(panel).toContain('data-shift-list={row.key}');
+    expect(panel).toContain('onKeyDown={walk}');
+    expect(PAGE).toMatch(/const walk = \(event: ReactKeyboardEvent<HTMLElement>\): void => \{/u);
+    // A pick gives the focus back to the chip.
+    expect(shiftChipSource).toContain("anchor.current?.querySelector('button')?.focus(");
+  });
+
+  it('a leader dropped on a specialist’s slot is told ATM’s rule — no «قائد وأخصائي معًا» (B2)', () => {
+    const say = PAGE.slice(
+      PAGE.indexOf('const sayRefusal = ('),
+      PAGE.indexOf('// ── A slot’s list (P3)'),
+    );
+    expect(say).toContain("'atm.crew.refusal.person.WRONG_SLOT'");
+    expect(say).not.toContain('Why`');
+    expect(t('atm.crew.refusal.person.WRONG_SLOT', { name: 'س' })).not.toContain('معًا');
+  });
+});
+
+describe('who may plan', () => {
+  it('a reader without the plan grant gets the view-only mark in ATM’s words, and no act', () => {
+    const html = render({ permissions: ['atmCrew.view'] });
+    expect(html).toContain('data-crew-view-only="true"');
+    expect(html).toContain(t('atm.crew.viewOnly'));
+    expect(html).not.toContain('data-crew-plan-save');
+    expect(html).not.toContain('data-row-add-evening');
+  });
+});

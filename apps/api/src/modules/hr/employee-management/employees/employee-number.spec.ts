@@ -29,12 +29,12 @@ describe('formatEmployeeNumber (permanent Global Employee Number)', () => {
 
 describe('buildEmployeeCode (<BranchCodeAtHire><GlobalEmployeeNumber>, composed once)', () => {
   it('reproduces the codes the company already issued on paper', () => {
-    // The four values below are real shapes from the go-live workforce: branch 010 is Mohandseen,
-    // 040 October, 070 Shorouk. If this test ever fails, every legacy employee code is wrong.
-    expect(buildEmployeeCode('010', '0000')).toBe('0100000');
-    expect(buildEmployeeCode('010', '0004')).toBe('0100004');
-    expect(buildEmployeeCode('040', '1250')).toBe('0401250');
-    expect(buildEmployeeCode('070', '2717')).toBe('0702717');
+    // The go-live workforce's shape — a three-digit branch, then four digits — on branches outside
+    // the live range (099, 098, 097). If this test ever fails, every legacy employee code is wrong.
+    expect(buildEmployeeCode('099', '0000')).toBe('0990000');
+    expect(buildEmployeeCode('099', '0004')).toBe('0990004');
+    expect(buildEmployeeCode('098', '1250')).toBe('0981250');
+    expect(buildEmployeeCode('097', '2717')).toBe('0972717');
   });
 
   it('carries a number past the minimum width without reformatting it', () => {

@@ -1,4 +1,4 @@
-// 6d on «مطابقة أرصدة الكروت»: a line of the 0849 pair read while «تصحيح أرقام الكروت» is pending
+// 6d on «مطابقة أرصدة الكروت»: a line of the repair pair read while «تصحيح أرقام الكروت» is pending
 // (`inRepair`) takes no ✓ — its name sits on the other card's record, so the sheet's figure would
 // land on the wrong card. The ✓ cell shows «ضمن تصحيح الأرقام», «تحديد الكل» passes it by, a bulk ✓
 // leaves it out, its ✗ stays; a ✓ the server refuses for it (409 `FLEET_FUEL_RECONCILE_IN_REPAIR`)
@@ -49,7 +49,7 @@ const card = (id: string, balance: number): FleetFuelCardDto => ({
   label: null,
   company: 'wataniya',
   name: `EGYCASH-${id}`,
-  number: '5485 6400 0621 0849',
+  number: '5485 6400 0000 0004',
   expiresAt: '2029-01-31T00:00:00.000Z',
   hasPassword: true,
   balance,
@@ -65,7 +65,7 @@ const line = (id: string, inRepair: boolean): FleetFuelReconcileLineDto => ({
   card: card(id, 1258),
   sheet: {
     row: 12,
-    number: '548**********0849',
+    number: '548**********0004',
     name: `EGYCASH-${id}`,
     balance: 11430.62,
     builtName: `EGYCASH-${id}`,

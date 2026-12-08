@@ -5,9 +5,9 @@
 // is deliberately gone.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldRepresentativeDto } from '@ecms/contracts';
+import { type GoldRepresentativeDto, type PageMeta } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { Can } from '../../../platform/rbac/Can';
+import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { FilterBar } from '../../../shared/ui/FilterBar';
@@ -19,6 +19,7 @@ import { EditIcon, PlusIcon, TrashIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useDeleteGoldRepresentative, useGoldRepresentatives } from '../api/gold-queries';
 import { RepresentativeDialog } from '../components/RepresentativeDialog';
+import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { fmtDate } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 
@@ -28,6 +29,29 @@ const REMEMBERED_FILTERS = [
 ] as const;
 
 const PAGE_SIZE = 12;
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * Gold's delete question (Representatives.jsx:49): `confirmDialog` with the sentence and NO
+ * options — the old modal's default «تأكيد» on a plain (not red) button. The word and the colour
+ * stay what the delegate screen always showed.
+ */
+export const representativeDeleteQuestion = (t: Translate, name: string): GoldConfirmOptions => ({
+  message: t('gold.representatives.deletePrompt', { name }),
+});
+
+/** Gold's DataTable drew its pager only when there was somewhere to page to (`pages > 1`). */
+export const representativesHasPager = (meta: PageMeta | undefined): boolean =>
+  meta !== undefined && meta.totalPages > 1;
+
+/**
+ * Gold built the row-actions column only for a user who could manage delegates
+ * (Representatives.jsx:59): a read-only user saw seven columns, not an eighth of empty cells.
+ * Either button is reason enough to draw it; each button keeps its own permission inside.
+ */
+export const representativeActionsShown = (can: (permission: string) => boolean): boolean =>
+  can('goldRepresentative.edit') || can('goldRepresentative.delete');
 
 export const GoldRepresentativesPage = (): JSX.Element => {
   const t = useT();
@@ -53,6 +77,8 @@ export const GoldRepresentativesPage = (): JSX.Element => {
   );
   const { data, isLoading, isError, error, refetch } = useGoldRepresentatives(params);
   const remove = useDeleteGoldRepresentative();
+  const can = useCan();
+  const { confirm, confirmElement } = useGoldConfirm();
 
   const [dialog, setDialog] = useState<{ open: boolean; row: GoldRepresentativeDto | null }>({
     open: false,
@@ -60,7 +86,7 @@ export const GoldRepresentativesPage = (): JSX.Element => {
   });
 
   const onDelete = async (row: GoldRepresentativeDto): Promise<void> => {
-    if (!window.confirm(t('gold.representatives.deletePrompt', { name: row.fullName }))) return;
+    if (!(await confirm(representativeDeleteQuestion(t, row.fullName)))) return;
     try {
       await remove.mutateAsync(row.id);
       toast.success(t('gold.common.deleted'));
@@ -108,9 +134,12 @@ export const GoldRepresentativesPage = (): JSX.Element => {
       header: t('gold.representatives.joinDate'),
       render: (r) => fmtDate(r.joinDate),
     },
-    {
+  ];
+  if (representativeActionsShown(can)) {
+    columns.push({
       key: 'actions',
-      header: t('gold.common.actions'),
+      // Blank, as gold's was (Representatives.jsx:60): a pencil and a bin need no heading.
+      header: '',
       align: 'end',
       render: (r) => (
         <div className="flex justify-end gap-1">
@@ -140,8 +169,8 @@ export const GoldRepresentativesPage = (): JSX.Element => {
           </Can>
         </div>
       ),
-    },
-  ];
+    });
+  }
 
   return (
     <PageContainer>
@@ -151,19 +180,6 @@ export const GoldRepresentativesPage = (): JSX.Element => {
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.representatives') },
         ]}
-        actions={
-          <Can permission="goldRepresentative.create">
-            <Button
-              size="sm"
-              leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => {
-                setDialog({ open: true, row: null });
-              }}
-            >
-              {t('gold.representatives.new')}
-            </Button>
-          </Can>
-        }
       />
 
       <div className="space-y-4">
@@ -172,14 +188,30 @@ export const GoldRepresentativesPage = (): JSX.Element => {
           onClear={() => {
             patch({ q: null });
           }}
+          // Gold's toolbar row was the search and, right beside it, «مندوب جديد»
+          // (Representatives.jsx:85) — not up by the title.
+          trailing={
+            <Can permission="goldRepresentative.create">
+              <Button
+                size="sm"
+                leftIcon={<PlusIcon className="h-4 w-4" />}
+                onClick={() => {
+                  setDialog({ open: true, row: null });
+                }}
+              >
+                {t('gold.representatives.new')}
+              </Button>
+            </Can>
+          }
         >
+          {/* The search took the rest of the row, as gold's did (`flex-1 min-w-[200px]`). */}
           <SearchInput
             value={search}
             onChange={(value) => {
               patch({ q: value === '' ? null : value });
             }}
             placeholder={t('gold.representatives.searchPlaceholder')}
-            className="w-72"
+            className="min-w-[200px] flex-1"
           />
         </FilterBar>
 
@@ -192,7 +224,7 @@ export const GoldRepresentativesPage = (): JSX.Element => {
           onRetry={() => void refetch()}
           empty={t('gold.representatives.empty')}
         />
-        {data !== undefined && data.meta.totalItems > 0 && (
+        {data !== undefined && representativesHasPager(data.meta) && (
           <Pagination
             meta={data.meta}
             onPageChange={(p) => {
@@ -210,6 +242,7 @@ export const GoldRepresentativesPage = (): JSX.Element => {
           }}
         />
       )}
+      {confirmElement}
     </PageContainer>
   );
 };

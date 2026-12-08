@@ -58,6 +58,9 @@ const TRANSLATED_ACTIONS = new Set([
   'passkeyRegistered',
   'passkeyRenamed',
   'passkeyRemoved',
+  // Offline use on a phone (ADR-043): both rows are recorded on the account itself.
+  'offlineGrantIssued',
+  'offlineGrantRevoked',
   'totpReset',
   'totpRequiredChanged',
   'sessionRevoked',

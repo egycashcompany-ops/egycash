@@ -1,10 +1,11 @@
-// Development/staging seed DATA (idempotent) — organization roles, dev users, a default file
-// category, and the dev-login convenience below. Synthetic data only; production data never
-// appears here (Security Architecture §6). No side effects on import: the runnable entrypoint is
-// seed.ts. Exported so the login regression test exercises the REAL seed path (not a copy),
-// keeping the seed ↔ login contract honest.
+// Seed DATA (idempotent) — organization roles, the first two accounts, a default file category,
+// and, outside production, the dev-login convenience below. Synthetic data only; production data
+// never appears here (Security Architecture §6). In production it refuses the published dev
+// passwords and never relaxes two-step sign-in. No side effects on import: the runnable
+// entrypoint is seed.ts. Exported so the login regression test exercises the REAL seed path (not
+// a copy), keeping the seed ↔ login contract honest.
 import { platformPermissions, SettingKeys } from '@ecms/contracts';
-import { env } from './infrastructure/config/env';
+import { assertSeedPasswordsUsable, env, isProduction } from './infrastructure/config/env';
 import { rbacService } from './platform/rbac';
 import { fileCategoryService } from './platform/files';
 import { settingsService } from './platform/settings';
@@ -39,6 +40,15 @@ const ensureUser = async (
 };
 
 export const seedDevData = async (): Promise<{ adminId: string; hrId: string }> => {
+  // BEFORE ANYTHING IS WRITTEN: production is never seeded with the published dev passwords. The
+  // seed creates the super-admin and the HR account with these, and the defaults have been in a
+  // public repository since 2026-07 — an account behind one of them is anybody's.
+  assertSeedPasswordsUsable({
+    nodeEnv: env.NODE_ENV,
+    adminPassword: env.SEED_ADMIN_PASSWORD,
+    hrPassword: env.SEED_HR_PASSWORD,
+  });
+
   // Super Admin holds THE WHOLE REGISTRY — platform plus every registered module — not just the
   // platform catalog.
   //
@@ -52,7 +62,7 @@ export const seedDevData = async (): Promise<{ adminId: string; hrId: string }> 
   const superAdminRole = await rbacService.ensureSystemRole(
     'super-admin',
     { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
-    rbacService.registeredPermissionKeys(),
+    rbacService.superAdminPermissionKeys(),
   );
   const platformAdminRole = await rbacService.ensureSystemRole(
     'platform-admin',
@@ -76,23 +86,27 @@ export const seedDevData = async (): Promise<{ adminId: string; hrId: string }> 
   // but every seeded account is privileged — so a fresh seed would force TOTP enrollment and
   // block a plain email/password login (and a real authenticator can't be used against a
   // non-real-time dev clock anyway). Disable enforcement at organization scope here so the seeded
-  // logins work out of the box. Production keeps the default (true) and never runs this seed.
-  const seedCtx: AuthContext = {
-    userId: adminId,
-    sessionId: 'seed',
-    branchId: null,
-    departmentId: null,
-    sectionId: null,
-    locale: 'ar',
-    permissions: { 'setting.edit': 'organization' },
-    permissionVersion: 0,
-    isPrivileged: true,
-  };
-  await settingsService.set(seedCtx, {
-    key: SettingKeys.TotpEnforcedForPrivileged,
-    scope: 'organization',
-    value: false,
-  });
+  // logins work out of the box — EVERYWHERE BUT PRODUCTION. The deployment guide runs this seed
+  // once in production too, and there the setting is never touched: two-step sign-in stays
+  // enforced for the super-admin and the HR account it has just created.
+  if (!isProduction) {
+    const seedCtx: AuthContext = {
+      userId: adminId,
+      sessionId: 'seed',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'ar',
+      permissions: { 'setting.edit': 'organization' },
+      permissionVersion: 0,
+      isPrivileged: true,
+    };
+    await settingsService.set(seedCtx, {
+      key: SettingKeys.TotpEnforcedForPrivileged,
+      scope: 'organization',
+      value: false,
+    });
+  }
 
   await fileCategoryService.ensure({
     key: 'general',

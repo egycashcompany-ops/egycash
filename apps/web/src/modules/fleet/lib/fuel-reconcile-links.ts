@@ -101,7 +101,7 @@ export const chassisToneOf = (link: FleetFuelReconcileLinkDto): ChassisTone =>
         : link.chassisCar === link.card.vehicleCode
           ? 'differs'
           : 'other';
-/** The chassis part of a card's name — «EGYCASH-8598-783212» → «783212». */
+/** The chassis part of a card's name — «EGYCASH-9001-900001» → «900001». */
 export const chassisOfName = (name: string): string => name.split('-')[2] ?? '';
 
 /** An unknown code's pick, as the section holds it: the car chosen, and «تذكّر هذا الكود». */

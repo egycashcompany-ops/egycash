@@ -75,13 +75,14 @@ export const VEHICLE_GO_LIVE_MARK = 'go-live:vehicles:v3';
 export const VEHICLE_GO_LIVE_LEASE_MS = 30 * 60 * 1000;
 
 /**
- * Where the committed data sits at run time.
+ * Where a go-live folder WOULD sit at run time — and, since PR-1 of the 2026-12 security
+ * remediation, never does.
  *
- * Two places, because there are two ways this module runs. Under `tsx` the source tree is live and
- * the folder is four levels up at `apps/api/assets`; in the deployed image everything is one
- * bundled `dist/server.js`, and `tsup`'s `publicDir` has copied the same folder in beside it.
- * Neither path is guessed at — each is checked for `cars.json` before it is used, and a build that
- * somehow shipped without the assets reports that instead of importing nothing in silence.
+ * The data was committed once (under `apps/api/assets`, copied beside `dist/server.js` by
+ * `tsup`'s `publicDir`), ran in production, and left the repository: it is in the database, the
+ * folder is gone and no build copies anything. So this answers `null` everywhere, and a step
+ * started without a folder reports «not in this build» and imports nothing. No process starts the
+ * file-reading steps any more; a test hands them a synthetic folder of its own.
  */
 const DATA_DIR_CANDIDATES = ['fleet-go-live', '../../../../assets/fleet-go-live'];
 
@@ -153,7 +154,10 @@ export const runVehicleGoLive = async (dataDir?: string): Promise<void> => {
       { rows: parsed.rejected },
       'fleet go-live: rows that cannot be read — nothing was imported and the run is NOT claimed, so a corrected build will import them',
     );
-    await recordGoLiveRefusal(VEHICLE_GO_LIVE_MARK, { reason: 'rejected-rows', rows: parsed.rejected.slice(0, 25) });
+    await recordGoLiveRefusal(VEHICLE_GO_LIVE_MARK, {
+      reason: 'rejected-rows',
+      rows: parsed.rejected.slice(0, 25),
+    });
     return;
   }
 
@@ -166,7 +170,10 @@ export const runVehicleGoLive = async (dataDir?: string): Promise<void> => {
       { email: env.SEED_ADMIN_EMAIL },
       'fleet go-live: no seeded admin to author the import — run the seed first; nothing was imported and the run is NOT claimed',
     );
-    await recordGoLiveRefusal(VEHICLE_GO_LIVE_MARK, { reason: 'no-admin', email: env.SEED_ADMIN_EMAIL });
+    await recordGoLiveRefusal(VEHICLE_GO_LIVE_MARK, {
+      reason: 'no-admin',
+      email: env.SEED_ADMIN_EMAIL,
+    });
     return;
   }
 

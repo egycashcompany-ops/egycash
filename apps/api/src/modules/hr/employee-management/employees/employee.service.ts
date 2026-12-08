@@ -867,7 +867,7 @@ class EmployeeService {
     const doc = await unitOfWork(async (session) => {
       // No company number is drawn: the person's number IS the code HR typed. A number drawn from
       // the company's sequence was never shown, yet it held the company's code with that number
-      // («02002943 … مسجَّل بالفعل للموظف C2») — a company code taken by somebody who is not on the
+      // («99200042 … مسجَّل بالفعل للموظف C2») — a company code taken by somebody who is not on the
       // company's books. `migrateExternalEmployeeNumbers` frees the numbers drawn before this.
       const code = input.code;
       const employeeNumber = code;

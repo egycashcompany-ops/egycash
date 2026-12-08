@@ -12,7 +12,10 @@
 // since 2026-11-17 each has its own key and its own page («فى الصلاحيات مش لاقى حاجة لـ
 // /consumables ولا /mobile-lines»). FR-21 adds the vehicle device checks («فحص أجهزة السيارة») —
 // a phone form and IT's dashboard over its reports, three grants and their own page, reading
-// Fleet's car list through the one boundary file (it-vehicle-checks-design.md §5).
+// Fleet's car list through the one boundary file (it-vehicle-checks-design.md §5). FR-23 adds the
+// employee tasks («مهمات الموظفين») — a manager gives work to the people under them and confirms it,
+// each assignee on their own step (it-employee-tasks-design.md); every employee login reads its own
+// through self-service, which IT's seed widens with the view key.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildItCatalogRouter } from './catalog-items';
@@ -50,6 +53,11 @@ import { buildItPeopleRouter, buildItTechniciansRouter } from './people';
 import { buildItDashboardRouter } from './dashboard';
 import { buildItVehicleChecksRouter, vehicleCheckFileAuthorizer } from './vehicle-checks';
 import { buildItFingerprintFleetRouter, itFingerprintFleetService } from './fingerprint-fleet';
+import {
+  buildItEmployeeTasksRouter,
+  employeeTaskFileAuthorizer,
+  seedItEmployeeTasks,
+} from './employee-tasks';
 import { expirySweep } from './shared/expiry-sweeps';
 import { registerItSettings } from './it.settings';
 import {
@@ -355,9 +363,31 @@ const fingerprintPermissions = declarePermissions(
         en: 'Branch server link (report machines, take commands)',
         ar: 'ربط خادم الفرع (إرسال الأجهزة واستلام الأوامر)',
       },
+      // The branch servers' link accounts only: the Super Admin role is never given it.
+      serviceAccountOnly: true,
     },
   ],
   'it.fingerprint-machines',
+);
+
+// FR-23 — the employee tasks («مهمات الموظفين»). `view` opens the tasks one created or is assigned,
+// at any scope — every employee login holds it at `own` through self-service — and above `own`
+// also every task with an assignee in that scope; it reports one's own step and comments as a
+// participant. `assign` gives tasks to the employees it covers and manages them — the creator's,
+// and a stand-in's at the creator's level or wider (design §5). Two decisions, two keys: reading
+// the work is not handing it out. No role is seeded with `assign`.
+const employeeTaskPermissions = declarePermissions(
+  'it',
+  'itEmployeeTask',
+  { en: 'Employee tasks', ar: 'مهمات الموظفين' },
+  ['view'],
+  [
+    {
+      action: 'assign',
+      name: { en: 'Assign tasks to employees', ar: 'إسناد المهام إلى الموظفين' },
+    },
+  ],
+  'it.employee-tasks',
 );
 
 export const itPermissions: PermissionDef[] = [
@@ -375,6 +405,7 @@ export const itPermissions: PermissionDef[] = [
   ...licensePermissions,
   ...vehicleCheckPermissions,
   ...fingerprintPermissions,
+  ...employeeTaskPermissions,
 ];
 
 /**
@@ -482,6 +513,14 @@ export const itPages: PageDef[] = [
     route: '/it/fingerprint-machines',
     sortOrder: 110,
   },
+  {
+    // FR-23, after the fingerprint machines: the board every employee login reaches.
+    id: 'it.employee-tasks',
+    moduleId: 'it',
+    name: { en: 'Employee tasks', ar: 'مهمات الموظفين' },
+    route: '/it/employee-tasks',
+    sortOrder: 120,
+  },
 ];
 
 export const itModule: ModuleManifest = {
@@ -531,6 +570,9 @@ export const itModule: ModuleManifest = {
     { prefix: '/it/vehicle-checks', router: buildItVehicleChecksRouter() },
     // Fingerprint machines — the branch servers' reports and the dashboard over them.
     { prefix: '/it/fingerprint-fleet', router: buildItFingerprintFleetRouter() },
+    // FR-23 — «مهمات الموظفين»: the board, a task as a post and its thread, steps, the manager's
+    // acts, comments and screenshots.
+    { prefix: '/it/employee-tasks', router: buildItEmployeeTasksRouter() },
   ],
   collections: [
     'it_assets',
@@ -545,6 +587,8 @@ export const itModule: ModuleManifest = {
     'it_consumable_movements',
     'it_consumable_memos',
     'it_vehicle_checks',
+    'it_employee_tasks',
+    'it_employee_task_events',
     'it_fp_servers',
     'it_fp_machines',
     'it_fp_commands',
@@ -643,7 +687,15 @@ export const itModule: ModuleManifest = {
     mobileLineReceiptFileAuthorizer,
     consumableMemoFileAuthorizer,
     vehicleCheckFileAuthorizer,
+    // FR-23 — a task's screenshots: read by its readers, added by its participants while it is
+    // open, deleted by a manager or as the poster's own removal through IT's route.
+    employeeTaskFileAuthorizer,
   ],
+  // FR-23 — the employee tasks' notification templates, and Employee Self-Service widened with
+  // `itEmployeeTask.view`, on every start. HR boots first and creates that role.
+  seed: async () => {
+    await seedItEmployeeTasks();
+  },
   eventSubscriptions: [
     {
       // Design §9.1 / FR-13 — leaving the company does NOT return the assets. The leaver's open

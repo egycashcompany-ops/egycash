@@ -19,6 +19,7 @@ import {
   type PasskeyCreationOptionsDto,
   type PasskeyDto,
 } from '@ecms/contracts';
+import { takePrf } from '../offline/prf';
 import { passkeyAuthenticationVerifyRequest, passkeyRegistrationVerifyRequest } from './api';
 
 export interface PasskeySupport {
@@ -64,23 +65,57 @@ export const pageMatchesRelyingParty = (options: PasskeyAuthenticationOptionsDto
   }
 };
 
+/** A passkey sign-in's answer, ready to post, and the PRF result taken out of it. */
+export interface PasskeyAssertion {
+  /** The signed answer with no `prf` in its client extension results: what is posted. */
+  response: AuthenticationResponseJSON;
+  /**
+   * The PRF result (`results.first`, 32 bytes, from an answer that names its user), copied out
+   * and its source zeroed; null without a salt, or when the phone gave none. The caller keeps it
+   * only for the copy's bound credential (`PasskeySignIn.tsx`), turns it into the KEK, and drops it.
+   */
+  prfFirst: ArrayBuffer | null;
+}
+
 /**
  * The device half of a sign-in: the prompt (or, with `autofill`, the username field's suggestion,
  * which waits silently until the person picks a passkey there). Resolves with the signed answer.
  * Only the WebAuthn members go to the browser — `origin` is ours.
+ *
+ * With `prfSalt` (the sign-in page while a fingerprint copy is on this phone, offline-mode design
+ * §3.4) the request also asks for `prf.eval.first = prfSalt`, which the browser library passes
+ * through unchanged. The PRF output must never leave the phone (§3.5), and the server reads no
+ * extension result: `prf` is taken out of the answer here (`prf.ts` `takePrf`), so the answer this
+ * returns, the one that is posted, never carries it. Without a salt (the gold portal, a phone with
+ * no copy) no extension is asked for, and the answer is today's.
  */
-export const passkeyAssertion = (
+export const passkeyAssertion = async (
   options: PasskeyAuthenticationOptionsDto,
   autofill = false,
-): Promise<AuthenticationResponseJSON> => {
+  prfSalt?: Uint8Array<ArrayBuffer>,
+): Promise<PasskeyAssertion> => {
+  // The DOM's own type knows `prf`; the library's copy of it predates the extension, and the library
+  // passes whatever it is given through to `navigator.credentials.get`.
+  const prf: AuthenticationExtensionsClientInputs | undefined =
+    prfSalt === undefined ? undefined : { prf: { eval: { first: prfSalt } } };
   const optionsJSON: PublicKeyCredentialRequestOptionsJSON = {
     challenge: options.challenge,
     rpId: options.rpId,
     timeout: options.timeout,
     userVerification: options.userVerification,
     allowCredentials: [],
+    ...(prf === undefined ? {} : { extensions: prf }),
   };
-  return startAuthentication({ optionsJSON, useBrowserAutofill: autofill });
+  const answer = await startAuthentication({ optionsJSON, useBrowserAutofill: autofill });
+  // Whatever was asked, nothing of `prf` is handed on but the result taken out here. The result is
+  // taken from an answer that names its user (a discoverable request always does); whose it is, is
+  // the caller's to check against the copy's bound credential.
+  return takePrf(
+    answer,
+    prfSalt === undefined
+      ? null
+      : { credentialId: answer.rawId, userHandle: answer.response.userHandle ?? '' },
+  );
 };
 
 /** The server half: the signed answer → a session. Its refusals are the person's to see. */

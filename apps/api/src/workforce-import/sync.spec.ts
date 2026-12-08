@@ -32,7 +32,7 @@ const placement: ResolvedPlacement = {
 const blankRow = (over: Partial<SourceRow> = {}): SourceRow => ({
   sheet: 'master',
   rowNumber: 2,
-  code: '0100004',
+  code: '0910004',
   nationalId: null,
   fullNameAr: 'جمال احمد محمد',
   fullNameEn: null,
@@ -90,7 +90,7 @@ const stored = (over: Partial<ExistingEmployee> = {}): ExistingEmployee => ({
     fullNameEn: null,
     searchName: 'جمال احمد محمد',
     nationalId: null,
-    contact: { primaryPhone: '01125232225', secondaryPhone: null },
+    contact: { primaryPhone: '01000000123', secondaryPhone: null },
     maritalStatus: null,
     religion: null,
     nationalIdExpiry: null,
@@ -119,7 +119,7 @@ describe('a blank cell changes nothing', () => {
     const existing = stored();
     existing.personal.currentAddress = { line1: 'شارع ٩', city: 'القاهرة', governorate: 'القاهرة' };
     existing.personal.education = { level: 'bachelor', institution: 'جامعة القاهرة', specialization: null, graduationYear: 2004, grade: null };
-    existing.personal.contact = { primaryPhone: '01125232225', secondaryPhone: '01000000000' };
+    existing.personal.contact = { primaryPhone: '01000000123', secondaryPhone: '01000000000' };
 
     const { changes } = diffPerson(existing, blankRow(), placement);
     expect(changes.map((c) => c.path)).toEqual([]);
@@ -174,7 +174,7 @@ describe('a filled cell that differs is a change', () => {
   it('updates a phone number', () => {
     const { changes } = diffPerson(stored(), blankRow({ primaryPhone: '01000000001' }), placement);
     expect(changes.map((c) => c.path)).toEqual(['personal.contact.primaryPhone']);
-    expect(changes[0]?.from).toBe('01125232225');
+    expect(changes[0]?.from).toBe('01000000123');
     expect(changes[0]?.to).toBe('01000000001');
   });
 
@@ -257,7 +257,7 @@ describe('placement moves, because the file is the roster', () => {
 
 describe('the National ID, which is an identity and not a field', () => {
   it('fills one in when the record has none — that is a gap closing', () => {
-    const { changes, refused } = diffPerson(stored(), blankRow({ nationalId: '28106012104454' }), placement);
+    const { changes, refused } = diffPerson(stored(), blankRow({ nationalId: '29001010100041' }), placement);
     expect(refused).toEqual([]);
     expect(changes.map((c) => c.path)).toContain('personal.nationalId');
   });
@@ -265,8 +265,8 @@ describe('the National ID, which is an identity and not a field', () => {
   /** Re-identifying a human being is not something a spreadsheet cell gets to do silently. */
   it('refuses to overwrite one that disagrees, and says so', () => {
     const existing = stored();
-    existing.personal.nationalId = '28106012104454';
-    const { changes, refused } = diffPerson(existing, blankRow({ nationalId: '29902011601475' }), placement);
+    existing.personal.nationalId = '29001010100041';
+    const { changes, refused } = diffPerson(existing, blankRow({ nationalId: '29001012100051' }), placement);
     expect(changes.map((c) => c.path)).not.toContain('personal.nationalId');
     expect(refused).toHaveLength(1);
     expect(refused[0]?.reason.en).toContain('already holds a different National ID');
@@ -274,8 +274,8 @@ describe('the National ID, which is an identity and not a field', () => {
 
   it('says nothing at all when it matches', () => {
     const existing = stored();
-    existing.personal.nationalId = '28106012104454';
-    const { changes, refused } = diffPerson(existing, blankRow({ nationalId: '28106012104454' }), placement);
+    existing.personal.nationalId = '29001010100041';
+    const { changes, refused } = diffPerson(existing, blankRow({ nationalId: '29001010100041' }), placement);
     expect(refused).toEqual([]);
     expect(changes).toEqual([]);
   });
@@ -313,7 +313,7 @@ describe('reading a path off a record whose optional blocks are null', () => {
   });
 
   it('finds a nested value that is there', () => {
-    expect(readPath(stored(), 'personal.contact.primaryPhone')).toBe('01125232225');
+    expect(readPath(stored(), 'personal.contact.primaryPhone')).toBe('01000000123');
   });
 });
 

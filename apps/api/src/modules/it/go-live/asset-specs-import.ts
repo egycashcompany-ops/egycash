@@ -6,9 +6,11 @@
 // اقتراحاتك، طبّق الأربعة»): four serials the sheet mistyped are looked for under the register's
 // spelling (`registerSerial`), one with no match and the two «Laptop» rows are left out, and each
 // value is written one way («Intel Core i7», «8 GB», «SSD») where the sheet had several («Core I7»,
-// «8 Giga»). What came out of that review is `assets/it-go-live/asset-specs-2026-10.json`, and this
-// file is the part of the go-live that is pure: the file's shape, the device each row is found on,
-// and what is added to it. The writing is `asset-specs.ts`.
+// «8 Giga»). What came out of that review was the step's file (`asset-specs-2026-10.json`), read
+// once by the deploy; it held the company's serials, so it is not in the repository any more (the
+// run is done, and nothing starts the step). This file is the part of the go-live that is pure: the
+// file's shape, the device each row is found on, and what is added to it. The writing is
+// `asset-specs.ts`.
 //
 // NOTHING BUT THE DEVICE IS IN THE FILE. The sheet also says whose desk and which department; none
 // of it travels — a row is a serial and three values, which is all «تزودها» asks for.

@@ -1,54 +1,52 @@
-// «تصحيح أرقام الكروت» (6d) — WHAT the repair changes, as a constant. No PIN, no I/O.
+// «تصحيح أرقام الكروت» (6d) — WHAT the repair changes, as a constant. No card number, no card
+// name, no PIN, no I/O.
 //
-// Read from the analyst's correction table (scratchpad 6d/table.json, 2026-11-02 — its PIN-free
-// extract is committed beside the spec as `table-6d.json`), which was built from the go-live asset
-// `assets/fleet-go-live/fuel-cards-2026-10-04.json`, the card photos `fuel-card-photos/<number>.jpg`,
-// the company statement of the go-live day and the car registry. `number-repair-definition.spec.ts`
-// pins every value here to the extract, to the asset and to the photos' byte sizes, and the cycle
-// algebra (each record receives the number the record before it in the chain holds).
+// Read from the analyst's correction table (the go-live fuel-card file, the card photos, the company
+// statement of the go-live day and the car registry). The repair RAN in production — every unit is
+// done and its `dataFix` lines are written — so this file now holds only what identifies nobody:
+//   · each card is KEYED by its issuer (Wataniya), the car it sits on and the LAST FOUR digits of
+//     its number — never by its full number or its name;
+//   · the facts of the physical card that travel with its number: its expiry, whether a PIN is
+//     stored (a yes/no — never the PIN), the byte size of its go-live photo, the «VALID THRU»
+//     printed on it; and the go-live balances and openings.
+// The full numbers and the names (a name is «EGYCASH-» + a plate's digits + a chassis) live in the
+// database only, and are read there at run time (`number-repair-plan.ts`, `resolveRecords`): from
+// the repair's own `dataFix` lines — a cycle line names the number it took away and the one it gave,
+// a pair line the name it took away and the one it gave — and from the cards those lines are on.
+// A unit that never ran needs the REVIEWED go-live facts (full numbers and names) to be planned; the
+// repair has run, so production holds none and needs none (`reference: null`). The specs give a
+// synthetic one (`tests/integration/helpers/fuel-number-repair-synthetic.ts`).
 //
 // THE PHYSICAL CARD IS THE NUMBER (owner, «3 ايوه»): the PIN, the photo and the expiry belong with
 // the number. A cycle record keeps its name, car, balance and log, and receives the number of the
-// card embossed with its name — `after` — with that card's PIN, photo and expiry. `hasPin` is a
-// yes/no read from the asset (a PIN on file or none); the PIN itself never appears in this module.
-// Five numbers have none stored (548 •••• 6548, 7800, 8713, 9096, 9641): the records that receive
-// them (cars 284, 269, 230, 256, 251) end with no PIN, and the owner types those from the card.
+// card embossed with its name — `after` — with that card's PIN, photo and expiry. Five numbers have
+// no PIN stored: the records that receive them end with no PIN, and the owner types those from the
+// card.
 //
-// THE 0849 PAIR (cars 530 and 283): number, car, photo, expiry and PIN are right; the NAME and the
-// go-live OPENING balance are swapped. The repair swaps the names and moves each balance by the
-// opening's difference.
-//
-// Names are compared EXACTLY — two other Wataniya cards differ from these only by an «S» before the
-// chassis (EGYCASH-8618-S778864, EGYCASH-8616-S783211), and `548 •••• 2516` is also a Chill Out
-// card: every record is found as «the live Wataniya card on car X», never by name or last four.
+// THE PAIR: number, car, photo, expiry and PIN are right; the NAME and the go-live OPENING balance
+// are swapped. The repair swaps the names and moves each balance by the opening's difference. Both
+// numbers end in the same four digits: each record is «the live Wataniya card on car X», never a
+// last four alone.
 import { type FleetFuelNumberRepairCycleUnit } from '@ecms/contracts';
 
-/** The repair's key — on every `dataFix` line it writes. */
-export const FUEL_NUMBER_REPAIR_KEY = '6d:2026-10-04';
-export const FUEL_NUMBER_REPAIR_COMPANY = 'wataniya' as const;
-/** The go-live day the definition was read from. */
-export const FUEL_NUMBER_REPAIR_GO_LIVE_DAY = '2026-10-04';
-/** The company statement of the go-live day («الوطنية 4-10-2026»), whose figures the pair note cites. */
-export const FUEL_NUMBER_REPAIR_STATEMENT = { day: '2026-10-04', id: 'd81237e3' } as const;
-
-/** What the analyst read on a card's photo. */
+/** What the analyst read on a card's photo — shown beside its thumbnail. */
 export interface RepairPhotoEvidence {
-  /** The name embossed on the card. */
+  /** The name embossed on the card — the name of the record the card belongs to (read live). */
   embossedName: string;
-  /** The car code on the card's sticker. */
+  /** The car code on the card's sticker — the car of the record the card belongs to. */
   stickerCar: string;
   /** «VALID THRU», `MM/YY`. */
   validThru: string;
 }
 
-/** A physical card as the go-live asset holds it: its number, expiry, PIN (yes/no), photo size. */
+/** A physical card, by key: the last four of its number, its expiry, PIN (yes/no), photo size. */
 export interface RepairCardFacts {
-  number: string;
+  last4: string;
   /** `YYYY-MM-DD`. */
   expiresAt: string;
   /** A PIN is stored with this number — a yes/no; never the PIN. */
   hasPin: boolean;
-  /** The byte size of `fuel-card-photos/<number>.jpg` — how its go-live photo is recognised. */
+  /** The byte size of its go-live photo (`<number>.jpg`) — how that photo is recognised. */
   photoBytes: number;
 }
 
@@ -58,36 +56,34 @@ export interface RepairCycleRecord {
   /** 1-based, in chain order. */
   order: number;
   car: string;
-  /** EXACT — kept by the repair. */
-  name: string;
-  /** The card whose number the record holds today. */
+  /** The card whose number the record holds at go-live. */
   before: RepairCardFacts;
-  /** The card embossed with the record's name — what it holds after. */
+  /** The card embossed with the record's name — what it holds after (the record before it's `before`). */
   after: RepairCardFacts;
   /** Unchanged by the repair. */
   goLiveBalance: number;
   /** The name's chassis differs from the registry's: the statement's spelling, kept. */
   chassisTypo: boolean;
-  photoBefore: RepairPhotoEvidence;
-  photoAfter: RepairPhotoEvidence;
+  /** «VALID THRU» on the photo of the card it holds (`before`) and of its own card (`after`). */
+  validThruBefore: string;
+  validThruAfter: string;
 }
 
-/** One record of the 0849 pair. */
+/** One record of the pair. */
 export interface RepairPairRecord {
   car: string;
-  number: string;
+  last4: string;
   expiresAt: string;
   hasPin: boolean;
   photoBytes: number;
-  nameBefore: string;
-  nameAfter: string;
   openingBefore: number;
   openingAfter: number;
   /** `openingAfter − openingBefore`. */
   delta: number;
   /** The car's balance on the go-live day's statement, by its own name row. */
   statementOpening: number;
-  photo: RepairPhotoEvidence;
+  /** «VALID THRU» on its photo. */
+  validThru: string;
 }
 
 export interface RepairCycle {
@@ -96,6 +92,40 @@ export interface RepairCycle {
   /** Chain order: each car's record holds the NEXT car's card number. */
   cars: readonly string[];
 }
+
+/**
+ * The reviewed go-live facts that identify the cards — full numbers and names, by car. NEVER
+ * committed with real values: `null` in production (the repair ran; its lines identify every
+ * record), synthetic in the specs.
+ */
+export interface RepairReference {
+  /** Per cycle record: the full number it holds at go-live («before») and its name. */
+  cycle: Readonly<Record<string, { number: string; name: string }>>;
+  /** Per pair record: its full number and the name it holds at go-live (before the swap). */
+  pair: Readonly<Record<string, { number: string; name: string }>>;
+}
+
+export interface RepairDefinition {
+  /** The repair's key — on every `dataFix` line it writes. */
+  key: string;
+  company: 'wataniya';
+  /** The go-live day the definition was read from. */
+  goLiveDay: string;
+  /** The company statement of the go-live day, whose figures the pair note cites. */
+  statement: { day: string; id: string };
+  /** The first digits of the issuer's public prefix — shown before a masked number. */
+  numberPrefix: string;
+  cycles: readonly RepairCycle[];
+  /** The cycle records, in cycle and chain order. */
+  records: readonly RepairCycleRecord[];
+  /** The pair — the first car, then the second. */
+  pair: readonly [RepairPairRecord, RepairPairRecord];
+  reference: RepairReference | null;
+}
+
+/** The repair's key — on every `dataFix` line it writes. */
+export const FUEL_NUMBER_REPAIR_KEY = '6d:2026-10-04';
+export const FUEL_NUMBER_REPAIR_COMPANY = 'wataniya' as const;
 
 export const REPAIR_CYCLES: readonly RepairCycle[] = [
   { unit: 'C4', n: 1, cars: ['239', '241', '243', '209'] },
@@ -109,328 +139,219 @@ export const REPAIR_RECORDS: readonly RepairCycleRecord[] = [
     unit: 'C4',
     order: 1,
     car: '239',
-    name: 'EGYCASH-4643-4209073',
-    before: {
-      number: '5485640006602813',
-      expiresAt: '2027-03-31',
-      hasPin: true,
-      photoBytes: 65863,
-    },
-    after: { number: '5485640005010935', expiresAt: '2027-03-31', hasPin: true, photoBytes: 75576 },
+    before: { last4: '2813', expiresAt: '2027-03-31', hasPin: true, photoBytes: 65_863 },
+    after: { last4: '0935', expiresAt: '2027-03-31', hasPin: true, photoBytes: 75_576 },
     goLiveBalance: 3049.73,
     chassisTypo: true,
-    photoBefore: { embossedName: 'EGYCASH-4645-422193', stickerCar: '241', validThru: '03/27' },
-    photoAfter: { embossedName: 'EGYCASH-4643-4209073', stickerCar: '239', validThru: '03/27' },
+    validThruBefore: '03/27',
+    validThruAfter: '03/27',
   },
   {
     unit: 'C4',
     order: 2,
     car: '241',
-    name: 'EGYCASH-4645-422193',
-    before: {
-      number: '5485640006433375',
-      expiresAt: '2027-03-31',
-      hasPin: true,
-      photoBytes: 71026,
-    },
-    after: { number: '5485640006602813', expiresAt: '2027-03-31', hasPin: true, photoBytes: 65863 },
+    before: { last4: '3375', expiresAt: '2027-03-31', hasPin: true, photoBytes: 71_026 },
+    after: { last4: '2813', expiresAt: '2027-03-31', hasPin: true, photoBytes: 65_863 },
     goLiveBalance: 9594.55,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-4649-422195', stickerCar: '243', validThru: '03/27' },
-    photoAfter: { embossedName: 'EGYCASH-4645-422193', stickerCar: '241', validThru: '03/27' },
+    validThruBefore: '03/27',
+    validThruAfter: '03/27',
   },
   {
     unit: 'C4',
     order: 3,
     car: '243',
-    name: 'EGYCASH-4649-422195',
-    before: {
-      number: '5485640005044116',
-      expiresAt: '2028-11-30',
-      hasPin: true,
-      photoBytes: 58325,
-    },
-    after: { number: '5485640006433375', expiresAt: '2027-03-31', hasPin: true, photoBytes: 71026 },
+    before: { last4: '4116', expiresAt: '2028-11-30', hasPin: true, photoBytes: 58_325 },
+    after: { last4: '3375', expiresAt: '2027-03-31', hasPin: true, photoBytes: 71_026 },
     goLiveBalance: 7620,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-1781-312986', stickerCar: '209', validThru: '11/28' },
-    photoAfter: { embossedName: 'EGYCASH-4649-422195', stickerCar: '243', validThru: '03/27' },
+    validThruBefore: '11/28',
+    validThruAfter: '03/27',
   },
   {
     unit: 'C4',
     order: 4,
     car: '209',
-    name: 'EGYCASH-1781-312986',
-    before: {
-      number: '5485640005010935',
-      expiresAt: '2027-03-31',
-      hasPin: true,
-      photoBytes: 75576,
-    },
-    after: { number: '5485640005044116', expiresAt: '2028-11-30', hasPin: true, photoBytes: 58325 },
+    before: { last4: '0935', expiresAt: '2027-03-31', hasPin: true, photoBytes: 75_576 },
+    after: { last4: '4116', expiresAt: '2028-11-30', hasPin: true, photoBytes: 58_325 },
     goLiveBalance: 7950,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-4643-4209073', stickerCar: '239', validThru: '03/27' },
-    photoAfter: { embossedName: 'EGYCASH-1781-312986', stickerCar: '209', validThru: '11/28' },
+    validThruBefore: '03/27',
+    validThruAfter: '11/28',
   },
   {
     unit: 'C5',
     order: 1,
     car: '233',
-    name: 'EGYCASH-6163-313110',
-    before: {
-      number: '5485640006632653',
-      expiresAt: '2028-06-30',
-      hasPin: true,
-      photoBytes: 57592,
-    },
-    after: { number: '5485640006842179', expiresAt: '2026-11-30', hasPin: true, photoBytes: 54178 },
-    goLiveBalance: 12800,
+    before: { last4: '2653', expiresAt: '2028-06-30', hasPin: true, photoBytes: 57_592 },
+    after: { last4: '2179', expiresAt: '2026-11-30', hasPin: true, photoBytes: 54_178 },
+    goLiveBalance: 12_800,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-6731-350118', stickerCar: '525', validThru: '06/28' },
-    photoAfter: { embossedName: 'EGYCASH-6163-313110', stickerCar: '233', validThru: '11/26' },
+    validThruBefore: '06/28',
+    validThruAfter: '11/26',
   },
   {
     unit: 'C5',
     order: 2,
     car: '525',
-    name: 'EGYCASH-6731-350118',
-    before: {
-      number: '5485640006639096',
-      expiresAt: '2029-01-31',
-      hasPin: false,
-      photoBytes: 48607,
-    },
-    after: { number: '5485640006632653', expiresAt: '2028-06-30', hasPin: true, photoBytes: 57592 },
-    goLiveBalance: 13650,
+    before: { last4: '9096', expiresAt: '2029-01-31', hasPin: false, photoBytes: 48_607 },
+    after: { last4: '2653', expiresAt: '2028-06-30', hasPin: true, photoBytes: 57_592 },
+    goLiveBalance: 13_650,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-8618-778864', stickerCar: '284', validThru: '01/29' },
-    photoAfter: { embossedName: 'EGYCASH-6731-350118', stickerCar: '525', validThru: '06/28' },
+    validThruBefore: '01/29',
+    validThruAfter: '06/28',
   },
   {
     unit: 'C5',
     order: 3,
     car: '284',
-    name: 'EGYCASH-8618-778864',
-    before: {
-      number: '5485640004788713',
-      expiresAt: '2027-11-30',
-      hasPin: false,
-      photoBytes: 70015,
-    },
-    after: {
-      number: '5485640006639096',
-      expiresAt: '2029-01-31',
-      hasPin: false,
-      photoBytes: 48607,
-    },
+    before: { last4: '8713', expiresAt: '2027-11-30', hasPin: false, photoBytes: 70_015 },
+    after: { last4: '9096', expiresAt: '2029-01-31', hasPin: false, photoBytes: 48_607 },
     goLiveBalance: 6837.9,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-3237-675891', stickerCar: '269', validThru: '11/27' },
-    photoAfter: { embossedName: 'EGYCASH-8618-778864', stickerCar: '284', validThru: '01/29' },
+    validThruBefore: '11/27',
+    validThruAfter: '01/29',
   },
   {
     unit: 'C5',
     order: 4,
     car: '269',
-    name: 'EGYCASH-3237-675891',
-    before: {
-      number: '5485640006497800',
-      expiresAt: '2026-11-30',
-      hasPin: false,
-      photoBytes: 50932,
-    },
-    after: {
-      number: '5485640004788713',
-      expiresAt: '2027-11-30',
-      hasPin: false,
-      photoBytes: 70015,
-    },
+    before: { last4: '7800', expiresAt: '2026-11-30', hasPin: false, photoBytes: 50_932 },
+    after: { last4: '8713', expiresAt: '2027-11-30', hasPin: false, photoBytes: 70_015 },
     goLiveBalance: 6008.81,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-6167-2573534', stickerCar: '230', validThru: '11/26' },
-    photoAfter: { embossedName: 'EGYCASH-3237-675891', stickerCar: '269', validThru: '11/27' },
+    validThruBefore: '11/26',
+    validThruAfter: '11/27',
   },
   {
     unit: 'C5',
     order: 5,
     car: '230',
-    name: 'EGYCASH-6167-2573534',
-    before: {
-      number: '5485640006842179',
-      expiresAt: '2026-11-30',
-      hasPin: true,
-      photoBytes: 54178,
-    },
-    after: {
-      number: '5485640006497800',
-      expiresAt: '2026-11-30',
-      hasPin: false,
-      photoBytes: 50932,
-    },
+    before: { last4: '2179', expiresAt: '2026-11-30', hasPin: true, photoBytes: 54_178 },
+    after: { last4: '7800', expiresAt: '2026-11-30', hasPin: false, photoBytes: 50_932 },
     goLiveBalance: 7351.33,
     chassisTypo: true,
-    photoBefore: { embossedName: 'EGYCASH-6163-313110', stickerCar: '233', validThru: '11/26' },
-    photoAfter: { embossedName: 'EGYCASH-6167-2573534', stickerCar: '230', validThru: '11/26' },
+    validThruBefore: '11/26',
+    validThruAfter: '11/26',
   },
   {
     unit: 'C6',
     order: 1,
     car: '232',
-    name: 'EGYCASH-6164-313107',
-    before: {
-      number: '5485640005952516',
-      expiresAt: '2027-07-31',
-      hasPin: true,
-      photoBytes: 61614,
-    },
-    after: { number: '5485640005934142', expiresAt: '2026-11-30', hasPin: true, photoBytes: 61924 },
+    before: { last4: '2516', expiresAt: '2027-07-31', hasPin: true, photoBytes: 61_614 },
+    after: { last4: '4142', expiresAt: '2026-11-30', hasPin: true, photoBytes: 61_924 },
     goLiveBalance: 6280,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-4822-48085', stickerCar: '800', validThru: '07/27' },
-    photoAfter: { embossedName: 'EGYCASH-6164-313107', stickerCar: '232', validThru: '11/26' },
+    validThruBefore: '07/27',
+    validThruAfter: '11/26',
   },
   {
     unit: 'C6',
     order: 2,
     car: '800',
-    name: 'EGYCASH-4822-48085',
-    before: {
-      number: '5485640006489641',
-      expiresAt: '2027-07-31',
-      hasPin: false,
-      photoBytes: 76449,
-    },
-    after: { number: '5485640005952516', expiresAt: '2027-07-31', hasPin: true, photoBytes: 61614 },
+    before: { last4: '9641', expiresAt: '2027-07-31', hasPin: false, photoBytes: 76_449 },
+    after: { last4: '2516', expiresAt: '2027-07-31', hasPin: true, photoBytes: 61_614 },
     goLiveBalance: 8780,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-9931-450279', stickerCar: '256', validThru: '07/27' },
-    photoAfter: { embossedName: 'EGYCASH-4822-48085', stickerCar: '800', validThru: '07/27' },
+    validThruBefore: '07/27',
+    validThruAfter: '07/27',
   },
   {
     unit: 'C6',
     order: 3,
     car: '256',
-    name: 'EGYCASH-9931-450279',
-    before: {
-      number: '5485640005054503',
-      expiresAt: '2027-11-30',
-      hasPin: true,
-      photoBytes: 76694,
-    },
-    after: {
-      number: '5485640006489641',
-      expiresAt: '2027-07-31',
-      hasPin: false,
-      photoBytes: 76449,
-    },
+    before: { last4: '4503', expiresAt: '2027-11-30', hasPin: true, photoBytes: 76_694 },
+    after: { last4: '9641', expiresAt: '2027-07-31', hasPin: false, photoBytes: 76_449 },
     goLiveBalance: 1469.52,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-3235-676916', stickerCar: '267', validThru: '11/27' },
-    photoAfter: { embossedName: 'EGYCASH-9931-450279', stickerCar: '256', validThru: '07/27' },
+    validThruBefore: '11/27',
+    validThruAfter: '07/27',
   },
   {
     unit: 'C6',
     order: 4,
     car: '267',
-    name: 'EGYCASH-3235-676916',
-    before: {
-      number: '5485640005076548',
-      expiresAt: '2027-03-31',
-      hasPin: false,
-      photoBytes: 53811,
-    },
-    after: { number: '5485640005054503', expiresAt: '2027-11-30', hasPin: true, photoBytes: 76694 },
+    before: { last4: '6548', expiresAt: '2027-03-31', hasPin: false, photoBytes: 53_811 },
+    after: { last4: '4503', expiresAt: '2027-11-30', hasPin: true, photoBytes: 76_694 },
     goLiveBalance: 5745,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-1344-438318', stickerCar: '251', validThru: '03/27' },
-    photoAfter: { embossedName: 'EGYCASH-3235-676916', stickerCar: '267', validThru: '11/27' },
+    validThruBefore: '03/27',
+    validThruAfter: '11/27',
   },
   {
     unit: 'C6',
     order: 5,
     car: '251',
-    name: 'EGYCASH-1344-438318',
-    before: {
-      number: '5485640006234146',
-      expiresAt: '2027-03-31',
-      hasPin: true,
-      photoBytes: 83056,
-    },
-    after: {
-      number: '5485640005076548',
-      expiresAt: '2027-03-31',
-      hasPin: false,
-      photoBytes: 53811,
-    },
+    before: { last4: '4146', expiresAt: '2027-03-31', hasPin: true, photoBytes: 83_056 },
+    after: { last4: '6548', expiresAt: '2027-03-31', hasPin: false, photoBytes: 53_811 },
     goLiveBalance: 8239.21,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-1337-446321', stickerCar: '246', validThru: '03/27' },
-    photoAfter: { embossedName: 'EGYCASH-1344-438318', stickerCar: '251', validThru: '03/27' },
+    validThruBefore: '03/27',
+    validThruAfter: '03/27',
   },
   {
     unit: 'C6',
     order: 6,
     car: '246',
-    name: 'EGYCASH-1337-446321',
-    before: {
-      number: '5485640005934142',
-      expiresAt: '2026-11-30',
-      hasPin: true,
-      photoBytes: 61924,
-    },
-    after: { number: '5485640006234146', expiresAt: '2027-03-31', hasPin: true, photoBytes: 83056 },
+    before: { last4: '4142', expiresAt: '2026-11-30', hasPin: true, photoBytes: 61_924 },
+    after: { last4: '4146', expiresAt: '2027-03-31', hasPin: true, photoBytes: 83_056 },
     goLiveBalance: 285.07,
     chassisTypo: false,
-    photoBefore: { embossedName: 'EGYCASH-6164-313107', stickerCar: '232', validThru: '11/26' },
-    photoAfter: { embossedName: 'EGYCASH-1337-446321', stickerCar: '246', validThru: '03/27' },
+    validThruBefore: '11/26',
+    validThruAfter: '03/27',
   },
 ];
 
-/** The 0849 pair — car 530, then car 283. */
+/** The pair — the first car, then the second. */
 export const REPAIR_PAIR: readonly [RepairPairRecord, RepairPairRecord] = [
   {
     car: '530',
-    number: '5485640006210849',
+    last4: '0849',
     expiresAt: '2029-01-31',
     hasPin: true,
-    photoBytes: 13886,
-    nameBefore: 'EGYCASH-8616-783211',
-    nameAfter: 'EGYCASH-1137-401485',
-    openingBefore: 13130.62,
+    photoBytes: 13_886,
+    openingBefore: 13_130.62,
     openingAfter: 1258,
-    delta: -11872.62,
+    delta: -11_872.62,
     statementOpening: 1258,
-    photo: { embossedName: 'EGYCASH-1137-401485', stickerCar: '530', validThru: '01/29' },
+    validThru: '01/29',
   },
   {
     car: '283',
-    number: '5485640006880849',
+    last4: '0849',
     expiresAt: '2029-01-31',
     hasPin: true,
-    photoBytes: 43834,
-    nameBefore: 'EGYCASH-1137-401485',
-    nameAfter: 'EGYCASH-8616-783211',
+    photoBytes: 43_834,
     openingBefore: 1258,
-    openingAfter: 13130.62,
-    delta: 11872.62,
-    statementOpening: 11430.62,
-    photo: { embossedName: 'EGYCASH-8616-783211', stickerCar: '283', validThru: '01/29' },
+    openingAfter: 13_130.62,
+    delta: 11_872.62,
+    statementOpening: 11_430.62,
+    validThru: '01/29',
   },
 ];
 
-/** The pair's two numbers — the batch-3 link lock (`FUEL_CARD_LINKS_IN_REPAIR`) names the same. */
-export const REPAIR_PAIR_NUMBERS: readonly [string, string] = [
-  REPAIR_PAIR[0].number,
-  REPAIR_PAIR[1].number,
-];
+/** The repair as it ran in production — keys and card facts only; no reference (see the header). */
+export const REPAIR_DEFINITION: RepairDefinition = {
+  key: FUEL_NUMBER_REPAIR_KEY,
+  company: FUEL_NUMBER_REPAIR_COMPANY,
+  goLiveDay: '2026-10-04',
+  statement: { day: '2026-10-04', id: 'd81237e3' },
+  numberPrefix: '548',
+  cycles: REPAIR_CYCLES,
+  records: REPAIR_RECORDS,
+  pair: REPAIR_PAIR,
+  reference: null,
+};
 
-/** Every car the repair looks at — the 15 and the pair. */
-export const REPAIR_CARS: readonly string[] = [
-  ...REPAIR_RECORDS.map((record) => record.car),
-  ...REPAIR_PAIR.map((record) => record.car),
+/** Every car the repair looks at — the cycles' and the pair's. */
+export const repairCarsOf = (definition: RepairDefinition): string[] => [
+  ...definition.records.map((record) => record.car),
+  ...definition.pair.map((record) => record.car),
 ];
 
 /** The records of one cycle, in chain order. */
-export const recordsOf = (unit: FleetFuelNumberRepairCycleUnit): RepairCycleRecord[] =>
-  REPAIR_RECORDS.filter((record) => record.unit === unit).sort((a, b) => a.order - b.order);
+export const recordsOf = (
+  definition: RepairDefinition,
+  unit: FleetFuelNumberRepairCycleUnit,
+): RepairCycleRecord[] =>
+  definition.records.filter((record) => record.unit === unit).sort((a, b) => a.order - b.order);

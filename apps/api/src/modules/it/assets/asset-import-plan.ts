@@ -242,7 +242,7 @@ export const editsBetween = (a: string, b: string): number => {
   return previous[b.length] ?? 0;
 };
 
-/** HP's product number for a build («L8T14AV») — every unit of it carries it: no one device's. */
+/** HP's product number for a build («…AV») — every unit of it carries it: no one device's. */
 const PRODUCT_NUMBER = /^[A-Z0-9]{5}AV$/u;
 
 type LineEntry =

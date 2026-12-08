@@ -27,6 +27,8 @@
 //     «أخصائي» slot or, that one full, to the other (`SLOT_PATH`);
 //   · Round 23 (`fitsCrewSlot`): a slot his role does not fit is a new seat the save refuses — a
 //     seat held outside his role before the rule stays where it is, named;
+//   · §20 (`SwapRules.marked`): somebody with no role marked (CIT) or recorded (ATM) takes no new
+//     seat — the other row is one — so he stays where he is, named (`noRole`);
 //   · Round 22 (`awayOf`): somebody HR has away that day goes on no other row — he stays, named;
 //   · capacity (`CREW_SLOT_CAPACITY` a slot): a person with no room left stays, named. The room is
 //     the room AFTER the operation — the people leaving a slot make room for the ones arriving;
@@ -37,6 +39,11 @@
 //     landed, and the archived type was lost from both rows).
 // What a rule keeps back is listed (`refused`) and left exactly where it was; the rest is applied.
 //
+// ANOTHER BOARD'S RULES (P6, docs/12-planning/atm-crew-board.md §10.4): the capacity, the slot rule
+// and the fields above are CIT's — `CIT_SWAP_MODEL`, every function's default, so the board reads as
+// it always has. The ATM board hands its own `SwapModel` (one person a slot, its leader/specialist
+// rule, «القطاع» among the fields and no «ملاحظات») over its own row type; the steps are the same.
+//
 // ONE OPERATION. The page records the window's work as one step of «تراجع» (`lib/crew-undo.ts`): one
 // press puts both rows back. Since Round 34 D the window's arrows are ACTIONS — each press a step
 // (`SwapStep`) on the window's working copy (`replaySwap`) — and «تطبيق» replays them all on the
@@ -46,7 +53,6 @@ import { CREW_SLOT_CAPACITY, fitsCrewSlot } from '@ecms/contracts';
 import {
   CREW_SLOTS,
   sameRow,
-  wrongSlotOf,
   type CrewAway,
   type CrewRole,
   type CrewSlot,
@@ -56,15 +62,62 @@ import {
 } from './crew-plan';
 import { type CrewDraft, type UndoWhat } from './crew-undo';
 
-/** The row's own fields an operation may carry across, in the cards' order. */
+/** The CIT row's own fields an operation may carry across, in the cards' order. */
 export const SWAP_FIELDS = [
   'direction',
   'plannedTime',
   'shiftTypeId',
   'rowColour',
   'notes',
-] as const;
-export type SwapField = (typeof SWAP_FIELDS)[number] & keyof PlanRowPatch;
+] as const satisfies readonly (keyof PlanRowPatch)[];
+
+/**
+ * A field an operation may carry across on rows of type `R`: one of the row's own values that is a
+ * text or nothing. CIT's are `SWAP_FIELDS`; a board whose rows add one names it in its `SwapModel`
+ * (the ATM board's `sectorId`, «القطاع»).
+ */
+export type SwapField<R extends PlanRow = PlanRow> = {
+  [K in keyof R & string]-?: null extends R[K] ? (R[K] extends string | null ? K : never) : never;
+}[keyof R & string];
+
+/**
+ * What makes an operation a board's own (P6): how many people a slot holds, which slot a role may
+ * newly take, and the row's fields that cross, in the cards' order.
+ */
+export interface SwapModel<R extends PlanRow = PlanRow> {
+  capacity: number;
+  fits: (role: CrewRole, slot: CrewSlot) => boolean;
+  fields: readonly SwapField<R>[];
+}
+
+/** «لوحة التشغيلة» — `CREW_SLOT_CAPACITY` a slot, Round 23's `fitsCrewSlot`, `SWAP_FIELDS`. */
+export const CIT_SWAP_MODEL: SwapModel = {
+  capacity: CREW_SLOT_CAPACITY,
+  fits: fitsCrewSlot,
+  fields: SWAP_FIELDS,
+};
+
+/**
+ * The model a call names, else CIT's. A row type that extends CIT's holds CIT's five fields, so
+ * CIT's model reads any of them (the cast says what the compiler cannot see through `SwapField<R>`).
+ */
+const modelOf = <R extends PlanRow>(model: SwapModel<R> | undefined): SwapModel<R> =>
+  model ?? (CIT_SWAP_MODEL as unknown as SwapModel<R>);
+
+/** A field's value on a row — a text, or nothing. */
+const valueOf = (row: PlanRow, field: string): string | null =>
+  (row as unknown as Readonly<Record<string, string | null | undefined>>)[field] ?? null;
+
+/**
+ * Why a slot a role does not fit refuses him, by the model's rule — `wrongSlotOf`'s answer on CIT
+ * (Round 23); null when he fits.
+ */
+export const swapMisfit = <R extends PlanRow>(
+  model: SwapModel<R>,
+  role: CrewRole,
+  slot: CrewSlot,
+): WrongSlot | null =>
+  model.fits(role, slot) ? null : slot === 'captain' ? 'notCaptain' : 'notSpecialist';
 
 /** The two rows: `a` the row the operation was opened from, `b` the one picked beside it. */
 export type SwapSide = 'a' | 'b';
@@ -80,25 +133,28 @@ export const sendsFrom = (mode: SwapMode, side: SwapSide): boolean =>
 
 /** An item's id on its card — a person, or a field. */
 export const personItem = (employeeId: string): string => `person:${employeeId}`;
-export const fieldItem = (field: SwapField): string => `field:${field}`;
+export const fieldItem = (field: string): string => `field:${field}`;
 
 /** One thing a row holds that can cross: a person in his slot, or a field with a value. */
-export type SwapItem =
+export type SwapItem<R extends PlanRow = PlanRow> =
   | { kind: 'person'; id: string; employeeId: string; slot: CrewSlot }
-  | { kind: 'field'; id: string; field: SwapField; value: string };
+  | { kind: 'field'; id: string; field: SwapField<R>; value: string };
 
-/** What a row offers, in the card's order: its people slot by slot, then its filled fields. */
-export const swapItems = (row: PlanRow): SwapItem[] => [
+/**
+ * What a row offers, in the card's order: its people slot by slot, then its filled fields — the
+ * model's (CIT's by default).
+ */
+export const swapItems = <R extends PlanRow>(row: R, model?: SwapModel<R>): SwapItem<R>[] => [
   ...CREW_SLOTS.flatMap((slot) =>
-    row.slots[slot].map((employeeId): SwapItem => ({
+    row.slots[slot].map((employeeId): SwapItem<R> => ({
       kind: 'person',
       id: personItem(employeeId),
       employeeId,
       slot,
     })),
   ),
-  ...SWAP_FIELDS.flatMap((field): SwapItem[] => {
-    const value = row[field];
+  ...modelOf(model).fields.flatMap((field): SwapItem<R>[] => {
+    const value = valueOf(row, field);
     return value === null ? [] : [{ kind: 'field', id: fieldItem(field), field, value }];
   }),
 ];
@@ -107,10 +163,14 @@ export const swapItems = (row: PlanRow): SwapItem[] => [
 export const QUICK_PICKS = ['all', 'crew', 'none'] as const;
 export type QuickPick = (typeof QUICK_PICKS)[number];
 
-export const quickPick = (row: PlanRow, pick: QuickPick): string[] =>
+export const quickPick = <R extends PlanRow>(
+  row: R,
+  pick: QuickPick,
+  model?: SwapModel<R>,
+): string[] =>
   pick === 'none'
     ? []
-    : swapItems(row)
+    : swapItems(row, model)
         .filter((item) => pick === 'all' || item.kind === 'person')
         .map((item) => item.id);
 
@@ -125,20 +185,38 @@ export const NO_PICKS: SwapPicks = { a: [], b: [] };
  * What the board knows of the people and the types — the same answers its drop asks
  * (`resolveDrop`): `roleOf` null for somebody the roster no longer names (the save, which reads his
  * requirements, judges him — as everywhere on the board); `typeMayGo` — may this type be given to
- * that row: active, or the row's saved row already holds it.
+ * that row: active, or the row's saved row already holds it. `fieldMayGo` (optional; a board's own
+ * catalog field, the ATM board's «القطاع») — the same question for another field's value; absent,
+ * every other value goes.
  */
 export interface SwapRules {
   roleOf: (employeeId: string) => CrewRole | null;
   awayOf: (employeeId: string) => CrewAway | null;
+  /**
+   * §20 (optional; absent, everybody is): has he a role marked on «كشف الأطقم» (CIT,
+   * `mayBeSeatedAnew`) or recorded on «القادة والأخصائيون» (ATM)? Without one the save takes him in
+   * no new seat, and the other row is one — he stays, named (`noRole`).
+   */
+  marked?: (employeeId: string) => boolean;
   typeMayGo: (shiftTypeId: string, toKey: string) => boolean;
+  fieldMayGo?: (field: string, value: string, toKey: string) => boolean;
 }
 
 /**
  * Why an item stays where it is. `archivedPair` — an exchanged field whose other half is an
- * archived type that stays on its row: there is nowhere for this one to land.
+ * archived type that stays on its row: there is nowhere for this one to land. `archivedSector` /
+ * `archivedSectorPair` — the same, for another field `fieldMayGo` keeps (the ATM board's sector).
  */
 export type SwapRefusal =
-  CrewAway | WrongSlot | 'captainFull' | 'specialistsFull' | 'archivedType' | 'archivedPair';
+  | CrewAway
+  | WrongSlot
+  | 'noRole'
+  | 'captainFull'
+  | 'specialistsFull'
+  | 'archivedType'
+  | 'archivedPair'
+  | 'archivedSector'
+  | 'archivedSectorPair';
 
 export interface SwapMove {
   /** The side it leaves. */
@@ -154,19 +232,19 @@ export interface SwapRefused {
   reason: SwapRefusal;
 }
 /** A value the receiving row held and loses: a field MOVED onto it one way (never in an exchange). */
-export interface SwapReplaced {
+export interface SwapReplaced<R extends PlanRow = PlanRow> {
   on: SwapSide;
-  field: SwapField;
+  field: SwapField<R>;
   was: string;
 }
 
-export interface SwapResult {
+export interface SwapResult<R extends PlanRow = PlanRow> {
   /** The two rows after the operation — the same objects when nothing crosses. */
-  a: PlanRow;
-  b: PlanRow;
+  a: R;
+  b: R;
   moved: SwapMove[];
   refused: SwapRefused[];
-  replaced: SwapReplaced[];
+  replaced: SwapReplaced<R>[];
 }
 
 /**
@@ -207,7 +285,8 @@ const seatOn = (row: PlanRow, employeeId: string): { slot: CrewSlot; at: number 
 /**
  * The operation on two rows — what the preview draws and what «تطبيق» applies. Pure: the same rows,
  * ticks, mode and rules give the same answer, so the page recomputes it on the draft as it is at the
- * press (another desk's save may have rebased it under the open dialog).
+ * press (another desk's save may have rebased it under the open dialog). `model` — the board's
+ * capacity, slot rule and fields (CIT's when left out).
  *
  * `home` (Round 34 D critic) — the two rows as the window OPENED on them, when the operation is one
  * press of several (`replaySwap`). A person going back to the row he opened on takes his own slot
@@ -216,14 +295,16 @@ const seatOn = (row: PlanRow, employeeId: string): { slot: CrewSlot; at: number 
  * row read as changed with nothing to say so). With his own slot full he takes the other one, and
  * the card says so (`swapSlotChanges`).
  */
-export const planSwap = (
-  a: PlanRow,
-  b: PlanRow,
+export const planSwap = <R extends PlanRow>(
+  a: R,
+  b: R,
   picks: SwapPicks,
   mode: SwapMode,
   rules: SwapRules,
-  home?: { a: PlanRow; b: PlanRow },
-): SwapResult => {
+  home?: { a: R; b: R },
+  model?: SwapModel<R>,
+): SwapResult<R> => {
+  const board = modelOf(model);
   const rowOf = { a, b };
   /** Where he sat when the window opened, on the row he goes to — null for anybody else. */
   const homeSeat = (to: SwapSide, employeeId: string): { slot: CrewSlot; at: number } | null =>
@@ -238,11 +319,11 @@ export const planSwap = (
     sendsFrom(mode, side) && ticked[side].has(item);
   const refused: SwapRefused[] = [];
   const moved: SwapMove[] = [];
-  const replaced: SwapReplaced[] = [];
+  const replaced: SwapReplaced<R>[] = [];
 
   // ── The people ──────────────────────────────────────────────────────────────────────────────
-  // Who is ticked to cross, less whom a rule of the PERSON keeps back (away that day, a slot his
-  // role does not fit) — those stay put whatever room there is.
+  // Who is ticked to cross, less whom a rule of the PERSON keeps back (away that day, no role
+  // marked, a slot his role does not fit) — those stay put whatever room there is.
   const movers: Mover[] = [];
   for (const side of ['a', 'b'] as const) {
     for (const slot of CREW_SLOTS) {
@@ -254,6 +335,11 @@ export const planSwap = (
           refused.push({ from: side, item, reason: away });
           continue;
         }
+        // §20 — no role marked or recorded: no new seat, and the other row is one.
+        if (rules.marked?.(employeeId) === false) {
+          refused.push({ from: side, item, reason: 'noRole' });
+          continue;
+        }
         const role = rules.roleOf(employeeId);
         // Going home: his own slot first (always of his slot's kind — a captain's seat stays a
         // captain's), then the rest of the path.
@@ -262,13 +348,13 @@ export const planSwap = (
           own !== undefined && SLOT_PATH[slot].includes(own)
             ? [own, ...SLOT_PATH[slot].filter((to) => to !== own)]
             : SLOT_PATH[slot];
-        const fits = path.filter((to) => role === null || fitsCrewSlot(role, to));
+        const fits = path.filter((to) => role === null || board.fits(role, to));
         const first = path[0] as CrewSlot;
         if (fits.length === 0) {
           refused.push({
             from: side,
             item,
-            reason: wrongSlotOf(role as CrewRole, first) as WrongSlot,
+            reason: swapMisfit(board, role as CrewRole, first) as WrongSlot,
           });
           continue;
         }
@@ -300,7 +386,7 @@ export const planSwap = (
     let more = false;
     for (const mover of crossing) {
       const there = next[otherSide(mover.side)];
-      const slot = mover.fits.find((to) => there[to].length < CREW_SLOT_CAPACITY);
+      const slot = mover.fits.find((to) => there[to].length < board.capacity);
       if (slot === undefined) {
         kept.add(mover.employeeId);
         refused.push({
@@ -330,21 +416,26 @@ export const planSwap = (
   }
 
   // ── The fields ──────────────────────────────────────────────────────────────────────────────
-  const fields: { a: PlanRowPatch; b: PlanRowPatch } = { a: {}, b: {} };
-  const set = (side: SwapSide, field: SwapField, to: string | null): void => {
+  const fields: { a: Partial<R>; b: Partial<R> } = { a: {}, b: {} };
+  const set = (side: SwapSide, field: SwapField<R>, to: string | null): void => {
     Object.assign(fields[side], { [field]: to });
   };
-  for (const field of SWAP_FIELDS) {
+  for (const field of board.fields) {
     const item = fieldItem(field);
-    const value = { a: a[field], b: b[field] };
+    const value = { a: valueOf(a, field), b: valueOf(b, field) };
     // A type archived since the row took it stays on that row: the other row would be GIVEN it,
-    // which the save refuses (only an active type is newly given).
+    // which the save refuses (only an active type is newly given). So does another field's value
+    // the board's `fieldMayGo` keeps (the ATM board's archived sector).
     const stays = (side: SwapSide): boolean => {
       const own = value[side];
-      return (
-        field === 'shiftTypeId' && own !== null && !rules.typeMayGo(own, rowOf[otherSide(side)].key)
-      );
+      if (own === null) return false;
+      const toKey = rowOf[otherSide(side)].key;
+      return field === 'shiftTypeId'
+        ? !rules.typeMayGo(own, toKey)
+        : rules.fieldMayGo?.(field, own, toKey) === false;
     };
+    const kept: SwapRefusal = field === 'shiftTypeId' ? 'archivedType' : 'archivedSector';
+    const keptPair: SwapRefusal = field === 'shiftTypeId' ? 'archivedPair' : 'archivedSectorPair';
     if (mode === 'swap') {
       // ONE exchange the two cards share: ticked on either, both values cross.
       if (!ticked.a.has(item) && !ticked.b.has(item)) continue;
@@ -354,7 +445,7 @@ export const planSwap = (
         // land where it stays. Each named on its own row.
         for (const side of ['a', 'b'] as const) {
           if (value[side] === null) continue;
-          refused.push({ from: side, item, reason: stays(side) ? 'archivedType' : 'archivedPair' });
+          refused.push({ from: side, item, reason: stays(side) ? kept : keptPair });
         }
         continue;
       }
@@ -371,7 +462,7 @@ export const planSwap = (
     const own = value[from];
     if (own === null || !sends(from, item)) continue;
     if (stays(from)) {
-      refused.push({ from, item, reason: 'archivedType' });
+      refused.push({ from, item, reason: kept });
       continue;
     }
     moved.push({ from, item });
@@ -382,7 +473,7 @@ export const planSwap = (
   }
 
   const crossed = moved.length > 0;
-  const after = (side: SwapSide): PlanRow =>
+  const after = (side: SwapSide): R =>
     crossed ? { ...rowOf[side], slots: slots[side], ...fields[side] } : rowOf[side];
   return { a: after('a'), b: after('b'), moved, refused, replaced };
 };
@@ -392,19 +483,20 @@ export const planSwap = (
  * it was. The same array when nothing crosses, a row is gone, or the two are one row — so the undo
  * history records nothing (`record`'s `same`).
  */
-export const applySwap = (
-  rows: readonly PlanRow[],
+export const applySwap = <R extends PlanRow>(
+  rows: readonly R[],
   aKey: string,
   bKey: string,
   picks: SwapPicks,
   mode: SwapMode,
   rules: SwapRules,
-): readonly PlanRow[] => {
+  model?: SwapModel<R>,
+): readonly R[] => {
   if (aKey === bKey) return rows;
   const a = rows.find((row) => row.key === aKey);
   const b = rows.find((row) => row.key === bKey);
   if (a === undefined || b === undefined) return rows;
-  const result = planSwap(a, b, picks, mode, rules);
+  const result = planSwap(a, b, picks, mode, rules, undefined, model);
   if (result.moved.length === 0) return rows;
   return rows.map((row) => (row.key === aKey ? result.a : row.key === bKey ? result.b : row));
 };
@@ -473,11 +565,11 @@ export interface SwapStep {
 }
 
 /** The two rows after every step in turn, and what each step did. */
-export interface SwapReplay {
-  a: PlanRow;
-  b: PlanRow;
+export interface SwapReplay<R extends PlanRow = PlanRow> {
+  a: R;
+  b: R;
   /** Each step's own outcome, in order. */
-  results: readonly SwapResult[];
+  results: readonly SwapResult<R>[];
 }
 
 /**
@@ -486,17 +578,18 @@ export interface SwapReplay {
  * The two rows given are the window's OPENING (`home`): a person who goes back to his row goes
  * back to his own seat on it (Round 34 D critic).
  */
-export const replaySwap = (
-  a: PlanRow,
-  b: PlanRow,
+export const replaySwap = <R extends PlanRow>(
+  a: R,
+  b: R,
   steps: readonly SwapStep[],
   rules: SwapRules,
-): SwapReplay => {
+  model?: SwapModel<R>,
+): SwapReplay<R> => {
   const home = { a, b };
   let rows = { a, b };
-  const results: SwapResult[] = [];
+  const results: SwapResult<R>[] = [];
   for (const step of steps) {
-    const result = planSwap(rows.a, rows.b, step.picks, step.mode, rules, home);
+    const result = planSwap(rows.a, rows.b, step.picks, step.mode, rules, home, model);
     results.push(result);
     rows = { a: result.a, b: result.b };
   }
@@ -504,14 +597,22 @@ export const replaySwap = (
 };
 
 /**
- * Did the steps change either row — to the save (`sameRow`)? Moved there and back is no change:
- * the person is back in his own seat (`replaySwap`'s `home`); back in the other «أخصائي» because
- * his own was full meanwhile, he is a change, and said so on his card (`swapSlotChanges`).
+ * Did the steps change either row — to the save (`sameRow`, and the model's own fields)? Moved
+ * there and back is no change: the person is back in his own seat (`replaySwap`'s `home`); back in
+ * the other «أخصائي» because his own was full meanwhile, he is a change, and said so on his card
+ * (`swapSlotChanges`). CIT's fields are all `sameRow`'s; another board's (ATM's «القطاع») are
+ * compared too.
  */
-export const swapChanged = (
-  before: { a: PlanRow; b: PlanRow },
-  after: { a: PlanRow; b: PlanRow },
-): boolean => !sameRow(before.a, after.a) || !sameRow(before.b, after.b);
+export const swapChanged = <R extends PlanRow>(
+  before: { a: R; b: R },
+  after: { a: R; b: R },
+  model?: SwapModel<R>,
+): boolean => {
+  const { fields } = modelOf(model);
+  const same = (was: R, now: R): boolean =>
+    sameRow(was, now) && fields.every((field) => valueOf(was, field) === valueOf(now, field));
+  return !same(before.a, after.a) || !same(before.b, after.b);
+};
 
 /**
  * «تطبيق» on the whole draft (Round 34 D): the window's steps replayed on the two rows AS THE DRAFT
@@ -526,13 +627,14 @@ export const applySwapStepsToDraft = (
   bKey: string,
   steps: readonly SwapStep[],
   rules: SwapRules,
+  model?: SwapModel,
 ): CrewDraft => {
   if (aKey === bKey || steps.length === 0) return draft;
   const a = draft.rows.find((row) => row.key === aKey);
   const b = draft.rows.find((row) => row.key === bKey);
   if (a === undefined || b === undefined) return draft;
-  const after = replaySwap(a, b, steps, rules);
-  if (!swapChanged({ a, b }, after)) return draft;
+  const after = replaySwap(a, b, steps, rules, model);
+  if (!swapChanged({ a, b }, after, model)) return draft;
   const rows = draft.rows.map((row) =>
     row.key === aKey ? after.a : row.key === bKey ? after.b : row,
   );
@@ -564,10 +666,12 @@ export interface SwapArrivals {
  * then; a field whose value is not the row's own any more (in the window a value only ever comes
  * from the other row). Moved there and back, it is home again — no tag.
  */
-export const swapArrivals = (
-  before: { a: PlanRow; b: PlanRow },
-  after: { a: PlanRow; b: PlanRow },
+export const swapArrivals = <R extends PlanRow>(
+  before: { a: R; b: R },
+  after: { a: R; b: R },
+  model?: SwapModel<R>,
 ): SwapArrivals => {
+  const { fields } = modelOf(model);
   const people = (row: PlanRow): Set<string> =>
     new Set(CREW_SLOTS.flatMap((slot) => row.slots[slot]));
   const on = (side: SwapSide): Set<string> => {
@@ -576,9 +680,9 @@ export const swapArrivals = (
     for (const employeeId of people(after[side])) {
       if (was.has(employeeId)) arrived.add(personItem(employeeId));
     }
-    for (const field of SWAP_FIELDS) {
-      const value = after[side][field];
-      if (value !== null && value !== before[side][field]) arrived.add(fieldItem(field));
+    for (const field of fields) {
+      const value = valueOf(after[side], field);
+      if (value !== null && value !== valueOf(before[side], field)) arrived.add(fieldItem(field));
     }
     return arrived;
   };
@@ -612,16 +716,17 @@ export const swapSlotChanges = (
  * way (another value in its place), or moved there and back (none). Said where it was («بدلًا من
  * 09:00»), so a value is never lost unsaid.
  */
-export const swapReplacedValues = (
-  before: { a: PlanRow; b: PlanRow },
-  after: { a: PlanRow; b: PlanRow },
-): SwapReplaced[] =>
+export const swapReplacedValues = <R extends PlanRow>(
+  before: { a: R; b: R },
+  after: { a: R; b: R },
+  model?: SwapModel<R>,
+): SwapReplaced<R>[] =>
   (['a', 'b'] as const).flatMap((side) =>
-    SWAP_FIELDS.flatMap((field): SwapReplaced[] => {
-      const was = before[side][field];
-      const now = after[side][field];
+    modelOf(model).fields.flatMap((field): SwapReplaced<R>[] => {
+      const was = valueOf(before[side], field);
+      const now = valueOf(after[side], field);
       if (was === null || now === was) return [];
-      if (after.a[field] === was || after.b[field] === was) return [];
+      if (valueOf(after.a, field) === was || valueOf(after.b, field) === was) return [];
       return [{ on: side, field, was }];
     }),
   );
@@ -670,8 +775,13 @@ export const shipmentsLeftBehind = (before: PlanRow, after: PlanRow): number => 
  * The ticks still meaning something on the rows as they are now: an item a row no longer holds (a
  * person moved off it by another desk's save, a field emptied) is no longer ticked.
  */
-export const livePicks = (a: PlanRow, b: PlanRow, picks: SwapPicks): SwapPicks => {
-  const held = (row: PlanRow): Set<string> => new Set(swapItems(row).map((item) => item.id));
+export const livePicks = <R extends PlanRow>(
+  a: R,
+  b: R,
+  picks: SwapPicks,
+  model?: SwapModel<R>,
+): SwapPicks => {
+  const held = (row: R): Set<string> => new Set(swapItems(row, model).map((item) => item.id));
   const onA = held(a);
   const onB = held(b);
   const keepA = picks.a.filter((id) => onA.has(id));

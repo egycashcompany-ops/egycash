@@ -16,7 +16,12 @@ import { Spinner } from '../../../../shared/ui/Spinner';
 import { DesignCancel, DesignDialog } from '../DesignDialog';
 import { BoardIcon, NUM } from '../FuelCardBoard';
 import { Filled } from '../fuel-reconcile/reconcile-cells';
-import { executeBodyOf, noPinReadyOf, readyCyclesOf } from '../../lib/fuel-number-repair';
+import {
+  executeBodyOf,
+  noPinReadyOf,
+  pairWordsOf,
+  readyCyclesOf,
+} from '../../lib/fuel-number-repair';
 import { N, useRepairWords } from '../../lib/fuel-number-repair-words';
 import { money } from '../../lib/fuel-reconcile';
 import { useReconcileCount } from '../../lib/fuel-reconcile-words';
@@ -241,7 +246,7 @@ export const RepairConfirmDialog = ({
         >
           <h3 className="flex items-center gap-1.5 text-[14px] font-bold text-cyan-900 dark:text-cyan-100">
             <BoardIcon d={ICON.swap} className="h-4 w-4" />
-            {t(`${N}confirm.pairTitle`)}
+            {t(`${N}confirm.pairTitle`, pairWordsOf(repair))}
           </h3>
           <p className="text-[13px] leading-relaxed text-cyan-900 dark:text-cyan-100">
             {t(`${N}confirm.pairBody`)}

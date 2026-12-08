@@ -169,8 +169,8 @@ describe('«يحتاج متابعة»', () => {
     );
     mocks.getDirectoryEmployees.mockResolvedValue(
       new Map([
-        [leaver, person('exited', '0100001', 'شريف ممدوح فاروق')],
-        [employed, person('active', '0101002', 'وليد صفوت جلال')],
+        [leaver, person('exited', '9910001', 'شريف ممدوح فاروق')],
+        [employed, person('active', '9911002', 'وليد صفوت جلال')],
       ]),
     );
     const { attention } = await itDashboardService.assets(query({}), scope);
@@ -326,7 +326,7 @@ describe('«آخر الحركات»', () => {
     ]);
     mocks.findAssets.mockResolvedValue([laptop, printer]);
     mocks.getDirectoryEmployees.mockResolvedValue(
-      new Map([[String(HOLDER), person('active', '0101002', 'وليد صفوت جلال')]]),
+      new Map([[String(HOLDER), person('active', '9911002', 'وليد صفوت جلال')]]),
     );
 
     const { items } = await itDashboardService.activity(query({}), scope);
@@ -339,7 +339,7 @@ describe('«آخر الحركات»', () => {
     ]);
     expect(items[0]).toMatchObject({
       employeeId: String(HOLDER),
-      employeeCode: '0101002',
+      employeeCode: '9911002',
       employeeName: 'وليد صفوت جلال',
       branchId: BRANCH,
     });

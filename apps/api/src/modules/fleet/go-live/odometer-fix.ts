@@ -27,6 +27,7 @@ import {
   recordGoLiveRefusal,
   waitForGoLiveRuns,
 } from './go-live-run.model';
+import { closeIfFleetNeverWentLive } from './never-live';
 import { ODOMETER_SYNC_GO_LIVE_MARK } from './odometer-sync';
 
 /**
@@ -206,6 +207,9 @@ export const applyOdometerFix = async (): Promise<OdometerFixOutcome> => {
 
 /** Run the step, once. Exported so a test can await it; the boot uses the starter below. */
 export const runOdometerFixGoLive = async (): Promise<void> => {
+  // A database that never went live has nothing to repair: closed at once (`never-live.ts`).
+  if (await closeIfFleetNeverWentLive(ODOMETER_FIX_GO_LIVE_MARK, ODOMETER_FIX_GO_LIVE_LEASE_MS))
+    return;
   if (!(await waitForGoLiveRuns([ODOMETER_SYNC_GO_LIVE_MARK]))) {
     logger.warn(
       'fleet go-live: the odometer sync has not finished — cars 150 and 153 wait for the next boot; nothing was written and the run is NOT claimed',

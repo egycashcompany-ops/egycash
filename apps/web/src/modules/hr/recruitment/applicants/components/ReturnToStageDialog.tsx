@@ -32,13 +32,19 @@ import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { localized } from '../../../../../shared/lib/format';
 import { useRecruitmentStageCounts } from '../../counters/stage-counts-queries';
+import { useWorkflowState } from '../../shared/useWorkflowMutation';
 import { useReturnToStage, useReturnToStagePreview } from '../api/applicant-queries';
 
 /** Only stages a candidate can be sent BACK to — the two terminal rails are not stages. */
 const RETURNABLE_KINDS = new Set(['screening', 'interview', 'evaluation', 'jobOffer']);
 
-const stageLabel = (stage: StageCountDto, locale: Locale, t: (key: string) => string): string =>
-  stage.name === null ? t(`recruitment.nav.${stage.kind}`) : localized(stage.name, locale);
+const stageLabel = (stage: StageCountDto, locale: Locale, t: (key: string) => string): string => {
+  // Screening is the earliest thing a candidate can be sent back to, and sending them there puts
+  // them where a freshly registered applicant stands — so the option says «من البداية» rather
+  // than naming the stage and leaving the reader to work out what it undoes.
+  if (stage.kind === 'screening') return t('applicants.returnToStage.fromStart');
+  return stage.name === null ? t(`recruitment.nav.${stage.kind}`) : localized(stage.name, locale);
+};
 
 export const ReturnToStageDialog = ({
   applicant,
@@ -55,7 +61,22 @@ export const ReturnToStageDialog = ({
   const [reason, setReason] = useState('');
 
   const { data: counts } = useRecruitmentStageCounts();
-  const stages = (counts?.stages ?? []).filter((s) => RETURNABLE_KINDS.has(s.kind));
+  const workflow = useWorkflowState(applicant.id);
+
+  // EARLIER STAGES ONLY. The counters answer with the whole pipeline in its real order — the same
+  // order and the same names the stage bar draws — so «behind the candidate» is `order` below the
+  // order of the stage they are standing in. Offering the current stage would ask the server for a
+  // return it refuses («the target stage is not behind the applicant»), and offering a later one
+  // would read as a way to push someone forward, which this is not.
+  //
+  // Until the workflow state has arrived there is nothing to measure against, so the list is empty
+  // rather than wrong: an unknown position must not be shown as «anything goes».
+  const all = counts?.stages ?? [];
+  const currentOrder = all.find((s) => s.key === workflow?.stage?.key)?.order;
+  const stages =
+    currentOrder === undefined
+      ? []
+      : all.filter((s) => RETURNABLE_KINDS.has(s.kind) && s.order < currentOrder);
   const picked = stages.find((s) => s.key === key);
   const target: StageRef | null =
     picked === undefined ? null : { kind: picked.kind, refId: picked.refId };

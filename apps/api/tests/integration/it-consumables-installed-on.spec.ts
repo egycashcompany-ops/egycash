@@ -99,7 +99,7 @@ const plantEmployee = async (_id: Types.ObjectId, code: string, fullNameAr: stri
     employeeNumber: code.slice(-4),
     code,
     status: 'active',
-    personal: { fullNameAr, nationalId: '28001010101010' },
+    personal: { fullNameAr, nationalId: '29001010100013' },
     employment: {
       jobTitleId: new Types.ObjectId(),
       departmentId: department,
@@ -266,7 +266,7 @@ beforeAll(async () => {
   await rbacService.ensureAssignment(storeOnlyId, String(storeOnlyRole._id), 'branch');
   storeOnlyKeeperToken = await login('installed-on-store-only@ecms.local');
 
-  await plantEmployee(EMPLOYEE, '0101007', 'وليد صفوت جلال');
+  await plantEmployee(EMPLOYEE, '9911007', 'وليد صفوت جلال');
 
   const type = await api.post('/catalog-items', {
     kind: 'consumableType',

@@ -54,6 +54,21 @@ export const ErrorCodes = {
   AUTH_PASSKEY_NOT_ALLOWED: 'AUTH_PASSKEY_NOT_ALLOWED',
   /** The account already holds `PASSKEYS_PER_ACCOUNT` passkeys. */
   AUTH_PASSKEY_LIMIT: 'AUTH_PASSKEY_LIMIT',
+  /**
+   * 403 (ADR-043) — offline use is switched off for this account (`auth.offline.enabled` off, and
+   * the account not in `auth.offline.pilotAccounts`): no grant is issued.
+   */
+  AUTH_OFFLINE_DISABLED: 'AUTH_OFFLINE_DISABLED',
+  /**
+   * 403 (ADR-043) — this account may not use the app offline: it has no employee behind it, or it
+   * is an external identity (a gold customer, an applicant).
+   */
+  AUTH_OFFLINE_NOT_ELIGIBLE: 'AUTH_OFFLINE_NOT_ELIGIBLE',
+  /**
+   * 422 (ADR-043) — the passkey a fingerprint grant names (`boundCredentialId`) is not one of the
+   * caller's own passkeys. Nothing was issued.
+   */
+  AUTH_OFFLINE_CREDENTIAL_UNKNOWN: 'AUTH_OFFLINE_CREDENTIAL_UNKNOWN',
 
   // generic
   UNAUTHENTICATED: 'UNAUTHENTICATED',
@@ -201,10 +216,14 @@ export const ErrorCodes = {
    * 422 — Round 23: a crew-board save, or a standing-crew save, NEWLY put somebody in a slot his
    * role does not fit (`fitsCrewSlot`): «ممنوع ان اعين قائد مكان اخصائى والعكس الا فى حالة انه قائد
    * اخصائى». A captain-only in a specialist's slot, or a specialist — or somebody with no requirements
-   * row — in the captain's; a captain-specialist fits every slot. Somebody already in that same slot
-   * of that same row before the save stays. Details: `field` 'employeeId' (`code` 'NOT_A_CAPTAIN' or
-   * 'NOT_A_SPECIALIST', `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX',
-   * `message` the row's index in the save).
+   * row — in the captain's; a captain-specialist fits every slot. Since §20
+   * (docs/12-planning/atm-crew-board.md, the owner, 2026-12-06: «وانا اللى احدد مين قائد ومين اخصائى»)
+   * the slot reads only the marks of «كشف الأطقم»: somebody marked neither «قائد» nor «أخصائي» (or
+   * with no requirements row) fits NO slot — `NOT_A_CAPTAIN` in the captain's, `NOT_A_SPECIALIST` in
+   * a specialist's (`crewMarksFitSlot`). Somebody already in that same slot of that same row before
+   * the save stays. Details: `field` 'employeeId' (`code` 'NOT_A_CAPTAIN' or 'NOT_A_SPECIALIST',
+   * `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index
+   * in the save).
    */
   OPERATIONS_CREW_MEMBER_WRONG_SLOT: 'OPERATIONS_CREW_MEMBER_WRONG_SLOT',
   /**
@@ -232,6 +251,69 @@ export const ErrorCodes = {
    * holds it), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index in the save).
    */
   OPERATIONS_CREW_VEHICLE_TAKEN: 'OPERATIONS_CREW_VEHICLE_TAKEN',
+  /**
+   * 422 — the crew board per branch, cash only (docs/12-planning/atm-crew-board.md DC-8, owner C1):
+   * a crew-board save NEWLY gave a row a van whose Fleet «التشغيل» is not a cash-transfer operation
+   * (the setting `operations.cashTransferOperationIds` when it names any, else Fleet's own
+   * classification — less Fleet's ATM operations, S8), or that has no «التشغيل» at all. An ATM van
+   * answers `OPERATIONS_CREW_VEHICLE_ATM` instead. A row that already holds its van keeps it.
+   * Details: `field` 'vehicleId' (`code` 'NOT_CASH', `message` the vehicle's id), then `field` 'rows'
+   * (`code` 'ROW_INDEX', `message` the row's index in the save).
+   */
+  OPERATIONS_CREW_VEHICLE_NOT_CASH: 'OPERATIONS_CREW_VEHICLE_NOT_CASH',
+  /**
+   * 422 — DC-8: a crew-board save NEWLY gave a row of branch X a van whose Fleet branch is not X. A
+   * row that already holds its van keeps it. Details: `field` 'vehicleId' (`code` 'OTHER_BRANCH',
+   * `message` the vehicle's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index).
+   */
+  OPERATIONS_CREW_VEHICLE_OTHER_BRANCH: 'OPERATIONS_CREW_VEHICLE_OTHER_BRANCH',
+  /**
+   * 422 — DC-9: a crew-board save NEWLY put on a row of branch X somebody HR places in another branch
+   * (`code` 'OTHER_BRANCH'). Somebody already on that row stays. Details: `field` 'employeeId' (`code`
+   * 'OTHER_BRANCH', `message` the employee's id), then `field` 'rows' (`code` 'ROW_INDEX', `message`
+   * the row's index in the save). Before S8 it also answered `code` 'ATM_CREW' (an ATM-named
+   * department, with no CIT crew department ticked); that refusal is `OPERATIONS_CREW_MEMBER_ATM` now.
+   */
+  OPERATIONS_CREW_MEMBER_NOT_OFFERED: 'OPERATIONS_CREW_MEMBER_NOT_OFFERED',
+  /**
+   * 422 — S8 (docs/12-planning/atm-crew-board.md §16), the owner: «ميبقاش ف اوبشن ان نقل اموال
+   * تظهرلها اى حاجة منatm والعكس». A cash-transfer crew save NEWLY put an ATM van on a crew — a van
+   * whose Fleet «التشغيل» Fleet classifies as ATM, even when `operations.cashTransferOperationIds`
+   * names that operation: the crew board's save (a row given it; checked before its branch and its
+   * cash) and the standing crew's (a vehicle added to it). A row or a standing crew that already
+   * holds its van is not asked again. Details: `field` 'vehicleId' (`code` 'ATM_VEHICLE', `message`
+   * the vehicle's id), then `field` 'rows' (`code` 'ROW_INDEX', `message` the row's index in the save).
+   */
+  OPERATIONS_CREW_VEHICLE_ATM: 'OPERATIONS_CREW_VEHICLE_ATM',
+  /**
+   * 422 — S8 (§16): a cash-transfer crew save named somebody of ATM's staff list — HR places him in a
+   * department of `atm.maintenanceLeaderDepartmentIds` or, none ticked, in an active department named
+   * for ATM: the list the ATM board offers, whatever «إدارات العمليات» ticks. The crew board's save and
+   * the standing crew's, for somebody NEWLY put on a row (somebody already on that row stays):
+   * details `field` 'employeeId' (`code` 'ATM_CREW', `message` the employee's id), then `field` 'rows'
+   * (`code` 'ROW_INDEX', `message` the row's index in the save). «كشف الأطقم»'s flag write (`PUT
+   * /operations/crew-board/requirements/:employeeId`): one detail, `field` 'params.employeeId'
+   * (`code` 'ATM_CREW', `message` the employee's id).
+   */
+  OPERATIONS_CREW_MEMBER_ATM: 'OPERATIONS_CREW_MEMBER_ATM',
+  /**
+   * 422 — the crew-picking screens per branch (docs/12-planning/atm-crew-board.md §17), the owner,
+   * 2026-12-02: «يتقسموا بالفرع في نفس الشغل ده». A save that takes a crew row from «تعيين طاقم
+   * التسليم», the shipment form or «توزيع المحصنات» named a row the caller's crew grant does not
+   * read: filed under a branch outside the branches `operationsCrew.view` reaches (`code`
+   * 'OTHER_BRANCH'), or filed under none, which only an organization-wide holder takes (`code`
+   * 'NO_BRANCH'). Asked only of a row the shipment's leg does not already ride. Details: on the
+   * delivery leg's two doors, `field` 'shipmentId' (`code` 'SHIPMENT', `message` the shipment's id)
+   * first; then `field` 'crewAssignmentId' — 'pickup.crewAssignmentId' on the shipment form — with
+   * the code and `message` the row's id.
+   */
+  OPERATIONS_CREW_ROW_OUT_OF_REACH: 'OPERATIONS_CREW_ROW_OUT_OF_REACH',
+  /**
+   * 400 — DC-1: a crew-board save named no branch (a tab opened before the board was split per
+   * branch), and the caller plans no branch or several. The message, in the caller's language, asks
+   * to refresh the page and choose the branch. Details: `field` 'body.branchId' (`code` 'REQUIRED').
+   */
+  OPERATIONS_CREW_BRANCH_REQUIRED: 'OPERATIONS_CREW_BRANCH_REQUIRED',
   /**
    * 409 — Round 24: a crew-board save would REMOVE a row that holds محصنات — live shipment legs
    * (placed on it on «توزيع المحصنات», delivered or not): removing it would strand them on a row
@@ -522,6 +604,38 @@ export const ErrorCodes = {
   /** DS-16: mark prepared with values missing (422); details name bags or slots, never values. */
   ATM_PREPARATION_INCOMPLETE: 'ATM_PREPARATION_INCOMPLETE',
 
+  // ── ATM crew board «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md §8.8) ───────
+  /**
+   * 409 — another desk saved this branch's day since the draft was read (the day head's version
+   * moved), or a branch link changed which branches' rows the board holds (the `filedAs` sent back
+   * is not the current one, §8.7 step 1). Nothing written.
+   */
+  ATM_CREW_PLAN_STALE: 'ATM_CREW_PLAN_STALE',
+  /** 422 — a day before today (Cairo) is its record, view only; detail `MIN_DATE`, message today. */
+  ATM_CREW_DAY_IN_PAST: 'ATM_CREW_DAY_IN_PAST',
+  /**
+   * 422 — a van newly placed is not one this board may take; one detail per row
+   * `{ field: 'body.rows.i.vehicleId', code: 'NOT_ACTIVE' | 'NOT_ATM' | 'OTHER_BRANCH' |
+   * 'IN_WORKSHOP', message: <vehicle code> }` (an id Fleet does not know: `NOT_ACTIVE`, message the id).
+   */
+  ATM_CREW_VEHICLE_REFUSED: 'ATM_CREW_VEHICLE_REFUSED',
+  /** 409 — another branch's row holds the van in that slot (its main or its evening row). */
+  ATM_CREW_VEHICLE_TAKEN: 'ATM_CREW_VEHICLE_TAKEN',
+  /**
+   * 422 — a person newly placed is not one this slot may take: `{ field: 'body.rows.i.<slot>',
+   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'NO_ROLE' | 'WRONG_SLOT', message:
+   * <employee id> }`. `NO_ROLE` (§20, docs/12-planning/atm-crew-board.md): of the branch's crew, but
+   * no role recorded for him on «القادة والأخصائيون» yet — the board offers nobody until his role is
+   * set there.
+   */
+  ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
+  /** 409 — another branch's row seats the person in that shift. */
+  ATM_CREW_PERSON_TAKEN: 'ATM_CREW_PERSON_TAKEN',
+  /** 422 — a sector newly chosen is not a live, active sector of «القطاعات». */
+  ATM_CREW_UNKNOWN_SECTOR: 'ATM_CREW_UNKNOWN_SECTOR',
+  /** 422 — a type newly chosen is not a live, active type of «أنواع التشغيل». */
+  ATM_CREW_UNKNOWN_SHIFT_TYPE: 'ATM_CREW_UNKNOWN_SHIFT_TYPE',
+
   // ── ATM settings: moving a linked source's data (atm-settings.ts) ─────────────────────────────
   /**
    * The move refused (409) before the run wrote anything: its preview carries blockers — another
@@ -663,6 +777,15 @@ export const ErrorCodes = {
    */
   FLEET_ACCIDENT_TRANSFER_OVER_DEFICIT: 'FLEET_ACCIDENT_TRANSFER_OVER_DEFICIT',
 
+  // ── IT › Fingerprint machines ──────────────────────────────────────────────────────────────
+  /**
+   * 429 — «مزامنة» (or «ضبط الساعة») on a machine whose last one ended less than
+   * `IT_FP_COOLDOWN_SECONDS` ago: the branch server reads the whole machine for a sync, so presses in
+   * a row are refused rather than queued. Nothing was written; `Retry-After` says when. One detail:
+   * `field` the kind, `code` how the last one ended (`succeeded` / `failed`), `message` the seconds left.
+   */
+  IT_FP_COOLDOWN: 'IT_FP_COOLDOWN',
+
   // ── IT vehicle device checks (docs/12-planning/it-vehicle-checks-design.md) ───────────────────
   /**
    * 422 — the car exists but its Fleet status is not `active` (out of service, disposed): a report
@@ -686,6 +809,40 @@ export const ErrorCodes = {
    * was written. A repeat of a report already filed is answered before this rule.
    */
   IT_VEHICLE_CHECK_NOTES_REQUIRED: 'IT_VEHICLE_CHECK_NOTES_REQUIRED',
+
+  // ── IT employee tasks («مهمات الموظفين», FR-23 — docs/12-planning/it-employee-tasks-design.md §7.1)
+  /** 403 — the caller is not an assignee of this task, so has no step to report. */
+  IT_EMPLOYEE_TASK_NOT_ASSIGNEE: 'IT_EMPLOYEE_TASK_NOT_ASSIGNEE',
+  /** 403 — the caller does not manage this task: not its creator, and no stand-in (design §5.2). */
+  IT_EMPLOYEE_TASK_NOT_MANAGER: 'IT_EMPLOYEE_TASK_NOT_MANAGER',
+  /** 403 — only the creator, the assignees and the managers comment on a task. */
+  IT_EMPLOYEE_TASK_NOT_PARTICIPANT: 'IT_EMPLOYEE_TASK_NOT_PARTICIPANT',
+  /** 403 — this image is not the caller's to add (or remove): its poster or a manager only. */
+  IT_EMPLOYEE_TASK_NOT_UPLOADER: 'IT_EMPLOYEE_TASK_NOT_UPLOADER',
+  /** 403 — a person named is outside the reach of the caller's assign key. Nothing was written. */
+  IT_EMPLOYEE_TASK_OUT_OF_SCOPE: 'IT_EMPLOYEE_TASK_OUT_OF_SCOPE',
+  /** 422 — the task is confirmed or cancelled, and so read-only. */
+  IT_EMPLOYEE_TASK_CLOSED: 'IT_EMPLOYEE_TASK_CLOSED',
+  /** 422 — a confirm or a return before every assignee reported «منتهية». */
+  IT_EMPLOYEE_TASK_NOT_AWAITING: 'IT_EMPLOYEE_TASK_NOT_AWAITING',
+  /**
+   * 422 — the caller, or the task's creator, was named as an assignee: nobody is given their own
+   * task, so nobody accepts their own work.
+   */
+  IT_EMPLOYEE_TASK_SELF_ASSIGN: 'IT_EMPLOYEE_TASK_SELF_ASSIGN',
+  /** 422 — a person named is not an active employee login, or does not hold the view key. */
+  IT_EMPLOYEE_TASK_NOT_ASSIGNABLE: 'IT_EMPLOYEE_TASK_NOT_ASSIGNABLE',
+  /** 422 — «مؤجلة» was reported without saying why. */
+  IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'IT_EMPLOYEE_TASK_NOTE_REQUIRED',
+  /**
+   * 422 — the post or the comment was made more than `IT_EMPLOYEE_TASK_UPLOAD_WINDOW_MINUTES`
+   * ago; no file was stored.
+   */
+  IT_EMPLOYEE_TASK_UPLOAD_WINDOW: 'IT_EMPLOYEE_TASK_UPLOAD_WINDOW',
+  /** 422 — the post already holds 10 images, or the comment 6; no file was stored. */
+  IT_EMPLOYEE_TASK_TOO_MANY_FILES: 'IT_EMPLOYEE_TASK_TOO_MANY_FILES',
+  /** 422 — the `programId` names no active product in the software register. Nothing was written. */
+  IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN: 'IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN',
 
   // ── IT consumables: the printer counter («عداد الطابعة», docs/12-planning/it-module-design.md §2.11)
   /**
@@ -894,6 +1051,14 @@ export const ErrorCodes = {
   MOBILE_DEVICE_TAKEN: 'MOBILE_DEVICE_TAKEN',
   /** 409 — the punch challenge was used, expired or belongs to another session or kind. Not kept. */
   MOBILE_PUNCH_CHALLENGE_EXPIRED: 'MOBILE_PUNCH_CHALLENGE_EXPIRED',
+
+  // ── HR attendance: regularizations (docs/12-planning/offline-mode-design.md §3.11) ─────────────
+  /**
+   * 409 — another user already filed a regularization with this `clientRequestId`. Nothing was
+   * written; the form makes a new id. The same filer repeating it gets 200 with the request that
+   * exists, whatever has been decided on it since.
+   */
+  ATTENDANCE_REGULARIZATION_REQUEST_REUSED: 'ATTENDANCE_REGULARIZATION_REQUEST_REUSED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

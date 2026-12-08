@@ -70,7 +70,8 @@ const employee = (
     fullNameAr: nameAr,
     searchName: nameAr,
     nationality: 'Egyptian',
-    nationalId: over.nationalId === undefined ? `2900314123${code.slice(-4)}` : over.nationalId,
+    // Born 1990-01-01 in Dakahlia (12); with a code ending «00SK» it is the reserved synthetic shape.
+    nationalId: over.nationalId === undefined ? `2900101120${code.slice(-4)}` : over.nationalId,
     contact: { primaryPhone: '01000000000', email: null },
     ...(over.address === false
       ? {}
@@ -176,13 +177,13 @@ beforeAll(async () => {
   jobTitleId = seat._id as Types.ObjectId;
 
   await EmployeeModel.create([
-    employee(GUARD, '0100031', 'محمود محمد محمود'),
-    employee(SECOND, '0100032', 'سامح فؤاد إبراهيم'),
-    employee(THIRD, '0100033', 'كريم عادل سعيد'),
+    employee(GUARD, '9910031', 'محمود محمد محمود'),
+    employee(SECOND, '9910032', 'سامح فؤاد إبراهيم'),
+    employee(THIRD, '9910033', 'كريم عادل سعيد'),
     // Nothing on file but a name: no national ID, no address.
-    employee(GAPPY, '0100034', 'أيمن إسماعيل', { nationalId: null, address: false }),
-    employee(LEAVER, '0100035', 'طارق حسن', { status: 'exited' }),
-    employee(OTHER_BRANCH_GUARD, '0100036', 'وجدي سليمان', { branch: otherBranchId }),
+    employee(GAPPY, '9910034', 'أيمن إسماعيل', { nationalId: null, address: false }),
+    employee(LEAVER, '9910035', 'طارق حسن', { status: 'exited' }),
+    employee(OTHER_BRANCH_GUARD, '9910036', 'وجدي سليمان', { branch: otherBranchId }),
   ]);
 
   fullToken = await mkUser('letters-full@ecms.local', [
@@ -265,9 +266,9 @@ describe('the letter it produces', () => {
     expect(letter.rows).toHaveLength(1);
     expect(letter.rows[0]).toMatchObject({
       seq: 1,
-      code: '0100031',
+      code: '9910031',
       fullNameAr: 'محمود محمد محمود',
-      nationalId: '29003141230031',
+      nationalId: '29001011200031',
       jobTitleAr: 'حارس أمن',
     });
     // The address as the screens print it: the official one, line and city.
@@ -280,9 +281,9 @@ describe('the letter it produces', () => {
     expect(res.status).toBe(201);
     const letter = data<SecurityLicenceLetterDto>(res);
     expect(letter.rows.map((row) => [row.seq, row.code])).toEqual([
-      [1, '0100033'],
-      [2, '0100031'],
-      [3, '0100032'],
+      [1, '9910033'],
+      [2, '9910031'],
+      [3, '9910032'],
     ]);
   });
 

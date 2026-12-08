@@ -921,7 +921,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       this.model
         .find({ $and: clauses })
         // By code, which is the order the sheet shows and the order its pages are cut from.
-        // `numericOrdering` is what makes `0100099` sort before `0100100` on a plain `find`, without
+        // `numericOrdering` is what makes `9910099` sort before `9910100` on a plain `find`, without
         // the derived numeric field the paged reads compute in an aggregation.
         .sort({ code: 1 })
         .collation({ locale: 'en', numericOrdering: true })

@@ -77,6 +77,18 @@ describe('the read', () => {
     expect(OperationsSecuredDistributionQuerySchema.safeParse({}).success).toBe(true);
   });
 
+  it('§17 — names «الفرع» when given (the server checks it against the crew reach), never an empty one', async () => {
+    vi.mocked(get).mockClear();
+    await getSecuredDistribution('2026-11-14', 'b-giza');
+    await getSecuredDistribution(null, 'b-giza');
+    await getSecuredDistribution('2026-11-14', null);
+    expect(vi.mocked(get).mock.calls.map(([path]) => path)).toEqual([
+      '/operations/secured/distribution?date=2026-11-14&branchId=b-giza',
+      '/operations/secured/distribution?branchId=b-giza',
+      '/operations/secured/distribution?date=2026-11-14',
+    ]);
+  });
+
   it('asks for a PAST day by its date too — the server answers it as its record (Round 30)', async () => {
     vi.mocked(get).mockClear();
     await getSecuredDistribution('2026-11-01');

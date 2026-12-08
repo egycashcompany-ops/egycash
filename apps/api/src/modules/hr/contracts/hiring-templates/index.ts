@@ -1,2 +1,9 @@
-export { syncHiringTemplates, type HiringTemplatesReport } from './hiring-templates.sync';
+export {
+  hiringFactPapers,
+  isBootRow,
+  preparedSections,
+  syncHiringTemplates,
+  type HiringTemplatesReport,
+  type SyncHiringTemplatesOptions,
+} from './hiring-templates.sync';
 export { HIRING_PAPERS, optionalForJob } from './hiring-papers';

@@ -1,42 +1,47 @@
-// The go-live spellings of the fuel companies' car codes, pinned to the go-live sheet itself: the
-// 43 cards whose printed code is not their registry car (another spelling, or a card on no car)
-// are answered by the table, each spelling once, and the table holds nothing else. Insert-only
-// against a real mongo is pinned in `tests/integration/fleet-fuel-reconcile-links.spec.ts`.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+// The go-live spellings of the fuel companies' car codes: what the go-live sheet printed for the 43
+// cards whose code is not their registry car (another spelling, or a card on no car), each spelling
+// once, and nothing else. The sheet itself left the repository (it held card numbers and PINs); the
+// table was checked against it when it was written and is pinned here as it is. Insert-only against
+// a real mongo is pinned in `tests/integration/fleet-fuel-reconcile-links.spec.ts`.
 import { describe, expect, it } from 'vitest';
 import { foldSheetCode } from './compare-fuel-sheet';
 import { FUEL_SHEET_CODE_SEED } from './fuel-sheet-codes';
 
-interface AssetCard {
-  sheetCode: string | null;
-  vehicleCode: string | null;
-  label: string | null;
-}
-
-const ASSET = join(__dirname, '../../../../../assets/fleet-go-live/fuel-cards-2026-10-04.json');
-const cards = (JSON.parse(readFileSync(ASSET, 'utf8')) as { cards: AssetCard[] }).cards;
-
 describe('the go-live table', () => {
-  const differing = cards.filter(
-    (c) => c.sheetCode !== null && (c.vehicleCode === null || c.sheetCode !== c.vehicleCode),
-  );
   const table = new Map(FUEL_SHEET_CODE_SEED.map((seed) => [foldSheetCode(seed.sheetCode), seed]));
+  const by = (sheetCode: string) => table.get(foldSheetCode(sheetCode));
 
-  it('the asset has 43 such cards — the table answers every one with its car or its label', () => {
-    expect(differing).toHaveLength(43);
-    for (const c of differing) {
-      const seed = table.get(foldSheetCode(c.sheetCode as string));
-      expect(seed, c.sheetCode ?? '').toBeDefined();
-      if (c.vehicleCode !== null) expect(seed?.vehicleCode, c.sheetCode ?? '').toBe(c.vehicleCode);
-      else expect(seed?.label, c.sheetCode ?? '').toBe((c.label ?? '').trim());
+  it('answers every spelling the go-live sheet printed with its car or its label', () => {
+    for (const n of [61, 62, 63, 64, 65, 66, 67, 68]) {
+      expect(by(`suz ${String(n)}`)?.vehicleCode).toBe(String(n));
     }
+    expect(
+      ['m g 1', 'm g 2', 'm g 3', 'كوستر', 'geely', '194', 'فورتشينر 1', 'فورتشينر 2', 'بيجو'].map(
+        (code) => by(code)?.vehicleCode,
+      ),
+    ).toEqual([
+      'MG 1',
+      'MG 2',
+      'MG 3',
+      'كوستر 1',
+      'كولراى',
+      '288',
+      'فورتشنر 1',
+      'فورتشنر 2',
+      'بيجو 5008',
+    ]);
+    expect(
+      ['سفر 1', 'سفر 2', 'سفر 3', 'سفر 4', 'سفر 5', 'سفر 6', 'اسبير', 'تويوتا اللواء'].map(
+        (code) => by(code)?.label,
+      ),
+    ).toEqual(['سفر 1', 'سفر 2', 'سفر 3', 'سفر 4', 'سفر 5', 'سفر 6', 'اسبير', 'تويوتا اللواء']);
+    // Folded as the sheets spell them: case and spaces do not make another spelling.
+    expect(by(' M G 3 ')?.vehicleCode).toBe('MG 3');
+    expect(by('GEELY')?.vehicleCode).toBe('كولراى');
   });
 
-  it('each spelling once, folded — and nothing the asset does not say', () => {
+  it('each spelling once, folded — 25 in all, each naming a car or a label, never both', () => {
     expect(table.size).toBe(FUEL_SHEET_CODE_SEED.length);
-    const spoken = new Set(differing.map((c) => foldSheetCode(c.sheetCode as string)));
-    expect([...table.keys()].sort()).toEqual([...spoken].sort());
     expect(FUEL_SHEET_CODE_SEED).toHaveLength(25);
     for (const seed of FUEL_SHEET_CODE_SEED) {
       expect((seed.vehicleCode === null) !== (seed.label === null), seed.sheetCode).toBe(true);

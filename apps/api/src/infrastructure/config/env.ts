@@ -2,6 +2,15 @@
 // Misconfiguration fails the boot with a readable report instead of a runtime mystery.
 import { z } from 'zod';
 
+/**
+ * The seed accounts' dev passwords — published here and in `.env.example` since 2026-07, so they
+ * are nobody's secret. Fine for a laptop; refused for production (`assertSeedPasswordsUsable`).
+ */
+export const PUBLISHED_SEED_PASSWORDS = Object.freeze({
+  admin: 'Admin#2026!ecms',
+  hr: 'HrUser#2026!ecms',
+});
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -315,22 +324,17 @@ const EnvSchema = z.object({
    * Accounts confined to the HR module (see `hr-only-access.ts`): comma-separated EMAILS or
    * USERNAMES — the two identifiers this system holds unique.
    *
-   * The default names the four accounts this confinement was decided for, IN CODE rather than only
-   * in a deployment's environment. A restriction that has to be re-entered by hand to survive a new
-   * environment is a restriction that eventually is not there: the point of reconciling on every
-   * seed and every boot is that it cannot be forgotten, and a value only present in one `.env` can
-   * be. An email is exact and unique, so a default list reaches these four accounts and no others.
+   * EMPTY BY DEFAULT, AND THE VALUE LIVES IN THE DEPLOYMENT'S VARIABLES (Railway: the api and the
+   * worker). Until the 2026-12 security remediation the default named the confined staff's work
+   * addresses in code; the repository is no place for people's addresses, so production sets this
+   * variable and a fresh dev database, which has none of those accounts, confines nobody. The
+   * confinement is still reconciled on every seed and every boot, so once set it cannot drift.
    *
-   * Override it here (or set it empty) for a deployment these people do not belong to. An
-   * identifier matching no account is a logged warning rather than a boot failure — the same
-   * configuration reaches environments that legitimately do not have them (a fresh dev database has
-   * none), and failing there would be noise rather than a signal.
+   * An identifier matching no account is a logged warning rather than a boot failure — the same
+   * configuration reaches environments that legitimately do not have them, and failing there would
+   * be noise rather than a signal.
    */
-  HR_ONLY_USER_IDENTIFIERS: z
-    .string()
-    .default(
-      'mohamed.mustafa@egycash.com.eg,samer.mohammed@egycash.com.eg,mohamed.essam@egycash.com.eg,saif.aldin@egycash.com.eg',
-    ),
+  HR_ONLY_USER_IDENTIFIERS: z.string().default(''),
 
   /**
    * Opt in to `name:<full English name>` identifiers in the list above — a FALLBACK for a database
@@ -358,10 +362,15 @@ const EnvSchema = z.object({
     .default('true')
     .transform((v) => v === 'true'),
 
+  /**
+   * The seed's two accounts (`seed.ts`). The password defaults are DEV CONVENIENCES, published in
+   * this repository and in `.env.example`: `assertSeedPasswordsUsable` refuses to seed production
+   * with either of them, so a production seed needs both set, to values of its own.
+   */
   SEED_ADMIN_EMAIL: z.string().email().default('admin@ecms.local'),
-  SEED_ADMIN_PASSWORD: z.string().min(8).default('Admin#2026!ecms'),
+  SEED_ADMIN_PASSWORD: z.string().min(8).default(PUBLISHED_SEED_PASSWORDS.admin),
   SEED_HR_EMAIL: z.string().email().default('hr@ecms.local'),
-  SEED_HR_PASSWORD: z.string().min(8).default('HrUser#2026!ecms'),
+  SEED_HR_PASSWORD: z.string().min(8).default(PUBLISHED_SEED_PASSWORDS.hr),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -388,3 +397,39 @@ if (isProduction && env.STORAGE_SIGNING_SECRET === 'dev-only-file-signing-secret
 if (isProduction && env.PLATFORM_ENCRYPTION_KEYS.includes('dev1:')) {
   throw new Error('PLATFORM_ENCRYPTION_KEYS must be set to real keys in production');
 }
+
+/**
+ * Why the seed may not run with these passwords, or null when it may. In production both must be
+ * set, to values other than the published dev ones — the seed creates the super-admin and the HR
+ * account with them, and an account whose password is in a public repository is anybody's. The
+ * api and the worker never read them, so this guards the seed (`seedDevData`), not the boot.
+ */
+export const seedPasswordProblem = (input: {
+  nodeEnv: string;
+  adminPassword: string;
+  hrPassword: string;
+}): string | null => {
+  if (input.nodeEnv !== 'production') return null;
+  const published = new Set<string>(Object.values(PUBLISHED_SEED_PASSWORDS));
+  const weak = [
+    ...(published.has(input.adminPassword) ? ['SEED_ADMIN_PASSWORD'] : []),
+    ...(published.has(input.hrPassword) ? ['SEED_HR_PASSWORD'] : []),
+  ];
+  if (weak.length > 0) {
+    return `${weak.join(' and ')} must be set to a password of its own before seeding production — the default is published in the repository`;
+  }
+  if (input.adminPassword === input.hrPassword) {
+    return 'SEED_ADMIN_PASSWORD and SEED_HR_PASSWORD must differ in production';
+  }
+  return null;
+};
+
+/** Throws `seedPasswordProblem`'s reason; the seed calls it before it writes anything. */
+export const assertSeedPasswordsUsable = (input: {
+  nodeEnv: string;
+  adminPassword: string;
+  hrPassword: string;
+}): void => {
+  const problem = seedPasswordProblem(input);
+  if (problem !== null) throw new Error(problem);
+};

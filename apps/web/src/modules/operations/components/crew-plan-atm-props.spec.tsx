@@ -683,4 +683,12 @@ describe('P7 — `byHand`: a row takes only the colour picked on it', () => {
     expect(isColourChange('none', null)).toBe(true);
     expect(isColourChange('sky', 'sky')).toBe(false);
   });
+
+  it('the picker asks `isColourChange` before it changes the row (read as source: nothing clicks here)', () => {
+    const source = read('./CrewPlanControls.tsx');
+    const picker = source.slice(source.indexOf('export const RowColourPicker = '));
+    const pick = picker.slice(picker.indexOf('const pick = '), picker.indexOf('const none = '));
+    expect(pick).toContain('if (isColourChange(value, next, byHand)) onChange(next);');
+    expect(pick).not.toContain('next !== value');
+  });
 });

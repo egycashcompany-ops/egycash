@@ -11,6 +11,19 @@ its entry here in the same PR.
 
 ### Security
 
+- **unzipper 0.10.14 → 0.12.5 (GHSA-2756-j7rr-9464, high: Zip Slip in `Extract`)** — fixed, not
+  waived. exceljs 4.4.0, the latest release, pins `unzipper@^0.10.11`, so the root `overrides` now
+  pin `"unzipper": "^0.12.5"`. The API uses only exceljs's streaming `WorkbookReader`
+  (`unzip.Parse`), never `Extract`. The new version broke every small Excel upload: unzipper ends
+  its stream once it has parsed the zip's last byte, ExcelJS's reader stops there and drops an
+  entry still queued, and 0.12 reaches the end of a small reduced zip while ExcelJS is still on
+  the shared strings, so the sheet was never read («the ATMs sheet does not have the expected
+  columns»). Every reduced workbook (`shared/xlsx/one-sheet-zip.ts`, the ATM register's
+  `read-register-workbook.ts`) now ends with a 256 KiB entry of zeros that the reader skips
+  (`shared/xlsx/reader-trailer.ts`). unzipper cannot pass it until the reader drains it, so every
+  sheet is handed over first. The same race had lost a later sheet with 0.10 too, when a reader
+  yielded to the event loop between rows (now pinned by a spec). The 30-day waiver #874 added for
+  this advisory is removed: nothing is waived for it any more.
 - **أوراق التعيين: بيانات الشركة صارت إعدادات — the hiring papers' company facts left the code**
   (A29; `docs/12-planning/contracts-module-design.md` §13, `docs/09-guides/railway-deployment.md`
   §4b–§4c). The contract, «نموذج رقم (1)» and the bank letter printed the company's facts from text

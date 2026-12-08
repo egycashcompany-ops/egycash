@@ -22,7 +22,9 @@
 //      when the workbook has none), so the reader has the shared strings before it meets the sheet
 //      and parses the sheet straight from the stream — the sheet's inline rich text first joined
 //      into one text when the caller asks (`joinInlineRuns`: the streaming reader would read a
-//      cell of runs as its last run alone), still under the sheet's cap.
+//      cell of runs as its last run alone), still under the sheet's cap. A trailer of zeros the
+//      reader skips comes after the sheet (`reader-trailer.ts`): without it, unzipper 0.12 reaches
+//      the end of a small zip before it has handed the sheet over, and the sheet is never read.
 //
 // JSZip is CommonJS and loaded with `await import` at the point of use — never at module scope,
 // where it would sit in the API's boot path (check-bundle-require.mjs) — and it is `external` in
@@ -32,6 +34,7 @@ import path from 'node:path';
 // Type-only: erased at build, so JSZip itself is still loaded only by the `await import` below.
 import type { JSZipObject } from 'jszip';
 import { joinInlineRuns } from './inline-runs';
+import { READER_TRAILER_PATH, readerTrailer } from './reader-trailer';
 
 /** Inflated-size caps per zip entry, in bytes. */
 export interface OneSheetZipLimits {
@@ -101,7 +104,10 @@ export const readMergedRanges = (sheet: Buffer): string[] => {
 };
 
 export interface ReducedOneSheetWorkbook {
-  /** rels, workbook, styles, shared strings, then the one sheet — nothing else, STORE only. */
+  /**
+   * rels, workbook, styles, shared strings, the one sheet, then the reader trailer
+   * (`reader-trailer.ts`) — nothing else, STORE only.
+   */
   buffer: Buffer;
   /** Excel's 1904 date system flag (`<workbookPr date1904="1">`). */
   date1904: boolean;
@@ -419,7 +425,8 @@ export const reduceToOneSheet = async (
 
   // JSZip writes entries in insertion order, so the sheet arrives after the shared strings. The
   // ORIGINAL path is kept when the reader recognises it; any other spelling gets the reader's own
-  // (this zip holds one worksheet, so which number it carries changes nothing).
+  // (this zip holds one worksheet, so which number it carries changes nothing). The reader trailer
+  // comes last, so that the sheet is handed over before unzipper reaches the end of the zip.
   // `createFolders: false` — exactly these entries, no directory records beside them.
   const reduced = new JSZip();
   const only = { createFolders: false };
@@ -432,6 +439,7 @@ export const reduceToOneSheet = async (
     sheet,
     only,
   );
+  reduced.file(READER_TRAILER_PATH, readerTrailer(), only);
   const buffer = await reduced.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
   const date1904 = startTags(workbookText, 'workbookPr').some((tag) =>
     [...attributes(tag)].some(

@@ -9,6 +9,7 @@ import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ErrorCodes } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
+import { READER_TRAILER_PATH, readerTrailer } from '../../../../shared/xlsx/reader-trailer';
 import {
   atmRow,
   buildRegisterWorkbook,
@@ -16,9 +17,11 @@ import {
   excelDate,
 } from '../../../../../tests/integration/helpers/atm-register-workbook';
 import {
+  REGISTER_READ_ERRORS,
   REGISTER_WORKBOOK_LIMITS,
   readRegisterWorkbook,
   reduceRegisterWorkbook,
+  reduceWorkbookToSheets,
 } from './read-register-workbook';
 
 const FAKE_SECRET = 'FAKE-SECRET-SHEET-VALUE';
@@ -71,7 +74,7 @@ afterAll(() => {
 });
 
 describe('the reduced zip', () => {
-  it('holds exactly rels, workbook, styles, shared strings and the ATMs sheet — in that order', async () => {
+  it('holds exactly rels, workbook, styles, shared strings, the ATMs sheet and the reader trailer — in that order', async () => {
     const upload = await buildRegisterWorkbook({
       rows,
       sheetBefore: { name: 'Sheet1', cells: { A1: FAKE_SECRET } },
@@ -91,8 +94,45 @@ describe('the reduced zip', () => {
       'xl/styles.xml',
       'xl/sharedStrings.xml',
       'xl/worksheets/sheet2.xml',
+      READER_TRAILER_PATH,
     ]);
     expect(reduced.date1904).toBe(false);
+  });
+
+  // unzipper ends its stream once it has parsed the zip's last byte; ExcelJS stops there and drops
+  // an entry still queued (shared/xlsx/reader-trailer.ts). Here the second sheet is queued while
+  // the first is still being read, slowly: without the trailer it was never read, with unzipper
+  // 0.10 as with 0.12.
+  it('hands every kept sheet to the streaming reader, however slowly the rows are read', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const big = workbook.addWorksheet('Big');
+    for (let n = 1; n <= 3000; n += 1) big.addRow([`synthetic row ${String(n)}`, n]);
+    workbook.addWorksheet('Small').addRow(['synthetic', 1]);
+    const upload = Buffer.from(await workbook.xlsx.writeBuffer());
+    const reduced = await reduceWorkbookToSheets(
+      upload,
+      ['Big', 'Small'],
+      REGISTER_WORKBOOK_LIMITS,
+      Date.now() + REGISTER_WORKBOOK_LIMITS.timeMs,
+      REGISTER_READ_ERRORS,
+    );
+    const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(reduced.buffer), {
+      sharedStrings: 'cache',
+      hyperlinks: 'ignore',
+      styles: 'cache',
+      worksheets: 'emit',
+      entries: 'emit',
+    });
+    const lastRows: number[] = [];
+    for await (const worksheet of reader) {
+      let last = 0;
+      for await (const row of worksheet) {
+        last = (row as unknown as { number: number }).number;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      lastRows.push(last);
+    }
+    expect(lastRows).toEqual([3000, 1]);
   });
 
   it('adds an empty shared-strings table when the workbook has none', async () => {
@@ -119,8 +159,14 @@ describe('nothing touches the disk', () => {
       sheetBefore: { name: 'Sheet1', cells: { A1: FAKE_SECRET, B2: 123456 } },
     });
 
-    // Control: handed the upload as-is, the streaming reader writes the sheets to TMPDIR.
-    const direct = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(upload), {
+    // Control: handed the upload's own layout, the streaming reader writes the sheets to TMPDIR.
+    // The reader trailer goes after it, as after every reduction: this fixture's workbook part is its
+    // LAST entry, and unzipper 0.12 can end the zip before ExcelJS meets it (1 read in 6 then threw
+    // «reading 'sheets'»), which would make this control a race (`shared/xlsx/reader-trailer.ts`).
+    const layout = await JSZip.loadAsync(upload);
+    layout.file(READER_TRAILER_PATH, readerTrailer(), { createFolders: false });
+    const asUploaded = await layout.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
+    const direct = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(asUploaded), {
       sharedStrings: 'cache',
       styles: 'cache',
       worksheets: 'emit',

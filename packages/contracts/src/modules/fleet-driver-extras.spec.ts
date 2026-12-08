@@ -101,7 +101,9 @@ describe('the period, counted in Cairo days', () => {
 
   it('still refuses a period whose last Cairo day comes before its first', () => {
     expect(summary('2026-12-09', '2026-12-08').success).toBe(false);
-    expect(ListFleetDriverExtrasQuerySchema.safeParse({ from: '2026-12-09', to: '2026-12-08' }).success).toBe(false);
+    expect(
+      ListFleetDriverExtrasQuerySchema.safeParse({ from: '2026-12-09', to: '2026-12-08' }).success,
+    ).toBe(false);
     // 00:30 on the 9th in Cairo (22:30 UTC on the 8th) to 23:30 on the 8th (21:30 UTC on the 8th).
     expect(summary('2026-12-08T22:30:00.000Z', '2026-12-08T21:30:00.000Z').success).toBe(false);
   });

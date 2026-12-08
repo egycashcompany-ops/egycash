@@ -1,5 +1,6 @@
 // «إضافي السائقين» — what the screen decides without React: what an edit sends, whether a refused
-// save is the one-a-day rule, which period «ملخص الفترة» covers, and the rows of its workbook.
+// save is the one-a-day rule, which period «ملخص الفترة» covers, how a driver is named on the two
+// workbooks and the delete dialog, and the rows of both workbooks.
 //
 // The workbook is built here, as data, so the one thing the owner asked the export for — each
 // driver and HOW MANY extra shifts he had in the period — is proven by a test rather than by

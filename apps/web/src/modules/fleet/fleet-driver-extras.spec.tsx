@@ -443,9 +443,10 @@ describe('the «التمام» filter offers the archived duties too, marked —
       archivedLabel,
     });
     expect(chosen.map((option) => option.value)).toEqual([OLD_DUTY, ATM, OPERATIONS]);
-    expect(chosen.every((option) => option.tag === undefined), 'and unmarked, as before').toBe(
-      true,
-    );
+    expect(
+      chosen.every((option) => option.tag === undefined),
+      'and unmarked, as before',
+    ).toBe(true);
   });
 
   it('is asked for by this board’s duty filter, and by no other caller', () => {
@@ -483,7 +484,9 @@ describe('the delete confirmation names the record it deletes', () => {
   });
 
   it('writes both sheets’ driver by the one rule the lib keeps', () => {
-    expect(PAGE_SOURCE).toContain('rows: all.map((row) => driverExtraListRow(row, people, dutyName)),');
+    expect(PAGE_SOURCE).toContain(
+      'rows: all.map((row) => driverExtraListRow(row, people, dutyName)),',
+    );
     expect(PAGE_SOURCE, 'no name read past an empty one').not.toContain('fullNameAr ??');
   });
 });

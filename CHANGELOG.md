@@ -151,6 +151,33 @@ its entry here in the same PR.
 
 ### Added
 
+- **Fleet › «إضافي السائقين» — the days a driver worked an extra shift, and on what**
+  (`/fleet/driver-extras`, page `fleet.driver-extras`; `docs/12-planning/fleet-module-design.md`
+  §2.4b, rev 1.28). The owner's request, in order: pick the driver, the day and «التمام»; a table of
+  what was recorded, filtered by the driver, the day and «التمام»; edit and delete; and, for a
+  chosen period, each driver's name with how many extra shifts he had.
+  - **One extra shift a driver a day** — «إضافي واحد بس في اليوم». The database refuses a second one
+    for the same day, whether it is typed or edited into place, and the form says so on the date. A
+    deleted record frees its day.
+  - **«التمام» is a list the department keeps**, the new «تمام الإضافي» tab on «قوائم الحركة»,
+    opened with ATM, «عمليات» and «احتياطي». A record keeps a duty archived since; the filter offers
+    the archived ones too, marked «مؤرشف», so their records can still be found.
+  - **The day is Cairo's calendar day.** A new record opens on Cairo's today; an instant with a time
+    is the day it is in Cairo, and the period's limits count Cairo days.
+  - **The table** in the look of «التمامات»: the driver as his badge, name and code (picked or
+    searched by either), the day year first in Latin digits, «التمام», the notes. Every filter is
+    kept in the address and remembered.
+  - **Two Excel files**: the list as filtered, every page of it; and «ملخص الفترة» — each driver,
+    the most first, with his count under each «التمام» that period had and in all, and a totals
+    line. It covers the two dates, or the current month while neither is set, at most 366 days;
+    while it cannot be taken the button is off and says why.
+  - **The delete confirmation names the record** — the driver, «التمام» and the day — so the wrong
+    row's bin is caught before anything is gone.
+  - **Four new keys**, `fleetDriverExtra.view`, `.create`, `.edit` and `.delete`; the summary rides
+    `view`. The drivers' names and the picker are the drivers' roster, so a role for this page also
+    needs `fleetDriver.view` — that roster carries each driver's phone and address and was not
+    opened to the new keys. No event, no migration. One collection, `fleet_driver_extras`.
+
 - **Filters on «بيانات الموظفين»** (security module, SEC-1b). The register had a search box and
   two single-value filters; it now has a filter on every column that is about the employee.
   - **Branch, department, job title, qualification and military status each take several answers

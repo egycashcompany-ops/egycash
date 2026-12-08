@@ -64,6 +64,7 @@ const saved = (id: string, over: Partial<AtmCrewRowDto> = {}): AtmCrewRowDto => 
   leaderEmployeeId: null,
   specialist1EmployeeId: null,
   specialist2EmployeeId: null,
+  pairToken: null,
   createdAt: '2099-01-14T08:00:00.000Z',
   ...over,
 });
@@ -359,6 +360,87 @@ describe('the board as drawn', () => {
     expect(html).not.toContain(`data-row-add-evening="van:${V2}"`);
   });
 
+  // Rev 5 — the owner, 2026-12-08: «العربيه تكون اكنها كارد على بعضه» and «لما بتكون صف من غير عربيه
+  // مبيكونش فيه + لا خليه عادى يبقى فيه ولما احط العربيه تتحطلهم فيهم الاتنين».
+  it('draws a van’s two rows as one card: the van once, on its top half; no line between the halves', () => {
+    const html = render();
+    expect(tagOf(html, `data-plan-row="van:${V2}"`)).toContain('data-van-pair="top"');
+    expect(tagOf(html, `data-plan-row="van:${V2}:evening"`)).toContain('data-van-pair="bottom"');
+    expect(tagOf(html, `data-plan-row="van:${V1}"`)).not.toContain('data-van-pair');
+    const rowCell = (key: string): string => {
+      const row = html.slice(html.indexOf(`data-plan-row="${key}"`));
+      return row.slice(row.indexOf('<td'), row.indexOf('</td>'));
+    };
+    const topCell = rowCell(`van:${V2}`);
+    const bottomCell = rowCell(`van:${V2}:evening`);
+    expect(topCell).toContain('data-van-card="top"');
+    expect(bottomCell).toContain('data-van-card="bottom"');
+    // The van's code is drawn on the top half; the bottom half says it to a screen reader only
+    // (and in its acts' labels), and keeps its own ☾ chip and «⇄».
+    const drawnCodes = (cell: string): number => cell.split('>ATM-T52</span>').length - 1;
+    expect(drawnCodes(topCell)).toBe(1);
+    expect(topCell).not.toContain('<span class="sr-only">ATM-T52</span>');
+    expect(drawnCodes(bottomCell)).toBe(1);
+    expect(bottomCell).toContain('<span class="sr-only">ATM-T52</span>');
+    expect(bottomCell).toContain('data-row-shift-chip="evening"');
+    expect(bottomCell).toContain(`data-row-swap="van:${V2}:evening"`);
+    expect(rowCell(`van:${V1}`)).not.toContain('data-van-card');
+    expect(PAGE).toContain(
+      "'[&_tr[data-van-pair=bottom]>td:first-child]:[border-top-style:hidden]'",
+    );
+  });
+
+  it('«+» on a «صباحي» row without a van; a saved pair comes back as one card, its van picked once', () => {
+    const TOKEN = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+    const MORNING = 'r5000000000000000000a031';
+    const OTHER = 'r5000000000000000000a032';
+    const EVENING = 'r5000000000000000000a033';
+    const html = render({
+      board: {
+        vehiclelessRows: [
+          saved(MORNING, { pairToken: TOKEN }),
+          saved(OTHER, { leaderEmployeeId: L1 }),
+          saved(EVENING, { shift: 'evening', pairToken: TOKEN }),
+        ],
+      },
+    });
+    // Drawn as one: the pair's «مسائي» row directly under its «صباحي» row.
+    const order = [MORNING, OTHER, EVENING]
+      .map((id) => [id, html.indexOf(`data-plan-row="loose:${id}"`)] as const)
+      .sort((a, b) => a[1] - b[1])
+      .map(([id]) => id);
+    expect(order).toEqual([MORNING, EVENING, OTHER]);
+    expect(tagOf(html, `data-plan-row="loose:${MORNING}"`)).toContain('data-van-pair="top"');
+    expect(tagOf(html, `data-plan-row="loose:${EVENING}"`)).toContain('data-van-pair="bottom"');
+    // Each row's own markup, from its <tr> to the next row's.
+    const rowHtml = (id: string): string => {
+      const at = html.indexOf(`data-plan-row="loose:${id}"`);
+      const next = html.indexOf('data-plan-row=', at + 1);
+      return html.slice(at, next === -1 ? undefined : next);
+    };
+    // The card's frame over the two «السيارة» cells, its top half on the «صباحي» row.
+    expect(rowHtml(MORNING)).toContain('data-van-card="top"');
+    expect(rowHtml(EVENING)).toContain('data-van-card="bottom"');
+    expect(rowHtml(OTHER)).not.toContain('data-van-card=');
+    // «+» on the row with no pair; none on the pair's rows.
+    expect(html).toContain(`data-row-add-evening="loose:${OTHER}"`);
+    expect(html).not.toContain(`data-row-add-evening="loose:${MORNING}"`);
+    expect(html).not.toContain(`data-row-add-evening="loose:${EVENING}"`);
+    // One «بدون سيارة» for the card, on its top half — the van picked there goes to both rows.
+    expect(html).toContain(`data-van-picker="loose:${MORNING}"`);
+    expect(html).not.toContain(`data-van-picker="loose:${EVENING}"`);
+    // The pair's «مسائي» chip is said, not switched; the bin on its «صباحي» row takes both.
+    expect(tagOf(rowHtml(EVENING), 'data-row-shift-chip="evening"')).not.toContain(
+      'data-cell-control',
+    );
+    expect(tagOf(html, `data-row-discard="loose:${MORNING}"`)).toContain(
+      `title="${t('atm.crew.row.removeBoth')}"`,
+    );
+    expect(tagOf(html, `data-row-discard="loose:${EVENING}"`)).toContain(
+      `title="${t('atm.crew.row.removeEvening')}"`,
+    );
+  });
+
   it('a colour picker on every row — the evening row’s too (2026-12-08)', () => {
     const html = render();
     expect(html).toContain(`data-colour-picker="van:${V2}"`);
@@ -621,11 +703,11 @@ describe('the keyboard and the words', () => {
     const effect = shiftChipSource.indexOf('[data-shift-list="${row.key}"]');
     expect(effect).toBeGreaterThan(-1);
     expect(shiftChipSource.slice(0, effect)).toContain('requestAnimationFrame');
-    expect(effect).toBeLessThan(shiftChipSource.indexOf('if (!canChange || isEveningRow(row))'));
+    expect(effect).toBeLessThan(shiftChipSource.indexOf('if (!canChange || fixed)'));
     // The arrows walk the options (the list's Escape is FloatingPanel's own).
     const panel = shiftChipSource.slice(
       shiftChipSource.indexOf('<FloatingPanel'),
-      shiftChipSource.indexOf('{shiftChoices(row)'),
+      shiftChipSource.indexOf('{choices.map('),
     );
     expect(panel).toContain('data-shift-list={row.key}');
     expect(panel).toContain('onKeyDown={walk}');

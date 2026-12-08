@@ -17827,6 +17827,8 @@ const en: Record<string, string> = {
   'atm.crew.short.leader': 'No leader yet',
   'atm.crew.undo.kind.addEvening': 'Add an evening row for vehicle {{row}}',
   'atm.crew.undo.kind.removeEvening': 'Delete the evening row of vehicle {{row}}',
+  'atm.crew.undo.kind.addEveningLoose': 'Add an evening row to {{row}}',
+  'atm.crew.undo.kind.removeEveningLoose': 'Delete the evening row of {{row}}',
   'atm.crew.undo.kind.shift': 'Change the shift of row {{row}}',
   'atm.crew.undo.kind.sector': 'Change the sector of row {{row}}',
   'atm.crew.saved': 'ATM crew plan saved ({{count}})',
@@ -17853,6 +17855,8 @@ const en: Record<string, string> = {
   'atm.crew.refusal.person.NO_ROLE':
     '{{name}} has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'The vehicle has another row in the same shift',
+  'atm.crew.refusal.plan.PAIR_TAKEN':
+    'The row is linked to another row in the same shift — refresh the page',
   'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} is on two rows in the same shift',
   'atm.crew.refusal.plan.DUPLICATE_ROW_ID':
     'The same row is listed twice — refresh the page, then save',
@@ -36247,6 +36251,8 @@ const ar: Record<string, string> = {
   'atm.crew.short.leader': 'لا يوجد قائد بعد',
   'atm.crew.undo.kind.addEvening': 'إضافة صف مسائي للسيارة {{row}}',
   'atm.crew.undo.kind.removeEvening': 'حذف الصف المسائي للسيارة {{row}}',
+  'atm.crew.undo.kind.addEveningLoose': 'إضافة صف مسائي إلى {{row}}',
+  'atm.crew.undo.kind.removeEveningLoose': 'حذف الصف المسائي من {{row}}',
   'atm.crew.undo.kind.shift': 'تغيير وردية الصف {{row}}',
   'atm.crew.undo.kind.sector': 'تغيير قطاع الصف {{row}}',
   'atm.crew.saved': 'تم حفظ تشغيلة الصراف الآلي ({{count}})',
@@ -36271,6 +36277,7 @@ const ar: Record<string, string> = {
   'atm.crew.refusal.person.NO_ROLE':
     '{{name}} لم يُحدَّد دوره بعد في «القادة والأخصائيون»، فلا يُعيَّن على اللوحة حتى يُحدَّد',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'للسيارة صف آخر في الوردية نفسها',
+  'atm.crew.refusal.plan.PAIR_TAKEN': 'الصف مرتبط بصف آخر في الوردية نفسها — حدّث الصفحة',
   'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} على صفين في الوردية نفسها',
   'atm.crew.refusal.plan.DUPLICATE_ROW_ID': 'الصف نفسه مذكور مرتين — حدّث الصفحة ثم احفظ',
   'atm.crew.refusal.plan.SAME_PERSON_IN_ROW': '{{name}} في خانتين من الصف نفسه',

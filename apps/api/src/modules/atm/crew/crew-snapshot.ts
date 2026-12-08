@@ -28,6 +28,8 @@ export interface AtmCrewRowFacts {
   leaderEmployeeId: string | null;
   specialist1EmployeeId: string | null;
   specialist2EmployeeId: string | null;
+  /** Rev 5 — a van-less row's pair token, or null. */
+  pairToken: string | null;
 }
 
 export const atmCrewRowFacts = (doc: AtmCrewAssignmentDoc): AtmCrewRowFacts => ({
@@ -41,6 +43,9 @@ export const atmCrewRowFacts = (doc: AtmCrewAssignmentDoc): AtmCrewRowFacts => (
   leaderEmployeeId: idOf(doc.leaderEmployeeId),
   specialist1EmployeeId: idOf(doc.specialist1EmployeeId),
   specialist2EmployeeId: idOf(doc.specialist2EmployeeId),
+  // `?? null`: a row saved before rev 5 has no field, and a lean read gives undefined — which the
+  // JSON no-op test would read as a change, writing every untouched old row on its first save.
+  pairToken: doc.pairToken ?? null,
 });
 
 /** The audited snapshot (§11.3): where the row is filed, its day, then its facts. */
